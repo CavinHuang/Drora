@@ -349,7 +349,12 @@ export function getConversationSelectionReferenceScope(
   if (referencesByScope.has(key)) return referencesByScope.get(key)!;
   // 懒水合：重载后首次读取从持久化快照恢复（D-4）。
   const persisted = readPersistedReferenceScope(sessionId, workspaceKey);
-  if (persisted === null || persisted.length === 0) return [];
+  // 修复依据：空作用域必须返回缓存的 EMPTY_REFERENCES 而非新 [] 字面量。
+  // 本函数是 useSyncExternalStore 的 getSnapshot（useConversationAnnotationScope），
+  // React 契约要求 store 未变时快照引用稳定；返回新 [] 会让每次渲染都被判定为
+  // store 变化并同步强制重渲染，发消息时订阅组件（ConversationAnnotationMarks 等）
+  // 报 Maximum update depth exceeded（同文件 getSentConversationSelections 的既有模式）。
+  if (persisted === null || persisted.length === 0) return EMPTY_REFERENCES;
   referencesByScope.set(key, persisted);
   return persisted;
 }

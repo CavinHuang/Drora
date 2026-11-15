@@ -89,9 +89,10 @@ export function PersonaAdvancedArea({
       <CollapsibleContent>
         <div className="mt-4 space-y-6">
           {/* 确定性预览：本地模板编译，不请求模型；明确不是实际输出保证。 */}
+          {/* 布局（2026-11-15 用户裁定）：预览正文用默认上下结构（标签在上、全宽 detail 在下），
+              不用 controlLayout="wide"——wide 会把长预览压进右侧 280px 列成窄竖条。 */}
           <SettingsGroupCard>
             <SettingsRow
-              controlLayout="wide"
               label={intl.formatMessage({ id: "settings.drora.preview.title" })}
               description={intl.formatMessage({ id: "settings.drora.preview.disclaimer" })}
               control={previewPending ? <Spinner className="size-4" /> : null}

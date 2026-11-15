@@ -31,10 +31,14 @@ async function resolveComputerUseDevEnv() {
   if (typeof sourceBuiltCuaHelperVersion !== "string" || !sourceBuiltCuaHelperVersion.trim()) {
     throw new Error("Root package.json must define the Dev Computer Use Helper version");
   }
+  // 产物真源随仓内构建脚本（packages/zcode-cua-helper/dist-cua-helper，与
+  // prepare-cua-helper.mjs 及 zcode-cua 测试集同一出处）。旧的
+  // packages/desktop/dist-cua-helper 是 drora-toolset 仓本地壳的搬运目的地，
+  // 该壳从未进过本仓 git，丢失后此路径恒不存在。
   const sourceBuiltCuaHelperApp = join(
     repoRoot,
     "packages",
-    "desktop",
+    "zcode-cua-helper",
     "dist-cua-helper",
     DEV_HELPER_APP_NAME,
   );
@@ -59,7 +63,7 @@ async function resolveComputerUseDevEnv() {
   };
 }
 
-function run(command, args) {
+function run(command, args, extraEnv = {}) {
   return new Promise((resolveRun, rejectRun) => {
     // Windows 下 shell:true 只按空格拼接参数；仓库路径含空格（如 E:\Z Code\...）时
     // node <script> 的脚本路径会被 cmd 截断成 E:\Z 并报 Cannot find module，因此先补引号。
@@ -72,6 +76,7 @@ function run(command, args) {
           DRORA_ENV: requestedEnv,
           DRORA_DESKTOP_AGENT_BYTECODE: agentBytecode ? "1" : "0",
           ...computerUseDevEnv,
+          ...extraEnv,
         },
         process.execPath,
       ),
@@ -99,10 +104,17 @@ function run(command, args) {
 
 try {
   if (process.platform === "darwin" && hasComputerUseProducer) {
-    await run(process.execPath, [
-      resolve(repoRoot, "scripts/build-cua-helper-app.mjs"),
-      "--allow-unsigned-launcher-local-dev",
-    ]);
+    // 修复原因：原引用的 scripts/build-cua-helper-app.mjs 是 drora-toolset 仓的
+    // 未提交本地副本（runbook docs/cua/producer/local-dev-helper-runbook.md 可证），
+    // 从未进过本仓 git，丢失后 dev 启动即 MODULE_NOT_FOUND。仓内真身为
+    // packages/zcode-cua-helper/build-cua-helper-app.mjs（不解析 CLI 参数，env 驱动，
+    // 与 prepare-cua-helper.mjs 同一契约）；旧 --allow-unsigned-launcher-local-dev
+    // 旗标的等价 env 形态即路线 A 的 CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1。
+    await run(
+      process.execPath,
+      [resolve(repoRoot, "packages", "zcode-cua-helper", "build-cua-helper-app.mjs")],
+      { CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER: "1" },
+    );
   }
   // The public dev scripts delegate here instead of invoking the package's
   // `dev` lifecycle directly, so pnpm will not run `pre-dev` automatically.

@@ -7,7 +7,7 @@
 // 协议形态对齐 packages/zcode-cua/src/broker/client.ts brokerExchange
 // （newline-delimited JSON，authenticate 握手先行）与 helper-host.ts
 // queryPermissionStatus（READ_ONLY 白名单方法 permission_status，免 token）。
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { createConnection } from "node:net";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -26,9 +26,19 @@ const helperExe = join(helperApp, "Contents", "MacOS", "Drora Computer Use");
 // 前置清理：残留稳定 socket 会让 helper 启动走「已占用」分支。
 rmSync(socketPath, { force: true });
 
+// 拉起方式必须与产品链一致（/usr/bin/open -n -g，helper-launcher.ts JC 同款）：（helper-launcher.ts JC 同款）：
+// 归责（TCC responsible）按「祖先链上最近的 LS-known app」判定——直接 spawn 会把
+// Helper 归责到执行本脚本的宿主（如 agent 会话所属 app），其 ScreenCapture denied 时
+// 探测误报 denied（2026-11-17 tccd AUTHREQ_ATTRIBUTION 日志实证 subject=宿主而非
+// Helper）。open -n -g 经 LaunchServices 拉起（ppid=1）→ 归责=Helper 自身 → 与产品
+// 形态一致（-n 允许并行实例、-g 不抢前台）。
 const helper = spawn(
-  helperExe,
+  "/usr/bin/open",
   [
+    "-n",
+    "-g",
+    helperApp,
+    "--args",
     "--socket",
     socketPath,
     // R10 peer verdict：连接方需通过代码签名 peer 校验；裸 node 探针无签名，
@@ -40,8 +50,19 @@ const helper = spawn(
     stdio: ["ignore", "ignore", "inherit"],
   },
 );
+// open 即返即退，Helper 由 LaunchServices 托管；退出时按可执行名收尾（SIGTERM 走
+// helper 的优雅停机链，与产品 launcher 的生命周期语义一致）。
 const shutdown = () => {
-  helper.kill("SIGTERM");
+  try {
+    const pids = execFileSync("/usr/bin/pgrep", ["-f", `${helperApp}/Contents/MacOS/`])
+      .toString()
+      .trim()
+      .split("\n")
+      .filter(Boolean);
+    for (const pid of pids) process.kill(Number(pid), "SIGTERM");
+  } catch {
+    // 已退出或未拉起：无需收尾。
+  }
 };
 process.on("exit", shutdown);
 process.on("SIGINT", () => process.exit(130));

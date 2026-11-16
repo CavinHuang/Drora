@@ -171,6 +171,13 @@ export function exposeWindowHostAttachmentServices(params: {
     resolveAttachmentOverrides(params.services, params.clientMode, params.overrides),
     {
       ...resolveWindowHostServiceExposurePolicy(params.clientMode),
+      // 修复原因（台账 11 回归，2026-11-15）：v3.17.2 合并按上游形态重构本调用时丢弃了
+      // officialChannelAliases 转发，web-remote-replayable 附着不再注册 zcode-* 官方别名，
+      // 官方托管手机页按 zcode-agent/zcode-task/zcode-session 的调用全部 Unknown channel，
+      // 客户端侧表现为 Channel name 'zcode-agent' timed out。恢复 v3.16.1 语义：别名开关
+      // 与白名单同时生效（collection 先按白名单过滤再挂别名）。上游无此参数（其通道名原生
+      // zcode-*），本转发是纯 Drora 差异资产，后续同步必须保留。
+      ...(params.officialChannelAliases ? { officialChannelAliases: true as const } : {}),
       // 只有本机桌面 MessagePort 具备恢复权限；远端、手机和未知 scope 均默认拒绝。
       ...(params.clientMode === "desktop-continuous" && params.attachmentScope?.kind === "local"
         ? { credentialStoreRecovery: "local-desktop" as const }

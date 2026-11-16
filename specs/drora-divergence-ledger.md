@@ -103,6 +103,7 @@
 - **能力**：`packages/shared/src/channels.ts` 的 `OFFICIAL_RPC_CHANNEL_ALIAS_PREFIX = "zcode-"`（单一出处，消费链 channels.ts → services/collection.ts → desktop/src/host/index.ts）：窗口 Host 除 `drora-*` 通道外同时注册 `zcode-*` 别名，供**官方托管手机页**按官方通道名调用（冻结快照实证：`packages/mobile-web/src/recovered/remote/v4/3.14.3/assets/index-*.js` 调用 `zcode-task/zcode-agent/zcode-session`）。
 - **登记原因**：原登记文件 `specs/mobile-web-remote.md` 已于 2026-10-22（d1a46eafe，移除自研 Relay 复刻）删除；别名是**官方互操作 wire 契约**而非品牌残留，必须留在台账防止后续同步误改名；`windowHostAttachmentRpcPolicy.ts:138` 等注释的 spec 引用自本条承接。
 - **下次同步注意**：上游若重构通道注册/别名机制，保持官方托管页按 `zcode-*` 可达；官方页若改用新通道名族，以最新冻结快照证据更新本条。
+- **回归记录（2026-11-15，官方远程控制实测触发）**：v3.17.2 合并（b3e44cb2a）按上游形态重构 `exposeWindowHostAttachmentServices` 的 exposure 调用（并入 credentialStoreRecovery spread）时，把 v3.16.1 版本（9a5a6c1a6）正确转发的 `officialChannelAliases` 丢弃——该参数自沦为死参数，web-remote-replayable 附着不再注册任何 `zcode-*` 别名，官方客户端按官方通道名的调用全部 Unknown channel / 客户端侧 `Channel name 'zcode-agent' timed out`，远控发送与读取全断。桌面日志实证（2026-11-15）：520× zcode-agent + 156× zcode-task + 34× zcode-session Unknown，每次 attach 的 rpc:register 全集只有 drora-*。上游对照：上游通道名原生 `zcode-*`（upstream channels.ts `ZCodeTask: "zcode-task"`）、exposure 文件无别名参数，无需此桥——本参数是纯 Drora 差异资产，合并按上游形态对齐时必须保留转发。修复＝`windowHostAttachmentRpcPolicy.ts` 恢复把 `params.officialChannelAliases` 并入 `exposeOnChannelServer` options（与 credentialStoreRecovery spread 共存），并以回归测试钉「web-remote-replayable attach 后 zcode-agent/zcode-task/zcode-session 别名可达」。遗留裁定：`marketing-touch` 频道不在手机白名单（官方手机页有调用，14× Unknown），是否放行待用户裁定。
 
 ## 台账 12：分享与远程控制保持官方 zcode 原实现（用户裁定，2026-11-01 登记）
 

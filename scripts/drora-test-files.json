@@ -15,6 +15,7 @@
   "packages/desktop/test/codingPlanE2EMockEnv.test.ts",
   "packages/desktop/test/codingPlanUpgradeMockServer.test.ts",
   "packages/desktop/test/confirmedProcess.test.ts",
+  "packages/desktop/test/windowHostAttachmentChannelAliases.test.ts",
   "packages/desktop/test/conversationSessionChatRootSnapshot.test.ts",
   "packages/desktop/test/conversationSessionNetwork.test.ts",
   "packages/desktop/test/conversationShareMockRoute.test.ts",

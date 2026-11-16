@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -52,7 +52,19 @@ async function resolveComputerUseDevEnv() {
     DRORA_CUA_HELPER_INSTALL_VARIANT: "dev-desktop",
     // 修复原因：仅传 bundled path 不会进入 unsigned-local 的同版本内容刷新分支，
     // 导致标准 dev 启动继续复用 ~/.drora 中 native ABI 已过期的 Helper。
-    ...(process.platform === "darwin" ? { DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1" } : {}),
+    // 修复原因（2026-11-15 dev 实测）：冻结还原区（helper-launcher.ts qre、
+    // orphan-reaper.ts Ps）按官方键 ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL 判定路线 A
+    // 的 local_dev_unsigned 旁路（bn dev 门内生效）；本链原先只写 DRORA_ 名，键名撕裂
+    // 使旁路恒 false，ad-hoc 自建 Helper 走严格 TeamID 校验必死（verification_failed:
+    // not signed with a stable Apple TeamIdentifier）。按 AGENTS.md 改名边界规则补写
+    // 官方键（先例：node-repl-host server.js 双读兜底）；发行构建 __ZCODE_LOCAL_
+    // DEVELOPMENT_RUNTIME__ 折叠 false，bn 恒 false，双写不构成发行面逃逸口。
+    ...(process.platform === "darwin"
+      ? {
+          DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
+          ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
+        }
+      : {}),
     // Windows 侧对应物：缺省把 CUA runtime 绑到本 checkout 已安装的 producer，
     // 否则 host 会去读 dev 下不存在的 resources/tools/cua-helper。见 dev-desktop-cua-env.mjs。
     ...resolveDevDesktopWindowsCuaEnv({
@@ -115,6 +127,78 @@ try {
       [resolve(repoRoot, "packages", "zcode-cua-helper", "build-cua-helper-app.mjs")],
       { CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER: "1" },
     );
+    // dev-desktop 变体按 DEV_HELPER_APP_NAME（Drora Computer Use Dev.app）识别与安装
+    // （zcode-cua-helper 的 helperLauncher/helperReaper 按该名取装），而构建脚本只产出
+    // HELPER_APP_NAME 产物。Dev 命名暂存件历史上由 drora-toolset 本地壳产出（壳从未进
+    // 本仓 git），此处就地补齐：ditto 出 Dev 命名副本作为安装源，保证
+    // DRORA_CUA_BUNDLED_HELPER_APP_PATH 指向的路径真实存在——helper-installer 对
+    // bundledAppPath 缺失直接 install_failed，dev 链 Helper 因此永远起不来（2026-11-15
+    // dev 实测：权限状态恒「未知」+「Helper 可能还在启动」）。ditto 保留签名字节，
+    // ad-hoc/自签名封内容不封外层目录名，副本签名有效。
+    const { HELPER_APP_NAME, DEV_HELPER_APP_NAME, DEV_CUA_HELPER_BUNDLE_ID } = await import(
+      "@drora/drora-cua/broker/helperConstants"
+    );
+    const distCuaHelperDir = resolve(repoRoot, "packages", "zcode-cua-helper", "dist-cua-helper");
+    const stagedDevApp = resolve(distCuaHelperDir, DEV_HELPER_APP_NAME);
+    await run("/usr/bin/ditto", [
+      resolve(distCuaHelperDir, HELPER_APP_NAME),
+      stagedDevApp,
+    ]);
+    // Dev 变体的 expectedBundleId 是 dev 派生名（helper-verifier Dh 逐字段校验，
+    // 2026-11-15 实测：裸 ditto 副本带稳定 bundle id 时报 verification_failed
+    // "bundle id dev.drora.cua-helper does not match dev.drora.cua-helper.dev"）。
+    // Info.plist 在签名封条内，改写后必须重签；配方与 build-cua-helper-app.mjs
+    // 同一契约——exe 与 .app 都 ad-hoc 且 --identifier 必须等于 CFBundleIdentifier
+    // （本地开发验证链要求 code_signing_identifier === CFBundleIdentifier）。
+    const devPlist = join(stagedDevApp, "Contents", "Info.plist");
+    const printPlistKey = (key) =>
+      spawnSync("/usr/libexec/PlistBuddy", ["-c", `Print :${key}`, devPlist], {
+        encoding: "utf8",
+      }).stdout?.trim() ?? "";
+    const devExecutableName = printPlistKey("CFBundleExecutable");
+    if (!devExecutableName) {
+      throw new Error("Dev Helper Info.plist is missing CFBundleExecutable");
+    }
+    await run("/usr/libexec/PlistBuddy", [
+      "-c",
+      `Set :CFBundleIdentifier ${DEV_CUA_HELPER_BUNDLE_ID}`,
+      devPlist,
+    ]);
+    // Dev 变体签名身份：优先本机自签名证书（TCC 锚=证书哈希，同一张证书跨重建不变，
+    // 授权一次即持久——09-27 桌面 app 消除「每次更新重授 TCC」的同一招）；缺省回退
+    // ad-hoc（其他机器零配置不受影响）。不采用免费 Apple 个人证书（7 天期）：每周过期
+    // 重签+锚随证书轮换，TCC 授权反复失效，比 ad-hoc 更差。env 可显式覆盖身份。
+    const resolveDevSigningIdentity = () => {
+      const configured = process.env.DRORA_CUA_HELPER_SIGNING_IDENTITY?.trim();
+      if (configured) return configured;
+      const probe = spawnSync(
+        "/usr/bin/security",
+        ["find-identity", "-v", "-p", "codesigning"],
+        { encoding: "utf8" },
+      );
+      const match = probe.stdout?.match(
+        /^\s*\d+\)\s+([0-9A-F]{40})\s+"[^"]*Drora Desktop Signing"/m,
+      );
+      // 用证书哈希而非名字：唯一且不受钥匙串改名影响。
+      return match?.[1] ?? "-";
+    };
+    const devSigningIdentity = resolveDevSigningIdentity();
+    await run("/usr/bin/codesign", [
+      "--force",
+      "--sign",
+      devSigningIdentity,
+      "--identifier",
+      DEV_CUA_HELPER_BUNDLE_ID,
+      join(stagedDevApp, "Contents", "MacOS", devExecutableName),
+    ]);
+    await run("/usr/bin/codesign", [
+      "--force",
+      "--sign",
+      devSigningIdentity,
+      "--identifier",
+      DEV_CUA_HELPER_BUNDLE_ID,
+      stagedDevApp,
+    ]);
   }
   // The public dev scripts delegate here instead of invoking the package's
   // `dev` lifecycle directly, so pnpm will not run `pre-dev` automatically.

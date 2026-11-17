@@ -37,7 +37,6 @@ import {
   type NodeReplCuaBrokerConnection,
 } from "./cua-bridge.js";
 import { createNodeReplCuaBroker, type NodeReplCuaBroker } from "./cua-broker.js";
-import { ensureCuaBrokerAvailable } from "./cuaLazyLaunch.js";
 import { createNoProgressGuard } from "./no-progress-guard.js";
 import {
   isDirectMcpEntrypoint,
@@ -460,11 +459,10 @@ export function captureComputerUseRuntimeFromEnvironment(
   return createComputerUseRuntime({
     brokerSocketPath: socketPath,
     refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim() ?? env.DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
-    // 2026-11-17 修复：node-repl 的 computer use 用法（skill 指导 agent 写
-    // agent.computerUse.*）不经过切段（drora-cua MCP），Helper idle 自眠后无人重拉，
-    // 调用恒「starting up」。经 ensureBrokerAvailable 钩子接线懒启动：探活 socket，
-    // 不活则 open 直发 Helper（cuaLazyLaunch.ts，手动同款直发实测可服务真实调用）。
-    ensureBrokerAvailable: () => ensureCuaBrokerAvailable(env),
+    // 懒启动不在此接线：官方形态（upstream node-repl-host 与本地 ZCode.app dist
+    // server.js:123908-123915 逐字一致）capture 只传 socket+refreshMarker，Helper
+    // 懒启动兜底在 zcode-cua runtime 内部（官方 :121687 ensureBrokerAvailable 缺省值
+    // = ensureStandaloneHelperLaunched；本仓已按官方实物对齐还原到 runtime.ts）。
   });
 }
 

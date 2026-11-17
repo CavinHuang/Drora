@@ -23,6 +23,13 @@
     "docs/glm-parity-pass28-2026-10-09/parts/p28-b9-k2.md",
     "docs/upstream/zcode-v3.16.1-segment-plan.md",
     "specs/agents-team.md",
+    // 台账 7 缺陷族在案实锤；2026-11-17 对拍收口登记（台账 45-48，ef44a68b6）起本台账承载
+    // 契约键/通配字面量证据（ZCODE_、DRORA_、drora.*、__callDispose、DRORA_PLUGIN_CONFIG_*
+    // 等），变更件格式门实测 oxfmt markdown 强调规范化搅动——ZCODE_ 键面→ZCODE* 键面、
+    // drora.*→drora._、__callDispose→\_\_callDispose、generate_image→generate*image。台账
+    // 每条都是「文件:行+字面量」级同步仲裁证据，格式化即篡改证据，必须整件豁免（同台账 7
+    // 「含字面量的文档必须豁免」政策；specs/agents-team.md 等自研 spec 先例同款）。
+    "specs/drora-divergence-ledger.md",
     "docs/electron/docs/fiddles/**/*.html",
     "packages/zcode-cua/**",
     "packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js",

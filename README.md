@@ -13,7 +13,11 @@
 
 Drora 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Agent。本仓库包含客户端、后端服务、共享 UI，以及 Agent CLI 与运行时源码。
 
-当前同步官方 ZCode v3.16.1。远控复用官方公开页面与控制链路，自研能力通过扩展模块接入；详见 [迁移策略](specs/upstream-v3.16.1-migration.md) 和 [分段计划](docs/upstream/zcode-v3.16.1-segment-plan.md)。
+## 项目定位
+
+本仓库是官方 [ZCode](https://github.com/zai-org/ZCode) 开源版本的复原与改名发行版：品牌、包名、环境变量与命令名按[改名规范](specs/drora-rename.md)全量映射为 Drora；上游迭代全量跟随，分歧逐条登记于[分歧台账](specs/drora-divergence-ledger.md)。当前上游基线为 **ZCode v3.18.2**（同步战役与取舍见 [specs/upstream-v3.18.0-migration.md](specs/upstream-v3.18.0-migration.md) 系列）。
+
+在官方实现之上，以下自研能力以独立目录并存接入：移动端（`packages/mobile-web`）、自建远控 relay（`packages/relay-v2-server`）、桌面宠物、persona 人格系统、语音输入、obsidian / superpowers 等独有插件。`packages/zcode-cua*` 等还原权威区与官方发行物逐字对齐，保障对齐测试持续有效。工程规范（spec 先行、架构门禁、pre-push 校验）见 [AGENTS.md](AGENTS.md)。
 
 | 入口                 | 用途                                                           | 开发命令                       |
 | -------------------- | -------------------------------------------------------------- | ------------------------------ |
@@ -164,6 +168,17 @@ node apps/drora-cli/packages/cli/dist/drora.cjs --help
 
 运行时变量可在启动命令的环境中显式设置。随客户端发布的默认配置见 [config/README.md](config/README.md)。
 
+## 工程门禁
+
+| 命令                                        | 用途                                      |
+| ------------------------------------------- | ----------------------------------------- |
+| `pnpm typecheck`                            | 全仓类型检查                              |
+| `pnpm lint`                                 | Oxlint 静态检查                           |
+| `pnpm fmt:check`                            | 格式检查（oxfmt）                         |
+| `pnpm architecture:check --changed`         | 架构与模块边界检查                        |
+| `pnpm verify:pre-push`                      | 推送前综合校验（工作区/Lint/schema/架构） |
+| `pnpm test:engineering` / `pnpm test:drora` | 工程链回归 / 自研回归（清单见 AGENTS.md） |
+
 ## 打包
 
 第三方声明生成、发行校验流程及声明在发行物中的位置见 [third-party/README.md](third-party/README.md)。
@@ -235,18 +250,23 @@ node dist/drora/debug/drora/bin/drora.mjs --web \
 
 ## 仓库结构
 
-| 目录                                                 | 职责                                       |
-| ---------------------------------------------------- | ------------------------------------------ |
-| `packages/desktop`                                   | Electron Main、Host、Renderer 与桌面打包   |
-| `packages/web`                                       | Web 客户端                                 |
-| `packages/server`                                    | HTTP / WebSocket 服务与远程连接            |
-| `packages/drora-server-cli`                          | 独立 Server 启动与进程管理                 |
-| `packages/ui`                                        | 共享 React 组件、hooks 与 Zustand 状态     |
-| `packages/services`                                  | 业务服务与持久化                           |
-| `packages/shared`、`packages/rpc`、`packages/client` | 共享协议和类型、RPC 框架、Agent 客户端 SDK |
-| `packages/provider`、`packages/provider-node`        | Provider 公共能力与 Node 实现              |
-| `apps/drora-cli`                                     | Agent CLI、TUI、运行时与工具               |
-| `scripts`、`config`、`third-party`                   | 构建维护脚本、内置配置与第三方声明材料     |
+| 目录                                                 | 职责                                            |
+| ---------------------------------------------------- | ----------------------------------------------- |
+| `packages/desktop`                                   | Electron Main、Host、Renderer 与桌面打包        |
+| `packages/web`                                       | Web 客户端                                      |
+| `packages/server`                                    | HTTP / WebSocket 服务与远程连接                 |
+| `packages/drora-server-cli`                          | 独立 Server 启动与进程管理                      |
+| `packages/ui`                                        | 共享 React 组件、hooks 与 Zustand 状态          |
+| `packages/services`                                  | 业务服务与持久化                                |
+| `packages/shared`、`packages/rpc`、`packages/client` | 共享协议和类型、RPC 框架、Agent 客户端 SDK      |
+| `packages/provider`、`packages/provider-node`        | Provider 公共能力与 Node 实现                   |
+| `apps/drora-cli`                                     | Agent CLI、TUI、运行时与工具                    |
+| `packages/mobile-web`                                | 移动端 Web（自研）                              |
+| `packages/relay-v2-server`、`packages/relay-client`  | 自建远控 relay 服务与客户端（自研）             |
+| `packages/web-share`、`packages/share-ui`            | 会话分享应用（自研）                            |
+| `packages/zcode-cua`、`packages/zcode-cua-helper`    | Computer Use 还原权威区（与官方发行物逐字对齐） |
+| `apps/website`                                       | 产品官网                                        |
+| `scripts`、`config`、`third-party`                   | 构建维护脚本、内置配置与第三方声明材料          |
 
 ## 项目声明
 

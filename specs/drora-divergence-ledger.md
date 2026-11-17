@@ -727,3 +727,9 @@ knowledgeMigration ×1 既有项。
 - **背景**：台账 45-48 收口登记落库（提交 `ef44a68b6`）起，本台账正文承载「文件:行+字面量」级同步仲裁证据（`ZCODE_`、`DRORA_`、`drora.*`、`__callDispose`、`generate_image` 等契约键/通配字面量）；对齐分支变更件格式门对本文件实测 rc=1，oxfmt markdown 强调规范化搅动实测 `ZCODE_ 键面`→`ZCODE* 键面`、`drora.*`→`drora._`、`__callDispose`→`\_\_callDispose`、`generate_image`→`generate*image`（同台账 7 缺陷族，且改写对象是同步仲裁证据本身）。
 - **处置**：本文件整件加入 `.oxfmtrc.json` ignorePatterns（提交 `281d50975`，+7 行载因注释在案，豁免语义同台账 7 的 11 文件先例——不豁免则任何全仓 fmt 都会篡改台账）；终审第 2 轮裁决由授权方显式认可该豁免件并入对齐分支声明范围，本条即登记载体；台账 7 既有内容保持不动。
 - **下次同步注意**：升级 oxfmt 后按台账 7 政策以副本复测缺陷是否修复，修复则连同本件一并移除豁免、让 gate 重新接管；本台账后续新增一律追加编号条目，不改写既有条目。
+
+### 台账 50：browser-use api.json 排版终裁——逐字对齐上游紧凑形态（2026-11-17）
+
+- **背景**：台账 45 记 api.json 收口为 cherry-pick 落位，其 918 行展开排版与 `specs/browser-use-visualize-alignment-2026-10.md`「保留不改」登记同源于 CLI workspace 拆分前（根仓格式化器时代产物）；拆分后该文件归 apps/drora-cli 子树 oxfmt 0.47 管辖（紧凑形态为其不动点），而审计门禁 `verify-alignment.mjs` 对该件只认 exact（上游逐字）或根仓 oxfmt 探针形态——实测根仓 0.41 对上游紧凑副本原样保持（幂等），展开形态两路皆不可达（第 3 轮终审 FAIL 实证）。
+- **处置**：api.json 逐字采用上游 v3.18.2 变换树副本（提交 `7e0cfce11`，EOL 归一后 exact，措辞中性化已在官方形态内 codex=0，与子树 0.47 折叠产物逐字节一致）；spec「保留不改」对应 bullet 按第 1 轮 NO-GO 第 2 项方案 b 同步修订（该轮裁定明示授权「同步修订该 spec 与台账 45」）；台账 45 原文按 append-only 纪律不动，本条追加登记取代其该件排版表述。
+- **下次同步注意**：该文件下次同步直接取上游原样（同五件族其余四件口径），排版不再作为保留分歧登记；若上游 JSON 书写风格变化导致与本仓格式化器不动点分叉，按台账 47「formatter 形态差」双证法甄别，不重开排版裁定。

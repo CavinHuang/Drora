@@ -62,9 +62,12 @@ IAB file chooser 不支持、goto 后确认 DOMContentLoaded）全部是官方 0
 - 全部 zcode→drora 改名（含 `Symbol("drora.playwright.locatorDetails")` 与
   `Symbol.for("drora.node-repl.browser-control-bridge")` 注册表键——两侧契约一致，
   `specs/drora-rename.md` 规则 1–8）。
-- `docs/api.json` 的数组展开排版：我方格式化工具链产物，与官方紧凑排版语义等价
-  （JSON 解析后仅改名与已回退的措辞差异）；为字节对齐而改排版会与本仓 fmt 工具链
-  冲突，不做。
+- ~~`docs/api.json` 的数组展开排版~~（2026-11-17 终审裁定**取代**，见下条）：原决定作于
+  CLI workspace 拆分前，展开形态是根仓格式化器时代产物。
+- `docs/api.json` 排版改随现行工具链走**上游紧凑形态**（2026-11-17 终审裁定）：CLI 拆分后
+  该文件归 apps/drora-cli 子树 oxfmt 0.47 管辖，紧凑形态为其不动点，且与官方排版一致——
+  收口件逐字采用上游 v3.18.2 变换树副本（verify-alignment exact 达成），原「为字节对齐而
+  改排版会与本仓 fmt 工具链冲突」的前提不再成立；登记见台账 50（append-only 追加）。
 
 ## visualize-plugin 回退清单
 

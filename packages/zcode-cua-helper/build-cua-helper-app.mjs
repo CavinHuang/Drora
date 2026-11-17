@@ -52,6 +52,19 @@ function run(cmd, args, opts = {}) {
 const appVersion = JSON.parse(readFileSync(join(workspaceRoot, "package.json"), "utf8")).version;
 const helperVersion = process.env.CUA_HELPER_VERSION?.trim() || appVersion;
 const helperBuildId = process.env.CUA_HELPER_BUILD_ID?.trim() || "local-dev";
+// dev 变体身份覆盖（2026-11-17 dev CUA 全断终局修复）：Helper SEA 内的 bundle id 是
+// 编译期常量（helperConstants HELPER_BUNDLE_ID="dev.drora.cua-helper"，broker_info 上报
+// 与 peer 验证锚都用它）。此前 d76be9d2e 只改外壳 plist（CFBundleIdentifier=.dev），
+// 二进制内常量仍是 stable → live 复核「上报 stable ≠ 期望 .dev」恒 mismatch，Helper
+// 监听后 0.7s 被 terminateHelperPid 处决，host 永久 unhealthy、所有 CUA 调用
+// 「starting up」短路。构建期用本开关产出完整 .dev 身份：bundle 文本精确替换
+// 字面量 + plist + codesign identifier 三处同源。仅 dev 暂存链传值；发行构建不传。
+const bundleIdOverrideRaw = process.env.CUA_HELPER_BUNDLE_ID_OVERRIDE?.trim() || "";
+const STABLE_BUNDLE_ID = "dev.drora.cua-helper";
+const bundleIdOverride =
+  bundleIdOverrideRaw && bundleIdOverrideRaw.startsWith(STABLE_BUNDLE_ID)
+    ? bundleIdOverrideRaw
+    : "";
 const esbuildDefine = {
   __DRORA_CUA_HELPER_VERSION__: JSON.stringify(helperVersion),
 };
@@ -78,6 +91,23 @@ await esbuildBuild({
   // 原生插件不能被内联：helperAddonLoader 按 ZCODE_CUA_HELPER_ADDON 运行时加载
   external: ["sharp", "koffi", "ax_native.node"],
 });
+if (bundleIdOverride) {
+  // 精确匹配带引号的 stable 字面量（"dev.drora.cua-helper.dev" 等长字面量天然不命中）：
+  // helperConstants 的 HELPER_BUNDLE_ID 赋值、CUA_HELPER_BUNDLE_IDS 集合成员与 peer
+  // 校验锚全部随之统一为 override 身份——Helper 自报与自验自洽。minify 保留字符串字面量。
+  const before = readFileSync(bundlePath, "utf8");
+  const needle = JSON.stringify(STABLE_BUNDLE_ID);
+  const hitCount = before.split(needle).length - 1;
+  if (hitCount === 0) {
+    throw new Error(
+      `bundle id override failed: stable literal ${needle} not found in bundle (build pipeline changed?)`,
+    );
+  }
+  writeFileSync(bundlePath, before.split(needle).join(JSON.stringify(bundleIdOverride)));
+  console.log(
+    `[build-cua-helper-app] bundle id override → ${bundleIdOverride} (replaced ${hitCount} literals)`,
+  );
+}
 
 // 2) SEA 配置 + blob
 writeFileSync(
@@ -170,7 +200,7 @@ writeFileSync(
   <key>CFBundleDisplayName</key><string>Drora Computer Use</string>
   <key>CFBundleExecutable</key><string>Drora Computer Use</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleIdentifier</key><string>dev.drora.cua-helper</string>
+  <key>CFBundleIdentifier</key><string>${bundleIdOverride || STABLE_BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Drora Computer Use</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -281,7 +311,7 @@ run("/usr/bin/codesign", [
   "--sign",
   "-",
   "--identifier",
-  "dev.drora.cua-helper",
+  bundleIdOverride || STABLE_BUNDLE_ID,
   helperExecutable,
 ]);
 run("/usr/bin/codesign", [
@@ -289,7 +319,7 @@ run("/usr/bin/codesign", [
   "--sign",
   "-",
   "--identifier",
-  "dev.drora.cua-helper",
+  bundleIdOverride || STABLE_BUNDLE_ID,
   join(outAppDir, appName),
 ]);
 

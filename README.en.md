@@ -17,7 +17,7 @@ Drora is an AI coding workspace with desktop, browser, and terminal interfaces. 
 
 This repository is a restored and renamed distribution of the official open-source [ZCode](https://github.com/zai-org/ZCode): branding, package names, environment variables, and command names are mapped to Drora per the [rename spec](specs/drora-rename.md). Upstream iterations are followed in full, and every divergence is recorded in the [divergence ledger](specs/drora-divergence-ledger.md). The current upstream baseline is **ZCode v3.18.2** (alignment campaigns and decisions: [specs/upstream-v3.18.0-migration.md](specs/upstream-v3.18.0-migration.md) series).
 
-Self-developed capabilities live alongside the official tree in dedicated directories: mobile web (`packages/mobile-web`), the self-hosted remote-control relay (`packages/relay-v2-server`), desktop pets, the persona system, voice input, and Drora-only plugins such as obsidian and superpowers. Restoration zones such as `packages/zcode-cua*` stay byte-aligned with the official distribution to keep alignment tests effective. Engineering governance (spec-first workflow, architecture gates, pre-push checks) is described in [AGENTS.md](AGENTS.md).
+Self-developed capabilities live alongside the official tree in dedicated directories: mobile web (`packages/mobile-web`), the self-hosted remote-control relay server (`packages/relay-v2-server`), desktop pets, the persona system, voice input, agents-team multi-agent collaboration, the Drora-only obsidian plugin, plus the self-developed extension host seams (`drora-extensions` / `plugin-ui`) and the product website (`apps/website`). Restoration zones such as `packages/zcode-cua*` stay byte-aligned with the official distribution to keep alignment tests effective. Engineering governance (spec-first workflow, architecture gates, pre-push checks) is described in [AGENTS.md](AGENTS.md).
 
 | Interface                    | Purpose                                                                                   | Development command            |
 | ---------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------ |
@@ -252,8 +252,7 @@ Open `http://127.0.0.1:3030` to validate the complete flow, with one backend ser
 | `packages/provider`, `packages/provider-node`        | Common provider capabilities and Node implementations                                   |
 | `apps/drora-cli`                                     | Agent CLI, TUI, runtime, and tools                                                      |
 | `packages/mobile-web`                                | Mobile web (self-developed)                                                             |
-| `packages/relay-v2-server`, `packages/relay-client`  | Self-hosted remote-control relay server and client (self-developed)                     |
-| `packages/web-share`, `packages/share-ui`            | Session sharing apps (self-developed)                                                   |
+| `packages/relay-v2-server`                           | Self-hosted remote-control relay server (self-developed)                                |
 | `packages/zcode-cua`, `packages/zcode-cua-helper`    | Computer Use restoration zone (byte-aligned with the official distribution)             |
 | `apps/website`                                       | Product website                                                                         |
 | `scripts`, `config`, `third-party`                   | Build and maintenance scripts, built-in configuration, and third-party notice materials |

@@ -17,7 +17,7 @@ Drora 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Age
 
 本仓库是官方 [ZCode](https://github.com/zai-org/ZCode) 开源版本的复原与改名发行版：品牌、包名、环境变量与命令名按[改名规范](specs/drora-rename.md)全量映射为 Drora；上游迭代全量跟随，分歧逐条登记于[分歧台账](specs/drora-divergence-ledger.md)。当前上游基线为 **ZCode v3.18.2**（同步战役与取舍见 [specs/upstream-v3.18.0-migration.md](specs/upstream-v3.18.0-migration.md) 系列）。
 
-在官方实现之上，以下自研能力以独立目录并存接入：移动端（`packages/mobile-web`）、自建远控 relay（`packages/relay-v2-server`）、桌面宠物、persona 人格系统、语音输入、obsidian / superpowers 等独有插件。`packages/zcode-cua*` 等还原权威区与官方发行物逐字对齐，保障对齐测试持续有效。工程规范（spec 先行、架构门禁、pre-push 校验）见 [AGENTS.md](AGENTS.md)。
+在官方实现之上，以下自研能力以独立目录并存接入：移动端（`packages/mobile-web`）、自建远控 relay 服务（`packages/relay-v2-server`）、桌面宠物、persona 人格系统、语音输入、agents-team 多代理协作、obsidian 独有插件，以及自研扩展宿主接缝（`drora-extensions` / `plugin-ui`）与产品官网（`apps/website`）。`packages/zcode-cua*` 等还原权威区与官方发行物逐字对齐，保障对齐测试持续有效。工程规范（spec 先行、架构门禁、pre-push 校验）见 [AGENTS.md](AGENTS.md)。
 
 | 入口                 | 用途                                                           | 开发命令                       |
 | -------------------- | -------------------------------------------------------------- | ------------------------------ |
@@ -262,8 +262,7 @@ node dist/drora/debug/drora/bin/drora.mjs --web \
 | `packages/provider`、`packages/provider-node`        | Provider 公共能力与 Node 实现                   |
 | `apps/drora-cli`                                     | Agent CLI、TUI、运行时与工具                    |
 | `packages/mobile-web`                                | 移动端 Web（自研）                              |
-| `packages/relay-v2-server`、`packages/relay-client`  | 自建远控 relay 服务与客户端（自研）             |
-| `packages/web-share`、`packages/share-ui`            | 会话分享应用（自研）                            |
+| `packages/relay-v2-server`                           | 自建远控 relay 服务（自研）                     |
 | `packages/zcode-cua`、`packages/zcode-cua-helper`    | Computer Use 还原权威区（与官方发行物逐字对齐） |
 | `apps/website`                                       | 产品官网                                        |
 | `scripts`、`config`、`third-party`                   | 构建维护脚本、内置配置与第三方声明材料          |

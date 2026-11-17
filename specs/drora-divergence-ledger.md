@@ -684,3 +684,40 @@ knowledgeMigration ×1 既有项。
 
 - **依据**：specs/voice-agent-integration.md §11（2026-11-15 增补，含验收场景）；适配器 `packages/ui/src/voice/officialServerAsrAdapter.ts`；路由 `packages/ui/src/voice/resolveAsrAdapter.ts`（officialSupported 缺省 false fail-closed）；装配 `packages/ui/src/voice/useVoiceEntrySupport.ts`；互斥门 `packages/ui/src/v4/ConversationComposer.tsx`（官方按钮渲染条件 + 中文载因注释）；测试 `officialServerAsrAdapter.test.ts` / `officialVoiceButtonGate.test.ts` / `resolveAsrAdapter.test.ts` / `V4ComposerVoiceEntry.test.tsx`（official 回退回归）。
 - **下次同步注意**：上游若改官方 voice-input 模块（事件形状 `VoiceInputEvent`、`IVoiceInputService` 方法签名、`startPcmCapture` 采集契约、`microphone.ensureAccess` 返回值），桥接句柄 `OfficialServerAsrEngineHandle` 的结构兼容会先在 typecheck 红——按「适配器放宽 string code 兜底 network」的既有映射语义对齐，不改官方文件；上游若给官方按钮加新渲染条件，`resolveOfficialVoiceButtonVisible` 的 officialAvailable 输入侧（voiceInput.available && remoteAvailable）在 ConversationComposer 组合点同步；官方 wdio 17 例与本仓互斥门共存的前提=默认 voiceComposerEntryHidden=true 不变（该默认值属 §6.1 冻结裁决）。
+
+## 2026-11-17 对拍审计收口与裁定（台账 45-48）
+
+**登记性质**：v3.18.2 对拍审计（`docs/upstream-parity-audit-2026-11-17/`，基线 `refs/upstream-trees/v3.18.2` 改名变换树，全集 26,319 件、审查面 2,100 件）收口实施完成后的裁定登记。审计遗留四组待办——缺口 5 件（审计报告 §4.1/§7.1）、未归类 254 件格式债族（§4.2/§7.2）、待人工 3 件（§4.2）、broker.d.ts 空行微差（§7.2）——本节逐组裁定销账，审计未归类 254 件就此清零。
+
+### 台账 45：browser-use 插件文档五件 Codex 措辞缺口收口——跟进上游中性化（2026-11-17）
+
+- **上游行为**：上游 v3.18.2 的 browser-use 插件五件文档已中性化措辞，Codex 计数全为 0（审计 §7.1 全仓共享文件 Codex 标记扫蕾：15 件命中逐一甄别，此五件为上游=0、本仓>0 的缺口族；其余 10 件命中经审计全部排除——注释级 OUR_EXTENSION/MERGE_RESIDUE、自研桌面宠物域 Codex 格式命名与生成物路径、third-party provenance 来源记录，均非缺口）。
+- **本仓行为（缺口→已收口）**：本仓 HEAD 曾保留 fork 期 Codex 措辞且查无任何保留裁定（specs/台账/rename spec/战役终审 grep 零命中）——`apps/drora-cli/packages/browser-use-plugin/docs/api.json` 1 处（首轮复核改判「有意分歧」，二轮翻案回升：上游已中性化而本仓未跟，改判依据不成立）、`docs/overview.md` 1 处（首轮漏网，二轮补列）、`docs/playwright.md` 3 处（首轮 GAP_SUSPECTED 复核成立）、`docs/workflow.md` 1 处（首轮漏网，二轮补列）、`skills/control-browser/SKILL.md` 4 处（首轮 GAP_SUSPECTED 复核成立）。五件同一性质=同族 fork 期残留、同族未合并修复件。收口=**cherry-pick -x 6719fd858 落位**：落位提交 `ff926143c`（committer date 2026-11-17 11:58），提交信息携带 `(cherry picked from commit 6719fd858ce01a5f0f661d570760afb219a96a1a)`；原提交在未合入分支 `fix/d-g20-1-and-cleanups`。本会话机械复核：五件 HEAD 版 `grep -ci codex` 实测 0/0/0/0/0。
+- **裁定**：**跟进上游**。文档域措辞、非 wire 契约非功能差异；保留无裁定依据即按缺口处理。
+- **依据**：审计报告 `docs/upstream-parity-audit-2026-11-17/work/report/00-总结报告.md` §4.1/§7.1（五件清单与计数表；playwright.md/SKILL.md 在 6719fd858 版与上游变换树 EOL 归一后 sha256 全等、`git merge-base --is-ancestor` 实测 6719fd858 非 HEAD 祖先的升级证据）；`specs/browser-use-visualize-alignment-2026-10.md`（pick 自带的对照轮登记：api.json「Codex-compatible」词源考古 db98147cf、intentional 差异收口与归因注释迁移）。
+- **下次同步注意**：browser-use 插件文档域的 Codex 措辞以上游为准正常吸收，不再保留；上游若因产品语义变化重新引入 Codex 字样，按内容变更甄别，不按本条回滚。pick 另携带的 4 件非措辞触面（browser-use-plugin/scripts/build.mjs、core browser-client documentation.ts/facade.ts、visualize lucide 残注剥离）随原提交语义走，无独立裁定面。
+
+### 台账 46：zcode-cua broker.d.ts 逐字节对齐上游 v3.18.2——补第 2 行空行（2026-11-17）
+
+- **上游行为**：上游 v3.18.2 `packages/zcode-cua/broker.d.ts` 首个 export 行后（第 2 行）有 1 个空行再接声明块。
+- **本仓行为（微差→已收口）**：本仓还原权威区该文件缺此空行（审计 §7.2 oxfmt 探针余 8 件之一：「上游多 1 个空行本仓未跟——还原权威区逐字保真区的微差」）。收口=提交 `0e940f8c5`（`fix(cua): broker.d.ts 逐字节对齐上游 v3.18.2（补第 2 行空行，还原区保真）`，+1 行）补齐。本会话复核：HEAD 版第 2 行实测为空行，BROKER_SOCKET_ENV/BROKER_UNAVAILABLE_ENV 声明块与上游一致。
+- **裁定**：**跟进上游**。packages/zcode-cua 还原权威区以逐字节保真为验收口径（台账 40#5 同族）；空行虽纯格式，该区按逐字节口径补齐而非豁免。
+- **依据**：审计报告 §7.2（探针不通过清单 broker.d.ts 条）；提交 `0e940f8c5` diff（`@@ -1,4 +1,5 @@` 第 2 行 + 空行）。
+- **下次同步注意**：还原权威区文件同步后 diff 应为零；此类字节级微差按本条随手收口即可，不再逐条登记。
+
+### 台账 47：对拍审计格式债族批量裁定——未归类 254 件清零（2026-11-17）
+
+- **背景**：审计审查面 2,100 件中 254 件 UNCLASSIFIED（§2.2），首轮逐件载「归一化词元级等价」证据；二轮 oxfmt 探针终审把主张升级为机器复现（§7.2）。
+- **机械证据（oxfmt 探针，`docs/upstream-parity-audit-2026-11-17/scripts/verify-fmtdebt3.mjs`）**：把上游变换树副本经本仓 `oxfmt -c=.oxfmtrc.json` 格式化后与本仓文件做 EOL 归一逐字节对比——**246/254 逐字节一致**，坐实 formatter 形态差（本仓 oxfmt/prettier 0.41 全仓 sweep 形态 vs 上游 formatter 形态，内容零差）。
+- **余 8 件去向**：3 件待人工→台账 48；1 件 broker.d.ts→台账 46；**4 件 formatter 风格差**：`packages/ui/src/lib/builtinSkillI18n.ts`（引号键+折行）、`packages/ui/src/v4/composer/useCodeCommentContexts.ts`（Pick 单行形态）、`apps/drora-cli/packages/android-emulator-plugin/tsconfig.json` 与 `apps/drora-cli/packages/ios-simulator-plugin/tsconfig.json`（JSON 书写风格）——语义零差异且非本仓 oxfmt 产出（疑 prettier/手写形态），归格式债族注记一并裁定。
+- **裁定**：**保持本仓 formatter 形态、不采纳上游字节**。理由：①采纳即被本仓 `pnpm fmt:check` 门禁改写/打回，破坏 fmt 一致性（台账 38 同族教训）；②与 `.agents/skills` 整树裁定（`specs/upstream-v3.18.0-migration.md` §394）及 markdown 豁免先例（台账 7/38）同款政策——formatter 形态差不构成需跟进的内容差异。未归类 254 件就此清零。
+- **下次同步注意**：下轮对拍出现同族「formatter 形态差」批件时，按台账 38 双证判定法 + 本条 oxfmt 探针法批量坐实销账，不逐件人工；仅探针不通过件进入逐件甄别（按台账 48 形态就近补登）。
+
+### 台账 48：三件待人工件裁定——审计实证、有意保留（2026-11-17）
+
+**来源**：审计 §4.2「需逐件人工甄别的 3 件」（二轮探针不通过、差异内容逐行复现，§7.2）；审计建议「补裁定记录（台账一条即销账）」，本条即销账载体。本会话对三件均实做了与上游树的 diff 复核。
+
+- **① `apps/drora-cli/packages/adapters/tests/logging.test.ts`（medium 置信）**：本仓两处补 `.sort()`——:292 写入侧 `Promise.all` 数组、:304 断言期望字面量。机制：上游断言形态为「actual 侧 `files.sort()` 对手排字面量」，改名 zcode→drora 后字面量 `[other-…, drora-…]` 脱离字典序（d<o），与 sort 后的 actual 不再一致，断言自相矛盾；期望字面量补 `.sort()` 使断言自洽（写入侧同款同批携带）。`git log -S'.sort()'` 实测该补丁自 `780721e74`（v3.15.1 合并）携带至今；本会话改名归一后与上游全文 diff 仅剩 :292/:304 两处 `.sort()` 与 env 键改名族，零其他语义差。**裁定=有意保留**（测试断言修正，非产品行为分歧）。
+- **② `packages/desktop/test/e2e/feedback/upload/feedback-upload-privacy.test.ts`**：`fieldLabels[index] ?? ""` 类型收紧（:153），:151-152 两行中文载因（`toHaveAttribute` 第二参需 string；`noUncheckedIndexedAccess` 下 entries() 索引为 `string|undefined`）。本会话 diff 复核：除该 hunk 外与上游差异均为改名族。**裁定=有意保留**（类型收紧+载因在案，属测试修复族）。
+- **③ `packages/zcode-cua/request-access-contract.d.ts`**：仅新增 :1-2 两行中文载因注释（对齐上游 v3.18.2 桩 d.ts 具名接口 CuaRequestAccessStatus/CuaRequestAccessStatusSchema，此前仅暴露 zod 推导类型、import 具名接口会失败；运行时 schema 不动），接口本体与上游逐行一致。本会话 diff 复核：+2 行注释、零接口差。**裁定=有意保留**（还原区注释级载因，台账 37 R3 同族收口的就地注释）。
+- **下次同步注意**：三件下次同步再浮出时按本条直接销账，不重开甄别；上游若自修 logging.test.ts 断言形态、或对②③同位置自行改动，以 theirs 为准对齐复核（届时本条保留即告终结，按编号不灭规则标注回退对齐）。

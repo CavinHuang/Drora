@@ -1171,7 +1171,7 @@ nodes:
         file: "packages/ui/src/settings/pluginStoreListing.ts"
       - symbol: "OFFICIAL_PLUGIN_DEFINITIONS"
         file: "apps/drora-cli/packages/bootstrap/src/app/official-plugin-definitions.ts"
-      - file: "apps/drora-cli/packages/drora-cua-plugin/skills/computer-use/SKILL.md"
+      - file: "apps/drora-cli/packages/zcode-cua-plugin/skills/computer-use/SKILL.md"
 
   - id: "capability.conversation-runtime"
     kind: "capability"
@@ -3788,7 +3788,7 @@ nodes:
       - "docs/cua-permission-broker/cua-dev-mcp-runtime-assets.md"
     codeSeeds:
       - file: "scripts/build-desktop-agent-cli.mjs"
-      - file: "apps/drora-cli/packages/drora-cua-plugin/scripts/computer-use-client.mjs"
+      - file: "apps/drora-cli/packages/zcode-cua-plugin/scripts/computer-use-client.mjs"
       - symbol: "resolveOfficialPluginRoots"
         file: "apps/drora-cli/packages/bootstrap/src/app/bundled-plugins.ts"
 
@@ -3817,7 +3817,7 @@ nodes:
       - symbol: "createComputerUseRuntime"
         file: "packages/zcode-cua/src/tools/computer-use-runtime.ts"
       - symbol: "setupComputerUseRuntime"
-        file: "apps/drora-cli/packages/drora-cua-plugin/scripts/computer-use-client.mjs"
+        file: "apps/drora-cli/packages/zcode-cua-plugin/scripts/computer-use-client.mjs"
     invariants:
       - "Session keys use workspaceKey + remoteSessionId + sessionId."
       - "AccessibilitySession, frame freshness, kill switch, input holds, and possibly-sent remain runtime-owned."

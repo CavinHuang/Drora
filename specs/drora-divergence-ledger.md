@@ -733,3 +733,11 @@ knowledgeMigration ×1 既有项。
 - **背景**：台账 45 记 api.json 收口为 cherry-pick 落位，其 918 行展开排版与 `specs/browser-use-visualize-alignment-2026-10.md`「保留不改」登记同源于 CLI workspace 拆分前（根仓格式化器时代产物）；拆分后该文件归 apps/drora-cli 子树 oxfmt 0.47 管辖（紧凑形态为其不动点），而审计门禁 `verify-alignment.mjs` 对该件只认 exact（上游逐字）或根仓 oxfmt 探针形态——实测根仓 0.41 对上游紧凑副本原样保持（幂等），展开形态两路皆不可达（第 3 轮终审 FAIL 实证）。
 - **处置**：api.json 逐字采用上游 v3.18.2 变换树副本（提交 `7e0cfce11`，EOL 归一后 exact，措辞中性化已在官方形态内 codex=0，与子树 0.47 折叠产物逐字节一致）；spec「保留不改」对应 bullet 按第 1 轮 NO-GO 第 2 项方案 b 同步修订（该轮裁定明示授权「同步修订该 spec 与台账 45」）；台账 45 原文按 append-only 纪律不动，本条追加登记取代其该件排版表述。
 - **下次同步注意**：该文件下次同步直接取上游原样（同五件族其余四件口径），排版不再作为保留分歧登记；若上游 JSON 书写风格变化导致与本仓格式化器不动点分叉，按台账 47「formatter 形态差」双证法甄别，不重开排版裁定。
+
+### 台账 51：对拍审计 §4.3 技术债清偿——2 销案 + 4 修复 + 1 口径修正（2026-11-17）
+
+- **背景**：对拍审计终稿 §4.3 列 7 条技术债（其中「合并 fix/d-g20-1」1 条已随收口 cherry-pick 落库销项），本条登记其余 6 条的清偿与去向；执行前逐条实做侦察，两条审计口径已过时故销案。
+- **销案 2**：① `apps/drora-cli/packages/core/tests/prompt-attachments.test.ts`「win32 盘符兜底断言」——现形态已平台中立（:89-92 期望两侧同为 `resolve(path)`，载因注释在案），vitest 单文件 31/31 通过，审计口径过时；② THIRD-PARTY-NOTICES.md 残文——审计所称「electron/148 件与 noto-sans-sc LICENSE 引用」实测零命中（noto 全文零命中、148 仅存在于 notice 哈希），v3.18 战役 notices 重跑时已清。
+- **修复 4**：① README.en.md 孤儿 `</div>`（:3，29ad1a149 删开头 div 残留）——删除该行，与 README.md 对应块形态一致；② plugin-compat.md :463「hooks from third-party Marketplace plugins」列于 unsupported/diagnostic-only 与实现矛盾——从该列表移除并补行为说明段（`canRunPluginHooks` 恒放行、逐插件 trust 为未来升级路径；载因注释在 adapters/src/plugins/index.ts:438-441）；③ drora-feature-graph.yaml 三处 `drora-cua-plugin`→`zcode-cua-plugin`（:1174/:3791/:3820，改名豁免区实盘路径；改后目标文件实存验证通过、零残留）；④ fixtures 双代 manifest 孤儿副本移除（plugin-mcp-skill/e2e-plugin-mcp-ping 与 subagent-refresh-plugin 两处 `.drora-plugin/`，与各自 `.zcode-plugin/` 逐字节一致、全仓零代码引用，宿主发现约定只读 `.zcode-plugin`）。
+- **口径修正 1**：`docs/upstream-parity-audit-2026-11-17/scripts/build-manifest.mjs` 的 `postMergeCount` 由 postMerge 集大小改为与对拍全集求交后的计数——log `--name-only` 会列出区间内已删除文件的旧路径（1af1c28fc 清理的 shell 垃圾空文件）且 diff 改名检测跳过时路径集不完整，37 vs 35 的差 2 即此口径差；既有审计产物不重生成。
+- **遗留**：fix/d-g20-1-and-cleanups 剩 3 笔 cua vendored 对齐（42128a600/f1619365f/968cff8a1，既有待裁项，非本轮面）。

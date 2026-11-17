@@ -460,12 +460,16 @@ Compatibility levels:
 
 Unsupported or diagnostic-only fields are ignored with diagnostics:
 
-- `hooks` from third-party Marketplace plugins
 - `outputStyles`
 - `lspServers`
 - `channels`
 - `settings`
 - marketplace-only metadata not needed at runtime
+
+Third-party Marketplace plugin `hooks` are deliberately not in this list: they
+run by default, same as built-in and official plugins (`canRunPluginHooks`
+currently returns true unconditionally). A per-plugin trust allowlist (for
+example a user-config whitelist) remains a possible future upgrade path.
 
 `agents` declarations without a discovered source file, such as object metadata
 or a single-file path, do not produce runtime profiles; directory support is

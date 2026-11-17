@@ -721,3 +721,9 @@ knowledgeMigration ×1 既有项。
 - **② `packages/desktop/test/e2e/feedback/upload/feedback-upload-privacy.test.ts`**：`fieldLabels[index] ?? ""` 类型收紧（:153），:151-152 两行中文载因（`toHaveAttribute` 第二参需 string；`noUncheckedIndexedAccess` 下 entries() 索引为 `string|undefined`）。本会话 diff 复核：除该 hunk 外与上游差异均为改名族。**裁定=有意保留**（类型收紧+载因在案，属测试修复族）。
 - **③ `packages/zcode-cua/request-access-contract.d.ts`**：仅新增 :1-2 两行中文载因注释（对齐上游 v3.18.2 桩 d.ts 具名接口 CuaRequestAccessStatus/CuaRequestAccessStatusSchema，此前仅暴露 zod 推导类型、import 具名接口会失败；运行时 schema 不动），接口本体与上游逐行一致。本会话 diff 复核：+2 行注释、零接口差。**裁定=有意保留**（还原区注释级载因，台账 37 R3 同族收口的就地注释）。
 - **下次同步注意**：三件下次同步再浮出时按本条直接销账，不重开甄别；上游若自修 logging.test.ts 断言形态、或对②③同位置自行改动，以 theirs 为准对齐复核（届时本条保留即告终结，按编号不灭规则标注回退对齐）。
+
+### 台账 49：台账文件自身 oxfmt 豁免落地登记（2026-11-17）
+
+- **背景**：台账 45-48 收口登记落库（提交 `ef44a68b6`）起，本台账正文承载「文件:行+字面量」级同步仲裁证据（`ZCODE_`、`DRORA_`、`drora.*`、`__callDispose`、`generate_image` 等契约键/通配字面量）；对齐分支变更件格式门对本文件实测 rc=1，oxfmt markdown 强调规范化搅动实测 `ZCODE_ 键面`→`ZCODE* 键面`、`drora.*`→`drora._`、`__callDispose`→`\_\_callDispose`、`generate_image`→`generate*image`（同台账 7 缺陷族，且改写对象是同步仲裁证据本身）。
+- **处置**：本文件整件加入 `.oxfmtrc.json` ignorePatterns（提交 `281d50975`，+7 行载因注释在案，豁免语义同台账 7 的 11 文件先例——不豁免则任何全仓 fmt 都会篡改台账）；终审第 2 轮裁决由授权方显式认可该豁免件并入对齐分支声明范围，本条即登记载体；台账 7 既有内容保持不动。
+- **下次同步注意**：升级 oxfmt 后按台账 7 政策以副本复测缺陷是否修复，修复则连同本件一并移除豁免、让 gate 重新接管；本台账后续新增一律追加编号条目，不改写既有条目。

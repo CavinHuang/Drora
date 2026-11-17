@@ -619,7 +619,23 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     ...(dataBaseDir !== homedir() ? { DRORA_DATA_BASE_DIR: dataBaseDir } : {}),
     ...(windowsAppInstallDir ? { [DRORA_WINDOWS_APP_INSTALL_DIR_ENV]: windowsAppInstallDir } : {}),
     ...(bundledCuaHelperAppPath
-      ? { [DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV]: bundledCuaHelperAppPath }
+      ? {
+          [DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV]: bundledCuaHelperAppPath,
+          // 修复原因（2026-11-17，dev CUA 全断终局）：本函数是 host env 的显式键清单，
+          // 此前未透传 ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL——host 进程内 Nh(env) 的
+          // Ps() 判定恒 false，期望 bundle id 回落 stable（dev.drora.cua-helper），而
+          // dev-desktop 变体安装的 Helper 是 dev.drora.cua-helper.dev → managed host
+          // live 复核 mismatch → terminateHelperPid("unexpected bundle id") 在监听后
+          // ~0.7s SIGTERM（三份 1052B exit log 同签名）→ host 永久 unhealthy，所有
+          // CUA 调用在拨号前被 "starting up" 短路。安装链在 main 进程（env 完整）按
+          // dev 变体装好，host 侧却按 stable 复核——两进程 env 不一致是撕裂根源。
+          // bundled path 仅 darwin dev 存在，透传条件与之同域（发行打包不进本分支）。
+          ...(["1", "true", "on"].includes(
+            rawInheritedEnv.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL?.trim().toLowerCase() ?? "",
+          )
+            ? { ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1" }
+            : {}),
+        }
       : {}),
     // 第五十五轮：随包 Helper 构建身份随 host env 下发（spec §六：main 是唯一读取点；
     // host 侧安装器此前回落 WC 常量，与自建 drora-* buildId 失配导致首次安装校验必败）。

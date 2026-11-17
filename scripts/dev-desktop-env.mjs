@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { isRealComputerUseProducerInstalled } from "../packages/desktop/scripts/computer-use-producer.mjs";
@@ -25,9 +25,6 @@ const computerUseDevEnv = hasComputerUseProducer ? await resolveComputerUseDevEn
 
 async function resolveComputerUseDevEnv() {
   const { DEV_HELPER_APP_NAME } = await import("@drora/drora-cua/broker/helperConstants");
-  // Dev 链专属 CUA runtime 目录（跨 App socket 隔离，见下方 env 注入注释）。
-  const devCuaRuntimeDir = join("/tmp", `zcode-cua-${process.getuid()}-droradev`);
-  mkdirSync(join(devCuaRuntimeDir, "zcode-cua"), { recursive: true });
   const sourceBuiltCuaHelperVersion = JSON.parse(
     readFileSync(join(repoRoot, "package.json"), "utf8"),
   ).version;
@@ -66,23 +63,16 @@ async function resolveComputerUseDevEnv() {
       ? {
           DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
           ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
-          // 跨 App 互堵根治（2026-11-16，三次实测咬人：9 月第 57 轮、11-15/16）：
-          // brokerRuntimeDir 的 darwin 分支把稳定 socket 固定在 /tmp/zcode-cua-<uid>/
-          // broker.sock（socket-path.ts），官方插件 Helper（~/.zcode/computer-use，
-          // agent 会话的 computer-use 插件用）与 Drora 产品 Dev Helper（本链）共用该
-          // 全局路径——一方孤儿/残留即令另一方「starting up, not accepting
-          // connections」全断，且 pruneStaleBrokerSockets 只回收临时 socket、稳定
-          // socket 僵尸无自愈。Dev 链注入专属 socket 与 runtime 目录隔离出全局租约：
-          // socket 路径全链由注入驱动（resolveBrokerSocketPath env 注入优先，launcher
-          // 经 --permission-broker-socket 显式传参），XDG_RUNTIME_DIR 同步隔离 exit
-          // log/临时 socket/refresh marker。仅 dev env 生效；发行链走缺省全局路径，
-          // 官方 ZCode.app 互不影响。
-          ZCODE_CUA_PERMISSION_BROKER_SOCKET: join(
-            devCuaRuntimeDir,
-            "zcode-cua",
-            "broker.sock",
-          ),
-          XDG_RUNTIME_DIR: devCuaRuntimeDir,
+          // 回滚说明（2026-11-17，回归修复 e816ddbb5 的 env 注入）：
+          // ZCODE_CUA_PERMISSION_BROKER_SOCKET/XDG_RUNTIME_DIR 的 dev 隔离注入经
+          // 全局 env 传播进 agent 会话，劫持了官方 computer-use 插件 MCP（该键正是
+          // 插件 MCP 的 socket 注入契约键，mcp/server.ts readTrimmed(env, ...) 优先
+          // 消费）——插件被连到无人监听的隔离 socket，「starting up, not accepting
+          // connections」重试到操作超时。desktopRuntimeEnv 对 host 与 agent CLI 是
+          // 同一份 env（无 host-only 分层），跨链 env 注入在本架构下不可行。产品链
+          // Helper 回落全局 socket（/tmp/zcode-cua-<uid>/broker.sock，与官方插件
+          // Helper 共用，互堵风险由 Helper 正常生命周期管理收敛）；跨 App socket
+          // 隔离若要重做，须先落 host-only env 分层（spec 待立）。
         }
       : {}),
     // Windows 侧对应物：缺省把 CUA runtime 绑到本 checkout 已安装的 producer，

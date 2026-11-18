@@ -721,6 +721,9 @@ async function callWithWarmupRetry(client, method, params, options) {
   const sleep = options.sleep ?? defaultSleep;
   const invoke = options.callOnce ?? ((c, m, p) => c.call(m, p));
   let refreshObserved = options.refreshObserved === true;
+  // 官方 dist:114975：launchInFlight 顶层声明——跨 attempt 粘性（一旦观察到拉起
+  // 在途，后续迭代 stopAt 恒取绝对期限，即使 onUnavailable 后来返回 false）。
+  let launchInFlight = false;
   let currentClient = client;
   let attempt = 0;
   while (true) {
@@ -752,7 +755,6 @@ async function callWithWarmupRetry(client, method, params, options) {
       // 后下方 stopAt 直接取绝对期限（覆盖 Helper 冷启动窗口）——缺此段时首败即按
       // min(绝对时间戳, 相对窗口 2000)=2000 恒过期立即抛出，warmup 环形同虚设
       // （2026-11-18 实测 2ms 抛出定位）。
-      let launchInFlight = false;
       if (options.onUnavailable !== void 0) {
         const launched = await options.onUnavailable();
         launchInFlight = launchInFlight || launched === true;
@@ -1219,6 +1221,18 @@ var BrokerClient = class {
       opts,
     );
     session?.acceptWindowsOperationResult?.(context, result);
+    // 官方 dist:115414-115419：win32 操作的内部证据键不进工具结果——含其一即
+    // 浅拷贝剥离后返回公共视图（darwin 无此键，零开销路径）。
+    if (
+      result &&
+      typeof result === "object" &&
+      ("windows_operation_evidence" in result || "windows_operation_associations" in result)
+    ) {
+      const publicResult = { ...result };
+      delete publicResult.windows_operation_evidence;
+      delete publicResult.windows_operation_associations;
+      return publicResult;
+    }
     return result;
   }
   async invoke(method, params, opts) {

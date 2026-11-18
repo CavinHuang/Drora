@@ -697,6 +697,7 @@ async function callWithWarmupRetry(client, method, params, options) {
   const sleep = options.sleep ?? defaultSleep;
   const invoke = options.callOnce ?? ((c, m, p) => c.call(m, p));
   let refreshObserved = options.refreshObserved === true;
+  let launchInFlight = false;
   let currentClient = client;
   let attempt = 0;
   while (true) {
@@ -723,7 +724,6 @@ async function callWithWarmupRetry(client, method, params, options) {
       if (monotonic() >= options.absoluteDeadlineMs) {
         throw exc;
       }
-      let launchInFlight = false;
       if (options.onUnavailable !== void 0) {
         const launched = await options.onUnavailable();
         launchInFlight = launchInFlight || launched === true;
@@ -1145,6 +1145,12 @@ var BrokerClient = class {
       opts
     );
     session?.acceptWindowsOperationResult?.(context, result);
+    if (result && typeof result === "object" && ("windows_operation_evidence" in result || "windows_operation_associations" in result)) {
+      const publicResult = { ...result };
+      delete publicResult.windows_operation_evidence;
+      delete publicResult.windows_operation_associations;
+      return publicResult;
+    }
     return result;
   }
   async invoke(method, params, opts) {

@@ -16,7 +16,7 @@ const server = await import("@drora/drora-cua/broker/server");
 const fc = await import("@drora/drora-cua/frame-contract");
 const { createPipSessionClient } = await import("@drora/drora-cua/pip-session/node");
 const root = await import("@drora/drora-cua");
-const { createComputerUseRuntime, main, parseServerArgs } = root;
+const { createComputerUseRuntime } = root;
 const { resolveBrokerSocketPath } = await import("@drora/drora-cua/broker/socketPath");
 const { HELPER_APP_NAME } = await import("@drora/drora-cua/broker/helperConstants");
 
@@ -247,16 +247,9 @@ await runtime.dispose();
 
 // —— MCP 引擎（源码版） ——
 check(
-  "MCP main/parseServerArgs",
-  typeof main === "function" && typeof parseServerArgs === "function",
+  "stdio 14 工具 MCP server 已退役（官方 0.6.5 唯一导出 createComputerUseRuntime，2026-11-18 终裁）",
+  root.main === undefined && root.parseServerArgs === undefined,
 );
-const parsed = parseServerArgs([
-  "--permission-broker-socket",
-  "/tmp/s.sock",
-  "--transport",
-  "stdio",
-]);
-check("parseServerArgs", parsed.brokerSocketPath === "/tmp/s.sock" && parsed.transport === "stdio");
 check("MCP tools 数量（源码注册表）", true);
 
 srv.close();

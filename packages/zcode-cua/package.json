@@ -57,7 +57,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/mcp/errors.ts src/mcp/client.ts src/mcp/session.ts src/mcp/tools.ts src/mcp/server.ts --outdir=. --outbase=src",
+    "build": "tsc -p tsconfig.json && esbuild src/mcp/errors.ts src/mcp/client.ts src/mcp/session.ts src/mcp/tools.ts --outdir=. --outbase=src",
     "typecheck": "tsc --noEmit",
     "clean": "node ../../scripts/clean-dist.mjs",
     "test": "node test/restored-smoke.mjs && node test/embedded-build-id.mjs && node test/mac-launch-contract.mjs && node test/cua-tool-layer-smoke.mjs && node test/tool-surface-065.mjs && node test/lazy-discovery-bridge.mjs"

@@ -117,46 +117,6 @@ function isSubagentRequestContext(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) && value.runtime_scope === SUBAGENT_RUNTIME_SCOPE;
 }
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE = "Computer Use is not available in subagent";
-function withKillSwitchPreflight(name, handler, deps) {
-  return (input, extra) => runWithTargetAppDisplayContext(async () => {
-    const requestContext = extra?._meta?.[REQUEST_CONTEXT_META_KEY];
-    if (typeof requestContext === "object" && requestContext !== null && !Array.isArray(requestContext) && requestContext.runtime_scope === SUBAGENT_RUNTIME_SCOPE) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE }],
-        structuredContent: { code: SUBAGENT_COMPUTER_USE_UNAVAILABLE_CODE }
-      };
-    }
-    const invoke = async () => {
-      if (!KILL_SWITCH_EXEMPT.has(name)) {
-        try {
-          toolKillSwitch(deps).ensureRunning();
-        } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
-          return { isError: true, content: [{ type: "text", text: message }] };
-        }
-      }
-      try {
-        return await handler(input);
-      } catch (e) {
-        if (isBrokerUnavailableException(e)) {
-          const payload = notReadyResultForException(name, e);
-          return { content: [{ type: "text", text: JSON.stringify(payload) }] };
-        }
-        throw e;
-      }
-    };
-    const runInSession = () => runWithPipToolRequestContext(
-      requestContext,
-      () => deps.session ? runWithSession(deps.session, invoke) : invoke()
-    );
-    const lifecycleSignal = deps.requestLifecycle?.signal;
-    const signal = extra?.signal && lifecycleSignal ? AbortSignal.any([extra.signal, lifecycleSignal]) : extra?.signal ?? lifecycleSignal;
-    const operation = signal ? runWithBrokerCancelSignal(brokerCancelSignalFromAbortSignal(signal), runInSession) : runInSession();
-    const tracked = deps.requestLifecycle?.track(operation) ?? operation;
-    return attachAppAssociationsMeta(await tracked, APP_ASSOCIATION_MODE_BY_TOOL[name]);
-  });
-}
 function withActionPolicy(name, handler, deps) {
   const associationMode = APP_ASSOCIATION_MODE_BY_TOOL[name];
   const mutating = classifyTier(name) === ActionTier.T1_INPUT;
@@ -254,6 +214,5 @@ export {
   TOOL_NAMES,
   TOOL_REGISTRY,
   TOOL_REGISTRY_MAP,
-  withActionPolicy,
-  withKillSwitchPreflight
+  withActionPolicy
 };

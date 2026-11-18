@@ -129,57 +129,6 @@ function isSubagentRequestContext(value) {
   );
 }
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE = "Computer Use is not available in subagent";
-function withKillSwitchPreflight(name, handler, deps) {
-  return (input, extra) =>
-    runWithTargetAppDisplayContext(async () => {
-      const requestContext = extra?._meta?.[REQUEST_CONTEXT_META_KEY];
-      if (
-        typeof requestContext === "object" &&
-        requestContext !== null &&
-        !Array.isArray(requestContext) &&
-        requestContext.runtime_scope === SUBAGENT_RUNTIME_SCOPE
-      ) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE }],
-          structuredContent: { code: SUBAGENT_COMPUTER_USE_UNAVAILABLE_CODE },
-        };
-      }
-      const invoke = async () => {
-        if (!KILL_SWITCH_EXEMPT.has(name)) {
-          try {
-            toolKillSwitch(deps).ensureRunning();
-          } catch (e) {
-            const message = e instanceof Error ? e.message : String(e);
-            return { isError: true, content: [{ type: "text", text: message }] };
-          }
-        }
-        try {
-          return await handler(input);
-        } catch (e) {
-          if (isBrokerUnavailableException(e)) {
-            const payload = notReadyResultForException(name, e);
-            return { content: [{ type: "text", text: JSON.stringify(payload) }] };
-          }
-          throw e;
-        }
-      };
-      const runInSession = () =>
-        runWithPipToolRequestContext(requestContext, () =>
-          deps.session ? runWithSession(deps.session, invoke) : invoke(),
-        );
-      const lifecycleSignal = deps.requestLifecycle?.signal;
-      const signal =
-        extra?.signal && lifecycleSignal
-          ? AbortSignal.any([extra.signal, lifecycleSignal])
-          : (extra?.signal ?? lifecycleSignal);
-      const operation = signal
-        ? runWithBrokerCancelSignal(brokerCancelSignalFromAbortSignal(signal), runInSession)
-        : runInSession();
-      const tracked = deps.requestLifecycle?.track(operation) ?? operation;
-      return attachAppAssociationsMeta(await tracked, APP_ASSOCIATION_MODE_BY_TOOL[name]);
-    });
-}
 // 还原自官方 dist server.js:117284-117370（2026-11-18）：官方 znrc runtime 与 stdio 面
 // 统一挂载的策略层（:121714 全 dist 唯一挂载点）。相对上方 withKillSwitchPreflight
 // （切段还原的子集）补齐：telemetry 位（官方 optional、node_repl 装配不传，保位不接线）、
@@ -289,5 +238,4 @@ export {
   TOOL_REGISTRY,
   TOOL_REGISTRY_MAP,
   withActionPolicy,
-  withKillSwitchPreflight,
 };

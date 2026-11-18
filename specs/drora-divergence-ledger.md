@@ -685,3 +685,10 @@ knowledgeMigration ×1 既有项。
 
 - **依据**：specs/voice-agent-integration.md §11（2026-11-15 增补，含验收场景）；适配器 `packages/ui/src/voice/officialServerAsrAdapter.ts`；路由 `packages/ui/src/voice/resolveAsrAdapter.ts`（officialSupported 缺省 false fail-closed）；装配 `packages/ui/src/voice/useVoiceEntrySupport.ts`；互斥门 `packages/ui/src/v4/ConversationComposer.tsx`（官方按钮渲染条件 + 中文载因注释）；测试 `officialServerAsrAdapter.test.ts` / `officialVoiceButtonGate.test.ts` / `resolveAsrAdapter.test.ts` / `V4ComposerVoiceEntry.test.tsx`（official 回退回归）。
 - **下次同步注意**：上游若改官方 voice-input 模块（事件形状 `VoiceInputEvent`、`IVoiceInputService` 方法签名、`startPcmCapture` 采集契约、`microphone.ensureAccess` 返回值），桥接句柄 `OfficialServerAsrEngineHandle` 的结构兼容会先在 typecheck 红——按「适配器放宽 string code 兜底 network」的既有映射语义对齐，不改官方文件；上游若给官方按钮加新渲染条件，`resolveOfficialVoiceButtonVisible` 的 officialAvailable 输入侧（voiceInput.available && remoteAvailable）在 ConversationComposer 组合点同步；官方 wdio 17 例与本仓互斥门共存的前提=默认 voiceComposerEntryHidden=true 不变（该默认值属 §6.1 冻结裁决）。
+
+## 台账 16：zcode-cua stdio 14 工具 MCP server 面退役（用户终裁，2026-11-18 登记）
+
+- **能力**：`packages/zcode-cua/src/mcp/server.ts` 的 stdio/streamable-http 14 工具直接注册 MCP server（含 `withKillSwitchPreflight` 挂载、`main`/`parseServerArgs` CLI 入口、`startStreamableHttpServer`）。
+- **退役依据（三证据源一致）**：官方 0.6.5 起该面已删除——zcode-cua 包唯一导出 `createComputerUseRuntime`（切段 `upstream/zcode-cua-0.6.5.index.js:45106`）；官方 stdio MCP 腿只有 node-repl host 单 `js` 工具（upstream `node-repl-host/src/server.ts:91-98`，本仓同源对齐）；官方 plugin 包自述 "execution is provided by the shared node_repl host"。我仓该面为 0.5.13 发行还原遗产（commit 8eb65fef1），退役前已无生产拉起方（无 bin、无 services/desktop/cli 引用）。
+- **退役时衍生的三处同源问题一并消除**：①双策略层（`withKillSwitchPreflight` 在官方三证据源零命中，系 `withActionPolicy` 严格子集）——随唯一挂载点删除；②契约键撕裂（stdio 面读 `com.zcode/request-context` vs Drora 客户端发 `com.drora/*`）——面删除后不复存在；③T1 settle 记账断链（子集策略层无 settler）——同。
+- **执行**：删除 `src/mcp/server.ts` 与编译镜像；根 `index.js`/`index.d.ts` 移除五导出（对齐官方桩 d.ts 唯一导出面）；build 脚本 esbuild 入口清单同步；`restored-smoke.mjs` 改为断言导出缺失（退役钉）。session.ts 内 `inputState`/`pointerHoldGuard`/`releaseHeldPointer` 等遗产配套件保留（runtime 链 no-op，后续批次清理）。

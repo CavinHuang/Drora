@@ -5,7 +5,11 @@
 import { createServer } from "node:net";
 import assert from "node:assert/strict";
 
-const check = (name, ok) => console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
+const failures = [];
+const check = (name, ok) => {
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
+  if (!ok) failures.push(name);
+};
 
 const broker = await import("@drora/drora-cua/broker");
 const server = await import("@drora/drora-cua/broker/server");
@@ -163,13 +167,23 @@ const srv = createServer((c) => {
       buf = buf.slice(i + 1);
       if (!line.trim()) continue;
       const req = JSON.parse(line);
-      if (req.method === "authenticate") c.write(JSON.stringify({ ok: true }) + "\n");
+      if (req.method === "authenticate") c.write(JSON.stringify({ id: 0, ok: true }) + "\n");
       else if (req.method === "broker_info")
         c.write(
           JSON.stringify({
             id: req.id,
             ok: true,
             result: { bundle_id: "dev.drora.cua-helper", pid: 4242 },
+          }) + "\n",
+        );
+      else if (req.method === "list_applications")
+        c.write(
+          JSON.stringify({
+            id: req.id,
+            ok: true,
+            result: [
+              { pid: 1, bundle_id: "demo.app", name: "Demo", active: false },
+            ],
           }) + "\n",
         );
       else c.write(JSON.stringify({ id: req.id, ok: true, result: { state: "granted" } }) + "\n");
@@ -215,8 +229,8 @@ const rtItems = Array.isArray(rtList?.structuredContent?.items)
   : JSON.parse(rtList?.content?.[0]?.text ?? "[]");
 check("runtime.execute → 工具面 → broker（list_apps→list_applications）", Array.isArray(rtItems));
 check(
-  "runtime 结果形态 = MCP CallToolResult（content/_meta，供 znrc 帧+SDK projectToHost）",
-  Array.isArray(rtList?.content) && rtList?._meta?.["zcode.cua/app-associations-v1"] !== undefined,
+  "runtime 结果形态 = MCP CallToolResult（content 数组；_meta 为官方条件附加——mock 无 presentation 时键应缺失，dist:115255-115265）",
+  Array.isArray(rtList?.content) && rtList?._meta?.["zcode.cua/app-associations-v1"] === undefined,
 );
 check(
   "未知工具名 → Unknown Computer Use tool + 官方文案",

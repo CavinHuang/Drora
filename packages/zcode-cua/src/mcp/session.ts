@@ -6484,7 +6484,13 @@ var DEFAULT_OBSERVATION_CEILING_MS = 5e3;
 var DEFAULT_STABILITY_POLL_MS = 250;
 var systemSettlerClock: SettlerClock = {
   now: () => Date.now(),
-  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  // 官方 dist:115597-115603：负延迟钳 0；timer.unref 保证 settle 睡眠不撑住
+  // Node 事件循环（最长 5s ceiling 内进程可自然退出）。
+  sleep: (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, Math.max(0, ms));
+      timer.unref?.();
+    }),
 };
 
 // 官方 dist:115624-115722：ActionSettler。动作成功后 defer（deadline 只推高不回退），
@@ -6579,7 +6585,11 @@ var ActionSettler = class {
       const now = this.clock.now();
       const remaining = deadline - now;
       if (remaining <= 0) return advanced;
+      // 官方 dist:115710-115712：假时钟不前进（now 未变）时立即返回 false，
+      // 供 settleObservation 的 !advanced 分支收敛——缺此守卫在注入非推进时钟
+      // （测试假时钟）时死循环（2026-11-18 对齐审查定位）。
       await this.clock.sleep(remaining);
+      if (this.clock.now() <= now) return advanced;
       advanced = true;
     }
   }

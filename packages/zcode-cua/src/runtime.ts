@@ -110,6 +110,8 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
   });
   // :121689-121695 会话池（MAX_SESSION_COUNT=128 逐出 + admission 串行准入）。
   const sessions = new Map<string, ReturnType<typeof createSession>>();
+  // 官方 dist:121678：具名常量（此前还原稿内联字面量）。
+  const MAX_SESSION_COUNT = 128;
   let sessionAdmission = Promise.resolve();
   // :121691-121696 sessionKey：[workspaceKey, remoteSessionId||__local__, sessionId]。
   const sessionKeyFor = (context: RuntimeContextLike) => {
@@ -155,16 +157,18 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
     try {
       const existing = sessions.get(key);
       if (existing) return existing;
-      const session = createSession(context);
-      sessions.set(key, session);
-      if (sessions.size > 128) {
+      // 官方 dist:121724-121738：逐出在建前、以 >=MAX_SESSION_COUNT 判定（稳态
+      // 上限 ≤128）；此前还原稿建后再以 >128 逐出（边界 129 才逐），按官方形态修正。
+      if (sessions.size >= MAX_SESSION_COUNT) {
         const oldestKey = sessions.keys().next().value;
         if (oldestKey !== undefined) {
-          const oldest = sessions.get(oldestKey);
+          const evicted = sessions.get(oldestKey);
           sessions.delete(oldestKey);
-          if (oldest) await cleanupStdioSession(oldest.deps, undefined).catch(() => void 0);
+          if (evicted) await cleanupStdioSession(evicted.deps, undefined).catch(() => void 0);
         }
       }
+      const session = createSession(context);
+      sessions.set(key, session);
       return session;
     } finally {
       releaseAdmission();
@@ -183,8 +187,10 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
     delivery_kind: context.deliveryKind ?? context.clientMode ?? "desktop-continuous",
   });
   // 官方 dist:116588-116590 sessionOperationHooks：operationHooks 取当前 ALS 会话。
-  function sessionOperationHooks() {
-    return () => currentAccessibilitySession();
+  function sessionOperationHooks(fallback?: unknown) {
+    // 官方 dist:116588-116590：可带 fallback（无当前会话时回落）；runtime 装配
+    // 不传（与官方一致），保留形参以还原官方签名。
+    return () => currentAccessibilitySession() ?? fallback;
   }
   return {
     // :121754-121766 execute：会话 → 工具表 → schema.parse → handler（含 REMOVED 指引）。

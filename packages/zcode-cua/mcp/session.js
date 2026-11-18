@@ -5761,7 +5761,12 @@ var DEFAULT_OBSERVATION_CEILING_MS = 5e3;
 var DEFAULT_STABILITY_POLL_MS = 250;
 var systemSettlerClock = {
   now: () => Date.now(),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  // 官方 dist:115597-115603：负延迟钳 0；timer.unref 保证 settle 睡眠不撑住
+  // Node 事件循环（最长 5s ceiling 内进程可自然退出）。
+  sleep: (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms));
+    timer.unref?.();
+  })
 };
 var ActionSettler = class {
   buckets = /* @__PURE__ */ new Map();
@@ -5837,6 +5842,7 @@ var ActionSettler = class {
       const remaining = deadline - now;
       if (remaining <= 0) return advanced;
       await this.clock.sleep(remaining);
+      if (this.clock.now() <= now) return advanced;
       advanced = true;
     }
   }

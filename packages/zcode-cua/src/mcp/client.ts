@@ -747,6 +747,16 @@ async function callWithWarmupRetry(client, method, params, options) {
       if (monotonic() >= options.absoluteDeadlineMs) {
         throw exc;
       }
+      // 官方 dist:115001-115007（M2 懒启动接线，2026-09-10 事故修复原文）：每次
+      // broker_unavailable+not_sent 重试前经冷却地拉起 Helper；launchInFlight=true
+      // 后下方 stopAt 直接取绝对期限（覆盖 Helper 冷启动窗口）——缺此段时首败即按
+      // min(绝对时间戳, 相对窗口 2000)=2000 恒过期立即抛出，warmup 环形同虚设
+      // （2026-11-18 实测 2ms 抛出定位）。
+      let launchInFlight = false;
+      if (options.onUnavailable !== void 0) {
+        const launched = await options.onUnavailable();
+        launchInFlight = launchInFlight || launched === true;
+      }
       if (options.refreshCheck !== void 0) {
         const observed = await options.refreshCheck(
           options.absoluteDeadlineMs,
@@ -754,9 +764,10 @@ async function callWithWarmupRetry(client, method, params, options) {
         );
         refreshObserved = refreshObserved || observed;
       }
-      const stopAt = refreshObserved
-        ? options.absoluteDeadlineMs
-        : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
+      const stopAt =
+        refreshObserved || launchInFlight
+          ? options.absoluteDeadlineMs
+          : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
       if (monotonic() >= stopAt) {
         throw exc;
       }
@@ -1088,8 +1099,16 @@ var BrokerClient = class {
   // attempt. Observing a marker invalidates the cached claim (see below).
   refreshCheck;
   refreshGate;
+  // 官方 dist:121686-121687：懒启动兜底与 operation hooks 均经构造注入（此前还原稿
+  // 注释声明四键但只存两键，2026-11-18 补齐——runtime 装配依赖这两个成员）。
+  ensureBrokerAvailable;
+  operationHooks;
+  // 官方 dist:115473-115487：ensureBrokerForRetry 的 5s 冷却水位。
+  ensureBrokerCooldownUntil = 0;
   constructor(options) {
     this.socketPath = options.socketPath;
+    this.ensureBrokerAvailable = options.ensureBrokerAvailable;
+    this.operationHooks = options.operationHooks;
     const markerPath = options.refreshMarkerPath?.trim();
     if (markerPath) {
       const gate = new PermissionBrokerRefreshGate(markerPath);
@@ -1190,7 +1209,17 @@ var BrokerClient = class {
    */
   async call(method, params, opts) {
     await this.claim();
-    return this.invoke(method, params, opts);
+    // 官方 dist:115397-115400：win32 操作上下文经 operationHooks 取当前会话（darwin 无操作）。
+    const session = this.operationHooks?.();
+    const context =
+      process.platform === "win32" ? session?.windowsOperationContext(params, opts?.kind === "action") : void 0;
+    const result = await this.invoke(
+      method,
+      context ? { ...params, windows_operation_context: context } : params,
+      opts,
+    );
+    session?.acceptWindowsOperationResult?.(context, result);
+    return result;
   }
   async invoke(method, params, opts) {
     const timeoutMs = opts.timeoutMs ?? (opts.kind === "read" ? 5e3 : 3e4);
@@ -1226,9 +1255,23 @@ var BrokerClient = class {
       // path was configured (callWithWarmupRetry then skips the fence).
       refreshCheck: this.refreshCheck,
       refreshObserved,
+      // 官方 dist:115449-115450（M2 懒启动接线）：socket 不可用时经冷却地拉起 Helper；
+      // 冷却期内返回 true 让重试环延窗。undefined 时 callWithWarmupRetry 只重试。
+      onUnavailable: this.ensureBrokerAvailable ? () => this.ensureBrokerForRetry() : void 0,
       cancelSignal,
     });
     return result;
+  }
+  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+  async ensureBrokerForRetry() {
+    if (!this.ensureBrokerAvailable) return false;
+    const now = Date.now();
+    if (now < this.ensureBrokerCooldownUntil) return true;
+    this.ensureBrokerCooldownUntil = now + 5e3;
+    try {
+      await this.ensureBrokerAvailable();
+    } catch {}
+    return true;
   }
   /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */
   async resolveTargetAppDisplay(appRef2) {

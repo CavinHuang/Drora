@@ -14,7 +14,8 @@ import { join, resolve } from "node:path";
 
 const uid = process.getuid();
 const runtimeDir = process.env.DRORA_DEV_CUA_RUNTIME_DIR ?? `/tmp/zcode-cua-${uid}-droradev`;
-const socketPath = process.env.DRORA_DEV_CUA_BROKER_SOCKET ?? join(runtimeDir, "zcode-cua", "broker.sock");
+const socketPath =
+  process.env.DRORA_DEV_CUA_BROKER_SOCKET ?? join(runtimeDir, "zcode-cua", "broker.sock");
 const helperApp = resolve(
   import.meta.dirname,
   "..",
@@ -78,7 +79,9 @@ const exchange = (method, params = {}, timeoutMs = 5000) =>
       socket.destroy();
       run();
     };
-    socket.on("close", () => finish(() => rejectPromise(new Error("connection closed before reply"))));
+    socket.on("close", () =>
+      finish(() => rejectPromise(new Error("connection closed before reply"))),
+    );
     socket.on("error", (error) => finish(() => rejectPromise(new Error(error.message))));
     socket.setTimeout(timeoutMs, () => finish(() => rejectPromise(new Error("timeout"))));
     socket.setEncoding("utf8");
@@ -87,7 +90,11 @@ const exchange = (method, params = {}, timeoutMs = 5000) =>
     });
     socket.on("data", (chunk) => {
       buffered += chunk;
-      for (let newlineAt = buffered.indexOf("\n"); newlineAt >= 0; newlineAt = buffered.indexOf("\n")) {
+      for (
+        let newlineAt = buffered.indexOf("\n");
+        newlineAt >= 0;
+        newlineAt = buffered.indexOf("\n")
+      ) {
         const line = buffered.slice(0, newlineAt);
         buffered = buffered.slice(newlineAt + 1);
         if (!line.trim()) continue;

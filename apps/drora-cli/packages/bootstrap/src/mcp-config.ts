@@ -144,15 +144,26 @@ function injectCuaCredentialsIntoNodeRepl(
   if (config.type !== "stdio") return config;
   const captured = getCapturedDroraCuaBrokerCredentials();
   const pluginAuthority = captured.pluginAuthority;
-  // CLI runtime env 会在 bootstrap 前被清理。marker 必须和 socket/token 一样取自私有凭据快照，
-  // 否则 SDK 迁移后 broker 虽然存活，权限刷新仍会静默停止。
-  const refreshMarker = captured.refreshMarker || process.env[REFRESH_MARKER_ENV]?.trim();
+  // 官方证据（报告 S11，docs/cua-official-flow-report.md:276-278）：HEc 盖章 REFRESH_MARKER
+  // 值恒 `${socket}.permission-refresh.json`（Hy=resolveZCodeCuaBrokerRefreshMarkerPath
+  // 无条件按 socket 派生），不以 env/captured 是否携带 marker 为门。
+  // 修复原因（差异清单④）：此前仅在 captured.refreshMarker 或 env 存在时才条件注入，而我方
+  // 两个 spawn lane（cuaAgentEnvironment 托管 lane 与 node.ts 懒 lane）从不生产该键 → 恒缺，
+  // TCC 权限刷新窗口内客户端不知等待/作废认领，只会撞 ECONNREFUSED 走错误的懒重拉路径。
+  // 派生值与 host 侧发布方同锚：helper-host 保传输重启时 publishCuaBrokerRefreshMarker
+  // 写在 `${liveSocketPath}.permission-refresh.json`（zcode-cua refresh-marker.ts Bu），
+  // agent env 的 socket 与 Helper 监听 socket 同为稳定路径后两侧一致。
+  // captured/env 残留值仍优先（正常场景与派生值相同；防御快照来自显式注入的场景）。
+  const refreshMarker =
+    captured.refreshMarker ||
+    process.env[REFRESH_MARKER_ENV]?.trim() ||
+    `${socketPath}.permission-refresh.json`;
   return {
     ...config,
     env: {
       ...config.env,
       [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: socketPath,
-      ...(refreshMarker ? { [REFRESH_MARKER_ENV]: refreshMarker } : {}),
+      [REFRESH_MARKER_ENV]: refreshMarker,
       ...(pluginAuthority ? { [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: pluginAuthority } : {}),
       [DRORA_CUA_NODE_REPL_HOST_ENV_KEY]: "1",
       [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID,

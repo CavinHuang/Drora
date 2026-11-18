@@ -10,6 +10,10 @@ import {
   runWithBrokerCancelSignal,
 } from "./errors.js";
 import {
+  ActionTier,
+  appRefFromInput,
+  appIdFromAppRef,
+  classifyTier,
   displayActionTools,
   getAppStateSchema,
   keySchema,
@@ -26,10 +30,12 @@ import {
   runWithSession,
   scrollSchema,
   selectTextSchema,
+  settleTargetKey,
   setValueSchema,
   stopComputerControlSchema,
   toolAnnotationsFor,
   toolKillSwitch,
+  toolSettler,
   typeSchema,
 } from "./session.js";
 // 还原自 0.6.5 切段 :40407-40428（R4.3，方案 specs/cua-gap-remediation-2026-11-09.md）：
@@ -114,6 +120,14 @@ var KILL_SWITCH_EXEMPT = /* @__PURE__ */ new Set(["request_access", "stop_comput
 var REQUEST_CONTEXT_META_KEY = "com.zcode/request-context";
 var SUBAGENT_RUNTIME_SCOPE = "subagent";
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_CODE = "SUBAGENT_COMPUTER_USE_UNAVAILABLE";
+function isSubagentRequestContext(value) {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    value.runtime_scope === SUBAGENT_RUNTIME_SCOPE
+  );
+}
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE = "Computer Use is not available in subagent";
 function withKillSwitchPreflight(name, handler, deps) {
   return (input, extra) =>
@@ -166,6 +180,102 @@ function withKillSwitchPreflight(name, handler, deps) {
       return attachAppAssociationsMeta(await tracked, APP_ASSOCIATION_MODE_BY_TOOL[name]);
     });
 }
+// 还原自官方 dist server.js:117284-117370（2026-11-18）：官方 znrc runtime 与 stdio 面
+// 统一挂载的策略层（:121714 全 dist 唯一挂载点）。相对上方 withKillSwitchPreflight
+// （切段还原的子集）补齐：telemetry 位（官方 optional、node_repl 装配不传，保位不接线）、
+// controllerLease（同 optional 不装配）、settler.wait 前置与 T1 动作成功后 defer
+// （ActionSettler，session.ts 已按 dist:115598-115729 还原）。
+function withActionPolicy(name, handler, deps) {
+  const associationMode = APP_ASSOCIATION_MODE_BY_TOOL[name];
+  const mutating = classifyTier(name) === ActionTier.T1_INPUT;
+  return async (input, extra) => {
+    const startedAt = Date.now();
+    const appRef = appRefFromInput(input);
+    const appId = appIdFromAppRef(appRef);
+    const emit = (terminalStatus) => {
+      if (!deps.telemetry) return;
+      try {
+        deps.telemetry({
+          toolName: name,
+          durationMs: Date.now() - startedAt,
+          terminalStatus,
+          appId,
+        });
+      } catch {}
+    };
+    const requestContext = extra?._meta?.[REQUEST_CONTEXT_META_KEY];
+    if (isSubagentRequestContext(requestContext)) {
+      emit("subagent_unavailable");
+      return {
+        isError: true,
+        content: [{ type: "text", text: SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE }],
+        structuredContent: { code: SUBAGENT_COMPUTER_USE_UNAVAILABLE_CODE },
+      };
+    }
+    if (!KILL_SWITCH_EXEMPT.has(name)) {
+      try {
+        toolKillSwitch(deps).ensureRunning();
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        emit("kill_switch_latched");
+        return { isError: true, content: [{ type: "text", text: message }] };
+      }
+    }
+    return runWithTargetAppDisplayContext(async () => {
+      const settler = toolSettler(deps);
+      const settleKey = settleTargetKey(appRef);
+      let controllerBusy = false;
+      const invoke = async () => {
+        try {
+          await deps.controllerLease?.ensure({ toolName: name, appId });
+        } catch (e) {
+          controllerBusy = true;
+          return {
+            isError: true,
+            content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }],
+          };
+        }
+        await settler.wait(settleKey);
+        let result;
+        try {
+          result = await handler(input);
+        } catch (e) {
+          if (isBrokerUnavailableException(e)) {
+            const payload = notReadyResultForException(name, e);
+            return { content: [{ type: "text", text: JSON.stringify(payload) }] };
+          }
+          throw e;
+        }
+        if (mutating && result.isError !== true) settler.defer(settleKey);
+        return result;
+      };
+      const runInSession = () =>
+        runWithPipToolRequestContext(
+          requestContext,
+          () => (deps.session ? runWithSession(deps.session, invoke) : invoke()),
+        );
+      const lifecycleSignal = deps.requestLifecycle?.signal;
+      const signal =
+        extra?.signal && lifecycleSignal
+          ? AbortSignal.any([extra.signal, lifecycleSignal])
+          : (extra?.signal ?? lifecycleSignal);
+      const operation = signal
+        ? runWithBrokerCancelSignal(brokerCancelSignalFromAbortSignal(signal), runInSession)
+        : runInSession();
+      const tracked = deps.requestLifecycle?.track(operation) ?? operation;
+      let settled;
+      try {
+        settled = attachAppAssociationsMeta(await tracked, associationMode);
+      } catch (e) {
+        emit("exception");
+        throw e;
+      }
+      emit(controllerBusy ? "controller_busy" : settled.isError === true ? "error" : "ok");
+      return settled;
+    });
+  };
+}
+
 export {
   APP_ASSOCIATION_MODE_BY_TOOL,
   KILL_SWITCH_EXEMPT,
@@ -178,5 +288,6 @@ export {
   TOOL_NAMES,
   TOOL_REGISTRY,
   TOOL_REGISTRY_MAP,
+  withActionPolicy,
   withKillSwitchPreflight,
 };

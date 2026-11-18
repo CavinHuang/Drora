@@ -648,6 +648,9 @@ function sameWindow(cached2, observed) {
 }
 var defaultSession = null;
 var sessionContext = new AsyncLocalStorage();
+function currentAccessibilitySession() {
+  return sessionContext.getStore();
+}
 function getDefaultSession() {
   const contextualSession = sessionContext.getStore();
   if (contextualSession) return contextualSession;
@@ -5752,11 +5755,138 @@ var keyboardRuntimeTools = [
   readClipboardTool,
   writeClipboardTool
 ];
+var DEFAULT_POST_ACTION_MS = 300;
+var DEFAULT_OBSERVATION_BASE_MS = 1e3;
+var DEFAULT_OBSERVATION_CEILING_MS = 5e3;
+var DEFAULT_STABILITY_POLL_MS = 250;
+var systemSettlerClock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+};
+var ActionSettler = class {
+  buckets = /* @__PURE__ */ new Map();
+  clock;
+  postActionMs;
+  observationBaseMs;
+  observationCeilingMs;
+  stabilityPollMs;
+  constructor(options = {}) {
+    this.clock = options.clock ?? systemSettlerClock;
+    this.postActionMs = options.postActionMs ?? DEFAULT_POST_ACTION_MS;
+    this.observationBaseMs = options.observationBaseMs ?? DEFAULT_OBSERVATION_BASE_MS;
+    this.observationCeilingMs = options.observationCeilingMs ?? DEFAULT_OBSERVATION_CEILING_MS;
+    this.stabilityPollMs = options.stabilityPollMs ?? DEFAULT_STABILITY_POLL_MS;
+  }
+  defer(key) {
+    const bucket = this.bucketFor(key);
+    const now = this.clock.now();
+    bucket.deadline = Math.max(bucket.deadline, now + this.postActionMs);
+    bucket.pendingActionAt = now;
+  }
+  async wait(key) {
+    const bucket = this.buckets.get(key);
+    if (!bucket) return;
+    await this.sleepUntil(bucket.deadline);
+  }
+  async settleObservation(key, steps) {
+    await this.wait(key);
+    const bucket = this.bucketFor(key);
+    const actionAt = bucket.pendingActionAt;
+    bucket.pendingActionAt = null;
+    let value = await steps.capture();
+    let fingerprint = steps.fingerprint(value);
+    if (actionAt === null || fingerprint === null || fingerprint !== bucket.fingerprint) {
+      if (fingerprint !== null) bucket.fingerprint = fingerprint;
+      return value;
+    }
+    const ceiling = actionAt + this.observationCeilingMs;
+    const baseDeadline = actionAt + this.observationBaseMs;
+    let interval = this.stabilityPollMs;
+    for (; ; ) {
+      const now = this.clock.now();
+      if (now >= ceiling) break;
+      const target = Math.min(Math.max(baseDeadline, now + interval), ceiling);
+      interval *= 2;
+      const advanced = await this.sleepUntil(target);
+      const next = await steps.capture();
+      const nextFingerprint = steps.fingerprint(next);
+      value = next;
+      const agreed = nextFingerprint !== null && nextFingerprint === fingerprint;
+      if (nextFingerprint !== null) fingerprint = nextFingerprint;
+      if (agreed && this.clock.now() >= baseDeadline) break;
+      if (!advanced) break;
+    }
+    if (fingerprint !== null) bucket.fingerprint = fingerprint;
+    return value;
+  }
+  forget(key) {
+    this.buckets.delete(key);
+  }
+  bucketFor(key) {
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      bucket = { deadline: 0, pendingActionAt: null, fingerprint: null };
+      this.buckets.set(key, bucket);
+    }
+    return bucket;
+  }
+  async sleepUntil(deadline) {
+    let advanced = false;
+    for (; ; ) {
+      const now = this.clock.now();
+      const remaining = deadline - now;
+      if (remaining <= 0) return advanced;
+      await this.clock.sleep(remaining);
+      advanced = true;
+    }
+  }
+};
+function settleTargetKey(appRef2) {
+  if (typeof appRef2 === "string" && appRef2.trim()) return `bundle:${appRef2.trim().toLowerCase()}`;
+  if (!appRef2 || typeof appRef2 !== "object" || Array.isArray(appRef2)) return "*";
+  const ref = appRef2;
+  if (typeof ref.pid === "number" && Number.isInteger(ref.pid) && ref.pid > 0) {
+    return `pid:${ref.pid}`;
+  }
+  if (typeof ref.bundle_id === "string" && ref.bundle_id.trim()) {
+    return `bundle:${ref.bundle_id.trim().toLowerCase()}`;
+  }
+  if (typeof ref.name === "string" && ref.name.trim()) {
+    return `name:${ref.name.trim().toLowerCase()}`;
+  }
+  return "*";
+}
+var settlersBySession = /* @__PURE__ */ new WeakMap();
+function settlerForSession(scope) {
+  let settler = settlersBySession.get(scope);
+  if (!settler) {
+    settler = new ActionSettler();
+    settlersBySession.set(scope, settler);
+  }
+  return settler;
+}
+function toolSettler(deps) {
+  return deps.settler ?? settlerForSession(toolSession(deps));
+}
+function appRefFromInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const args = input;
+  return args.app_ref ?? args.app ?? null;
+}
+function appIdFromAppRef(appRef2) {
+  const key = settleTargetKey(appRef2);
+  return key === "*" ? null : key;
+}
+var REMOVED_TOOL_GUIDANCE = Object.freeze({
+  open_application: "It no longer exists on any platform: get_app_state binds an app and transparently launches it in the background when it is not running, so there is nothing to open first. Nothing in this surface fronts a window or takes the user's focus."
+});
 export {
   AGENT_B64_BUDGET,
   APP_INSTRUCTIONS,
   AccessibilitySession,
+  ActionSettler,
   ActionTier,
+  REMOVED_TOOL_GUIDANCE,
   BLANK_CANDIDATE,
   CAPTURE_APP_TIMEOUT_MS,
   CUA_REQUEST_ACCESS_STATUS_META_KEY,
@@ -6011,9 +6141,15 @@ export {
   rgbRawToSharp,
   rightClickSchema,
   rightClickTool,
+  appRefFromInput,
+  appIdFromAppRef,
+  currentAccessibilitySession,
+  toolSettler,
   roundHalfToEven,
   runClick,
   runWithSession,
+  settleTargetKey,
+  settlerForSession,
   sameApp,
   sameWindow,
   screenshotSchema,

@@ -2,7 +2,26 @@
 // 真实工具流走 MCP → helper broker；这里按 node-repl-host 的消费契约做语义还原：
 // execute({ toolName, arguments }) → 以每次调用一条连接的方式与 Helper broker 交换，
 // 连接/鉴权/协议封装复用 broker/client.ts 的 brokerExchange（per-call 连接语义）。
-import { BrokerError, BROKER_SOCKET_ENV, brokerExchange } from "./broker/client.js";
+import { BrokerError, BROKER_SOCKET_ENV } from "./broker/client.js";
+// 官方 runtime 装配（dist server.js:121680-121788）：BrokerClient + 会话池 + 工具面。
+// 上游开源仓无 zcode-cua 源（仅 zcode-cua-plugin 壳），工具面/BrokerClient 以本仓
+// mcp/ 已还原件为准（其自身逐行锚定官方 dist，见各自文件头）。
+import { BrokerClient } from "./mcp/client.js";
+import {
+  REQUEST_CONTEXT_META_KEY,
+  TOOL_DEF_BY_NAME,
+  TOOL_REGISTRY_MAP,
+  withActionPolicy,
+} from "./mcp/tools.js";
+import {
+  AccessibilitySession,
+  ActionSettler,
+  InputHoldRegistry,
+  KillSwitch,
+  REMOVED_TOOL_GUIDANCE,
+  cleanupStdioSession,
+  currentAccessibilitySession,
+} from "./mcp/session.js";
 
 // node-repl-host(src/cua-broker.ts、server.ts)按名导入这两个类型;开源剥离的
 // 占位 d.ts 未携带,这里以命名导出补齐消费契约。
@@ -39,6 +58,10 @@ interface RuntimeContextLike extends ComputerUseRuntimeContext {
   turnId?: string;
   clientMode?: string;
   deliveryKind?: string;
+  /** cell 标题（badge 文案，官方 dist:121749-121750）。 */
+  actionTitle?: string;
+  /** 链路 trace（官方 dist:121751-121753）。 */
+  trace?: { traceId?: string; spanId?: string; parentSpanId?: string };
 }
 
 interface RuntimeOptionsLike {
@@ -70,42 +93,101 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
   closeSession(_context?: RuntimeContextLike): Promise<void>;
   dispose(): Promise<void>;
 } {
+  // 官方 dist server.js:121680-121788 逐句还原（2026-11-18 重写）：
+  // 此前还原稿为 brokerExchange 直发链（单连接一帧、无会话/工具面），导致 SDK 工具名
+  // 直发 Helper method_not_found（left_click 等非同名工具）、CUA_NOT_READY 信封不折叠、
+  // cuaApps 投影断链——官方 runtime 恰恰经 withActionPolicy 走完整工具面（:121714）。
   const env = options.env ?? process.env;
   const socketPath = options.brokerSocketPath ?? readTrimmed(env, BROKER_SOCKET_ENV);
-  // 官方 BrokerClient 懒启动兜底（还原自官方 ZCode.app 3.18.x 实物 dist
-  // glm/packages/node-repl-host/dist/mcp/server.js:121687：
-  // `ensureBrokerAvailable: options.ensureBrokerAvailable ?? (() =>
-  //  ensureStandaloneHelperLaunched(socketPath, env))`——Helper idle 自眠/退出后，
-  // 下一次调用前由 runtime 自身把 Helper 直发拉起（见下方实现注释）。
-  const ensureBroker =
-    options.ensureBrokerAvailable ?? (() => ensureStandaloneHelperLaunched(socketPath, env));
-  // 官方 warmup 重试参数（dist :113991-113993 DEFAULT_WARMUP_DEADLINE=2s /
-  // BACKOFF_BASE=150ms / BACKOFF_CAP=750ms；:115285 ENSURE_BROKER_COOLDOWN_MS=5s）。
-  const WARMUP_DEADLINE_MS = 2_000;
-  const BACKOFF_BASE_MS = 150;
-  const BACKOFF_CAP_MS = 750;
-  const ENSURE_COOLDOWN_MS = 5_000;
-  const OUTER_DEADLINE_MS = 30_000;
-  let ensureCooldownUntil = 0;
-  /** 官方 ensureBrokerForRetry（dist :115473-115487）：5s 冷却内只真正拉起一次（重复 open
-   *  会被 LaunchServices 单实例 flock 拒掉）；冷却期返回 true 让重试环延窗（拉起已在途）。 */
-  const ensureBrokerForRetry = async (): Promise<boolean> => {
-    const now = Date.now();
-    if (now < ensureCooldownUntil) return true;
-    ensureCooldownUntil = now + ENSURE_COOLDOWN_MS;
-    try {
-      await ensureBroker();
-    } catch {
-      // 官方：钩子自身失败吞掉，重试环给出真实连接错误。
-    }
-    return true;
+  // :121683-121688 BrokerClient 装配（懒启动兜底 = ensureStandaloneHelperLaunched，
+  // 官方 :121687；ensure/cooldown/warmup/claim 全套在 mcp/client.ts 已还原件内）。
+  const broker = new BrokerClient({
+    socketPath: socketPath ?? "",
+    operationHooks: sessionOperationHooks(),
+    refreshMarkerPath: options.refreshMarkerPath,
+    ensureBrokerAvailable:
+      options.ensureBrokerAvailable ?? (() => ensureStandaloneHelperLaunched(socketPath, env)),
+  });
+  // :121689-121695 会话池（MAX_SESSION_COUNT=128 逐出 + admission 串行准入）。
+  const sessions = new Map<string, ReturnType<typeof createSession>>();
+  let sessionAdmission = Promise.resolve();
+  // :121691-121696 sessionKey：[workspaceKey, remoteSessionId||__local__, sessionId]。
+  const sessionKeyFor = (context: RuntimeContextLike) => {
+    const workspaceKey =
+      context.workspaceKey?.trim() ||
+      context.workspaceIdentity?.trim() ||
+      context.workspacePath?.trim() ||
+      "__unknown_workspace__";
+    return [workspaceKey, context.remoteSessionId?.trim() || "__local__", (context.sessionId ?? "__unknown__").trim() || "__unknown__"].join("\0");
   };
-  /** 连接建立失败（not-sent 类）：ENOENT/ECONNREFUSED——官方 callWithWarmupRetry 只对这类
-   *  broker_unavailable 重试；「已发送未应答」（closed before reply）按 possibly_sent 不重试。 */
-  const isConnectNotSentError = (message: string): boolean =>
-    message.includes("ENOENT") || message.includes("ECONNREFUSED");
-
+  // :121697-121717 createSession：deps 五件套（broker/session/killSwitch/inputHolds/settler）
+  // + handlers（TOOL_REGISTRY_MAP 全表 × TOOL_DEF_BY_NAME.buildHandler × withActionPolicy）。
+  const createSession = (context: RuntimeContextLike) => {
+    const sessionKey = sessionKeyFor(context);
+    const deps = {
+      broker,
+      session: new AccessibilitySession(),
+      sessionKey,
+      killSwitch: new KillSwitch(),
+      inputHolds: new InputHoldRegistry(sessionKey),
+      // settle 状态跟 runtime session 走不跟 Worker：模型代码换一次 Worker 不该把
+      // 「刚点过这个 app」的记账清空（官方 :121705-121707 注释原文语义）。
+      settler: new ActionSettler(),
+    };
+    const handlers = new Map();
+    for (const name of TOOL_REGISTRY_MAP.keys()) {
+      const toolName = name as string;
+      const def = TOOL_DEF_BY_NAME.get(toolName);
+      if (!def) throw new Error(`Computer Use runtime missing handler for ${toolName}`);
+      handlers.set(toolName, withActionPolicy(toolName, (def as any).buildHandler(deps), deps));
+    }
+    return { deps, handlers };
+  };
+  // :121718-121745 sessionFor：admission 串行（官方逐出最旧与 cleanup 语义）。
+  const sessionFor = async (context: RuntimeContextLike) => {
+    const key = sessionKeyFor(context);
+    const previousAdmission = sessionAdmission;
+    let releaseAdmission = () => void 0 as void;
+    sessionAdmission = new Promise<void>((resolve) => {
+      releaseAdmission = resolve;
+    });
+    await previousAdmission;
+    try {
+      const existing = sessions.get(key);
+      if (existing) return existing;
+      const session = createSession(context);
+      sessions.set(key, session);
+      if (sessions.size > 128) {
+        const oldestKey = sessions.keys().next().value;
+        if (oldestKey !== undefined) {
+          const oldest = sessions.get(oldestKey);
+          sessions.delete(oldestKey);
+          if (oldest) await cleanupStdioSession(oldest.deps, undefined).catch(() => void 0);
+        }
+      }
+      return session;
+    } finally {
+      releaseAdmission();
+    }
+  };
+  // :121742-121752 requestMetaFor：runtime context → 工具面 request-context meta。
+  const requestMetaFor = (context: RuntimeContextLike) => ({
+    runtime_scope: context.runtimeScope ?? "main",
+    session_id: context.sessionId,
+    ...(context.actionTitle ? { title: context.actionTitle } : {}),
+    ...(context.turnId ? { turn_id: context.turnId } : {}),
+    ...(context.trace?.traceId ? { trace_id: context.trace.traceId } : {}),
+    ...(context.trace?.spanId ? { span_id: context.trace.spanId } : {}),
+    ...(context.trace?.parentSpanId ? { parent_span_id: context.trace.parentSpanId } : {}),
+    client_mode: context.clientMode ?? "desktop-continuous",
+    delivery_kind: context.deliveryKind ?? context.clientMode ?? "desktop-continuous",
+  });
+  // 官方 dist:116588-116590 sessionOperationHooks：operationHooks 取当前 ALS 会话。
+  function sessionOperationHooks() {
+    return () => currentAccessibilitySession();
+  }
   return {
+    // :121754-121766 execute：会话 → 工具表 → schema.parse → handler（含 REMOVED 指引）。
     async execute(input: {
       toolName: string;
       arguments?: unknown;
@@ -120,64 +202,43 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
       if (input.signal?.aborted) {
         throw new BrokerError("Computer Use request was aborted.", { code: "cancelled" });
       }
-      // 官方 callWithWarmupRetry 语义还原（dist :114970-115045）：调用失败于连接建立
-      // （not-sent）时——先过冷却地拉起 Helper（onUnavailable；launchInFlight 后重试
-      // 窗展到外层 deadline，覆盖 Helper 冷启动），指数退避（150ms×2^n 上限 750ms）
-      // 后重试；无拉起或窗口耗尽时按原错误上抛。
-      const startedAt = Date.now();
-      const absoluteDeadline = startedAt + OUTER_DEADLINE_MS;
-      let launchInFlight = false;
-      let attempt = 0;
-      for (;;) {
-        try {
-          // R10：brokerExchange 的 authenticate 不再携带 token（官方 0.6.5 authenticate
-          // 载荷仅 clientApiVersion+身份字段，切段 :37551-37556）；空参数 authenticate
-          // 由 Helper 侧 peer 身份模型置位为 tool 角色——per-call 连接即完成 Helper 认领。
-          const result = (await brokerExchange({
-            socketPath,
-            method: input.toolName,
-            params: (input.arguments ?? {}) as Record<string, unknown>,
-          })) as {
-            ok?: boolean;
-            result?: unknown;
-            error?: { code?: string; message?: string };
-          };
-          if (result && result.ok === false) {
-            // 透传 Helper 的错误码与消息（method_not_found / not_authorized / ...）
-            const code = result.error?.code ?? "broker_error";
-            const message = result.error?.message ?? "Computer Use broker call failed.";
-            throw new BrokerError(message, { code });
-          }
-          return (result as { result?: unknown })?.result ?? null;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (error instanceof BrokerError || !isConnectNotSentError(message)) {
-            throw error;
-          }
-          attempt += 1;
-          const now = Date.now();
-          if (now >= absoluteDeadline) throw error;
-          const launched = await ensureBrokerForRetry();
-          launchInFlight = launchInFlight || launched;
-          const stopAt = launchInFlight
-            ? absoluteDeadline
-            : Math.min(absoluteDeadline, startedAt + WARMUP_DEADLINE_MS);
-          const remaining = stopAt - Date.now();
-          if (remaining <= 0) throw error;
-          const raw = BACKOFF_BASE_MS * Math.pow(2, attempt - 1);
-          await new Promise((resolveSleep) =>
-            setTimeout(resolveSleep, Math.max(0, Math.min(raw, BACKOFF_CAP_MS, remaining))),
-          );
-          if (Date.now() >= stopAt) throw error;
-        }
+      const context: RuntimeContextLike = input.context ?? { sessionId: "__unknown__" };
+      const session = await sessionFor(context);
+      const def = TOOL_REGISTRY_MAP.get(input.toolName) as any;
+      const handler = session.handlers.get(input.toolName);
+      if (!def || !handler) {
+        const replacement = (REMOVED_TOOL_GUIDANCE as Record<string, string>)[input.toolName];
+        throw new Error(
+          `Unknown Computer Use tool: ${input.toolName}.` + (replacement ? ` ${replacement}` : ""),
+        );
       }
+      const parsed = def.schema.parse(input.arguments ?? {});
+      return await handler(parsed, {
+        signal: input.signal,
+        _meta: { [REQUEST_CONTEXT_META_KEY]: requestMetaFor(context) },
+      });
     },
-    async closeSession(_context?: RuntimeContextLike): Promise<void> {
-      // 会话资源由 Helper 侧按连接生命周期回收；宿主每调用一连接，无驻留状态。
+    // :121767-121773 closeSession：单会话清理（killSwitch/inputHolds/settler 状态随 deps 回收）。
+    async closeSession(context?: RuntimeContextLike): Promise<void> {
+      if (!context) return;
+      const key = sessionKeyFor(context);
+      const session = sessions.get(key);
+      if (!session) return;
+      await cleanupStdioSession(session.deps, undefined);
+      sessions.delete(key);
     },
-    async dispose(): Promise<void> {},
+    // :121774-121786 dispose：全池清理，失败逐会话吞掉。
+    async dispose(): Promise<void> {
+      await Promise.all(
+        [...sessions.values()].map(async (session) => {
+          await cleanupStdioSession(session.deps, undefined).catch(() => void 0);
+        }),
+      );
+      sessions.clear();
+    },
   };
 }
+
 
 // —— 官方懒启动链还原（证据：官方 ZCode.app 3.18.x dist server.js:121790-121846
 // `ensureStandaloneHelperLaunched` / `launchHelperApp`，:121657-121670
@@ -229,7 +290,27 @@ async function ensureStandaloneHelperLaunched(
   const bundledDevAppPath = env.ZCODE_CUA_BUNDLED_HELPER_APP_PATH?.trim();
   if (bundledDevAppPath && existsSync(bundledDevAppPath)) {
     const { qu } = await import("./broker/server/helper-installer.js");
-    const refreshed = await qu({ env, bundledAppPath: bundledDevAppPath }).ensureInstalled();
+    // 修复原因（懒启动链 buildId 失配，差异①）：官方 dist server.js:121790-121846
+    // ensureStandaloneHelperLaunched 调安装器时同样只传 {env, bundledAppPath} 不传
+    // embeddedBuildId——官方可行是因为其 Helper 三处 pin（切段:6943 内嵌常量、
+    // build-identity.json、Info.plist）同族同值（实测均 pipeline-337296-2681f4af），
+    // 安装计划缺省回落 WC 钉扎即正确配对。本仓 Helper 是自建产物
+    // （build-cua-helper-app.mjs:54 helperBuildId 缺省 "local-dev"，:212 写入 plist
+    // ZCodeCUAHelperBuildId），缺省回落 WC 常量（refresh-marker.ts:29
+    // "pipeline-326130-a2d1ba73"）必与自建身份失配——Dh 校验
+    // （helper-verifier.ts:42-46 buildId 比对先于 :59 allowUnsignedLocalDev 旁路，
+    // 行序核实）恒抛 verification_failed，被 ensureBrokerForRetry 吞掉后 Helper 永远
+    // 拉不起来。对齐托管线先例（services/src/node.ts:1185-1187
+    // readEmbeddedCuaHelperBuildIdentityFromEnv）：从 env 读
+    // DRORA_CUA_HELPER_EMBEDDED_BUILD_ID（desktop main 从随包 Info.plist 读出随
+    // host env 下发，desktopRuntimeEnv.ts:646-647）；env 缺席时回落 build 脚本同源
+    // 缺省 "local-dev"，与自建 Helper 身份同族配对。
+    const embeddedBuildId = readTrimmed(env, "DRORA_CUA_HELPER_EMBEDDED_BUILD_ID") ?? "local-dev";
+    const refreshed = await qu({
+      env,
+      bundledAppPath: bundledDevAppPath,
+      embeddedBuildId,
+    }).ensureInstalled();
     await launchHelperApp(refreshed, socketPath, env);
     return;
   }

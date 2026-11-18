@@ -433,20 +433,27 @@ export async function runHelper(options: any) {
     logger: options.logger,
     verifyPeer: options.verifyPeer,
     peerPresentationEligible: options.peerPresentationEligible,
-    // 第五十八轮：接线闲置自眠（官方 3.14.3 形态，strings 实证
-    // `idleExit: { timeoutMs: 3e5, reason: "idle_timeout_reached" }`；3.11.2 无此
-    // 机制）。brokerServer 的 idleExit 机制此前无人传参=死代码，standalone
-    // Helper 永不自眠（实测 14 分钟存活直至手杀，且占全局租约堵住其它 broker）。
-    // 判定=无连接 && 无 in-flight 持续 300s；managed 场景由 host 按需重拉。
-    idleExit: { timeoutMs: 3e5, reason: "idle_timeout_reached" },
+    // 还原修正（官方证据：官方 Helper 二进制 off≈85215354-85226000 idle 挂接区，
+    // 报告 S25 与附录 B，docs/cua-official-flow-report.md:406/:571）：idle 自眠仅
+    // launcherPid===null（standalone/设置页拉起）时挂接
+    // idleExit{timeoutMs:3e5, pollMs:1s, reason:"idle_timeout_reached"}；launcher-pinned
+    // Helper 只受 5s launcher-liveness watchdog（本文件 mainRun 尾部）管辖，永不 idle 自灭。
+    // 修复原因：第五十八轮接线时无条件挂接，dev 会话经 ZCODE_CUA_LAUNCHER_PID
+    // （desktopHostProcess.ts darwin 注入）拉起的托管 Helper 会在 300s 零连接后
+    // exit(0)——host 重拉只在 spawn/resolver 边界，不会覆盖会话中途，成为会话中途
+    // Helper 死亡的第二触发源（与官方「launcher-pinned 永不 idle 自灭」语义矛盾）。
+    idleExit:
+      options.launcherPid == null
+        ? { timeoutMs: 3e5, pollMs: 1e3, reason: "idle_timeout_reached" }
+        : undefined,
     // 官方 3.14.3 同款显式退出处理器（strings 实证 `onIdleExit: (reason) => {`）：
     // broker 优雅 stop 后原生句柄（AX 观察者/CG watcher）仍撑住事件循环，自然
     // drain 不会发生——必须像 startup-claim-timeout 一样显式 process.exit(0)。
+    // 文案对齐官方 onIdleExit 形态 "[helper-exit] <reason> at <ISO>"（附录 B :571，
+    // 官方该行不带 trigger=/launcherPid= 字段）。
     onIdleExit: (reason) => {
-      process.stderr.write(
-        `[helper-exit] trigger=${reason} → process.exit(0) at ${new Date().toISOString()} launcherPid=${options.launcherPid ?? null}
-`,
-      );
+      process.stderr.write(`[helper-exit] ${reason} at ${new Date().toISOString()}
+`);
       process.exit(0);
     },
     // 认领完成 = 客户端成功拿到 broker_info（health probe 收尾），此时主进程已接管并拿到 pid。只在此刻

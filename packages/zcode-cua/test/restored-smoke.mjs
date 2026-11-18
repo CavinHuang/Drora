@@ -196,21 +196,40 @@ try {
   );
 }
 
-// —— createComputerUseRuntime（真实实现） ——
+// —— createComputerUseRuntime（真实实现；2026-11-18 起为官方工具面装配，
+// fc669d174/66f39be85 对齐 dist:121680-121788：execute 经 TOOL_REGISTRY_MAP
+// 映射+withActionPolicy，返回 MCP CallToolResult 形态）——
+// permission_status 是 broker 只读方法而非工具（官方同输入亦拒），改用官方
+// 14 工具面的 list_apps 验证工具名→broker 方法映射链；broker_info 直查走
+// BrokerClient（claim 前置）。
 const runtime = createComputerUseRuntime({
   brokerSocketPath: socketPath,
-  env: { ZCODE_CUA_PERMISSION_BROKER_TOKEN: "tok" },
 });
-const rt = await runtime.execute({
-  toolName: "permission_status",
+const rtList = await runtime.execute({
+  toolName: "list_apps",
   arguments: {},
   context: { sessionId: "s", runtimeScope: "main", workspaceKey: "w" },
 });
-check("runtime.execute → broker", rt.state === "granted");
+const rtItems = Array.isArray(rtList?.structuredContent?.items)
+  ? rtList.structuredContent.items
+  : JSON.parse(rtList?.content?.[0]?.text ?? "[]");
+check("runtime.execute → 工具面 → broker（list_apps→list_applications）", Array.isArray(rtItems));
+check(
+  "runtime 结果形态 = MCP CallToolResult（content/_meta，供 znrc 帧+SDK projectToHost）",
+  Array.isArray(rtList?.content) && rtList?._meta?.["zcode.cua/app-associations-v1"] !== undefined,
+);
+check(
+  "未知工具名 → Unknown Computer Use tool + 官方文案",
+  await runtime
+    .execute({ toolName: "permission_status", arguments: {}, context: { sessionId: "s2", workspaceKey: "w" } })
+    .then(() => false)
+    .catch((e) => String(e?.message ?? "").startsWith("Unknown Computer Use tool: permission_status.")),
+);
 check(
   "runtime.closeSession/dispose",
   typeof runtime.closeSession === "function" && typeof runtime.dispose === "function",
 );
+await runtime.dispose();
 
 // —— MCP 引擎（源码版） ——
 check(

@@ -275,7 +275,7 @@ R15 生命周期与轮换（横切 R 全程）：
 |---|---|
 | 符号 | `injectCuaCredentialsIntoNodeRepl (HEc)`、`injectZCodeCuaBrokerMcpServers (VEc)`、`isRetiredCuaMcpServer (KMt)`、`resolveZCodeCuaBrokerRefreshMarkerPath (Hy)`、`assertCapturedBrokerLaunchIsAuthorized (r0s)`、`pRt`（过期 authority 比对） |
 | 证据 | `glm/zcode.cjs` 偏移 ~14488228/13355103（HEc 一族；另一份材料给出 14486900-14489100 区间）；`__zcode-plugin-host` 门 ~507400；开源对照 `bootstrap/src/app/built-in-node-repl.ts:27-56` |
-| 语义 | 连接 MCP 时对受信集（stdio 且 env.ZCODE_PLUGIN_ID=官方 id，或 builtin node_repl）盖章五键：SOCKET、REFRESH_MARKER（值恒 `${socket}.permission-refresh.json`）、PLUGIN_AUTHORITY、`ZCODE_CUA_NODE_REPL_HOST="1"`、`ZCODE_PLUGIN_ID="computer-use@zcode-plugins-official"`。启动门 r0s：带 broker 凭据启动 plugin-host 时必须 `ZCODE_PLUGIN_ID=官方插件` 且 `ZCODE_CUA_NODE_REPL_HOST==='1'`，否则报错 `"Captured ZCode CUA broker credentials may only launch the trusted shared node_repl host"`；plugin:computer-use:computer-use 形态的过期 authority 由 pRt 比对捕获值判 untrusted |
+| 语义 | 连接 MCP 时对受信集（stdio 且 env.ZCODE_PLUGIN_ID=官方 id，或 builtin node_repl）盖章五键：SOCKET、REFRESH_MARKER（**勘误 2026-11-18：官方 HEc 为条件注入**——captured.refreshMarker||env 存在才注（zcode.cjs 偏移 14488046），CLI 全程零派生；值恒 `${socket}.permission-refresh.json` 的 Hy 派生只在 host 侧产品 mint lane，原文误将其归到 CLI HEc）、PLUGIN_AUTHORITY、`ZCODE_CUA_NODE_REPL_HOST="1"`、`ZCODE_PLUGIN_ID="computer-use@zcode-plugins-official"`。启动门 r0s：带 broker 凭据启动 plugin-host 时必须 `ZCODE_PLUGIN_ID=官方插件` 且 `ZCODE_CUA_NODE_REPL_HOST==='1'`，否则报错 `"Captured ZCode CUA broker credentials may only launch the trusted shared node_repl host"`；plugin:computer-use:computer-use 形态的过期 authority 由 pRt 比对捕获值判 untrusted |
 | 交接物 | 五键 env → node_repl 子进程（S12） |
 
 #### S12 node_repl main()：runtime 捕获与 znrc broker 装配

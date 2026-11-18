@@ -144,9 +144,13 @@ function injectCuaCredentialsIntoNodeRepl(
   if (config.type !== "stdio") return config;
   const captured = getCapturedDroraCuaBrokerCredentials();
   const pluginAuthority = captured.pluginAuthority;
-  // 官方证据（报告 S11，docs/cua-official-flow-report.md:276-278）：HEc 盖章 REFRESH_MARKER
-  // 值恒 `${socket}.permission-refresh.json`（Hy=resolveZCodeCuaBrokerRefreshMarkerPath
-  // 无条件按 socket 派生），不以 env/captured 是否携带 marker 为门。
+  // 有意分歧登记（2026-11-18 审查勘误）：官方 HEc 盖章 REFRESH_MARKER 实为**条件注入**
+  // （zcode.cjs 偏移 14488046：captured.refreshMarker||env 存在才注，CLI 全程零派生；
+  // `${socket}.permission-refresh.json` 的 Hy 派生只在 host 侧产品 mint lane——此前
+  // 注释引用报告 S11 把 host 侧 Hy 误归到 CLI HEc）。我方选择恒注入按稳定 socket 派生：
+  // 行为终态与官方标准流一致（marker 写方 XU 锚 Helper live socket=托管 mint 路径，
+  // 稳定路径上永不出文件→refreshGate 恒不设；官方 CLI 无 marker 时 gate 同样不设），
+  // 但形态上有别于官方条件注入，故记为有意分歧而非官方形态。报告 S11 已同批勘误。
   // 修复原因（差异清单④）：此前仅在 captured.refreshMarker 或 env 存在时才条件注入，而我方
   // 两个 spawn lane（cuaAgentEnvironment 托管 lane 与 node.ts 懒 lane）从不生产该键 → 恒缺，
   // TCC 权限刷新窗口内客户端不知等待/作废认领，只会撞 ECONNREFUSED 走错误的懒重拉路径。

@@ -14,7 +14,8 @@ import path from "node:path";
 
 const file = process.argv[2] ?? "packages/shared/src/channels.ts";
 const src = fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
-const lines = src.split("\n");
+// CRLF 的行尾会阻止块起始正则命中，曾导致段门以零扫描成功退出。
+const lines = src.split(/\r?\n/);
 
 let blockStart = -1;
 let blockName = "";
@@ -38,6 +39,11 @@ for (let i = 0; i < lines.length; i++) {
       blockStart = -1;
     }
   }
+}
+
+if (blocks.length === 0 || blockStart !== -1) {
+  console.error(`${file}: 无完整的频道定义或存在未闭合的块`);
+  process.exit(1);
 }
 
 let dupTotal = 0;

@@ -16,6 +16,18 @@ import { pathToFileURL } from "node:url";
 
 // —— 规则 0 占位保护：外部 z.ai 基础设施 / wire 契约 / 官方锚点，改名即失效或篡改语义。
 export const PLACEHOLDERS = [
+  // 规则 0：先保护完整对象路径，短主机名或目录前缀占位后无法再匹配。
+  "cdn-zcode.z.ai/zcode/preinstalled-tools",
+  "cdn-zcode.z.ai/zcode/config/zcode-builtin.json",
+  "/zcode/official-plugin/assets/zcode-guide/",
+  "cdn.zcode-ai.com",
+  "studio.zcode-ai.com",
+  "zcode-tool-resource.json",
+  "zcode/constraints.txt",
+  "zcode-python-ok",
+  "zcode-python",
+  "zcode-soffice",
+  "/__zcode_python_install__",
   "cdn-zcode.z.ai",
   "zcode.z.ai",
   "zcode\\.z\\.ai", // 正则转义形态（config/provider 模板）
@@ -214,27 +226,8 @@ const isTransformableText = (buf, filename) => {
 };
 
 export function transformTree(ref, outDir, subtree) {
-  // Windows 兼容修复：Node(fs) 与 MSYS sh/tar 的临时路径语义不一致——
-  // fs.mkdtempSync("/tmp/...") 落到当前盘 \tmp\，MSYS GNU tar 又把 "C:/..." 当远程主机语法。
-  // 改为全程 MSYS 语义：mktemp/git archive/tar 管线都在 sh 内完成（POSIX 路径），
-  // Node 侧仅通过 cygpath -w 换回 Windows 路径做后续文件遍历。
-  // subtree（可选，仓库相对 zcode 命名空间路径）：只提取并转换该子树，
-  // 供豁免区补登后的局部重放（rel 路径仍以仓库根为基准，zoneOf 判定不受影响）。
-  const tmpExtractPosix = execFileSync("sh", ["-c", "mktemp -d /tmp/upstream-extract-XXXXXX"], {
-    maxBuffer: 64 * 1024 * 1024,
-  })
-    .toString()
-    .trim();
-  const pathspec = subtree ? ` '${subtree}'` : "";
-  execFileSync(
-    "sh",
-    ["-c", `git archive '${ref}'${pathspec} | tar -x -C '${tmpExtractPosix}'`],
-    {
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  );
-  const tmpExtract = execFileSync("cygpath", ["-w", tmpExtractPosix]).toString().trim();
-
+  const tmpExtract = fs.mkdtempSync(path.join(os.tmpdir(), "upstream-extract-"));
+  const written = new Set();
   const stats = { total: 0, content: 0, verbatim: 0, cuaLimited: 0, binary: 0, pathRenamed: 0 };
   const walk = (dir, relPrefix) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -244,6 +237,7 @@ export function transformTree(ref, outDir, subtree) {
         walk(abs, rel);
         continue;
       }
+      if (!entry.isFile()) continue;
       stats.total++;
       const zone = zoneOf(rel);
       const buf = fs.readFileSync(abs);
@@ -264,13 +258,38 @@ export function transformTree(ref, outDir, subtree) {
       }
       const outRel = zone === "cua-limited" ? rel : mapRelPath(rel);
       if (outRel !== rel) stats.pathRenamed++;
+      if (written.has(outRel)) throw new Error(`转换路径冲突: ${outRel}`);
+      written.add(outRel);
       const outAbs = path.join(outDir, outRel);
       fs.mkdirSync(path.dirname(outAbs), { recursive: true });
       fs.writeFileSync(outAbs, outContent);
+      // Git 归档持有可执行位。writeFile 默认会丢掉它，覆盖既有产物也要显式同步。
+      if (process.platform !== "win32") {
+        const executable = fs.statSync(abs).mode & 0o111;
+        fs.chmodSync(outAbs, executable ? 0o755 : 0o644);
+      }
     }
   };
-  walk(tmpExtract, "");
-  fs.rmSync(tmpExtract, { recursive: true, force: true });
+  try {
+    // Git for Windows 的 tar 需要 MSYS 路径；pipefail 防止坏 ref 被 tar 的退出码掩盖。
+    const archiveDir =
+      process.platform === "win32"
+        ? execFileSync("cygpath", ["-u", tmpExtract], { encoding: "utf8" }).trim()
+        : tmpExtract;
+    execFileSync("bash", [
+      "-o",
+      "pipefail",
+      "-c",
+      'git -c tar.umask=0022 archive "$1" -- "${@:3}" | tar -x -C "$2"',
+      "transform-upstream-tree",
+      ref,
+      archiveDir,
+      ...(subtree ? [subtree] : []),
+    ]);
+    walk(tmpExtract, "");
+  } finally {
+    fs.rmSync(tmpExtract, { recursive: true, force: true });
+  }
   return stats;
 }
 
@@ -286,7 +305,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const subtree = getArg("subtree");
   const quiet = args.includes("--quiet");
   if (!outDir) {
-    console.error("用法: transform-upstream-tree.mjs --ref <git-ref> --out <dir> [--subtree <rel>]");
+    console.error(
+      "用法: transform-upstream-tree.mjs --ref <git-ref> --out <dir> [--subtree <rel>]",
+    );
     process.exit(1);
   }
   const stats = transformTree(ref, outDir, subtree);

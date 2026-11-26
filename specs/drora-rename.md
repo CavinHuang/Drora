@@ -7,7 +7,7 @@
 
 | 序  | 规则                                                                                                                                                                                                        | 说明                                                                                                                                                                  |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | 占位保护 `cdn-zcode.z.ai`、`/zcode/official-plugin/`、`https://zcode.z.ai`、`zcode://oauth/callback`、bigmodel `appId: "zcode"` 与 URL 查询形态 `appId=zcode`（2026-10-21 起，见 divergence-ledger 台账 6） | 外部 CDN 主机/路径与后端 API 端点是 z.ai 基础设施，改名即失效；OAuth 中转页白名单只认 `zcode://oauth/callback`，appId 是服务端注册值（对象形态与 URL 查询形态均豁免） |
+| 0   | 占位保护 `cdn-zcode.z.ai`、`/zcode/official-plugin/`、`https://zcode.z.ai`、`zcode://oauth/callback`、bigmodel `appId: "zcode"` 与 URL 查询形态 `appId=zcode`（见 divergence-ledger 台账 6）及下列官方资源 | 外部 CDN 主机/路径与后端 API 端点是 z.ai 基础设施，改名即失效；OAuth 中转页白名单只认 `zcode://oauth/callback`，appId 是服务端注册值（对象形态与 URL 查询形态均豁免） |
 | 1   | `@zcode/` → `@drora/`                                                                                                                                                                                       | 包 scope（import specifier 与 package.json 依赖/名称）                                                                                                                |
 | 2   | `ZCODE_` → `DRORA_`                                                                                                                                                                                         | 环境变量（ZCODE_ENV、ZCODE_PLUGIN_ROOT/DATA/PROJECT_DIR 等）                                                                                                          |
 | 3   | `.zcode` → `.drora`（但 `.zcode-plugin`/`.zcode-plugin-seed.json` 保留）                                                                                                                                    | 用户数据目录 `~/.zcode`；插件 manifest 目录约定保留（与 0.5.13 逐字 seed 共享的磁盘格式，避免 8 处发现逻辑双读）                                                      |
@@ -16,6 +16,11 @@
 | 6   | `Zcode` → `Drora`                                                                                                                                                                                           | 标题式变体（含标识符 normalizeDesktopZCodeEnv 等）                                                                                                                    |
 | 7   | `z-code` → `drora`                                                                                                                                                                                          | 连字变体                                                                                                                                                              |
 | 8   | `zcode` → `drora`                                                                                                                                                                                           | 兜底小写（命令名、路径、文件名、目录名引用）                                                                                                                          |
+
+### 规则 0 官方资源与归档身份（v4.0.0）
+
+- 预装文档工具（Python、LibreOffice、qpdf、pandoc、poppler）直接消费官方归档。完整保留对象路径 `cdn-zcode.z.ai/zcode/preinstalled-tools`；归档内的资源描述、约束路径、shim 和运行检查分别使用 `zcode-tool-resource.json`、`zcode/constraints.txt`、`zcode-python`、`zcode-soffice`、`zcode-python-ok`、`/__zcode_python_install__`。开源树无归档制作链。
+- 官方域名 `cdn.zcode-ai.com`、`studio.zcode-ai.com`，官方图标对象目录 `/zcode/official-plugin/assets/zcode-guide/`，以及官方配置对象 `cdn-zcode.z.ai/zcode/config/zcode-builtin.json` 原样保留。占位按完整对象路径先于主机和目录前缀，避免较短占位截断保护范围。
 
 ## 改名桥接（规则 0 配套，2026-09-25）
 

@@ -20,12 +20,12 @@
 | —      | —      | 台账 8 affected 首推基线回退       |
 | —      | —      | 台账 10 工程测试首推基线回退（N2） |
 
-## 台账 1：CLI 版本策略——drora-cli 恒保 0.0.1 独立发版（工单 F12 / 审计 F1）
+## 台账 1：CLI 版本策略——跟随上游版本线（2026-11-26 裁定，原工单 F12 / 审计 F1）
 
-- **上游行为**：`apps/zcode-cli/package.json` 随上游版本线演进（v3.16.1 区间内 0.16.9→0.17.0），版本号是上游发行面的一部分。
-- **本仓行为**：`apps/drora-cli/package.json:3` 恒保 `"version": "0.0.1"`（`private: true`），不跟随上游 0.x 版本线——drora-cli 独立发版，版本号语义归本仓发行链，不随上游源码同步推进。上游 package.json 的功能性改动（scripts、devDependencies 等）照常吸收（v3.16.1 的 lint/pretest 改动均已落地）。
-- **依据**：`docs/upstream/zcode-v3.16.1-segment-plan.md:46`（S2 执行补记「package.json 版本保 0.0.1」，31 冲突逐案解决的既定取舍）；`specs/force-update-gate-removal.md:7-9`（Drora 版本线自 0.0.1 起与上游 minimalVersion 独立，同源逻辑）。
-- **下次同步注意**：合并 `apps/drora-cli/package.json` 时 version 字段一律保 ours（0.0.1）；上游 version bump 本身不构成需要跟随的改动，冲突按本条仲裁，不按「对齐上游」处理。
+- **上游行为**：`apps/zcode-cli/package.json` 随官方 CLI 版本线演进，v4.0.0 为 `0.18.0`。
+- **本仓行为**：`apps/drora-cli/package.json:3` 自 `b3e44cb2a` 起为 `0.17.1`，已回到上游版本线。v4.0.0 的 S4 升至 `0.18.0`，功能性的 scripts 和 devDependencies 继续按段对账。
+- **依据**：v3.16.1 曾裁定保留 `0.0.1`，见 `docs/upstream/zcode-v3.16.1-segment-plan.md:46`；v3.17.2 的 `b3e44cb2a` 与 v4.0.0 的 `a4b444514:apps/zcode-cli/package.json` 提供后续版本线证据。2026-11-26 用户裁定全部跟随官方实现。
+- **下次同步注意**：以目标上游的 CLI 版本为准，逐批对账，原独立版本裁定已撤回。
 
 ## 台账 2：任务模式投影——toDroraMode 把 auto 折叠为 build（工单 F13 / 审计 F5）
 
@@ -692,3 +692,10 @@ knowledgeMigration ×1 既有项。
 - **退役依据（三证据源一致）**：官方 0.6.5 起该面已删除——zcode-cua 包唯一导出 `createComputerUseRuntime`（切段 `upstream/zcode-cua-0.6.5.index.js:45106`）；官方 stdio MCP 腿只有 node-repl host 单 `js` 工具（upstream `node-repl-host/src/server.ts:91-98`，本仓同源对齐）；官方 plugin 包自述 "execution is provided by the shared node_repl host"。我仓该面为 0.5.13 发行还原遗产（commit 8eb65fef1），退役前已无生产拉起方（无 bin、无 services/desktop/cli 引用）。
 - **退役时衍生的三处同源问题一并消除**：①双策略层（`withKillSwitchPreflight` 在官方三证据源零命中，系 `withActionPolicy` 严格子集）——随唯一挂载点删除；②契约键撕裂（stdio 面读 `com.zcode/request-context` vs Drora 客户端发 `com.drora/*`）——面删除后不复存在；③T1 settle 记账断链（子集策略层无 settler）——同。
 - **执行**：删除 `src/mcp/server.ts` 与编译镜像；根 `index.js`/`index.d.ts` 移除五导出（对齐官方桩 d.ts 唯一导出面）；build 脚本 esbuild 入口清单同步；`restored-smoke.mjs` 改为断言导出缺失（退役钉）。session.ts 内 `inputState`/`pointerHoldGuard`/`releaseHeldPointer` 等遗产配套件保留（runtime 链 no-op，后续批次清理）。
+
+## 台账 65：v4.0.0 的 S0 裁定、切段与合并引擎（2026-11-26）
+
+- **上游行为**：开源 v4.0.0 的 CUA SDK 0.6.6 增加进程内 broker 契约，开源包为恒抛不可用的占位，官方 4.0.0 发行 bundle 有真实实现。预装文档工具依赖官方对象与归档身份。CLI 根包版本升至 `0.18.0`。
+- **本仓行为**：D1 由 S9 依发行 bundle 还原真实 broker，只补四个契约导出，保留现包形态、真实引擎、`@drora/drora-cua`、Helper 五身份常量与 `zcode.node-repl.computer-use-bridge`，`test/availability.test.ts` 继续缺席。D2 使用官方 CDN 归档，规则 0 同步保护对象路径、六类归档身份与既有 CDN 字面量。D3 随官方升到 `0.18.0`（见台账 1）。
+- **依据**：用户 2026-11-26 裁定、勘察报告 §五/六/九/十及 [v4.0.0 迁移规格](upstream-v4.0.0-migration.md)。S0 修复变换、预演、应用、架构快照和段门，清单、黄金校验与分段驱动纳入仓库。
+- **下次同步注意**：段序 S1 → S2 → S3 → S9 → S4 → S5 → S6 → S7 → S8 → 终段。候选 03 加 `scripts/native-binary-archs.mjs` 的 S4 例外，S9 六件按加法逐案落位。勘察时主检出有 26 个与增量同路径的未提交改动（THREE-WAY 15、FAST-FORWARD 11），含 node-repl-host、CUA 插件五件、CUA 包清单、Main、SessionPane 与架构策略。它们在集成基线之外，主会话合回前逐件核对；main 若前进，重定 OURS 并重算差分。

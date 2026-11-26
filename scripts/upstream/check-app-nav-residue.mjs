@@ -8,12 +8,17 @@ let r = "";
 try {
   r = execFileSync("git", ["grep", "-n", "zcode:app-control-navigation", "--", "packages"], {
     encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
   });
-} catch {
-  r = ""; // git grep 无命中时 exit 1，视为零残留
+} catch (error) {
+  // git grep 的 1 表示无命中，其他退出状态或启动失败都是段门错误。
+  if (error.status !== 1 || error.stderr?.trim()) {
+    console.error(error.stderr?.trim() || error.message);
+    process.exitCode = 1;
+  }
 }
 if (r.trim()) {
   console.error(`zcode:app-control-navigation 残留:\n${r}`);
   process.exit(1);
 }
-console.log("导航 IPC 常量零残留（zcode: 形态无命中）");
+if (!process.exitCode) console.log("导航 IPC 常量零残留（zcode: 形态无命中）");

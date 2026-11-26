@@ -1,0 +1,513 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { transformContent } from "../upstream/transform-upstream-tree.mjs";
+
+const tools = fileURLToPath(new URL("../upstream/", import.meta.url));
+const snapshotPath = "scripts/architecture/upstream-snapshot.json";
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "upstream-s0-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = (p) => path.join(dir, p);
+  const write = (p, content) => {
+    fs.mkdirSync(path.dirname(file(p)), { recursive: true });
+    fs.writeFileSync(file(p), content);
+  };
+  const run = (command, args, cwd = dir) => spawnSync(command, args, { cwd, encoding: "utf8" });
+  const git = (...args) => ok(run("git", args)).stdout.trim();
+  const commit = (message) => {
+    git("add", "-A");
+    git("-c", "core.hooksPath=", "commit", "-qm", message);
+    return git("rev-parse", "HEAD");
+  };
+  const init = () => git("init", "-q");
+  const node = (script, ...args) => run(process.execPath, [path.join(tools, script), ...args]);
+  return { file, write, run, git, commit, init, node };
+}
+
+function initRepository(f) {
+  f.init();
+  f.git("config", "user.name", "Upstream test");
+  f.git("config", "user.email", "upstream@example.invalid");
+  f.git("config", "commit.gpgsign", "false");
+  f.git("config", "core.autocrlf", "false");
+}
+
+function ok(result) {
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr + result.stdout);
+  return result;
+}
+
+function applyFixture(t, items, decisions) {
+  const f = fixture(t);
+  fs.mkdirSync(f.file("base"));
+  fs.mkdirSync(f.file("theirs"));
+  f.write(
+    "inventory.json",
+    JSON.stringify(
+      items.map(([droraPath, outcome]) => ({
+        segment: "S1",
+        droraPath,
+        outcome,
+      })),
+    ),
+  );
+  f.write("decisions.json", JSON.stringify(decisions));
+  const apply = (...args) =>
+    f.node(
+      "apply-segment.mjs",
+      "--segment",
+      "S1",
+      "--base-dir",
+      "base",
+      "--theirs-dir",
+      "theirs",
+      "--inventory",
+      "inventory.json",
+      "--decisions",
+      "decisions.json",
+      "--report",
+      "nested/reports/s1.json",
+      ...args,
+    );
+  const report = () => JSON.parse(fs.readFileSync(f.file("nested/reports/s1.json"), "utf8"));
+  return { ...f, apply, report };
+}
+
+test("显式取上游和删除在 --dry 模式下只写报告", (t) => {
+  const f = applyFixture(
+    t,
+    [
+      ["replace", "zone-decision"],
+      ["remove", "delete-decision"],
+    ],
+    {
+      replace: "take-theirs",
+      remove: "delete",
+    },
+  );
+  f.write("replace", "ours");
+  f.write("remove", "keep");
+  f.write("theirs/replace", "theirs");
+  const result = f.apply("--dry");
+  assert.equal(fs.readFileSync(f.file("replace"), "utf8"), "ours");
+  assert.equal(fs.readFileSync(f.file("remove"), "utf8"), "keep");
+  ok(result);
+  assert.deepEqual(f.report().errors, []);
+});
+
+test("拒绝未知决策值，且在落盘前校验整个决策表", (t) => {
+  const f = applyFixture(
+    t,
+    [
+      ["first", "new"],
+      ["second", "zone-decision"],
+    ],
+    { second: "typo" },
+  );
+  f.write("theirs/first", "theirs");
+  const result = f.apply();
+  assert.notEqual(result.status, 0);
+  assert.equal(fs.existsSync(f.file("first")), false);
+  assert.match(f.report().errors.join("\n"), /typo/);
+});
+
+test("显式取上游缺失写入 error 报告并返回非零", (t) => {
+  const f = applyFixture(t, [["absent", "zone-decision"]], { absent: "take-theirs" });
+  assert.notEqual(f.apply("--dry").status, 0);
+  assert.match(f.report().errors.join("\n"), /theirs.*absent/);
+});
+
+test("默认报告写到清单旁，可从任意工作目录运行", (t) => {
+  const f = applyFixture(t, [], {});
+  ok(
+    f.node(
+      "apply-segment.mjs",
+      "--segment",
+      "S2",
+      "--base-dir",
+      "base",
+      "--theirs-dir",
+      "theirs",
+      "--inventory",
+      "inventory.json",
+      "--dry",
+    ),
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(f.file("apply-S2.json"), "utf8")).errors, []);
+});
+
+test("冲突重放按统一 EOL 合并，报告实际冲突", (t) => {
+  const f = applyFixture(t, [["file", "conflict"]], {});
+  f.write("base/file", "top\nbase\nend\n");
+  f.write("theirs/file", "top\ntheirs\nend\n");
+  f.write("file", "\ufefftop\r\nours\r\nend\r\n");
+  ok(f.apply());
+  assert.deepEqual(f.report().conflicts, ["file (1 hunks)"]);
+  assert.equal(
+    fs.readFileSync(f.file("file"), "utf8"),
+    "top\n<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\nend\n",
+  );
+});
+
+test("保留官方预装归档与 CDN 契约，照常改名本地品牌", () => {
+  const literals = [
+    "https://cdn-zcode.z.ai/zcode/preinstalled-tools/python",
+    "zcode-tool-resource.json",
+    "${INSTALL_DIR_URL}/zcode/constraints.txt",
+    "zcode-python",
+    "zcode-soffice",
+    "zcode-python-ok",
+    "/__zcode_python_install__",
+    "https://cdn.zcode-ai.com",
+    "https://studio.zcode-ai.com",
+    "/zcode/official-plugin/assets/zcode-guide/icon.png",
+    "https://cdn-zcode.z.ai/zcode/config/zcode-builtin.json",
+  ];
+  assert.equal(
+    transformContent([...literals, "~/.zcode", "ZCode"].join("\n")),
+    [...literals, "~/.drora", "Drora"].join("\n"),
+  );
+});
+
+test("变换和应用保留上游可执行位", { skip: process.platform === "win32" }, (t) => {
+  const f = applyFixture(t, [["drora-hook", "new"]], {});
+  initRepository(f);
+  f.write("zcode-hook", "ZCode\n");
+  fs.chmodSync(f.file("zcode-hook"), 0o755);
+  f.commit("executable");
+  ok(f.node("transform-upstream-tree.mjs", "--ref", "HEAD", "--out", "theirs"));
+  assert.equal(fs.statSync(f.file("theirs/drora-hook")).mode & 0o777, 0o755);
+  ok(f.apply());
+  assert.equal(fs.statSync(f.file("drora-hook")).mode & 0o777, 0o755);
+});
+
+test("CRLF 条件下扫描频道键并拒绝同块重复", (t) => {
+  const f = fixture(t);
+  f.write("channels.ts", 'export const Channels = {\r\n  key: "one",\r\n};\r\n');
+  assert.match(
+    ok(f.node("check-channel-duplicate-keys.mjs", "channels.ts")).stdout,
+    /1 blocks scanned/,
+  );
+  f.write("channels.ts", 'export const Channels = {\r\n  key: "one",\r\n  key: "two",\r\n};\r\n');
+  assert.notEqual(f.node("check-channel-duplicate-keys.mjs", "channels.ts").status, 0);
+  f.write("channels.ts", "// no channels\n");
+  assert.notEqual(f.node("check-channel-duplicate-keys.mjs", "channels.ts").status, 0);
+});
+
+test("导航检查传播 Git 错误", (t) => {
+  const f = fixture(t);
+  const result = f.node("check-app-nav-residue.mjs");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /git repository/i);
+  assert.doesNotMatch(result.stdout, /零残留/);
+});
+
+test("预演可固定 ours 提交，路径参数不能用相同变换树", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write("change", "base\n");
+  const base = f.commit("base");
+  f.write("change", "theirs\n");
+  const target = f.commit("target");
+  f.write("change", "dirty\n");
+  f.write("base/change", "base\n");
+  f.write("theirs/change", "theirs\n");
+  f.write("rules.json", '{"segments":[{"id":"S1","prefixes":["change"]}]}');
+  const args = [
+    "--base-ref",
+    base,
+    "--theirs-ref",
+    target,
+    "--ours-ref",
+    base,
+    "--base-dir",
+    "base",
+    "--rules",
+    "rules.json",
+    "--out",
+    "reports",
+  ];
+  assert.notEqual(f.node("merge-dryrun.mjs", ...args, "--theirs-dir", "base").status, 0);
+  ok(f.node("merge-dryrun.mjs", ...args, "--theirs-dir", "theirs"));
+  const [entry] = JSON.parse(fs.readFileSync(f.file("reports/inventory.json"), "utf8"));
+  assert.equal(entry.outcome, "take-theirs");
+  assert.equal(fs.readFileSync(f.file("change"), "utf8"), "dirty\n");
+});
+
+test("快照按段基线识别新增，并冻结官方历史条目的相符版本", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write("zcode-history.js", "ZCode\n");
+  f.write("zcode-diverged.js", "ZCode\n");
+  f.write("new.js", "upstream\n");
+  const official = (p) => `100644 ${f.git("hash-object", p)}`;
+  f.write(
+    snapshotPath,
+    JSON.stringify({
+      version: 1,
+      files: {},
+      introduced: [],
+      historicalFiles: {
+        "zcode-history.js": official("zcode-history.js"),
+        "zcode-diverged.js": official("zcode-diverged.js"),
+      },
+    }),
+  );
+  const target = f.commit("upstream");
+  f.git("rm", "zcode-history.js", "zcode-diverged.js", "new.js");
+  const initial = JSON.stringify({ version: 1, files: {}, introduced: [], historicalFiles: {} });
+  f.write(snapshotPath, initial);
+  f.write("drora-history.js", "Drora\n");
+  f.write("drora-diverged.js", "local\n");
+  const base = f.commit("before stages");
+  f.write("new.js", "upstream\n");
+  f.write("drora-only.js", "local\n");
+  const tree = f.commit("stage");
+  const args = ["--upstream", target, "--segment-base", base, "--tree", tree];
+  ok(f.node("regenerate-architecture-snapshot.mjs", ...args));
+  assert.equal(fs.readFileSync(f.file(snapshotPath), "utf8"), initial);
+  const conflicted = "<<<<<<< ours\n{}\n=======\n{}\n>>>>>>> theirs\n";
+  f.write(snapshotPath, conflicted);
+  ok(f.node("regenerate-architecture-snapshot.mjs", ...args, "--previous-ref", base));
+  assert.equal(fs.readFileSync(f.file(snapshotPath), "utf8"), conflicted);
+  ok(f.node("regenerate-architecture-snapshot.mjs", ...args, "--previous-ref", base, "--write"));
+  const snapshot = JSON.parse(fs.readFileSync(f.file(snapshotPath), "utf8"));
+  assert.deepEqual(snapshot.introduced, ["new.js"]);
+  assert.deepEqual(snapshot.historicalFiles, { "drora-history.js": official("drora-history.js") });
+});
+
+test("分段驱动校验预演、决策、冲突及暂存范围后提交", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write(".gitignore", "/out/\n");
+  f.write(
+    "packages/shared/src/channels.ts",
+    'export const Channels = {\r\n  key: "one",\r\n};\r\n',
+  );
+  f.write("conflicted", "top\nbase\nend\n");
+  f.write("pnpm-lock.yaml", "base");
+  const base = f.commit("base");
+  f.write("conflicted", "top\ntheirs\nend\n");
+  f.write("pnpm-lock.yaml", "theirs");
+  const target = f.commit("target");
+  f.write("conflicted", "top\nours\nend\n");
+  f.write("pnpm-lock.yaml", "ours");
+  const ours = f.commit("ours");
+  const runDir = "out/upstream-v4/run";
+  const runPath = f.file(runDir);
+  f.write(
+    `${runDir}/config.env`,
+    `BASE=${base}\nTARGET=${target}\nOURS=${ours}\nW='${f.file(".")}'\nRUN='${runPath}'\n`,
+  );
+  f.write(
+    `${runDir}/03-segment-rules.json`,
+    '{"segments":[{"id":"S1","prefixes":["conflicted","pnpm-lock.yaml"]}]}',
+  );
+  for (const [dir, ref] of [
+    ["base-transformed", base],
+    ["theirs-transformed", target],
+  ]) {
+    ok(f.node("transform-upstream-tree.mjs", "--ref", ref, "--out", `${runDir}/${dir}`));
+  }
+  const driver = (mode, segment = "S1") =>
+    f.run("bash", [path.join(tools, "stage-driver.sh"), mode, segment]);
+  assert.notEqual(driver("apply").status, 0);
+  f.write("stray", "outside");
+  assert.notEqual(driver("preview").status, 0);
+  fs.rmSync(f.file("stray"));
+  assert.match(ok(driver("preview")).stdout, /pnpm-lock.yaml/);
+  assert.equal(f.git("status", "--porcelain"), "");
+  assert.notEqual(driver("apply").status, 0);
+  f.write(`${runDir}/decisions/S1.json`, '{"pnpm-lock.yaml":"bogus"}');
+  assert.notEqual(driver("apply").status, 0);
+  f.write(`${runDir}/decisions/S1.json`, '{"pnpm-lock.yaml":"keep-ours","stray":"skip"}');
+  assert.notEqual(driver("apply").status, 0);
+  f.write(`${runDir}/decisions/S1.json`, '{"pnpm-lock.yaml":"keep-ours"}');
+  ok(driver("apply"));
+  assert.match(ok(driver("conflicts")).stdout, /conflicted/);
+  assert.notEqual(driver("apply").status, 0);
+  const unresolved = driver("finish");
+  assert.match(unresolved.stderr, /冲突标记残留/);
+  assert.equal(f.git("rev-parse", "HEAD"), ours, unresolved.stdout + unresolved.stderr);
+  f.write("conflicted", "resolved\n");
+  f.write("stray", "outside");
+  f.git("add", "stray");
+  const stagedOutside = driver("finish");
+  assert.notEqual(stagedOutside.status, 0, stagedOutside.stdout);
+  assert.match(stagedOutside.stderr, /存在未登记的段外路径/);
+  assert.equal(f.git("rev-parse", "HEAD"), ours);
+  f.git("rm", "--cached", "stray");
+  assert.notEqual(driver("finish").status, 0);
+  fs.rmSync(f.file("stray"));
+  assert.match(ok(driver("finish")).stdout, /1 blocks scanned/);
+  assert.equal(f.git("rev-parse", "HEAD^"), ours);
+  assert.equal(f.git("status", "--porcelain"), "");
+  const completed = f.git("rev-parse", "HEAD");
+  assert.notEqual(driver("apply").status, 0);
+
+  f.write(
+    `${runDir}/03-segment-rules.json`,
+    '{"segments":[{"id":"S1","prefixes":["conflicted"]},{"id":"S8","prefixes":["pnpm-lock.yaml"]}]}',
+  );
+  f.write(`${runDir}/decisions/S8.json`, '{"pnpm-lock.yaml":"keep-ours"}');
+  ok(driver("preview", "S8"));
+  ok(driver("apply", "S8"));
+  assert.match(ok(driver("finish", "S8")).stdout, /无暂存改动/);
+  assert.equal(f.git("rev-parse", "HEAD"), completed);
+  assert.equal(f.git("status", "--porcelain"), "");
+});
+
+for (const scenario of ["已暂存删除", "孤立冲突分隔线"]) {
+  test(`finish 处理${scenario}`, (t) => {
+    const f = fixture(t);
+    initRepository(f);
+    f.write(".gitignore", "/out/\n");
+    f.write("file.txt", "before\n");
+    const base = f.commit("base");
+    const deleting = scenario === "已暂存删除";
+    if (deleting) {
+      f.git("rm", "file.txt");
+    } else {
+      f.write("file.txt", "after\n");
+      f.write("heading.md", "Title\n=======\n");
+    }
+    const target = f.commit("target");
+    f.git("checkout", "--detach", base);
+    if (!deleting) {
+      // 既有合法标题经过修改后仍应保留其 Setext 下划线。
+      f.write("heading.md", "Title\n=======\n");
+      f.commit("existing heading");
+    }
+    const ours = f.git("rev-parse", "HEAD");
+    const run = "out/upstream-v4/run";
+    f.write(
+      `${run}/config.env`,
+      `BASE=${base}\nTARGET=${target}\nOURS=${ours}\nW='${f.file(".")}'\nRUN='${f.file(run)}'\n`,
+    );
+    f.write(
+      `${run}/03-segment-rules.json`,
+      '{"segments":[{"id":"S7","prefixes":["file.txt","heading.md"]}]}',
+    );
+    if (!deleting) f.write(`${run}/decisions/S7.json`, '{"heading.md":"keep-ours"}');
+    for (const [dir, ref] of [
+      ["base-transformed", base],
+      ["theirs-transformed", target],
+    ]) {
+      ok(f.node("transform-upstream-tree.mjs", "--ref", ref, "--out", `${run}/${dir}`));
+    }
+    const driver = (mode) => f.run("bash", [path.join(tools, "stage-driver.sh"), mode, "S7"]);
+    ok(driver("preview"));
+    ok(driver("apply"));
+    if (deleting) {
+      f.git("add", "-u", "--", "file.txt");
+      assert.equal(f.git("diff", "--cached", "--name-status"), "D\tfile.txt");
+    } else {
+      f.write("file.txt", "after\n=======\n");
+      const result = driver("finish");
+      assert.notEqual(result.status, 0, result.stdout);
+      assert.match(result.stderr, /冲突标记残留/);
+      assert.equal(f.git("rev-parse", "HEAD"), ours);
+      f.write("file.txt", "after with trailing space \n");
+      f.write("heading.md", "Updated\n=======\n");
+    }
+    ok(driver("finish"));
+    assert.equal(f.git("rev-parse", "HEAD^"), ours);
+    assert.equal(f.git("status", "--porcelain"), "");
+    if (!deleting) {
+      const log = `${run}/dryrun/S7/${ours}/whitespace.txt`;
+      assert.match(fs.readFileSync(f.file(log), "utf8"), /trailing whitespace/);
+    }
+  });
+}
+
+test(
+  "黄金校验按 Git mode 拦截内容相同的非可执行 hook",
+  { skip: process.platform === "win32" },
+  (t) => {
+    const f = fixture(t);
+    initRepository(f);
+    f.write("hook.sh", "same\n");
+    const nonExecutable = f.commit("non-executable");
+    fs.chmodSync(f.file("hook.sh"), 0o755);
+    f.git("add", "--chmod=+x", "hook.sh");
+    const executable = f.commit("executable");
+    ok(f.node("transform-upstream-tree.mjs", "--ref", executable, "--out", "transformed"));
+    const golden = (ref) =>
+      f.node(
+        "golden-compare.mjs",
+        "--tree",
+        "transformed",
+        "--ours-ref",
+        ref,
+        "--require-executable",
+        "hook.sh",
+      );
+    const failed = golden(nonExecutable);
+    assert.notEqual(failed.status, 0, failed.stdout);
+    assert.match(failed.stderr, /hook\.sh.*100644/);
+    assert.equal(JSON.parse(ok(golden(executable)).stdout).SAME, 1);
+  },
+);
+
+test("01 分类器拒绝缺失及不可读的必需变换文件", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write("modified.txt", "old");
+  f.write("deleted.txt", "old");
+  const base = f.commit("base");
+  f.write("modified.txt", "new");
+  f.write("added.txt", "new");
+  f.git("rm", "deleted.txt");
+  const target = f.commit("target");
+  for (const [dir, ref] of [
+    ["base", base],
+    ["theirs", target],
+  ]) {
+    ok(f.node("transform-upstream-tree.mjs", "--ref", ref, "--out", dir));
+  }
+  const classify = () =>
+    f.node(
+      "classify-inventory.mjs",
+      "--base-ref",
+      base,
+      "--theirs-ref",
+      target,
+      "--ours-ref",
+      base,
+      "--base-dir",
+      "base",
+      "--theirs-dir",
+      "theirs",
+      "--out-tsv",
+      "inventory.tsv",
+    );
+  for (const file of [
+    "theirs/added.txt",
+    "theirs/modified.txt",
+    "base/modified.txt",
+    "base/deleted.txt",
+  ]) {
+    const content = fs.readFileSync(f.file(file));
+    fs.unlinkSync(f.file(file));
+    const result = classify();
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.ok(result.stderr.includes(file), result.stderr);
+    assert.equal(fs.existsSync(f.file("inventory.tsv")), false);
+    f.write(file, content);
+  }
+  fs.unlinkSync(f.file("theirs/added.txt"));
+  fs.mkdirSync(f.file("theirs/added.txt"));
+  const unreadable = classify();
+  assert.notEqual(unreadable.status, 0, unreadable.stdout);
+  assert.match(unreadable.stderr, /EISDIR/);
+  assert.equal(fs.existsSync(f.file("inventory.tsv")), false);
+  fs.rmdirSync(f.file("theirs/added.txt"));
+  f.write("theirs/added.txt", "new");
+  assert.equal(JSON.parse(ok(classify()).stdout).total, 3);
+});

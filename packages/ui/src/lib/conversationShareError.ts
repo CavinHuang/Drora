@@ -304,12 +304,35 @@ const ISSUE_MESSAGE_IDS: Readonly<Record<ConversationShareFailureIssue["code"], 
   artifact_manifest: "conversationShare.issue.artifactManifest",
   no_shareable_content: "conversationShare.issue.noShareableContent",
   upload_incomplete: "conversationShare.issue.uploadIncomplete",
+  unsupported_content: "conversationShare.issue.unsupportedContent",
+  artifact_type_rejected: "conversationShare.issue.artifactTypeRejected",
+  artifact_format_mismatch: "conversationShare.issue.artifactFormatMismatch",
+  artifact_dimensions_exceeded: "conversationShare.issue.artifactDimensionsExceeded",
+  artifact_corrupted: "conversationShare.issue.artifactCorrupted",
+  artifact_encoding_invalid: "conversationShare.issue.artifactEncodingInvalid",
+  artifact_upload_rejected: "conversationShare.issue.artifactUploadRejected",
+  artifact_upload_missing: "conversationShare.issue.artifactUploadMissing",
+  content_blocks_limit: "conversationShare.issue.contentBlocksLimit",
+  preparation_stale: "conversationShare.issue.preparationStale",
+  conversation_safety_rejected: "conversationShare.issue.conversationSafetyRejected",
+  artifact_safety_rejected: "conversationShare.issue.artifactSafetyRejected",
   unknown: "conversationShare.issue.unknown",
+};
+
+/** 服务端没能定位到具体文件时（如 confirm 发现缺上传），文案不能出现“— 未上传完成”。 */
+const ISSUE_MESSAGE_IDS_WITHOUT_ARTIFACT: Readonly<
+  Partial<Record<ConversationShareFailureIssue["code"], string>>
+> = {
+  artifact_upload_missing: "conversationShare.issue.artifactUploadMissingAny",
 };
 
 export function resolveConversationShareIssueMessageId(
   issue: ConversationShareFailureIssue,
 ): string {
+  if (issue.artifactDisplayName === undefined) {
+    const withoutArtifact = ISSUE_MESSAGE_IDS_WITHOUT_ARTIFACT[issue.code];
+    if (withoutArtifact) return withoutArtifact;
+  }
   return ISSUE_MESSAGE_IDS[issue.code] ?? ISSUE_MESSAGE_IDS.unknown;
 }
 

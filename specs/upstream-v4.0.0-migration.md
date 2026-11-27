@@ -17,7 +17,7 @@
 | 责任块 | 执行段 | 缝合仲裁 |
 | --- | --- | --- |
 | 官方通道与凭据库 | S1、S5 | S1 保住 `officialChannelAliases` 转发与 auto→build 投影。ClientConfig 白名单及 reset 顺序与 Main 启动联审。 |
-| Design 0.8.0 清单、visual-judge 下架 | S1、S3、S4、S5 | S1 server 清单、S3 插件、S4 CLI 定义/SEA、S5 desktop prepare 分段入位，S1 至 S4 间有清单暂态。design-resources 逐字留存。 |
+| Design 0.8.0 清单、visual-judge 下架 | S1、S3、S4、S5 | S1 保持 Design 0.7.2 远端清单与当前 seed 一致。S3 插件升版时同步远端必需路径和 bootstrap 的 Design 定义块，S4/S5 核对 SEA 与 desktop prepare。Office 插件清单继续按段落位。design-resources 逐字留存。 |
 | CUA 装配 | S9、S4、S5 | S9 满足 S4 宿主静态导入，S4 验证 SEA 使用本仓真实 addon，S5 核对桌面 staging；宿主禁止整文件覆盖，桥接键、冻结符号、精细 lint 豁免逐项对账。 |
 | 治理与依赖 | S1、S4、S5、S6、S8 | 各段随模块登记对应 `architecture-policy.yaml` hunk，S8 按 id 去重。S1 同步根锁中 `packages/drora-server-cli` 的 `tar@7.5.13` importer。S4 收敛独立 CLI 锁，S5 的 desktop `tar`、S6 的 roving-focus 各自收敛并登记共享锁责任块。 |
 | Drora 共享接线 | S1、S4、S5、S6、S8 | 保留自研 relay、语音、宠物、Persona、Team、插件 UI、知识引文和 Obsidian 插件接线。P7 已抽离的 Vault 本体与旧侧栏入口保持缺席。官方语音按钮及快捷键共用互斥条件，默认可见性沿台账 44。 |
@@ -65,6 +65,19 @@ flowchart LR
 段落地顺序为 `preview → 决策 → apply → conflicts → 人工解决与段门 → finish`。驱动读 `out/upstream-v4/run/config.env`，按当前 HEAD 隔离预演和应用报告。决策文件为 `$RUN/decisions/<段号>.json`。`preview` 与 `apply` 要求干净工作树，`conflicts` 列出 apply 的冲突路径。apply 先校验决策值、归属、齐备性；finish 阻止冲突标记及未登记段外路径，记录上游原有空白差。跨段 hunk 按本规格登记，再将精确路径写入 `$RUN/allowlists/<段号>.txt`；清单同时覆盖删除端。根 typecheck、lint 及架构门按段实测，前向断链按责任块记录。
 
 - **S1 根锁**：将 `pnpm-lock.yaml` 加入 S1 的段外责任路径。锁更新须包含 `packages/drora-server-cli` 对 `tar@7.5.13` 的 importer 项。用干净环境执行根 `pnpm install --frozen-lockfile`，并验证 `stageArchives.ts` 的打包依赖可解析。已有 hoist 命中不能代替 frozen 安装验收。
+- **S1 客户端配置**：`parseClientConfigResponse` 解析出 `snapshot` 与 `refreshIntervalMs`，配置服务继续独占缓存并通过 `getSnapshot()` 交付快照。Start Plan 桌面 Host 从 `snapshot.captcha` 读取配置，完整且启用的配置可用，缺失、不完整或关闭时归一为 `null`。验收覆盖这两类结果，并确认草稿模型迁移规则和刷新间隔能随同一响应解析。
+- **S1 前向依赖**：提前落位 S5 的两条 Window Host 接线及 S6 的共享契约消费块。批量归档预检按来源分组，保持逐项结果和旧 Source 兼容。桌面侧栏只经桌面 attachment 上报顺序，手机仅从 Host 内存投影读取。保留旧摘要面板与后台工作入口的测试 ID，待 S6/S7 消费方迁完后复查并删去零引用项。Design 清单回归比较远端、bootstrap 和随包文件，S3 升版时三处同批更新。
+- **S1 CLI 契约兼容**：提前补入 S4 的会话偏好缺省值。旧 Host 或无 Host 时关闭总量提醒并默认让 Agent 在后台运行，沿用 v4.0.0 契约。
+
+```mermaid
+flowchart LR
+  Desktop[桌面 attachment] --> Controller[窗口 Controller]
+  Controller -->|按来源批量预检| Source[Local 或 Remote Source]
+  Controller -->|侧栏顺序| Host[Window Host 内存投影]
+  Host -->|readTree 与 state:projects| Mobile[手机 attachment]
+```
+
+- **S3 Design 清单**：升版时将 `packages/server/src/remote/droraAgentOfficialPluginAssets.ts` 和 `apps/drora-cli/packages/bootstrap/src/app/official-plugin-definitions.ts` 登记为 S3 段外责任，只迁移 Design 0.8.0 所需块。运行 `packages/server/test/remoteOfficialPluginAssets.test.ts` 定向回归。
 - **S3 hook mode**：两个文件在上游增量以外，将 `apps/drora-cli/packages/design-plugin/hooks/design-rules` 与 `apps/drora-cli/packages/design-plugin/hooks/run-hook.cmd` 加入 S3 的段外责任路径并在该段修正可执行位。S3 提交后及终段均用下方黄金命令硬验 Git mode，再进入下一段。
 - **S7 回验 S5**：三件测试及 fault-server helper 和夹具留在 S7。S7 同步工程测试清单，按段外责任路径登记对应清单。执行下方定向测试，将结果回填 S5。S5 收口时该组状态为待 S7 回验，S7 门须确认通过。
 - **S8 架构快照**：在 S8 apply 前记录当前提交为 `S8_HEAD`。apply 后解决其余冲突，仅暂存快照以外已核对的 S8 变更，再运行下方命令，直接覆盖工作树里的快照冲突结果。生成器用 `--previous-ref "$S8_HEAD"` 从 Git 读取上一代 JSON，以暂存区作为集成结果。 `--segment-base` 为 S0 前的集成提交，只用于计算本轮新增，`--tree` 用于以指定提交树代替 index 做审计。首次运行可省略 `--write` 预演，结果核对后再显式写入，最后由 finish 暂存生成物。

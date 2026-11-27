@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseClientConfigSnapshot } from "@drora/shared";
+import { parseClientConfigResponse } from "@drora/shared";
 
 import {
   CAPTCHA_VERIFY_PARAM_HEADER,
@@ -70,20 +70,24 @@ test("mergeStartPlanCaptchaHeaders 无凭证时原样返回既有 headers", () =
 });
 
 test("client-configs 的 captcha 配置解析：完整保留、不完整/关闭归一为 null", () => {
-  const full = parseClientConfigSnapshot({
+  const { snapshot, refreshIntervalMs } = parseClientConfigResponse({
     code: 0,
     data: {
       configs: {
         captcha: { enabled: true, region: "cn-shanghai", prefix: "pfx", sceneId: "scene-1" },
+        draftModelMigration: { revision: 1, targetModelId: "model-1" },
+        clientConfigRefreshIntervalSeconds: 120,
       },
     },
   });
-  assert.deepEqual(full.captcha, {
+  assert.deepEqual(snapshot.captcha, {
     enabled: true,
     region: "cn-shanghai",
     prefix: "pfx",
     sceneId: "scene-1",
   });
+  assert.deepEqual(snapshot.draftModelMigration, { revision: 1, targetModelId: "model-1" });
+  assert.equal(refreshIntervalMs, 120_000);
 
   for (const captcha of [
     { enabled: false, region: "r", prefix: "p", sceneId: "s" },
@@ -91,9 +95,9 @@ test("client-configs 的 captcha 配置解析：完整保留、不完整/关闭�
     { enabled: true, region: "r", prefix: "p" },
     "garbage",
   ]) {
-    const snapshot = parseClientConfigSnapshot({ code: 0, data: { configs: { captcha } } });
-    assert.equal(snapshot.captcha, null, `应归一为 null: ${JSON.stringify(captcha)}`);
+    const parsed = parseClientConfigResponse({ code: 0, data: { configs: { captcha } } });
+    assert.equal(parsed.snapshot.captcha, null, `应归一为 null: ${JSON.stringify(captcha)}`);
   }
 
-  assert.equal(parseClientConfigSnapshot({ code: 0, data: { configs: {} } }).captcha, null);
+  assert.equal(parseClientConfigResponse({ code: 0, data: { configs: {} } }).snapshot.captcha, null);
 });

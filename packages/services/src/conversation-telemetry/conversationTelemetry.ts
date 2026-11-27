@@ -1,5 +1,5 @@
 import type { Event } from "@drora/rpc";
-import type { ConversationTelemetryFact } from "@drora/shared/drora-protocol-v4";
+import type { ConversationTelemetryInput } from "@drora/shared/drora-protocol-v4";
 import type { IDroraAgentService } from "#src/drora-agent/droraAgent.js";
 
 export interface ConversationTelemetryWorkspaceTarget {
@@ -12,7 +12,7 @@ export interface ConversationTelemetryWorkspaceTarget {
  * agent service，不另开 RPC channel，也不让 Web/mobile 绕过 desktop-continuous 门禁。
  */
 export interface IConversationTelemetryService {
-  onFact(target: ConversationTelemetryWorkspaceTarget): Event<ConversationTelemetryFact>;
+  onFact(target: ConversationTelemetryWorkspaceTarget): Event<ConversationTelemetryInput>;
 }
 
 export function createConversationTelemetryService(

@@ -1,5 +1,5 @@
 import { PlatformProvider } from "@/hooks/usePlatform.js";
-import { parseClientConfigSnapshot, type IPlatformService } from "@drora/shared";
+import { parseClientConfigResponse, type IPlatformService } from "@drora/shared";
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { IServiceAccessor } from "@drora/services";
@@ -44,7 +44,7 @@ const services = (params.has("noBridge")
         getSnapshot: async () => {
           const response = await fetch("/client-config");
           if (!response.ok) throw new Error("config unavailable");
-          return parseClientConfigSnapshot(await response.json());
+          return parseClientConfigResponse(await response.json()).snapshot;
         },
       },
       pluginUiBridgeService: {

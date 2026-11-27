@@ -7,7 +7,7 @@ modules:
     roots:
       - packages/services/src/windows-runtime-host
     managed: true
-    requires: []
+    requires: [services]
     publicEntrypoints:
       - packages/services/src/windows-runtime-host/index.ts
       - packages/services/src/windows-runtime-host/contract.ts
@@ -336,7 +336,8 @@ modules:
     roots:
       - packages/shared/src/managed-worktree
     managed: true
-    requires: []
+    # Trust identity 由远程 identity 的 host 部分与执行目录构造，复用 shared 的统一 identity 工具，不另写解析规则。
+    requires: [shared]
     publicEntrypoints:
       - packages/shared/src/managed-worktree/index.ts
       - packages/shared/src/managed-worktree/contract.ts
@@ -503,7 +504,7 @@ modules:
     layers: {app: .}
     owner: plugin
   - id: conversation-telemetry-engine
-    roots: [ packages/shared/src/conversation-telemetry ]
+    roots: [packages/shared/src/conversation-telemetry, packages/shared/vitest.config.ts]
     managed: true
     requires: [ shared ]
     publicEntrypoints:
@@ -2032,16 +2033,43 @@ modules:
       - apps/drora-cli/packages/adapters/tests/memory-diagnostics
       - apps/drora-cli/packages/bootstrap/src/drora-protocol/resource-sampler.ts
       - packages/services/src/feedback/feedbackLogArchive.ts
+      - packages/services/src/drora-agent/agentStderrCollector.ts
     managed: true
-    requires: [shared, drora-cli]
+    requires: [shared, drora-cli, agent-crash-diagnostic]
     publicEntrypoints:
       - apps/drora-cli/packages/adapters/src/memory-diagnostics/index.ts
       - apps/drora-cli/packages/adapters/src/memory-diagnostics/contract.ts
       - apps/drora-cli/packages/bootstrap/src/drora-protocol/resource-sampler.ts
       - packages/services/src/feedback/feedbackLogArchive.ts
+      - packages/services/src/drora-agent/agentStderrCollector.ts
     layers:
       adapters: .
     owner: agent
+
+  # preinstalled-tools-contract：由 architecture:adopt 登记
+  - id: preinstalled-tools-contract
+    roots:
+      - packages/shared/src/preinstalled-tools
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/preinstalled-tools/contract.ts
+      - packages/shared/src/preinstalled-tools/node.ts
+    layers:
+      adapters: .
+    owner: desktop
+
+  # windows-git-bash-discovery：由 architecture:adopt 登记
+  - id: windows-git-bash-discovery
+    roots:
+      - packages/shared/src/node/windowsGitBashDiscovery
+    managed: true
+    requires: []
+    publicEntrypoints:
+      - packages/shared/src/node/windowsGitBashDiscovery/contract.ts
+    layers:
+      adapters: .
+    owner: runtime
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

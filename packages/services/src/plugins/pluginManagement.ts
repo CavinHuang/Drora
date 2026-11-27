@@ -21,6 +21,7 @@ import type {
   DroraPluginsRestoreBuiltinResult,
   DroraPluginsSetEnabledResult,
   DroraPluginsSetHostComponentsEnabledResult,
+  DroraPluginsWorkspaceTrustResult,
   DroraPluginsUninstallResult,
   DroraPluginsValidateResult,
 } from "@drora/shared";
@@ -40,6 +41,7 @@ import type {
   DroraAgentRestoreBuiltinPluginParams,
   DroraAgentSetHostComponentsEnabledParams,
   DroraAgentSetPluginEnabledParams,
+  DroraAgentSetWorkspacePluginTrustParams,
   DroraAgentUninstallPluginParams,
   DroraAgentUpdatePluginMarketplaceParams,
   DroraAgentUpdatePluginParams,
@@ -100,6 +102,10 @@ export interface IPluginManagementService {
   setHostComponentsEnabled(
     params: DroraAgentSetHostComponentsEnabledParams,
   ): Promise<DroraPluginsSetHostComponentsEnabledResult>;
+  /** 信任项目目录插件：只写目标 Host 的用户域记录，对之后新建的会话生效。 */
+  setWorkspacePluginTrust(
+    params: DroraAgentSetWorkspacePluginTrustParams,
+  ): Promise<DroraPluginsWorkspaceTrustResult>;
 }
 
 export const IPluginManagementService = createServiceDescriptor<IPluginManagementService>(

@@ -3769,6 +3769,9 @@ async function requestSessionRuntimePreferences(
         modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         toolSearchMode: "off",
+        totalTokensReminderEnabled: false,
+        // 旧 Host 不知道这个开关，按产品缺省开启。
+        agentAlwaysBackgroundEnabled: true,
       };
     }
     throw error;

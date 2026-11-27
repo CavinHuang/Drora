@@ -191,8 +191,8 @@ flowchart LR
 
 | 仓库地址                                                          | 分支             | 修改范围                                       | 运行位置                                                |
 | ----------------------------------------------------------------- | ---------------- | ---------------------------------------------- | ------------------------------------------------------- |
-| [zai-org/Drora](https://github.com/zai-org/ZCode)                 | `feat/ui-plugin` | 宿主协议、侧栏和内联展示、沙箱、审批与生命周期 | `pnpm dev:desktop`                                      |
-| [zai-org/drora-plugins](https://github.com/zai-org/drora-plugins) | `feat/ui-plugin` | 插件清单、MCP 服务、页面、业务数据与资源打包   | `ui-plugins/<name>` 为源码；`plugins/<name>` 为安装产物 |
+| [zai-org/ZCode](https://github.com/zai-org/ZCode)                 | `feat/ui-plugin` | 宿主协议、侧栏和内联展示、沙箱、审批与生命周期 | `pnpm dev:desktop`                                      |
+| [zai-org/zcode-plugins](https://github.com/zai-org/zcode-plugins) | `feat/ui-plugin` | 插件清单、MCP 服务、页面、业务数据与资源打包   | `ui-plugins/<name>` 为源码；`plugins/<name>` 为安装产物 |
 
 本文的开发与调试步骤对应两个仓库各自的 `feat/ui-plugin` 分支。**Drora 公开仓库的该分支目前尚未建好**，待分支准备就绪后再从上述仓库检出并联调。
 
@@ -373,7 +373,7 @@ Sampling 使用接纳请求时的任务模型，不读取主聊天历史；只�
 | 资源订阅     | `resources/subscribe` / `resources/unsubscribe`，参数 `{ uri }`，结果 `EmptyResultSchema` | 先检查 `experimental["drora/resourceSubscribe"]`；服务端也须支持订阅                                                  |
 | 资源变更通知 | `notifications/resources/updated` / `notifications/resources/list_changed`                | 先用 `setNotificationHandler()` 注册处理器；收到 URI 后自行重新读取资源                                               |
 | 当前侧栏面板 | `app.getHostCapabilities()?.experimental?.["drora/surface"]` 返回 `{ id }`                | 清单 `ui.surfaces[].id` 与工具 `_meta.ui.surface` 保持一致                                                            |
-| CSP 放宽     | 资源 `_meta["drora/csp"]` 中 `unsafeEval`、`wasmUnsafeEval`                               | 检查 `experimental["drora/csp"]` 返回的支持标记；不等于获得文件或网络权限                                             |
+| CSP 放宽     | 资源 `_meta["zcode/csp"]` 中 `unsafeEval`、`wasmUnsafeEval`                               | 检查 `experimental["zcode/csp"]` 返回的支持标记；不等于获得文件或网络权限                                             |
 
 ### 现有 `window.drora` 页面
 
@@ -426,6 +426,8 @@ async function saveViewState(state: unknown) {
 ```
 
 页面 HTML 需提供示例中的 `<pre>`；实际组件应在挂载后消费已经收到的 `latestResult`。这段代码只处理通信，文档保存仍通过插件服务执行。
+
+桌面端下发页面时会在 `<html>` 上预置 `data-theme`（当前应用主题，`light` 或 `dark`）。主题样式按 `data-theme` 编写，握手完成前的首帧就是正确主题，深色主题下不会先闪一帧浅色；握手后仍以 `hostContext.theme` 为准。规则见 [插件界面首帧主题](docs/plugins/plugin-ui-initial-theme.md)。
 
 ## 平台、数据与能力边界
 

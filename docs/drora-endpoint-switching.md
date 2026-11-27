@@ -28,7 +28,7 @@ The setting is stored as `droraEndpointOrigin` in app settings and only acts as 
 temporary override above `DRORA_BASE_URL`. Changing it rebuilds the menu and stops active web remote
 runtimes so the next connection uses the new relay and remote URL. Existing
 HTTP requests are not cancelled; later requests are rewritten by `NodeApiClient` from the production
-origin to the active origin, while unrelated domains such as `cdn.drora-ai.com` and
+origin to the active origin, while unrelated domains such as `cdn.zcode-ai.com` and
 `feedback.example.invalid` are left untouched. Provider API domains are resolved by their own
 environment rules; for example BigModel API requests use `https://bigmodel.cn` when
 `DRORA_ENV=test` and `https://bigmodel.cn` in production.

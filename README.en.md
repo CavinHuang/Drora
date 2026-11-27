@@ -1,6 +1,5 @@
 # Drora
 
-</div>
   <p>
     <a href="https://github.com/CavinHuang/Drora/actions/workflows/ci.yml"><img src="https://github.com/CavinHuang/Drora/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   </p>
@@ -34,7 +33,8 @@ All artifacts are built from source by GitHub Actions; `SHA256SUMS.txt` provides
 
 ## Updates
 
-- **2026-11-12**: Updated to Drora v3.18.2.
+- **2026-11-23**: Updated to Drora v4.0.0.
+- 2026-11-12: Updated to Drora v3.18.2.
 - 2026-11-12: Updated to Drora v3.18.1.
 - 2026-11-11: Updated to Drora v3.18.0.
 - 2026-11-03: Updated to Drora v3.17.2.

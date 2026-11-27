@@ -163,14 +163,6 @@ interface ComposerDraftPersistenceTarget {
   persist: (draft: V4ComposerDraft) => boolean;
 }
 
-interface ComposerDraftPersistenceTarget {
-  scopeKey: string;
-  incarnation: symbol;
-  contentRevision: { current: number };
-  baseDraft: V4ComposerDraft;
-  persist: (draft: V4ComposerDraft) => boolean;
-}
-
 interface ComposerState {
   scopeKey: string;
   incarnation: symbol;

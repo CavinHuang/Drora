@@ -44,10 +44,11 @@ const pnpmRunEnv = {
 };
 const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@drora/browser-use-plugin";
 // 修复原因：stageSharpForNodeReplPlugin（本文件末尾无条件调用）引用这两个常量，但本仓此前合并时
-// 丢了定义，Computer Use 包声明 sharp 时会抛 ReferenceError。按上游定义补回；
-// CUA 标签沿用本文件 officialPluginPackages 里 CUA 条目的现写法（仅用于日志，不参与包解析）。
+// 丢了定义，Computer Use 包声明 sharp 时会抛 ReferenceError。按上游定义补回。
+// CUA 包名取豁免区包清单的真实 name（apps/drora-cli/packages/zcode-cua-plugin/package.json，
+// 与上游同名）；下方 CUA 条目 requiresRuntime:false，这个名字只进日志、不进 --filter 构建。
 const NODE_REPL_HOST_PACKAGE_NAME = "@drora/node-repl-host";
-const CUA_PLUGIN_PACKAGE_NAME = "@drora/drora-cua-plugin";
+const CUA_PLUGIN_PACKAGE_NAME = "@zcode/zcode-cua-plugin";
 
 // 平台目录命名：darwin/win32/linux + x64/arm64，
 // 支持 DRORA_TARGET_OS / DRORA_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
@@ -91,7 +92,7 @@ const glmDir = resolve(desktopRoot, "bundled-agents", platformKey, "glm");
 // drora.cjs / .node-bundle-meta.json 的落点由 stage-agent-bundle.mjs 自己解析（同源）。
 // node_repl 宿主抽成独立包
 // @drora/node-repl-host 之后，browser-use 不再产出 dist/mcp/server.js，CUA 资产
-// （docs/computer-use.md、scripts/computer-use-client.mjs）也已归 @drora/drora-cua-plugin。
+// （docs/computer-use.md、scripts/computer-use-client.mjs）也已归 @zcode/zcode-cua-plugin。
 // 这份清单当时漏改，打包准备阶段照旧去 browser-use 要那三个文件，直接 missing runtime 挂掉。
 // dev 链路走的是 scripts/build-desktop-agent-cli.mjs 的 requiredDevPluginRuntimeBuilds（那份改对了），
 // 两份平行清单各自维护，所以 dev 测不出来 —— 权威归属见 bootstrap/official-plugin-definitions.ts。
@@ -360,7 +361,7 @@ const officialPluginPackages = [
   // drora-site-plugin），使 buildOfficialPluginRuntimes 对 node-repl-host 断言一个
   // 永不产出的 dist/server.mjs，prepare:agent-bundle 必然失败。整条删除。)
   {
-    packageName: "@drora/drora-cua-plugin",
+    packageName: "@zcode/zcode-cua-plugin",
     relativePath: "apps/drora-cli/packages/zcode-cua-plugin",
     requiresRuntime: false,
     // 与原版 0.6.3 发行物对齐（bootstrap/official-plugin-definitions.ts 同步声明）：

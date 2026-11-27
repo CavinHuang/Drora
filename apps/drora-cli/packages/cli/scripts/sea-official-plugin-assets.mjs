@@ -280,7 +280,10 @@ export const officialSeaPlugins = [
     collectRuntimeFiles: collectCuaRuntimeFiles,
     marketplace: "drora-plugins-official",
     name: "computer-use",
-    packageName: "@drora/zcode-cua-plugin",
+    // 包名必须是豁免区包清单里的真实 name：apps/drora-cli/packages/zcode-cua-plugin/ 逐字保留，
+    // name 是 @zcode/zcode-cua-plugin；本文件在豁免区之外，改名转换会把这里的 @zcode/ 前缀
+    // 一并改掉，得到一个不存在的包名（台账 71）。
+    packageName: "@zcode/zcode-cua-plugin",
     requiredSeedPaths: [
       "docs/computer-use.md",
       "scripts/computer-use-client.mjs",

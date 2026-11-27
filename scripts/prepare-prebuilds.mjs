@@ -77,7 +77,7 @@ export function nodeDistBase(env = process.env) {
 }
 const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@drora/browser-use-plugin";
 // node_repl 宿主抽成独立包 @drora/node-repl-host 之后，browser-use
-// 不再产出 dist/mcp/server.js，CUA 资产也已归 @drora/drora-cua-plugin。这是**第三份**平行清单
+// 不再产出 dist/mcp/server.js，CUA 资产也已归 @zcode/zcode-cua-plugin。这是**第三份**平行清单
 // （另两份：packages/desktop/scripts/prepare-agent-node-bundle.mjs 的生产打包、
 // scripts/build-desktop-agent-cli.mjs 的 dev 构建），当时只改了 dev 那份，于是先后在
 // build:macos:arm64 与 build:remote:assets 上以 "missing runtime" 挂掉两次。
@@ -193,7 +193,7 @@ const remoteOfficialPluginPackages = [
   {
     // CUA 远端只部署 SDK/skill/docs；runtime 仍必须 attachment 到 desktop shared host，
     // 不在 remote workspace 安装或启动 native Helper。
-    packageName: "@drora/drora-cua-plugin",
+    packageName: "@zcode/zcode-cua-plugin",
     relativePath: "apps/drora-cli/packages/zcode-cua-plugin",
     requiresRuntime: false,
     stagedPath: "packages/zcode-cua-plugin",

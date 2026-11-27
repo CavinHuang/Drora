@@ -176,16 +176,26 @@ vi.mock("@/hooks/useWorkflowRunJournalSummaries.js", () => ({
 
 vi.mock("@/v4/ConversationComposer.js", async () => {
   const React = await import("react");
+  const { ComposerStatusRow } = await import("@/v4/ConversationStatusPanel.js");
   return {
-    ConversationComposer: () =>
-      React.createElement("div", { "data-testid": "mock-composer" }, "composer"),
+    // S6 对齐（上游 v4.0.0）：SessionPane 把状态胶囊作为 statusContent 传给
+    // ConversationComposer，由后者包在 ComposerStatusRow 内渲染。
+    ConversationComposer: ({ statusContent }: { statusContent?: React.ReactNode }) =>
+      React.createElement(
+        "div",
+        { "data-testid": "mock-composer" },
+        React.createElement(ComposerStatusRow, null, statusContent),
+        "composer",
+      ),
   };
 });
 
 vi.mock("@/v4/ConversationTimeline.js", async () => {
   const React = await import("react");
   return {
-    ConversationTimeline: () => React.createElement("div", { "data-testid": "mock-timeline" }),
+    // S6 对齐（上游 v4.0.0）：ConversationComposer 经 bottomDock 挂入 Timeline，透传渲染以承载真实状态胶囊。
+    ConversationTimeline: ({ bottomDock }: { bottomDock?: React.ReactNode }) =>
+      React.createElement("div", { "data-testid": "mock-timeline" }, bottomDock),
   };
 });
 
@@ -275,7 +285,7 @@ function makeSnapshot(): ConversationSnapshot {
 }
 
 beforeEach(() => {
-  // jsdom 无 ResizeObserver/IntersectionObserver（面板内组件按需观测尺寸）。
+  // jsdom 无 ResizeObserver/IntersectionObserver/Range.prototype.getBoundingClientRect（面板内组件按需观测尺寸）。
   window.ResizeObserver =
     window.ResizeObserver ??
     (class {
@@ -283,6 +293,20 @@ beforeEach(() => {
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver);
+  if (typeof Range !== "undefined" && !Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () =>
+      ({
+        width: 0,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
   window.IntersectionObserver =
     window.IntersectionObserver ??
     (class {
@@ -311,7 +335,7 @@ describe("状态面板团队行 open 入口 target 形态（§19 契约 6 / M16�
       subscriptionId: "sub-1",
     };
     const onOpen = vi.fn();
-    render(
+    const { container } = render(
       createElement(
         DroraIntlProvider,
         { initialLocale: "zh-CN" },
@@ -340,6 +364,14 @@ describe("状态面板团队行 open 入口 target 形态（§19 契约 6 / M16�
         ),
       ),
     );
+
+    // S6 对齐（上游 v4.0.0）：点击 team 状态胶囊展开浮层后再点击团队行。
+    const teamCapsule = await waitFor(() => {
+      const el = container.querySelector('[data-status-capsule="team"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    fireEvent.click(teamCapsule);
 
     const row = await screen.findByTestId("status-panel-team-row");
     expect((row as HTMLButtonElement).disabled).toBe(false);

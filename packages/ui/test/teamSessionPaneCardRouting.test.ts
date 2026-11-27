@@ -157,6 +157,9 @@ vi.mock("@/v4/ConversationHeader.js", async () => {
 vi.mock("@/v4/ConversationStatusPanel.js", async () => {
   const React = await import("react");
   return {
+    // S6 对齐（上游 v4.0.0）：SessionPane readOnly 分支将状态胶囊包进 ComposerStatusRow。
+    ComposerStatusRow: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement("div", { "data-testid": "mock-status-row" }, children),
     ConversationStatusPanel: () => React.createElement("div", { "data-testid": "mock-status" }),
   };
 });

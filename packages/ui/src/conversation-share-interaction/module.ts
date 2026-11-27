@@ -15,6 +15,8 @@ export const conversationShareInteractionModule = {
     "conversationSharePopoverActions.ts",
     "conversationSharePreflightRequest.ts",
     "conversationSharePreflightResponse.ts",
+    // S6 对齐（上游 v4.0.0 迁入本目录并在 architecture-policy.yaml 登记为公开入口，供 SessionPane 引用）。
+    "conversationSharePreflightCache.ts",
     "SettingsShareManagement.tsx",
   ],
 } as const;

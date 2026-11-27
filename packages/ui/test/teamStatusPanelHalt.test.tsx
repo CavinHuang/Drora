@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import type { TeamProjectionState } from "@drora/shared/drora-protocol-v4";
 import { DroraIntlProvider } from "@/i18n/IntlProvider.js";
 import zhCN from "@/i18n/locales/zh-CN.js";
-import { ConversationStatusPanel } from "../src/v4/ConversationStatusPanel.js";
+import { ComposerStatusRow, ConversationStatusPanel } from "../src/v4/ConversationStatusPanel.js";
 import { TooltipProvider } from "../src/components/ui/tooltip.js";
 import type { TeamCommandOutcome } from "../src/team/commands.js";
 
@@ -63,22 +63,59 @@ function renderPanel({
   onHaltTeam?: () => Promise<TeamCommandOutcome>;
   onResumeTeam?: (reason: string) => Promise<TeamCommandOutcome>;
 }): ReturnType<typeof render> {
-  return render(
+  // S6 对齐（上游 v4.0.0）：状态面板改为输入框上方的胶囊行（ComposerStatusRow + StatusCapsule），
+  // 停止/恢复操作与失败提示在 team 胶囊浮层内呈现；测试按真实宿主结构包裹 ComposerStatusRow 并展开胶囊。
+  const result = render(
     createElement(
       DroraIntlProvider,
       { initialLocale: "zh-CN" },
       createElement(
         TooltipProvider,
         null,
-        createElement(ConversationStatusPanel, {
-          team,
-          ...(onHaltTeam === undefined ? {} : { onHaltTeam }),
-          ...(onResumeTeam === undefined ? {} : { onResumeTeam }),
-        }),
+        createElement(
+          ComposerStatusRow,
+          null,
+          createElement(ConversationStatusPanel, {
+            team,
+            ...(onHaltTeam === undefined ? {} : { onHaltTeam }),
+            ...(onResumeTeam === undefined ? {} : { onResumeTeam }),
+          }),
+        ),
       ),
     ),
   );
+  const capsuleTrigger = result.container.querySelector('[data-status-capsule="team"]');
+  if (capsuleTrigger) {
+    fireEvent.click(capsuleTrigger);
+  }
+  return result;
 }
+
+beforeEach(() => {
+  // jsdom 无 ResizeObserver / Range.prototype.getBoundingClientRect（上游 v4.0.0
+  // ComposerStatusRow / StatusCapsuleTitle 观测文本溢出）。
+  window.ResizeObserver =
+    window.ResizeObserver ??
+    (class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver);
+  if (typeof Range !== "undefined" && !Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () =>
+      ({
+        width: 0,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+});
 
 afterEach(cleanup);
 
@@ -113,7 +150,11 @@ describe("状态面板 team 分区一键停止（specs/agents-team.md §10 增�
         createElement(
           TooltipProvider,
           null,
-          createElement(ConversationStatusPanel, { team: activeTeam() }),
+          createElement(
+            ComposerStatusRow,
+            null,
+            createElement(ConversationStatusPanel, { team: activeTeam() }),
+          ),
         ),
       ),
     );

@@ -80,6 +80,8 @@ export const SETTINGS_USER_ACTION_FEATURES = {
     "toggle_model_io_retention",
     "toggle_show_reasoning",
     "toggle_show_todos",
+    "toggle_total_tokens_reminder",
+    "toggle_agent_always_background",
   ],
   // D9（specs/upstream-v3.18.0-migration.md §5）：上游 v3.18.0 删除「工具分组」三开关，
   // 对应 settings 目录项随之退役；agents_team 为 Drora 自研开关保留。

@@ -1440,6 +1440,7 @@ modules:
       - packages/ui/src/conversation-share-interaction/conversationSharePopoverActions.ts
       - packages/ui/src/conversation-share-interaction/conversationSharePreflightRequest.ts
       - packages/ui/src/conversation-share-interaction/conversationSharePreflightResponse.ts
+      - packages/ui/src/conversation-share-interaction/conversationSharePreflightCache.ts
       - packages/ui/src/conversation-share-interaction/SettingsShareManagement.tsx
     layers:
       contract: contract.ts
@@ -1576,6 +1577,7 @@ modules:
       - services
       - shared
       - ui
+      - shortcuts
     publicEntrypoints:
       - packages/ui/src/voice-input/index.ts
       - packages/ui/src/voice-input/contract.ts
@@ -2190,6 +2192,38 @@ modules:
       - packages/desktop/src/preinstalled-tools/contract.ts
     layers:
       adapters: .
+    owner: desktop
+
+  # ui-preinstalled-tools：由 architecture:adopt 登记
+  - id: ui-preinstalled-tools
+    roots:
+      - packages/ui/src/preinstalled-tools
+    managed: true
+    requires: [ui, shared, preinstalled-tools-contract]
+    publicEntrypoints:
+      - packages/ui/src/preinstalled-tools/index.ts
+      - packages/ui/src/preinstalled-tools/contract.ts
+    layers:
+      ui: .
+    owner: desktop
+
+  # shortcuts：快捷键内核（docs/desktop/shortcut-settings-spec.md）。公开入口沿用登记前各处直接引用的文件
+  - id: shortcuts
+    roots:
+      - packages/ui/src/shortcuts
+    managed: true
+    requires:
+      - shared
+      - ui
+    publicEntrypoints:
+      - packages/ui/src/shortcuts/contract.ts
+      - packages/ui/src/shortcuts/bindings.ts
+      - packages/ui/src/shortcuts/conflicts.ts
+      - packages/ui/src/shortcuts/label.ts
+      - packages/ui/src/shortcuts/useShortcutBindings.ts
+      - packages/ui/src/shortcuts/composerShortcuts.ts
+    layers:
+      ui: .
     owner: desktop
 
   # windows-git-bash-discovery：由 architecture:adopt 登记
@@ -2991,3 +3025,18 @@ exceptions:
     paths:
       - apps/drora-cli/packages/cli/src/browser-state-option.ts
     reason: --browser-state 与 --no-browser-state 的参数校验与来源解析（docs/browser-use/2026-11-17-cli-browser-state-spec.md §4），只被已有 unmanaged 的 CLI 入口 run.ts 调用。不新增模块边界或状态 owner；接管整个 drora-cli 不在本次范围内。
+  - id: workflow-fill-frames-scrollbar-loop-fix
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/app-shell/WorkflowRunFillFrames.tsx]
+    reason: 上游已有的侧板补全框只修一处崩溃——框的 svg 不再按量到的尺寸定盒子，消除它与滚动条互相触发的无限更新（Maximum update depth）；不新增导入、不改模块边界，本次不接管整个 ui 未受管模块。
+  - id: draft-model-migration-composer-files
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/v4/composer/draftModelMigration.ts
+      - packages/ui/src/v4/composer/newTaskDraft.ts
+    reason: 服务端规则驱动的草稿模型迁移（docs/chat/draft-model-migration.md）。新增文件只含纯判定与本设备 localStorage 标记；newTaskDraft 仅额外返回 Recent 来源。草稿 owner 仍是 useDraftConfigControl，不新增模块、IO 通道或状态 owner；接管整个 ui 目录不在本次紧急上线范围内。
+  - id: message-markdown-cjk-bare-url-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/lib/markdownCjkBareUrl.ts
+    reason: 消息 Markdown 解析前预处理新增「中文边界裸链接」改写（docs/ui/markdown-preview-renderers.md），由已有 unmanaged 的 message.tsx 预处理链调用。不改变状态 owner 或模块边界，接管整个 ui 目录不在本次修复范围内。

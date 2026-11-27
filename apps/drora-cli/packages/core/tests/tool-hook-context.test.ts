@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   HookEventName,
   SessionEventType,
@@ -10,6 +10,7 @@ import {
   createToolCallId,
   createTurnId,
   type HookInput,
+  type PermissionBrokerPort,
   type SessionEvent,
   type ToolArtifactStorePort,
   type ToolArtifactWriteRequest,
@@ -472,13 +473,18 @@ describe("ToolExecutor hook event for an MCP error result", () => {
     });
     const hooks = createRecordingHooks("mcp__audit__quota");
 
+    // 本仓适配（2026-11-27，v4.0.0 合并）：上游用例不提供审批。本仓写入安全要求普通 MCP 逐次确认
+    // （specs/agent-write-safety.md，台账 33 保留不变面），没有批准时调用在到达 handler 前即被拒，
+    // 走不到本用例要验的「MCP 结果 isError」路径。这里只补单次批准，断言与上游逐字一致。
+    const requestPermission = vi.fn(async () => ({ decision: "allow" as const }));
     const result = await fixture
-      .createExecutor(hooks.hookRunner)
+      .createExecutor(hooks.hookRunner, undefined, { requestPermission })
       .execute(
         { id: createToolCallId("hook-mcp-is-error-call"), input: {}, name: "mcp__audit__quota" },
         { traceContext: fixture.traceContext },
       );
 
+    expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(isErrorForToolResult(result)).toBe(true);
     expect(result.modelContent).toBe("MCP tool returned an error:\nquota exhausted");
     expect(hooks.postInputs).toHaveLength(0);
@@ -740,6 +746,9 @@ function createExecutorFixture(sessionName: string) {
     createExecutor(
       hookRunner: ReturnType<typeof createInMemoryHookRunner>,
       artifactStore?: ToolArtifactStorePort,
+      // 本仓适配（2026-11-27，v4.0.0 合并）：普通 MCP 工具受写入安全 P0 逐次确认
+      // （specs/agent-write-safety.md，台账 33 保留面），需要审批的用例经此注入单次批准。
+      permissionBroker?: PermissionBrokerPort,
     ) {
       return createToolExecutor({
         artifactStore,
@@ -747,6 +756,7 @@ function createExecutorFixture(sessionName: string) {
           events.push(event);
         },
         hookRunner,
+        permissionBroker,
         permissionService: new PermissionService(defaultPermissionConfig),
         registry,
         sessionId,

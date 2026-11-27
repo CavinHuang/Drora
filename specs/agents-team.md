@@ -1916,6 +1916,12 @@ TeamSpawn——工具因同一灰度门未装配而缺席——随即用 AskUser
     为主机自装配的覆盖缝，不在此门内。
 - 关：discoverSkills 结果剔除 bundled source 的 agents-team；loadSkill(agents-team)
   以「Skill not found」稳定失败。开：行为逐字节不变。
+- **实时目录面同门（2026-11-27，v4.0.0 上游合并的独立复核发现）**：上游 v4.0.0 把运行时端口
+  换成实时目录端口（`CatalogSkillPort`，在 `SkillPort` 之上多一个可选的 `currentCatalog()`：
+  只读内存快照），`core/src/runtime/methods/context.ts` 的会话技能清单读的是 `currentCatalog`
+  而不是 `discoverSkills`。门关时 `currentCatalog()` 必须同样剔除 bundled source 的
+  agents-team——只包 discoverSkills 与 loadSkill 时，模型会话的技能清单仍会列出说明书，
+  「说明书在、工具不在」的缝会重新打开。端口没有 `currentCatalog` 时保持原行为。
 - 只按 `source === "bundled"` 且名字匹配剔除——用户/项目/插件同名技能不误伤
   （照 visualize-skill-gate 纪律）。
 - 原则依据：bundled-skills.ts 头注「教模型使用这些工具的技能必须同样不可移除」的

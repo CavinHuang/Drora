@@ -115,4 +115,19 @@ describe("agents-team-skill-gate contract (§17 契约 1)", () => {
       rejected.loadSkill({ name: AGENTS_TEAM_SKILL_NAME, workingDirectory: "/w" }),
     ).rejects.toThrow(`Skill not found: ${AGENTS_TEAM_SKILL_NAME}`);
   });
+
+  it("门关：带 currentCatalog 的实时目录端口（上游 v4.0.0）同样剔除 bundled agents-team", () => {
+    // 会话技能清单（core runtime/methods/context.ts）读 currentCatalog 而不读 discoverSkills；
+    // 只包 discoverSkills/loadSkill 时，对象展开会把未过滤的 currentCatalog 原样带过（2026-11-27 复核）。
+    const port: SkillPort & { currentCatalog(): SkillLoadOutcome } = {
+      discoverSkills: async () => outcomeOf([bundledSkill("dynamic-workflows"), bundledSkill(AGENTS_TEAM_SKILL_NAME)]),
+      loadSkill: async () => {
+        throw new Error("not used");
+      },
+      currentCatalog: () => outcomeOf([bundledSkill("dynamic-workflows"), bundledSkill(AGENTS_TEAM_SKILL_NAME)]),
+    };
+    const gated = gateAgentsTeamSkillPort(port, false);
+    expect(gated.currentCatalog().skills.map((skill) => skill.name)).toEqual(["dynamic-workflows"]);
+    expect(gateAgentsTeamSkillPort(port, true)).toBe(port);
+  });
 });

@@ -1519,6 +1519,8 @@ sequenceDiagram
 2. **官方 wdio E2E 17 例保持绿**（`packages/desktop/test/e2e/ui-shell/composer/composer-voice-input.test.ts`）：互斥门条件设计为「自研入口可见时才隐藏官方按钮」，测试环境默认 `voiceComposerEntryHidden=true`（§6.1 开关 1 默认值）→ 自研入口不可见 → 官方按钮照常渲染 → 17 例语义不变。
 3. 自研入口承载双引擎：engine=official 时点击自研 mic 按钮走桥接链（官方服务端 ASR），转写仍按 §5.1 写入规则注入 composer 正文（不进官方链路的 setVoiceText 语音文字节点——两写入路径互斥由「单入口」构造性保证）。
 
+**v4.0.0 合并增补（2026-11-28）**：上游 v4.0.0 新增官方语音快捷键（`useVoiceInputShortcut`，`ConversationComposer.tsx`）。互斥门相应扩为「自研入口可见时，官方按钮不渲染**且官方快捷键不注册**」——两处共用同一谓词 `resolveOfficialVoiceButtonVisible`（`packages/ui/src/voice/voiceComposerEntryState.ts`，经 `useVoiceEntrySupport` 汇聚），不建第二判定源；否则按钮已让位而同一热键仍能唤起官方语音，单入口不成立。17 例 E2E 的兼容论证不变（测试环境自研入口不可见 → 官方按钮与快捷键照常）。
+
 ### 11.2 架构
 
 **第 4 引擎 = official（桥接适配器）**：

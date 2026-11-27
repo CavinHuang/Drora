@@ -2404,6 +2404,14 @@ name_redirect（:1382）、mailbox_persist_failed（enqueueMail persist 抛错�
   onOpenTeamPanel 时行退化为不可点事实行——手机远控 timeline 2026-10-24 起补传
   team（§21 A4 修复 M-2「整体缺席」失准：此前该宿主连 hasContent 一起不出 team
   分区，补传后才是本行登记的不可点退化形态）。hasContent 计入 team。
+- **形态变更（2026-11-28，v4.0.0 合并）**：上游 v4.0.0 把 `ConversationStatusPanel` 改成
+  输入框上方的胶囊行（`ComposerStatusRow` + `StatusCapsule`）。team 分区相应改为
+  `TeamStatusCapsule` 并入同一胶囊行、排在上游胶囊之后：胶囊标签＝队名或通用标题，次级
+  文案＝working 数或 completed/total。上一条登记的行内容（队名、状态词、成员/任务计数、
+  blocked 计数）、`status-panel-team-*` 测试 ID、行点击打开 team 侧栏、§10 增补的一键
+  停止/恢复及其二次确认与失败出显全部不变，只是收在胶囊浮层内呈现（停止/恢复失败时经
+  共享展开身份重新展开 team 胶囊）。手机远控的 `RemoteConversationTimeline` 同形；模型层
+  契约不变。
 - 有意取舍（登记，不做）：
   - **composer 徽标 team 直达不做**：胶囊计数吃 backgroundWorks/subagentCount 词表，
     team 非后台工作类；扩词表把「实时活动」语义搅混。状态面板分区已交付感知面，徽标

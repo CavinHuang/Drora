@@ -1,6 +1,6 @@
 import http from "node:http";
 import { stripVTControlCharacters } from "node:util";
-import { mkdtemp, mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -89,8 +89,7 @@ describe("pdf.js CMaps 插件 serve/build 行为", () => {
   });
 
   it("一次性构建仍把全部 CMap 物化进产物（含 UniGB-UCS2-H.bcmap）", async () => {
-    // macOS 临时目录可能经符号链接访问，Vite 解析 HTML 后会使用实际路径。
-    const root = await mkdtemp(join(await realpath(tmpdir()), "drora-pdfjs-cmaps-build-"));
+    const root = await mkdtemp(join(tmpdir(), "drora-pdfjs-cmaps-build-"));
     tempRoots.push(root);
     await mkdir(join(root, "src"), { recursive: true });
     await writeFile(

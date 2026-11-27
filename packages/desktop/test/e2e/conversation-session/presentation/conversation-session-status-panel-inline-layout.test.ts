@@ -384,7 +384,7 @@ function getChatLayoutSnapshot(): Promise<ChatLayoutSnapshot> {
 
 async function clickSummaryPanelButton(labels: readonly string[]) {
   const clicked = await browser.execute(
-    (summaryPanelTestId: string, candidateLabels: readonly string[]) => {
+    (summaryPanelTestId, candidateLabels) => {
       const panel = document.querySelector<HTMLElement>(`[data-testid="${summaryPanelTestId}"]`);
       const buttons = Array.from(panel?.querySelectorAll<HTMLButtonElement>("button") ?? []);
       const button = buttons.find((item) =>

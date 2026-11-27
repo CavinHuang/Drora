@@ -532,6 +532,8 @@ export type DroraProtocolMessage = z.infer<typeof droraProtocolMessageSchema>;
 export const droraProtocolNotifications = {
   pluginStartupDegraded: "startup/pluginsDegraded",
   storageStartup: "startup/storageState",
+  /** CLI 声明本连接可接收总量提醒与后台运行偏好，先于偏好请求发送。 */
+  runtimePreferencesV2: "runtime/preferences-v2",
   providerRuntimeHeadersCancelled: "interaction/providerRuntimeHeadersCancelled",
   mcpTelemetry: "process/mcpTelemetry",
   mcpResourceSamples: "process/mcpResourceSamples",
@@ -2231,6 +2233,7 @@ export const droraSessionRuntimePreferencesResultSchema = z
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     nativeSearchEnhancementsEnabled: z.boolean(),
     toolSearchMode: appToolSearchModeSchema.default("off"),
+    // Host 只向声明 runtimePreferencesV2 的连接发送以下两个字段。
     // 旧 Host 缺席即关闭；CLI 只在创建或冷恢复 runtime 时读取。
     totalTokensReminderEnabled: z.boolean().default(false),
     // Agent 是否总在后台运行；旧 Host 缺席即按产品缺省开启。CLI 只在创建或冷恢复 runtime 时读取。

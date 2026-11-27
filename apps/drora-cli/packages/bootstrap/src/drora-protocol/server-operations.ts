@@ -65,6 +65,7 @@ import {
   DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   droraProtocolErrorCodes,
   droraProtocolMethods,
+  droraProtocolNotifications,
   droraSessionCancelBackgroundTaskParamsSchema,
   droraSessionCompactParamsSchema,
   droraSessionCloseParamsSchema,
@@ -3712,6 +3713,8 @@ async function requestSessionRuntimePreferences(
     traceId,
   });
   try {
+    // 同一有序连接先声明应答能力。旧 Host 忽略通知，仍能处理未改形的请求。
+    context.notify({ method: droraProtocolNotifications.runtimePreferencesV2 });
     const result = await context.requestClient(
       droraProtocolMethods.sessionRequestRuntimePreferences,
       {

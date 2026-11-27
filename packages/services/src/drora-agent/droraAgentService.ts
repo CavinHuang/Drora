@@ -1726,6 +1726,7 @@ export function createDroraAgentService(
   }
 
   const clientDisposables = new WeakMap<DroraProtocolClient, IDisposable[]>();
+  const runtimePreferencesV2Clients = new WeakSet<DroraProtocolClient>();
   const pendingPermissions = new Map<string, PendingPermissionRequest>();
   const pendingUserInputs = new Map<string, PendingPermissionRequest>();
   // 内存诊断计数器：只读各 per-session 镜像表的 size。
@@ -2749,6 +2750,10 @@ export function createDroraAgentService(
       },
       appControl,
       client.onNotification((message) => {
+        if (message.method === droraProtocolNotifications.runtimePreferencesV2) {
+          runtimePreferencesV2Clients.add(client);
+          return;
+        }
         const routed = routeClientMessage(client, message.params);
         const data = message.params as {
           sessionId?: unknown;
@@ -3250,10 +3255,6 @@ export function createDroraAgentService(
                     memoryEnabled: false,
                   },
                 );
-                // 执行许可 E 的附加门（合同 §4.1）：只有当前 CLI 连接宣告
-                // personaControlV1 才保留 personaEnabled；旧 CLI 的 strict schema
-                // 收到未知键会解析失败，必须原地剥掉。能力缓存按连接实例保存。
-                preferences = await attachPersonaEnabledForCapability(client, preferences);
                 if (
                   parsed.data.scope === "runtime-materialization" &&
                   options?.resolveSessionDirectories
@@ -3279,7 +3280,10 @@ export function createDroraAgentService(
               }
               // 响应发送失败表示 transport 已关闭，不能再把它当成设置读取失败
               // 并尝试发送第二个 error response。
-              await client.respond(request.id, preferences);
+              await client.respond(
+                request.id,
+                await prepareRuntimePreferencesResponse(client, preferences),
+              );
             })().catch(reportResponseFailure);
             return;
           }
@@ -4141,6 +4145,21 @@ export function createDroraAgentService(
       workspacePath: params.workspacePath,
     });
     return false;
+  }
+
+  async function prepareRuntimePreferencesResponse(
+    client: DroraProtocolClient,
+    preferences: DroraSessionRuntimePreferencesResult,
+  ) {
+    await attachPersonaEnabledForCapability(client, preferences);
+    if (runtimePreferencesV2Clients.has(client)) return preferences;
+    // 旧 CLI 的严格 schema 会拒绝两个新增键，即使它们只是 Host 解析时填入的缺省值。
+    const {
+      totalTokensReminderEnabled: _totalTokensReminderEnabled,
+      agentAlwaysBackgroundEnabled: _agentAlwaysBackgroundEnabled,
+      ...legacyPreferences
+    } = preferences;
+    return legacyPreferences;
   }
 
   async function resolveSessionDirectories(
@@ -6970,13 +6989,11 @@ export function createDroraAgentService(
         });
         return;
       }
-      // 执行许可 E 的附加门同样约束 external authority 路径（合同 §4.1「新 Host 只有确认
-      // CLI 能力后才在既有 session/requestRuntimePreferences 的响应中附加可选 personaEnabled」）：
-      // 偏好无论来自哪个 authority，对未确认 personaControlV1 能力的 CLI 连接都必须原地剥键，
-      // 否则旧 CLI 的 strict schema 收到未知键会解析失败。能力缓存按连接实例保存。
-      preferences = await attachPersonaEnabledForCapability(pending.client, preferences);
       // 发送失败表示 transport 已关闭，不能误判为偏好校验失败并发送第二个响应。
-      await pending.client.respond(pending.protocolRequestId, preferences);
+      await pending.client.respond(
+        pending.protocolRequestId,
+        await prepareRuntimePreferencesResponse(pending.client, preferences),
+      );
       logger.info(undefined, "运行时偏好响应已回传 Agent", responseContext);
     },
 

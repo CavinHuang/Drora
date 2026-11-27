@@ -68,9 +68,14 @@ flowchart LR
 - **S1 客户端配置**：`parseClientConfigResponse` 解析出 `snapshot` 与 `refreshIntervalMs`，配置服务继续独占缓存并通过 `getSnapshot()` 交付快照。Start Plan 桌面 Host 从 `snapshot.captcha` 读取配置，完整且启用的配置可用，缺失、不完整或关闭时归一为 `null`。验收覆盖这两类结果，并确认草稿模型迁移规则和刷新间隔能随同一响应解析。
 - **S1 前向依赖**：提前落位 S5 的两条 Window Host 接线及 S6 的共享契约消费块。批量归档预检按来源分组，保持逐项结果和旧 Source 兼容。桌面侧栏只经桌面 attachment 上报顺序，手机仅从 Host 内存投影读取。保留旧摘要面板与后台工作入口的测试 ID，待 S6/S7 消费方迁完后复查并删去零引用项。Design 清单回归比较远端、bootstrap 和随包文件，S3 升版时三处同批更新。
 - **S1 CLI 契约兼容**：提前补入 S4 的会话偏好缺省值。旧 Host 或无 Host 时关闭总量提醒并默认让 Agent 在后台运行，沿用 v4.0.0 契约。
+- **S1 运行时偏好响应**：新版 CLI 在同一有序连接上先发送 `runtime/preferences-v2` 通知，再发原有 `session/requestRuntimePreferences` 请求。旧 Host 忽略该通知，照常应答。新版 Host 以当前 CLI 连接为能力所有者，本机和外部 authority 共用发送门控，只有收到声明才发送总量提醒及后台运行两个字段。无声明时旧 CLI 的严格 schema 继续接受响应。Persona 许可仍由独立能力判定，重连重新声明。验收覆盖两种 authority、旧版严格解析和新版非默认值透传。
+- **S1 测试范围**：状态面板 E2E 保留 S0 版本，S7 直接采用上游版本。PDF CMaps 临时路径修复单独提交。
 
 ```mermaid
 flowchart LR
+  CLI[当前 CLI 连接] -->|先声明能力，再请求偏好| Preferences[Host 偏好发送门控]
+  Authority[本机或外部偏好源] --> Preferences
+  Preferences -->|按当前连接投影| CLI
   Desktop[桌面 attachment] --> Controller[窗口 Controller]
   Controller -->|按来源批量预检| Source[Local 或 Remote Source]
   Controller -->|侧栏顺序| Host[Window Host 内存投影]

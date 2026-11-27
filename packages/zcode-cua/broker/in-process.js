@@ -12,6 +12,10 @@
 // 引擎装配待办：Helper 引擎可作为库被 node-repl-host 内嵌之日接回，
 // 见 specs/drora-divergence-ledger.md 台账 66。
 import { CuaHelperError } from "./client.js";
+// 不可用文案与 broker/server/index.ts 的 UNAVAILABLE 同文（官方措辞；该常量未导出，这里就地声明）。
+// 这条报错会经 CLI 直接呈现给用户：沿用官方英文措辞并在括号里说明原因，不用中文或内部台账编号
+// （2026-11-27 S9 检查点修正：原稿是带台账编号的中文文案）。
+const UNAVAILABLE = "Computer Use is not available in this build.";
 /** 模块级唯一引擎注册项：后注册覆盖先注册；仅供装配侧在启动期调用。 */
 let registeredEngine;
 /** 注册进程内 Computer Use 引擎（引擎端口；装配待办见 specs/drora-divergence-ledger.md 台账 66）。 */
@@ -22,7 +26,7 @@ export function registerInProcessComputerUseBrokerEngine(engine) {
 export async function startInProcessComputerUseBroker(options) {
     const engine = registeredEngine;
     if (!engine) {
-        throw new CuaHelperError("unavailable", "进程内 Computer Use 引擎在本构建里没有装配：本包只提供官方 in-process broker 契约与引擎端口（specs/drora-divergence-ledger.md 台账 66）。");
+        throw new CuaHelperError("unavailable", `${UNAVAILABLE} (in-process Computer Use engine is not assembled in this build)`);
     }
     return engine.start(options);
 }

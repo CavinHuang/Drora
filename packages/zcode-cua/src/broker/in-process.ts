@@ -13,6 +13,11 @@
 // 见 specs/drora-divergence-ledger.md 台账 66。
 import { CuaHelperError } from "./client.js";
 
+// 不可用文案与 broker/server/index.ts 的 UNAVAILABLE 同文（官方措辞；该常量未导出，这里就地声明）。
+// 这条报错会经 CLI 直接呈现给用户：沿用官方英文措辞并在括号里说明原因，不用中文或内部台账编号
+// （2026-11-27 S9 检查点修正：原稿是带台账编号的中文文案）。
+const UNAVAILABLE = "Computer Use is not available in this build.";
+
 export interface StartInProcessComputerUseBrokerOptions {
   socketPath?: string;
   addonPath?: string;
@@ -52,7 +57,7 @@ export async function startInProcessComputerUseBroker(
   if (!engine) {
     throw new CuaHelperError(
       "unavailable",
-      "进程内 Computer Use 引擎在本构建里没有装配：本包只提供官方 in-process broker 契约与引擎端口（specs/drora-divergence-ledger.md 台账 66）。",
+      `${UNAVAILABLE} (in-process Computer Use engine is not assembled in this build)`,
     );
   }
   return engine.start(options);

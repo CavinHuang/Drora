@@ -71,7 +71,7 @@ export async function startProcessProviderRegistryRuntime(
               "drora-builtin-refresh.json",
             ),
             resolveEndpointKey: () => resolveRuntimeDroraEndpointOrigin(env),
-            fetchRelease: (endpointOrigin, signal) =>
+            fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
               downloadDroraBuiltinRelease({
                 endpointOrigin,
                 signal,
@@ -79,6 +79,7 @@ export async function startProcessProviderRegistryRuntime(
                 platform: resolveDroraBuiltinClientPlatform(),
                 request: options.standalone?.request ?? globalThis.fetch,
                 resolveDroraJwtToken: () => credentialStore?.load("drorajwttoken"),
+                ...(reuseUrl ? { reuseUrl } : {}),
               }),
             onRefreshResult: options.standalone?.onBuiltinRefreshResult,
           },

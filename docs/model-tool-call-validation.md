@@ -297,3 +297,7 @@ live ToolExecutionResult.modelContent
   Zod 4.0 JSON message 均以源码 golden 做 byte-for-byte 验证。
 - 同一输入同时包含 runtime-only 与 JSON 可表达约束时，较早字段不得被 JSON-first 合并移到
   较晚字段之后；至少覆盖 regex + sibling bound、field refine + sibling enum 两类生产 schema。
+
+## MCP 入参组合与执行权限
+
+同一节点的 `anyOf` 和 `oneOf` 同时生效。输入必须满足 `anyOf`，且恰好匹配一个 `oneOf` 分支。非法输入在第一次校验时返回 `invalid_union`，既不请求批准，也不调用 MCP 服务。合法输入通过校验后沿既有 MCP P0 单次批准链执行，测试由 broker 显式批准该次调用。

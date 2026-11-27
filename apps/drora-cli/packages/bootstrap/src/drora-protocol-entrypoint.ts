@@ -10,8 +10,15 @@ import type { McpElicitationPort, McpNotificationPort } from "@drora/contracts";
 import { createNodeModelSelectionFacade } from "@drora/provider-node";
 import { createNodeLoggerFactory } from "@drora/adapters/logging";
 import {
+  createSkillCatalogSourceRegistry,
+  type SkillCatalogSourceRegistry,
+} from "@drora/adapters/skills/catalog";
+import {
+  createInMemoryMcpToolCatalog,
   createMcpAdapterConnectionPool,
+  createMcpConfigSourceRegistry,
   createMcpTelemetryTracker,
+  type McpConfigSourceRegistry,
   type McpConnectionPool,
   type McpTelemetryTracker,
 } from "@drora/adapters/mcp";
@@ -22,7 +29,7 @@ import {
 } from "@drora/shared";
 import { createNodeSessionDataFiles, type SqliteSessionStore } from "@drora/adapters/storage";
 import { traceContextToLogContext, createRootTraceContext } from "@drora/contracts";
-import type { McpPort, ModelSelection } from "@drora/contracts";
+import type { McpPort, McpToolCatalogPort, ModelSelection } from "@drora/contracts";
 import type { PresentationSurface } from "@drora/core";
 import type { RunDroraProtocolAgentOptions, DroraAppOptions } from "./app/types.js";
 import { createDroraApp } from "./app/create-app.js";
@@ -153,6 +160,9 @@ export async function runDroraProtocolAgent(
   let mcpConnectionPool: McpConnectionPool | undefined;
   let credentialCipherBridge: ReturnType<typeof createProtocolCredentialCipher> | undefined;
   let mcpPort: McpPort | undefined;
+  let mcpToolCatalogPort: McpToolCatalogPort | undefined;
+  let mcpConfigSourceRegistry: McpConfigSourceRegistry | undefined;
+  let skillCatalogSourceRegistry: SkillCatalogSourceRegistry | undefined;
   let mcpTelemetryTracker: McpTelemetryTracker | undefined;
   let mcpResourceSink: ((samples: DroraMcpResourceSample[]) => void) | undefined;
   let mcpTelemetrySink: ((event: DroraMcpTelemetryEvent) => void) | undefined;
@@ -343,6 +353,13 @@ export async function runDroraProtocolAgent(
             workingDirectory: options.cwd,
           });
     mcpPort = mcpConnectionPool?.acquireLease({ leaseId: "protocol-settings" });
+    mcpToolCatalogPort = mcpConnectionPool
+      ? createInMemoryMcpToolCatalog({ platform: process.platform })
+      : undefined;
+    // 同一 CLI 进程内的会话共用 MCP 配置 watcher 与读盘结果；修复前每个会话各建一份。
+    mcpConfigSourceRegistry = createMcpConfigSourceRegistry({ logger });
+    // 同一 CLI 进程内同一 workspace 的会话共用 skill 目录 watcher 与读盘结果，规则与 MCP 配置源相同。
+    skillCatalogSourceRegistry = createSkillCatalogSourceRegistry({ logger });
     const activeProviderRegistryRuntime = providerRegistryRuntime;
     const protocolCliStorageRoot = getCliStorageRoot(resolvePath(configResult.config.storage.dir));
     const modelSelectionFacade = createNodeModelSelectionFacade(
@@ -380,6 +397,11 @@ export async function runDroraProtocolAgent(
                   }),
               }
             : {}),
+          mcpToolCatalogPort,
+          mcpConfigSourceRegistry,
+          skillCatalogSourceRegistry,
+          // 桌面交互入口：首个请求不等全部 MCP server，自动任务轮次仍由 runtime 改为等待。
+          mcpStartupPolicy: "background",
           providerEndpointRoutingPort,
           officialCommandEnv: (sessionId, workspace, observer) =>
             activeOfficialCommandEndpoint.envForSession(sessionId, workspace, observer),
@@ -503,6 +525,9 @@ export async function runDroraProtocolAgent(
       sessionStore,
       providerRegistryRuntime,
     });
+    // 会话关闭步骤有时限，未关完的会话不会释放配置 view；在清理之后强制关闭，watcher 句柄不阻止进程退出。
+    mcpConfigSourceRegistry?.close();
+    skillCatalogSourceRegistry?.close();
     logger.info("Drora Protocol agent shutdown completed", {
       ...traceContextToLogContext(traceContext),
       event: "drora_protocol.shutdown.completed",

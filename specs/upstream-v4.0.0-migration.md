@@ -64,6 +64,10 @@ flowchart LR
 
 段落地顺序为 `preview → 决策 → apply → conflicts → 人工解决与段门 → finish`。驱动读 `out/upstream-v4/run/config.env`，按当前 HEAD 隔离预演和应用报告。决策文件为 `$RUN/decisions/<段号>.json`。`preview` 与 `apply` 要求干净工作树，`conflicts` 列出 apply 的冲突路径。apply 先校验决策值、归属、齐备性；finish 阻止冲突标记及未登记段外路径，记录上游原有空白差。跨段 hunk 按本规格登记，再将精确路径写入 `$RUN/allowlists/<段号>.txt`；清单同时覆盖删除端。根 typecheck、lint 及架构门按段实测，前向断链按责任块记录。
 
+- **S4 Responses 加密推理**：继续使用 v4 的 `store: false` 和 Option Map。当前 AI SDK 会按模型名自动请求 `reasoning.encrypted_content`，因此在 Option Map 后、请求捕获与签名前检查实际请求体。映射结果没有 `reasoning` 对象时移除这一项，保留其他 include。生成和流式请求共用这条边界。
+
+- **S4 测试构建前置**：CLI 包自带的 Node 测试读取 `@drora/cli` 产物，SEA 闭包测试还需根工作区的 `@drora/session-control`、`@drora/model-option-map` 构建。官方 seed 测试读取 browser-use、node-repl-host、四个 Office 内容包、站点插件和 Obsidian 的构建产物。CLI 专属测试显式依赖 OpenTUI，React 版本跟随 v4 TUI 的 `19.2.5`，保证测试 renderer 和 TUI 共用同一 React peer。锁文件由 CLI 独立工作区重新生成并做 frozen 复验。
+
 - **S1 根锁**：将 `pnpm-lock.yaml` 加入 S1 的段外责任路径。锁更新须包含 `packages/drora-server-cli` 对 `tar@7.5.13` 的 importer 项。用干净环境执行根 `pnpm install --frozen-lockfile`，并验证 `stageArchives.ts` 的打包依赖可解析。已有 hoist 命中不能代替 frozen 安装验收。
 - **S1 客户端配置**：`parseClientConfigResponse` 解析出 `snapshot` 与 `refreshIntervalMs`，配置服务继续独占缓存并通过 `getSnapshot()` 交付快照。Start Plan 桌面 Host 从 `snapshot.captcha` 读取配置，完整且启用的配置可用，缺失、不完整或关闭时归一为 `null`。验收覆盖这两类结果，并确认草稿模型迁移规则和刷新间隔能随同一响应解析。
 - **S1 前向依赖**：提前落位 S5 的两条 Window Host 接线及 S6 的共享契约消费块。批量归档预检按来源分组，保持逐项结果和旧 Source 兼容。桌面侧栏只经桌面 attachment 上报顺序，手机仅从 Host 内存投影读取。保留旧摘要面板与后台工作入口的测试 ID，待 S6/S7 消费方迁完后复查并删去零引用项。Design 清单回归比较远端、bootstrap 和随包文件，S3 升版时三处同批更新。

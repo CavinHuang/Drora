@@ -481,7 +481,7 @@ presentation 区分 teammate 消息，加值的偏斜面已澄清（该枚举不
    重放同一过滤。反 laundering 价值：工具面收窄的裁决权在部署方不在模型。v1 可先
    不做（profile tools 治理已覆盖基本需求）。
 
-## 9. subagent_child 行为门验证清单（19 处，零改动验证）
+## 9. subagent_child 行为门验证清单（23 处，零改动验证）
 
 2026-10-16 实测：`grep -rn 'subagent_child' core/bootstrap/services src（非测试）| grep '===|!=='`
 共 **22 处**（core/bootstrap 19 + services sessionKind 3）。
@@ -519,12 +519,17 @@ droraAgentService.ts 会话归属守卫、task-facts/repairSubagentTaskIndex.ts 
 清点漏登，本轮补录——teammate 同为 subagent_child，精简提醒自动适用，继承语义一致；
 ② `runtime-tools.ts` 新增 `includePluginDiscovery` 门（:85，subagent_child 不注册插件
 发现工具）——与同文件 automation/offPeak「子会话不暴露」同款语义，teammate 按继承原则
-自动继承。分布：
+自动继承。
+
+**2026-11-27 再冻结（v4.0.0 S4）**：19 → **23 处**。`runtime-tools.ts` 新增前台子会话同步标记和未注册内置工具的子会话提示。`methods/mcp.ts` 新增主会话 MCP 等待提示和等待工具锁存的两处守卫。Teammate 仍使用 `subagent_child`，仅前台启动时获得同步标记，继承子会话提示，并且不使用主会话专属的 MCP 等待提示或锁存。
+
+分布：
 
 | 文件                                                                                                                         | 处数 | 继承效果（taskType=subagent_child ⇒ 自动获得）                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | core/src/runtime/helpers/runtime-reminders.ts(:289)                                                                          | 1    | 模式提醒精简形态（askUserQuestionAvailable 按工具表推导）；战役前漏登、2026-11-14 补录                                                        |
-| core/src/runtime/helpers/runtime-tools.ts（:56/:67/:72/:85/:214/:228/:269）                                                  | 7    | RespondToCoordinator 注册门、automation/offPeak/pluginDiscovery 不注册（:85 为 v3.18.0 新增）、subagentBackgroundBashMaxMs 适用、runtimeScope="subagent"、isSubagentChildRuntime 标记 |
+| core/src/runtime/helpers/runtime-tools.ts | 9 | 子会话工具注册与限制、后台 Bash 上限、runtimeScope、子会话标记、前台同步标记与未注册内置工具提示 |
+| core/src/runtime/methods/mcp.ts | 2 | 子会话不使用主会话的 MCP 等待提示或等待工具锁存 |
 | core/src/runtime/methods/background-notifications.ts                                                                         | 2    | 通知封印按子会话现状                                                                                                                           |
 | bootstrap/src/drora-protocol/server-operations.ts                                                                            | 1    | 子会话下钻/查询包含 teammate；v3.17.1 起另两处收敛进 isReadonlyAgentSessionKind（见上）                                                       |
 | bootstrap/src/app/subagent-observation.ts（:51/:95）                                                                         | 2    | 子代理观察面适用                                                                                                                               |

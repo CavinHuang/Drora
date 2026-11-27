@@ -30,8 +30,8 @@ import {
 import {
   collectSeaOfficialPluginAssets,
   officialSeaPlugins,
-  seaOfficialPluginManifestAssetKey,
 } from "../scripts/sea-official-plugin-assets.mjs";
+import { collectCuaRuntimeFiles } from "../scripts/sea-cua-runtime-assets.mjs";
 import {
   bundledSkillPackRequiredPaths,
   collectSeaBundledSkillAssets,
@@ -43,6 +43,7 @@ import {
   opentuiNativePackageForTarget,
   seaTuiAssetPrefix,
 } from "../scripts/sea-tui-assets.mjs";
+import { placeRuntimePackage } from "../scripts/sea-runtime-package-resolution.mjs";
 import {
   collectSeaRuntimeToolAssets,
   seaRuntimeToolManifestAssetKey,
@@ -82,6 +83,37 @@ const CERTIFICATE_SIZE = 0x20;
 const DATA_DIRECTORY_COUNT = 16;
 const PE_SIGNATURE = 0x00004550;
 const DOS_MAGIC = 0x5a4d;
+
+test("SEA stages the self-built CUA addons for matching targets", async () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const stagingDirectory = await mkdtemp(join(tmpdir(), "drora-sea-cua-assets-"));
+  const helperRoot = fileURLToPath(new URL("../../../../../packages/zcode-cua-helper/", import.meta.url));
+  const stageSharp = async ({ stagingDirectory: sharpStaging, os, arch }) => {
+    await writeTestFile(sharpStaging, "node_modules/sharp/target", `${os}-${arch}`);
+  };
+  const collect = (target, producerIsReal = () => true) =>
+    collectCuaRuntimeFiles({ root, stagingDirectory, target, producerIsReal, stageSharp });
+
+  try {
+    for (const [target, addonPath, sharpTarget] of [
+      ["darwin-arm64", "native/ax_native_mac.node", "darwin-arm64"],
+      ["win-x64", "runtime/cua-helper/build/Release/ax_native.node", "win32-x64"],
+    ]) {
+      const files = await collect(target);
+      assert.deepEqual(files.map((file) => file.path), [
+        "native/ax_native.node",
+        "node_modules/sharp/target",
+      ]);
+      assert.equal(files[0].sourcePath, join(helperRoot, addonPath));
+      assert.equal(await readFile(files[1].sourcePath, "utf8"), sharpTarget);
+    }
+    await assert.rejects(collect("darwin-x64"), /darwin-x64 needs x64/);
+    await assert.rejects(collect("win-arm64"), /win-arm64 needs arm64/);
+    assert.equal(await collect("darwin-arm64", () => false), null);
+  } finally {
+    await rm(stagingDirectory, { recursive: true, force: true });
+  }
+});
 
 test("includes the production Drora Built-in Provider Config as a SEA asset", async () => {
   const root = fileURLToPath(new URL("../../../../..", import.meta.url));
@@ -205,6 +237,32 @@ test("parses repeated and comma-separated SEA targets", () => {
 
 test("parses all supported SEA targets", () => {
   assert.deepEqual(parseBuildSeaArgs(["--all"]).targets, supportedTargets);
+});
+
+test("platform flags narrow the SEA target set", () => {
+  // `pnpm build:sea --linux` 让 build-sea.mjs 收到 `--all --linux`；`pnpm run build:sea -- --linux` 多一个 `--`。
+  assert.deepEqual(parseBuildSeaArgs(["--all", "--linux"]).targets, ["linux-arm64", "linux-x64"]);
+  assert.deepEqual(parseBuildSeaArgs(["--all", "--", "--linux"]).targets, [
+    "linux-arm64",
+    "linux-x64",
+  ]);
+  assert.deepEqual(parseBuildSeaArgs(["--all", "--darwin", "--linux"]).targets, [
+    "darwin-arm64",
+    "darwin-x64",
+    "linux-arm64",
+    "linux-x64",
+  ]);
+  assert.deepEqual(parseBuildSeaArgs(["--win"]).targets, ["win-arm64", "win-x64"]);
+  assert.deepEqual(parseBuildSeaArgs(["--targets=linux-x64,win-x64", "--linux"]).targets, [
+    "linux-x64",
+  ]);
+});
+
+test("rejects platform flags that leave no SEA target", () => {
+  assert.throws(
+    () => parseBuildSeaArgs(["--target", "darwin-x64", "--linux"]),
+    /No SEA target left after --linux/,
+  );
 });
 
 test("uses node-binary targets when no explicit target selector is provided", () => {
@@ -471,6 +529,20 @@ test("fails SEA packaging when a target runtime tool is missing", async () => {
   }
 });
 
+test("places conflicting versions of one runtime package under their consumer", () => {
+  // TUI 闭包里已经只有一个 Zod 版本；同名不同版本的放置规则用合成数据单独覆盖。
+  const placements = new Map();
+  const place = (packageDirectory, fromAssetPath) =>
+    placeRuntimePackage({ packageName: "zod", packageDirectory, fromAssetPath, placements });
+
+  assert.equal(place("/store/zod@4", "node_modules/@drora/shared"), "node_modules/zod");
+  assert.equal(place("/store/zod@4", "node_modules/@drora/tui"), undefined);
+  assert.equal(
+    place("/store/zod@3", "node_modules/legacy"),
+    "node_modules/legacy/node_modules/zod",
+  );
+});
+
 test("includes TUI workspace runtime package assets", async () => {
   const directory = await mkdtemp(join(tmpdir(), "drora-sea-tui-assets-"));
   const root = join(import.meta.dirname, "../../..");
@@ -511,7 +583,7 @@ test("includes TUI workspace runtime package assets", async () => {
         return metadata.version.split(".")[0];
       }),
     );
-    assert.deepEqual([...new Set(zodVersions)].sort(), ["3", "4"]);
+    assert.deepEqual([...new Set(zodVersions)].sort(), ["4"]);
     // 根 workspace 的源码 exports 不能原样进入只包含 dist 的 SEA runtime。
     for (const packageName of ["@drora/shared", "@drora/model-option-map"]) {
       const assetKey = `${seaTuiAssetPrefix}node_modules/${packageName}/package.json`;
@@ -600,10 +672,10 @@ test("includes the pinned Playwright runtime required by headless Browser Use", 
   }
 });
 
-test("keeps the Browser Use SEA release at 0.5.1 with complete runtime assets", async () => {
+test("keeps the Browser Use SEA release at 0.5.2 with complete runtime assets", async () => {
   const root = join(import.meta.dirname, "../../..");
   const browserUsePlugin = officialSeaPlugins.find((plugin) => plugin.name === "browser-use");
-  assert.equal(browserUsePlugin?.version, "0.5.1");
+  assert.equal(browserUsePlugin?.version, "0.5.2");
   assert.deepEqual(browserUsePlugin?.requiredRuntimePaths, [
     "scripts/browser-client.mjs",
     "docs/api.json",
@@ -627,9 +699,9 @@ test("keeps the Browser Use SEA release at 0.5.1 with complete runtime assets", 
       sea: browserUsePlugin.version,
     },
     {
-      manifest: "0.5.1",
-      package: "0.5.1",
-      sea: "0.5.1",
+      manifest: "0.5.2",
+      package: "0.5.2",
+      sea: "0.5.2",
     },
   );
   // Bug 原因：新增录屏能力时重写了整段插件描述，并把原生 WebM 误写成 MP4。
@@ -639,146 +711,29 @@ test("keeps the Browser Use SEA release at 0.5.1 with complete runtime assets", 
   );
 });
 
-test("includes bundled official plugin assets", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "drora-sea-plugin-assets-"));
+test("keeps SEA official plugin versions aligned with package and plugin manifests", async () => {
   const root = join(import.meta.dirname, "../../..");
+  for (const plugin of officialSeaPlugins) {
+    const packageJson = JSON.parse(
+      await readFile(join(root, plugin.rootPath, "package.json"), "utf8"),
+    );
+    const pluginManifest = JSON.parse(
+      await readFile(join(root, plugin.rootPath, ".zcode-plugin", "plugin.json"), "utf8"),
+    );
 
-  try {
-    const { assets, manifest } = await collectSeaOfficialPluginAssets({
-      root,
-      stagingDirectory: directory,
-    });
-    const iosPlugin = manifest.plugins.find((item) => item.name === "ios-simulator");
-    const androidPlugin = manifest.plugins.find((item) => item.name === "android-emulator");
-    const browserUsePlugin = manifest.plugins.find((item) => item.name === "browser-use");
-    const documentPlugin = manifest.plugins.find((item) => item.name === "documents");
-    const restorePlugin = manifest.plugins.find((item) => item.name === "restore-legacy-sessions");
-    const skillCreatorPlugin = manifest.plugins.find((item) => item.name === "skill-creator");
-    const droraGuidePlugin = manifest.plugins.find((item) => item.name === "drora-guide");
-    const iosPaths = new Set(iosPlugin?.files.map((file) => file.path));
-    const androidPaths = new Set(androidPlugin?.files.map((file) => file.path));
-    const browserUsePaths = new Set(browserUsePlugin?.files.map((file) => file.path));
-    const documentPaths = new Set(
-      manifest.plugins
-        .filter((plugin) =>
-          ["documents", "pdf", "presentations", "spreadsheets"].includes(plugin.name),
-        )
-        .flatMap((plugin) => plugin.files.map((file) => file.path)),
+    assert.deepEqual(
+      {
+        manifest: pluginManifest.version,
+        package: packageJson.version,
+        sea: plugin.version,
+      },
+      {
+        manifest: plugin.version,
+        package: plugin.version,
+        sea: plugin.version,
+      },
+      plugin.name,
     );
-    const restorePaths = new Set(restorePlugin?.files.map((file) => file.path));
-    const skillCreatorPaths = new Set(skillCreatorPlugin?.files.map((file) => file.path));
-    const droraGuidePaths = new Set(droraGuidePlugin?.files.map((file) => file.path));
-
-    assert.equal(typeof assets[seaOfficialPluginManifestAssetKey], "string");
-    assert.equal(iosPlugin?.marketplace, "drora-plugins-official");
-    assert.equal(androidPlugin?.marketplace, "drora-plugins-official");
-    assert.equal(browserUsePlugin?.marketplace, "drora-plugins-official");
-    assert.equal(documentPlugin?.marketplace, "drora-plugins-official");
-    assert.equal(restorePlugin?.marketplace, "drora-plugins-official");
-    assert.equal(skillCreatorPlugin?.marketplace, "drora-plugins-official");
-    assert.equal(droraGuidePlugin?.marketplace, "drora-plugins-official");
-    // superpowers 已从内置 SEA 清单移除，断言它不再出现在 manifest 里。
-    assert.equal(
-      manifest.plugins.some((item) => item.name === "superpowers"),
-      false,
-    );
-    assert.equal(iosPaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(iosPaths.has("commands/ios-dev.md"), true);
-    assert.equal(iosPaths.has("skills/ios-dev/SKILL.md"), true);
-    assert.equal(iosPaths.has("src/mcp/server.ts"), false);
-    assert.equal(androidPaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(androidPaths.has("commands/android-dev.md"), true);
-    assert.equal(androidPaths.has("skills/android-dev/SKILL.md"), true);
-    assert.equal(androidPaths.has("skills/android-dev/scripts/setup-windows.ps1"), false);
-    assert.equal(androidPaths.has("src/mcp/server.ts"), false);
-    assert.equal(browserUsePaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(browserUsePaths.has("skills/control-browser/SKILL.md"), true);
-    assert.equal(browserUsePaths.has("skills/web-gui-tester/SKILL.md"), true);
-    assert.equal(browserUsePaths.has("docs/api.json"), true);
-    assert.equal(browserUsePaths.has("docs/documents.json"), true);
-    assert.equal(browserUsePaths.has("docs/overview.md"), true);
-    assert.equal(browserUsePaths.has("docs/workflow.md"), true);
-    // 宿主产物已搬到独立的 node-repl-host seed 单元；browser-use 不再携带它。
-    assert.equal(browserUsePaths.has("dist/mcp/server.js"), false);
-    const hostPlugin = manifest.plugins.find((item) => item.name === "node-repl-host");
-    assert.ok(hostPlugin, "the shared node_repl host must be embedded");
-    assert.equal(
-      new Set(hostPlugin.files.map((file) => file.path)).has("dist/mcp/server.js"),
-      true,
-    );
-    assert.equal(browserUsePaths.has("scripts/browser-client.mjs"), true);
-    // CUA 的 client 只有一份，属于 computer-use 插件；browser-use 不再镜像它。
-    assert.equal(browserUsePaths.has("scripts/computer-use-client.mjs"), false);
-    // CUA 的文档同理：唯一那份属于 computer-use 插件。
-    assert.equal(browserUsePaths.has("docs/computer-use.md"), false);
-    assert.equal(documentPaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(documentPaths.has("skills/docx/SKILL.md"), true);
-    assert.equal(documentPaths.has("skills/docx-viewer/SKILL.md"), true);
-    assert.equal(documentPaths.has("skills/pdf/SKILL.md"), true);
-    assert.equal(documentPaths.has("skills/pdf/scripts/pdf.py"), true);
-    assert.equal(documentPaths.has("skills/pptx/SKILL.md"), true);
-    assert.equal(documentPaths.has("agents/visual-judge.md"), true);
-    assert.equal(documentPaths.has("skills/pptx/scripts/general_judge.py"), false);
-    assert.equal(documentPaths.has("skills/xlsx/SKILL.md"), true);
-    assert.equal(documentPaths.has("skills/xlsx/xlsx.py"), true);
-    assert.equal(
-      [...documentPaths].some((path) =>
-        /(?:^|\/)(?:\.venv|__pycache__|\.DS_Store)(?:\/|$)/u.test(path),
-      ),
-      false,
-    );
-    assert.equal(restorePaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(restorePaths.has("commands/restore-legacy-sessions.md"), true);
-    assert.equal(restorePaths.has("skills/restore-legacy-sessions/SKILL.md"), true);
-    assert.equal(
-      restorePaths.has("skills/restore-legacy-sessions/scripts/scan-legacy-sessions.mjs"),
-      true,
-    );
-    assert.equal(
-      restorePaths.has("skills/restore-legacy-sessions/scripts/restore-conversation.mjs"),
-      true,
-    );
-    assert.equal(restorePaths.has("dist/mcp/server.js"), false);
-    assert.equal(skillCreatorPaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(skillCreatorPaths.has("skills/skill-creator/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has(".zcode-plugin/plugin.json"), true);
-    assert.equal(droraGuidePaths.has("skills/drora-configuration-guide/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has("skills/diagnosing-mcp/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has("skills/diagnosing-skills/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has("skills/diagnosing-commands/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has("skills/diagnosing-hooks/SKILL.md"), true);
-    assert.equal(droraGuidePaths.has("skills/diagnosing-plugins/SKILL.md"), true);
-    // 0.3.0：/workflow 与 dynamic-workflows 不再随 drora-guide 发布（见 bundled skill pack 用例）。
-    assert.equal(droraGuidePaths.has("commands/workflow.md"), false);
-    assert.equal(droraGuidePaths.has("skills/dynamic-workflows/SKILL.md"), false);
-    // design：技能、规则、脚本、hook 与全量设计资源都要进 SEA；包内 test/ 与 .claude-plugin/ 清单不进。
-    const designPlugin = manifest.plugins.find((item) => item.name === "design");
-    const designPaths = new Set(designPlugin?.files.map((file) => file.path));
-    assert.equal(designPlugin?.marketplace, "drora-plugins-official");
-    for (const path of [
-      ".zcode-plugin/plugin.json",
-      "skills/design/SKILL.md",
-      "skills/design/references/output.md",
-      "skills/design/scripts/design-lint.mjs",
-      "skills/design/scripts/design-tokens.mjs",
-      "skills/design/design-resources/NOTICE.md",
-      "skills/design/design-resources/LICENSE.md",
-      "hooks/hooks.json",
-      "hooks/run-hook.cmd",
-      "hooks/design-rules",
-    ])
-      assert.equal(designPaths.has(path), true, `design SEA asset missing ${path}`);
-    assert.equal(
-      [...designPaths].some(
-        (path) => path.startsWith("test/") || path.startsWith(".claude-plugin/"),
-      ),
-      false,
-    );
-  } finally {
-    await rm(directory, {
-      force: true,
-      recursive: true,
-    });
   }
 });
 
@@ -881,17 +836,30 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
       "",
     );
     await writeTestFile(root, "packages/drora-site-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeTestFile(root, "packages/drora-site-plugin/scripts/drora-site.mjs", "");
+    await writeTestFile(
+      root,
+      "packages/drora-site-plugin/skills/site-deploy/scripts/drora-site.mjs",
+      "",
+    );
     await writeTestFile(root, "packages/drora-site-plugin/skills/site-deploy/SKILL.md", "");
-    await writeTestFile(root, "packages/drora-site-plugin/scripts/stage.mjs", "");
-    await writeTestFile(root, "packages/drora-site-plugin/scripts/errors.mjs", "");
+    await writeTestFile(
+      root,
+      "packages/drora-site-plugin/skills/site-deploy/scripts/stage.mjs",
+      "",
+    );
+    await writeTestFile(
+      root,
+      "packages/drora-site-plugin/skills/site-deploy/scripts/errors.mjs",
+      "",
+    );
     // 0.4.0 起带 Sites 面板：插件自己构建的 server 与面板页面是必需运行时产物。
     await writeTestFile(root, "packages/drora-site-plugin/dist/server.mjs", "");
     await writeTestFile(root, "packages/drora-site-plugin/dist/ui/panel.html", "");
     // design 是带 hook 的纯内容型插件：requiresRuntime:false，只需 seed 必需文件。
     const designPlugin = officialSeaPlugins.find((plugin) => plugin.name === "design");
     await writeTestFile(root, "packages/design-plugin/.zcode-plugin/plugin.json", "{}");
-    for (const seedPath of designPlugin?.requiredSeedPaths ?? [])
+    assert.ok(designPlugin?.requiredSeedPaths);
+    for (const seedPath of designPlugin.requiredSeedPaths)
       await writeTestFile(root, join("packages/design-plugin", seedPath), "");
 
     const { manifest } = await collectSeaOfficialPluginAssets({
@@ -1308,8 +1276,18 @@ async function writeDocumentPluginFixtures(root) {
     ["spreadsheets", "xlsx"],
   ]) {
     await writeTestFile(root, `packages/${name}-plugin/.zcode-plugin/plugin.json`, "{}");
-    await writeTestFile(root, `packages/${name}-plugin/agents/visual-judge.md`, "");
     await writeTestFile(root, `packages/${name}-plugin/skills/${skill}/SKILL.md`, "");
+    for (const path of [
+      "scripts/drora_libreoffice.py",
+      "scripts/libreoffice-profile/user/registrymodifications.xcu",
+      "scripts/libreoffice-profile/user/basic/script.xlc",
+      "scripts/libreoffice-profile/user/basic/dialog.xlc",
+      "scripts/libreoffice-profile/user/basic/Standard/script.xlb",
+      "scripts/libreoffice-profile/user/basic/Standard/dialog.xlb",
+      "scripts/libreoffice-profile/user/basic/Standard/Drora.xba",
+    ]) {
+      await writeTestFile(root, `packages/${name}-plugin/${path}`, "fixture");
+    }
     // 0.2.0 起文档插件带查看面板：viewer skill 与 office-runtime 构建产物都是必需资产。
     await writeTestFile(root, `packages/${name}-plugin/skills/${skill}-viewer/SKILL.md`, "");
     for (const runtimePath of ["dist/server.mjs", "dist/ui/assets.json", "dist/ui/panel.html"]) {

@@ -1050,15 +1050,16 @@ describe("prompt attachment provider content order", () => {
       },
     );
 
-    // 修复（断言随实现更新）：v3.17.1 起本地引用型附件只回显 `[Attached <mime>: <path>]`
-    // 的极简正文（不读取内容，sizeBytes 保持未定义），元数据 recoverability/mime/url 不变。
     expect(resolved).toMatchObject({
       contentBlock: {
         type: "text",
-        text: `[Attached text/plain: ${path}]`,
+        text: expect.stringContaining(
+          "pasted-text temporary attachment that is deferred to keep the model context small",
+        ),
       },
       metadata: {
         recoverability: "metadata_only",
+        sizeBytes: 8192,
         storageKind: "local_ref",
       },
       mime: "text/plain",

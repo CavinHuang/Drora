@@ -68,4 +68,5 @@ export type { DiffHunk, GitDiff } from "./write.js";
 // Input/PortResult schema 被 core 的工具注册与 bootstrap 端口实现读走。
 export * from "./generate-image.js";
 export * from "./tool-search.js";
+export * from "./wait-for-mcp-servers.js";
 export * from "./deferred-tool-call.js";

@@ -198,6 +198,23 @@ React 组件**（i18n/主题/交互按插件页面能力重设计）：
   不变 → 索引/向量/账本零损失零重建。旧路径留空壳不删（用户手工清理，spec 不自动
   删本体数据根目录）。两 spec 矛盾已消解：模型路径以 `localEmbeddingPort.ts:26-28`
   数据根口径为准，随本迁移一并进插件目录。
+- **MCP 连接归属（v4.0.0 S4）**：stdio 客户端可能先创建一次性进程执行 `server/discover`。探测只发布能力，迁移由收到首个工具或资料业务请求的正式进程启动，每进程只启动一次。该进程在迁移期间返回 `migrating`，搬完后用同一份进程内事实返回 `ok/plugin` 与 `migration.phase=completed`。并发正式进程仍由已有文件锁仲裁。
+
+```mermaid
+sequenceDiagram
+    participant C as MCP 客户端
+    participant P as 探测进程
+    participant S as 正式进程
+    participant D as 迁移文件锁与知识库
+    C->>P: server/discover
+    P-->>C: 发布能力
+    C->>S: 首次工具或资料请求
+    S->>D: 取得迁移锁并搬迁旧库
+    S-->>C: 迁移期间返回 migrating
+    D-->>S: 完成，保留迁移结果
+    S-->>C: 后续状态返回 ok/plugin 和 completed
+```
+
 - **迁移门**：插件 server 工具面在迁移未完成时返回结构化 `migrating` 状态；P8 验收
   「升级后首启自动搬迁、零手工、数据计数一致」。
 

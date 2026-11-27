@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { checkStage, classifyBinary, packStage } from "../scripts/stage.mjs";
+import { checkStage, classifyBinary, packStage } from "../skills/site-deploy/scripts/stage.mjs";
 
 async function stage(files) {
   const dir = await mkdtemp(join(tmpdir(), "drora-site-stage-"));
@@ -60,13 +60,10 @@ test("pack writes the stage as a gzip tar and skips local-only files", async () 
   assert.equal(packed.result.files, 5);
   assert.equal(packed.result.linuxBinaries, 1);
 
-  // 修复：out 是绝对 Windows 路径（C:\...），GNU tar 会把 "C:" 当远程主机名解析而报错
-  //（win32 必红）；--force-local 强制按本地文件处理。产品代码 packStage 内部用相对路径 + cwd，不受影响。
-  const listing = execFileSync("tar", ["--force-local", "-tvzf", out], { encoding: "utf8" });
-  const names = execFileSync("tar", ["--force-local", "-tzf", out], { encoding: "utf8" })
-    .trim()
-    .split("\n")
-    .sort();
+  // 与 packStage 一样使用相对归档路径，Windows 盘符不会被 GNU tar 当成远端主机，BSD tar 也可读取。
+  const tarOptions = { cwd: dirname(out), encoding: "utf8" };
+  const listing = execFileSync("tar", ["-tvzf", basename(out)], tarOptions);
+  const names = execFileSync("tar", ["-tzf", basename(out)], tarOptions).trim().split("\n").sort();
   assert.deepEqual(names, [
     "lib/addon.node",
     `public/${"a".repeat(120)}.html`,

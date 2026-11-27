@@ -6,6 +6,7 @@ import {
   ShellInitSnapshotManager,
   buildShellInitSnapshotCreationScript,
   detectShellInitConfigPath,
+  gitBashPreinstalledPathExport,
   supportsShellInitSnapshot,
 } from "../src/exec/shell-init-snapshot.js";
 
@@ -292,9 +293,75 @@ describe("shell init snapshot", () => {
     }
   });
 
+  describe("Git Bash 下预装入口目录的位置", () => {
+    const bin = "C:\\Users\\me\\.drora\\preinstalled-tools\\development\\bin";
+    const loginPath =
+      "/c/Users/me/bin:/ucrt64/bin:/usr/bin:/c/users/ME/.drora/preinstalled-tools/development/bin:/c/Windows/system32";
+
+    async function snapshotPathLine(env: NodeJS.ProcessEnv) {
+      const rootDir = await mkdtemp(join(tmpdir(), "drora-shell-init-snapshot-"));
+      let script = "";
+      const execFile = vi.fn(async (_file: string, args: string[]) => {
+        if (args[0] === "-lc") return { stdout: `${loginPath}\n`, stderr: "" };
+        script = args.at(-1) ?? "";
+        const target = script.match(/SNAPSHOT_FILE='([^']+)'/u)?.[1];
+        if (!target) throw new Error("missing snapshot path");
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, "");
+        return { stdout: "", stderr: "" };
+      });
+      try {
+        await new ShellInitSnapshotManager({ execFile }).getOrCreate({
+          env: { HOME: rootDir, ...env },
+          rootDir,
+          shellDialect: "git-bash",
+          shellPath: "C:\\Program Files\\Git\\bin\\bash.exe",
+        });
+        return script.match(/export PATH='[^']*'/u)?.[0];
+      } finally {
+        await rm(rootDir, { recursive: true, force: true });
+      }
+    }
+
+    it("变量存在时把 Agent PATH 第一项移到最前，其余顺序不变", async () => {
+      expect(
+        await snapshotPathLine({
+          PATH: `${bin};C:\\Windows\\system32`,
+          DRORA_PREINSTALLED_TOOLS_AVAILABLE: "1",
+        }),
+      ).toBe(
+        "export PATH='/c/Users/me/.drora/preinstalled-tools/development/bin:/c/Users/me/bin:/ucrt64/bin:/usr/bin:/c/Windows/system32'",
+      );
+    });
+
+    it("Windows 环境变量名是 Path 时同样生效", async () => {
+      expect(
+        await snapshotPathLine({
+          Path: `${bin};C:\\Windows\\system32`,
+          DRORA_PREINSTALLED_TOOLS_AVAILABLE: "1",
+        }),
+      ).toContain("export PATH='/c/Users/me/.drora/preinstalled-tools/development/bin:/c/Users/me/bin:");
+    });
+
+    it("变量不存在时保持登录 shell 的顺序", async () => {
+      expect(await snapshotPathLine({ PATH: `${bin};C:\\Windows\\system32` })).toBe(
+        `export PATH='${loginPath}'`,
+      );
+    });
+
+    it("快照创建失败时的退回命令同样把入口目录放到最前", () => {
+      const env = { Path: `${bin};C:\\Windows\\system32`, DRORA_PREINSTALLED_TOOLS_AVAILABLE: "1" };
+      expect(gitBashPreinstalledPathExport(env)).toBe(
+        "export PATH='/c/Users/me/.drora/preinstalled-tools/development/bin':\"$PATH\"",
+      );
+      expect(gitBashPreinstalledPathExport({ Path: env.Path })).toBeUndefined();
+    });
+  });
+
   // Windows 不可运行：用例把 `C:\Users\me\Drora` 当作单段目录名拼进 rootDir，
   // Windows 路径段不允许冒号，mkdir 必然 EINVAL，快照永远建不出来（POSIX 上这只是
   // 一个合法的怪文件名）。git-bash 路径转换逻辑由 POSIX 平台同名断言覆盖。
+  // 上游 v4.0.0 未带此守卫（本仓 skip 守卫为 ours-only 修复，台账 40 #6 修复族）。
   it.skipIf(process.platform === "win32")(
     "uses host paths in creation scripts and Git Bash paths when sourcing snapshots",
     async () => {

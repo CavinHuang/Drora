@@ -1,8 +1,11 @@
+import { createMockMcpPort } from "./mcp-runtime-fixture.js";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRootTraceContext,
   createSessionId,
+  createToolCallId,
+  createTurnId,
   DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
   DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
   DRORA_MCP_ERROR_PRESENTATION_META_KEY,
@@ -25,6 +28,8 @@ import {
   MCP_IMAGE_INLINE_RAW_BYTES,
   registerMcpTools,
 } from "../src/mcp/index.js";
+import { PermissionService, defaultPermissionConfig } from "../src/permission/service.js";
+import { createToolExecutor } from "../src/tool/executor.js";
 import { createToolRegistry } from "../src/tool/registry.js";
 import type { ToolEntry, ToolExecutionContext } from "../src/tool/types.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
@@ -151,7 +156,14 @@ describe("MCP tool bridge", () => {
     const mcpPort = createMockMcpPort({
       callTool,
       connectConfiguredServers: async () => ({
-        statuses: {},
+        statuses: {
+          [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+            status: "connected",
+            transport: "stdio",
+            toolCount: 1,
+            updatedAt: "now",
+          },
+        },
         tools: [
           {
             serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
@@ -232,7 +244,14 @@ describe("MCP tool bridge", () => {
         eventStore: createTestSessionEventStore(),
         mcpPort: createMockMcpPort({
           connectConfiguredServers: async () => ({
-            statuses: {},
+            statuses: {
+              [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+                status: "connected",
+                transport: "stdio",
+                toolCount: 1,
+                updatedAt: "now",
+              },
+            },
             tools: [
               {
                 serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
@@ -494,6 +513,64 @@ describe("MCP tool bridge", () => {
       expect.objectContaining({ runtimeScope: "subagent" }),
       expect.anything(),
     );
+  });
+
+  it.each([
+    ["matches one oneOf branch", { mode: "read" }, true],
+    ["matches no oneOf branch", { mode: "delete" }, false],
+    ["matches two oneOf branches", { mode: "write" }, false],
+  ])("calls the MCP server only when the input %s next to anyOf", async (_case, input, valid) => {
+    // 合法输入须经 MCP P0 单次批准；非法输入在权限前失败，不能向 broker 发请求。
+    const registry = createToolRegistry();
+    const callTool = vi.fn(async () => ({ content: [] }));
+    registerMcpTools(registry, createMockMcpPort({ callTool }), [
+      {
+        serverName: "files",
+        toolName: "open",
+        inputSchema: {
+          type: "object",
+          properties: { mode: { type: "string" } },
+          anyOf: [{ required: ["mode"] }],
+          oneOf: [
+            { properties: { mode: { const: "read" } } },
+            { properties: { mode: { const: "write" } } },
+            { properties: { mode: { enum: ["write", "sync"] } } },
+          ],
+        },
+      },
+    ]);
+    const sessionId = createSessionId("mcp-union-validation");
+    const turnId = createTurnId("mcp-union-turn");
+    const traceContext = createRootTraceContext({ sessionId, turnId });
+    const requestPermission = vi.fn(async () => ({ decision: "allow" as const }));
+    const executor = createToolExecutor({
+      emitEvent: async () => {},
+      permissionBroker: { requestPermission },
+      permissionService: new PermissionService(defaultPermissionConfig),
+      registry,
+      sessionId,
+      turnId,
+      traceContext,
+    });
+
+    const result = await executor.execute(
+      { id: createToolCallId("mcp-union-call"), input, name: "mcp__files__open" },
+      { traceContext },
+    );
+
+    expect(requestPermission).toHaveBeenCalledTimes(valid ? 1 : 0);
+    if (valid) {
+      expect(requestPermission).toHaveBeenCalledWith(
+        expect.objectContaining({ toolName: "mcp__files__open", approvalMode: "user-once" }),
+        expect.anything(),
+      );
+    }
+    expect(callTool).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(result.success).toBe(valid);
+    if (!valid) {
+      expect(result.modelContent).toContain("<tool_use_error>InputValidationError:");
+      expect(result.modelContent).toContain('"code": "invalid_union"');
+    }
   });
 
   it("uses the session workspace key instead of the working directory (managed worktree)", async () => {
@@ -1101,7 +1178,7 @@ describe("MCP tool bridge", () => {
     ]);
   });
 
-  it("keeps structured content as ordinary MCP result text for official CUA receipts", async () => {
+  it("keeps structured data for consumers while projecting official CUA receipt content", async () => {
     const registry = createToolRegistry();
     registerMcpTools(
       registry,
@@ -1128,8 +1205,8 @@ describe("MCP tool bridge", () => {
     const modelContent = entry?.formatModelContent?.(output);
 
     expect(output?.isError).not.toBe(true);
-    expect(modelContent).toContain("Structured content:");
-    expect(modelContent).toContain("receipt-only");
+    expect(modelContent).toBe(cuaActionReceipt());
+    expect(output?.structuredContent).toEqual({ diagnostic: "receipt-only" });
     expect(modelContent).not.toContain("refresh_required");
   });
 
@@ -1600,23 +1677,6 @@ describe("MCP tool bridge", () => {
   });
 });
 
-function createMockMcpPort(overrides: Partial<McpPort> = {}): McpPort {
-  return {
-    connectConfiguredServers: async () => ({ statuses: {}, tools: [] }),
-    connectServer: async () => ({
-      status: "connected",
-      transport: "stdio",
-      toolCount: 1,
-      updatedAt: "now",
-    }),
-    disconnectServer: async () => undefined,
-    status: async () => ({}),
-    listTools: async () => [],
-    callTool: async () => ({ content: [] }),
-    close: async () => {},
-    ...overrides,
-  };
-}
 function createToolContext(
   overrides: Partial<
     Pick<

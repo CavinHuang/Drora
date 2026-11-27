@@ -43,9 +43,13 @@ for (const minify of [false, true]) {
     try {
       await writeFile(
         serverPath,
+        // socket 键用 @drora/shared 导出常量播种（台账 36：取上游测试时不得退回 DRORA_ 字面量）。
         `const socketVisibleAtImport = process.env[${JSON.stringify(DRORA_CUA_BROKER_SOCKET_ENV_KEY)}] !== undefined;
+const processTitleAtImport = process.title;
 export async function main() {
   process.stdout.write(JSON.stringify({
+    processTitleAtImport,
+    processTitle: process.title,
     args: process.argv.slice(2),
     nodeEnvRemoved: process.env.NODE_ENV === undefined,
     socketVisibleAtImport,
@@ -87,16 +91,40 @@ export async function main() {
       const { stdout, stderr } = await execFileAsync(
         process.execPath,
         [outfile, "__drora-plugin-host", serverPath, "--prompt", "plugin argument"],
-        { env: { ...process.env, NODE_ENV: "untrusted" }, timeout: processTimeoutMs },
+        {
+          env: { ...process.env, NODE_ENV: "untrusted", DRORA_PLUGIN_ID: "" },
+          timeout: processTimeoutMs,
+        },
       );
       assert.equal(stderr, "");
       assert.deepEqual(JSON.parse(stdout), {
+        processTitleAtImport: "drora-mcp",
+        processTitle: "drora-mcp",
         args: ["--prompt", "plugin argument"],
         nodeEnvRemoved: true,
         socketVisibleAtImport: false,
         socketVisibleAtMain: false,
         tokenVisibleAtMain: false,
       });
+
+      for (const [pluginId, expectedTitle] of [
+        ["documents@drora-plugins-official", "drora-mcp-documents"],
+        [" Drora-Site@example-marketplace ", "drora-mcp-drora-site"],
+        ["invalid/name@example-marketplace", "drora-mcp"],
+      ]) {
+        const named = await execFileAsync(
+          process.execPath,
+          [outfile, "__drora-plugin-host", serverPath],
+          {
+            env: { ...process.env, DRORA_PLUGIN_ID: pluginId },
+            timeout: processTimeoutMs,
+          },
+        );
+        assert.equal(named.stderr, "");
+        const payload = JSON.parse(named.stdout);
+        assert.equal(payload.processTitleAtImport, expectedTitle);
+        assert.equal(payload.processTitle, expectedTitle);
+      }
 
       const brokerSocket = join(directory, "broker.sock");
       const authorizedEnv = {
@@ -117,6 +145,8 @@ export async function main() {
       );
       assert.equal(authorized.stderr, "");
       assert.deepEqual(JSON.parse(authorized.stdout), {
+        processTitleAtImport: "drora-mcp-computer-use",
+        processTitle: "drora-mcp-computer-use",
         args: ["--permission-broker-socket", brokerSocket],
         nodeEnvRemoved: true,
         // socket 被 sanitize 收进 capture，插件模块求值时读不到；只有 plugin host 在

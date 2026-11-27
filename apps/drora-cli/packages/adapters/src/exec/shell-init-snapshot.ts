@@ -186,19 +186,50 @@ export class ShellInitSnapshotManager {
         timeout: SNAPSHOT_TIMEOUT_MS,
         windowsHide: true,
       });
-      return result.stdout.trim() || toShellPathList(request.env.PATH ?? "");
+      // 上游 v4.0.0 的登录 PATH 预装入口排序在前；登录输出为空时回落本仓的
+      // Windows→MSYS PATH 形态归一（台账 40 #6：上游未提供等价修复，本仓修复补回）。
+      return (
+        withPreinstalledBinFirst(result.stdout.trim(), request.env) ||
+        toShellPathList(request.env.PATH ?? "")
+      );
     } catch {
       return toShellPathList(request.env.PATH ?? "");
     }
   }
 }
 
+/** Agent PATH 第一项就是 Host 注入的预装入口目录；只有桌面 Host 注入变量时才成立。 */
+function gitBashPreinstalledBin(env: NodeJS.ProcessEnv): string | undefined {
+  if (!env.DRORA_PREINSTALLED_TOOLS_AVAILABLE) return undefined;
+  // Windows 环境变量不区分大小写，普通对象里可能是 Path。
+  const agentPath = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1];
+  const first = agentPath?.split(";")[0];
+  return first ? windowsPathToGitBashPath(first) : undefined;
+}
+
 /**
- * Windows 修复：快照里的 `export PATH=...` 由 bash source，必须是用 `:` 分隔的
- * POSIX/MSYS 形态。宿主 env.PATH 在 win32 是 `;` 分隔的 Windows 路径串，原样写入
- * 会让 bash 把整串当成单个 PATH 条目——source 之后所有外部命令（sleep 等）都
- * `command not found`，内建命令仍可用。检测到 Windows 形态（含 `;` 或盘符开头）时
- * 逐段转成 MSYS 路径再用 `:` 连接；POSIX 的 PATH 本就是 `:` 分隔，原样返回。
+ * 根因：Git Bash 登录 profile 把 ~/bin、/ucrt64/bin、/usr/bin 放到 <bin> 之前，Git 自带的 pdftotext
+ * 因此抢先于预装入口。不能改用 Agent PATH，否则 System32 的 find、sort 会排到 /usr/bin 之前。
+ */
+function withPreinstalledBinFirst(loginPath: string, env: NodeJS.ProcessEnv): string {
+  const bin = gitBashPreinstalledBin(env);
+  if (!loginPath || !bin) return loginPath;
+  const others = loginPath.split(":").filter((item) => item.toLowerCase() !== bin.toLowerCase());
+  return [bin, ...others].join(":");
+}
+
+/** 没有快照时命令走登录 shell，同样要恢复入口目录的位置。 */
+export function gitBashPreinstalledPathExport(env: NodeJS.ProcessEnv): string | undefined {
+  const bin = gitBashPreinstalledBin(env);
+  return bin ? `export PATH=${shellQuoteAlways(bin)}:"$PATH"` : undefined;
+}
+
+/**
+ * Windows 修复（本仓，台账 40 #6 修复族）：快照里的 `export PATH=...` 由 bash source，
+ * 必须是用 `:` 分隔的 POSIX/MSYS 形态。宿主 env.PATH 在 win32 是 `;` 分隔的 Windows
+ * 路径串，原样写入会让 bash 把整串当成单个 PATH 条目——source 之后所有外部命令
+ * （sleep 等）都 `command not found`，内建命令仍可用。检测到 Windows 形态（含 `;` 或
+ * 盘符开头）时逐段转成 MSYS 路径再用 `:` 连接；POSIX 的 PATH 本就是 `:` 分隔，原样返回。
  */
 function toShellPathList(value: string): string {
   if (!value.includes(";") && !/^[A-Za-z]:[\\/]/u.test(value)) return value;

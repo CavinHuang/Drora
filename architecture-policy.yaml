@@ -1108,6 +1108,117 @@ modules:
     layers: { app: . }
     owner: agent
 
+  - id: bash-cmd-readonly-policy
+    roots:
+      - apps/drora-cli/packages/core/src/tool/cmd-readonly
+      - apps/drora-cli/packages/core/src/tool/handlers/bash-cmd-readonly-policy.ts
+      - apps/drora-cli/packages/core/tests/cmd-readonly
+    managed: true
+    requires: [drora-cli]
+    publicEntrypoints:
+      - apps/drora-cli/packages/core/src/tool/handlers/bash-cmd-readonly-policy.ts
+      - apps/drora-cli/packages/core/src/tool/cmd-readonly/contract.ts
+    layers: {app: .}
+    owner: agent
+
+  - id: mcp-runtime
+    roots:
+      - apps/drora-cli/packages/core/src/mcp/runtime
+      - apps/drora-cli/packages/adapters/src/mcp/resource-subscriptions.ts
+      - apps/drora-cli/packages/adapters/src/mcp/tool-catalog-cache.ts
+      - apps/drora-cli/packages/adapters/src/mcp/config-source.ts
+      - apps/drora-cli/packages/adapters/src/mcp/config-loader.ts
+      - apps/drora-cli/packages/adapters/src/mcp/transport-errors.ts
+      - apps/drora-cli/packages/bootstrap/src/app/dynamic-mcp-config.ts
+      - apps/drora-cli/packages/core/tests/mcp
+      - apps/drora-cli/packages/core/tests/mcp-runtime-fixture.ts
+    managed: true
+    requires: [drora-cli, shared, plugin-discovery, live-config-watch, plugin-host-queries]
+    publicEntrypoints:
+      - apps/drora-cli/packages/core/src/mcp/runtime/session.ts
+      - apps/drora-cli/packages/core/src/mcp/runtime/contract.ts
+      - apps/drora-cli/packages/adapters/src/mcp/resource-subscriptions.ts
+      - apps/drora-cli/packages/adapters/src/mcp/config-source.ts
+      - apps/drora-cli/packages/adapters/src/mcp/tool-catalog-cache.ts
+      - apps/drora-cli/packages/adapters/src/mcp/transport-errors.ts
+      - apps/drora-cli/packages/bootstrap/src/app/dynamic-mcp-config.ts
+      - apps/drora-cli/packages/core/tests/mcp-runtime-fixture.ts
+    layers:
+      contract: contract.ts
+      app: ../../../../core/src/mcp/runtime
+      adapters: .
+    owner: agent
+
+  - id: live-config-watch
+    roots:
+      - apps/drora-cli/packages/adapters/src/watch
+      - apps/drora-cli/packages/adapters/src/plugins/live-inventory.ts
+      - apps/drora-cli/packages/adapters/tests/watched-source-directories.test.ts
+    managed: true
+    requires: [drora-cli, plugin-discovery, workspace-plugin-declaration]
+    publicEntrypoints:
+      - apps/drora-cli/packages/adapters/src/watch/watched-source.ts
+      - apps/drora-cli/packages/adapters/src/watch/contract.ts
+      - apps/drora-cli/packages/adapters/src/plugins/live-inventory.ts
+    layers: {contract: contract.ts, adapters: .}
+    owner: agent
+
+  - id: skill-live-catalog
+    roots:
+      - apps/drora-cli/packages/core/src/skills
+      - apps/drora-cli/packages/adapters/src/skills/catalog.ts
+      - apps/drora-cli/packages/bootstrap/src/app/dynamic-skill-catalog.ts
+      - apps/drora-cli/packages/adapters/tests/skill-catalog.test.ts
+      - apps/drora-cli/packages/core/tests/skills-listing.test.ts
+    managed: true
+    requires: [drora-cli, shared, live-config-watch]
+    publicEntrypoints:
+      - apps/drora-cli/packages/core/src/skills/listing.ts
+      - apps/drora-cli/packages/core/src/skills/listing-metadata.ts
+      - apps/drora-cli/packages/core/src/skills/contract.ts
+      - apps/drora-cli/packages/adapters/src/skills/catalog.ts
+      - apps/drora-cli/packages/bootstrap/src/app/dynamic-skill-catalog.ts
+    layers: {contract: contract.ts, app: .}
+    owner: agent
+
+  - id: plugin-discovery
+    roots: [apps/drora-cli/packages/adapters/src/plugins/discovery, apps/drora-cli/packages/adapters/tests/plugin-discovery]
+    managed: true
+    requires: [drora-cli, shared]
+    publicEntrypoints:
+      - apps/drora-cli/packages/adapters/src/plugins/discovery/index.ts
+      - apps/drora-cli/packages/adapters/src/plugins/discovery/contract.ts
+    layers: {contract: contract.ts, adapters: .}
+    owner: plugin
+
+  - id: workspace-plugin-trust
+    roots:
+      - apps/drora-cli/packages/bootstrap/src/workspace-plugin-trust
+    managed: true
+    requires:
+      - shared
+      - drora-cli
+    publicEntrypoints:
+      - apps/drora-cli/packages/bootstrap/src/workspace-plugin-trust/index.ts
+      - apps/drora-cli/packages/bootstrap/src/workspace-plugin-trust/contract.ts
+    layers:
+      adapters: .
+    owner: cli
+
+  - id: workspace-plugin-declaration
+    roots:
+      - apps/drora-cli/packages/adapters/src/plugins/workspace-plugin-declaration
+    managed: true
+    requires:
+      - plugin-discovery
+      - drora-cli
+    publicEntrypoints:
+      - apps/drora-cli/packages/adapters/src/plugins/workspace-plugin-declaration/index.ts
+      - apps/drora-cli/packages/adapters/src/plugins/workspace-plugin-declaration/contract.ts
+    layers:
+      adapters: .
+    owner: cli
+
   - id: tool-result-settlement
     roots:
       - apps/drora-cli/packages/core/src/runtime/tool-result-settlement
@@ -1151,9 +1262,14 @@ modules:
       - apps/drora-cli/packages/core/src/tool/handlers/tool-search.ts
       - apps/drora-cli/packages/core/src/tool/handlers/deferred-tool-call.ts
       - apps/drora-cli/packages/contracts/src/tools/tool-search.ts
+      # ToolSearch 关闭时说明连接中 MCP server 的工具。
+      - apps/drora-cli/packages/core/src/tool/handlers/wait-for-mcp-servers.ts
+      - apps/drora-cli/packages/contracts/src/tools/wait-for-mcp-servers.ts
       - apps/drora-cli/packages/core/tests/tool-discovery
+      - apps/drora-cli/packages/core/tests/tool-search
+      - apps/drora-cli/packages/core/src/agent/tool-search-hydration.ts
     managed: true
-    requires: [ drora-cli ]
+    requires: [drora-cli]
     publicEntrypoints:
       - apps/drora-cli/packages/core/src/tool/search/contract.ts
       - apps/drora-cli/packages/core/src/tool/search/exposure.ts
@@ -1164,7 +1280,10 @@ modules:
       - apps/drora-cli/packages/core/src/tool/handlers/tool-search.ts
       - apps/drora-cli/packages/core/src/tool/handlers/deferred-tool-call.ts
       - apps/drora-cli/packages/contracts/src/tools/tool-search.ts
-    layers: { app: . }
+      - apps/drora-cli/packages/core/src/tool/handlers/wait-for-mcp-servers.ts
+      - apps/drora-cli/packages/contracts/src/tools/wait-for-mcp-servers.ts
+      - apps/drora-cli/packages/core/src/agent/tool-search-hydration.ts
+    layers: {app: .}
     owner: agent
   # node-repl-call-ledger：node_repl 结果里可信事实的唯一来源（apps/drora-cli/docs/design/v2/tool/20-node-repl-call-ledger.md）
   - id: node-repl-call-ledger
@@ -2604,9 +2723,8 @@ exceptions:
   - id: node-repl-no-progress-hint-unmanaged-edit
     rule: unmanaged-new-file
     paths:
-      - apps/drora-cli/packages/node-repl-host/src/no-progress-guard.ts
       - apps/drora-cli/packages/node-repl-host/src/tool-contract.ts
-    reason: Admitted upstream node_repl host gains a self-contained no-progress hint file and a serverInfo version bump; adopting the whole node-repl-host package needs a separate module boundary refactor.
+    reason: Admitted upstream node_repl host keeps bumping its serverInfo version in tool-contract.ts (the no-progress hint file itself was removed in 0.7.1); adopting the whole node-repl-host package needs a separate module boundary refactor.
   - id: drora-cua-unmanaged-new-files
     rule: unmanaged-new-file
     paths:
@@ -2817,3 +2935,45 @@ exceptions:
       - packages/ui/src/remote-connection/EditConnectionProfileDialog.tsx
       - packages/ui/src/settings/SourceServerManagementPanel.tsx
     reason: 两件均为上游 v3.16.1/v3.18.0 既有源文件（5bf741d38 随上游合并入支，非本仓新写代码）；本仓分支相对 drora/main 的新增面使 unmanaged-new-file 生效，而 snapshot 准入按 index 比对工作树——切段未提交（take-theirs 修改）期间无法 admitted。用户提交后重跑 regenerate-architecture-snapshot --upstream refs/upstream-trees/v3.18.0 即重新接纳，本例外随之失效可删（S8 台账登记）。
+  - id: tool-executor-live-entry-resolution-unmanaged-file
+    rule: unmanaged-new-file
+    paths: [apps/drora-cli/packages/core/src/tool/executor/live-entry-resolution.ts]
+    reason: 执行前把缓存 advertisement entry 换成 live entry 的纯函数，从同目录的 call-runner 拆出，只收敛不可用与取消两种错误形态；与同目录文件同属未受管的 drora-cli core，接管整个 tool/executor 目录需要单独的模块边界整理。
+  - id: workflow-draft-symlink-index-lines
+    rule: disable-count
+    paths: [apps/drora-cli/packages/adapters/src/fs/index.ts]
+    reason: 存量 1673 计数行，超过 max-lines 上限；本次只为 ZP-20261110-04 在草稿写入路径增加符号链接校验，校验已移到 fs/symlink-guard.ts 以限制增长。拆分 index.ts 另开工单，不在本次安全修复范围内。
+  - id: workflow-draft-symlink-guard-new-file
+    rule: unmanaged-new-file
+    paths:
+      - apps/drora-cli/packages/adapters/src/fs/symlink-guard.ts
+    reason: 从 fs/index.ts 拆出的符号链接写入校验（ZP-20261110-04），仅含 assertNoSymlinkBetween 与其错误类型，供草稿写入前核验父目录。拆分以限制 index.ts 增长，不新增模块边界；接管整个 drora-cli 不在本次范围内。
+  - id: compact-task-status-restore
+    rule: unmanaged-new-file
+    paths: [apps/drora-cli/packages/core/src/runtime/helpers/compact-task-status.ts]
+    reason: compaction 后补回后台任务状态（apps/drora-cli/docs/design/v2/rewind-compact.md「后台任务状态」）新增一个纯函数小文件，只把 RuntimeTaskRegistry 快照转成 task_status 提醒文字；只被同包 compact-active 调用。任务事实仍归 RuntimeTaskRegistry，提醒走现有 system-reminder 来源与投影，不新增 owner、协议或模块边界，接管整个 drora-cli 不在本次范围内。
+  - id: output-token-continuation-persisted
+    rule: unmanaged-new-file
+    paths: [apps/drora-cli/packages/core/src/runtime/helpers/compact-preservation.ts]
+    reason: 输出上限 Continue 改为持久化的隐藏行（docs/model-request-output-tokens.md「Output-limit Continue 恢复」）后，已准入的 compact-preservation 只删除 queryScope 排除条件，Continue 按普通历史计数。不新增文件、owner、协议或模块边界，接管整个 drora-cli 不在本次范围内。
+  - id: contracts-zod4-tool-json-schema
+    rule: unmanaged-new-file
+    paths: [apps/drora-cli/packages/contracts/src/tools/deferred-tool-call.ts]
+    reason: 工具契约迁到 zod 4 后（apps/drora-cli/docs/design/v2/tool/00-tool-change-chain.md「工具 JSON Schema 生成」），已准入的 deferred-tool-call 只把 zod-to-json-schema 换成统一的 toToolJsonSchema，record 写成双参数。不新增文件、owner、协议或模块边界，接管整个 drora-cli 不在本次范围内。
+  - id: tool-error-wrapping-texts
+    rule: unmanaged-new-file
+    paths:
+      - apps/drora-cli/packages/contracts/src/model/unparsed-tool-input.ts
+      - apps/drora-cli/packages/core/src/tool/levenshtein.ts
+      - apps/drora-cli/packages/core/src/tool/deferred-call.ts
+    reason: 工具错误的包装与文字（apps/drora-cli/docs/design/v2/tool/00-tool-change-chain.md「工具错误的包装与文字」）新增两个纯函数小文件：入参 JSON 解析失败的 symbol 标记（adapter 写、executor 读），以及从 Read/Edit 各自副本合并出的编辑距离函数（Skill 的相近名称也用它）；已准入的 deferred-call 只把拒绝结果改成带错误码的工具失败。不新增 owner、协议或模块边界，接管整个 drora-cli 不在本次范围内。
+  - id: cli-browser-state-loader-new-file
+    rule: unmanaged-new-file
+    paths:
+      - apps/drora-cli/packages/adapters/src/browser/storage-state.ts
+    reason: CLI headless Browser Use 登录态注入（docs/browser-use/2026-11-17-cli-browser-state-spec.md）的文件读取与 schema 校验，只被同目录已有 unmanaged 的 managed CDP adapter（browser/index.ts）调用并经其公开入口导出。不新增模块边界或状态 owner；接管整个 drora-cli 不在本次范围内。
+  - id: cli-browser-state-option-new-file
+    rule: unmanaged-new-file
+    paths:
+      - apps/drora-cli/packages/cli/src/browser-state-option.ts
+    reason: --browser-state 与 --no-browser-state 的参数校验与来源解析（docs/browser-use/2026-11-17-cli-browser-state-spec.md §4），只被已有 unmanaged 的 CLI 入口 run.ts 调用。不新增模块边界或状态 owner；接管整个 drora-cli 不在本次范围内。

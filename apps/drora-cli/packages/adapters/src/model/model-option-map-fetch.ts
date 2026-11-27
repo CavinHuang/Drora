@@ -15,12 +15,14 @@ export function createModelOptionMapFetch(input: {
   readonly fetch: ProviderFetch;
   readonly maps: CompiledModelOptionMaps;
   readonly values: ModelOptionValues;
+  readonly normalizeBody?: (body: JsonObject) => JsonObject;
 }): ProviderFetch {
   return async (request, init) => {
     const bodyText = await readRequestBody(request, init);
     if (bodyText === undefined) return input.fetch(request, init);
     const body = parseJsonObject(bodyText);
-    const patched = input.maps.apply(body, input.values);
+    const mapped = input.maps.apply(body, input.values);
+    const patched = input.normalizeBody?.(mapped) ?? mapped;
     if (input.capture) input.capture.body = patched;
     const patchedBody = JSON.stringify(patched);
     if (request instanceof Request) {

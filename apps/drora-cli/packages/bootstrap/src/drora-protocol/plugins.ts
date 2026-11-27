@@ -8,6 +8,8 @@ import {
   droraPluginsOverviewParamsSchema,
   droraPluginsListParamsSchema,
   droraPluginsSetEnabledParamsSchema,
+  droraPluginsWorkspaceTrustParamsSchema,
+  // 本仓（Obsidian D1a hostComponents 独立开关，specs/obsidian-vault-phase2-true-extraction.md）：
   droraPluginsSetHostComponentsEnabledParamsSchema,
   droraPluginsUninstallParamsSchema,
   droraPluginsUpdateParamsSchema,
@@ -33,6 +35,7 @@ import {
   type DroraPluginsSetHostComponentsEnabledResult,
   type DroraPluginsUninstallResult,
   type DroraPluginsValidateResult,
+  type DroraPluginsWorkspaceTrustResult,
   isUserFacingPlugin,
 } from "@drora/shared";
 import type { PluginDiagnostic, PluginMetadata } from "@drora/contracts";
@@ -55,6 +58,7 @@ import {
   validateDroraPlugin,
 } from "../plugins.js";
 import { listInstalledPluginRecords } from "@drora/adapters/plugins";
+import { setWorkspacePluginTrust } from "../workspace-plugin-trust/index.js";
 import { withPluginStorageLock } from "../lib/plugin-storage-lock.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "../app/paths.js";
 import {
@@ -102,15 +106,20 @@ function toPluginInfo(plugin: PluginMetadata, configResult?: ConfigResult): Dror
       })),
     })),
     declaredMcpServerNames: plugin.declaredMcpServerNames,
-    ...(plugin.uiSurfaces?.length ? { uiSurfaces: plugin.uiSurfaces.map((surface) => ({
-      pluginId: plugin.id, pluginName: plugin.name, id: surface.id, title: surface.title,
-      ...(surface.icon ? { icon: surface.icon } : {}),
-      // P7 本体清除（spec §1-C4）：session 唯一形态投影（app/hostPanelId 分支废除，
-      // 解析侧已拒绝该形态，此处不会再出现非 session 条目）。
-      server: surface.server,
-      resourceUri: surface.resourceUri,
-      availability: surface.availability,
-    })) } : {}),
+    ...(plugin.uiSurfaces?.length
+      ? {
+          uiSurfaces: plugin.uiSurfaces.map((surface) => ({
+            pluginId: plugin.id,
+            pluginName: plugin.name,
+            id: surface.id,
+            title: surface.title,
+            ...(surface.icon ? { icon: surface.icon } : {}),
+            server: surface.server,
+            resourceUri: surface.resourceUri,
+            availability: surface.availability,
+          })),
+        }
+      : {}),
     mcpServerNames: plugin.mcpServerNames,
     hookDetails: plugin.hookDetails,
     rootPath: plugin.rootPath,
@@ -121,6 +130,7 @@ function toPluginInfo(plugin: PluginMetadata, configResult?: ConfigResult): Dror
     ...(rootSource ? { rootSource } : {}),
     ...(enabledSource ? { enabledSource } : {}),
     ...(optionSources && Object.keys(optionSources).length > 0 ? { optionSources } : {}),
+    ...(plugin.workspaceTrust ? { workspaceTrust: plugin.workspaceTrust } : {}),
   };
 }
 
@@ -289,6 +299,30 @@ export async function setPluginEnabled(
   };
 }
 
+/** 设置页「项目」视图里信任一个项目目录插件；只写用户域记录，对之后新建的会话生效。 */
+export async function setPluginWorkspaceTrust(
+  context: DroraProtocolAgentServerContext,
+  rawParams: unknown,
+): Promise<DroraPluginsWorkspaceTrustResult> {
+  const params = parseParams(droraPluginsWorkspaceTrustParamsSchema, rawParams);
+  const result = await setWorkspacePluginTrust({
+    workingDirectory: params.workspace.workspacePath,
+    workspaceIdentity: params.workspace.workspaceIdentity,
+    env: context.deps?.env,
+    pluginRoot: params.pluginRoot,
+    declarationDigest: params.declarationDigest,
+    trusted: params.trusted,
+  });
+  context.logger?.info("Workspace plugin trust decided", {
+    pluginRoot: params.pluginRoot,
+    trusted: params.trusted,
+    accepted: result.accepted,
+    ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
+  });
+  return result;
+}
+
+// 本仓（Obsidian D1a hostComponents 独立开关，specs/obsidian-vault-phase2-true-extraction.md）：
 export async function setHostComponentsEnabled(
   context: DroraProtocolAgentServerContext,
   rawParams: unknown,

@@ -47,6 +47,8 @@ const KNOWN_TABLE_EXEMPTIONS = new Set<string>([
   "OffPeakCreate",
   "OffPeakList",
   "DeferredToolCall",
+  // 台账 67：v4 仅在 runtime 持有可等待的 MCP 会话时注册；上游共享表与 UI 均未登记，沿用 raw fallback。
+  "WaitForMcpServers",
 ]);
 
 describe("内置工具必须登记进 UI 已知工具表", () => {

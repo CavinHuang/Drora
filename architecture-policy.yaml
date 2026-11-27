@@ -2360,6 +2360,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/zcode-cua/broker-in-process.js]
     reason: 导出时此路径由公开占位包提供，只报告 Computer Use 不可用。真实 broker 实现在 producer 的 src 目录，继续按其架构规则检查。
+  - id: opensource-cua-broker-in-process-entry
+    rule: unmanaged-new-file
+    paths: [packages/zcode-cua/broker/in-process.js]
+    reason: ./broker/in-process 子路径的实现入口，随 src/broker/in-process.ts 构建产出并入库，与同目录既有的 socket-path.js 同形态；只落契约与引擎端口，未注册引擎时失败关闭（specs/drora-divergence-ledger.md 台账 66）。根出口 broker-in-process.js 见上一条 opensource-cua-broker-placeholder；还原权威区按惯例逐文件登记，不整体收编为托管模块。
   - id: opensource-cua-test-project-config
     rule: unmanaged-new-file
     paths: [packages/zcode-cua/vitest.config.ts]

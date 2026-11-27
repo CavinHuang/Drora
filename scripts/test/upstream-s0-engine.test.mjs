@@ -155,6 +155,61 @@ test("冲突重放按统一 EOL 合并，报告实际冲突", (t) => {
   );
 });
 
+// 回归背景（2026-11-27，v4.0.0 合并的 S5 预演实测）：S4 已把上游的
+// apps/drora-cli/packages/bootstrap/tests/workflow-git-world-read-real.test.ts 落位（夹具里嵌 NUL 字节）。
+// 重跑预演时该路径 ours==theirs≠base，引擎仍去做三方合并，git merge-file 按二进制拒绝并返回 255，
+// 整个预演中止。ours 与 theirs 相同本就没有可合并的分歧。
+test("应用：已落位的含 NUL 字节文件（ours 等于 theirs）不做三方合并，直接保留", (t) => {
+  const f = applyFixture(t, [["blob.bin", "clean-merge"]], {});
+  f.write("base/blob.bin", Buffer.from("head\nbase\0tail\n"));
+  f.write("theirs/blob.bin", Buffer.from("head\nupstream\0tail\n"));
+  fs.writeFileSync(f.file("blob.bin"), Buffer.from("head\nupstream\0tail\n"));
+  ok(f.apply());
+  assert.deepEqual(f.report().conflicts, []);
+  assert.equal(fs.readFileSync(f.file("blob.bin"), "utf8"), "head\nupstream\0tail\n");
+});
+
+test("预演：已落位的含 NUL 字节文件归为无冲突，而不是让整个预演中止", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write("change", Buffer.from("head\nbase\0tail\n"));
+  const base = f.commit("base");
+  f.write("change", Buffer.from("head\ntheirs\0tail\n"));
+  const target = f.commit("target");
+  f.write("base/change", Buffer.from("head\nbase\0tail\n"));
+  f.write("theirs/change", Buffer.from("head\ntheirs\0tail\n"));
+  f.write("rules.json", '{"segments":[{"id":"S1","prefixes":["change"]}]}');
+  ok(
+    f.node(
+      "merge-dryrun.mjs",
+      "--base-ref",
+      base,
+      "--theirs-ref",
+      target,
+      "--base-dir",
+      "base",
+      "--theirs-dir",
+      "theirs",
+      "--rules",
+      "rules.json",
+      "--out",
+      "reports",
+    ),
+  );
+  const [entry] = JSON.parse(fs.readFileSync(f.file("reports/inventory.json"), "utf8"));
+  assert.equal(entry.outcome, "clean-merge");
+});
+
+test("真正的二进制三方分歧给出明确的错误，而不是透传 git 的 255", (t) => {
+  const f = applyFixture(t, [["blob.bin", "clean-merge"]], {});
+  f.write("base/blob.bin", Buffer.from("head\nbase\0tail\n"));
+  f.write("theirs/blob.bin", Buffer.from("head\ntheirs\0tail\n"));
+  fs.writeFileSync(f.file("blob.bin"), Buffer.from("head\nours\0tail\n"));
+  const result = f.apply();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /二进制文件无法三方合并/u);
+});
+
 test("保留官方预装归档与 CDN 契约，照常改名本地品牌", () => {
   const literals = [
     "https://cdn-zcode.z.ai/zcode/preinstalled-tools/python",

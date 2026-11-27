@@ -26,6 +26,18 @@ function normalizeText(buffer) {
 export const sameContent = (a, b) => a.equals(b) || normalizeText(a).equals(normalizeText(b));
 
 export function mergeFile(ours, base, theirs) {
+  // 修复原因（2026-11-27，v4.0.0 合并的 S5 预演实测）：重跑预演时，前面的段已经把 theirs 落位的路径
+  // 会以 ours==theirs≠base 走到这里。git merge-file 对含 NUL 字节的文件（测试夹具里嵌 NUL 很常见）
+  // 一律按二进制拒绝并返回 255，此前整个预演就此中止
+  // （apps/drora-cli/packages/bootstrap/tests/workflow-git-world-read-real.test.ts）。
+  // ours 与 theirs 相同就没有可合并的分歧，直接保留。
+  if (sameContent(ours, theirs)) return { content: ours, hunks: 0 };
+  // 真正的二进制三方分歧 git 合并不了：给出明确错误，而不是把 git 的 255 当成未知故障透传。
+  for (const [side, buffer] of [["ours", ours], ["base", base], ["theirs", theirs]]) {
+    if (buffer.includes(0)) {
+      throw new Error(`二进制文件无法三方合并，需要人工裁决（${side} 一侧含 NUL 字节）`);
+    }
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "upstream-merge-"));
   try {
     const files = ["ours", "base", "theirs"].map((name) => path.join(tmp, name));

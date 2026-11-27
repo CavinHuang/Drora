@@ -25,11 +25,55 @@ docs/knip/docs/LICENSE -text -whitespace
 docs/knip/docs/licenses/** -text -whitespace
 third-party/inventory.json linguist-generated=true
 
-# Gen UI vendor 快照带 sha256 清单，构建时逐字节校验；autocrlf 改写换行会误报漂移，按字节保真。
-apps/drora-cli/packages/visualize-plugin/skills/visualize/assets/vendor/** -text
+# 手机远控原版取证快照按字节保存（完整性清单见 packages/mobile-web/upstream/SHA256SUMS.txt；
+# upstream/SHA256SUMS.txt 是完整性锚点），禁止 autocrlf 行尾改写。
+packages/mobile-web/upstream/** -text -whitespace
+packages/mobile-web/src/recovered/** -text -whitespace
+packages/mobile-web/public/** -text -whitespace
+
+# CUA helper 随包运行时按字节保存：runtime-manifest.json 钉住 entry/addon 的
+# SHA-256（windowsCuaDevRuntime requireArtifactHash 校验），autocrlf 改写行尾
+# 会让 Windows 本地打包/测试全部 fail-closed（分叉侧仅因 CI LF checkout 幸免）。
+packages/zcode-cua-helper/runtime/** -text -whitespace
+packages/zcode-cua-helper/native/*.node -text -whitespace
+packages/zcode-cua/upstream/** -text -whitespace
+
+# Gen UI runtime/vendor/license 由 manifest 钉住 SHA256；Windows autocrlf 不能改写发行字节。
+# （上游 3.16.1 另有 vendor/** 单独 -text 规则，已被本条 assets/** -text -whitespace 覆盖。）
+apps/drora-cli/packages/visualize-plugin/skills/visualize/assets/** -text -whitespace
+
+# 宠物技能的上游脚本/许可由 provenance.json 逐文件校验，保留发行原始字节。
+apps/drora-cli/packages/bundled-skills/skills/create-pet/** -text -whitespace
+
+# 提供方可见的冻结提示词 fixture（dream/extraction/recall/main-memory/custom-agent 等）与
+# 代码内模板逐字节比对；tsx/esbuild 转换会把源码模板字面量行尾归一为 LF，autocrlf 检出成
+# CRLF 会让 Windows 上的 fixture 比对永远失败，强制 LF（与 *.baseline.sql 同一先例）。
+apps/drora-cli/packages/*/tests/fixtures/**/*.md text eol=lf
+
+# 动态工作流技能内嵌冻结 facade 块（SKILL.md 与编译器常量 FACADE_DTS 逐字节比对，
+# 见 bundled dynamic-workflows skill 测试）；autocrlf 检出会破坏该等式，强制 LF。
+apps/drora-cli/packages/bundled-skills/skills/dynamic-workflows/** text eol=lf
+
+# 动态工作流因果图 fixture（graphs/expected/*.mmd）被 create-workflow 商集测试按行
+# 正则解析（`$` 行尾锚定）；Windows autocrlf 检出成 CRLF 会让所有行匹配失败、
+# 期望边集为空，测试在 Windows 上永远失败（上游 CI 是 LF checkout 不受影响）。
+# 与 *.baseline.sql / tests/fixtures 同一先例，强制 LF。
+apps/drora-cli/packages/dynamic-workflow/tests/graphs/** text eol=lf
+
+# Gen UI Tweak 运行时被 Visualize 插件 seed 的 assets/runtime-manifest.json 按
+# sha256 逐字节钉住（gen-ui-runtime-assets 测试直接读磁盘字节比对；见
+# packages/desktop/src/main/pluginSandbox/CONTRACT.md 资源完整性一节）。autocrlf 检出成
+# CRLF 会让该等式在 Windows 上恒失败，与 *.baseline.sql / dynamic-workflows 同一先例，强制 LF。
+packages/desktop/src/renderer/src/plugin-sandbox/genUiTweakRuntime.js text eol=lf
 
 # design 内置插件：第三方设计资源保持上游原字节（许可登记按原文哈希校验）；
 # SessionStart hook 是 sh/cmd 双写法脚本，CRLF 会让 sh 解析失败，固定 LF。
+# 规则层 md（2026-11-14 补，v3.18.0 S4 段门复跑归因）：design-plugin 测试按 LF 字节
+# 断言——入口 frontmatter 正则 /^---\n/、catalog.md 与 build-catalog.mjs 生成物逐字节
+# 比对并断言无 \r、短语按 \n 匹配；win32 + autocrlf 检出成 CRLF 即全假败（上游 blob 为
+# LF、上游 CI 在 POSIX 不显形）。与 dynamic-workflows/genUiTweakRuntime 同一先例钉 LF。
 apps/drora-cli/packages/design-plugin/skills/design/design-resources/** -text -whitespace linguist-vendored=true
+apps/drora-cli/packages/design-plugin/skills/design/SKILL.md text eol=lf
+apps/drora-cli/packages/design-plugin/skills/design/references/*.md text eol=lf
 apps/drora-cli/packages/design-plugin/hooks/design-rules text eol=lf
 apps/drora-cli/packages/design-plugin/hooks/run-hook.cmd text eol=lf

@@ -232,6 +232,11 @@ export function createDesktopPlatform(options: {
     getDroraStdioTapDevState: () =>
       window.drora.getDroraStdioTapDevState?.() ??
       Promise.resolve({ enabled: false, visible: false, logDir: "", statePath: "" }),
+    executePreinstalledToolsCommand: (command) =>
+      window.drora.executePreinstalledToolsCommand!(command),
+    getPreinstalledToolsState: () => window.drora.getPreinstalledToolsState!(),
+    onPreinstalledToolsState: (callback) =>
+      window.drora.onPreinstalledToolsState?.(callback) ?? (() => {}),
     onSettingsChanged: (callback) => window.drora.onSettingsChanged?.(callback) ?? (() => {}),
     onApplicationLocaleChanged: (callback) =>
       window.drora.onApplicationLocaleChanged?.(callback) ?? (() => {}),
@@ -250,6 +255,7 @@ export function createDesktopPlatform(options: {
       window.drora.openInEditor(editorId, path, editorOptions),
     executeDesktopCommand: (command) => window.drora.executeDesktopCommand(command),
     setApplicationLocale: (locale) => window.drora.setApplicationLocale(locale),
+    setReplyLanguage: (language) => window.drora.setReplyLanguage(language),
     getSystemLocale: () =>
       window.drora.getSystemLocale?.() ??
       Promise.resolve(resolveLocaleFromLanguageTag(navigator.language)),

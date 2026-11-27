@@ -2152,6 +2152,7 @@ modules:
       - apps/drora-cli/packages/adapters/tests/memory-diagnostics
       - apps/drora-cli/packages/bootstrap/src/drora-protocol/resource-sampler.ts
       - packages/services/src/feedback/feedbackLogArchive.ts
+      - packages/desktop/scripts/cli-diagnostic-evidence-smoke.mjs
       - packages/services/src/drora-agent/agentStderrCollector.ts
     managed: true
     requires: [shared, drora-cli, agent-crash-diagnostic]
@@ -2174,6 +2175,19 @@ modules:
     publicEntrypoints:
       - packages/shared/src/preinstalled-tools/contract.ts
       - packages/shared/src/preinstalled-tools/node.ts
+    layers:
+      adapters: .
+    owner: desktop
+
+  # desktop-preinstalled-tools：由 architecture:adopt 登记
+  - id: desktop-preinstalled-tools
+    roots:
+      - packages/desktop/src/preinstalled-tools
+    managed: true
+    requires: [desktop, services, shared, preinstalled-tools-contract]
+    publicEntrypoints:
+      - packages/desktop/src/preinstalled-tools/index.ts
+      - packages/desktop/src/preinstalled-tools/contract.ts
     layers:
       adapters: .
     owner: desktop

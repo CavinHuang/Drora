@@ -197,8 +197,15 @@ export function applyDesktopTsupEsbuildSecurityOptions(options: DesktopTsupEsbui
 
 const desktopTsupBundleSecurityOptions = resolveDesktopTsupBundleSecurityOptions();
 
+export function resolvePreinstalledToolsTestBuild(
+  env: Record<string, string | undefined>,
+): boolean {
+  return env.VITE_DRORA_E2E_STORE_BRIDGE === "1";
+}
+
 function createSharedDefines() {
   return {
+    __DRORA_PREINSTALL_TEST_BUILD__: JSON.stringify(resolvePreinstalledToolsTestBuild(process.env)),
     // 第二轮 R7.1：还原 CUA 信任门的编译期折叠常量（官方 out/host 同款折叠）。
     // zcode-cua 豁免区 trust-policy 读 __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__，此前只有
     // Helper SEA（build-cua-helper-app.mjs）折叠、host bundle 缺 define 回退 NODE_ENV
@@ -267,6 +274,7 @@ export default defineConfig([
     name: "main",
     entry: {
       "main/index": "src/main/index.ts",
+      "preinstalled-tools/process": "src/preinstalled-tools/process.ts",
       "main/browserWebmRecorder": "src/main/browserView/electronBrowserWebmRecorder.ts",
       "main/droraDataSizeWorker": "src/main/droraDataSizeWorker.ts",
       // 资源管理器「存储」tab 的扫描 Worker：main 持有 StorageService，遍历放独立线程，供 new Worker(new URL()) 解析。

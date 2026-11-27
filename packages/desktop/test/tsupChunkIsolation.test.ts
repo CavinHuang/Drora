@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import tsupConfig, {
+  resolvePreinstalledToolsTestBuild,
   resolveBuildPackagedAgentTelemetryEnv,
   resolveBuildRemoteCdnReleaseRoots,
   resolveDesktopTsupBundleSecurityOptions,
@@ -44,6 +45,22 @@ function getDefines(configName: string): Record<string, string> {
 }
 
 describe("desktop tsup chunk isolation", () => {
+  it("预装清单覆盖只能由显式 E2E 构建开启，运行时变量和 test 后端不构成权限", () => {
+    expect(
+      resolvePreinstalledToolsTestBuild({
+        DRORA_ENV: "test",
+        DRORA_E2E_PREINSTALLED_TOOLS_CATALOG: "/tmp/fixture.json",
+      }),
+    ).toBe(false);
+    expect(resolvePreinstalledToolsTestBuild({ NODE_ENV: "production" })).toBe(false);
+    expect(
+      resolvePreinstalledToolsTestBuild({
+        NODE_ENV: "production",
+        VITE_DRORA_E2E_STORE_BRIDGE: "1",
+      }),
+    ).toBe(true);
+  });
+
   it("ZIP 解包器应外置，避免 Electron ESM 启动时动态 require fs 崩溃", () => {
     for (const name of ["main", "host", "scheduler"]) expect(getExternal(name)).toContain("yauzl");
   });
@@ -110,19 +127,19 @@ describe("desktop tsup chunk isolation", () => {
   it("remote runtime CDN 根应可由 CI 的 CDN_DOMAIN/OSS_PATH_PREFIX 多值注入", () => {
     expect(
       resolveBuildRemoteCdnReleaseRoots({
-        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.drora-ai.com",
-        OSS_PATH_PREFIX: "drora/electron/releases",
+        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.zcode-ai.com",
+        OSS_PATH_PREFIX: "zcode/electron/releases",
       }),
     ).toEqual([
-      "https://cdn-zcode.z.ai/drora/electron/releases",
-      "https://cdn.drora-ai.com/drora/electron/releases",
+      "https://cdn-zcode.z.ai/zcode/electron/releases",
+      "https://cdn.zcode-ai.com/zcode/electron/releases",
     ]);
   });
 
   it("remote runtime CDN 根的路径前缀数量不匹配时应失败", () => {
     expect(() =>
       resolveBuildRemoteCdnReleaseRoots({
-        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.drora-ai.com",
+        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.zcode-ai.com",
         OSS_PATH_PREFIX: "new-prefix,old-prefix,extra-prefix",
       }),
     ).toThrow("OSS_PATH_PREFIX must contain one value or match CDN_DOMAIN count");

@@ -15,6 +15,7 @@ export function resolveDesktopProductionCleanPaths(cwd) {
   return [
     resolve(cwd, "out/main"),
     resolve(cwd, "out/host"),
+    resolve(cwd, "out/preinstalled-tools"),
     resolve(cwd, "out/preload"),
     resolve(cwd, "out/renderer"),
     // scheduler 也要清：tsup 打包态与 tsc 声明态产物会互相覆盖，陈旧 chunk 跨

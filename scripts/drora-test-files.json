@@ -119,7 +119,6 @@
   "packages/desktop/test/powershell-command.test.ts",
   "packages/desktop/test/prebuildDownloadFallback.test.ts",
   "packages/desktop/test/prepare-native-search-tools.test.ts",
-  "packages/desktop/test/prepareAgentNodeBundle.test.ts",
   "packages/desktop/test/projectPointerDrag.test.ts",
   "packages/desktop/test/providerPrefix.test.ts",
   "packages/desktop/test/providerRefreshWorkspace.test.ts",

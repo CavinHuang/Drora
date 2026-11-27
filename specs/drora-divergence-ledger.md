@@ -699,3 +699,4 @@ knowledgeMigration ×1 既有项。
 - **本仓行为**：D1 由 S9 依发行 bundle 还原真实 broker，只补四个契约导出，保留现包形态、真实引擎、`@drora/drora-cua`、Helper 五身份常量与 `zcode.node-repl.computer-use-bridge`，`test/availability.test.ts` 继续缺席。D2 使用官方 CDN 归档，规则 0 同步保护对象路径、六类归档身份与既有 CDN 字面量。D3 随官方升到 `0.18.0`（见台账 1）。
 - **依据**：用户 2026-11-26 裁定、勘察报告 §五/六/九/十及 [v4.0.0 迁移规格](upstream-v4.0.0-migration.md)。S0 修复变换、预演、应用、架构快照和段门，清单、黄金校验与分段驱动纳入仓库。
 - **下次同步注意**：段序 S1 → S2 → S3 → S9 → S4 → S5 → S6 → S7 → S8 → 终段。候选 03 加 `scripts/native-binary-archs.mjs` 的 S4 例外，S9 六件按加法逐案落位。勘察时主检出有 26 个与增量同路径的未提交改动（THREE-WAY 15、FAST-FORWARD 11），含 node-repl-host、CUA 插件五件、CUA 包清单、Main、SessionPane 与架构策略。它们在集成基线之外，主会话合回前逐件核对；main 若前进，重定 OURS 并重算差分。
+- **用户 2026-11-27 两条裁定（S2 施工追加，只增不改）**：①所有冲突点一律以 ZCode（上游 v4.0.0）的实现为基准——冲突块取 theirs 一侧、theirs-transformed 整文件作底，再在这个基准上补回我方特性的实现；两边各自新增的，上游在前、我方补在后；禁止整文件取 ours，纯格式差异、注释措辞、改名规则造成的差异一律跟上游，仅本仓确有特性或台账记录的才补回。②施工用的 codex 撞用量上限退出时，同一任务立刻移交本工作流自己的子代理接手，不等待。

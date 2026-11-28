@@ -1,6 +1,6 @@
 # CUA Helper 库化与进程内 broker 引擎装配
 
-状态：**设计草案，待对齐**（2026-11-28 起草，未实现）。承接 [独立 CLI 的进程内 broker](../apps/drora-cli/docs/design/v2/cua-standalone-in-process-broker.md)（契约与端口已落、引擎未装配）与台账 66 的替换条件。上游 v4.0.0 落地后调查把它列为 CUA 待对齐第一项（`specs/upstream-v4.0.0-migration.md` §9）。
+状态：**设计草案，阶段 1 可先行，阶段 2 待对齐**（2026-11-28 起草）。承接 [独立 CLI 的进程内 broker](../apps/drora-cli/docs/design/v2/cua-standalone-in-process-broker.md)（契约与端口已落、引擎未装配）与台账 66 的替换条件。上游 v4.0.0 落地后调查把它列为 CUA 待对齐第一项（`specs/upstream-v4.0.0-migration.md` §9）。对官方的核实结果见 §8。
 
 本稿只定设计：接口、依赖方向、状态所有者与事件顺序、副作用边界、验收场景、实施顺序。实现待本稿对齐后另起。
 
@@ -60,7 +60,7 @@ node-repl-host (宿主)
 规则：
 
 - **依赖只许单向**：宿主 → 库；库 → Helper 内部模块。库不得 import SDK 的运行时代价（类型可以用本地结构类型表达，由契约测试钉成与 SDK 公开声明同形）。SDK 永远不 import 库（台账 66）。
-- **新文件、新模块接入**：库入口、类型、装配文件一律新增，不改还原件的结构。对还原件只允许两类改动：①把 `helperRuntimeLogger` 从私有改为导出（纯可见性）；②§8 列出的、带原版证据的还原缺口修复。
+- **新文件、新模块接入**：库入口、类型、装配文件一律新增，阶段 1 **零触碰还原件**。库里的官方装配本体与 `helperRuntimeLogger` 都是带证据的逐字还原（新文件），不是对既有还原件的修改。
 - **注册发生在宿主模块初始化**（`server.ts` 顶层、任何 `execute` 之前），注册与 `startInProcessComputerUseBroker` 必须取自同一个 SDK 子路径导入——esbuild 才会把两者落进同一个模块实例。
 
 ### 3.2 库入口契约
@@ -102,6 +102,8 @@ export function createInProcessComputerUseBrokerEngine(
 - `StartInProcessComputerUseBrokerOptions` 与 `InProcessComputerUseBroker` 的形状**等于** SDK 公开声明（`packages/zcode-cua/broker-in-process.d.ts:4-17`），由契约测试逐字段钉住；库不 import 这些类型。
 - `loadNative` 注入点不公开：官方 `options.loadNative` 只被进程内装配用于测试与 addon 路径覆盖，本仓公开端口只有 `socketPath / addonPath / env`，与官方公开面一致。
 - `logger` 放在**引擎工厂层**而不是 `start` 层：SDK 的 `start` 选项形状不可扩，且日志发射器与进程同寿命。
+
+**`start` 的实现逐字还原官方装配本体**，不手写等价组合。证据：官方 4.0.0 `node-repl-host/dist/mcp/server.js`（本机 `/Applications/ZCode.app`，sha256 `d8250951…c6b38`）122016–122061 行、字节 4990281–4992005，源模块头 `packages/zcode-cua/dist/broker/server/inProcessBroker.js`。其中 `HELPER_ADDON_ENV2 = "ZCODE_CUA_HELPER_ADDON"`（同文件 108718 行）对应本仓 `helperConstants.ts` 的 `HELPER_ADDON_ENV`。库入口只做两件事：这份还原函数，加一层把它接到引擎端口的适配器（工厂层 `logger` 经 `start` 选项的 `logger` 下传）。
 
 ### 3.3 装配顺序、状态所有者与事件顺序
 
@@ -201,7 +203,7 @@ handle.stop()
 
 工程测试先行（node:test 面，登记进 CI 显式清单）：
 
-- **A 装配顺序**：八个槽位全部可注入假实现，断言调用顺序、各槽位入参（owner 字段、TTL 0、三个 `wants*` 为 false、`isController` 绑定）、`start` 返回 `{ socketPath, stop }`。
+- **A 装配顺序**：官方只留了 `loadNative`、`logger`、`socketPath` 三个注入点，其余槽位不可注入。测试用 esbuild 把库入口连同「替换了 lease、PID 证据、coordinator、系统面、`runHelper` 的假模块」打成一份临时 bundle 再 import，断言调用顺序、各槽位入参（owner 字段、TTL 0、三个 `wants*` 为 false、`isController` 绑定）、`start` 返回 `{ socketPath, stop }`。另有一条还原校验：编译后的 `startInProcessComputerUseBroker` 函数体与官方片段逐 token 相等（只允许导入名的差别）。
 - **B import 无副作用**：子进程里 import 库入口后，`process.stderr.write === Process.prototype.stderr.write` 的原始引用、`process.listenerCount("exit" | "SIGINT" | "SIGTERM")` 与 import 前相等、事件循环自行退出。
 - **C 关闭顺序**：`stop()` 先 `controller.release()` 后 `running.stop()`；`release` 拒绝被吞掉且仍执行 `stop`。
 - **D 失败不留租约**：`runHelper` 拒绝时 `controller.release()` 已被调用，错误原样上抛；宿主清空启动 Promise 后再次 `execute` 重新 `start`（扩 `in-process-cua-runtime.test.ts`，用真引擎 + 假槽位）。
@@ -223,7 +225,7 @@ Windows 的 G–K 需要 win 机，随 W1–W3 一并排。
 ### 6.1 前置项（不在本设计内，但阻塞本设计）
 
 - **P1 `runHelper` 的 idle 透传**：主检出未提交改动已把空闲退出挪回独立入口 `main()`，`runHelper` 透传 `options.idleExit / onIdleExit`。本设计以该改动为基线。落地方式二选一见 §7 待裁定 1。
-- **P2 `helperRuntimeLogger` 可见性**：从模块私有改为导出（或在库内以等价实现另写一份 JSON 行 logger 并用测试钉成同形）。前者动还原件一处可见性，后者零改动。本稿取前者。
+- **P2 `helperRuntimeLogger` 的来源**：官方装配直接调用它，本仓它是 `helperMain.ts` 的模块私有函数（`:660`），而该文件在你的未提交改动里。本稿定为**零触碰**：库内按官方片段（同文件 121999–122014 行）再还原一份，并用源码文本测试钉住它与 `helperMain.ts` 那份逐字相同。待该文件可改时再改为导出并去重（记入台账的替换条件）。
 
 ### 6.2 阶段
 
@@ -241,9 +243,15 @@ Windows 的 G–K 需要 win 机，随 W1–W3 一并排。
 3. **owner 品牌字面量**：`appIdentity.name: "ZCode CLI"` 沿用官方，还是 Drora 化。默认沿用官方（它只进日志与证据，不进签名身份）。
 4. **Windows 独立入口的空闲策略**：P1 的透传会让 Windows 独立入口两条调用路径不再命中旧的 `launcherPid == null` 默认值，需要你定它的预期空闲行为。属于 P1 那批改动的范围。
 
-## 8. 待核实项（需原版证据，未核实前不动还原件）
+## 8. 对官方的核实结果（2026-11-28，直接读官方 4.0.0 bundle）
 
-- **R1 `runHelper` 对 `isController` 的消费**：官方进程内调用传了 `isController`，本仓已提交的 `runHelper` 函数体没有读取该字段，broker 构造也未转发 `useSocketLock`。需对照官方 `runHelper`（bundle 121854 附近）确认是还原缺口还是本就不消费。
-- **R2 `onReady` 抛错时的句柄泄漏**：`onReady` 位于启动回滚块之外，回调抛错时 broker 可能已监听而调用方拿不到 `stop`。需官方对应片段。
-- **R3 `onIdleExit` 与 drain 的先后**：现实现先调 `onIdleExit` 再发起异步 `stop`。P1 落地后需确认与官方顺序一致。
-- **R4 Windows 独立入口的调用路径**：调研称 `windowsDevHelperMain.ts` 两条路径调用 `runHelper`，本轮未逐行复核。
+对照物同 §3.2 的证据文件。以下三项起草时列为待核实，现已核实：
+
+| 项 | 结论 | 证据 |
+| --- | --- | --- |
+| R1 `runHelper` 对 `isController` 的消费 | **不是缺口**。官方 `runHelper`（121652–121909）函数体同样不读 `isController`、`useSocketLock`、`launcherPid`；装配传入的 `isController` 在官方也不被消费。 | 官方 121652–121909 全函数 grep 零命中 |
+| R2 `onReady` 抛错时的句柄泄漏 | **不是缺口**。官方 `options.onReady?.()`（121896）同样位于启动回滚块（121867–121876）之外。进程内装配不传 `onReady`，不触发。 | 官方 121867–121896 |
+| R3 `idleExit` / `onIdleExit` | **已提交版是缺口，你的未提交改动修对了**。官方 `runHelper` 原样透传 `options.idleExit` / `options.onIdleExit`（121845–121846），不按 `launcherPid` 派生；已提交版（`helperMain.ts:436-458`）按 `launcherPid == null` 自行派生并 `process.exit(0)`。 | 官方 121845–121846 |
+| R4 Windows 独立入口的调用路径 | **未复核**，随 P1 那批改动一并看。 | — |
+
+`onIdleExit` 与 drain 的先后（R3 后半）本轮没有读官方 broker 的空闲轮询段，不下结论。

@@ -15,7 +15,7 @@ directly into:
 
 That cache is not the durable source of truth. On desktop startup, bootstrap
 computes the filesystem seed from
-`apps/drora-cli/packages/drora-cua-plugin`, removes a stale cache root, and
+`apps/drora-cli/packages/zcode-cua-plugin`, removes a stale cache root, and
 atomically recreates it from the seed. The source plugin's `node_modules` does
 not contain Sharp, so the restart deletes the runtime staged by `sync:cache`.
 The next screenshot or zoom call fails with `Cannot find module 'sharp'`.
@@ -63,7 +63,7 @@ from `DRORA_CUA_DEV_ROOT` and reports ready before the MCP image encoder fails.
 ### A. Prepare the filesystem seed source before dev startup — selected
 
 Add a focused dev staging script that copies the Sharp runtime closure into
-`apps/drora-cli/packages/drora-cua-plugin/node_modules` when
+`apps/drora-cli/packages/zcode-cua-plugin/node_modules` when
 `DRORA_CUA_DEV_MODE=1`. Invoke it from the desktop-agent CLI preparation path
 before Electron starts. Bootstrap then hashes and copies a self-contained
 source plugin, exactly as it does for packaged plugin roots.

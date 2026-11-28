@@ -467,7 +467,7 @@ Bearer token 不得出现在：
 - 跨平台测试修复；
 - native 与 live desktop 验收。
 
-### 官方 `drora-cua-plugin`
+### 官方 `zcode-cua-plugin`
 
 - 继续作为 broker-only 薄壳；
 - 缺 socket/token 时继续 fail closed；

@@ -162,8 +162,8 @@ interface IOAuthService {
 Desktop main deep link 路由统一为单一入口：
 
 - 当前路径：`zcode://oauth/callback?...`
-- 已移除旧路径：`drora://bigmodel-auth/callback?...`
-- 已移除旧路径：`drora://zai-auth/callback?...`
+- 已移除旧路径：`zcode://bigmodel-auth/callback?...`
+- 已移除旧路径：`zcode://zai-auth/callback?...`
 
 收敛策略：
 

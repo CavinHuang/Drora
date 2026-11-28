@@ -75,7 +75,7 @@
 **Files:**
 
 - Modify: `C:\Users\dev\drora-cua\plugin\skills\computer-use\SKILL.md`
-- Modify: `apps/drora-cli/packages/drora-cua-plugin/skills/computer-use/SKILL.md`
+- Modify: `apps/drora-cli/packages/zcode-cua-plugin/skills/computer-use/SKILL.md`
 - Modify: `C:\Users\dev\drora-cua\docs\platforms.md`
 - Modify: `docs/cua/windows-source-development.md`
 

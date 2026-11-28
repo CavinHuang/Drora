@@ -483,7 +483,6 @@ Compatibility levels:
 
 Unsupported or diagnostic-only fields are ignored with diagnostics:
 
-- `hooks` from third-party Marketplace plugins
 - `outputStyles`
 - `lspServers`
 - `channels`

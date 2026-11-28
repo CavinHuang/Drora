@@ -282,8 +282,8 @@ git commit -m "feat(windows): add CUA system surface"
 The versioned Host/Helper control protocol is:
 
 ```json
-{"protocol":"drora-cua-windows-dev/v1","type":"ready","socketPath":"\\\\.\\pipe\\...","pid":123}
-{"protocol":"drora-cua-windows-dev/v1","type":"shutdown"}
+{"protocol":"zcode-cua-windows-dev/v1","type":"ready","socketPath":"\\\\.\\pipe\\...","pid":123}
+{"protocol":"zcode-cua-windows-dev/v1","type":"shutdown"}
 ```
 
 Cover:
@@ -678,7 +678,7 @@ Expected: pass with the real named pipe and addon.
 Run the existing plugin tests with:
 
 ```powershell
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @drora/zcode-cua-plugin test
 ```
 
 Expected:
@@ -776,7 +776,7 @@ Confirm before invoking a CUA task:
 - no Helper is created for remote hosts;
 - local official plugin admission creates at most one Helper generation;
 - process command line has entry/pipe/parent PID and no token;
-- pipe is random under `\\.\pipe\drora-cua-helper-*`.
+- pipe is random under `\\.\pipe\zcode-cua-helper-*`.
 
 **Step 3: Execute the Notepad scenario**
 

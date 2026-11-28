@@ -63,9 +63,9 @@ BigModel 不再内置历史 fallback secret；未显式配置 `BIGMODEL_OAUTH_AP
 
 Desktop OAuth 统一使用 `zcode://oauth/callback`：
 
-- ZAI 默认 `redirectUri` 从 `drora://zai-auth/callback` 收敛为 `zcode://oauth/callback`
+- ZAI 默认 `redirectUri` 从 `zcode://zai-auth/callback` 收敛为 `zcode://oauth/callback`
 - BigModel 保持 `zcode://oauth/callback`
-- Desktop main 进程不再识别 `drora://zai-auth/callback` / `drora://bigmodel-auth/callback`
+- Desktop main 进程不再识别 `zcode://zai-auth/callback` / `zcode://bigmodel-auth/callback`
 - `ZAI_OAUTH_REDIRECT_URI` / `BIGMODEL_OAUTH_REDIRECT_URI` 及 legacy redirect URI override 已移除
 
 Provider 归属不依赖 callback host，而是由发起登录时注册的 `state` 绑定关系决定。

@@ -1413,7 +1413,7 @@ cd C:\Users\dev\drora
 $env:DRORA_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
 pnpm exec vitest run packages/services/test/windowsCuaDevHelper.integration.test.ts
 pnpm exec vitest run packages/services/test/cua
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @drora/zcode-cua-plugin test
 Remove-Item Env:DRORA_CUA_DEV_ROOT
 pnpm typecheck
 pnpm lint

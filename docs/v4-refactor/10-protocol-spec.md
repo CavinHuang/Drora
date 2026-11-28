@@ -308,7 +308,7 @@ topic fragment 当作 raw RPC 分片，也不能依靠 WebSocket compression 绕
 ```ts
 type RpcTransportPayload =
   | {
-      drora_type: "rpc-frame";
+      zcode_type: "rpc-frame";
       bridgeSessionId: string;
       bridgeGeneration?: number;
       recoveryId?: string;
@@ -321,7 +321,7 @@ type RpcTransportPayload =
       dataBase64: string;
     }
   | {
-      drora_type: "rpc-frame-ack";
+      zcode_type: "rpc-frame-ack";
       bridgeSessionId: string;
       bridgeGeneration?: number;
       recoveryId?: string;

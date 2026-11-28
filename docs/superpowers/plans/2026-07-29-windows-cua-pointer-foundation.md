@@ -1262,7 +1262,7 @@ Run:
 ```powershell
 cd C:\Users\dev\drora
 pnpm exec vitest run packages/services/test/cua
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @drora/zcode-cua-plugin test
 pnpm typecheck
 pnpm lint
 ```

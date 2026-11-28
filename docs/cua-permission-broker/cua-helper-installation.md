@@ -110,7 +110,7 @@ staging。两者校验通过后使用同一套 promotion：
 1. 已有 Helper 重命名为同目录 backup。
 2. staging Helper 重命名到最终路径。
 3. promotion 失败时回滚 backup。
-4. 成功后删除 backup 和临时目录，并写入 `.drora-cua-helper-meta.json`。
+4. 成功后删除 backup 和临时目录，并写入 `.zcode-cua-helper-meta.json`。
 
 该流程避免跨卷 `rename`，并确保不会把未校验的 Helper 放到产品路径。
 

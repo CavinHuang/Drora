@@ -50,7 +50,7 @@
 - Modify: `apps/drora-cli/packages/bootstrap/tests/plugins.test.ts`
 - Test: `apps/drora-cli/packages/bootstrap/tests/plugins.test.ts`
 
-- [ ] Build a temporary Electron-style `resources/glm/packages/drora-cua-plugin` source fixture.
+- [ ] Build a temporary Electron-style `resources/glm/packages/zcode-cua-plugin` source fixture.
 - [ ] Use the real dev staging entry to place the platform Sharp closure into that source.
 - [ ] Run `resolveOfficialPluginRoots` against a temporary plugin storage root, exercising the real atomic filesystem seed path.
 - [ ] Assert the resulting official cache contains the runtime closure and load Sharp with `createRequire` from the cached plugin package.

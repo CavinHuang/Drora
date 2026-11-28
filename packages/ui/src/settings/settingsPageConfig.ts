@@ -28,7 +28,9 @@ import {
   RefreshCw,
   User,
 } from "lucide-react";
-import { isSettingsSectionEnabled, type SettingsSectionId } from "@/lib/settingsNavigation.js";
+// 包内运行时导入用相对路径（tsconfig 约定）：tsx 按进程 CWD 发现 tsconfig，从仓库根
+// 跑 node --test 时 packages/ui/tsconfig.json 的 @/ 别名不可解析，node --test 全量门禁因此挂掉。
+import { isSettingsSectionEnabled, type SettingsSectionId } from "../lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
 
 export const THEME_MODES: Array<{

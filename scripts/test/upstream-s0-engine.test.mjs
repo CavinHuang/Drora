@@ -222,6 +222,10 @@ test("保留官方预装归档与 CDN 契约，照常改名本地品牌", () => 
     "https://cdn.zcode-ai.com",
     "https://studio.zcode-ai.com",
     "/zcode/official-plugin/assets/zcode-guide/icon.png",
+    // 分开拼接形态（插件声明把前缀放在常量里）：只保护完整路径时匹配不到，对象目录会被兜底规则改名
+    "/zcode/official-plugin/assets/zcode-site/icon.png",
+    "${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png",
+    "${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-site/icon.png",
     "https://cdn-zcode.z.ai/zcode/config/zcode-builtin.json",
   ];
   assert.equal(

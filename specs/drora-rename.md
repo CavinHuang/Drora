@@ -20,7 +20,8 @@
 ### 规则 0 官方资源与归档身份（v4.0.0）
 
 - 预装文档工具（Python、LibreOffice、qpdf、pandoc、poppler）直接消费官方归档。完整保留对象路径 `cdn-zcode.z.ai/zcode/preinstalled-tools`；归档内的资源描述、约束路径、shim 和运行检查分别使用 `zcode-tool-resource.json`、`zcode/constraints.txt`、`zcode-python`、`zcode-soffice`、`zcode-python-ok`、`/__zcode_python_install__`。开源树无归档制作链。
-- 官方域名 `cdn.zcode-ai.com`、`studio.zcode-ai.com`，官方图标对象目录 `/zcode/official-plugin/assets/zcode-guide/`，以及官方配置对象 `cdn-zcode.z.ai/zcode/config/zcode-builtin.json` 原样保留。占位按完整对象路径先于主机和目录前缀，避免较短占位截断保护范围。
+- 官方域名 `cdn.zcode-ai.com`、`studio.zcode-ai.com`，官方图标对象目录 `/zcode/official-plugin/assets/zcode-guide/` 与 `/zcode/official-plugin/assets/zcode-site/`，以及官方配置对象 `cdn-zcode.z.ai/zcode/config/zcode-builtin.json` 原样保留。占位按完整对象路径先于主机和目录前缀，避免较短占位截断保护范围。
+- 图标对象在插件声明里是**分开拼接**的：生产代码写成 `` `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png` ``（前缀是常量，对象目录跟在后面），只保护完整对象路径时匹配不到这种写法，对象目录会被兜底规则改成 `drora-guide`、`drora-site`。占位必须同时覆盖分开拼接的尾巴 `zcode-guide/icon.png`、`zcode-site/icon.png`（2026-11-28 补：v4.0.0 落地后调查发现「Drora 使用指南」「Drora Site」两个内置插件的图标地址在官方 CDN 上是 404，官方对象在 `zcode-guide`、`zcode-site` 下）。
 
 ## 改名桥接（规则 0 配套，2026-09-25）
 
@@ -33,9 +34,7 @@
 
 ## 豁免区（内容逐字不动）
 
-1. **apps/drora-cli/packages/zcode-cua-plugin/**：0.5.13 逐字 seed（dist/mcp + node_modules +
-   manifest = 原版形态，md5 审计基线）。目录与包名不改；其 scripts/ 是 producer 联动工具，
-   引用上游 zcode-cua 仓库名，一并豁免。
+1. **apps/drora-cli/packages/zcode-cua-plugin/**：官方 computer-use 插件的核心载荷逐字保留——随 v4.0.0 落位的是 0.6.6：`scripts/computer-use-client.mjs`（node_repl SDK client）、`docs/computer-use.md`、`skills/computer-use/SKILL.md` 三份与官方发行物同字节；stdio 面已随台账 16 退役，不再有 `dist/mcp`。目录与包名不改；`scripts/` 下的 producer 联动工具、`package.json` 里的维护脚本与 `docs/producer-scripts.md` 是本仓维护面（台账 43，休眠，引用上游 zcode-cua 仓库名，一并豁免）。
 2. **packages/zcode-cua/ 与 packages/zcode-cua-helper/**：还原权威区。仅替换其中
    `@zcode/` import specifier 与 package.json name 的 scope（@drora/zcode-cua 等），
    其余内容（broker/管道/身份字符串、dist/windows-helper.js 原版 bundle、逆向档案）逐字保留，

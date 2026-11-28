@@ -566,7 +566,10 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Drora Guide",
       displayName_i18n: { "zh-CN": "Drora 使用指南" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/drora-guide/icon.png`,
+      // 修复原因（2026-11-28，v4.0.0 落地后调查）：图标对象目录必须用官方名——官方 CDN 上只有
+      // zcode-guide/icon.png（drora-guide/icon.png 是 404），改名规格规则 0 要求官方对象原样保留。
+      // 此前写成 drora-guide 是改名转换漏掉了分开拼接的写法。
+      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
         "zh-CN": "提供 Drora 配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
@@ -675,7 +678,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       },
       examplePrompts: ["Deploy this project as a website"],
       examplePrompts_i18n: { "zh-CN": ["把这个项目部署成网站"] },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/drora-site/icon.png`,
+      // 同上：官方 CDN 上只有 zcode-site/icon.png。
+      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-site/icon.png`,
     },
     rootCandidates: [
       "packages/drora-site-plugin",

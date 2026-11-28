@@ -38,8 +38,9 @@ import {
 
 const PLUGIN_STABLE_ID = "skill-creator@drora-plugins-official";
 const STORE_TRY_PLUGIN_STABLE_ID = "drora-guide@drora-plugins-official";
+// 图标是官方 CDN 对象，目录用官方名（drora-guide 下没有这个对象，线上 404）
 const STORE_TRY_PLUGIN_ICON =
-  "https://cdn-zcode.z.ai/zcode/official-plugin/assets/drora-guide/icon.png";
+  "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png";
 const PROMPT_MARKER = "E2E_PLUGIN_REFERENCE";
 const REPLY_MARKER = "PLUGIN_REFERENCE_REPLY_OK";
 const NOTE_RELATIVE_PATH = "plugin-reference-e2e/note.md";

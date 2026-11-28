@@ -20,6 +20,11 @@ export const PLACEHOLDERS = [
   "cdn-zcode.z.ai/zcode/preinstalled-tools",
   "cdn-zcode.z.ai/zcode/config/zcode-builtin.json",
   "/zcode/official-plugin/assets/zcode-guide/",
+  // 官方图标对象的分开拼接形态：插件声明写成 `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`，
+  // 上一条的完整路径占位匹配不到，对象目录会被兜底规则 8 改成 drora-guide / drora-site（线上 404）。
+  // 2026-11-28 v4.0.0 落地后调查发现，specs/drora-rename.md「规则 0 官方资源与归档身份」已同步。
+  "/zcode-guide/icon.png",
+  "/zcode-site/icon.png",
   "cdn.zcode-ai.com",
   "studio.zcode-ai.com",
   "zcode-tool-resource.json",
@@ -105,7 +110,7 @@ const APPID_RE = /(?<![A-Za-z])appId\s*([:=])\s*(["']?)zcode\2/g;
 
 // —— 豁免区（内容逐字不动；upstream 命名空间下的路径前缀）。
 export const VERBATIM_PREFIXES = [
-  "apps/zcode-cli/packages/zcode-cua-plugin/", // 0.5.13 逐字 seed（producer 脚本一并豁免）
+  "apps/zcode-cli/packages/zcode-cua-plugin/", // 官方 computer-use 插件核心载荷逐字 seed（producer 脚本一并豁免）
   // 官方设计资产逐字 seed（361 件 sha256 溯源；specs/drora-rename.md 豁免区 6，
   // v3.18.0 S3 段登记——改写即虚假溯源+hash 失配）。
   "apps/zcode-cli/packages/design-plugin/skills/design/design-resources/",

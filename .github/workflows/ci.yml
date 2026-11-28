@@ -289,8 +289,11 @@ jobs:
           retention-days: 7
 
   macos-helper:
-    name: macOS helper .app build chain (macos-14)
-    runs-on: macos-14
+    # 2026-11-28：GitHub 已不再给本仓库分配 macos-14 runner（作业一启动即被取消，注释为
+    # "The configuration 'macos-14-arm64-us-default' is not supported"），改用与 Desktop bundles
+    # 的 macOS 矩阵项相同的 macos-latest；本作业没有绑定 macOS 14 特有的工具或缓存键。
+    name: macOS helper .app build chain (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

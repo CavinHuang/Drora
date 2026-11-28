@@ -1677,7 +1677,6 @@ export async function initAutoUpdater(options: InitAutoUpdaterOptions = {}): Pro
   // 所有平台只允许显式安装入口接管，避免退出循环及关机期间的半更新。
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.logger = logger;
-  // 上游 v3.17.1 新增：NSIS 更新包下载后校验 Authenticode 签名，与 quitAndInstall 前复查共用同一校验器。
   if (autoUpdater instanceof pkg.NsisUpdater) {
     // 保留包内 publisherName 来激活 NSIS hook，但不把旧 DN 当作未来换证的准入条件。
     autoUpdater.verifyUpdateCodeSignature = (_publisherNames, filePath) =>

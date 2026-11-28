@@ -271,15 +271,6 @@ declare global {
       onTaskNotificationClick(handler: (taskId: string) => void): () => void;
       /** 注册宠物点击打开任务的回调（仅桌面宠物链路），返回 disposer */
       onDesktopPetOpenTask?(handler: (target: DesktopPetTarget) => void): () => void;
-      /** 注册手机 workspace-reconnect-request 的窗口重连委托，返回 disposer */
-      onWebRemoteControlReconnectWorkspace(
-        callback: (request: { requestId: string; workspaceKey: string }) => Promise<{
-          requestId: string;
-          workspaceKey: string;
-          success: boolean;
-          error?: string;
-        }>,
-      ): () => void;
       /** 打开外部 URL */
       openExternal(url: string): void;
       /** 查询当前语言下是否存在可用的用户社群入口 */

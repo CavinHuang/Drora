@@ -3102,11 +3102,3 @@ exceptions:
     paths:
       - apps/drora-cli/packages/bootstrap/src/drora-protocol/mcp-ui/module.ts
     reason: 上游固有子集形态（同 plugin-discovery/cli-memory-diagnostics manifest-subset-form 先例）：上游 v3.18.2 的 module.ts 仅声明 index.ts/contract.ts，policy 的 mcp-ui 段额外登记 core/src/runtime/methods/sample-model.ts 单文件根（git show fec975905a 两侧逐字实证不一致）；单文件根无法以「模块根相对名」写进清单。上游 checker 无此交叉校验（本仓自研增强）故不显形；对齐上游不改写。
-
-  # ---- S8 authored：未提交中间态的过渡例外（提交后 snapshot regenerate 重新接纳，届时核删）----
-  - id: upstream-origin-files-modified-pending-commit-unmanaged
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/remote-connection/EditConnectionProfileDialog.tsx
-      - packages/ui/src/settings/SourceServerManagementPanel.tsx
-    reason: 两件均为上游 v3.16.1/v3.18.0 既有源文件（5bf741d38 随上游合并入支，非本仓新写代码）；本仓分支相对 drora/main 的新增面使 unmanaged-new-file 生效，而 snapshot 准入按 index 比对工作树——切段未提交（take-theirs 修改）期间无法 admitted。用户提交后重跑 regenerate-architecture-snapshot --upstream refs/upstream-trees/v3.18.0 即重新接纳，本例外随之失效可删（S8 台账登记）。

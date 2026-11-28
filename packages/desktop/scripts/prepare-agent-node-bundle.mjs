@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-// oxlint-disable-file -- 桌面打包编排脚本（多阶段 staging 堆叠超 max-lines）
 // 桌面打包态的 agent 运行时资产：把 agent 的 JS bundle（drora.cjs）放进 bundled-agents/<platform>/glm，
 // 由 app 内置的 Electron Node runtime（ELECTRON_RUN_AS_NODE）执行，替代以前随包内置的独立 Node 二进制。
 //
@@ -14,7 +13,7 @@
 
 // 修复原因：bootstrap 清理旧插件 dist 时使用 rmSync，漏导入会在构建前抛出 ReferenceError。
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { access, cp, mkdir, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -43,8 +42,6 @@ const pnpmRunEnv = {
   PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
 };
 const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@drora/browser-use-plugin";
-// 修复原因：stageSharpForNodeReplPlugin（本文件末尾无条件调用）引用这两个常量，但本仓此前合并时
-// 丢了定义，Computer Use 包声明 sharp 时会抛 ReferenceError。按上游定义补回。
 // CUA 包名取豁免区包清单的真实 name（apps/drora-cli/packages/zcode-cua-plugin/package.json，
 // 与上游同名）；下方 CUA 条目 requiresRuntime:false，这个名字只进日志、不进 --filter 构建。
 const NODE_REPL_HOST_PACKAGE_NAME = "@drora/node-repl-host";
@@ -413,10 +410,11 @@ const officialPluginPackages = [
     requiredRuntimePaths: [],
     stagedPath: "packages/design-plugin",
   },
+  // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再 stage 它的资源。
 ];
 // 随 CLI 内置的技能包（不是插件）：bootstrap 的 resolveBundledSkillRoots 沿官方插件同款候选目录
 // 在 drora.cjs 旁找 packages/bundled-skills 并原地读取。漏 stage 它，桌面包的 /workflow 会展开成
-// 「先加载 dynamic-workflows 技能」而技能文件不存在，因此必须随 Agent 一起打包。
+// 「先加载 dynamic-workflows 技能」而技能不存在——这正是把它从可卸载的 drora-guide 插件搬出来要修的事故形态。
 const bundledSkillPack = {
   relativePath: "apps/drora-cli/packages/bundled-skills",
   requiredPaths: [
@@ -425,9 +423,7 @@ const bundledSkillPack = {
     "skills/dynamic-workflows/examples.md",
   ],
   stagedPath: "packages/bundled-skills",
-  // 官方 3.14.3 发行物在 bundled-skills 根带 README（分发链三形态说明）；
-  // skills 之外的这份文档也随包 staging，保持文件集对齐。
-  topLevelPaths: ["skills", "README.md"],
+  topLevelPaths: ["README.md", "skills"],
 };
 const includedOfficialPluginTopLevelPaths = new Set([
   ".mcp.json",
@@ -452,9 +448,8 @@ const excludedOfficialPluginAssetNames = new Set([
   "node_modules",
 ]);
 
-function shouldCopyOfficialPluginAsset(sourcePath, allowSeedNodeModules = false) {
+function shouldCopyOfficialPluginAsset(sourcePath) {
   const name = basename(sourcePath);
-  if (name === "node_modules" && allowSeedNodeModules) return true;
   return !excludedOfficialPluginAssetNames.has(name) && !name.endsWith(".pyc");
 }
 const isBootstrapWithRemote = process.env.DRORA_BOOTSTRAP_WITH_REMOTE === "1";
@@ -654,34 +649,25 @@ function stageOfficialPlugins() {
   }
 }
 
-// Electron 生产包只带 resources/glm/drora.cjs 时，app-server 进程的
-// __dirname 附近没有官方插件目录，启动时 seed 找不到 source，用户侧不会自动得到内置插件。
-// 这里把官方插件按 bootstrap 的 rootCandidates 期望放到 glm/packages/*-plugin，
-// 让 Electron Node 运行 drora.cjs 时复用同一套 filesystem seed 逻辑。
-// browser-use runtime 的声明生成依赖 @drora/core/dist。CI 干净检出没有该产物，
-// 必须先构建 CLI 依赖，再构建官方插件；开发机残留的 dist 曾掩盖这个顺序问题。
-buildCliBundle();
-buildOfficialPluginRuntimes();
-stageBundle();
-stageOfficialPlugins();
-await stageBundledSkillPack();
-await stageBundledNpmRuntime();
-await stageCuaHelperRuntime();
-
-async function stageBundledSkillPack() {
+function stageBundledSkillPack() {
   const sourceRoot = resolve(repoRoot, bundledSkillPack.relativePath);
   const targetRoot = resolve(glmDir, bundledSkillPack.stagedPath);
-  await mkdir(targetRoot, { recursive: true });
+  mkdirSync(targetRoot, { recursive: true });
   for (const entryName of bundledSkillPack.topLevelPaths) {
     const sourcePath = resolve(sourceRoot, entryName);
-    await cp(sourcePath, resolve(targetRoot, entryName), {
+    if (!existsSync(sourcePath)) continue;
+    cpSync(sourcePath, resolve(targetRoot, entryName), {
       recursive: true,
       filter: shouldCopyOfficialPluginAsset,
     });
   }
   for (const relativePath of bundledSkillPack.requiredPaths) {
     const stagedAssetPath = resolve(targetRoot, ...relativePath.split("/"));
-    await access(stagedAssetPath);
+    if (!existsSync(stagedAssetPath)) {
+      throw new Error(
+        `[prepare:agent-bundle] missing staged bundled skill asset: ${stagedAssetPath}`,
+      );
+    }
   }
   console.log(`[prepare:agent-bundle] staged bundled skill pack ${bundledSkillPack.stagedPath}`);
 }
@@ -781,8 +767,9 @@ await stageBundle();
 stageOfficialPlugins();
 stageBundledSkillPack();
 await stageBundledNpmRuntime();
+await stageCuaHelperRuntime();
 // stageKoffiForCuaPlugin() 陈旧调用已删（W4 2026-11-11）：该函数在 3.17.2 CLI 拆
 // 独立 workspace 合并后已不存在（定义消失、调用残留——ReferenceError 即断链）；
 // koffi staging 现由 stageOfficialPlugins 内 stagedNativeRuntimes 循环承载
-// （zcode-cua-plugin 声明 ["sharp","koffi"]，:516 stageKoffiIntoBundledAgents）。
+// （zcode-cua-plugin 声明 ["sharp","koffi"]，见 stageOfficialPlugins 内的 stagedNativeRuntimes 循环）。
 stageSharpForNodeReplPlugin();

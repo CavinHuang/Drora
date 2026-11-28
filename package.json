@@ -2,7 +2,6 @@
   "name": "drora",
   "version": "4.0.0",
   "private": true,
-  "license": "Apache-2.0",
   "type": "module",
   "imports": {
     "#libreoffice/*": "./scripts/preinstalled-tools/libreoffice/*.mjs",
@@ -158,5 +157,6 @@
       "@radix-ui/react-menu@2.1.16": "patches/@radix-ui__react-menu@2.1.16.patch"
     },
     "allowUnusedPatches": true
-  }
+  },
+  "license": "Apache-2.0"
 }

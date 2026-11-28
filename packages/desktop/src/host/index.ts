@@ -2946,8 +2946,6 @@ function exposeServicesOnMessagePort(
     // B 类保护：web-remote-replayable 附着同时注册 zcode-* 官方别名，
     // 托管手机页按官方名调用服务（M4b 兼容桥，spec: docs/web-remote-control/web-remote-control-architecture.md）。
     officialChannelAliases: clientMode === "web-remote-replayable",
-    // 上游 v3.17.1 新增：手机窗口目录（IWindowProjectService）同样叠加 project tree 实时交互装饰，
-    // 与上面 overrides 中对主 IProjectService 频道的装饰分属不同频道，不重复。
     ...(isWebRemoteAttachment
       ? { decorateWindowProjectService: webRemoteProjectTreeActivity.decorate }
       : {}),
@@ -4421,7 +4419,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               // 再经 parentPort 到 main 的 WebContentsView+CDP 执行。
               browserControlExecutor: browserControlMainBridge,
               startPlanCaptchaResolver: resolveStartPlanCaptchaResolver(),
-              // S2 责任块（§3.2 责任块表 host:4268）：session-control 导航桥注入 createLocalServices。
               appControlNavigation,
               // CUA 顶部提示属于物理 Windows 桌面投影；非 Windows 和远端 authority 都不得上报。
               cuaOperationStateReporter:

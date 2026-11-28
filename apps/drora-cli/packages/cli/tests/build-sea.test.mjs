@@ -792,7 +792,6 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
   try {
     await writeVisualizePluginFixture(root);
     await writeTestFile(root, "packages/android-emulator-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeVisualizePluginFixtures(root);
     await writeTestFile(root, "packages/android-emulator-plugin/dist/mcp/server.js", "");
     await writeTestFile(root, "packages/node-repl-host/.zcode-plugin/plugin.json", "{}");
     await writeTestFile(root, "packages/node-repl-host/dist/mcp/server.js", "");
@@ -828,8 +827,6 @@ test("allows skill-only official plugins when SEA runtime assets are required", 
     await writeTestFile(root, "packages/skill-creator-plugin/hooks/hooks.json", "{}");
     await writeTestFile(root, "packages/skill-creator-plugin/hooks/run-hook.cmd", "");
     await writeTestFile(root, "packages/drora-guide-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeTestFile(root, "packages/visualize-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeVisualizePluginFixtures(root);
     await writeTestFile(
       root,
       "packages/drora-guide-plugin/skills/drora-configuration-guide/SKILL.md",
@@ -963,8 +960,6 @@ test("requires SEA runtime assets for runtime-backed official plugins", async ()
     );
     await writeTestFile(root, "packages/skill-creator-plugin/.zcode-plugin/plugin.json", "{}");
     await writeTestFile(root, "packages/drora-guide-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeTestFile(root, "packages/visualize-plugin/.zcode-plugin/plugin.json", "{}");
-    await writeVisualizePluginFixtures(root);
 
     await assert.rejects(
       collectSeaOfficialPluginAssets({
@@ -997,11 +992,9 @@ test("requires the Browser Use client alongside the SEA MCP runtime", async () =
       "restore-legacy-sessions-plugin",
       "skill-creator-plugin",
       "drora-guide-plugin",
-      "visualize-plugin",
     ]) {
       await writeTestFile(root, `packages/${pluginName}/.zcode-plugin/plugin.json`, "{}");
     }
-    await writeVisualizePluginFixtures(root);
     await writeTestFile(root, "packages/android-emulator-plugin/dist/mcp/server.js", "");
     await writeTestFile(root, "packages/node-repl-host/.zcode-plugin/plugin.json", "{}");
     await writeTestFile(root, "packages/node-repl-host/dist/mcp/server.js", "");
@@ -1305,9 +1298,4 @@ async function writeVisualizePluginFixture(root) {
   for (const path of plugin.requiredSeedPaths) {
     await writeTestFile(root, `packages/visualize-plugin/${path}`, "");
   }
-}
-
-// 历史调用点仍使用复数命名；等价委托到单一 fixture 写入实现。
-async function writeVisualizePluginFixtures(root) {
-  await writeVisualizePluginFixture(root);
 }

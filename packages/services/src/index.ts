@@ -62,10 +62,6 @@ export { ICloudContentService } from "#src/cloud-content/cloudContent.js";
 export { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 export type { MediaPreviewPreparation } from "./media-preview/mediaPreview.js";
 
-// OutputStyle service — IOutputStyleService is both a type (interface) and value (descriptor).
-// 第 48 轮：Claude Code 兼容的输出风格（~/.claude/output-styles + settings.json）。
-export { IOutputStyleService } from "./output-style/outputStyle.js";
-export type { OutputStyle, OutputStyleConfig } from "@drora/shared";
 
 // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：Obsidian Vault
 // 面板与 Knowledge 三服务的全部导出（descriptors + 纯类型）随本体原件拆除——插件
@@ -251,7 +247,7 @@ export {
 export type { ProjectMemoryFileSummary, ProjectMemoryWorkspaceSummary } from "./memory/memory.js";
 
 // OutputStyle service — IOutputStyleService is both a type (interface) and value (descriptor).
-
+export { IOutputStyleService } from "./output-style/outputStyle.js";
 export type { SessionRealtimePort } from "./session/sessionRealtimePort.js";
 
 // FileWatcher service — IFileWatcherService is both a type (interface) and value (descriptor)

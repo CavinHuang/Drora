@@ -9,14 +9,11 @@ import type { LoadedPlugin } from "./types.js";
 /**
  * 清单 `ui.surfaces[]` 解析。
  * 逐项校验：非法项丢弃并记 `plugin_manifest_invalid` 诊断，不影响其余面板与插件其它组件。
- * 唯一形态（P7 本体清除，specs/obsidian-vault-phase2-true-extraction.md §1-C4）：
- * - `availability:"session"`：server 必须是清单 `mcpServers` 里声明的键，运行时名用
- *   `plugin:${name}:${server}`（与 mcp.ts 同规则）+ `ui://` resourceUri；
- * - `availability:"app"` 与 `hostPanelId` 字段一律解析拒绝并记诊断——阶段一宿主面板
- *   形态已随本体清除废除（旧清单升级后按未知形态处理，不再挂到主视图路由）。
+ * server 必须是清单 `mcpServers` 里声明的键，运行时名用 `plugin:${name}:${server}`（与 mcp.ts 同规则）。
  */
 const SURFACE_TITLE_MAX_CHARS = 200;
 const SURFACE_ICON_MAX_CHARS = 2048;
+const SUPPORTED_AVAILABILITY = "session";
 
 export function parsePluginUiSurfaces(input: {
   loaded: LoadedPlugin;
@@ -119,7 +116,7 @@ function parseSurface(
     server: "",
     declaredServer,
     resourceUri,
-    availability: "session",
+    availability: SUPPORTED_AVAILABILITY,
   };
 }
 

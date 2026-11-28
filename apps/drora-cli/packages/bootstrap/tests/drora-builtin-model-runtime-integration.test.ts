@@ -36,7 +36,7 @@ afterAll(() => source.dispose());
 describe("真实 Drora Built-in Config 到 Active Model", () => {
   it("API Key Personal Overlay 经 Registry 原样装配到 Adapter", () => {
     const providerId = "zai-api";
-    const modelId = "GLM-5.3";
+    const modelId = "glm-5.3";
     const registry = resolveOneBuiltinProvider(providerId, {
       personalProviders: new ProviderConfigMap([
         [
@@ -80,7 +80,7 @@ describe("真实 Drora Built-in Config 到 Active Model", () => {
 
   it("Account 约束 Built-in 成员后仍由 Personal Overlay 最后覆盖", () => {
     const providerId = "account:zai-start-plan";
-    const modelId = "GLM-5.3-Flash";
+    const modelId = "GLM-5.2";
     const registry = resolveOneBuiltinProvider(providerId, {
       accountProviders: new ProviderConfigMap([
         [

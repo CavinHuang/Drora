@@ -2999,8 +2999,6 @@ function tryParseUrl(input: string): URL | null {
   }
 }
 
-/** 旧调用入口仅作为别名，图标缓存由官方实现唯一管理。 */
-export const enrichCachedClaudePluginMarketplaceIcons = enrichCachedClaudeMarketplaceIcons;
 export async function listInstalledPluginRecordsAsync(
   storageRoot: string,
 ): Promise<InstalledPluginRecord[]> {

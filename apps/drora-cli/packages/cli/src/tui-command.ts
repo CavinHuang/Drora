@@ -128,17 +128,6 @@ export const runTuiCommand = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     ctx.stderr.write(`Error: ${message}\n`);
-    // opentui 等库把底层失败挂在 Error.cause 上；不展开 cause 用户只能看到表层消息
-    // （如 "FFI 不可用"），无法定位真实原因（哪个原生依赖没加载起来）。
-    let cause = (error as { cause?: unknown }).cause;
-    let causeDepth = 0;
-    while (cause && causeDepth < 5) {
-      ctx.stderr.write(
-        `  caused by: ${cause instanceof Error ? cause.message : String(cause)}\n`,
-      );
-      cause = (cause as { cause?: unknown }).cause;
-      causeDepth += 1;
-    }
     if (options.verbose && error instanceof Error && error.stack) {
       ctx.stderr.write(`${error.stack}\n`);
     }

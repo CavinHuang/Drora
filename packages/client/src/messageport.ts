@@ -72,4 +72,4 @@ export function connectViaMessagePort(
   } = {},
 ): IServiceAccessor {
   return createMessagePortServiceConnection(port, options).services;
-}
+}

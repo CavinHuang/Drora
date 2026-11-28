@@ -560,7 +560,7 @@ export class PermissionService {
         context,
         capability,
         "mode.plan.readOnly",
-        "Plan mode allows host-trusted read-only tool execution",
+        "Plan mode allows read-only tool execution",
       );
     }
 

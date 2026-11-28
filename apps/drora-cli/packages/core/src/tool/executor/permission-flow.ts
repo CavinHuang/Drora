@@ -113,9 +113,6 @@ function checkStaticToolPermission(
 ) {
   const { context, entry, executionInput } = input;
   const rulePolicy = entry.resolvePermissionRulePolicy?.(executionInput, context);
-  // 评估与建议共用同一份解析能力（增量评审 cli-p0-4 修复：建议路径此前不传
-  // capability，P0 识别退化为仅按 mcp__ 名前缀，app__* 工具会产出永不匹配的
-  // 整工具 allow 建议且持久化消毒不识别该前缀）。
   const decision = deps.permissionService.checkPermission(
     {
       toolName: input.toolName,

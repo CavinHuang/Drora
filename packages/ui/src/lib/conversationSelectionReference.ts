@@ -452,30 +452,6 @@ export function appendConversationSelectionReference(
   return { ok: true, references: [...current, reference], duplicate: false };
 }
 
-/** Validate a whole batch before mutating the composer scope; never attach only a prefix. */
-export function appendConversationSelectionReferences(
-  current: readonly ConversationSelectionReference[],
-  references: readonly ConversationSelectionReference[],
-): ConversationSelectionAppendResult {
-  if (references.length === 0) return { ok: false, reason: "count" };
-  let next = current;
-  let duplicate = true;
-  for (const reference of references) {
-    const result = appendConversationSelectionReference(next, reference);
-    if (!result.ok) return result;
-    next = result.references;
-    duplicate &&= result.duplicate;
-  }
-  return { ok: true, references: next, duplicate };
-}
-
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C5b/C6）：
-// drora:knowledge-agent-handoff 窗口事件与 collectConversationEvidenceRefs
-// （发送链 evidenceRefs 生产端）已随 VaultView 生产面拆除——插件面板的 handoff 走
-// g9 `drora/openConversationHandoff`（pluginUiModelContext 既有通道），发送链不再
-// 携带 wire 证据引用（evidenceRefs 字段 deprecated，旧账本带 refs 条目由 CLI
-// legacy 探测器 fail-closed 拒绝）。
-
 export function parsePromptConversationSelections(text: string): {
   visibleContent: string;
   references: readonly ConversationSelectionDisplayReference[];

@@ -85,8 +85,6 @@ type ManualReconnectRemoteWorkspaceParams = {
 export interface SshReconnectCredentials {
   password: string | null;
   privateKeyPassphrase: string | null;
-  // server 形态连接的访问令牌：与 SSH 凭据同边界（只经 credentialService 读取）。
-  serverToken?: string | null;
 }
 
 export interface ReconnectRemoteWorkspaceOptions {
@@ -232,10 +230,6 @@ export async function reconnectRemoteWorkspaceHistoryEntry({
               loadCredential,
               targetSnapshot.privateKeyPassphraseCredentialKey,
             )
-          : null,
-      serverToken:
-        sessionEntry.target.kind === "server" && sessionEntry.target.tokenCredentialKey
-          ? await loadCredential(sessionEntry.target.tokenCredentialKey)
           : null,
     };
     const token =

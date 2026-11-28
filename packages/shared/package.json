@@ -44,8 +44,6 @@
     "./credential-security": "./src/credential-security/module.ts"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix"
   },

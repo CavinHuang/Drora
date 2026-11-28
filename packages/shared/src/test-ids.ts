@@ -212,12 +212,6 @@ export const TID_REMOTE_KIND_SERVER = "remote-kind-server";
 export const TID_REMOTE_KIND_WSL = "remote-kind-wsl";
 /** 远程连接方式切换到 Docker */
 export const TID_REMOTE_KIND_DOCKER = "remote-kind-docker";
-/** 远程连接方式切换到 Server */
-
-/** Server 连接的基地址输入框 */
-export const TID_SERVER_URL_INPUT = "server-url-input";
-/** Server 连接的访问令牌输入框 */
-export const TID_SERVER_TOKEN_INPUT = "server-token-input";
 /** SSH 主机地址输入框 */
 export const TID_SSH_HOST_INPUT = "ssh-host-input";
 /** SSH 端口号输入框 */
@@ -249,11 +243,11 @@ export const TID_DOCKER_CONTAINER_SELECT = "docker-container-select";
 /** Docker 容器名称/ID 输入框 */
 export const TID_DOCKER_CONTAINER_INPUT = "docker-container-input";
 /** Server 远程服务 URL 输入框 */
-
+export const TID_SERVER_URL_INPUT = "server-url-input";
 /** Server 远程服务名称输入框 */
 export const TID_SERVER_NAME_INPUT = "server-name-input";
 /** Server 远程服务 token 输入框 */
-
+export const TID_SERVER_TOKEN_INPUT = "server-token-input";
 /** Server 远程默认工作区路径输入框 */
 export const TID_SERVER_WORKSPACE_PATH_INPUT = "server-workspace-path-input";
 /** SSH 连接确认按钮 */
@@ -327,8 +321,6 @@ export const TID_CHAT_SEND_BUTTON = "chat-send-button";
 export const TID_CHAT_STOP_BUTTON = "chat-stop-button";
 /** 聊天加载指示器 */
 export const TID_CHAT_LOADING = "chat-loading";
-/** S1 兼容仍在使用的摘要面板，等 S6/S7 消费方迁完再清理。 */
-export const TID_CHAT_SUMMARY_PANEL = "chat-summary-panel";
 /** 聊天上下文压缩 timeline 横条（动态后缀为 inputId 或 operationId） */
 export const TID_CHAT_COMPACT_MARKER = "chat-compact-marker";
 /** 聊天上下文压缩失败/中断后的重试按钮（动态后缀为 inputId 或 operationId） */
@@ -674,8 +666,6 @@ export const TID_V4_WORKSPACE_MCP_PENDING_DISMISS = "v4-workspace-mcp-pending-di
 export const TID_V4_COMPOSER = "v4-composer";
 /** v4 composer 文本输入 */
 export const TID_V4_COMPOSER_INPUT = "v4-composer-input";
-/** S1 兼容仍在使用的 Composer 后台工作入口，等 S6/S7 消费方迁完再清理。 */
-export const TID_V4_COMPOSER_BACKGROUND_WORK_TRIGGER = "v4-composer-background-work-trigger";
 /** v4 composer 电脑操作（CUA）常驻入口按钮 */
 export const TID_V4_COMPOSER_CUA_ENTRY = "v4-composer-cua-entry";
 /** v4 composer 发送按钮 */

@@ -147,9 +147,6 @@ export class RemoteServiceAccess implements IServiceAccessor {
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
   readonly outputStyleService: IOutputStyleService;
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：
-  // obsidianVault / knowledgeIndex / knowledgeQuery / knowledgeReview 四 getter
-  // 随本体服务拆除——插件 knowledge server 持有唯一实现，renderer 侧不再有该 RPC 面。
   readonly settingsSyncService: ISettingsSyncService;
   readonly feedbackService: IFeedbackService;
   readonly promptAttachmentTransferService: IPromptAttachmentTransferService;

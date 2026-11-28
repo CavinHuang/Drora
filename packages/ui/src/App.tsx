@@ -1305,8 +1305,6 @@ export function App({
 
   return (
     <GitStatusRepositoryContext.Provider value={statusGitRepository}>
-      {/* §33.18.16 侧板初态投影：窗口侧板当前 tab 活推 relay（手机页侧板初值/跟随）。
-          activeSidePaneTab 在本作用域计算（getActiveSidePaneTab）。 */}
       <CommandCenterDialog
         open={isQuickPickOpen}
         commands={quickPickCommands}

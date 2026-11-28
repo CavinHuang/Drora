@@ -1356,7 +1356,7 @@ export function createDroraTaskServiceAdapter(
             ...(snapshot.projection.lastError.detail
               ? { detail: snapshot.projection.lastError.detail }
               : {}),
-            // service snapshot 是 mobile replayable/cold task meta 的来源，不能
+            // 修复原因：service snapshot 是 mobile replayable/cold task meta 的来源，不能
             // 让它与 UI 直接投影的 lastError 产生归因漂移。
             ...(snapshot.projection.lastError.attribution
               ? { attribution: snapshot.projection.lastError.attribution }

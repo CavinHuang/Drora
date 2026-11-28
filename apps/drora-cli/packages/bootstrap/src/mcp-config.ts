@@ -101,6 +101,7 @@ export function omitMcpServers(
   return injectDroraCuaBrokerMcpServers(
     kept,
     resolveDroraCuaBrokerSocket(),
+    resolveDroraCuaBrokerToken(),
     trustedOfficialCuaServerNames,
   );
 }
@@ -108,9 +109,11 @@ export function omitMcpServers(
 export function injectDroraCuaBrokerMcpServers(
   servers: Record<string, McpServerConfig>,
   socketPath: string | undefined,
+  token: string | undefined = undefined,
   trustedOfficialCuaServerNames: ReadonlySet<string> = new Set(),
 ): Record<string, McpServerConfig> {
   const normalizedSocketPath = socketPath?.trim();
+  const normalizedToken = token?.trim();
 
   let changed = false;
   const next: Record<string, McpServerConfig> = {};
@@ -130,6 +133,7 @@ export function injectDroraCuaBrokerMcpServers(
     const injected = injectCuaCredentialsIntoNodeRepl(
       config,
       normalizedSocketPath,
+      normalizedToken,
     );
     next[name] = injected;
     changed ||= injected !== config;
@@ -141,6 +145,7 @@ export function injectDroraCuaBrokerMcpServers(
 function injectCuaCredentialsIntoNodeRepl(
   config: McpServerConfig,
   socketPath: string,
+  token: string | undefined,
 ): McpServerConfig {
   if (config.type !== "stdio") return config;
   const captured = getCapturedDroraCuaBrokerCredentials();

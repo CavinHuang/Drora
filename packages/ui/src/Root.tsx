@@ -17,7 +17,7 @@ import {
   RequestSecurityWorkspaceBridge,
   setRequestSecurityReporter,
 } from "@/request-security-edition/index.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LucideProvider, RefreshCw } from "lucide-react";
 import {
   APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
@@ -74,7 +74,7 @@ import { StoreProvider, useDroraStore } from "@/store/StoreProvider.js";
 import { setMcpStorePlatform } from "@/store/mcpStore.js";
 import { useDroraSessionStore } from "@/store/droraSessionStore.js";
 import { TabStoreProvider, useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
-import { isSettingsTab, isWorkspaceTab } from "@/store/tabStore.js";
+import { isSettingsTab, isWorkspaceTab, type WorkspaceTabState } from "@/store/tabStore.js";
 import { logger } from "@/logger.js";
 import { RootShell } from "@/root/RootShell.js";
 import { RootWorkspaceContent } from "@/root/RootWorkspaceContent.js";
@@ -102,6 +102,7 @@ import { DesktopPetTaskSync } from "@/root/DesktopPetTaskSync.js";
 // S5 delete-decision：webRemoteControlTaskIndex.ts 随上游 v3.16.1 删除，
 // 其消费者（远控任务索引/行）已由 web-remote-control 与 project-sidebar 新模块接替。
 // useGlobalTaskList 已随上游 root 重构移出 Root，不再在此导入。
+import { useWebRemoteControlStatus } from "@/hooks/useWebRemoteControlStatus.js";
 import { ScopedErrorBoundary } from "@/ErrorBoundary.js";
 import {
   WebRemoteControlFeatureProvider,
@@ -549,6 +550,13 @@ function RootInner({
     [tabStoreApi],
   );
   const webRemoteControlFeatureEnabled = useWebRemoteControlFeatureEnabled();
+  // Bugfix: WebRemoteControlDialog 只是可开关的展示入口，不能由它的本地 state 决定全局远控状态。
+  // Root 直接轮询 main 进程状态，让远控会话 running/active 成为唯一真值来源。
+  const webRemoteControlStatus = useWebRemoteControlStatus({
+    enabled: Boolean(webRemoteControlFeatureEnabled && isDesktop),
+  });
+  const webRemoteControlSessionActive =
+    webRemoteControlStatus.status === "running" || webRemoteControlStatus.status === "active";
   const refreshProviderState = useRootProviderStateRefresh(services);
   useRootProviderSettingsSnapshot(services);
   useEffect(() => {

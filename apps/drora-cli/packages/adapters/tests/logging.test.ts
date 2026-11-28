@@ -289,7 +289,7 @@ describe("Node logging adapter", () => {
         writeFile(join(logDir, "drora-2026-05-08.jsonl"), "today\n"),
         writeFile(join(logDir, "drora-2026-04-30.txt"), "other\n"),
         writeFile(join(logDir, "other-2026-04-30.jsonl"), "other\n"),
-      ].sort());
+      ]);
 
       const result = await cleanupLogRetention({
         logDir,

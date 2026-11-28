@@ -339,7 +339,7 @@ export interface DroraTaskMeta {
   workspacePurpose?: import("./workspacePurpose.js").WorkspacePurpose;
   createdAt: number;
   updatedAt: number;
-  mode: DroraCanonicalTaskMode;
+  mode: DroraTaskMode;
   model?: string;
   /**
    * task 级推理强度。

@@ -6,13 +6,8 @@ import {
   automationSessionCreateTelemetrySchema,
   sessionCreateTelemetrySchema,
 } from "./sessionCreateTelemetry.js";
-import { serverRemoteInfoSchema } from "./server-remote.js";
 /* eslint-disable max-lines -- 运行时 schema 当前集中在共享包入口，外部 relay payload 校验加入后先保持单一导出面。 */
 import { z } from "zod";
-import {
-  SESSION_TEAM_ACTIVITY_KEY,
-  sessionTeamActivitySchema,
-} from "./drora-protocol-v4/sessions-index-team-activity.js";
 
 export const CREDENTIAL_PLAINTEXT_MAX_BYTES = 1_048_576;
 // UTF-8 明文经过 Base64 后会膨胀；保留 IV、tag、版本和指纹的固定开销。
@@ -168,30 +163,6 @@ export const webRemoteControlReconnectWorkspaceResultSchema = z.union([
     error: z.string(),
   }),
 ]);
-
-
-export const webRemoteControlTaskTargetSchema = z.object({
-  taskId: nonEmptyStringSchema,
-  title: z.string(),
-  workspacePath: nonEmptyStringSchema,
-  workspaceIdentity: nonEmptyStringSchema.optional(),
-  remoteSessionId: nonEmptyStringSchema.optional(),
-  workspaceLabel: nonEmptyStringSchema,
-  workspaceKind: z.enum(["local", "remote"]),
-  createdAt: z.number().finite(),
-  updatedAt: z.number().finite(),
-  provider: droraProviderSchema.optional(),
-  unreadAt: z.number().finite().optional(),
-  displayStatus: z.enum(["idle", "running", "completed", "error"]).optional(),
-  hasBackgroundWork: z.boolean().optional(),
-  workflowActivity: sessionWorkflowActivitySchema.optional(),
-  [SESSION_TEAM_ACTIVITY_KEY]: sessionTeamActivitySchema.optional(),
-  pinned: z.boolean().optional(),
-  archived: z.boolean().optional(),
-});
-
-export const webRemoteControlTaskTargetsSchema = z.array(webRemoteControlTaskTargetSchema);
-
 
 export const webRemoteControlFailureReasonSchema = z.enum([
   "session-not-found",
@@ -781,9 +752,6 @@ export const windowHostRemoteWorkspaceDescriptorSchema = z
     workspaceIdentity: nonEmptyStringSchema.optional(),
     workspacePurpose: z.enum(["project", "conversation"]).optional(),
     generation: z.number().int().positive(),
-    // 第四十九轮：server 形态连接成功时透出 server-info 自描述，供 renderer 目录
-    // 步骤展示 serverInfo.workspaces 快捷选择列表；其余远程形态不带该字段。
-    serverInfo: serverRemoteInfoSchema.optional(),
   })
   .strict();
 export type WindowHostRemoteWorkspaceDescriptor = z.infer<
@@ -1905,7 +1873,6 @@ export type HostResourceUsageSnapshotResultResponse = z.infer<
   typeof hostResourceUsageSnapshotResultResponseSchema
 >;
 
-// 同上：union 成员唯一性不变量（captcha 请求成员曾重复，已去重）。
 export const hostResponseMessageSchema = z.discriminatedUnion("type", [
   hostProjectWorkspacePreparedResponseSchema,
   z.object({ type: z.literal("network-capture-batch"), batch: networkCaptureBatchSchema }).strict(),

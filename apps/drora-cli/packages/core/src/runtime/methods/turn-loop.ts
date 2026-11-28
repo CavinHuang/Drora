@@ -345,9 +345,6 @@ export async function runRegularTurnLoop(
     // cache-control 必须在 projection 后统一设置，避免 raw synthetic entry 抢占缓存锚点。
     const providerProjection = prepared.projection;
     const { messages } = prepared.request;
-    // 上游 v4.0.0 移除了 base 的二次记录投影链路（recordableProjection/recordedMessages），
-    // 记录面回归主投影 messages；persona 冻结贡献已在上方主投影调用（contribution:
-    // state.personaContribution）单点生效，捕获编排在 capturePersonaContributionForTurn。
     state.turnMachine = new TurnMachineImpl(
       state.turnMachine.startModelRequest(
         `${state.model.providerId}/${state.model.modelId}`,

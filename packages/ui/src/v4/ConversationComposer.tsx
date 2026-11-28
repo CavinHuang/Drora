@@ -93,7 +93,6 @@ import {
   AttachmentPreview,
 } from "@/components/ai-elements/attachments.js";
 import { Button } from "@/components/ui/button.js";
-import { toast as droraToast } from "@/components/ui/toast.js";
 import {
   Dialog,
   DialogClose,
@@ -1066,6 +1065,7 @@ function ConversationComposerImpl({
     liveSourceRows: draftScopeIdProp ? null : snapshot?.rows,
   });
   const hasConversationSelectionReferences = conversationSelectionReferences.length > 0;
+
   // ── 草稿 per-session 持久化（切会话/刷新不丢；mention pill 经 editorStateJson 保真）──
   const draftScopeRef = useRef(draftScopeId);
   const editorDraftScopeTokenRef = useRef(composerDraftScopeToken);

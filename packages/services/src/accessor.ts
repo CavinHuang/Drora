@@ -143,11 +143,7 @@ export interface IServiceAccessor {
   readonly commandsService: ICommandsService;
   readonly hooksService: IHooksService;
   readonly memoryService: IMemoryService;
-  /** Claude Code 兼容的输出风格（本机 ~/.claude 状态；第 48 轮新增，远端代理与本地实例同接口）。 */
   readonly outputStyleService: IOutputStyleService;
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：obsidianVault/
-  // knowledgeIndex/knowledgeQuery/knowledgeReview 四 getter 随本体服务拆除——插件
-  // knowledge server 持有唯一实现，本体 accessor 不再有该服务面。
   /** 模型能力档案（specs/model-capabilities.md §4 唯一所有者；desktop 本地 Host 注册，故可选）。 */
   readonly modelCapabilitiesService?: IModelCapabilitiesService;
   readonly settingsSyncService: ISettingsSyncService;

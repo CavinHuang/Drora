@@ -335,8 +335,7 @@ export { createUsageStatsService } from "./usage-stats/usageStatsService.js";
 // Storage：service 与 adapters 工厂；desktop host 负责组装（Worker runner 在 desktop 包内）
 export { createStorageService } from "./storage/app/storageService.js";
 // 组装方与工厂在同一入口取类型，避免 desktop main 为服务接口再引 browser 入口。
-// StorageRootSpec 一并再导出（上游 3.16.1 的 Worker 协议口径，消费方从 services 入口取类型）。
-export type { IStorageService, StorageRootSpec } from "./storage/contract.js";
+export type { IStorageService } from "./storage/contract.js";
 export type {
   FsCleanerPort as StorageFsCleanerPort,
   RootsResolverPort as StorageRootsResolverPort,
@@ -720,8 +719,6 @@ import {
   isDroraCuaMcpPackageArg,
   isDroraCuaInternalFeatureEnabled,
   DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-
   type DroraAutomation,
   type DroraAutomationRun,
   getCapturedDroraAgentTelemetryEnv,
@@ -1094,8 +1091,6 @@ export function createWindowsCuaHelperHost(options: {
     get pluginAuthority() {
       return host?.pluginAuthority ?? null;
     },
-    // R10 认证模型换代：token/presentationToken getter 随 token 模型退役移除
-    //（官方 0.6.5 全线零 token；authenticate=身份声明+peer 资格门）。
     async start() {
       return withActiveHost((activeHost) => activeHost.start());
     },
@@ -2334,8 +2329,6 @@ export function createLocalServices(options: {
           socketPath: host.socketPath,
         };
       }
-          // token 模式：PiP 客户端以 role=presentation authenticate
-          // R10：presentationToken 注入退役（官方 0.6.5 presentation 走 authenticate role+peer 资格门）。
       // 懒启动：无托管 host 时探测稳定 socket 上自启动的 Helper（probe-only，不拉起）。
       const stable = await probeStableCuaHelperSocket();
       return stable ? { socketPath: stable } : undefined;
@@ -2402,7 +2395,7 @@ export function createLocalServices(options: {
             idle: true,
           } satisfies { available: false; reason: string; idle: true };
         }
-        // standalone Helper 查权限真值；token 模式下携带发射时铸造的 token。
+        // standalone Helper 上直接查权限真值（身份模式，无 token）。
         try {
           const { callBrokerMethod } = await import("@drora/drora-cua/broker/helperHealth");
           const report = await callBrokerMethod<{
@@ -3377,9 +3370,6 @@ export function createLocalServices(options: {
   const marketingAssets = createMarketingAssetRegistry({
     allowLoopback: DRORA_ENV === "test" || process.env.NODE_ENV === "development",
   });
-  // P7 本体清除（spec §1-C7）：knowledge 栈构造（createKnowledgeServices）随本体原件
-  // 拆除——SQLite 索引库、index_lease、autoIndex 定时器与 dispose 关闭链接线全部由
-  // 插件 knowledge server（obsidian-plugin/src/server/knowledge）持有。
   const services = new ServiceCollection()
     .register(
       IMarketingTouchService,
@@ -3712,8 +3702,6 @@ export function createLocalServices(options: {
       }),
     )
     .register(IMemoryService, createMemoryService())
-    // 第 48 轮：Claude Code 兼容的输出风格服务。官方 createLocalServices 注册链里
-    // .register 使用本地实例——output style 是本机 ~/.claude 的状态。
     .register(IOutputStyleService, createOutputStyleService())
     .register(ISettingsSyncService, createSettingsSyncService({ settingService }))
     .register(

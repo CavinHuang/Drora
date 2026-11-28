@@ -6,7 +6,6 @@ import type {
 import type {
   DockerConnectOptions,
   RemoteTarget,
-  ServerConnectOptions,
   SSHConnectOptions,
   WSLConnectOptions,
 } from "./remoteTarget.js";
@@ -312,8 +311,7 @@ export interface ApplicationIconRequest {
 export type OpenInEditorRemoteTarget =
   | Pick<SSHConnectOptions, "kind" | "host" | "port" | "username" | "sshConfigAlias">
   | Pick<WSLConnectOptions, "kind" | "distro" | "user">
-  | Pick<DockerConnectOptions, "kind" | "container">
-  | Pick<ServerConnectOptions, "kind" | "url">;
+  | Pick<DockerConnectOptions, "kind" | "container">;
 
 export interface OpenInEditorOptions {
   remoteTarget?: OpenInEditorRemoteTarget;
@@ -455,11 +453,7 @@ export function createOpenInEditorRemoteTarget(
         container: target.container,
       };
     case "server":
-      // server 远端没有本机可用的编辑器跳转语义；只透传脱敏的连接标识。
-      return {
-        kind: "server",
-        url: target.url,
-      };
+      return undefined;
   }
 }
 
@@ -911,9 +905,6 @@ export interface IPlatformService {
 
   /** 订阅 Source transport 自动重连后的 logical session 换代事件。 */
   onRemoteSessionReconnected?(handler: (event: RemoteSessionReconnectedEvent) => void): () => void;
-
-  /** 订阅 bot 远端工作区重连事件（bot-project-runtime；Web 端空实现）。 */
-  onBotRemoteWorkspaceReconnected?(handler: () => void): () => void;
 
   /** 检查目录是否已在其他窗口打开；如果是则激活该窗口并切到对应 tab */
   activateOrSetWorkspace(path: string): Promise<{ activated: boolean }>;

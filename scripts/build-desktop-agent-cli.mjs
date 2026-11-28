@@ -59,7 +59,6 @@ const cliWorkspaceBuilds = [
 // dist/mcp/server.js 不再被任何远端构建步骤产出，而插件 dist 被 gitignore，干净 CI 会把缺 MCP
 // 入口的插件打进 archive。凡 plugin.json 声明了 mcpServers 的官方插件都必须登记在此。
 const requiredDevPluginRuntimeBuilds = [
-  // 与 packaged/remote staging 同步：源码插件先构建，不能直到首次 MCP 连接才发现 dist 缺失。
   {
     packageName: "@drora/android-emulator-plugin",
     artifactPath: "android-emulator-plugin/dist/mcp/server.js",

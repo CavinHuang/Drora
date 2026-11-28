@@ -3620,23 +3620,18 @@ describe("NodeExecutionAdapter", () => {
       prepareChildSpawn: (request: unknown) => Promise<unknown>;
     };
     const originalPrepare = internals.prepareChildSpawn.bind(adapter);
-    // 修复依据：原用 prepare 延迟 150ms / timeout 60ms 区分计时器起点，但 60ms 还必须覆盖
-    // Windows 下 cmd.exe spawn+退出的真实耗时——vitest 并发负载下偶发超过 60ms，会把计时器
-    // 正确后置的实现误判为 timed_out（本段门禁一次隔离重跑即触发改抖动）。按比例放大：
-    // prepare 延迟 1000ms 仍远大于 timeout 500ms（计时器若被提前到准备阶段，1000ms 内必然
-    // 先触发 timed_out，回归检出力不变），而 500ms 给真实子进程留出约 5 倍余量。
     internals.prepareChildSpawn = async (request: unknown) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 150));
       return originalPrepare(request);
     };
 
     const result = await adapter.run({
       command: {
         mode: "argv",
-        file: process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "/bin/sh",
-        args: process.platform === "win32" ? ["/c", "exit 0"] : ["-c", "exit 0"],
+        file: process.execPath,
+        args: ["-e", "process.exit(0)"],
       },
-      timeoutMs: 500,
+      timeoutMs: 60,
     });
 
     expect(result.status).toBe("completed");
@@ -4457,16 +4452,8 @@ describe("NodeExecutionAdapter", () => {
         });
 
         expect(result.task.outputPath).toBeTypeOf("string");
-        // 修复原因：上游固定 sleep(600) 只比后台 `sleep 0.5` 多 100ms 余量，Windows 高负载
-        // 全量运行时 descendant 输出落盘常超窗（adapters 全量两轮复现，standalone 可过）。
-        // 改为本文件既有 vi.waitFor 轮询先例（见 bash-background-output 用例），断言语义
-        // 不变：结算后 late 输出必须最终持久化到 outputPath。
-        await vi.waitFor(
-          async () => {
-            await expect(readFile(result.task.outputPath!, "utf8")).resolves.toBe("earlylate");
-          },
-          { timeout: 4_000 },
-        );
+        await sleep(600);
+        await expect(readFile(result.task.outputPath!, "utf8")).resolves.toBe("earlylate");
       } finally {
         await adapter.close();
         await rm(outputRootDir, { force: true, recursive: true });

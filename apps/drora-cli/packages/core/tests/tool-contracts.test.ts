@@ -914,10 +914,6 @@ describe("tool contract declarations", () => {
     expect(subagentRegistry.has("SendMessage")).toBe(true);
   });
 
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8）：B4/B5 的
-  // 两个 vault 内建检索工具注册门用例随工具面拆除——两工具迁插件 knowledge
-  // MCP server（P4 双轨下线），不再进 registerBuiltInTools 注册面。
-
   it("only exposes RespondToCoordinator with its child control capability", () => {
     const defaultRegistry = createToolRegistry();
     registerBuiltInTools(defaultRegistry);

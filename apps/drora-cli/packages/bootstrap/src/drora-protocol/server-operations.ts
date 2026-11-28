@@ -147,7 +147,6 @@ import {
   resolveSessionContextUsage,
   shouldExposeSessionEventToProtocol,
 } from "./mapper.js";
-import { mapMessageWithParts } from "./message-mapper.js";
 import { optionalModelSelectionFromString } from "./model-mapper.js";
 import { resolveResumeWorkspaceRef } from "./workspace.js";
 import {
@@ -1743,12 +1742,6 @@ function resolveLegacyRemoteSessionWorkspace(
   session: SessionInfo,
 ) {
   const directory = session.path ?? session.directory;
-  // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：fork/继承链路的 SessionInfo 可能
-  // path 与 directory 双缺——下方「session.directory === directory」在两者同为
-  // undefined 时恒真，把 undefined 传进 parseRemoteWorkspaceIdentity 直接
-  // TypeError（Cannot read 'startsWith' of undefined）。无目录的会话不存在
-  // 「遗留远端目录会话」语义，按 null 收口（识别失败回落既有路径，不炸激活链）。
-  if (directory === undefined) return null;
   return !session.workspaceID && session.directory === directory
     ? resolveLegacyRemoteWorkspace(context, directory)
     : null;
@@ -1818,15 +1811,10 @@ export async function isLocalSessionDirectoryInWorkspace(
 
 async function isSameSessionWorkspacePath(
   context: DroraProtocolAgentServerContext,
-  storedPath: string | undefined,
+  storedPath: string,
   workspace: DroraWorkspaceRef,
   projectID?: string,
 ): Promise<boolean> {
-  // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：调用方的 path 取
-  // legacy?.workspacePath ?? (current.path || current.directory)，fork/继承链路的
-  // SessionInfo 可能双缺（undefined）——isAbsolute(undefined) 直接 TypeError，炸掉
-  // 会话激活预检（persona fork 继承用例两段同因）。无存储路径无从比对，按 false 收口。
-  if (storedPath === undefined) return false;
   if (
     storedPath === workspace.workspacePath ||
     (isAbsolute(storedPath) &&

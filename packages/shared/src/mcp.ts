@@ -256,7 +256,7 @@ function matchesDroraCuaSpec(candidate: string): boolean {
     c.startsWith("drora-cua[") ||
     c.startsWith("drora-cua@") ||
     c.startsWith("drora-cua==") ||
-    // `.` 分支同时覆盖 `drora-cua.git` / `drora-cua.git@v1` 与 `drora-cua.server` 等 python 子模块。
+    // `.` 分支同时覆盖 `zcode-cua.git` / `zcode-cua.git@v1` 与 `drora-cua.server` 等 python 子模块。
     c.startsWith("drora-cua.")
   );
 }
@@ -272,8 +272,8 @@ export function isDroraCuaMcpCommand(command: string): boolean {
 
 /**
  * 单个 arg 是否为 drora-cua 的包规格。覆盖 `drora-cua`、`drora-cua[macos]`、`drora-cua@1.2.3`、
- * `drora-cua==1.2.3`、`drora_cua`，以及 git / 本地路径形态（`.../drora-cua`、`drora-cua.git`、
- * `git+https://.../drora-cua.git@v1`）。同时比对原始值与路径叶子，覆盖 `--from <path>`、`--from <git-url>`。
+ * `drora-cua==1.2.3`、`drora_cua`，以及 git / 本地路径形态（`.../drora-cua`、`zcode-cua.git`、
+ * `git+https://.../zcode-cua.git@v1`）。同时比对原始值与路径叶子，覆盖 `--from <path>`、`--from <git-url>`。
  */
 export function isDroraCuaMcpPackageArg(value: string): boolean {
   return matchesDroraCuaSpec(value) || matchesDroraCuaSpec(droraCuaArgLeaf(value));

@@ -1427,15 +1427,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       webRemoteNavigationPanelStyle,
     ],
   );
-  // Drora 扩展挂载：side pane 预览路径投影（ProjectSidebarProps.activePreviewPath）。
-  // 侧栏项目行需要感知 code-viewer 当前预览文件，仍以 sidePaneState 为唯一事实来源。
-  const activePreviewPath = useMemo(() => {
-    const activeSidePaneTab =
-      sidePaneState?.tabs.find((tab) => tab.id === sidePaneState.activeTabId) ?? null;
-    return activeSidePaneTab?.type === "code-viewer"
-      ? (activeSidePaneTab.source.path ?? null)
-      : null;
-  }, [sidePaneState]);
   const findFileLinkOwnerWorkspace = useCallback(
     (
       targetPath: string,
@@ -2528,7 +2519,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       workspacePath={workspaceAbsPath}
       workspaceIdentity={workspaceIdentity}
       workspaceRemoteSessionId={workspaceRemoteSessionId}
-      activePreviewPath={activePreviewPath}
       onOpenFileManager={
         mobile
           ? (target) => {
@@ -3210,18 +3200,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             </AutomationsMainBreadcrumbFrame>
                           </main>
                         ) : (
-                          // P7 本体清除（spec §1-C3/C4）：vault 宿主面板旁路与保活层拆除，
-                          // chat 主视图回归唯一挂载（插件面板走侧栏沙箱链路，不经本层）。
-                          <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-                            <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-                              {renderChatFindDialog()}
-                              <ScopedErrorBoundary
-                                scope="workspace-chat"
-                                resetKeys={workspaceDraftResetKeys}
-                                variant="panel"
-                                className="h-full"
-                              >
-                                {/* Bugfix(2026-07-05, M3 验收)：pane 绑定必须用原始选择态 activeTaskId，
+                          <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+                            {renderChatFindDialog()}
+                            <ScopedErrorBoundary
+                              scope="workspace-chat"
+                              resetKeys={workspaceDraftResetKeys}
+                              variant="panel"
+                              className="h-full"
+                            >
+                              {/* Bugfix(2026-07-05, M3 验收)：pane 绑定必须用原始选择态 activeTaskId，
                                   不能用 meta 派生的 activeSessionId——v4 createSession 刚建的会话
                                   不在 taskListCache/optimistic 缓存里，meta 解析为 null 会让 pane
                                   永远停在 draft。v4 语义下 sessionId ≡ taskId，meta 只服务 Header 显示。
@@ -3300,14 +3287,12 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               )}
                             </ScopedErrorBoundary>
                           </main>
-                          </div>
                         )}
                       </div>
                     </section>
                   </ResizablePanel>
                   {isWebRemoteControlShell ||
-                  (workspaceMainView !== "automations" &&
-                    workspaceMainView !== "plugin-store") ? (
+                  (workspaceMainView !== "automations" && workspaceMainView !== "plugin-store") ? (
                     <AnimatedTerminalPanel
                       frameClassName={cn(
                         isSidePaneVisible

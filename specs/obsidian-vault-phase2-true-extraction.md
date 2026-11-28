@@ -603,7 +603,7 @@ knowledge-mcp-mapping.md`（含 onRunUpdated 订阅/轮询裁定与 g9 四动作
 | B5 vault_neighbors core handler+反向协议                             | **改造**                                 | 能力逻辑随 C1 迁插件 server，工具形态改 MCP（§4）                                                                                                                                                   |
 | B6 N1-N4 能力逻辑                                                    | **改造**                                 | 逻辑随服务进程；UI 段在 webview 重建（N2/N3/N4 写入仍走 L1/门面 CAS/L2 分级，语义不变）                                                                                                             |
 | B7 清单对账                                                          | **改造**                                 | P8 按 C10 重对账                                                                                                                                                                                    |
-| D1a 宿主能力独立开关（缺省开）                                       | **保留**                                 | 语义映射为「插件 hooks 缺省关 + server/面板随 appService/ui.surfaces 在场」；用户可关                                                                                                               |
+| D1a 宿主能力独立开关（缺省开）                                       | **退役（2026-11-29，分歧台账 76 R1）**  | 语义映射为「插件 hooks 缺省关 + server/面板随 appService/ui.surfaces 在场」；用户可关                                                                                                               |
 | D2 Jev 留模型能力域                                                  | **被终裁推翻→改造**                      | decision/ 随 C1 迁插件；档案热刷新/设置页表单不再适用，配置走 userConfig（等价损失 §11-D8）                                                                                                         |
 | D3 证据 gate 留 CLI 主管道                                           | **被终裁推翻→拆除**                      | gate 数据面（本体 DB）消失；语义随迁插件工具内复验（§4.2，收窄如实记录）                                                                                                                            |
 | D4 会话引用面留主程序                                                | **被终裁推翻→拆分（评审 2 轮 H3 修正）** | C5b 生产端拆除随面板走；**C5a 渲染端保留本体**（通用 chat 面消费 receipt 投影，非 vault 实现——「webview 内等价重建」对 chat 消费宿结构性不成立，撤销原表述）；citation 打开经 g9 双向 openWith 路由 |
@@ -697,3 +697,7 @@ receipts 数/审核账本行数与迁移前一致）→ vaultId/sourceEpoch 不�
 与 `specs/obsidian-knowledge.md`（行为契约）继续有效，其中 §1b（装配归属变更）标注
 被本文件 §1 清除清单取代。冲突裁决：实现归属与物理位置以本文件为准，行为语义以
 两份行为 spec 为准。
+
+### 12.1 补记：Highspeed 强制入队补写 conversationQuotes（2026-11-29，分歧台账 76 R17）
+
+`apps/drora-cli/packages/bootstrap/src/drora-protocol-v4/commands/handlers/session-flow.ts` 在 Highspeed 模型强制入队（不直跑）的路径上给排队条目补写 `conversationQuotes`（提交 398785a4f 引入），让排队条目保留证据引文链；官方自 v3.15.1 起该路径不写。这是有意分歧，回归用例见该处理器同目录的 v4-native-queue 测试。

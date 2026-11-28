@@ -818,3 +818,38 @@ knowledgeMigration ×1 既有项。
 - **存疑（审查判 E，25 件，保持现状）**：多为 Windows 路径形态、超时预算与 `X-Zcode-App-Version` 等外部契约头相关的测试改写，缺登记或跨平台证据；逐件清单见审查留档。
 - **未覆盖**：41–200 行与 200 行以上的 276 件差异未逐文件做语义审查（全部有保留分类归属，0 件无任何登记）；7,672 件本仓独有文件不在对齐范围内。
 - **依据**：审查留档在集成工作区 `out/upstream-v4/alignment-audit/`（差异清单 `inventory.tsv`、格式等价 `fmt-equivalent.tsv`、差异包 `packets/`、必查清单 `priority/MANIFEST.md`、各票结论 `reviews/`）与主检出 `out/upstream-v4/alignment-work/`，均不入库。
+
+## 台账 76：第二轮对齐官方——逐块判定、十七项裁定与登记补录（2026-11-29 登记）
+
+- **用户裁定（原话）**：「开始规划分析当前是否对齐了上游的 zcode 的开源实现，所有的代码能对齐上游的必须完整的对齐上游的实现，所有的文档、许可证声明等都要完整的对齐。先审查当前的合并是否还有差距，然后规划把你审查的差异继续合并过来」；审查结论与方案汇报后「按建议开始吧」（2026-11-29）。
+- **方法**：台账 75 之后与官方 v4.0.0（a4b444514）仍有 628 件不同、6 件官方独有。本轮先用脚本做确定性盘点——两侧各过同一份 prettier 配置后比较（剥掉排版差异）、逐块分类、按模块分 38 个审查包；再由审查员逐块判定、独立复核员挑错、不一致的交终裁；品牌字面量由两位裁定员独立出票；官方独有文件、本仓独有副本、许可证与声明另做专项核查；判「整文件回官方」的 46 件做了试套（临时换成官方版本跑类型检查与本仓回归后还原）。留档在集成工作区 `out/upstream-v4/alignment-audit2/`（不入库）：`merge-plan.md`（方案与文件归宿总表）、`final-verdicts.tsv`、`verdicts/`、`literal-arbitration.json`、`special/`、`probe/summary.txt`。
+- **判定分布（588 件可审文件）**：整文件回官方 52（文档 18＋代码/测试 34）；部分差异块回官方 56；全部保留 428（逐件有登记，见方案 §10）；需处理 51（18 件是同一块里一半取官方一半保留，按行拆开；33 件归入下列裁定）。另有品牌字面量 135 行：必须改回官方 12、本仓身份 120、需裁定 3。
+- **试套**：46 件整文件回官方后，CLI、ui、desktop e2e 三道类型检查与 `test:drora`（2218 条）、隔离组（24 条）全过；根类型检查 1 条错误，归因见 R2。
+- **专项**：官方独有 6 件全部维持缺席（强更四件＝D5，`packages/zcode-cua/test/availability.test.ts`＝台账 66，`packages/zcode-cua/vitest.config.ts`＝台账 14）；本仓独有副本里 5 件陈旧（`docs/Drora`、两件 `.drora-plugin/plugin.json` 夹具、`tui/tests/zz-app.test.ts`、`packages/web/src/webPlatform.ts`）；许可证与声明 20 件里 16 件对齐、4 件重生成（`README.md`、`README.en.md` 漏官方「UI Plugin」节与 logo 块且仍写同步到 v3.16.1；`third-party/copied-components.json` 的技能计数；`third-party/inventory.json`）。
+- **负载敏感口径（更正台账 75 的表述）**：被放宽超时或等待的测试，只有台账 74/75 点名的几件算已登记的负载敏感项，且它们都是官方原文；其余没有登记的放宽不是特性，一律恢复官方原文，落地时先隔离跑、再并行全量跑，并行下超时按台账 74/75 登记并单独复跑，不再放宽测试。本轮据此整文件回官方的有 `bootstrap/tests/drora-protocol.test.ts`、`protocol-unbound-resume.test.ts`、`cli/tests/tui-login-polling.test.ts`、`adapters/tests/mcp-resource-telemetry.test.ts` 与 `adapters/tests/exec.test.ts` 的两块。
+- **十七项裁定（用户「按建议」，均取方案建议）**：
+
+| 编号 | 事项 | 裁定与落地形态 |
+| --- | --- | --- |
+| R1 | Obsidian「宿主能力独立开关」`plugins.hostComponents`（D1a） | **退役**：写链齐全但 renderer 零调用、配置键零读取（消费它的注册门随 P7 拆除）。删写链与契约字段、相关测试；`specs/obsidian-vault-plugin-extraction.md` 与 `specs/obsidian-vault-phase2-true-extraction.md` §7 的 D1a 同步改注。与主检出在途改动重叠的 `bootstrap/tests/plugin-runtime-features.test.ts` 留到在途批落地后处理 |
+| R2 | server-remote fork 期重复实现 | **整链退役**：官方 v4.0.0 已把端点解析、服务端自描述、capability、连接内聚到 `packages/desktop/src/host/serverRemoteConnection.ts`（与本仓逐字节相同）。`packages/shared/src/server-remote.ts` 回官方（删 `resolveServerRemoteEndpoints`），删 `packages/services/src/server-remote/` 与 `packages/services/test/server-remote.node-test.mjs`，services 的 `./server-remote` 出口与 `ws` 依赖删除，`specs/server-remote-workspace.md` 改注 |
+| R3 | 请求头 `X-ZCode-App-Version` | 上游原文是驼峰 `ZCode`，本仓写成 `X-Zcode-App-Version`、站点插件仍发 `X-Drora-App-Version`。**补转换器占位并全仓统一为官方驼峰**（生产方与测试同改），回写改名规格「归因 wire header 豁免」的遗留项 |
+| R4 | `architecture-policy.yaml` 的过渡例外 `upstream-origin-files-modified-pending-commit-unmanaged` | **删除**（已失效：两文件 HEAD 与快照全等），台账 73 的例外计数 36 改 35 |
+| R5 | `pnpm-workspace.yaml` 的 12 行死排除 | **删除**（根 workspace 已无 CLI glob，负向排除无正向匹配；四插件不进安装面由「根无 CLI glob＋CLI 自身负向清单」双保证），台账 3 的依据行随之修订 |
+| R6 | 工程测试基线的回退目标（`scripts/engineering-tests/scope.mjs`） | **保代码**（回退到 `origin/HEAD`），修订台账 10 与 `docs/ci/affected-unit-test-baseline.md`：仅当 origin 指向本仓时语义正确 |
+| R7 | `.dockerignore` 多出的 6 行 | **保留并登记**：relay standalone 的 Dockerfile 以仓库根为构建上下文整仓 COPY，这 6 行有真实消费方（`specs/relay-v2-server.md` §8.6 只登记了 Dockerfile 与 compose） |
+| R8 | `ZCODE_CUA_PLUGIN_ROOT` 注入形态（`bootstrap/src/app/built-in-node-repl.ts`） | **随在途改动的方向落地**：`ZCODE_` 单写（官方原版形态，豁免区逐字消费面全读 `ZCODE_` 名），`server.ts` 与测试同批；占位登记进改名规格规则 0。该文件与在途改动整块撞行，留到在途批落地后处理 |
+| R9 | 未逐件登记的 win32 适配与门禁配套（8 件） | **逐件补登记后保留**：`official-plugin-runtime.ts` 的 spawn 路径归一、`bootstrap/tests/paths.test.ts` 的 `platformJoin`、`session-persistence.test.ts` 的 `rmTestTreeWithRetry`、`managed-renderer.tsx` 的 phase error 诊断字段、三件 `module.ts` 的 `publicEntrypoints`（embedded-browser-permission-contract、pluginSandbox、core/tool/search，本仓架构检查器下官方形态会新增 manifest-policy-mismatch）、`docs/runtime-tools/embedded-search-native-build.md` 的 bsdtar 句。逐件清单补进台账 75 的 win32 族与「其它」段 |
+| R10 | `prepare-agent-node-bundle.mjs` 簇与 koffi/sharp 种子替换 | **登记由 docs 级升格到规格后整组保留**（sharp/koffi 进包的唯一路径；官方门控在本仓恒不触发），顺手删双跑编排留下的死代码段 |
+| R11 | 桌面打包三项 | ① Resources/app 解包副本**移除**（仿的是官方 3.14.3 发行物，4.0.0 已无此目录）；② `zcode-cua-helper/runtime/cua-helper` 三重映射**收敛为官方映射＋最小自研**，Windows 实机验证后删；③ 维护邮箱 `dev@drora.z.ai` **保留并登记为本仓身份**（写进 deb/rpm 元数据，改名规格不涉联系方式）。三项都在 `electron-builder.config.js`，与在途改动相邻撞行，留到在途批落地后处理 |
+| R12 | `packages/ui/src/styles.css` 的兼容 token | **保留并登记**（`bg-muted` 等语义类被 101 个文件使用，含 15 个已登记特性文件；官方自己也悬空引用 `--color-ring`），同时删除零消费的 `--color-content-area` |
+| R13 | `settingsNavigation.ts` 与 `settingsPageConfig.ts` | h1 的 `../logger.js` 相对路径绕行**补登记保留**（node --test 可达图内有活消费方）；`modelProviderAdd`/`addProvider` 段无登记无生产方，**删除**并连带 `ModelProviderSection.tsx` 的认领行；`settingsPageConfig.ts` 的 Mic 行保留（语音分区的图标来源） |
+| R14 | 桌面主进程启动期麦克风权限探针 | **保留并登记**进 `specs/voice-agent-integration.md`（排障基础设施与授权兜底；与官方 v4.0.0 的按需 microphone-access 模块职责并存）。同块的 `systemPreferences` import 随之保留 |
+| R15 | 品牌文档两项 | ① 两份 2026-03-31 设计稿的回调 scheme **恢复 `zcode://`**（OAuth 回调是 wire 契约，先例见台账 75 对齐一）；② CUA 插件包名**写真实包名** `@zcode/zcode-cua-plugin`（与台账 71 的脚本侧处置一致） |
+| R16 | `core/src/tool/handlers/reply-to-channel.ts` | **回官方**：台账 75「其它」登记的理由与代码不符（`channelReplyResultSchema` 两树逐字相同且已含 `needs_clarification`），真实差异只是输出 schema 被展平；工具两树都注释停用，无运行时消费 |
+| R17 | `session-flow.ts` 强制入队补写 `conversationQuotes` | **保留并登记，补回归测试**（提交 398785a4f 引入，保留排队条目的证据引文链）；同块里与官方等价的 `fallbackReasonCode` 变量提取回官方 |
+
+- **登记补录（承方案 §5，随落地同步）**：忽略类配置并集（`.gitignore`、`.dockerignore`、`.prettierignore`、`.npmrc` 的 npmmirror 是网络环境适配）登记为本条；`.oxlintrc.json` 第 4 块的子条目（persona 六条反选、`!…runtime-provider-request-messages.ts`、`scripts/regression`、zcode-cua-helper 的 native/reverse 与 tools、`.tmp-work`、`**/.tmp-*`）挂到台账 73；`.oxfmtrc.json` 的三份文档豁免挂到台账 7；架构检查器 `publicEntrypoints` 门禁（`scripts/architecture/index.mjs`、`policy.mjs` 与回归用例，提交 c05a6e9b2）与台账 68(k)、75 的配套关系在此点名；mcp-oauth 夹具指回 `specs/upstream-v3.15.1-migration.md`「CLI 回归夹具与工作区边界」；plugin-hook 子进程入口（`main.ts`、`run.ts`、`plugin-hook-command.ts`）的规格登记在 `specs/obsidian-plugin.md`「新增宿主契约」；`userActionTraceCatalog` 的 `settings.drora` 组 13 个动作名按分区级登记覆盖；台账 5 的 vault 侧栏入口（`handleOpenVault`、`vaultActive`）已随 P7 失效；台账编号勘误——台账 53 缺号、「台账 16」重号（本文件「stdio 14 工具退役」与更早的一条）、台账 73 的 `.gitattributes`「29 条」应为 14 条本仓独有；`extension-host/CONTRACT.md` 的版本行（写 1.3.0，`manifest.ts` 为 1.4.0）是官方文档自身不一致；`ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL` 的 host env 透传登记在 `specs/mac-cua-helper-app-alignment.md` §四.4；`featureSuggestedPrompts.ts` 仍拼 `drora-cua/icon.png`（CDN 404），随 B1 修为 `zcode-cua`。
+- **引述不改**：品牌字面量的「改回官方」只适用于描述当前事实的文档与代码，不适用于对既往违例的引述——台账 73 的「`cdn.drora-ai.com` → `cdn.zcode-ai.com`」、`docs/upstream/` 下历次合并的差分与验收归档、`docs/upstream/zcode-v3.15.1-completeness-review.md` 等存档原文照留。
+- **转换器缺口（独立批次）**：`scripts/upstream/transform-upstream-tree.mjs` 的规则 0 占位漏了 `@zcode/zcode-cua-plugin`、驼峰 `X-ZCode-App-Version`、裸段 `zcode-plan`、链式默认值 `?.trim() || "zcode"`，以及台账 68(m) 一族（`ZCODE_CUA_PERMISSION_BROKER_SOCKET`、`ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER`、`@zcode/zcode-cua`、`@zcode/zcode-cua-helper-runtime`、`com/zcode/request-context`、`zcode-node-repl-mcp|call`、`ZCODE_CUA_PLUGIN_ROOT`）。本轮补占位并加引擎回归；不补的话每次同步都会把这些错名当「官方新内容」带回来。
+- **落地与范围**：与主检出在途改动重叠的 24 件（清单见方案 §4）本轮不动，等在途批提交后再对；逐批提交与验证结果见本条末尾的落地记录。

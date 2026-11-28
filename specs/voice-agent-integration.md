@@ -1674,3 +1674,7 @@ sequenceDiagram
 10. OpenAI transcriptions 端点事实（`POST /v1/audio/transcriptions`：Bearer + multipart file/model，model ∈ {whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe}，language/prompt/response_format 参数，webm 在支持格式列表）：developers.openai.com「Create Transcription」API reference 与 Speech-to-Text 指南，经 WebSearch 结果摘要核验（未直接抓取原页）。
 11. SiliconFlow 双端点事实（transcriptions：Bearer + multipart file/model，model ∈ {FunAudioLLM/SenseVoiceSmall, TeleAI/TeleSpeechASR}，响应 `{"text"}`，≤50MB/≤1h；speech：Bearer + JSON model/input/voice/response_format/speed(0.25–4)/gain/stream，响应二进制音频，样本模型 fnlp/MOSS-TTSD-v0.5、CosyVoice2-0.5B 页签）：docs.siliconflow.cn 官方 API 文档两页，经 webReader 全文抓取核验；**transcriptions 支持的容器格式列表未在抓取内容中出现**，MediaRecorder webm/opus 可用性列 TV-8 spike。
 12. 调研报告引用（`docs/voice-agent-research-2026-10-22.md`，本仓文件）：§6.6 事件协议收敛、§7.2 Chat Completions 整段音频「适合异步整段」、§4.2 GLM-4-Voice 停更 2024-12 + 商用登记（HF 协议）、§4.5 许可红线（SenseVoiceSmall 自定义 model-license、CosyVoice2-0.5B Apache-2.0 存疑、CosyVoice 3.0 未核）、§6.2 MiniMax 无公开 S2S 协议文档仅 T2A、§1.3 中文栈自托管路线。调研报告对「各厂商 OpenAI 兼容 /v1/audio/* 端点覆盖面」未核验——本附录 8-11 为本轮补核，覆盖面仍以各家文档为准。
+
+## 附录 E：启动期麦克风授权探针登记（2026-11-29，分歧台账 76 R14）
+
+`packages/desktop/src/main/index.ts` 在启动期用 `systemPreferences` 探测麦克风 TCC 授权状态（提交 916071069 引入），用于排障与授权兜底；没有这项登记时它会被当成无出处的偏离回退给官方。与官方 v4.0.0 按需触发的 microphone-access 模块职责并存：官方模块负责用时申请，本探针负责启动时把真实授权状态提前暴露给语音链路。它含用户可见行为（启动期可能弹系统授权框）。状态所有者仍是 macOS 的 TCC；本探针只读，不申请授权。

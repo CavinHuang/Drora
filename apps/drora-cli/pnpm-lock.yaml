@@ -69,7 +69,7 @@ importers:
         specifier: ^3.0.58
         version: 3.0.136(zod@4.6.5)
       '@ai-sdk/openai-compatible':
-        specifier: 2.0.60
+        specifier: ^2.0.58
         version: 2.0.60(patch_hash=9182206529689dd9c3bece9d5ae977824bfbe9ee6db2f297f0f9f65e158d366f)(zod@4.6.5)
       '@drora/contracts':
         specifier: workspace:*

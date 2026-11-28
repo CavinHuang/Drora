@@ -790,7 +790,7 @@
     "docs/knip/docs/src/styles/theme-light.css": "e2e85900fd43b5b563f56b9ce7e2a09f07d7420a78e80f0133efffeb8fce2aa0",
     "docs/knip/docs/src/util/post.ts": "6d7c45bd29035a73f1b67d24524760c7e317f367d32216de2c9a240dda7a40d1",
     "docs/knip/docs/tsconfig.json": "662b1f10a5e572b49a45669e4be9ee46c22f987dcf277c204948777b367df1cd",
-    "package.json": "f5d8e9ec848294c103f7ddeb30668703c7e6e9f570a6a9abc0d091be35911c0b",
+    "package.json": "bd504dc6388226c32d63f00a373a4571f24bba066c7429f2dbff4f5dd1c5b4f8",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
     "packages/desktop/package.json": "2be44ab1c0c2c49938134a3ca589b9780d1815d763386a35a56e8dc548782045",
@@ -2090,7 +2090,7 @@
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
     "packages/ui/src/lib/builtinSkillI18n.ts": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93",
-    "packages/ui/src/styles.css": "6286ec0bedf2139157c31088011ce3c653352a18905dbbb0a222a65bb7888c80",
+    "packages/ui/src/styles.css": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "0c6f34424d9342703c12209348b5eaecd281f1c2fed7a7974ba0382f4c52eee3",
     "packages/web/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
@@ -3251,7 +3251,7 @@
     "patches/vitest@4.1.7.patch": "11fdb66aa985e1d77e68752deeb7c1130ae33c9a4e2968f23aae8adaf8bc9ba0",
     "patches/wdio-electron-service@9.2.1.patch": "52481dae5e76772fcb8c2a9ff42feb3d0e1478e28815a4b975c81b9287e3385f",
     "pnpm-lock.yaml": "da1fc8107ae07b0a0a6fcb7faa3097b789d5c817e182cc19003b0e503cf7fe3f",
-    "pnpm-workspace.yaml": "62ecec3004f3ddbd3141fca5e4b7edeb14c1aadfadde9926370592d6d8d6acc4",
+    "pnpm-workspace.yaml": "8bfb73cdcbc2eb794c621e0dbb69a7716fe9022322195480989ed72671b5d733",
     "scripts/license-texts/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "scripts/native-search-tools-config.mjs": "f0a9b98cf7cc00b099b52204d65134c599f0f44224b2958b9294acc616c72a16",
     "scripts/remote-native-search-tools-config.mjs": "2ddb7054e219ea487596cbdcb83d5c7eac9f239cfe169cfac22e3759d95d7c35",
@@ -19486,7 +19486,7 @@
         },
         {
           "file": "packages/ui/src/styles.css",
-          "sha256": "6286ec0bedf2139157c31088011ce3c653352a18905dbbb0a222a65bb7888c80"
+          "sha256": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994"
         }
       ]
     },

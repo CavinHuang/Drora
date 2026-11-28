@@ -12,16 +12,16 @@
 
 ### 1.1 精确 Git 边界
 
-| 项目        | 值                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------ |
-| MR          | `!1466` — `Draft: feat(off-peak): 闲时任务 Off-Peak Task`                            |
-| Base SHA    | `14a62011d582ccbd20ef4c274892ae0dea076bd9`                                           |
-| MR Head SHA | `cc3980d2a1f1523f362cb1a6e80d5ba2482cc5b7`                                           |
-| 对比范围    | `14a62011d582ccbd20ef4c274892ae0dea076bd9..cc3980d2a1f1523f362cb1a6e80d5ba2482cc5b7` |
-| 提交数      | 60 个（55 个 non-merge + 5 个分支同步 merge commit）                                 |
-| 文件数      | 115                                                                                  |
-| 行数        | `+14,429 / -1,707`                                                                   |
-| MR 状态     | Draft、Open、无冲突；最新 pipeline 处于 manual/blocked                               |
+| 项目 | 值 |
+|---|---|
+| MR | `!1466` — `Draft: feat(off-peak): 闲时任务 Off-Peak Task` |
+| Base SHA | `14a62011d582ccbd20ef4c274892ae0dea076bd9` |
+| MR Head SHA | `cc3980d2a1f1523f362cb1a6e80d5ba2482cc5b7` |
+| 对比范围 | `14a62011d582ccbd20ef4c274892ae0dea076bd9..cc3980d2a1f1523f362cb1a6e80d5ba2482cc5b7` |
+| 提交数 | 60 个（55 个 non-merge + 5 个分支同步 merge commit） |
+| 文件数 | 115 |
+| 行数 | `+14,429 / -1,707` |
+| MR 状态 | Draft、Open、无冲突；最新 pipeline 处于 manual/blocked |
 
 本地分支当前还额外包含 `5c6d0e9d7f chore: release v3.5.3-alpha.0`。它不在上述 MR Head 内，因此不计入本文的 MR 改动。本文自身也是对该远端 Head 的审计产物，不计入 115 个原始 changed paths；若后续把本文推入源分支，MR 文件数会相应增加。
 
@@ -62,13 +62,13 @@
 
 这是本 MR 最容易混淆的边界：
 
-| 场景                                         | 模型选择栏/Session 常驻模型                              | 当前请求真正使用的 provider                                                    |
-| -------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 首次闲时派发创建 session                     | 用户 workspace 的默认模型；完整保留 `providerId/modelId` | 该自动执行 turn 临时使用内置 `builtin:offpeak-idle-plan`                       |
-| 后续 ticket 分段续跑                         | 仍是同一 session 的用户常驻模型                          | 续跑 turn 再临时使用 `builtin:offpeak-idle-plan`                               |
-| 自动 turn 结束后                             | 恢复用户常驻模型                                         | 后续普通消息使用用户 provider                                                  |
-| 自动 turn 尚未结束时触发 permission approval | 模型栏仍显示用户常驻模型                                 | **当前实现仍处于同一个 idle-plan turn，批准不会切换 provider**                 |
-| 自动 turn 忙碌时用户补发 prompt              | 模型栏仍显示用户常驻模型                                 | 消息先排队；自动 turn 清理 overlay 并恢复模型后才 drain，因此使用用户 provider |
+| 场景 | 模型选择栏/Session 常驻模型 | 当前请求真正使用的 provider |
+|---|---|---|
+| 首次闲时派发创建 session | 用户 workspace 的默认模型；完整保留 `providerId/modelId` | 该自动执行 turn 临时使用内置 `builtin:offpeak-idle-plan` |
+| 后续 ticket 分段续跑 | 仍是同一 session 的用户常驻模型 | 续跑 turn 再临时使用 `builtin:offpeak-idle-plan` |
+| 自动 turn 结束后 | 恢复用户常驻模型 | 后续普通消息使用用户 provider |
+| 自动 turn 尚未结束时触发 permission approval | 模型栏仍显示用户常驻模型 | **当前实现仍处于同一个 idle-plan turn，批准不会切换 provider** |
+| 自动 turn 忙碌时用户补发 prompt | 模型栏仍显示用户常驻模型 | 消息先排队；自动 turn 清理 overlay 并恢复模型后才 drain，因此使用用户 provider |
 
 多 provider 用户的 session 常驻模型不是“任取第一个 provider”。host 首次派发前调用 `workspace/readState(preferWorkspaceDefaults=true)`，按以下顺序选择仍在 available 集合中的完整模型引用：
 
@@ -96,11 +96,11 @@
 
 这里有三层不同队列，不能混成一个全局 FIFO：
 
-| 层                   | 保存位置                           | 排的是什么                                                  | 权威性                    |
-| -------------------- | ---------------------------------- | ----------------------------------------------------------- | ------------------------- |
-| 服务端 ticket 队列   | Off-Peak 服务端                    | 用户取到的 ticket，返回 `position` 并在低峰时转 `ready`     | 闲时准入顺序的权威        |
-| scheduler 可派发队列 | 本地 `off_peak_tasks` + claim 字段 | 已同步为 `schedulable=true` 的本地任务，按 `queued_at` 认领 | 本机 host 派发顺序        |
-| 对话消息队列         | session/agent 现有运行时           | agent busy 时用户补发的普通 prompt                          | 仅该 session 内的消息顺序 |
+| 层 | 保存位置 | 排的是什么 | 权威性 |
+|---|---|---|---|
+| 服务端 ticket 队列 | Off-Peak 服务端 | 用户取到的 ticket，返回 `position` 并在低峰时转 `ready` | 闲时准入顺序的权威 |
+| scheduler 可派发队列 | 本地 `off_peak_tasks` + claim 字段 | 已同步为 `schedulable=true` 的本地任务，按 `queued_at` 认领 | 本机 host 派发顺序 |
+| 对话消息队列 | session/agent 现有运行时 | agent busy 时用户补发的普通 prompt | 仅该 session 内的消息顺序 |
 
 `next_poll_at` 虽被写入任务表，但当前 service 使用一个共享 timer 驱动整批非终态 ticket 的轮询，并不是为每条 task 建独立定时器。
 
@@ -193,14 +193,14 @@ POST /ticket
 
 ### 4.3 两轴映射与重要偏差
 
-| 服务端状态  | 本地同步动作                                                   | 客户端常见状态                     |
-| ----------- | -------------------------------------------------------------- | ---------------------------------- |
-| `queued`    | `schedulable=false`，写 position                               | `queued` 或 `paused`               |
-| `ready`     | `schedulable=true`，唤醒 scheduler                             | `queued`，随后可派发               |
-| `active`    | 保持已激活快照                                                 | 通常 `running`                     |
-| `expired`   | queued 任务自动 retake；running 由 messages `3102` 闭环 retake | 回到 `queued`                      |
-| `settled`   | 清除可调度快照                                                 | 一般已终态；意外初态可能滞留       |
-| `not_found` | 当前 sync 忽略，不自动 retake                                  | 可能滞留；用户 Continue 可触发重取 |
+| 服务端状态 | 本地同步动作 | 客户端常见状态 |
+|---|---|---|
+| `queued` | `schedulable=false`，写 position | `queued` 或 `paused` |
+| `ready` | `schedulable=true`，唤醒 scheduler | `queued`，随后可派发 |
+| `active` | 保持已激活快照 | 通常 `running` |
+| `expired` | queued 任务自动 retake；running 由 messages `3102` 闭环 retake | 回到 `queued` |
+| `settled` | 清除可调度快照 | 一般已终态；意外初态可能滞留 |
+| `not_found` | 当前 sync 忽略，不自动 retake | 可能滞留；用户 Continue 可触发重取 |
 
 重要偏差：本地 `running` 在 `sendPrompt` 返回 ACK 后就写入，而 gateway 是否真正通过 messages 细阀发生在之后。因此遇到 `429/3105` 等待时，UI 会显示 running，而不是独立的“服务端容量排队中”。
 
@@ -220,34 +220,34 @@ POST /ticket
 
 存储位于现有 tasks-index SQLite。连接启用 WAL、`synchronous=NORMAL`、`busy_timeout=5000`。
 
-| 列                             | 含义                                      |
-| ------------------------------ | ----------------------------------------- |
-| `off_peak_task_id`             | 稳定任务主键/服务端 task_id               |
-| `server_ticket_id`             | 当前 ticket id                            |
-| `title`                        | 用户标题                                  |
-| `conversation_id`              | Drora task id                             |
-| `session_id`                   | 可复用 Agent session id                   |
-| `prompt`                       | Instructions                              |
-| `permission_mode`              | build/edit/plan/yolo 等现有 task mode     |
-| `model`                        | idle plan 自动 turn 模型                  |
-| `thought_level`                | 推理档位；增量 migration 补列             |
-| `workspace_key`                | workspace 身份隔离 key                    |
-| `workspace_path`               | 实际路径                                  |
-| `workspace_identity`           | 可选远端 identity                         |
-| `status`                       | 客户端七态                                |
-| `queued_at`                    | 本地 FIFO 排序时间                        |
-| `started_at` / `ended_at`      | 生命周期时间                              |
-| `failure_reason`               | 失败原因                                  |
-| `files_changed`                | best-effort 变更文件数                    |
-| `settled_at`                   | 服务端核销 ACK 时间                       |
-| `history_deleted_at`           | History 逻辑删除时间；增量 migration 补列 |
-| `registered_at`                | 取号成功时间                              |
-| `schedulable`                  | 服务端 ready 的本地快照                   |
-| `queue_position`               | 服务端队列位置                            |
-| `next_poll_at`                 | 服务端建议的下次轮询时间快照              |
-| `claim_running` / `claimed_at` | scheduler 认领锁与时间                    |
-| `attempt_count` / `last_error` | 派发记录/诊断字段                         |
-| `created_at` / `updated_at`    | 本地审计时间                              |
+| 列 | 含义 |
+|---|---|
+| `off_peak_task_id` | 稳定任务主键/服务端 task_id |
+| `server_ticket_id` | 当前 ticket id |
+| `title` | 用户标题 |
+| `conversation_id` | Drora task id |
+| `session_id` | 可复用 Agent session id |
+| `prompt` | Instructions |
+| `permission_mode` | build/edit/plan/yolo 等现有 task mode |
+| `model` | idle plan 自动 turn 模型 |
+| `thought_level` | 推理档位；增量 migration 补列 |
+| `workspace_key` | workspace 身份隔离 key |
+| `workspace_path` | 实际路径 |
+| `workspace_identity` | 可选远端 identity |
+| `status` | 客户端七态 |
+| `queued_at` | 本地 FIFO 排序时间 |
+| `started_at` / `ended_at` | 生命周期时间 |
+| `failure_reason` | 失败原因 |
+| `files_changed` | best-effort 变更文件数 |
+| `settled_at` | 服务端核销 ACK 时间 |
+| `history_deleted_at` | History 逻辑删除时间；增量 migration 补列 |
+| `registered_at` | 取号成功时间 |
+| `schedulable` | 服务端 ready 的本地快照 |
+| `queue_position` | 服务端队列位置 |
+| `next_poll_at` | 服务端建议的下次轮询时间快照 |
+| `claim_running` / `claimed_at` | scheduler 认领锁与时间 |
+| `attempt_count` / `last_error` | 派发记录/诊断字段 |
+| `created_at` / `updated_at` | 本地审计时间 |
 
 索引：
 
@@ -426,13 +426,13 @@ desktop/scheduler restart
 
 ### 7.1 五个概念端点
 
-| 用途         | 方法与路径                                    | 调用方                |
-| ------------ | --------------------------------------------- | --------------------- |
-| 创建资格快照 | `GET /api/v1/off-peak/ticket/availability`    | host service          |
-| 取号         | `POST /api/v1/off-peak/ticket`                | host service          |
-| 批量查票     | `POST /api/v1/off-peak/ticket/status`         | host service          |
-| 核销         | `POST /api/v1/off-peak/ticket/:id/settle`     | host service          |
-| 模型消息     | `POST /api/v1/off-peak/anthropic/v1/messages` | agent 内临时 provider |
+| 用途 | 方法与路径 | 调用方 |
+|---|---|---|
+| 创建资格快照 | `GET /api/v1/off-peak/ticket/availability` | host service |
+| 取号 | `POST /api/v1/off-peak/ticket` | host service |
+| 批量查票 | `POST /api/v1/off-peak/ticket/status` | host service |
+| 核销 | `POST /api/v1/off-peak/ticket/:id/settle` | host service |
+| 模型消息 | `POST /api/v1/off-peak/anthropic/v1/messages` | agent 内临时 provider |
 
 早期文档中的“四接口”只数 ticket 管理接口；加入 availability 后，按产品链路应理解为四个 ticket JSON 接口加一个 model endpoint。
 
@@ -461,13 +461,13 @@ desktop/scheduler restart
 
 ### 7.4 主要业务码
 
-| HTTP/业务码    | 处理                                                            |
-| -------------- | --------------------------------------------------------------- |
-| `3101`         | 无资格，创建失败，由 UI 展示对应错误                            |
-| `3103`         | 当前不可取号/额度限制，刷新 availability；不落永久本地 bool     |
+| HTTP/业务码 | 处理 |
+|---|---|
+| `3101` | 无资格，创建失败，由 UI 展示对应错误 |
+| `3103` | 当前不可取号/额度限制，刷新 availability；不落永久本地 bool |
 | `429` / `3105` | messages 容量队列，按 Retry-After 等待且不消耗普通 retry budget |
-| `400` / `3102` | ticket 不可用，产生稳定 marker，换票续跑                        |
-| legacy `3001`  | 仅作为旧 gateway 兼容，同 3102                                  |
+| `400` / `3102` | ticket 不可用，产生稳定 marker，换票续跑 |
+| legacy `3001` | 仅作为旧 gateway 兼容，同 3102 |
 
 ## 8. OffPeakTaskService：取号、同步和核销
 
@@ -604,18 +604,18 @@ MR 中间曾实现 `limit.max_tasks/sliding_window` 静态配置和按本地 `cr
 
 ### 11.2 环境变量
 
-| 变量                                       | 作用                             |
-| ------------------------------------------ | -------------------------------- |
-| `DRORA_OFFPEAK_MOCK`                       | 开启 mock                        |
-| `DRORA_OFFPEAK_MOCK_PORT`                  | 覆盖固定端口                     |
-| `DRORA_OFFPEAK_MOCK_READY_DELAY_MS`        | queued 到 ready 延迟，默认 15 秒 |
-| `DRORA_OFFPEAK_MOCK_READY_TTL_MS`          | ready 未使用有效期，默认 5 分钟  |
-| `DRORA_OFFPEAK_MOCK_ACTIVE_MS`             | active 时长，默认 3 小时         |
-| `DRORA_OFFPEAK_MOCK_QUEUE_429_COUNT`       | messages 前 N 次回 429/3105      |
-| `DRORA_OFFPEAK_MOCK_QUOTA_COUNT`           | take 前 N 次回 3103              |
-| `DRORA_OFFPEAK_MOCK_AVAILABILITY_BLOCK_MS` | availability 暂时不可取号        |
-| `DRORA_OFFPEAK_MOCK_RETRY_AFTER_S`         | Retry-After，默认 5 秒           |
-| `DRORA_OFFPEAK_MOCK_NEXT_POLL_S`           | next_poll_after，默认 5 秒       |
+| 变量 | 作用 |
+|---|---|
+| `DRORA_OFFPEAK_MOCK` | 开启 mock |
+| `DRORA_OFFPEAK_MOCK_PORT` | 覆盖固定端口 |
+| `DRORA_OFFPEAK_MOCK_READY_DELAY_MS` | queued 到 ready 延迟，默认 15 秒 |
+| `DRORA_OFFPEAK_MOCK_READY_TTL_MS` | ready 未使用有效期，默认 5 分钟 |
+| `DRORA_OFFPEAK_MOCK_ACTIVE_MS` | active 时长，默认 3 小时 |
+| `DRORA_OFFPEAK_MOCK_QUEUE_429_COUNT` | messages 前 N 次回 429/3105 |
+| `DRORA_OFFPEAK_MOCK_QUOTA_COUNT` | take 前 N 次回 3103 |
+| `DRORA_OFFPEAK_MOCK_AVAILABILITY_BLOCK_MS` | availability 暂时不可取号 |
+| `DRORA_OFFPEAK_MOCK_RETRY_AFTER_S` | Retry-After，默认 5 秒 |
+| `DRORA_OFFPEAK_MOCK_NEXT_POLL_S` | next_poll_after，默认 5 秒 |
 
 WDIO 管理流把 ready delay 设为 60 秒，避免任务在 UI 操作过程中抢先执行；额度 pre-gate spec 将 availability block 设为 1 小时。
 
@@ -706,18 +706,18 @@ AppSettings.keepAwakeWhileRunning
 
 ### 15.1 新增/扩展自动化测试
 
-| 层                   | 覆盖                                                                      |
-| -------------------- | ------------------------------------------------------------------------- |
-| adapter retry        | 9 类 429/3105/3102、Retry-After、generate/stream 边界与普通 provider 隔离 |
-| Repo                 | 16 类建表、状态守卫、claim、恢复、续跑、History、settle outbox            |
-| Service              | 10 类创建、暂停/继续、同步、续票、取消/核销与错误分流                     |
-| Server client/mock   | 7 类接口解析、信封、null position、availability、状态推进、错误码         |
-| Runtime model        | 5 类双凭证、provider 构造、用户模型选择、多 provider 回退                 |
-| Client config/gray   | 5 类配置开关、allowed models、availability fail-closed/refresh            |
-| 端到端服务集成       | 3 类 mock take → ready → dispatch/续跑闭环                                |
-| Scheduler settlement | 3 类 success/permanent/transient 与退避                                   |
-| UI                   | project options、store 并发、History 映射、toast、remote mobile 隐藏      |
-| WDIO                 | 创建/管理流、额度 availability pre-gate 两条 spec                         |
+| 层 | 覆盖 |
+|---|---|
+| adapter retry | 9 类 429/3105/3102、Retry-After、generate/stream 边界与普通 provider 隔离 |
+| Repo | 16 类建表、状态守卫、claim、恢复、续跑、History、settle outbox |
+| Service | 10 类创建、暂停/继续、同步、续票、取消/核销与错误分流 |
+| Server client/mock | 7 类接口解析、信封、null position、availability、状态推进、错误码 |
+| Runtime model | 5 类双凭证、provider 构造、用户模型选择、多 provider 回退 |
+| Client config/gray | 5 类配置开关、allowed models、availability fail-closed/refresh |
+| 端到端服务集成 | 3 类 mock take → ready → dispatch/续跑闭环 |
+| Scheduler settlement | 3 类 success/permanent/transient 与退避 |
+| UI | project options、store 并发、History 映射、toast、remote mobile 隐藏 |
+| WDIO | 创建/管理流、额度 availability pre-gate 两条 spec |
 
 ### 15.2 Conversation catalog
 
@@ -748,7 +748,7 @@ AppSettings.keepAwakeWhileRunning
 - 开发态桌面数据与默认 `~/.drora` 生产数据隔离。
 - 文档和 root build script test 同步。
 - `pnpm dev:desktop:test` 的既有语义未被改成相同入口。
-- OAuth 自定义 scheme `drora://` 仍可能与已安装正式版竞争，这是隔离 data dir 无法解决的系统注册边界。
+- OAuth 自定义 scheme `zcode://` 仍可能与已安装正式版竞争，这是隔离 data dir 无法解决的系统注册边界。
 
 ### 16.3 文档
 
@@ -768,16 +768,16 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 
 ## 17. MR 内被替代或反复修正的方案
 
-| 主题                   | 中间态                                                | MR Head 最终态                                                  |
-| ---------------------- | ----------------------------------------------------- | --------------------------------------------------------------- |
-| 额度预判               | D36 `limit.max_tasks/sliding_window` + 本地 createdAt | D39 server availability snapshot + POST 最终权威                |
-| Keep Awake             | 开关且 active count > 0 才 blocker                    | 全局开关打开即 blocker                                          |
-| Session 模型           | 首次创建可能落到 provider 排序第一项                  | workspace default → lastUsed → current，保留完整 provider/model |
-| 临时 provider 生命周期 | turn 后恢复时机有排队消息串 provider 风险             | ready/queue drain 前恢复并清理 turn overlay                     |
-| ticket expired code    | 早期 3001                                             | 3102 为正式码，保留 3001 兼容                                   |
-| UI                     | 多轮 Figma 对齐                                       | 创建 composer、两列卡片、History、边缘态与锁定态收敛            |
-| 接口数量表述           | 四个接口                                              | 四个 ticket JSON 接口 + 一个 messages endpoint                  |
-| 立即执行               | 早期方案保留                                          | v1 删除立即执行入口                                             |
+| 主题 | 中间态 | MR Head 最终态 |
+|---|---|---|
+| 额度预判 | D36 `limit.max_tasks/sliding_window` + 本地 createdAt | D39 server availability snapshot + POST 最终权威 |
+| Keep Awake | 开关且 active count > 0 才 blocker | 全局开关打开即 blocker |
+| Session 模型 | 首次创建可能落到 provider 排序第一项 | workspace default → lastUsed → current，保留完整 provider/model |
+| 临时 provider 生命周期 | turn 后恢复时机有排队消息串 provider 风险 | ready/queue drain 前恢复并清理 turn overlay |
+| ticket expired code | 早期 3001 | 3102 为正式码，保留 3001 兼容 |
+| UI | 多轮 Figma 对齐 | 创建 composer、两列卡片、History、边缘态与锁定态收敛 |
+| 接口数量表述 | 四个接口 | 四个 ticket JSON 接口 + 一个 messages endpoint |
+| 立即执行 | 早期方案保留 | v1 删除立即执行入口 |
 
 ## 18. 已知缺口、风险与技术债务
 
@@ -821,72 +821,73 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 - [ ] 在目标环境执行 pending WDIO/真实服务联调，验证 availability、ready、429、3102、settle。
 - [ ] 确认 CI API source 放宽和 mise data-dir 隔离确实应与该 MR 一起合入。
 
+
 ## 20. 提交演进全表
 
 该表用于解释 MR 内方案为何出现旧文案或被后续提交替代；最终行为仍以 MR Head 代码为准。
 
-|   # | Commit       | 日期       | 主题                                                                                                                |
-| --: | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------- |
-|   1 | `d8ed02147a` | 2026-07-15 | docs(off-peak-task): 设计收敛 D22-D31——四接口契约/长等待策略/Automations 范式定案/灰度开关                          |
-|   2 | `ffe085c903` | 2026-07-15 | docs(off-peak-task): 修正领域模型陈旧片段——对齐 D28-D30 定案                                                        |
-|   3 | `6070fe0ee2` | 2026-07-15 | feat(off-peak): shared 领域类型与派发协议消息对（MR1 之一）                                                         |
-|   4 | `d5f9f3ce7d` | 2026-07-15 | feat(off-peak): off_peak_tasks 存储与 OffPeakTaskRepo 状态机守卫（MR1 之二）                                        |
-|   5 | `7fc49a1c17` | 2026-07-15 | chore: merge origin/main into feat/automations_v2                                                                   |
-|   6 | `9f57eb9a88` | 2026-07-15 | docs(off-peak-task): §11 六项开工前 spike 结论落档（2026-07-15 全部完成）                                           |
-|   7 | `bdaa94be53` | 2026-07-15 | docs(off-peak-task): D32/D33 定案落档——砍掉立即执行 + per-turn 注入 + 单批交付                                      |
-|   8 | `ba1d737838` | 2026-07-15 | feat(off-peak): 调度链路——scheduler tick 认领派发 + main 路由 + host OffPeakRun（工序 2）                           |
-|   9 | `5e5cf11c60` | 2026-07-15 | docs(off-peak-task): E2E case catalog OP 组登记 + 覆盖矩阵剪枝定案                                                  |
-|  10 | `de39441e30` | 2026-07-15 | feat(off-peak): repo 续跑回队/外部主键/非终态清单 + 3001 稳定错误标记（工序 3 之一）                                |
-|  11 | `324a1cb27f` | 2026-07-15 | feat(off-peak): 服务端四接口客户端 + 进程内 mock 网关（工序 3 之二）                                                |
-|  12 | `6d133cb8ef` | 2026-07-15 | feat(off-peak): offPeakTaskService 编排——创建取号/取消/Pause-Continue/同步轮询/核销 outbox/3001 续跑（工序 3 之三） |
-|  13 | `8c64637d51` | 2026-07-15 | feat(off-peak): 适配层排队重试协议——429/3105 豁免预算无限探测 + 3001 续跑标记（工序 3 之四）                        |
-|  14 | `42a3842a79` | 2026-07-15 | feat(off-peak): per-turn runtimeModel 注入——idle plan 单轮生效零持久化（工序 3 之五，D33 落地）                     |
-|  15 | `8b5cc76028` | 2026-07-15 | feat(off-peak): client/configs 灰度配置接入——getOffPeakClientConfig + 有效开启判据（工序 3 之六，D31）              |
-|  16 | `86de3d93c9` | 2026-07-15 | feat(off-peak): host 运行时装配——mock 网关/双凭证/per-turn 派发/3001 续跑闭环（工序 3 之七，收口）                  |
-|  17 | `b28f8bf883` | 2026-07-15 | feat(off-peak): IOffPeakTaskService 专用服务通道——renderer RPC 接入面（工序 4 之一）                                |
-|  18 | `3c998f3d39` | 2026-07-15 | feat(off-peak): Automations 主视图 UI——三 Tab/创建表单/列表卡片/灰度门控（工序 4 之二）                             |
-|  19 | `8d21d75de4` | 2026-07-15 | feat(off-peak): keep-awake powerSaveBlocker——执行中阻止闲置休眠（工序 4 之三，D4/D30-3）                            |
-|  20 | `2efe656380` | 2026-07-15 | feat(off-peak): 系统通知——完成/失败/等确认三 variant（工序 5 之一，D10/D30-5）                                      |
-|  21 | `1c3316e264` | 2026-07-15 | test(off-peak): mock 网关固定响应模式 + 端到端集成测试（工序 5 之二）                                               |
-|  22 | `f896aba939` | 2026-07-15 | docs(off-peak-task): 实现说明——全链路图 + 关键文件地图 + 计费边界踩坑 + 本地演示                                    |
-|  23 | `feabfd94fb` | 2026-07-15 | feat(off-peak): 侧栏 Group 系统分组「Idle-time task」（spec §5 侧栏，D28/D30-5）                                    |
-|  24 | `2aa9a953d1` | 2026-07-15 | test(off-peak): WDIO 创建/管理 E2E + mock 网关 E2E 接线（工序 5 之三）                                              |
-|  25 | `250f4e63f9` | 2026-07-15 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task                                                  |
-|  26 | `83d85fda4f` | 2026-07-15 | test(off-peak): 修复 e2eBeforeSessionSetup 单测——补 startOffPeakMockIfNeeded stub                                   |
-|  27 | `d64f9d8b77` | 2026-07-15 | fix(off-peak): 闲时任务 tab 泄漏定时任务 UI——空状态/通过对话创建/模板区                                             |
-|  28 | `d3027d8344` | 2026-07-15 | feat(off-peak): New task 页闲时任务入口——引导横幅 + 模板卡（Figma 4798-2126，spec §5 第二入口）                     |
-|  29 | `dc45ef2d4c` | 2026-07-16 | feat(off-peak): 创建表单对齐 Figma 4827-1398——composer 范式重写                                                     |
-|  30 | `bfdf4a07b4` | 2026-07-16 | feat(off-peak): 任务列表对齐 Figma 4866-1735——2 列卡片网格 + 保持唤醒横幅                                           |
-|  31 | `06649d7d01` | 2026-07-16 | feat(off-peak): 列表状态态对齐 Figma 4866-2175——paused 显示 #N Paused + Pause/Continue 信息提示                     |
-|  32 | `918db40823` | 2026-07-16 | feat(off-peak-task): 补齐 thoughtLevel 推理档位字段——与 automation 对齐（D34）                                      |
-|  33 | `effe6f52cf` | 2026-07-16 | fix(off-peak-task): New task 入口/推理档位默认对齐 Figma——agent-browser 实测修正                                    |
-|  34 | `cc30501301` | 2026-07-16 | fix(off-peak): repair ticket execution lifecycle                                                                    |
-|  35 | `b5a8101a06` | 2026-07-16 | fix(dev): isolate mise dev data from production                                                                     |
-|  36 | `fdb628112e` | 2026-07-16 | fix(off-peak-task): 卡片状态态/编辑页动作对齐 Figma——多状态实测修正                                                 |
-|  37 | `c72b97760c` | 2026-07-16 | feat(off-peak-task): 边缘态逐帧对齐 Figma——丢弃草稿/History 表格/权限两行下拉/完全访问提示/达上限置灰（D35）        |
-|  38 | `06ecb87dbb` | 2026-07-16 | feat(off-peak-task): 非 coding plan 锁定态落地——按当前时刻注册表判定（D35 拍板）                                    |
-|  39 | `c99978f9c4` | 2026-07-16 | docs(off-peak): mark reactive quota grey-out as transitional                                                        |
-|  40 | `882fc6c3f2` | 2026-07-17 | docs(off-peak-task): 记录服务端契约真源 + 额度口径修正 + 达上限置灰目标形态（D36）                                  |
-|  41 | `80e8d13ee0` | 2026-07-17 | docs(off-peak-task): D36 收口——确认 limit.{max_tasks,sliding_window} 字段名 + sliding_window 单位秒                 |
-|  42 | `3ede57ca8e` | 2026-07-17 | feat(off-peak-task): D36 实现——配置预判置灰 + 3103 兜底                                                             |
-|  43 | `eac5bb9e24` | 2026-07-17 | test(off-peak-task): D36 达上限 pre-emptive 置灰 E2E + wdio mock 钩子                                               |
-|  44 | `7e7a52ebf6` | 2026-07-17 | chore(off-peak-task): startOffPeakE2EMock 注入 DRORA_OFFPEAK_MOCK_LIMIT                                             |
-|  45 | `f290620194` | 2026-07-20 | merge: origin/main into feat/off-peak-task                                                                          |
-|  46 | `90a0a8bcc6` | 2026-07-20 | fix(build): repair merged development blockers                                                                      |
-|  47 | `03e9661b15` | 2026-07-20 | docs(automations): align idle-time figma behavior                                                                   |
-|  48 | `0c0ad960d5` | 2026-07-20 | feat(automations): align idle-time task UX and boundaries                                                           |
-|  49 | `c01f70de34` | 2026-07-20 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task                                                  |
-|  50 | `2a4cc85a43` | 2026-07-20 | docs(off-peak): add table design and lifecycle report                                                               |
-|  51 | `fdf46ee9ed` | 2026-07-20 | docs(off-peak): expand architecture walkthrough                                                                     |
-|  52 | `c3a9e2ad92` | 2026-07-20 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task                                                  |
-|  53 | `7f15dbd8cb` | 2026-07-20 | test(automations): align mobile remote visibility                                                                   |
-|  54 | `9e88d54923` | 2026-07-21 | ci: allow API-triggered pipelines for manual test builds                                                            |
-|  55 | `b636776a27` | 2026-07-21 | fix(off-peak): preserve CLI turn model lifecycle                                                                    |
-|  56 | `74ed7a5d9b` | 2026-07-21 | fix(off-peak): keep quota retries available                                                                         |
-|  57 | `7f00a7ece3` | 2026-07-21 | fix(off-peak): inherit workspace model for run sessions                                                             |
-|  58 | `436f3d956a` | 2026-07-21 | feat(off-peak): use server quota availability                                                                       |
-|  59 | `e50f08b78e` | 2026-07-21 | fix(off-peak): prevent stalled task dispatches                                                                      |
-|  60 | `cc3980d2a1` | 2026-07-21 | feat(desktop): make keep-awake a global settings switch                                                             |
+| # | Commit | 日期 | 主题 |
+|---:|---|---|---|
+| 1 | `d8ed02147a` | 2026-07-15 | docs(off-peak-task): 设计收敛 D22-D31——四接口契约/长等待策略/Automations 范式定案/灰度开关 |
+| 2 | `ffe085c903` | 2026-07-15 | docs(off-peak-task): 修正领域模型陈旧片段——对齐 D28-D30 定案 |
+| 3 | `6070fe0ee2` | 2026-07-15 | feat(off-peak): shared 领域类型与派发协议消息对（MR1 之一） |
+| 4 | `d5f9f3ce7d` | 2026-07-15 | feat(off-peak): off_peak_tasks 存储与 OffPeakTaskRepo 状态机守卫（MR1 之二） |
+| 5 | `7fc49a1c17` | 2026-07-15 | chore: merge origin/main into feat/automations_v2 |
+| 6 | `9f57eb9a88` | 2026-07-15 | docs(off-peak-task): §11 六项开工前 spike 结论落档（2026-07-15 全部完成） |
+| 7 | `bdaa94be53` | 2026-07-15 | docs(off-peak-task): D32/D33 定案落档——砍掉立即执行 + per-turn 注入 + 单批交付 |
+| 8 | `ba1d737838` | 2026-07-15 | feat(off-peak): 调度链路——scheduler tick 认领派发 + main 路由 + host OffPeakRun（工序 2） |
+| 9 | `5e5cf11c60` | 2026-07-15 | docs(off-peak-task): E2E case catalog OP 组登记 + 覆盖矩阵剪枝定案 |
+| 10 | `de39441e30` | 2026-07-15 | feat(off-peak): repo 续跑回队/外部主键/非终态清单 + 3001 稳定错误标记（工序 3 之一） |
+| 11 | `324a1cb27f` | 2026-07-15 | feat(off-peak): 服务端四接口客户端 + 进程内 mock 网关（工序 3 之二） |
+| 12 | `6d133cb8ef` | 2026-07-15 | feat(off-peak): offPeakTaskService 编排——创建取号/取消/Pause-Continue/同步轮询/核销 outbox/3001 续跑（工序 3 之三） |
+| 13 | `8c64637d51` | 2026-07-15 | feat(off-peak): 适配层排队重试协议——429/3105 豁免预算无限探测 + 3001 续跑标记（工序 3 之四） |
+| 14 | `42a3842a79` | 2026-07-15 | feat(off-peak): per-turn runtimeModel 注入——idle plan 单轮生效零持久化（工序 3 之五，D33 落地） |
+| 15 | `8b5cc76028` | 2026-07-15 | feat(off-peak): client/configs 灰度配置接入——getOffPeakClientConfig + 有效开启判据（工序 3 之六，D31） |
+| 16 | `86de3d93c9` | 2026-07-15 | feat(off-peak): host 运行时装配——mock 网关/双凭证/per-turn 派发/3001 续跑闭环（工序 3 之七，收口） |
+| 17 | `b28f8bf883` | 2026-07-15 | feat(off-peak): IOffPeakTaskService 专用服务通道——renderer RPC 接入面（工序 4 之一） |
+| 18 | `3c998f3d39` | 2026-07-15 | feat(off-peak): Automations 主视图 UI——三 Tab/创建表单/列表卡片/灰度门控（工序 4 之二） |
+| 19 | `8d21d75de4` | 2026-07-15 | feat(off-peak): keep-awake powerSaveBlocker——执行中阻止闲置休眠（工序 4 之三，D4/D30-3） |
+| 20 | `2efe656380` | 2026-07-15 | feat(off-peak): 系统通知——完成/失败/等确认三 variant（工序 5 之一，D10/D30-5） |
+| 21 | `1c3316e264` | 2026-07-15 | test(off-peak): mock 网关固定响应模式 + 端到端集成测试（工序 5 之二） |
+| 22 | `f896aba939` | 2026-07-15 | docs(off-peak-task): 实现说明——全链路图 + 关键文件地图 + 计费边界踩坑 + 本地演示 |
+| 23 | `feabfd94fb` | 2026-07-15 | feat(off-peak): 侧栏 Group 系统分组「Idle-time task」（spec §5 侧栏，D28/D30-5） |
+| 24 | `2aa9a953d1` | 2026-07-15 | test(off-peak): WDIO 创建/管理 E2E + mock 网关 E2E 接线（工序 5 之三） |
+| 25 | `250f4e63f9` | 2026-07-15 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task |
+| 26 | `83d85fda4f` | 2026-07-15 | test(off-peak): 修复 e2eBeforeSessionSetup 单测——补 startOffPeakMockIfNeeded stub |
+| 27 | `d64f9d8b77` | 2026-07-15 | fix(off-peak): 闲时任务 tab 泄漏定时任务 UI——空状态/通过对话创建/模板区 |
+| 28 | `d3027d8344` | 2026-07-15 | feat(off-peak): New task 页闲时任务入口——引导横幅 + 模板卡（Figma 4798-2126，spec §5 第二入口） |
+| 29 | `dc45ef2d4c` | 2026-07-16 | feat(off-peak): 创建表单对齐 Figma 4827-1398——composer 范式重写 |
+| 30 | `bfdf4a07b4` | 2026-07-16 | feat(off-peak): 任务列表对齐 Figma 4866-1735——2 列卡片网格 + 保持唤醒横幅 |
+| 31 | `06649d7d01` | 2026-07-16 | feat(off-peak): 列表状态态对齐 Figma 4866-2175——paused 显示 #N Paused + Pause/Continue 信息提示 |
+| 32 | `918db40823` | 2026-07-16 | feat(off-peak-task): 补齐 thoughtLevel 推理档位字段——与 automation 对齐（D34） |
+| 33 | `effe6f52cf` | 2026-07-16 | fix(off-peak-task): New task 入口/推理档位默认对齐 Figma——agent-browser 实测修正 |
+| 34 | `cc30501301` | 2026-07-16 | fix(off-peak): repair ticket execution lifecycle |
+| 35 | `b5a8101a06` | 2026-07-16 | fix(dev): isolate mise dev data from production |
+| 36 | `fdb628112e` | 2026-07-16 | fix(off-peak-task): 卡片状态态/编辑页动作对齐 Figma——多状态实测修正 |
+| 37 | `c72b97760c` | 2026-07-16 | feat(off-peak-task): 边缘态逐帧对齐 Figma——丢弃草稿/History 表格/权限两行下拉/完全访问提示/达上限置灰（D35） |
+| 38 | `06ecb87dbb` | 2026-07-16 | feat(off-peak-task): 非 coding plan 锁定态落地——按当前时刻注册表判定（D35 拍板） |
+| 39 | `c99978f9c4` | 2026-07-16 | docs(off-peak): mark reactive quota grey-out as transitional |
+| 40 | `882fc6c3f2` | 2026-07-17 | docs(off-peak-task): 记录服务端契约真源 + 额度口径修正 + 达上限置灰目标形态（D36） |
+| 41 | `80e8d13ee0` | 2026-07-17 | docs(off-peak-task): D36 收口——确认 limit.{max_tasks,sliding_window} 字段名 + sliding_window 单位秒 |
+| 42 | `3ede57ca8e` | 2026-07-17 | feat(off-peak-task): D36 实现——配置预判置灰 + 3103 兜底 |
+| 43 | `eac5bb9e24` | 2026-07-17 | test(off-peak-task): D36 达上限 pre-emptive 置灰 E2E + wdio mock 钩子 |
+| 44 | `7e7a52ebf6` | 2026-07-17 | chore(off-peak-task): startOffPeakE2EMock 注入 DRORA_OFFPEAK_MOCK_LIMIT |
+| 45 | `f290620194` | 2026-07-20 | merge: origin/main into feat/off-peak-task |
+| 46 | `90a0a8bcc6` | 2026-07-20 | fix(build): repair merged development blockers |
+| 47 | `03e9661b15` | 2026-07-20 | docs(automations): align idle-time figma behavior |
+| 48 | `0c0ad960d5` | 2026-07-20 | feat(automations): align idle-time task UX and boundaries |
+| 49 | `c01f70de34` | 2026-07-20 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task |
+| 50 | `2a4cc85a43` | 2026-07-20 | docs(off-peak): add table design and lifecycle report |
+| 51 | `fdf46ee9ed` | 2026-07-20 | docs(off-peak): expand architecture walkthrough |
+| 52 | `c3a9e2ad92` | 2026-07-20 | Merge remote-tracking branch 'origin/main' into feat/off-peak-task |
+| 53 | `7f15dbd8cb` | 2026-07-20 | test(automations): align mobile remote visibility |
+| 54 | `9e88d54923` | 2026-07-21 | ci: allow API-triggered pipelines for manual test builds |
+| 55 | `b636776a27` | 2026-07-21 | fix(off-peak): preserve CLI turn model lifecycle |
+| 56 | `74ed7a5d9b` | 2026-07-21 | fix(off-peak): keep quota retries available |
+| 57 | `7f00a7ece3` | 2026-07-21 | fix(off-peak): inherit workspace model for run sessions |
+| 58 | `436f3d956a` | 2026-07-21 | feat(off-peak): use server quota availability |
+| 59 | `e50f08b78e` | 2026-07-21 | fix(off-peak): prevent stalled task dispatches |
+| 60 | `cc3980d2a1` | 2026-07-21 | feat(desktop): make keep-awake a global settings switch |
 
 ## 21. 115 个改动文件逐项清单
 
@@ -1012,10 +1013,10 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 
 ## 22. 本文生成时的机械校验
 
-| 校验               | 结果                                                          |
-| ------------------ | ------------------------------------------------------------- |
-| changed path 对账  | 文中 115 条；Git 115 条；无缺失、无额外、无重复               |
-| commit 对账        | 文中 60 条；Git 60 条；顺序完全一致                           |
-| `git diff --check` | 通过                                                          |
-| `pnpm typecheck`   | 通过                                                          |
-| `pnpm lint`        | 通过，0 error；当前分支输出 54 个 warning，本文未修改对应代码 |
+| 校验 | 结果 |
+|---|---|
+| changed path 对账 | 文中 115 条；Git 115 条；无缺失、无额外、无重复 |
+| commit 对账 | 文中 60 条；Git 60 条；顺序完全一致 |
+| `git diff --check` | 通过 |
+| `pnpm typecheck` | 通过 |
+| `pnpm lint` | 通过，0 error；当前分支输出 54 个 warning，本文未修改对应代码 |

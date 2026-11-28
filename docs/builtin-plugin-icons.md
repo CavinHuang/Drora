@@ -18,7 +18,7 @@ Visualize（`visualize@drora-plugins-official`）使用本地 `visualize.png`：
 保持现有图标尺寸与容器，深浅主题均保留原图颜色，不反相。验收在 390px / 1200px、
 Zai Light / Zai Dark 下检查图片加载、详情图标及小尺寸识别度。
 
-`computer-use` 复用已发布的 `assets/drora-cua/icon.png`。插件标识从 `drora-cua`
+`computer-use` 复用已发布的 `assets/zcode-cua/icon.png`。插件标识从 `drora-cua`
 改为 `computer-use` 后，CDN 资源目录仍保留原名；不能随插件标识拼接出尚未发布的
 `computer-use/icon.png`（会返回 404）。图标路径与插件标识可以独立维护。
 

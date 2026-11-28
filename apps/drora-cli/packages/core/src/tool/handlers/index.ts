@@ -111,9 +111,6 @@ export const builtInTools: ToolEntry[] = [
   cronPauseSelfToolEntry,
   offPeakCreateToolEntry,
   offPeakListToolEntry,
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8 双轨下线）：
-  // 两个 vault 内建检索工具注册随本体端口拆除——agent 侧检索改由插件 knowledge
-  // MCP server 的 vault_search/vault_neighbors 工具提供（P4 已迁移）。
   // agent 内置文生图（specs/model-capabilities.md §6.2）：**恒注入、不做 include 布尔门**：
   // 能力发现本身是产品需求——create-pet 等技能按「真实
   // schema 注册」判定可用性，未配置环境由结构化 ConfigurationError（含设置页指引）表达，

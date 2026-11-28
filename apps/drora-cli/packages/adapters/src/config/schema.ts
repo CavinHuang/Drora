@@ -175,10 +175,6 @@ const pluginsSchema = z.object({
     .optional(),
   options: z.record(z.string(), z.record(z.string(), pluginOptionValueSchema)).optional(),
   suppressedBuiltins: z.array(z.string().min(1)).optional(),
-  // 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3，D1a）：键名单一出处
-  // 在 shared contracts（DRORA_PLUGINS_CONFIG_KEYS.hostComponents），这里只做 schema 放行，
-  // 让 config.json 里已写入的开关随 plugins 节流进 RuntimeConfigPatch。
-  hostComponents: z.boolean().optional(),
 });
 
 // canonical id 归一迁移说明（specs/obsidian-vault-plugin-extraction.md §3 B1）：

@@ -93,7 +93,6 @@ import type {
   DroraPluginsDescribeResult,
   DroraPluginsValidateResult,
   DroraPluginsSetEnabledResult,
-  DroraPluginsSetHostComponentsEnabledResult,
   DroraPluginsWorkspaceTrustResult,
   DroraPluginsCancelOperationResult,
   DroraPluginOperationProgressNotification,
@@ -203,7 +202,6 @@ import type {
   DroraAgentRemovePluginMarketplaceParams,
   DroraAgentRestoreBuiltinPluginParams,
   DroraAgentSetPluginEnabledParams,
-  DroraAgentSetHostComponentsEnabledParams,
   DroraAgentSetWorkspacePluginTrustParams,
   DroraAgentSetAutomationEnabledParams,
   DroraAgentUninstallPluginParams,
@@ -977,9 +975,6 @@ export interface IDroraAgentService {
   validatePlugin(params: DroraAgentValidatePluginParams): Promise<DroraPluginsValidateResult>;
   describePlugin(params: DroraAgentDescribePluginParams): Promise<DroraPluginsDescribeResult>;
   setPluginEnabled(params: DroraAgentSetPluginEnabledParams): Promise<DroraPluginsSetEnabledResult>;
-  setHostComponentsEnabled(
-    params: DroraAgentSetHostComponentsEnabledParams,
-  ): Promise<DroraPluginsSetHostComponentsEnabledResult>;
   setWorkspacePluginTrust(
     params: DroraAgentSetWorkspacePluginTrustParams,
   ): Promise<DroraPluginsWorkspaceTrustResult>;

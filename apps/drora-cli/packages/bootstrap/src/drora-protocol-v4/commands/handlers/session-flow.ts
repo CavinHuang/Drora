@@ -96,11 +96,6 @@ async function sendText(
       genUiContext: payload.genUiContext,
     });
   const routingMode = host.getInputRoutingMode?.(envelope.sessionId ?? "") ?? null;
-  // P7 本体清除（spec §1-C6）：证据输入的 guide→queue 回退分支随写入路径删除——
-  // 探测器已在上方拒绝一切非空 refs，此处只需解析普通投递缺省。
-  const requestedDeliveryBase =
-    payload.requestedDelivery ??
-    (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow");
   const forceStartNow = payload.requestedDelivery === "startNow";
   // 队首被 composer 编辑态冻结时 Core 可能完全空闲；不强制入队会 startNow 越过冻结项。
   const queueHeadEditLocked =
@@ -151,14 +146,14 @@ async function sendText(
       // P7 本体清除（spec §1-C6）：证据 spread（evidenceRefs → queue item 写入）删除——
       // 探测器已在上方拒绝非空 refs，本分支只会承接普通输入。
       const requestedDelivery = routingMode === "guide" ? "guide" : "queue";
-      const fallbackReasonCode =
-        routingMode === "guide" ? HIGHSPEED_QUEUE_FALLBACK_REASON : undefined;
       // 加速轮的 Selection 必须进 canonical intent：提升时只从队列项读模型，不再回看会话。
       const intent = submissionIntent({
         text: payload.text,
         requestedDelivery,
         admittedDelivery: "queue",
-        ...(fallbackReasonCode ? { fallbackReasonCode } : {}),
+        ...(routingMode === "guide"
+          ? { fallbackReasonCode: HIGHSPEED_QUEUE_FALLBACK_REASON }
+          : {}),
         ...(payload.conversationQuotes ? { conversationQuotes: payload.conversationQuotes } : {}),
         attachmentRefs: payload.attachments,
       });
@@ -257,8 +252,10 @@ async function sendText(
       inputOrigin: payload.inputOrigin,
       botGroupSource: payload.botGroupSource,
       conversationQuotes: payload.conversationQuotes,
-      requestedDelivery: requestedDeliveryBase,
-      ...(routingMode === "guide" && attachments?.length
+      requestedDelivery:
+        payload.requestedDelivery ??
+        (routingMode === "guide" ? "guide" : routingMode === "enqueue" ? "queue" : "startNow"),
+      ...(payload.requestedDelivery !== "guide" && routingMode === "guide" && attachments?.length
         ? { fallbackReasonCode: "guide.attachmentsUnsupported" }
         : {}),
       attachmentRefs: payload.attachments,

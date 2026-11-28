@@ -105,7 +105,6 @@ import {
   removePluginMarketplace,
   resetPluginConfig,
   restoreBuiltinPlugin,
-  setHostComponentsEnabled,
   setPluginEnabled,
   setPluginWorkspaceTrust,
   uninstallPlugin,
@@ -983,11 +982,6 @@ export class DroraProtocolAgentServer {
         );
       case droraProtocolMethods.pluginsWorkspaceTrust:
         return await setPluginWorkspaceTrust(this.context, request.params);
-      // 本仓（Obsidian D1a hostComponents 独立开关，specs/obsidian-vault-phase2-true-extraction.md）：
-      case droraProtocolMethods.pluginsSetHostComponentsEnabled:
-        return await this.withPluginOperationSignal(request, (signal) =>
-          setHostComponentsEnabled(this.context, request.params, signal),
-        );
       case droraProtocolMethods.pluginsOverview:
         return await getPluginsOverview(this.context, request.params);
       case droraProtocolMethods.processChildProcesses:

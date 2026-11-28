@@ -3772,23 +3772,6 @@ export const droraPluginsSetEnabledResultSchema = z
   })
   .strict();
 export type DroraPluginsSetEnabledResult = z.infer<typeof droraPluginsSetEnabledResultSchema>;
-// 宿主能力开关（§3 D1a）：重启生效、无热切换（§4.2 事件顺序），不涉及插件粒度寻址，
-// 故无 pluginId/scope——全局单开关，user 级配置原子写。
-export const droraPluginsSetHostComponentsEnabledParamsSchema = z
-  .object({
-    workspace: droraWorkspaceRefSchema,
-    enabled: z.boolean(),
-  })
-  .strict();
-export type DroraPluginsSetHostComponentsEnabledParams = z.infer<
-  typeof droraPluginsSetHostComponentsEnabledParamsSchema
->;
-export const droraPluginsSetHostComponentsEnabledResultSchema = z
-  .object({ enabled: z.boolean() })
-  .strict();
-export type DroraPluginsSetHostComponentsEnabledResult = z.infer<
-  typeof droraPluginsSetHostComponentsEnabledResultSchema
->;
 
 /** 信任或撤销一个项目目录插件；只写目标 Host 的用户域记录，对新会话生效。 */
 export const droraPluginsWorkspaceTrustParamsSchema = z
@@ -5065,10 +5048,6 @@ export const droraProtocolMethods = {
   workflowsForRun: "workflows/forRun",
   pluginsResolveSuggestedReference: "plugins/resolveSuggestedReference",
   pluginsSetEnabled: "plugins/setEnabled",
-  // 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3 D1a，B1）：唯一写方
-  // renderer 插件设置页经 IPluginManagementService.setHostComponentsEnabled 走本方法，
-  // CLI 侧 file-config 原子写 plugins.hostComponents（键名单一出处见 contracts/pluginEnablement.ts）。
-  pluginsSetHostComponentsEnabled: "plugins/setHostComponentsEnabled",
   pluginsWorkspaceTrust: "plugins/workspaceTrust",
   pluginsOverview: "plugins/overview",
   pluginsMarketplaceAdd: "plugins/marketplace/add",

@@ -8,7 +8,6 @@ import type { RuntimeConfigPatch, UiLocale } from "@drora/contracts";
 import {
   DRORA_PLUGIN_CONFIG_BASE_DIR,
   DRORA_PLUGIN_CONFIG_FILE_NAME,
-  DRORA_PLUGINS_CONFIG_KEYS,
 } from "@drora/shared";
 import { z } from "zod";
 import { withFileLock } from "@drora/shared/node";
@@ -459,37 +458,6 @@ export interface SuppressedBuiltinPatchResult {
   path: string;
   pluginId: string;
   suppressed: boolean;
-}
-
-export interface HostComponentsPatchResult {
-  enabled: boolean;
-  path: string;
-}
-
-/**
- * Patch the plugin host-components switch (`plugins.hostComponents`, D1a 独立开关).
- *
- * 宿主能力开关的唯一落盘写方（specs/obsidian-vault-plugin-extraction.md §3）：
- * renderer 插件设置页经 IPluginManagementService.setHostComponentsEnabled → RPC
- * plugins/setHostComponentsEnabled → 本函数。与 updatePluginEnabledInFileConfig 同链路
- * （读改写 + atomicWriteJson temp+rename），键名引用 shared DRORA_PLUGINS_CONFIG_KEYS
- * 单一出处，不与 hooks 启用位（enabledPlugins）混写。
- */
-export async function updateHostComponentsInFileConfig(
-  filePath: string,
-  enabled: boolean,
-): Promise<HostComponentsPatchResult> {
-  const resolvedPath = resolvePath(filePath);
-  const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
-  const plugins = isRecord(parsed.plugins) ? parsed.plugins : {};
-  await atomicWriteJson(resolvedPath, {
-    ...parsed,
-    plugins: {
-      ...plugins,
-      [DRORA_PLUGINS_CONFIG_KEYS.hostComponents]: enabled,
-    },
-  });
-  return { enabled, path: resolvedPath };
 }
 
 /**

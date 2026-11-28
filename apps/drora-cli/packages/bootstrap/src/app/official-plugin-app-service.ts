@@ -103,8 +103,7 @@ export function createOfficialPluginAppServiceManager(input: {
   function start(): void {
     if (stopping) return;
     for (const plugin of input.plugins) {
-      // 在场门 = 插件启用态（禁用插件即停服务；hostComponents 三态开关仍只作用于
-      // 本体注册门——P1 裁定见 spec §6）。
+      // 在场门 = 插件启用态（禁用插件即停服务）。
       if (!plugin.enabled) continue;
       // singleton：已拉起或已计划重启的 pluginId 直接复用，不重复拉起。
       if (handles.has(plugin.id) || pendingRestarts.has(plugin.id)) continue;

@@ -24,7 +24,7 @@ export const DRORA_PLUGIN_CONFIG_BASE_DIR = "~/.drora/cli";
 export const DRORA_PLUGIN_CONFIG_FILE_NAME = "config.json";
 
 // ---------------------------------------------------------------------------
-// config.json `plugins` 节 schema 键（hostComponents 为本 spec 新增键，D1a 独立开关）
+// config.json `plugins` 节 schema 键
 // ---------------------------------------------------------------------------
 
 export const DRORA_PLUGINS_CONFIG_KEYS = {
@@ -32,16 +32,7 @@ export const DRORA_PLUGINS_CONFIG_KEYS = {
   enabledPlugins: "enabledPlugins",
   /** 卸载抑制标记：内置插件卸载即写入，两个启用位同时失效（spec §3 三态合成）。 */
   suppressedBuiltins: "suppressedBuiltins",
-  /**
-   * 宿主能力独立开关（D1a）：控制面板/宿主服务/VaultSearch 等宿主能力的在场性，
-   * 缺省 true（存量体验零回退），不读 enabledPlugins/defaultEnabled——两类能力现状相反，
-   * 单一启用位会让「hooks 关闭」误伤宿主能力在场。
-   */
-  hostComponents: "hostComponents",
 } as const;
-
-/** 宿主能力开关缺省（D1a=true：不写键即在场）。 */
-export const DRORA_PLUGIN_HOST_COMPONENTS_DEFAULT = true;
 
 // ---------------------------------------------------------------------------
 // canonical id 归一（迁移自 adapters/src/config/schema.ts:177-188；CUA 改名历史别名）
@@ -73,7 +64,6 @@ export function pluginIdAliases(pluginId: string): readonly string[] {
 export interface PluginEnablementState {
   enabledPlugins?: Readonly<Record<string, boolean>>;
   suppressedBuiltins?: readonly string[];
-  hostComponents?: boolean;
 }
 
 function readEnabledPlugins(state: PluginEnablementState): Readonly<Record<string, boolean>> {
@@ -107,22 +97,10 @@ export function resolvePluginHooksPresence(
   return readEnabledPlugins(state)[canonicalId] ?? defaultEnabled;
 }
 
-/**
- * 宿主能力在场合成（新开关，缺省 true，spec §3）：
- * `!suppressedBuiltins 含 id && hostComponents`（不读 enabledPlugins/defaultEnabled）。
- * 卸载（写 suppression）使 hooks 与宿主能力两个位同时失效；「恢复」清抑制后各自回落。
- */
-export function resolvePluginHostComponentsPresence(
-  state: PluginEnablementState,
-  pluginId: string,
-): boolean {
-  if (isPluginSuppressed(state, pluginId)) return false;
-  return state.hostComponents ?? DRORA_PLUGIN_HOST_COMPONENTS_DEFAULT;
-}
 
 // ---------------------------------------------------------------------------
 // renderer 宿主面板白名单（spec §4.1 阶段一形态）——已随 P7 本体清除废除
 //（specs/obsidian-vault-phase2-true-extraction.md §1-C4）：hostPanelId/app 形态、
 // DRORA_PLUGIN_HOST_PANEL_IDS 白名单与 renderer 注册表整体拆除；本文件只保留两层
-// 启用位三态合成（hooks/hostComponents），供 CLI 配置装载与插件管理页继续引用。
+// 启用位三态合成（hooks），供 CLI 配置装载与插件管理页继续引用。
 // ---------------------------------------------------------------------------

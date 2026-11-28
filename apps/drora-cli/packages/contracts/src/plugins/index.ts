@@ -248,12 +248,6 @@ export interface PluginConfig {
   dirs: string[];
   enabled: boolean;
   enabledPlugins: Record<string, boolean>;
-  /**
-   * 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3，D1a）：缺省 true；
-   * 键名与三态合成语义的单一出处在 shared contracts（DRORA_PLUGINS_CONFIG_KEYS /
-   * resolvePluginHostComponentsPresence），此处类型仅承载 config 装载结果。
-   */
-  hostComponents?: boolean;
   extraKnownMarketplaces: Record<string, PluginMarketplaceConfig>;
   options: Record<string, PluginOptionValues>;
   suppressedBuiltins: string[];

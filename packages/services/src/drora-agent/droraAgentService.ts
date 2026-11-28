@@ -164,7 +164,6 @@ import {
   droraPluginOperationProgressNotificationSchema,
   droraPluginsRestoreBuiltinResultSchema,
   droraPluginsSetEnabledResultSchema,
-  droraPluginsSetHostComponentsEnabledResultSchema,
   droraPluginsWorkspaceTrustResultSchema,
   droraPluginsCancelOperationResultSchema,
   droraPluginsUninstallResultSchema,
@@ -314,7 +313,6 @@ import type {
   DroraAgentSetModeParams,
   DroraAgentSetModelParams,
   DroraAgentSetPluginEnabledParams,
-  DroraAgentSetHostComponentsEnabledParams,
   DroraAgentSetWorkspacePluginTrustParams,
   DroraAgentSetThoughtLevelParams,
   DroraAgentPluginReferenceCatalogParams,
@@ -6422,21 +6420,6 @@ export function createDroraAgentService(
           ...(params.scope ? { scope: params.scope } : {}),
         },
         droraPluginsSetEnabledResultSchema,
-        { timeoutMs: PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async setHostComponentsEnabled(params: DroraAgentSetHostComponentsEnabledParams) {
-      // 宿主能力独立开关（§3 D1a，B1）：与 setPluginEnabled 同链路（插件管理 client →
-      // RPC plugins/setHostComponentsEnabled → CLI file-config 原子写 user 级配置）。
-      const client = await getPluginManagementClient();
-      return client.request(
-        droraProtocolMethods.pluginsSetHostComponentsEnabled,
-        {
-          workspace: buildWorkspaceRef(params),
-          enabled: params.enabled,
-        },
-        droraPluginsSetHostComponentsEnabledResultSchema,
         { timeoutMs: PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS },
       );
     },

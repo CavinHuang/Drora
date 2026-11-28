@@ -19,11 +19,7 @@ describe("getProjectMemoryRoot", () => {
       "remote:ssh:host:/workspace/app",
     );
 
-    // 修复：getProjectMemoryRoot 已归一为正斜杠规范形态（进入提示词与记忆规范键，
-    // 见 core 的 resolveProjectMemoryRoot），期望按规范形态构造。
-    expect(first).toBe(
-      "/tmp/drora-cli/memories/projects/project-dce7d1610bbf24dd/memory",
-    );
+    expect(first).toBe("/tmp/drora-cli/memories/projects/project-dce7d1610bbf24dd/memory");
     expect(second).toBe(first);
   });
 

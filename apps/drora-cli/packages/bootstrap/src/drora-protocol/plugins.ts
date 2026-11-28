@@ -9,8 +9,6 @@ import {
   droraPluginsListParamsSchema,
   droraPluginsSetEnabledParamsSchema,
   droraPluginsWorkspaceTrustParamsSchema,
-  // 本仓（Obsidian D1a hostComponents 独立开关，specs/obsidian-vault-phase2-true-extraction.md）：
-  droraPluginsSetHostComponentsEnabledParamsSchema,
   droraPluginsUninstallParamsSchema,
   droraPluginsUpdateParamsSchema,
   droraPluginsValidateParamsSchema,
@@ -32,7 +30,6 @@ import {
   type DroraPluginsOverviewResult,
   type DroraPluginsRestoreBuiltinResult,
   type DroraPluginsSetEnabledResult,
-  type DroraPluginsSetHostComponentsEnabledResult,
   type DroraPluginsUninstallResult,
   type DroraPluginsValidateResult,
   type DroraPluginsWorkspaceTrustResult,
@@ -52,7 +49,6 @@ import {
   resetDroraPluginConfig,
   restoreBuiltinPlugin as restoreBuiltinPluginCore,
   setDroraPluginEnabled,
-  setDroraHostComponentsEnabled,
   uninstallDroraMarketplacePlugin,
   updateDroraPluginMarketplace,
   validateDroraPlugin,
@@ -320,24 +316,6 @@ export async function setPluginWorkspaceTrust(
     ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
   });
   return result;
-}
-
-// 本仓（Obsidian D1a hostComponents 独立开关，specs/obsidian-vault-phase2-true-extraction.md）：
-export async function setHostComponentsEnabled(
-  context: DroraProtocolAgentServerContext,
-  rawParams: unknown,
-  abortSignal?: AbortSignal,
-): Promise<DroraPluginsSetHostComponentsEnabledResult> {
-  const params = parseParams(droraPluginsSetHostComponentsEnabledParamsSchema, rawParams);
-  abortSignal?.throwIfAborted();
-  const result = await setDroraHostComponentsEnabled({
-    enabled: params.enabled,
-    logger: context.logger,
-    workingDirectory: params.workspace.workspacePath,
-  });
-  // 开关写盘与 setPluginEnabled 同为不可回滚 IO：取消只阻断后续响应，不回写文件。
-  abortSignal?.throwIfAborted();
-  return { enabled: result.enabled };
 }
 
 export async function getPluginsOverview(

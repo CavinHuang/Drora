@@ -111,14 +111,6 @@ export interface DroraAgentSetPluginEnabledParams extends DroraAgentPluginMutati
   scope?: "user" | "workspace";
 }
 
-/**
- * 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3 D1a，B1）：
- * 全局单开关、user 级配置原子写、重启生效（无插件粒度寻址，故无 pluginId/scope）。
- */
-export interface DroraAgentSetHostComponentsEnabledParams
-  extends DroraAgentPluginMutationTarget {
-  enabled: boolean;
-}
 
 /** 信任或撤销项目 `plugins.dirs` 声明的目录插件（docs/plugins/workspace-plugin-dir-trust.md）。 */
 export interface DroraAgentSetWorkspacePluginTrustParams extends DroraAgentWorkspaceTarget {

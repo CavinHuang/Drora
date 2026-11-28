@@ -11,7 +11,6 @@ import {
   removePluginEnabledFromFileConfig,
   removePluginFromFileConfig,
   removeSuppressedBuiltinInFileConfig,
-  updateHostComponentsInFileConfig,
   updatePluginEnabledInFileConfig,
   type ConfigResult,
 } from "@drora/adapters/config";
@@ -365,23 +364,6 @@ export async function resolveDroraPluginConfigWithSecrets(
   return (await withPluginSecrets(configResult, pluginSecretsPath)).configResult;
 }
 
-/**
- * 原版 Vwt 的等价入口：overview / reference catalog 读路径触发对已缓存 claude 市场的
- * 每进程一次 icon 修补。fire-and-forget——读路径不等网络，修补写入经 storage lock 串行，
- * 结果供后续请求使用；见 specs/plugin-marketplaces.md。
- * v3.18.0 合并适配：上游把 resolvePluginContext 异步化（getDroraPluginsOverview 重写），
- * 本入口保持同步签名与 fire-and-forget 语义，改为 then 链消费异步上下文。
- */
-export function enrichCachedClaudePluginMarketplaceIcons(
-  options: ResolveDroraPluginsOptions = {},
-): void {
-  void resolvePluginContext(options).then(({ pluginStorageRoot }) => {
-    void enrichCachedClaudeMarketplaceIcons(pluginStorageRoot, (operation: () => Promise<void>) =>
-      withPluginStorageLock(pluginStorageRoot, operation),
-    );
-  });
-}
-
 export async function getDroraPluginsOverview(
   options: ResolveDroraPluginsOptions = {},
 ): Promise<DroraPluginsOverviewData> {
@@ -616,42 +598,6 @@ async function setDroraPluginEnabledLocked(
       enabled: patch.enabled,
     },
   };
-}
-
-export interface SetDroraHostComponentsEnabledOptions extends ResolveDroraPluginsOptions {
-  enabled: boolean;
-}
-
-export interface SetDroraHostComponentsEnabledResult {
-  enabled: boolean;
-  path: string;
-}
-
-/**
- * 宿主能力开关落盘（specs/obsidian-vault-plugin-extraction.md §3 D1a，B1）：
- * `plugins.hostComponents` 的唯一写路径（renderer 设置页 → RPC plugins/setHostComponentsEnabled
- * → 本函数 → file-config 原子写），与 setDroraPluginEnabled 同链路（同 config 装载、同
- * resolvePluginConfigPath 的 user 级路径、同 temp+rename 原子写）。重启生效，无热切换
- * （§4.2 事件顺序）；无插件粒度寻址，不做 discover。
- */
-export async function setDroraHostComponentsEnabled(
-  options: SetDroraHostComponentsEnabledOptions,
-): Promise<SetDroraHostComponentsEnabledResult> {
-  const workingDirectory = resolve(options.workingDirectory ?? process.cwd());
-  const configResult =
-    options.configResult ??
-    createConfig({
-      env: options.env,
-      projectConfigPath: options.projectConfigPath,
-      workingDirectory,
-      skipUserConfig: options.skipUserConfig,
-      userConfigPath: options.userConfigPath,
-    });
-  const patch = await updateHostComponentsInFileConfig(
-    resolvePluginConfigPath(options, configResult, workingDirectory),
-    options.enabled,
-  );
-  return { enabled: patch.enabled, path: patch.path };
 }
 
 export const addDroraPluginMarketplace = pluginMutation(addDroraPluginMarketplaceLocked);

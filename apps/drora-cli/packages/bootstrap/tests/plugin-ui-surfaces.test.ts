@@ -8,7 +8,6 @@ import type { PluginMetadata } from "@drora/contracts";
 import { OFFICIAL_OBSIDIAN_PLUGIN_ID } from "../src/app/official-plugin-definitions.js";
 import {
   resolvePluginHooksPresence,
-  resolvePluginHostComponentsPresence,
   type PluginEnablementState,
 } from "@drora/shared";
 import { listPluginUiSurfacesFromPlugins } from "../src/drora-protocol/plugin-ui-surfaces.js";
@@ -88,22 +87,5 @@ describe("两层启用位三态合成读取器（shared 单一出处）", () => 
       suppressedBuiltins: [OBSIDIAN_ID],
     };
     expect(resolvePluginHooksPresence(state, OBSIDIAN_ID, true)).toBe(false);
-  });
-
-  it("宿主能力在场：缺省 true，不读 enabledPlugins/defaultEnabled", () => {
-    expect(resolvePluginHostComponentsPresence({}, OBSIDIAN_ID)).toBe(true);
-    expect(
-      resolvePluginHostComponentsPresence({ enabledPlugins: { [OBSIDIAN_ID]: false } }, OBSIDIAN_ID),
-    ).toBe(true);
-    expect(
-      resolvePluginHostComponentsPresence({ hostComponents: false }, OBSIDIAN_ID),
-    ).toBe(false);
-    expect(resolvePluginHostComponentsPresence({ hostComponents: true }, OBSIDIAN_ID)).toBe(true);
-    expect(
-      resolvePluginHostComponentsPresence(
-        { suppressedBuiltins: [OBSIDIAN_ID] },
-        OBSIDIAN_ID,
-      ),
-    ).toBe(false);
   });
 });

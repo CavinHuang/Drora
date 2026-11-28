@@ -59,6 +59,7 @@ import {
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { toast as droraToast } from "@/components/ui/toast.js";
 import { requestKnowledgeCitationOpen } from "@/lib/conversationSelectionReference.js";
+import { shouldExposeE2EStoreBridge } from "@/lib/e2eStoreBridge.js";
 // ui-cite-a-2 修复（2026-10-18 终审）：下方 E2E 诊断投影的 hasManifest 原先手写
 // manifest 表头字面量，违反契约键单一出处——表头漂移时诊断判定会静默失效。
 // P7 后唯一出处随消费端迁至 knowledgeTurnCitations（C5b 生产端已拆除）。
@@ -1594,8 +1595,14 @@ function ConversationTurnGroupImpl({
         data-turn-key={unit.key}
         // Drora 知识来源守卫（E2E 诊断面）：仅在 store bridge 打开时输出轮级知识诊断快照，
         // 不参与渲染；与上游 summaryGroup 边界 Provider 共存。
+        // 修复原因（2026-11-28，上游 v4.0.0 合并后暴露）：这里原先直接读
+        // import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE，没走 shouldExposeE2EStoreBridge。
+        // 官网（Next/webpack）构建会把 import.meta.env 替换成 undefined，浏览器里一渲染轮级分组就 TypeError；
+        // v4.0.0 的时间线改动后官网首页演示图的静态渲染也会走到本组件，构建第一步即失败
+        // （Deploy website 工作流）。改走单一出处：浏览器里语义不变（开关为 "1" 才输出），
+        // 非浏览器环境（Node 静态渲染）恒不输出。
         data-e2e-knowledge-diagnostics={
-          import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE === "1"
+          shouldExposeE2EStoreBridge()
             ? JSON.stringify({
                 running: unit.isRunning,
                 timelineOnly: unit.timelineOnly,

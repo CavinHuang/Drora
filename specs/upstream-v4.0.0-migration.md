@@ -166,4 +166,5 @@ S0 独立复核修订确认了 S1 根锁责任、S3 两件 hook 的 Git mode 硬
 - 段规则有两份同内容副本：入库的 `docs/upstream-v4.0.0-diff-2026-11-26/03-segment-rules.json` 与运行时 `out/upstream-v4/run/03-segment-rules.json`，下次同步前合并为一处。
 - SEA 的 CUA addon 资产沿用本仓既有形态（`apps/drora-cli/packages/cli/scripts/sea-cua-runtime-assets.mjs`，只内置 darwin-arm64 与 win-x64 的自建 addon，其余目标明确拒绝），v4.0.0 未改变这一现状。
 - CLI 测试与 node 单测的验收口径是「相对合并基线不新增失败」；基线失败集、差集工具与负载敏感用例登记留档在集成工作区 `out/upstream-v4/gates/`（不入库），口径与既有失败见台账 68、74。
+- 合并落地后暴露的本仓既有缺陷（官网构建）：`packages/ui/src/v4/ConversationTurnGroup.tsx` 轮级分组根节点上的 E2E 诊断属性原先直接读 `import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE`，没走 `shouldExposeE2EStoreBridge()`。官网（Next/webpack）构建把 `import.meta.env` 替换成 undefined，浏览器里一渲染轮级分组就 TypeError；v4.0.0 的时间线改动后，官网首页演示图的静态渲染也会走到该组件，`Deploy website` 工作流在第一步失败。已改走单一出处并重新生成 `apps/website/src/components/mock/hero-mock.generated.html`（静态首帧现在带两轮对话）。同类写法还剩 `RewardsWebview.tsx`、`CodingPlanEmbeddedWebviewDialog.tsx` 两处（先整体取 `import.meta.env` 再读开关），它们不在官网渲染路径上，未改。
 - 勘察报告（归档前扫描过凭据、内部地址与本机路径）归档在 `docs/upstream-v4.0.0-diff-2026-11-26/04-survey-report.md`。

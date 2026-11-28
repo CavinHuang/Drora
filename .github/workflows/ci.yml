@@ -130,6 +130,12 @@ jobs:
           apps/drora-cli/packages/obsidian-plugin/test/vaultUiResources.test.ts
       - name: Gen UI asset checkout integrity (autocrlf)
         run: node --test scripts/test/gen-ui-asset-checkout.test.mjs
+      - name: Website runtime smoke tool regression
+        # specs/website.md「Runtime smoke」：官网部署前运行时冒烟（check-website --out）
+        # 所用模块的回归，起真实无头 Chrome（runner 预装 Google Chrome，经
+        # packages/desktop 声明的 playwright-core 驱动）。node:test 面文件，vitest
+        # 工程不收录，按既有约定在本清单显式登记。
+        run: node --test scripts/test/website-runtime-smoke.test.mjs
       - name: Architecture boundaries (changed)
         run: pnpm architecture:check -- --changed
       # fmt 基线未定(上游从未统一格式化,2900+ 文件差异),进入 CI 只会产生

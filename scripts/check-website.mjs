@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// apps/website（Next.js 静态导出官网）的部署前门禁（零依赖，deploy-website.yml 的 check job 调用）。
+// apps/website（Next.js 静态导出官网）的部署前门禁（静态门禁零依赖，deploy-website.yml 的 check job 调用）。
 // 门禁对象是注入式迁移产物 site-src/*.html 片段 + public/assets/ legacy 资产 + 路由清单，
 // 静态等价于「next build 成功 + out 探针」的部署契约（specs/website.md）：
 //  1. 内链/资源完整性：href/src/atlas 必须是 /Drora 绝对路径（Pages 子路径部署契约，specs/website.md）、
@@ -17,7 +17,9 @@
 //
 // 用法：
 //   node scripts/check-website.mjs          # 静态门禁（CI check job）
-//   node scripts/check-website.mjs --out    # 追加构建产物探针（deploy job 在 build 后、上传前跑）
+//   node scripts/check-website.mjs --out    # 追加构建产物探针 + 运行时冒烟（deploy job 在 build 后、上传前跑）
+//                                          # 运行时冒烟用 packages/desktop 声明的 playwright-core 驱动
+//                                          # 系统 Google Chrome（scripts/website-runtime-smoke.mjs）
 import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -126,6 +128,27 @@ if (process.argv.includes("--out")) {
   console.log(
     `out probe OK: ${relNeeds.length} artifacts (home/404/docs×${manifestSlugs.size}/secondary) + assets/content contracts under apps/website/out`,
   );
+
+  // 运行时冒烟（specs/website.md「Runtime smoke」）。修复原因（2026-11-28）：静态探针与
+  // next build 都发现不了「构建成功但页面挂掉」——v4.0.0 合并后 mock 的服务容器缺
+  // broadcastService / subagentsService，线上首页整页是 Application error，而构建、
+  // 静态探针、部署三关全部报成功。浏览器起不来按未执行报失败，不静默通过。
+  const { routesFromArtifacts, runWebsiteRuntimeSmoke } = await import("./website-runtime-smoke.mjs");
+  const routes = routesFromArtifacts(relNeeds);
+  const smoke = await runWebsiteRuntimeSmoke({ outDir: OUT_DIR, routes });
+  if (smoke.skipped) {
+    console.warn(`runtime smoke SKIPPED (${smoke.skipped}) — 本次没有做运行时验证`);
+  } else if (smoke.problems.length) {
+    console.error(
+      `runtime smoke ${smoke.problems.length} problem(s) over ${smoke.visits} page loads:`,
+    );
+    for (const problem of smoke.problems) console.error(`  - ${problem}`);
+    process.exit(1);
+  } else {
+    console.log(
+      `runtime smoke OK: ${smoke.visits} page loads (${routes.length} routes × desktop/mobile), zero uncaught exceptions / console errors / same-origin 4xx-5xx / error-boundary text`,
+    );
+  }
   process.exit(0);
 }
 

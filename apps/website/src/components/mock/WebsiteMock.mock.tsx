@@ -30,11 +30,38 @@ import { HeroSidebar } from "./HeroSidebar.mock";
 import { RightPanelCards } from "./RightPanelCards.mock";
 import type { ReactNode } from "react";
 
-// 渲染期不调用任何服务方法（重命名/归档/重连都在回调里），空对象 cast 只过 context 判空；
-// settingService 为 undefined 时 useSettings 有 unavailableSettingsStore 兜底（配方 §2.1）。
+// 挂载期服务契约（specs/website.md「Mount-time service contract of the mock」）：产品组件允许在
+// 挂载 effect 里触碰服务，被挂载树触达的服务必须提供 no-op 桩；settingService 缺席时
+// useSettings 有 unavailableSettingsStore 兜底（配方 §2.1）。
+// 修复原因（2026-11-28，v4.0.0 合并后）：ChatPromptEditor 挂载时
+// ① fileMentionProvider 订阅 broadcastService.onMessage——undefined 直接 TypeError，被
+//    Next 错误边界接住，线上首页整页变成 Application error（边界接管还会卸载页面正文，
+//    连带 legacy main.js 的 initHeader 取不到 #siteHeader 二次抛错）；
+// ② subagents 上下文缓存以 subagentsService 作 WeakMap 键——undefined 入键抛
+//    Invalid value used as weak map key。此前「渲染期不调用任何服务方法」只对
+//    renderToStaticMarkup（不跑 effect）成立。契约由 check-website --out 的运行时冒烟守住。
+type BroadcastStub = Pick<IServiceAccessor["broadcastService"], "onMessage">;
+type SubagentsStub = Pick<IServiceAccessor["subagentsService"], "list" | "setEnabled">;
+
+// 永不投递的广播订阅：挂载期会订阅 state:projects 等频道，mock 没有状态变更可通知。
+const neverEmittingBroadcast: BroadcastStub = {
+  onMessage: () => ({ dispose() {} }),
+};
+// 空的子智能体清单：必须是真实对象（上下文缓存拿它作 WeakMap 键），形态按 AgentsListResult。
+const emptySubagents: SubagentsStub = {
+  list: async () => ({
+    agents: [],
+    userAgents: [],
+    pluginAgents: [],
+    capability: { userScopeAvailable: true },
+  }),
+  setEnabled: async () => {},
+};
+
 const mockServices = {
   settingService: undefined,
-  broadcastService: undefined,
+  broadcastService: neverEmittingBroadcast,
+  subagentsService: emptySubagents,
   botsService: undefined,
   droraAgentService: undefined,
 } as unknown as IServiceAccessor;

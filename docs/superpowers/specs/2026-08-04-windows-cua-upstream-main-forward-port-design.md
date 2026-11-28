@@ -273,7 +273,7 @@ Windows live smoke 在自动化门禁后运行，覆盖 WGC、pointer、clipboar
 pnpm exec vitest run packages/desktop/test/windows-cua-helper-assets.test.ts
 pnpm exec vitest run packages/services/test/windowsCuaDevRuntime.test.ts
 pnpm exec vitest run packages/services/test/windowsCuaDevHelperHost.test.ts
-pnpm --filter @drora/zcode-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 pnpm typecheck
 pnpm lint
 ```

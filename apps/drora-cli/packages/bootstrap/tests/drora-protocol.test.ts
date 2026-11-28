@@ -3586,7 +3586,7 @@ describe("DroraProtocolAgentServer", () => {
     );
   });
 
-  it("preserves unapplied drora-plan runtime headers original failure", async () => {
+  it("preserves unapplied zcode-plan runtime headers original failure", async () => {
     const createdAppOptions: DroraAppOptions[] = [];
     const requestClient = vi.fn(async () => ({
       headersApplied: false,

@@ -30,7 +30,7 @@
 
 | 类别 | 恢复的默认内容 |
 | --- | --- |
-| 客户端版本 | `User-Agent: Drora/<version>`、有效版本对应的 `X-Drora-App-Version` |
+| 客户端版本 | `User-Agent: Drora/<version>`、有效版本对应的 `X-ZCode-App-Version` |
 | 产品来源 | `HTTP-Referer`、`X-Title: Z Code@electron/cli`、`X-Drora-Agent: glm` |
 | 环境 | `X-Release-Channel`、`X-Client-Language`、`X-Client-Timezone` |
 | 平台 | `X-Platform`、`X-Os-Category`、`X-Os-Version` |

@@ -557,7 +557,7 @@ Expected: 不复制当前工作区历史 `bundled-tools` 也能生成资源。�
 ```powershell
 pnpm exec vitest run packages/services/test/windowsCuaDevHelperHost.test.ts
 pnpm exec vitest run packages/services/test/windowsCuaProductHelper.integration.test.ts
-pnpm --filter @drora/zcode-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 ```
 
 Expected: exit 0；真实 child integration 在 prerequisites 缺失时明确 skip。

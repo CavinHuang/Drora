@@ -59,7 +59,7 @@ export function buildCliDroraSourceHeaders(
   return {
     "HTTP-Referer": resolveRuntimeDroraEndpointOrigin(env),
     "User-Agent": `Drora/${appVersion ?? "unknown"}`,
-    ...(appVersion ? { "X-Zcode-App-Version": appVersion } : {}),
+    ...(appVersion ? { "X-ZCode-App-Version": appVersion } : {}),
     "X-Title": `Z Code@${sourceTitle}`,
     "X-Release-Channel": resolveRuntimeDroraEnv(env),
     "X-Client-Language": locale ?? "unknown",

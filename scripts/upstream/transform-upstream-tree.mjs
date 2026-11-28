@@ -49,6 +49,9 @@ export const PLACEHOLDERS = [
   "x-zcode-bot-secret",
   "X-ZCode-Mobile-Connection-Id",
   "x-zcode-mobile-connection-id",
+  // 上游原文的版本头是驼峰 ZCode（a4b444514 实测）；HTTP 头名大小写不敏感，但前缀不同服务端就读不到。
+  // 2026-11-29 补：此前只占位了本仓的 X-Zcode 写法，上游原文被规则 4 改成 X-Drora-App-Version。
+  "X-ZCode-App-Version",
   "X-Zcode-App-Version",
   "x-zcode-app-version",
   "x-zcode-rpc-host-capability",
@@ -62,8 +65,8 @@ export const PLACEHOLDERS = [
   "application/x-zcode-workspace-file",
   "application/x-zcode-session",
   // z.ai 后端 API 路径保留官方形态（服务端路由）；品牌叙述/本地路径随规则改名。
-  "/api/v1/zcode-plan",
-  "zcode-plan/anthropic",
+  // 2026-11-29 补裸段：只占位两条完整路径时，注释里的「见 zcode-plan 路由」仍被规则 8 改成 drora-plan。
+  "zcode-plan",
   "zcode_type",
   "zcode/csp",
   // 官方通道别名前缀（托管手机页按官方通道名调用）。
@@ -86,6 +89,9 @@ export const PLACEHOLDERS = [
   // zcode-cua 双上下文：身份上下文改名（@drora/drora-cua、drora-cua@marketplace、
   // mcp__plugin_drora-cua_*）→ 规则 8b；路径/仓库/协议上下文保留 → 此处占位。
   "packages/zcode-cua",
+  // CUA 插件的真实包名必须先于短占位整体保护：先保护 zcode-cua-plugin 再走规则 1，会产出
+  // @drora/zcode-cua-plugin 这种两棵树都不存在的半形态（2026-11-29 补，台账 76）。
+  "@zcode/zcode-cua-plugin",
   "zcode-cua-plugin",
   "zcode-cua-helper",
   "zcode-cua.git",
@@ -107,6 +113,9 @@ export const PLACEHOLDERS = [
 // URL 形态被兜底规则 8 sweep 成 drora，造成 mock/文档/测试与真实契约漂移
 //（修复审计 docs/upstream-sync/2026-10-21-v3.16.1-merge-audit.md「appId 契约漂移」，分派单 F1）。
 const APPID_RE = /(?<![A-Za-z])appId\s*([:=])\s*(["']?)zcode\2/g;
+// appId 的链式默认值（`env.X?.trim() || "zcode"`）同样是大模型服务端注册值：对象与查询两种形态
+// 之外，第三种形态此前被规则 8 改成了 drora（2026-11-29 补，台账 76）。只认 trim 链，普通 `?? "zcode"` 照常改名。
+const APPID_DEFAULT_CHAIN_RE = /(\?\.\s*trim\(\)\s*\|\|)\s*(["']?)zcode\2/g;
 
 // —— 豁免区（内容逐字不动；upstream 命名空间下的路径前缀）。
 export const VERBATIM_PREFIXES = [
@@ -131,6 +140,7 @@ const protect = (s) => {
   let out = s;
   // appId: "zcode" 整体保护（服务端注册值）
   out = out.replace(APPID_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
+  out = out.replace(APPID_DEFAULT_CHAIN_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   for (const p of PLACEHOLDERS) {
     out = out.split(p).join(`${SENTINEL}${Buffer.from(p).toString("base64url")}!`);
   }

@@ -2,7 +2,7 @@
 
 ## 背景
 
-Agent 模型请求已经携带 `User-Agent`、`X-Drora-App-Version`、`X-Title`、`x-request-id`
+Agent 模型请求已经携带 `User-Agent`、`X-ZCode-App-Version`、`X-Title`、`x-request-id`
 和 `x-session-id` 等来源与请求归因 header。后端排查模型请求时，还需要知道发起请求的
 agent runtime 所在机器的操作系统、CPU 架构和系统版本，用来区分 macOS、Windows、Linux
 以及远程 workspace 上的运行环境。
@@ -31,7 +31,7 @@ agent runtime 所在机器的操作系统、CPU 架构和系统版本，用来�
 ## 设计
 
 运行环境 header 在 `apps/drora-cli/packages/bootstrap/src/model-config.ts` 的 provider 默认
-header 生成阶段构造，和 `User-Agent`、`X-Drora-App-Version`、`X-Title`、`X-Drora-Agent`
+header 生成阶段构造，和 `User-Agent`、`X-ZCode-App-Version`、`X-Title`、`X-Drora-Agent`
 保持同一层级。
 
 合并顺序保持现状：

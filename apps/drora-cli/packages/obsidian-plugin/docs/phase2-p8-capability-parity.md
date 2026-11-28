@@ -84,7 +84,7 @@ hostContext 跟随（en 文案断言与 zh 并列收录）。
 ## 5. 基线失败如实记录（非 obsidian 阶段二引入，均已归属）
 
 - bootstrap 包 vitest 6 用例失败：official-command-endpoint（**HEAD 证据**：
-  `endpoint.ts:141` 已是 `X-Drora-App-Version` 而测试期望 `x-zcode-app-version`——
+  `endpoint.ts:141` 已是 `X-ZCode-App-Version` 而测试期望 `x-zcode-app-version`——
   HEAD bf872a6c0 改名战役漏改测试，工作区无 diff）；protocol-slash-commands
   （`vi is not defined`，测试文件自身缺 import）；persona-protocol / session-facade /
   workflow-fault-matrix（时序类）。六个文件零工作区改动，与 obsidian 战役无交集。

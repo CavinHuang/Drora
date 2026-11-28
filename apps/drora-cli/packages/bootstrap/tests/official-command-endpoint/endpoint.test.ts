@@ -182,7 +182,7 @@ describe("official command endpoint", () => {
         "Content-Type": "application/gzip",
         Cookie: "c=d",
         "X-Bigmodel-Authorization": "Bearer forged",
-        "X-Drora-App-Version": "0.0.1",
+        "X-ZCode-App-Version": "0.0.1",
         "X-Drora-Plan": "max",
       },
       method: "PUT",
@@ -204,7 +204,7 @@ describe("official command endpoint", () => {
     expect(seen!.headers["content-length"]).toBe(String(pkg.length));
     expect(seen!.headers["transfer-encoding"]).toBeUndefined();
     expect(seen!.headers.cookie).toBeUndefined();
-    expect(seen!.headers["x-drora-plan"]).toBeUndefined();
+    expect(seen!.headers["x-zcode-plan"]).toBeUndefined();
     expect(seen!.body.equals(pkg)).toBe(true);
   });
 

@@ -234,6 +234,27 @@ test("保留官方预装归档与 CDN 契约，照常改名本地品牌", () => 
   );
 });
 
+test("规则 0 占位：官方驼峰版本头、CUA 插件真实包名、裸段 zcode-plan 与链式默认 appId 不被兜底规则改写", () => {
+  // 2026-11-29 第二轮对齐官方查出的四处占位缺口（台账 76）：缺占位时转换树会产出
+  // X-Drora-App-Version、@drora/zcode-cua-plugin、drora-plan、|| "drora" 这些半形态。
+  const literals = [
+    '"X-ZCode-App-Version"',
+    'import plugin from "@zcode/zcode-cua-plugin";',
+    "fetch(\"/api/v1/zcode-plan/anthropic\")",
+    "// 见 zcode-plan 路由",
+    'bigmodelAppId: env.VITE_BIGMODEL_OAUTH_APP_ID?.trim() || "zcode",',
+  ];
+  assert.equal(
+    transformContent([...literals, "ZCode 品牌"].join("\n")),
+    [...literals, "Drora 品牌"].join("\n"),
+  );
+  // 对照：普通包 scope、裸默认值与非链式的 ?? 写法照常改名
+  assert.equal(
+    transformContent('import a from "@zcode/shared";\nconst n = options.clientName ?? "zcode";'),
+    'import a from "@drora/shared";\nconst n = options.clientName ?? "drora";',
+  );
+});
+
 test("变换和应用保留上游可执行位", { skip: process.platform === "win32" }, (t) => {
   const f = applyFixture(t, [["drora-hook", "new"]], {});
   initRepository(f);

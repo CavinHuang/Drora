@@ -17,7 +17,7 @@ describe("shouldIncludeStreamResponseBody", () => {
     vi.resetModules();
   });
 
-  it("enables responseBody capture for drora-plan openai-compatible providers", () => {
+  it("enables responseBody capture for zcode-plan openai-compatible providers", () => {
     expect(
       shouldIncludeStreamResponseBody(
         resolved({
@@ -302,7 +302,7 @@ describe("createStreamTextOptions", () => {
     },
   );
 
-  it("passes experimental_include.responseBody for drora-plan streams", () => {
+  it("passes experimental_include.responseBody for zcode-plan streams", () => {
     const options = createStreamTextOptions({
       includeModelIO: false,
       request: {

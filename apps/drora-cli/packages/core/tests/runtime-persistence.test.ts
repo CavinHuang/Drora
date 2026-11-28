@@ -227,8 +227,8 @@ describe("AgentRuntime session persistence", () => {
         id: sessionId,
         projectID: createProjectId("plan"),
         slug: "plan",
-        directory: "/tmp/drora-plan",
-        path: "/tmp/drora-plan",
+        directory: "/tmp/zcode-plan",
+        path: "/tmp/zcode-plan",
         title: "old content",
         version: "test",
         permission: { mode: "plan" },
@@ -242,7 +242,7 @@ describe("AgentRuntime session persistence", () => {
       });
       const runtime = createTestAgentRuntime(
         sessionId,
-        { mode: "yolo", workingDirectory: "/tmp/drora-plan" },
+        { mode: "yolo", workingDirectory: "/tmp/zcode-plan" },
         {
           eventStore: createTestSessionEventStore(),
           sessionStore: store,
@@ -264,15 +264,15 @@ describe("AgentRuntime session persistence", () => {
       id: sessionId,
       projectID: createProjectId("plan"),
       slug: "plan",
-      directory: "/tmp/drora-plan",
-      path: "/tmp/drora-plan",
+      directory: "/tmp/zcode-plan",
+      path: "/tmp/zcode-plan",
       title: "old content",
       version: "test",
       permission: { mode: "plan" },
     });
     const runtime = createTestAgentRuntime(
       sessionId,
-      { mode: "yolo", workingDirectory: "/tmp/drora-plan" },
+      { mode: "yolo", workingDirectory: "/tmp/zcode-plan" },
       {
         eventStore: createTestSessionEventStore(),
         sessionStore: store,

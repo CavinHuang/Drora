@@ -678,7 +678,7 @@ Expected: pass with the real named pipe and addon.
 Run the existing plugin tests with:
 
 ```powershell
-pnpm --filter @drora/zcode-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 ```
 
 Expected:

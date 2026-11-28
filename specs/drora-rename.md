@@ -155,9 +155,10 @@ zcode-cua-plugin` 保留原名（与其豁免身份一致，CI/打包清单路�
 `adapters/src/http/index.ts`（通用 HTTP adapter 的 trace 透传）；debug 的
 network-capture.ts 捕获列表同时认 zcode/drora 两种前缀。改名重放时这两个 header
 名不得被 sweep 改写；`x-request-id`/`x-session-id`/`x-query-id` 未改名原样保留。
-已知遗留（P2 备案）：`drora-source-headers.ts` 的出站源 header 组内一半改名
-（User-Agent/X-Drora-App-Version）一半保留（X-Title "Z Code@"），z.ai 端灰度/客户端
-识别会把 Drora 归入未知桶——待确认服务端消费语义后整组统一。
+版本头 `X-ZCode-App-Version`（上游原文是驼峰 `ZCode`）：HTTP 头名大小写不敏感，但前缀不同
+服务端就读不到。2026-11-29（分歧台账 76 R3）起全仓统一为官方驼峰——此前本仓写成 `X-Zcode-App-Version`、
+站点插件被转换器改成了 `X-Drora-App-Version`（控制面缺这个头返回 3001）。User-Agent 与 `X-Title "Z Code@"`
+的品牌取舍不在此次调整内。
 
 ## v3.15.1 外部契约豁免补记（2026-10-13）
 
@@ -167,6 +168,7 @@ network-capture.ts 捕获列表同时认 zcode/drora 两种前缀。改名重放
 - 官方插件图标：`/zcode/official-plugin/assets/zcode-guide/icon.png` 原样保留；本地插件 ID/市场映射与远端图片对象 key 分开处理。
 - 手机 HTTP 控制面的 `X-ZCode-Mobile-Connection-Id` 保留官方 header 名；大小写不敏感不能解释 ZCode/Drora 前缀不同。
 - Webhook 默认 wire header 使用 `x-zcode-bot-secret`。已持久化的 Drora 旧别名兼容经独立 adapter 处理；用户配置的自定义出站 header 不进行全量重写，验密规则保持严格。
+- 2026-11-29 补占位（分歧台账 76「转换器缺口」）：CUA 插件真实包名 `@zcode/zcode-cua-plugin`（须先于短占位 `zcode-cua-plugin` 整体保护，否则规则 1 产出 `@drora/zcode-cua-plugin` 半形态）；z.ai 后端路由的裸段 `zcode-plan`；appId 的链式默认值 `env.X?.trim() || "zcode"`（此前只护了对象与查询两种形态）；驼峰版本头 `X-ZCode-App-Version`。`ZCODE_CUA_PERMISSION_BROKER_*`、`ZCODE_CUA_PLUGIN_ROOT`、`com/zcode/request-context` 一族随 CUA 在途改动落地后补占位并重放。
 
 跨包契约键在 shared/contracts 定义一次，生产消费方引用同一出处；原始插件 seed、上游资产和 provenance 不经过品牌归一化。补齐批次与验收见 [后续合并方案](../docs/upstream/zcode-v3.15.1-followup-plan.md)。
 

@@ -353,7 +353,7 @@ export class BigModelCodingPlanSubscriptionProvider {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
           ...requestVerificationClaimHeaders(request),
-          "X-Zcode-App-Version": DRORA_VERSION,
+          "X-ZCode-App-Version": DRORA_VERSION,
           "X-Platform": resolveClientPlatformKey(),
         },
         body: JSON.stringify({ plan_id: request.planId }),

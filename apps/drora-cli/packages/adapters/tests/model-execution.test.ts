@@ -471,7 +471,7 @@ describe("AI SDK Provider execution", () => {
     } satisfies Partial<ProviderBusinessError>);
   });
 
-  it("turns HTTP 403 drora-plan security verification failures into business errors", async () => {
+  it("turns HTTP 403 zcode-plan security verification failures into business errors", async () => {
     const body = JSON.stringify({ code: 3007, msg: "security verify failed" });
     const fetchWithJsonContentType = createProviderBusinessErrorFetch({
       fetch: async () =>

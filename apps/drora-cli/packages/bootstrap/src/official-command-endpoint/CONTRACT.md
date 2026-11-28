@@ -4,7 +4,7 @@
 
 ```text
 CLI ──token──▶ 端点 ──认出 session、只放行 /api/v1/sites/*──▶ host 现取身份头（consumer=plugin-command）
-                 └──▶ 补身份头与 X-Drora-App-Version，流式转发 drora-server ──▶ 响应原样流回
+                 └──▶ 补身份头与 X-ZCode-App-Version，流式转发 drora-server ──▶ 响应原样流回
 ```
 
 不变量：

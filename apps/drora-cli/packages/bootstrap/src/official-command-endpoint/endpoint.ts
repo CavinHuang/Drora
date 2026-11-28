@@ -146,10 +146,10 @@ export function createOfficialCommandEndpoint(
     }
     for (const [name, value] of Object.entries(auth.headers)) headers.set(name, value);
     // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：上游 wire 面的身份头是冻结的
-    // 「X-Zcode-App-Version」（packages/shared/src/drora-source-headers.ts:49 同名、
+    // 「X-ZCode-App-Version」（packages/shared/src/drora-source-headers.ts:49 同名、
     // rename 规则 0 豁免区），此处此前写的是 Drora 化名——drora-server 侧从不识别，
     // 端点测试（official-command-endpoint :202，HEAD 即同败）如实拦下。对齐 wire 名。
-    if (options.appVersion) headers.set("X-Zcode-App-Version", options.appVersion);
+    if (options.appVersion) headers.set("X-ZCode-App-Version", options.appVersion);
 
     const method = (req.method ?? "GET").toUpperCase();
     const hasBody = method !== "GET" && method !== "HEAD";

@@ -98,7 +98,7 @@ class FakeSites {
       );
     }
     assert.equal(init.headers.Authorization, "Bearer session-token");
-    assert.equal(init.headers["X-Drora-App-Version"], undefined);
+    assert.equal(init.headers["X-ZCode-App-Version"], undefined);
     assert.equal(init.headers["X-Bigmodel-Authorization"], undefined);
     const { pathname } = new URL(url);
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;

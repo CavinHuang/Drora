@@ -156,7 +156,6 @@ describe("plugins/referenceCatalog protocol", () => {
       const droraGuide = result.plugins.find(
         (entry) => entry.pluginId === "drora-guide@drora-plugins-official",
       );
-      // 图标是官方 CDN 对象，目录用官方名（drora-guide 下没有这个对象，线上 404）
       expect(droraGuide?.icon).toBe(
         "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png",
       );

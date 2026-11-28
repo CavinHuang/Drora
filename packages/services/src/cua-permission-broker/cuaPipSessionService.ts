@@ -9,10 +9,6 @@ import type { CuaPipSessionService } from "./cuaPipSession.js";
 
 export interface CuaPipPresentationCredentials {
   socketPath: string;
-  // R10：presentation 走 authenticate role+peer 资格门（specs 见 manifest 七十七轮）。
-  // 官方 0.6.5 切段客户端（S$，src/broker/server/windows-helper-host.ts）恒以
-  // role:"presentation" authenticate、无 token 参数；presentationToken 选项属我方
-  // 包装层第十五轮叠加，随 token 模型退役删除。
 }
 
 type PipSessionClientResolution =
@@ -115,8 +111,6 @@ export function createCuaPipSessionService(options: {
     }
     if (current?.key === key) return { client: current.client };
     current?.client.close();
-    // R10：presentation 走 authenticate role+peer 资格门（specs 见 manifest 七十七轮）。
-    // 切段客户端恒发 role:"presentation"，无需（也不再接受）presentationToken 传参。
     const client = clientFactory({
       socketPath: credentials.socketPath,
       onDiagnostic: (diagnostic) => {

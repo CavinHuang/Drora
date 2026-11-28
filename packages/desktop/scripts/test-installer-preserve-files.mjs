@@ -29,17 +29,14 @@ if (process.platform !== "win32") {
   const tempRoot = mkdtempSync(join(tmpdir(), "drora-preserve-files-"));
   try {
     const makensisPath = resolve(nsisDir, "makensis.exe");
-    // 上游 v3.18.0 夹具带中文注释且为无 BOM 的 UTF-8；本机（中文代码页 Windows）makensis
-    // 对无 BOM 文件按 ANSI 读取会报 "Bad text encoding"（探针实证：/INPUTCHARSET UTF8 或
-    // BOM 均可过；取旗标不改夹具字节，全部调用点统一加，S7 重放夹具形态不受影响）。
-    const INPUTCHARSET_ARGS = ["/INPUTCHARSET", "UTF8"];
     const uninstallerOutput = join(tempRoot, "uninstaller.exe");
     execFileSync(
       makensisPath,
       [
         "/V2",
+        "/INPUTCHARSET",
+        "UTF8",
         "/WX",
-        ...INPUTCHARSET_ARGS,
         "/DBUILD_UNINSTALLER",
         `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
         `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
@@ -58,8 +55,9 @@ if (process.platform !== "win32") {
       makensisPath,
       [
         "/V2",
+        "/INPUTCHARSET",
+        "UTF8",
         "/WX",
-        ...INPUTCHARSET_ARGS,
         `/DOUTPUT_FILE=${legacySelfUninstaller}`,
         resolve(desktopDir, "test/fixtures/legacy-self-manifest-uninstaller.nsi"),
       ],
@@ -74,7 +72,8 @@ if (process.platform !== "win32") {
       const installDir = join(tempRoot, scenario);
       const compileArgs = [
         "/V2",
-        ...INPUTCHARSET_ARGS,
+        "/INPUTCHARSET",
+        "UTF8",
         `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
         `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
         `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
@@ -108,8 +107,9 @@ if (process.platform !== "win32") {
     const failureLogPath = join(tempRoot, "failure-uninstaller.log");
     const failureCompileArgs = [
       "/V2",
+      "/INPUTCHARSET",
+      "UTF8",
       "/WX",
-      ...INPUTCHARSET_ARGS,
       "/DBUILD_UNINSTALLER",
       `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
       `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,

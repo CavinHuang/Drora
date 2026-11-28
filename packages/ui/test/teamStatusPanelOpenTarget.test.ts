@@ -107,6 +107,17 @@ vi.mock("@/hooks/useSettingService.js", () => ({
 vi.mock("@/hooks/useServices.js", () => {
   // 同上：useServices 的返回对象也必须跨渲染稳定，否则依赖它的 effect 会自激重渲染。
   const services = {
+    // 官方 useSubagents 在渲染期就以 subagentsService 作上下文缓存键（WeakMap），服务缺席直接
+    // TypeError。本 mock 按 useServices 的契约补最小桩；产品侧对齐官方后不再为缺席服务兜底。
+    subagentsService: {
+      list: async () => ({
+        agents: [],
+        userAgents: [],
+        pluginAgents: [],
+        capability: { userScopeAvailable: true },
+      }),
+      setEnabled: async () => undefined,
+    },
     botsService: {
       getConfig: async () => ({ bots: [] }),
       getBotStates: async () => [],

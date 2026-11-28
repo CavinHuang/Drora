@@ -95,7 +95,7 @@ Remote/mobile attachment never originates this probe and never creates a Helper.
 
 ## Shared node_repl SDK contract
 
-The bundled `@drora/drora-cua-plugin` is a skill/docs/SDK package. `scripts/computer-use-client.mjs`
+The bundled `@zcode/zcode-cua-plugin` is a skill/docs/SDK package. `scripts/computer-use-client.mjs`
 bootstraps `agent.computerUse` inside each fresh shared `node_repl` Worker. It never exposes broker
 socket/token/native modules to the Worker; the shared host validates the authenticated request context and
 delegates to the pinned `@drora/drora-cua` runtime. There is no independent CUA MCP launcher or model-visible

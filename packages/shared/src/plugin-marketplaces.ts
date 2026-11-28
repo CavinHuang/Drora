@@ -14,9 +14,6 @@ export const DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID = "drora-plugins-official";
  * 该失败不应作为错误提示打扰用户，UI 侧按此 id 静默处理其刷新失败（任何原因）。
  */
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "claude-plugins-official";
-export const CLAUDE_PLUGINS_OFFICIAL_MARKETPLACE_ID = CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID;
-export const OFFICIAL_PLUGIN_ASSETS_BASE_URL =
-  "https://cdn-zcode.z.ai/zcode/official-plugin/assets";
 
 /** Settings 三类资源发现共用；Bootstrap 单测与官方 definition 的 defaultEnabled 机械对照。 */
 export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set([
@@ -41,7 +38,7 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
 
 export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [
   {
-    // Drora 官方市场：本地 seed 分片与 CDN 分片在 Agent storage 内合并。
+    // Drora 官方唯一市场：本地 seed 分片与 CDN 分片在 Agent storage 内合并。
     // CDN manifest 的 name 必须与该 canonical id 一致。
     id: DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID,
     source: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
@@ -60,8 +57,7 @@ export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [
   },
 ];
 
-// 商店「公开」分段只有一个 Drora 官方市场 id（官方原版同款语义：claude 生态市场只补录为
-// 已知源、落在个人分段，不并入公开商店身份），内置与 CDN 不再拆分身份。
+// 商店「公开」分段只有一个 Drora 官方市场 id，内置与 CDN 不再拆分身份。
 export const PUBLIC_STORE_MARKETPLACE_IDS = [DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID] as const;
 
 export function isPublicStoreMarketplaceId(id: string): boolean {

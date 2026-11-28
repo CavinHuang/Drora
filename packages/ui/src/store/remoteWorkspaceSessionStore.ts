@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { RemoteTarget, ServerRemoteInfo, WorkspacePurpose } from "@drora/shared";
+import type { RemoteTarget, WorkspacePurpose } from "@drora/shared";
 import type { IServiceAccessor } from "@drora/services";
 import { remoteAgentServiceGeneration } from "@/lib/remoteAgentServiceGeneration.js";
 import { createRemoteWorkspaceDisconnectedError } from "@/lib/remoteWorkspaceServiceError.js";
@@ -13,9 +13,6 @@ export interface RemoteWorkspaceSession {
   /** Desktop bind 返回的旧 route tab rekey 提示；不参与 remote session 路由。 */
   previousWorkspaceIdentity?: string;
   target?: RemoteTarget;
-  // 第四十九轮：server 形态连接的 server-info 自描述，目录步骤展示
-  // serverInfo.workspaces 快捷选择列表；其余远程形态为 undefined。
-  serverInfo?: ServerRemoteInfo;
   services: IServiceAccessor;
   dispose?: (reason?: Error) => void;
 }

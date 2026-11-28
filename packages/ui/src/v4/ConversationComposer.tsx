@@ -219,7 +219,6 @@ import { useOpenPptxElementReference } from "@/v4/composer/useOpenPptxElementRef
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
 import { useConversationSelectionReferences } from "@/v4/composer/useConversationSelectionReferences.js";
 import {
-  requestKnowledgeCitationOpen,
   dispatchConversationSelectionEdit,
   recordSentConversationSelections,
 } from "@/lib/conversationSelectionReference.js";
@@ -1067,23 +1066,6 @@ function ConversationComposerImpl({
     liveSourceRows: draftScopeIdProp ? null : snapshot?.rows,
   });
   const hasConversationSelectionReferences = conversationSelectionReferences.length > 0;
-  const openKnowledgeCitation = useCallback(
-    async (receiptId: string): Promise<void> => {
-      if (!sessionId) return;
-      const result = await requestKnowledgeCitationOpen({
-        targetSessionId: sessionId,
-        workspaceKey,
-        receiptId,
-      });
-      if (!result.ok) {
-        droraToast(intl.formatMessage({ id: `chat.selections.evidenceOpen.${result.reason}` }), {
-          variant: "warning",
-        });
-      }
-    },
-    [intl, sessionId, workspaceKey],
-  );
-
   // ── 草稿 per-session 持久化（切会话/刷新不丢；mention pill 经 editorStateJson 保真）──
   const draftScopeRef = useRef(draftScopeId);
   const editorDraftScopeTokenRef = useRef(composerDraftScopeToken);
@@ -2659,7 +2641,6 @@ function ConversationComposerImpl({
                   : undefined
               }
               onRemoveAll={clearConversationSelectionReferences}
-              onOpenCitation={sessionId ? openKnowledgeCitation : undefined}
             />
           </div>
         ) : null}
@@ -2682,7 +2663,6 @@ function ConversationComposerImpl({
     locale,
     removeCodeCommentContext,
     removeConversationSelectionReference,
-    openKnowledgeCitation,
     removeWebElementContextByUser,
     removePluginUiContext,
     removePptxElementReference,

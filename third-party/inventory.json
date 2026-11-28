@@ -15,54 +15,54 @@
     ".agents/skills/agent-browser/templates/authenticated-session.sh": "1fa9926c36dbe71191120ce067e5e3babe732cd1cc605020f3bd04dc430aa58c",
     ".agents/skills/agent-browser/templates/capture-workflow.sh": "bf3f3a2f8413773891d9fa400d2a2fddf6d73ffc7a9b2fa00f797f944171c3d5",
     ".agents/skills/agent-browser/templates/form-automation.sh": "b86836986d339f736b15ca78cf3d566e845a6293ae25a5b00aa520b837572650",
-    ".agents/skills/ai-elements/references/agent.md": "0e98cf4dbad341cd8361d074dab6b8c25ac5034eb785249cb7afc59357d9c4ca",
-    ".agents/skills/ai-elements/references/artifact.md": "9599773bb5343baadc6f8da09dfac004282b885515419b252c5213ba39d5a563",
-    ".agents/skills/ai-elements/references/attachments.md": "fe2bd9d31420fb443dde6ec61662191dc40f387762d083cae8b6b65d935bc959",
-    ".agents/skills/ai-elements/references/audio-player.md": "b73c66ad216f6f2f25483967c399952f4a79a8bc6bdfd99c1680729af7824c41",
-    ".agents/skills/ai-elements/references/canvas.md": "d42513fe4d44df60a137c5a3306ed09fe692172c7187d5d3abd20e14e8c6ffc3",
-    ".agents/skills/ai-elements/references/chain-of-thought.md": "6388a019286c81063c9f3714c98d91393527611e14c928550dab88ce8e29e68d",
-    ".agents/skills/ai-elements/references/checkpoint.md": "c23bc7e27d213c8eed82a471638628b9a5c13255dd9b0923859a51aa2d24a4dd",
-    ".agents/skills/ai-elements/references/code-block.md": "eb1746acf1f5db627d9ef2623b59baf4624b1e5994610e03559732c97129d33e",
-    ".agents/skills/ai-elements/references/commit.md": "a5f3affc60719df87da6fcb4cacbaa87fd1b2af3218122df5e6b2505e4aae96c",
-    ".agents/skills/ai-elements/references/confirmation.md": "e760be116024782cf656aaf475aa4e047de1ef29a5ff1d109a0bc3edfb494ddb",
-    ".agents/skills/ai-elements/references/connection.md": "87b93ef4c48463abb679326a2d03111905afb15ddbcc04149afd3f057171d264",
-    ".agents/skills/ai-elements/references/context.md": "c3a0b4355678132ac07a3d299ab8a3a083c8d1dc2fce57762daa45a30a028e12",
-    ".agents/skills/ai-elements/references/controls.md": "70247b051d0e3456fbdf82e02c76cfec038ddcbf76843298ded06a825813f0af",
+    ".agents/skills/ai-elements/references/agent.md": "080935bc592e3ba352782c10df6cd9bdf813cb759fbc1c42781d18be2ce25e96",
+    ".agents/skills/ai-elements/references/artifact.md": "a76b38204af0d872df23e7ab82da895390cd1890b7403a46d1278845fc12de8e",
+    ".agents/skills/ai-elements/references/attachments.md": "38e2c32c2b2ce14e2ff7d37c2bff450c54f3763a836a33c0fd5593acb6e2ed40",
+    ".agents/skills/ai-elements/references/audio-player.md": "5b398007c73fce8aab855c8afa28e659ff49945d8870370f329cf56ace5dcd2a",
+    ".agents/skills/ai-elements/references/canvas.md": "fdecc05dd11354c2b98ee9a8d395051e1a4ae6ee6c1e22f0b391924463f3fa41",
+    ".agents/skills/ai-elements/references/chain-of-thought.md": "f0f756b53e6a21219b82cccfc5c55cd61ccc64ae0728ab988a68ce9cdb3a2775",
+    ".agents/skills/ai-elements/references/checkpoint.md": "985e944d9dabb920e4203eebf5307b790a81b566b90ff9e2300b501f7abe161f",
+    ".agents/skills/ai-elements/references/code-block.md": "e28cc802fc11e69344baa07ee4aa56694e7a86899e8444fa885019e235343891",
+    ".agents/skills/ai-elements/references/commit.md": "d426859de20eae51fc3a4d906e39bd8f6064c82391001525cbbb081c93958f6e",
+    ".agents/skills/ai-elements/references/confirmation.md": "16768ad65619e6fce5fbd8b1dbba0fbb56c572b9e42e7922350a79b16edd7a9c",
+    ".agents/skills/ai-elements/references/connection.md": "e6e9aee8f1b7c8254a5c859f2a1bd3e1c700019ba538e35252406bd17915fc0a",
+    ".agents/skills/ai-elements/references/context.md": "a95acfe1041f4c7eeba3ca9c91a05f626fc3ce4762d7d7580822b00caf409d0d",
+    ".agents/skills/ai-elements/references/controls.md": "2beb77d494e1b3d7f52a24595f9d02da950303d8fc43e1e84b28b90bb3e91bd9",
     ".agents/skills/ai-elements/references/conversation.md": "514968b48759cd54c46ca3ca36ec5e7af11c770006657849c62161e270be1077",
-    ".agents/skills/ai-elements/references/edge.md": "f9b9833f37d09faaa3eb1fdc533ef916c9b59d3fb093aa7b6d793c127edb6a9d",
-    ".agents/skills/ai-elements/references/environment-variables.md": "f1dcdfcb7aec132effaa24b621d503b3b0524d3043bdab3c8b3bf9e6a4d9b29b",
-    ".agents/skills/ai-elements/references/file-tree.md": "2dd1ea2bb4fc6f51d422021f67f4323416fdac55f064faeb7fbd43474ef49497",
-    ".agents/skills/ai-elements/references/image.md": "a6624439cb4811a10de80b85f2fa3b9959660642bb3a60fe210d3fc4a818f00f",
-    ".agents/skills/ai-elements/references/inline-citation.md": "50e40a7aeb84d666143837ef500fd6945533df57f651cb6aa5c7d28c2cb435e5",
-    ".agents/skills/ai-elements/references/jsx-preview.md": "22f5825d08a4c9dfb11e898f1cdbeaa81ff5736e7a295dd63e32e54c5510d0cf",
-    ".agents/skills/ai-elements/references/message.md": "da4bb95c2ee51e6d05e46a9f9cf784496896f40b35998cc85fdccddb2d1686e9",
+    ".agents/skills/ai-elements/references/edge.md": "29af216af2c8230e4e64c90dedfb80f0aaf326d177a76873af503409081cb4d2",
+    ".agents/skills/ai-elements/references/environment-variables.md": "f954aceb5ad06fce3884dd4f3332650be8c815e39970bc029db2e24596c0dee0",
+    ".agents/skills/ai-elements/references/file-tree.md": "d476cc37f47f4b70442fd4fd4a97f218558ccb5930c5d3e240b4a16b070ebe7a",
+    ".agents/skills/ai-elements/references/image.md": "d1ef4f2f266e1cc9759d299622e8154492a6f390b256266494c62486c57e8965",
+    ".agents/skills/ai-elements/references/inline-citation.md": "4a420bbdf6412cd8f714b93c0746632ac18671a416b48043f5fba0a678ae58fe",
+    ".agents/skills/ai-elements/references/jsx-preview.md": "019685a5ef8b71de5f574829b7bc7ac8d8bc8f70580258236f03b305c105ee06",
+    ".agents/skills/ai-elements/references/message.md": "766aba59fe64461428d7daf31d7b5a9e017a35a037156040d147cb6e55b72909",
     ".agents/skills/ai-elements/references/mic-selector.md": "1204b8ed7c9e2ed5887502db2b1dd34f551d06b3257d63c8a5612c1908e083fa",
-    ".agents/skills/ai-elements/references/model-selector.md": "f856ff7c740c073c682a384570bf2909e3a6b36768f92f727aeb647ac0b33fad",
-    ".agents/skills/ai-elements/references/node.md": "842d90102e04c103640187d27704432b289140d144a783b86e575af1ef20e26c",
-    ".agents/skills/ai-elements/references/open-in-chat.md": "011ca08ad4e59f6fa2e64a8e89d713799c803f857804793ea8e6d80b567d7ea3",
-    ".agents/skills/ai-elements/references/package-info.md": "e28f6b0bd9398342954190a5792fd71bf47bfde89cdc84312ea9f9465baae529",
-    ".agents/skills/ai-elements/references/panel.md": "73c42f485cb7faaa2065ccfbe2e042abc1ec1fbb4f95b7edf339b07bc81a7733",
-    ".agents/skills/ai-elements/references/persona.md": "24736a3a3aa7aae30392e4a9e7e20ab49a43314e5a77da771f2400e75968eb9d",
-    ".agents/skills/ai-elements/references/plan.md": "61513d999b960fcccc0b8ffa8aa9d308b9068989241cddc32e2bdb3d2fec8b7e",
+    ".agents/skills/ai-elements/references/model-selector.md": "ae4ea754f412493b56ddea7501c6fa9ace85eb5829a4c958467dddaf6248b774",
+    ".agents/skills/ai-elements/references/node.md": "1c1a9a9826924cea04117ef550221bea4d898199c02fa898cd14f3a38113bcc8",
+    ".agents/skills/ai-elements/references/open-in-chat.md": "c67438df77a1cdf034e1a92e31063776c34c92db29e75a634fb1169a7bd3e119",
+    ".agents/skills/ai-elements/references/package-info.md": "b14d8f9c73a5471c297a4d1f0e228ac5e450c42106c887bd111394dba0f57358",
+    ".agents/skills/ai-elements/references/panel.md": "ad209e864861d2cf4ca880abc0182395b62e949c835a4aab88b9c8e3c37d276e",
+    ".agents/skills/ai-elements/references/persona.md": "13ced664157fd6792453d55a395bd3b0edf2e3ef71f4d1ff5a68b34d63b1c13e",
+    ".agents/skills/ai-elements/references/plan.md": "755e479d126c2703d85d80373d9ece72d8d1285a7bf09155f538e95ef3477b98",
     ".agents/skills/ai-elements/references/prompt-input.md": "f84ebf14880a22b772b6db8d4b35bba486a6ca9c119827ce1857eb8a7612f8d6",
-    ".agents/skills/ai-elements/references/queue.md": "86552ca406ceea2f3a9b52b9f7c23c990c21b1169f291c6beb1ba8c0ecb07ccb",
+    ".agents/skills/ai-elements/references/queue.md": "b4a7c80668211ddeafbf5304a85077b74231b500898a6dcc02b865af9f8c9917",
     ".agents/skills/ai-elements/references/reasoning.md": "1a3e9db513d044c4ec3bfb588161265147c714b064097b55383673ca7c811f71",
-    ".agents/skills/ai-elements/references/sandbox.md": "0dd0b47b541f20abb1ea060003dfcefc2a209e9310afc34513abcfe687e12e97",
-    ".agents/skills/ai-elements/references/schema-display.md": "b4e9481ddb0790664f7230e21b17f180d097c0ceb7176667e3df0c34a9347e92",
-    ".agents/skills/ai-elements/references/shimmer.md": "08af020c1092503aa649c481e6b7266bd753ff867f8c31dd7a8854a6bea4945b",
-    ".agents/skills/ai-elements/references/snippet.md": "c3fc078aeb3c9dec21113c09890d2754866c0ccd8975da09464af0e1227d66a5",
-    ".agents/skills/ai-elements/references/sources.md": "c958cf0a7e6d9e3b382219dbff268954b0cbecd0497d291199a226489405bfac",
-    ".agents/skills/ai-elements/references/speech-input.md": "3781b0324d5a7b88d67fa4caaa34a98877d312779f66cb9ff3e3171b6883898d",
-    ".agents/skills/ai-elements/references/stack-trace.md": "31ecb0df2a20b94772ccb3388fdf58603b3b296350d33da39008d61068b92c0b",
-    ".agents/skills/ai-elements/references/suggestion.md": "fcb7ac35eb96f43823222f3b17d36658361cdf34d7f6785664d8c75799399de5",
-    ".agents/skills/ai-elements/references/task.md": "746a72f91cb01aa0cf54d47dc460bd7e45f82407ef8fd193b87d19b537a0e02e",
-    ".agents/skills/ai-elements/references/terminal.md": "083f68766c78703e4a468b8a779f5bf00088078db63a53f0f7fe488b468c9971",
-    ".agents/skills/ai-elements/references/test-results.md": "eac0ed817f9228f6e4ae27a7f2d86d3b534ad2cf4dc11f81d95bee68c028719b",
-    ".agents/skills/ai-elements/references/tool.md": "98aef3305df682fa876c0f0789fd0c83b4a2e2af0119ee9637653ceed6e940eb",
-    ".agents/skills/ai-elements/references/toolbar.md": "f3a6b5443252f0c54569a2653ad9ab9ead926a16980d1f5b2d007e6def763c81",
-    ".agents/skills/ai-elements/references/transcription.md": "344667f04a6b7f572f8712881934a9245b8df0aac52b6882b66d39b0f5b7bcf9",
+    ".agents/skills/ai-elements/references/sandbox.md": "4af1252ea744d1a646e4117f5526a3a60ca0eb9a2ccf0c8d27d685e73972caa4",
+    ".agents/skills/ai-elements/references/schema-display.md": "df491bd0ca62879461a206df81fa0ae1dd31157cf3ae267a23e39f8dccd321fd",
+    ".agents/skills/ai-elements/references/shimmer.md": "3aaacb270bacff19fee6df1f42f1a1c8595aa015f5f2c81e29d3c11e57498fa1",
+    ".agents/skills/ai-elements/references/snippet.md": "eca361635bf9fac10ae9c0a37bf693f0a4a07d92a2a9857f444fce58dd362d9a",
+    ".agents/skills/ai-elements/references/sources.md": "179f45f79090369f4354d6b603d53d85f59b1adefcd0ab4207637b3caddce1f6",
+    ".agents/skills/ai-elements/references/speech-input.md": "357dc5ee619711436bed944ce051ffa222417b2b8bfaba1b7217e62ba82cff8d",
+    ".agents/skills/ai-elements/references/stack-trace.md": "187585ef359ae87a75a4d7952dd8ef40a7abe9cbfbc67fb0ed428bc90cb42b53",
+    ".agents/skills/ai-elements/references/suggestion.md": "935dbb9245e11e847328a29ca7d58061ab74c7c3973d4221370e290ecd7327da",
+    ".agents/skills/ai-elements/references/task.md": "a2d8031ea41e68435c51371c97fd67be7a45d36acb7187f28acd753899ff9b61",
+    ".agents/skills/ai-elements/references/terminal.md": "f264cbf705911761f45e3c31b375a30a77addbe470d64364bcba163a0e7df62c",
+    ".agents/skills/ai-elements/references/test-results.md": "5078fcfd3e4173dc400ba60e1535458a04cf3fac2770a043fc255d647539141c",
+    ".agents/skills/ai-elements/references/tool.md": "03f4a79afc176c1fde7bab03a7b5f837d51dbca9464c890c6af15a5fe5c04635",
+    ".agents/skills/ai-elements/references/toolbar.md": "46cbb457633a6de728e50486310ec6799ef929cbd84ec7e2cbb00f595fa99e31",
+    ".agents/skills/ai-elements/references/transcription.md": "792c88ad9da223ef89cd72a452b59f180c50b37b3ea2582924cf9ae34718cad8",
     ".agents/skills/ai-elements/references/voice-selector.md": "cedc6589c266df8c1c5919c2a2e802fd0e6e7c15498d03c51b0f23e91e432301",
-    ".agents/skills/ai-elements/references/web-preview.md": "74c757b9598b20510c478d4acb5c5dff4a60e8c6f17d19457078ce5c8681f689",
+    ".agents/skills/ai-elements/references/web-preview.md": "ed7b622bbc22860be97bf8c79fc9a273670b853b4d43647c4f5861cb3205188e",
     ".agents/skills/ai-elements/scripts/agent.tsx": "6ecfcfda68fd5d1b80b3dba91337a07767d2f4fa8867f3085dbad39ffa6766f8",
     ".agents/skills/ai-elements/scripts/artifact.tsx": "4b937d32e7b65aa743c9aec5d5820c1051aee41dc1de3d08254e51234337ce22",
     ".agents/skills/ai-elements/scripts/attachments-inline.tsx": "8ad6c38b859a8e26d6742557c7dda0c145d8c56e7c61165eb840d3277d40e07d",
@@ -143,85 +143,85 @@
     ".agents/skills/ai-elements/scripts/transcription.tsx": "ebec50859a0775312946e507b8fdf9b74522f52085a1c35f809903c1d5000a78",
     ".agents/skills/ai-elements/scripts/voice-selector.tsx": "ced33c1c44eddd0a82d1593a317a0b5c9fe07bb44063b4beea19a54297aee9d4",
     ".agents/skills/ai-elements/scripts/web-preview.tsx": "9d19bf3c927158c7bef30c853e832786e51f3ad4f9369f7737e7e81a4f6c4dc3",
-    ".agents/skills/ai-elements/SKILL.md": "9af1904e4362c3a11faf5778a0084edc30dd2e9bd5a546532be7189a08d73b01",
+    ".agents/skills/ai-elements/SKILL.md": "e51bda980abe5402b2463767cfabfa29a18a6af7bb17013faafe3d9bfb79f4f7",
     ".agents/skills/dogfood/references/issue-taxonomy.md": "c5dcb8edbed05254b4b5da5fb04e6329818d34cf7a007bb788df7601a689d1b8",
     ".agents/skills/dogfood/SKILL.md": "ba5b3682e4475e4df3295d7d4f54384fc9ac4d92136c5e23ee66f9a07c0ed631",
     ".agents/skills/dogfood/templates/dogfood-report-template.md": "6655fda4aad6dcb3454360c95bfce5b82881aeb2bf788582406d7378dca7371c",
     ".agents/skills/react-best-practices/AGENTS.md": "11a9a8c9c5eb0c94052a9b67623d49f505a677f376fbeec41791a975b17b2b56",
     ".agents/skills/react-best-practices/metadata.json": "c4e18bac3290fbe1b471a605867d4df68b03144ea26b8befdbe8f9d8fd124354",
-    ".agents/skills/react-best-practices/README.md": "3e655903c32e4b0d0f65d0124d594d992ad1447e3b3fe6df6c149a979c54f97e",
+    ".agents/skills/react-best-practices/README.md": "9eafb2123d3b8b2aef41fba0db2648a3f4f49996f8c7c8bb2c86263befd8b48a",
     ".agents/skills/react-best-practices/rules/_sections.md": "01c59969e4e867f0708c8f8ef9c6d87fab9a07d0586244f429ff84013db8a115",
-    ".agents/skills/react-best-practices/rules/_template.md": "fee4f1bc27a105bd82662c259018e6a2d115b01d355ca04b8ee72ccaf6c7e434",
-    ".agents/skills/react-best-practices/rules/advanced-effect-event-deps.md": "b5d8d13942539c7545cf881d4faab8e868dcf0cc8e75fa3e6fb33ff4844f271f",
-    ".agents/skills/react-best-practices/rules/advanced-event-handler-refs.md": "775e3c2edc803270fb91b5e5b0b111c38d4d1146a7ae0201ccc22c22c3c4c68d",
-    ".agents/skills/react-best-practices/rules/advanced-init-once.md": "9e41179610d597081728d4f8102506e7ccee06a9c027caf1552d4ab5b3ed042f",
-    ".agents/skills/react-best-practices/rules/advanced-use-latest.md": "5cd66168e6bec629ee882e969b0d53d52610f7cb4e065846ed1d0793a1dec1bf",
-    ".agents/skills/react-best-practices/rules/async-api-routes.md": "242c9d7a00ba5083c12c233a64108755f7c6ef59925a7c50dcb436f0b1edd3f8",
-    ".agents/skills/react-best-practices/rules/async-cheap-condition-before-await.md": "bced8ccf27a344e78f1334c8ce3e6a8ce9ffbffe26a9d65f65fd280c6d8dabdb",
-    ".agents/skills/react-best-practices/rules/async-defer-await.md": "ce8a6727ed3f20e29d2a9272943a7d4f10ea6001a094e88909d881724270c8ea",
-    ".agents/skills/react-best-practices/rules/async-dependencies.md": "3f03ca575c1d9be6e1d9dbe7caf3c1e7d8546133a47783d94293ddde213f03f8",
-    ".agents/skills/react-best-practices/rules/async-parallel.md": "7faedef899d93d30cb03c0508bfa15190edbed7855c6bf88c1b1400e236a728c",
-    ".agents/skills/react-best-practices/rules/async-suspense-boundaries.md": "6fae5c16cc3f84e96ed7a20c063d7561ad5368feebca758f2b70600dbd9076d4",
-    ".agents/skills/react-best-practices/rules/bundle-analyzable-paths.md": "5d8d29ba3f68f8da57bdf0ee50ef84b4556eba95a207c9eb4959520a9d342bf5",
-    ".agents/skills/react-best-practices/rules/bundle-barrel-imports.md": "512aa4277d3f29ce6d7612cb0744d8c049ccafdeb3a72fd2843ae8ce0be2f64d",
-    ".agents/skills/react-best-practices/rules/bundle-conditional.md": "f8e927725c448703fa3f1fb31bd45218e9259d544000f83eb95444fee7def7f6",
-    ".agents/skills/react-best-practices/rules/bundle-defer-third-party.md": "0c3575198a55115cd278e64bc328ec348a06d6ae9e3076d9eb14a15d050b46cb",
-    ".agents/skills/react-best-practices/rules/bundle-dynamic-imports.md": "3d13ee1e2ed4596c7ddd034607719b70ebc9346c65eeaff79cf2c2417d8f4104",
-    ".agents/skills/react-best-practices/rules/bundle-preload.md": "7e632ae1cb8b914243ff6f5103e30009514e292c3321c265911661d5e458b356",
-    ".agents/skills/react-best-practices/rules/client-event-listeners.md": "dcdfd4e5f57c36b8a206a31e321f7227b6427b430ee1182cee1e1abd77764635",
-    ".agents/skills/react-best-practices/rules/client-localstorage-schema.md": "6e21253d070ebe50b6c222186ed756814dfae674d458b475727c9d4ef6c23c9a",
-    ".agents/skills/react-best-practices/rules/client-passive-event-listeners.md": "72894ea2eef53bf8efe0c597ca4e4ef2b47d48e1c9d3f2e5ea7cf50feeb0bac8",
-    ".agents/skills/react-best-practices/rules/client-swr-dedup.md": "6be13ae14595b48908310672ca8b1bb6720e9dd906f68566fc48778da2dc8cd3",
-    ".agents/skills/react-best-practices/rules/js-batch-dom-css.md": "d00ff06d829a4a367dcf3d3919812733b6542c4dde8a40722b044823e66cd402",
-    ".agents/skills/react-best-practices/rules/js-cache-function-results.md": "3005995cfe8eba0538279f73b3423400bc1f0d410130b7f09c4c6fc938c9c2d7",
-    ".agents/skills/react-best-practices/rules/js-cache-property-access.md": "7bdf71639e95132223ebf4309580a4a8979e2a9c6d0551409843d0eea81f8117",
-    ".agents/skills/react-best-practices/rules/js-cache-storage.md": "b428b53c40e8e45edd72d3f5de600cc07009c1d7dd68991b04ae141c4b07d441",
-    ".agents/skills/react-best-practices/rules/js-combine-iterations.md": "8f054989560a25f72d53f202443d5fc2ff79375aaff881f7966fd4d9fa223ecb",
-    ".agents/skills/react-best-practices/rules/js-early-exit.md": "8a31c105d95c20d774e69f0dc4f14ac869276745dc97f4b3f604dba2c5b04603",
-    ".agents/skills/react-best-practices/rules/js-flatmap-filter.md": "046a287a88aeeadb002fbc590d459c8f12920ccc0c2d335228ea469bd9cc4b5f",
-    ".agents/skills/react-best-practices/rules/js-hoist-regexp.md": "3381777595af13ab14d9d7c2c6f30c8fbde0a7dba69d12aa4c2f32947ec4e99e",
-    ".agents/skills/react-best-practices/rules/js-index-maps.md": "a0bdf99ff9d954b63eea790fd81768d8ce141f6df1e87c25840e9c88fdcc4d45",
-    ".agents/skills/react-best-practices/rules/js-length-check-first.md": "e5efeb8ff1ddad9286e4ae842ef42a517925ee03edb46e9c2a5a794d9e077ea9",
-    ".agents/skills/react-best-practices/rules/js-min-max-loop.md": "beb6df30fab6d299169d27693da43201d1999010b778fe743679860ae8a03af5",
+    ".agents/skills/react-best-practices/rules/_template.md": "99df2a3ea088c6c22de2484ddc7e964d0e9923846f44c63380343ecc64455442",
+    ".agents/skills/react-best-practices/rules/advanced-effect-event-deps.md": "55ed8f9f27a1bff803d6fa55828176207714b02123cbb97ddb8a90d88024a723",
+    ".agents/skills/react-best-practices/rules/advanced-event-handler-refs.md": "a3097edeecfb2ff6851cd66ed8cdf0617c3c88180504bee824aa6e75a215bbbc",
+    ".agents/skills/react-best-practices/rules/advanced-init-once.md": "3e4dc22173eb0e2b6dcf583e3babd862b8696328f8f59aee7c4d746c5bc05f6c",
+    ".agents/skills/react-best-practices/rules/advanced-use-latest.md": "8a3f64dfe5a77d1564248faf17fe662ae75b55d497a243cb30b38eb07ccbbf9a",
+    ".agents/skills/react-best-practices/rules/async-api-routes.md": "523338540d73427dc14c0cbb19f2741ebccdf8b105a7b2c1b33d2905cf237a42",
+    ".agents/skills/react-best-practices/rules/async-cheap-condition-before-await.md": "03107c1f70a293cd58a8abc5474c5548e20ea4efdf01b6d45aae7ad0ac1cb32c",
+    ".agents/skills/react-best-practices/rules/async-defer-await.md": "f3c142d090615abdcc99d31c123be37b31f0f1ed8d9ec9f7789a3bc6883ae0fb",
+    ".agents/skills/react-best-practices/rules/async-dependencies.md": "16ef469f877e30c6b8e1e1b4bc3e527312fa3c6318cb785a4eca186ea236131a",
+    ".agents/skills/react-best-practices/rules/async-parallel.md": "6d2f841896279e976dfcdc1ac89e70771ac188baadfd43c096b5706cb838b961",
+    ".agents/skills/react-best-practices/rules/async-suspense-boundaries.md": "de05fedac2eb7ae563b887b5a424464ec3dfaf84e5b7797467ebe2a796ac8afc",
+    ".agents/skills/react-best-practices/rules/bundle-analyzable-paths.md": "62090b5c815fd71bf1133dce754f51abc16a9456d0ccd025fd627de27726e92a",
+    ".agents/skills/react-best-practices/rules/bundle-barrel-imports.md": "e648f6d54525f07a691357040ca5bff6ea3424788a91ff63812adb29622a671b",
+    ".agents/skills/react-best-practices/rules/bundle-conditional.md": "09c8259c3efb04fc0abb8e412ccbda217c222ae8118516283e571c995fe3a7d4",
+    ".agents/skills/react-best-practices/rules/bundle-defer-third-party.md": "3719fb47b191e8db4fe22686ec88448ad5af9e6838585425abbe103d0b642e37",
+    ".agents/skills/react-best-practices/rules/bundle-dynamic-imports.md": "401817a7369f315fc5a68a1095742ff7d53d0461906880dc9d64a41495ee1986",
+    ".agents/skills/react-best-practices/rules/bundle-preload.md": "d1f7cc28da7cd5ab249acd287edc5b761afcfb194e9cb62cd44c5f3543db2de2",
+    ".agents/skills/react-best-practices/rules/client-event-listeners.md": "242a873349febc1ce685e85617994784dbab92c2eaa68aed7fed5a83e7680e93",
+    ".agents/skills/react-best-practices/rules/client-localstorage-schema.md": "0fb7cdf9dc93fdf22f87e3669f953fb9d4ac9b0be42eec4a29fe9a2560610b88",
+    ".agents/skills/react-best-practices/rules/client-passive-event-listeners.md": "1f35016f9053de69e884ee9be00654e37979c2ca85f5e57764dc2626ff7acb4b",
+    ".agents/skills/react-best-practices/rules/client-swr-dedup.md": "644652c39c6cc00de8d1c77a7273612e868dc3f7edda30764164c12ec0f764a3",
+    ".agents/skills/react-best-practices/rules/js-batch-dom-css.md": "480b891b9eaf96e929dc1e964274a4828e3a78009b7d00ccd965a0d425215959",
+    ".agents/skills/react-best-practices/rules/js-cache-function-results.md": "3daaa11d24f4295cb6be8bc6f407f2ce83cc7b5bd1f0e68891ea8ab835721dc7",
+    ".agents/skills/react-best-practices/rules/js-cache-property-access.md": "73e47431e74878a927061bf0ddc7cd91a7556cb35d2573f3421e82300d9ae311",
+    ".agents/skills/react-best-practices/rules/js-cache-storage.md": "11b826b0433898c1ece2d3547010d8e77db9fb240185748c45db91493de9b6cc",
+    ".agents/skills/react-best-practices/rules/js-combine-iterations.md": "71add08aeeb43091d4ff4c0b2842cce8b4bdef8ad3e732cc034bb5a84827e746",
+    ".agents/skills/react-best-practices/rules/js-early-exit.md": "925ce5ce87f3347186ca62212f29cc6baa2b8c85a96d2720ad07c3d0abf781c0",
+    ".agents/skills/react-best-practices/rules/js-flatmap-filter.md": "9e5b166a41914d975bef7635467f8fb32cd98b5c3126c0bc6f163490812fb5f0",
+    ".agents/skills/react-best-practices/rules/js-hoist-regexp.md": "f9e9aef2f7c2307dd7310f283df85dcada45fc43e9bb941b0c3aa414dec21ec4",
+    ".agents/skills/react-best-practices/rules/js-index-maps.md": "5df1bdc2cfabb2c98abd55d26762e5c18189535c2e686184f426082e62920391",
+    ".agents/skills/react-best-practices/rules/js-length-check-first.md": "8b54a311c826b299272f29187fc58bc55772a04c4a72eeb29456ee96dc9fc624",
+    ".agents/skills/react-best-practices/rules/js-min-max-loop.md": "87dfb67e2f39df6ad8bcfb5b78c5fb364d3c07554ad188a202408d99f3763421",
     ".agents/skills/react-best-practices/rules/js-request-idle-callback.md": "219c5bdbb779a44c63262a5ca4e747aa484a0c6b81938a888d80f0c238a69e9e",
     ".agents/skills/react-best-practices/rules/js-set-map-lookups.md": "a7fd781a6ba9ad49065961b6f9a90ef486bf6b648390e1a08704025f98e1642b",
-    ".agents/skills/react-best-practices/rules/js-tosorted-immutable.md": "62dc2921621cfe50b377979b0cf0118d9284fc73f92d88e89baccf8fecd76692",
-    ".agents/skills/react-best-practices/rules/rendering-activity.md": "535312cadf0312834e749a14897123f7eb98ec6daadae35f7cbb9d2e36f6d545",
-    ".agents/skills/react-best-practices/rules/rendering-animate-svg-wrapper.md": "369976cd613a7d5aee5350eb55ceb62184ace4d75a9a57c2e4cd579157a2f54a",
-    ".agents/skills/react-best-practices/rules/rendering-conditional-render.md": "81ef33223568f03038a2189a9d97db05e447168430a2ad7c7258208b14c82684",
-    ".agents/skills/react-best-practices/rules/rendering-content-visibility.md": "473ba911f62559ab463a7b01d4167010548a15e92d08a3e2e0306d6709999d16",
-    ".agents/skills/react-best-practices/rules/rendering-hoist-jsx.md": "4cede4559302c8577ec0e1a9b761804090783b8d9da8134ca9af551b54cd5157",
-    ".agents/skills/react-best-practices/rules/rendering-hydration-no-flicker.md": "79ffe8f33ec4c4b0838e1dfd91d679b19c429847b58259baa6968485ed3a5005",
-    ".agents/skills/react-best-practices/rules/rendering-hydration-suppress-warning.md": "f2ca794aa650534f31f4c94ef75ff0002edaee56207950297743300a568072f9",
-    ".agents/skills/react-best-practices/rules/rendering-resource-hints.md": "424aa829393482e7784e2296eb5026512bff426405f97e63ee1e85a0cd1d19f7",
-    ".agents/skills/react-best-practices/rules/rendering-script-defer-async.md": "1d7754ca787a16517b1e8de16ae203789c0ceadf9f76d564e16a4f8c6fa31359",
+    ".agents/skills/react-best-practices/rules/js-tosorted-immutable.md": "d0a5e1b0fec48a0a81397957e2f068e224329f7c42cb5feeed8aae6fa64025e8",
+    ".agents/skills/react-best-practices/rules/rendering-activity.md": "1e5e7eaf3555e61d6a2e900089c676527d26259501db5594f59544b6c664f85a",
+    ".agents/skills/react-best-practices/rules/rendering-animate-svg-wrapper.md": "9c6ae0ca7a51434e803887c64cded760956579a1452ccb80a461a03f9c937c77",
+    ".agents/skills/react-best-practices/rules/rendering-conditional-render.md": "2ec2fa23c4148285144687050c52369adba3da2fbe3d486f8d3e0aad8f06f2bc",
+    ".agents/skills/react-best-practices/rules/rendering-content-visibility.md": "64eee6d5b916fe74df33363994b27fc7f71bea3bcedc7ee04bda23107ca3e6e4",
+    ".agents/skills/react-best-practices/rules/rendering-hoist-jsx.md": "93b229560fae92005ed9a2a829064607b39b2e984e92d221d05b2d41df2b7c0e",
+    ".agents/skills/react-best-practices/rules/rendering-hydration-no-flicker.md": "dc7ab358c67c177bca6e6f360fbc935ebe4efa928c0ba3ebd3f9f3d9e2000ca3",
+    ".agents/skills/react-best-practices/rules/rendering-hydration-suppress-warning.md": "915bacb934e2927d84b37a3f3d225a47b309ac8f9e494ed2bcb66ce07c5676a2",
+    ".agents/skills/react-best-practices/rules/rendering-resource-hints.md": "351b1095d641717b930f1b2253282b7120af3023bc74e06c17675168d4286864",
+    ".agents/skills/react-best-practices/rules/rendering-script-defer-async.md": "4cea07b7875ba7fc2c7465ff23b63a2bb334f90aaf2d9293d38d67b05fdb32ab",
     ".agents/skills/react-best-practices/rules/rendering-svg-precision.md": "ed468533f6e95f622859c884b122cf21f9f593ed6bb3d500a54de4b9f9bcb9fb",
-    ".agents/skills/react-best-practices/rules/rendering-usetransition-loading.md": "e14f4eb969c7c86c8fd057ce83d8146279e45cac5ccc4c50c8aca32212b07d14",
-    ".agents/skills/react-best-practices/rules/rerender-defer-reads.md": "2faba85e83c16aebf48168f9b1b261e2c9922a69d0e1f36f767250eeefb746bd",
-    ".agents/skills/react-best-practices/rules/rerender-dependencies.md": "25aa43d6aaf40cb1edb97d36eb8684678c929560934c9731d50ac602284fe93a",
-    ".agents/skills/react-best-practices/rules/rerender-derived-state-no-effect.md": "3f5b04e50ed1be24e203f1f5bd645df422e720f784e9604676652f161ac43635",
-    ".agents/skills/react-best-practices/rules/rerender-derived-state.md": "8f1d225c76d11ed7705110898ba21ecb7a9d9b81eb688b678b6ca152e5d7851d",
-    ".agents/skills/react-best-practices/rules/rerender-functional-setstate.md": "87fd1a19792955f50bac69ed46e3576d55f35138928a660867a9e99cd71f68af",
-    ".agents/skills/react-best-practices/rules/rerender-lazy-state-init.md": "f0c25cbab4981d113663fea1508ce0b07e59e992121743bed5e7a107dc669d03",
-    ".agents/skills/react-best-practices/rules/rerender-memo-with-default-value.md": "97044a6c30973672df6be20cbcd7e1e3582ca7550a46b661021c3ade93759354",
-    ".agents/skills/react-best-practices/rules/rerender-memo.md": "bd1f0d21b55e68685468d883d8e6d385a6f8feb8fcd9628066ac4144d7087ba6",
-    ".agents/skills/react-best-practices/rules/rerender-move-effect-to-event.md": "05e13a75e5237d8491a49dcd7d724e93522b65126f11d5782b6f0408b60afbfe",
-    ".agents/skills/react-best-practices/rules/rerender-no-inline-components.md": "ce5cf1319267e3184b7e79d08d555cc51dc6a664ddff24d4557b01d16e954a94",
-    ".agents/skills/react-best-practices/rules/rerender-simple-expression-in-memo.md": "147dfd4acab2c64f20ab9f0476e966d9445abebbcc400eb51dd407037e1bc998",
-    ".agents/skills/react-best-practices/rules/rerender-split-combined-hooks.md": "4124d594029220f6cedbdff5dc2bbacc5c16289d5aeb53fff6ef6d7341a2d2ea",
-    ".agents/skills/react-best-practices/rules/rerender-transitions.md": "698267bd65c8a0bf3350b7386d7b619da02fd1fac97930d9a3098346c6853761",
-    ".agents/skills/react-best-practices/rules/rerender-use-deferred-value.md": "84c8bec6c8d525e8e712376c4d37d1133fe74d2550a0943232dd139147b87c24",
-    ".agents/skills/react-best-practices/rules/rerender-use-ref-transient-values.md": "adc30b14f13ea2b020bf8eaa2b3fd8410050421c5753de0c8ff03bd10b9e5576",
-    ".agents/skills/react-best-practices/rules/server-after-nonblocking.md": "13d34ead58d626015c300d9d737808ae23a0a53976b8497247cd9323ff90aeda",
-    ".agents/skills/react-best-practices/rules/server-auth-actions.md": "7961af203b51ef5c2a975e0e5d05e91955a4b214a15d1970a4b8ea7150722d40",
-    ".agents/skills/react-best-practices/rules/server-cache-lru.md": "bb33aab8bb6f81bbaa441cf6e254cf79f73a8a15b610f81fd2de6567440f232f",
-    ".agents/skills/react-best-practices/rules/server-cache-react.md": "6a67163afb9b98bae45b129d48cc26b00d13e2b5a38b36d19b05f1444537aefa",
-    ".agents/skills/react-best-practices/rules/server-dedup-props.md": "833b59dc0d9a6f5473bc57fef70f4c9e928513bb0bdd9e3361f0520ecb529626",
-    ".agents/skills/react-best-practices/rules/server-hoist-static-io.md": "2a4d6f78430661ec065a6649c1859655039d3ec2d23e35797d95ac730cf017eb",
-    ".agents/skills/react-best-practices/rules/server-no-shared-module-state.md": "74f529c7e2bf6f5ed0552580c1ccc6d35f9ce48c3de008f3a98c7d876a26fd1f",
-    ".agents/skills/react-best-practices/rules/server-parallel-fetching.md": "cd68caf2eb3946f12bd236c5a4e668e03dd3e7a54acf8d84bd54a199126d6018",
-    ".agents/skills/react-best-practices/rules/server-parallel-nested-fetching.md": "4d9c44e579e1286013acf5cb5f65b04297d2b68909f44f8163804656514a78ff",
-    ".agents/skills/react-best-practices/rules/server-serialization.md": "4d025c42043c56e6355196a2e885d168cdb15248d0797146c9db838a57b34946",
+    ".agents/skills/react-best-practices/rules/rendering-usetransition-loading.md": "3a1249c3f13026b6f54ab5712c388df219d6af01b12aa542749acd99a46f4bc1",
+    ".agents/skills/react-best-practices/rules/rerender-defer-reads.md": "234050a77faf50cb306be10a9e15bd4421134ab5907e75f13e6d78e2bd262dc9",
+    ".agents/skills/react-best-practices/rules/rerender-dependencies.md": "17eb5830956fb56486fd3cfc7431f5849d39751730c05ad9e77dd4f0c27169c5",
+    ".agents/skills/react-best-practices/rules/rerender-derived-state-no-effect.md": "cb11ec76f50aa7b6847269f02d79b120c889a30d9ecd2c1d578f75144419c77a",
+    ".agents/skills/react-best-practices/rules/rerender-derived-state.md": "1c326bb67b01fb084eb00c8911b0a7cff54681c2315b629f88e49b64eaa6481d",
+    ".agents/skills/react-best-practices/rules/rerender-functional-setstate.md": "5e68df6b2ae8058e67f476ff1ac67bde159f5a9d18df439e46eabcdeb7b52e58",
+    ".agents/skills/react-best-practices/rules/rerender-lazy-state-init.md": "4ae844740f266fc8cbf050701230286624a2440ec5be67b9a63d9edc3c580573",
+    ".agents/skills/react-best-practices/rules/rerender-memo-with-default-value.md": "81c47476564ad8a79fc68fc442734255ca7d6829424359464503fda0a9f9a0dd",
+    ".agents/skills/react-best-practices/rules/rerender-memo.md": "1f258990c2f27ff6256b3cc5c43300631bb3f0d81f749aed08d07fcdcc131dd1",
+    ".agents/skills/react-best-practices/rules/rerender-move-effect-to-event.md": "abc2cbf167bee056743023351e96806a411d3398da8802093620aecf0721f029",
+    ".agents/skills/react-best-practices/rules/rerender-no-inline-components.md": "1cc32907a770272524ba682eef9e7efdd8ad4533b6f89b718a1fcd7d1d0eb6a3",
+    ".agents/skills/react-best-practices/rules/rerender-simple-expression-in-memo.md": "5bdcf2d1558ba5204e643c887b7b4060f89630969425651eb68e96427d97f800",
+    ".agents/skills/react-best-practices/rules/rerender-split-combined-hooks.md": "6f45d703343484ef9acef9388397f3642966ae6a5a258899a0cf1f9977cfbf6c",
+    ".agents/skills/react-best-practices/rules/rerender-transitions.md": "60f4033909a62df5e5b8c601494f9e50a562e2f8c1c2d81eac24f38142265f1c",
+    ".agents/skills/react-best-practices/rules/rerender-use-deferred-value.md": "8c3579576a61a949884167745dcfaf1d5426ba305cc61fd0a79602d70fda4909",
+    ".agents/skills/react-best-practices/rules/rerender-use-ref-transient-values.md": "f1a649af9d1d0b5c762f6c9c4c1c70c90d7df82aa10296ee87aadb78c1b76c54",
+    ".agents/skills/react-best-practices/rules/server-after-nonblocking.md": "d0b8d24a3db9f0f65f9e2bddbf230b0e03a5f60e1229d93a4a18f5e7a991c7c2",
+    ".agents/skills/react-best-practices/rules/server-auth-actions.md": "a2ca8aa102839251c7971ec784560fab943c20b36fe6f80365d4110c13260c23",
+    ".agents/skills/react-best-practices/rules/server-cache-lru.md": "1924b64561841923b88a657085097a0aeba3e0ba2d5470b9f5c15cc10d6ae70f",
+    ".agents/skills/react-best-practices/rules/server-cache-react.md": "fddeea6c870bb3da4134b61d54b7d09b83d2603f929b7547cd3dc1dc269edd5c",
+    ".agents/skills/react-best-practices/rules/server-dedup-props.md": "c2747424cdac46be62f835f245a0aa887b0090b416d28e2ac8676702645eeb37",
+    ".agents/skills/react-best-practices/rules/server-hoist-static-io.md": "5abea4dd882b13661bd5f7dfb93f9e547d5f08176c61c448ade91b210ed5d49f",
+    ".agents/skills/react-best-practices/rules/server-no-shared-module-state.md": "4d869bf1cd2f1632e5ca4c0e64b1cf0e71c5f5a0f940bc8a22174d205e735ed7",
+    ".agents/skills/react-best-practices/rules/server-parallel-fetching.md": "569a2e9fc04f9606686cd75c5894ef8781b502786a7fffe241396846c7733472",
+    ".agents/skills/react-best-practices/rules/server-parallel-nested-fetching.md": "ad5d9656984d4a959997a2367bf59cc6632297b4634a1dd13a087939d83f30b3",
+    ".agents/skills/react-best-practices/rules/server-serialization.md": "f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
     ".agents/skills/react-best-practices/SKILL.md": "80eb59c441ea102045a484bf18f05ce3225158ad226e9b1cbb4a09dddcb049cc",
     "apps/dev-docs/package.json": "b5bbab6a22d6ceb7b02e427595847cb7ca64e5788b2269e876754621dcc7c4c0",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/LICENSE.txt": "4dd13869245e356246a5b770723247bbb80a8f07a181d1d3d873a1734297cdb9",
@@ -1941,12 +1941,12 @@
     "packages/desktop/src/renderer/public/material-icons/zig.svg": "37be0ce02cf471b18d86150b3c38e80caa7c16c49a15078e7db6f1f41788d101",
     "packages/desktop/src/renderer/public/material-icons/zip.svg": "dad79a45f756542d37abd422502ecfbea15720b92ea1c9d80ef0439ab6b9448a",
     "packages/drora-server-cli/package.json": "93944e509bca451ff806cc8bb0fc1c1405d9b91bbf740e06d1c527cfd2f5acb3",
-    "packages/e2e-report/package.json": "471b2b4fddc49a3f194035ef52adf5f18327b451d4ec8ff09a3e5f70665df577",
+    "packages/e2e-report/package.json": "513698e2d3dce61a69cf940f3ecb7fde1465a36f49c8f4c3c24e03b016287eb7",
     "packages/formal-proof/package.json": "61da65e6a1249b76a5cc0c218a75f70cbecfeb14979ae2a3d3b439bd951f08fb",
     "packages/mobile-web/package.json": "7eeb9971847bbcae105dcc9953db47460eefd6d0a5d2c4c792fb16f36bb7b3f4",
     "packages/model-option-map/package.json": "de4465c1d25ccbfa030116af87b1797043efe671269631bd95bd390a353cba2d",
     "packages/plugin-api/package.json": "e45c1d5b922850bfdf39bf8e2fa8dc93c280c4a4e6ad8fe6d07a2c427fef364e",
-    "packages/provider-node/package.json": "ebb7744924389ffb031407f351778c33b972149809b45d9d639b40a31c45692e",
+    "packages/provider-node/package.json": "3ec335f8558e80ce1f7e89608d2cba8ff18b2c9e1b2718123b09a37d4427fbf0",
     "packages/provider/package.json": "4608449aacc7b81f2be0bbc2f9812ae0bf16bfc4c73663a33ed032353112528e",
     "packages/relay-v2-server/package.json": "875382a1735853cc1bdff75bf0d6332d6c1e756aa58844101d83e7836cbdc70c",
     "packages/rpc/examples/01-basic-ipc.ts": "bb4423c1642918846010f9307262c379536ca9541d79df6ebba120b5cf792f3e",
@@ -1961,7 +1961,7 @@
     "packages/rpc/src/channelServer.ts": "327e33d11ce3276eae892e7050446287b9a25cc1948363d918da5b5df1ecf529",
     "packages/rpc/src/delayedChannel.ts": "e7607b7fe9f35c742db206df90852e2ccafb75abc088606cf1ddbae801574ecf",
     "packages/rpc/src/foundation.ts": "b4874401965e7bad7e84245a2fc5960657a349b146f355ac7343562fa724da9f",
-    "packages/rpc/src/index.ts": "6d4bd5ce6e4a103f7573eb01edc86512ff5ec5e4217355532c5a48638a371058",
+    "packages/rpc/src/index.ts": "e41fc1ff5677cfa78a5d3c65a3f3626d40e8334e6ba753e7337039e8fb5d7ea8",
     "packages/rpc/src/ipc.ts": "2ec3dfe0654a68300dbed7afd5ac436b563abf983d6e0f59a2b028469fdf71ef",
     "packages/rpc/src/logging-middleware.ts": "20edfd8e5d054097186f2498ec4e9c08c61740ed003fc69eecea8176a15fe025",
     "packages/rpc/src/network-telemetry-middleware.ts": "18a7cde46e6c65e0138af0623d07bf883ce278acf44654bc5144ecaadd36a536",
@@ -1981,9 +1981,9 @@
     "packages/ui/src/components/ai-elements/agent.tsx": "6abac80ec5d06b9ad679f2d02dfa6996fd5e8bc5e0583c72d3e13290c59a7e01",
     "packages/ui/src/components/ai-elements/artifact.tsx": "02ebba7320d7860d13c4e94b6da3e806c308e3c022c4b77ad75b0f8dd63e2feb",
     "packages/ui/src/components/ai-elements/attachments.tsx": "a4992f07d840578e058d6c2e7b51000fb7a6d7914a28e232eb0ff0945f874273",
-    "packages/ui/src/components/ai-elements/audio-player.tsx": "bc11411beec1c7bcff1f001aff2b73ed5be9fe5b63214cd6bcee703db60df67a",
+    "packages/ui/src/components/ai-elements/audio-player.tsx": "3ed28af16b3a49123ac19b27763188d1087bdb8919d52263c00c761326d0a15a",
     "packages/ui/src/components/ai-elements/canvas.tsx": "7bc92905e97c182c9a2f52b421a4d70414c8700a66039af9a4466587f74d2687",
-    "packages/ui/src/components/ai-elements/chain-of-thought.tsx": "c6333b6dcfde5a79e9c12bee55412e1f9fd60dd3e440002a2c976147461b321e",
+    "packages/ui/src/components/ai-elements/chain-of-thought.tsx": "d9755d90e2949137f03bb603ed34a1e1893a83fdc3cae321a02814af307400e3",
     "packages/ui/src/components/ai-elements/chat-loading.tsx": "964f3257bb5dbb65ccdda5c2f357f79b0580091f3b67a312dddbe3d33a686168",
     "packages/ui/src/components/ai-elements/checkpoint.tsx": "ac64264051550e82a5838dae9e0d6bd2f546380590ebcb418bc1798896903b18",
     "packages/ui/src/components/ai-elements/code-block.tsx": "5e9fa95de3a02c2266e53378a4179b71fcb553bd0a686cbc4d7e3a4d2002e4f7",
@@ -1995,24 +1995,24 @@
     "packages/ui/src/components/ai-elements/conversation.tsx": "9e0ffdee712e719318e36886ffea93b565e95f8718782b2e44c9a2bbfd59fe9d",
     "packages/ui/src/components/ai-elements/diagram-preview-dialog.tsx": "a757a857aab55fb22eae1ba9a8acf8aaf4b6c67c0b4c1f381d7940e991838771",
     "packages/ui/src/components/ai-elements/edge.tsx": "3a6f8f99f482e307d7785a4c8239a8f207c917b63ec547cae5bce488d903e1e1",
-    "packages/ui/src/components/ai-elements/environment-variables.tsx": "1424c20c7d6426bedc79f7268631ad9a9e67ef8282ab54df7ba3f0e855bb156d",
-    "packages/ui/src/components/ai-elements/file-tree.tsx": "c0c1b753ec375cf199a48527d6e1df35514130e02a9e9c1a4262ef993dda1996",
+    "packages/ui/src/components/ai-elements/environment-variables.tsx": "397931dbf3496ad98df1f5e044410b87030e37c245e1299bc774c294fb08c047",
+    "packages/ui/src/components/ai-elements/file-tree.tsx": "55386da0f5d2f453dd88fa84716e02cd0ea36a2f3822d93e717102ca8247b15f",
     "packages/ui/src/components/ai-elements/image-preview-dialog.tsx": "999a8fb2998ef07a86e01376e2596e8a14b109e385f83f2c678faa9969d2d5b3",
     "packages/ui/src/components/ai-elements/image-thumbnail-gallery.tsx": "185766c039c6c4852ae12360360f7cf29e844a1463358b8cc2c6de972dcdaf43",
     "packages/ui/src/components/ai-elements/image.tsx": "45f10b2a779117fbb7e601ca86bbf1e363e31e8a5f4cf6f5661a4d74378bde51",
-    "packages/ui/src/components/ai-elements/inline-citation.tsx": "dc6a6f40446bfe0757d42ac6c88f192bd1b56b298d8bf969199d2823a27b3ecb",
-    "packages/ui/src/components/ai-elements/jsx-preview.tsx": "fdee8d9103e1fa7a5cc959e7dede5a36a3070c6867c10472a499b21fd396e6c7",
+    "packages/ui/src/components/ai-elements/inline-citation.tsx": "f7221c9ed75860944f1eee97df52edb95f822acdafa94852a1ba2bee4f97725c",
+    "packages/ui/src/components/ai-elements/jsx-preview.tsx": "11a93d14c32bfd883436fc7942babd892e430f9fe986d7b4804e06f48987cee3",
     "packages/ui/src/components/ai-elements/markdown-blockquote.tsx": "0c76599780a464136703d40d07172dcc62730dee1ce01a155100cf4712440a7f",
     "packages/ui/src/components/ai-elements/markdown-image.tsx": "3cbf53f67bab77b9a348ec6c333508cd1395737cb440b19461507d81596cbeda",
     "packages/ui/src/components/ai-elements/markdown-list.tsx": "ecf50ad4f48cd460ddcf90db7b463671f915d8c22c7cb8e7760ff3b02282c7f1",
     "packages/ui/src/components/ai-elements/markdown-table.tsx": "056ad5ee5a79f53ef9457f969105ca12ac5a5e71ee3b2319cfd44218cb593f75",
     "packages/ui/src/components/ai-elements/mermaid-block.tsx": "fa80c75e3b545274b1478f39d8e7613c9b956fc60908fa91deec30146178f6f2",
     "packages/ui/src/components/ai-elements/message.tsx": "322a72f0be10a072c2f608d66fbc1c235d912ef0d5c525578c3c5a28af15ee5d",
-    "packages/ui/src/components/ai-elements/mic-selector.tsx": "4fbbf1818e99986fa18c8aff094576efbbccdf2fe00d402dba668bd5460fb9ab",
-    "packages/ui/src/components/ai-elements/model-selector.tsx": "8f2cc2b786d93c6294893e7916a339275bfe7b5a0615ff71246996565ab9149e",
+    "packages/ui/src/components/ai-elements/mic-selector.tsx": "e6249c6380a9aa768a411b7fc05e57388b7dc8a6e2afae687250d33ce9bb54db",
+    "packages/ui/src/components/ai-elements/model-selector.tsx": "745414195be63160ab61efadc8352c2c6a28d3ba53107896c146a499c0847b99",
     "packages/ui/src/components/ai-elements/node.tsx": "1724efd654884669979afda4e433d0c629f6ee0ecd6ade48c2947316844e849f",
-    "packages/ui/src/components/ai-elements/open-in-chat.tsx": "515dcb38a2f806008cf96d169938c71f0aa864df94d1af459c2543bdab8adae7",
-    "packages/ui/src/components/ai-elements/package-info.tsx": "67a4835eaa03228eec539f040888948a772895efb428cbb85fd43a0dbcbe5a2c",
+    "packages/ui/src/components/ai-elements/open-in-chat.tsx": "10b9bec180ccb749ca0c02c10520f9dbc8370ad2a3a169ad139707f2c1db93fa",
+    "packages/ui/src/components/ai-elements/package-info.tsx": "d8fd7a36b69575934f39e51fc0c94f032b59edde117f312628c69434ad91c392",
     "packages/ui/src/components/ai-elements/panel.tsx": "1854a172322b4b2568e34deadc177113a319f19ea12082f78262c73def783506",
     "packages/ui/src/components/ai-elements/persona.tsx": "ece4bf4f7dd93770d8f517a265f0ee441a2c62421f267eace35136a675d1794f",
     "packages/ui/src/components/ai-elements/plan.tsx": "43b1de72892109a38a318a5b8e628e191dc59836a01cc6df689fc5e12d3d1bdb",
@@ -2024,12 +2024,12 @@
     "packages/ui/src/components/ai-elements/queue.tsx": "5719cce581d55fd6701e2c55e6b44df3cbf009bd86710981334ad56e6d5ff543",
     "packages/ui/src/components/ai-elements/reasoning.tsx": "a3fe7a716ed691029d9b5cf156ba986daf2d5ebc592ac24324c00251b30032e6",
     "packages/ui/src/components/ai-elements/sandbox.tsx": "41432b6877930a28924566c8c6c7e6c7306d42182cff7161729645d302cd8706",
-    "packages/ui/src/components/ai-elements/schema-display.tsx": "e6a28bae19401ba6c1e54d40079febb3d6b2b172cae9f3b7e93daf54ded6083b",
+    "packages/ui/src/components/ai-elements/schema-display.tsx": "826d2e11423ee3bc0295c31936c347f06361335aa849626031aa0885e3530cdd",
     "packages/ui/src/components/ai-elements/shimmer.tsx": "14d7117ef44734a61bafbf2d68e954f462e712be9e9338657865fecb0308dc1c",
     "packages/ui/src/components/ai-elements/snippet.tsx": "8e83e0704d72db26ad4fd6d0b4a764b4a0b7ae20829e32c16e4d0f2913530a45",
     "packages/ui/src/components/ai-elements/sources.tsx": "8953a71aef1f5f3a68a2d601c89b3aa619015e4eaaa86f202fbce8984921c462",
-    "packages/ui/src/components/ai-elements/speech-input.tsx": "7f9824584b72b4fa29288c3b1033a638bbfc5bce9e39be340c190fc5dda74da2",
-    "packages/ui/src/components/ai-elements/stack-trace.tsx": "445968254e7a00426446324c604b0eb9a414014bfb63dce901c2b4644e03c99b",
+    "packages/ui/src/components/ai-elements/speech-input.tsx": "9ff986d88bfdac54c0d67c9dc54a41cf4cfcc63266970057ec155f901145f36a",
+    "packages/ui/src/components/ai-elements/stack-trace.tsx": "85206d908f090ab099ca336255643f9a93e1397e57c711e4769bf876ade2a2ef",
     "packages/ui/src/components/ai-elements/streamdown-controls.ts": "13dc740d133c75a9d6eec6e23e673b29d0361a87ba4ee0e7d44a4b7ad047984a",
     "packages/ui/src/components/ai-elements/suggestion.tsx": "50d4868e28b7b87ea02d2e26bd8877e4b9fc979f65e7db4b1fcb6703ba9108cc",
     "packages/ui/src/components/ai-elements/task.tsx": "e09fed2b1fe58f975c581b88f3641366c4e89074990df11772d49aa443d17d31",
@@ -2037,8 +2037,8 @@
     "packages/ui/src/components/ai-elements/test-results.tsx": "461ed9248321506ab9057fc7e789494283aaf5e697d0d50de13ca6a51bde2788",
     "packages/ui/src/components/ai-elements/tool.tsx": "803dbf22be15e69d2580ea022ec545e12c384ea5302dde1f209df72f0e8b1000",
     "packages/ui/src/components/ai-elements/toolbar.tsx": "22da3ef01db276712d15d1987f71ba428790a0e156eb6d7ca18b48b328a27da8",
-    "packages/ui/src/components/ai-elements/transcription.tsx": "5feaef8868aba42c493a2b036870b4cffd32ba18c23269deec386ff427cc8146",
-    "packages/ui/src/components/ai-elements/voice-selector.tsx": "a9dccef26e2ed3639bfebf456108ed3b741f71f5c9c8719d8b3536ce96684151",
+    "packages/ui/src/components/ai-elements/transcription.tsx": "66f7bcdb6c4859804e088f0fa30bf20bf20a4cff969f44da8f30db62bd8a51db",
+    "packages/ui/src/components/ai-elements/voice-selector.tsx": "3ae6d7c94cfdede860dbba67066492085405f9e4f8d13363e0fa289bb4726d4a",
     "packages/ui/src/components/ai-elements/web-preview.tsx": "3df26b9bc7c55034a148f67e2a899f15b1a592a6fcf7cccd54e469c0aeb5b9ec",
     "packages/ui/src/components/ui/accordion.tsx": "4a72f846da91bdeac1dbba849572132b98c8b96f0b03e611f46d0f3e41791947",
     "packages/ui/src/components/ui/alert-dialog.tsx": "3dd074ddbfcefdad6a6c231b6cf055bbcd5fce40bf8feecc6950b60d9ab53b81",
@@ -2074,14 +2074,14 @@
     "packages/ui/src/components/ui/pptx-preview-viewer.tsx": "36cbf4b2a582ded090262aebc9032e988ed795f0b503b7d86d5d9e637bee4495",
     "packages/ui/src/components/ui/pptx-selection-action-bar.tsx": "6e7187b7f527e4a97df117cc0df85d2dd8f4408d7415aec2e4907db39a331efd",
     "packages/ui/src/components/ui/progress.tsx": "1b97568a3bae8fd4d272c18556517b3fcfe219b0aa0ec16dc0361a16936d365c",
-    "packages/ui/src/components/ui/radio-group.tsx": "9c63389930a5ebc1fc1869c38960052e6bbb23786e8aa8c61eaacebb90fb2869",
-    "packages/ui/src/components/ui/README.md": "75b3a7d95cb683c0e97d4212af3a984359031f9b1f0c5d373b2c9ed38e4bda40",
+    "packages/ui/src/components/ui/radio-group.tsx": "9f8cb93cfeade262cc6270547ad90adf5237b4750bd2e70c62116d336a55295c",
+    "packages/ui/src/components/ui/README.md": "5b5d554e2ad0c8e095258d70e5c3f35f58b9340a850c767f7b76bbe19c3b42d0",
     "packages/ui/src/components/ui/resizable.tsx": "2a9f1a616d57095a6375ae002315151227d34c26074950519d3b0ddc537a72a1",
     "packages/ui/src/components/ui/scroll-area.tsx": "83999d597a4a417aea402e833884826539b9aa1bd1ec966aa2f6dab9a97afb3c",
     "packages/ui/src/components/ui/scroll-fade-viewport.tsx": "50e5984232b6a7d59e872aab4ebb36ae837e2865e3a770adbc234b61c2531da1",
     "packages/ui/src/components/ui/select.tsx": "718c222c5acdfa149f4a61da3d6756a4ca5ef1ba14b2ebafb7a5306c3a616beb",
     "packages/ui/src/components/ui/separator.tsx": "31ade0b9a0eca6689226c94d479352416ef076859980a976422a8af17879dee2",
-    "packages/ui/src/components/ui/smooth-metric-value.tsx": "18c8eadc83730ad689831defab47fd5a5e74a18092d45848395cc9f720186b16",
+    "packages/ui/src/components/ui/smooth-metric-value.tsx": "d26a10fbad01c343e415d560c94d76bef64f810cbe388c2c7af03906f31e9f29",
     "packages/ui/src/components/ui/spinner.tsx": "39423d69d397948219728c9c1c1ce10bd7f11b144e22554d9db07743004d33a1",
     "packages/ui/src/components/ui/switch.tsx": "1a6490eb3c47b3a86b76c8469e5702608ea57da7853df5de00fffa9a4a472adf",
     "packages/ui/src/components/ui/tabs.tsx": "adc59a0469c80118e9d60c08bf0222d55664ef95e6c522496b5c201011b347f0",
@@ -2089,7 +2089,7 @@
     "packages/ui/src/components/ui/toast.tsx": "a77fe1ddba4281fa4588d2d6a2d11df83364f26f09aebdb2d52f0b4938d1e13f",
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
-    "packages/ui/src/lib/builtinSkillI18n.ts": "fdf6069ad16508a1c3a00d2a4cce3dd063d51a61b02757af3df3b54314ee17de",
+    "packages/ui/src/lib/builtinSkillI18n.ts": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93",
     "packages/ui/src/styles.css": "6286ec0bedf2139157c31088011ce3c653352a18905dbbb0a222a65bb7888c80",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "66e9c59e2af492b1e154039ea7b63245c1e1da0dbad1044b60ddf25b538e3a75",
@@ -3250,7 +3250,7 @@
     "patches/@radix-ui__react-menu@2.1.16.patch": "4b05eae73074149ac453ee047d9f48707df7d5c9ddedeab8d514f9b9fa097a6c",
     "patches/vitest@4.1.7.patch": "11fdb66aa985e1d77e68752deeb7c1130ae33c9a4e2968f23aae8adaf8bc9ba0",
     "patches/wdio-electron-service@9.2.1.patch": "52481dae5e76772fcb8c2a9ff42feb3d0e1478e28815a4b975c81b9287e3385f",
-    "pnpm-lock.yaml": "d6c72b41ec14ff1987179d119a72da1c447f37cf9f11f642952dafb18c043a00",
+    "pnpm-lock.yaml": "c4c967ad44a4aab4727b54158ea70745004cbda8e182764a072433fd6abfb1ad",
     "pnpm-workspace.yaml": "62ecec3004f3ddbd3141fca5e4b7edeb14c1aadfadde9926370592d6d8d6acc4",
     "scripts/license-texts/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "scripts/native-search-tools-config.mjs": "f0a9b98cf7cc00b099b52204d65134c599f0f44224b2958b9294acc616c72a16",
@@ -19298,7 +19298,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/README.md",
-          "sha256": "75b3a7d95cb683c0e97d4212af3a984359031f9b1f0c5d373b2c9ed38e4bda40"
+          "sha256": "5b5d554e2ad0c8e095258d70e5c3f35f58b9340a850c767f7b76bbe19c3b42d0"
         },
         {
           "file": "packages/ui/src/components/ui/accordion.tsx",
@@ -19430,7 +19430,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/radio-group.tsx",
-          "sha256": "9c63389930a5ebc1fc1869c38960052e6bbb23786e8aa8c61eaacebb90fb2869"
+          "sha256": "9f8cb93cfeade262cc6270547ad90adf5237b4750bd2e70c62116d336a55295c"
         },
         {
           "file": "packages/ui/src/components/ui/resizable.tsx",
@@ -19454,7 +19454,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/smooth-metric-value.tsx",
-          "sha256": "18c8eadc83730ad689831defab47fd5a5e74a18092d45848395cc9f720186b16"
+          "sha256": "d26a10fbad01c343e415d560c94d76bef64f810cbe388c2c7af03906f31e9f29"
         },
         {
           "file": "packages/ui/src/components/ui/spinner.tsx",
@@ -19660,7 +19660,7 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/audio-player.tsx",
-          "sha256": "bc11411beec1c7bcff1f001aff2b73ed5be9fe5b63214cd6bcee703db60df67a"
+          "sha256": "3ed28af16b3a49123ac19b27763188d1087bdb8919d52263c00c761326d0a15a"
         },
         {
           "file": "packages/ui/src/components/ai-elements/canvas.tsx",
@@ -19668,7 +19668,7 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/chain-of-thought.tsx",
-          "sha256": "c6333b6dcfde5a79e9c12bee55412e1f9fd60dd3e440002a2c976147461b321e"
+          "sha256": "d9755d90e2949137f03bb603ed34a1e1893a83fdc3cae321a02814af307400e3"
         },
         {
           "file": "packages/ui/src/components/ai-elements/chat-loading.tsx",
@@ -19716,11 +19716,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/environment-variables.tsx",
-          "sha256": "1424c20c7d6426bedc79f7268631ad9a9e67ef8282ab54df7ba3f0e855bb156d"
+          "sha256": "397931dbf3496ad98df1f5e044410b87030e37c245e1299bc774c294fb08c047"
         },
         {
           "file": "packages/ui/src/components/ai-elements/file-tree.tsx",
-          "sha256": "c0c1b753ec375cf199a48527d6e1df35514130e02a9e9c1a4262ef993dda1996"
+          "sha256": "55386da0f5d2f453dd88fa84716e02cd0ea36a2f3822d93e717102ca8247b15f"
         },
         {
           "file": "packages/ui/src/components/ai-elements/image-preview-dialog.tsx",
@@ -19736,11 +19736,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/inline-citation.tsx",
-          "sha256": "dc6a6f40446bfe0757d42ac6c88f192bd1b56b298d8bf969199d2823a27b3ecb"
+          "sha256": "f7221c9ed75860944f1eee97df52edb95f822acdafa94852a1ba2bee4f97725c"
         },
         {
           "file": "packages/ui/src/components/ai-elements/jsx-preview.tsx",
-          "sha256": "fdee8d9103e1fa7a5cc959e7dede5a36a3070c6867c10472a499b21fd396e6c7"
+          "sha256": "11a93d14c32bfd883436fc7942babd892e430f9fe986d7b4804e06f48987cee3"
         },
         {
           "file": "packages/ui/src/components/ai-elements/markdown-blockquote.tsx",
@@ -19768,11 +19768,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/mic-selector.tsx",
-          "sha256": "4fbbf1818e99986fa18c8aff094576efbbccdf2fe00d402dba668bd5460fb9ab"
+          "sha256": "e6249c6380a9aa768a411b7fc05e57388b7dc8a6e2afae687250d33ce9bb54db"
         },
         {
           "file": "packages/ui/src/components/ai-elements/model-selector.tsx",
-          "sha256": "8f2cc2b786d93c6294893e7916a339275bfe7b5a0615ff71246996565ab9149e"
+          "sha256": "745414195be63160ab61efadc8352c2c6a28d3ba53107896c146a499c0847b99"
         },
         {
           "file": "packages/ui/src/components/ai-elements/node.tsx",
@@ -19780,11 +19780,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/open-in-chat.tsx",
-          "sha256": "515dcb38a2f806008cf96d169938c71f0aa864df94d1af459c2543bdab8adae7"
+          "sha256": "10b9bec180ccb749ca0c02c10520f9dbc8370ad2a3a169ad139707f2c1db93fa"
         },
         {
           "file": "packages/ui/src/components/ai-elements/package-info.tsx",
-          "sha256": "67a4835eaa03228eec539f040888948a772895efb428cbb85fd43a0dbcbe5a2c"
+          "sha256": "d8fd7a36b69575934f39e51fc0c94f032b59edde117f312628c69434ad91c392"
         },
         {
           "file": "packages/ui/src/components/ai-elements/panel.tsx",
@@ -19832,7 +19832,7 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/schema-display.tsx",
-          "sha256": "e6a28bae19401ba6c1e54d40079febb3d6b2b172cae9f3b7e93daf54ded6083b"
+          "sha256": "826d2e11423ee3bc0295c31936c347f06361335aa849626031aa0885e3530cdd"
         },
         {
           "file": "packages/ui/src/components/ai-elements/shimmer.tsx",
@@ -19848,11 +19848,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/speech-input.tsx",
-          "sha256": "7f9824584b72b4fa29288c3b1033a638bbfc5bce9e39be340c190fc5dda74da2"
+          "sha256": "9ff986d88bfdac54c0d67c9dc54a41cf4cfcc63266970057ec155f901145f36a"
         },
         {
           "file": "packages/ui/src/components/ai-elements/stack-trace.tsx",
-          "sha256": "445968254e7a00426446324c604b0eb9a414014bfb63dce901c2b4644e03c99b"
+          "sha256": "85206d908f090ab099ca336255643f9a93e1397e57c711e4769bf876ade2a2ef"
         },
         {
           "file": "packages/ui/src/components/ai-elements/streamdown-controls.ts",
@@ -19884,11 +19884,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/transcription.tsx",
-          "sha256": "5feaef8868aba42c493a2b036870b4cffd32ba18c23269deec386ff427cc8146"
+          "sha256": "66f7bcdb6c4859804e088f0fa30bf20bf20a4cff969f44da8f30db62bd8a51db"
         },
         {
           "file": "packages/ui/src/components/ai-elements/voice-selector.tsx",
-          "sha256": "a9dccef26e2ed3639bfebf456108ed3b741f71f5c9c8719d8b3536ce96684151"
+          "sha256": "3ae6d7c94cfdede860dbba67066492085405f9e4f8d13363e0fa289bb4726d4a"
         },
         {
           "file": "packages/ui/src/components/ai-elements/web-preview.tsx",
@@ -19896,59 +19896,59 @@
         },
         {
           "file": ".agents/skills/ai-elements/SKILL.md",
-          "sha256": "9af1904e4362c3a11faf5778a0084edc30dd2e9bd5a546532be7189a08d73b01"
+          "sha256": "e51bda980abe5402b2463767cfabfa29a18a6af7bb17013faafe3d9bfb79f4f7"
         },
         {
           "file": ".agents/skills/ai-elements/references/agent.md",
-          "sha256": "0e98cf4dbad341cd8361d074dab6b8c25ac5034eb785249cb7afc59357d9c4ca"
+          "sha256": "080935bc592e3ba352782c10df6cd9bdf813cb759fbc1c42781d18be2ce25e96"
         },
         {
           "file": ".agents/skills/ai-elements/references/artifact.md",
-          "sha256": "9599773bb5343baadc6f8da09dfac004282b885515419b252c5213ba39d5a563"
+          "sha256": "a76b38204af0d872df23e7ab82da895390cd1890b7403a46d1278845fc12de8e"
         },
         {
           "file": ".agents/skills/ai-elements/references/attachments.md",
-          "sha256": "fe2bd9d31420fb443dde6ec61662191dc40f387762d083cae8b6b65d935bc959"
+          "sha256": "38e2c32c2b2ce14e2ff7d37c2bff450c54f3763a836a33c0fd5593acb6e2ed40"
         },
         {
           "file": ".agents/skills/ai-elements/references/audio-player.md",
-          "sha256": "b73c66ad216f6f2f25483967c399952f4a79a8bc6bdfd99c1680729af7824c41"
+          "sha256": "5b398007c73fce8aab855c8afa28e659ff49945d8870370f329cf56ace5dcd2a"
         },
         {
           "file": ".agents/skills/ai-elements/references/canvas.md",
-          "sha256": "d42513fe4d44df60a137c5a3306ed09fe692172c7187d5d3abd20e14e8c6ffc3"
+          "sha256": "fdecc05dd11354c2b98ee9a8d395051e1a4ae6ee6c1e22f0b391924463f3fa41"
         },
         {
           "file": ".agents/skills/ai-elements/references/chain-of-thought.md",
-          "sha256": "6388a019286c81063c9f3714c98d91393527611e14c928550dab88ce8e29e68d"
+          "sha256": "f0f756b53e6a21219b82cccfc5c55cd61ccc64ae0728ab988a68ce9cdb3a2775"
         },
         {
           "file": ".agents/skills/ai-elements/references/checkpoint.md",
-          "sha256": "c23bc7e27d213c8eed82a471638628b9a5c13255dd9b0923859a51aa2d24a4dd"
+          "sha256": "985e944d9dabb920e4203eebf5307b790a81b566b90ff9e2300b501f7abe161f"
         },
         {
           "file": ".agents/skills/ai-elements/references/code-block.md",
-          "sha256": "eb1746acf1f5db627d9ef2623b59baf4624b1e5994610e03559732c97129d33e"
+          "sha256": "e28cc802fc11e69344baa07ee4aa56694e7a86899e8444fa885019e235343891"
         },
         {
           "file": ".agents/skills/ai-elements/references/commit.md",
-          "sha256": "a5f3affc60719df87da6fcb4cacbaa87fd1b2af3218122df5e6b2505e4aae96c"
+          "sha256": "d426859de20eae51fc3a4d906e39bd8f6064c82391001525cbbb081c93958f6e"
         },
         {
           "file": ".agents/skills/ai-elements/references/confirmation.md",
-          "sha256": "e760be116024782cf656aaf475aa4e047de1ef29a5ff1d109a0bc3edfb494ddb"
+          "sha256": "16768ad65619e6fce5fbd8b1dbba0fbb56c572b9e42e7922350a79b16edd7a9c"
         },
         {
           "file": ".agents/skills/ai-elements/references/connection.md",
-          "sha256": "87b93ef4c48463abb679326a2d03111905afb15ddbcc04149afd3f057171d264"
+          "sha256": "e6e9aee8f1b7c8254a5c859f2a1bd3e1c700019ba538e35252406bd17915fc0a"
         },
         {
           "file": ".agents/skills/ai-elements/references/context.md",
-          "sha256": "c3a0b4355678132ac07a3d299ab8a3a083c8d1dc2fce57762daa45a30a028e12"
+          "sha256": "a95acfe1041f4c7eeba3ca9c91a05f626fc3ce4762d7d7580822b00caf409d0d"
         },
         {
           "file": ".agents/skills/ai-elements/references/controls.md",
-          "sha256": "70247b051d0e3456fbdf82e02c76cfec038ddcbf76843298ded06a825813f0af"
+          "sha256": "2beb77d494e1b3d7f52a24595f9d02da950303d8fc43e1e84b28b90bb3e91bd9"
         },
         {
           "file": ".agents/skills/ai-elements/references/conversation.md",
@@ -19956,31 +19956,31 @@
         },
         {
           "file": ".agents/skills/ai-elements/references/edge.md",
-          "sha256": "f9b9833f37d09faaa3eb1fdc533ef916c9b59d3fb093aa7b6d793c127edb6a9d"
+          "sha256": "29af216af2c8230e4e64c90dedfb80f0aaf326d177a76873af503409081cb4d2"
         },
         {
           "file": ".agents/skills/ai-elements/references/environment-variables.md",
-          "sha256": "f1dcdfcb7aec132effaa24b621d503b3b0524d3043bdab3c8b3bf9e6a4d9b29b"
+          "sha256": "f954aceb5ad06fce3884dd4f3332650be8c815e39970bc029db2e24596c0dee0"
         },
         {
           "file": ".agents/skills/ai-elements/references/file-tree.md",
-          "sha256": "2dd1ea2bb4fc6f51d422021f67f4323416fdac55f064faeb7fbd43474ef49497"
+          "sha256": "d476cc37f47f4b70442fd4fd4a97f218558ccb5930c5d3e240b4a16b070ebe7a"
         },
         {
           "file": ".agents/skills/ai-elements/references/image.md",
-          "sha256": "a6624439cb4811a10de80b85f2fa3b9959660642bb3a60fe210d3fc4a818f00f"
+          "sha256": "d1ef4f2f266e1cc9759d299622e8154492a6f390b256266494c62486c57e8965"
         },
         {
           "file": ".agents/skills/ai-elements/references/inline-citation.md",
-          "sha256": "50e40a7aeb84d666143837ef500fd6945533df57f651cb6aa5c7d28c2cb435e5"
+          "sha256": "4a420bbdf6412cd8f714b93c0746632ac18671a416b48043f5fba0a678ae58fe"
         },
         {
           "file": ".agents/skills/ai-elements/references/jsx-preview.md",
-          "sha256": "22f5825d08a4c9dfb11e898f1cdbeaa81ff5736e7a295dd63e32e54c5510d0cf"
+          "sha256": "019685a5ef8b71de5f574829b7bc7ac8d8bc8f70580258236f03b305c105ee06"
         },
         {
           "file": ".agents/skills/ai-elements/references/message.md",
-          "sha256": "da4bb95c2ee51e6d05e46a9f9cf784496896f40b35998cc85fdccddb2d1686e9"
+          "sha256": "766aba59fe64461428d7daf31d7b5a9e017a35a037156040d147cb6e55b72909"
         },
         {
           "file": ".agents/skills/ai-elements/references/mic-selector.md",
@@ -19988,31 +19988,31 @@
         },
         {
           "file": ".agents/skills/ai-elements/references/model-selector.md",
-          "sha256": "f856ff7c740c073c682a384570bf2909e3a6b36768f92f727aeb647ac0b33fad"
+          "sha256": "ae4ea754f412493b56ddea7501c6fa9ace85eb5829a4c958467dddaf6248b774"
         },
         {
           "file": ".agents/skills/ai-elements/references/node.md",
-          "sha256": "842d90102e04c103640187d27704432b289140d144a783b86e575af1ef20e26c"
+          "sha256": "1c1a9a9826924cea04117ef550221bea4d898199c02fa898cd14f3a38113bcc8"
         },
         {
           "file": ".agents/skills/ai-elements/references/open-in-chat.md",
-          "sha256": "011ca08ad4e59f6fa2e64a8e89d713799c803f857804793ea8e6d80b567d7ea3"
+          "sha256": "c67438df77a1cdf034e1a92e31063776c34c92db29e75a634fb1169a7bd3e119"
         },
         {
           "file": ".agents/skills/ai-elements/references/package-info.md",
-          "sha256": "e28f6b0bd9398342954190a5792fd71bf47bfde89cdc84312ea9f9465baae529"
+          "sha256": "b14d8f9c73a5471c297a4d1f0e228ac5e450c42106c887bd111394dba0f57358"
         },
         {
           "file": ".agents/skills/ai-elements/references/panel.md",
-          "sha256": "73c42f485cb7faaa2065ccfbe2e042abc1ec1fbb4f95b7edf339b07bc81a7733"
+          "sha256": "ad209e864861d2cf4ca880abc0182395b62e949c835a4aab88b9c8e3c37d276e"
         },
         {
           "file": ".agents/skills/ai-elements/references/persona.md",
-          "sha256": "24736a3a3aa7aae30392e4a9e7e20ab49a43314e5a77da771f2400e75968eb9d"
+          "sha256": "13ced664157fd6792453d55a395bd3b0edf2e3ef71f4d1ff5a68b34d63b1c13e"
         },
         {
           "file": ".agents/skills/ai-elements/references/plan.md",
-          "sha256": "61513d999b960fcccc0b8ffa8aa9d308b9068989241cddc32e2bdb3d2fec8b7e"
+          "sha256": "755e479d126c2703d85d80373d9ece72d8d1285a7bf09155f538e95ef3477b98"
         },
         {
           "file": ".agents/skills/ai-elements/references/prompt-input.md",
@@ -20020,7 +20020,7 @@
         },
         {
           "file": ".agents/skills/ai-elements/references/queue.md",
-          "sha256": "86552ca406ceea2f3a9b52b9f7c23c990c21b1169f291c6beb1ba8c0ecb07ccb"
+          "sha256": "b4a7c80668211ddeafbf5304a85077b74231b500898a6dcc02b865af9f8c9917"
         },
         {
           "file": ".agents/skills/ai-elements/references/reasoning.md",
@@ -20028,59 +20028,59 @@
         },
         {
           "file": ".agents/skills/ai-elements/references/sandbox.md",
-          "sha256": "0dd0b47b541f20abb1ea060003dfcefc2a209e9310afc34513abcfe687e12e97"
+          "sha256": "4af1252ea744d1a646e4117f5526a3a60ca0eb9a2ccf0c8d27d685e73972caa4"
         },
         {
           "file": ".agents/skills/ai-elements/references/schema-display.md",
-          "sha256": "b4e9481ddb0790664f7230e21b17f180d097c0ceb7176667e3df0c34a9347e92"
+          "sha256": "df491bd0ca62879461a206df81fa0ae1dd31157cf3ae267a23e39f8dccd321fd"
         },
         {
           "file": ".agents/skills/ai-elements/references/shimmer.md",
-          "sha256": "08af020c1092503aa649c481e6b7266bd753ff867f8c31dd7a8854a6bea4945b"
+          "sha256": "3aaacb270bacff19fee6df1f42f1a1c8595aa015f5f2c81e29d3c11e57498fa1"
         },
         {
           "file": ".agents/skills/ai-elements/references/snippet.md",
-          "sha256": "c3fc078aeb3c9dec21113c09890d2754866c0ccd8975da09464af0e1227d66a5"
+          "sha256": "eca361635bf9fac10ae9c0a37bf693f0a4a07d92a2a9857f444fce58dd362d9a"
         },
         {
           "file": ".agents/skills/ai-elements/references/sources.md",
-          "sha256": "c958cf0a7e6d9e3b382219dbff268954b0cbecd0497d291199a226489405bfac"
+          "sha256": "179f45f79090369f4354d6b603d53d85f59b1adefcd0ab4207637b3caddce1f6"
         },
         {
           "file": ".agents/skills/ai-elements/references/speech-input.md",
-          "sha256": "3781b0324d5a7b88d67fa4caaa34a98877d312779f66cb9ff3e3171b6883898d"
+          "sha256": "357dc5ee619711436bed944ce051ffa222417b2b8bfaba1b7217e62ba82cff8d"
         },
         {
           "file": ".agents/skills/ai-elements/references/stack-trace.md",
-          "sha256": "31ecb0df2a20b94772ccb3388fdf58603b3b296350d33da39008d61068b92c0b"
+          "sha256": "187585ef359ae87a75a4d7952dd8ef40a7abe9cbfbc67fb0ed428bc90cb42b53"
         },
         {
           "file": ".agents/skills/ai-elements/references/suggestion.md",
-          "sha256": "fcb7ac35eb96f43823222f3b17d36658361cdf34d7f6785664d8c75799399de5"
+          "sha256": "935dbb9245e11e847328a29ca7d58061ab74c7c3973d4221370e290ecd7327da"
         },
         {
           "file": ".agents/skills/ai-elements/references/task.md",
-          "sha256": "746a72f91cb01aa0cf54d47dc460bd7e45f82407ef8fd193b87d19b537a0e02e"
+          "sha256": "a2d8031ea41e68435c51371c97fd67be7a45d36acb7187f28acd753899ff9b61"
         },
         {
           "file": ".agents/skills/ai-elements/references/terminal.md",
-          "sha256": "083f68766c78703e4a468b8a779f5bf00088078db63a53f0f7fe488b468c9971"
+          "sha256": "f264cbf705911761f45e3c31b375a30a77addbe470d64364bcba163a0e7df62c"
         },
         {
           "file": ".agents/skills/ai-elements/references/test-results.md",
-          "sha256": "eac0ed817f9228f6e4ae27a7f2d86d3b534ad2cf4dc11f81d95bee68c028719b"
+          "sha256": "5078fcfd3e4173dc400ba60e1535458a04cf3fac2770a043fc255d647539141c"
         },
         {
           "file": ".agents/skills/ai-elements/references/tool.md",
-          "sha256": "98aef3305df682fa876c0f0789fd0c83b4a2e2af0119ee9637653ceed6e940eb"
+          "sha256": "03f4a79afc176c1fde7bab03a7b5f837d51dbca9464c890c6af15a5fe5c04635"
         },
         {
           "file": ".agents/skills/ai-elements/references/toolbar.md",
-          "sha256": "f3a6b5443252f0c54569a2653ad9ab9ead926a16980d1f5b2d007e6def763c81"
+          "sha256": "46cbb457633a6de728e50486310ec6799ef929cbd84ec7e2cbb00f595fa99e31"
         },
         {
           "file": ".agents/skills/ai-elements/references/transcription.md",
-          "sha256": "344667f04a6b7f572f8712881934a9245b8df0aac52b6882b66d39b0f5b7bcf9"
+          "sha256": "792c88ad9da223ef89cd72a452b59f180c50b37b3ea2582924cf9ae34718cad8"
         },
         {
           "file": ".agents/skills/ai-elements/references/voice-selector.md",
@@ -20088,7 +20088,7 @@
         },
         {
           "file": ".agents/skills/ai-elements/references/web-preview.md",
-          "sha256": "74c757b9598b20510c478d4acb5c5dff4a60e8c6f17d19457078ce5c8681f689"
+          "sha256": "ed7b622bbc22860be97bf8c79fc9a273670b853b4d43647c4f5861cb3205188e"
         },
         {
           "file": ".agents/skills/ai-elements/scripts/agent.tsx",
@@ -29742,7 +29742,7 @@
         },
         {
           "file": "packages/rpc/src/index.ts",
-          "sha256": "6d4bd5ce6e4a103f7573eb01edc86512ff5ec5e4217355532c5a48638a371058"
+          "sha256": "e41fc1ff5677cfa78a5d3c65a3f3626d40e8334e6ba753e7337039e8fb5d7ea8"
         },
         {
           "file": "packages/rpc/src/ipc.ts",
@@ -29815,7 +29815,7 @@
       "files": [
         {
           "file": "packages/ui/src/lib/builtinSkillI18n.ts",
-          "sha256": "fdf6069ad16508a1c3a00d2a4cce3dd063d51a61b02757af3df3b54314ee17de"
+          "sha256": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93"
         },
         {
           "file": "apps/drora-cli/packages/superpowers-plugin/LICENSE",
@@ -29841,7 +29841,7 @@
         },
         {
           "file": ".agents/skills/react-best-practices/README.md",
-          "sha256": "3e655903c32e4b0d0f65d0124d594d992ad1447e3b3fe6df6c149a979c54f97e"
+          "sha256": "9eafb2123d3b8b2aef41fba0db2648a3f4f49996f8c7c8bb2c86263befd8b48a"
         },
         {
           "file": ".agents/skills/react-best-practices/SKILL.md",
@@ -29857,131 +29857,131 @@
         },
         {
           "file": ".agents/skills/react-best-practices/rules/_template.md",
-          "sha256": "fee4f1bc27a105bd82662c259018e6a2d115b01d355ca04b8ee72ccaf6c7e434"
+          "sha256": "99df2a3ea088c6c22de2484ddc7e964d0e9923846f44c63380343ecc64455442"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/advanced-effect-event-deps.md",
-          "sha256": "b5d8d13942539c7545cf881d4faab8e868dcf0cc8e75fa3e6fb33ff4844f271f"
+          "sha256": "55ed8f9f27a1bff803d6fa55828176207714b02123cbb97ddb8a90d88024a723"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/advanced-event-handler-refs.md",
-          "sha256": "775e3c2edc803270fb91b5e5b0b111c38d4d1146a7ae0201ccc22c22c3c4c68d"
+          "sha256": "a3097edeecfb2ff6851cd66ed8cdf0617c3c88180504bee824aa6e75a215bbbc"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/advanced-init-once.md",
-          "sha256": "9e41179610d597081728d4f8102506e7ccee06a9c027caf1552d4ab5b3ed042f"
+          "sha256": "3e4dc22173eb0e2b6dcf583e3babd862b8696328f8f59aee7c4d746c5bc05f6c"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/advanced-use-latest.md",
-          "sha256": "5cd66168e6bec629ee882e969b0d53d52610f7cb4e065846ed1d0793a1dec1bf"
+          "sha256": "8a3f64dfe5a77d1564248faf17fe662ae75b55d497a243cb30b38eb07ccbbf9a"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-api-routes.md",
-          "sha256": "242c9d7a00ba5083c12c233a64108755f7c6ef59925a7c50dcb436f0b1edd3f8"
+          "sha256": "523338540d73427dc14c0cbb19f2741ebccdf8b105a7b2c1b33d2905cf237a42"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-cheap-condition-before-await.md",
-          "sha256": "bced8ccf27a344e78f1334c8ce3e6a8ce9ffbffe26a9d65f65fd280c6d8dabdb"
+          "sha256": "03107c1f70a293cd58a8abc5474c5548e20ea4efdf01b6d45aae7ad0ac1cb32c"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-defer-await.md",
-          "sha256": "ce8a6727ed3f20e29d2a9272943a7d4f10ea6001a094e88909d881724270c8ea"
+          "sha256": "f3c142d090615abdcc99d31c123be37b31f0f1ed8d9ec9f7789a3bc6883ae0fb"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-dependencies.md",
-          "sha256": "3f03ca575c1d9be6e1d9dbe7caf3c1e7d8546133a47783d94293ddde213f03f8"
+          "sha256": "16ef469f877e30c6b8e1e1b4bc3e527312fa3c6318cb785a4eca186ea236131a"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-parallel.md",
-          "sha256": "7faedef899d93d30cb03c0508bfa15190edbed7855c6bf88c1b1400e236a728c"
+          "sha256": "6d2f841896279e976dfcdc1ac89e70771ac188baadfd43c096b5706cb838b961"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/async-suspense-boundaries.md",
-          "sha256": "6fae5c16cc3f84e96ed7a20c063d7561ad5368feebca758f2b70600dbd9076d4"
+          "sha256": "de05fedac2eb7ae563b887b5a424464ec3dfaf84e5b7797467ebe2a796ac8afc"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-analyzable-paths.md",
-          "sha256": "5d8d29ba3f68f8da57bdf0ee50ef84b4556eba95a207c9eb4959520a9d342bf5"
+          "sha256": "62090b5c815fd71bf1133dce754f51abc16a9456d0ccd025fd627de27726e92a"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-barrel-imports.md",
-          "sha256": "512aa4277d3f29ce6d7612cb0744d8c049ccafdeb3a72fd2843ae8ce0be2f64d"
+          "sha256": "e648f6d54525f07a691357040ca5bff6ea3424788a91ff63812adb29622a671b"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-conditional.md",
-          "sha256": "f8e927725c448703fa3f1fb31bd45218e9259d544000f83eb95444fee7def7f6"
+          "sha256": "09c8259c3efb04fc0abb8e412ccbda217c222ae8118516283e571c995fe3a7d4"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-defer-third-party.md",
-          "sha256": "0c3575198a55115cd278e64bc328ec348a06d6ae9e3076d9eb14a15d050b46cb"
+          "sha256": "3719fb47b191e8db4fe22686ec88448ad5af9e6838585425abbe103d0b642e37"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-dynamic-imports.md",
-          "sha256": "3d13ee1e2ed4596c7ddd034607719b70ebc9346c65eeaff79cf2c2417d8f4104"
+          "sha256": "401817a7369f315fc5a68a1095742ff7d53d0461906880dc9d64a41495ee1986"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/bundle-preload.md",
-          "sha256": "7e632ae1cb8b914243ff6f5103e30009514e292c3321c265911661d5e458b356"
+          "sha256": "d1f7cc28da7cd5ab249acd287edc5b761afcfb194e9cb62cd44c5f3543db2de2"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/client-event-listeners.md",
-          "sha256": "dcdfd4e5f57c36b8a206a31e321f7227b6427b430ee1182cee1e1abd77764635"
+          "sha256": "242a873349febc1ce685e85617994784dbab92c2eaa68aed7fed5a83e7680e93"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/client-localstorage-schema.md",
-          "sha256": "6e21253d070ebe50b6c222186ed756814dfae674d458b475727c9d4ef6c23c9a"
+          "sha256": "0fb7cdf9dc93fdf22f87e3669f953fb9d4ac9b0be42eec4a29fe9a2560610b88"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/client-passive-event-listeners.md",
-          "sha256": "72894ea2eef53bf8efe0c597ca4e4ef2b47d48e1c9d3f2e5ea7cf50feeb0bac8"
+          "sha256": "1f35016f9053de69e884ee9be00654e37979c2ca85f5e57764dc2626ff7acb4b"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/client-swr-dedup.md",
-          "sha256": "6be13ae14595b48908310672ca8b1bb6720e9dd906f68566fc48778da2dc8cd3"
+          "sha256": "644652c39c6cc00de8d1c77a7273612e868dc3f7edda30764164c12ec0f764a3"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-batch-dom-css.md",
-          "sha256": "d00ff06d829a4a367dcf3d3919812733b6542c4dde8a40722b044823e66cd402"
+          "sha256": "480b891b9eaf96e929dc1e964274a4828e3a78009b7d00ccd965a0d425215959"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-cache-function-results.md",
-          "sha256": "3005995cfe8eba0538279f73b3423400bc1f0d410130b7f09c4c6fc938c9c2d7"
+          "sha256": "3daaa11d24f4295cb6be8bc6f407f2ce83cc7b5bd1f0e68891ea8ab835721dc7"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-cache-property-access.md",
-          "sha256": "7bdf71639e95132223ebf4309580a4a8979e2a9c6d0551409843d0eea81f8117"
+          "sha256": "73e47431e74878a927061bf0ddc7cd91a7556cb35d2573f3421e82300d9ae311"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-cache-storage.md",
-          "sha256": "b428b53c40e8e45edd72d3f5de600cc07009c1d7dd68991b04ae141c4b07d441"
+          "sha256": "11b826b0433898c1ece2d3547010d8e77db9fb240185748c45db91493de9b6cc"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-combine-iterations.md",
-          "sha256": "8f054989560a25f72d53f202443d5fc2ff79375aaff881f7966fd4d9fa223ecb"
+          "sha256": "71add08aeeb43091d4ff4c0b2842cce8b4bdef8ad3e732cc034bb5a84827e746"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-early-exit.md",
-          "sha256": "8a31c105d95c20d774e69f0dc4f14ac869276745dc97f4b3f604dba2c5b04603"
+          "sha256": "925ce5ce87f3347186ca62212f29cc6baa2b8c85a96d2720ad07c3d0abf781c0"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-flatmap-filter.md",
-          "sha256": "046a287a88aeeadb002fbc590d459c8f12920ccc0c2d335228ea469bd9cc4b5f"
+          "sha256": "9e5b166a41914d975bef7635467f8fb32cd98b5c3126c0bc6f163490812fb5f0"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-hoist-regexp.md",
-          "sha256": "3381777595af13ab14d9d7c2c6f30c8fbde0a7dba69d12aa4c2f32947ec4e99e"
+          "sha256": "f9e9aef2f7c2307dd7310f283df85dcada45fc43e9bb941b0c3aa414dec21ec4"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-index-maps.md",
-          "sha256": "a0bdf99ff9d954b63eea790fd81768d8ce141f6df1e87c25840e9c88fdcc4d45"
+          "sha256": "5df1bdc2cfabb2c98abd55d26762e5c18189535c2e686184f426082e62920391"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-length-check-first.md",
-          "sha256": "e5efeb8ff1ddad9286e4ae842ef42a517925ee03edb46e9c2a5a794d9e077ea9"
+          "sha256": "8b54a311c826b299272f29187fc58bc55772a04c4a72eeb29456ee96dc9fc624"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-min-max-loop.md",
-          "sha256": "beb6df30fab6d299169d27693da43201d1999010b778fe743679860ae8a03af5"
+          "sha256": "87dfb67e2f39df6ad8bcfb5b78c5fb364d3c07554ad188a202408d99f3763421"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-request-idle-callback.md",
@@ -29993,43 +29993,43 @@
         },
         {
           "file": ".agents/skills/react-best-practices/rules/js-tosorted-immutable.md",
-          "sha256": "62dc2921621cfe50b377979b0cf0118d9284fc73f92d88e89baccf8fecd76692"
+          "sha256": "d0a5e1b0fec48a0a81397957e2f068e224329f7c42cb5feeed8aae6fa64025e8"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-activity.md",
-          "sha256": "535312cadf0312834e749a14897123f7eb98ec6daadae35f7cbb9d2e36f6d545"
+          "sha256": "1e5e7eaf3555e61d6a2e900089c676527d26259501db5594f59544b6c664f85a"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-animate-svg-wrapper.md",
-          "sha256": "369976cd613a7d5aee5350eb55ceb62184ace4d75a9a57c2e4cd579157a2f54a"
+          "sha256": "9c6ae0ca7a51434e803887c64cded760956579a1452ccb80a461a03f9c937c77"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-conditional-render.md",
-          "sha256": "81ef33223568f03038a2189a9d97db05e447168430a2ad7c7258208b14c82684"
+          "sha256": "2ec2fa23c4148285144687050c52369adba3da2fbe3d486f8d3e0aad8f06f2bc"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-content-visibility.md",
-          "sha256": "473ba911f62559ab463a7b01d4167010548a15e92d08a3e2e0306d6709999d16"
+          "sha256": "64eee6d5b916fe74df33363994b27fc7f71bea3bcedc7ee04bda23107ca3e6e4"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-hoist-jsx.md",
-          "sha256": "4cede4559302c8577ec0e1a9b761804090783b8d9da8134ca9af551b54cd5157"
+          "sha256": "93b229560fae92005ed9a2a829064607b39b2e984e92d221d05b2d41df2b7c0e"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-hydration-no-flicker.md",
-          "sha256": "79ffe8f33ec4c4b0838e1dfd91d679b19c429847b58259baa6968485ed3a5005"
+          "sha256": "dc7ab358c67c177bca6e6f360fbc935ebe4efa928c0ba3ebd3f9f3d9e2000ca3"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-hydration-suppress-warning.md",
-          "sha256": "f2ca794aa650534f31f4c94ef75ff0002edaee56207950297743300a568072f9"
+          "sha256": "915bacb934e2927d84b37a3f3d225a47b309ac8f9e494ed2bcb66ce07c5676a2"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-resource-hints.md",
-          "sha256": "424aa829393482e7784e2296eb5026512bff426405f97e63ee1e85a0cd1d19f7"
+          "sha256": "351b1095d641717b930f1b2253282b7120af3023bc74e06c17675168d4286864"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-script-defer-async.md",
-          "sha256": "1d7754ca787a16517b1e8de16ae203789c0ceadf9f76d564e16a4f8c6fa31359"
+          "sha256": "4cea07b7875ba7fc2c7465ff23b63a2bb334f90aaf2d9293d38d67b05fdb32ab"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-svg-precision.md",
@@ -30037,107 +30037,107 @@
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rendering-usetransition-loading.md",
-          "sha256": "e14f4eb969c7c86c8fd057ce83d8146279e45cac5ccc4c50c8aca32212b07d14"
+          "sha256": "3a1249c3f13026b6f54ab5712c388df219d6af01b12aa542749acd99a46f4bc1"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-defer-reads.md",
-          "sha256": "2faba85e83c16aebf48168f9b1b261e2c9922a69d0e1f36f767250eeefb746bd"
+          "sha256": "234050a77faf50cb306be10a9e15bd4421134ab5907e75f13e6d78e2bd262dc9"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-dependencies.md",
-          "sha256": "25aa43d6aaf40cb1edb97d36eb8684678c929560934c9731d50ac602284fe93a"
+          "sha256": "17eb5830956fb56486fd3cfc7431f5849d39751730c05ad9e77dd4f0c27169c5"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-derived-state-no-effect.md",
-          "sha256": "3f5b04e50ed1be24e203f1f5bd645df422e720f784e9604676652f161ac43635"
+          "sha256": "cb11ec76f50aa7b6847269f02d79b120c889a30d9ecd2c1d578f75144419c77a"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-derived-state.md",
-          "sha256": "8f1d225c76d11ed7705110898ba21ecb7a9d9b81eb688b678b6ca152e5d7851d"
+          "sha256": "1c326bb67b01fb084eb00c8911b0a7cff54681c2315b629f88e49b64eaa6481d"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-functional-setstate.md",
-          "sha256": "87fd1a19792955f50bac69ed46e3576d55f35138928a660867a9e99cd71f68af"
+          "sha256": "5e68df6b2ae8058e67f476ff1ac67bde159f5a9d18df439e46eabcdeb7b52e58"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-lazy-state-init.md",
-          "sha256": "f0c25cbab4981d113663fea1508ce0b07e59e992121743bed5e7a107dc669d03"
+          "sha256": "4ae844740f266fc8cbf050701230286624a2440ec5be67b9a63d9edc3c580573"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-memo-with-default-value.md",
-          "sha256": "97044a6c30973672df6be20cbcd7e1e3582ca7550a46b661021c3ade93759354"
+          "sha256": "81c47476564ad8a79fc68fc442734255ca7d6829424359464503fda0a9f9a0dd"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-memo.md",
-          "sha256": "bd1f0d21b55e68685468d883d8e6d385a6f8feb8fcd9628066ac4144d7087ba6"
+          "sha256": "1f258990c2f27ff6256b3cc5c43300631bb3f0d81f749aed08d07fcdcc131dd1"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-move-effect-to-event.md",
-          "sha256": "05e13a75e5237d8491a49dcd7d724e93522b65126f11d5782b6f0408b60afbfe"
+          "sha256": "abc2cbf167bee056743023351e96806a411d3398da8802093620aecf0721f029"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-no-inline-components.md",
-          "sha256": "ce5cf1319267e3184b7e79d08d555cc51dc6a664ddff24d4557b01d16e954a94"
+          "sha256": "1cc32907a770272524ba682eef9e7efdd8ad4533b6f89b718a1fcd7d1d0eb6a3"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-simple-expression-in-memo.md",
-          "sha256": "147dfd4acab2c64f20ab9f0476e966d9445abebbcc400eb51dd407037e1bc998"
+          "sha256": "5bdcf2d1558ba5204e643c887b7b4060f89630969425651eb68e96427d97f800"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-split-combined-hooks.md",
-          "sha256": "4124d594029220f6cedbdff5dc2bbacc5c16289d5aeb53fff6ef6d7341a2d2ea"
+          "sha256": "6f45d703343484ef9acef9388397f3642966ae6a5a258899a0cf1f9977cfbf6c"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-transitions.md",
-          "sha256": "698267bd65c8a0bf3350b7386d7b619da02fd1fac97930d9a3098346c6853761"
+          "sha256": "60f4033909a62df5e5b8c601494f9e50a562e2f8c1c2d81eac24f38142265f1c"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-use-deferred-value.md",
-          "sha256": "84c8bec6c8d525e8e712376c4d37d1133fe74d2550a0943232dd139147b87c24"
+          "sha256": "8c3579576a61a949884167745dcfaf1d5426ba305cc61fd0a79602d70fda4909"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/rerender-use-ref-transient-values.md",
-          "sha256": "adc30b14f13ea2b020bf8eaa2b3fd8410050421c5753de0c8ff03bd10b9e5576"
+          "sha256": "f1a649af9d1d0b5c762f6c9c4c1c70c90d7df82aa10296ee87aadb78c1b76c54"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-after-nonblocking.md",
-          "sha256": "13d34ead58d626015c300d9d737808ae23a0a53976b8497247cd9323ff90aeda"
+          "sha256": "d0b8d24a3db9f0f65f9e2bddbf230b0e03a5f60e1229d93a4a18f5e7a991c7c2"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-auth-actions.md",
-          "sha256": "7961af203b51ef5c2a975e0e5d05e91955a4b214a15d1970a4b8ea7150722d40"
+          "sha256": "a2ca8aa102839251c7971ec784560fab943c20b36fe6f80365d4110c13260c23"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-cache-lru.md",
-          "sha256": "bb33aab8bb6f81bbaa441cf6e254cf79f73a8a15b610f81fd2de6567440f232f"
+          "sha256": "1924b64561841923b88a657085097a0aeba3e0ba2d5470b9f5c15cc10d6ae70f"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-cache-react.md",
-          "sha256": "6a67163afb9b98bae45b129d48cc26b00d13e2b5a38b36d19b05f1444537aefa"
+          "sha256": "fddeea6c870bb3da4134b61d54b7d09b83d2603f929b7547cd3dc1dc269edd5c"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-dedup-props.md",
-          "sha256": "833b59dc0d9a6f5473bc57fef70f4c9e928513bb0bdd9e3361f0520ecb529626"
+          "sha256": "c2747424cdac46be62f835f245a0aa887b0090b416d28e2ac8676702645eeb37"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-hoist-static-io.md",
-          "sha256": "2a4d6f78430661ec065a6649c1859655039d3ec2d23e35797d95ac730cf017eb"
+          "sha256": "5abea4dd882b13661bd5f7dfb93f9e547d5f08176c61c448ade91b210ed5d49f"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-no-shared-module-state.md",
-          "sha256": "74f529c7e2bf6f5ed0552580c1ccc6d35f9ce48c3de008f3a98c7d876a26fd1f"
+          "sha256": "4d869bf1cd2f1632e5ca4c0e64b1cf0e71c5f5a0f940bc8a22174d205e735ed7"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-parallel-fetching.md",
-          "sha256": "cd68caf2eb3946f12bd236c5a4e668e03dd3e7a54acf8d84bd54a199126d6018"
+          "sha256": "569a2e9fc04f9606686cd75c5894ef8781b502786a7fffe241396846c7733472"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-parallel-nested-fetching.md",
-          "sha256": "4d9c44e579e1286013acf5cb5f65b04297d2b68909f44f8163804656514a78ff"
+          "sha256": "ad5d9656984d4a959997a2367bf59cc6632297b4634a1dd13a087939d83f30b3"
         },
         {
           "file": ".agents/skills/react-best-practices/rules/server-serialization.md",
-          "sha256": "4d025c42043c56e6355196a2e885d168cdb15248d0797146c9db838a57b34946"
+          "sha256": "f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f"
         }
       ]
     },

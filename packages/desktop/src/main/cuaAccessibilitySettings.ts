@@ -20,7 +20,6 @@ import type {
   PrepareCuaHelperPermissionDragResult,
 } from "@drora/shared";
 import { createDesktopCuaHelperInstaller } from "./desktopCuaHelperInstaller.js";
-import type { BrokerLogger } from "@drora/drora-cua/broker/server";
 
 export const MACOS_ACCESSIBILITY_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
@@ -205,20 +204,17 @@ async function verifyHelperPermissionIdentityUnchanged(
   return fingerprint;
 }
 
-// 冻结还原包（R3）的 CuaHelperInstallerOptions.logger 已随上游 v3.18.2 桩 d.ts
-// 对齐收紧为导出的 BrokerLogger（traceId 首参契约）；此处适配器把设置页 logger
-// 降级映射到该形状，本地不再复制类型定义（契约单一出处）。
+type CuaHelperInstallerLogger = NonNullable<CuaHelperInstallerOptions["logger"]>;
+
 function toInstallerLogger(
   logger: OpenCuaAccessibilitySettingsOptions["logger"],
-): BrokerLogger | undefined {
+): CuaHelperInstallerLogger | undefined {
   if (!logger) return undefined;
   return {
-    debug: (_traceId: string | undefined, ...args: unknown[]) => logger.debug?.(...args),
-    info: (_traceId: string | undefined, ...args: unknown[]) =>
-      (logger.info ?? logger.warn)(...args),
-    warn: (_traceId: string | undefined, ...args: unknown[]) => logger.warn(...args),
-    error: (_traceId: string | undefined, ...args: unknown[]) =>
-      (logger.error ?? logger.warn)(...args),
+    debug: (_traceId, ...args) => logger.debug?.(...args),
+    info: (_traceId, ...args) => (logger.info ?? logger.warn)(...args),
+    warn: (_traceId, ...args) => logger.warn(...args),
+    error: (_traceId, ...args) => (logger.error ?? logger.warn)(...args),
   };
 }
 

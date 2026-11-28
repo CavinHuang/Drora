@@ -1,15 +1,11 @@
 import {
   InternalChannels,
   scopedServicePortPayloadSchema,
-  serverRemoteInfoSchema,
   type ScopedServicePortPayload,
-  type ServerRemoteInfo,
 } from "@drora/shared";
 
 export type RemoteWorkspaceServicePortRegistration = ScopedServicePortPayload & {
   port: MessagePort;
-  /** 第四十九轮：server 形态连接的 server-info 自描述（其余远程形态为 undefined）。 */
-  serverInfo?: ServerRemoteInfo;
 };
 
 export function parseRemoteWorkspaceServicePortMessage(
@@ -24,18 +20,12 @@ export function parseRemoteWorkspaceServicePortMessage(
     return null;
   }
   const port = event.ports[0];
-  // 上游用 strict schema 校验整个 payload；Drora 的 serverInfo 透传字段不在 schema 内，
-  // 先剥离再校验，保持两侧契约独立演进。
-  const { type: _type, serverInfo: rawServerInfo, ...payload } = event.data;
+  const { type: _type, ...payload } = event.data;
   const parsed = scopedServicePortPayloadSchema.safeParse(payload);
   if (!port || !parsed.success) return null;
-  // serverInfo 在 host→main 边界已过 zod 校验；这里再做一次安全解析，
-  // 坏值只丢字段不丢整条 port 注册，避免 server 元数据异常拖垮远端 services 接入。
-  const parsedServerInfo = serverRemoteInfoSchema.safeParse(rawServerInfo);
   return {
     ...parsed.data,
     port,
-    ...(parsedServerInfo.success ? { serverInfo: parsedServerInfo.data } : {}),
   };
 }
 

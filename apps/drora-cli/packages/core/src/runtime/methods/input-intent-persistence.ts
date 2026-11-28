@@ -24,9 +24,6 @@ export function buildPersistedConversationInputIntent(
   return {
     ...(intent.inputOrigin ? { inputOrigin: intent.inputOrigin } : {}),
     ...(intent.conversationQuotes ? { conversationQuotes: intent.conversationQuotes } : {}),
-    // P7 本体清除（spec §1-C6）：evidenceRefs 持久化写入删除——新 intent 不再携带
-    // 证据引用（生产端写入路径全删）；旧持久化账本中的 refs 条目仍可被 schema 解析
-    // （wire 字段 deprecated 保留），并在冷恢复提升边界由 legacy 探测器拒绝。
     ...(intent.botGroupSource ? { botGroupSource: intent.botGroupSource } : {}),
     sourceCommandId: intent.sourceCommandId,
     queueItemId: intent.queueItemId,

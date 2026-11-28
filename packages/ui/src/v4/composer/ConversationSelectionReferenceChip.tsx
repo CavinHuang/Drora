@@ -25,7 +25,6 @@ export function ConversationSelectionReferenceChip({
   numbered = false,
   onRemove,
   onRemoveAll,
-  onOpenCitation,
   onEdit,
 }: {
   references: readonly ConversationSelectionDisplayReference[];
@@ -34,12 +33,6 @@ export function ConversationSelectionReferenceChip({
   numbered?: boolean;
   onRemove?: (id: string) => void;
   onRemoveAll?: () => void;
-  /**
-   * P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C5b）：composer 选区
-   * 引用不再携带 receipt 绑定（evidenceReceiptId 字段拆除），可信引用徽标/复验入口
-   * UI 一并移除；prop 保留给历史调用方签名兼容，当前无 receipt 路径会触达。
-   */
-  onOpenCitation?: (receiptId: string) => Promise<void>;
   /** 提供时显示铅笔与“添加评论”；fallback 是正文编号不可见时编辑浮层的指向位置。 */
   onEdit?: (id: string, fallback: AnchorPoint) => void;
 }) {

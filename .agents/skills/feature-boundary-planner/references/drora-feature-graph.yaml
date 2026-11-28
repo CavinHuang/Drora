@@ -1180,7 +1180,7 @@ nodes:
       - "桌面操作"
     docs:
       - "docs/product-capability-map-office-computer-use.md"
-      - "docs/cua-permission-broker/drora-cua-permission-broker.md"
+      - "docs/cua-permission-broker/zcode-cua-permission-broker.md"
       - "docs/cua-get-app-state-user-title.md"
       - "docs/testing/cua-e2e-case-catalog.md"
       - "docs/cua/2026-08-25-cua-request-access-onboarding-spec.md"

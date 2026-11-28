@@ -246,8 +246,6 @@ function registerRemoteWorkspaceServicePort(params: RemoteWorkspaceServicePortRe
     ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
     ...(params.workspacePurpose ? { workspacePurpose: params.workspacePurpose } : {}),
     target: params.target,
-    // server 形态连接的 server-info 随端口元数据透出（第四十九轮），目录步骤消费。
-    ...(params.serverInfo ? { serverInfo: params.serverInfo } : {}),
     services,
     dispose: (reason?: Error) =>
       remoteConnection.dispose(reason ?? createRemoteWorkspaceDisconnectedError()),

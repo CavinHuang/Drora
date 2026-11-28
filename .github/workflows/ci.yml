@@ -160,6 +160,12 @@ jobs:
         run: |
           pnpm --filter @drora/drora-cua-helper-runtime typecheck
           pnpm --filter @drora/drora-cua-helper-runtime build
+      - name: Helper in-process engine library regression
+        # specs/cua-helper-in-process-engine.md §5：库入口的装配顺序、import 无副作用、
+        # 与 SDK 公开形状的契约钉形、对官方 4.0.0 片段的还原校验。node:test 面
+        # （保留集入口 *.node-test.mjs），按既有约定在本工作流显式登记；还原校验需要
+        # 官方 bundle，runner 上没有时该条 skip 并写明原因，其余用例真实执行。
+        run: node --test packages/zcode-cua-helper/test/in-process.node-test.mjs
       - name: Upload helper bundle
         uses: actions/upload-artifact@v4
         with:

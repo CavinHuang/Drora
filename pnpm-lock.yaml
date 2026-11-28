@@ -1563,6 +1563,9 @@ importers:
 
   packages/zcode-cua-helper:
     dependencies:
+      '@drora/drora-cua':
+        specifier: workspace:*
+        version: link:../zcode-cua
       zod:
         specifier: 4.6.5
         version: 4.6.5

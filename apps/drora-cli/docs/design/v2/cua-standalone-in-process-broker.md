@@ -159,6 +159,7 @@ Windows：`.\drora.exe login` 后直接使用；SmartScreen 拦截时选「仍�
 - 缺权限时的引导文案指向终端 App。
 - 对端校验（「安全边界与已接受风险」）。
 - lease 释放时机、Windows 接管身份校验、Windows 桌面 Helper 接入 lease（「并发控制」）。
+- 引擎装配（Helper 库化 + 宿主经 `registerInProcessComputerUseBrokerEngine` 注册）：设计草案见仓库根 `specs/cua-helper-in-process-engine.md`，待对齐后实施；前置项是 `runHelper` 的空闲退出透传。
 
 ## 验证
 

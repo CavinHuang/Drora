@@ -992,20 +992,6 @@ export const hostBrowserExecuteResultMessageSchema = z.object({
   result: browserCommandResultSchema,
 });
 
-
-// main → host：Start Plan 人机验证凭证采集结果（隐藏窗口 SDK 执行完回传，按 requestId 关联）。
-export const hostCaptchaSolveResultMessageSchema = z
-  .object({
-    type: z.literal("captcha-solve-result"),
-    requestId: nonEmptyStringSchema,
-    ok: z.boolean(),
-    captchaVerifyParam: z.string().min(1).optional(),
-    captchaRegion: z.string().optional(),
-    errorCode: z.string().optional(),
-    errorMessage: z.string().optional(),
-  })
-  .strict();
-
 export const hostCredentialCipherResultMessageSchema = credentialCipherReplySchema
   .extend({
     type: z.literal("credential-cipher-result"),
@@ -1192,31 +1178,9 @@ export type HostResourceUsageSnapshotRequestMessage = z.infer<
   typeof hostResourceUsageSnapshotRequestMessageSchema
 >;
 
-
-// host → main：请求 main 隐藏窗口采集一次阿里云 Start Plan 人机验证凭证。
-export const hostCaptchaSolveRequestResponseSchema = z
-  .object({
-    type: z.literal("captcha-solve-request"),
-    requestId: nonEmptyStringSchema,
-    captcha: z
-      .object({
-        enabled: z.boolean(),
-        region: nonEmptyStringSchema,
-        prefix: nonEmptyStringSchema,
-        sceneId: nonEmptyStringSchema,
-      })
-      .strict(),
-    language: z.enum(["cn", "en"]),
-  })
-  .strict();
-
-// 判别联合成员必须唯一：同一 union 重复成员会让 Zod 在首次 parse 时抛
-// Duplicate discriminator value，main/host 收到任意消息即未捕获异常（2026-10-11
-// 修复：captcha 结果/请求成员曾各重复登记一次）。
 export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostPrepareProjectWorkspaceMessageSchema,
   z.object({ type: z.literal("network-capture"), control: networkCaptureControlSchema }).strict(),
-  hostCaptchaSolveResultMessageSchema,
   z
     .object({ type: z.literal("database-startup-control"), control: databaseStartupControlSchema })
     .strict(),
@@ -1876,7 +1840,6 @@ export type HostResourceUsageSnapshotResultResponse = z.infer<
 export const hostResponseMessageSchema = z.discriminatedUnion("type", [
   hostProjectWorkspacePreparedResponseSchema,
   z.object({ type: z.literal("network-capture-batch"), batch: networkCaptureBatchSchema }).strict(),
-  hostCaptchaSolveRequestResponseSchema,
   z
     .object({ type: z.literal("database-startup-state"), state: databaseStartupStateSchema })
     .strict(),

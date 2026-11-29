@@ -62,14 +62,14 @@ test("分流：全部为 node 保留集文件时不产生 vitest filter（避免
 });
 
 test("端到端：vitest 清单文件与 node 保留集文件混合入参两边都真实执行且通过", async () => {
-  // teamHistory.test.ts 在 drora 显式清单内（vitest 面）；startPlanCaptchaHeaders
+  // teamHistory.test.ts 在 drora 显式清单内（vitest 面）；server-remote-host.node-test.mjs
   // 属 node:test 保留集（node 面）。任一侧路由失败或测试失败都会非零退出。
   const { stdout, stderr } = await exec(
     process.execPath,
     [
       entry,
       "packages/shared/test/teamHistory.test.ts",
-      "packages/services/test/startPlanCaptchaHeaders.node-test.mjs",
+      "packages/desktop/test/server-remote-host.node-test.mjs",
     ],
     { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 },
   );

@@ -244,7 +244,6 @@ export type {
   AccountProviderCredentialStoreOptions,
 } from "./model-provider/accountProviderCredentialStore.js";
 export { importLegacyPersonalProviderConfig } from "./model-provider/legacyPersonalProviderConfigImporter.js";
-export type { StartPlanCaptchaResolver } from "./model-provider/startPlanCaptchaHeaders.js";
 // 模型能力档案（specs/model-capabilities.md §4 唯一所有者；desktop 本地 Host 注入）。
 import { IModelCapabilitiesService } from "./model-capabilities/index.js";
 import { createImageGenerationService } from "./model-capabilities/node.js";
@@ -506,7 +505,6 @@ import {
 } from "./drora-agent/droraAgentService.js";
 import type { PluginUserOptionsReader } from "./drora-agent/pluginHostQueriesClient.js";
 import type { DroraAgentCommandResolver } from "./drora-agent/droraAgentProcessManager.js";
-import type { StartPlanCaptchaResolver } from "#src/model-provider/startPlanCaptchaHeaders.js";
 import { buildAgentTelemetrySpawnEnv } from "./drora-agent/agentTelemetryEnv.js";
 import { resolveDroraAgentPresentationSurface } from "./drora-agent/droraAgentPresentationSurface.js";
 import { createDroraTaskServiceAdapter } from "./drora-agent/droraTaskServiceAdapter.js";
@@ -1564,12 +1562,6 @@ export function createLocalServices(options: {
    * docs/plugins/extension-host.md §17.2）。它不注册进 ServiceCollection，也不在任何 RPC 频道上。
    */
   onAppControlServiceCreated?: (handle: AppControlServiceHandle) => void;
-  /**
-   * Start Plan 人机验证采集桥（host→main 隐藏窗口跑阿里云 SDK）；desktop host 注入。
-   * 缺省（web/server/远端 authority）时 Start Plan 请求保持无验证头的现状行为。
-   * 见 specs/start-plan-captcha-verification.md。
-   */
-  startPlanCaptchaResolver?: StartPlanCaptchaResolver;
   /** browser-use 执行桥（host→main WebContentsView+CDP）；desktop host 注入，缺省则 browser 不可用。 */
   browserControlExecutor?: {
     list(input: {
@@ -2821,8 +2813,6 @@ export function createLocalServices(options: {
         throw new Error("Topic resource authorization is unavailable");
       return bots.validateTopicResource({ ...request, signal });
     },
-    // Start Plan 人机验证：host→main 隐藏窗口采集一次性凭证，附加进 runtime headers。
-    startPlanCaptchaResolver: options?.startPlanCaptchaResolver,
     // 官方 Server MCP 身份头：host 是唯一身份权威，Agent 经反向请求索取。
     // Provider 存在性读取正式 Model Selection View；不恢复旧 Provider Snapshot。
     officialMcpAuthHeadersResolver: createOfficialMcpAuthHeadersResolver({

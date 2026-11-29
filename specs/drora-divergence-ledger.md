@@ -1642,3 +1642,19 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **落地记录（2026-11-30，集成分支）**：4 个源文件回到与官方逐字相同（+10 / −44，另有台账与架构快照）。与官方的文件级差异 511 → 507，正好是这 4 个文件，没有新进入差异集的文件，本仓独有文件数不变（7,838）。`normalizeDroraTaskMode` 与 `DroraCanonicalTaskMode` 的三处消费方都在这 4 个文件之内，全仓没有其它引用，也没有测试断言折叠语义，不需要连带改动。
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错——CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过（CLI 工作区以 link 方式依赖根 `packages/shared`，缓存命中不能作数）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 255 个文件 1,749 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 1 条（本轮落在 core `subagent-cold-resume`）；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
 - **未跑**：桌面 E2E；任务模式为 `auto` 的任务在真机上的会话模式切换与任务列表显示。
+
+## 台账 85：Start Plan 验证码——本仓的采集链撤销，对齐官方开源树（2026-11-30 登记）
+
+- **用户裁定（原话）**：「start-plan 验证码 按照 zcode 的实现，不要我们自己的」。
+- **先核实的事实**：官方开源树（a4b444514，v4.0.0）里没有 Start Plan 验证码的任何实现——`packages`、`apps`、`config` 全树无 `captcha` 字样，对 3007 只有错误归一与文案（`providerBusinessError.ts`：「安全校验拒绝｜3007｜客户端无法完成安全校验，提示联系支持」）。官方桌面端 4.0.0 发行包（`app.asar`）里另有一套实现：renderer 内加载阿里云 SDK 采集（`out/renderer/assets/styles-*.js`：`initAliyunCaptcha`、`startTracelessVerification`、`X-Aliyun-Captcha-Verify-Param`）、host 把这两个头白名单合并进请求（`out/host/chunk-*.js`）、协议里有 `captcha-retry` 重试原因——这部分不在开源树里，按开源树对齐等于没有采集链。
+- **撤销的实现**（`specs/start-plan-captcha-verification.md` 登记的自研面，该规格就此退役）：
+  1. 采集器与桥：桌面主进程的隐藏窗口采集器 `captchaSolverWindow.ts`、host 侧的 `startPlanCaptchaMainBridge.ts`、host ↔ main 的两条消息（`channels.ts` 的 `CaptchaSolveRequest`／`CaptchaSolveResult`、`validation.ts` 的两个 schema）与 `desktopHostProcess.ts` 里的分发。
+  2. 服务层：`StartPlanCaptchaResolver` 端口与头合并函数（`model-provider/startPlanCaptchaHeaders.ts`）、`createLocalServices` 的注入项、`droraAgentService` 里在运行时请求头应答内的采集与头合并、`index.ts`／`node.ts` 的导出。
+  3. 配置面：`clientConfig.ts` 里 `configs.captcha` 的解析与 `ClientConfigSnapshot.captcha` 字段。
+  4. 测试：`startPlanCaptchaMainBridge.test.ts`、`startPlanCaptchaHeaders.node-test.mjs`。
+- **对齐后的行为（即官方开源 v4.0.0）**：Start Plan 的模型请求不再附带验证码凭证；被阿里云 WAF 拦截时按 3007 归一，提示「请求被网关安全校验拒绝，请稍后重试或联系支持」。此前本仓在 Start Plan 请求前会先经隐藏窗口采集一次性凭证再发请求。
+- **范围外**：官网更新日志里 v3 的历史条目（「Start Plan 现在会通过验证码检查」）是已发布版本的历史记录，保留；`docs/upstream-sync/`、`docs/upstream-v3.18.0-diff-*` 里的历史记载不动。
+- **落地记录（2026-11-30，集成分支）**：19 个文件（约 +30 / −890，含台账、规格退役注与架构快照）。与官方的文件级差异 507 → 505：`validation.ts`、`clientConfig.ts` 回到与官方逐字相同，没有新进入差异集的文件；本仓独有文件 7,838 → 7,833（删 5 个）。其余七个上游派生文件只摘本族的块：`desktopHostProcess.ts`（2 块）、`host/index.ts`（4 块）、`main/index.ts`（1 块加 2 处行）、`channels.ts`（3 块）、`services/index.ts`（1 块）、`services/node.ts`（3 块加 1 处行）、`droraAgentService.ts`（2 块加 2 处行），其它功能族的块保留。
+- **连带改动**：`scripts/test/run-drora-tests-cli.test.mjs` 的端到端用例原拿验证码的 node 单测当保留集示例，换成 `packages/desktop/test/server-remote-host.node-test.mjs`；`scripts/upstream/check-channel-duplicate-keys.mjs` 注释里的同名键示例去掉 `CaptchaSolveResult`。测试清单里本来就没有这两个测试（`startPlanCaptchaMainBridge.test.ts` 此前不在清单内，属孤儿用例，随文件删除）。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 255 个文件 1,749 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 1 条；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **未跑**：桌面 E2E；真实 Start Plan 账号下的模型请求（撤销后预期：被 WAF 拦截时报 3007）。

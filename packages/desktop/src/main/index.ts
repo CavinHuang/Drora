@@ -5,7 +5,6 @@ import {
   type PreinstalledToolsProcessHandle,
 } from "@desktop/preinstalled-tools/index.js";
 import { createDroraDesktopPetExtension } from "../drora-extensions/desktopPet.js";
-import { createCaptchaSolver } from "./captchaSolverWindow.js";
 import {
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
   installBrowserLocalPreview,
@@ -833,8 +832,6 @@ const UPDATE_STATUS_WINDOW_TRAFFIC_LIGHT_POSITION = { x: 10, y: 10 } as const;
 const mainSettingService = createSettingService();
 void refreshAgentsTeamSettingSnapshot();
 const webRemoteControlCredentialService = createCredentialService();
-const captchaSolver = createCaptchaSolver();
-app.on("before-quit", () => captchaSolver.dispose());
 const droraDesktopPet = createDroraDesktopPetExtension({
   getLocale: () => currentApplicationLocale,
   isMainWindow: (win) => windowHostProcessMap.has(win.webContents.id),
@@ -2233,8 +2230,6 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           // browser-use：main 用 WebContentsView+CDP 执行命令（替换 T4 占位）。
           handleBrowserExecuteRequest: ({ win: browserWin, ...request }) =>
             runBrowserCommandOnView({ win: browserWin, ...request }),
-          handleCaptchaSolveRequest: ({ captcha, language }) =>
-            captchaSolver.solve({ captcha, language }),
           // 数据同步页「模型提供商」分类：最近结果与重试都以 Main 协调器的 lane 为唯一数据源。
           providerProvisioningLanes: {
             getStatus: (sourceServerId, laneOptions) =>

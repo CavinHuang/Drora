@@ -1,5 +1,7 @@
 # Obsidian 插件 Spec（复刻 Proma Vault 能力）
 
+> **2026-11-29 裁定（分歧台账 80）**：「新增宿主契约」一节的 `__drora-plugin-hook` 入口**撤销**——插件 hooks 按官方形态运行，清单里的 `node` 命令依赖 PATH 上有 node；安装包里没有 node，三个 hook 不运行，开发态不受影响。面板依赖的 g9 宿主动作（会话交接、选目录、openWith）失效并显式降级。下文相关段落保留为设计记录。
+
 > **2026-11-12 阶段二真抽离完成态（P8 收尾回填）**：`specs/obsidian-vault-phase2-
 > true-extraction.md` P1-P8 全批次落地——vault/知识实现（服务进程、webview 面板、
 > agent 工具）全部归本插件包（manifest 0.4.0：mcpServers.knowledge 常驻 server +

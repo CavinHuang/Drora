@@ -8690,35 +8690,8 @@ const zhCN: Record<string, string> = {
   // ===== Drora 自研键（v3.18.0 合并保留块：上游无这些键，specs/upstream-v3.18.0-migration.md §4 S6；
   //   键集与顺序取自合并前 HEAD，勿手工增删——上游合并时按本块整体对账）=====
   "chat.composer.addTeam": "组建团队",
-  "chat.knowledgeTurn.disclaimer":
-    "与本轮已提交的凭据对应；点击会再次核验。模型的引用编号不代表结论已通过事实核查。",
-  "chat.knowledgeTurn.gaps":
-    "回答中有 {missing}/{total} 个正文段落未标注有效来源编号。仅供人工核对，不代表内容一定错误。",
-  "chat.knowledgeTurn.mentioned": "回答提及",
-  "chat.knowledgeTurn.sources": "本轮证据来源",
-  "chat.knowledgeTurn.unknown": "回答出现未知来源编号：{numbers}。请核对原文。",
   "chat.permission.generateImageNotice":
     "将调用你在「模型设置 → 模型能力 → 图像生成」配置的画图端点发起出站请求，可能产生费用。",
-  "chat.selections.evidenceOpen.failed": "引用核验失败，请检查 Vault 连接后重试。",
-  "chat.selections.evidenceOpen.forbidden": "引用所属会话或 Vault 已改变，拒绝打开。",
-  "chat.selections.evidenceOpen.missing": "笔记已不存在，无法打开旧引用。",
-  "chat.selections.evidenceOpen.stale": "笔记内容已变更，请重新检索并签发引用。",
-  "chat.selections.evidenceOpen.unavailable":
-    "当前没有可接收引用的 Obsidian 笔记视图，请先打开相应会话的 VaultView。",
-  "chat.selections.evidenceOpen.vaultClosed":
-    "Vault 面板已关闭，可在插件设置中重新开启，重启后生效。",
-  "chat.selections.evidenceRecheckOnSend": "已签发可信引用 · 发送时复验",
-  "chat.selections.evidenceSend.forbidden":
-    "会话或 Vault 的来源授权已变更，消息未发送。请重新授权并准备来源。",
-  "chat.selections.evidenceSend.missing":
-    "可信笔记已被删除，消息未发送。请恢复原文或重新选择有效来源。",
-  "chat.selections.evidenceSend.stale":
-    "可信笔记内容已变更，消息未发送。请从智能问库重新核验并添加来源。",
-  "chat.selections.evidenceSend.unavailable":
-    "暂时无法核验可信来源，消息未发送。请检查 Obsidian 连接后重试。",
-  "chat.selections.evidenceSend.unknown": "可信引用凭据无效，消息未发送。请重新准备来源。",
-  "chat.selections.evidenceSourceMismatch":
-    "来源清单与已附加的可信引用不一致。请恢复或重新从智能问库准备问题后再发送。",
   "chat.selections.openVerifiedSource": "核验后打开原文",
   "chat.statusPanel.team": "团队",
   "chat.statusPanel.teamBlocked": "{count} 项等待前置",
@@ -9009,7 +8982,6 @@ const zhCN: Record<string, string> = {
   "settings.modelCapability.imageGeneration.provider.description":
     "图像生成的连接信息（Base URL 与 API Key）来自所选供应商卡，在模型设置 → 供应商中统一管理。",
   "settings.modelCapability.imageGeneration.provider.title": "供应商",
-  "settings.modelCapability.knowledgeServiceUnavailable": "知识服务不可用",
   "settings.modelCapability.loadFailed": "读取模型能力档案失败",
   "settings.modelCapability.nav.asr": "语音识别",
   "settings.modelCapability.nav.embedding": "语义嵌入",
@@ -9069,8 +9041,6 @@ const zhCN: Record<string, string> = {
   "settings.modelCapability.vendor.optionState": "{name}（{state}）",
   "settings.modelCapability.vendor.title": "语音供应商",
   "settings.plugins.marketplace.recommendTitle": "推荐",
-  "settings.plugins.uninstall.confirmDescriptionKeepData":
-    "将移除该插件并清除缓存与已保存的配置；其数据目录（含知识库索引与嵌入模型）将保留，重新安装后可直接恢复。此操作无法撤销。",
   "settings.voice.title": "语音",
   "sidePane.team": "团队",
   "team.board.completed": "已完成",

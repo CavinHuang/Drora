@@ -1,9 +1,6 @@
 import { ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@drora/shared/preinstalled-tools";
 
 // Drora 自研扩展（webhook / CUA agent env）的节点侧装配导出。
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：knowledgeHost /
-// hostComponentsPresence（obsidian 宿主能力短路读取器）已随 knowledge/obsidian-vault
-// 四服务的本体装配拆除——插件自带 server 后本体无宿主能力可短路。
 export { resolveDroraWebhookSecret } from "./drora-extensions/webhookSecret.js";
 import { buildCuaProductHelperAgentEnv } from "./drora-extensions/cuaAgentEnvironment.js";
 export { buildCuaProductHelperAgentEnv } from "./drora-extensions/cuaAgentEnvironment.js";
@@ -248,9 +245,6 @@ export type {
 } from "./model-provider/accountProviderCredentialStore.js";
 export { importLegacyPersonalProviderConfig } from "./model-provider/legacyPersonalProviderConfigImporter.js";
 export type { StartPlanCaptchaResolver } from "./model-provider/startPlanCaptchaHeaders.js";
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：knowledge/
-// obsidian-vault 全部 re-export（四服务、决策层、Jev 装配、本地语义端口、离线评测）
-// 随本体原件删除移除——插件包（obsidian-plugin/src/server）持有唯一实现。
 // 模型能力档案（specs/model-capabilities.md §4 唯一所有者；desktop 本地 Host 注入）。
 import { IModelCapabilitiesService } from "./model-capabilities/index.js";
 import { createImageGenerationService } from "./model-capabilities/node.js";
@@ -1606,10 +1600,6 @@ export function createLocalServices(options: {
   };
   /** Windows desktop-local Host 的 CUA turn 状态投影；其它 authority 会在装配层拒绝。 */
   cuaOperationStateReporter?: CuaOperationStateReporter;
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：
-  // knowledgeJevConfigSource / knowledgeAutoIndex / knowledgeEmbeddingPort /
-  // knowledgeSemanticSource 四个装配 option 随 knowledge 栈本体拆除（插件 server
-  // 持有唯一实现，本体 host 不再构造知识服务）。
   /**
    * 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）：desktop 本地
    * Host 在异步初始化段构造注入（一次性旧键迁移在首次 get 执行）；未注入的
@@ -2658,12 +2648,9 @@ export function createLocalServices(options: {
     hostId: options?.projectStorageHostId ?? "local",
     workspaceIdentity: undefined,
   });
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：宿主能力
-  // 在场合成（vaultHostComponentsPresent）与 knowledge/obsidian 四服务的构造级条件
-  // 化分支随本体装配拆除——插件自带 server 后本体 host 无该装配面。
   // agent 内置文生图（specs/model-capabilities.md §6/§13）：档案服务在场才提供画图源
   // （未注入 = 本 host 无档案面，协议分发回 -32601 结构化不可用）。服务无状态，
-  // thunk 惰性构造与 knowledgeQuerySource 同款。§13 连接解析经 providerRuntime 的
+  // thunk 惰性构造。§13 连接解析经 providerRuntime 的
   // settings facade 公开入口读供应商卡（baseUrl+apiKey 单点在 provider_config）。
   const modelCapabilitiesServiceOption = options?.modelCapabilitiesService;
   const resolveProviderConnection = async (providerRef: string) => {
@@ -2769,9 +2756,6 @@ export function createLocalServices(options: {
       codingPlanSubscriptionService.getDynamicWorkflowClientConfig(),
     ...(resolveDynamicWorkflowUserMode ? { resolveDynamicWorkflowUserMode } : {}),
     forwardDynamicWorkflowUserMode: options?.forwardDynamicWorkflowUserMode,
-    // P7 本体清除（spec §1-C7）：knowledgeQuerySource thunk 随 knowledge 栈拆除——
-    // agent 侧 vault 检索改由插件 knowledge MCP server 提供（工具面
-    // mcp__plugin_obsidian_knowledge__*），本体 host 不再有反向分发通道。
     // agent 内置文生图（specs/model-capabilities.md §6）：档案服务在场即接线；
     // 出站、凭据解密全部留在本 host 进程，CLI 只收图片字节。
     ...(agentImageGenerationSource ? { imageGenerationSource: agentImageGenerationSource } : {}),
@@ -3715,8 +3699,8 @@ export function createLocalServices(options: {
     .register(IPromptAttachmentTransferService, createLocalPromptAttachmentTransferService());
 
   // 模型能力档案服务（specs/model-capabilities.md §4）：desktop 本地 Host 构造注入
-  // （同一实例供 RPC 面使用，避免双所有者）；未注入不注册。P7 后 knowledge 装配已
-  // 随本体清除拆除，档案服务只服务 asr/tts/image-generation 能力面。
+  // （同一实例供 RPC 面使用，避免双所有者）；未注入不注册。档案服务只服务
+  // asr/tts/image-generation 能力面。
   if (options?.modelCapabilitiesService) {
     services.register(IModelCapabilitiesService, options.modelCapabilitiesService);
   }

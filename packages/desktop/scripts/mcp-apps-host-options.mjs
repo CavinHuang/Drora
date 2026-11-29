@@ -5,9 +5,6 @@ const groups = {
   "background-only": ["background"],
   "photocraft-background-only": ["background"],
   "showcase-only": ["showcase"],
-  // 本仓 P5（specs/obsidian-vault-phase2-true-extraction.md §10-P5）：obsidian 沙箱页 e2e
-  // 独立分组（真实 knowledge server 冷索引，watchdog 12 分钟）；上游 v3.18.0 无此组。
-  "obsidian-only": ["obsidian"],
   "sampling-only": ["sampling"],
   "rows-only": ["rows"],
   "managed-only": ["interaction", "managed", "managed-empty"],

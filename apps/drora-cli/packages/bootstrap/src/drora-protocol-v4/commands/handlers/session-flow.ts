@@ -27,7 +27,6 @@ import {
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost, V4SessionRecordView, V4TurnExecution } from "../types.js";
 import { V4CommandNoopError } from "../../v4-gateway.js";
-import { verifyEvidenceOrThrow } from "./evidence-admission.js";
 
 /** 等 idle 轮询参数：25ms 间隔、5s 超时。 */
 const IDLE_POLL_INTERVAL_MS = 25;
@@ -83,10 +82,6 @@ async function sendText(
     : rawPayload;
   // canonical intent 必须和 admission 看同一份净荷，否则 transcript 会留下没有凭据的加速标记。
   const intentEnvelope = { ...envelope, payload } as CommandEnvelope;
-  // P7 本体清除（spec §1-C6 D9）：idle 直发在提交给模型前跑 legacy 探测器——
-  // evidenceRefs 非空（旧发送端/旧账本条目）一律拒绝（guard.evidenceForbidden +
-  // legacy_evidence_unverifiable，绝不静默降级），普通输入零影响。
-  await verifyEvidenceOrThrow(host, envelope.sessionId!, payload.evidenceRefs);
   const attachments = await mapAttachmentRefsToTurnAttachments(record.app, payload.attachments);
   const submittedExecutionState = resolveSubmittedExecutionState(record, payload);
   const submissionIntent = (options: Parameters<typeof inputIntentMetadata>[1]) =>
@@ -143,8 +138,6 @@ async function sendText(
       });
     }
     try {
-      // P7 本体清除（spec §1-C6）：证据 spread（evidenceRefs → queue item 写入）删除——
-      // 探测器已在上方拒绝非空 refs，本分支只会承接普通输入。
       const requestedDelivery = routingMode === "guide" ? "guide" : "queue";
       // 加速轮的 Selection 必须进 canonical intent：提升时只从队列项读模型，不再回看会话。
       const intent = submissionIntent({

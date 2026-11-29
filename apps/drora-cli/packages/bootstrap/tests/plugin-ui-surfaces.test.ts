@@ -1,11 +1,6 @@
-// `plugins/listUiSurfaces` 投影过滤语义（P7 本体清除后收窄，
-// specs/obsidian-vault-phase2-true-extraction.md §1-C4）：session 级沙箱面板维持
-// plugin.enabled 过滤（既有语义零变化）；app 级宿主面板投影分支与三态合成过滤随
-// 宿主面板机制废除——解析侧已拒绝该形态，投影内不会再出现 app 条目。
+// `plugins/listUiSurfaces` 投影过滤语义：session 级沙箱面板维持 plugin.enabled 过滤。
 import { describe, expect, it } from "vitest";
 import type { PluginMetadata } from "@drora/contracts";
-// P7（specs/obsidian-vault-phase2-true-extraction.md §9）：插件 id 改引官方定义常量。
-import { OFFICIAL_OBSIDIAN_PLUGIN_ID } from "../src/app/official-plugin-definitions.js";
 import {
   resolvePluginHooksPresence,
   type PluginEnablementState,
@@ -25,7 +20,7 @@ function makePlugin(input: {
   } as PluginMetadata;
 }
 
-const OBSIDIAN_ID = OFFICIAL_OBSIDIAN_PLUGIN_ID;
+const OBSIDIAN_ID = "obsidian@drora-plugins-official";
 const DOC_ID = "documents@drora-plugins-official";
 
 const documentsEnabled = makePlugin({

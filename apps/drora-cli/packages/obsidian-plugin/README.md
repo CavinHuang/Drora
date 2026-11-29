@@ -16,8 +16,9 @@ host 服务（`packages/services/src/obsidian-vault/`）承载，两者共享同
 授权判定自带防逃逸校验：相对路径按会话 cwd 解析、realpath 根包含判定、已存在段逐段
 lstat 拒软链；任何异常一律静默（绝不 fail-open 到 allow）。
 
-打包态由 official-plugin-runtime 把 `command:"node"` 的 hook 重写为 `__drora-plugin-hook`
-宿主启动（不经过 `__drora-plugin-host` 的 CUA 凭据门禁）；开发态保持 `node` 直跑。
+hooks 按清单里的 `command:"node"` 原样运行（官方形态）：开发态 PATH 上有 node，直接跑；
+安装包里 PATH 上没有 node，三个 hook 不运行。分歧台账 80（2026-11-29）撤销了宿主侧的
+`__drora-plugin-hook` 打包态入口与 g9 面板动作桥，面板的「交给 Agent」「选择目录」随之降级为不可用。
 
 安全不变量与验收场景见 `specs/obsidian-plugin.md`。
 

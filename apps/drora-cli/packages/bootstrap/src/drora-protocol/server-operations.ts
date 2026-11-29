@@ -4006,9 +4006,6 @@ async function createRecord(
       : {}),
     automationPort: createProtocolAutomationPort(context, () => ownSessionRecord),
     topicResourcePort: createProtocolTopicResourcePort(context),
-    // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8 双轨下线）：
-    // vaultSearchPort 注入（drora-protocol 反向请求）随旧工具面拆除——检索走插件
-    // knowledge MCP server。
     // agent 内置文生图（specs/model-capabilities.md §6.2）：端口恒注入、不做 include 门：
     // 可用性由错误语义统一表达——旧 host -32601 翻译为 ConfigurationError，
     // 档案未启用/未配置由 host 返回结构化失败。

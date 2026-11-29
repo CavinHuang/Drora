@@ -3160,11 +3160,7 @@ export const droraPluginComponentGroupSchema = z
   .strict();
 export type DroraPluginComponentGroup = z.infer<typeof droraPluginComponentGroupSchema>;
 
-// 插件 UI 面板入口唯一形态（P7 本体清除，specs/obsidian-vault-phase2-true-extraction.md
-// §1-C4）：session = 会话级沙箱面板（server+resourceUri）。阶段一 app 宿主面板形态
-// （hostPanelId）已废除——解析侧（adapters ui-surfaces.ts）拒绝该形态，wire 投影不再
-// 携带 hostPanelId 分支（旧投影方升级后按 schema 解析失败走既有投影降级路径）。
-const droraPluginUiSurfaceSessionSchema = z
+export const droraPluginUiSurfaceSchema = z
   .object({
     pluginId: nonEmptyString,
     pluginName: nonEmptyString,
@@ -3177,7 +3173,6 @@ const droraPluginUiSurfaceSessionSchema = z
     availability: z.literal("session"),
   })
   .strict();
-export const droraPluginUiSurfaceSchema = droraPluginUiSurfaceSessionSchema;
 export type DroraPluginUiSurface = z.infer<typeof droraPluginUiSurfaceSchema>;
 
 /**
@@ -3931,10 +3926,6 @@ export const droraInstalledPluginSummarySchema = z
     updateStatus: z.enum(["none", "update-available", "version-changed"]).optional(),
     latestVersion: z.string().optional(),
     listing: droraPluginStoreListingSchema.optional(),
-    // 卸载数据保留声明（阶段二 specs/obsidian-vault-phase2-true-extraction.md §11-D6）：
-    // true = 该插件数据目录卸载时强制保留（obsidian：目录含知识库+模型）——卸载确认
-    // UI 据此明示「数据将保留」，避免用户误以为删除或误以为保留提示失实。optional 兼容旧 payload。
-    uninstallKeepData: z.boolean().optional(),
   })
   .strict();
 export type DroraInstalledPluginSummary = z.infer<typeof droraInstalledPluginSummarySchema>;
@@ -4411,12 +4402,6 @@ export const droraOffPeakListResultSchema = z
   .object({ tasks: z.array(droraOffPeakTaskSnapshotSchema) })
   .strict();
 export type DroraOffPeakListProtocolResult = z.infer<typeof droraOffPeakListResultSchema>;
-
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6 双轨下线）：
-// knowledge/search 与 knowledge/neighbors 两段 agent 检索协议（CLI VaultSearch/
-// vault_neighbors 工具 → bootstrap 协议端口 → host droraAgentService 反向分发）随
-// 本体链路拆除——检索改由插件 knowledge MCP server 提供（stdio 直连），本体协议
-// 不再携带这两个方法键与 schema（schema 契约副本由插件包自携带）。
 
 // ---- Model Capability（图像生成）agent 工具协议----
 // agent 内置文生图入口（specs/model-capabilities.md §6）：CLI generate_image 工具 →

@@ -236,8 +236,6 @@ function sanitizeTools(descriptors: readonly McpToolDescriptor[]): McpCatalogToo
     ...(descriptor.outputSchema ? { outputSchema: cloneJson(descriptor.outputSchema) } : {}),
     // 显式 false 也要保留，命中缓存时不能退回 server 级 alwaysLoad 默认值。
     ...(typeof descriptor.alwaysLoad === "boolean" ? { alwaysLoad: descriptor.alwaysLoad } : {}),
-    // 插件工具级 deferred 覆盖 alwaysLoad，缓存命中时也由工具注册表应用同一规则。
-    ...(descriptor.deferred === true ? { deferred: true } : {}),
     ...(descriptor.searchHint ? { searchHint: descriptor.searchHint } : {}),
     // 缓存不保留 ui；只声明 ui.visibility 的工具要按同一规则落到 visibility，避免变成默认 model+app。
     ...(descriptor.visibility || descriptor.ui?.visibility

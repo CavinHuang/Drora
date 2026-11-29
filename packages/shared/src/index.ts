@@ -160,20 +160,6 @@ export interface ICredentialStore {
 
 export * from "./test-ids-workflow.js";
 export * from "./channels.js";
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6）：knowledge-evidence.ts
-// 已删除；wire 侧 deprecated 证据词表（guard/reason/前缀/上限/引用形状）唯一出处在
-// drora-protocol-v4/input-intent.ts 的兼容区，root index 转发导出供 CLI 探测器与
-// C5a 渲染消费端引用同一常量（AGENTS.md「契约键单一出处」）。
-export {
-  KNOWLEDGE_EVIDENCE_GUARD_PREFIX,
-  KNOWLEDGE_EVIDENCE_GUARDS,
-  KNOWLEDGE_EVIDENCE_RECEIPT_ID_PREFIX,
-  KNOWLEDGE_EVIDENCE_REASONS,
-  MAX_EVIDENCE_REFS_PER_INPUT,
-  type KnowledgeEvidenceGuard,
-  type KnowledgeEvidenceReason,
-  type KnowledgeEvidenceRef,
-} from "./drora-protocol-v4/input-intent.js";
 export * from "./storage.js";
 export * from "./oauth.js";
 export * from "./desktopMenu.js";

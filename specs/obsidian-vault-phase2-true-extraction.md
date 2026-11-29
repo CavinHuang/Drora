@@ -1,5 +1,7 @@
 # Obsidian Vault 阶段二：真抽离 Spec（本体零 vault 实现）
 
+> **2026-11-29 裁定（分歧台账 80）**：本文件 §6 为插件开的宿主平台扩展**全部撤销**——g9 双向动作桥、g4 只读上下文键、g1 app 级常驻服务、g3 工具级 deferred 声明、g7 原生模块随包，以及插件 hooks 的打包态入口与卸载保留数据；§1-C6 保留的旧会话兼容面（`evidenceRefs`／`evidenceReceiptId`）与对话里的知识引用渲染一并撤销，旧数据由迁移 `9003_strip_legacy_knowledge_evidence` 清键。插件仍是 Drora 的内置插件（登记保留），面板侧对缺失的宿主动作显式降级。下文涉及这些扩展的段落保留为设计记录，不再描述现行实现。
+
 来源：用户终裁（2026-11-11）推翻阶段一「宿主实现保留」模型：「我们的要求是把 Obsidian
 vault 的实现，抽离成 drora 的 ui 插件，而不是耦合在 drora 的本体」。本文件是阶段二的
 单一事实源；`specs/obsidian-vault-plugin-extraction.md`（阶段一）降级为**中间态**：

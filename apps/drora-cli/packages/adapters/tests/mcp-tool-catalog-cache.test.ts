@@ -109,7 +109,7 @@ describe("in-memory MCP tool catalog", () => {
     });
   });
 
-  it("returns per-server hits and keeps search, visibility, and deferred fields", () => {
+  it("returns per-server hits and keeps search/visibility fields", () => {
     const catalog = createInMemoryMcpToolCatalog();
     const scope = createScope();
     const servers = {
@@ -120,26 +120,14 @@ describe("in-memory MCP tool catalog", () => {
       .prepare(scope)
       .publish(
         connectedSnapshot([
-          {
-            ...descriptor("ping"),
-            alwaysLoad: true,
-            deferred: true,
-            searchHint: "net",
-            visibility: ["model"],
-          },
+          { ...descriptor("ping"), alwaysLoad: true, searchHint: "net", visibility: ["model"] },
         ]),
       );
 
     expect(catalog.prepare({ ...scope, servers }).lookup).toEqual({
       byServer: {
         local: [
-          {
-            ...descriptor("ping"),
-            alwaysLoad: true,
-            deferred: true,
-            searchHint: "net",
-            visibility: ["model"],
-          },
+          { ...descriptor("ping"), alwaysLoad: true, searchHint: "net", visibility: ["model"] },
         ],
       },
       status: "incomplete",

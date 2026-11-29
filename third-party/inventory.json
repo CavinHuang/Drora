@@ -790,7 +790,7 @@
     "docs/knip/docs/src/styles/theme-light.css": "e2e85900fd43b5b563f56b9ce7e2a09f07d7420a78e80f0133efffeb8fce2aa0",
     "docs/knip/docs/src/util/post.ts": "6d7c45bd29035a73f1b67d24524760c7e317f367d32216de2c9a240dda7a40d1",
     "docs/knip/docs/tsconfig.json": "662b1f10a5e572b49a45669e4be9ee46c22f987dcf277c204948777b367df1cd",
-    "package.json": "bd504dc6388226c32d63f00a373a4571f24bba066c7429f2dbff4f5dd1c5b4f8",
+    "package.json": "30b563b4591359fa22ab3bb4720c917b6de2b9579d6235c532f84d243be0637d",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
     "packages/desktop/package.json": "87d6e3c2b46271b4f65f49430007bd6cfbbc8c367ef57cf6d09e7aa2f9598c80",
@@ -2007,7 +2007,7 @@
     "packages/ui/src/components/ai-elements/markdown-list.tsx": "ecf50ad4f48cd460ddcf90db7b463671f915d8c22c7cb8e7760ff3b02282c7f1",
     "packages/ui/src/components/ai-elements/markdown-table.tsx": "056ad5ee5a79f53ef9457f969105ca12ac5a5e71ee3b2319cfd44218cb593f75",
     "packages/ui/src/components/ai-elements/mermaid-block.tsx": "fa80c75e3b545274b1478f39d8e7613c9b956fc60908fa91deec30146178f6f2",
-    "packages/ui/src/components/ai-elements/message.tsx": "322a72f0be10a072c2f608d66fbc1c235d912ef0d5c525578c3c5a28af15ee5d",
+    "packages/ui/src/components/ai-elements/message.tsx": "5bce3d27208bf0b0766538f29ecbd6c0d70431bc2a6dbee4ee20ac0a782640fa",
     "packages/ui/src/components/ai-elements/mic-selector.tsx": "e6249c6380a9aa768a411b7fc05e57388b7dc8a6e2afae687250d33ce9bb54db",
     "packages/ui/src/components/ai-elements/model-selector.tsx": "745414195be63160ab61efadc8352c2c6a28d3ba53107896c146a499c0847b99",
     "packages/ui/src/components/ai-elements/node.tsx": "1724efd654884669979afda4e433d0c629f6ee0ecd6ade48c2947316844e849f",
@@ -19764,7 +19764,7 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/message.tsx",
-          "sha256": "322a72f0be10a072c2f608d66fbc1c235d912ef0d5c525578c3c5a28af15ee5d"
+          "sha256": "5bce3d27208bf0b0766538f29ecbd6c0d70431bc2a6dbee4ee20ac0a782640fa"
         },
         {
           "file": "packages/ui/src/components/ai-elements/mic-selector.tsx",

@@ -1221,4 +1221,92 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
       )
       .join("\n"),
   },
+  {
+    // 本仓专属（分歧台账 80）：旧 VaultView 曾把知识引用写进输入意图——`evidenceRefs`
+    //（元素为带 receiptId 的对象数组）与对话引用块上的 `evidenceReceiptId`。兼容面撤销后
+    // conversationInputIntentSchema 是严格解析，带旧键的排队项会恢复失败，所以升级时在
+    // 22 个可能存输入意图的列上把这两个键从任意深度摘掉。只认这两种形状：persona 学习
+    // 候选的 evidenceRefs 是字符串数组，不满足「元素为带 receiptId 的对象」，不动；非法
+    // JSON 不动。SQLite 的 json_remove 只接受字面量路径，而键的深度与条数事先不知道，
+    // 所以用 json_tree 逐行找出第一条路径、递归一条一条摘，最后取递归最深处（已摘干净）
+    // 的值回写。id 接在 9002 之后（9xxx 段规则见 9001 的注释）。
+    id: "9003_strip_legacy_knowledge_evidence",
+    appVersion: "4.0.0",
+    touchedTables: [
+      "dwf_run",
+      "workflow_run",
+      "dwf_node",
+      "dwf_event",
+      "dwf_actor",
+      "workflow_activity",
+      "workflow_event",
+      "part",
+      "message",
+      "session_entry",
+      "session_input",
+      "session",
+      "input_history",
+
+    ],
+    sql: [
+      ["dwf_run", "args_json"],
+      ["dwf_run", "result_json"],
+      ["dwf_run", "failure_json"],
+      ["workflow_run", "args_json"],
+      ["workflow_run", "stats_json"],
+      ["workflow_run", "failure_json"],
+      ["dwf_node", "input_json"],
+      ["dwf_node", "result_json"],
+      ["dwf_node", "error_json"],
+      ["dwf_event", "payload_json"],
+      ["dwf_actor", "persona_json"],
+      ["workflow_activity", "prompt"],
+      ["workflow_activity", "opts_json"],
+      ["workflow_activity", "result_json"],
+      ["workflow_activity", "error_json"],
+      ["workflow_event", "payload_json"],
+      ["part", "data"],
+      ["message", "data"],
+      ["session_entry", "data"],
+      ["session_input", "payload"],
+      ["session", "revert"],
+      ["input_history", "attachments"],
+
+    ]
+      // 列清单与 9001/9002 相同；已发布迁移的 SQL 参与 checksum，不从它们那里抽公共常量。
+      .map(
+        ([table, column]) => `
+with recursive stripped(row_id, value, depth) as materialized (
+  select t.id, t.${column}, 0
+    from ${table} t
+   where instr(t.${column}, '"evidenceRefs"') > 0 or instr(t.${column}, '"evidenceReceiptId"') > 0
+  union all
+  select s.row_id,
+         json_remove(
+           s.value,
+           (select j.fullkey
+              from json_tree(s.value) j
+             where (j.key = 'evidenceRefs' and j.type = 'array'
+                    and exists (select 1 from json_tree(j.value) e where e.key = 'receiptId'))
+                or j.key = 'evidenceReceiptId'
+             limit 1)
+         ),
+         s.depth + 1
+    from stripped s
+   where s.depth < 64
+     and json_valid(s.value)
+     and exists (
+       select 1 from json_tree(s.value) j
+        where (j.key = 'evidenceRefs' and j.type = 'array'
+               and exists (select 1 from json_tree(j.value) e where e.key = 'receiptId'))
+           or j.key = 'evidenceReceiptId'
+     )
+)
+update ${table}
+   set ${column} = (select s.value from stripped s where s.row_id = ${table}.id order by s.depth desc limit 1)
+ where exists (select 1 from stripped s where s.row_id = ${table}.id and s.depth > 0);
+`,
+      )
+      .join("\n"),
+  },
 ];

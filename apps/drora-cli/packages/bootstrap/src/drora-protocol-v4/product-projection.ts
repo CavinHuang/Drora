@@ -361,7 +361,6 @@ export interface ConversationEditTarget {
     inputOrigin?: "desktop" | "mobile";
     genUiContext?: import("@drora/contracts").TurnInputIntentMetadata["genUiContext"];
     conversationQuotes?: import("@drora/contracts").TurnInputIntentMetadata["conversationQuotes"];
-    evidenceRefs?: TurnInputIntentMetadata["evidenceRefs"];
     botGroupSource?: CanonicalUserIntentFact["botGroupSource"];
     kind: "sendText" | "sendGoalCommand";
     text: string;
@@ -2765,9 +2764,6 @@ export class ProductProjection {
         ...(rootSourceCommandId ? { rootSourceCommandId } : {}),
         ...(fact.inputOrigin ? { inputOrigin: fact.inputOrigin } : {}),
         ...(fact.conversationQuotes ? { conversationQuotes: fact.conversationQuotes } : {}),
-        // Preserve CLI-admitted opaque receipts in canonical user rows for
-        // completed-turn provenance. They never enter model-facing text.
-        ...(fact.evidenceRefs ? { evidenceRefs: fact.evidenceRefs } : {}),
         ...userInputSubmittedConfig(fact),
         ...(fact.botGroupSource ? { botGroupSource: fact.botGroupSource } : {}),
         ...(fact.clientId ? { clientId: fact.clientId } : {}),
@@ -2796,7 +2792,6 @@ export class ProductProjection {
                 ...(fact.sourceCommandId ? { sourceCommandId: fact.sourceCommandId } : {}),
                 ...(fact.inputOrigin ? { inputOrigin: fact.inputOrigin } : {}),
                 ...(fact.conversationQuotes ? { conversationQuotes: fact.conversationQuotes } : {}),
-                ...(fact.evidenceRefs ? { evidenceRefs: fact.evidenceRefs } : {}),
                 ...(fact.botGroupSource ? { botGroupSource: fact.botGroupSource } : {}),
                 ...(fact.clientId ? { clientId: fact.clientId } : {}),
                 ...(fact.attachments ? { attachments: fact.attachments } : {}),
@@ -4386,10 +4381,6 @@ export class ProductProjection {
       mode: payload.intent?.mode ?? existing?.mode,
       planEnabled: payload.intent?.planEnabled ?? existing?.planEnabled,
       sharedContextRefs: payload.intent?.sharedContextRefs ?? existing?.sharedContextRefs,
-      // W03 §5.3 第 2 层：QueueItem 同时是 sendQueuedNow 提升复验的输入——
-      // 漏映射 evidenceRefs 会让执行时复验恒为空放行（排队期间改文件/撤权/切库后
-      // 旧 evidence 被当 current 提升）。intent 缺省时保留同项原事实（同 modelSelection 规则）。
-      evidenceRefs: payload.intent?.evidenceRefs ?? existing?.evidenceRefs,
       provenance: payload.intent?.provenance ?? existing?.provenance,
       // 排队事件和原地编辑都必须保留可信接入来源，不能在 UI 投影时丢掉发送者。
       ...((payload.intent?.inputOrigin ?? existing?.inputOrigin)
@@ -4564,9 +4555,6 @@ export class ProductProjection {
             ? { fallbackReasonCode: queueItem.delivery.fallbackReasonCode }
             : {}),
           attachmentRefs: queueItem.attachments,
-          // Legacy drain payloads omit drainedInputs; recover ONLY receipts
-          // already admitted into the canonical queue item, never model text.
-          ...(queueItem.evidenceRefs?.length ? { evidenceRefs: queueItem.evidenceRefs } : {}),
           genUiContext: queueItem.genUiContext,
         };
         return [
@@ -4620,9 +4608,6 @@ export class ProductProjection {
         ...(item.intent?.conversationQuotes
           ? { conversationQuotes: item.intent.conversationQuotes }
           : {}),
-        // Queue promotion has already passed the second evidence admission
-        // gate; retain the same opaque receipt in its real-user projection.
-        ...(item.intent?.evidenceRefs ? { evidenceRefs: item.intent.evidenceRefs } : {}),
         ...(item.intent?.botGroupSource ? { botGroupSource: item.intent.botGroupSource } : {}),
         // Bug 根因：queue/guide drain 的 real-user 行同样可编辑，曾漏投影提交配置，编辑时被当作
         // 旧消息沿用当前工具栏，重跑会静默换模型/权限（MR 3454 评审 CR-01）。与 TurnStarted 共用投影。
@@ -4655,7 +4640,6 @@ export class ProductProjection {
                 ...(item.intent?.conversationQuotes
                   ? { conversationQuotes: item.intent.conversationQuotes }
                   : {}),
-                ...(item.intent?.evidenceRefs ? { evidenceRefs: item.intent.evidenceRefs } : {}),
                 ...(item.intent?.botGroupSource
                   ? { botGroupSource: item.intent.botGroupSource }
                   : {}),

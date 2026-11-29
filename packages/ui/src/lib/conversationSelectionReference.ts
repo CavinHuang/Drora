@@ -84,119 +84,6 @@ export type ConversationSelectionAppendResult =
   | { ok: false; reason: ConversationSelectionLimitReason };
 
 const ADD_EVENT = "drora:conversation-selection-add";
-const KNOWLEDGE_CITATION_OPEN_EVENT = "drora:knowledge-citation-open";
-
-export type KnowledgeCitationOpenResult =
-  | { ok: true }
-  | {
-      ok: false;
-      /** unavailable：插件面板不在场（未启用/投影缺席/bridge 缺席）——P7 后唯一空态终态。 */
-      reason: "unavailable" | "stale" | "missing" | "forbidden" | "failed";
-    };
-
-export interface KnowledgeCitationOpenEventDetail {
-  targetSessionId: string;
-  workspaceKey: string;
-  receiptId: string;
-  /** Set immediately by exactly one citation-open consumer to acknowledge ownership. */
-  accepted: boolean;
-  /** Turns false on completion or timeout; async handlers must check before navigation. */
-  isActive: () => boolean;
-  /** Claim a one-time wait while the matching workspace lazily mounts the panel consumer. */
-  deferUntilMounted: () => boolean;
-  /** Re-dispatch the same active request after the consumer installed its resolver listener. */
-  retryAfterMount: () => boolean;
-  finish: (result: KnowledgeCitationOpenResult) => void;
-}
-
-/** A hung Vault RPC must not leave a permanent spinner or authorize a late navigation. */
-export const KNOWLEDGE_CITATION_OPEN_TIMEOUT_MS = 15_000;
-const pendingCitationOpens = new Map<string, Promise<KnowledgeCitationOpenResult>>();
-
-/**
- * The only navigation capability is the opaque Receipt, freshly resolved by
- * VaultView. Identical rapid clicks share one in-flight RPC; every request
- * settles even when the Vault accepts but never responds.
- */
-export function requestKnowledgeCitationOpen(input: {
-  targetSessionId: string;
-  workspaceKey: string;
-  receiptId: string;
-}): Promise<KnowledgeCitationOpenResult> {
-  if (!input.targetSessionId.trim() || !input.workspaceKey.trim() || !input.receiptId.trim()) {
-    return Promise.resolve({ ok: false, reason: "unavailable" });
-  }
-  const key = [input.workspaceKey, input.targetSessionId, input.receiptId].join("\0");
-  const pending = pendingCitationOpens.get(key);
-  if (pending) return pending;
-
-  const request = new Promise<KnowledgeCitationOpenResult>((resolve) => {
-    let active = true;
-    let deferredUntilMounted = false;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let detail: KnowledgeCitationOpenEventDetail;
-    const finish = (result: KnowledgeCitationOpenResult): void => {
-      if (!active) return;
-      active = false;
-      if (timeout !== undefined) clearTimeout(timeout);
-      resolve(result);
-    };
-    const ensureTimeout = (): void => {
-      if (!active || timeout !== undefined) return;
-      timeout = setTimeout(
-        () => finish({ ok: false, reason: "failed" }),
-        KNOWLEDGE_CITATION_OPEN_TIMEOUT_MS,
-      );
-    };
-    const dispatch = (): void => {
-      if (!active) return;
-      detail.accepted = false;
-      try {
-        window.dispatchEvent(new CustomEvent(KNOWLEDGE_CITATION_OPEN_EVENT, { detail }));
-      } catch {
-        finish({ ok: false, reason: "failed" });
-        return;
-      }
-      if (detail.accepted || deferredUntilMounted) ensureTimeout();
-      else finish({ ok: false, reason: "unavailable" });
-    };
-    detail = {
-      ...input,
-      accepted: false,
-      isActive: () => active,
-      deferUntilMounted: () => {
-        if (!active || detail.accepted || deferredUntilMounted) return false;
-        deferredUntilMounted = true;
-        ensureTimeout();
-        return true;
-      },
-      retryAfterMount: () => {
-        if (!active || !deferredUntilMounted) return false;
-        deferredUntilMounted = false;
-        dispatch();
-        return true;
-      },
-      finish,
-    };
-    dispatch();
-  });
-  pendingCitationOpens.set(key, request);
-  void request.then(() => {
-    if (pendingCitationOpens.get(key) === request) pendingCitationOpens.delete(key);
-  });
-  return request;
-}
-
-export function getKnowledgeCitationOpenEventName(): string {
-  return KNOWLEDGE_CITATION_OPEN_EVENT;
-}
-
-export function isKnowledgeCitationOpenEvent(
-  event: Event,
-): event is CustomEvent<KnowledgeCitationOpenEventDetail> {
-  return event.type === KNOWLEDGE_CITATION_OPEN_EVENT && event instanceof CustomEvent;
-}
-
 const USER_SELECT_KEYS = new Set(["text", "path", "comment", "agent"]);
 const USER_SELECT_BLOCK_PATTERN = /(?:\n\n)?# userselect:\n```userselect\n([\s\S]*?)\n```\s*$/;
 const LEGACY_BLOCK_PATTERN =
@@ -286,16 +173,13 @@ function readPersistedReferenceScope(
     const persisted = (parsed as PersistedReferenceFile).scopes[sessionId ?? "__draft__"];
     if (!Array.isArray(persisted)) return null;
     // 形状守卫：只收 contentType/text 齐全的条目；坏存储整批丢弃（回落无引用态，
-    // 与旧行为一致，不抛错）。P7 后 markdown 引用不再携带 evidenceReceiptId/
-    // evidenceSource（C5b 生产端拆除），历史存储中的残留字段按条丢弃。
+    // 与旧行为一致，不抛错）。
     const references = persisted.filter(
       (item): item is ConversationSelectionReference =>
         typeof item === "object" &&
         item !== null &&
         typeof (item as { contentType?: unknown }).contentType === "string" &&
-        typeof (item as { text?: unknown }).text === "string" &&
-        (item as { evidenceReceiptId?: unknown }).evidenceReceiptId === undefined &&
-        (item as { evidenceSource?: unknown }).evidenceSource === undefined,
+        typeof (item as { text?: unknown }).text === "string",
     );
     return references.length > 0 ? references : [];
   } catch (error) {

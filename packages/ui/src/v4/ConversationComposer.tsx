@@ -776,10 +776,6 @@ function ConversationComposerImpl({
   const [sendTooltipOpen, setSendTooltipOpen] = useState(false);
   // submit 经 ref 读取最新文本/pending，避免回调随每次输入变更引用。
   const textRef = useRef("");
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C5b）：R6 来源清单
-  // 守卫（knowledgeSourceMismatch / validateKnowledgeSourceManifest）与 handoff 事件
-  // 链随 VaultView 生产端拆除——插件面板 handoff 走 g9 openConversationHandoff 通道，
-  // 发送链不再携带 evidenceRefs（wire 字段 deprecated，写入路径全删）。
   const contentRevisionRef = useRef(0);
   const pendingRef = useRef(false);
   const uiStore = useContext(StoreContext);
@@ -1411,11 +1407,6 @@ function ConversationComposerImpl({
     scheduleDraftPersist,
     updateText,
   ]);
-
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C5b）：Obsidian
-  // ANSWER/COMPARE 的 drora:knowledge-agent-handoff 窗口事件监听随 VaultView 生产端
-  // 拆除——插件面板的「交给 Agent」经 g9 openConversationHandoff 走 pluginUiModelContext
-  // 既有通道（plugin-ui/adapters/pluginUiModelContextEvents），不再进本组件。
 
   // 新建任务（含已在草稿态重复 Cmd/Ctrl+N，scope 未变）：startDraft 递增 nonce 即重新聚焦。
   const lastFocusVersionRef = useRef(draftFocusVersion);

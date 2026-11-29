@@ -1,6 +1,5 @@
 import { createPage } from "../../../ui/src/plugin-ui/adapters/pluginUiManagedPage.js";
 import { acquirePluginUiPage } from "../../../ui/src/plugin-ui/adapters/pluginUiPageRegistry.js";
-import { notifyPluginUiPageOpenWith } from "../../../ui/src/plugin-ui/adapters/pluginUiPageRegistry.js";
 import { attachPluginUiToolResults } from "../../../ui/src/plugin-ui/adapters/pluginUiBackground.js";
 import { buildPluginUiSurfaceKey } from "../../../ui/src/plugin-ui/contract.js";
 import { subscribePage } from "../../../ui/src/plugin-ui/adapters/pluginUiPageRegistry.js";
@@ -75,9 +74,6 @@ const services = {
   pluginUiAppToolsService: proxy(harness.appTools),
 };
 const platform = {
-  // g9 openDirectoryPicker 的平台缺省实现入口（IPlatformService.selectDirectory）：
-  // 页面管理器按此回落原生目录选择；fixture 返回固定路径，验证 wire 全链 + 能力宣告。
-  selectDirectory: async () => "/fixture/vault",
   pluginSandbox: {
     setExecutionActive: window.droraPluginSandbox?.setExecutionActive,
     getOwnerWebContentsId: () => harness.owner(),
@@ -145,17 +141,6 @@ function Anchor({
       sequence === undefined ? undefined : { content: [], structuredContent: { sequence } },
     toolCallId: `feed-${sequence}`,
     enabled,
-    // g9（specs/obsidian-vault-phase2-true-extraction.md §6/§8）：fixture 注入 handoff/navigate
-    // 回调记录器（经 harness.event 回主进程断言）；directoryPicker 走平台缺省实现（上方
-    // platform.selectDirectory），三条动作据此都会进 hostActions 能力宣告。
-    interactions: {
-      onOpenConversationHandoff: async (payload: unknown) => {
-        await harness.event({ type: "host-action", action: "openConversationHandoff", payload });
-      },
-      onNavigate: async (target: unknown) => {
-        await harness.event({ type: "host-action", action: "navigate", target });
-      },
-    },
   };
   const host = usePluginUiHost(input);
   if (enabled) current = host;
@@ -378,10 +363,6 @@ const layout = () =>
     state: "unavailable",
   });
 (window as any).retryManaged = () => current.reload();
-// g9 宿主→面板 openWith（C5a citation 打开路由）：经窗口页面管理器定向投递当前页，
-// 主进程侧断言页面 onOpenWith 收到载荷（controller 未握手时暂存、initialized 后补发）。
-(window as any).notifyOpenWith = (payload: unknown) =>
-  notifyPluginUiPageOpenWith(current.pageKey, payload);
 (window as any).waitManagedPhase = (phase: string) => {
   const page = pluginUiPages.get(current.pageKey);
   if (!page || page.snapshot().phase === phase) return Promise.resolve();

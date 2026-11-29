@@ -25,10 +25,6 @@ import type { GoalCompletionVerificationOutput } from "../tools/target.js";
 import type { PermissionOptionsPolicy, PermissionUpdate } from "./permission.port.js";
 import type { ToolResultDisplayPayload } from "../tools/tool-result-metadata.js";
 import type { ModelSelection } from "../model/model.js";
-// 修复（2026-10-18 终审 cli-proto-2）：evidenceRefs 形状改为引用 @drora/shared
-// KnowledgeEvidenceRef，契约形状单一出处（AGENTS.md「契约键单一出处」先例见
-// execution.port.ts 的 @drora/shared type import）。
-import type { KnowledgeEvidenceRef } from "@drora/shared";
 
 // -----------------------------------------------
 // Collaboration Mode and Risk Level
@@ -451,15 +447,6 @@ export interface TurnInputIntentMetadata {
     kind: "shared_context_import";
     context_id: string;
   }>;
-  /**
-   * @deprecated P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6）：
-   * 旧 VaultView Evidence 引用（W03）。生产端写入路径已全删；字段定义保留仅为
-   * 解析旧持久化账本（删定义会使 .strict() 硬解析失败、破坏会话恢复）。旧账本
-   * 携带 refs 的条目由 CLI intent 层 D9 legacy 探测器拒绝
-   * （legacy_evidence_unverifiable，fail-closed）。形状单一出处 =
-   * @drora/shared KnowledgeEvidenceRef（deprecated wire 兼容区）。
-   */
-  evidenceRefs?: Array<KnowledgeEvidenceRef>;
   /** edit/retry 重建的新 command 对原始 canonical input cause 的稳定追溯。 */
   provenance?: {
     sourceCommandId: string;

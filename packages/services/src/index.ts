@@ -63,9 +63,6 @@ export { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 export type { MediaPreviewPreparation } from "./media-preview/mediaPreview.js";
 
 
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：Obsidian Vault
-// 面板与 Knowledge 三服务的全部导出（descriptors + 纯类型）随本体原件拆除——插件
-// 包（obsidian-plugin/src/server）持有唯一实现与类型面。
 // 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）— descriptor + 纯类型，
 // 实现工厂只在 node 侧（modelCapabilitiesService.ts）。
 export { IModelCapabilitiesService } from "./model-capabilities/index.js";

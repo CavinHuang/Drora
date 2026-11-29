@@ -9194,39 +9194,8 @@ const enUS: Record<string, string> = {
   // ===== Drora 自研键（v3.18.0 合并保留块：上游无这些键，specs/upstream-v3.18.0-migration.md §4 S6；
   //   键集与顺序取自合并前 HEAD，勿手工增删——上游合并时按本块整体对账）=====
   "chat.composer.addTeam": "Build team",
-  "chat.knowledgeTurn.disclaimer":
-    "Bound to receipts submitted with this turn; each click revalidates the source. Model citations are not fact-checking.",
-  "chat.knowledgeTurn.gaps":
-    "{missing} of {total} answer prose blocks lack a known source number. Review manually; this is not a factual accuracy verdict.",
-  "chat.knowledgeTurn.mentioned": "Mentioned",
-  "chat.knowledgeTurn.sources": "Sources for this answer",
-  "chat.knowledgeTurn.unknown":
-    "The answer cites unknown source numbers: {numbers}. Check the original notes.",
   "chat.permission.generateImageNotice":
     "This sends an outbound request to the image-generation endpoint you configured in Settings → Model capabilities, which may incur costs.",
-  "chat.selections.evidenceOpen.failed":
-    "Citation verification failed. Check the Vault connection and retry.",
-  "chat.selections.evidenceOpen.forbidden":
-    "The session or Vault has changed. Opening this citation was denied.",
-  "chat.selections.evidenceOpen.missing": "The source note no longer exists.",
-  "chat.selections.evidenceOpen.stale": "The note has changed. Search again for a fresh citation.",
-  "chat.selections.evidenceOpen.unavailable":
-    "Open VaultView for this session to access the Obsidian source.",
-  "chat.selections.evidenceOpen.vaultClosed":
-    "The Vault panel is turned off. Re-enable it in plugin settings and restart.",
-  "chat.selections.evidenceRecheckOnSend": "Evidence receipt · rechecked on send",
-  "chat.selections.evidenceSend.forbidden":
-    "Source authorization for this session or Vault changed. Reauthorize and prepare the source again.",
-  "chat.selections.evidenceSend.missing":
-    "The trusted note was deleted, so the message was not sent. Restore the note or select another valid source.",
-  "chat.selections.evidenceSend.stale":
-    "The trusted note changed, so the message was not sent. Recheck and attach a fresh source from Knowledge Search.",
-  "chat.selections.evidenceSend.unavailable":
-    "The trusted source could not be verified, so the message was not sent. Check your Obsidian connection and retry.",
-  "chat.selections.evidenceSend.unknown":
-    "The trusted evidence receipt is invalid. Prepare the source again before sending.",
-  "chat.selections.evidenceSourceMismatch":
-    "The source list no longer matches your trusted references. Restore the sources or prepare the question again from Knowledge Search.",
   "chat.selections.openVerifiedSource": "Verify and open source",
   "chat.statusPanel.team": "Team",
   "chat.statusPanel.teamBlocked": "{count} blocked",
@@ -9539,7 +9508,6 @@ const enUS: Record<string, string> = {
   "settings.modelCapability.imageGeneration.provider.description":
     "Image generation connection (Base URL and API Key) comes from the selected provider card, managed under Settings → Model providers.",
   "settings.modelCapability.imageGeneration.provider.title": "Provider",
-  "settings.modelCapability.knowledgeServiceUnavailable": "Knowledge services unavailable",
   "settings.modelCapability.loadFailed": "Failed to load model capabilities",
   "settings.modelCapability.nav.asr": "Speech recognition",
   "settings.modelCapability.nav.embedding": "Semantic embedding",
@@ -9602,8 +9570,6 @@ const enUS: Record<string, string> = {
   "settings.modelCapability.vendor.needsKey": "no API key",
   "settings.modelCapability.vendor.optionState": "{name} ({state})",
   "settings.modelCapability.vendor.title": "Voice provider",
-  "settings.plugins.uninstall.confirmDescriptionKeepData":
-    "This removes the plugin along with its cache and saved configuration; its data directory (including the knowledge index and embedding models) is kept and resumes after reinstalling. This cannot be undone.",
   "settings.voice.title": "Voice",
   "sidePane.team": "Team",
   "team.board.completed": "Completed",

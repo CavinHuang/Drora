@@ -1954,9 +1954,6 @@ class NodeMcpAdapter implements McpPort {
           // 注意这不是在挡凭证外泄（那由 origin 校验负责），而是在挡**结果伪造**。
           config.type === "http" && config.auth?.type === ZCODE_OFFICIAL_MCP_AUTH_TYPE,
           config.alwaysLoad,
-          // g3：manifest 工具级 deferred 声明按原始 tool 名查表（键在插件 manifest
-          // `mcpServers.<server>.tools` 声明，resolveMcpServerConfig 归一化进 config.tools）。
-          config.tools?.[typeof tool.name === "string" ? tool.name : ""]?.deferred,
         ),
       );
       const negotiatedProtocolEra = client.getProtocolEra();

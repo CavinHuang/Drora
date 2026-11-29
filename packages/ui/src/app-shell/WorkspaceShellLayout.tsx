@@ -1,15 +1,4 @@
-// C5a citation 打开路由（P7 本体清除，spec §1-C5a/§6-g9）：chat 点击引用经宿主→面板
-// openWith 投递给插件面板，receipt 解析在面板内经插件 server 完成——宿主面板注册表与
-// 内置 VaultView 旁路已随 C4/C3 拆除，本文件只保留侧栏面板同一开 tab 通道的编排。
 import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
-import {
-  buildPluginUiSurfaceKey,
-  documentViewerInstance,
-  readPluginUiScopeRef,
-} from "@/plugin-ui/contract.js";
-import { resolvePluginUiSurfaceTitle } from "@/plugin-ui/adapters/usePluginUiSurfaces.js";
-import { deliverPluginUiPageOpenWith } from "@/plugin-ui/adapters/pluginUiPageRegistry.js";
-import { useOpenPluginUi } from "@/plugin-ui/adapters/PluginUiProviders.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 /* eslint-disable max-lines -- workspace shell 当前集中编排 sidebar、chat、terminal 和 browser pane 的布局联动，先保持单文件收口，避免为满足行数限制打散关键布局状态。*/
@@ -120,10 +109,6 @@ import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { getPathLeaf, toFileUrl } from "@/lib/path.js";
 import { buildFileLinkLineFocus } from "@/lib/codeViewer.js";
 import { shouldOpenAssistantHtmlInBrowser } from "@/lib/assistantPreviewCards.js";
-import {
-  getKnowledgeCitationOpenEventName,
-  isKnowledgeCitationOpenEvent,
-} from "@/lib/conversationSelectionReference.js";
 import { setWorkspaceSidebarResizeActive } from "@/lib/workspaceSidebarResizeState.js";
 import { buildTaskWorkspaceKey } from "@/lib/taskQueryCache.js";
 import {
@@ -2109,98 +2094,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     sidePaneState?.tabs,
     workspaceAbsPath,
     workspaceIdentity,
-  ]);
-  // C5a citation 打开路由（P7 本体清除，specs/obsidian-vault-phase2-true-extraction.md
-  // §1-C5a/§6-g9）：chat 点击引用不再有内置 VaultView resolver，改为宿主→面板
-  // openWith——解析 obsidian 插件清单声明的 session 级 surface（pluginName "obsidian" +
-  // surface id "vault"，插件侧唯一声明位），复用侧栏面板同一条开 tab 通道，openWith
-  // 携带 {kind:"citation",receiptId} 投递（页面异步准入由 deliverPluginUiPageOpenWith
-  // 等待），receipt 解析与原文定位全部在面板内经插件 server 完成。插件不在场（未启用/
-  // 投影缺席/远程 workspace/bridge 缺席）给结构化 unavailable 终态，由会话引用面 toast
-  // 降级提示（spec §9 已知差异③，不静默落空、不报错崩溃；历史 citation 的渲染不受
-  // 影响——receipt 数据在 UI 投影层）。
-  const openPluginUiForCitation = useOpenPluginUi();
-  useEffect(() => {
-    if (isWebRemoteControlShell) return;
-    const handleCitationOpen = (event: Event): void => {
-      if (!isKnowledgeCitationOpenEvent(event)) return;
-      const detail = event.detail;
-      if (detail.accepted || !detail.isActive()) return;
-      if (detail.targetSessionId !== activeTaskId || detail.workspaceKey !== workspaceKey) return;
-      // 同步认领（单消费者）：accepted 使请求保持活跃并等待本 handler 的 finish 终态。
-      detail.accepted = true;
-      void (async () => {
-        const finishUnavailable = (): void => detail.finish({ ok: false, reason: "unavailable" });
-        const bridge = services.pluginUiBridgeService;
-        if (!openPluginUiForCitation || !bridge) {
-          finishUnavailable();
-          return;
-        }
-        try {
-          const surfaces = await bridge.listSurfaces({
-            workspacePath: workspaceAbsPath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-          });
-          const target = surfaces.find(
-            (surface) =>
-              surface.availability === "session" &&
-              surface.pluginName === "obsidian" &&
-              surface.id === "vault",
-          );
-          if (!target) {
-            finishUnavailable();
-            return;
-          }
-          openPluginUiForCitation({
-            parentSessionId: detail.targetSessionId,
-            surfaceId: target.id,
-            serverName: target.server,
-            pluginId: target.pluginId,
-            resourceUri: target.resourceUri,
-            ...documentViewerInstance(target.resourceUri),
-            title: resolvePluginUiSurfaceTitle(target.title, locale),
-            workspacePath: workspaceAbsPath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            remoteSessionId: workspaceRemoteSessionId ?? null,
-          });
-          const scope = readPluginUiScopeRef({ surfaceId: target.id });
-          const delivered = scope
-            ? await deliverPluginUiPageOpenWith(
-                buildPluginUiSurfaceKey(
-                  {
-                    workspacePath: workspaceAbsPath,
-                    ...(workspaceIdentity ? { workspaceIdentity } : {}),
-                    remoteSessionId: workspaceRemoteSessionId,
-                    sessionId: detail.targetSessionId,
-                    pluginId: target.pluginId,
-                    serverName: target.server,
-                    resourceUri: target.resourceUri,
-                  },
-                  scope,
-                ),
-                { kind: "citation", receiptId: detail.receiptId },
-              )
-            : false;
-          detail.finish(delivered ? { ok: true } : { ok: false, reason: "failed" });
-        } catch {
-          detail.finish({ ok: false, reason: "failed" });
-        }
-      })();
-    };
-    window.addEventListener(getKnowledgeCitationOpenEventName(), handleCitationOpen);
-    return () => {
-      window.removeEventListener(getKnowledgeCitationOpenEventName(), handleCitationOpen);
-    };
-  }, [
-    activeTaskId,
-    isWebRemoteControlShell,
-    locale,
-    openPluginUiForCitation,
-    services,
-    workspaceAbsPath,
-    workspaceIdentity,
-    workspaceKey,
-    workspaceRemoteSessionId,
   ]);
   const handleOpenMarkdownFileLink = useCallback(
     async (target: WorkspacePathOpenRequest) => {

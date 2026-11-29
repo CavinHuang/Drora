@@ -560,9 +560,6 @@ export const TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON = "model-provider-model-dele
 export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-button";
 
 // Model Capabilities（模型能力档案设置，specs/model-capabilities.md §5.1/§5.2）
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C11）：知识评分
-//（连接测试按钮）与语义嵌入（下载按钮）两条目 test-id 随表单拆除；注释中的
-// decision/embedding 示例后缀同步改为现存条目。
 /** 模型能力左侧导航条目（动态后缀为 capability node key，如 asr） */
 export const TID_MODEL_CAPABILITY_NAV_ITEM = "model-capability-nav-item";
 /** 模型能力条目 API Key 输入框 */

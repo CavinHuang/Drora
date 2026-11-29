@@ -4129,10 +4129,8 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           setWorkspaceProjection,
         } = createSettingServiceWithMigrations({ shareCredentialKeyWithDataRoot });
         // 模型能力档案（specs/model-capabilities.md §4 唯一所有者）：Host 唯一构造点，
-        // 迁移直调本 settingService（RPC patch 吞 undefined 删不掉旧键）；P7 本体清除
-        // （specs/obsidian-vault-phase2-true-extraction.md §1-C7）后 knowledge 装配
-        // （assembleDroraKnowledgeHost / knowledgeOptions）已拆除——档案服务只服务
-        // asr/tts/image-generation 能力面，Jev/语义检索配置归插件 server。
+        // 迁移直调本 settingService（RPC patch 吞 undefined 删不掉旧键）。档案服务只服务
+        // asr/tts/image-generation 能力面。
         const modelCapabilitiesService = createModelCapabilitiesService({ settingService });
         // 不阻塞启动：读到持久化语言后作为 X-Client-Language 的兜底。
         void settingService.get().then(

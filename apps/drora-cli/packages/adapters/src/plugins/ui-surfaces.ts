@@ -79,22 +79,6 @@ function parseSurface(
     invalid(`"${id}": \`title\` must be a non-empty string or a locale → string map`);
     return null;
   }
-  const icon =
-    typeof raw.icon === "string" && raw.icon.trim().length > 0
-      ? raw.icon.trim().slice(0, SURFACE_ICON_MAX_CHARS)
-      : undefined;
-
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C4）：app 宿主面板
-  // 形态废除——`availability:"app"` 与 `hostPanelId` 字段一律拒绝（旧清单升级按未知
-  // 形态丢弃并记诊断；契约测试锁定该拒绝行为，防止白名单外形态回流）。
-  if (raw.availability !== "session") {
-    invalid(`"${id}": \`availability\` must be "session"`);
-    return null;
-  }
-  if (raw.hostPanelId !== undefined) {
-    invalid(`"${id}": \`hostPanelId\` is not a supported ui.surfaces field`);
-    return null;
-  }
   const declaredServer = typeof raw.server === "string" ? raw.server.trim() : "";
   if (!declaredServer || !declaredMcpServerNames.includes(declaredServer)) {
     invalid(`"${id}": \`server\` must name a server declared in mcpServers`);
@@ -108,6 +92,14 @@ function parseSurface(
     invalid(`"${id}": \`resourceUri\` must start with ui:// and be at most 2048 chars`);
     return null;
   }
+  if (raw.availability !== SUPPORTED_AVAILABILITY) {
+    invalid(`"${id}": \`availability\` must be "session"`);
+    return null;
+  }
+  const icon =
+    typeof raw.icon === "string" && raw.icon.trim().length > 0
+      ? raw.icon.trim().slice(0, SURFACE_ICON_MAX_CHARS)
+      : undefined;
   // 清单里的 widgetStateVisibility 已废弃，出现时按未知字段静默忽略。
   return {
     id,

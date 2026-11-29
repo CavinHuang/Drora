@@ -3051,15 +3051,8 @@ exceptions:
   # —— P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8/C10）：
   #    B5 vault_neighbors 三件（CLI 契约/handler/services 近邻计算）与 B6 四件
   #    （体检/Connections 面板/模型/提案构造器）unmanaged-new-file 例外随文件删除摘除。
-  # —— Obsidian 阶段二 P1（specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10）：
-  #    g1 app 级常驻服务管理器单文件，落位 bootstrap/src/app 既有宿主装配 legacy 区
-  #    （official-plugin-runtime/create-app 同目录），照 voice-vendor-proxy-handler 等
-  #    unmanaged-new-file 同位先例逐文件精确准入。
-  - id: cli-plugin-app-service-unmanaged-new-file
-    rule: unmanaged-new-file
-    paths:
-      - apps/drora-cli/packages/bootstrap/src/app/official-plugin-app-service.ts
-    reason: g1 app 级常驻服务管理器（宿主进程级 singleton/崩溃退避重启/退出收割，spawn 计划复用 official-plugin-runtime 既有 __drora-plugin-host 机制）；bootstrap/src/app 是既有宿主装配 legacy 区（同目录 official-plugin-runtime/create-app/official-plugin-definitions 均未受管），接管整个目录不在本批范围（voice-vendor-proxy-handler-unmanaged-dir 先例同款）。
+  # —— 分歧台账 80：g1 app 级常驻服务管理器（official-plugin-app-service.ts）随 Obsidian
+  #    宿主侧实现连接的撤销一并删除，其 unmanaged-new-file 例外同步摘除。
 
   - id: source-server-contracts-unmanaged
     rule: unmanaged-new-file

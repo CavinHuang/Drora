@@ -1181,8 +1181,6 @@ interface CreateDroraAgentServiceBaseOptions extends Omit<
 > {
   /** 仅供 MCP 状态探测进程使用，不能把空闲回收传给 chat。 */
   mcpStatusIdleTimeoutMs?: number;
-  // P7 本体清除（spec §1-C7）：knowledgeQuerySource thunk option 随本体 knowledge 栈
-  // 拆除（agent 侧检索走插件 knowledge MCP server，本体无反向分发通道）。
   /**
    * agent 内置文生图入口（specs/model-capabilities.md §6）：返回 null = 本 host 无
    * 画图服务（未注入档案服务/远程降级），modelCapability/generateImage 分发回 -32601，
@@ -3842,12 +3840,6 @@ export function createDroraAgentService(
           })();
           return;
         }
-
-        // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6/C7）：
-        // knowledge/search 与 knowledge/neighbors 反向分发（knowledgeQuerySource thunk
-        // 解引用进程内 knowledge query 服务）随本体 knowledge 栈拆除——agent 侧 vault
-        // 检索改由插件 knowledge MCP server 提供（mcp__plugin_obsidian_knowledge__*
-        // 工具面），本体协议不再携带这两个方法键（shared schema 同批删除）。
 
         // agent 内置文生图（specs/model-capabilities.md §6）：分发到进程内模型能力档案
         // 画图服务（出站与凭据解密全部留在 host，凭据零出 host）。无画图服务的 host

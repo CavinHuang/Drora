@@ -233,9 +233,6 @@ export const ServiceChannels = {
   HighspeedCard: "highspeed-card",
   /** Onboarding 完成记录服务（本地持久化，后续上传服务器） */
   OnboardingRecord: "onboarding-record",
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6/C7）：ObsidianVault/
-  // KnowledgeIndex/KnowledgeQuery/KnowledgeReview 四通道随本体服务拆除——插件
-  // knowledge server 持有唯一实现（MCP 面经插件 stdio），本体 RPC 不再有该通道。
   /** 模型能力档案服务（specs/model-capabilities.md §4；~/.drora/v2/model_capabilities.json 唯一所有者） */
   ModelCapabilities: "model-capabilities",
 } as const;

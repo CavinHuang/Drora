@@ -1,5 +1,7 @@
 # Obsidian Knowledge / VaultView 2.0 Spec
 
+> **2026-11-29 裁定（分歧台账 80）**：本体侧的 Evidence 兼容面**撤销**——wire 的 `evidenceRefs`／引用块的 `evidenceReceiptId`、CLI 侧 `evidence-admission.ts` 与传递链、对话里的知识引用渲染（§5、§5e.10 的本体接线）全部删除，旧数据由迁移 `9003_strip_legacy_knowledge_evidence` 清键。§5b.9 本地语义嵌入依赖的 onnxruntime 不再随桌面包发行，安装包里语义召回归为 `semantic_unavailable`（词法检索照常）。下文相关段落保留为设计记录。
+
 来源：交接包 `docs/vaultview-agent-handoff/05_REFERENCE/PROPOSED_REPO_SPEC_obsidian-knowledge.md`
 （用户明确批准的目标方案）+ `01_RULES_AND_DECISIONS/ADR_AND_NONNEGOTIABLES.md`。按 AGENTS.md
 「先 spec 后代码」落地本文件后，各阶段工作单（W01–W07）在自己的范围内实现并回填验收证据。

@@ -15,7 +15,6 @@ import {
 } from "@/lib/remoteWorkspaceServiceError.js";
 import { buildConversationShareItems } from "@/v4/conversationShareItems.js";
 import { resolveSelectionSideInheritedModel } from "@/lib/selectionSideInheritedModel.js";
-import { resolveKnowledgeEvidenceSendFailure } from "@/v4/knowledgeEvidenceSendFailure.js";
 import { useStartPlanRecommendation } from "@/hooks/useStartPlanRecommendation.js";
 import type { SessionCreateSource } from "@drora/shared";
 import { reportSessionCreate } from "@/lib/sessionCreateTelemetry.js";
@@ -4313,8 +4312,6 @@ export function SessionPane({
           ...submission,
           ...(options?.requestedDelivery ? { requestedDelivery: options.requestedDelivery } : {}),
           conversationQuotes: options?.conversationQuotes,
-          // P7 本体清除（spec §1-C6）：evidenceRefs 写入路径删除——wire schema 字段
-          // 保留 deprecated 兼容旧持久化账本解析，但本体不再生产新引用。
           ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
           ...(sessionId && options?.requestedDelivery
             ? {
@@ -4487,18 +4484,13 @@ export function SessionPane({
         // 仅写日志，不会生成 snapshot.control.lastError，用户看到的结果就是“点击没反应”。
         // 这里把 admission 前失败收口为 pane-local 错误横幅，不改变 desktop continuous 或
         // Web remote replayable 的发送/恢复语义，草稿仍由 Composer 原路径保留。
-        const evidenceSendFailure = resolveKnowledgeEvidenceSendFailure(detail);
         setSendSubmissionError({
           code:
             getRemoteConnectionFailureCode(error) ??
             (runtimeModelUnavailable ? "ZCODE_RUNTIME_MODEL_UNAVAILABLE" : "SEND_FAILED"),
           message: runtimeModelUnavailable
             ? detail
-            : intl.formatMessage({
-                id: evidenceSendFailure
-                  ? `chat.selections.evidenceSend.${evidenceSendFailure}`
-                  : "chat.error.sendFailed",
-              }),
+            : intl.formatMessage({ id: "chat.error.sendFailed" }),
           detail,
           ...(sessionId ? { taskId: sessionId } : {}),
         });

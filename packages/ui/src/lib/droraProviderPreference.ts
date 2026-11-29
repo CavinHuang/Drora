@@ -1,9 +1,9 @@
 import {
   normalizeAgentProviderToDroraAgent,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   type DroraProvider,
 } from "@drora/shared";
-import { DRORA_AGENT_PROVIDERS } from "./droraProviders.js";
+import { ZCODE_AGENT_PROVIDERS } from "./droraProviders.js";
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -25,13 +25,13 @@ function getBrowserStorage(): StorageLike | null {
 }
 
 function isAgentProvider(value: unknown): value is DroraProvider {
-  return typeof value === "string" && DRORA_AGENT_PROVIDERS.includes(value as DroraProvider);
+  return typeof value === "string" && ZCODE_AGENT_PROVIDERS.includes(value as DroraProvider);
 }
 
 export function readLastSelectedAgentProvider(storage: StorageLike | null = getBrowserStorage()): DroraProvider | null {
   const rawValue = storage?.getItem(LAST_SELECTED_AGENT_PROVIDER_STORAGE_KEY);
   if (!isAgentProvider(rawValue)) {
-    return DRORA_AGENT_PROVIDER;
+    return ZCODE_AGENT_PROVIDER;
   }
 
   // Bugfix: 单 Drora Agent 迁移后，旧本地存储里已移除的第三方 provider 值不能再参与首屏预热。

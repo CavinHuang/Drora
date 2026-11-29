@@ -14,7 +14,7 @@
 
 - CLI 侧 `apps/drora-cli/packages/adapters/src/context/index.ts` 的 `resolveUserInstructions` 会把它作为 `scope: "user"` 的指令源，与 workspace `AGENTS.md` 一起注入每个会话的 Request User Context（读取上限 100KB，超出截断）。
 - 因此「保存即生效于后续所有会话」，无需协议或 CLI 改动；文件缺失或内容为空等价于未配置。
-- home 解析必须与 CLI adapter 完全一致：`env.HOME || env.USERPROFILE || os.homedir()`。不使用 `DRORA_DATA_BASE_DIR`（CLI 读该文件时忽略它），也不使用 `DRORA_DESKTOP_HOME_DIR`（agent 子进程不认）。e2e 会把 `HOME`/`USERPROFILE` 指到隔离目录，链路天然一致。
+- home 解析必须与 CLI adapter 完全一致：`env.HOME || env.USERPROFILE || os.homedir()`。不使用 `ZCODE_DATA_BASE_DIR`（CLI 读该文件时忽略它），也不使用 `ZCODE_DESKTOP_HOME_DIR`（agent 子进程不认）。e2e 会把 `HOME`/`USERPROFILE` 指到隔离目录，链路天然一致。
 - onboarding 的 CLAUDE.md 迁移（settings-sync，见 `packages/services/src/settings-sync/settingsSyncService.ts`）写同一个文件，两者共存：都只是对该文件的普通读写。
 
 ## 服务边界
@@ -42,7 +42,7 @@
 - E2E（`packages/desktop/test/e2e/settings/agent/settings-personalization.test.ts`）：
   - 「自定义指令」是「Agent 能力」组第一项；
   - 点击后直接出现编辑器（无二级页、无卡片）；
-  - 首次进入时即使 `{HOME}/.drora/AGENTS.md` 不存在也显示空编辑器；输入不创建文件，点击保存后才创建并落盘；
+  - 首次进入时即使 `{HOME}/.zcode/AGENTS.md` 不存在也显示空编辑器；输入不创建文件，点击保存后才创建并落盘；
   - 离开再进入分区内容回显（文件为唯一事实源）；取消丢弃修改、文件不变；
   - 清空并保存后文件内容被清空；
   - 超过 100KB（含多字节字符）保存被阻断并提示，回到限内后保存恢复；

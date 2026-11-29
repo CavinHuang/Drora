@@ -11,13 +11,13 @@ import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 
 function skill(name: string): SkillMetadata {
-  const path = `/workspace/.drora/skills/${name}/SKILL.md`;
+  const path = `/workspace/.zcode/skills/${name}/SKILL.md`;
   return {
     name,
     description: `${name} description`,
     path,
-    directory: `/workspace/.drora/skills/${name}`,
-    rootPath: "/workspace/.drora/skills",
+    directory: `/workspace/.zcode/skills/${name}`,
+    rootPath: "/workspace/.zcode/skills",
     scope: "project",
     source: "drora",
     safeToAutoLoad: true,

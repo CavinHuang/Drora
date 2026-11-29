@@ -56,7 +56,7 @@ import { createWebRemoteVisibilityBrowser } from "#e2e/helpers/web-remote-visibi
 // 共用原有操作和断言；每个 spec 独立持有测试状态，本地入口不申请 SSH 环境。
 export function createMobileUnreadScenario() {
   const CASE = "E2E_MRO03";
-  const artifacts = process.env.DRORA_E2E_ARTIFACT_DIR;
+  const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR;
   const evidence: Record<string, unknown> = {};
 
   async function readTask(address: UnreadTaskAddress): Promise<ProjectTask> {
@@ -210,7 +210,7 @@ export function createMobileUnreadScenario() {
   };
   const local = async function (this: Mocha.Context) {
     this.timeout(15 * 60_000);
-    if (!artifacts || !process.env.DRORA_E2E_HOME_DIR)
+    if (!artifacts || !process.env.ZCODE_E2E_HOME_DIR)
       throw new Error("MRO03 isolated runner required");
     await prepareSSHConnectionPage(CASE);
     await ensureUpstreamProviderForE2E({ skipToolbarSelection: true });
@@ -220,10 +220,10 @@ export function createMobileUnreadScenario() {
     await selectUpstreamThoughtLevelValue("high");
     await installHandoffRpcProbe();
     webBrowser = await chromium.launch({
-      ...(process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME
+      ...(process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME
         ? {
             executablePath:
-              process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME,
+              process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME,
           }
         : { channel: "chrome" }),
       headless: true,
@@ -497,10 +497,10 @@ export function createMobileUnreadScenario() {
       remoteSessionId: task.remoteSessionId,
     };
     webBrowser = await chromium.launch({
-      ...(process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME
+      ...(process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME
         ? {
             executablePath:
-              process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME,
+              process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE || process.env.R3_MOBILE_CHROME,
           }
         : { channel: "chrome" }),
       headless: true,

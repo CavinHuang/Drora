@@ -134,7 +134,7 @@ describe("browser capability manifest", () => {
     if (!bootstrapSource) return;
 
     const pluginRoot = await mkdtemp(join(tmpdir(), "drora-browser-skill-"));
-    const previousPluginRoot = process.env.DRORA_PLUGIN_ROOT;
+    const previousPluginRoot = process.env.ZCODE_PLUGIN_ROOT;
     let session: NodeReplSession | undefined;
     try {
       await mkdir(join(pluginRoot, "scripts"), { recursive: true });
@@ -147,7 +147,7 @@ describe("browser capability manifest", () => {
         ].join("\n"),
         "utf8",
       );
-      process.env.DRORA_PLUGIN_ROOT = pluginRoot;
+      process.env.ZCODE_PLUGIN_ROOT = pluginRoot;
       session = new NodeReplSession({ protectProtocolStdio: true });
 
       // 修复原因：生产 Skill 的 base directory 位于 skills/control-browser，必须证明模板只信任宿主根目录。
@@ -159,9 +159,9 @@ describe("browser capability manifest", () => {
     } finally {
       session?.dispose();
       if (previousPluginRoot === undefined) {
-        delete process.env.DRORA_PLUGIN_ROOT;
+        delete process.env.ZCODE_PLUGIN_ROOT;
       } else {
-        process.env.DRORA_PLUGIN_ROOT = previousPluginRoot;
+        process.env.ZCODE_PLUGIN_ROOT = previousPluginRoot;
       }
       await rm(pluginRoot, { force: true, recursive: true });
     }

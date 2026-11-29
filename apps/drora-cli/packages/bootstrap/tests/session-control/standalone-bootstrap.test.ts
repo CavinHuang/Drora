@@ -37,7 +37,7 @@ describe("standalone session tools bootstrap", () => {
       sessionId,
       sessionStore: store,
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
       runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
       modelExecutor: {
@@ -99,7 +99,7 @@ describe("standalone session tools bootstrap", () => {
         sessionId,
         sessionStore: store,
         skipUserConfig: true,
-        env: { DRORA_STORAGE_DIR: cwd },
+        env: { ZCODE_STORAGE_DIR: cwd },
         configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
         runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
         modelExecutor: {
@@ -124,7 +124,7 @@ describe("standalone session tools bootstrap", () => {
         sessionId,
         sessionStore: store,
         skipUserConfig: true,
-        env: { DRORA_STORAGE_DIR: cwd },
+        env: { ZCODE_STORAGE_DIR: cwd },
         runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
         modelExecutor: {
           generateText: async () => {
@@ -190,7 +190,7 @@ describe("standalone session tools bootstrap", () => {
       sessionId,
       sessionStore: store,
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
       runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
       modelExecutor: {
@@ -278,7 +278,7 @@ describe("standalone session tools bootstrap", () => {
         sessionId: actorId,
         sessionStore: store,
         skipUserConfig: true,
-        env: { DRORA_STORAGE_DIR: cwd },
+        env: { ZCODE_STORAGE_DIR: cwd },
         configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
         runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
         permissionBroker: {
@@ -395,7 +395,7 @@ describe("standalone session tools bootstrap", () => {
       standaloneSessionControl: true,
       sessionStore: store,
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
       runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
       permissionBroker: {
@@ -519,7 +519,7 @@ describe("standalone session tools bootstrap", () => {
       standaloneSessionControl: true,
       sessionStore: store,
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
       runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
       permissionBroker: {
@@ -591,7 +591,7 @@ describe("standalone session tools bootstrap", () => {
     const root = await createRegistryBackedTestApp({
       standaloneSessionControl: true,
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       configuredDefaultModelSelection: { providerId: "zai", modelId: "glm-4.6" },
       runtimeConfig: { workingDirectory: cwd, mode: "yolo" },
       modelExecutor: {
@@ -637,7 +637,7 @@ describe("standalone session tools bootstrap", () => {
     cleanups.push(async () => rm(cwd, { recursive: true, force: true }));
     const root = await createRegistryBackedTestApp({
       skipUserConfig: true,
-      env: { DRORA_STORAGE_DIR: cwd },
+      env: { ZCODE_STORAGE_DIR: cwd },
       runtimeConfig: { workingDirectory: cwd },
       modelExecutor: {
         generateText: async () => ({

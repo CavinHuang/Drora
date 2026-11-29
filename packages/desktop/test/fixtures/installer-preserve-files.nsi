@@ -12,12 +12,12 @@ SilentInstall silent
 
 !define APP_FILENAME "Drora"
 !define APP_EXECUTABLE_FILENAME "Drora.exe"
-!define APP_ID "dev.drora.preserve-files-smoke"
+!define APP_ID "dev.zcode.preserve-files-smoke"
 !define UNINSTALL_REGISTRY_KEY "Software\\Drora\\InstallerPreserveFilesSmoke"
 !define isUpdated `1 == 1`
 ; This fixture has no electron-builder uninstaller.nsh section; use a normal function for log smoke coverage.
 !ifdef BUILD_UNINSTALLER
-  !define DRORA_UNINSTALLER_FUNCTION_PREFIX ""
+  !define ZCODE_UNINSTALLER_FUNCTION_PREFIX ""
 !endif
 
 Var appExe
@@ -26,7 +26,7 @@ Var appExe
   Var installationDir
 !endif
 
-!include "${DRORA_INSTALLER_NSH}"
+!include "${ZCODE_INSTALLER_NSH}"
 ; 正式构建先加载自定义 include，再由 common.nsh 声明卸载器名称。
 !define UNINSTALL_FILENAME "uninstaller.exe"
 !ifndef BUILD_UNINSTALLER

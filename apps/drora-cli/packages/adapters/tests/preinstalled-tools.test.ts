@@ -50,7 +50,7 @@ describe("preinstalled document tool contract", () => {
   });
 
   it("validates the fixed per-tool record and keeps releases and tools isolated", () => {
-    const dataRoot = join(tmpdir(), ".drora");
+    const dataRoot = join(tmpdir(), ".zcode");
     const paths = (["production", "preview", "development"] as const).map((release) =>
       resolvePreinstalledToolPaths({ dataRoot, release, toolId: "libreoffice" }),
     );
@@ -91,10 +91,10 @@ describe("preinstalled document tool contract", () => {
         command: {
           mode: "shell", shellProfile: "posix-bash",
           shellOverride: { dialect: "posix", path: "/bin/bash", display: { name: "bash" }, source: "user-config" },
-          command: 'printf "%s\\n%s" "$DRORA_PREINSTALLED_TOOLS_AVAILABLE" "${PATH%%:*}"',
+          command: 'printf "%s\\n%s" "$ZCODE_PREINSTALLED_TOOLS_AVAILABLE" "${PATH%%:*}"',
         },
         cwd: home,
-        env: { set: { HOME: home, PATH: bin + delimiter + process.env.PATH, DRORA_PREINSTALLED_TOOLS_AVAILABLE: "1" } },
+        env: { set: { HOME: home, PATH: bin + delimiter + process.env.PATH, ZCODE_PREINSTALLED_TOOLS_AVAILABLE: "1" } },
         timeoutMs: 10000,
         trace: { sessionId: "preinstalled-tools", attributes: { toolCallId: "before-install" } },
       };

@@ -46,7 +46,7 @@ await client.connect(
     command: process.execPath,
     args: [join(plugin, "dist/server.mjs")],
     cwd: workspace,
-    env: { PATH: process.env.PATH ?? "", DRORA_WORKSPACE_ROOT: workspace },
+    env: { PATH: process.env.PATH ?? "", ZCODE_WORKSPACE_ROOT: workspace },
     stderr: "inherit",
   }),
 );

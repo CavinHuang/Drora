@@ -26,7 +26,7 @@ import {
 } from "#e2e/helpers/v4-conversation";
 
 const CASE_MARKER = "E2E_R3_COMPACT_GOAL";
-const artifactDir = resolve(process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-compact-goal");
+const artifactDir = resolve(process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-compact-goal");
 
 async function clickGoalAction(action: "pause" | "resume"): Promise<boolean> {
   await openStatusCapsule("goal", 15000);

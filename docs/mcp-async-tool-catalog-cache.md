@@ -56,8 +56,8 @@ flowchart LR
 - 加载 warn（配置读取失败、manifest 无效、插件 MCP 诊断与准备失败、filesystem 目录不可读）在结果被采纳时记录，只记上次采纳的结果里没有的条目；重复保存配置、warn 不变时不重复记录。
 - 项目文件（用户配置以外的配置路径）与启动配置用同一份项目白名单解析（[项目配置信任边界](./security/deep-link-project-trust-boundary.md)）：只认扩展声明与启停，`features`、`plugins.enabled`、`plugins.suppressedBuiltins` 等运行参数不生效；运行参数的非法值不让同一文件里的 MCP 声明失效。之后与启动配置共用同一个整形规则：去掉 Hook 声明和 `plugins.dirs`，stdio 的相对 `cwd` 按项目根解析。项目配置不能引入插件根目录。
 - 各配置文件整份按 scope 优先级合并（项目高于用户），与 `createConfig` 相同：一个文件没有声明的顶层字段不覆盖低优先级文件。例如用户配置关闭 `features.mcp`、项目配置只写了 `plugins.enabledPlugins` 时，MCP 仍是关闭的。嵌套对象的合并规则也与 `createConfig` 相同（见 [配置合并存量问题](./issues/config-merge-legacy/01-nested-fields-replaced-by-higher-layer.md)）。
-- 某个配置文件没有 server 时，读取它登记的回退文件：`<工作目录>/.drora/config.json` 回退到 `<工作目录>/.agents/mcp.json`，用户配置回退到 `~/.agents/mcp.json`。
-- 每个 server 按所在文件标记来源：项目文件及其回退标为 `workspace`，用户配置及其回退标为 `user`。插件和内建 server 保留各自的来源，显式传入的 map 保留调用方的标记。工作区 guard 只按这个标记和自己的项目声明判定：标为 `workspace` 却没有对应项目声明的 server 一律拒绝，显示为未信任。例如项目里别的文件已声明 server 时，`.drora/config.json` 为空而回退读出的 `.agents/mcp.json` 条目就属于这种情况。
+- 某个配置文件没有 server 时，读取它登记的回退文件：`<工作目录>/.zcode/config.json` 回退到 `<工作目录>/.agents/mcp.json`，用户配置回退到 `~/.agents/mcp.json`。
+- 每个 server 按所在文件标记来源：项目文件及其回退标为 `workspace`，用户配置及其回退标为 `user`。插件和内建 server 保留各自的来源，显式传入的 map 保留调用方的标记。工作区 guard 只按这个标记和自己的项目声明判定：标为 `workspace` 却没有对应项目声明的 server 一律拒绝，显示为未信任。例如项目里别的文件已声明 server 时，`.zcode/config.json` 为空而回退读出的 `.agents/mcp.json` 条目就属于这种情况。
 
 未显式传入 server map 时读取执行环境的磁盘配置；显式传入的 map 保留原覆盖语义。除来源标记外，加载器首载结果与 `createConfig` + 插件 + 内建 server 的结果一致（一致性测试锁定）。
 

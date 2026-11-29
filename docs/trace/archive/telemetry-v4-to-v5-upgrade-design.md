@@ -993,8 +993,8 @@ pnpm lint
 
 迁移期建议开关：
 
-- `DRORA_AGENT_TELEMETRY_SCHEMA=4`；
-- `DRORA_MODEL_TELEMETRY_ENABLED=0` 总关闭；
+- `ZCODE_AGENT_TELEMETRY_SCHEMA=4`；
+- `ZCODE_MODEL_TELEMETRY_ENABLED=0` 总关闭；
 - Event 明细；
 - identity projection；
 - Collector/ARMS Tail Sampling Policy。

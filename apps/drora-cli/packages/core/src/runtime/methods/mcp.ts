@@ -1,9 +1,9 @@
 import {
   getCapturedDroraCuaBrokerCredentials,
-  DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
+  ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
 } from "@drora/shared";
 import { createToolRegistry, registerMcpTools, traceContextToLogContext } from "../deps.js";
 import type {
@@ -22,7 +22,7 @@ import {
   type McpSession,
   type McpSessionView,
 } from "../../mcp/runtime/session.js";
-import { selectMcpTools, DRORA_CUA_CANONICAL_MODEL_PREFIX } from "../../mcp/index.js";
+import { selectMcpTools, ZCODE_CUA_CANONICAL_MODEL_PREFIX } from "../../mcp/index.js";
 import { isMcpToolName, MCP_TOOL_NAME_PREFIX, toModelVisibleMcpNamePart } from "../../mcp/name.js";
 import type { McpServerWaitPort, ToolEntry } from "../../tool/types.js";
 import { resolveToolSearchMode } from "../../tool/search/exposure.js";
@@ -77,9 +77,9 @@ export function computeOfficialCuaServerNames(
     if (!trustedServerNames.has(name)) continue;
     if (config.type !== "stdio") continue;
     if (
-      config.env?.[DRORA_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() !==
-        DRORA_CUA_OFFICIAL_PLUGIN_ID ||
-      config.env?.[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]?.trim() !== expectedAuthority
+      config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() !==
+        ZCODE_CUA_OFFICIAL_PLUGIN_ID ||
+      config.env?.[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]?.trim() !== expectedAuthority
     ) {
       continue;
     }
@@ -263,7 +263,7 @@ function mcpServerNames(view: McpSessionView): string[] {
 }
 
 /** 官方 CUA 工具的规范名前缀里的 server 段；连接记录名带插件命名空间。 */
-const OFFICIAL_CUA_MODEL_SERVER_PART = DRORA_CUA_CANONICAL_MODEL_PREFIX.slice(
+const OFFICIAL_CUA_MODEL_SERVER_PART = ZCODE_CUA_CANONICAL_MODEL_PREFIX.slice(
   MCP_TOOL_NAME_PREFIX.length,
   -"__".length,
 );
@@ -274,7 +274,7 @@ function matchesMcpServerName(serverName: string, requested: string): boolean {
   return (
     serverName === requested ||
     toModelVisibleMcpNamePart(serverName) === part ||
-    (serverName === DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME &&
+    (serverName === ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME &&
       part === OFFICIAL_CUA_MODEL_SERVER_PART)
   );
 }

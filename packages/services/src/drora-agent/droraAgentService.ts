@@ -17,8 +17,8 @@ import {
 } from "#src/providers/api/networkErrorClassifier.js";
 import {
   isProjectTokenTransportFailureCode,
-  DRORA_PROVIDER_CONFIG_NETWORK_ERROR,
-  DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
+  ZCODE_PROVIDER_CONFIG_NETWORK_ERROR,
+  ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
   droraProviderRuntimeHeadersErrorCode,
 } from "@drora/shared";
 import { RemoteConversationTelemetry } from "#src/conversation-telemetry/remoteConversationTelemetry.js";
@@ -117,17 +117,17 @@ import {
   droraSubagentsReadRuntimeConfigParamsSchema,
   droraSessionReadReplyLanguageParamsSchema,
   type SubagentRuntimeConfig,
-  DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   formatLogPrefix,
   resolveWorkspaceKey,
   type TraceId,
-  DRORA_AGENT_PROVIDER,
-  DRORA_AGENT_PROVIDER_NOT_READY_CODE,
-  DRORA_AGENT_PROVIDER_NOT_READY_REASON,
-  DRORA_MODEL_REASONING_SEPARATOR,
+  ZCODE_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER_NOT_READY_CODE,
+  ZCODE_AGENT_PROVIDER_NOT_READY_REASON,
+  ZCODE_MODEL_REASONING_SEPARATOR,
   isRemoteWorkspaceIdentity,
-  DRORA_PROTOCOL_NAME,
-  DRORA_PROTOCOL_VERSION,
+  ZCODE_PROTOCOL_NAME,
+  ZCODE_PROTOCOL_VERSION,
   droraMcpListResultSchema,
   droraWorkspaceMcpTrustResultSchema,
   droraPermissionRequestParamsSchema,
@@ -255,7 +255,7 @@ import {
   mergeAutomationMutationToolDenylist,
   mergeOffPeakMutationToolDenylist,
 } from "#src/drora-agent/automationToolPolicy.js";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
 import { createContextCompositionClient } from "#src/drora-agent/contextCompositionClient.js";
 import {
   createPluginHostQueriesClient,
@@ -442,7 +442,7 @@ import {
   workspaceConfigTopic,
   workspaceConfigTopicWireCandidateSchema,
   utf8JsonByteLength,
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   DroraAttachmentFaultError,
   type CommandAck,
   type ConversationTopicWireCandidate,
@@ -982,7 +982,7 @@ function formatModelSelectionForLog(ref: ModelSelection | undefined): string | n
 
   const base = `${ref.providerId}/${ref.modelId}`;
   const reasoningLevel = ref.options?.reasoningLevel;
-  return reasoningLevel ? `${base}${DRORA_MODEL_REASONING_SEPARATOR}${reasoningLevel}` : base;
+  return reasoningLevel ? `${base}${ZCODE_MODEL_REASONING_SEPARATOR}${reasoningLevel}` : base;
 }
 
 function sessionEventKey(params: DroraAgentSessionTarget): string {
@@ -1111,14 +1111,14 @@ function sessionNotResidentError(sessionId: string): Error {
 }
 
 function createRuntimeUnavailableError(params: DroraAgentWorkspaceTarget): Error & {
-  code: typeof DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+  code: typeof ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   workspaceKey: string;
 } {
   const error = new Error("Drora Agent runtime is not running.") as Error & {
-    code: typeof DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+    code: typeof ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
     workspaceKey: string;
   };
-  error.code = DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+  error.code = ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   error.workspaceKey = resolveWorkspaceKey(params);
   return error;
 }
@@ -1569,7 +1569,7 @@ export function createDroraAgentService(
     isRuntimeUnavailableError: (error) =>
       error instanceof Error &&
       "code" in error &&
-      error.code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+      error.code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
     resolveWorkspaceKey,
     logger,
   });
@@ -1937,7 +1937,7 @@ export function createDroraAgentService(
       // 交给 Agent 的 network_error 预算；其它失败码和应答形态保持不变。
       if (isProjectTokenTransportFailureCode(errorMessage)) {
         await params.pending.client.respondError(params.pending.protocolRequestId, {
-          code: DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
+          code: ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
           message: errorMessage,
         });
         return;
@@ -2029,7 +2029,7 @@ export function createDroraAgentService(
       });
       if (configFailureCode === droraProviderRuntimeHeadersErrorCode.configNetwork) {
         await pending.client.respondError(pending.protocolRequestId, {
-          code: DRORA_PROVIDER_CONFIG_NETWORK_ERROR,
+          code: ZCODE_PROVIDER_CONFIG_NETWORK_ERROR,
           message: errorMessage,
         });
         return;
@@ -2066,7 +2066,7 @@ export function createDroraAgentService(
       requestId,
       scope: pending.request.scope,
       sessionId: pending.request.sessionId,
-      timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+      timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
       workspaceKey: pending.workspaceKey,
     });
     void pending.client
@@ -2074,7 +2074,7 @@ export function createDroraAgentService(
         code: -32022,
         message: "Session runtime preferences request timed out",
         data: {
-          timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+          timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
         },
       })
       .catch((error: unknown) => {
@@ -3298,7 +3298,7 @@ export function createDroraAgentService(
             workspace,
             timeout: setTimeout(
               () => expireSessionRuntimePreferencesRequest(requestId),
-              DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+              ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
             ),
             workspaceKey: resolveWorkspaceKey(workspace),
           });
@@ -4069,10 +4069,10 @@ export function createDroraAgentService(
     snapshot?: DroraAgentProviderReadinessSnapshot;
     workspace: DroraAgentWorkspaceTarget;
   }): Error & {
-    code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
     data: {
       providerCount: number;
-      reason: typeof DRORA_AGENT_PROVIDER_NOT_READY_REASON;
+      reason: typeof ZCODE_AGENT_PROVIDER_NOT_READY_REASON;
       revision: string | null;
       workspaceKey: string;
       workspacePath: string;
@@ -4080,19 +4080,19 @@ export function createDroraAgentService(
   } {
     const workspaceKey = resolveWorkspaceKey(params.workspace);
     const error = new Error("当前没有可用的模型供应商和模型，请先登录或配置 API Key。") as Error & {
-      code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+      code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
       data: {
         providerCount: number;
-        reason: typeof DRORA_AGENT_PROVIDER_NOT_READY_REASON;
+        reason: typeof ZCODE_AGENT_PROVIDER_NOT_READY_REASON;
         revision: string | null;
         workspaceKey: string;
         workspacePath: string;
       };
     };
-    error.code = DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    error.code = ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
     error.data = {
       providerCount: params.snapshot?.providerCount ?? 0,
-      reason: DRORA_AGENT_PROVIDER_NOT_READY_REASON,
+      reason: ZCODE_AGENT_PROVIDER_NOT_READY_REASON,
       revision: params.snapshot?.revision ?? null,
       workspaceKey,
       workspacePath: params.workspace.workspacePath,
@@ -4102,10 +4102,10 @@ export function createDroraAgentService(
 
   function isProviderNotReadyError(
     error: unknown,
-  ): error is Error & { code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE } {
+  ): error is Error & { code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE } {
     return (
       error instanceof Error &&
-      (error as { code?: unknown }).code === DRORA_AGENT_PROVIDER_NOT_READY_CODE
+      (error as { code?: unknown }).code === ZCODE_AGENT_PROVIDER_NOT_READY_CODE
     );
   }
 
@@ -4843,8 +4843,8 @@ export function createDroraAgentService(
         return {
           available: true,
           workspaceKey,
-          protocolName: DRORA_PROTOCOL_NAME,
-          protocolVersion: DRORA_PROTOCOL_VERSION,
+          protocolName: ZCODE_PROTOCOL_NAME,
+          protocolVersion: ZCODE_PROTOCOL_VERSION,
           transportKind: client.transportKind === "websocket" ? "websocket" : "stdio",
         };
       } catch (error) {
@@ -4864,10 +4864,10 @@ export function createDroraAgentService(
         return {
           available: false,
           workspaceKey,
-          protocolName: DRORA_PROTOCOL_NAME,
-          protocolVersion: DRORA_PROTOCOL_VERSION,
+          protocolName: ZCODE_PROTOCOL_NAME,
+          protocolVersion: ZCODE_PROTOCOL_VERSION,
           reason: error instanceof Error ? error.message : String(error),
-          ...(providerNotReady ? { reasonCode: DRORA_AGENT_PROVIDER_NOT_READY_REASON } : {}),
+          ...(providerNotReady ? { reasonCode: ZCODE_AGENT_PROVIDER_NOT_READY_REASON } : {}),
         };
       }
     },
@@ -6028,7 +6028,7 @@ export function createDroraAgentService(
           }
           return {
             pid: runtime.pid,
-            provider: DRORA_AGENT_PROVIDER,
+            provider: ZCODE_AGENT_PROVIDER,
             workspacePath: runtime.workspacePath,
             ...(runtime.lane ? { lane: runtime.lane } : {}),
             children,
@@ -7738,7 +7738,7 @@ export function createDroraAgentService(
     async conversationAttachmentReadV4(params: DroraAgentConversationAttachmentReadParams) {
       if (!readTrustedDroraAgentV4Connection(params)) {
         throw new DroraAttachmentFaultError(
-          DRORA_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted,
+          ZCODE_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted,
         );
       }
       const wireParams = v4ConversationAttachmentReadParamsSchema.parse({
@@ -7761,7 +7761,7 @@ export function createDroraAgentService(
     async conversationAttachmentStatV4(params: DroraAgentConversationAttachmentStatParams) {
       if (!readTrustedDroraAgentV4Connection(params)) {
         throw new DroraAttachmentFaultError(
-          DRORA_ATTACHMENT_FAULT_CODES.shareStatConnectionUntrusted,
+          ZCODE_ATTACHMENT_FAULT_CODES.shareStatConnectionUntrusted,
         );
       }
       const wireParams = v4ConversationAttachmentStatParamsSchema.parse({
@@ -8004,7 +8004,7 @@ export function createDroraAgentService(
         if (
           error instanceof Error &&
           "code" in error &&
-          error.code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE
+          error.code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE
         ) {
           return { kind: "unavailable", workId: params.workId };
         }

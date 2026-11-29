@@ -26,9 +26,9 @@
 可选环境变量：
 
 - `PORT`（默认 `3850`）
-- `DRORA_INTRANET_PROBE_PATH`（默认 `/api/intranet/probe`）
-- `DRORA_INTRANET_PROBE_MARKER`（默认 `drora-intranet`）
-- `DRORA_INTRANET_PROBE_TOKEN`（可选，配置后客户端需带 `x-zcode-intranet-token`）
+- `ZCODE_INTRANET_PROBE_PATH`（默认 `/api/intranet/probe`）
+- `ZCODE_INTRANET_PROBE_MARKER`（默认 `drora-intranet`）
+- `ZCODE_INTRANET_PROBE_TOKEN`（可选，配置后客户端需带 `x-zcode-intranet-token`）
 
 ## 客户端
 

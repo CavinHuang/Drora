@@ -54,7 +54,7 @@ export function spawnPreinstalledToolsProcess(options: {
         execArgv: ["--no-warnings"],
         env: {
           ...buildHostProcessEnv(options.hostProcessLocalEnv),
-          DRORA_PROCESS_LABEL: "preinstalled-tools",
+          ZCODE_PROCESS_LABEL: "preinstalled-tools",
         },
       },
     );

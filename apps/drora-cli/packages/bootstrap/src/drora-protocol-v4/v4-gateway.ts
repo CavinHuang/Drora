@@ -86,7 +86,7 @@ import type {
 import {
   DELIVERY_PROFILES,
   PROTOCOL_V4_LIMITS,
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   DroraAttachmentFaultError,
   readDroraAttachmentFaultCode,
   encodeTopicWireFrames,
@@ -607,7 +607,7 @@ function defaultLogEpoch(): string {
 }
 
 function artifactRefBelongsToSession(ref: string, sessionId: string): boolean {
-  return ref.startsWith(`drora-artifact://${encodeURIComponent(sessionId)}/`);
+  return ref.startsWith(`zcode-artifact://${encodeURIComponent(sessionId)}/`);
 }
 
 /** 附件在文件系统层「确定不存在」的错误码集合。 */
@@ -625,7 +625,7 @@ const MISSING_ATTACHMENT_FS_CODES = new Set<FileSystemErrorCode>([
 function toShareStatFault(error: unknown): unknown {
   if (readDroraAttachmentFaultCode(error)) return error;
   if (isFileSystemPortError(error) && MISSING_ATTACHMENT_FS_CODES.has(error.code)) {
-    return new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareStatNotFound, {
+    return new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareStatNotFound, {
       cause: error,
     });
   }
@@ -2353,7 +2353,7 @@ export class ConversationV4Gateway {
   ): Promise<V4ConversationAttachmentReadResult> {
     const params = v4ConversationAttachmentReadParamsSchema.parse(rawParams);
     if (!this.host.readSessionAttachment) {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.readUnsupported);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.readUnsupported);
     }
     const existingReady = this.readyFlights.get(params.sessionId);
     const publisher = existingReady
@@ -2368,11 +2368,11 @@ export class ConversationV4Gateway {
           candidate.rowId === params.target.rowId && candidate.entityId === params.target.entityId,
       );
     if (row?.kind !== "userInput") {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized);
     }
     const attachment = row.attachments?.[params.attachmentIndex];
     if (!attachment || (attachment.ref !== params.ref && attachment.previewRef !== params.ref)) {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized);
     }
     const messageId = publisher.getMessageIdForRow(row.rowId) ?? undefined;
     let payload: { bytes: Uint8Array; mediaType: string };
@@ -2406,7 +2406,7 @@ export class ConversationV4Gateway {
   ): Promise<V4ConversationAttachmentStatResult> {
     const params = v4ConversationAttachmentStatParamsSchema.parse(rawParams);
     if (!this.host.statSessionAttachment) {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.statUnsupported);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.statUnsupported);
     }
     const existingReady = this.readyFlights.get(params.sessionId);
     const publisher = existingReady
@@ -2421,11 +2421,11 @@ export class ConversationV4Gateway {
           candidate.rowId === params.target.rowId && candidate.entityId === params.target.entityId,
       );
     if (row?.kind !== "userInput") {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareStatNotAuthorized);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareStatNotAuthorized);
     }
     const attachment = row.attachments?.[params.attachmentIndex];
     if (!attachment || (attachment.ref !== params.ref && attachment.previewRef !== params.ref)) {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareStatNotAuthorized);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareStatNotAuthorized);
     }
     const messageId = publisher.getMessageIdForRow(row.rowId) ?? undefined;
     let result: { totalBytes: number; mediaType: string; mtimeMs?: number };
@@ -2445,7 +2445,7 @@ export class ConversationV4Gateway {
     // 于是 share 预检把「已知容量超限」这个确定阻断降级成 deferred 并静默丢内容。
     // 上限放宽后仍需要一个显式出口：真的超过协议可表达范围时给出稳定码。
     if (result.totalBytes > PROTOCOL_V4_LIMITS.attachmentStatMaxBytes) {
-      throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.shareStatTooLarge);
+      throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.shareStatTooLarge);
     }
     return v4ConversationAttachmentStatResultSchema.parse(result);
   }
@@ -2614,10 +2614,10 @@ export class ConversationV4Gateway {
             mime.split(";", 1)[0]?.trim().toLowerCase() === "text/plain"
           )
         ) {
-          throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.previewNotMedia);
+          throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.previewNotMedia);
         }
         if (result.bytes.byteLength > maxBytes) {
-          throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.previewTooLarge);
+          throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.previewTooLarge);
         }
         const current = this.binaryReadCache.get(key);
         if (current) {

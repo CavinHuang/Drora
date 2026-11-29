@@ -291,7 +291,7 @@ Cover:
 1. only `win32` is accepted;
 2. `--socket` must be a Windows named pipe;
 3. `--parent-pid` must be a positive integer;
-4. token is required from `DRORA_CUA_PERMISSION_BROKER_TOKEN`;
+4. token is required from `ZCODE_CUA_PERMISSION_BROKER_TOKEN`;
 5. `--token` is rejected and token text never appears in errors/messages;
 6. native addon and system surface are injected into `runHelper`;
 7. ready is sent only after broker bind;
@@ -418,7 +418,7 @@ Update the tool change chain before implementation. Record that the existing 30 
 
 Cover:
 
-1. only `platform="win32"` accepts `DRORA_CUA_DEV_ROOT`;
+1. only `platform="win32"` accepts `ZCODE_CUA_DEV_ROOT`;
 2. empty, relative or nonexistent roots fail with a structured reason;
 3. `package.json.name` must equal `@drora/drora-cua`;
 4. `dist/windows-helper.js` and `build/Release/ax_native.node` must both be files;
@@ -453,7 +453,7 @@ export async function resolveWindowsCuaDevRuntime(
 ): Promise<WindowsCuaDevRuntime>;
 ```
 
-The default root comes only from `DRORA_CUA_DEV_ROOT`. Do not search sibling directories or silently fall back to a macOS Helper path.
+The default root comes only from `ZCODE_CUA_DEV_ROOT`. Do not search sibling directories or silently fall back to a macOS Helper path.
 
 **Step 4: Verify and commit**
 
@@ -490,7 +490,7 @@ Use an injected child-process adapter and health probe. Cover:
 1. concurrent `start()` calls share one fork;
 2. fork command is `runtime.command`, entry is `runtime.entryPath`, cwd is `runtime.root`;
 3. argv includes pipe and parent PID but never token;
-4. child env contains token, `DRORA_CUA_HELPER_ADDON=runtime.addonPath` and `ELECTRON_RUN_AS_NODE=1`;
+4. child env contains token, `ZCODE_CUA_HELPER_ADDON=runtime.addonPath` and `ELECTRON_RUN_AS_NODE=1`;
 5. only a valid v1 ready message for the minted pipe is accepted;
 6. health must pass before `start()` returns a handle;
 7. handle contains random pipe/token, Host-stable authority, entry path and child PID;
@@ -572,7 +572,7 @@ git commit -m "feat(cua): manage Windows development Helper"
 Add cases proving:
 
 1. macOS feature admission remains unchanged;
-2. Windows is admitted only when the internal CUA feature is enabled and `DRORA_CUA_DEV_ROOT` is non-empty;
+2. Windows is admitted only when the internal CUA feature is enabled and `ZCODE_CUA_DEV_ROOT` is non-empty;
 3. Linux remains disabled in this product Host path;
 4. `isDesktopAttachedRemote=true` prevents Windows Host creation;
 5. an injected resolver prevents duplicate Host creation;
@@ -649,7 +649,7 @@ The test runs only when all are true:
 
 ```text
 process.platform === "win32"
-DRORA_CUA_DEV_ROOT is set
+ZCODE_CUA_DEV_ROOT is set
 dist/windows-helper.js exists
 build/Release/ax_native.node exists
 ```
@@ -667,7 +667,7 @@ It must:
 Run:
 
 ```powershell
-$env:DRORA_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
+$env:ZCODE_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
 pnpm exec vitest run packages/services/test/windowsCuaDevHelper.integration.test.ts
 ```
 
@@ -701,8 +701,8 @@ pnpm build
 pnpm test
 
 cd C:\Users\dev\drora
-$env:DRORA_CUA_DEV_MODE='1'
-$env:DRORA_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
+$env:ZCODE_CUA_DEV_MODE='1'
+$env:ZCODE_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
 pnpm dev:desktop:prod
 ```
 
@@ -766,8 +766,8 @@ Expected: every command exits `0`.
 **Step 2: Start Drora source development**
 
 ```powershell
-$env:DRORA_CUA_DEV_MODE='1'
-$env:DRORA_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
+$env:ZCODE_CUA_DEV_MODE='1'
+$env:ZCODE_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
 pnpm dev:desktop:prod
 ```
 

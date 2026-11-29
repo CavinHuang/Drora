@@ -4,7 +4,7 @@ import { channelContentPartsSchema, type ChannelContentPart } from "./channel-me
 import { z } from "zod";
 import { modelSelectionSchema, type ModelSelection } from "./model-selection.js";
 import { conversationQuotesSchema } from "./conversationSelection.js";
-import { DRORA_AGENT_PROVIDER, DRORA_AGENT_PROVIDER_LABEL } from "./drora-agent-policy.js";
+import { ZCODE_AGENT_PROVIDER, ZCODE_AGENT_PROVIDER_LABEL } from "./drora-agent-policy.js";
 import type {
   DroraConfigOption,
   DroraElicitationRequest,
@@ -739,7 +739,7 @@ export const botCommandPolicySchema = botAllowedCommandsSchema;
 // 因此解析时继续接受这些历史值，并统一归一到当前唯一的 agent provider。
 const legacyBotAgentProviderSchema = z
   .enum(["codex", "claude", "opencode", "gemini", "glm"])
-  .transform((): typeof DRORA_AGENT_PROVIDER => DRORA_AGENT_PROVIDER);
+  .transform((): typeof ZCODE_AGENT_PROVIDER => ZCODE_AGENT_PROVIDER);
 
 export const botCurrentOptionsSchema = z
   .object({
@@ -957,7 +957,7 @@ export function normalizeBotReplyGranularity(
   return supported.includes(candidate) ? candidate : supported[0]!;
 }
 
-export const BOT_DRORA_PROVIDER_OPTIONS: Array<{
+export const BOT_ZCODE_PROVIDER_OPTIONS: Array<{
   id: DroraProvider;
   label: string;
-}> = [{ id: DRORA_AGENT_PROVIDER, label: DRORA_AGENT_PROVIDER_LABEL }];
+}> = [{ id: ZCODE_AGENT_PROVIDER, label: ZCODE_AGENT_PROVIDER_LABEL }];

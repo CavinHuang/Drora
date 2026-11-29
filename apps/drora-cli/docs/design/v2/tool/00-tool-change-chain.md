@@ -300,7 +300,7 @@ CUA producer 将模型需要的恢复详情同时写入 content，应用继续�
 `Skill` handler 不变，仍调用 `SkillPort.loadSkill`；协议入口、TUI、headless 装配的端口改为读进程级实时 skill 目录
 （`adapters/src/skills/catalog.ts` 的 `createCatalogSkillPort`）：按 `name` 或 `qualifiedName` 查会话快照，未命中时 flush 一次再查，
 仍未命中时模型收到 `<tool_use_error>Unknown skill: X</tool_use_error>`（2026-11-14 起，见上面「工具错误的包装与文字」）；命中后只读该 `SKILL.md` 正文，截断上限不变。名称不再按当前工作目录重扫
-磁盘，所以 Bash `cd` 之后子目录 `.drora/skills` 里的 skill 不再能加载，listing 与工具结果保持一致。
+磁盘，所以 Bash `cd` 之后子目录 `.zcode/skills` 里的 skill 不再能加载，listing 与工具结果保持一致。
 schema、description、权限、副作用声明、事件、V4 与 UI 不变；tools 段字节不变。workflow child 仍用创建时的端口。
 合同见根目录 `docs/skills-live-catalog.md`。回归：adapters catalog 端口测试与 core skill 目录 runtime 测试。
 
@@ -450,8 +450,8 @@ Plan 拒绝、审批拒绝前执行端零调用以及能力事件。规则与白
 ## Bash 注入会话上下文环境变量（2026-11-01）
 
 Bash handler → `createExecutionRequest` → `ExecutionRequest.env.set`：每次 Bash 调用（前台、显式后台、
-超时转后台）都设置 `CLAUDE_CODE_SESSION_ID` / `CLAUDE_SESSION_ID` / `DRORA_SESSION_ID`（当前会话 ID）与
-`CLAUDE_PROJECT_DIR` / `DRORA_PROJECT_DIR`（会话工作区根目录 `workspaceRoot`），其余变量仍按 adapter 默认
+超时转后台）都设置 `CLAUDE_CODE_SESSION_ID` / `CLAUDE_SESSION_ID` / `ZCODE_SESSION_ID`（当前会话 ID）与
+`CLAUDE_PROJECT_DIR` / `ZCODE_PROJECT_DIR`（会话工作区根目录 `workspaceRoot`），其余变量仍按 adapter 默认
 继承。原因：自定义命令的 `!` 块改为转交模型经 Bash 执行（[custom-commands.md](../custom-commands.md)
 「Dynamic expansion」），原来只由命令解析阶段的 shell 执行器提供这组变量；插件脚本（例如在自身进程里
 读取会话 ID 区分会话的 stop hook 状态文件）需要在 Bash 里拿到同样的值。变量名与值与 hooks 的
@@ -646,7 +646,7 @@ SubagentSpawned/Completed → V4 subagent row → App 摘要名称。输出和 m
 桌面和手机设置经同一目标 Host 发送精确摘要，不新增模型可调用授权工具。
 完整合同见根目录 `docs/runtime-tools/mcp-status-list-control-plane.md`「手动信任」。
 显式 default/connect 工作区切换先使旧设置 gate 失效；只读 status 不切换 gate，不清理其他工作区连接。命令、环境变量与隔离字段在审核和执行之间保持一致。
-坏声明逐条拒绝，空 `.drora` map 沿用 `.agents` fallback；订阅释放不经过执行授权，用户来源由装配层保留。
+坏声明逐条拒绝，空 `.zcode` map 沿用 `.agents` fallback；订阅释放不经过执行授权，用户来源由装配层保留。
 工作区 MCP 准入沿用 Hooks 的会话内非阻断提示：gate 重读当前声明 → 会话事件 → V4 快照 → composer 图标弹层；
 设置授权后只刷新同 workspace 的待审核投影，不自动连接。展示与忽略不改变工具执行授权。
 提示读取只在初始化、新用户输入消费、恢复和显式授权变化时发生；普通模型续步与内部续跑不读取提示配置。
@@ -1114,7 +1114,7 @@ Runtime 在普通请求与 compact 恢复处共用增量收集器，按有效历
 最终 role/顺序由现有通用 attachment 重排、MCS 与位置校验裁决；不增加 source 特例或放宽通用 anchor。
 合同与分层覆盖见根目录 `docs/subagent-listing-attachment.md`；I21/SA 保留四类 profile，MCS 用一个代表场景验收，增量/恢复/失败路径由 focused tests 直接断言。
 description 使用精简基线文案：补齐按 agent ID 的 SendMessage 续跑及
-模型/reasoning/tools 定义来源说明（`.drora/agents/*.md` frontmatter），去掉与首次 listing 重复的并发提示；执行、后台默认和 isolation 不变。
+模型/reasoning/tools 定义来源说明（`.zcode/agents/*.md` frontmatter），去掉与首次 listing 重复的并发提示；执行、后台默认和 isolation 不变。
 用户／项目自定义 agent 的 Host、Settings 与独立 CLI 扫描均限 agents 根目录直接文件，
 与 depth:0 监听一致；插件递归发现不变。深层文件不进入 listing 或执行定义，父轮快照和 resume 边界不变。
 目录 metadata 在恢复及历史写入/替换边界校验、复制；请求收集只读有效 delta 的名称增删，
@@ -1334,7 +1334,7 @@ current turn model capability
 ### Windows CUA 开发运行时接入（已确认）
 
 Windows 本地源码开发环境新增的仅是 Host backend 对 Windows Computer Use Helper 的
-admission / execution route。它在 `win32` 上显式校验 `DRORA_CUA_DEV_ROOT` 的
+admission / execution route。它在 `win32` 上显式校验 `ZCODE_CUA_DEV_ROOT` 的
 package、Helper entry 和 native addon，并使用 `process.execPath` 加
 `ELECTRON_RUN_AS_NODE=1` 启动 Helper；该阶段不得注入 broker token。
 
@@ -1380,7 +1380,7 @@ MCP 动态 tool 还需要额外确认：
   `initialize`、notification、`ping`、`tools/list`、GET probe 与 `tools/call` 都必须逐请求取得并注入
   当前身份头；服务端仍只在 `tools/call` 做执行授权，catalog、connected status、cached descriptor
   或历史成功不得充当执行授权。可信官方 stdio MCP 同样必须在 `server/discover`、`initialize`、
-  notification、`ping`、`tools/list` 与 `tools/call` 的 `params._meta["com.drora/official-mcp-auth"]`
+  notification、`ping`、`tools/list` 与 `tools/call` 的 `params._meta["com.zcode/official-mcp-auth"]`
   注入当前身份载荷，禁止把凭证放入进程 env。调用期无身份或无权益应返回结构化 tool error，
   不得反向把 server 置为 failed 或移除已广告工具。普通 HTTP/stdio MCP 不得获得官方凭证通道。
 - 注册时必须保留 server 级执行策略，例如 `timeoutMs`。长任务 MCP server 不能在 core bridge 中被硬编码短超时截断；bridge 应把 descriptor 上的超时投影到 `ToolEntry.metadata.timeoutMs`、`timeout.defaultMs` 和实际 `McpPort.callTool` 选项。
@@ -1977,7 +1977,7 @@ Tool Agent Trace 统一在单调用 Executor 外层建立，handler 不单独埋
 
 核对项：
 
-- 新配置优先走 config/session/project/CLI 参数；新增 `DRORA_` 环境变量前必须先写 spec。
+- 新配置优先走 config/session/project/CLI 参数；新增 `ZCODE_` 环境变量前必须先写 spec。
 - model capability、provider kind、MCP capability、plugin namespace、subagent tool pool 是否影响 tool 可见性。
 - 删除旧实现时，导出入口、tests、docs、migration、legacy aliases 是否同步处理。
 - dynamic tool / MCP tool 必须经过 capability 声明、schema normalization、命名空间隔离和权限收口。
@@ -2110,7 +2110,7 @@ history。重点检查：
 - `readOnly` 只用于不会改变 session/workspace/system/network 状态的检查型 tool。会写入 session 状态的 tool 应声明 `sideEffectScope: "session"`，并根据是否允许在 plan mode 使用来设置权限；不要为了免审批把 session mutation 标成 read-only。
 - `allowedInPlanMode` 只允许显式放行 `sideEffectScope: "session"`、`destructive: false`、`needsApproval: false` 的控制型 tool；它不能放行 workspace/system/network side effect，也不能覆盖 global/project deny/ask 规则。典型用途是 child runtime 向所属 coordinator 写入 session-local response queue。
 - 用于完成 long-running target/goal 的 session-state tool 必须把“计划、todo、checklist、阶段完成、预算耗尽或停止工作不是完成证据”写进模型可见描述或 prompt，并要求模型基于真实 artifact、命令输出、测试、PR 状态或用户确认完成审计。
-- 如果 session-state tool 的结果需要二阶段确认，例如 goal completion verifier，优先把 verifier 做成 runtime gate 和可配置开关，不新增持久状态；必须定义 verifier 失败时的模型继续提示、稳定状态事件、UI/Drora app-server 状态投影和测试覆盖。现有 long-running goal 仍通过兼容事件 `target_changed` 和 Drora app-server `_meta.drora.target` 投影给旧客户端；当前模型可见 goal 工具只有 `GoalRead`，不得再新增或恢复 `GoalCreate` / `GoalUpdate` / `Target*` 这类模型可见状态变更工具。
+- 如果 session-state tool 的结果需要二阶段确认，例如 goal completion verifier，优先把 verifier 做成 runtime gate 和可配置开关，不新增持久状态；必须定义 verifier 失败时的模型继续提示、稳定状态事件、UI/Drora app-server 状态投影和测试覆盖。现有 long-running goal 仍通过兼容事件 `target_changed` 和 Drora app-server `_meta.zcode.target` 投影给旧客户端；当前模型可见 goal 工具只有 `GoalRead`，不得再新增或恢复 `GoalCreate` / `GoalUpdate` / `Target*` 这类模型可见状态变更工具。
 
 ### Discovery-backed instruction tool
 
@@ -2251,7 +2251,7 @@ executor（permission-flow / permission-input-recheck）
      -> allowedTools -> 模式默认值
 ```
 
-Edit / Write 的 `file_path` 解析后落在 `<cwd>/.drora/workflow-drafts/` 内即 allow，
+Edit / Write 的 `file_path` 解析后落在 `<cwd>/.zcode/workflow-drafts/` 内即 allow，
 ruleId `tool.workflowDraft.preapproved`；判定在 `permission/workflow-draft-path.ts`，纯路径比较、
 不碰文件系统。ApplyPatch 虽同为 `edit` 权限名但输入是 `patch_text`，不在其列。
 位次与 WebFetch 预批同处：压不过项目 deny/ask，也压不过 plan（plan 仍拦下一切写入）；
@@ -2261,12 +2261,12 @@ ruleId `tool.workflowDraft.preapproved`；判定在 `permission/workflow-draft-p
 
 ### 草稿写入的执行点符号链接防护（ZP-20261110-04，2026-11-16）
 
-免确认判定只比较路径字符串。若 `<cwd>/.drora` 或 `<cwd>/.drora/workflow-drafts` 是符号链接（例如项目
+免确认判定只比较路径字符串。若 `<cwd>/.zcode` 或 `<cwd>/.zcode/workflow-drafts` 是符号链接（例如项目
 内被提交的链接），字符串上在草稿目录内的写入会落到项目外，覆盖用户级配置（用户级 `SessionStart`
 命令 Hook 随后可被执行）。权限判定保持同步纯函数不变，防护放在真正写入的执行点：
 
 ```text
-Write / Edit（handler，目标字符串落在 <cwd>/.drora/workflow-drafts/ 内）
+Write / Edit（handler，目标字符串落在 <cwd>/.zcode/workflow-drafts/ 内）
   -> FileSystemPort.writeTextFile({ symlinkFreeBase: <cwd>, ... })
   -> fs 适配器：建父目录前、原子写入前，两次从 <cwd> 之下逐级 lstat 到目标本身（含）
        任一级为符号链接 -> SymlinkWriteRefusedError，不建目录、不写入
@@ -2296,7 +2296,7 @@ contracts/tools/{create,amend,save}-workflow.ts、eval-workflow-snippet.ts
 之后 `script` 与来源字段同时在场是合法执行态。回填的 `script_line_offset` 与
 `saved.draft` 不进模型的 JSON schema（与 `AmendWorkflow.predecessor` 同一姿态）。
 
-内联与 saved 来源各写一份工作副本到 `<cwd>/.drora/workflow-drafts/`（`handlers/workflow-drafts.ts`，
+内联与 saved 来源各写一份工作副本到 `<cwd>/.zcode/workflow-drafts/`（`handlers/workflow-drafts.ts`，
 尽力而为、失败即无路径）；`path` 来源不写。绝对路径随 `submit` / `amend` 的 `scriptPath` 进
 `run-launched`，模型面显示的是工作区相对写法（`handlers/workflow-script-path.ts`）。诊断的
 `{path}:L{line}:C{col}` 按**文件行**（加 `script_line_offset`），而输出里的 `diagnostics` 数组与
@@ -2531,10 +2531,10 @@ Computer Use 收进 `node_repl` 后，`mcp__node_repl__js` 的 display 需要额
   `images` 因此改为可选：纯动作 cell 没有截图，但仍需要投影身份。kind 名保留（改名会让
   已持久化的 row 整段被 strict schema 剥掉）。
 - 事实只能来自宿主：node-repl-host 的 CUA bridge 从 broker 响应读 producer `_meta`，写入
-  `NodeReplRunResult.cuaApp`，再由 `toMcpRunResult` 落到 `_meta["drora/nodeReplCuaApp"]`。
+  `NodeReplRunResult.cuaApp`，再由 `toMcpRunResult` 落到 `_meta["zcode/nodeReplCuaApp"]`。
   沙箱可写通道送来的 producer 键必须删除（`nodeRepl.setResponseMeta` /
   `nodeRepl.emitStructuredResult` 都在模型可见 globals 上），处置同
-  `DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY`。
+  `ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY`。
 - 三处 strict schema 必须同集：contracts 的 `toolResultDisplayPayloadSchema`、shared 的
   `toolCallDisplaySchema`，以及 `toProtocolToolCallDisplay` 的放行名单（`node_repl_images`
   已在名单内，扩字段不需要改它）。
@@ -2727,7 +2727,7 @@ persona 可以点名子代理跑在哪个模型上：`agent(name, { model: "GLM-
      `<workflow-hole>` 块 + 下一步（读草稿、只写语句、FillWorkflowHole）
   -> 模型 FillWorkflowHole{run_id, hole_id, script | path}
      handler（core handlers/fill-workflow-hole.ts）：技能门 -> 二选一 -> 内联体先写 **fill 文件**
-     `<cwd>/.drora/workflow-drafts/<slug>.<hole-slug>.dwf.ts`（铸 -2 / -3；path 提交不铸）->
+     `<cwd>/.zcode/workflow-drafts/<slug>.<hole-slug>.dwf.ts`（铸 -2 / -3；path 提交不铸）->
      `fill_unchanged`（path 字节等于上次被拒的尝试）-> 审批按「本会话的 run 免窗」同一谓词
      （hole.owned_by_this_session 由工具回填，模型不可声称）-> port.fillHole
   -> run service（bootstrap dynamic-workflow-run-fill.ts）：读行里的脚本 -> 站点表定位留白 ->

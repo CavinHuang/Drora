@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import {
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
-  DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
 } from "@drora/provider-node";
 import {
-  SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY,
+  SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY,
   prepareCliProviderRuntimeEnv,
 } from "../src/provider-runtime-env.js";
 
@@ -26,14 +26,14 @@ test("preserves explicitly injected provider runtime paths", async () => {
   const prepared = await prepareCliProviderRuntimeEnv({
     argv: ["--prompt", "hello"],
     env: {
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: "/injected/drora-builtin.json",
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: "/injected/personal.json",
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: "/injected/drora-builtin.json",
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: "/injected/personal.json",
     },
   });
 
   assert.deepEqual(prepared, {
-    [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: "/injected/drora-builtin.json",
-    [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: "/injected/personal.json",
+    [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: "/injected/drora-builtin.json",
+    [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: "/injected/personal.json",
   });
 });
 
@@ -56,12 +56,12 @@ test("resolves the development Drora Built-in Config and shared Personal Config"
     platform: "test-platform",
   });
 
-  assertActiveConfigPath(prepared[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV], join(root, "home"));
+  assertActiveConfigPath(prepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV], join(root, "home"));
   assert.equal(
-    prepared[DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV],
+    prepared[ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV],
     join(root, "home/.drora/v2/provider_config.json"),
   );
-  const activeFilePath = prepared[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
+  const activeFilePath = prepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
 
   const loginPrepared = await prepareCliProviderRuntimeEnv({
     argv: ["login"],
@@ -71,7 +71,7 @@ test("resolves the development Drora Built-in Config and shared Personal Config"
     appVersion: "test-version",
     platform: "test-platform",
   });
-  assert.equal(loginPrepared[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV], activeFilePath);
+  assert.equal(loginPrepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV], activeFilePath);
   const logoutPrepared = await prepareCliProviderRuntimeEnv({
     argv: ["logout"],
     dataBaseDir: join(root, "home"),
@@ -80,10 +80,10 @@ test("resolves the development Drora Built-in Config and shared Personal Config"
     appVersion: "test-version",
     platform: "test-platform",
   });
-  assert.equal(logoutPrepared[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV], activeFilePath);
+  assert.equal(logoutPrepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV], activeFilePath);
   // 临时目录本身可能经过软链接（macOS 的 /tmp、/var），随包配置报告的是真实路径。
   assert.equal(
-    prepared.DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE,
+    prepared.ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE,
     await realpath(droraBuiltinFilePath),
   );
   await assert.rejects(access(join(dirname(activeFilePath!), "drora-builtin-refresh.json")));
@@ -99,7 +99,7 @@ test("materializes the SEA config in the fixed environment resource path, separa
     env: {},
     sea: {
       getAsset(key, encoding) {
-        assert.equal(key, SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY);
+        assert.equal(key, SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY);
         assert.equal(encoding, "utf8");
         reads += 1;
         return droraBuiltinContent;
@@ -110,7 +110,7 @@ test("materializes the SEA config in the fixed environment resource path, separa
     platform: "test-platform",
   });
 
-  const droraBuiltinFilePath = prepared[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
+  const droraBuiltinFilePath = prepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
   assert.ok(droraBuiltinFilePath);
   assertActiveConfigPath(droraBuiltinFilePath, root);
   assert.deepEqual(
@@ -129,7 +129,7 @@ test("materializes the SEA config in the fixed environment resource path, separa
   );
   assert.notEqual(resource, droraBuiltinFilePath);
   assert.deepEqual(JSON.parse(await readFile(resource, "utf8")), JSON.parse(droraBuiltinContent));
-  assert.equal(prepared.DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE, resource);
+  assert.equal(prepared.ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE, resource);
   await assert.rejects(access(join(dirname(droraBuiltinFilePath), "drora-builtin-refresh.json")));
 });
 

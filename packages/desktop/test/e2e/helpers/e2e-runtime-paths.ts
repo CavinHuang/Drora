@@ -2,7 +2,7 @@ import { join, posix, resolve } from "node:path";
 import { readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
-export const E2E_RUNTIME_RELATIVE_ROOT = ".drora-e2e";
+export const E2E_RUNTIME_RELATIVE_ROOT = ".zcode-e2e";
 export const E2E_RUNTIME_ROOT_REPLAY_TOKEN = "{{e2eRuntimeRoot}}";
 const E2E_AGENT_WORKSPACE_NAME = "DroraProject";
 
@@ -16,9 +16,9 @@ export function resolveE2EHomeDir({
   env = process.env,
 }: ResolveE2EHomeDirOptions = {}): string {
   const configuredHome =
-    env.DRORA_E2E_HOME_DIR?.trim() ||
-    env.DRORA_DATA_BASE_DIR?.trim() ||
-    env.DRORA_DESKTOP_HOME_DIR?.trim();
+    env.ZCODE_E2E_HOME_DIR?.trim() ||
+    env.ZCODE_DATA_BASE_DIR?.trim() ||
+    env.ZCODE_DESKTOP_HOME_DIR?.trim();
   return resolve(cwd, configuredHome || ".e2e-home");
 }
 
@@ -26,7 +26,7 @@ export function resolveE2EHomeDir({
  * 判断 HOME 是否为 runner 分配的隔离 E2E HOME，供直接改写磁盘夹具的 case 做安全守卫。
  * Bug 根因：旧守卫只看 basename 是否以 `.e2e-home-` 开头；直接运行 wdio 的默认 `.e2e-home`
  * 被误拒。改为任一路径段满足 `isE2EHomeDirName` 即可：覆盖 `.e2e-home`、`.e2e-home-<runId>[-shard-N]`，
- * 以及根目录名带 `.e2e-home` 的显式 DRORA_E2E_HOME_DIR 分片子目录。
+ * 以及根目录名带 `.e2e-home` 的显式 ZCODE_E2E_HOME_DIR 分片子目录。
  * 根目录名不带 `.e2e-home` 的显式 HOME 无法与真实目录区分，保守拒绝；需要改写夹具的 case 应使用带该前缀的根。
  */
 export function isIsolatedE2EHomeDir(home: string | undefined): home is string {
@@ -45,7 +45,7 @@ export function isE2EHomeDirName(name: string): boolean {
 
 export function resolveE2EStorageRoot(e2eHomeDir = resolveE2EHomeDir()): string {
   // Bug 根因：回滚 storage profile 时删除了仍被 E2E 用例依赖的路径 helper。
-  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .drora，不再区分 dev/stable profile。
+  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .zcode，不再区分 dev/stable profile。
   return join(e2eHomeDir, ".drora");
 }
 

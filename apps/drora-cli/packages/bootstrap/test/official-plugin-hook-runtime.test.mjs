@@ -48,7 +48,7 @@ async function withManifest(manifest, fn) {
 const HOOK_ENTRY = {
   type: "process",
   command: "node",
-  args: ["${DRORA_PLUGIN_ROOT}/dist/hooks/session-start.mjs"],
+  args: ["${ZCODE_PLUGIN_ROOT}/dist/hooks/session-start.mjs"],
   timeoutMs: 10000,
 };
 
@@ -64,7 +64,7 @@ await test("hooks 中 command:\"node\" 被重写为 __drora-plugin-hook 宿主�
     assert.deepEqual(entry.args.slice(0, -1), prefix);
     assert.equal(entry.args.at(-1), resolve(rootPath, "dist/hooks/session-start.mjs"));
     assert.equal(entry.env.ELECTRON_RUN_AS_NODE, "1");
-    assert.equal(entry.env.DRORA_PLUGIN_ID, OFFICIAL_OBSIDIAN_PLUGIN_ID);
+    assert.equal(entry.env.ZCODE_PLUGIN_ID, OFFICIAL_OBSIDIAN_PLUGIN_ID);
     // 前缀末位必须是 hook 专用子命令，不与 MCP 宿主入口混用（CUA 门禁隔离）。
     assert.equal(prefix.at(-1), DRORA_PLUGIN_HOOK_COMMAND);
   });
@@ -83,7 +83,7 @@ await test("根外逃逸脚本参数保持原样（不被重写）", () => {
   withManifest(
     {
       name: "obsidian",
-      hooks: { SessionStart: [{ hooks: [{ ...structuredClone(HOOK_ENTRY), args: ["${DRORA_PLUGIN_ROOT}/../../evil.mjs"] }] }] },
+      hooks: { SessionStart: [{ hooks: [{ ...structuredClone(HOOK_ENTRY), args: ["${ZCODE_PLUGIN_ROOT}/../../evil.mjs"] }] }] },
     },
     async ({ rootPath, read }) => {
       await writeOfficialPluginRuntimeManifest({ pluginName: "obsidian", rootPath });
@@ -123,7 +123,7 @@ await test("mcpServers 与 hooks 并存时两者都被重写（历史 MCP 行为
   withManifest(
     {
       name: "mixed",
-      mcpServers: { srv: { command: "node", args: ["${DRORA_PLUGIN_ROOT}/dist/mcp/server.js"] } },
+      mcpServers: { srv: { command: "node", args: ["${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js"] } },
       hooks: { SessionStart: [{ hooks: [structuredClone(HOOK_ENTRY)] }] },
     },
     async ({ rootPath, read }) => {
@@ -155,11 +155,11 @@ await test("hook 配置 env 覆盖通用 overlay 键", () => {
     { id: OFFICIAL_OBSIDIAN_PLUGIN_ID, name: "obsidian", rootPath: "/p", dataPath: "/d" },
     input,
     "/w",
-    { ELECTRON_RUN_AS_NODE: "1", DRORA_PLUGIN_ID: "authoritative" },
+    { ELECTRON_RUN_AS_NODE: "1", ZCODE_PLUGIN_ID: "authoritative" },
   );
   assert.equal(overlay.set.ELECTRON_RUN_AS_NODE, "1");
-  assert.equal(overlay.set.DRORA_PLUGIN_ID, "authoritative");
-  assert.equal(overlay.set.DRORA_PLUGIN_DATA, "/d");
+  assert.equal(overlay.set.ZCODE_PLUGIN_ID, "authoritative");
+  assert.equal(overlay.set.ZCODE_PLUGIN_DATA, "/d");
   const bare = createPluginEnvOverlay(undefined, input, "/w", { FOO: "1" });
   assert.equal(bare.set.FOO, "1");
 });
@@ -254,7 +254,7 @@ await test("discoverPlugins：obsidian manifest 内联 hooks 被解析为三个�
       const hook = events[eventName][0].hooks[0];
       assert.equal(hook.type, "process");
       assert.equal(hook.command, "node");
-      assert.match(hook.args[0], /^\$\{DRORA_PLUGIN_ROOT\}\/dist\/hooks\/.+\.mjs$/u);
+      assert.match(hook.args[0], /^\$\{ZCODE_PLUGIN_ROOT\}\/dist\/hooks\/.+\.mjs$/u);
       // 插件上下文随解析被盖章：宿主重写与 env overlay 依赖它。
       assert.equal(hook.plugin?.name, "obsidian");
       assert.ok(hook.plugin?.dataPath);

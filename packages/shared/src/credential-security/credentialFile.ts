@@ -11,7 +11,7 @@ import {
  * 进程装配：Source Server Core 使用自有凭据库时写入凭据文件的绝对路径，Core 拉起的 Agent 继承。
  * 不是用户配置；Desktop 不设置。
  */
-export const DRORA_CREDENTIALS_FILE_ENV = "DRORA_CREDENTIALS_FILE";
+export const ZCODE_CREDENTIALS_FILE_ENV = "ZCODE_CREDENTIALS_FILE";
 
 const OS_SYSTEM_PREFIX = "enc:v2:os:";
 const ENV_SYSTEM_PREFIX = "enc:v2:env:";
@@ -20,10 +20,10 @@ const ENV_SYSTEM_PREFIX = "enc:v2:env:";
 export function readAssignedCredentialsFile(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const value = env[DRORA_CREDENTIALS_FILE_ENV]?.trim();
+  const value = env[ZCODE_CREDENTIALS_FILE_ENV]?.trim();
   if (!value) return undefined;
   if (!isAbsolute(value)) {
-    throw new Error(`${DRORA_CREDENTIALS_FILE_ENV} must be an absolute file path`);
+    throw new Error(`${ZCODE_CREDENTIALS_FILE_ENV} must be an absolute file path`);
   }
   return value;
 }
@@ -115,7 +115,7 @@ export async function prepareServerCredentialFile(
   const serverFilePath = resolve(options.serverFilePath);
   const serverDir = dirname(serverFilePath);
   if (!(await isDirectory(serverDir))) {
-    const managedSecret = Boolean(env.DRORA_CREDENTIAL_SECRET || env.DRORA_CREDENTIAL_SECRET_FILE);
+    const managedSecret = Boolean(env.ZCODE_CREDENTIAL_SECRET || env.ZCODE_CREDENTIAL_SECRET_FILE);
     // 锁序与 prepareServerCredentialStorage 一致：凭据文件锁 → 密钥锁。
     const useServerFile = await withFileLock(sharedFilePath, () =>
       withFileLock(`${sharedFilePath}.keyring`, async () => {

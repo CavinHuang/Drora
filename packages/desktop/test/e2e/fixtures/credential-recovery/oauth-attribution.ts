@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const home = await mkdtemp(join(tmpdir(), "oauth-attribution-recovery-"));
-process.env.DRORA_DATA_BASE_DIR = home;
+process.env.ZCODE_DATA_BASE_DIR = home;
 const { createCredentialService, createOAuthService } = await import("@drora/services/node");
 const file = join(home, ".drora/v2/credentials.json");
 await mkdir(join(home, ".drora/v2"), { recursive: true });
@@ -34,7 +34,7 @@ try {
     const callback = (state: string) =>
       `zcode://oauth/callback?state=${state}&utm_source=synthetic-${provider}`;
     await assert.rejects(oauth.handleCallback(callback(flow.state)), {
-      code: "DRORA_CREDENTIAL_STORE_CHANGED",
+      code: "ZCODE_CREDENTIAL_STORE_CHANGED",
     });
     assert.equal(await readFile(file, "utf8"), empty);
     assert.equal(await readFile(`${file}.recovery-generation`, "utf8"), generation);

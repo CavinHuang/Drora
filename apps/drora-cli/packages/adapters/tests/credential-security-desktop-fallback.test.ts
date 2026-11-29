@@ -119,11 +119,11 @@ describe("Desktop private file key fallback", () => {
       cipher: createSystemCredentialCipher({ filePath: fixture.file, env: {}, ...first }),
     });
     const before = fallbacks;
-    await store.save("drorajwttoken", "fallback-login-token");
+    await store.save("zcodejwttoken", "fallback-login-token");
     expect(fallbacks).toBe(before + 1);
     // 回退时带上系统库失败的阶段，便于排查；不含原生错误正文。
     expect(lastFallbackReason).toEqual({ stage: "read" });
-    expect(JSON.parse(await readFile(fixture.file, "utf8")).drorajwttoken).toMatch(/^enc:v2:env:/);
+    expect(JSON.parse(await readFile(fixture.file, "utf8")).zcodejwttoken).toMatch(/^enc:v2:env:/);
     // 修复原因：本文件由 Linux 专用扩展为全平台后，0600 断言在 Windows 上恒失败（stat 报 0666）。
     // Windows 没有 POSIX 权限位，私有文件依赖用户目录的 NTFS ACL（见凭据存储 spec），与同目录
     // credential-security.test.ts 一致，只在非 Windows 上断言权限。
@@ -137,7 +137,7 @@ describe("Desktop private file key fallback", () => {
       filePath: fixture.file,
       cipher: createSystemCredentialCipher({ filePath: fixture.file, env: {}, ...next }),
     });
-    expect(await reopened.load("drorajwttoken")).toBe("fallback-login-token");
+    expect(await reopened.load("zcodejwttoken")).toBe("fallback-login-token");
     expect(next.calls).toEqual({ get: 0, set: 0 });
     expect(fallbacks).toBe(before + 1);
   });
@@ -147,7 +147,7 @@ describe("Desktop private file key fallback", () => {
     const legacy = createLegacyCredentialCipher({});
     await writeFile(
       fixture.file,
-      JSON.stringify({ drorajwttoken: legacy.encrypt("legacy-token"), plain: "plain-value" }),
+      JSON.stringify({ zcodejwttoken: legacy.encrypt("legacy-token"), plain: "plain-value" }),
     );
     const store = createSharedDroraCredentialStore({
       filePath: fixture.file,
@@ -157,12 +157,12 @@ describe("Desktop private file key fallback", () => {
         ...unavailableKeyStore(),
       }),
     });
-    expect(await store.loadMany(["drorajwttoken", "plain"])).toEqual({
-      drorajwttoken: "legacy-token",
+    expect(await store.loadMany(["zcodejwttoken", "plain"])).toEqual({
+      zcodejwttoken: "legacy-token",
       plain: "plain-value",
     });
     const raw = JSON.parse(await readFile(fixture.file, "utf8"));
-    expect(raw.drorajwttoken).toMatch(/^enc:v2:env:/);
+    expect(raw.zcodejwttoken).toMatch(/^enc:v2:env:/);
     expect(raw.plain).toMatch(/^enc:v2:env:/);
   });
 
@@ -183,7 +183,7 @@ describe("Desktop private file key fallback", () => {
     const unavailable = unavailableKeyStore();
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
-      env: { DRORA_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
+      env: { ZCODE_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
       ...unavailable,
     });
     expect(await cipher.encrypt("token")).toMatch(/^enc:v2:env:/);
@@ -273,8 +273,8 @@ describe("Desktop automatic reset of a bound credential store", () => {
 
       // 同一进程无需重启：失败缓存已清除，重新登录走回退并只清空一次。
       const store = createSharedDroraCredentialStore({ filePath: fixture.file, cipher });
-      await store.save("drorajwttoken", "after-reset");
-      expect(JSON.parse(await readFile(fixture.file, "utf8")).drorajwttoken).toMatch(
+      await store.save("zcodejwttoken", "after-reset");
+      expect(JSON.parse(await readFile(fixture.file, "utf8")).zcodejwttoken).toMatch(
         /^enc:v2:env:/,
       );
       const reopened = createSharedDroraCredentialStore({
@@ -285,7 +285,7 @@ describe("Desktop automatic reset of a bound credential store", () => {
           ...unavailableKeyStore(),
         }),
       });
-      expect(await reopened.load("drorajwttoken")).toBe("after-reset");
+      expect(await reopened.load("zcodejwttoken")).toBe("after-reset");
       expect(await backups(fixture, "credentials.json.key-unavailable-")).toHaveLength(1);
     },
   );
@@ -519,7 +519,7 @@ describe("new OS ciphertext requires an OS source marker", () => {
     expect(await reset).toMatchObject({ status: "reset", diagnostic: { stage: "missing" } });
     await desktop.save("new", "desktop-login");
     deliver();
-    expect(await stale).toBe("DRORA_CREDENTIAL_STORE_CHANGED");
+    expect(await stale).toBe("ZCODE_CREDENTIAL_STORE_CHANGED");
     expect(await desktop.load("new")).toBe("desktop-login");
     // 重试换用当前密钥。
     await writer.save("new", "retried-value");
@@ -533,7 +533,7 @@ describe("new OS ciphertext requires an OS source marker", () => {
       filePath: fixture.file,
       cipher: createSystemCredentialCipher({
         filePath: fixture.file,
-        env: { DRORA_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
+        env: { ZCODE_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
       }),
     });
     await store.save("server", "value");
@@ -549,7 +549,7 @@ describe("new OS ciphertext requires an OS source marker", () => {
       filePath: fixture.file,
       cipher: createSystemCredentialCipher({
         filePath: fixture.file,
-        env: { DRORA_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
+        env: { ZCODE_CREDENTIAL_SECRET: "explicit-managed-secret-0123456789" },
       }),
     });
     await store.save("server", "value");

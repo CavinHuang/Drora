@@ -7,7 +7,7 @@ import {
   isDroraGoalContinuationReminderText,
   isDroraModelOnlySyntheticUserMessage,
   resolveWorkspaceKey,
-  DRORA_AGENT_PROVIDER_NOT_READY_CODE,
+  ZCODE_AGENT_PROVIDER_NOT_READY_CODE,
   type DroraTaskGoal,
   type DroraTaskMode,
   type DroraTaskMeta,
@@ -43,7 +43,7 @@ import type {
   DroraAgentSessionTarget,
   DroraAgentWorkspaceTarget,
 } from "./droraAgent.js";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
 import { formatTaskMetaModelSelectionFromSnapshot } from "./droraConfigOptions.js";
 
 import { createTaskFacts, type TaskFactMutation } from "#src/task-facts/index.js";
@@ -316,11 +316,11 @@ export function createDroraTaskIndexSyncer(
   const isProviderNotReadyError = (error: unknown): boolean =>
     typeof error === "object" &&
     error !== null &&
-    (error as { code?: unknown }).code === DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    (error as { code?: unknown }).code === ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
   const isRuntimeUnavailableError = (error: unknown): boolean =>
     typeof error === "object" &&
     error !== null &&
-    (error as { code?: unknown }).code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+    (error as { code?: unknown }).code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   const logTopicSubscribeFailure = (
     state: WorkspaceIngestState,
     topic: TaskIndexTopicKind,

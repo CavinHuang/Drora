@@ -115,7 +115,7 @@ describe("WPL-011 remote Workspace Plugin explicit sync E2E", () => {
     const localInstalledBefore = await readFile(localInstalledPath, "utf8");
     const workspaceConfigBefore = await readRemoteFile(
       target,
-      posix.join(workspacePath, ".drora", "config.json"),
+      posix.join(workspacePath, ".zcode", "config.json"),
     );
 
     provider = await createSSHLifecycleProvider(target, CASE_MARKER);
@@ -147,7 +147,7 @@ describe("WPL-011 remote Workspace Plugin explicit sync E2E", () => {
       packageStatus: "missing",
       source: "missing",
     });
-    expect(await readRemoteFile(target, posix.join(workspacePath, ".drora", "config.json"))).toBe(
+    expect(await readRemoteFile(target, posix.join(workspacePath, ".zcode", "config.json"))).toBe(
       workspaceConfigBefore,
     );
 
@@ -172,7 +172,7 @@ describe("WPL-011 remote Workspace Plugin explicit sync E2E", () => {
         timeoutMsg: `${CASE_MARKER}: 显式同步完成后 remote package/cache 没有物化`,
       },
     );
-    expect(await readRemoteFile(target, posix.join(workspacePath, ".drora", "config.json"))).toBe(
+    expect(await readRemoteFile(target, posix.join(workspacePath, ".zcode", "config.json"))).toBe(
       workspaceConfigBefore,
     );
     expect(await readFile(localConfigPath, "utf8")).toBe(localConfigBefore);
@@ -248,9 +248,9 @@ describe("WPL-011 remote Workspace Plugin explicit sync E2E", () => {
 
 // 本 case 会 rm -rf 远端 workspace，所以只允许重置一个约定路径，不接受任意路径。默认值
 // /root/workspace 是历史上唯一跑过的 root 目标；Linux e2e 服务器用 dev 用户，通过
-// DRORA_E2E_WPL011_WORKSPACE 指定该机的专用目录（不能指向共享 workspace 根）。
+// ZCODE_E2E_WPL011_WORKSPACE 指定该机的专用目录（不能指向共享 workspace 根）。
 const ALLOWED_REMOTE_WORKSPACE =
-  process.env.DRORA_E2E_WPL011_WORKSPACE?.trim() || "/root/workspace";
+  process.env.ZCODE_E2E_WPL011_WORKSPACE?.trim() || "/root/workspace";
 
 async function seedRemoteWorkspace(
   target: SSHConnectionConfig,
@@ -270,9 +270,9 @@ async function seedRemoteWorkspace(
     "set -eu",
     // 远端用户不一定是 root（服务器上是 dev），配置目录一律走 $HOME 展开。
     `rm -rf -- "$HOME/.drora" ${quoteShell(workspacePath)}`,
-    `mkdir -p -- ${quoteShell(posix.join(workspacePath, ".drora"))}`,
+    `mkdir -p -- ${quoteShell(posix.join(workspacePath, ".zcode"))}`,
     writeBase64Command(
-      posix.join(workspacePath, ".drora", "config.json"),
+      posix.join(workspacePath, ".zcode", "config.json"),
       `${JSON.stringify(config, null, 2)}\n`,
     ),
   ].join(" && ");

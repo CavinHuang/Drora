@@ -12,8 +12,8 @@ The shared resolver exposes these derived URLs:
 - web remote OAuth callback: `/web-remote/callback`
 - relay WebSocket: `/ws`, with `https -> wss` and `http -> ws`
 
-`DRORA_BASE_URL` is the canonical env variable for the origin. Production builds still ignore
-settings overrides; the resolver uses `DRORA_BASE_URL` when present, otherwise falls back to
+`ZCODE_BASE_URL` is the canonical env variable for the origin. Production builds still ignore
+settings overrides; the resolver uses `ZCODE_BASE_URL` when present, otherwise falls back to
 `https://zcode.z.ai`. This prevents a stale local setting from moving release builds to a test or
 custom endpoint, while keeping release/test deploy targets explicit in env files.
 
@@ -25,24 +25,24 @@ In non-production desktop builds, the Help menu contains `Drora Endpoint` with t
 - `Reset to Default` clears the override and returns to the env/default origin.
 
 The setting is stored as `droraEndpointOrigin` in app settings and only acts as a non-production
-temporary override above `DRORA_BASE_URL`. Changing it rebuilds the menu and stops active web remote
+temporary override above `ZCODE_BASE_URL`. Changing it rebuilds the menu and stops active web remote
 runtimes so the next connection uses the new relay and remote URL. Existing
 HTTP requests are not cancelled; later requests are rewritten by `NodeApiClient` from the production
 origin to the active origin, while unrelated domains such as `cdn.zcode-ai.com` and
 `feedback.example.invalid` are left untouched. Provider API domains are resolved by their own
 environment rules; for example BigModel API requests use `https://bigmodel.cn` when
-`DRORA_ENV=test` and `https://bigmodel.cn` in production.
+`ZCODE_ENV=test` and `https://bigmodel.cn` in production.
 
-For Web dev server, desktop host services, scripts, and CLI testing, set `DRORA_BASE_URL`, for
+For Web dev server, desktop host services, scripts, and CLI testing, set `ZCODE_BASE_URL`, for
 example:
 
 ```bash
-DRORA_BASE_URL=https://zcode.z.ai pnpm --filter @drora/web dev
-DRORA_BASE_URL=http://localhost:3030 drora auth login
+ZCODE_BASE_URL=https://zcode.z.ai pnpm --filter @drora/web dev
+ZCODE_BASE_URL=http://localhost:3030 drora auth login
 ```
 
-`DRORA_ENDPOINT_ORIGIN` is still read as a compatibility fallback, but new configs should use
-`DRORA_BASE_URL`.
+`ZCODE_ENDPOINT_ORIGIN` is still read as a compatibility fallback, but new configs should use
+`ZCODE_BASE_URL`.
 
 Android release builds only allow `https://zcode.z.ai/remote`. Debug builds additionally allow
 `https://zcode.z.ai/remote` and the existing local/LAN development hosts.

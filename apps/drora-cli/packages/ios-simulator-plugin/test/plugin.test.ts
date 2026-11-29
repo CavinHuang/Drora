@@ -24,7 +24,7 @@ test("discovery reads shared and user schemes without executing project code", a
   const execute = vi.spyOn(commands, "run").mockResolvedValue({
     cmd: [],
     code: 0,
-    stdout: JSON.stringify({ workspace: { schemes: ["DRORA_ID_UID_EXECUTED"] } }),
+    stdout: JSON.stringify({ workspace: { schemes: ["ZCODE_ID_UID_EXECUTED"] } }),
     stderr: "",
     timed: false,
   });

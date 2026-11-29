@@ -35,15 +35,10 @@ export function resolveBuiltInNodeReplMcpServers(input: {
     cwd: input.workingDirectory,
     env: {
       // 领域 root 各自注入，且只在对应能力启用时注入：宿主据此决定哪一半文档可用。
-      ...(browserUsePackage ? { DRORA_PLUGIN_ROOT: browserUsePackage.rootPath } : {}),
-      ...(cuaPackage
-        ? {
-            DRORA_CUA_PLUGIN_ROOT: cuaPackage.rootPath,
-            // computer-use 插件属 specs/drora-rename.md 豁免区：其 SKILL 引导与 SDK 客户端
-            // 逐字携带官方变量名 ZCODE_CUA_PLUGIN_ROOT，不改名就必须由宿主侧提供同名变量。
-            ZCODE_CUA_PLUGIN_ROOT: cuaPackage.rootPath,
-          }
-        : {}),
+      ...(browserUsePackage ? { ZCODE_PLUGIN_ROOT: browserUsePackage.rootPath } : {}),
+      // 环境变量键保持官方名（分歧台账 77）：此前为 CUA 插件另注的 DRORA_CUA_PLUGIN_ROOT 随规则 2 退役取消，
+      // 插件的 SKILL 引导、SDK 客户端与宿主读的都是 ZCODE_CUA_PLUGIN_ROOT。
+      ...(cuaPackage ? { ZCODE_CUA_PLUGIN_ROOT: cuaPackage.rootPath } : {}),
     },
     rootPath: hostPackage.rootPath,
     timeoutMs: 600_000,

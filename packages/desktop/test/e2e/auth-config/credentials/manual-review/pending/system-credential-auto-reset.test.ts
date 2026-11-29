@@ -81,7 +81,7 @@ describe("System credential storage automatic reset", () => {
         if (error.code !== 44) throw error;
       });
     // 真实系统库专项：不得注入托管密钥，否则来源永远是 env，走不到系统库。
-    expect(await browser.electron.execute(() => Boolean(process.env.DRORA_CREDENTIAL_SECRET))).toBe(
+    expect(await browser.electron.execute(() => Boolean(process.env.ZCODE_CREDENTIAL_SECRET))).toBe(
       false,
     );
     try {

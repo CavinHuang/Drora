@@ -59,7 +59,7 @@ describe("Desktop reset when the native system store cannot be opened", () => {
     });
     const reset = new Promise<CredentialStoreResetEvent>((resolve) => resetWaiters.push(resolve));
 
-    const failure = await errorOf(store.save("drorajwttoken", "after-reset"));
+    const failure = await errorOf(store.save("zcodejwttoken", "after-reset"));
     expect(failure).toMatchObject({
       code: "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
       diagnostic: { stage: "read" },
@@ -67,8 +67,8 @@ describe("Desktop reset when the native system store cannot be opened", () => {
     expect(await reset).toMatchObject({ status: "reset", diagnostic: { stage: "read" } });
 
     // 重置后目录未绑定，再次创建条目对象失败时走私有文件回退。
-    await store.save("drorajwttoken", "after-reset");
-    expect(JSON.parse(await readFile(file, "utf8")).drorajwttoken).toMatch(/^enc:v2:env:/);
-    expect(await store.load("drorajwttoken")).toBe("after-reset");
+    await store.save("zcodejwttoken", "after-reset");
+    expect(JSON.parse(await readFile(file, "utf8")).zcodejwttoken).toMatch(/^enc:v2:env:/);
+    expect(await store.load("zcodejwttoken")).toBe("after-reset");
   });
 });

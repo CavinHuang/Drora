@@ -250,7 +250,7 @@ jobs:
     env:
       # 桌面构建不消费 mock-cdn 跨平台 remote 资产(远端部署/WSL 链路专用),
       # 跳过以免在 CI 网络下下载 node tarball 挂死(release 链路同款配置)
-      DRORA_SKIP_REMOTE_ASSETS: "1"
+      ZCODE_SKIP_REMOTE_ASSETS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

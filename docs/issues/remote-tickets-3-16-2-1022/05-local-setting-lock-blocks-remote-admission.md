@@ -47,8 +47,8 @@ SSH 新连接 → connectSourceServerTarget（host/index.ts:1970）
 ## 待补（先不要删锁）
 
 ```powershell
-Get-ChildItem -Force "$env:USERPROFILE\.drora\v2\setting.json.lock"
-Get-Content "$env:USERPROFILE\.drora\v2\setting.json.lock\owner-*.json"   # pid、createdAt
+Get-ChildItem -Force "$env:USERPROFILE\.zcode\v2\setting.json.lock"
+Get-Content "$env:USERPROFILE\.zcode\v2\setting.json.lock\owner-*.json"   # pid、createdAt
 Get-Process -Id <pid>; tasklist /FI "PID eq <pid>" /V; Get-Process Drora
 echo $env:HOME
 ```

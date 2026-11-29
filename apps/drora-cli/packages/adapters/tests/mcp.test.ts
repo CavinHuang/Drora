@@ -8,7 +8,7 @@ import { createMcpConnectionPool } from "../src/mcp/pool.js";
 import { delimiter, dirname } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SdkError, SdkErrorCode, UnauthorizedError } from "@modelcontextprotocol/client";
-import { DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY } from "@drora/shared";
+import { ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY } from "@drora/shared";
 import type { SharedDroraCredentialStore } from "../src/auth/shared-credentials.js";
 
 const {
@@ -1053,7 +1053,7 @@ describe("createMcpAdapter", () => {
         arguments: { code: "1 + 1" },
         name: "js",
         _meta: {
-          "com.drora/request-context": {
+          "com.zcode/request-context": {
             parent_span_id: "parent-1",
             runtime_scope: "subagent",
             session_id: "session-1",
@@ -1091,7 +1091,7 @@ describe("createMcpAdapter", () => {
 
     const meta = clientCallToolMock.mock.calls.at(-1)?.[0]._meta;
     expect(meta).toMatchObject({ root_session_id: "session-1", session_id: "subagent-1" });
-    expect(meta["com.drora/request-context"]).toMatchObject({
+    expect(meta["com.zcode/request-context"]).toMatchObject({
       root_session_id: "session-1",
       session_id: "subagent-1",
     });
@@ -1998,7 +1998,7 @@ describe("createMcpAdapter", () => {
     const adapter = createMcpAdapter({
       env: {
         PATH: dirname(process.execPath),
-        DRORA_AGENT_CA_CERT: "/tmp/root-ca.pem",
+        ZCODE_AGENT_CA_CERT: "/tmp/root-ca.pem",
       },
       network: {
         httpProxy: "127.0.0.1:8888",
@@ -2038,7 +2038,7 @@ describe("createMcpAdapter", () => {
   it("appends the injected node fallback after the server env", async () => {
     const resolve = vi.fn(async () => ({
       binDir: "/fallback/bin",
-      env: { DRORA_NODE_FALLBACK_EXEC_PATH: "/electron" },
+      env: { ZCODE_NODE_FALLBACK_EXEC_PATH: "/electron" },
     }));
     const adapter = createMcpAdapter({
       env: { PATH: dirname(process.execPath) },
@@ -2054,14 +2054,14 @@ describe("createMcpAdapter", () => {
 
     const options = capturedStdioOptions[0] as { env?: Record<string, string> };
     expect(options.env?.PATH).toBe(["/plugin/bin", "/fallback/bin"].join(delimiter));
-    expect(options.env?.DRORA_NODE_FALLBACK_EXEC_PATH).toBe("/electron");
+    expect(options.env?.ZCODE_NODE_FALLBACK_EXEC_PATH).toBe("/electron");
     expect(resolve).toHaveBeenCalledTimes(1);
   });
 
   it("restores captured user network env into stdio MCP transports", async () => {
     const adapter = createMcpAdapter({
       env: {
-        [DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
+        [ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
           NODE_EXTRA_CA_CERTS: "/tmp/user-ca.pem",
           http_proxy: "http://user-proxy:8080",
         }),
@@ -2081,13 +2081,13 @@ describe("createMcpAdapter", () => {
       PATH: dirname(process.execPath),
       http_proxy: "http://user-proxy:8080",
     });
-    expect(options.env?.[DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
+    expect(options.env?.[ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
   });
 
   it("passes proxy-aware fetch into HTTP and SSE MCP transports", async () => {
     const adapter = createMcpAdapter({
       env: {
-        DRORA_HTTP_PROXY: "http://127.0.0.1:8888",
+        ZCODE_HTTP_PROXY: "http://127.0.0.1:8888",
       },
       network: {},
     });

@@ -21,7 +21,7 @@ export {
   writeCredentialRecordLocked,
 } from "./systemCredentialCipher.js";
 export {
-  DRORA_CREDENTIALS_FILE_ENV,
+  ZCODE_CREDENTIALS_FILE_ENV,
   prepareServerCredentialFile,
   readAssignedCredentialsFile,
   resolveServerCredentialFile,

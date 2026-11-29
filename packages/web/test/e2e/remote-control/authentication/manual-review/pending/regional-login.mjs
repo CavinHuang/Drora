@@ -342,7 +342,7 @@ try {
           const { BrowserOAuthCredentialRepo } =
             await import("/src/auth/browserOAuthCredentialRepo.ts");
           localStorage.setItem("oauth:active_provider", "zai");
-          localStorage.setItem("drorajwttoken", "old-jwt");
+          localStorage.setItem("zcodejwttoken", "old-jwt");
           localStorage.setItem("oauth:zai:access_token", "old-access");
           localStorage.setItem(
             "oauth:zai:user_info",

@@ -1,6 +1,6 @@
 import { resolvePreinstalledToolsRelease } from "@drora/shared/preinstalled-tools";
 import { resolvePreinstalledToolsBinDir } from "@drora/shared/preinstalled-tools/node";
-import { DRORA_PRODUCT_FLAVOR, resolveDroraRuntimeEnv } from "@drora/shared";
+import { ZCODE_PRODUCT_FLAVOR, resolveDroraRuntimeEnv } from "@drora/shared";
 import { createModelCapabilitiesService } from "@drora/services/node";
 import { normalizeRemoteConnectionError, sanitizeRemoteConnectionLog } from "@drora/shared";
 import { createCredentialCipherBridge } from "@drora/shared/credential-security";
@@ -275,7 +275,7 @@ const hostRemoteMediaRequestLimiter = {
   getState: () => ({ active: activeRemoteMediaRequests, limit: 4 }),
 };
 const remoteMediaRangePreviewEnabled =
-  process.env["DRORA_REMOTE_MEDIA_RANGE_PREVIEW_ENABLED"] !== "0";
+  process.env["ZCODE_REMOTE_MEDIA_RANGE_PREVIEW_ENABLED"] !== "0";
 
 type RemoteAssetDirs = import("./windowRemoteConnectionRegistry.js").WindowRemoteAssetDirs;
 
@@ -291,7 +291,7 @@ const hostNetworkCapture = createHostNetworkCapture(parentPort);
 
 // 进程检索体验优化：host 由 utilityProcess 拉起时外壳仍是 Electron Helper，
 // 这里根据 main 传入的窗口 label 补一层稳定的 drora-* title，方便系统进程列表过滤。
-process.title = formatDroraHostProcessName(process.env["DRORA_PROCESS_LABEL"]);
+process.title = formatDroraHostProcessName(process.env["ZCODE_PROCESS_LABEL"]);
 
 type HostLogLevel = "info" | "warn" | "error";
 
@@ -4162,7 +4162,7 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
                 dataRoot: getDroraDataRootDir(),
                 release: resolvePreinstalledToolsRelease({
                   runtimeEnv: resolveDroraRuntimeEnv(process.env),
-                  productFlavor: DRORA_PRODUCT_FLAVOR,
+                  productFlavor: ZCODE_PRODUCT_FLAVOR,
                 }),
               }),
               onAppControlServiceCreated: (handle) => {

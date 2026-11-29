@@ -16,7 +16,7 @@ ZCT-2112590910155751424、ZCT-2112431540050116608、ZCT-2112389768754774016。
   - Core 启动崩溃：原因未知。本次修复后，连接错误会带出 Core 的 fatal 原因。
   - 首次启动迁移旧数据过慢（Core 在 ready 前执行 `migrateApplicationStorage`）：没有真实的 3.15 远端数据集，未验证。
 - 为什么区分不了：3.16.2 的错误不带任何 Core 状态，远端也没有日志。
-- 下一步：请用户升级到含本次修复的版本后重试，或回传 `cat ~/.drora/server/run/status.json` 与 `journalctl --user -u 'com.zhipu.drora.server.*' -n 50`。
+- 下一步：请用户升级到含本次修复的版本后重试，或回传 `cat ~/.drora/server/run/status.json` 与 `journalctl --user -u 'com.zhipu.zcode.server.*' -n 50`。
 
 ## G 类：读取 ingress-token 失败
 

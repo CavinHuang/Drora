@@ -40,7 +40,7 @@ const verifySignatures = async () => {
 const sameFile = (actual, expected) =>
   isWindows ? actual?.toLowerCase() === expected.toLowerCase() : actual === expected;
 
-assert.equal(process.env.DRORA_PREINSTALLED_TOOLS_AVAILABLE, "1");
+assert.equal(process.env.ZCODE_PREINSTALLED_TOOLS_AVAILABLE, "1");
 assert.ok(sameFile(process.env.PATH.split(delimiter)[0], join(config.root, "bin")));
 assert.equal(process.env.PYTHONDONTWRITEBYTECODE, undefined);
 assert.equal(process.env.PYTHONPYCACHEPREFIX, undefined);

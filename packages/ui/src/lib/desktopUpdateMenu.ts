@@ -1,12 +1,12 @@
 import {
-  DRORA_PRODUCT_FLAVOR,
+  ZCODE_PRODUCT_FLAVOR,
   type DroraProductFlavor,
   type UpdateStatePayload,
 } from "@drora/shared";
 
 // 更新入口跟随产品身份而不是后端环境：Preview 身份（含生产后端的 Preview）禁用更新器。
 export function shouldShowDesktopUpdateEntry(
-  flavor: DroraProductFlavor = DRORA_PRODUCT_FLAVOR,
+  flavor: DroraProductFlavor = ZCODE_PRODUCT_FLAVOR,
 ): boolean {
   return flavor === "production";
 }

@@ -8,7 +8,7 @@ import {
 import {
   isBuiltinModelProviderId,
   resolveRuntimeDroraEndpointOrigin,
-  DRORA_VERSION,
+  ZCODE_VERSION,
 } from "@drora/shared";
 import { dirname, join } from "node:path";
 import {
@@ -17,7 +17,7 @@ import {
   resolveNodeProviderRuntimePaths,
   downloadDroraBuiltinRelease,
   resolveDroraBuiltinClientPlatform,
-  DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
   type DroraBuiltinRefreshEvent,
 } from "@drora/provider-node";
 import {
@@ -57,7 +57,7 @@ export async function startProcessProviderRegistryRuntime(
     : undefined;
   let standaloneAccount: AccountProviderService | undefined;
   const bundledFile = options.standalone
-    ? env[DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]?.trim()
+    ? env[ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]?.trim()
     : undefined;
   const runtime = new NodeProviderRegistryRuntime({
     ...paths,
@@ -75,10 +75,10 @@ export async function startProcessProviderRegistryRuntime(
               downloadDroraBuiltinRelease({
                 endpointOrigin,
                 signal,
-                appVersion: DRORA_VERSION,
+                appVersion: ZCODE_VERSION,
                 platform: resolveDroraBuiltinClientPlatform(),
                 request: options.standalone?.request ?? globalThis.fetch,
-                resolveDroraJwtToken: () => credentialStore?.load("drorajwttoken"),
+                resolveDroraJwtToken: () => credentialStore?.load("zcodejwttoken"),
                 ...(reuseUrl ? { reuseUrl } : {}),
               }),
             onRefreshResult: options.standalone?.onBuiltinRefreshResult,

@@ -137,7 +137,7 @@ modalitiesConfigured?: boolean;
 本地 modelProviderService（唯一权威）
   ~/.drora/v2/config.json
   ├─ model.modalities.input/output
-  └─ model.drora.modalitiesConfigured
+  └─ model.zcode.modalitiesConfigured
           |
           | provider registry revision
           +-------------------------------+

@@ -16,8 +16,8 @@ import { packStage } from "../skills/site-deploy/scripts/stage.mjs";
 
 // CLI 只认 agent 注入的官方命令端点（技术方案 5.8）；身份头和版本头由端点补，CLI 不带。
 const ENV = {
-  DRORA_OFFICIAL_ENDPOINT: "/tmp/drora-official-test.sock",
-  DRORA_OFFICIAL_ENDPOINT_TOKEN: "session-token",
+  ZCODE_OFFICIAL_ENDPOINT: "/tmp/drora-official-test.sock",
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN: "session-token",
 };
 
 class FakeSites {
@@ -49,7 +49,7 @@ class FakeSites {
       id,
       name: overrides.name ?? "app",
       domainLabel: `${prefix}-${id}`,
-      url: `https://${prefix}-${id}.drora-cn.site`,
+      url: `https://${prefix}-${id}.zcode-cn.site`,
       status: "pending",
       region: "cn",
       badgeHidden: false,
@@ -143,7 +143,7 @@ class FakeSites {
       if (prefix === "site" && body.domainPrefix.toLowerCase() !== "site") return err(400, 3001);
       if (this.rejectPrefixes.has(prefix)) return err(400, 3614);
       const label = `${prefix}-${this.nextId++}`;
-      Object.assign(site, { domainLabel: label, url: `https://${label}.drora-cn.site` });
+      Object.assign(site, { domainLabel: label, url: `https://${label}.zcode-cn.site` });
       return ok(site);
     }
     if (parts.length === 1 && method === "PATCH") {
@@ -275,7 +275,7 @@ test("first deploy creates and binds a site, then later deploys reuse it", async
     linuxBinaries: 0,
   });
   assert.ok(r.lines.some((l) => l.event === "log" && l.message === "publishing"));
-  const binding = JSON.parse(await readFile(join(cwd, ".drora-site.json"), "utf8"));
+  const binding = JSON.parse(await readFile(join(cwd, ".zcode-site.json"), "utf8"));
   assert.deepEqual(binding, { siteId: fake.sites[0].id, domainLabel: fake.sites[0].domainLabel });
 
   const again = await run(fake, cwd, "deploy", "stage", "--quiet");
@@ -503,7 +503,7 @@ async function runWithEndpoint(endpoint, cwd, ...argv) {
   let stdout = "";
   let stderr = "";
   const code = await main(argv, {
-    env: { DRORA_OFFICIAL_ENDPOINT: endpoint, DRORA_OFFICIAL_ENDPOINT_TOKEN: "session-token" },
+    env: { ZCODE_OFFICIAL_ENDPOINT: endpoint, ZCODE_OFFICIAL_ENDPOINT_TOKEN: "session-token" },
     cwd,
     stdout: { write: (s) => (stdout += s) },
     stderr: { write: (s) => (stderr += s) },
@@ -569,7 +569,7 @@ test("status, rename, offline and online use the bound site", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".drora-site.json"),
+    join(cwd, ".zcode-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -609,15 +609,15 @@ test("prefix changes the domain, updates the binding and reports the old address
   const site = fake.site({ prefix: "old-name" });
   const cwd = await project();
   await writeFile(
-    join(cwd, ".drora-site.json"),
+    join(cwd, ".zcode-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
   const oldUrl = site.url;
   const changed = await run(fake, cwd, "prefix", "Tokyo Trip");
   assert.equal(changed.code, 0);
-  assert.match(changed.result.url, /^https:\/\/tokyo-trip-\d+\.drora-cn\.site$/);
+  assert.match(changed.result.url, /^https:\/\/tokyo-trip-\d+\.zcode-cn\.site$/);
   assert.equal(changed.result.previousUrl, oldUrl);
-  const binding = JSON.parse(await readFile(join(cwd, ".drora-site.json"), "utf8"));
+  const binding = JSON.parse(await readFile(join(cwd, ".zcode-site.json"), "utf8"));
   assert.equal(binding.domainLabel, fake.sites[0].domainLabel);
 
   // 规范化后不足 4 位在本地就拦下，不发请求；机审不过是 3614，退出码 1。
@@ -637,7 +637,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
   const other = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".drora-site.json"),
+    join(cwd, ".zcode-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
   const missing = await run(fake, cwd, "delete");
@@ -647,7 +647,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
 
   const kept = await run(fake, cwd, "delete", "--site", other.id);
   assert.deepEqual(kept.result, { siteId: other.id, deleted: true, unlinked: false });
-  await readFile(join(cwd, ".drora-site.json"), "utf8");
+  await readFile(join(cwd, ".zcode-site.json"), "utf8");
 
   fake.deployment(site.id, { status: "publishing" });
   const busy = await run(fake, cwd, "delete", "--site", site.id);
@@ -656,7 +656,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
   fake.deployments = [];
   const removed = await run(fake, cwd, "delete", "--site", site.id);
   assert.deepEqual(removed.result, { siteId: site.id, deleted: true, unlinked: true });
-  await assert.rejects(readFile(join(cwd, ".drora-site.json"), "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(join(cwd, ".zcode-site.json"), "utf8"), { code: "ENOENT" });
   assert.equal(fake.sites.length, 0);
   assert.equal((await run(fake, cwd, "delete", "--site", site.id)).error.code, 3601);
 });
@@ -666,7 +666,7 @@ test("badge hide needs a plan that can remove the badge", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".drora-site.json"),
+    join(cwd, ".zcode-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -688,7 +688,7 @@ test("instance switches between single and multi instance", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".drora-site.json"),
+    join(cwd, ".zcode-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -763,7 +763,7 @@ test("a name that fails content review gets 3611 and nothing is linked", async (
   assert.equal(r.error.code, 3611);
   assert.match(r.error.hint, /--name/);
   assert.equal(fake.deployments.length, 0);
-  await assert.rejects(readFile(join(cwd, ".drora-site.json")));
+  await assert.rejects(readFile(join(cwd, ".zcode-site.json")));
 
   // 改名不通过时名称不变。
   assert.equal((await run(fake, cwd, "deploy", "stage", "--name", "good")).code, 0);

@@ -9,7 +9,7 @@ describe("resolveProcessProviderEndpointRoutingPort", () => {
     const secondStore = { load: vi.fn(async () => null) } as unknown as SharedDroraCredentialStore;
     const create = (credentialStore: SharedDroraCredentialStore) =>
       resolveProcessProviderEndpointRoutingPort({
-        env: { DRORA_ENV: "production", DRORA_BASE_URL: "https://credential-owner.example.test" },
+        env: { ZCODE_ENV: "production", ZCODE_BASE_URL: "https://credential-owner.example.test" },
         logger,
         network: {},
         credentialStore,
@@ -19,8 +19,8 @@ describe("resolveProcessProviderEndpointRoutingPort", () => {
   });
   it("shares one process snapshot owner for the same endpoint and network policy", () => {
     const env = {
-      DRORA_ENV: "test",
-      DRORA_TEST_BASE_URL: "https://routing-config.example.test",
+      ZCODE_ENV: "test",
+      ZCODE_TEST_BASE_URL: "https://routing-config.example.test",
     };
     const network = {
       httpProxy: "http://proxy.example.test:8080",
@@ -46,7 +46,7 @@ describe("resolveProcessProviderEndpointRoutingPort", () => {
   it("isolates ports when the endpoint origin changes", () => {
     const create = (origin: string) =>
       resolveProcessProviderEndpointRoutingPort({
-        env: { DRORA_ENV: "production", DRORA_BASE_URL: origin },
+        env: { ZCODE_ENV: "production", ZCODE_BASE_URL: origin },
         logger,
         network: {},
       });
@@ -55,8 +55,8 @@ describe("resolveProcessProviderEndpointRoutingPort", () => {
 
   it("isolates snapshots when the network policy changes", () => {
     const env = {
-      DRORA_ENV: "test",
-      DRORA_TEST_BASE_URL: "https://routing-config-network.example.test",
+      ZCODE_ENV: "test",
+      ZCODE_TEST_BASE_URL: "https://routing-config-network.example.test",
     };
     const direct = resolveProcessProviderEndpointRoutingPort({
       appVersion: "1.2.3",

@@ -147,7 +147,7 @@ Core 不直接读写文件、不读 `process.env`、不直接调用 provider SDK
 
 目标：每轮 provider 请求前自动判断是否需要 compact。
 
-当前第二阶段先在 core runtime 内实现 policy 和熔断，不直接读取环境变量。CLI/bootstrap 后续负责把 `DRORA_` 环境变量和用户配置解析成 `AgentRuntimeConfig.compact`。Auto compact 失败不应让当前用户 turn 失败；它只增加连续失败计数，达到 `maxConsecutiveFailures` 后跳过后续自动尝试，直到一次成功 compact 重置计数。
+当前第二阶段先在 core runtime 内实现 policy 和熔断，不直接读取环境变量。CLI/bootstrap 后续负责把 `ZCODE_` 环境变量和用户配置解析成 `AgentRuntimeConfig.compact`。Auto compact 失败不应让当前用户 turn 失败；它只增加连续失败计数，达到 `maxConsecutiveFailures` 后跳过后续自动尝试，直到一次成功 compact 重置计数。
 
 策略：
 
@@ -433,4 +433,4 @@ active context 的裁剪、summary 生成、boundary 持久化和 resume/replay 
 - Compact 的 provider 请求、hook、session write 都要继承同一个 traceId。
 - Compact 不能在低层吞错；只有 auto compact 可把失败降级为“本轮继续，记录 consecutive failure”。
 - Core 不能直接依赖文件系统、provider SDK、`process.env` 或 shell。
-- 所有配置和环境变量必须使用 `DRORA_` 前缀。
+- 所有配置和环境变量必须使用 `ZCODE_` 前缀。

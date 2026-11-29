@@ -103,14 +103,14 @@ host / agent CLI 四类进程，必须先有运行时证据才能决定修哪一
  60s: performance.memory          60s: process.memoryUsage()      60s sampler(已存在) onSample 内
       + ui 领域计数器                  + services 领域计数器             process.memoryUsage()
       │ logger.logMemoryDiagnostics    │ host logger.info                + server 领域计数器
-      │ (绕过生产门控, 走 window.drora.log) │ (既有 [host-log] 转发)          │ CLI logger.info
+      │ (绕过生产门控, 走 window.zcode.log) │ (既有 [host-log] 转发)          │ CLI logger.info
       v                                v                                 v
  ~/.drora/v2/logs/YYYY-MM-DD.log  ←── main 60s: memoryUsage + 按角色 working set + main 计数器
                                                                 ~/.drora/cli/log/drora-YYYY-MM-DD.jsonl
 ```
 
 - main / host / renderer 三类进程的行都落在 Desktop 主日志（host 经既有 `[host-log]` 转发，
-  renderer 经既有 preload `window.drora.log` 桥）。
+  renderer 经既有 preload `window.zcode.log` 桥）。
 - agent_node 写 CLI 自己的 JSONL 日志。远端 workspace 的 CLI 日志留在远端机器上；这是刻意的，
   资源样本不经协议新增字段。
 - 日志导出（`exportLogs.ts`）与用户反馈压缩包（`prepareCompactLogArchive`）已覆盖上述文件，
@@ -167,7 +167,7 @@ CLI 侧写结构化日志：`event=drora_protocol.process.memory_sample`，`modu
   queue、continuous 或 replayable 恢复链路；手机 `/remote` 不参与。
 - renderer 通过 `packages/ui/src/logger.ts` 的 `logMemoryDiagnostics` 写入；它是
   `docs/performance/renderer-production-logging.md` 中"正式监控链路"例外，生产构建仍走桥，
-  Web 端无桥时 no-op。UI 模块不得直接调用 `window.drora.log`。
+  Web 端无桥时 no-op。UI 模块不得直接调用 `window.zcode.log`。
 - main 不用 `ps` / PowerShell 补采其他进程；只用 `process.memoryUsage()` 与
   `app.getAppMetrics()`。
 - CLI 的基础日志复用资源采样定时器；分配诊断独立持有一个 `unref()` 定时器，并随 runtime 停止。

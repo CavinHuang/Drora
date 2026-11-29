@@ -3,8 +3,8 @@ package com.example.drora_mobile.remote
 import android.net.Uri
 import com.example.drora_mobile.BuildConfig
 
-private const val DRORA_REMOTE_SCHEME = "drora"
-private const val DRORA_REMOTE_HOST = "remote"
+private const val ZCODE_REMOTE_SCHEME = "drora"
+private const val ZCODE_REMOTE_HOST = "remote"
 
 object RemoteControlUrlPolicy {
     fun resolve(raw: String?): String? {
@@ -22,7 +22,7 @@ object RemoteControlUrlPolicy {
             return null
         }
 
-        if (uri.scheme == DRORA_REMOTE_SCHEME && uri.host == DRORA_REMOTE_HOST) {
+        if (uri.scheme == ZCODE_REMOTE_SCHEME && uri.host == ZCODE_REMOTE_HOST) {
             return buildDefaultRemoteUrl(uri)
         }
 

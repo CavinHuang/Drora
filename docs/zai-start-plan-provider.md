@@ -59,9 +59,9 @@ reads the active free plan identity and the daily quota bucket renewal time from
 one balance request:
 
 ```http
-GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance?app_version=<DRORA_VERSION>
-Authorization: Bearer <drorajwttoken>          # Z.AI
-Authorization: Bearer <drorajwttoken>          # BigModel
+GET https://zcode.z.ai/api/v1/zcode-plan/billing/balance?app_version=<ZCODE_VERSION>
+Authorization: Bearer <zcodejwttoken>          # Z.AI
+Authorization: Bearer <zcodejwttoken>          # BigModel
 X-Device-Mid: <telemetry-state.json deviceMid>  # required; missing -> 400 {"code":3001,"msg":"parameter error"}
 ```
 
@@ -78,10 +78,10 @@ include `data.plans` for active-plan detection and subscription metadata, plus
 `data.balances` for quota/remaining display. Clients must not call `current`
 before `balance` or issue a second `balance` request for the same snapshot.
 
-`app_version` always uses the current app `DRORA_VERSION`, including development
+`app_version` always uses the current app `ZCODE_VERSION`, including development
 builds, so backend gating observes the same version identity as the running app.
 
-`drorajwttoken` is the OAuth backend JWT saved during Z.AI or BigModel login.
+`zcodejwttoken` is the OAuth backend JWT saved during Z.AI or BigModel login.
 BigModel passes the one-time callback `code` directly to
 `https://zcode.z.ai/api/v1/oauth/token` with `state`, `redirect_uri`, and
 `provider: "bigmodel"` to save the same JWT shape used by Z.AI Start Plan.
@@ -241,7 +241,7 @@ pricing cards, and any other client-config consumers in the same provider
 instance:
 
 ```http
-GET https://zcode.z.ai/api/v1/client/configs?app_version=<DRORA_VERSION>&platform=<platform>-<arch>
+GET https://zcode.z.ai/api/v1/client/configs?app_version=<ZCODE_VERSION>&platform=<platform>-<arch>
 ```
 
 `StartPlanCard` uses `configs.startPlanPreview`:

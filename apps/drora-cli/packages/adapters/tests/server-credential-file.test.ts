@@ -112,7 +112,7 @@ describe("Server-owned credential file (ZCT-2120452663971209216)", () => {
 
   it("keeps a shared store that the explicit Server secret can read", async () => {
     const layout = await setup();
-    const env = { DRORA_CREDENTIAL_SECRET: "e".repeat(40) };
+    const env = { ZCODE_CREDENTIAL_SECRET: "e".repeat(40) };
     const writer = createSystemCredentialCipher({
       filePath: layout.sharedFilePath,
       env,
@@ -133,7 +133,7 @@ describe("Server-owned credential file (ZCT-2120452663971209216)", () => {
 
   it("still isolates an explicit-secret host whose shared store holds no Server-readable v2 data", async () => {
     const layout = await setup();
-    const env = { DRORA_CREDENTIAL_SECRET: "e".repeat(40) };
+    const env = { ZCODE_CREDENTIAL_SECRET: "e".repeat(40) };
     await expect(prepareServerCredentialFile({ ...layout, env })).resolves.toBe(
       layout.serverFilePath,
     );

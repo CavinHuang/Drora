@@ -12,7 +12,7 @@ import { waitForWorkspaceApp, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app
 import { seedArchiveAutomations } from "#e2e/helpers/archive-automations";
 
 const row = (id: string) => $(`[data-testid="archive-task"][data-task-id="${id}"]`);
-const home = process.env.DRORA_E2E_HOME_DIR!;
+const home = process.env.ZCODE_E2E_HOME_DIR!;
 const ids = ["arm-alpha", "arm-beta", "arm-scheduled", "arm-loose", "arm-removed"];
 function readRow(id: string) {
   const db = new DatabaseSync(join(home, ".drora/v2/tasks-index.sqlite"), { readOnly: true });
@@ -62,7 +62,7 @@ describe("归档管理", () => {
   before(async function () {
     this.timeout(60000);
     // 原因：批量 runner 使用 runId 隔离 HOME，不能只接受早期手工回放的目录名。
-    // 修复原因：旧守卫只认 `.e2e-home-` 前缀，Windows CI 未设 DRORA_E2E_HOME_DIR 时默认 HOME 是
+    // 修复原因：旧守卫只认 `.e2e-home-` 前缀，Windows CI 未设 ZCODE_E2E_HOME_DIR 时默认 HOME 是
     // `.e2e-home`，before 直接抛错。统一用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*`。
     if (
       !home ||
@@ -151,7 +151,7 @@ describe("归档管理", () => {
             .prepare(
               "INSERT INTO part(id,message_id,session_id,time_created,time_updated,data) VALUES('arm-fork-part','arm-fork-msg','arm-fork',1,1,?)",
             )
-            .run(JSON.stringify({ type: "file", url: "drora-artifact://arm-beta/shared" }));
+            .run(JSON.stringify({ type: "file", url: "zcode-artifact://arm-beta/shared" }));
           const artifactDir = join(home, ".drora/cli/artifacts/arm-beta");
           await mkdir(artifactDir, { recursive: true });
           await writeFile(join(artifactDir, "shared.png"), "retained shared attachment");
@@ -246,7 +246,7 @@ describe("归档管理", () => {
       await browser.waitUntil(async () => (await state()).calls === 1);
       expect((await state()).openedBeforeRequest).toBe(true);
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "apd-preflight-pending.png"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "apd-preflight-pending.png"),
       );
       await browser.keys("Escape");
       await dialog.waitForExist({ reverse: true });
@@ -394,7 +394,7 @@ describe("归档管理", () => {
     });
     expect(ids.map((id) => readRow(id).archived)).toEqual(ids.map(() => 1));
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "ARM07-disabled-30-days.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "ARM07-disabled-30-days.png"),
     );
   });
   it("ARM01/05/06：分组折叠、搜索、时间排序和项目选择", async () => {
@@ -690,7 +690,7 @@ describe("归档管理", () => {
       await seedMobileFixtureLogin(context);
       const page = await context.newPage();
       await openMobilePairingPage(page, await pairing, {
-        artifactDir: process.env.DRORA_E2E_ARTIFACT_DIR!,
+        artifactDir: process.env.ZCODE_E2E_ARTIFACT_DIR!,
         caseMarker: "APD11",
         phase: "pairing",
         readySelector: '[data-testid="task-settings-button"]',
@@ -746,7 +746,7 @@ describe("归档管理", () => {
       );
       expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
       await page.screenshot({
-        path: join(process.env.DRORA_E2E_ARTIFACT_DIR!, "apd-mobile-confirmation.png"),
+        path: join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "apd-mobile-confirmation.png"),
       });
       await page.getByTestId("confirm-dialog-confirm").tap();
       await page.waitForFunction(() =>
@@ -884,7 +884,7 @@ async function captureArchiveLayouts() {
         }
         await browser.saveScreenshot(
           join(
-            process.env.DRORA_E2E_ARTIFACT_DIR!,
+            process.env.ZCODE_E2E_ARTIFACT_DIR!,
             `archive-${width}-${locale}-${theme}-collapsed.png`,
           ),
         );
@@ -899,7 +899,7 @@ async function captureArchiveLayouts() {
         ).toBe(true);
         await browser.saveScreenshot(
           join(
-            process.env.DRORA_E2E_ARTIFACT_DIR!,
+            process.env.ZCODE_E2E_ARTIFACT_DIR!,
             `archive-${width}-${locale}-${theme}-expanded.png`,
           ),
         );

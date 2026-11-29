@@ -20,7 +20,7 @@ try {
 }
 console.log(
   JSON.stringify({
-    available: process.env.DRORA_PREINSTALLED_TOOLS_AVAILABLE ?? null,
+    available: process.env.ZCODE_PREINSTALLED_TOOLS_AVAILABLE ?? null,
     pathFirst: process.env.PATH.split(delimiter)[0],
     binDir: join(config.storageRoot, "preinstalled-tools", "development", "bin"),
     ...result,

@@ -133,7 +133,7 @@ interface DroraOpenCodeProviderConfig {
   createdAt?: number;
   updatedAt?: number;
   models?: Record<string, DroraOpenCodeModelConfig>;
-  drora?: DroraProviderConfigExtension;
+  zcode?: DroraProviderConfigExtension;
   [key: string]: unknown;
 }
 
@@ -179,7 +179,7 @@ interface DroraOpenCodeModelConfig {
   priority?: number;
   modified?: boolean;
   deleted?: boolean;
-  drora?: DroraModelConfigExtension;
+  zcode?: DroraModelConfigExtension;
   [key: string]: unknown;
 }
 
@@ -287,7 +287,7 @@ const droraOpenCodeModelConfigSchema: z.ZodType<DroraOpenCodeModelConfig> = z
     priority: z.number().finite().optional(),
     modified: z.boolean().optional(),
     deleted: z.boolean().optional(),
-    drora: droraModelConfigExtensionSchema.optional(),
+    zcode: droraModelConfigExtensionSchema.optional(),
   })
   .passthrough();
 
@@ -341,7 +341,7 @@ const droraOpenCodeProviderConfigSchema: z.ZodType<DroraOpenCodeProviderConfig> 
     createdAt: z.number().optional(),
     updatedAt: z.number().optional(),
     models: z.record(z.string(), droraOpenCodeModelConfigSchema).optional(),
-    drora: droraProviderConfigExtensionSchema.optional(),
+    zcode: droraProviderConfigExtensionSchema.optional(),
   })
   .passthrough();
 
@@ -421,7 +421,7 @@ function resolveOpenCodeProviderDefaultKind(
   }
   return (
     provider.defaultKind ??
-    provider.drora?.defaultKind ??
+    provider.zcode?.defaultKind ??
     inferModelProviderKindFromOpenCodeProvider(provider)
   );
 }
@@ -516,7 +516,7 @@ function resolveOpenCodeProviderEndpoints(
       },
     };
   }
-  return provider.endpoints ?? provider.drora?.endpoints ?? {};
+  return provider.endpoints ?? provider.zcode?.endpoints ?? {};
 }
 
 function stripDroraPrefixedProviderMappings(
@@ -538,8 +538,8 @@ function openCodeReasoningToModelReasoning(
   if (!options.preferOpenCodeFields && model.reasoningSpec) {
     return stripModelProviderReasoningPatches(model.reasoningSpec);
   }
-  if (!options.preferOpenCodeFields && model.drora?.reasoning) {
-    return stripModelProviderReasoningPatches(model.drora.reasoning);
+  if (!options.preferOpenCodeFields && model.zcode?.reasoning) {
+    return stripModelProviderReasoningPatches(model.zcode.reasoning);
   }
   const reasoning = model.reasoning;
   if (reasoning === undefined || reasoning === false) {
@@ -565,8 +565,8 @@ function openCodeModelToModelProviderModel(
   providerDefaultKind: ModelProviderKind,
   options: { preferOpenCodeFields: boolean },
 ): ModelProviderModelConfig {
-  const drora = options.preferOpenCodeFields ? undefined : model.drora;
-  const droraExtensions = model.drora;
+  const drora = options.preferOpenCodeFields ? undefined : model.zcode;
+  const droraExtensions = model.zcode;
   const contextWindow =
     readPositiveNumber(model.limit?.context) ?? readPositiveNumber(model.contextWindow);
   const maxOutputTokens =
@@ -642,7 +642,7 @@ function openCodeProviderToModelProviderConfig(
   providerId: string,
   provider: DroraOpenCodeProviderConfig,
 ): ModelProviderConfig {
-  const drora = provider.drora;
+  const drora = provider.zcode;
   const preferOpenCodeFields = hasOpenCodeProviderRuntimeFields(provider);
   const configuredDefaultKind = resolveOpenCodeProviderDefaultKind(provider);
   const options = provider.options ?? {};

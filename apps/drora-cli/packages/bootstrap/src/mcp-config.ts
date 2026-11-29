@@ -9,22 +9,22 @@ import {
   getCapturedDroraCuaBrokerCredentials,
   isDroraCuaMcpCommand,
   isDroraCuaMcpPackageArg,
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
-  DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
 } from "@drora/shared";
 
-export { DRORA_CUA_BROKER_SOCKET_ENV_KEY as DRORA_CUA_BROKER_SOCKET_ENV } from "@drora/shared";
+export { ZCODE_CUA_BROKER_SOCKET_ENV_KEY as ZCODE_CUA_BROKER_SOCKET_ENV } from "@drora/shared";
 // 保留环境变量名供旧诊断脚本读取；迁移后的配置路径不会据此启动独立 CUA MCP。
-export const DRORA_CUA_BROKER_UNAVAILABLE_ENV = "DRORA_CUA_PERMISSION_BROKER_UNAVAILABLE";
+export const ZCODE_CUA_BROKER_UNAVAILABLE_ENV = "ZCODE_CUA_PERMISSION_BROKER_UNAVAILABLE";
 // CLI 入口会先清理 broker 凭据；shared node_repl 的可信配置随后从进程内捕获快照恢复它们。
 function resolveDroraCuaBrokerSocket(): string | undefined {
   // captured 优先；运行时残留的 stale socket 不能覆盖可信快照。
   return (
     getCapturedDroraCuaBrokerCredentials().socket ||
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY]?.trim()
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY]?.trim()
   );
 }
 
@@ -33,7 +33,7 @@ function resolveDroraCuaBrokerToken(): string | undefined {
 }
 
 const NODE_REPL_SERVER_NAME = "node_repl";
-const REFRESH_MARKER_ENV = "DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER";
+const REFRESH_MARKER_ENV = "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER";
 
 /**
  * Derive official CUA provenance from the in-memory plugin registry rather than
@@ -51,8 +51,8 @@ export function resolveTrustedOfficialCuaServerNames(
         ([name, config]) =>
           configuredServers[name] === config &&
           config.type === "stdio" &&
-          config.env?.[DRORA_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() ===
-            DRORA_CUA_OFFICIAL_PLUGIN_ID,
+          config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() ===
+            ZCODE_CUA_OFFICIAL_PLUGIN_ID,
       )
       .map(([name]) => name),
   );
@@ -172,11 +172,11 @@ function injectCuaCredentialsIntoNodeRepl(
     ...config,
     env: {
       ...config.env,
-      [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: socketPath,
+      [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: socketPath,
       [REFRESH_MARKER_ENV]: refreshMarker,
-      ...(pluginAuthority ? { [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: pluginAuthority } : {}),
-      [DRORA_CUA_NODE_REPL_HOST_ENV_KEY]: "1",
-      [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID,
+      ...(pluginAuthority ? { [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: pluginAuthority } : {}),
+      [ZCODE_CUA_NODE_REPL_HOST_ENV_KEY]: "1",
+      [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID,
     },
   };
 }
@@ -192,7 +192,7 @@ function isDroraCuaStdioServer(
   // 上面的 name/command/args 三条都匹配不到。_plugin id 由 adapters resolver 权威写入 env
   // （manifest/user env 不可覆盖），用它识别 official plugin server。
   if (
-    config.env?.[DRORA_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() === DRORA_CUA_OFFICIAL_PLUGIN_ID
+    config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() === ZCODE_CUA_OFFICIAL_PLUGIN_ID
   ) {
     return true;
   }

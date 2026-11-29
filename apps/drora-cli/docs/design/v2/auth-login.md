@@ -71,11 +71,11 @@ The file path resolves in this order:
 
 1. Explicit file path passed by the caller.
 2. Explicit data base dir passed by the caller, as `<dir>/.drora/v2/credentials.json`.
-3. `DRORA_CREDENTIALS_FILE`, an absolute file path.
-4. `DRORA_DATA_BASE_DIR`, as `<dir>/.drora/v2/credentials.json`.
+3. `ZCODE_CREDENTIALS_FILE`, an absolute file path.
+4. `ZCODE_DATA_BASE_DIR`, as `<dir>/.drora/v2/credentials.json`.
 5. `os.homedir()`, as `~/.drora/v2/credentials.json`.
 
-`DRORA_CREDENTIALS_FILE` is process wiring, not a user setting. Only a Source Server
+`ZCODE_CREDENTIALS_FILE` is process wiring, not a user setting. Only a Source Server
 Core sets it, when the Server uses its own credential store because the host's
 shared store is pinned to an OS key by a local Desktop (see
 [the shared storage contract](../../../../../docs/plans/2026-10-29-system-credential-storage.md#同机共用数据根server-自有凭据库2026-11-11)).
@@ -105,7 +105,7 @@ The ZAI OAuth session keys are:
 ```text
 oauth:active_provider       -> "zai"
 oauth:zai:access_token      -> data.zai.access_token
-drorajwttoken               -> data.token
+zcodejwttoken               -> data.token
 oauth:zai:user_info         -> JSON.stringify(data.user)
 ```
 
@@ -269,7 +269,7 @@ redact the key and render only `/login <provider>-coding-plan-api-key
 Setup uses `NodePersonalProviderConfigRepository` and
 `NodeModelSelectionConfigRepository.saveConfiguredDefault` to update the selected
 built-in account provider/model. The path is resolved from the explicit
-`personalProviderConfigPath`, then `DRORA_PERSONAL_PROVIDER_CONFIG_FILE`, then
+`personalProviderConfigPath`, then `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE`, then
 the shared personal provider configuration alongside the credential store.
 Existing personal providers are preserved, including the supported legacy config
 import on first write. OAuth tokens and account API keys are not written by
@@ -338,7 +338,7 @@ HTTP client or `noBrowser` does not isolate persistence.
 Required coverage:
 
 - Credential encryption, decrypt, plaintext compatibility, ZAI logout active
-  provider behavior, and `DRORA_DATA_BASE_DIR`.
+  provider behavior, and `ZCODE_DATA_BASE_DIR`.
 - OAuth init/poll headers, envelope business errors, pending/ready/failed,
   and timeout.
 - Failed authorization uses the injected temporary store and preserves its

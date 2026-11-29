@@ -1596,7 +1596,7 @@ function ConversationTurnGroupImpl({
         // Drora 知识来源守卫（E2E 诊断面）：仅在 store bridge 打开时输出轮级知识诊断快照，
         // 不参与渲染；与上游 summaryGroup 边界 Provider 共存。
         // 修复原因（2026-11-28，上游 v4.0.0 合并后暴露）：这里原先直接读
-        // import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE，没走 shouldExposeE2EStoreBridge。
+        // import.meta.env.VITE_ZCODE_E2E_STORE_BRIDGE，没走 shouldExposeE2EStoreBridge。
         // 官网（Next/webpack）构建会把 import.meta.env 替换成 undefined，浏览器里一渲染轮级分组就 TypeError；
         // v4.0.0 的时间线改动后官网首页演示图的静态渲染也会走到本组件，构建第一步即失败
         // （Deploy website 工作流）。改走单一出处：浏览器里语义不变（开关为 "1" 才输出），

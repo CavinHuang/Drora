@@ -114,7 +114,7 @@ function apiRetryFromSessionPayload(
   if (runtimeRetry !== undefined) {
     return runtimeRetry;
   }
-  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).drora).apiRetry);
+  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).zcode).apiRetry);
   if (metaRetry !== undefined) {
     return metaRetry;
   }

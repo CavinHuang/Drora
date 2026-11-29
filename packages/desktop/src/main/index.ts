@@ -93,14 +93,14 @@ import {
   type AppSettings,
   type appSettingsPatchSchema,
   PlatformChannels,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
-  DRORA_AUTO_UPDATE_ENABLED,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
+  ZCODE_AUTO_UPDATE_ENABLED,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DEFAULT_LOCALE,
   toZhOrEnLocale,
-  TEST_DRORA_ENDPOINT_ORIGIN,
-  DRORA_VERSION,
+  TEST_ZCODE_ENDPOINT_ORIGIN,
+  ZCODE_VERSION,
   buildDroraEndpointUrls,
   resolveWebRemoteControlRelayWsUrl,
   resolveDroraEndpointOrigin,
@@ -363,7 +363,7 @@ const localMediaPreviewPathRegistry = createLocalMediaPreviewPathRegistry();
 // e2e 由 Chromedriver 管理远程调试端口；如果这里继续固定到 9229，
 // 会和开发态已打开的 Drora Dev 抢端口，导致 WebDriver session 创建前白屏超时。
 // 仅本地开发运行默认开启远程调试端口，并允许 e2e 通过环境变量交给 Chromedriver 接管。
-if (!app.isPackaged && process.env.DRORA_DISABLE_FIXED_REMOTE_DEBUGGING_PORT !== "1") {
+if (!app.isPackaged && process.env.ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT !== "1") {
   app.commandLine.appendSwitch("remote-debugging-port", "9229");
 }
 
@@ -841,12 +841,12 @@ app.on("before-quit", () => droraDesktopPet.dispose());
 const appLaunchGate = createAppLaunchGate();
 const appLaunchCoordinator = createAppLaunchCoordinator(appLaunchGate);
 const appTelemetryCredentialService = createCredentialService();
-// D5 裁决区：上游 autoUpdateCredentialService（drorajwttoken Bearer 链，供 manifest feed 与
+// D5 裁决区：上游 autoUpdateCredentialService（zcodejwttoken Bearer 链，供 manifest feed 与
 // force-update gate 消费）随 MOD-ABSENT 两件保删除——本仓 GitHub feed 通道不使用 jwt 鉴权，
 // 传参侧（help/rollout 配置 fetcher）回落匿名请求，与本仓既有行为一致。
 async function resolveCurrentDroraEndpointOrigin() {
   return resolveDroraEndpointOrigin({
-    env: DRORA_ENV,
+    env: ZCODE_ENV,
     envBaseOrigin: resolveDroraEndpointEnvBaseOrigin(hostProcessLocalEnv),
     overrideOrigin: (await mainSettingService.get()).droraEndpointOrigin,
   });
@@ -993,7 +993,7 @@ const deviceMid = ensureDesktopDeviceMidSync();
 // 帮助和灰度分别维护各自裁剪后的配置缓存（鉴权传参随 D5 裁决区剔除——匿名请求，
 // 与本仓既有行为一致；上游侧该参数供登录态个性化配置，属 manifest 凭据链同族）。
 const readHelpConfig = createDesktopHelpConfigReader({
-  appVersion: DRORA_VERSION || app.getVersion(),
+  appVersion: ZCODE_VERSION || app.getVersion(),
   deviceMid,
   getClientLanguage: () => currentApplicationLocale,
   resolveEndpointOrigin: resolveCurrentDroraEndpointOrigin,
@@ -1001,7 +1001,7 @@ const readHelpConfig = createDesktopHelpConfigReader({
 // 同一个 /api/v1/client/configs fetcher 供两个灰度 rollout 共用（请求参数一致，
 // 各自独立缓存/去重，服务端按 data.configs.<key> 区分功能）。
 const electronClientConfigsFetcher = createElectronDesktopContextPromptConfigFetcher({
-  appVersion: DRORA_VERSION || app.getVersion(),
+  appVersion: ZCODE_VERSION || app.getVersion(),
   deviceMid,
   getClientLanguage: () => currentApplicationLocale,
   resolveEndpointOrigin: resolveCurrentDroraEndpointOrigin,
@@ -1016,7 +1016,7 @@ const rendererActionTraceRollout = createRendererActionTraceRollout({
 });
 const localTtftExporter = createLocalTtftExporter({
   env: { ...hostProcessLocalEnv, ...process.env },
-  version: DRORA_VERSION || app.getVersion(),
+  version: ZCODE_VERSION || app.getVersion(),
   logger,
 });
 ipcMain.on(PlatformChannels.ReportLocalTtftBatch, (_event, batch: unknown) =>
@@ -1034,13 +1034,13 @@ const armsUserIdentitySync = createArmsUserIdentitySync({
   deviceMid,
   setUser: (user) => armsRum.setConfig("user", user),
 });
-const webRemoteControlAppVersion = DRORA_VERSION || app.getVersion();
-const defaultDroraEndpointUrls = buildDroraEndpointUrls(DEFAULT_DRORA_ENDPOINT_ORIGIN, {
+const webRemoteControlAppVersion = ZCODE_VERSION || app.getVersion();
+const defaultDroraEndpointUrls = buildDroraEndpointUrls(DEFAULT_ZCODE_ENDPOINT_ORIGIN, {
   appVersion: webRemoteControlAppVersion,
 });
 const webRemoteControlRelayWsEnvOverride =
-  process.env["DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL"]?.trim();
-const webRemoteControlUrlEnvOverride = process.env["DRORA_WEB_REMOTE_CONTROL_URL"]?.trim();
+  process.env["ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL"]?.trim();
+const webRemoteControlUrlEnvOverride = process.env["ZCODE_WEB_REMOTE_CONTROL_URL"]?.trim();
 
 function extractOpenWorkspacePathFromDeepLinkUrl(url: string): string | null {
   try {
@@ -1090,7 +1090,7 @@ const webRemoteControlManager = createWebRemoteControlManager({
     });
   },
   relayWsUrl: resolveWebRemoteControlRelayWsUrl({
-    endpointOrigin: DEFAULT_DRORA_ENDPOINT_ORIGIN,
+    endpointOrigin: DEFAULT_ZCODE_ENDPOINT_ORIGIN,
     overrideUrl: webRemoteControlRelayWsEnvOverride,
   }),
   mobileRemoteControlUrl: webRemoteControlUrlEnvOverride || defaultDroraEndpointUrls.remoteUrl,
@@ -1490,7 +1490,7 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
 
 function exitPreparedApp(reason: string): never | void {
   logger.info(`[app-quit] exiting prepared app (${reason})`);
-  if (process.env.DRORA_E2E_RUN_ID?.trim()) {
+  if (process.env.ZCODE_E2E_RUN_ID?.trim()) {
     flushMainE2ECoverage((error) => {
       logger.warn("[e2e-coverage] main coverage flush failed", error);
     });
@@ -1712,7 +1712,7 @@ function shouldConfirmAppQuit() {
   // 开发环境里的普通会话经常需要重启 Electron，只在 production 下拦截，避免打断调试。
   // 正在创建的 worktree 关闭后无法恢复，任何环境都要确认。
   return (
-    (DRORA_ENV === "production" && getRunningAgentSessionCount() > 0) ||
+    (ZCODE_ENV === "production" && getRunningAgentSessionCount() > 0) ||
     getCreatingWorktreeCount() > 0
   );
 }
@@ -1745,7 +1745,7 @@ function confirmWindowCloseWithQuitBlockers(win: BrowserWindow): boolean {
 
 function confirmAppQuit(originWindow?: BrowserWindow | null) {
   if (!shouldConfirmAppQuit()) {
-    logger.info(`[app-quit] quit confirmation skipped in ${DRORA_ENV}`);
+    logger.info(`[app-quit] quit confirmation skipped in ${ZCODE_ENV}`);
     return true;
   }
 
@@ -1828,14 +1828,14 @@ async function executeDesktopCommandForApp(
 }
 
 async function resolveDroraEndpointSelection(): Promise<"production" | "test" | "custom"> {
-  if (DRORA_ENV === "production") {
+  if (ZCODE_ENV === "production") {
     return "production";
   }
   const origin = await resolveCurrentDroraEndpointOrigin();
-  if (origin === DEFAULT_DRORA_ENDPOINT_ORIGIN) {
+  if (origin === DEFAULT_ZCODE_ENDPOINT_ORIGIN) {
     return "production";
   }
-  if (origin === TEST_DRORA_ENDPOINT_ORIGIN) {
+  if (origin === TEST_ZCODE_ENDPOINT_ORIGIN) {
     return "test";
   }
   return "custom";
@@ -2096,7 +2096,7 @@ function openUpdateStatusWindow() {
       `[auto-update] update status window shown visible=${win.isVisible()} focused=${win.isFocused()} bounds=${JSON.stringify(win.getBounds())}`,
     );
   };
-  // 更新状态窗口同样挂载了 window.drora preload，导航守卫与主窗口共用同一判定。
+  // 更新状态窗口同样挂载了 window.zcode preload，导航守卫与主窗口共用同一判定。
   guardWindowNavigation(win.webContents, logger);
   win.webContents.on("dom-ready", () => {
     logger.info("[auto-update] update status window dom-ready");
@@ -2404,10 +2404,10 @@ app.whenReady().then(async () => {
       : {}),
     logger: console,
     // e2e L05（配额）：只在 e2e run 里允许缩小注册表容量。
-    ...(process.env.DRORA_E2E_RUN_ID?.trim() &&
-    Number.isInteger(Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES)) &&
-    Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) > 0
-      ? { registryMaxEntries: Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) }
+    ...(process.env.ZCODE_E2E_RUN_ID?.trim() &&
+    Number.isInteger(Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES)) &&
+    Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) > 0
+      ? { registryMaxEntries: Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) }
       : {}),
   });
   installBrowserLocalPreview(session.fromPartition(EMBEDDED_BROWSER_PARTITION), (message) =>
@@ -2480,7 +2480,7 @@ app.whenReady().then(async () => {
     dataRoot: getDroraDataRootDir(),
     release: resolvePreinstalledToolsRelease({
       runtimeEnv: desktopRuntimeEnv,
-      productFlavor: DRORA_PRODUCT_FLAVOR,
+      productFlavor: ZCODE_PRODUCT_FLAVOR,
     }),
     tools,
     windowsEntryShim: resolvePreinstalledEntryShimPath(),
@@ -2517,7 +2517,7 @@ app.whenReady().then(async () => {
     // 打包态必须与 NSIS 快捷方式使用同一 AUMID，否则 Shell 把它们当成不同应用。
     // 使用构建期产品身份，不依赖用户机器环境；开发态继续保持独立身份。
     app.setAppUserModelId(
-      resolveWindowsAppUserModelIdForFlavor(DRORA_PRODUCT_FLAVOR, { isPackaged: app.isPackaged }),
+      resolveWindowsAppUserModelIdForFlavor(ZCODE_PRODUCT_FLAVOR, { isPackaged: app.isPackaged }),
     );
   }
 
@@ -2573,7 +2573,7 @@ app.whenReady().then(async () => {
   // 不向 Preview 渠道提供更新。构建期未启用自动更新时同样不更新
   // （见 docs/desktop/build-time-optional-capabilities.md）。
   void initAutoUpdater({
-    enabled: DRORA_PRODUCT_FLAVOR === "production" && DRORA_AUTO_UPDATE_ENABLED,
+    enabled: ZCODE_PRODUCT_FLAVOR === "production" && ZCODE_AUTO_UPDATE_ENABLED,
     onBeforeQuitAndInstall: async () => {
       notifyStabilityLifecycle("update_install");
       await prepareAppQuit("auto-update quitAndInstall", "update-install");
@@ -2824,7 +2824,7 @@ app.whenReady().then(async () => {
     armsCustomContext: {
       deviceMid,
       platform: process.platform,
-      appVersion: DRORA_VERSION,
+      appVersion: ZCODE_VERSION,
       armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
     },
     finalArmsCustomEventE2EEnabled: shouldEnableE2ETestBridge(process.env),
@@ -2873,24 +2873,24 @@ app.whenReady().then(async () => {
   configureDesktopStabilityTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopResourceTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopMcpTelemetry({
     deviceMid,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopNetworkTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   registerDesktopStabilityMonitors(logger, crashCapturePaths);
@@ -2900,7 +2900,7 @@ app.whenReady().then(async () => {
   const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
   registerDesktopDroraDataSizeTelemetry({
     context: {
-      appVersion: DRORA_VERSION,
+      appVersion: ZCODE_VERSION,
       armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
       dataRootKind:
         resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",

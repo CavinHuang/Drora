@@ -221,7 +221,7 @@ function formatAgentName(agent: string, intl: ReturnType<typeof useDroraIntl>["i
     case "agents":
       return intl.formatMessage({ id: "settingsSync.agent.agents" });
     case "drora":
-      return intl.formatMessage({ id: "settingsSync.agent.drora" });
+      return intl.formatMessage({ id: "settingsSync.agent.zcode" });
     default:
       return agent;
   }

@@ -22,7 +22,7 @@ import { reloadElectronSessionPreservingBrowserProfile } from "#e2e/helpers/e2e-
 import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboarding";
 import {
   CN_UNLINKED_E2E_UPSTREAM_TOKEN,
-  CN_UNLINKED_E2E_DRORA_JWT,
+  CN_UNLINKED_E2E_ZCODE_JWT,
   buildCnUnlinkedSessionCredentials,
 } from "#e2e/helpers/start-plan-cn-unlinked-fixture";
 import { selectRegistryProviderModelById } from "#e2e/helpers/upstream-provider";
@@ -47,7 +47,7 @@ describe("AUTH-CN-START: 国内登录未关联 BigModel 时使用 Start Plan", (
 
   it("CNS-01: 只显示 BigModel 的 Start，用 Drora JWT 查询并可选择 Start 模型", async function () {
     this.timeout(240_000);
-    const upstream = process.env.DRORA_E2E_CODING_PLAN_MOCK_URL;
+    const upstream = process.env.ZCODE_E2E_CODING_PLAN_MOCK_URL;
     if (!upstream) throw new Error("Missing isolated account control plane");
     await prepareV4ConversationE2E({ skipProvider: true });
     // Start balance 返回有效体验套餐与 GLM-5.3 额度；同时清空控制面请求记录。
@@ -67,7 +67,7 @@ describe("AUTH-CN-START: 国内登录未关联 BigModel 时使用 Start Plan", (
           string
         >;
         for (const key of Object.keys(credentials)) {
-          if (key.startsWith("oauth:") || key === "drorajwttoken") delete credentials[key];
+          if (key.startsWith("oauth:") || key === "zcodejwttoken") delete credentials[key];
         }
         Object.assign(credentials, buildCnUnlinkedSessionCredentials());
         await writeFile(credentialsFile, JSON.stringify(credentials), "utf8");
@@ -113,7 +113,7 @@ describe("AUTH-CN-START: 国内登录未关联 BigModel 时使用 Start Plan", (
       upstream,
       (request) =>
         request.path === "/api/v1/oauth/profile" &&
-        request.headers.authorization === `Bearer ${CN_UNLINKED_E2E_DRORA_JWT}`,
+        request.headers.authorization === `Bearer ${CN_UNLINKED_E2E_ZCODE_JWT}`,
       "启动后台补关联没有查询 profile",
     );
     const availability = await readAccountAvailability();
@@ -146,7 +146,7 @@ describe("AUTH-CN-START: 国内登录未关联 BigModel 时使用 Start Plan", (
       requests.some(
         (request) =>
           request.path === "/api/v1/zcode-plan/billing/balance" &&
-          request.headers.authorization === `Bearer ${CN_UNLINKED_E2E_DRORA_JWT}`,
+          request.headers.authorization === `Bearer ${CN_UNLINKED_E2E_ZCODE_JWT}`,
       ),
     ).toBe(true);
     expect(
@@ -189,7 +189,7 @@ describe("AUTH-CN-START: 国内登录未关联 BigModel 时使用 Start Plan", (
 async function artifactPath(name: string): Promise<string> {
   // 产物目录可能尚未创建；截图与诊断 JSON 写入前统一确保存在。
   const dir = join(
-    process.env.DRORA_E2E_ARTIFACT_DIR || join(process.cwd(), ".e2e-artifacts"),
+    process.env.ZCODE_E2E_ARTIFACT_DIR || join(process.cwd(), ".e2e-artifacts"),
     "start-plan-cn-unlinked",
   );
   await mkdir(dir, { recursive: true });

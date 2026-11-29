@@ -243,11 +243,11 @@ const smokeTestHostTarget = async (target, binaryPath) => {
     try {
       const env = {
         ...process.env,
-        DRORA_STORAGE_DIR: storageRoot,
+        ZCODE_STORAGE_DIR: storageRoot,
       };
-      delete env.DRORA_BFS_BINARY;
-      delete env.DRORA_RG_BINARY;
-      delete env.DRORA_UGREP_BINARY;
+      delete env.ZCODE_BFS_BINARY;
+      delete env.ZCODE_RG_BINARY;
+      delete env.ZCODE_UGREP_BINARY;
       run(binaryPath, ["--version"], {
         env,
       });

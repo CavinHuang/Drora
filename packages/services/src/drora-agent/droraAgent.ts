@@ -258,7 +258,7 @@ export interface DroraAgentWorkspaceRuntimeIdentity {
   workspaceKey: string;
 }
 
-export const DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE = "DRORA_AGENT_RUNTIME_UNAVAILABLE";
+export const ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE = "ZCODE_AGENT_RUNTIME_UNAVAILABLE";
 
 export type DroraAgentRuntimePolicy = "start-if-needed" | "existing-only";
 
@@ -857,7 +857,7 @@ export interface IDroraAgentService {
   listPluginUiSurfaces(
     params: DroraAgentWorkspaceTarget,
   ): Promise<DroraPluginsListUiSurfacesResult>;
-  // 已保存工作流的 GUI 中枢：workspace 级、无会话，每次调用现扫 `<cwd>/.drora/workflows/`。
+  // 已保存工作流的 GUI 中枢：workspace 级、无会话，每次调用现扫 `<cwd>/.zcode/workflows/`。
   // 全局档传 `scope: "global"`：带 workspace 就用它当载体，不带则由 services 层自选本机载体运行时。
   listSavedWorkflows(params: DroraAgentListSavedWorkflowsParams): Promise<DroraWorkflowsListResult>;
   getSavedWorkflow(params: DroraAgentGetSavedWorkflowParams): Promise<DroraWorkflowsGetResult>;

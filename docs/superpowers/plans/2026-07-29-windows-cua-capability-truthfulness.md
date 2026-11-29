@@ -354,7 +354,7 @@ const backend = createElectronNativeBackend({
   adapter,
   axSource,
   brokerInfo: {
-    bundle_id: "dev.drora.cua.helper",
+    bundle_id: "dev.zcode.cua.helper",
     display_name: "Drora Computer Use",
     permission_mode: "product",
     version: "0.0.0-test",

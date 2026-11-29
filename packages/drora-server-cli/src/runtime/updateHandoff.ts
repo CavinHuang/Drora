@@ -42,8 +42,8 @@ async function runDaemonLauncher(
     {
       env: {
         ...process.env,
-        DRORA_DATA_BASE_DIR: layout.dataBaseDir,
-        DRORA_SERVER_ROOT: layout.serverRoot,
+        ZCODE_DATA_BASE_DIR: layout.dataBaseDir,
+        ZCODE_SERVER_ROOT: layout.serverRoot,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },

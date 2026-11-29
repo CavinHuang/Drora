@@ -759,8 +759,8 @@ agent key 只用不带 Unicode flag 的 `/[^a-zA-Z0-9_-]/g` 将每个不匹配�
 | scope     | Drora root                                           |
 | --------- | ---------------------------------------------------- |
 | `user`    | `<storage.dir>/agent-memory/<agent-key>/`            |
-| `project` | `<workspace>/.drora/agent-memory/<agent-key>/`       |
-| `local`   | `<workspace>/.drora/agent-memory-local/<agent-key>/` |
+| `project` | `<workspace>/.zcode/agent-memory/<agent-key>/`       |
+| `local`   | `<workspace>/.zcode/agent-memory-local/<agent-key>/` |
 
 project/local root 在 child 实际启动时按该次 workspace 解析，不能固定为 app 启动 cwd。
 Main Agent Memory、Recall、Extraction 和 Dream 不共享这些目录。

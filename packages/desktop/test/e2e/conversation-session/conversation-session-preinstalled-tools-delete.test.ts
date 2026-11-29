@@ -39,9 +39,9 @@ import {
   waitForResourceManagerReady,
 } from "#e2e/helpers/resource-manager";
 
-const fixtureUrl = () => process.env.DRORA_E2E_PREINSTALL_FIXTURE_URL!;
+const fixtureUrl = () => process.env.ZCODE_E2E_PREINSTALL_FIXTURE_URL!;
 const screenshot = (name: string) =>
-  browser.saveScreenshot(`${process.env.DRORA_E2E_ARTIFACT_DIR}/lop-delete-${name}.png`);
+  browser.saveScreenshot(`${process.env.ZCODE_E2E_ARTIFACT_DIR}/lop-delete-${name}.png`);
 async function openDialog() {
   await $('[data-testid="workspace-help-menu-trigger"]').click();
   await $('[data-testid="workspace-help-menu-preinstalled-tools"]').click();
@@ -252,9 +252,9 @@ describe("预装工具删除与存储（待审核）", () => {
       await browser.execute(async () =>
         (
           window as typeof window & {
-            drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+            zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
           }
-        ).drora.getPreinstalledToolsState(),
+        ).zcode.getPreinstalledToolsState(),
       );
       expect((await stat(oldAfterPublish)).isDirectory()).toBe(true);
       const oldBusy = join(versions, "fixture-old-busy");
@@ -354,7 +354,7 @@ describe("预装工具删除与存储（待审核）", () => {
       await switchToElectronRendererTarget(isMainRendererUrl);
 
       await writeFile(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "lop-delete-facts.json"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "lop-delete-facts.json"),
         JSON.stringify(
           {
             release,

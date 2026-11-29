@@ -24,8 +24,8 @@
 
 ## 关键约束
 
-- 默认使用 `DRORA_FEEDBACK_BASE_URL`，未设置时回退到 `https://feedback.example.invalid`。
-- 管理接口认证使用 `Authorization: Bearer $DRORA_FEEDBACK_ADMIN_JWT`。
+- 默认使用 `ZCODE_FEEDBACK_BASE_URL`，未设置时回退到 `https://feedback.example.invalid`。
+- 管理接口认证使用 `Authorization: Bearer $ZCODE_FEEDBACK_ADMIN_JWT`。
 - 若 token 不存在，走设备授权流程，不要伪造 token。
 - 写操作前先读取工单上下文，确认工单号、状态和用户意图。
 - 危险操作 `delete` 必须用户明确要求才可执行。

@@ -14,7 +14,7 @@ import { createSqliteSessionStore } from "@drora/adapters/storage";
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
   elideSessionSnapshotForIndex,
-  DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   droraProtocolMethods,
   droraMessagePartSchema,
   droraSessionCancelBackgroundTaskResultSchema,
@@ -875,7 +875,7 @@ describe("DroraProtocolAgentServer", () => {
 
   it("hydrates image artifact file parts when building session snapshots", async () => {
     const sessionId = "sess_image_artifact" as SessionId;
-    const artifactUri = "drora-artifact://sess_image_artifact/tool-result-image";
+    const artifactUri = "zcode-artifact://sess_image_artifact/tool-result-image";
     const app = createFakeApp(
       { sessionId },
       {
@@ -1412,7 +1412,7 @@ describe("DroraProtocolAgentServer", () => {
   });
 
   it("routes attachment begin/chunk/commit/abort without a full-data RPC", async () => {
-    const writePromptAttachment = vi.fn(async () => ({ ref: "drora-artifact://upload/server" }));
+    const writePromptAttachment = vi.fn(async () => ({ ref: "zcode-artifact://upload/server" }));
     const server = new DroraProtocolAgentServer({
       createDroraApp: (options) => createFakeApp(options, { writePromptAttachment }),
       cwd: workspace.workspacePath,
@@ -1456,14 +1456,14 @@ describe("DroraProtocolAgentServer", () => {
         method: V4_METHODS.attachmentCommit,
         params: common,
       }),
-    ).resolves.toEqual({ ref: "drora-artifact://upload/server" });
+    ).resolves.toEqual({ ref: "zcode-artifact://upload/server" });
     await expect(
       requestResult(server, {
         id: "attachment-commit-retry",
         method: V4_METHODS.attachmentCommit,
         params: common,
       }),
-    ).resolves.toEqual({ ref: "drora-artifact://upload/server" });
+    ).resolves.toEqual({ ref: "zcode-artifact://upload/server" });
     await expect(
       requestResult(server, {
         id: "attachment-abort",
@@ -1717,7 +1717,7 @@ describe("DroraProtocolAgentServer", () => {
       await mkdir(join(pluginRoot, ".zcode-plugin"), { recursive: true });
       await mkdir(workspacePath, { recursive: true });
       await writeFile(
-        join(root, "drora.json"),
+        join(root, "zcode.json"),
         JSON.stringify({
           plugins: {
             dirs: [pluginRoot],
@@ -1789,7 +1789,7 @@ describe("DroraProtocolAgentServer", () => {
       await mkdir(join(root, ".git"));
       await mkdir(workspacePath, { recursive: true });
       await writeFile(
-        join(root, "drora.json"),
+        join(root, "zcode.json"),
         JSON.stringify({
           mcp: {
             servers: {
@@ -3132,7 +3132,7 @@ describe("DroraProtocolAgentServer", () => {
     ]);
     expect(liveEvents[1]?.payload).toMatchObject({
       _meta: {
-        drora: {
+        zcode: {
           apiRetry: {
             attempt: 2,
             errorStatus: 502,
@@ -3224,7 +3224,7 @@ describe("DroraProtocolAgentServer", () => {
       .map((notification) => droraSessionEventSchema.parse(notification.params));
     expect(liveEvents.at(-1)?.payload).toMatchObject({
       _meta: {
-        drora: {
+        zcode: {
           apiRetry: {
             attempt: 3,
             errorStatus: null,
@@ -3267,7 +3267,7 @@ describe("DroraProtocolAgentServer", () => {
       type: "streamRecovery.updated",
       payload: {
         _meta: {
-          drora: {
+          zcode: {
             apiRetry: {
               attempt: 4,
               errorStatus: null,
@@ -4182,13 +4182,13 @@ describe("DroraProtocolAgentServer", () => {
         params: { workspace },
       });
 
-      await vi.advanceTimersByTimeAsync(DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS);
 
       await expect(resultPromise).resolves.toMatchObject({
         error: {
           code: -32022,
           data: {
-            timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+            timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
           },
         },
       });

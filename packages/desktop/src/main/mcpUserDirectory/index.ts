@@ -36,11 +36,11 @@ interface DirectoryMcpDescriptor {
   configKeyName: McpConfigKeyName;
 }
 
-const DRORA_MCP_DESCRIPTOR: DirectoryMcpDescriptor = {
+const ZCODE_MCP_DESCRIPTOR: DirectoryMcpDescriptor = {
   source: "droraagentmcp",
   directorySource: "drora",
   userConfigDirSegments: [".drora", "cli"],
-  workspaceConfigDirSegments: [".drora"],
+  workspaceConfigDirSegments: [".zcode"],
   fileName: "config.json",
   format: "json",
   configKeyName: "mcp.servers",
@@ -67,7 +67,7 @@ function resolveUserHomeDir(): string {
 }
 
 const DIRECTORY_MCP_DESCRIPTORS: readonly DirectoryMcpDescriptor[] = [
-  DRORA_MCP_DESCRIPTOR,
+  ZCODE_MCP_DESCRIPTOR,
   AGENTS_MCP_DESCRIPTOR,
 ];
 
@@ -88,7 +88,7 @@ function buildDirectoryConfigPath(
 }
 
 function getUserCliConfigPath(): string {
-  return buildDirectoryConfigPath(DRORA_MCP_DESCRIPTOR, "user");
+  return buildDirectoryConfigPath(ZCODE_MCP_DESCRIPTOR, "user");
 }
 
 function buildDirectoryMcpLocation(
@@ -347,25 +347,25 @@ async function readDirectoryServersFromPreferredSources(
   workspacePath?: string,
 ): Promise<NativeMcpServerRecord[]> {
   const droraServers = await readDirectoryServersFromFile(
-    DRORA_MCP_DESCRIPTOR,
+    ZCODE_MCP_DESCRIPTOR,
     scope,
     workspacePath,
   );
-  // `.drora` 是强优先级来源；只要读到 MCP server，同 scope 的 `.agents` 就不再参与。
+  // `.zcode` 是强优先级来源；只要读到 MCP server，同 scope 的 `.agents` 就不再参与。
   if (droraServers.length > 0) {
     return droraServers;
   }
   return readDirectoryServersFromFile(AGENTS_MCP_DESCRIPTOR, scope, workspacePath);
 }
 
-/** 写前重读 `.drora` 的 server map，只改 update 涉及的 server，其他字段原样保留。 */
+/** 写前重读 `.zcode` 的 server map，只改 update 涉及的 server，其他字段原样保留。 */
 async function updateDroraServersInFile(
   scope: Exclude<McpScope, "common">,
   workspacePath: string | undefined,
   update: (servers: Record<string, Record<string, unknown>>) => void,
 ): Promise<void> {
-  const filePath = buildDirectoryConfigPath(DRORA_MCP_DESCRIPTOR, scope, workspacePath);
-  const key = DRORA_MCP_DESCRIPTOR.configKeyName;
+  const filePath = buildDirectoryConfigPath(ZCODE_MCP_DESCRIPTOR, scope, workspacePath);
+  const key = ZCODE_MCP_DESCRIPTOR.configKeyName;
   await updateJsonObjectFile(filePath, (current) => {
     const servers = { ...migrateLegacyEnableFlag(readServerMapFromJson(current, key)).servers };
     update(servers);
@@ -400,7 +400,7 @@ export async function saveCliMcpToUserDirectory(
     const scope: Exclude<McpScope, "common"> = payload.projectPath ? "workspace" : "user";
     const location =
       payload.location ??
-      buildDirectoryMcpLocation(DRORA_MCP_DESCRIPTOR, scope, payload.projectPath);
+      buildDirectoryMcpLocation(ZCODE_MCP_DESCRIPTOR, scope, payload.projectPath);
     await writeServerEnabledToFile(
       findDescriptorByLocation(location),
       location,

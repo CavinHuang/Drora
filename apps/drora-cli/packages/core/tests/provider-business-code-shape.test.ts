@@ -5,7 +5,7 @@ import { tryCreateProviderBusinessModelErrorFromMetadata } from "../src/runtime/
 describe("provider business code shape", () => {
   it("does not treat a multi-line script in code as a provider business code", () => {
     const error = tryCreateProviderBusinessModelErrorFromMetadata({
-      gateway: { code: "const root = process.env.DRORA_PLUGIN_ROOT;\nawait run();" },
+      gateway: { code: "const root = process.env.ZCODE_PLUGIN_ROOT;\nawait run();" },
     });
 
     expect(error).toBeUndefined();

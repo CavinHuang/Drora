@@ -27,8 +27,8 @@ Hook 名称与命令                                      [信任] [开关]
 未变化声明继续命中原 Trust。`onError: "deny"`（Hook 失败时拦截工具调用）也算执行语义：
 加上或去掉它都会改变 digest；不写或写成 `allow` 不改变 digest。
 
-声明直接调用的工作区脚本也算在内，例如 `./scripts/check.sh`、`bash .drora/hook.sh`，
-或 process 类型的 `{ "command": "node", "args": [".drora/audit.mjs"] }`。脚本内容变化后该条恢复未信任，
+声明直接调用的工作区脚本也算在内，例如 `./scripts/check.sh`、`bash .zcode/hook.sh`，
+或 process 类型的 `{ "command": "node", "args": [".zcode/audit.mjs"] }`。脚本内容变化后该条恢复未信任，
 重新信任后恢复。会话进行中脚本被改，这条 Hook 在本会话中每次运行前都会被拦下，直到脚本恢复为已信任的内容；
 在设置页重新信任后，新开任务才按新内容运行。若它是配置了 `onError: "deny"` 的 PreToolUse 守卫，本会话中的工具调用会持续被拒绝。
 新开任务时入口脚本已不存在，这条 Hook 不能信任、会被跳过，守卫不再拦截工具调用；请恢复脚本后重新信任。升级后，这类 Hook 需要重新信任一次。

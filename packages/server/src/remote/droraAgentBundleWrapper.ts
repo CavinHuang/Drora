@@ -12,7 +12,7 @@ export function buildRemoteAgentBundleWrapper(runtimeResourceDir: string): strin
   return [
     "#!/bin/sh",
     "set -eu",
-    'runtime_root="${DRORA_SERVER_RUNTIME_ROOT:-$HOME/.drora/server}"',
+    'runtime_root="${ZCODE_SERVER_RUNTIME_ROOT:-$HOME/.drora/server}"',
     `exec "$runtime_root/node" "$HOME/.drora/server/agents/${runtimeResourceDir}/${REMOTE_AGENT_BUNDLE_NAME}" "$@"`,
     "",
   ].join("\n");

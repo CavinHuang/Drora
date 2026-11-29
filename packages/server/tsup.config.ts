@@ -22,10 +22,10 @@ const { environment: droraEnv, content: droraBuiltinProviderConfigJson } =
   await loadBuiltinProviderConfig();
 
 export const SERVER_HTTP_DEFINES = {
-  __DRORA_VERSION__: JSON.stringify(version),
-  __DRORA_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
-  __DRORA_ENV__: JSON.stringify(droraEnv),
-  __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
+  __ZCODE_VERSION__: JSON.stringify(version),
+  __ZCODE_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
+  __ZCODE_ENV__: JSON.stringify(droraEnv),
+  __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
 };
 
 function createSharedDefines() {

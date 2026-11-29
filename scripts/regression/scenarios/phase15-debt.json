@@ -30,7 +30,7 @@
       "ops": [
         {
           "op": "writeFile",
-          "path": ".drora/skills/dynamic-workflows/SKILL.md",
+          "path": ".zcode/skills/dynamic-workflows/SKILL.md",
           "content": "---\nname: dynamic-workflows\ndescription: dynamic-workflows 门种子（电池夹具）\n---\n门种子正文"
         },
         {

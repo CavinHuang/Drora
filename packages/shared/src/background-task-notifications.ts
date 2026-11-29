@@ -131,12 +131,12 @@ export function attachDroraBackgroundTaskNotificationToRaw(
   }
   const record = asPlainRecord(raw);
   const meta = asPlainRecord(record._meta);
-  const drora = asPlainRecord(meta.drora);
+  const drora = asPlainRecord(meta.zcode);
   return {
     ...record,
     _meta: {
       ...meta,
-      drora: {
+      zcode: {
         ...drora,
         taskNotification: notification,
       },

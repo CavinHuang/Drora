@@ -170,7 +170,7 @@ D82 的 Web transport 偶发等待超时保留记录：当前与重构前 checko
 
 旧 checkout 为 `ad1fc7d414ee71c58d3539efdeb028b5d6e2e8f4`。先在旧 checkout 执行 `pnpm install --offline --ignore-scripts --frozen-lockfile`、`pnpm exec tsc -b apps/drora-cli/packages/contracts`；不将新版 workspace 包软链给旧代码。通过现有 Node tsx loader 执行 `scripts/verify-project-upgrade.mts <对应 checkout 根> <phase> <隔离目录>`，四个 phase 依次为 `old-seed`、`upgrade`、`old-write`、`reupgrade`。
 
-隔离目录名必须以 `drora-project-upgrade-` 开头，HOME/USERPROFILE/DRORA_DATA_BASE_DIR 在每个进程启动前全部指向该目录。旧版真实 TaskIndexRepo/SqliteSessionStore 新建数据，新版升级，旧版实际改名/删除/新建，新版再升级。正文/FK、旧 checksum、已有归属、新行首次归属、旧意图交接及清位均通过。CLI 端口在进程内直连真实 Store；旧 CLI 仍列出新软删除会话是已接受的降级限制。
+隔离目录名必须以 `drora-project-upgrade-` 开头，HOME/USERPROFILE/ZCODE_DATA_BASE_DIR 在每个进程启动前全部指向该目录。旧版真实 TaskIndexRepo/SqliteSessionStore 新建数据，新版升级，旧版实际改名/删除/新建，新版再升级。正文/FK、旧 checksum、已有归属、新行首次归属、旧意图交接及清位均通过。CLI 端口在进程内直连真实 Store；旧 CLI 仍列出新软删除会话是已接受的降级限制。
 
 ### 未验证范围与收尾
 

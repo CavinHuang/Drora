@@ -112,7 +112,7 @@
 现状：
 
 - AES-256-GCM 使用随机 IV，算法选择合理。
-- 如果未设置 `DRORA_CREDENTIAL_SECRET`，密钥由 `platform + homedir + username` 推导。
+- 如果未设置 `ZCODE_CREDENTIAL_SECRET`，密钥由 `platform + homedir + username` 推导。
 
 风险：
 
@@ -134,7 +134,7 @@
 
 现状：
 
-- Renderer 可通过 `window.drora.openExternal(url)` 发送任意字符串到 main。
+- Renderer 可通过 `window.zcode.openExternal(url)` 发送任意字符串到 main。
 - main 直接 `shell.openExternal(url)`，没有协议 allowlist。
 - 另一个 webview popup 路径已有 `isAllowedEmbeddedBrowserNewWindowUrl` 校验，说明项目已有相邻防护模式。
 

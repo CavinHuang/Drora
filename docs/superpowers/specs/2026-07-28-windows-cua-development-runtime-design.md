@@ -261,10 +261,10 @@ ordinary MCP server -> broker credentials
 Drora local Host starts
   |
   |-- platform == win32?
-  |-- DRORA_CUA_PRODUCT_HELPER enabled?
+  |-- ZCODE_CUA_PRODUCT_HELPER enabled?
   |-- local host only?
   |-- official CUA plugin enabled for workspace?
-  |-- DRORA_CUA_DEV_ROOT resolves to allowed source root?
+  |-- ZCODE_CUA_DEV_ROOT resolves to allowed source root?
   |
   | no -> no Helper, no credentials, no CUA MCP injection
   |
@@ -326,7 +326,7 @@ STOPPED
 新增显式开发配置：
 
 ```text
-DRORA_CUA_DEV_ROOT=C:\Users\dev\drora-cua
+ZCODE_CUA_DEV_ROOT=C:\Users\dev\drora-cua
 ```
 
 语义：
@@ -348,8 +348,8 @@ pnpm install
 pnpm build
 pnpm rebuild:native
 
-set DRORA_CUA_PRODUCT_HELPER=1
-set DRORA_CUA_DEV_ROOT=C:\Users\dev\drora-cua
+set ZCODE_CUA_PRODUCT_HELPER=1
+set ZCODE_CUA_DEV_ROOT=C:\Users\dev\drora-cua
 pnpm dev:desktop
 ```
 

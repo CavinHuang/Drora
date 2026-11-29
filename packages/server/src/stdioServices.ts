@@ -7,9 +7,9 @@ import { createServerCredentialCipher } from "@drora/shared/credential-security"
 import type { IChannel } from "@drora/rpc";
 import {
   parseServiceAuthorityMode,
-  DRORA_REMOTE_HTTP_PROXY_ENV_KEY,
-  DRORA_REMOTE_NO_PROXY_ENV_KEY,
-  DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
+  ZCODE_REMOTE_HTTP_PROXY_ENV_KEY,
+  ZCODE_REMOTE_NO_PROXY_ENV_KEY,
+  ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
 } from "@drora/shared";
 
 export interface CreateStdioServicesOptions {
@@ -27,12 +27,12 @@ export interface RemoteAgentNetworkOptions {
 export function resolveRemoteAgentNetworkFromEnv(
   env: Record<string, string | undefined>,
 ): RemoteAgentNetworkOptions | undefined {
-  if (env[DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY]?.trim() !== "1") {
+  if (env[ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY]?.trim() !== "1") {
     return undefined;
   }
   return {
-    httpProxy: env[DRORA_REMOTE_HTTP_PROXY_ENV_KEY]?.trim() || undefined,
-    noProxy: env[DRORA_REMOTE_NO_PROXY_ENV_KEY]?.trim() || undefined,
+    httpProxy: env[ZCODE_REMOTE_HTTP_PROXY_ENV_KEY]?.trim() || undefined,
+    noProxy: env[ZCODE_REMOTE_NO_PROXY_ENV_KEY]?.trim() || undefined,
   };
 }
 

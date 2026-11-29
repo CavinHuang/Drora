@@ -75,7 +75,7 @@ function isCodingPlanEmbeddedWebviewSrc(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -102,7 +102,7 @@ function isCodingPlanWebviewUrl(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -121,7 +121,7 @@ function isCodingPlanPaymentCallbackUrl(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -294,7 +294,7 @@ function isAllowedEmbeddedBrowserNewWindowUrl(url: string): boolean {
   }
 }
 
-// 挂载 window.drora preload 的窗口（主窗口、更新状态窗口）顶层导航只能停留在应用自身的渲染入口。
+// 挂载 window.zcode preload 的窗口（主窗口、更新状态窗口）顶层导航只能停留在应用自身的渲染入口。
 // Mermaid SVG 的 <a xlink:href> 不经过应用链接组件，点击即在窗口内顶层导航，因此在主进程导航边界统一拦截。
 // 子 frame 不注入 preload（未开启 nodeIntegrationInSubFrames），不在此范围内。
 export function guardWindowNavigation(
@@ -511,7 +511,7 @@ function attachEmbeddedBrowserWindowOpenHandler(options: {
       if (
         isTrustedRewardsUrl(url, {
           dev: !app.isPackaged,
-          e2e: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+          e2e: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
         })
       )
         return;
@@ -680,7 +680,7 @@ export function createBrowserWindow(options: {
     return { action: "deny" };
   });
 
-  // ZP-20261105-19 / ZP-20261110-03：挂载了 window.drora preload 的窗口，导航到远程页面后
+  // ZP-20261105-19 / ZP-20261110-03：挂载了 window.zcode preload 的窗口，导航到远程页面后
   // 该页面会获得全部特权 IPC。远程链接只记录日志、不自动外开：守卫只负责拦截，链接如何打开由 UI 层决定。
   guardWindowNavigation(win.webContents, options.logger);
 
@@ -764,7 +764,7 @@ export function createBrowserWindow(options: {
       : embeddedBrowserJavaScriptDialogPreloadPath;
     const isRewardsWebview = isTrustedRewardsUrl(targetUrl, {
       dev: !app.isPackaged,
-      e2e: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+      e2e: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
     });
     if (isRewardsWebview) {
       webPreferences.preload = join(import.meta.dirname, "../preload/rewardsWebview.cjs");

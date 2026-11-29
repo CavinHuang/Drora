@@ -1,5 +1,5 @@
 import { createAgentStderrTail } from "#src/drora-agent/agentStderrCollector.js";
-import { DRORA_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@drora/shared/preinstalled-tools";
+import { ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@drora/shared/preinstalled-tools";
 import { spawnWindowsRuntimeHost } from "#src/windows-runtime-host/index.js";
 import { localRuntimeNetworkCapture } from "#src/drora-agent/localRuntimeNetworkCapture.js";
 import { resolveDroraAgentSpawnCwd } from "#src/drora-agent/droraAgentSpawnCwd.js";
@@ -15,10 +15,10 @@ import { GEN_UI_OUTPUT_DIRECTORY, GEN_UI_OUTPUT_ROOT_ENV } from "@drora/shared/n
 import { getAppConfigDir, getDroraDataRootDir } from "#src/paths.js";
 import {
   parseDroraProcessDiagnostic,
-  DRORA_AGENT_LIFECYCLE_LOG_MARKER,
-  DRORA_PROCESS_DIAGNOSTIC_NAME_MAX_CHARS,
-  DRORA_PROCESS_DIAGNOSTIC_MESSAGE_MAX_CHARS,
-  DRORA_PROCESS_DIAGNOSTIC_STACK_MAX_CHARS,
+  ZCODE_AGENT_LIFECYCLE_LOG_MARKER,
+  ZCODE_PROCESS_DIAGNOSTIC_NAME_MAX_CHARS,
+  ZCODE_PROCESS_DIAGNOSTIC_MESSAGE_MAX_CHARS,
+  ZCODE_PROCESS_DIAGNOSTIC_STACK_MAX_CHARS,
 } from "@drora/shared/process-diagnostic";
 import {
   classifyAgentProcessExitCause,
@@ -26,9 +26,9 @@ import {
   type AgentProcessExitCause,
 } from "@drora/shared/agent-crash-diagnostic";
 import {
-  DRORA_AGENT_RUNTIME,
-  DRORA_AGENT_PROVIDER,
-  DRORA_RUNTIME_ENV_KEY,
+  ZCODE_AGENT_RUNTIME,
+  ZCODE_AGENT_PROVIDER,
+  ZCODE_RUNTIME_ENV_KEY,
   resolveWorkspaceKey,
   resolveDroraRuntimeEnv,
   sanitizeDroraRuntimeEnv,
@@ -206,8 +206,8 @@ if (coverageDirectory) {
 export function buildE2EAgentCoverageEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
-  const artifactDir = env.DRORA_E2E_ARTIFACT_DIR?.trim();
-  if (env.DRORA_E2E_COVERAGE !== "1" || !artifactDir) {
+  const artifactDir = env.ZCODE_E2E_ARTIFACT_DIR?.trim();
+  if (env.ZCODE_E2E_COVERAGE !== "1" || !artifactDir) {
     return {};
   }
   const directory = resolve(artifactDir, "coverage", "raw", "cli");
@@ -304,7 +304,7 @@ function parseArgsJson(raw: string | undefined): string[] | undefined {
   }
   const parsed = JSON.parse(trimmed) as unknown;
   if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
-    throw new Error("DRORA_AGENT_SERVER_ARGS_JSON must be a JSON string array");
+    throw new Error("ZCODE_AGENT_SERVER_ARGS_JSON must be a JSON string array");
   }
   return parsed;
 }
@@ -360,7 +360,7 @@ function resolveBundledWorkspaceDroraAgentCommand(
   const distEntrypoint = findUpward("apps/drora-cli/packages/cli/dist/drora.cjs");
   if (distEntrypoint) {
     const useBytecode =
-      process.versions.electron && process.env.DRORA_DESKTOP_AGENT_BYTECODE === "1";
+      process.versions.electron && process.env.ZCODE_DESKTOP_AGENT_BYTECODE === "1";
     const entrypoint = useBytecode
       ? join(dirname(distEntrypoint), "drora.bytecode.cjs")
       : distEntrypoint;
@@ -395,7 +395,7 @@ function resolveBundledWorkspaceDroraAgentCommand(
 function resolveDeployedDroraAgentBinaryCommand(
   context: DroraAgentCommandResolverContext,
 ): DroraAgentCommand | null {
-  // 旧 resolver 只识别 DRORA_AGENT_SERVER_COMMAND env 和 monorepo 源码树。
+  // 旧 resolver 只识别 ZCODE_AGENT_SERVER_COMMAND env 和 monorepo 源码树。
   // SSH 远端把 drora-server.cjs 单文件部署到 ~/.drora/server/，宿主进程的 cwd 不在仓库内、
   // env 也不会被 ssh exec 继承，即使 drora-agent 已经部署到 ~/.drora/server/agents/glm/，
   // resolver 也找不到，第一次 getClient 就抛 "Drora agent server command is not configured"。
@@ -408,7 +408,7 @@ function resolveDeployedDroraAgentBinaryCommand(
   }
   return {
     command: binaryPath,
-    args: DRORA_AGENT_RUNTIME.spawnArgs,
+    args: ZCODE_AGENT_RUNTIME.spawnArgs,
     cwd: context.workspacePath,
   };
 }
@@ -431,7 +431,7 @@ function resolveElectronRuntimeDroraAgentCommand(
   }
   return {
     command: process.execPath,
-    args: [bundlePath, ...DRORA_AGENT_RUNTIME.spawnArgs],
+    args: [bundlePath, ...ZCODE_AGENT_RUNTIME.spawnArgs],
     storagePreparationEntry: bundlePath,
     cwd: context.workspacePath,
     // 关键：必须以纯 Node 模式启动，否则子进程会被当成 Electron/Chromium 子进程卡在 GPU 初始化。
@@ -442,13 +442,13 @@ function resolveElectronRuntimeDroraAgentCommand(
 export function resolveDefaultDroraAgentCommand(
   context: DroraAgentCommandResolverContext,
 ): DroraAgentCommand | null {
-  const command = process.env.DRORA_AGENT_SERVER_COMMAND?.trim();
+  const command = process.env.ZCODE_AGENT_SERVER_COMMAND?.trim();
   if (command) {
     return applyPresentationSurfaceToCommand(
       {
         command,
-        args: parseArgsJson(process.env.DRORA_AGENT_SERVER_ARGS_JSON) ?? ["app-server", "--stdio"],
-        cwd: process.env.DRORA_AGENT_SERVER_CWD?.trim() || context.workspacePath,
+        args: parseArgsJson(process.env.ZCODE_AGENT_SERVER_ARGS_JSON) ?? ["app-server", "--stdio"],
+        cwd: process.env.ZCODE_AGENT_SERVER_CWD?.trim() || context.workspacePath,
       },
       context.presentationSurface,
     );
@@ -835,7 +835,7 @@ export class DroraAgentProcessManager {
     this.reportProcessLifecycle((reporter) =>
       reporter.onReady?.({
         pid: managed.runtimePid!,
-        provider: DRORA_AGENT_PROVIDER,
+        provider: ZCODE_AGENT_PROVIDER,
         ...(this.lane ? { lane: this.lane } : {}),
         workspacePath: managed.workspace.workspacePath,
         readyAt: managed.readyAt!,
@@ -1178,7 +1178,7 @@ export class DroraAgentProcessManager {
     const resolveCommandDurationMs = Date.now() - resolveCommandStartedAt;
     if (!command) {
       throw new Error(
-        "Drora agent server command is not configured. Set DRORA_AGENT_SERVER_COMMAND before integration.",
+        "Drora agent server command is not configured. Set ZCODE_AGENT_SERVER_COMMAND before integration.",
       );
     }
     if (admissionSignal.aborted) {
@@ -1225,7 +1225,7 @@ export class DroraAgentProcessManager {
     if ((this.restartGenerationByWorkspaceKey.get(workspaceKey) ?? 0) !== startGeneration) {
       throw new Error("Drora agent process start was cancelled.");
     }
-    // app 以本地开发方式启动时，让 agent 子进程也带上 DRORA_RUNTIME_ENV=development；
+    // app 以本地开发方式启动时，让 agent 子进程也带上 ZCODE_RUNTIME_ENV=development；
     // 不再传 NODE_ENV，避免用户 shell/runtime 变量影响 Drora 运行模式或泄漏到 Bash 工具。
     const runtimeEnv = resolveDroraRuntimeEnv(process.env);
     log("Drora agent spawn preflight", {
@@ -1235,12 +1235,12 @@ export class DroraAgentProcessManager {
     const spawnRequestedAt = Date.now();
     const childEnv = {
       ...sanitizeDroraRuntimeEnv(process.env),
-      [DRORA_RUNTIME_ENV_KEY]: runtimeEnv,
+      [ZCODE_RUNTIME_ENV_KEY]: runtimeEnv,
       ...spawnEnv,
       ...effectiveCommand.env,
       // 管理入口由执行端 Host 决定，不能继承 shell 或部署命令中的桌面提示到远端。
-      [DRORA_PREINSTALLED_TOOLS_AVAILABLE_ENV]: spawnEnv[DRORA_PREINSTALLED_TOOLS_AVAILABLE_ENV],
-      ...(spawnEnv[DRORA_PREINSTALLED_TOOLS_AVAILABLE_ENV] ? { PATH: spawnEnv.PATH } : {}),
+      [ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV]: spawnEnv[ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV],
+      ...(spawnEnv[ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV] ? { PATH: spawnEnv.PATH } : {}),
       // 生成文件根目录由执行端 Host 唯一决定，保证 Agent 写入与 Host 读取授权一致。
       [GEN_UI_OUTPUT_ROOT_ENV]: join(getAppConfigDir(), GEN_UI_OUTPUT_DIRECTORY),
       // 身份/隔离语义使用 workspaceIdentity；cwd 继续使用 workspacePath。
@@ -1352,7 +1352,7 @@ export class DroraAgentProcessManager {
           this.reportProcessLifecycle((reporter) =>
             reporter.onException?.({
               pid: runtimePid!,
-              provider: DRORA_AGENT_PROVIDER,
+              provider: ZCODE_AGENT_PROVIDER,
               ...(this.lane ? { lane: this.lane } : {}),
               workspacePath: params.workspacePath,
               runtimeGeneration,
@@ -1362,17 +1362,17 @@ export class DroraAgentProcessManager {
                 // 脱敏占位符可能比原文长，必须再次限长，避免 IPC schema 拒绝合法异常。
                 name: redactAgentDiagnostic(diagnostic.name).slice(
                   0,
-                  DRORA_PROCESS_DIAGNOSTIC_NAME_MAX_CHARS,
+                  ZCODE_PROCESS_DIAGNOSTIC_NAME_MAX_CHARS,
                 ),
                 message: redactAgentDiagnostic(diagnostic.message).slice(
                   0,
-                  DRORA_PROCESS_DIAGNOSTIC_MESSAGE_MAX_CHARS,
+                  ZCODE_PROCESS_DIAGNOSTIC_MESSAGE_MAX_CHARS,
                 ),
                 ...(diagnostic.stack !== undefined
                   ? {
                       stack: redactAgentDiagnostic(diagnostic.stack).slice(
                         0,
-                        DRORA_PROCESS_DIAGNOSTIC_STACK_MAX_CHARS,
+                        ZCODE_PROCESS_DIAGNOSTIC_STACK_MAX_CHARS,
                       ),
                     }
                   : {}),
@@ -1475,7 +1475,7 @@ export class DroraAgentProcessManager {
         this.reportProcessLifecycle((reporter) =>
           reporter.onSpawn({
             pid: runtimePid!,
-            provider: DRORA_AGENT_PROVIDER,
+            provider: ZCODE_AGENT_PROVIDER,
             ...(this.lane ? { lane: this.lane } : {}),
             workspacePath: params.workspacePath,
             command: effectiveCommand.command,
@@ -1499,7 +1499,7 @@ export class DroraAgentProcessManager {
     if (!windowsRuntime) child.once("spawn", onSpawn);
     child.once("error", (error) => {
       errorLog(
-        `Drora agent process error${this.processLifecycleReporter?.onError ? ` ${DRORA_AGENT_LIFECYCLE_LOG_MARKER}` : ""}`,
+        `Drora agent process error${this.processLifecycleReporter?.onError ? ` ${ZCODE_AGENT_LIFECYCLE_LOG_MARKER}` : ""}`,
         {
           workspaceKey,
           pid: runtimePid,
@@ -1515,7 +1515,7 @@ export class DroraAgentProcessManager {
       this.reportProcessLifecycle((reporter) =>
         reporter.onError?.({
           pid: typeof runtimePid === "number" ? runtimePid : null,
-          provider: DRORA_AGENT_PROVIDER,
+          provider: ZCODE_AGENT_PROVIDER,
           ...(this.lane ? { lane: this.lane } : {}),
           workspacePath: params.workspacePath,
           command: effectiveCommand.command,
@@ -1566,7 +1566,7 @@ export class DroraAgentProcessManager {
           // 和长期运行的 Agent 自行 exit 0 同样是非预期退出。
           // 已有独立生命周期事件，显式标记包装日志，避免 Electron 将其再计为 JS 异常。
           errorLog(
-            `Drora agent process exited unexpectedly${this.processLifecycleReporter ? ` ${DRORA_AGENT_LIFECYCLE_LOG_MARKER}` : ""}`,
+            `Drora agent process exited unexpectedly${this.processLifecycleReporter ? ` ${ZCODE_AGENT_LIFECYCLE_LOG_MARKER}` : ""}`,
             {
               ...exitContext,
               stderr,
@@ -1580,7 +1580,7 @@ export class DroraAgentProcessManager {
           this.reportProcessLifecycle((reporter) =>
             reporter.onExit({
               pid: runtimePid!,
-              provider: DRORA_AGENT_PROVIDER,
+              provider: ZCODE_AGENT_PROVIDER,
               ...(this.lane ? { lane: this.lane } : {}),
               workspacePath: params.workspacePath,
               exitCode: code,
@@ -1732,7 +1732,7 @@ export class DroraAgentProcessManager {
         : {
             available: false,
             workspaceKey,
-            reason: "DRORA_AGENT_SERVER_COMMAND is not configured",
+            reason: "ZCODE_AGENT_SERVER_COMMAND is not configured",
           };
     } catch (error) {
       return {

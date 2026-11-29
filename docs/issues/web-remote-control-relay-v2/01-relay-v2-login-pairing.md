@@ -72,7 +72,7 @@
 
 ### B. 桌面端：登录门禁与设备身份
 
-- 已登录的判定：凭据存储中存在 `drorajwttoken`。ZAI 与 BigModel 两个 provider 都满足。
+- 已登录的判定：凭据存储中存在 `zcodejwttoken`。ZAI 与 BigModel 两个 provider 都满足。
 - 未登录时远控弹窗展示"需要先登录"状态并提供登录入口；此时不注册设备、不连接 relay、不签发内部启动票据。
 - 懒注册：首次启动远控且已登录时调用设备注册接口，`device_mid` 沿用现有桌面 deviceMid（uuid，仅展示与网关哈希用途），`meta.name` 为主机名。持久化 `{deviceSid, userId, endpointOrigin}` 到 AppSettings，不再写入 credential。
 - 身份重绑：启动远控时若当前登录用户 id 或 endpoint origin 与持久化记录不一致，或服务端在 `auth_init` 返回 `AUTH_FAILED`，则重新注册并尽力调用删除接口清理旧记录（失败忽略，不阻塞）。
@@ -82,7 +82,7 @@
 
 ### C. 桌面端：连接与 token
 
-- 每次建连前用 JWT 调用 token 接口申请 `role=device` 的一次性 token；WebSocket 地址为 `wss://<endpoint origin>/api/v1/remote/ws2?token=<token>&mid=<deviceMid>`。任何一次 WebSocket 失败都重新申请 token，不复用 URL。删除 `X-Device-ID` 请求头。`DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL` 调试覆盖保留，语义改为 V2 地址；test endpoint 继续映射到测试域名。
+- 每次建连前用 JWT 调用 token 接口申请 `role=device` 的一次性 token；WebSocket 地址为 `wss://<endpoint origin>/api/v1/remote/ws2?token=<token>&mid=<deviceMid>`。任何一次 WebSocket 失败都重新申请 token，不复用 URL。删除 `X-Device-ID` 请求头。`ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL` 调试覆盖保留，语义改为 V2 地址；test endpoint 继续映射到测试域名。
 - `auth_init` 只带 `device_sid`、`meta`、`client_ts`，不带 `role`；`pair_status_query` 不带 `device_sid`；`client_ts` 使用 Unix 秒。
 - 心跳基准 5 秒、jitter ±1 秒、ACK watchdog 15 秒；沿用递归 `setTimeout`、不补发历史心跳、watchdog 触发重连附加小幅随机延迟的既有约束。
 - `KICKED` 有界重试：延迟 2~5 秒随机后换新 token 重连一次；60 秒内再次收到 `KICKED` 则停止自动重连，状态置 `kicked`，对外 failure 为 `session-conflict`。

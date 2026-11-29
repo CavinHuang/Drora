@@ -10,12 +10,12 @@ import {
  * 远程资源就绪判断的范围。
  * - `all`：默认（服务器队列、本机），descriptor 须登记四个平台且对应 archive 都存在，缺失时调用全平台入口。
  * - `linux`：CI 与本机 Docker runner 声明「本次只需要 Linux 目标」，descriptor 须登记两个 Linux 目标
- *   且对应 archive 存在，缺失时调用 `DRORA_ENV=test pnpm prepare:remote-assets:linux`，永不调用全平台入口。
+ *   且对应 archive 存在，缺失时调用 `ZCODE_ENV=test pnpm prepare:remote-assets:linux`，永不调用全平台入口。
  */
 export type SshRemoteReleaseScope = "all" | "linux";
 
 /** 本机 Docker runner 向 wdio 声明范围的环境变量。 */
-export const SSH_REMOTE_RELEASE_SCOPE_ENV = "DRORA_E2E_REMOTE_RELEASE_SCOPE";
+export const SSH_REMOTE_RELEASE_SCOPE_ENV = "ZCODE_E2E_REMOTE_RELEASE_SCOPE";
 
 export interface SshRemoteReleasePrepareRequest {
   /** 根 package.json 的脚本名。 */
@@ -37,7 +37,7 @@ export interface EnsureSshRemoteReleaseAssetsOptions {
   buildRevision?: string;
   /**
    * 本轮 onPrepare 是否真实构建了 agent bundle。只有为 true 时打包器才跳过首个 target 的 agent 构建；
-   * 只检查过入口存在（DRORA_E2E_SKIP_AGENT_BUILD=1）不算，那时工作区里的 bundle 可能来自旧构建。
+   * 只检查过入口存在（ZCODE_E2E_SKIP_AGENT_BUILD=1）不算，那时工作区里的 bundle 可能来自旧构建。
    */
   agentBundleBuiltThisRun?: boolean;
   /**
@@ -65,8 +65,8 @@ const PREPARE_REQUESTS: Record<
   Omit<SshRemoteReleasePrepareRequest, "args">
 > = {
   all: { script: "prepare:remote-assets", env: {} },
-  // E2E 桌面端固定 DRORA_ENV=test；远端 server 在构建时编译 DRORA_ENV，两端必须一致。
-  linux: { script: "prepare:remote-assets:linux", env: { DRORA_ENV: "test" } },
+  // E2E 桌面端固定 ZCODE_ENV=test；远端 server 在构建时编译 ZCODE_ENV，两端必须一致。
+  linux: { script: "prepare:remote-assets:linux", env: { ZCODE_ENV: "test" } },
 };
 
 export function resolveSshRemoteReleaseScope(env: NodeJS.ProcessEnv): SshRemoteReleaseScope {

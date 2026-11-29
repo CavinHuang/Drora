@@ -10,9 +10,9 @@ import {
 } from "@drora/provider";
 import { droraProviderUpdateAccountConfigParamsSchema } from "@drora/shared";
 import {
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
-  DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
-  DRORA_BUILTIN_RELEASE_SCHEMA_VERSION,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION,
   createNodeModelSelectionFacade,
 } from "@drora/provider-node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,13 +75,13 @@ describe("process provider registry runtime", () => {
     // 此用例验证 Registry 更新。使用测试密钥可在未解锁系统凭据库的机器上写入夹具令牌。
     const credentialStore = createSharedDroraCredentialStore({
       baseDir: root,
-      env: { DRORA_CREDENTIAL_SECRET: "process-registry-test" },
+      env: { ZCODE_CREDENTIAL_SECRET: "process-registry-test" },
     });
-    await credentialStore.save("drorajwttoken", "fixture-cli-config");
+    await credentialStore.save("zcodejwttoken", "fixture-cli-config");
     const env = {
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: active,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
-      DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE: bundled,
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: active,
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
+      ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE: bundled,
     };
     const runtime = await startProcessProviderRegistryRuntime(env, {
       standalone: {
@@ -127,12 +127,12 @@ describe("process provider registry runtime", () => {
     const filePath = join(root, "builtin.json");
     await writeFile(filePath, JSON.stringify(builtin));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_DATA_BASE_DIR: root },
+      env: { ZCODE_DATA_BASE_DIR: root },
     });
     const runtime = await startProcessProviderRegistryRuntime(
       {
-        [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: filePath,
-        [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
+        [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: filePath,
+        [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
       },
       { standalone: { credentialStore, legacyCliUserConfigFilePath: join(root, "absent.json") } },
     );
@@ -154,10 +154,10 @@ describe("process provider registry runtime", () => {
   it("真实 Built-in 下完整状态跨协议往返；仅切 current 即更新 Worker 的有效选择", async () => {
     const root = await temporaryDirectory();
     const runtime = await startProcessProviderRegistryRuntime({
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: fileURLToPath(
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: fileURLToPath(
         new URL("../../../../../config/provider/drora-builtin.json", import.meta.url),
       ),
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "personal.json"),
     });
     const personal = "account:bigmodel-individual-coding-plan";
     const team = "account:bigmodel-team-coding-plan";
@@ -293,8 +293,8 @@ describe("process provider registry runtime", () => {
     );
     await writeFile(personalFilePath, "{not-json");
     const started = await startProcessProviderRegistryRuntime({
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
     });
     try {
       expect(started.configuredDefaultModelSelection).toBeUndefined();
@@ -396,8 +396,8 @@ describe("process provider registry runtime", () => {
     );
 
     const started = await startProcessProviderRegistryRuntime({
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
     });
 
     expect(started?.snapshot.registry.providers).toHaveLength(1);
@@ -446,7 +446,7 @@ describe("process provider registry runtime", () => {
     const personalFilePath = join(root, "personal.json");
     const credentialStore = createSharedDroraCredentialStore({
       baseDir: join(root, "home"),
-      env: { DRORA_CREDENTIAL_SECRET: "process-registry-test" },
+      env: { ZCODE_CREDENTIAL_SECRET: "process-registry-test" },
     });
     const providerId = "configured-standalone-provider";
     const accountIdentity = "account-1";
@@ -519,8 +519,8 @@ describe("process provider registry runtime", () => {
 
     const started = await startProcessProviderRegistryRuntime(
       {
-        [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-        [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+        [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+        [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
       },
       { standalone: { credentialStore } },
     );
@@ -625,8 +625,8 @@ describe("process provider registry runtime", () => {
 
     const started = await startProcessProviderRegistryRuntime(
       {
-        [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-        [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+        [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+        [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
       },
       { standalone: { credentialStore, onAccountInitializationError } },
     );
@@ -675,15 +675,15 @@ describe("process provider registry runtime", () => {
       "utf8",
     );
     const env = {
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
     };
 
     // Protocol 启动会创建自己的空目标文件；若与 Standalone 共用目标，就会提前消费
     // “仅目标不存在时导入”的机会，无法再证明 Standalone importer 的独立边界。
     const protocolRuntime = await startProcessProviderRegistryRuntime({
       ...env,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "protocol-personal.json"),
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(root, "protocol-personal.json"),
     });
     expect(protocolRuntime?.snapshot.registry.providers).toEqual([]);
     expect(protocolRuntime?.configuredDefaultModelSelection).toBeUndefined();
@@ -801,7 +801,7 @@ function droraBuiltinRelease(input: {
   readonly models: readonly unknown[];
 }): object {
   return {
-    schemaVersion: DRORA_BUILTIN_RELEASE_SCHEMA_VERSION,
+    schemaVersion: ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION,
     revision: 1,
     config: {
       providerConfigRules: {

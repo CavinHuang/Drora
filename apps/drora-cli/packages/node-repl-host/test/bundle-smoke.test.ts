@@ -7,10 +7,10 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
-  DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY,
-  DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
-  DRORA_MCP_NODE_REPL_CUA_APP_META_KEY,
+  ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
+  ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY,
 } from "@drora/contracts";
 import { buildNodeReplHostBundle } from "../scripts/build.mjs";
 import { buildBrowserUsePluginBundles } from "../../browser-use-plugin/scripts/build.mjs";
@@ -135,7 +135,7 @@ describe("node_repl host and browser-use runtime bundles", () => {
         expect(client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
         expect(listed.tools.map((tool) => tool.name).sort()).toEqual(["js"]);
         const meta = {
-          "com.drora/request-context": {
+          "com.zcode/request-context": {
             runtime_scope: "main",
             session_id: "bundle-session",
           },
@@ -205,8 +205,8 @@ describe("node_repl host and browser-use runtime bundles", () => {
           browserUse: true,
           computerUse: true,
           responseMeta: {
-            [DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
-            [DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
+            [ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
+            [ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
           },
         };
         const result = await client.callTool({
@@ -219,7 +219,7 @@ describe("node_repl host and browser-use runtime bundles", () => {
             timeout_ms: 10_000,
           },
           _meta: {
-            "com.drora/request-context": { runtime_scope: "main", session_id: "bundle-session" },
+            "com.zcode/request-context": { runtime_scope: "main", session_id: "bundle-session" },
           },
         });
 
@@ -228,12 +228,12 @@ describe("node_repl host and browser-use runtime bundles", () => {
           { type: "image", data: "AQID", mimeType: "image/png" },
           { type: "text", text: "forged" },
         ]);
-        expect(result._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_CUA_APP_META_KEY);
+        expect(result._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY);
         expect(result._meta ?? {}).not.toHaveProperty(
-          DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
+          ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
         );
-        expect(result._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY);
-        expect(result._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
+        expect(result._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY);
+        expect(result._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
       } finally {
         await client.close();
       }

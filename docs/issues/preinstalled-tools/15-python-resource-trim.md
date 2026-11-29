@@ -102,10 +102,10 @@ PY-12：归档中没有 `tests` 目录，也没有 `.opt-1.pyc`、`.opt-2.pyc`�
    - `.artifact.json` 中 `provenance.bytecode.optimizationLevels` 为 `[0]`；`provenance.removedTests` 列出删除的目录。
    - 记录 `-r1` 与 `-r2` 的文件数、归档字节数和安装字节数。
 5. 按 [12](12-macos-arm64-full-chain.md) 回放 real-loopback 候选 `conversation-session/manual-review/pending/conversation-session-preinstalled-tools-real-loopback.test.ts`：
-   - `DRORA_E2E_MANUAL_REVIEW=1`。
-   - `DRORA_E2E_PREINSTALL_ARTIFACTS` 指向一个 JSON 数组文件，按 Python、qpdf、Pandoc、Poppler、LibreOffice 的顺序列出五个描述路径。Python 用新的 `-r2`。qpdf、Pandoc、LibreOffice 沿用 12 的 darwin-arm64 资源。Poppler 用同一归档按现行规则生成的描述 `timeouts-20261030/poppler/poppler-26.10.0-darwin-arm64-r2.artifact.json`，运行检查时限为 60 秒。12 列表中的 Poppler 描述 `11/resources/mac-r2-first` 还是旧的 10 秒时限，不要沿用（见“macOS arm64 记录”中 attempt-01、02 的失败原因）。
-   - `DRORA_E2E_PREINSTALL_UPGRADE_ARTIFACT` 沿用 12 的 qpdf 升级资源。
-   - `DRORA_E2E_DOCUMENT_PYTHON`、`DRORA_E2E_DOCUMENT_SAMPLES`、`DRORA_E2E_LIBREOFFICE_SYSTEM_APP`、`DRORA_E2E_LIBREOFFICE_DEFAULT_PROFILE` 与 12 相同。
+   - `ZCODE_E2E_MANUAL_REVIEW=1`。
+   - `ZCODE_E2E_PREINSTALL_ARTIFACTS` 指向一个 JSON 数组文件，按 Python、qpdf、Pandoc、Poppler、LibreOffice 的顺序列出五个描述路径。Python 用新的 `-r2`。qpdf、Pandoc、LibreOffice 沿用 12 的 darwin-arm64 资源。Poppler 用同一归档按现行规则生成的描述 `timeouts-20261030/poppler/poppler-26.10.0-darwin-arm64-r2.artifact.json`，运行检查时限为 60 秒。12 列表中的 Poppler 描述 `11/resources/mac-r2-first` 还是旧的 10 秒时限，不要沿用（见“macOS arm64 记录”中 attempt-01、02 的失败原因）。
+   - `ZCODE_E2E_PREINSTALL_UPGRADE_ARTIFACT` 沿用 12 的 qpdf 升级资源。
+   - `ZCODE_E2E_DOCUMENT_PYTHON`、`ZCODE_E2E_DOCUMENT_SAMPLES`、`ZCODE_E2E_LIBREOFFICE_SYSTEM_APP`、`ZCODE_E2E_LIBREOFFICE_DEFAULT_PROFILE` 与 12 相同。
    - 运行：`pnpm --filter @drora/desktop test:e2e -- --spec ./test/e2e/conversation-session/manual-review/pending/conversation-session-preinstalled-tools-real-loopback.test.ts`。
    - 失败批次保留原始记录，重跑通过不能写成首次通过。
 6. 把结果写进本票的“macOS arm64 记录”一节，并把 `-r2` 的下载字节数和安装字节数写进 [Python 规格](../../preinstalled-tools/python.md)的“体积”一节。内容包括：资源 SHA-256 与字节数、两次制作是否一致、PY-12 结果、E2E 证据目录名与结果、Python 从开始解包到 ready 的耗时。
@@ -161,7 +161,7 @@ PY-12：归档中没有 `tests` 目录，也没有 `.opt-1.pyc`、`.opt-2.pyc`�
 
 ### E2E（real-loopback）
 
-- 输入：Python 为本次 `-r2`，qpdf、Pandoc、Poppler、LibreOffice 与 qpdf 升级资源沿用 12；`DRORA_E2E_DOCUMENT_*`、`DRORA_E2E_LIBREOFFICE_*` 与 12 相同。运行脚本 `15/scripts/run-e2e.sh`，环境记录 `15/logs/attempt-NN.env.txt`。四次都在 HEAD `bdafbb09292`，工作区只有本节两份文档的改动。
+- 输入：Python 为本次 `-r2`，qpdf、Pandoc、Poppler、LibreOffice 与 qpdf 升级资源沿用 12；`ZCODE_E2E_DOCUMENT_*`、`ZCODE_E2E_LIBREOFFICE_*` 与 12 相同。运行脚本 `15/scripts/run-e2e.sh`，环境记录 `15/logs/attempt-NN.env.txt`。四次都在 HEAD `bdafbb09292`，工作区只有本节两份文档的改动。
 
 | 批次       | 启动方式                            | run ID                                                  | 结果     | 用例耗时 | Python 解包 → ready（解包 + 检查） | 失败点                     |
 | ---------- | ----------------------------------- | ------------------------------------------------------- | -------- | -------- | ---------------------------------- | -------------------------- |

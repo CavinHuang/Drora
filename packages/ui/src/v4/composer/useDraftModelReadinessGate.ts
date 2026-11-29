@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isDroraAgentProvider, DRORA_AGENT_PROVIDER, type DroraProvider } from "@drora/shared";
+import { isDroraAgentProvider, ZCODE_AGENT_PROVIDER, type DroraProvider } from "@drora/shared";
 import type { IModelSelectionService, ModelSelectionView } from "@drora/services";
 import {
   buildModelConfigMissingUiError,
@@ -48,7 +48,7 @@ export function useDraftModelReadinessGate(params: {
 }): DraftModelReadinessGate {
   const { workspacePath, workspaceIdentity, provider, sessionId, modelSelectionService } = params;
   const workspaceKey = workspaceIdentity?.trim() || workspacePath;
-  const displayProvider = provider ?? DRORA_AGENT_PROVIDER;
+  const displayProvider = provider ?? ZCODE_AGENT_PROVIDER;
   const enabled = sessionId === null && isDroraAgentProvider(displayProvider);
   const gateKey = `${workspaceKey}\u0000${displayProvider}`;
   const scope = useMemo(() => ({ gateKey }), [enabled, gateKey, modelSelectionService]);

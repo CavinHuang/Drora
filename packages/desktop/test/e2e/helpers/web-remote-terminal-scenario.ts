@@ -230,7 +230,7 @@ export function createMobileTerminalScenario(remote: boolean) {
 
   const evidence: Record<string, unknown> = {};
 
-  const artifacts = process.env.DRORA_E2E_ARTIFACT_DIR;
+  const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR;
   const cleanup = async () => {
     if (artifacts) {
       await mobilePage
@@ -294,14 +294,14 @@ export function createMobileTerminalScenario(remote: boolean) {
       if (!taskId) throw new Error(`${CASE}: remote persisted task required`);
     }
     const pairingUrl = await obtainUnreadPairingUrl(
-      new URL(process.env.DRORA_WEB_REMOTE_CONTROL_URL!).origin,
+      new URL(process.env.ZCODE_WEB_REMOTE_CONTROL_URL!).origin,
     );
     webBrowser = await chromium.launch({
-      ...(process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE
-        ? { executablePath: process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE }
+      ...(process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE
+        ? { executablePath: process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE }
         : { channel: "chrome" }),
       headless: true,
-      args: process.env.DRORA_E2E_BROWSER_NO_PROXY === "1" ? ["--no-proxy-server"] : [],
+      args: process.env.ZCODE_E2E_BROWSER_NO_PROXY === "1" ? ["--no-proxy-server"] : [],
     });
     const context = await webBrowser.newContext({
       recordVideo: { dir: artifacts, size: { width: 390, height: 844 } },

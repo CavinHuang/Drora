@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DRORA_KNOWN_TOOL_NAMES } from "@drora/shared";
+import { ZCODE_KNOWN_TOOL_NAMES } from "@drora/shared";
 import { builtInTools } from "../src/tool/handlers/index.js";
 
 /**
  * 内置工具 × UI 工具身份表 parity（specs/model-capabilities.md §12 修复 F-1 的拦截测试）。
  *
- * 回归背景：generate_image 落地时未登记 DRORA_KNOWN_TOOL_NAMES，v4 消息流的
+ * 回归背景：generate_image 落地时未登记 ZCODE_KNOWN_TOOL_NAMES，v4 消息流的
  * node_repl_images 展示载荷（CLI 已产出、wire 上存活）没有任何渲染器消费——
  * 用户只看到「Image saved to: <path>」文本。两侧都有测试、中间断链无测试，
  * 本测试把「内置工具必须可被 UI 识别」钉成硬约束。
@@ -52,8 +52,8 @@ const KNOWN_TABLE_EXEMPTIONS = new Set<string>([
 ]);
 
 describe("内置工具必须登记进 UI 已知工具表", () => {
-  it("builtInTools 的每个工具名都在 DRORA_KNOWN_TOOL_NAMES（或具名豁免表）", () => {
-    const known = new Set<string>(DRORA_KNOWN_TOOL_NAMES);
+  it("builtInTools 的每个工具名都在 ZCODE_KNOWN_TOOL_NAMES（或具名豁免表）", () => {
+    const known = new Set<string>(ZCODE_KNOWN_TOOL_NAMES);
     const missing: string[] = [];
     for (const entry of builtInTools) {
       for (const name of [entry.metadata?.name, ...(entry.aliases ?? [])]) {

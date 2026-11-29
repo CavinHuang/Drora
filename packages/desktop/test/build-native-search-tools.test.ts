@@ -300,7 +300,7 @@ describe("native search build", () => {
     ).toBe("https://example.test/ripgrep");
     expect(
       resolveNativeSearchRipgrepDownloadBaseUrl({
-        DRORA_DEPS_BASE_URL: "https://deps.example.test/drora/deps/",
+        ZCODE_DEPS_BASE_URL: "https://deps.example.test/drora/deps/",
       }),
     ).toBe("https://deps.example.test/drora/deps/native-search-tools/ripgrep-v14.1.1-1");
   });

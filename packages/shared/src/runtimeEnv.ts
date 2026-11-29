@@ -1,39 +1,39 @@
-export const DRORA_RUNTIME_ENV_KEY = "DRORA_RUNTIME_ENV";
-export const DRORA_HTTP_PROXY_ENV_KEY = "DRORA_HTTP_PROXY";
-export const DRORA_NO_PROXY_ENV_KEY = "DRORA_NO_PROXY";
+export const ZCODE_RUNTIME_ENV_KEY = "ZCODE_RUNTIME_ENV";
+export const ZCODE_HTTP_PROXY_ENV_KEY = "ZCODE_HTTP_PROXY";
+export const ZCODE_NO_PROXY_ENV_KEY = "ZCODE_NO_PROXY";
 /** Desktop Host 只向 desktop-attached remote server 传递一次的网络配置。 */
-export const DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY =
-  "DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY";
-export const DRORA_REMOTE_HTTP_PROXY_ENV_KEY = "DRORA_REMOTE_HTTP_PROXY";
-export const DRORA_REMOTE_NO_PROXY_ENV_KEY = "DRORA_REMOTE_NO_PROXY";
-export const DRORA_AGENT_CA_CERT_ENV_KEY = "DRORA_AGENT_CA_CERT";
-export const DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY = "DRORA_TOOL_ENV_PASSTHROUGH_JSON";
+export const ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY =
+  "ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY";
+export const ZCODE_REMOTE_HTTP_PROXY_ENV_KEY = "ZCODE_REMOTE_HTTP_PROXY";
+export const ZCODE_REMOTE_NO_PROXY_ENV_KEY = "ZCODE_REMOTE_NO_PROXY";
+export const ZCODE_AGENT_CA_CERT_ENV_KEY = "ZCODE_AGENT_CA_CERT";
+export const ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY = "ZCODE_TOOL_ENV_PASSTHROUGH_JSON";
 /** Desktop Main 将服务端裁决的单功能灰度结果传给 Local/Remote Host。 */
-export const DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV = "DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED";
-export const DRORA_CUA_PRODUCT_HELPER_ENV_KEY = "DRORA_CUA_PRODUCT_HELPER";
-export const DRORA_CUA_BROKER_SOCKET_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
+export const ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV = "ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED";
+export const ZCODE_CUA_PRODUCT_HELPER_ENV_KEY = "ZCODE_CUA_PRODUCT_HELPER";
+export const ZCODE_CUA_BROKER_SOCKET_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
 /** 独立 CLI 自签凭据组时的 socket 哨兵值：node_repl 见到它就在本进程内运行 broker。 */
-export const DRORA_CUA_IN_PROCESS_BROKER_SOCKET = "in-process";
+export const ZCODE_CUA_IN_PROCESS_BROKER_SOCKET = "in-process";
 // 官方命令端点（agent 侧代理，技术方案 5.8）：地址与 session token 只由 agent 按 session 注入
 // Bash/tool 子进程，不随 agent 全局 env 继承。
-export const DRORA_OFFICIAL_ENDPOINT_ENV_KEY = "DRORA_OFFICIAL_ENDPOINT";
-export const DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY = "DRORA_OFFICIAL_ENDPOINT_TOKEN";
+export const ZCODE_OFFICIAL_ENDPOINT_ENV_KEY = "ZCODE_OFFICIAL_ENDPOINT";
+export const ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY = "ZCODE_OFFICIAL_ENDPOINT_TOKEN";
 /** Shared node_repl host marker; unlike the broker bearer values it is not a secret. */
-export const DRORA_CUA_NODE_REPL_HOST_ENV_KEY = "DRORA_CUA_NODE_REPL_HOST";
-// One-knob local-development bundle. Setting DRORA_CUA_DEV_MODE implies the internal feature
+export const ZCODE_CUA_NODE_REPL_HOST_ENV_KEY = "ZCODE_CUA_NODE_REPL_HOST";
+// One-knob local-development bundle. Setting ZCODE_CUA_DEV_MODE implies the internal feature
 // flag (below) plus the local-helper relaxations wired in packages/services (unsigned/
 // unauthenticated local helper, dev install variant, "Dev.app" naming). It exists so a developer
 // can launch the full local CUA loop with a single env var instead of the historical four-var
 // incantation. 这些开关只在未打包本地构建生效；正式 desktop/Helper bundle 会在编译期关闭并在
 // main→host 边界删除，不能用于 signed release 的 runtime override。
-export const DRORA_CUA_DEV_MODE_ENV_KEY = "DRORA_CUA_DEV_MODE";
+export const ZCODE_CUA_DEV_MODE_ENV_KEY = "ZCODE_CUA_DEV_MODE";
 
 export type DroraRuntimeEnv = "development" | "production" | "test";
 
 type EnvRecord = Record<string, string | undefined>;
 
 export function isCuaDevModeRequested(env: EnvRecord = process.env): boolean {
-  const explicit = env[DRORA_CUA_DEV_MODE_ENV_KEY]?.trim().toLowerCase();
+  const explicit = env[ZCODE_CUA_DEV_MODE_ENV_KEY]?.trim().toLowerCase();
   return explicit === "1" || explicit === "true" || explicit === "on";
 }
 
@@ -41,7 +41,7 @@ export function isDroraCuaInternalFeatureEnabled(env: EnvRecord = process.env): 
   // CUA 现已默认打包进正式版（plugin staged + Helper enabled），不再需要显式 env flag。
   // DEV_MODE 仍然 implied（开发一键），PRODUCT_HELPER=0/off/false 可显式关闭。
   if (isCuaDevModeRequested(env)) return true;
-  const explicit = env[DRORA_CUA_PRODUCT_HELPER_ENV_KEY]?.trim().toLowerCase();
+  const explicit = env[ZCODE_CUA_PRODUCT_HELPER_ENV_KEY]?.trim().toLowerCase();
   if (explicit === "0" || explicit === "false" || explicit === "off") return false;
   return true;
 }
@@ -60,26 +60,26 @@ const SANITIZED_RUNTIME_ENV_KEYS = [
   "REQUESTS_CA_BUNDLE",
   "CURL_CA_BUNDLE",
   "GIT_SSL_CAINFO",
-  DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
-  DRORA_REMOTE_HTTP_PROXY_ENV_KEY,
-  DRORA_REMOTE_NO_PROXY_ENV_KEY,
+  ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
+  ZCODE_REMOTE_HTTP_PROXY_ENV_KEY,
+  ZCODE_REMOTE_NO_PROXY_ENV_KEY,
   // CUA broker socket 是只该给目标 drora-cua MCP server 的连接材料（由 desktop/CLI 在
   // 解析该 server 时定向注入其 env）。绝不能随 agent 全局 env 泄漏给其它 MCP server / Bash / tool
   // 子进程 —— 否则同 agent 内的恶意 MCP 或被 prompt-injection 触发的命令能直接驱动
   // 已授权 Helper（confused-deputy）。这里统一从所有子进程 env 剔除；drora-cua server 的定向
   // env 注入在 buildMcpStdioEnv 之后 spread，因此仍能拿到（见 adapters/mcp StdioClientTransport）。
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
   // 遗留 bearer token：当前 broker 是 identity 模式（socket + authority，无口令，见
   // captureDroraCuaBrokerCredentials），本进程不再产生也不再消费它。仍然剔除，因为用户机上
   // 可能装着旧版 Helper —— 那些版本认 bearer token，一旦这个变量随 agent 全局 env 漏给别的
   // MCP server / Bash 子进程，同一个 confused-deputy 又成立。剔除一个已不用的键是零成本的。
-  "DRORA_CUA_PERMISSION_BROKER_TOKEN",
+  "ZCODE_CUA_PERMISSION_BROKER_TOKEN",
   "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER",
-  "DRORA_CUA_PLUGIN_AUTHORITY",
+  "ZCODE_CUA_PLUGIN_AUTHORITY",
   // 官方命令端点的地址与 token 属于某一个 session，由 agent 定向注入；从父进程继承来的
   // 值（例如嵌套运行的 agent）一律剔除，避免一个 session 拿着另一个 session 的 token。
-  DRORA_OFFICIAL_ENDPOINT_ENV_KEY,
-  DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
   // Agent OTLP Endpoint/Auth/Identity 只属于 CLI telemetry bootstrap，不能继续泄漏给
   // Bash、MCP 或模型工具子进程。sanitize 前会捕获到本进程私有 Map，供 Agent 启动边界读取。
   "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -91,16 +91,16 @@ const SANITIZED_RUNTIME_ENV_KEYS = [
   "OTEL_SERVICE_NAME",
   "OTEL_RESOURCE_ATTRIBUTES",
   "OTEL_EXPORTER_OTLP_COMPRESSION",
-  "DRORA_MODEL_TELEMETRY_ENABLED",
-  "DRORA_TELEMETRY_DEVICE_MID",
+  "ZCODE_MODEL_TELEMETRY_ENABLED",
+  "ZCODE_TELEMETRY_DEVICE_MID",
   // 历史身份变量不再受支持，但仍须从所有子进程环境剔除，避免旧配置把原始账号
   // 或可伪造 hash 泄漏给 Host、Bash 与 MCP。
-  "DRORA_TELEMETRY_USER_ID",
-  "DRORA_TELEMETRY_USER_ID_HASH",
-  "DRORA_TELEMETRY_USER_SUBJECT_ID",
-  "DRORA_TELEMETRY_IDENTITY_STATE",
-  "DRORA_TELEMETRY_RUNTIME_SURFACE",
-  "DRORA_TELEMETRY_RUNTIME_DISTRIBUTION",
+  "ZCODE_TELEMETRY_USER_ID",
+  "ZCODE_TELEMETRY_USER_ID_HASH",
+  "ZCODE_TELEMETRY_USER_SUBJECT_ID",
+  "ZCODE_TELEMETRY_IDENTITY_STATE",
+  "ZCODE_TELEMETRY_RUNTIME_SURFACE",
+  "ZCODE_TELEMETRY_RUNTIME_DISTRIBUTION",
 ] as const;
 
 const NON_TOOL_PASSTHROUGH_RUNTIME_ENV_KEYS = [
@@ -108,14 +108,14 @@ const NON_TOOL_PASSTHROUGH_RUNTIME_ENV_KEYS = [
   "ELECTRON_RUN_AS_NODE",
   "NODE_NO_WARNINGS",
   // CUA broker 凭据不得经 tool-env-passthrough 恢复到 Bash/tool 子进程（否则等于绕过上面的剔除）。
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
   "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER",
-  "DRORA_CUA_PLUGIN_AUTHORITY",
-  DRORA_OFFICIAL_ENDPOINT_ENV_KEY,
-  DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
-  DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
-  DRORA_REMOTE_HTTP_PROXY_ENV_KEY,
-  DRORA_REMOTE_NO_PROXY_ENV_KEY,
+  "ZCODE_CUA_PLUGIN_AUTHORITY",
+  ZCODE_OFFICIAL_ENDPOINT_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
+  ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
+  ZCODE_REMOTE_HTTP_PROXY_ENV_KEY,
+  ZCODE_REMOTE_NO_PROXY_ENV_KEY,
 ] as const;
 
 const SANITIZED_PACKAGE_MANAGER_ENV_PATTERN =
@@ -133,15 +133,15 @@ export function resolveDroraRuntimeEnv(
   env: Record<string, string | undefined>,
   fallback: DroraRuntimeEnv = "production",
 ): DroraRuntimeEnv {
-  return normalizeDroraRuntimeEnv(env[DRORA_RUNTIME_ENV_KEY]) ?? fallback;
+  return normalizeDroraRuntimeEnv(env[ZCODE_RUNTIME_ENV_KEY]) ?? fallback;
 }
 
 // Exported so services/node.ts can inject the Helper's plugin authority into the agent spawn env
 // (mirrors feat; the agent-side plugin host verifies the broker authority via this env var).
-export const DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY = "DRORA_CUA_PLUGIN_AUTHORITY";
+export const ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY = "ZCODE_CUA_PLUGIN_AUTHORITY";
 // 第十五/十六轮：broker token 模式回归（原版 mac 3.11.2 发射链，一次性 token 文件交付）。
 // 客户端经此键拿到 token 后向 broker authenticate（runtime 兼容读 ZCODE 旧名作回退）。
-export const DRORA_CUA_BROKER_TOKEN_ENV_KEY = "DRORA_CUA_PERMISSION_BROKER_TOKEN";
+export const DRORA_CUA_BROKER_TOKEN_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_TOKEN";
 
 interface CapturedCuaBrokerCredentials {
   socket: string;
@@ -162,8 +162,8 @@ const capturedDroraAgentTelemetryEnv: Record<string, string> = {};
 // 凭据捕获进本进程私有存储，只经 getCapturedDroraCuaBrokerCredentials() 暴露给 bootstrap 的定向
 // 注入路径，绝不写回任何子进程 env。
 function captureDroraCuaBrokerCredentials(env: Record<string, string | undefined>): void {
-  const socket = env[DRORA_CUA_BROKER_SOCKET_ENV_KEY]?.trim();
-  const pluginAuthority = env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]?.trim();
+  const socket = env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY]?.trim();
+  const pluginAuthority = env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]?.trim();
   const refreshMarker = env["ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER"]?.trim();
   // 第十五轮：broker token 模式回归（原版 mac 3.11.2 发射链经一次性 token 文件
   // 启动 Helper 后，客户端必须以同一 token authenticate）。与 socket 同批捕获，
@@ -213,7 +213,7 @@ export function getCapturedDroraAgentTelemetryEnv(): Record<string, string> {
 export function mintStandaloneDroraCuaBrokerCredentials(): boolean {
   if (capturedCuaBrokerCredentials) return false;
   capturedCuaBrokerCredentials = Object.freeze({
-    socket: DRORA_CUA_IN_PROCESS_BROKER_SOCKET,
+    socket: ZCODE_CUA_IN_PROCESS_BROKER_SOCKET,
     pluginAuthority: globalThis.crypto.randomUUID().replaceAll("-", ""),
   });
   return true;
@@ -273,7 +273,7 @@ export function buildDroraToolEnvPassthroughEnv(env: EnvRecord): Record<string, 
 }
 
 export function readDroraToolEnvPassthroughEnv(env: EnvRecord): Record<string, string> {
-  const raw = env[DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY];
+  const raw = env[ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY];
   if (!raw) {
     return {};
   }
@@ -313,8 +313,8 @@ export function sanitizeDroraRuntimeEnvInPlace(env: Record<string, string | unde
 function isDroraAgentTelemetryEnvKey(key: string): boolean {
   return (
     key.startsWith("OTEL_") ||
-    key.startsWith("DRORA_TELEMETRY_") ||
-    key === "DRORA_MODEL_TELEMETRY_ENABLED"
+    key.startsWith("ZCODE_TELEMETRY_") ||
+    key === "ZCODE_MODEL_TELEMETRY_ENABLED"
   );
 }
 
@@ -345,6 +345,6 @@ function stringifyDroraToolEnvPassthroughEnv(
     return {};
   }
   return {
-    [DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify(Object.fromEntries(entries)),
+    [ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify(Object.fromEntries(entries)),
   };
 }

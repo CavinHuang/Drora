@@ -302,7 +302,7 @@ async function waitForSuccessfulModelIo(input: {
 }
 
 async function waitForAutoCompactDecision(sessionId: string): Promise<Record<string, unknown>> {
-  const logDir = process.env.DRORA_LOG_DIR?.trim() || join(paths.homeDir, ".drora", "cli", "log");
+  const logDir = process.env.ZCODE_LOG_DIR?.trim() || join(paths.homeDir, ".drora", "cli", "log");
   let matched: Record<string, unknown> | null = null;
   await browser.waitUntil(
     async () => {

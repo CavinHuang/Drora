@@ -5882,9 +5882,9 @@ const jaJP: Record<string, string> = {
   "settings.hooks.title": "フック",
   "settings.workspaceFileSearch.title": "ワークスペースの検索範囲",
   "settings.workspaceFileSearch.description":
-    "ワークスペースのファイル検索範囲を決める .droraignore ルール（gitignore 構文）を編集します。保存後の次回の検索から有効になります。",
+    "ワークスペースのファイル検索範囲を決める .zcodeignore ルール（gitignore 構文）を編集します。保存後の次回の検索から有効になります。",
   "settings.workspaceFileSearch.templateHint":
-    ".droraignore はまだ存在しません。以下の内容は初期プレビュー（.gitignore のコピー + デフォルトの除外）であり、保存したときにのみワークスペースに書き込まれます。",
+    ".zcodeignore はまだ存在しません。以下の内容は初期プレビュー（.gitignore のコピー + デフォルトの除外）であり、保存したときにのみワークスペースに書き込まれます。",
   "settings.workspaceFileSearch.editorLabel": "ワークスペース検索の除外ルールエディター",
   "settings.workspaceFileSearch.save": "保存",
   "settings.workspaceFileSearch.saved": "保存しました。次回の検索から有効になります",
@@ -5897,7 +5897,7 @@ const jaJP: Record<string, string> = {
     "セクション操作の適用に失敗しました。ログを確認してください",
   "settings.workspaceFileSearch.reveal": "ファイルの場所を表示",
   "settings.workspaceFileSearch.revealHint":
-    "先に保存してください。.droraignore はワークスペースのルートに配置されます",
+    "先に保存してください。.zcodeignore はワークスペースのルートに配置されます",
   "settings.workspaceFileSearch.unsaved": "未保存の変更",
   "settings.workspaceFileSearch.noWorkspace":
     "ワークスペースが開かれていないため、検索の除外ルールを構成できません。",
@@ -5956,7 +5956,7 @@ const jaJP: Record<string, string> = {
   "settingsSync.action.importSelected": "選択した項目をインポート",
   "settingsSync.action.importing": "インポート中...",
   "settingsSync.action.finish": "Drora を使い始める",
-  "settingsSync.agent.drora": "Drora Agent",
+  "settingsSync.agent.zcode": "Drora Agent",
   "settingsSync.agent.claudeCode": "Claude Code",
   "settingsSync.agent.codexCli": "Codex CLI",
   "settingsSync.agent.openCode": "OpenCode",
@@ -7712,9 +7712,9 @@ const jaJP: Record<string, string> = {
     "現在の画像の添付ファイルが大きすぎます。画像を削除または圧縮してから、もう一度お試しください。",
   "drora.error.MEDIA_BUDGET_CURRENT_VIDEO_TOO_LARGE":
     "現在の動画の添付ファイルが大きすぎます。動画を削除または圧縮してから、もう一度お試しください。",
-  "drora.error.DRORA_RUNTIME_MODEL_UNAVAILABLE":
+  "drora.error.ZCODE_RUNTIME_MODEL_UNAVAILABLE":
     "現在のモデルは利用できなくなりました。続行するには、現在のモデル一覧から利用可能なモデルを選択してください。",
-  "drora.error.DRORA_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
+  "drora.error.ZCODE_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
     "現在のモデルは利用できません。現在のアカウントがプロジェクトのメンバー一覧に追加されているか確認してください。",
   "drora.error.CLAUDE_UNKNOWN_COMMAND":
     "Claude Code は {command}を認識できません。コマンド名を確認するか、このコマンドをサポートするエージェント/スキルに切り替えてから、もう一度お試しください。",

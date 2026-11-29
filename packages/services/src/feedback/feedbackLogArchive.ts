@@ -7,8 +7,8 @@ import { ZipFile } from "yazl";
 import { parseAgentProcessExitDiagnostic } from "@drora/shared/agent-crash-diagnostic";
 import {
   redactFeedbackText,
-  DRORA_VERSION,
-  DRORA_COMMIT,
+  ZCODE_VERSION,
+  ZCODE_COMMIT,
   CLI_MEMORY_FILE_PATTERN,
   CLI_MEMORY_MAX_FILE_BYTES,
   CLI_MEMORY_MAX_FILES,
@@ -525,8 +525,8 @@ export async function createFeedbackDiagnosticArchive(options: {
         [
           "Drora diagnostic logs",
           `timestamp: ${now.toISOString()}`,
-          `appVersion: ${DRORA_VERSION}`,
-          `commit: ${DRORA_COMMIT}`,
+          `appVersion: ${ZCODE_VERSION}`,
+          `commit: ${ZCODE_COMMIT}`,
           `node: ${process.version}`,
           `os: ${platform()} ${release()} (${arch()})`,
           `includedLogFiles: ${entries.length}`,

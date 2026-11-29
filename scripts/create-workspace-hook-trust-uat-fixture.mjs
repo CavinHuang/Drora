@@ -48,7 +48,7 @@ if (parsed.values.target) {
   await mkdir(workspacePath);
 }
 
-const droraDirectory = join(workspacePath, ".drora");
+const droraDirectory = join(workspacePath, ".zcode");
 const recorderPath = join(droraDirectory, "workspace-hook-trust-uat-recorder.mjs");
 const configPath = join(droraDirectory, "config.json");
 const evidencePath = join(workspacePath, ".workspace-hook-trust-uat", "executions.jsonl");
@@ -181,7 +181,7 @@ if (parsed.values.json) {
  * 这里在每轮开始前做廉价断言，让污染在数秒内暴露，而不是等测完才发现。
  */
 async function verifyFixture(workspacePath, asJson) {
-  const targetConfigPath = join(workspacePath, ".drora", "config.json");
+  const targetConfigPath = join(workspacePath, ".zcode", "config.json");
   const targetEvidencePath = join(workspacePath, ".workspace-hook-trust-uat", "executions.jsonl");
   const problems = [];
   let declarations = [];

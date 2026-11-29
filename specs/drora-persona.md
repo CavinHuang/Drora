@@ -143,7 +143,7 @@ v1 不做 LLM 情绪输出，由 main 侧 pet controller 从**既有 window aggr
 - **env 键归属与透传语义（三轮 dry-run 修正，反义措辞风险）**：spawn 门 env 常量归属 `packages/shared/src/runtimeEnv.ts`（L224 `DRORA_AGENTS_TEAM_ENV` 先例）。**`SANITIZED_RUNTIME_ENV_KEYS`（runtimeEnv.ts:43-94）是剔除名单，不是透传名单**——`DRORA_PERSONA_ENV` 只定义常量、**不进剔除名单**，靠默认透传+main 注入（照 agents-team 语义）；若误加入名单，env 会在 `sanitizeDroraRuntimeEnv` 被从子进程 env 删除、永远到不了 CLI。CLI 侧消费点=RuntimeConfig（runtime/types.ts）扩字段 + bootstrap 构造处读 `process.env[DRORA_PERSONA_ENV]`（照 install.ts:72-74 先例）。
 - **契约注册是四处不是三处（dry-run 补充）**：contracts/module.ts publicEntrypoints 之外，**`architecture-policy.yaml` shared-contracts 段须同步**（module.ts:3 注释明示检查器双向校验，managed 模块新文件不登记即 unmanaged-new-file 红）；加根 barrel index.ts re-export 与 contract.ts 头注释，共四处；契约需同批有消费方（knip 抓未消费导出）。
 - **IPlatformService persona 方法是四层接线链**（dry-run 补充）：platform.ts 可选方法（照 ~L913-920 inline import 风格）→ renderer `desktopPlatform.ts` → `preload/index.ts`（~L793 desktopPet 先例）→ main `drora-extensions/` 实现（该目录属 managed 模块，新文件同样登记 publicEntrypoints）。只改接口不接线四层=Web/desktop 双端静默 undefined。命名注意：validationAppSettings 已有 `voicePersonaId`（~L550）领域词，persona 设置键命名避开歧义。
-- 设置校验进 `validationAppSettings.ts`；UI 经 `IPlatformService` **可选方法模式**（照 `platform.ts:913-920` 的 `publishDesktopPet?/manageDesktopPets?` 先例追加 persona 文件读写方法）+ hook 访问，不直接 `window.drora`；设置页分区复用 `MemorySettingsSection.tsx` 整区组件先例。
+- 设置校验进 `validationAppSettings.ts`；UI 经 `IPlatformService` **可选方法模式**（照 `platform.ts:913-920` 的 `publishDesktopPet?/manageDesktopPets?` 先例追加 persona 文件读写方法）+ hook 访问，不直接 `window.zcode`；设置页分区复用 `MemorySettingsSection.tsx` 整区组件先例。
 - 修改任何一侧前全链 grep 生产与消费。
 
 ## 8. 安全与对抗边界（三轮安全审查裁定）

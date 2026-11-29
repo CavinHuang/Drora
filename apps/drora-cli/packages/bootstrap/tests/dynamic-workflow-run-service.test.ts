@@ -84,7 +84,7 @@ import type { ExecutionPort } from "@drora/contracts";
 import { mkdtempSync, readFileSync } from "node:fs";
 
 /**
- * 独立的 run cwd：harness 把入口文件写到 `<cwd>/.drora/workflow-runs/<runId>.mjs` 且保留，
+ * 独立的 run cwd：harness 把入口文件写到 `<cwd>/.zcode/workflow-runs/<runId>.mjs` 且保留，
  * 用 process.cwd() 会把存档留在包目录里，并让并行测试文件互相覆写同名入口文件。
  */
 const TEST_CWD: string = mkdtempSync(join(tmpdir(), "dwf-bootstrap-test-cwd-"));
@@ -1792,8 +1792,8 @@ describe("dynamic workflow run service — 本 run 子代理的权限模式", ()
 // 唯一的不同是它**没有三态**：修订记的永远是新脚本的文件，绝不沿用前驱的——前驱的路径
 // 指向旧脚本，沿用它就是让模型下次去编辑一个已经不在跑的文件。
 describe("dynamic workflow run service — 本 run 的脚本文件", () => {
-  const DRAFT = "/repo/.drora/workflow-drafts/audit.dwf.ts";
-  const REVISED = "/repo/.drora/workflow-drafts/audit-2.dwf.ts";
+  const DRAFT = "/repo/.zcode/workflow-drafts/audit.dwf.ts";
+  const REVISED = "/repo/.zcode/workflow-drafts/audit-2.dwf.ts";
 
   const launchedOf = (harness: Harness, runId: string): RunEvent | undefined =>
     harness.journal
@@ -2110,7 +2110,7 @@ describe("dynamic workflow run service — 产物存储的接线", () => {
           writes.push(request);
           return {
             id: "artifact-1",
-            uri: "drora-artifact://harness/artifact-1",
+            uri: "zcode-artifact://harness/artifact-1",
             bytes: Buffer.byteLength(request.content, "utf8"),
             contentType: request.contentType ?? "text/plain",
             createdAt: new Date(0),
@@ -2191,7 +2191,7 @@ describe("dynamic workflow run service — 用户面产物的读面", () => {
       store: {
         writeToolResultArtifact: async (request) => {
           next += 1;
-          const uri = `drora-artifact://harness/artifact-${next}`;
+          const uri = `zcode-artifact://harness/artifact-${next}`;
           bytesByUri.set(uri, new TextEncoder().encode(request.content));
           return {
             id: `artifact-${next}`,
@@ -2332,7 +2332,7 @@ describe("dynamic workflow run service — 用户面产物的读面", () => {
     const textOnly: ToolArtifactStorePort = {
       writeToolResultArtifact: async (request) => ({
         id: "a1",
-        uri: "drora-artifact://harness/a1",
+        uri: "zcode-artifact://harness/a1",
         bytes: Buffer.byteLength(request.content, "utf8"),
         contentType: request.contentType ?? "text/plain",
         createdAt: new Date(0),
@@ -4157,7 +4157,7 @@ describe("dynamic workflow run service — getRunDetail 组合", () => {
     return {
       writeToolResultArtifact: async (request) => ({
         id: "artifact-1",
-        uri: "drora-artifact://harness/artifact-1",
+        uri: "zcode-artifact://harness/artifact-1",
         bytes: Buffer.byteLength(request.content, "utf8"),
         contentType: request.contentType ?? "text/plain",
         createdAt: new Date(0),
@@ -5088,7 +5088,7 @@ describe("dynamic workflow run service — replayProgressForSession（冷回放�
         next += 1;
         return {
           id: `artifact-${next}`,
-          uri: `drora-artifact://replay/artifact-${next}`,
+          uri: `zcode-artifact://replay/artifact-${next}`,
           bytes: Buffer.byteLength(request.content, "utf8"),
           contentType: request.contentType ?? "text/plain",
           createdAt: new Date(0),

@@ -155,10 +155,10 @@ export {
   type SessionsIndexReconcileResult,
 } from "../drora-protocol-v4/sessions-index.js";
 
-export const DRORA_PROTOCOL_NAME = "Drora Protocol" as const;
-export const DRORA_PROTOCOL_VERSION = 1 as const;
+export const ZCODE_PROTOCOL_NAME = "Drora Protocol" as const;
+export const ZCODE_PROTOCOL_VERSION = 1 as const;
 // V4 wire 与 legacy 主协议并存；禁止为了 V4 physical framing 改写 legacy 版本。
-export const DRORA_PROTOCOL_V4_WIRE_VERSION = 3 as const;
+export const ZCODE_PROTOCOL_V4_WIRE_VERSION = 3 as const;
 export const droraRuntimeCapabilitiesSchema = z.object({
   highspeedCardOwner: z.boolean().optional(),
   pluginDiscoveryUi: z.boolean().optional(),
@@ -656,7 +656,7 @@ export const droraMcpTelemetryEventSchema = z.discriminatedUnion("kind", [
 export type DroraMcpTelemetryEvent = z.infer<typeof droraMcpTelemetryEventSchema>;
 
 /** MCP 每五分钟只探测一次，周期由生产者与设备总量过期判据共用。 */
-export const DRORA_MCP_RESOURCE_SAMPLE_INTERVAL_MS = 5 * 60_000;
+export const ZCODE_MCP_RESOURCE_SAMPLE_INTERVAL_MS = 5 * 60_000;
 
 export const droraMcpResourceSampleSchema = z
   .object({
@@ -1488,8 +1488,8 @@ export const droraSessionStateSnapshotSchema = z
   .object({
     protocol: z
       .object({
-        name: z.literal(DRORA_PROTOCOL_NAME),
-        version: z.literal(DRORA_PROTOCOL_VERSION),
+        name: z.literal(ZCODE_PROTOCOL_NAME),
+        version: z.literal(ZCODE_PROTOCOL_VERSION),
       })
       .strict(),
     session: droraSessionInfoSchema,
@@ -2199,7 +2199,7 @@ export const droraSubagentsReadRuntimeConfigParamsSchema = z
 
 // session/readReplyLanguage：CLI 收集输入附件时读取 Agent 回复语言设置（docs/i18n/agent-reply-language.md）。
 // Host 从内存同步应答；没有设置或不支持该设置的 Host（远端、Web）回答 null。值是 Host 级的，不带 workspace。
-export const DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS = 2_000;
+export const ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS = 2_000;
 export const droraSessionReadReplyLanguageParamsSchema = z
   .object({ sessionId: nonEmptyString })
   .strict();
@@ -2207,7 +2207,7 @@ export const droraSessionReadReplyLanguageResultSchema = z
   .object({ language: replyLanguageSchema.nullable() })
   .strict();
 
-export const DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS = 15_000;
+export const ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS = 15_000;
 
 export const droraSessionRequestRuntimePreferencesParamsSchema = z
   .object({
@@ -2222,7 +2222,7 @@ export type DroraSessionRequestRuntimePreferencesParams = z.infer<
   typeof droraSessionRequestRuntimePreferencesParamsSchema
 >;
 
-export const DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY = "preflight-v1" as const;
+export const DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY = "preflight-v1" as const;
 
 // 3.12.2：legacy 仅为旧协议接收兼容；Runtime 一律归一为上面的共享默认策略。
 export const droraModelContextBudgetStrategySchema = z.enum(["legacy", "preflight-v1"]);
@@ -2249,7 +2249,7 @@ export const droraSessionRuntimePreferencesResultSchema = z
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: droraModelContextBudgetStrategySchema.default(
-      DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+      DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     ),
   })
   .strict();
@@ -2996,12 +2996,12 @@ export type DroraProviderRuntimeHeadersCancelled = z.infer<
 >;
 
 // 标准 JSON-RPC error 保留旧版 schema 兼容，不向严格校验的 response 增加字段。
-export const DRORA_PROVIDER_CONFIG_NETWORK_ERROR = -32032;
+export const ZCODE_PROVIDER_CONFIG_NETWORK_ERROR = -32032;
 /**
  * 无交互账号鉴权换证最终失败为 project_token_network_error / project_token_timeout 时 Host 的应答码；
  * Agent 据此把本次尝试并入模型 network_error 重试预算。其余换证失败仍以 headersApplied:false 应答。
  */
-export const DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR = -32033;
+export const ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR = -32033;
 
 export const droraProviderRuntimeHeadersErrorCode = {
   configNetwork: "request_verification_config_network",
@@ -3219,7 +3219,7 @@ export const droraPluginInfoSchema = z
     mcpServerNames: z.array(z.string()),
     hookDetails: z.array(droraPluginHookDetailSchema).optional(),
     rootPath: z.string(),
-    // 插件的持久数据目录（CLI 的 PluginMetadata.dataPath，与 ${DRORA_PLUGIN_DATA} 同值）。
+    // 插件的持久数据目录（CLI 的 PluginMetadata.dataPath，与 ${ZCODE_PLUGIN_DATA} 同值）。
     // 扩展的 ctx.extension.dataPath 只取它，App 不自己拼路径；旧 CLI 不报告时缺省。
     dataPath: z.string().optional(),
     userConfig: z.record(z.string(), droraPluginUserConfigOptionSchema).optional(),
@@ -3368,7 +3368,7 @@ export type DroraSkillsReferenceCatalogResult = z.infer<
 
 // ── 已保存工作流的 GUI 中枢──
 // workspace 级、无会话的五个方法，照 skills/referenceCatalog 的先例：每次调用现扫
-// `<cwd>/.drora/workflows/`（挂载时快照会漏掉手改的文件）。形状与 @drora/contracts 的
+// `<cwd>/.zcode/workflows/`（挂载时快照会漏掉手改的文件）。形状与 @drora/contracts 的
 // saved-workflow.ts 逐字对齐——依赖方向是 contracts → shared，所以这里结构化地再声明一遍，
 // 而不是 import；两边的 strict 形状由 bootstrap 侧的协议测试互相钉住。
 export const droraSavedWorkflowArgTypeSchema = z.enum(["string", "number", "boolean", "json"]);
@@ -3399,7 +3399,7 @@ export const droraSavedWorkflowMetaSchema = z
   })
   .strict();
 export type DroraSavedWorkflowMeta = z.infer<typeof droraSavedWorkflowMetaSchema>;
-// 作用域两档：项目档落 `<cwd>/.drora/workflows/`、全局档落 agent 机器的 `~/.drora/workflows/`。作用域由文件所在目录推得，frontmatter 不存 scope。
+// 作用域两档：项目档落 `<cwd>/.zcode/workflows/`、全局档落 agent 机器的 `~/.drora/workflows/`。作用域由文件所在目录推得，frontmatter 不存 scope。
 export const droraSavedWorkflowScopeSchema = z.enum(["project", "global"]);
 export type DroraSavedWorkflowScope = z.infer<typeof droraSavedWorkflowScopeSchema>;
 export const droraSavedWorkflowEntrySchema = z
@@ -3508,13 +3508,13 @@ export const droraWorkflowsDeleteResultSchema = z.union([
 ]);
 export type DroraWorkflowsDeleteResult = z.infer<typeof droraWorkflowsDeleteResultSchema>;
 
-export const DRORA_WORKFLOWS_RUNS_MAX_LIMIT = 50;
+export const ZCODE_WORKFLOWS_RUNS_MAX_LIMIT = 50;
 export const droraWorkflowsRunsParamsSchema = z
   .object({
     workspace: droraWorkspaceRefSchema,
     /** 只要这个名字的 run（`dwf_run.name` 字面等值）；缺省即本项目全部 run。 */
     name: nonEmptyString.optional(),
-    limit: z.number().int().min(1).max(DRORA_WORKFLOWS_RUNS_MAX_LIMIT),
+    limit: z.number().int().min(1).max(ZCODE_WORKFLOWS_RUNS_MAX_LIMIT),
     // 缺省 `project`：只查 `dwf_run.cwd === workspacePath` 的 run。`global` 时**不**按 cwd 过滤，
     // 跨所有项目取该名字的运行历史（全局工作流在任何项目里跑，历史因此跨 cwd）；结果行带 `cwd`
     // 供 GUI 标项目。`workspace` 语义同 list（全局档只当载体）。
@@ -3689,14 +3689,14 @@ export const droraWorkflowsForRunCandidateSchema = z
   .strict();
 export type DroraWorkflowsForRunCandidate = z.infer<typeof droraWorkflowsForRunCandidateSchema>;
 /** 候选上界：一次 run 在一段对话里被存过的次数远小于它。 */
-export const DRORA_WORKFLOWS_FOR_RUN_MAX_CANDIDATES = 8;
+export const ZCODE_WORKFLOWS_FOR_RUN_MAX_CANDIDATES = 8;
 export const droraWorkflowsForRunParamsSchema = z
   .object({
     workspace: droraWorkspaceRefSchema,
     runId: nonEmptyString,
     candidates: z
       .array(droraWorkflowsForRunCandidateSchema)
-      .max(DRORA_WORKFLOWS_FOR_RUN_MAX_CANDIDATES)
+      .max(ZCODE_WORKFLOWS_FOR_RUN_MAX_CANDIDATES)
       .optional(),
   })
   .strict();
@@ -3801,7 +3801,7 @@ export type DroraPluginsWorkspaceTrustResult = z.infer<
  */
 export const droraPluginExtensionSummarySchema = z
   .object({
-    engines: z.object({ drora: z.string().min(1) }).strict(),
+    engines: z.object({ zcode: z.string().min(1) }).strict(),
     grants: z.array(z.string()),
   })
   .strict();

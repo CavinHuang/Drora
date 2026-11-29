@@ -28,7 +28,7 @@ describe("NodeSkillAdapter", () => {
 
   it("discovers project skills from SKILL.md metadata", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const skillDir = join(dir, ".drora", "skills", "demo-skill");
+    const skillDir = join(dir, ".zcode", "skills", "demo-skill");
 
     try {
       await mkdir(skillDir, { recursive: true });
@@ -57,8 +57,8 @@ describe("NodeSkillAdapter", () => {
 
   it("filters out skills disabled via config (enable:false path)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const keptDir = join(dir, ".drora", "skills", "kept-skill");
-    const disabledDir = join(dir, ".drora", "skills", "disabled-skill");
+    const keptDir = join(dir, ".zcode", "skills", "kept-skill");
+    const disabledDir = join(dir, ".zcode", "skills", "disabled-skill");
 
     try {
       await mkdir(keptDir, { recursive: true });
@@ -84,7 +84,7 @@ describe("NodeSkillAdapter", () => {
 
   it("loads skill body without frontmatter", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const skillDir = join(dir, ".drora", "skills", "agent-skill");
+    const skillDir = join(dir, ".zcode", "skills", "agent-skill");
 
     try {
       await mkdir(skillDir, { recursive: true });
@@ -170,7 +170,7 @@ describe("NodeSkillAdapter", () => {
 
   it("loads skills without frontmatter by folder name", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const skillDir = join(dir, ".drora", "skills", "plain-skill");
+    const skillDir = join(dir, ".zcode", "skills", "plain-skill");
 
     try {
       await mkdir(skillDir, { recursive: true });
@@ -192,7 +192,7 @@ describe("NodeSkillAdapter", () => {
 
   it("keeps same-name skills from different paths", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const projectSkill = join(dir, ".drora", "skills", "same-skill");
+    const projectSkill = join(dir, ".zcode", "skills", "same-skill");
     const userSkill = join(dir, "home", ".drora", "skills", "same-skill");
 
     try {
@@ -221,7 +221,7 @@ describe("NodeSkillAdapter", () => {
   it("discovers project skills from ancestors up to the worktree root", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
     const nestedDirectory = join(dir, "packages", "core");
-    const rootSkill = join(dir, ".drora", "skills", "root-skill");
+    const rootSkill = join(dir, ".zcode", "skills", "root-skill");
 
     try {
       await mkdir(join(dir, ".git"), { recursive: true });
@@ -233,7 +233,7 @@ describe("NodeSkillAdapter", () => {
       const outcome = await adapter.discoverSkills({ workingDirectory: nestedDirectory });
 
       expect(outcome.skills.map((skill) => skill.name)).toEqual(["root-skill"]);
-      expect(outcome.skills[0]?.rootPath).toBe(join(dir, ".drora", "skills"));
+      expect(outcome.skills[0]?.rootPath).toBe(join(dir, ".zcode", "skills"));
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -242,8 +242,8 @@ describe("NodeSkillAdapter", () => {
   it("keeps same-name skills from nearest and ancestor roots", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
     const nestedDirectory = join(dir, "packages", "core");
-    const ancestorSkill = join(dir, ".drora", "skills", "same-skill");
-    const nearestSkill = join(nestedDirectory, ".drora", "skills", "same-skill");
+    const ancestorSkill = join(dir, ".zcode", "skills", "same-skill");
+    const nearestSkill = join(nestedDirectory, ".zcode", "skills", "same-skill");
 
     try {
       await mkdir(join(dir, ".git"), { recursive: true });
@@ -398,9 +398,9 @@ describe("NodeSkillAdapter", () => {
     }
   });
 
-  it("merges .drora/skills and .agents/skills with .drora winning same-name loads", async () => {
+  it("merges .zcode/skills and .agents/skills with .zcode winning same-name loads", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const droraSkill = join(dir, ".drora", "skills", "dup");
+    const droraSkill = join(dir, ".zcode", "skills", "dup");
     const agentsSkill = join(dir, ".agents", "skills", "dup");
     const agentsOnlySkill = join(dir, ".agents", "skills", "agents-only");
 
@@ -408,7 +408,7 @@ describe("NodeSkillAdapter", () => {
       await mkdir(droraSkill, { recursive: true });
       await mkdir(agentsSkill, { recursive: true });
       await mkdir(agentsOnlySkill, { recursive: true });
-      await writeSkill(droraSkill, "dup", "From .drora");
+      await writeSkill(droraSkill, "dup", "From .zcode");
       await writeSkill(agentsSkill, "dup", "From .agents");
       await writeSkill(agentsOnlySkill, "agents-only", "Agents only");
 
@@ -424,9 +424,9 @@ describe("NodeSkillAdapter", () => {
       expect(outcome.skills.map((skill) => skill.description).toSorted()).toEqual([
         "Agents only",
         "From .agents",
-        "From .drora",
+        "From .zcode",
       ]);
-      expect(loaded.metadata.description).toBe("From .drora");
+      expect(loaded.metadata.description).toBe("From .zcode");
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -517,7 +517,7 @@ describe("NodeSkillAdapter", () => {
 
   it("ignores node_modules and dot directories directly under a skill root", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-skills-"));
-    const skillsRoot = join(dir, ".drora", "skills");
+    const skillsRoot = join(dir, ".zcode", "skills");
     const realDir = join(skillsRoot, "real-skill");
     // Bugfix（ZCT-2070384010482601984）：agent 端与桌面端共享排除策略，
     // node_modules / 点目录不应被当作技能目录，两端判定保持一致。

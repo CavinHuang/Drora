@@ -7,7 +7,7 @@
 - Bootstrap 复用 `buildCliDroraSourceHeaders` 构造执行环境的 `defaultHeaders`，通过现有 Execution Config → Model Adapter → Model Execution 传递；不读取 Provider Registry 来推断运行环境。
 - Model Execution 在绑定 Model 时，按本次 Provider Base URL 合入既有 OpenRouter 默认归因，再合入用户 Header；默认配置、Provider 配置和已绑定 Model 均不被后续合并原地修改。
 - Header 合并复用同一个大小写不敏感的覆盖函数；请求期鉴权继续最后覆盖其负责的 Header，不改变请求安全校验、追踪和运行时刷新职责。
-- 当前 Desktop 本地通过 `DRORA_APP_VERSION` 注入客户端版本；远程启动命令同样传递该变量；协议入口显式传入 `sourceTitle: electron`。继续保留环境变量优先于 Worker 自身版本的行为，独立 CLI 使用既有版本与来源装配。
+- 当前 Desktop 本地通过 `ZCODE_APP_VERSION` 注入客户端版本；远程启动命令同样传递该变量；协议入口显式传入 `sourceTitle: electron`。继续保留环境变量优先于 Worker 自身版本的行为，独立 CLI 使用既有版本与来源装配。
 - 不引入状态同步、缓存、IO、协议或持久化变化；desktop continuous / mobile replayable 仍由原链路负责。标题、Wiki、子任务和连接测试通过公共模型工厂消费，不新增业务侧补头。
 
 ## 目标与根因

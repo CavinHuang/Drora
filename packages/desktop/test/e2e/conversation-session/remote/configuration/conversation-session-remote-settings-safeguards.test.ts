@@ -132,7 +132,7 @@ describe(`${CASE_MARKER}: 设置防护、连接编辑与机器标注`, () => {
     expect(await $("#edit-device-name").getValue()).toBe(deviceName);
     expect(await $('[data-testid="ssh-auth-password"]').getAttribute("aria-pressed")).toBe("true");
     const artifactDir = resolve(
-      process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-settings-safeguards",
+      process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-settings-safeguards",
     );
     await mkdir(artifactDir, { recursive: true });
     for (const locale of ["zh-CN", "en-US"] as const) {

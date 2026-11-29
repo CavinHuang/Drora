@@ -19,7 +19,7 @@ async function scenario({ width, theme, locale, missingVersion = false, oldDeskt
   page.on("pageerror", (error) => errors.push(error.message));
   await context.addInitScript((value) => {
     localStorage.setItem("drora-theme", value);
-    localStorage.setItem("drorajwttoken", "e2e-jwt");
+    localStorage.setItem("zcodejwttoken", "e2e-jwt");
     localStorage.setItem("oauth:active_provider", "zai");
     localStorage.setItem("oauth:zai:access_token", "e2e-access");
     localStorage.setItem(

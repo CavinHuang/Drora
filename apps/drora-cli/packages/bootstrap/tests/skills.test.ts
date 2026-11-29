@@ -7,7 +7,7 @@ import { inspectDroraSkill, listDroraSkills } from "../src/skills.js";
 describe("inspectDroraSkill", () => {
   it("loads one discovered skill through the configured skill adapter", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-bootstrap-skill-"));
-    const skillDir = join(dir, ".drora", "skills", "demo");
+    const skillDir = join(dir, ".zcode", "skills", "demo");
 
     try {
       await mkdir(skillDir, { recursive: true });
@@ -66,7 +66,7 @@ describe("inspectDroraSkill", () => {
 
     try {
       const outcome = await listDroraSkills({
-        env: { DRORA_STORAGE_DIR: join(dir, "storage") },
+        env: { ZCODE_STORAGE_DIR: join(dir, "storage") },
         skipUserConfig: true,
         workingDirectory: dir,
       });
@@ -87,7 +87,7 @@ describe("inspectDroraSkill", () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-bootstrap-document-skills-"));
 
     try {
-      const env = { DRORA_STORAGE_DIR: join(dir, "storage") };
+      const env = { ZCODE_STORAGE_DIR: join(dir, "storage") };
       const outcome = await listDroraSkills({
         env,
         skipUserConfig: true,

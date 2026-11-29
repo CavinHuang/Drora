@@ -4,7 +4,7 @@ import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs
 import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { isPublicDroraErrorCode, DRORA_VERSION } from "@drora/shared";
+import { isPublicDroraErrorCode, ZCODE_VERSION } from "@drora/shared";
 import { prepareServerCredentialFile } from "@drora/shared/credential-security";
 import { SourceServerWorkspaceAliasRepo } from "@drora/services/node";
 import {
@@ -94,7 +94,7 @@ async function acquireLifecycleCommandLock(
 }
 
 export function serviceRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.DRORA_SERVER_SKIP_SERVICE_REGISTRATION !== "1";
+  return env.ZCODE_SERVER_SKIP_SERVICE_REGISTRATION !== "1";
 }
 
 export function daemonStartupMode(env: NodeJS.ProcessEnv = process.env): "service" | "fallback" {
@@ -126,7 +126,7 @@ export async function runServerCli(
     if (command === "version" || command === "--version") {
       // Bug 原因：Server --version 过去落入 legacy delegate，实际输出取决于旁边的 Agent
       // drora.cjs，Desktop probe 无法稳定判断 Server compatibility。
-      stdout(io, json ? { product: "drora-server", version: DRORA_VERSION } : DRORA_VERSION);
+      stdout(io, json ? { product: "drora-server", version: ZCODE_VERSION } : ZCODE_VERSION);
       return 0;
     }
     const proxyStdioRequested =
@@ -400,8 +400,8 @@ async function runServe(
           stdio: "ignore",
           env: {
             ...process.env,
-            DRORA_DATA_BASE_DIR: layout.dataBaseDir,
-            DRORA_SERVER_ROOT: layout.serverRoot,
+            ZCODE_DATA_BASE_DIR: layout.dataBaseDir,
+            ZCODE_SERVER_ROOT: layout.serverRoot,
           },
         },
       );
@@ -504,8 +504,8 @@ async function runServe(
           : process.execPath;
         const inheritedEnv = {
           ...process.env,
-          DRORA_DATA_BASE_DIR: layout.dataBaseDir,
-          DRORA_SERVER_ROOT: layout.serverRoot,
+          ZCODE_DATA_BASE_DIR: layout.dataBaseDir,
+          ZCODE_SERVER_ROOT: layout.serverRoot,
         };
         const releaseWiring = runtimeRoot
           ? createReleaseAgentWiring(runtimeRoot, runtimeNode, inheritedEnv)
@@ -516,14 +516,14 @@ async function runServe(
             ...inheritedEnv,
             [SERVER_CREDENTIAL_FORMAT_ENV]: String(SERVER_CREDENTIAL_FORMAT),
             ...releaseWiring,
-            ...(runtimeRoot ? { DRORA_SERVER_RUNTIME_ROOT: runtimeRoot } : {}),
-            ...(release?.releaseId ? { DRORA_SERVER_RELEASE_ID: release.releaseId } : {}),
+            ...(runtimeRoot ? { ZCODE_SERVER_RUNTIME_ROOT: runtimeRoot } : {}),
+            ...(release?.releaseId ? { ZCODE_SERVER_RELEASE_ID: release.releaseId } : {}),
           },
           stdio: ["ignore", "ignore", "ignore", "ipc"],
         });
       },
     },
-    version: DRORA_VERSION,
+    version: ZCODE_VERSION,
     ...(supervisorReleaseId ? { supervisorReleaseId } : {}),
     serviceRegistered,
     onStopped: () => {
@@ -600,12 +600,12 @@ async function runControl(
   } catch (error: unknown) {
     if (command === "status") {
       const persisted = await readPersistedStatusDetailed(layout);
-      result = persisted.status ?? createStoppedServerStatus(DRORA_VERSION);
+      result = persisted.status ?? createStoppedServerStatus(ZCODE_VERSION);
     } else if (command === "stop") {
       // 快照缺失表示 daemon 从未写出过状态，按已停止输出。
       result =
         (await readStatusForStopWithoutControl(layout, error)) ??
-        createStoppedServerStatus(DRORA_VERSION);
+        createStoppedServerStatus(ZCODE_VERSION);
     } else {
       throw error;
     }
@@ -631,7 +631,7 @@ async function runStopAndWait(
     io,
     isStoppedServerStatus(status)
       ? status
-      : createStoppedServerStatus(DRORA_VERSION, {
+      : createStoppedServerStatus(ZCODE_VERSION, {
           serviceRegistered: status?.serviceRegistered ?? false,
         }),
   );
@@ -743,7 +743,7 @@ async function finishUninstall(
     // 让并发 Supervisor 在删除 run 目录的最后窗口也会 fail-closed。
     await writeFile(
       layout.uninstalledFile,
-      `${JSON.stringify({ uninstalled: true, uninstalledAt: Date.now(), version: DRORA_VERSION, preservedPaths }, null, 2)}\n`,
+      `${JSON.stringify({ uninstalled: true, uninstalledAt: Date.now(), version: ZCODE_VERSION, preservedPaths }, null, 2)}\n`,
       { encoding: "utf8", mode: 0o600 },
     );
     await uninstallLock.release();
@@ -832,7 +832,7 @@ async function recordSupervisorStartupFailure(
     await mkdir(layout.runDir, { recursive: true, mode: 0o700 });
     await writeFile(
       temporary,
-      `${JSON.stringify({ pid: process.pid, version: DRORA_VERSION, at: Date.now(), message })}\n`,
+      `${JSON.stringify({ pid: process.pid, version: ZCODE_VERSION, at: Date.now(), message })}\n`,
       { encoding: "utf8", mode: 0o600 },
     );
     await rename(temporary, layout.supervisorStartupFailureFile);
@@ -908,7 +908,7 @@ async function readControlStatus(
 
 async function delegateLegacyCli(argv: readonly string[], io: CliIO): Promise<number> {
   const candidate =
-    process.env.DRORA_LEGACY_CLI_ENTRY?.trim() ||
+    process.env.ZCODE_LEGACY_CLI_ENTRY?.trim() ||
     join(dirname(fileURLToPath(import.meta.url)), "drora.cjs");
   try {
     await access(candidate);

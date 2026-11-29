@@ -91,7 +91,7 @@ export async function createToolSearchCliFixture(
     resolve(
       process.cwd(),
       ".e2e-cache",
-      process.env.DRORA_E2E_RUN_ID ?? "",
+      process.env.ZCODE_E2E_RUN_ID ?? "",
       "official-plugin-cache-home",
     ),
     ".drora",
@@ -100,7 +100,7 @@ export async function createToolSearchCliFixture(
     "cache",
     "drora-plugins-official",
   );
-  if (process.env.DRORA_E2E_RUN_ID && existsSync(pluginCacheTemplate)) {
+  if (process.env.ZCODE_E2E_RUN_ID && existsSync(pluginCacheTemplate)) {
     await cp(
       pluginCacheTemplate,
       join(root, "storage", "cli", "plugins", "cache", "drora-plugins-official"),
@@ -120,10 +120,10 @@ export async function createToolSearchCliFixture(
     USERPROFILE: root,
     TMPDIR: process.env.TMPDIR,
     NODE_ENV: "test",
-    ...(options.modelIo ? { DRORA_RUNTIME_ENV: "development" } : {}),
-    DRORA_DATA_BASE_DIR: root,
-    DRORA_PERSONAL_PROVIDER_CONFIG_FILE: personalPath,
-    DRORA_BUILTIN_PROVIDER_CONFIG_FILE: join(repoRoot, "config/provider/drora-builtin.json"),
+    ...(options.modelIo ? { ZCODE_RUNTIME_ENV: "development" } : {}),
+    ZCODE_DATA_BASE_DIR: root,
+    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalPath,
+    ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: join(repoRoot, "config/provider/drora-builtin.json"),
   };
   return {
     root,

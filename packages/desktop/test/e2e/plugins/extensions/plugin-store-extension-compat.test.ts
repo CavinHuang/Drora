@@ -126,7 +126,7 @@ async function bumpCatalog(market: string): Promise<void> {
     if (entry.name !== INSTALLED_NAME && entry.name !== PLAIN_NAME) continue;
     entry.version = "2.0.0";
     if (entry.name === INSTALLED_NAME) {
-      entry.extensionSummary = { engines: { drora: "^99.0.0" }, grants: [] };
+      entry.extensionSummary = { engines: { zcode: "^99.0.0" }, grants: [] };
     }
     const manifestPath = join(
       market,
@@ -137,7 +137,7 @@ async function bumpCatalog(market: string): Promise<void> {
     );
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
     manifest.version = "2.0.0";
-    if (entry.name === INSTALLED_NAME) manifest.extension = { engines: { drora: "^99.0.0" } };
+    if (entry.name === INSTALLED_NAME) manifest.extension = { engines: { zcode: "^99.0.0" } };
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   await writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`);
@@ -169,7 +169,7 @@ async function captureStoreViews(label: "zh-CN-zai-light" | "en-US-zai-dark"): P
 
 describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件", () => {
   after(async () => {
-    const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR;
+    const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR;
     if (artifactDir) {
       await writeFile(
         join(artifactDir, "plm-ext-store-evidence.json"),
@@ -198,11 +198,11 @@ describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件
     // services 读到 CLI 的能力位后才要扩展摘要（§4.3）；没有扩展的插件不带，componentTypes 透传 extension。
     const initial = await getPluginOverview();
     expect(findAvailable(initial, OK)?.listing?.extensionSummary).toEqual({
-      engines: { drora: "^1.4.0" },
+      engines: { zcode: "^1.4.0" },
       grants: ["sessions.fullAccess", "notifications"],
     });
     expect(findAvailable(initial, OK)?.componentTypes).toContain("extension");
-    expect(findAvailable(initial, FUTURE)?.listing?.extensionSummary?.engines.drora).toBe(
+    expect(findAvailable(initial, FUTURE)?.listing?.extensionSummary?.engines.zcode).toBe(
       "^99.0.0",
     );
     expect(findAvailable(initial, PLAIN)?.listing?.extensionSummary).toBeUndefined();
@@ -300,7 +300,7 @@ describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件
     await waitUntilPluginOverview(
       (overview) =>
         findInstalled(overview, INSTALLED)?.updateStatus === "update-available" &&
-        findInstalled(overview, INSTALLED)?.listing?.extensionSummary?.engines.drora ===
+        findInstalled(overview, INSTALLED)?.listing?.extensionSummary?.engines.zcode ===
           "^99.0.0" &&
         findInstalled(overview, PLAIN)?.updateStatus === "update-available",
       "both installed plugins should report a newer catalog version",

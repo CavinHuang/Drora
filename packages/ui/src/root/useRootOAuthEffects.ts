@@ -6,7 +6,7 @@ import type {
   OAuthSessionCallbackResult,
   UserInfo,
 } from "@drora/shared";
-import { DRORA_JWT_INVALID_BROADCAST_CHANNEL } from "@drora/shared";
+import { ZCODE_JWT_INVALID_BROADCAST_CHANNEL } from "@drora/shared";
 import type { IServiceAccessor } from "@drora/services";
 import { useAlertDialog } from "@/hooks/useAlertDialog.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
@@ -212,7 +212,7 @@ export function useRootOAuthEffects({
     let disposed = false;
     const disposable = services.broadcastService.onMessage((message) => {
       if (
-        message.channel !== DRORA_JWT_INVALID_BROADCAST_CHANNEL ||
+        message.channel !== ZCODE_JWT_INVALID_BROADCAST_CHANNEL ||
         disposed ||
         jwtInvalidPromptPendingRef.current
       ) {

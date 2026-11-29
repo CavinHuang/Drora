@@ -14,7 +14,7 @@ import {
 import { toUserInfo } from "./zaiWebOAuthProvider.js";
 
 const ACTIVE_PROVIDER_KEY = "oauth:active_provider";
-const DRORA_JWT_TOKEN_KEY = "drorajwttoken";
+const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
 const ZAI_ACCESS_TOKEN_KEY = "oauth:zai:access_token";
 const ZAI_USER_INFO_KEY = "oauth:zai:user_info";
 const BIGMODEL_ACCESS_TOKEN_KEY = "oauth:bigmodel:access_token";
@@ -173,7 +173,7 @@ export class BrowserOAuthCredentialRepo {
         BROWSER_SESSION_KEY,
         SESSION_EPOCH_KEY,
         ACTIVE_PROVIDER_KEY,
-        DRORA_JWT_TOKEN_KEY,
+        ZCODE_JWT_TOKEN_KEY,
         ZAI_ACCESS_TOKEN_KEY,
         ZAI_USER_INFO_KEY,
         BIGMODEL_ACCESS_TOKEN_KEY,
@@ -234,7 +234,7 @@ export class BrowserOAuthCredentialRepo {
 
   subscribeSessionChange(listener: () => void): () => void {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key.startsWith("oauth:") || event.key === DRORA_JWT_TOKEN_KEY)
+      if (event.key === null || event.key.startsWith("oauth:") || event.key === ZCODE_JWT_TOKEN_KEY)
         listener();
     };
     window.addEventListener("storage", onStorage);
@@ -274,9 +274,9 @@ export class BrowserOAuthCredentialRepo {
 
     this.localStorage.setItem(providerKeys(provider).accessToken, accessToken);
     if (droraJwtToken) {
-      this.localStorage.setItem(DRORA_JWT_TOKEN_KEY, droraJwtToken);
+      this.localStorage.setItem(ZCODE_JWT_TOKEN_KEY, droraJwtToken);
     } else {
-      this.localStorage.removeItem(DRORA_JWT_TOKEN_KEY);
+      this.localStorage.removeItem(ZCODE_JWT_TOKEN_KEY);
     }
   }
 
@@ -335,7 +335,7 @@ export class BrowserOAuthCredentialRepo {
         : { status: "authenticated", userInfo: session.userInfo };
     }
     const activeProvider = this.localStorage.getItem(ACTIVE_PROVIDER_KEY);
-    const droraJwtToken = this.localStorage.getItem(DRORA_JWT_TOKEN_KEY);
+    const droraJwtToken = this.localStorage.getItem(ZCODE_JWT_TOKEN_KEY);
     // 一次只有一个 activeProvider（切换 provider = 重新登录并覆盖），所以按它选 key 段读。
     const keys = isWebOAuthProviderId(activeProvider) ? providerKeys(activeProvider) : null;
     const accessToken = keys ? this.localStorage.getItem(keys.accessToken) : null;
@@ -369,7 +369,7 @@ export class BrowserOAuthCredentialRepo {
     if (session.status !== "authenticated") return null;
     return (
       this.readPrimarySession()?.droraJwtToken ??
-      this.localStorage.getItem(DRORA_JWT_TOKEN_KEY)?.trim() ??
+      this.localStorage.getItem(ZCODE_JWT_TOKEN_KEY)?.trim() ??
       null
     );
   }
@@ -381,7 +381,7 @@ export class BrowserOAuthCredentialRepo {
     this.localStorage.removeItem(LOGIN_ATTEMPT_KEY);
     this.localStorage.removeItem(OAUTH_PENDING_LOGINS_KEY);
     this.localStorage.removeItem(ACTIVE_PROVIDER_KEY);
-    this.localStorage.removeItem(DRORA_JWT_TOKEN_KEY);
+    this.localStorage.removeItem(ZCODE_JWT_TOKEN_KEY);
     // 两个 provider 的 key 段一起清：切换 provider 时不能留下上一个身份的残片，
     // 否则 loadCachedSessionState 可能读到半套凭据。
     this.localStorage.removeItem(ZAI_ACCESS_TOKEN_KEY);

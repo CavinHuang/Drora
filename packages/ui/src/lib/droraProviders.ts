@@ -1,13 +1,13 @@
 import {
-  DRORA_AGENT_PROVIDER,
-  DRORA_AGENT_PROVIDER_LABEL,
+  ZCODE_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER_LABEL,
   type DroraProvider,
 } from "@drora/shared";
 
-export const DRORA_AGENT_PROVIDERS: DroraProvider[] = [DRORA_AGENT_PROVIDER];
+export const ZCODE_AGENT_PROVIDERS: DroraProvider[] = [ZCODE_AGENT_PROVIDER];
 
-export const DRORA_AGENT_PROVIDER_LABELS: Record<DroraProvider, string> = {
-  glm: DRORA_AGENT_PROVIDER_LABEL,
+export const ZCODE_AGENT_PROVIDER_LABELS: Record<DroraProvider, string> = {
+  glm: ZCODE_AGENT_PROVIDER_LABEL,
 };
 
 export function supportsDroraSessionFork(provider: DroraProvider): boolean {

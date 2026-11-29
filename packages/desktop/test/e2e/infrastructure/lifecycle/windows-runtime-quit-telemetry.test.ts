@@ -11,7 +11,7 @@ type ArmsBridgeWindow = Window & {
     configure(request: { suppressedEventNames: string[] }): Promise<void>;
     read(): Promise<FinalArmsEntry[]>;
   };
-  drora?: {
+  zcode?: {
     reportArmsCustomEvent(payload: {
       name: string;
       group: string;
@@ -26,7 +26,7 @@ const OTHER_MESSAGE = "Windows runtime control closed before Job was confirmed e
 async function reportSubscriptionError(errorKey: string, message: string) {
   await browser.execute(
     async (key, errorMessage) => {
-      const reporter = (window as ArmsBridgeWindow).drora?.reportArmsCustomEvent;
+      const reporter = (window as ArmsBridgeWindow).zcode?.reportArmsCustomEvent;
       if (!reporter) throw new Error("ARMS event reporter is unavailable");
       await reporter({
         name: "chat_error_banner",

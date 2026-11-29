@@ -48,7 +48,7 @@ const NODE_REPL_HOST_PACKAGE_NAME = "@drora/node-repl-host";
 const CUA_PLUGIN_PACKAGE_NAME = "@zcode/zcode-cua-plugin";
 
 // 平台目录命名：darwin/win32/linux + x64/arm64，
-// 支持 DRORA_TARGET_OS / DRORA_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
+// 支持 ZCODE_TARGET_OS / ZCODE_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
 function normalizePlatform(raw) {
   switch (raw) {
     case "mac":
@@ -81,8 +81,8 @@ function normalizeArch(raw) {
   }
 }
 
-const platform = normalizePlatform(process.env.DRORA_TARGET_OS || "") || process.platform;
-const arch = normalizeArch(process.env.DRORA_TARGET_ARCH || "") || process.arch;
+const platform = normalizePlatform(process.env.ZCODE_TARGET_OS || "") || process.platform;
+const arch = normalizeArch(process.env.ZCODE_TARGET_ARCH || "") || process.arch;
 const platformKey = `${platform}-${arch}`;
 
 const glmDir = resolve(desktopRoot, "bundled-agents", platformKey, "glm");
@@ -452,7 +452,7 @@ function shouldCopyOfficialPluginAsset(sourcePath) {
   const name = basename(sourcePath);
   return !excludedOfficialPluginAssetNames.has(name) && !name.endsWith(".pyc");
 }
-const isBootstrapWithRemote = process.env.DRORA_BOOTSTRAP_WITH_REMOTE === "1";
+const isBootstrapWithRemote = process.env.ZCODE_BOOTSTRAP_WITH_REMOTE === "1";
 
 function buildCliBundle() {
   console.log("[prepare:agent-bundle] building drora-cli app-server bundle ...");
@@ -739,8 +739,8 @@ async function stageCuaHelperRuntime() {
   }
   // 两条独立写入链曾先拷真实 Helper、再从无产物契约的 SDK 重建并失败；统一 staging owner。
   const sourceRoot = await resolveWindowsCuaHelperSourceRoot({
-    runtimePackageDir: process.env.DRORA_CUA_HELPER_RUNTIME_PACKAGE_DIR,
-    devRoot: process.env.DRORA_CUA_DEV_ROOT,
+    runtimePackageDir: process.env.ZCODE_CUA_HELPER_RUNTIME_PACKAGE_DIR,
+    devRoot: process.env.ZCODE_CUA_DEV_ROOT,
     servicesPackageRoot: resolve(repoRoot, "packages/services"),
   });
   const desktopPackage = JSON.parse(await readFile(resolve(desktopRoot, "package.json"), "utf8"));

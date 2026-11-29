@@ -3,7 +3,7 @@
  * 或把失败的 data 按稳定码分支（不读错误文本）。
  */
 import {
-  DRORA_PLUGIN_READ_USER_OPTIONS_ERROR_CODES,
+  ZCODE_PLUGIN_READ_USER_OPTIONS_ERROR_CODES,
   droraPluginQueryErrorDataSchema,
   droraPluginsReadUserOptionsResultSchema,
   type DroraPluginsReadUserOptionsResult,
@@ -17,6 +17,6 @@ export function exampleReadUserOptionsResult(raw: unknown): DroraPluginsReadUser
 export function exampleIsPluginNotFound(errorData: unknown): boolean {
   const parsed = droraPluginQueryErrorDataSchema.safeParse(errorData);
   return (
-    parsed.success && parsed.data.code === DRORA_PLUGIN_READ_USER_OPTIONS_ERROR_CODES.pluginNotFound
+    parsed.success && parsed.data.code === ZCODE_PLUGIN_READ_USER_OPTIONS_ERROR_CODES.pluginNotFound
   );
 }

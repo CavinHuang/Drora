@@ -11,7 +11,7 @@
  * 各消费方执行，合成语义在此钉死，禁止消费方各自手写三态判定）。
  */
 
-import { DRORA_CUA_OFFICIAL_PLUGIN_ID } from "../mcp.js";
+import { ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "../mcp.js";
 
 // ---------------------------------------------------------------------------
 // 存储文件路径基（迁移自 adapters/src/config/file-config.adapter.ts:62-63；
@@ -39,7 +39,7 @@ export const DRORA_PLUGINS_CONFIG_KEYS = {
 // ---------------------------------------------------------------------------
 
 export const LEGACY_CUA_PLUGIN_ID = "drora-cua@drora-plugins-official";
-export const CANONICAL_CUA_PLUGIN_ID = DRORA_CUA_OFFICIAL_PLUGIN_ID;
+export const CANONICAL_CUA_PLUGIN_ID = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
 
 export function canonicalizePluginId(pluginId: string): string {
   return pluginId === LEGACY_CUA_PLUGIN_ID ? CANONICAL_CUA_PLUGIN_ID : pluginId;

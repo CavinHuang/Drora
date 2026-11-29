@@ -13,10 +13,10 @@ Drora hooks **不是单一模块**，分两层，行为可能不一致：
 
 | 层级               | 路径                                                                                                     | 职责                                      | 实际执行？                     |
 | ------------------ | -------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------ |
-| **UI / 设置层**    | `packages/services/src/hooks/hooksService.ts`<br>`packages/ui/src/store/hooksStore.ts`                   | 读取、展示、编辑并写入 runtime hooks 配置 | 通过 `.drora/config.json` 生效 |
+| **UI / 设置层**    | `packages/services/src/hooks/hooksService.ts`<br>`packages/ui/src/store/hooksStore.ts`                   | 读取、展示、编辑并写入 runtime hooks 配置 | 通过 `.zcode/config.json` 生效 |
 | **CLI Runtime 层** | `apps/drora-cli/packages/core/src/hooks/`<br>`apps/drora-cli/packages/core/src/runtime/methods/hooks.ts` | agent loop 中触发、执行、聚合决策         | **是**                         |
 
-**重要结论**：UI 层能读到 `.claude/settings.json` / `.agents/settings.json` 里的 legacy hooks，但 **runtime 不会自动执行** 这些配置；只有写入 `.drora/config.json` 或通过**已启用插件**注入的 hooks 才会在会话中运行。
+**重要结论**：UI 层能读到 `.claude/settings.json` / `.agents/settings.json` 里的 legacy hooks，但 **runtime 不会自动执行** 这些配置；只有写入 `.zcode/config.json` 或通过**已启用插件**注入的 hooks 才会在会话中运行。
 
 ---
 
@@ -58,7 +58,7 @@ Drora hooks **不是单一模块**，分两层，行为可能不一致：
 ### 4.1 Runtime 生效配置
 
 1. **用户级**：`~/.drora/cli/config.json` → `hooks` 字段
-2. **项目级**：`<workspace>/.drora/config.json` → `hooks` 字段
+2. **项目级**：`<workspace>/.zcode/config.json` → `hooks` 字段
 3. **插件级**：已启用插件的 `hooks/hooks.json` 或 manifest `hooks` 字段
 
 合并逻辑：`apps/drora-cli/packages/bootstrap/src/app/runtime-config.ts` 的 `mergeRuntimeHooks()`  
@@ -75,14 +75,14 @@ Drora hooks **不是单一模块**，分两层，行为可能不一致：
 `hooksService.loadHooks()` 按顺序读取：
 
 ```
-project: .drora → .agents → .claude
-user:    .drora → .agents → .claude
+project: .zcode → .agents → .claude
+user:    .zcode → .agents → .claude
 ```
 
 来源行为：
 
 - Drora 原生：`process` / `command` 都可编辑、逐条启停，user/project 分别写回对应
-  `.drora/config.json`。
+  `.zcode/config.json`。
 - Legacy Claude/Agents：以 import-only、disabled 状态展示；一键导入会复制为同 scope 的 Drora
   hook，绝不静默执行或回写 legacy 文件。
 - 插件：设置页从 plugin runtime catalog 只读展示插件名、事件、matcher、命令和插件启用状态；
@@ -132,12 +132,12 @@ Claude 兼容输入投影集中在 `configured-runner-input.ts`，避免不同�
 
 子进程注入（节选）：
 
-- `DRORA_SESSION_ID` / `CLAUDE_SESSION_ID` / `CLAUDE_CODE_SESSION_ID`
-- `DRORA_PROJECT_DIR` / `CLAUDE_PROJECT_DIR`
-- 插件：`DRORA_PLUGIN_ROOT`、`DRORA_PLUGIN_DATA`、`DRORA_PLUGIN_ID`、`DRORA_PLUGIN_NAME`
+- `ZCODE_SESSION_ID` / `CLAUDE_SESSION_ID` / `CLAUDE_CODE_SESSION_ID`
+- `ZCODE_PROJECT_DIR` / `CLAUDE_PROJECT_DIR`
+- 插件：`ZCODE_PLUGIN_ROOT`、`ZCODE_PLUGIN_DATA`、`ZCODE_PLUGIN_ID`、`ZCODE_PLUGIN_NAME`
 - 兼容：`CLAUDE_PLUGIN_ROOT`、`CLAUDE_PLUGIN_DATA`
 
-命令字符串支持 `${DRORA_PLUGIN_ROOT}` 等模板替换；`${CLAUDE_SKILL_DIR}` / `${DRORA_SKILL_DIR}` 无 skill 上下文时会显式报错。
+命令字符串支持 `${ZCODE_PLUGIN_ROOT}` 等模板替换；`${CLAUDE_SKILL_DIR}` / `${ZCODE_SKILL_DIR}` 无 skill 上下文时会显式报错。
 
 ### 5.4 决策聚合
 

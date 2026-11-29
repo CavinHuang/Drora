@@ -442,7 +442,7 @@ Drora 第一阶段没有 reference baseline/diff，也仍然要保住这个约�
 - 不在 streaming delta 中途 compact。
 - 不把所有 memory 文件塞进每次 provider request。
 - 不让 compact 自动写长期 memory。
-- 不新增 `DRORA_` 环境变量。
+- 不新增 `ZCODE_` 环境变量。
 - 不把 memory write path 和 read path 一次性合并上线。
 
 ## 五、风险

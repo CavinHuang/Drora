@@ -57,7 +57,7 @@ import {
 } from "@drora/contracts";
 import { isRemoteWorkspaceIdentity, resolveDroraRuntimeEnv, resolveWorkspaceKey } from "@drora/shared";
 import {
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   DroraAttachmentFaultError,
 } from "@drora/shared/drora-protocol-v4";
 
@@ -595,7 +595,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       (messageEnabled
         ? createNodeSessionMailboxAdapter({
             rootDir: resolvePath(
-              (options.env ?? process.env).DRORA_MAILBOX_ROOT ?? "~/.drora/mailbox",
+              (options.env ?? process.env).ZCODE_MAILBOX_ROOT ?? "~/.drora/mailbox",
             ),
           })
         : undefined);
@@ -1361,7 +1361,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
           // 热态预览会和冷恢复 artifact 不一致。同一 message/index 必须优先取不可变副本。
           artifactUri =
             persistedAttachment.metadata?.artifactUri ??
-            (persistedAttachment.url.startsWith("drora-artifact://")
+            (persistedAttachment.url.startsWith("zcode-artifact://")
               ? persistedAttachment.url
               : undefined);
           ref =
@@ -1488,7 +1488,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         const { ref, mediaType } = await resolvePromptAttachment(input);
         // 读取必须留在 session runtime 内：artifact 走 session store，路径走当前
         // FileSystemPort，SSH/WSL/Docker 才会命中正确的远端文件系统。
-        if (ref.startsWith("drora-artifact://")) {
+        if (ref.startsWith("zcode-artifact://")) {
           const artifact = await artifactStore.readToolResultArtifact({
             uri: ref,
             trace: traceContext,
@@ -1506,7 +1506,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         const { ref, mediaType, artifactUri } = await resolvePromptAttachment(input);
         if (artifactUri) {
           if (!artifactStore.statToolResultArtifact) {
-            throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.statUnsupported);
+            throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.statUnsupported);
           }
           const result = await artifactStore.statToolResultArtifact({
             uri: artifactUri,
@@ -1529,7 +1529,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         if (result.kind !== "file") {
           // 目录/符号链接/已消失都意味着「这个附件不再是可分享的文件」，用稳定码上抛，
           // 让 share 预检按确定分类处理，而不是靠错误文本猜。
-          throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.statNotFile);
+          throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.statNotFile);
         }
         return {
           totalBytes: result.sizeBytes,

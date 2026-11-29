@@ -20,7 +20,7 @@ import {
   isPublicStoreMarketplaceId,
   resolveLocalizedText,
   resolvePluginDisplayName,
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
 } from "@drora/shared";
 import { isExtensionEngineCompatible } from "@drora/shared/extension-host";
 import { DEFAULT_MARKETPLACE_ID } from "@/settings/recommendedPlugins.js";
@@ -112,7 +112,7 @@ export function isPluginUpdatePending(
 export function isExtensionIncompatible(
   listing: Pick<DroraPluginStoreListing, "extensionSummary"> | undefined,
 ): boolean {
-  const range = listing?.extensionSummary?.engines.drora;
+  const range = listing?.extensionSummary?.engines.zcode;
   return range !== undefined && !isExtensionEngineCompatible(range);
 }
 
@@ -274,7 +274,7 @@ export interface PersonalMarketplaceGroup {
 }
 
 const OFFICIAL_MARKETPLACE_ORDER = [
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
   DEFAULT_MARKETPLACE_ID,
 ] as const;
 

@@ -419,12 +419,12 @@ describe("virtual project CLI session facts", () => {
         parentID: source.session.id,
         taskType: "fork",
       });
-    const uri = `drora-artifact://${source.session.id}/art_1`;
+    const uri = `zcode-artifact://${source.session.id}/art_1`;
     await refer(fork, `image ${uri} and again ${uri}`);
     await refer(deletedFork, uri);
     await store.softDeleteSession(deletedFork);
     // 引用自身附件不算外部引用；没有引用的会话不出现在结果里。
-    await refer(other, `drora-artifact://${other}/own`);
+    await refer(other, `zcode-artifact://${other}/own`);
 
     const referrers = await store.listArtifactReferrers?.([source.session.id, other]);
     expect(referrers?.get(source.session.id)).toEqual([fork]);
@@ -1093,7 +1093,7 @@ describe("SQLite session store", () => {
         name: "test-workflow",
         scope: "project",
         scriptHash: "hash-script",
-        scriptPath: join(tempRoot, ".drora", "workflows", "test.workflow.js"),
+        scriptPath: join(tempRoot, ".zcode", "workflows", "test.workflow.js"),
         source: "user",
       });
       expect(definition.scope).toBe("project");

@@ -47,7 +47,7 @@ type MobileWindow = Window & {
 
 /** 手机夹具的 relay 同时是控制面；规则经它的 client/configs 下发，不能另改 endpoint 打断配对认证。 */
 async function setRelayClientConfigs(configs: Record<string, unknown>) {
-  const relayUrl = process.env.DRORA_E2E_REMOTE_AUTH_GATE_URL?.trim();
+  const relayUrl = process.env.ZCODE_E2E_REMOTE_AUTH_GATE_URL?.trim();
   if (!relayUrl) throw new Error("手机 relay 夹具未启动，无法下发 client/configs");
   const response = await fetch(new URL("/__e2e/client-configs", relayUrl), {
     body: JSON.stringify({ configs }),
@@ -112,7 +112,7 @@ describe("草稿模型迁移：手机远控", () => {
     if (!address || typeof address === "string") throw new Error("Missing pairing receiver");
     let mobile: Browser | undefined;
     let page: Page | undefined;
-    const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR!;
+    const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR!;
     try {
       await browser.execute((port) => {
         const original = navigator.clipboard.writeText.bind(navigator.clipboard);
@@ -146,7 +146,7 @@ describe("草稿模型迁移：手机远控", () => {
       mobile = await chromium.launch({
         ...e2eMobileBrowserLaunchOptions(),
         headless: true,
-        args: process.env.DRORA_E2E_BROWSER_NO_PROXY === "1" ? ["--no-proxy-server"] : [],
+        args: process.env.ZCODE_E2E_BROWSER_NO_PROXY === "1" ? ["--no-proxy-server"] : [],
       });
       const context = await mobile.newContext({
         viewport: { width: 390, height: 844 },

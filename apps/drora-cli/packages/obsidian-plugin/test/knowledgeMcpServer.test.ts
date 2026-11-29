@@ -50,10 +50,10 @@ async function withServer<T>(
     cwd: packageRoot,
     stderr: "pipe",
     // D14 状态机的输入面：数据根经 env 跨进程对齐（与 services getDataBaseDir 同
-    // 优先级中的 env 档）；插件数据目录用宿主注入的 DRORA_PLUGIN_DATA 同名键。
+    // 优先级中的 env 档）；插件数据目录用宿主注入的 ZCODE_PLUGIN_DATA 同名键。
     env: {
-      DRORA_DATA_BASE_DIR: options.dataBaseDir,
-      DRORA_PLUGIN_DATA: options.pluginDataDir,
+      ZCODE_DATA_BASE_DIR: options.dataBaseDir,
+      ZCODE_PLUGIN_DATA: options.pluginDataDir,
     },
   });
   const client = new Client(

@@ -51,9 +51,9 @@ const buildResult = await build({
   define: {
     "import.meta.url": "__import_meta_url",
     "import.meta.dirname": "__import_meta_dirname",
-    __DRORA_VERSION__: JSON.stringify(version),
-    __DRORA_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
-    __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
+    __ZCODE_VERSION__: JSON.stringify(version),
+    __ZCODE_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
+    __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
   },
   metafile: true,
 });

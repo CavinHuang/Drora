@@ -57,14 +57,14 @@ describe("远端工作区的本机预装工具（待审核）", () => {
         ).getAttribute("data-status")) === "preparing",
       { timeout: 30000 },
     );
-    const fixtureUrl = process.env.DRORA_E2E_PREINSTALL_FIXTURE_URL!;
+    const fixtureUrl = process.env.ZCODE_E2E_PREINSTALL_FIXTURE_URL!;
     const initial = (await (await fetch(`${fixtureUrl}/status`)).json()) as {
       requests: number;
       pending: number;
     };
     expect(initial).toMatchObject({ requests: 1, pending: 1 });
     await browser.saveScreenshot(
-      `${process.env.DRORA_E2E_ARTIFACT_DIR}/lop-remote-context-preparing.png`,
+      `${process.env.ZCODE_E2E_ARTIFACT_DIR}/lop-remote-context-preparing.png`,
     );
     await $('[data-testid="preinstalled-tools-auto-install"]').click();
     await browser.waitUntil(
@@ -108,7 +108,7 @@ for file in /proc/[0-9]*/cmdline; do
   command=$(tr '\\000' ' ' < "$file" 2>/dev/null) || continue
   case "$command" in
     "drora-cli "*|*" app-server --stdio"*)
-      if grep -zq '^DRORA_PREINSTALLED_TOOLS_AVAILABLE=' "/proc/$pid/environ"; then
+      if grep -zq '^ZCODE_PREINSTALLED_TOOLS_AVAILABLE=' "/proc/$pid/environ"; then
         available=present
       else
         result=$?
@@ -149,7 +149,7 @@ done
       expect(agent.binPresent).toBe(false);
     }
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "lop-remote-context.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "lop-remote-context.json"),
       JSON.stringify(
         {
           localPlatform: process.platform,
@@ -165,7 +165,7 @@ done
       ),
     );
     await browser.saveScreenshot(
-      `${process.env.DRORA_E2E_ARTIFACT_DIR}/lop-remote-context-cancelled.png`,
+      `${process.env.ZCODE_E2E_ARTIFACT_DIR}/lop-remote-context-cancelled.png`,
     );
   });
 });

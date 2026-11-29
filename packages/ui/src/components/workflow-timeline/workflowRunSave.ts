@@ -25,7 +25,7 @@ export function isValidSavedWorkflowNameText(name: string): boolean {
  */
 export function savedWorkflowPathPreview(scope: DroraSavedWorkflowScope, name: string): string {
   const file = `${name}.dwf.ts`;
-  return scope === "global" ? `~/.drora/workflows/${file}` : `.drora/workflows/${file}`;
+  return scope === "global" ? `~/.drora/workflows/${file}` : `.zcode/workflows/${file}`;
 }
 
 export interface WorkflowSaveDraft {

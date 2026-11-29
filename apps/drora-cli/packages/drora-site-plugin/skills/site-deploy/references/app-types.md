@@ -31,4 +31,4 @@ Build and start the app the way its framework documents for production; this pag
 
 ## Monorepos
 
-Deploy one app. Build it with the workspace tooling, then stage only that app's output and its production dependencies; workspace packages must end up in the stage as real files (a bundled server, standalone output, or `pnpm deploy --prod --filter <app> .drora-site/stage`).
+Deploy one app. Build it with the workspace tooling, then stage only that app's output and its production dependencies; workspace packages must end up in the stage as real files (a bundled server, standalone output, or `pnpm deploy --prod --filter <app> .zcode-site/stage`).

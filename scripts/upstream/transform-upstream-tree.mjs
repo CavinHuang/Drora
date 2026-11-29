@@ -129,6 +129,102 @@ export const PLACEHOLDERS = [
   'userAgent: "zcode"',
   "zcode-cloud-hero-v1",
   'name: "zcode", apiKey:',
+  // 工件链接协议（2026-11-29，台账 77「对齐收窄」）：会话历史里的链接，官方运行时与官方插件都产出
+  // zcode-artifact://；读侧在本仓兼容旧的 drora-artifact://，写入只用官方值。
+  "zcode-artifact",
+  // 远端握手的消息类型（桌面↔远端服务的 wire 字面量）与官方同名。
+  "zcode-hello",
+  // 项目级 Hook 配置文件名（工作区根的 zcode.json，与 .zcode/config.json 并列）。
+  "zcode.json",
+  // 编程套餐内嵌官网读凭证的键名（zcode-plan 域通用凭证，官网按 zcodejwttoken 查 billing/balance）。
+  "zcodejwttoken",
+  // 插件 .mcp.json 的官方鉴权类型、官方 MCP 请求 id 与三个浏览器桥 _meta 键（为 ZCode 写的插件与
+  // 官方运行时按这些键名匹配；本仓此前把它们提成了值被改名的常量）。
+  "zcode_official",
+  "zcode/officialMcpServerRequestId",
+  "zcode/browserUse",
+  "zcode/toolSurface",
+  "zcode/browserTurnScreenshot",
+  // 旧版配置读取器里配置文件的扩展命名空间键（读的是旧版 ZCode 配置格式，键名随文件）。
+];
+
+// —— 规则 3 收窄与负载命名空间保护（2026-11-29，台账 77「对齐收窄」）——
+// .zcode 只有四类改成 .drora：① .zcodeXxx / .zcode_xxx 形态的内部属性名与日志作用域名（沿用改名，
+// 不扩大本批范围）；② 用户数据目录路径（家目录标记形态、以家目录/数据根为基的 join、只出现在
+// 用户目录下的一级子目录、user…Segments 属性、明细覆盖表）；③ 产品身份（Helper bundle id、远端
+// 服务 launchd 标签、Android 包名由 ① 覆盖、遥测与旧版 Windows 应用数据目录名）；④ 明细覆盖表。
+// 其余 .zcode 保持官方：项目内目录（.zcode/agents|skills|commands|workflows|config.json|AGENTS.md|
+// workflow-drafts|workflow-runs、.zcodeignore、.zcode-site.json、.zcode-share*）、负载命名空间
+// meta.zcode / data.zcode、插件 manifest 的 engines.zcode、window.zcode 全局桥、com.zcode/… 键。
+const RULE3_PRODUCT_EXACT = ["dev.zcode.cua-helper", "com.hipu.zcode.server", "ai.z.zcode", "cn.aminer.zcode"];
+const RULE3_RENAME_EXACT = [
+  'SAVED_WORKFLOW_GLOBAL_DIR = ".zcode/workflows"', // 同一字面量在 PROJECT_DIR 下是项目级
+  "*/.zcode/workspace", // 缺省工作区根在数据目录下
+  ': join(baseDir, ".zcode", "cli")', // hooksService：同一行的另一支是工作区分支
+  ".zcode-carry-staged.patch",
+  ".zcode-carry-unstaged.patch",
+  ".zcode-bundled-skills-seed.json",
+  ".zcode-runtime-tool.json",
+  ".zcode-install-manifest",
+  ".zcode-migration-backups",
+  ".zcode-plugin-seed.json",
+  ".zcode-resource_probe_",
+  ".zcode-recording-",
+  ".zcode-dev-electron-source.json",
+  ".zcode-runtime/desktop-dev",
+];
+const RULE3_KEEP_EXACT = ['SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows"', 'workspacePath ? join(baseDir, ".zcode")'];
+const HOME_MARKER_RE = /(~\/|\$\{?HOME\}?\/|\$\{home\}\/|\{home\}\/|<home>\/|\/root\/|\$R9\\|%USERPROFILE%[\\/])\.zcode(?![A-Za-z0-9_-])/g;
+const HOME_BASE = String.raw`homedir\(\)|resolveUserHomeDir\([^)]*\)|resolveUserPath\([^)]*\)|resolveAgentUserInstructionsHomeDir\([^)]*\)|getDataBaseDir\(\)|[A-Za-z]*[dD]ataBaseDir|home|homePath|homeDir|E2E_HOME_DIR`;
+const HOME_JOIN_RE = /\b(?:join|resolve|resolvePath)\((?:[^;]*?)(["'])\.zcode(?![A-Za-z0-9_-])/g;
+// 调用实参里出现家目录/数据根线索（homedir()、home、homeDirectory、resolveUserHomeDir()、dataBaseDir、
+// 字面量 "home" 等）即用户目录：覆盖 join(dir, "home", ".zcode", …) 这类嵌套写法。
+const HOME_HINT_RE = /(?:^|[^A-Za-z_])(?:homedir\(\)|getDataBaseDir\(\)|[A-Za-z]*[dD]ataBaseDir|[A-Za-z]*[hH]ome[A-Za-z]*|HOME|baseDir|E2E_HOME_DIR)(?![A-Za-z_])/;
+const USER_SEGMENTS = "cli|v2|server|mailbox|tmp|computer-use|runtime|worktrees|beta|db|workspace|security|crash";
+const USER_SEGMENT_CALL_RE = new RegExp(String.raw`\.zcode(["'\`],\s*["'\`])(?:${USER_SEGMENTS})(?=["'\`/])`, "g");
+// 正则字面量里斜杠常写成 \/，两种写法都认。
+const USER_SEGMENT_PATH_RE = new RegExp(String.raw`\.zcode(?:\/|\\\/)(?=${USER_SEGMENTS}(?:[/"'\`\\\s.,;:)]|$))`, "g");
+const USER_SEGMENTS_PROP_RE = /(\buser[A-Za-z]*(?:Segments|DirSegments|DirectorySegments)\s*:\s*\[\s*["'])\.zcode(["'])/g;
+const sent = (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`;
+const applyRule3 = (s) => {
+  let out = s;
+  for (const k of RULE3_KEEP_EXACT) out = out.split(k).join(sent(k));
+  out = out.replace(HOME_MARKER_RE, (m) => m.replace(".zcode", ".drora"));
+  out = out.replace(HOME_JOIN_RE, (m) =>
+    HOME_HINT_RE.test(m.slice(0, m.lastIndexOf('".zcode') >= 0 ? m.lastIndexOf('".zcode') : m.lastIndexOf("'.zcode")))
+      ? m.replace(/["']\.zcode/, (x) => x.replace(".zcode", ".drora"))
+      : m,
+  );
+  out = out.replace(USER_SEGMENT_CALL_RE, (m) => m.replace(".zcode", ".drora"));
+  // 只换目录名，正则字面量里的 \/ 写法原样保留。
+  out = out.replace(USER_SEGMENT_PATH_RE, (m) => m.replace(".zcode", ".drora"));
+  out = out.replace(USER_SEGMENTS_PROP_RE, (m) => m.replace(".zcode", ".drora"));
+  for (const k of [...RULE3_RENAME_EXACT, ...RULE3_PRODUCT_EXACT]) out = out.split(k).join(k.replace(".zcode", ".drora"));
+  out = out.replace(/\.zcode(?=[A-Z_])/g, ".drora");
+  // 其余 .zcode 保持官方：罩住，免被规则 8 的兜底小写改掉。
+  // 展开语法 `...zcode` 的第三个点不算 .zcode 记号（否则变量被规则 8 改名而展开式被罩住，前后不一致）。
+  out = out.replace(/(?<!\.\.)\.zcode(?!-plugin)/g, sent);
+  return out;
+};
+
+// 负载命名空间与全局桥里裸写的 zcode（规则 8 的兜底会改）：_meta.zcode / data.zcode 的字符串路径
+// 数组与对象键、插件 manifest 的 engines.zcode、window.zcode 全局桥的键名写法，都保持官方。
+const NS_PATH_ARRAY_RE = /(\b(?:_meta|meta|data)"?,\s*)"zcode"/g;
+// 引号包住的 `zcode/<小驼峰>` 一律是扩展/线上的键（插件 UI 能力名、MCP Apps 的 _meta 键、node_repl 结果键、
+// Gen UI 上下文键），为 ZCode 写的插件与官方运行时按名匹配；已逐个核对上游 20 种取值，没有路径或内部 id。
+const QUOTED_WIRE_KEY_RE = /(["'`])zcode\/[a-z][A-Za-z0-9]*\1/g;
+// 旧版配置读取器里配置文件的扩展命名空间键（读的是旧版 ZCode 配置格式，键名随文件）；只保护键。
+const LEGACY_CONFIG_KEY_RE = /^([ \t]*)zcode(?=: zcode(?:Model|Provider)ConfigExtensionSchema)/gm;
+const ENGINES_ZCODE_RE = /(zcode: z\.string\(\)\.regex\(ENGINE_RANGE_PATTERN, "engines\.zcode must be)/g;
+const BRIDGE_KEY_RES = [
+  /(\bexposeInMainWorld\(\s*)"zcode"/g,
+  /(\bdefineProperty\(\s*window\s*,\s*)"zcode"/g,
+  // 行首的对象键：值是对象字面量、typeof window.zcode 或类型名（大写开头）时属于全局桥与负载命名空间的类型/字面量，保持官方。
+  /^([ \t]*)zcode(?=\??: (?:\{|typeof window\.zcode|[A-Z]|string\b|number\b|boolean\b|unknown\b|never\b))/gm,
+  // 插件 manifest engines 对象里的键（`{ engines: { zcode: range } }`）：与 engines.zcode 读取处同名。
+  /(\bengines\s*:\s*(?:z\.\w+\(\s*)?\{\s*)zcode(?=\s*:)/g,
+  // 单行写法的对象类型成员（E2E 与设置页里的 `{ zcode?: IPlatformService }`、`{ zcode: string }`）：值是类型，保持官方。
+  /([{:;][ \t]*)zcode(\??:[ \t]*)(?=(?:string|number|boolean|unknown|never|typeof\b|\{|[A-Z]))/g,
 ];
 // appId 契约字面量占位（specs/drora-rename.md 规则 0：appId 是 bigmodel 服务端注册值，改名即失效）。
 // 须同时覆盖对象形态 `appId: "zcode"` 与 URL 查询形态 `appId=zcode`：旧正则只护对象形态，
@@ -171,7 +267,12 @@ const protect = (s) => {
   for (const p of PLACEHOLDERS) {
     out = out.split(p).join(`${SENTINEL}${Buffer.from(p).toString("base64url")}!`);
   }
-  return out;
+  out = out.replace(NS_PATH_ARRAY_RE, (m) => m.replace(/"zcode"$/, (x) => sent(x)));
+  out = out.replace(QUOTED_WIRE_KEY_RE, (m) => sent(m));
+  out = out.replace(LEGACY_CONFIG_KEY_RE, (m) => m.replace("zcode", (x) => sent(x)));
+  out = out.replace(ENGINES_ZCODE_RE, (m) => sent(m));
+  for (const re of BRIDGE_KEY_RES) out = out.replace(re, (m) => m.replace("zcode", (x) => sent(x)));
+  return applyRule3(out);
 };
 const unprotect = (s) =>
   s.replace(new RegExp(`${SENTINEL}([A-Za-z0-9_-]+)!`, "g"), (_, b64) =>
@@ -182,16 +283,26 @@ const unprotect = (s) =>
 const applyRules = (s) =>
   s
     .replaceAll("@zcode/", "@drora/") // 1 包 scope
-    .replaceAll("ZCODE_", "DRORA_") // 2 环境变量（ZCODE_HOME 等兼容键已占位）
-    .replace(/\.zcode(?!-plugin)/g, ".drora") // 3 数据目录（.zcode-plugin* 保留）
+    // 规则 2（ZCODE_ → DRORA_）2026-11-29 退役（台账 77）：环境变量键与同前缀标识符保持官方，
+    // 官方与第三方插件、技能脚本按 ZCODE_* 读写。本仓自有功能的键仍用自己的 DRORA_ 前缀。
+    // 规则 3 已并入 protect() 末尾的 applyRule3（只改用户数据目录等四类，其余保持官方）
     .replaceAll("ZCode", "Drora") // 4 品牌显示词
-    .replaceAll("ZCODE", "DRORA") // 5 剩余全大写
+    .replace(/ZCODE(?!_)/g, "DRORA") // 5 剩余全大写（后面紧跟 _ 的归规则 2 的退役范围，保持官方）
     .replaceAll("Zcode", "Drora") // 6 标题式变体
     .replaceAll("z-code", "drora") // 7 连字变体
     .replaceAll("zcode-cua", "drora-cua") // 8b CUA 身份上下文（路径/仓库上下文已占位保护）
     .replaceAll("zcode", "drora"); // 8 兜底小写
 
-export const transformContent = (s) => unprotect(applyRules(protect(s)));
+// 插件沙箱别名运行时把全局桥对象放在名为 zcode 的变量里，并以简写属性 `{ zcode, openai }` 返回：
+// 简写属性的键就是变量名，变量被规则 8 改名而键要保持官方，二者无法同时成立。这个文件里的裸标识符
+// zcode 不改名（纯粹的本仓内部变量名），其余文件照常。
+const KEEP_BARE_IDENTIFIER_FILES = new Set([
+  "packages/desktop/src/renderer/src/plugin-sandbox/aliasRuntime.ts",
+]);
+export const transformContent = (s, rel = "") => {
+  const keepBare = KEEP_BARE_IDENTIFIER_FILES.has(rel);
+  return unprotect(applyRules(protect(keepBare ? s.replace(/(?<![\w@./"'`-])zcode(?![\w-./"'`])/g, sent) : s)));
+};
 export const mapRelPath = (rel) =>
   rel
     .split("/")
@@ -286,7 +397,7 @@ export function transformTree(ref, outDir, subtree) {
       let outContent = buf;
       if (isTransformableText(buf, entry.name)) {
         if (zone === "normal") {
-          outContent = Buffer.from(transformContent(buf.toString("utf8")), "utf8");
+          outContent = Buffer.from(transformContent(buf.toString("utf8"), rel), "utf8");
           stats.content++;
         } else if (zone === "cua-limited") {
           // 仅规则 1：@zcode/ scope（specs/drora-rename.md 豁免区 2）

@@ -36,7 +36,7 @@ describe("guarded workflow runtime ingress", () => {
       }));
       let sent = false;
       const app = await createRegistryBackedTestApp({
-        env: { DRORA_HOME: root },
+        env: { ZCODE_HOME: root },
         skipUserConfig: true,
         sessionStore: store,
         providerRegistry: createTestProviderRegistry([selection]),

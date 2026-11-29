@@ -31,7 +31,7 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 const CASE_MARKER = "E2E_DSYNC_04_SKILL_PUSH";
 const NEW_SKILL = "e2e-dsync-new";
 const DIFF_SKILL = "e2e-dsync-diff";
-const REMOTE_SKILLS = "/home/dev/.drora/skills";
+const REMOTE_SKILLS = "/home/dev/.zcode/skills";
 const BATCH_OK_SKILL = "e2e-dsync-batch-a";
 const BATCH_FAIL_SKILL = "e2e-dsync-batch-b";
 // 技能每批不超过 20MB：小技能 + 接近 20MB 的技能超过上限，分成两批。第二批含不可读文件，在本机导出时
@@ -139,7 +139,7 @@ async function pushSkillsAndWait(): Promise<void> {
 
 /** 深浅主题 × 中英文 × 宽 / 窄窗口截图，供人工复核标签可读性和窄窗口横向标签。 */
 async function captureDialogScreenshots(): Promise<void> {
-  const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR?.trim();
+  const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR?.trim();
   if (!artifactDir) return;
   const dir = resolve(artifactDir, "dsync-04");
   await mkdir(dir, { recursive: true });

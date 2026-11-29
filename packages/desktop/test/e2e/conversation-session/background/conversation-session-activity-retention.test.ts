@@ -89,7 +89,7 @@ describe("Activity retention desktop candidate", () => {
       await $(ended).waitForDisplayed({ timeout: 60000 });
       expect(await $(ended).getText()).toBe(frozenText);
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, `activity-${state}.png`),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `activity-${state}.png`),
       );
       await browser.keys("Escape");
       if (state === "DONE") {

@@ -18,7 +18,7 @@
 
 ## 范围与已对齐规则
 
-App 的 ZAI、BigModel 登录互斥：登录完成必须清理旧平台登录凭据，只保留当前平台的登录状态与新 JWT。`drorajwttoken` 是当前 App 会话的共用字段，并非每个平台各持有一份的凭据。
+App 的 ZAI、BigModel 登录互斥：登录完成必须清理旧平台登录凭据，只保留当前平台的登录状态与新 JWT。`zcodejwttoken` 是当前 App 会话的共用字段，并非每个平台各持有一份的凭据。
 
 据此，删除旧 JWT 本身不是问题。检查点是旧登录是否清理完整、新凭据是否来自同一次登录、退出后是否还有 active provider 或登录凭据残留。取消流程也不能未经确认就按“恢复旧 JWT”修复。
 
@@ -42,8 +42,8 @@ App 的 ZAI、BigModel 登录互斥：登录完成必须清理旧平台登录凭
 | 入口                   | 路径规则                                                                                                                              | 代码依据                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Desktop / Node service | `{dataBaseDir}/.drora/v2/credentials.json`                                                                                            | [credentialService.ts](../../packages/services/src/credential/credentialService.ts#L27)             |
-| service 的 dataBaseDir | `setDataBaseDir()` 覆盖值 > 模块初始化时读取的 `DRORA_DATA_BASE_DIR` > `HOME` > `os.homedir()`；前三项去除首尾空白                    | [paths.ts](../../packages/services/src/paths.ts#L57)                                                |
-| CLI / MCP shared store | 显式 `filePath` 优先；否则 `{baseDir ?? env.DRORA_DATA_BASE_DIR ?? os.homedir()}/.drora/v2/credentials.json`；支持 `~`、`~/` 和绝对化 | [shared-credentials.ts](../../apps/drora-cli/packages/adapters/src/auth/shared-credentials.ts#L257) |
+| service 的 dataBaseDir | `setDataBaseDir()` 覆盖值 > 模块初始化时读取的 `ZCODE_DATA_BASE_DIR` > `HOME` > `os.homedir()`；前三项去除首尾空白                    | [paths.ts](../../packages/services/src/paths.ts#L57)                                                |
+| CLI / MCP shared store | 显式 `filePath` 优先；否则 `{baseDir ?? env.ZCODE_DATA_BASE_DIR ?? os.homedir()}/.drora/v2/credentials.json`；支持 `~`、`~/` 和绝对化 | [shared-credentials.ts](../../apps/drora-cli/packages/adapters/src/auth/shared-credentials.ts#L257) |
 
 因此“共用文件”的前提是两端解析出的数据目录相同。CLI 不调用 App 的 `setDataBaseDir()`，空白路径的处理也不完全相同；不能仅凭文件名推断所有进程使用同一文件。
 
@@ -70,7 +70,7 @@ Server remote
 - `ICredentialService` 公开 `load/save/delete`；UI 使用 `useCredentials()` 等 hook。泛用存储层不理解 OAuth provider、账号或 workspace，只接受 key/value。[接口](../../packages/services/src/credential/credential.ts#L11)、[hook](../../packages/ui/src/hooks/useCredentials.ts#L8)。
 - 本地服务在 `createLocalServices` 中创建并注册 credential service；Desktop main 还为 relay 和 telemetry 创建同种文件服务，因此不能将其描述成只有一个 Host 实例访问文件。[services/node.ts](../../packages/services/src/node.ts#L1213)、[main/index.ts](../../packages/desktop/src/main/index.ts#L675)。
 - SSH/WSL/Docker workspace 服务集合显式创建本机 credential/OAuth service；Server remote 则转接连接目标的服务。这是两个不同的归属边界。[remoteWorkspaceServiceCollection.ts](../../packages/desktop/src/host/remoteWorkspaceServiceCollection.ts#L83)、[Server 分支](../../packages/desktop/src/host/remoteWorkspaceServiceCollection.ts#L315)。
-- 浏览器 OAuth 虽然复用 `oauth:active_provider`、`drorajwttoken`、`oauth:zai:*` 名称，但其本地存储不是 `credentials.json`。浏览器自己的登录状态与已连接 Host 的服务应分别追踪。[browserOAuthCredentialRepo.ts](../../packages/web/src/auth/browserOAuthCredentialRepo.ts#L11)。
+- 浏览器 OAuth 虽然复用 `oauth:active_provider`、`zcodejwttoken`、`oauth:zai:*` 名称，但其本地存储不是 `credentials.json`。浏览器自己的登录状态与已连接 Host 的服务应分别追踪。[browserOAuthCredentialRepo.ts](../../packages/web/src/auth/browserOAuthCredentialRepo.ts#L11)。
 - 本文不改变桌面 continuous 或手机 replayable 的消息恢复边界；凭据归属不能据此推导为另建手机 Agent/runtime。
 
 ### 文件格式、加密和兼容
@@ -87,7 +87,7 @@ Server remote
 | 项目             | 当前行为                                                                                                                |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | 算法             | AES-256-GCM；12-byte 随机 IV，16-byte auth tag                                                                          |
-| 密钥             | `SHA-256(secret)`；优先 `DRORA_CREDENTIAL_SECRET`，否则使用 `drora-credential-fallback:<platform>:<homedir>:<username>` |
+| 密钥             | `SHA-256(secret)`；优先 `ZCODE_CREDENTIAL_SECRET`，否则使用 `drora-credential-fallback:<platform>:<homedir>:<username>` |
 | Desktop/CLI 差异 | Desktop 原样使用非空环境变量；CLI 先 `trim()`，只含空白时回退默认值                                                     |
 | 旧明文           | 不以 `enc:v1:` 开头的值直接返回，不会因一次读取自动重新加密                                                             |
 | 普通读取         | key 不存在返回 `null`；文件不存在视为空对象                                                                             |
@@ -98,7 +98,7 @@ Server remote
 
 当前默认密钥由系统信息推导，不是操作系统钥匙串托管的随机密钥；AES-GCM 格式不等于使用了 Electron `safeStorage`。若要改变密钥来源，需要单独设计旧密文迁移，不能只替换密钥推导函数。
 
-两端对 `DRORA_CREDENTIAL_SECRET` 的空白处理差异已使用真实 cipher 实现和合成值验证：普通字符串互相可解密；相同的含首尾空白字符串、相同的全空白字符串都使 Desktop/CLI 互相解密失败。修复时应同时考虑已按原规则写出的历史密文，避免为了统一新写入而让旧凭据失效。
+两端对 `ZCODE_CREDENTIAL_SECRET` 的空白处理差异已使用真实 cipher 实现和合成值验证：普通字符串互相可解密；相同的含首尾空白字符串、相同的全空白字符串都使 Desktop/CLI 互相解密失败。修复时应同时考虑已按原规则写出的历史密文，避免为了统一新写入而让旧凭据失效。
 
 ### 原子写入不等于完整登录事务
 
@@ -180,7 +180,7 @@ CLI 还导出 `loadSharedDroraCredentialSync`：同步读取中发生任何错�
 | key                            | 实际语义 / 数据来源                                                                          | 正常写入                                                                | 正常读取 / 清理                                                                                                                                                                                           |
 | ------------------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `oauth:active_provider`        | 当前 App 平台身份，内置值为 `zai` / `bigmodel`；不是 token                                   | 登录最后一步写入；由 `saveActiveProvider` 管理                          | 决定缓存恢复、模型/官方 MCP/空闲套餐使用哪个平台；active logout、all logout、损坏恢复删除                                                                                                                 |
-| `drorajwttoken`                | Drora 后端 `data.token`；当前平台登录身份的共享 JWT，key 不按平台拆分                        | ZAI / BigModel adapter 交换后随 `OAuthTokenSet.droraJwtToken` 保存      | Drora 业务、Start Plan、官方 MCP、反馈等；任一内置平台的 `clearProvider` 都会删除                                                                                                                         |
+| `zcodejwttoken`                | Drora 后端 `data.token`；当前平台登录身份的共享 JWT，key 不按平台拆分                        | ZAI / BigModel adapter 交换后随 `OAuthTokenSet.droraJwtToken` 保存      | Drora 业务、Start Plan、官方 MCP、反馈等；任一内置平台的 `clearProvider` 都会删除                                                                                                                         |
 | `oauth:zai:access_token`       | **Z.AI 业务 token / MaaS 登录 JWT**：原始 Z.AI OAuth access token 经业务登录接口转换后的结果 | Desktop ZAI adapter 在 deep link 和 polling 两条路径都先转换再保存      | `/api/biz/*`、`/api/pay/*`、套餐项目和业务 API key 获取、官方 MCP 套餐身份、reset；退出或切换删除                                                                                                         |
 | `oauth:bigmodel:access_token`  | **BigModel 业务 token / MaaS 登录 JWT**：后端响应的 BigModel 业务 access token               | Desktop BigModel adapter / polling 归一化后保存                         | BigModel customer、套餐、项目 API key 获取、官方 MCP 套餐身份、reset；退出或切换删除                                                                                                                      |
 | `oauth:bigmodel:refresh_token` | BigModel 可选 refresh token，来源 `data.bigmodel.refresh_token` / `refreshToken`             | deep link / polling 有值则保存，无值则删除旧值                          | generic refresh 接口会读取，但内置 BigModel adapter 当前没有 refresh 实现；随平台清理删除                                                                                                                 |
@@ -199,11 +199,11 @@ Desktop 正常登录中的以下值不存入 credentials.json（CLI 当前落盘
 
 ### 三种凭据不能混用
 
-1. **Drora JWT**：`drorajwttoken`，标识 Drora 当前登录身份。
+1. **Drora JWT**：`zcodejwttoken`，标识 Drora 当前登录身份。
 2. **平台业务 token / MaaS JWT**：`oauth:<platform>:access_token`，标识对应平台的业务登录身份，用于业务接口和套餐身份校验。
 3. **模型 / Coding Plan / Team Plan API key**：用于模型与 monitor 请求，可通过业务 token 调业务接口取得，但不是该业务 token 本身。
 
-ZAI 的业务 token 可能本身就是 JWT，并且代码明确允许它与 Drora JWT 的字符串相等；判断应依据来源、字段和消费者，不应只靠 token 外形或相等性。BigModel 则有针对历史误写的专项防御：若 `oauth:bigmodel:access_token === drorajwttoken`，套餐入口拒绝使用该旧污染状态。
+ZAI 的业务 token 可能本身就是 JWT，并且代码明确允许它与 Drora JWT 的字符串相等；判断应依据来源、字段和消费者，不应只靠 token 外形或相等性。BigModel 则有针对历史误写的专项防御：若 `oauth:bigmodel:access_token === zcodejwttoken`，套餐入口拒绝使用该旧污染状态。
 
 依据：[modelProviderService.ts:968](../../packages/services/src/model-provider/modelProviderService.ts#L968)；[bigmodelCodingPlanSubscriptionProvider.ts:813](../../packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts#L813)；[official-mcp-auth.ts:15](../../packages/shared/src/official-mcp-auth.ts#L15)。
 
@@ -218,7 +218,7 @@ Desktop ZAI deep link
   浏览器授权 code + state
     -> POST Drora /api/v1/oauth/token
        body = { provider: "zai", code, redirect_uri, state }
-       data.token ---------------------------> drorajwttoken
+       data.token ---------------------------> zcodejwttoken
        data.zai.access_token（原始 OAuth token）
           -> POST ZAI /api/auth/z/login
              body = { token: 原始 OAuth token }
@@ -229,7 +229,7 @@ Desktop BigModel deep link
   浏览器 authCode/code + state
     -> POST Drora /api/v1/oauth/token
        body = { provider: "bigmodel", code, redirect_uri, state }
-       data.token ---------------------------> drorajwttoken
+       data.token ---------------------------> zcodejwttoken
        data.bigmodel.access_token/accessToken -> oauth:bigmodel:access_token
        data.bigmodel.refresh_token/refreshToken -> 可选 refresh_token
     -> BigModel getCustomerInfo ----------------> user_info
@@ -257,14 +257,14 @@ Deep link 的 BigModel access token 解析保留历史响应形状兼容：依�
 | ZAI 业务套餐、项目、支付等接口                  | `oauth:zai:access_token` 业务 token                                      | `Authorization: <token>`，不添加 Bearer                                                                                                                   | [bigmodelCodingPlanSubscriptionProvider.ts:963](../../packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts#L963)、`:1206`                                                                                                                           |
 | BigModel customer、套餐和项目等业务接口         | `oauth:bigmodel:access_token`                                            | `Authorization: <token>`；检测旧 Drora JWT 误写                                                                                                           | [bigmodelProviderAdapter.ts:245](../../packages/services/src/oauth/providers/bigmodelProviderAdapter.ts#L245)；[bigmodelCodingPlanSubscriptionProvider.ts:813](../../packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts#L813)、`:1197`            |
 | ZAI adapter 的 userinfo 补偿请求                | `OAuthTokenSet.accessToken`，Desktop 当前已是转换后的业务 token          | `Authorization: Bearer <token>`，不是上述业务接口的裸头；已有 backend user 时优先复用资料                                                                 | [zaiProviderAdapter.ts:398](../../packages/services/src/oauth/providers/zaiProviderAdapter.ts#L398)                                                                                                                                                                                     |
-| Drora billing preview / claim / Start Plan 余额 | `drorajwttoken`                                                          | `Authorization: Bearer <JWT>`                                                                                                                             | [bigmodelCodingPlanSubscriptionProvider.ts:258](../../packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts#L258)、`:322`；[bigmodelUsageQuotaProvider.ts:491](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L491) |
+| Drora billing preview / claim / Start Plan 余额 | `zcodejwttoken`                                                          | `Authorization: Bearer <JWT>`                                                                                                                             | [bigmodelCodingPlanSubscriptionProvider.ts:258](../../packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts#L258)、`:322`；[bigmodelUsageQuotaProvider.ts:491](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L491) |
 | Start Plan 模型运行配置                         | Drora JWT 的当前运行时投影                                               | 当前 credentialService 的 JWT 覆盖旧 provider/runtime header；`Authorization: Bearer <JWT>`                                                               | [modelProviderService.ts:707](../../packages/services/src/model-provider/modelProviderService.ts#L707)、`:1163`、`:1215`                                                                                                                                                                |
 | Coding Plan reset / reset history               | Drora JWT + **所选 family 的业务 JWT**                                   | `Authorization: Bearer <Drora JWT>`；`X-Bigmodel-Authorization: <业务JWT>`（裸 token），可带 organization/project/target type                             | [bigmodelUsageQuotaProvider.ts:673](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L673)、`:1045`                                                                                                                                                      |
 | 官方 Server MCP 与其额度凭据解析                | Drora JWT + 所选 Coding Plan family 的业务 JWT                           | `Authorization: Bearer <Drora JWT>`；`X-Bigmodel-Authorization: Bearer <业务JWT>`；此处实际添加 Bearer，与 reset 不同                                     | [officialMcpCredentials.ts:216](../../packages/services/src/official-mcp/officialMcpCredentials.ts#L216)、`:330`、`:382`；[official-mcp-auth.ts:22](../../packages/shared/src/official-mcp-auth.ts#L22)                                                                                 |
 | Coding Plan monitor 用量 / Team Plan 用量       | 真正 Coding Plan / 项目 API key                                          | 使用所选 provider 或团队项目 API key；不能回退 OAuth、普通 API key、其它平台或环境变量                                                                    | [bigmodelUsageQuotaProvider.ts:708](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L708)、`:834`、`:853`                                                                                                                                               |
 | Team Plan 项目 API key 获取                     | 对应 family 的业务 token                                                 | 先用业务登录身份获取具体 organization/project 的 API key；后者才用于团队模型/monitor                                                                      | [bigmodelUsageQuotaProvider.ts:869](../../packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts#L869)                                                                                                                                                               |
 | 空闲套餐运行                                    | Drora JWT + Coding Plan API key                                          | `Authorization: Bearer <JWT>`；`X-Coding-Plan-Api-Key: <模型业务key>`；另带 ticket 与计划身份头。这里仍是 API key 通道，不能套用官方 MCP 的 MaaS JWT 规则 | [offPeakRuntimeModel.ts:251](../../packages/services/src/session/offPeakRuntimeModel.ts#L251)、`:403`                                                                                                                                                                                   |
-| 反馈接口                                        | `drorajwttoken`，存在时才添加                                            | `Authorization: Bearer <JWT>`；另有 `X-Device-Mid`                                                                                                        | [feedbackService.ts:76](../../packages/services/src/feedback/feedbackService.ts#L76)                                                                                                                                                                                                    |
+| 反馈接口                                        | `zcodejwttoken`，存在时才添加                                            | `Authorization: Bearer <JWT>`；另有 `X-Device-Mid`                                                                                                        | [feedbackService.ts:76](../../packages/services/src/feedback/feedbackService.ts#L76)                                                                                                                                                                                                    |
 | Repo snapshot 上传                              | 当前 active tokenSet；优先 Drora JWT，当前代码缺失时回退平台 accessToken | 最终 `Authorization: Bearer <token>`；这是现存 fallback，是否允许须依据后端契约判断，不能仅凭 token 类型不同直接定为 bug                                  | [node.ts:1288](../../packages/services/src/node.ts#L1288)；[repoSnapshotUploadClient.ts:117](../../packages/services/src/repo-snapshot/repoSnapshotUploadClient.ts#L117)                                                                                                                |
 
 官方 MCP 在解析时校验 `settings.providerFamilyDomain === oauth:active_provider`，并在异步解析结束再次核对身份快照和业务 JWT；空闲套餐也核对所选 family 与 active provider。两者避免不同代或不同平台凭据拼接。某些历史消费入口仍允许缓存 provider.apiKey 作为 Start Plan JWT fallback，或在没有 active provider 时读共享 JWT，不能据此推导“当前文件中任意 JWT 都有效”。
@@ -273,7 +273,7 @@ Deep link 的 BigModel access token 解析保留历史响应形状兼容：依�
 
 ### Renderer 读取入口、购买鉴权与 WebView 副本
 
-**`useAuthToken` 是 access token hook，不是 Drora JWT hook。** `getToken()` 先查 active provider，再读 `oauth:<active>:access_token`；只有 active 为 BigModel 且命名空间 token 缺失时，才回退 legacy `auth_token`。`setToken()` 仅写 active 平台 access token；`clearToken()` 仅删除该 access token，BigModel 时额外删除 `auth_token`，不会删除 `drorajwttoken`、refresh token、user_info 或 active provider。因此 `clearToken` 不是 OAuth logout，也不能作为“清全部旧平台 JWT”的实现。它是公开导出的 hook，当前仓库检索未发现函数调用点；这条事实说明存在的读写 API，不等于断言当前界面正在调用它。
+**`useAuthToken` 是 access token hook，不是 Drora JWT hook。** `getToken()` 先查 active provider，再读 `oauth:<active>:access_token`；只有 active 为 BigModel 且命名空间 token 缺失时，才回退 legacy `auth_token`。`setToken()` 仅写 active 平台 access token；`clearToken()` 仅删除该 access token，BigModel 时额外删除 `auth_token`，不会删除 `zcodejwttoken`、refresh token、user_info 或 active provider。因此 `clearToken` 不是 OAuth logout，也不能作为“清全部旧平台 JWT”的实现。它是公开导出的 hook，当前仓库检索未发现函数调用点；这条事实说明存在的读写 API，不等于断言当前界面正在调用它。
 
 依据：[useCredentials.ts:28](../../packages/ui/src/hooks/useCredentials.ts#L28)；[index.ts:43](../../packages/ui/src/hooks/index.ts#L43)；[index.ts:70](../../packages/ui/src/index.ts#L70)。
 
@@ -281,7 +281,7 @@ Deep link 的 BigModel access token 解析保留历史响应形状兼容：依�
 
 依据：[codingPlanPurchaseAuth.ts:25](../../packages/ui/src/settings/model-provider-section/codingPlanPurchaseAuth.ts#L25)；[ModelProviderSection.tsx:648](../../packages/ui/src/settings/ModelProviderSection.tsx#L648)。
 
-**购买 WebView 将 Host 凭据复制到独立持久分区 localStorage。** `getCodingPlanCredentialKeys` 对 ZAI 返回 `oauth:zai:access_token` 和 `drorajwttoken`，对 BigModel 只返回 `oauth:bigmodel:access_token`。因此 BigModel 购买页并没有从这个注入入口取得共享 Drora JWT。Dialog 从 credentialService 读取这些值，生成脚本注入当前可信购买页；它按购买目标 provider 选字段，注入函数本身不读取 `oauth:active_provider`，身份正确性依赖外围选择和旧凭据清理。
+**购买 WebView 将 Host 凭据复制到独立持久分区 localStorage。** `getCodingPlanCredentialKeys` 对 ZAI 返回 `oauth:zai:access_token` 和 `zcodejwttoken`，对 BigModel 只返回 `oauth:bigmodel:access_token`。因此 BigModel 购买页并没有从这个注入入口取得共享 Drora JWT。Dialog 从 credentialService 读取这些值，生成脚本注入当前可信购买页；它按购买目标 provider 选字段，注入函数本身不读取 `oauth:active_provider`，身份正确性依赖外围选择和旧凭据清理。
 
 ```text
 Host credentials.json / CredentialService
@@ -317,7 +317,7 @@ Host credentials.json / CredentialService
 
 依据：[oauthService.ts:913](../../packages/services/src/oauth/oauthService.ts#L913)；[providerAdapter.ts:31](../../packages/services/src/oauth/providers/providerAdapter.ts#L31)；[zaiBusinessTokenResolver.ts:4](../../packages/services/src/providers/zaiBusinessTokenResolver.ts#L4)、`:44`、`:99`。
 
-**401。** 审计基线的 Node API client 根据出站 `Authorization` 是否精确等于**当时本地当前** `Bearer drorajwttoken` 来识别失效。2026-09-08 最小修复在此基础上增加当前 active 平台 userinfo/customerInfo 的业务 `access_token`（裸 token 或 Bearer），并限定当前环境的 origin/path；支付、API key 管理和其它业务路径不纳入新增判断。匹配后仍由 Host 去重执行 `oauthService.logout()`，清派生 provider，并广播 `auth:drora-jwt-invalid`。该机制不刷新 token，不处理 HTTP 200 内的业务错误，也不自动覆盖 WebView 或 Agent transport。详细范围见 [401 自动退出 spec](../oauth/jwt-401-auto-logout.md)；实现见 [oauthUnauthorizedRequest.ts](../../packages/services/src/oauth/oauthUnauthorizedRequest.ts)。
+**401。** 审计基线的 Node API client 根据出站 `Authorization` 是否精确等于**当时本地当前** `Bearer zcodejwttoken` 来识别失效。2026-09-08 最小修复在此基础上增加当前 active 平台 userinfo/customerInfo 的业务 `access_token`（裸 token 或 Bearer），并限定当前环境的 origin/path；支付、API key 管理和其它业务路径不纳入新增判断。匹配后仍由 Host 去重执行 `oauthService.logout()`，清派生 provider，并广播 `auth:drora-jwt-invalid`。该机制不刷新 token，不处理 HTTP 200 内的业务错误，也不自动覆盖 WebView 或 Agent transport。详细范围见 [401 自动退出 spec](../oauth/jwt-401-auto-logout.md)；实现见 [oauthUnauthorizedRequest.ts](../../packages/services/src/oauth/oauthUnauthorizedRequest.ts)。
 
 `restoreSession` 是另一条主动联网校验路径：调用 provider userinfo；错误文本匹配 401/403/unauthorized/forbidden 时 logout，其它错误继续抛出。
 
@@ -325,7 +325,7 @@ Host credentials.json / CredentialService
 
 **解密损坏。** OAuthCredentialRepo 在 active provider、tokenSet、user_info 读取时捕获稳定 `CredentialDecryptError`：清两内置平台及其它注册平台的 access/refresh/user_info、共享 JWT、active provider，再通知清理派生模型 key；派生清理异常只记录 warn。该路径不删除 SSH、bot 等非 OAuth key，也不删除旧 `auth_token/refresh_token`、归因 key。model-provider 的 OAuth-aware 包装读取也复用此 Repo 行为。
 
-归因 key 的解密失败只返回 null，不触发全账号登出。当前 cached restore 直接读 `drorajwttoken`，绕过 Repo 统一恢复，单独 JWT 解密损坏仍会抛错，详见偏差表。
+归因 key 的解密失败只返回 null，不触发全账号登出。当前 cached restore 直接读 `zcodejwttoken`，绕过 Repo 统一恢复，单独 JWT 解密损坏仍会抛错，详见偏差表。
 
 依据：[oauthCredentialRepo.ts:159](../../packages/services/src/oauth/repo/oauthCredentialRepo.ts#L159)、`:241`、`:292`、`:346`、`:432`；[modelProviderService.ts:136](../../packages/services/src/model-provider/modelProviderService.ts#L136)；[oauthService.ts:206](../../packages/services/src/oauth/oauthService.ts#L206)。
 
@@ -362,7 +362,7 @@ Web `BrowserOAuthCredentialRepo` 将同名 ZAI 字段放在 **localStorage**，�
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 登录清旧的提交时点和取消语义待明确                          | `oauthService.ts:554`、`:791` 只换 flow；`:390` rollback 写回旧两域会话                                                                                     | **待明确边界**。用户确认的是清旧结果和单平台身份，不是点击时立即清理；不得把另一平台 JWT 设计成正常并存登录，也不能未经确认改变取消行为                                                 |
 | 同平台重登取消后的 rollback 会话字段不一致                  | `oauthService.ts:391` 恢复 JWT，`:397` 又 clear 相反平台；Repo `:420` 删除共享 JWT                                                                          | **已用内存假凭据取得运行时证据**：ZAI / BigModel 均恢复旧 access/user/active 却丢 JWT。说明现有 rollback 会生成残缺会话；具体修复应与最终登录提交/取消语义一致，不能导向两平台 JWT 并存 |
-| 单独 Drora JWT 解密损坏绕过统一恢复                         | `oauthService.ts:206`、`:275` 直接调用 credentialService；Repo 统一清理在 `oauthCredentialRepo.ts:432`                                                      | **已用受控解密错误取得运行时证据**：cached restore 直接抛 `DRORA_CREDENTIAL_DECRYPT_FAILED`，active 未清；应纳入 JWT 单字段损坏场景                                                     |
+| 单独 Drora JWT 解密损坏绕过统一恢复                         | `oauthService.ts:206`、`:275` 直接调用 credentialService；Repo 统一清理在 `oauthCredentialRepo.ts:432`                                                      | **已用受控解密错误取得运行时证据**：cached restore 直接抛 `ZCODE_CREDENTIAL_DECRYPT_FAILED`，active 未清；应纳入 JWT 单字段损坏场景                                                     |
 | BigModel 缺 JWT 仍能恢复 authenticated                      | cached restore `oauthService.ts:253` 的缺 JWT 检查仅限 ZAI，`:262` 统一返回成功                                                                             | **当前两平台恢复条件不一致**。新单平台完整会话规则需要明确消除残缺态                                                                                                                    |
 | 旧 BigModel `auth_token/refresh_token` 正常切平台后仍可残留 | `oauthCredentialRepo.ts:415` 不删除 legacy；`bigmodelProviderAdapter.ts:274` 仍读取；`useCredentials.ts:63` 仅特殊删除 `auth_token`                         | **静态确认的兼容残留，清理边界待核定**。正常切换合成成功只证明命名空间 key 清理，不证明 legacy 全清；用户要求清所有旧 JWT 时必须单列核对这两项，而不能扩大为删除全部 credentials.json   |
 | 孤立 OAuth 字段和 adapter 清理集合不一致                    | logout 只清 active；all 清理取 adapters 列表；corrupt 清理总包含两内置平台                                                                                  | **需要明确清理集合**。active 缺失或 adapter 禁用/未注册时的遗留字段应独立覆盖                                                                                                           |
@@ -387,7 +387,7 @@ Web `BrowserOAuthCredentialRepo` 将同名 ZAI 字段放在 **localStorage**，�
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------- |
 | `oauth:active_provider`   | provider 字符串；CLI ZAI 登录写 `zai`。是身份选择标记，不是 token                                                | 登录覆盖；logout 仅在值为 `zai` 时删除 | 当前主链路                                    |
 | `oauth:zai:access_token`  | 桌面要求 `/api/auth/z/login` 返回的 MaaS 业务 JWT；CLI 当前实际存 `ready.data.zai.access_token` 原始 OAuth token | ZAI 登录覆盖；logout 删除              | 当前主链路，存在语义分裂                      |
-| `drorajwttoken`           | 后端 ready 响应 `data.token`，Drora 应用身份 JWT；ZAI/BigModel 共用同名 key                                      | ZAI 登录覆盖；logout 无条件删除        | 当前主链路                                    |
+| `zcodejwttoken`           | 后端 ready 响应 `data.token`，Drora 应用身份 JWT；ZAI/BigModel 共用同名 key                                      | ZAI 登录覆盖；logout 无条件删除        | 当前主链路                                    |
 | `oauth:zai:user_info`     | `JSON.stringify(user)`；CLI user 为 `{user_id: string, avatar?: string, email?: string, name?: string}`          | ZAI 登录覆盖；logout 删除              | 当前主链路，非 token                          |
 | `oauth:zai:refresh_token` | 历史/其他 writer 可留下的 refresh token 字符串                                                                   | CLI 登录不产生也不清除；logout 删除    | CLI 仅清理兼容字段，不是当前 CLI 新登录的输出 |
 
@@ -433,13 +433,13 @@ CLI OAuth ready 响应的源码类型仅含 `status`、`token`、`user`、`zai.a
 
 #### CLI BigModel Coding Plan setup / 手动 API Key setup
 
-`loginBigmodelCodingPlan()` 是“取模型 API Key 并配置 CLI”的流程：localhost callback 收 auth code，兑换 BigModel access token，获取 API Key，写 config，关闭 callback server。该方法**没有 shared credential store，也不写 `oauth:bigmodel:*` 或 `drorajwttoken`**，不能把它当作桌面 BigModel 应用登录的另一入口。[auth-login.ts:212](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L212)、[auth-login.ts:254](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L254)。
+`loginBigmodelCodingPlan()` 是“取模型 API Key 并配置 CLI”的流程：localhost callback 收 auth code，兑换 BigModel access token，获取 API Key，写 config，关闭 callback server。该方法**没有 shared credential store，也不写 `oauth:bigmodel:*` 或 `zcodejwttoken`**，不能把它当作桌面 BigModel 应用登录的另一入口。[auth-login.ts:212](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L212)、[auth-login.ts:254](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L254)。
 
 手动 API Key setup 同样只校验非空后写 provider config，不写应用 OAuth state：[auth-login.ts:279](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L279)。
 
 #### CLI logout
 
-`logoutDroraCli()` 只调用 `clearZaiLoginCredentials()`。后者在单次文件锁事务中删除 ZAI access/refresh/user 和共享 `drorajwttoken`，但 active marker 只在它等于 `zai` 时删除；BigModel namespace 完全保留。[auth-login.ts:298](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L298)、[shared-credentials.ts:70](../../apps/drora-cli/packages/adapters/src/auth/shared-credentials.ts#L70)。
+`logoutDroraCli()` 只调用 `clearZaiLoginCredentials()`。后者在单次文件锁事务中删除 ZAI access/refresh/user 和共享 `zcodejwttoken`，但 active marker 只在它等于 `zai` 时删除；BigModel namespace 完全保留。[auth-login.ts:298](../../apps/drora-cli/packages/bootstrap/src/auth-login.ts#L298)、[shared-credentials.ts:70](../../apps/drora-cli/packages/adapters/src/auth/shared-credentials.ts#L70)。
 
 该 CLI logout 路径没有删除 `~/.drora/cli/config.json` 中的模型 API Key，也没有遍历或删除 `mcp:oauth:*`。应用账号登出、CLI 模型调用凭据、第三方 MCP 授权是当前代码中的三个不同生命周期。
 
@@ -562,21 +562,21 @@ refresh 使用独立于 credentials 文件的锁路径，等待预算 45 秒。�
 ```text
 Host setting 的 provider family / 选中连接
   + oauth:active_provider
-  + drorajwttoken
+  + zcodejwttoken
   + oauth:<当前 family>:access_token（MaaS JWT）
         |
         +-- 前后读身份快照，检查选择、active provider 和两种 token 一致
         +-- 构造身份 header
         +-- official auth port，经现有协议回复 CLI
               +-- HTTP 官方 MCP：请求 headers
-              +-- stdio 官方 MCP：params._meta["com.drora/official-mcp-auth"]
+              +-- stdio 官方 MCP：params._meta["com.zcode/official-mcp-auth"]
 ```
 
 Host 要求 `oauth:active_provider` 与当前 setting family 一致且有 Drora JWT，不能跨 family 回退找另一把 MaaS token；完整套餐路径还会前后比较 MaaS JWT。缺套餐时存在 identity-only 分支，可以只带 Drora JWT，让服务端决定权益；有套餐 provider 却缺 MaaS JWT 时返回不可用。[officialMcpCredentials.ts:216](../../packages/services/src/official-mcp/officialMcpCredentials.ts#L216)、[officialMcpCredentials.ts:283](../../packages/services/src/official-mcp/officialMcpCredentials.ts#L283)、[officialMcpCredentials.ts:330](../../packages/services/src/official-mcp/officialMcpCredentials.ts#L330)。
 
 | Header                     | 来源                                                | 何时发送                                                       |
 | -------------------------- | --------------------------------------------------- | -------------------------------------------------------------- |
-| `Authorization`            | `Bearer <drorajwttoken>`                            | 成功解析应用身份后发送                                         |
+| `Authorization`            | `Bearer <zcodejwttoken>`                            | 成功解析应用身份后发送                                         |
 | `X-Bigmodel-Authorization` | `Bearer <oauth:<family>:access_token>`，是 MaaS JWT | 完整 Coding Plan 身份可用时；ZAI 同样使用这个历史命名的 header |
 | `Bigmodel-Target-Type`     | `PERSONAL` / `TEAM`                                 | wire scope 存在时                                              |
 | `Bigmodel-Organization`    | 选中 Team 连接的 organization ID                    | TEAM scope 且组织/项目能成对确定时                             |
@@ -603,7 +603,7 @@ Standalone CLI 不因为本地有 credentials 文件就自动构造官方 MCP �
 | 当前 MCP Phase 2 的 PKCE verifier、尚未成功交换 token 的 DCR client | 当前交互授权 provider 内存                                                                                    | [oauth-interactive.ts:246](../../apps/drora-cli/packages/adapters/src/mcp/oauth-interactive.ts#L246)、[oauth-interactive.ts:409](../../apps/drora-cli/packages/adapters/src/mcp/oauth-interactive.ts#L409)；成功后 client 进入 canonical/mirror                                                              |
 | MCP client-credentials 配置 `clientId/clientSecret`                 | MCP 配置对象传给 SDK `ClientCredentialsProvider`                                                              | [mcp/index.ts:1547](../../apps/drora-cli/packages/adapters/src/mcp/index.ts#L1547)；本分支不注入 shared store，不能声称写了 `P:tokens`                                                                                                                                                                       |
 | MCP 静态 headers / stdio env                                        | MCP 配置/进程启动环境直接传递                                                                                 | [mcp/index.ts:1423](../../apps/drora-cli/packages/adapters/src/mcp/index.ts#L1423)；不是从 shared store 自动展开的凭据                                                                                                                                                                                       |
-| `DRORA_CREDENTIAL_SECRET`                                           | 环境中的本地加密 key material                                                                                 | [credential-cipher.ts:87](../../apps/drora-cli/packages/adapters/src/auth/credential-cipher.ts#L87)；不是业务 JWT                                                                                                                                                                                            |
+| `ZCODE_CREDENTIAL_SECRET`                                           | 环境中的本地加密 key material                                                                                 | [credential-cipher.ts:87](../../apps/drora-cli/packages/adapters/src/auth/credential-cipher.ts#L87)；不是业务 JWT                                                                                                                                                                                            |
 
 模型 registry 替换会清旧 `model-provider:*` 内存 secrets，移除 provider 会删对应 secret：[workspace-model-catalog.ts:245](../../apps/drora-cli/packages/bootstrap/src/drora-protocol/workspace-model-catalog.ts#L245)、[workspace-model-catalog.ts:370](../../apps/drora-cli/packages/bootstrap/src/drora-protocol/workspace-model-catalog.ts#L370)。这不等于修改 credentials 文件。
 
@@ -630,7 +630,7 @@ CLI-2/3 已使用两个独立临时文件、真实共享存储源码与真实加
 | key / marker                   | BigModel -> CLI ZAI 登录发布后 | BigModel -> CLI logout 后 |
 | ------------------------------ | ------------------------------ | ------------------------- |
 | `oauth:active_provider`        | `zai`                          | `bigmodel` 残留           |
-| `drorajwttoken`                | 存在（新值覆盖同名记录）       | 不存在                    |
+| `zcodejwttoken`                | 存在（新值覆盖同名记录）       | 不存在                    |
 | `oauth:bigmodel:access_token`  | 存在，旧会话残留               | 存在，旧会话残留          |
 | `oauth:bigmodel:refresh_token` | 存在，旧会话残留               | 存在，旧会话残留          |
 | `oauth:bigmodel:user_info`     | 存在，旧会话残留               | 存在，旧会话残留          |

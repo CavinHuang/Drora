@@ -28,7 +28,7 @@ App 的 Windows 签名已在 CI 中运行，本票复用它：
 - `scripts/sign-windows.ps1`：调用 vsigntool 和 SafeNet token，每次签一个文件。包括同一规则内重试、单次超时、时间戳服务回退，以及卡住时结束进程树。
 - `packages/desktop/scripts/sign-windows-hook.cjs`：只把 `MZ` 开头的文件送进签名工具。
 - `packages/desktop/electron-builder.config.js` 中的 `assertSignedWindowsResourceExecutable`：用 `Get-AuthenticodeSignature` 校验状态为 `Valid`，签名证书指纹与 App 主程序一致。
-- Windows 打包 job 运行在带 `windows` tag 的 runner 上，设置 `DRORA_ENABLE_WINDOWS_SIGN=1`，以及 `VSIGNTOOL_RETRY_COUNT`、`VSIGNTOOL_RETRY_DELAY_SECONDS`、`VSIGNTOOL_ATTEMPT_TIMEOUT_SECONDS`。签名证书只在这台 runner 上。
+- Windows 打包 job 运行在带 `windows` tag 的 runner 上，设置 `ZCODE_ENABLE_WINDOWS_SIGN=1`，以及 `VSIGNTOOL_RETRY_COUNT`、`VSIGNTOOL_RETRY_DELAY_SECONDS`、`VSIGNTOOL_ATTEMPT_TIMEOUT_SECONDS`。签名证书只在这台 runner 上。
 
 ## What to build
 

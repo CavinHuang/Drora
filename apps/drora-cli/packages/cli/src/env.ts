@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import {
-  DRORA_RUNTIME_ENV_KEY,
+  ZCODE_RUNTIME_ENV_KEY,
   buildDroraToolEnvPassthroughEnv,
   mintStandaloneDroraCuaBrokerCredentials,
   normalizeDroraRuntimeEnv,
@@ -126,12 +126,12 @@ export function shouldLoadCliDotenvForProtocolServer(env: CliEnv): boolean {
 }
 
 function applyCliRuntimeEnvDefaults(env: CliEnv, argv: readonly string[]): void {
-  env[DRORA_RUNTIME_ENV_KEY] = resolveCliRuntimeEnv(env, argv);
+  env[ZCODE_RUNTIME_ENV_KEY] = resolveCliRuntimeEnv(env, argv);
   applyBetaStorageDefault(env, argv);
 }
 
 function resolveCliRuntimeEnv(env: CliEnv, argv: readonly string[]): DroraRuntimeEnv {
-  const explicit = normalizeDroraRuntimeEnv(env[DRORA_RUNTIME_ENV_KEY]);
+  const explicit = normalizeDroraRuntimeEnv(env[ZCODE_RUNTIME_ENV_KEY]);
   if (explicit) {
     return explicit;
   }
@@ -145,9 +145,9 @@ function resolveCliRuntimeEnv(env: CliEnv, argv: readonly string[]): DroraRuntim
 }
 
 function applyBetaStorageDefault(env: CliEnv, argv: readonly string[]): void {
-  if (env.DRORA_STORAGE_DIR?.trim()) return;
-  const explicitBeta = env.DRORA_BETA === "1" || env.DRORA_ENV === "beta";
+  if (env.ZCODE_STORAGE_DIR?.trim()) return;
+  const explicitBeta = env.ZCODE_BETA === "1" || env.ZCODE_ENV === "beta";
   const invokedAsBeta = argv.some((arg) => /(^|[/\\])drora-beta(?:$|\.)/u.test(arg));
   if (!explicitBeta && !invokedAsBeta) return;
-  env.DRORA_STORAGE_DIR = join(homedir(), ".drora-beta");
+  env.ZCODE_STORAGE_DIR = join(homedir(), ".zcode-beta");
 }

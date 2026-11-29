@@ -348,11 +348,11 @@ if (appArg < 0) {
 const env = {
   ...process.env,
   HOME: home,
-  DRORA_DATA_BASE_DIR: home,
-  DRORA_DESKTOP_HOME_DIR: home,
-  DRORA_DESKTOP_USER_DATA_DIR: resolve(artifact, "user-data"),
-  DRORA_DESKTOP_SESSION_DATA_DIR: resolve(artifact, "session"),
-  DRORA_DESKTOP_APPLICATION_NAME: "Drora CA Constraints Acceptance",
+  ZCODE_DATA_BASE_DIR: home,
+  ZCODE_DESKTOP_HOME_DIR: home,
+  ZCODE_DESKTOP_USER_DATA_DIR: resolve(artifact, "user-data"),
+  ZCODE_DESKTOP_SESSION_DATA_DIR: resolve(artifact, "session"),
+  ZCODE_DESKTOP_APPLICATION_NAME: "Drora CA Constraints Acceptance",
 };
 delete env.ELECTRON_RUN_AS_NODE;
 let application;

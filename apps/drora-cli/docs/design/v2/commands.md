@@ -4,7 +4,7 @@
 
 CLI 命令名继续保持 `drora`，用于兼容现有 npm `bin`、脚本、help 和文档示例。普通 CLI 与 Agent 的进程名保持 `drora-cli`；通过 `__drora-plugin-host` 启动的 MCP 插件进程使用 `drora-mcp-<plugin-name>`，避免在进程查看工具中把插件宿主误认为 Agent。
 
-入口层先按启动子命令选择角色，再在加载 bootstrap、TUI、provider、storage 或插件模块之前设置 `process.title`。插件名取自已有 `DRORA_PLUGIN_ID` 的 `@` 前部分，去除首尾空白并转为小写；名称须符合 `[a-z0-9][a-z0-9._-]{0,127}`。缺失或无效时使用 `drora-mcp`，不从文件路径猜测名称。该值仅用于显示，不参与权限或插件身份判断。普通命令即使带有插件 ID 环境变量，也保持 `drora-cli`。
+入口层先按启动子命令选择角色，再在加载 bootstrap、TUI、provider、storage 或插件模块之前设置 `process.title`。插件名取自已有 `ZCODE_PLUGIN_ID` 的 `@` 前部分，去除首尾空白并转为小写；名称须符合 `[a-z0-9][a-z0-9._-]{0,127}`。缺失或无效时使用 `drora-mcp`，不从文件路径猜测名称。该值仅用于显示，不参与权限或插件身份判断。普通命令即使带有插件 ID 环境变量，也保持 `drora-cli`。
 
 该行为不新增环境变量，不依赖平台 shell 或二进制文件名；普通 Node bundle、`tsx` 开发入口和 SEA binary 共用入口命名逻辑。存储迁移与 `--prepare-storage` 保持不改名，避免影响承载它们的 Host Worker。操作系统工具对名称的显示和截断仍受平台限制。
 
@@ -41,7 +41,7 @@ TUI 的 slash command 候选列表见 [`tui-slash-command-suggestions.md`](./tui
 
 进程级 CLI 命令：
 
-- 全局 `--cwd <path>`: 指定本次 CLI command 的有效工作目录。该目录会作为 session `workingDirectory`、dotenv 查找起点、skill discovery 目录、`--continue`/`/resume` 最近 session 查询目录以及 `doctor` 的报告目录。相对路径必须按 CLI 启动时的当前目录解析为绝对路径；空路径、不存在路径、不可访问路径或非目录路径必须在 CLI 入口边界返回明确错误，并且不得创建 app/session、不得发送模型请求。实现不得调用 `process.chdir()`，避免污染 TUI、Drora app-server、多 session 和后台任务所在的 Node.js 进程。`--cwd` 是 CLI 参数覆盖，不新增 `DRORA_*` 环境变量；若后续要增加环境变量形式，必须先补充用途、优先级、错误行为和测试覆盖。
+- 全局 `--cwd <path>`: 指定本次 CLI command 的有效工作目录。该目录会作为 session `workingDirectory`、dotenv 查找起点、skill discovery 目录、`--continue`/`/resume` 最近 session 查询目录以及 `doctor` 的报告目录。相对路径必须按 CLI 启动时的当前目录解析为绝对路径；空路径、不存在路径、不可访问路径或非目录路径必须在 CLI 入口边界返回明确错误，并且不得创建 app/session、不得发送模型请求。实现不得调用 `process.chdir()`，避免污染 TUI、Drora app-server、多 session 和后台任务所在的 Node.js 进程。`--cwd` 是 CLI 参数覆盖，不新增 `ZCODE_*` 环境变量；若后续要增加环境变量形式，必须先补充用途、优先级、错误行为和测试覆盖。
 - 全局 `--prompt <text>`: 作为脚本友好的单轮 headless 入口。未显式传入 `--mode` 时，CLI 必须以 `yolo` permission mode 创建 runtime，避免无交互 broker 的 headless prompt 在常见写文件、执行命令路径上停在审批流；显式 `--mode build|edit|plan|yolo` 仍然优先于该默认值。该默认只属于 `--prompt` 入口，不改变无参数 TUI、`drora tui`、Drora app-server session 或单独 `--target` 的初始化 mode。
 - 全局 `--browser-use=headless`: 为 `--prompt`、`--target` 和 TUI 显式启用 CLI managed CDP Browser Use。CLI 在首次 backend discovery 时启动 native headless Chromium，只有完成 CDP handshake 后才返回 `type: "cdp"` descriptor。该参数不使用 `agent-browser`，不改变 browser-use plugin/node_repl 模型入口；plugin 禁用时不得启动 Chromium。`drora app-server` 使用该参数必须 fail closed，避免 Desktop/Web Remote shared-host 链路获得第二个 browser runtime。
 - 全局 `--browser-executable <absolute-path>`: 指定 `--browser-use=headless` 使用的 Chrome/Chromium 可执行文件；不能单独使用。省略时只查找本机已安装 browser 和 Playwright cache，P0 不联网下载。路径或可执行性错误必须发生在 app/session 创建前；实现使用跨平台 path/fs API 和参数数组 spawn，不经 shell，不默认添加 `--no-sandbox`。
@@ -62,7 +62,7 @@ Drora protocol client 通过协议原生能力承载 session/config 操作，因
 - `help`: 对应 `/help [command]`，由 bootstrap 直接返回当前 Drora app-server command surface，不创建模型 turn。
 - `compact`: 对应 `/compact [instructions]`。
 - `workflow`: 对应 `/workflow [what the workflow should accomplish]`，`source: "builtin"`，紧随 `goal` 之后广播；灰度门关闭时整行不广播，手打 `/workflow` 也不展开。
-- `goal`: 对应 `/goal [pause|resume|clear|replace <objective>|<objective>]`，由 bootstrap 本地读写 session goal；已有目标时 `/goal <objective>` 与 `/goal replace <objective>` 都按替换处理，并继续通过兼容 `target_changed` / `_meta.drora.target` 投影状态；`/target` 只作为输入兼容别名，不广播给新客户端。
+- `goal`: 对应 `/goal [pause|resume|clear|replace <objective>|<objective>]`，由 bootstrap 本地读写 session goal；已有目标时 `/goal <objective>` 与 `/goal replace <objective>` 都按替换处理，并继续通过兼容 `target_changed` / `_meta.zcode.target` 投影状态；`/target` 只作为输入兼容别名，不广播给新客户端。
 - `skill`: 对应 `/skill <name> [task]`，由 bootstrap 改写成显式 `Skill` tool 调用要求；Drora app-server 侧 skill discovery 仍由协议原生 skill UI 承载，不把 `/skill` 裸命令解释成列表。
 
 App 的「计划模式」是 Composer 本地列表操作，选中复用标准 Plan 开关；协议目录不再广播
@@ -79,7 +79,7 @@ Drora app-server 的 command 广播使用 `available_commands_update` session up
 
 成功处理的 slash command 应通过 input-history 端口 best-effort 记录原始命令文本，供 TUI `Up` 历史召回使用；例如 `/help` 召回应恢复 `/help`，而不是丢失本地命令或恢复展开后的 prompt。历史写入失败不得影响命令响应。包含 API key 等敏感参数的 `/login` 形态不得写入历史。
 
-自定义 prompt command 的设计见 [`custom-commands.md`](./custom-commands.md)。该能力规划为 command center 的动态命令来源：markdown 文件只定义可复用 prompt 模板，发现和读取通过 adapter，TUI/Drora app-server 只消费只读命令面，最终执行仍进入普通 runtime turn。P0 目标兼容常见的 `.claude/commands/*.md` 文件形态，同时优先支持 Drora 原生 `.drora/commands` 与 `.agents/commands`，并把 `allowed-tools`、`model`、动态 shell/file 展开等高风险能力纳入权限和 I/O 边界。
+自定义 prompt command 的设计见 [`custom-commands.md`](./custom-commands.md)。该能力规划为 command center 的动态命令来源：markdown 文件只定义可复用 prompt 模板，发现和读取通过 adapter，TUI/Drora app-server 只消费只读命令面，最终执行仍进入普通 runtime turn。P0 目标兼容常见的 `.claude/commands/*.md` 文件形态，同时优先支持 Drora 原生 `.zcode/commands` 与 `.agents/commands`，并把 `allowed-tools`、`model`、动态 shell/file 展开等高风险能力纳入权限和 I/O 边界。
 
 `/help` 测试覆盖：
 

@@ -214,7 +214,7 @@
         "description": "研究任务",
         "whenToUse": "研究时",
         "scope": "project",
-        "path": ".drora/workflows/research.ts",
+        "path": ".zcode/workflows/research.ts",
         "argNames": ["topic"]
       }
     ],

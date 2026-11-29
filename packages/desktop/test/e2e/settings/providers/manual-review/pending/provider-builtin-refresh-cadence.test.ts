@@ -50,10 +50,10 @@ describe("Built-in 按服务端间隔自动刷新", () => {
     let proxy: Awaited<ReturnType<typeof startE2ENetworkCaptureProxy>> | undefined;
     try {
       await prepareV4ConversationE2E({ skipProvider: true });
-      const root = join(paths.workspace, ".drora-e2e", "builtin-cadence");
+      const root = join(paths.workspace, ".zcode-e2e", "builtin-cadence");
       await mkdir(root, { recursive: true });
       const artifacts = join(
-        process.env.DRORA_E2E_ARTIFACT_DIR || join(process.cwd(), ".e2e-artifacts"),
+        process.env.ZCODE_E2E_ARTIFACT_DIR || join(process.cwd(), ".e2e-artifacts"),
         "provider-builtin-refresh-cadence",
       );
       await mkdir(artifacts, { recursive: true });

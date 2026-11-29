@@ -30,7 +30,7 @@ export interface ServerLayout {
 }
 
 export function getDefaultServerDataRoot(): string {
-  const configured = process.env.DRORA_DATA_BASE_DIR?.trim();
+  const configured = process.env.ZCODE_DATA_BASE_DIR?.trim();
   return join(configured || homedir(), ".drora", "server");
 }
 
@@ -95,7 +95,7 @@ export async function resolveCanonicalServerLayout(
 
 function inferDataBaseDir(serverRoot: string): string {
   const parent = dirname(serverRoot);
-  if (basename(serverRoot) === "server" && basename(parent) === ".drora") {
+  if (basename(serverRoot) === "server" && basename(parent) === ".zcode") {
     return dirname(parent);
   }
   // 非标准的显式 server root 仍保持隔离，不向其父目录扩散 Agent/SQLite 数据。

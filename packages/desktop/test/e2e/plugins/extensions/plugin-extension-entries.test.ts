@@ -315,7 +315,7 @@ async function stopExtensionHost(): Promise<string> {
 describe("PLM-EXT-P2B 插件入口：主导航与文件查看器", () => {
   after(async () => {
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR ?? process.cwd(), "plm-ext-p2b-evidence.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR ?? process.cwd(), "plm-ext-p2b-evidence.json"),
       JSON.stringify(evidence, null, 2),
     ).catch(() => undefined);
     await clearAppData();
@@ -573,7 +573,7 @@ describe("PLM-EXT-P2B 插件入口：主导航与文件查看器", () => {
 
     // (g) .xlsx 仍先走内置的官方路由：官方 spreadsheets 插件接管，插件声明的查看器不接管。
     // 修复原因：这条断言最初写成「没有官方插件、走回退」，是因为开发机仓库根目录的本地
-    // .drora/config.json 禁用了官方插件，并经项目配置发现进入了 E2E
+    // .zcode/config.json 禁用了官方插件，并经项目配置发现进入了 E2E
     // （docs/testing/conversation-session-e2e-development-workflow.md「已知问题」）。干净环境里官方插件
     // 默认启用，正确行为是官方路由打开 spreadsheets 页面。
     await activateFileManagerTab();

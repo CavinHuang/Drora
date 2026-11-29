@@ -33,7 +33,7 @@ const SERVER_BIN = '"$HOME/.drora/server/bin/drora"';
 const AFTER_HEARTBEAT_MS = 15_000;
 const desktopRoot = process.cwd();
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-server-root-replaced-ssh",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-server-root-replaced-ssh",
 );
 
 /** 以 dev 身份执行，带 user manager 的 bus，等同于 SSH 会话里的 systemctl --user。 */
@@ -51,7 +51,7 @@ async function devShell(container: string, script: string): Promise<string> {
 async function readUnit(container: string): Promise<Record<string, string>> {
   const output = await devShell(
     container,
-    "systemctl --user show 'com.zhipu.drora.server.*.service' -p Id -p ActiveState -p MainPID -p NRestarts",
+    "systemctl --user show 'com.zhipu.zcode.server.*.service' -p Id -p ActiveState -p MainPID -p NRestarts",
   );
   return Object.fromEntries(
     output

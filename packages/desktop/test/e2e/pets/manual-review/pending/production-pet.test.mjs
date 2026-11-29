@@ -42,12 +42,12 @@ await writeFile(
 const env = {
   ...process.env,
   HOME: root,
-  DRORA_DATA_BASE_DIR: root,
-  DRORA_DESKTOP_HOME_DIR: root,
-  DRORA_DESKTOP_USER_DATA_DIR: join(root, "electron"),
-  DRORA_DESKTOP_SESSION_DATA_DIR: join(root, "session"),
-  DRORA_DESKTOP_APPLICATION_NAME: "Drora Pet Production Test",
-  DRORA_DISABLE_FIXED_REMOTE_DEBUGGING_PORT: "1",
+  ZCODE_DATA_BASE_DIR: root,
+  ZCODE_DESKTOP_HOME_DIR: root,
+  ZCODE_DESKTOP_USER_DATA_DIR: join(root, "electron"),
+  ZCODE_DESKTOP_SESSION_DATA_DIR: join(root, "session"),
+  ZCODE_DESKTOP_APPLICATION_NAME: "Drora Pet Production Test",
+  ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT: "1",
 };
 delete env.ELECTRON_RUN_AS_NODE;
 // Block desktop installation side effects while importing the unchanged production Main.
@@ -109,8 +109,8 @@ try {
     })
     .catch(() => app.windows().find((page) => page.url().startsWith("file:")));
   assert.ok(main, "Main application window is present");
-  await main.waitForFunction(() => Boolean(window.drora?.manageDesktopPets));
-  const library = await main.evaluate(() => window.drora.manageDesktopPets({ action: "list" }));
+  await main.waitForFunction(() => Boolean(window.zcode?.manageDesktopPets));
+  const library = await main.evaluate(() => window.zcode.manageDesktopPets({ action: "list" }));
   assert.deepEqual(
     library.pets.map((entry) => entry.id),
     ["custom:production-reference"],
@@ -118,7 +118,7 @@ try {
   assert.deepEqual(library.errors, []);
   for (const id of ["violet", "noir", "snow", "ginger"]) {
     const result = await main.evaluate(
-      (id) => window.drora.manageDesktopPets({ action: "preview", id }),
+      (id) => window.zcode.manageDesktopPets({ action: "preview", id }),
       id,
     );
     assert.equal(result.preview.id, id);
@@ -127,7 +127,7 @@ try {
   }
   passed.push("actual main-window library IPC lists imported pack and resolves four built-ins");
   await main.evaluate(() =>
-    window.drora.syncAppSettings({ desktopPetCharacter: "snow", desktopPetSize: 224 }),
+    window.zcode.syncAppSettings({ desktopPetCharacter: "snow", desktopPetSize: 224 }),
   );
   await pet.locator('#pet-art[data-pet-id="snow"]').waitFor();
   assert.equal(
@@ -140,11 +140,11 @@ try {
   );
   passed.push("settings IPC switches to standard built-in and resizes native pet");
   const closed = pet.waitForEvent("close");
-  await main.evaluate(() => window.drora.syncAppSettings({ desktopPetEnabled: false }));
+  await main.evaluate(() => window.zcode.syncAppSettings({ desktopPetEnabled: false }));
   await closed;
   passed.push("settings IPC disables and destroys native pet");
   await main.evaluate(() =>
-    window.drora.syncAppSettings({
+    window.zcode.syncAppSettings({
       desktopPetEnabled: true,
       desktopPetCharacter: "custom:production-reference",
     }),

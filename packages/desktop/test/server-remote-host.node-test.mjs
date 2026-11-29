@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { IClientConfigService, IConversationShareService } from "@drora/services";
 import { WebSocketServer } from "ws";
 import {
-  DRORA_RPC_HOST_CAPABILITY_HEADER,
+  ZCODE_RPC_HOST_CAPABILITY_HEADER,
   SERVER_REMOTE_PROTOCOL_VERSION,
   windowHostRemoteWorkspaceDescriptorSchema,
 } from "@drora/shared";
@@ -59,7 +59,7 @@ async function startMockServer({ onHostUpgrade } = {}) {
   wss.on("connection", (socket, request) => {
     observedUpgrades.push({
       authorization: request.headers.authorization,
-      capability: request.headers[DRORA_RPC_HOST_CAPABILITY_HEADER],
+      capability: request.headers[ZCODE_RPC_HOST_CAPABILITY_HEADER],
     });
     socket.on("close", (code, reason) => serverClosed.push({ code, reason: reason?.toString() }));
     onHostUpgrade?.(socket);

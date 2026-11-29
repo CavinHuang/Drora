@@ -1,6 +1,6 @@
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE, type SkillRoot } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, type SkillRoot } from "@drora/contracts";
 
-const VISUALIZE_PLUGIN_ID = `visualize@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+const VISUALIZE_PLUGIN_ID = `visualize@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 
 export function filterVisualizeSkillRoots(
   roots: readonly SkillRoot[],

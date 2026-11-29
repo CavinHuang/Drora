@@ -318,7 +318,7 @@ ready -> login -> verifying -> submitting -> success-preparing -> result
 
 ## 轮询与展示
 
-环境频率恢复：正式构建且 `DRORA_ENV=production` 时正常轮询间隔10分钟；test或开发构建30秒。移除随机 jitter，保留失败退避和事件立即刷新。旧 ManualClaimPlanBanner/ResultDialog 及其专属辅助逻辑和测试删除；输入框正在使用的模型选择引导、共用失败文案、Hero HTML/ZIP 与测试 fixture 保留。
+环境频率恢复：正式构建且 `ZCODE_ENV=production` 时正常轮询间隔10分钟；test或开发构建30秒。移除随机 jitter，保留失败退避和事件立即刷新。旧 ManualClaimPlanBanner/ResultDialog 及其专属辅助逻辑和测试删除；输入框正在使用的模型选择引导、共用失败文案、Hero HTML/ZIP 与测试 fixture 保留。
 
 ```text
 query完成 -> production build + production env ? 600s : 30s -> 下一次query
@@ -412,7 +412,7 @@ App -> Marketing Touch GET -> URL/hash 授权 -> ZIP prepare/release -> Dialog
 
 # 推送回归修复约束（2026-09-11）
 
-全量门禁在 Node 24/macOS threads 池出现原生 SIGSEGV 时，可使用 `DRORA_TEST_POOL=forks` 切换普通用例为两进程隔离模式；不改变测试集合、断言和原有串行隔离组，默认仍为 threads。此次崩溃进程 PID 88256，系统报告 node-2026-09-11-200243.ips，尚不能据此定位具体 V8/原生模块缺陷。
+全量门禁在 Node 24/macOS threads 池出现原生 SIGSEGV 时，可使用 `ZCODE_TEST_POOL=forks` 切换普通用例为两进程隔离模式；不改变测试集合、断言和原有串行隔离组，默认仍为 threads。此次崩溃进程 PID 88256，系统报告 node-2026-09-11-200243.ips，尚不能据此定位具体 V8/原生模块缺陷。
 
 营销接入不得删除或回退既有非营销翻译；保留当前营销新增文案。测试服务器仅在显式启用 marketingTouch 时挂载营销 fixture，旧套餐测试不承担营销 release 握手。Root 隔离测试在 Provider 边界替换营销业务子树，避免依赖不完整和首轮模块导入超时；营销业务继续由专属单测和 App E2E 覆盖，不修改生产选择逻辑。
 

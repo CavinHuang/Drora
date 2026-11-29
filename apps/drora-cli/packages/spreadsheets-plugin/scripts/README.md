@@ -14,7 +14,7 @@ Every probe and operation owns a fresh temporary profile. Caller arguments canno
 
 Managed launch failure (including an entry removed after discovery), nonzero exit, timeout or missing receipt triggers one system attempt after cleanup. User cancellation and invalid caller parameters do not retry. The launcher reports the system version and why the managed version was unused: not ready/disabled, or runtime failure. `temporary_outputs` removes only the caller-owned outputs before each attempt.
 
-If neither program is usable, a nonempty `DRORA_PREINSTALLED_TOOLS_AVAILABLE` selects desktop guidance: open Help → Preinstalled tools and let the user choose waiting, enabling the tool, or installation through setup.md. Without that flag, existing setup guidance applies. Installation is never automatic here.
+If neither program is usable, a nonempty `ZCODE_PREINSTALLED_TOOLS_AVAILABLE` selects desktop guidance: open Help → Preinstalled tools and let the user choose waiting, enabling the tool, or installation through setup.md. Without that flag, existing setup guidance applies. Installation is never automatic here.
 
 ```text
 find PATH entry → isolated profile → invoke → cleanup

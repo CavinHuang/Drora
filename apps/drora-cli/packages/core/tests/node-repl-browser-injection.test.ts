@@ -269,7 +269,7 @@ describe("node_repl browser injection", () => {
         writes.push(request.content);
         return {
           id: "browser-shot",
-          uri: "drora-artifact://bs3/browser-shot",
+          uri: "zcode-artifact://bs3/browser-shot",
           path: "/tmp/browser-shot.png",
           bytes: request.content.byteLength,
           contentType: request.contentType,
@@ -361,14 +361,14 @@ describe("node_repl browser injection", () => {
     )) as JsOutput;
 
     expect(out.responseMeta).toEqual({
-      "drora/browserUse": true,
-      "drora/toolSurface": expect.objectContaining({
+      "zcode/browserUse": true,
+      "zcode/toolSurface": expect.objectContaining({
         kind: "browserUse",
         backend: "iab",
         browserId: IAB.id,
       }),
       browser_use: { url: "https://x" },
-      "drora/browserTurnScreenshot": {
+      "zcode/browserTurnScreenshot": {
         browserGeneration: IAB.generation,
         browserId: IAB.id,
         tabId: "tab-1",
@@ -415,7 +415,7 @@ describe("node_repl browser injection", () => {
       c,
     )) as JsOutput;
     expect(out.responseMeta).toMatchObject({
-      "drora/toolSurface": {
+      "zcode/toolSurface": {
         kind: "browserUse",
         backend: "iab",
         browserId: IAB.id,
@@ -423,7 +423,7 @@ describe("node_repl browser injection", () => {
       },
     });
     expect(
-      (out.responseMeta?.["drora/toolSurface"] as Record<string, unknown>)?.screenshot,
+      (out.responseMeta?.["zcode/toolSurface"] as Record<string, unknown>)?.screenshot,
     ).toBeUndefined();
     expect(out.images).toBeUndefined();
     disposeNodeReplSession("bs-side-effect-meta" as ToolExecutionContext["sessionId"]);

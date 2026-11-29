@@ -102,7 +102,7 @@ clear / 账号变化 -> 旧代次作废 -> 禁止继续重试或提交
 
 规则：
 
-- 仅当无交互账号鉴权（`respondAccountRequestAuthWithoutInteraction`）最终失败码是 `project_token_network_error` 或 `project_token_timeout` 时，Host 改用 JSON-RPC error `-32033`（`DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR`）应答，message 仍为原固定错误码。其余失败码（含 429/5xx、401/403、invalid_response、scope_invalidated、凭据缺失）、Start Plan 交互验证路径和应答形态都不变。
+- 仅当无交互账号鉴权（`respondAccountRequestAuthWithoutInteraction`）最终失败码是 `project_token_network_error` 或 `project_token_timeout` 时，Host 改用 JSON-RPC error `-32033`（`ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR`）应答，message 仍为原固定错误码。其余失败码（含 429/5xx、401/403、invalid_response、scope_invalidated、凭据缺失）、Start Plan 交互验证路径和应答形态都不变。
 - Agent 只按该结构化错误码判定可重试，不按文案判断。归类为普通 `network_error`，与模型断网共用同一预算、退避和取消规则；每次模型尝试前重新请求 runtime headers，Host 重新换证。不新增计时器、队列或第二套预算。
 - 界面沿用通用重连状态（“重新连接中… n/m”），不使用请求校验配置的文案。预算耗尽后仍以原错误码结束本轮。
 - 401 恢复的重新签发同样适用：断网、超时进入 network_error 预算，而非立即失败；下一次尝试不带失败指纹和 `expectedAccountScope`，与普通重试一致，401 恢复预算不重置。

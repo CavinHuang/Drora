@@ -48,15 +48,15 @@ describe("desktop tsup chunk isolation", () => {
   it("预装清单覆盖只能由显式 E2E 构建开启，运行时变量和 test 后端不构成权限", () => {
     expect(
       resolvePreinstalledToolsTestBuild({
-        DRORA_ENV: "test",
-        DRORA_E2E_PREINSTALLED_TOOLS_CATALOG: "/tmp/fixture.json",
+        ZCODE_ENV: "test",
+        ZCODE_E2E_PREINSTALLED_TOOLS_CATALOG: "/tmp/fixture.json",
       }),
     ).toBe(false);
     expect(resolvePreinstalledToolsTestBuild({ NODE_ENV: "production" })).toBe(false);
     expect(
       resolvePreinstalledToolsTestBuild({
         NODE_ENV: "production",
-        VITE_DRORA_E2E_STORE_BRIDGE: "1",
+        VITE_ZCODE_E2E_STORE_BRIDGE: "1",
       }),
     ).toBe(true);
   });
@@ -115,7 +115,7 @@ describe("desktop tsup chunk isolation", () => {
     expect(
       resolveDesktopTsupBundleSecurityOptions({
         NODE_ENV: "production",
-        DRORA_E2E_COVERAGE: "1",
+        ZCODE_E2E_COVERAGE: "1",
       }),
     ).toEqual({
       keepNames: false,
@@ -169,31 +169,31 @@ describe("desktop tsup chunk isolation", () => {
   it("正式安装包 Agent OTLP 配置应映射为 Main 使用的标准环境字段", () => {
     expect(
       resolveBuildPackagedAgentTelemetryEnv({
-        DRORA_ENV: "production",
-        DRORA_PACKAGED_AGENT_OTEL_ENDPOINT: "https://arms.example.com/otlp",
-        DRORA_PACKAGED_AGENT_OTEL_HEADERS: "x-arms-license-key=write-only",
-        DRORA_PACKAGED_AGENT_OTEL_SERVICE_NAME: "drora-cli-agent",
+        ZCODE_ENV: "production",
+        ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT: "https://arms.example.com/otlp",
+        ZCODE_PACKAGED_AGENT_OTEL_HEADERS: "x-arms-license-key=write-only",
+        ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME: "drora-cli-agent",
       }),
     ).toEqual({
       OTEL_EXPORTER_OTLP_ENDPOINT: "https://arms.example.com/otlp",
       OTEL_EXPORTER_OTLP_HEADERS: "x-arms-license-key=write-only",
       OTEL_SERVICE_NAME: "drora-cli-agent",
-      DRORA_TELEMETRY_RUNTIME_DISTRIBUTION: "packaged",
+      ZCODE_TELEMETRY_RUNTIME_DISTRIBUTION: "packaged",
     });
   });
 
   it("正式安装包 Agent OTLP 配置不完整或生产环境使用 HTTP 时应阻止构建", () => {
     expect(() =>
       resolveBuildPackagedAgentTelemetryEnv({
-        DRORA_ENV: "production",
-        DRORA_PACKAGED_AGENT_OTEL_ENDPOINT: "https://arms.example.com/otlp",
+        ZCODE_ENV: "production",
+        ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT: "https://arms.example.com/otlp",
       }),
     ).toThrow("must be configured together");
     expect(() =>
       resolveBuildPackagedAgentTelemetryEnv({
-        DRORA_ENV: "production",
-        DRORA_PACKAGED_AGENT_OTEL_ENDPOINT: "http://arms.example.com/otlp",
-        DRORA_PACKAGED_AGENT_OTEL_HEADERS: "x-arms-license-key=write-only",
+        ZCODE_ENV: "production",
+        ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT: "http://arms.example.com/otlp",
+        ZCODE_PACKAGED_AGENT_OTEL_HEADERS: "x-arms-license-key=write-only",
       }),
     ).toThrow("must use HTTPS in production");
   });
@@ -215,19 +215,19 @@ describe("desktop tsup chunk isolation", () => {
   });
 
   it("安装包身份与后端环境作为两个编译期常量注入每个 bundle", () => {
-    // 打包后的应用不能依赖机器环境变量：DRORA_PREVIEW_IDENTITY 在构建时折叠成 __DRORA_PRODUCT_FLAVOR__。
+    // 打包后的应用不能依赖机器环境变量：ZCODE_PREVIEW_IDENTITY 在构建时折叠成 __ZCODE_PRODUCT_FLAVOR__。
     for (const entry of ["main", "host", "preload"] as const) {
       const defines = getDefines(entry);
-      expect(defines).toHaveProperty("__DRORA_ENV__");
-      expect(defines).toHaveProperty("__DRORA_PRODUCT_FLAVOR__");
-      expect(['"production"', '"preview"']).toContain(defines.__DRORA_PRODUCT_FLAVOR__);
+      expect(defines).toHaveProperty("__ZCODE_ENV__");
+      expect(defines).toHaveProperty("__ZCODE_PRODUCT_FLAVOR__");
+      expect(['"production"', '"preview"']).toContain(defines.__ZCODE_PRODUCT_FLAVOR__);
     }
   });
 
   it("Agent OTLP 部署默认值只应编译进 Main bundle", () => {
-    expect(getDefines("main")).toHaveProperty("__DRORA_PACKAGED_AGENT_TELEMETRY_ENV__");
-    expect(getDefines("host")).not.toHaveProperty("__DRORA_PACKAGED_AGENT_TELEMETRY_ENV__");
-    expect(getDefines("preload")).not.toHaveProperty("__DRORA_PACKAGED_AGENT_TELEMETRY_ENV__");
+    expect(getDefines("main")).toHaveProperty("__ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__");
+    expect(getDefines("host")).not.toHaveProperty("__ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__");
+    expect(getDefines("preload")).not.toHaveProperty("__ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__");
   });
 
   it("所有 tsup 子构建都应关闭 esbuild legal comments 输出", () => {

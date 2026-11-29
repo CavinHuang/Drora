@@ -17,7 +17,7 @@ Status: done
   - 不在本票范围：`rewrite` 字段（[06](06-install-rewrite-and-resign.md)）、`installed` 状态与升级（[04](04-upgrade-and-startup-cleanup.md)）、“Agent 使用预装版本”开关（[05](05-agent-use-switch.md)）。
 - **装配**：
   - Main 读取内置 catalog，按平台为每个工具选资源，按地域规则排序下载地址。内置 catalog 保留本期五个工具描述，顺序按规格；各工具的 `resources` 均为空，不放未发布的资源。
-  - E2E 覆盖变量改名为 `DRORA_E2E_PREINSTALLED_TOOLS_CATALOG`，只在 E2E 编译开关打开时读取。
+  - E2E 覆盖变量改名为 `ZCODE_E2E_PREINSTALLED_TOOLS_CATALOG`，只在 E2E 编译开关打开时读取。
 - **预装进程**：
   - 每个工具一个 owner，复用现有安装事务。全局一个串行队列，排队中的工具阶段为 `queued`。
   - 取消只影响该工具：正在执行就中止，在队列中就移出。删除等该工具的在途操作结束后再执行。

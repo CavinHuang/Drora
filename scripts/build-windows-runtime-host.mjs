@@ -11,7 +11,7 @@ const source = join(root, "scripts/windows-runtime-host");
 export function resolveRuntimeHostBuild(
   arch,
   hostPlatform = process.platform,
-  compiler = process.env.DRORA_WINDOWS_CXX,
+  compiler = process.env.ZCODE_WINDOWS_CXX,
 ) {
   if (arch !== "x64" && arch !== "arm64")
     throw new Error(`Unsupported runtime host architecture: ${arch}`);
@@ -119,7 +119,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2);
   const arch =
     args.find((arg) => arg.startsWith("--arch="))?.slice(7) ||
-    process.env.DRORA_TARGET_ARCH ||
+    process.env.ZCODE_TARGET_ARCH ||
     process.arch;
   const outputDir =
     args.find((arg) => arg.startsWith("--output-dir="))?.slice(13) ||

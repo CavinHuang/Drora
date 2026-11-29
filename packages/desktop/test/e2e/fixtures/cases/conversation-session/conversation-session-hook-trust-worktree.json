@@ -8,12 +8,12 @@
   ],
   "fileFixtures": [
     {
-      "path": ".drora/config.json",
+      "path": ".zcode/config.json",
       "source": "created-by-spec",
       "description": "Committed SessionStart declaration installed by wdio.conf.ts resetE2EHome before the first agent cold start."
     },
     {
-      "path": ".drora/hook-trust-worktree.mjs",
+      "path": ".zcode/hook-trust-worktree.mjs",
       "source": "created-by-spec",
       "description": "Direct entry script: v1 committed, v2 left uncommitted in the source repository."
     }

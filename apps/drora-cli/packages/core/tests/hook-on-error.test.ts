@@ -390,10 +390,10 @@ describe("workspace PreToolUse hook onError", () => {
       discoveredAt: "2026-10-19T00:00:00.000Z",
       sourceFiles: [
         {
-          canonicalPath: "/workspace/.drora/config.json",
+          canonicalPath: "/workspace/.zcode/config.json",
           baseDir: "/workspace",
           discoveryOrder: 0,
-          configFileKind: ".drora/config.json",
+          configFileKind: ".zcode/config.json",
           explicitProjectConfig: false,
           editable: true,
           hooksRoot: { enabled: true },
@@ -406,7 +406,7 @@ describe("workspace PreToolUse hook onError", () => {
           matcherIndex: 0,
           hookIndex: 0,
           sourceFileIndex: 0,
-          sourceRelativePath: ".drora/config.json",
+          sourceRelativePath: ".zcode/config.json",
           matcher: "CreateWorkflow",
           type: "command",
           command: "node guard.mjs",

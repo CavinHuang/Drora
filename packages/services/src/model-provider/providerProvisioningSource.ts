@@ -24,7 +24,7 @@ export const PROVIDER_PROVISIONING_LEGACY_OAUTH_CREDENTIAL_KEYS = [
   "oauth:bigmodel:access_token",
   "oauth:bigmodel:refresh_token",
   "oauth:bigmodel:user_info",
-  "drorajwttoken",
+  "zcodejwttoken",
 ] as const;
 
 /** v3 的 OAuth 会话组；旧信封不允许声明新增字段。 */

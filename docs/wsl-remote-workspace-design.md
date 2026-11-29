@@ -219,8 +219,8 @@ export function createRemoteBackend(options: RemoteConnectOptions): IRemoteBacke
 ### 1. WSL 路径转换
 
 WSL 有两种访问方式：
-- WSL 内部路径：`/home/user/.drora`
-- Windows 访问 WSL：`\\wsl$\Ubuntu\home\user\.drora`
+- WSL 内部路径：`/home/user/.zcode`
+- Windows 访问 WSL：`\\wsl$\Ubuntu\home\user\.zcode`
 
 但为了保持与 SSH 的一致性，建议使用 WSL 内部路径。
 
@@ -235,10 +235,10 @@ WSL 有两种访问方式：
 与 SSH 完全相同：
 ```bash
 # SSH
-ssh user@host "DRORA_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
+ssh user@host "ZCODE_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
 
 # WSL
-wsl.exe --exec bash -c "DRORA_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
+wsl.exe --exec bash -c "ZCODE_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
 ```
 
 ### 4. 检测可用 WSL 分发版

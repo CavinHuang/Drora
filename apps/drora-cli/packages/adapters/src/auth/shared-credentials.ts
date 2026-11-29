@@ -20,12 +20,12 @@ import {
   writeCredentialRecordLocked,
 } from "@drora/shared/credential-security";
 
-const DRORA_DATA_BASE_DIR_ENV_KEY = "DRORA_DATA_BASE_DIR";
+const ZCODE_DATA_BASE_DIR_ENV_KEY = "ZCODE_DATA_BASE_DIR";
 const ZAI_PROVIDER_ID = "zai";
 const WRITE_PROBE_VALUE = "drora-credential-write-probe";
 const credentialChangeListeners = new Map<string, Set<() => void | Promise<void>>>();
 
-export const SHARED_DRORA_CREDENTIAL_KEYS = {
+export const SHARED_ZCODE_CREDENTIAL_KEYS = {
   activeProvider: "oauth:active_provider",
   sessionRevision: OAUTH_SESSION_REVISION_KEY,
   linkedBigModel: OAUTH_LINKED_BIGMODEL_KEY,
@@ -38,7 +38,7 @@ export const SHARED_DRORA_CREDENTIAL_KEYS = {
   zaiAccessToken: "oauth:zai:access_token",
   zaiRefreshToken: "oauth:zai:refresh_token",
   zaiUserInfo: "oauth:zai:user_info",
-  droraJwtToken: "drorajwttoken",
+  droraJwtToken: "zcodejwttoken",
 } as const;
 
 export interface SharedDroraCredentialStoreOptions {
@@ -175,7 +175,7 @@ export function createSharedDroraCredentialStore(
           if (value === null) delete raw[key];
           else raw[key] = value;
         }
-        if (entries.some(([key]) => key === "drorajwttoken" || key.startsWith("oauth:")))
+        if (entries.some(([key]) => key === "zcodejwttoken" || key.startsWith("oauth:")))
           raw[OAUTH_SESSION_REVISION_KEY] = await cipher.encrypt(randomUUID());
         options?.assertCurrent?.();
       });
@@ -186,11 +186,11 @@ export function createSharedDroraCredentialStore(
 
   const loadOAuthSessionSnapshot = async (): Promise<Record<string, string | null>> => {
     const raw = await readCurrent();
-    const activeRaw = raw[SHARED_DRORA_CREDENTIAL_KEYS.activeProvider];
+    const activeRaw = raw[SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider];
     const provider = activeRaw === undefined ? null : await cipher.decrypt(activeRaw);
     const keys = [
-      SHARED_DRORA_CREDENTIAL_KEYS.activeProvider,
-      SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken,
+      SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider,
+      SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken,
       OAUTH_SESSION_REVISION_KEY,
       ...(provider
         ? [
@@ -228,14 +228,14 @@ export function createSharedDroraCredentialStore(
       const expected = await loadOAuthSessionSnapshot();
       await updateMany(
         {
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]: null,
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiRefreshToken]: null,
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiUserInfo]: null,
-          ...(expected[SHARED_DRORA_CREDENTIAL_KEYS.activeProvider] === ZAI_PROVIDER_ID
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]: null,
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiRefreshToken]: null,
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiUserInfo]: null,
+          ...(expected[SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider] === ZAI_PROVIDER_ID
             ? {
-                [SHARED_DRORA_CREDENTIAL_KEYS.activeProvider]: null,
-                [SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken]: null,
-                [SHARED_DRORA_CREDENTIAL_KEYS.linkedBigModel]: null,
+                [SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider]: null,
+                [SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken]: null,
+                [SHARED_ZCODE_CREDENTIAL_KEYS.linkedBigModel]: null,
               }
             : {}),
         },
@@ -376,12 +376,12 @@ export function createSharedDroraCredentialStore(
       const committed = await updateMany(
         {
           ...Object.fromEntries(
-            Object.values(SHARED_DRORA_CREDENTIAL_KEYS).map((key) => [key, null]),
+            Object.values(SHARED_ZCODE_CREDENTIAL_KEYS).map((key) => [key, null]),
           ),
-          [SHARED_DRORA_CREDENTIAL_KEYS.activeProvider]: ZAI_PROVIDER_ID,
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]: payload.accessToken,
-          [SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken]: payload.jwtToken,
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiUserInfo]: JSON.stringify(payload.user),
+          [SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider]: ZAI_PROVIDER_ID,
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]: payload.accessToken,
+          [SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken]: payload.jwtToken,
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiUserInfo]: JSON.stringify(payload.user),
         },
         { expected: snapshot, assertCurrent },
       );
@@ -408,12 +408,12 @@ export function resolveSharedDroraCredentialsPath(
 
   const env = options.env ?? process.env;
   if (options.baseDir === undefined) {
-    // Source Server Core 使用自有凭据库时经 DRORA_CREDENTIALS_FILE 指定文件（ZCT-2120452663971209216），
+    // Source Server Core 使用自有凭据库时经 ZCODE_CREDENTIALS_FILE 指定文件（ZCT-2120452663971209216），
     // 由其拉起的 Agent 必须读写同一文件；显式调用参数仍然优先。
     const assigned = readAssignedCredentialsFile(env);
     if (assigned) return assigned;
   }
-  const baseDir = options.baseDir ?? env[DRORA_DATA_BASE_DIR_ENV_KEY] ?? homedir();
+  const baseDir = options.baseDir ?? env[ZCODE_DATA_BASE_DIR_ENV_KEY] ?? homedir();
   return join(resolveUserPath(baseDir), ".drora", "v2", "credentials.json");
 }
 

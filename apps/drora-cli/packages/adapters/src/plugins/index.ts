@@ -20,8 +20,8 @@ import type {
 import {
   HookEventName as HookEventNameValue,
   HookMatcherConfigSchema,
-  DRORA_INLINE_PLUGIN_MARKETPLACE,
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+  ZCODE_INLINE_PLUGIN_MARKETPLACE,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
 } from "@drora/contracts";
 import {
   directoryExistsAsync,
@@ -115,7 +115,7 @@ export {
   type PluginUpdateStatus,
 } from "./version-compare.js";
 
-const DRORA_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
+const ZCODE_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
 const CLAUDE_MANIFEST_PATH = join(".claude-plugin", "plugin.json");
 const CODEX_MANIFEST_PATH = join(".codex-plugin", "plugin.json");
 const FIRST_PLUGIN_PRIORITY = 1_000;
@@ -313,7 +313,7 @@ export class NodePluginAdapter implements PluginPort {
     for (const rootPath of request.config.dirs) {
       candidates.push({
         defaultEnabled: true,
-        marketplace: DRORA_INLINE_PLUGIN_MARKETPLACE,
+        marketplace: ZCODE_INLINE_PLUGIN_MARKETPLACE,
         rootPath: resolve(rootPath),
         source: "inline",
       });
@@ -322,7 +322,7 @@ export class NodePluginAdapter implements PluginPort {
     for (const rootPath of request.officialPluginRoots ?? []) {
       candidates.push({
         defaultEnabled: false,
-        marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+        marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
         rootPath: resolve(rootPath),
         source: "official",
       });
@@ -331,7 +331,7 @@ export class NodePluginAdapter implements PluginPort {
       ...(await scanOfficialCache(request.storageRoot, diagnostics, materials, options)).map(
         (rootPath) => ({
           defaultEnabled: false,
-          marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+          marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
           rootPath,
           source: "official" as const,
         }),
@@ -730,7 +730,7 @@ async function scanOfficialCache(
       join(
         storageRoot,
         "marketplaces",
-        DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+        ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
         "bundled-marketplace.json",
       ),
     );
@@ -743,7 +743,7 @@ async function scanOfficialCache(
     return bundledRoots;
   }
 
-  const cacheRoot = join(storageRoot, "cache", DRORA_OFFICIAL_PLUGIN_MARKETPLACE);
+  const cacheRoot = join(storageRoot, "cache", ZCODE_OFFICIAL_PLUGIN_MARKETPLACE);
   try {
     const roots: string[] = [];
     for (const pluginEntry of await materials.directory(cacheRoot)) {
@@ -817,7 +817,7 @@ async function findManifest(
   rootPath: string,
   materials: PluginMaterialReader,
 ): Promise<string | null> {
-  const droraPath = join(rootPath, DRORA_MANIFEST_PATH);
+  const droraPath = join(rootPath, ZCODE_MANIFEST_PATH);
   if (await materials.fileExists(droraPath)) {
     return droraPath;
   }

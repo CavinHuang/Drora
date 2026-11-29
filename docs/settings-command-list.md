@@ -37,7 +37,7 @@ Command form scope
               |
               +-- resolve target Host service
               |
-              +-- write workspacePath/.drora/commands
+              +-- write workspacePath/.zcode/commands
 ```
 
 ## Impact brief

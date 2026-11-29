@@ -87,7 +87,7 @@ describe("session persistence", () => {
       };
       try {
         const app = await createDroraApp({
-          env: { DRORA_STORAGE_DIR: tempRoot },
+          env: { ZCODE_STORAGE_DIR: tempRoot },
           loggerFactory,
           ...(modelSelectionMode ? { modelSelectionMode } : {}),
           modelExecutor: {
@@ -239,8 +239,8 @@ describe("session persistence", () => {
         mime: "video/mp4",
       });
 
-      expect(imageAttachment.ref).toMatch(/^drora-artifact:\/\//u);
-      expect(videoAttachment.ref).toMatch(/^drora-artifact:\/\//u);
+      expect(imageAttachment.ref).toMatch(/^zcode-artifact:\/\//u);
+      expect(videoAttachment.ref).toMatch(/^zcode-artifact:\/\//u);
       await vi.waitFor(() => expect(primeSpy).toHaveBeenCalledTimes(2));
       expect(primeSpy).toHaveBeenNthCalledWith(1, {
         bytes,
@@ -512,7 +512,7 @@ describe("session persistence", () => {
       for (const [attachmentIndex, attachment] of attachments.entries()) {
         await expect(
           app.statPromptAttachment?.({
-            ref: "drora-artifact://unused",
+            ref: "zcode-artifact://unused",
             mime: "image/png",
             messageId,
             attachmentIndex,
@@ -610,14 +610,14 @@ describe("session persistence", () => {
     const configPath = join(tempRoot, "config.json");
     const enabledSkillPath = join(
       tempRoot,
-      ".drora",
+      ".zcode",
       "skills",
       "enabled-runtime-skill",
       "SKILL.md",
     );
     const disabledSkillPath = join(
       tempRoot,
-      ".drora",
+      ".zcode",
       "skills",
       "disabled-runtime-skill",
       "SKILL.md",
@@ -661,7 +661,7 @@ describe("session persistence", () => {
       app = await createDroraApp({
         env: {
           HOME: tempRoot,
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           async generateText(request: { messages: Array<{ content: unknown; role: string }> }) {
@@ -856,7 +856,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           async generateText() {
@@ -939,7 +939,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         eventStore,
         modelExecutor: {
@@ -997,7 +997,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         eventStore,
         modelExecutor: {
@@ -1136,7 +1136,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           async generateText() {
@@ -1184,7 +1184,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         eventStore,
         modelExecutor: {
@@ -1265,7 +1265,7 @@ describe("session persistence", () => {
     try {
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           async generateText() {
@@ -1346,7 +1346,7 @@ describe("session persistence", () => {
           options: { reasoningLevel: "high" },
         },
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           setModelIoFullRetentionEnabled() {},
@@ -1443,7 +1443,7 @@ describe("session persistence", () => {
         env: {
           PATH: shellDir,
           SHELL: join(shellDir, "fish"),
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           setModelIoFullRetentionEnabled() {},
@@ -1532,7 +1532,7 @@ describe("session persistence", () => {
       await workflowStore.writeSnapshot(snapshot);
       const app = await createDroraApp({
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           setModelIoFullRetentionEnabled() {},
@@ -1576,7 +1576,7 @@ describe("session persistence", () => {
       const latest = await resolveLatestSession({
         directory: tempRoot,
         env: {
-          DRORA_SESSION_DB_PATH: dbPath,
+          ZCODE_SESSION_DB_PATH: dbPath,
         },
       });
 
@@ -1607,7 +1607,7 @@ describe("session persistence", () => {
       await expect(
         createDroraApp({
           env: {
-            DRORA_SESSION_DB_PATH: dbPath,
+            ZCODE_SESSION_DB_PATH: dbPath,
           },
           runtimeConfig: {
             workingDirectory: tempRoot,
@@ -1643,7 +1643,7 @@ describe("session persistence", () => {
         runDroraProtocolAgent({
           env: {
             ...providerEnv,
-            DRORA_SESSION_DB_PATH: dbPath,
+            ZCODE_SESSION_DB_PATH: dbPath,
           },
           input: createNeverEndingReadable(),
           output,
@@ -1669,9 +1669,9 @@ describe("session persistence", () => {
       await runDroraProtocolAgent({
         env: {
           ...providerEnv,
-          DRORA_LOG_DIR: join(tempRoot, "log"),
-          DRORA_SESSION_DB_PATH: dbPath,
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_LOG_DIR: join(tempRoot, "log"),
+          ZCODE_SESSION_DB_PATH: dbPath,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         input,
         output,
@@ -1705,9 +1705,9 @@ describe("session persistence", () => {
       await runDroraProtocolAgent({
         env: {
           ...providerEnv,
-          DRORA_LOG_DIR: logDir,
-          DRORA_SESSION_DB_PATH: dbPath,
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_LOG_DIR: logDir,
+          ZCODE_SESSION_DB_PATH: dbPath,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         input: createClosableReadable(),
         output,
@@ -1749,7 +1749,7 @@ describe("session persistence", () => {
         // 持久化测试不读取操作者配置，避免真实插件和 MCP 混入会话生命周期。
         skipUserConfig: true,
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         modelExecutor: {
           async generateText(request: { messages: Array<{ role: string; content: string }> }) {
@@ -1839,7 +1839,7 @@ describe("session persistence", () => {
         // 持久化测试不读取操作者配置，避免真实插件和 MCP 混入会话生命周期。
         skipUserConfig: true,
         env: {
-          DRORA_STORAGE_DIR: tempRoot,
+          ZCODE_STORAGE_DIR: tempRoot,
         },
         eventStore,
         executionPort,
@@ -2195,7 +2195,7 @@ describe("session persistence", () => {
       const storedPromptHistory = await store.recallPreviousInputHistory({
         projectID: testProjectIdFromDirectory(tempRoot),
       });
-      expect(storedPromptHistory?.attachments?.[0]?.content).toMatch(/^drora-artifact:\/\//);
+      expect(storedPromptHistory?.attachments?.[0]?.content).toMatch(/^zcode-artifact:\/\//);
       expect(storedPromptHistory?.attachments?.[0]?.content).not.toContain("base64");
 
       await app.sendInput("queued through app", { delivery: "auto" });
@@ -2299,7 +2299,7 @@ describe("session persistence", () => {
 
     try {
       const firstApp = await createDroraApp({
-        env: { DRORA_STORAGE_DIR: tempRoot },
+        env: { ZCODE_STORAGE_DIR: tempRoot },
         modelExecutor: createWriteModelExecutor(firstFile, "hello") as never,
         runtimeConfig: {
           mode: "yolo",
@@ -2314,7 +2314,7 @@ describe("session persistence", () => {
       expect(await readFile(firstFile, "utf8")).toBe("hello");
 
       const resumedApp = await createDroraApp({
-        env: { DRORA_STORAGE_DIR: tempRoot },
+        env: { ZCODE_STORAGE_DIR: tempRoot },
         modelExecutor: createWriteModelExecutor(secondFile, "world") as never,
         resume: true,
         runtimeConfig: {

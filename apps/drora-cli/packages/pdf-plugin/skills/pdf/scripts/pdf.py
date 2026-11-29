@@ -449,7 +449,7 @@ def env_check(argv: list):
     print("  Core Python: \"$(command -v zcode-python || command -v python3)\" -m pip install reportlab pypdf PyMuPDF pikepdf pdfplumber")
     print("  Node.js:     brew install node (macOS) / apt install nodejs (Ubuntu)")
     print("  Playwright:  npm install -g playwright && npx playwright install chromium   # large download, minutes")
-    if os.environ.get('DRORA_PREINSTALLED_TOOLS_AVAILABLE'):
+    if os.environ.get('ZCODE_PREINSTALLED_TOOLS_AVAILABLE'):
         print('  LibreOffice: use the unified launcher; if neither program is usable, report the preparation state and reason, then ask the user to wait or let the Agent follow env_setup/setup.md. Keep using the launcher after installation.')
     else:
         print('  LibreOffice: follow env_setup/libreoffice-unmanaged.md when required; verify with the unified launcher check command.')

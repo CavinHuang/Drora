@@ -20,7 +20,7 @@ import {
   createAppDiscoveryPorts,
 } from "#src/app-control/discovery.js";
 import { droraProtocolErrorCodes } from "@drora/shared";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE } from "#src/drora-agent/droraAgent.js";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "#src/drora-agent/droraAgent.js";
 import { observeAppOperation, readAppLiveSummary } from "#src/app-control/observation.js";
 export type {
   AppControlBinding,
@@ -56,7 +56,7 @@ async function readOwnerMessages<T>(read: () => Promise<T>): Promise<T> {
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     if (
-      code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE ||
+      code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE ||
       code === droraProtocolErrorCodes.sessionUnavailable
     )
       throw new SessionControlError("unavailable", "Session transcript is not available to read");

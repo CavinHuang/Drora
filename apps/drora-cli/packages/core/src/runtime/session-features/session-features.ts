@@ -14,8 +14,8 @@ import {
   ModelRequestSessionFeature,
   PermissionCapabilityGroup,
   SESSION_ENTRY_SESSION_FEATURES,
-  DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY,
-  DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
   isModelRequestSessionFeature,
   isToolSearchName,
   type MessageWithParts,
@@ -185,10 +185,10 @@ export function sessionFeaturesFromToolResult(
     const meta =
       isRecord(result.output) && isRecord(result.output._meta) ? result.output._meta : {};
     return [
-      ...(meta[DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY] === true
+      ...(meta[ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY] === true
         ? [ModelRequestSessionFeature.BrowserUse]
         : []),
-      ...(meta[DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY] === true
+      ...(meta[ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY] === true
         ? [ModelRequestSessionFeature.ComputerUse]
         : []),
     ];

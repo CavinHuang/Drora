@@ -402,7 +402,7 @@ const SUPPORTED_MCP_AGENT_SOURCES: ExternalAgentMcpPathSource[] = [
   },
 ];
 
-const DRORA_PLUGIN_MANIFEST_PATH = [".zcode-plugin", "plugin.json"] as const;
+const ZCODE_PLUGIN_MANIFEST_PATH = [".zcode-plugin", "plugin.json"] as const;
 const CLAUDE_PLUGIN_MANIFEST_PATH = [".claude-plugin", "plugin.json"] as const;
 const CODEX_PLUGIN_MANIFEST_PATH = [".codex-plugin", "plugin.json"] as const;
 const INLINE_PLUGIN_MARKETPLACE = "inline";
@@ -413,7 +413,7 @@ function resolveUserHomeDir(): string {
 }
 
 function getWorkspaceDroraSkillRoot(workspacePath: string): string {
-  return join(workspacePath, ".drora", "skills");
+  return join(workspacePath, ".zcode", "skills");
 }
 
 function getUserDroraSkillRoot(): string {
@@ -421,7 +421,7 @@ function getUserDroraSkillRoot(): string {
 }
 
 function getWorkspaceDroraCommandRoot(workspacePath: string): string {
-  return join(workspacePath, ".drora", "commands");
+  return join(workspacePath, ".zcode", "commands");
 }
 
 function getUserDroraCommandRoot(): string {
@@ -429,7 +429,7 @@ function getUserDroraCommandRoot(): string {
 }
 
 function getWorkspaceDroraPluginRoot(workspacePath: string): string {
-  return join(workspacePath, ".drora", "plugins");
+  return join(workspacePath, ".zcode", "plugins");
 }
 
 function getUserDroraPluginRoot(): string {
@@ -441,7 +441,7 @@ function getUserDroraCliConfigPath(): string {
 }
 
 function getWorkspaceDroraConfigPath(workspacePath: string): string {
-  return join(workspacePath, ".drora", "config.json");
+  return join(workspacePath, ".zcode", "config.json");
 }
 
 function getClaudeUserAgentsFileSourcePath(): string {
@@ -769,7 +769,7 @@ async function collectCommandMarkdownPaths(rootPath: string): Promise<string[]> 
 }
 
 async function findPluginManifestPath(pluginPath: string): Promise<string | null> {
-  const droraManifestPath = join(pluginPath, ...DRORA_PLUGIN_MANIFEST_PATH);
+  const droraManifestPath = join(pluginPath, ...ZCODE_PLUGIN_MANIFEST_PATH);
   if (await pathExists(droraManifestPath)) {
     return droraManifestPath;
   }

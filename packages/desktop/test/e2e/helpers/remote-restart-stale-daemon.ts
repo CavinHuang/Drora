@@ -52,7 +52,7 @@ export async function installAndStartRemoteDaemon(
         : []),
       // 直接预装绕过了 Desktop 的 ensureDaemon；未准备密钥会让 Core 在进入待测场景前退出。
       // 复用生产启动入口创建私有凭据密钥，不能写入任意测试密钥或绕过安全校验。
-      `${options.nodeOptions ? `NODE_OPTIONS='${options.nodeOptions}' ` : ""}DRORA_SERVER_SKIP_SERVICE_REGISTRATION=1 "$HOME/.drora/server/bin/drora" serve --daemon --prepare-credentials --server-root "$HOME/.drora/server" --json >/dev/null`,
+      `${options.nodeOptions ? `NODE_OPTIONS='${options.nodeOptions}' ` : ""}ZCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 "$HOME/.drora/server/bin/drora" serve --daemon --prepare-credentials --server-root "$HOME/.drora/server" --json >/dev/null`,
     ].join("; "),
   );
 }
@@ -89,7 +89,7 @@ export async function installRemoteServerArchive(
       `tar -xzf ${remoteArchive} -C "$b" --strip-components=1`,
       // WSL/Docker 的 daemon 不注册 OS service，与 Desktop 的 Docker transport 一致。
       // 仅安装的调用方也会直接启动 user service；与生产 update 一样先准备凭据存储。
-      `DRORA_SERVER_SKIP_SERVICE_REGISTRATION=1 "$b/bin/drora" update --from-archive ${remoteArchive} --prepare-credentials --server-root "$HOME/.drora/server" --json >/dev/null`,
+      `ZCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 "$b/bin/drora" update --from-archive ${remoteArchive} --prepare-credentials --server-root "$HOME/.drora/server" --json >/dev/null`,
       `rm -rf "$b" ${remoteArchive}`,
     ].join("; "),
   );

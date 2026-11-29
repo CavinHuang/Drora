@@ -11,7 +11,7 @@ import {
   OAuthCredentialRepo,
 } from "@drora/services/node";
 
-const base = process.env.DRORA_DATA_BASE_DIR;
+const base = process.env.ZCODE_DATA_BASE_DIR;
 if (!base?.includes("oauth-provisioning-e2e-"))
   throw new Error("isolated provisioning HOME required");
 const configDir = join(base, ".drora", "v2");
@@ -59,7 +59,7 @@ store.updateMany = async (changes, options) => {
     await update({
       ...changes,
       "oauth:session_revision": "e2e-concurrent-revision",
-      drorajwttoken: "e2e-concurrent-primary",
+      zcodejwttoken: "e2e-concurrent-primary",
     });
   }
   throw new Error("e2e failure after atomic credential write");

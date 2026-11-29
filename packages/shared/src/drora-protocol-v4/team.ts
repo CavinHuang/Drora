@@ -170,7 +170,7 @@ export type TeamTaskCardProjection = z.infer<typeof teamTaskCardSchema>;
 
 // ── 成员 / 邮箱尾窗 / 板 / staged 草案 ──
 
-/** 成员卡（design §3.3.1；profileColor 自 `.drora/agents/*.md` 的 color 字段作视觉标识）。 */
+/** 成员卡（design §3.3.1；profileColor 自 `.zcode/agents/*.md` 的 color 字段作视觉标识）。 */
 export const teamMemberProjectionSchema = z.object({
   agentId: z.string().min(1).max(TEAM_LIMITS.maxIdChars),
   memberName: z.string().min(1).max(TEAM_LIMITS.maxNameChars),

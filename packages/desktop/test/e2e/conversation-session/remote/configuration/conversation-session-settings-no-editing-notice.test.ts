@@ -20,7 +20,7 @@ describe("E2E_REMOTE_SETTINGS_SAFEGUARDS: 设置防护、连接编辑与机器�
     this.timeout(120_000);
     await prepareV4ConversationE2E({ skipProvider: true });
     const artifactDir = resolve(
-      process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/settings-notice",
+      process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/settings-notice",
     );
     await mkdir(artifactDir, { recursive: true });
     for (const theme of ["zai-light", "zai-dark"] as const) {

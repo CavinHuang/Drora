@@ -66,9 +66,9 @@ export async function readMobileTaskView() {
   return browser.execute(async () => {
     const bridge = (
       window as Window & {
-        drora?: { getWebRemoteControlStatus(): Promise<WebRemoteControlStatus> };
+        zcode?: { getWebRemoteControlStatus(): Promise<WebRemoteControlStatus> };
       }
-    ).drora;
+    ).zcode;
     if (!bridge) throw new Error("MRO03 desktop platform missing");
     const status = await bridge.getWebRemoteControlStatus();
     return {

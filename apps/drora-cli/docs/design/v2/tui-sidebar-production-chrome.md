@@ -9,7 +9,7 @@ still leaving rich runtime diagnostics available for development builds.
 
 - The CLI resolves `TuiOptions.developerMode` before launching the TUI.
 - `developerMode` is true when the inherited environment has
-  `DRORA_RUNTIME_ENV=development`.
+  `ZCODE_RUNTIME_ENV=development`.
 - The TUI treats `developerMode` as display-only input and must not read
   `process.env` directly.
 - `TuiOptions.version` carries the CLI version that is already resolved by the
@@ -54,7 +54,7 @@ still leaving rich runtime diagnostics available for development builds.
 
 ## Tests
 
-- CLI tests assert `DRORA_RUNTIME_ENV=development` is projected to
+- CLI tests assert `ZCODE_RUNTIME_ENV=development` is projected to
   `TuiOptions.developerMode`.
 - CLI tests assert the resolved Git branch is projected to
   `TuiOptions.workspaceGitBranch` without making Git a hard startup dependency.

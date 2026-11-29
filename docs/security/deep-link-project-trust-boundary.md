@@ -7,7 +7,7 @@
 ## 背景
 
 Drora Desktop 支持 `drora://workspace/open?path=...` 打开本地工作区，也会在项目发现范围内读取
-`drora.json`、`.drora/config.json` 的 Hook 声明，以及 `.drora/agents/*.md` 的 subagent profile。
+`zcode.json`、`.zcode/config.json` 的 Hook 声明，以及 `.zcode/agents/*.md` 的 subagent profile。
 外部 deep link、repository 文件和远端 workspace 都不属于用户级可信配置：确认“打开目录”不等于确认
 “执行目录中的代码”。
 
@@ -26,8 +26,8 @@ Drora Desktop 支持 `drora://workspace/open?path=...` 打开本地工作区，�
 - deep link 打开本地目录前必须有用户确认；用户取消时不得缓存或投递 workspace path。
 - deep-link 确认只授权打开路径，不建立 Workspace Hook Trust。
 - 项目配置只接受扩展声明与启停：`mcp`、`hooks`、`plugins.enabledPlugins`、`plugins.dirs`（仅作待信任候选）、
-  `skill`、`command`，以及兼容设置页的 `skills[绝对路径]` 开关。自动发现的 `drora.json`、
-  `.drora/config.json` 和显式 `projectConfigPath` 使用同一白名单。
+  `skill`、`command`，以及兼容设置页的 `skills[绝对路径]` 开关。自动发现的 `zcode.json`、
+  `.zcode/config.json` 和显式 `projectConfigPath` 使用同一白名单。
 - 项目配置中的 `network`（含代理、CA、No Proxy、超时）、`storage`（含根目录和 session DB）、
   `permission`、`features`、`memory`、`modelStream`、`logging`、`ui`、`toolConcurrency`、
   `modelAnomalyGuard`、`skills` 的运行参数，以及插件全局开关、市场和卸载记录均不生效；`plugins.dirs` 不进入可执行配置。
@@ -39,7 +39,7 @@ Drora Desktop 支持 `drora://workspace/open?path=...` 打开本地工作区，�
   旧项目文件中的值不自动迁移、不回退读取；用户须在设置页重新保存。清除项目值后回退到可信外层或用户值。
 - 用户配置、设置页注入的环境变量和可信启动参数继续控制运行参数；自定义证书仍允许用户指定任意路径。
   用户存储和插件 inventory 根目录不得由项目文件重定向，包括独立的 workspace storage 查询入口。
-- 项目级 `drora.json` 与 `.drora/config.json` Hook 声明视为未信任代码，默认不能进入可执行路径。
+- 项目级 `zcode.json` 与 `.zcode/config.json` Hook 声明视为未信任代码，默认不能进入可执行路径。
 - discovery 只生成 immutable `WorkspaceHookBundleSnapshot`；Runtime admission 必须在 Hook lifecycle 和进程启动前完成。
 - 持久 Trust 只按 `workspaceIdentity + hookDeclarationDigest` 命中；bundle digest 用于保证审核和执行快照一致。
 - Trust 只能由受信任 Host 的 `设置 → 钩子 → 工作区` 审核，或显式 `drora hooks trust` 命令建立；repository、环境变量和普通 permission answer 都不能授权。
@@ -49,7 +49,7 @@ Drora Desktop 支持 `drora://workspace/open?path=...` 打开本地工作区，�
 - subagent profile 的 frontmatter `permissionMode` 按来源处理。父会话为 guarded 时，任何来源的
   `bypassPermissions`、`dontAsk` 都先收紧为 guarded。
   - 用户级（用户存储根下的 `agents/`，默认 `~/.drora/agents`）：按声明生效。
-  - 项目级 `.drora/agents/*.md`（含附加目录）：忽略，子会话继承父会话模式。
+  - 项目级 `.zcode/agents/*.md`（含附加目录）：忽略，子会话继承父会话模式。
   - 插件 agent（默认 `agents/` 目录与 manifest `agents` 声明的目录；官方与第三方同一规则）：
     只在比父会话模式更严格时生效，否则继承父会话模式。
     严格程度从严到宽为 plan、build、edit、guarded、yolo；`bypassPermissions`、`dontAsk` 对应 yolo，

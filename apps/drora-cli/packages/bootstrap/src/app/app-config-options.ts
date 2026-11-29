@@ -4,7 +4,7 @@ import type { RuntimeConfigPatch, SupportedLocale, UiLocale } from "@drora/contr
 import type { DroraAppOptions } from "./types.js";
 
 export function isMessageEnabled(env: NodeJS.ProcessEnv): boolean {
-  return env.DRORA_MESSAGE_ENABLED === "1" || env.DRORA_MESSAGE_ENABLED === "true";
+  return env.ZCODE_MESSAGE_ENABLED === "1" || env.ZCODE_MESSAGE_ENABLED === "true";
 }
 
 export function createConfigCliOverrides(options: DroraAppOptions): RuntimeConfigPatch | undefined {

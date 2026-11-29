@@ -45,7 +45,7 @@ const customTasksIndex = join(customAppDataDir, "tasks-index.sqlite");
 const bootstrapSettingsFile = join(paths.appDataDir, "setting.json");
 const cliDatabase = join(paths.homeDir, ".drora", "cli", "db", "db.sqlite");
 const customCliRoot = join(customDataBaseDir, ".drora", "cli");
-const projectCanary = join(paths.workspace, ".drora", "e2e-cdd01-project-canary.txt");
+const projectCanary = join(paths.workspace, ".zcode", "e2e-cdd01-project-canary.txt");
 
 describe("CDD01：修改数据存储路径后原任务仍可继续", () => {
   let showOpenDialogMock: ElectronMock | null = null;

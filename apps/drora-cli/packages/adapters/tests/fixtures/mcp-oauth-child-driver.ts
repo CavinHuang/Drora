@@ -27,7 +27,7 @@ interface DriverConfig {
 async function main(): Promise<void> {
   const config = JSON.parse(process.argv[2] ?? "{}") as DriverConfig;
   const credentialStore = createSharedDroraCredentialStore({
-    env: { DRORA_CREDENTIAL_SECRET: config.secret },
+    env: { ZCODE_CREDENTIAL_SECRET: config.secret },
     filePath: config.credentialsPath,
   });
 

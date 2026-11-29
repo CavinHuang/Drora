@@ -6,8 +6,8 @@ import { createServer, request, type IncomingHttpHeaders, type Server } from "no
 import { dirname } from "node:path";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import {
-  DRORA_OFFICIAL_ENDPOINT_ENV_KEY,
-  DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
 } from "@drora/shared";
 import type { ExecutionPort, ExecutionRequest } from "@drora/contracts";
 import {
@@ -70,11 +70,11 @@ function call(
     const body = init.body;
     const req = request(
       {
-        socketPath: env[DRORA_OFFICIAL_ENDPOINT_ENV_KEY],
+        socketPath: env[ZCODE_OFFICIAL_ENDPOINT_ENV_KEY],
         path,
         method: init.method ?? "GET",
         headers: {
-          Authorization: `Bearer ${init.token ?? env[DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]}`,
+          Authorization: `Bearer ${init.token ?? env[ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]}`,
           ...(body !== undefined ? { "Content-Length": String(Buffer.byteLength(body)) } : {}),
           ...init.headers,
         },
@@ -130,12 +130,12 @@ describe("official command endpoint", () => {
     const b = await endpoint.envForSession("session-b", WORKSPACE_B);
 
     expect(again).toEqual(a);
-    expect(b[DRORA_OFFICIAL_ENDPOINT_ENV_KEY]).toBe(a[DRORA_OFFICIAL_ENDPOINT_ENV_KEY]);
-    expect(b[DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]).not.toBe(
-      a[DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY],
+    expect(b[ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]).toBe(a[ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]);
+    expect(b[ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]).not.toBe(
+      a[ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY],
     );
     if (process.platform !== "win32") {
-      const dir = await stat(dirname(a[DRORA_OFFICIAL_ENDPOINT_ENV_KEY]!));
+      const dir = await stat(dirname(a[ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]!));
       expect(dir.mode & 0o077).toBe(0);
     }
   });
@@ -277,7 +277,7 @@ describe("official command endpoint", () => {
     await expect(call(env, "/api/v1/sites/usage")).rejects.toThrow();
     expect(await endpoint.envForSession("session-a", WORKSPACE_A)).toEqual({});
     if (process.platform !== "win32") {
-      await expect(stat(dirname(env[DRORA_OFFICIAL_ENDPOINT_ENV_KEY]!))).rejects.toThrow();
+      await expect(stat(dirname(env[ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]!))).rejects.toThrow();
     }
   });
 });
@@ -294,16 +294,16 @@ describe("withOfficialCommandEnv", () => {
 
   it("adds the session endpoint env to foreground and background runs", async () => {
     const port = fakePort();
-    const wrapped = withOfficialCommandEnv(port, async () => ({ DRORA_OFFICIAL_ENDPOINT: "/s" }));
+    const wrapped = withOfficialCommandEnv(port, async () => ({ ZCODE_OFFICIAL_ENDPOINT: "/s" }));
 
-    await wrapped.run(request({ set: { A: "1", DRORA_OFFICIAL_ENDPOINT: "/forged" } }));
+    await wrapped.run(request({ set: { A: "1", ZCODE_OFFICIAL_ENDPOINT: "/forged" } }));
     await wrapped.start!(request());
     await wrapped.run(request({ base: "empty" }));
 
     expect(port.run.mock.calls[0]![0].env).toEqual({
-      set: { A: "1", DRORA_OFFICIAL_ENDPOINT: "/s" },
+      set: { A: "1", ZCODE_OFFICIAL_ENDPOINT: "/s" },
     });
-    expect(port.start.mock.calls[0]![0].env).toEqual({ set: { DRORA_OFFICIAL_ENDPOINT: "/s" } });
+    expect(port.start.mock.calls[0]![0].env).toEqual({ set: { ZCODE_OFFICIAL_ENDPOINT: "/s" } });
     expect(port.run.mock.calls[1]![0].env).toEqual({ base: "empty" });
     expect(wrapped.getBackgroundTask).toBeDefined();
     expect(wrapped.cancelBackgroundTask).toBeUndefined();
@@ -343,12 +343,12 @@ describe("withOfficialCommandEnv", () => {
         .mockResolvedValue(backgroundOutcome);
       const port = Object.freeze({ ...fakePort(), runBashWithBackgroundLifecycle: runBash });
       const endpointEnv = {
-        DRORA_OFFICIAL_ENDPOINT: "/session",
-        DRORA_OFFICIAL_ENDPOINT_TOKEN: "token",
+        ZCODE_OFFICIAL_ENDPOINT: "/session",
+        ZCODE_OFFICIAL_ENDPOINT_TOKEN: "token",
       };
       const resolveEnv = vi.fn(async () => endpointEnv);
       const wrapped = withOfficialCommandEnv(port, resolveEnv);
-      const originalRequest = request({ set: { A: "1", DRORA_OFFICIAL_ENDPOINT: "/forged" } });
+      const originalRequest = request({ set: { A: "1", ZCODE_OFFICIAL_ENDPOINT: "/forged" } });
       const lifecycle = { mode };
       const options = { signal: new AbortController().signal, onEvent: vi.fn() };
 
@@ -372,7 +372,7 @@ describe("withOfficialCommandEnv", () => {
       });
       expect(forwardedLifecycle).toBe(lifecycle);
       expect(forwardedOptions).toBe(options);
-      expect(originalRequest.env?.set?.DRORA_OFFICIAL_ENDPOINT).toBe("/forged");
+      expect(originalRequest.env?.set?.ZCODE_OFFICIAL_ENDPOINT).toBe("/forged");
       expect(resolveEnv).toHaveBeenCalledTimes(1);
       expect(port.run).not.toHaveBeenCalled();
       expect(port.start).not.toHaveBeenCalled();
@@ -385,7 +385,7 @@ describe("withOfficialCommandEnv", () => {
       const runBash = vi
         .fn<BashBackgroundLifecycleExecutionPort["runBashWithBackgroundLifecycle"]>()
         .mockResolvedValue(backgroundOutcome);
-      const resolveEnv = vi.fn(async () => ({ DRORA_OFFICIAL_ENDPOINT: "/session" }));
+      const resolveEnv = vi.fn(async () => ({ ZCODE_OFFICIAL_ENDPOINT: "/session" }));
       const port = { ...fakePort(), runBashWithBackgroundLifecycle: runBash };
       const wrapped = withOfficialCommandEnv(port, resolveEnv);
       const originalRequest = request({ base: "empty" });
@@ -429,7 +429,7 @@ describe("withOfficialCommandEnv", () => {
       .mockResolvedValue(snapshot);
     const port = Object.freeze({ ...fakePort(), waitForBackgroundTask });
     const wrapped = withOfficialCommandEnv(port, async () => ({
-      DRORA_OFFICIAL_ENDPOINT: "/session",
+      ZCODE_OFFICIAL_ENDPOINT: "/session",
     }));
     const options = { signal: new AbortController().signal };
 
@@ -465,14 +465,14 @@ describe("withOfficialCommandEnv", () => {
       async (_request: ExecutionRequest, _lifecycle: { mode: string }) => ({}) as never,
     );
     const port = { ...fakePort(), runBashWithBackgroundLifecycle };
-    const wrapped = withOfficialCommandEnv(port, async () => ({ DRORA_OFFICIAL_ENDPOINT: "/s" }));
+    const wrapped = withOfficialCommandEnv(port, async () => ({ ZCODE_OFFICIAL_ENDPOINT: "/s" }));
 
     const lifecycle = (wrapped as Partial<typeof port>).runBashWithBackgroundLifecycle;
     expect(lifecycle).toBeTypeOf("function");
     await lifecycle!(request(), { mode: "explicit" });
 
     expect(runBashWithBackgroundLifecycle.mock.calls[0]![0].env).toEqual({
-      set: { DRORA_OFFICIAL_ENDPOINT: "/s" },
+      set: { ZCODE_OFFICIAL_ENDPOINT: "/s" },
     });
     expect(runBashWithBackgroundLifecycle.mock.calls[0]![1]).toEqual({ mode: "explicit" });
     const plain = withOfficialCommandEnv(fakePort(), async () => ({}));

@@ -1,7 +1,7 @@
 import {
   collectTelemetryRendererContext,
   resolveWorkspaceTelemetryDetail,
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
   type RendererTelemetryEventPayload,
 } from "@drora/shared";
 import type { ConversationTelemetryFact } from "@drora/shared/drora-protocol-v4";
@@ -259,7 +259,7 @@ export function toAgentPluginDiscoveryTelemetry(
     entry: "agent_recommendation",
     ...resolveWorkspaceTelemetryDetail(workspace),
     ...(fact.pluginId
-      ? { plugin_id: fact.pluginId, marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE_ID }
+      ? { plugin_id: fact.pluginId, marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID }
       : {}),
     ...(fact.result ? { result: fact.result } : {}),
     ...(fact.decision ? { decision: fact.decision } : {}),

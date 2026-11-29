@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProviderConfigMap, createAccountProviderConfigSnapshot } from "@drora/provider";
 import {
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
-  DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
 } from "@drora/provider-node";
 import { droraProtocolMethods } from "@drora/shared";
 import {
@@ -25,10 +25,10 @@ async function startRuntime() {
   const directory = await mkdtemp(join(tmpdir(), "account-delivery-"));
   cleanups.push(() => rm(directory, { recursive: true, force: true }));
   const started = await startProcessProviderRegistryRuntime({
-    [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: fileURLToPath(
+    [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: fileURLToPath(
       new URL("../../../../../config/provider/drora-builtin.json", import.meta.url),
     ),
-    [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(directory, "personal.json"),
+    [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(directory, "personal.json"),
   });
   cleanups.unshift(async () => started.dispose());
   return started;

@@ -19,7 +19,7 @@ import {
 } from "@drora/shared/drora-protocol-v4";
 import { droraProtocolErrorCodes, droraTurnStartedEventPayloadSchema } from "@drora/shared";
 import {
-  DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+  ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
   type IDroraAgentService,
 } from "#src/drora-agent/droraAgent.js";
 import { withTrustedDroraAgentV4Connection } from "#src/drora-agent/droraAgentConnectionScope.js";
@@ -76,7 +76,7 @@ export async function readAppLiveSummary(
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
     if (
-      code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE ||
+      code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE ||
       code === droraProtocolErrorCodes.sessionUnavailable
     )
       return undefined;
@@ -316,7 +316,7 @@ export async function observeAppConversation(
             // 不能让该清理错误覆盖 wait 的 unknown 和已完成结果。其他清理失败仍须传播。
             const code = (error as { code?: unknown } | null)?.code;
             if (
-              code !== DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE &&
+              code !== ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE &&
               code !== droraProtocolErrorCodes.sessionUnavailable
             )
               throw error;

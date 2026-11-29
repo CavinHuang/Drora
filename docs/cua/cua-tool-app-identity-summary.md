@@ -22,7 +22,7 @@ producer 统一 wrapper 附加 _meta["drora.cua/app-associations-v1"].primary
 node-repl-host 主线程 CUA broker —— 唯一可信记录点（本次调用的账本）
         |
         v  run 结果的可信槽位
-node_repl 工具结果 _meta["drora/nodeReplCuaApp"] = { appKey, displayName? }
+node_repl 工具结果 _meta["zcode/nodeReplCuaApp"] = { appKey, displayName? }
         |
         v
 Core display `node_repl_images.app`
@@ -36,8 +36,8 @@ Node REPL 工具卡 leading icon -> IPlatformService.getApplicationIcon(locator)
   里的 bridge 记录，cell 可以经 `worker_threads` 冒充 Worker 的结果消息伪造它，所以记录点移出了 Worker。
   `nodeRepl.setResponseMeta` 与 `nodeRepl.emitStructuredResult` 都挂在模型可见的 sandbox
   globals 上，因此经这两条通道到达的 `drora.cua/app-associations-v1` 一律**丢弃**，不得参与展示
-  （同 `drora/nodeReplBrowserScreenshotContentIndices` 的既有处置）。宿主自己写的
-  `drora/nodeReplCuaApp` 是唯一被 Core 消费的键。
+  （同 `zcode/nodeReplBrowserScreenshotContentIndices` 的既有处置）。宿主自己写的
+  `zcode/nodeReplCuaApp` 是唯一被 Core 消费的键。
 - **一个 cell 多次调用**：最后一个产生 `primary` 的 CUA 方法胜出，与 `_meta` 既有的
   last-write-wins 语义一致。`request_access`、`stop_computer_control` 声明 `none`，
   `list_apps` 声明 `items`，三者都不产生 `primary`，因此不会把前面的身份覆盖掉。

@@ -33,7 +33,7 @@
 
 - [ ] Add static file serving with SPA fallback after API and WebSocket routes.
 - [ ] Add token guard for `/api/*`, `/ws`, and `/ws/remote/*`.
-- [ ] Read `HOST`, `DRORA_SERVER_HOST`, `DRORA_WEB_STATIC_ROOT`, and `DRORA_SERVER_AUTH_TOKEN` in `entry-http.ts`.
+- [ ] Read `HOST`, `ZCODE_SERVER_HOST`, `ZCODE_WEB_STATIC_ROOT`, and `ZCODE_SERVER_AUTH_TOKEN` in `entry-http.ts`.
 - [ ] Add tests for `/api/server-info` token rejection/acceptance and static `index.html` fallback.
 
 ### Task 2: Plain Web Bootstrap Workspace

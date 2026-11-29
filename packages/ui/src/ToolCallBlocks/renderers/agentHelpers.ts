@@ -92,9 +92,18 @@ function readRecordFromUnknown(value: unknown): Record<string, unknown> | null {
   return text ? parseJsonObject(text) : null;
 }
 
+// 旧版 Drora 把工具调用负载命名空间写成了 _meta.drora（分歧台账 77）：已存会话历史里的子智能体
+// 展示信息仍是旧名，读不到官方命名空间时回退读一次。只读兼容。
+function readAgentMetaString(toolCall: AgentToolCall, ...keys: string[]): string | undefined {
+  return (
+    readStringFromNestedRecord(toolCall.raw, ["_meta", "zcode", ...keys]) ??
+    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", ...keys])
+  );
+}
+
 function readCodexSubagentNickname(toolCall: AgentToolCall): string | undefined {
   const rawNickname =
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "nickname"]) ??
+    readAgentMetaString(toolCall, "nickname") ??
     readStringFromNestedRecord(toolCall.raw, ["nickname"]);
   if (rawNickname) {
     return rawNickname;
@@ -154,9 +163,9 @@ export function getAgentKindLabel(
   const inputRecord = isPlainRecord(toolCall.input) ? toolCall.input : null;
   const rawRecord = isPlainRecord(toolCall.raw) ? toolCall.raw : null;
   const rawName =
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "agentType"]) ??
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "agent_type"]) ??
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "subagent_type"]);
+    readAgentMetaString(toolCall, "agentType") ??
+    readAgentMetaString(toolCall, "agent_type") ??
+    readAgentMetaString(toolCall, "subagent_type");
 
   // 流式 input 的半截 JSON 暂时读不到 subagent_type，若一读不到就按“模型省略字段”
   // 回退 general-purpose，首帧会误报、之后再跳成真实类型。只有 inputPreviewComplete 明确为 true
@@ -178,7 +187,7 @@ export function getAgentColor(toolCall: AgentToolCall) {
   const outputRecord = readRecordFromUnknown(toolCall.output);
   const inputRecord = isPlainRecord(toolCall.input) ? toolCall.input : null;
   const rawColor =
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "color"]) ??
+    readAgentMetaString(toolCall, "color") ??
     readStringFromNestedRecord(toolCall.raw, ["color"]) ??
     readAgentColorFromRecord(inputRecord) ??
     readAgentColorFromRecord(outputRecord);
@@ -193,7 +202,7 @@ function readAgentColorFromRecord(value: Record<string, unknown> | null): string
 export function readBackgroundAgentInfo(toolCall: AgentToolCall) {
   const raw = isPlainRecord(toolCall.raw) ? toolCall.raw : null;
   const meta = raw && isPlainRecord(raw._meta) ? raw._meta : null;
-  const drora = meta && isPlainRecord(meta.drora) ? meta.drora : null;
+  const drora = meta && isPlainRecord(meta.zcode) ? meta.zcode : null;
   const droraBackgroundAgent =
     drora && isPlainRecord(drora.backgroundAgent) ? drora.backgroundAgent : null;
   const taskNotification =
@@ -228,8 +237,8 @@ export function readBackgroundAgentInfo(toolCall: AgentToolCall) {
 
 export function getAgentActivityContent(toolCall: AgentToolCall) {
   const taskNotificationResult =
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "taskNotification", "result"]) ??
-    readStringFromNestedRecord(toolCall.raw, ["_meta", "drora", "taskNotification", "summary"]);
+    readAgentMetaString(toolCall, "taskNotification", "result") ??
+    readAgentMetaString(toolCall, "taskNotification", "summary");
   if (taskNotificationResult) {
     // background Agent 的 output_file 是完整 sidechain transcript，
     // task-notification result 才是适合用户阅读的完成摘要。优先展示摘要，避免展开后被 JSONL 淹没。

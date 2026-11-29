@@ -49,7 +49,7 @@ const NOTICE_KEY = "drora-draft-model-migration-notice:v1";
 const REFRESH_INTERVAL_SECONDS = 60;
 const REFRESH_WAIT_MS = (REFRESH_INTERVAL_SECONDS + 2) * 1000;
 const EVIDENCE_DIR = join(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? join(process.cwd(), ".e2e-artifacts"),
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? join(process.cwd(), ".e2e-artifacts"),
   CASE_NAME,
 );
 

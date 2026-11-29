@@ -18,7 +18,7 @@ import sys
 import tempfile
 from typing import Mapping, Optional, Sequence
 
-AVAILABLE_ENV = 'DRORA_PREINSTALLED_TOOLS_AVAILABLE'
+AVAILABLE_ENV = 'ZCODE_PREINSTALLED_TOOLS_AVAILABLE'
 DESKTOP_GUIDANCE = '预装 LibreOffice 未就绪或已关闭。请用户打开“帮助 → 预装工具”查看状态，并选择等待、打开开关或由 Agent 按 setup.md 安装，避免重复下载。'
 INSTALLATION_GUIDANCE = 'LibreOffice not found. Follow this plugin’s env_setup/setup.md installation guidance, then retry through this unified launcher, not soffice directly. Do not skip recalculation or validation.'
 PROFILE_TEMPLATE = Path(__file__).resolve().parent / 'libreoffice-profile'
@@ -241,7 +241,7 @@ async def _prepare_recalculation(profile: Path, filename: Path):
     macro = profile / 'user/basic/Standard/Drora.xba'
     text = await asyncio.to_thread(macro.read_text, encoding='utf-8')
     # file URL 会编码引号和中文；不把原始文件名拼进 Basic 代码。
-    text = text.replace('__DRORA_INPUT_URI__', source.as_uri()).replace('__DRORA_RECEIPT_URI__', receipt.as_uri())
+    text = text.replace('__ZCODE_INPUT_URI__', source.as_uri()).replace('__ZCODE_RECEIPT_URI__', receipt.as_uri())
     await asyncio.to_thread(macro.write_text, text, encoding='utf-8')
     return receipt
 

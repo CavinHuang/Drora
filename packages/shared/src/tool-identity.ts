@@ -1,4 +1,4 @@
-export const DRORA_KNOWN_TOOL_NAMES = [
+export const ZCODE_KNOWN_TOOL_NAMES = [
   "Read",
   "Write",
   "Edit",
@@ -69,7 +69,7 @@ export const DRORA_KNOWN_TOOL_NAMES = [
   "SuggestPluginInstall",
 ] as const;
 
-export type DroraKnownToolName = (typeof DRORA_KNOWN_TOOL_NAMES)[number];
+export type DroraKnownToolName = (typeof ZCODE_KNOWN_TOOL_NAMES)[number];
 
 export type DroraToolFamily =
   | "file-read"
@@ -121,7 +121,7 @@ const TOOL_FAMILY_BY_NAME: Record<DroraKnownToolName, DroraToolFamily> = {
   mcp__node_repl__js_reset: "node-repl",
   mcp__node_repl__js_add_node_module_dir: "node-repl",
   generate_image: "image-generation",
-  // v3.18.0 新增工具族归属（登记原因见上方 DRORA_KNOWN_TOOL_NAMES 注释块）：
+  // v3.18.0 新增工具族归属（登记原因见上方 ZCODE_KNOWN_TOOL_NAMES 注释块）：
   // 会话控制 12 工具统一 session-control family（4 件 UI 按名优先分流不受影响，
   // 其余走 resolveRenderer default 的通用 FallbackToolCallBlock）。
   ListSessions: "session-control",
@@ -150,7 +150,7 @@ const TOOL_FAMILY_BY_NAME: Record<DroraKnownToolName, DroraToolFamily> = {
 };
 
 const TOOL_NAME_BY_LOWER = new Map<string, DroraKnownToolName>(
-  DRORA_KNOWN_TOOL_NAMES.map((toolName) => [toolName.toLowerCase(), toolName]),
+  ZCODE_KNOWN_TOOL_NAMES.map((toolName) => [toolName.toLowerCase(), toolName]),
 );
 
 export function normalizeDroraToolName(

@@ -146,7 +146,7 @@ producer _meta["drora.cua/app-associations-v1"].primary
 node-repl-host CUA bridge（唯一可信记录点）
       |
       v  NodeReplRunResult.cuaApp
-node_repl 结果 _meta["drora/nodeReplCuaApp"]（宿主独占写入）
+node_repl 结果 _meta["zcode/nodeReplCuaApp"]（宿主独占写入）
       |
       v
 Core `node_repl_images.app` -> UI leading icon
@@ -155,7 +155,7 @@ Core `node_repl_images.app` -> UI leading icon
 - 沙箱可写通道（`nodeRepl.setResponseMeta`、`nodeRepl.emitStructuredResult`）送达的
   `drora.cua/app-associations-v1` 一律丢弃：这两个 API 挂在模型可见 globals 上，否则模型
   可以让工具卡声称自己操作了别的应用。处置方式与
-  `drora/nodeReplBrowserScreenshotContentIndices` 一致。
+  `zcode/nodeReplBrowserScreenshotContentIndices` 一致。
 - `node_repl` 的 server 身份由宿主生成且最后合并（`resolveAppRuntimeConfig` 保留内建
   identity），用户与第三方无法用同名配置劫持，因此 Core 侧按该 server 名消费宿主键是安全的。
 - 完整投影与展示合同见 [`cua-tool-app-identity-summary.md`](cua-tool-app-identity-summary.md)

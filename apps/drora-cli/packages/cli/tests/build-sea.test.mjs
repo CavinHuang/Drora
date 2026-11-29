@@ -61,7 +61,7 @@ import {
 } from "../scripts/sea-playwright-assets.mjs";
 import {
   collectSeaProviderConfigAssets,
-  SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY,
+  SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY,
 } from "../scripts/sea-provider-config-assets.mjs";
 
 const PE_FIXTURE_OFFSET = 0x80;
@@ -117,8 +117,8 @@ test("SEA stages the self-built CUA addons for matching targets", async () => {
 
 test("includes the production Drora Built-in Provider Config as a SEA asset", async () => {
   const root = fileURLToPath(new URL("../../../../..", import.meta.url));
-  const assets = await collectSeaProviderConfigAssets({ root, env: { DRORA_ENV: "production" } });
-  const droraBuiltinFilePath = assets[SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY];
+  const assets = await collectSeaProviderConfigAssets({ root, env: { ZCODE_ENV: "production" } });
+  const droraBuiltinFilePath = assets[SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY];
 
   assert.ok(droraBuiltinFilePath);
   assert.deepEqual(

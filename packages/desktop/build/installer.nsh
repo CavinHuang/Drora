@@ -1,20 +1,20 @@
 !include nsDialogs.nsh
 !include FileFunc.nsh
 
-!ifndef DRORA_INSTALLER_DEFAULT_LOG_PATH
-  !define DRORA_INSTALLER_DEFAULT_LOG_PATH "$TEMP\Drora-installer.log"
+!ifndef ZCODE_INSTALLER_DEFAULT_LOG_PATH
+  !define ZCODE_INSTALLER_DEFAULT_LOG_PATH "$TEMP\Drora-installer.log"
 !endif
-!ifndef DRORA_INSTALLER_ELEVATED_LOG_PATH
-  !define DRORA_INSTALLER_ELEVATED_LOG_PATH "$WINDIR\Logs\Drora-installer.log"
+!ifndef ZCODE_INSTALLER_ELEVATED_LOG_PATH
+  !define ZCODE_INSTALLER_ELEVATED_LOG_PATH "$WINDIR\Logs\Drora-installer.log"
 !endif
-!ifndef DRORA_INSTALLER_IS_ELEVATED_INNER
+!ifndef ZCODE_INSTALLER_IS_ELEVATED_INNER
   ; 修复原因：来源只在测试夹具模拟内层，正式默认恒假会让提权进程继续使用调用方 /LOG。
   ; 使用 electron-builder 同一 UAC 判据；隔离夹具仍可显式替换，不改变真正的提权流程。
   !include UAC.nsh
-  !define DRORA_INSTALLER_IS_ELEVATED_INNER `${UAC_IsInnerInstance}`
+  !define ZCODE_INSTALLER_IS_ELEVATED_INNER `${UAC_IsInnerInstance}`
 !endif
 
-!ifndef DRORA_INSTALLER_PROCESS_HELPER
+!ifndef ZCODE_INSTALLER_PROCESS_HELPER
   ; CR-01 修复原因：普通 NSIS 只有 APP_64/APP_ARM64（压缩包路径），没有 APP_DIR_*；
   ; 正式构建由 afterPack 落盘按架构的 helper define 文件（见 electron-builder.config.js），
   ; 编译时按目标架构 include；缺失不在此报错，宏内在真正使用处明确失败。
@@ -25,15 +25,15 @@
   !endif
 !endif
 
-!ifndef DRORA_INSTALL_MANIFEST_NAME
-  !define DRORA_INSTALL_MANIFEST_NAME ".drora-install-manifest"
+!ifndef ZCODE_INSTALL_MANIFEST_NAME
+  !define ZCODE_INSTALL_MANIFEST_NAME ".drora-install-manifest"
 !endif
 
-!ifndef DRORA_UNINSTALLER_LOG_PATH
-  !define DRORA_UNINSTALLER_LOG_PATH "$TEMP\Drora-uninstaller.log"
+!ifndef ZCODE_UNINSTALLER_LOG_PATH
+  !define ZCODE_UNINSTALLER_LOG_PATH "$TEMP\Drora-uninstaller.log"
 !endif
-!ifndef DRORA_UNINSTALLER_FUNCTION_PREFIX
-  !define DRORA_UNINSTALLER_FUNCTION_PREFIX "un."
+!ifndef ZCODE_UNINSTALLER_FUNCTION_PREFIX
+  !define ZCODE_UNINSTALLER_FUNCTION_PREFIX "un."
 !endif
 
 !ifdef BUILD_UNINSTALLER
@@ -43,10 +43,10 @@
   !macro DroraReportUninstallerStage MESSAGE
     DetailPrint "Drora: ${MESSAGE}"
     Push "${MESSAGE}"
-    Call ${DRORA_UNINSTALLER_FUNCTION_PREFIX}DroraWriteUninstallerLog
+    Call ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraWriteUninstallerLog
   !macroend
 
-  Function ${DRORA_UNINSTALLER_FUNCTION_PREFIX}DroraWriteUninstallerLog
+  Function ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraWriteUninstallerLog
     Exch $R9
     Push $R0
     Push $R1
@@ -54,7 +54,7 @@
 
     StrCmp $DroraUninstallerLogUnavailable "1" droraUninstallerLogDone
     ClearErrors
-    FileOpen $R1 "${DRORA_UNINSTALLER_LOG_PATH}" a
+    FileOpen $R1 "${ZCODE_UNINSTALLER_LOG_PATH}" a
     IfErrors droraUninstallerLogFailed droraUninstallerLogWrite
     droraUninstallerLogWrite:
       System::Call "kernel32::GetCurrentProcessId() i.R0"
@@ -90,7 +90,7 @@
       !insertmacro customRemoveFilesDiagnosticsStart
     !endif
     ClearErrors
-    FileOpen $R0 "$INSTDIR\${DRORA_INSTALL_MANIFEST_NAME}" r
+    FileOpen $R0 "$INSTDIR\${ZCODE_INSTALL_MANIFEST_NAME}" r
     IfErrors droraManifestMissing
 
     droraManifestRead:
@@ -109,7 +109,7 @@
       StrCmp $R2 ".." droraManifestRead
       StrCmp $R1 "${UNINSTALL_FILENAME}" droraManifestRead
       ; 清单是当前打开的元数据，自引用条目不能当作普通载荷删除。
-      StrCmp $R1 "${DRORA_INSTALL_MANIFEST_NAME}" droraManifestRead
+      StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraManifestRead
       GetFullPathName $R2 "$INSTDIR\$R1"
       StrCmp $R2 "$INSTDIR\$R1" 0 droraManifestRead
 
@@ -205,7 +205,7 @@
   Function DroraResetUninstallerLog
     StrCpy $DroraUninstallerDetailsUnavailable ""
     ClearErrors
-    FileOpen $R0 "${DRORA_UNINSTALLER_LOG_PATH}" w
+    FileOpen $R0 "${ZCODE_UNINSTALLER_LOG_PATH}" w
     IfErrors droraUninstallerDetailsResetFailed droraUninstallerDetailsResetSucceeded
     droraUninstallerDetailsResetSucceeded:
       FileClose $R0
@@ -224,7 +224,7 @@
 
     StrCmp $DroraUninstallerDetailsUnavailable "1" droraShowUninstallerDetailsDone
     ClearErrors
-    FileOpen $R0 "${DRORA_UNINSTALLER_LOG_PATH}" r
+    FileOpen $R0 "${ZCODE_UNINSTALLER_LOG_PATH}" r
     IfErrors droraShowUninstallerDetailsDone
     droraShowUninstallerDetailsRead:
       ClearErrors
@@ -291,13 +291,13 @@
   Function DroraDetectPreviousUninstallerCapabilities
     StrCpy $DroraPreviousUninstallerSupportsManifest "0"
     ; manifest 是卸载器能力标记：存在即表示旧卸载器会按清单选择性删除。
-    IfFileExists "$INSTDIR\${DRORA_INSTALL_MANIFEST_NAME}" 0 droraPreviousUninstallerCapabilityCheckNested
+    IfFileExists "$INSTDIR\${ZCODE_INSTALL_MANIFEST_NAME}" 0 droraPreviousUninstallerCapabilityCheckNested
       StrCpy $DroraPreviousUninstallerSupportsManifest "1"
       Return
 
     droraPreviousUninstallerCapabilityCheckNested:
       ; assisted installer 的目录页会在后续 instfilesPre 才补上 APP_FILENAME 子目录，提前兼容两种形态。
-      IfFileExists "$INSTDIR\${APP_FILENAME}\${DRORA_INSTALL_MANIFEST_NAME}" 0 droraPreviousUninstallerCapabilityDone
+      IfFileExists "$INSTDIR\${APP_FILENAME}\${ZCODE_INSTALL_MANIFEST_NAME}" 0 droraPreviousUninstallerCapabilityDone
         StrCpy $DroraPreviousUninstallerSupportsManifest "1"
 
     droraPreviousUninstallerCapabilityDone:
@@ -324,10 +324,10 @@
     SetOutPath "$PLUGINSDIR"
     ; CR-01 修复原因：普通 NSIS 只有 APP_64/APP_ARM64（压缩包路径），没有 APP_DIR_*；
     ; helper 来源由文件顶层的生成 define 提供，缺失在此明确失败，不得回退压缩包宏。
-    !ifndef DRORA_INSTALLER_PROCESS_HELPER
-      !error "Installer process helper requires DRORA_INSTALLER_PROCESS_HELPER or generated define"
+    !ifndef ZCODE_INSTALLER_PROCESS_HELPER
+      !error "Installer process helper requires ZCODE_INSTALLER_PROCESS_HELPER or generated define"
     !endif
-    File /oname=drora-installer-process-helper.exe "${DRORA_INSTALLER_PROCESS_HELPER}"
+    File /oname=drora-installer-process-helper.exe "${ZCODE_INSTALLER_PROCESS_HELPER}"
     nsExec::ExecToStack /TIMEOUT=30000 `"$PLUGINSDIR\drora-installer-process-helper.exe" "$installationDir\${APP_EXECUTABLE_FILENAME}"`
     Pop $R1
     Pop $R2
@@ -356,7 +356,7 @@
     StrCmp $DroraCleanupMode "restore" droraSnapshotRead
     StrCpy $DroraCleanupBackup ""
     StrCpy $DroraCleanupManifestHasSelf "0"
-    IfFileExists "$DroraCleanupSource\${DRORA_INSTALL_MANIFEST_NAME}" 0 droraSnapshotDone
+    IfFileExists "$DroraCleanupSource\${ZCODE_INSTALL_MANIFEST_NAME}" 0 droraSnapshotDone
     ${GetParent} $DroraCleanupSource $R0
     ClearErrors
     GetTempFileName $DroraCleanupBackup $R0
@@ -364,7 +364,7 @@
     Delete "$DroraCleanupBackup"
     CreateDirectory "$DroraCleanupBackup"
     IfErrors droraSnapshotFailed
-    System::Call 'kernel32::CopyFileW(w "$DroraCleanupSource\${DRORA_INSTALL_MANIFEST_NAME}", w "$DroraCleanupBackup\${DRORA_INSTALL_MANIFEST_NAME}", i 1) i.R3 ?e'
+    System::Call 'kernel32::CopyFileW(w "$DroraCleanupSource\${ZCODE_INSTALL_MANIFEST_NAME}", w "$DroraCleanupBackup\${ZCODE_INSTALL_MANIFEST_NAME}", i 1) i.R3 ?e'
     Pop $R4
     StrCmp $R3 "0" droraSnapshotFailed
     GetTempFileName $DroraCleanupManifest "$DroraCleanupBackup"
@@ -375,7 +375,7 @@
     droraSnapshotRead:
       StrCmp $DroraCleanupBackup "" droraSnapshotDone
       ClearErrors
-      FileOpen $R0 "$DroraCleanupBackup\${DRORA_INSTALL_MANIFEST_NAME}" r
+      FileOpen $R0 "$DroraCleanupBackup\${ZCODE_INSTALL_MANIFEST_NAME}" r
       IfErrors droraSnapshotFailed
     droraSnapshotNext:
       ClearErrors
@@ -384,7 +384,7 @@
       StrCpy $R1 $R1 -2
       StrCmp $R1 "" droraSnapshotNext
       StrCmp $DroraCleanupMode "restore" droraSnapshotValidateEntry
-      StrCmp $R1 "${DRORA_INSTALL_MANIFEST_NAME}" droraSnapshotSelfEntry
+      StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraSnapshotSelfEntry
       FileWrite $R5 "$R1$\r$\n"
       IfErrors droraSnapshotFailedClose
       Goto droraSnapshotValidateEntry
@@ -403,7 +403,7 @@
       StrCmp $R2 ".." droraSnapshotNext
       StrCmp $R1 "${UNINSTALL_FILENAME}" droraSnapshotNext
       ; 清单已在循环前单独备份；自引用时再次排他复制会因目标存在而中止更新。
-      StrCmp $R1 "${DRORA_INSTALL_MANIFEST_NAME}" droraSnapshotNext
+      StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraSnapshotNext
       ; Windows NSIS 对已删除的目标返回空路径；恢复时校验仍存在的备份，不能跳过待补回文件。
       StrCpy $R3 "$DroraCleanupSource"
       StrCmp $DroraCleanupMode "restore" 0 +2
@@ -458,12 +458,12 @@
       StrCmp $DroraCleanupFailed "1" droraSnapshotDone
       StrCmp $DroraCleanupManifestHasSelf "1" 0 droraSnapshotDone
       ; 旧卸载器也会删除打开中的清单。完整备份后，仅原子移除自引用项供旧代码读取。
-      System::Call 'kernel32::MoveFileExW(w "$DroraCleanupManifest", w "$DroraCleanupSource\${DRORA_INSTALL_MANIFEST_NAME}", i 9) i.R3 ?e'
+      System::Call 'kernel32::MoveFileExW(w "$DroraCleanupManifest", w "$DroraCleanupSource\${ZCODE_INSTALL_MANIFEST_NAME}", i 9) i.R3 ?e'
       Pop $R4
       StrCmp $R3 "0" droraSnapshotFailed droraSnapshotDone
     droraSnapshotRestoreManifest:
       ; 旧清单可能仍存在但已去掉自引用；失败回滚须恢复原始字节，而非仅补不存在的文件。
-      System::Call 'kernel32::CopyFileW(w "$DroraCleanupBackup\${DRORA_INSTALL_MANIFEST_NAME}", w "$DroraCleanupSource\${DRORA_INSTALL_MANIFEST_NAME}", i 0) i.R3 ?e'
+      System::Call 'kernel32::CopyFileW(w "$DroraCleanupBackup\${ZCODE_INSTALL_MANIFEST_NAME}", w "$DroraCleanupSource\${ZCODE_INSTALL_MANIFEST_NAME}", i 0) i.R3 ?e'
       Pop $R4
       StrCmp $R3 "0" droraSnapshotFailed droraSnapshotDone
     droraSnapshotFailed:
@@ -556,7 +556,7 @@
       DetailPrint "Drora: cleanup-failed exit-code=$R0"
       Call DroraShowUninstallerCleanupDetails
       ; 最终错误也沿用安装器语言，避免英文 Retry/Cancel 之后固定切回中文。
-      !insertmacro DroraCleanupErrorMessage "旧版本清理失败（错误码 $R0）。可能是文件被占用、权限不足或磁盘空间不足。详细日志：${DRORA_UNINSTALLER_LOG_PATH}" "Previous version cleanup failed (exit code $R0). Files may be in use, permissions may be insufficient, or disk space may be low. Log: ${DRORA_UNINSTALLER_LOG_PATH}"
+      !insertmacro DroraCleanupErrorMessage "旧版本清理失败（错误码 $R0）。可能是文件被占用、权限不足或磁盘空间不足。详细日志：${ZCODE_UNINSTALLER_LOG_PATH}" "Previous version cleanup failed (exit code $R0). Files may be in use, permissions may be insufficient, or disk space may be low. Log: ${ZCODE_UNINSTALLER_LOG_PATH}"
       SetErrorLevel 2
       Quit
     ${endif}
@@ -569,7 +569,7 @@
   !macroend
 !endif
 
-!define DRORA_INSTALL_DIR_BACK_BUTTON_WIDTH 180
+!define ZCODE_INSTALL_DIR_BACK_BUTTON_WIDTH 180
 
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
@@ -581,9 +581,9 @@
       Push $R1
       Push $R2
       StrCpy $DroraInstallerLogUnavailable ""
-      ${If} ${DRORA_INSTALLER_IS_ELEVATED_INNER}
+      ${If} ${ZCODE_INSTALLER_IS_ELEVATED_INNER}
         StrCpy $DroraInstallerProcessRole "elevated-inner"
-        StrCpy $DroraInstallerLogPath "${DRORA_INSTALLER_ELEVATED_LOG_PATH}"
+        StrCpy $DroraInstallerLogPath "${ZCODE_INSTALLER_ELEVATED_LOG_PATH}"
       ${Else}
         StrCpy $DroraInstallerProcessRole "outer"
         StrCpy $R0 $CMDLINE
@@ -594,7 +594,7 @@
         StrCpy $DroraInstallerLogPath $R1
         Goto droraInstallerLogPathReady
         droraInstallerLogUseDefault:
-          StrCpy $DroraInstallerLogPath "${DRORA_INSTALLER_DEFAULT_LOG_PATH}"
+          StrCpy $DroraInstallerLogPath "${ZCODE_INSTALLER_DEFAULT_LOG_PATH}"
         droraInstallerLogPathReady:
           ${GetParent} $DroraInstallerLogPath $R2
           StrCmp $R2 "" droraInstallerLogInitialized
@@ -629,17 +629,17 @@
     Push $R2
 
     StrCpy $R2 ""
-    System::Call 'Kernel32::SetEnvironmentVariableW(w "DRORA_SHORTCUT_PATH", w "$R9") i.R1'
+    System::Call 'Kernel32::SetEnvironmentVariableW(w "ZCODE_SHORTCUT_PATH", w "$R9") i.R1'
     StrCmp $R1 "0" droraReadShortcutTargetDone 0
 
-    nsExec::ExecToStack /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "[Console]::Out.Write(([Activator]::CreateInstance([type]::GetTypeFromProgID('WScript.Shell'))).CreateShortcut([Environment]::GetEnvironmentVariable('DRORA_SHORTCUT_PATH')).TargetPath)"`
+    nsExec::ExecToStack /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "[Console]::Out.Write(([Activator]::CreateInstance([type]::GetTypeFromProgID('WScript.Shell'))).CreateShortcut([Environment]::GetEnvironmentVariable('ZCODE_SHORTCUT_PATH')).TargetPath)"`
     Pop $R1
     Pop $R2
     StrCmp $R1 "0" droraReadShortcutTargetDone 0
     StrCpy $R2 ""
 
     droraReadShortcutTargetDone:
-      System::Call 'Kernel32::SetEnvironmentVariableW(w "DRORA_SHORTCUT_PATH", p 0) i.R1'
+      System::Call 'Kernel32::SetEnvironmentVariableW(w "ZCODE_SHORTCUT_PATH", p 0) i.R1'
       StrCpy $R9 "$R2"
       Pop $R2
       Pop $R1
@@ -715,13 +715,13 @@
 
     IntOp $7 $5 - $3
     IntOp $8 $6 - $4
-    IntCmp $7 ${DRORA_INSTALL_DIR_BACK_BUTTON_WIDTH} droraResizeInstallDirBackButtonDone droraResizeInstallDirBackButtonResize droraResizeInstallDirBackButtonDone
+    IntCmp $7 ${ZCODE_INSTALL_DIR_BACK_BUTTON_WIDTH} droraResizeInstallDirBackButtonDone droraResizeInstallDirBackButtonResize droraResizeInstallDirBackButtonDone
 
     droraResizeInstallDirBackButtonResize:
       ; 修复原因：阻断页把“上一步”改成中文动作文案，NSIS 默认按钮宽度可能裁掉文字。
       ; 保持右边缘不动向左扩宽，避免和右侧“安装/取消”按钮重叠。
-      IntOp $3 $5 - ${DRORA_INSTALL_DIR_BACK_BUTTON_WIDTH}
-      System::Call "user32::MoveWindow(p r1, i r3, i r4, i ${DRORA_INSTALL_DIR_BACK_BUTTON_WIDTH}, i r8, i 1)"
+      IntOp $3 $5 - ${ZCODE_INSTALL_DIR_BACK_BUTTON_WIDTH}
+      System::Call "user32::MoveWindow(p r1, i r3, i r4, i ${ZCODE_INSTALL_DIR_BACK_BUTTON_WIDTH}, i r8, i 1)"
 
     droraResizeInstallDirBackButtonDone:
   FunctionEnd
@@ -771,7 +771,7 @@
     Call DroraDetectPreviousUninstallerCapabilities
     StrCmp $DroraPreviousUninstallerSupportsManifest "1" droraInstallDirDataBlockSkip
 
-    ; Bugfix: 用户可能把数据存储目录放进安装目录，Windows 更新覆盖安装目录时会清掉 .drora。
+    ; Bugfix: 用户可能把数据存储目录放进安装目录，Windows 更新覆盖安装目录时会清掉 .zcode。
     ; assisted installer 会把不含应用名的选择目录补成 "$INSTDIR\${APP_FILENAME}"，所以这里按相同规则计算最终安装目录。
     ${StrContains} $R1 "${APP_FILENAME}" "$INSTDIR"
     StrCmp $R1 "" 0 droraInstallDirDataBlockUseSelectedDir
@@ -782,8 +782,8 @@
       StrCpy $R0 "$INSTDIR"
 
     droraInstallDirDataBlockCheckDir:
-      ; 修复原因：旧阻断只检查最终安装目录直属的 .drora，漏掉 data\.drora 等子目录数据。
-      ; 安装器覆盖安装时会管理整个安装目录树，递归命中任意 .drora 都必须阻断。
+      ; 修复原因：旧阻断只检查最终安装目录直属的 .zcode，漏掉 data\.zcode 等子目录数据。
+      ; 安装器覆盖安装时会管理整个安装目录树，递归命中任意 .zcode 都必须阻断。
       Push "$R0"
       Call DroraFindNestedDataDir
       StrCmp $R2 "" droraInstallDirDataBlockSkip droraInstallDirDataBlockFound
@@ -796,7 +796,7 @@
       Pop $0
       StrCmp $0 error droraInstallDirDataBlockDialogFailed 0
 
-      ${NSD_CreateLabel} 0u 0u 300u 44u "检测到该安装目录或其子目录中存在 .drora 数据目录：$\r$\n$R2"
+      ${NSD_CreateLabel} 0u 0u 300u 44u "检测到该安装目录或其子目录中存在 .zcode 数据目录：$\r$\n$R2"
       Pop $1
       ${NSD_CreateLabel} 0u 54u 300u 70u "为避免历史会话和配置被安装器清理，请返回上一步选择其他安装目录。$\r$\n$\r$\n当前目录不能继续安装。"
       Pop $1
@@ -812,7 +812,7 @@
       Return
 
     droraInstallDirDataBlockDialogFailed:
-      MessageBox MB_OK|MB_ICONSTOP "检测到安装目录或其子目录中存在 .drora 数据目录，安装已停止。请重新运行安装器并选择其他安装目录。"
+      MessageBox MB_OK|MB_ICONSTOP "检测到安装目录或其子目录中存在 .zcode 数据目录，安装已停止。请重新运行安装器并选择其他安装目录。"
       SetErrorLevel 1
       Quit
 

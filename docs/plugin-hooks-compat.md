@@ -35,7 +35,7 @@ Drora 已经支持官方插件、inline 插件、skills、commands、MCP server 
 - 标准 `hooks/hooks.json` 自动加载；manifest 不应重复指向同一个文件，重复时记录诊断并跳过。
 - 只加载当前 Drora runtime 支持的 hook event；未知 event 记录 warning，不阻断插件加载。
 
-插件 hooks 只在插件启用后进入 runtime。用户/项目 hooks 先执行，插件 hooks 后执行。不同插件的 hook 去重必须带上插件根目录，避免多个插件使用 `${DRORA_PLUGIN_ROOT}` 或 `${CLAUDE_PLUGIN_ROOT}` 模板时互相覆盖。
+插件 hooks 只在插件启用后进入 runtime。用户/项目 hooks 先执行，插件 hooks 后执行。不同插件的 hook 去重必须带上插件根目录，避免多个插件使用 `${ZCODE_PLUGIN_ROOT}` 或 `${CLAUDE_PLUGIN_ROOT}` 模板时互相覆盖。
 
 ## Hook 类型
 
@@ -59,17 +59,17 @@ Drora 保留现有 `process` hook，并新增兼容 `command` hook：
 
 插件 hook 子进程注入以下环境变量：
 
-- `DRORA_PLUGIN_ROOT`：当前插件安装根目录。
-- `DRORA_PLUGIN_DATA`：当前插件持久化数据目录。
-- `DRORA_PLUGIN_ID`：`<name>@<marketplace>`。
-- `DRORA_PLUGIN_NAME`：插件 manifest name。
+- `ZCODE_PLUGIN_ROOT`：当前插件安装根目录。
+- `ZCODE_PLUGIN_DATA`：当前插件持久化数据目录。
+- `ZCODE_PLUGIN_ID`：`<name>@<marketplace>`。
+- `ZCODE_PLUGIN_NAME`：插件 manifest name。
 
 为兼容现有插件，同时注入并替换：
 
 - `CLAUDE_PLUGIN_ROOT`
 - `CLAUDE_PLUGIN_DATA`
 
-命令字符串中的 `${DRORA_PLUGIN_ROOT}`、`${DRORA_PLUGIN_DATA}`、`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}` 在执行前替换为对应路径。替换值来自插件发现阶段解析出的 root / data path，不从用户环境读取。
+命令字符串中的 `${ZCODE_PLUGIN_ROOT}`、`${ZCODE_PLUGIN_DATA}`、`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}` 在执行前替换为对应路径。替换值来自插件发现阶段解析出的 root / data path，不从用户环境读取。
 
 ## Hook stdin 兼容字段
 

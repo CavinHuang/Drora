@@ -291,10 +291,10 @@ export async function prepareVoiceInputFixture(
     return null;
   const mock = await startAsrMockServer({ kind: "normal", partial: "", final: "" });
   const envPatch = {
-    DRORA_E2E_ASR_MOCK_URL: mock.origin,
-    DRORA_BASE_URL: mock.origin,
-    DRORA_TEST_BASE_URL: mock.origin,
-    DRORA_ENDPOINT_ORIGIN: mock.origin,
+    ZCODE_E2E_ASR_MOCK_URL: mock.origin,
+    ZCODE_BASE_URL: mock.origin,
+    ZCODE_TEST_BASE_URL: mock.origin,
+    ZCODE_ENDPOINT_ORIGIN: mock.origin,
     ZAI_BUSINESS_BASE_URL: mock.origin,
     ZAI_OAUTH_USERINFO_URL: `${mock.origin}/api/oauth/userinfo`,
     BIGMODEL_API_BASE_URL: mock.origin,

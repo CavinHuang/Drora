@@ -199,15 +199,15 @@ async function seedPromptCatalogFiles(seed: {
 }) {
   const files: Array<[string, string]> = [
     [
-      join(DEFAULT_WORKSPACE, ".drora", "commands", `${seed.commandName}.md`),
+      join(DEFAULT_WORKSPACE, ".zcode", "commands", `${seed.commandName}.md`),
       `---\ndescription: E2E prefix command\nargument-hint: [topic]\n---\nPrefix fixture $ARGUMENTS.\n`,
     ],
     [
-      join(DEFAULT_WORKSPACE, ".drora", "skills", seed.skillName, "SKILL.md"),
+      join(DEFAULT_WORKSPACE, ".zcode", "skills", seed.skillName, "SKILL.md"),
       `---\nname: ${seed.skillName}\ndescription: E2E prefix skill\n---\nUse only for prefix routing.\n`,
     ],
     [
-      join(DEFAULT_WORKSPACE, ".drora", "agents", `${seed.subagentName}.md`),
+      join(DEFAULT_WORKSPACE, ".zcode", "agents", `${seed.subagentName}.md`),
       `---\nname: ${seed.subagentName}\ndescription: E2E prefix subagent\ntools: Read\n---\nUse only for prefix routing.\n`,
     ],
   ];

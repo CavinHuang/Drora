@@ -795,14 +795,14 @@ async function assertFileOpenApps(filename: string, fixture?: FileApplicationInf
     (await browser.execute(async (filePath) => {
       const platform = (
         window as unknown as Window & {
-          drora: {
+          zcode: {
             getFileApplications(target: {
               path: string;
               pathKind: "file";
             }): Promise<FileApplicationInfo[]>;
           };
         }
-      ).drora;
+      ).zcode;
       return platform.getFileApplications({ path: filePath, pathKind: "file" });
     }, filePath));
   const row = await browser.$(`[data-preview-card-title="${filename}"]`);
@@ -1145,7 +1145,7 @@ async function materializeStaleSourceFiles() {
 }
 
 async function assertLocalMediaPreviewLogs(snapshot: Map<string, number>): Promise<void> {
-  const runtimeLogDir = process.env.DRORA_E2E_RUNTIME_LOG_DIR?.trim();
+  const runtimeLogDir = process.env.ZCODE_E2E_RUNTIME_LOG_DIR?.trim();
   if (!runtimeLogDir) {
     throw new Error("当前 E2E worker 没有配置 desktop runtime log 目录");
   }
@@ -1169,7 +1169,7 @@ async function assertLocalMediaPreviewLogs(snapshot: Map<string, number>): Promi
 }
 
 async function snapshotDesktopRuntimeLogs(): Promise<Map<string, number>> {
-  const runtimeLogDir = process.env.DRORA_E2E_RUNTIME_LOG_DIR?.trim();
+  const runtimeLogDir = process.env.ZCODE_E2E_RUNTIME_LOG_DIR?.trim();
   if (!runtimeLogDir) {
     throw new Error("当前 E2E worker 没有配置 desktop runtime log 目录");
   }

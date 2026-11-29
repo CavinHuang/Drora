@@ -279,7 +279,7 @@ export function runtimeConfigLogContext(
     totalTokensReminder: runtimeConfig.totalTokensReminder?.enabled === true,
     // 评测时据此确认 Agent 是否总在后台运行（缺省开启）。
     agentAlwaysBackground: runtimeConfig.subagents?.alwaysBackground !== false,
-    // 只在被改过（开发环境变量或 runtimeConfig）时出现，便于确认 DRORA_SUBAGENT_STALL_NOTIFY_MS 生效值。
+    // 只在被改过（开发环境变量或 runtimeConfig）时出现，便于确认 ZCODE_SUBAGENT_STALL_NOTIFY_MS 生效值。
     ...(runtimeConfig.subagents?.backgroundStallNotifyMs !== undefined
       ? { subagentStallNotifyMs: runtimeConfig.subagents.backgroundStallNotifyMs }
       : {}),
@@ -296,7 +296,7 @@ export function runtimeConfigLogContext(
  * - 优先级低于 `runtimeConfig.subagents.backgroundStallNotifyMs`（展开顺序在前）。
  * 生效值出现在 runtimeConfigLogContext 的 `subagentStallNotifyMs`。
  */
-export const SUBAGENT_STALL_NOTIFY_MS_ENV = "DRORA_SUBAGENT_STALL_NOTIFY_MS";
+export const SUBAGENT_STALL_NOTIFY_MS_ENV = "ZCODE_SUBAGENT_STALL_NOTIFY_MS";
 export const SUBAGENT_STALL_NOTIFY_MIN_MS = 10_000;
 
 function readSubagentStallNotifyOverride(env: NodeJS.ProcessEnv): {

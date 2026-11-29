@@ -29,9 +29,9 @@ describe("createProviderEndpointRoutingSourceHeaders", () => {
     const headers = await createProviderEndpointRoutingSourceHeaders({
       appVersion: "1.2.3",
       env: {
-        DRORA_DATA_BASE_DIR: dataBaseDir,
-        DRORA_ENV: "test",
-        DRORA_TEST_BASE_URL: "https://routing-config.example.test",
+        ZCODE_DATA_BASE_DIR: dataBaseDir,
+        ZCODE_ENV: "test",
+        ZCODE_TEST_BASE_URL: "https://routing-config.example.test",
       },
       sourceTitle: "electron",
     });
@@ -60,9 +60,9 @@ describe("createProviderEndpointRoutingSourceHeaders", () => {
 
     const headers = await createProviderEndpointRoutingSourceHeaders({
       env: {
-        DRORA_DATA_BASE_DIR: dataBaseDir,
-        DRORA_ENV: "production",
-        DRORA_APP_VERSION: "2.0.0",
+        ZCODE_DATA_BASE_DIR: dataBaseDir,
+        ZCODE_ENV: "production",
+        ZCODE_APP_VERSION: "2.0.0",
       },
     });
 
@@ -79,7 +79,7 @@ describe("createProviderEndpointRoutingSourceHeaders", () => {
     const dataBaseDir = await mkdtemp(join(tmpdir(), "drora-routing-client-language-"));
     tempDirs.push(dataBaseDir);
     const headers = await createProviderEndpointRoutingSourceHeaders({
-      env: { DRORA_CLIENT_LANGUAGE: "ru-RU", DRORA_DATA_BASE_DIR: dataBaseDir },
+      env: { ZCODE_CLIENT_LANGUAGE: "ru-RU", ZCODE_DATA_BASE_DIR: dataBaseDir },
     });
     expect(headers["X-Client-Language"]).toBe("ru-RU");
   });

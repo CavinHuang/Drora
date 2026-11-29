@@ -531,7 +531,7 @@ it("reads only the committed plugin generation during an atomic activation", asy
     );
     expect((await accept(loader)).configuration.servers["plugin:example:demo"]).toMatchObject({
       command: "new",
-      env: expect.objectContaining({ DRORA_PLUGIN_ROOT: plugin }),
+      env: expect.objectContaining({ ZCODE_PLUGIN_ROOT: plugin }),
     });
   } finally {
     await activation?.finalize();
@@ -550,7 +550,7 @@ it.each(["directory", "isolation"])("prepares each plugin independently (%s)", a
       manifest,
       JSON.stringify({
         name: "example",
-        mcpServers: { demo: { command: "node", cwd: "${DRORA_PLUGIN_DATA}" } },
+        mcpServers: { demo: { command: "node", cwd: "${ZCODE_PLUGIN_DATA}" } },
       }),
     );
     await writeFile(
@@ -647,7 +647,7 @@ it("holds stable execution paths during standalone activation and observes its c
     activation = undefined;
     await committed.promise;
     expect(source.getSnapshot().servers["plugin:example:demo"]).toMatchObject({
-      env: { DRORA_PLUGIN_ROOT: plugin },
+      env: { ZCODE_PLUGIN_ROOT: plugin },
     });
   } finally {
     source?.close();

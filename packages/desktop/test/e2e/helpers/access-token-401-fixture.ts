@@ -23,8 +23,8 @@ export async function prepareAccessToken401Fixture(options: {
   let rejected = false;
   let rejectionStatus = 401;
   let emptyRejection = false;
-  const preserveSession = process.env.DRORA_E2E_AUTH_VALIDATION_HEADER === "1";
-  const ordinaryStatus = process.env.DRORA_E2E_AUTH_EXPIRY_HTTP_STATUS === "200" ? 200 : 403;
+  const preserveSession = process.env.ZCODE_E2E_AUTH_VALIDATION_HEADER === "1";
+  const ordinaryStatus = process.env.ZCODE_E2E_AUTH_EXPIRY_HTTP_STATUS === "200" ? 200 : 403;
   let ordinaryBusinessRequestCount = 0;
   let rawIdentityRequestCount = 0;
   let rejectedIdentityHeaderCount = 0;
@@ -37,7 +37,7 @@ export async function prepareAccessToken401Fixture(options: {
   let loginCompletions = 0;
   let locationUnavailable = false;
   const provider =
-    sharedJwt || preserveSession || process.env.DRORA_E2E_AUTH_EXPIRY_PROVIDER === "zai"
+    sharedJwt || preserveSession || process.env.ZCODE_E2E_AUTH_EXPIRY_PROVIDER === "zai"
       ? "zai"
       : "bigmodel";
   const rejectResponse = (response: ServerResponse) => {
@@ -260,14 +260,14 @@ export async function prepareAccessToken401Fixture(options: {
     controlBaseUrl = `http://127.0.0.1:${controlAddress.port}`;
   }
   const envPatch = {
-    DRORA_E2E_ACCESS_TOKEN_401_URL: baseUrl,
+    ZCODE_E2E_ACCESS_TOKEN_401_URL: baseUrl,
     BIGMODEL_API_BASE_URL: baseUrl,
     BIGMODEL_OAUTH_USERINFO_URL: `${baseUrl}/api/biz/customer/getCustomerInfo`,
     ZAI_BUSINESS_BASE_URL: baseUrl,
     ZAI_OAUTH_USERINFO_URL: `${baseUrl}${preserveSession ? "/api/oauth/userinfo" : "/api/biz/customer/getCustomerInfo"}`,
-    DRORA_BASE_URL: controlBaseUrl,
-    DRORA_TEST_BASE_URL: controlBaseUrl,
-    DRORA_ENDPOINT_ORIGIN: controlBaseUrl,
+    ZCODE_BASE_URL: controlBaseUrl,
+    ZCODE_TEST_BASE_URL: controlBaseUrl,
+    ZCODE_ENDPOINT_ORIGIN: controlBaseUrl,
   };
   const previous = Object.fromEntries(Object.keys(envPatch).map((key) => [key, process.env[key]]));
   Object.assign(process.env, envPatch);
@@ -287,7 +287,7 @@ export async function prepareAccessToken401Fixture(options: {
               ...(projectRecovery ? { rawProfile: { droraProfileSchemaVersion: 2 } } : {}),
             },
       ),
-      drorajwttoken: "e2e-distinct-drora-jwt",
+      zcodejwttoken: "e2e-distinct-drora-jwt",
       "bot:e2e:credential": "e2e-independent-bot-token",
       ...(projectRecovery
         ? {

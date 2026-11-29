@@ -24,7 +24,7 @@ process.emitWarning = function filterSqliteExperimentalWarning(warning, ...args)
 const { DatabaseSync } = await import("node:sqlite");
 process.emitWarning = originalEmitWarning;
 
-const DRORA_PROVIDER = "glm";
+const ZCODE_PROVIDER = "glm";
 const defaultTaskIndexPath = join(homedir(), ".drora", "v2", "tasks-index.sqlite");
 const defaultCliDbPath = join(homedir(), ".drora", "cli", "db", "db.sqlite");
 
@@ -313,7 +313,7 @@ function buildRestorePlan(snapshotPath) {
     model: model || undefined,
     thoughtLevel: optionalString(meta.thoughtLevel),
     runtimeEpoch: optionalNumber(meta.runtimeEpoch),
-    provider: DRORA_PROVIDER,
+    provider: ZCODE_PROVIDER,
     legacyTaskId,
     restoredTaskId,
     workspaceHash,
@@ -349,7 +349,7 @@ function printPlan(plan, dryRun) {
   console.log("=== Restoring conversation ===");
   console.log(`  Title:          ${plan.title}`);
   console.log(`  SourceProvider: ${plan.sourceProvider}`);
-  console.log(`  RuntimeProvider: ${DRORA_PROVIDER}`);
+  console.log(`  RuntimeProvider: ${ZCODE_PROVIDER}`);
   console.log(`  Model:          ${plan.model}`);
   console.log(`  Workspace:      ${plan.workspacePath}`);
   console.log(`  Messages:       ${plan.messages.length}`);
@@ -401,7 +401,7 @@ function writeTaskIndex(taskDb, plan) {
     task_id: plan.restoredTaskId,
     title: plan.title,
     task_status: optionalString(plan.meta.status) || null,
-    provider: DRORA_PROVIDER,
+    provider: ZCODE_PROVIDER,
     mode: plan.mode,
     model: plan.model || null,
     forked_from_task_id: optionalString(plan.meta.forkedFromTaskId) || null,
@@ -500,7 +500,7 @@ function writeMessages(cliDb, plan) {
             ...baseMessageData,
             content: message.content,
             modelId: message.model || plan.model || "unknown",
-            providerId: DRORA_PROVIDER,
+            providerId: ZCODE_PROVIDER,
             mode: plan.mode,
             path: {
               cwd: plan.workspacePath,
@@ -537,7 +537,7 @@ function writeMessages(cliDb, plan) {
             ...baseMessageData,
             content: message.content,
             modelSelection: {
-              providerId: DRORA_PROVIDER,
+              providerId: ZCODE_PROVIDER,
               modelId: message.model || plan.model || "unknown",
             },
             // 旧 Reader 无条件访问 User.model；显式导入绕过普通 Writer，也必须补最小对象防止回滚打不开正文。

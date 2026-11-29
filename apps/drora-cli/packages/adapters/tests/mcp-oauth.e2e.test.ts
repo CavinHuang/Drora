@@ -163,7 +163,7 @@ describe("MCP OAuth client credentials e2e", () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-"));
     const credentialStore = createSharedDroraCredentialStore({
       env: {
-        DRORA_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
+        ZCODE_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
       },
       filePath: join(credentialsDir, "credentials.json"),
     });
@@ -290,7 +290,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-race-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-race-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-race-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const authorizationUrls: string[] = [];
@@ -397,7 +397,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-stale-client-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-stale-client-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-stale-client-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const oauthConfig = {
@@ -507,7 +507,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-passive-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-passive-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-passive-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const oauthConfig = { type: "authorization_code" as const, scope: MCP_SCOPE };
@@ -608,7 +608,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-runtime-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-runtime-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-runtime-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const oauthConfig = { type: "authorization_code" as const, scope: MCP_SCOPE };
@@ -707,7 +707,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-stepup-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-stepup-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-stepup-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const oauthConfig = { type: "authorization_code" as const, scope: MCP_SCOPE };
@@ -761,7 +761,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("binds dynamically registered client information to each OAuth transaction", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-client-transaction-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-client-transaction-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-client-transaction-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -787,7 +787,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("restores dynamically registered client information after provider reconstruction", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-client-recovery-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-client-recovery-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-client-recovery-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -812,7 +812,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("retries credential snapshots after a transient load failure", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-load-retry-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-load-retry-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-load-retry-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -851,7 +851,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("does not fail session close when verifier cleanup fails", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-close-cleanup-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-close-cleanup-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-close-cleanup-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const cleanupError = new Error("injected verifier cleanup failure");
@@ -892,7 +892,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("publishes client information and tokens as one credential snapshot", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-client-token-pair-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-client-token-pair-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-client-token-pair-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -924,7 +924,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("preserves v1 canonical credentials across legacy migration states", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-v1-migration-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-v1-migration-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-v1-migration-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1009,7 +1009,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("keeps legacy readers and writers coherent during the canonical migration window", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-mixed-version-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-mixed-version-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-mixed-version-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1098,7 +1098,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("does not combine a pending legacy client with another legacy refresh", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-legacy-race-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-legacy-race-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-legacy-race-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1140,7 +1140,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("does not invalidate a credential snapshot replaced by another transaction", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-compare-delete-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-compare-delete-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-compare-delete-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1201,7 +1201,7 @@ describe("MCP OAuth client credentials e2e", () => {
 
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-refresh-pair-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-refresh-pair-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-refresh-pair-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1270,7 +1270,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("preserves a canonical credential snapshot written by a newer version", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-future-credentials-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-future-credentials-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-future-credentials-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1311,7 +1311,7 @@ describe("MCP OAuth client credentials e2e", () => {
   it("removes both legacy credential halves when the legacy client is invalid", async () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-legacy-invalidation-"));
     const credentialStore = createSharedDroraCredentialStore({
-      env: { DRORA_CREDENTIAL_SECRET: "mcp-oauth-legacy-invalidation-secret" },
+      env: { ZCODE_CREDENTIAL_SECRET: "mcp-oauth-legacy-invalidation-secret" },
       filePath: join(credentialsDir, "credentials.json"),
     });
     const sessions: McpOAuthSession[] = [];
@@ -1384,7 +1384,7 @@ describe("MCP OAuth client credentials e2e", () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-auto-"));
     const credentialStore = createSharedDroraCredentialStore({
       env: {
-        DRORA_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
+        ZCODE_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
       },
       filePath: join(credentialsDir, "credentials.json"),
     });
@@ -1457,7 +1457,7 @@ describe("MCP OAuth client credentials e2e", () => {
     const credentialsDir = await mkdtemp(join(tmpdir(), "drora-mcp-oauth-"));
     const credentialStore = createSharedDroraCredentialStore({
       env: {
-        DRORA_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
+        ZCODE_CREDENTIAL_SECRET: "mcp-oauth-e2e-secret",
       },
       filePath: join(credentialsDir, "credentials.json"),
     });

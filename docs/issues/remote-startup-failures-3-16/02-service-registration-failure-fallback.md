@@ -6,7 +6,7 @@ Status: done
 
 ## 现象
 
-SSH 连接在 `Starting Source Server` 后报 `Failed to register service com.zhipu.drora.server.<hash> (...)`，每次重试都失败。
+SSH 连接在 `Starting Source Server` 后报 `Failed to register service com.zhipu.zcode.server.<hash> (...)`，每次重试都失败。
 5 条工单来自 4 个用户：
 
 | 子类                                                      | 工单                                                                         | 根因       |
@@ -57,7 +57,7 @@ serve --daemon
 
 ## 待补证据（空 stderr 子类）
 
-请用户在远端执行并回传：`id`、`type systemctl`、`systemctl --user status`、`journalctl --user -u 'com.zhipu.drora.server.*' -n 50`。
+请用户在远端执行并回传：`id`、`type systemctl`、`systemctl --user status`、`journalctl --user -u 'com.zhipu.zcode.server.*' -n 50`。
 
 ## Comments
 

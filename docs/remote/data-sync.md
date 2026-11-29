@@ -296,7 +296,7 @@ DataSyncDialog（Renderer）
 - 比较前先把来源配置改写成目标端路径，再比较排除启用状态后的规范化 JSON（key 排序，排除 `enabled` 和历史遗留的 `enable`）。MCP 条目没有签名，不进弹窗内哈希缓存，每次加载都重新计算。
 - 路径改写：不论从哪个入口打开，都做 home 改写。home 改写的范围保持现状：只改写 filesystem 类 stdio MCP 的 `args`，不改写其他 MCP 的 args、env、cwd。从带 workspace 上下文的入口（连接向导、Header、侧栏项目菜单）打开时，再做 workspace 改写。从设置页打开时只做 home 改写，MCP 设置页入口也不做 workspace 改写。
 - env、headers 原样写入远端配置文件，文件权限 0600。MCP OAuth token 不同步，远端需要重新授权。
-- 如果远端的有效 MCP 来自 `~/.agents/mcp.json`（即远端 `.drora` 中没有任何 server），本分类整体不能推送，原因写「远端使用 ~/.agents 兼容配置，推送会使其失效」。
+- 如果远端的有效 MCP 来自 `~/.agents/mcp.json`（即远端 `.zcode` 中没有任何 server），本分类整体不能推送，原因写「远端使用 ~/.agents 兼容配置，推送会使其失效」。
 
 **插件**
 
@@ -351,7 +351,7 @@ DataSyncDialog（Renderer）
 
 **命令**
 
-- 来源：`~/.drora/commands` 与 `~/.agents/commands` 合并，递归扫描。合并规则与 CLI 运行时一致：两个目录有同名命令时，`.drora` 优先。
+- 来源：`~/.drora/commands` 与 `~/.agents/commands` 合并，递归扫描。合并规则与 CLI 运行时一致：两个目录有同名命令时，`.zcode` 优先。
 - 目标：结果统一写入远端 `~/.drora/commands`。目标端的列表也按同一规则合并两个目录。
 - 对齐 key：去掉 `.md` 的相对路径，例如 `/git/commit`。key 转小写（CLI 运行时按小写命令名去重），显示名保留大小写。按原文件字节同步。
 - 扫描跳过 `.` 开头的条目，不进入软链目录；单个文件的哈希很便宜，`list` 直接返回 `contentHash`。
@@ -535,7 +535,7 @@ DataSyncDialog（Renderer）
   - MCP home 改写只作用于 filesystem 类 stdio MCP 的 `args`；
   - 钩子按字段合并，根级 `enabled` 只开不关；
   - 命令和子智能体原样保留文件字节；
-  - 命令来源合并 `.drora` 与 `.agents` 两个目录，同名时 `.drora` 优先；远端同名项位于 `.agents` 时不能同步；
+  - 命令来源合并 `.zcode` 与 `.agents` 两个目录，同名时 `.zcode` 优先；远端同名项位于 `.agents` 时不能同步；
   - `config.json` 损坏时拒绝写入。
 - 先例：现有技能、MCP、插件同步服务的单测（临时目录 + 真实文件系统）。
 
@@ -566,18 +566,18 @@ DataSyncDialog（Renderer）
 
 - 目标：在开发者自己的机器上，用真实的 Linux 远端包和真实的 Linux 容器验证数据同步。不依赖专用 Linux 服务器、VPN 或真实账号；只有「远端会话能否使用推送内容」一组用例需要模型回放（见下文覆盖内容最后一项）。开发机可以是 macOS 或 Linux；当前主要开发机是 Apple Silicon Mac，Docker 容器为 linux/arm64。
 - 运行步骤：
-  1. **打 Linux 远端包**：`DRORA_ENV=test pnpm prepare:remote-assets:linux`，只构建 `linux-x64` 和 `linux-arm64`，写入当前版本的 mock-cdn 发布目录。必须用 `test`，与 E2E 桌面端的 `DRORA_ENV=test` 一致：`DRORA_ENV` 在构建时编译进远端 server，两端不一致时会连不同的后端域，远端的 E2E 测试钩子也会被关闭。
+  1. **打 Linux 远端包**：`ZCODE_ENV=test pnpm prepare:remote-assets:linux`，只构建 `linux-x64` 和 `linux-arm64`，写入当前版本的 mock-cdn 发布目录。必须用 `test`，与 E2E 桌面端的 `ZCODE_ENV=test` 一致：`ZCODE_ENV` 在构建时编译进远端 server，两端不一致时会连不同的后端域，远端的 E2E 测试钩子也会被关闭。
   2. **新建 Linux 容器模拟远程机器**：复用现有远程 harness 的 SSH 目标镜像（sshd + `dev` 用户），端口只绑定 `127.0.0.1`，每次运行新建，并设置随机密码。
-  3. **E2E 在容器上做实际验证**：Electron 在开发机本地原生运行，通过 `DRORA_E2E_SSH_*` 环境变量合同经 SSH 连接容器；首次连接时把对应架构的 Linux 包安装进容器，在真实的远端 drora-server 上执行推送；远端断言用 docker exec 读取容器内的 `~/.drora`。
+  3. **E2E 在容器上做实际验证**：Electron 在开发机本地原生运行，通过 `ZCODE_E2E_SSH_*` 环境变量合同经 SSH 连接容器；首次连接时把对应架构的 Linux 包安装进容器，在真实的远端 drora-server 上执行推送；远端断言用 docker exec 读取容器内的 `~/.drora`。
 - 本机 E2E 只需要 Linux 包，不触发全平台的远程资源构建，也不能误用开发时打的 production 包。
 
 ```text
 开发机（本机）
- ├─ ① DRORA_ENV=test pnpm prepare:remote-assets:linux ──▶ mock-cdn/releases/<版本>/（linux-x64、linux-arm64）
+ ├─ ① ZCODE_ENV=test pnpm prepare:remote-assets:linux ──▶ mock-cdn/releases/<版本>/（linux-x64、linux-arm64）
  ├─ ② docker：新建 Linux 容器（sshd + dev 用户，127.0.0.1:<端口>）
- └─ ③ wdio + Electron（DRORA_ENV=test）
+ └─ ③ wdio + Electron（ZCODE_ENV=test）
         ├─ SSH ──▶ 容器：安装 Linux 包 → 启动远端 drora-server → 数据同步推送
-        └─ 断言 ── docker exec ──▶ 容器内 /home/dev/.drora
+        └─ 断言 ── docker exec ──▶ 容器内 /home/dev/.zcode
 ```
 
 - 覆盖内容：

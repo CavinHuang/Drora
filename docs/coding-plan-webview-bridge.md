@@ -32,7 +32,7 @@ WebView 接入层隐藏宿主滚动容器和 guest 页面内的原生滚动条�
 | Provider             | WebView localStorage key      |
 | -------------------- | ----------------------------- |
 | Z.ai                 | `oauth:zai:access_token`      |
-| Z.ai Start Plan 兜底 | `drorajwttoken`               |
+| Z.ai Start Plan 兜底 | `zcodejwttoken`               |
 | BigModel             | `oauth:bigmodel:access_token` |
 
 token 不放入 URL query，避免被浏览器历史、日志、埋点和 Referer 泄露。WebView 页面只能通过当前 origin 的 localStorage 读取注入值。
@@ -115,4 +115,4 @@ token 不放入 URL query，避免被浏览器历史、日志、埋点和 Refere
 - host renderer 收到 `ipc-message` 后校验 `provider` 字段，只接受 `zai`/`bigmodel`，忽略非法 payload。
 - 官网页是外部 https 站点；`will-attach-webview` 仍按 `isAllowedEmbeddedBrowserUrl` 做 protocol 白名单。
 - preload 暴露的 `window.droraBridge` 只包含业务最小面：`notifyPurchaseComplete`、`getLang`、`onLangChange`、`openExternal`，不暴露 `ipcRenderer` / Node 原语；`openExternal` 在 preload 和 main 进程都只允许 `http:` / `https:`。
-- WebView 使用 `persist:drora-coding-plan` 独立持久 partition。App 注入凭据前和关闭购买页时会清理 `oauth:zai:access_token` / `drorajwttoken` / `oauth:bigmodel:access_token`；退出登录或 Clear All Data 会通过桌面命令清理整个 partition，避免账号切换后官网首屏读到旧 token。
+- WebView 使用 `persist:drora-coding-plan` 独立持久 partition。App 注入凭据前和关闭购买页时会清理 `oauth:zai:access_token` / `zcodejwttoken` / `oauth:bigmodel:access_token`；退出登录或 Clear All Data 会通过桌面命令清理整个 partition，避免账号切换后官网首屏读到旧 token。

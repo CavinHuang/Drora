@@ -13,16 +13,16 @@ Status: needs-triage
 | 用户配置                                                            | 现在的结果                              |
 | ------------------------------------------------------------------- | --------------------------------------- |
 | `permission.allowedTools`、`disallowedTools`、`autoApproveHighRisk` | 全部回到默认值，用户写的不生效          |
-| `network.caCertFile`                                                | 设了 `DRORA_HTTP_PROXY` 时被丢弃        |
-| `storage.sessionDbPath`                                             | 设了 `DRORA_STORAGE_DIR` 时回到默认路径 |
-| `network.httpProxy`                                                 | 设了 `DRORA_HTTP_TIMEOUT` 时被丢弃      |
+| `network.caCertFile`                                                | 设了 `ZCODE_HTTP_PROXY` 时被丢弃        |
+| `storage.sessionDbPath`                                             | 设了 `ZCODE_STORAGE_DIR` 时回到默认路径 |
+| `network.httpProxy`                                                 | 设了 `ZCODE_HTTP_TIMEOUT` 时被丢弃      |
 
 Desktop 新建会话总会传 `mode`（`apps/drora-cli/packages/bootstrap/src/drora-protocol/server-operations.ts` 的 `createWorkspaceDroraApp` 调用），经 `createConfigCliOverrides` 变成 `cliOverrides.permission`，所以第一行影响所有 Desktop 会话。
 
 ## 证据
 
 - 代码：`apps/drora-cli/packages/adapters/src/config/config-merger.ts` 的 `mergeConfigs`。
-- 探针：用户配置写上述字段，`createConfig` 带 `cliOverrides.permission.mode` 与 `DRORA_HTTP_PROXY`、`DRORA_STORAGE_DIR`；改为按键合并后，三项权限字段、`caCertFile`、`sessionDbPath` 全部开始生效。
+- 探针：用户配置写上述字段，`createConfig` 带 `cliOverrides.permission.mode` 与 `ZCODE_HTTP_PROXY`、`ZCODE_STORAGE_DIR`；改为按键合并后，三项权限字段、`caCertFile`、`sessionDbPath` 全部开始生效。
 
 ## 影响
 

@@ -13,7 +13,7 @@ import {
   type CuaHelperTransportHandle,
 } from "#src/cua-permission-broker/index.js";
 import { getStableCuaPipeName } from "#src/cua-permission-broker/stableCuaTransport.js";
-import { DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY, DRORA_CUA_BROKER_TOKEN_ENV_KEY } from "@drora/shared";
+import { ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY, DRORA_CUA_BROKER_TOKEN_ENV_KEY } from "@drora/shared";
 
 const CUA_PRODUCT_HELPER_AGENT_ENV_RETRY_MS = 30_000;
 
@@ -37,7 +37,7 @@ function stableCuaAgentEnv(): Record<string, string> {
   return {
     [BROKER_SOCKET_ENV]:
       process.platform === "win32" ? getStableCuaPipeName() : resolveBrokerSocketPath(),
-    [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
+    [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
   };
 }
 

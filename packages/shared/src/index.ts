@@ -61,7 +61,7 @@ export type {
   LegacyPersistedLocalePreference,
   PersistedSettingsLocaleFields,
 } from "./locale.js";
-export { DRORA_VERSION, DRORA_COMMIT, DRORA_BUILD_TIME } from "./version.js";
+export { ZCODE_VERSION, ZCODE_COMMIT, ZCODE_BUILD_TIME } from "./version.js";
 export type { HelloMessage, HelloAckMessage } from "./handshake.js";
 export type { ArmsRumEnv, DroraEnv, DroraProductFlavor } from "./env.js";
 export type { RemoteAssetInstallMode } from "./remoteAssetInstallMode.js";
@@ -94,15 +94,15 @@ export {
   serializeShortcutBinding,
 } from "./shortcutCommands.js";
 export {
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
-  DRORA_APP_VERSION_ENV,
-  DRORA_BUILD_COMMIT_ID_ENV,
-  DRORA_CLIENT_LANGUAGE_ENV,
-  RUNTIME_DRORA_DEBUG,
-  DRORA_ARMS_RUM_ENDPOINT,
-  DRORA_TELEMETRY_REPORT_ENDPOINT,
-  DRORA_AUTO_UPDATE_ENABLED,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
+  ZCODE_APP_VERSION_ENV,
+  ZCODE_BUILD_COMMIT_ID_ENV,
+  ZCODE_CLIENT_LANGUAGE_ENV,
+  RUNTIME_ZCODE_DEBUG,
+  ZCODE_ARMS_RUM_ENDPOINT,
+  ZCODE_TELEMETRY_REPORT_ENDPOINT,
+  ZCODE_AUTO_UPDATE_ENABLED,
   mapDroraEnvToArmsRumEnv,
   normalizeDroraEnv,
   normalizeDroraProductFlavor,

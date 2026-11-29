@@ -3,8 +3,8 @@ import {
   buildDroraSourceHeadersFromContext,
   resolveOptionalDroraAuthorization,
   type DroraJwtTokenResolver,
-  DRORA_ENV,
-  DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
+  ZCODE_ENV,
+  ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
 } from "@drora/shared";
 import {
   createSingleFeatureRollout,
@@ -12,7 +12,7 @@ import {
   type SingleFeatureRolloutLogger,
 } from "./singleFeatureRollout.js";
 
-export { DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV };
+export { ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV };
 
 export type DesktopContextPromptRolloutLogger = SingleFeatureRolloutLogger;
 export const DESKTOP_CONTEXT_PROMPT_REQUEST_TIMEOUT_MS = 3_000;
@@ -130,7 +130,7 @@ export function createElectronDesktopContextPromptConfigFetcher(options: {
         deviceMid: options.deviceMid,
         endpointOrigin,
         platform: process.platform,
-        releaseChannel: DRORA_ENV,
+        releaseChannel: ZCODE_ENV,
         sourceTitle: "electron",
       });
       for (const [name, value] of Object.entries(sourceHeaders)) {

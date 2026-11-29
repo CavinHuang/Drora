@@ -42,7 +42,7 @@ function status(overrides: Partial<WorkspaceHookTrustCliStatus> = {}): Workspace
         event: "SessionStart",
         matcher: "startup",
         displayCommand: "./start.sh",
-        sourcePath: ".drora/config.json",
+        sourcePath: ".zcode/config.json",
         configuredEnabled: true,
         hookDeclarationDigest: "a".repeat(64),
         trustState: "pending_trust",
@@ -172,13 +172,13 @@ test("hooks trust grant 被入口脚本不可用拒绝时列出被拒条目", as
     cwd: () => "/work",
     grantWorkspaceHookTrust: async () => {
       throw Object.assign(new Error("workspace_hook_script_unavailable"), {
-        unavailableItems: ["Stop ./missing.sh (.drora/config.json)"],
+        unavailableItems: ["Stop ./missing.sh (.zcode/config.json)"],
       });
     },
   });
   assert.equal(code, 1);
   assert.match(ctx.stderr.output(), /Error: workspace_hook_script_unavailable/);
-  assert.match(ctx.stderr.output(), /Stop \.\/missing\.sh \(\.drora\/config\.json\)/);
+  assert.match(ctx.stderr.output(), /Stop \.\/missing\.sh \(\.zcode\/config\.json\)/);
 });
 
 test("hooks trust status 含入口不可用的启用条目时不推荐 --all-current", async () => {
@@ -205,7 +205,7 @@ test("hooks trust grant --json 被入口脚本不可用拒绝时输出被拒条�
     cwd: () => "/work",
     grantWorkspaceHookTrust: async () => {
       throw Object.assign(new Error("workspace_hook_script_unavailable"), {
-        unavailableItems: ["Stop ./missing.sh (.drora/config.json)"],
+        unavailableItems: ["Stop ./missing.sh (.zcode/config.json)"],
       });
     },
   });
@@ -213,6 +213,6 @@ test("hooks trust grant --json 被入口脚本不可用拒绝时输出被拒条�
   assert.deepEqual(JSON.parse(ctx.stdout.output()), {
     accepted: false,
     reasonCode: "workspace_hook_script_unavailable",
-    unavailableItems: ["Stop ./missing.sh (.drora/config.json)"],
+    unavailableItems: ["Stop ./missing.sh (.zcode/config.json)"],
   });
 });

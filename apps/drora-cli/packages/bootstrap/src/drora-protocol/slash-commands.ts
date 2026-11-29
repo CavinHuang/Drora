@@ -1,4 +1,4 @@
-import { BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES, type DroraSlashCommand } from "@drora/shared";
+import { BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES, type DroraSlashCommand } from "@drora/shared";
 import { BUILTIN_TEAM_COMMAND_NAME } from "../builtin-team-command.js";
 import { BUILTIN_WORKFLOW_COMMAND_NAME } from "../builtin-workflow-command.js";
 import {
@@ -62,7 +62,7 @@ export async function listProtocolSlashCommands(
 /** App `/` 面板按本目录顺序展示；内置段的顺序由 APP_PROTOCOL_VISIBLE_BUILTIN_SLASH_COMMAND_NAMES 决定。 */
 function listAppProtocolBuiltinSlashCommands(): DroraSlashCommand[] {
   const sharedBuiltins = APP_PROTOCOL_VISIBLE_BUILTIN_SLASH_COMMAND_NAMES.flatMap((name) => {
-    const command = BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES.find((entry) => entry.name === name);
+    const command = BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES.find((entry) => entry.name === name);
     if (!command) return [];
     return [
       {

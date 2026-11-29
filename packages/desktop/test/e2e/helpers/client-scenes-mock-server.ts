@@ -152,16 +152,16 @@ export function applyClientScenesMockEnv(
   environment: Record<string, string | undefined>,
   baseUrl: string,
 ): void {
-  environment.DRORA_BASE_URL = baseUrl;
-  environment.DRORA_TEST_BASE_URL = baseUrl;
-  environment.DRORA_ENDPOINT_ORIGIN = baseUrl;
+  environment.ZCODE_BASE_URL = baseUrl;
+  environment.ZCODE_TEST_BASE_URL = baseUrl;
+  environment.ZCODE_ENDPOINT_ORIGIN = baseUrl;
 }
 
 export function clearClientScenesMockEnv(
   environment: Record<string, string | undefined>,
   baseUrl: string,
 ): void {
-  for (const key of ["DRORA_BASE_URL", "DRORA_TEST_BASE_URL", "DRORA_ENDPOINT_ORIGIN"] as const) {
+  for (const key of ["ZCODE_BASE_URL", "ZCODE_TEST_BASE_URL", "ZCODE_ENDPOINT_ORIGIN"] as const) {
     if (environment[key] === baseUrl) {
       delete environment[key];
     }

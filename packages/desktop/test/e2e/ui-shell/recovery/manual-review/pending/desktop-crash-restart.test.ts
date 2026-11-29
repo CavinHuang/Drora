@@ -136,7 +136,7 @@ describe("CR 桌面崩溃重启", () => {
       expect((await readEvidence()).order).toEqual(["relaunch", "exit"]);
       await clickRestart();
       expect((await readEvidence()).order).toEqual(["relaunch", "exit"]);
-      const artifacts = process.env.DRORA_E2E_ARTIFACT_DIR!;
+      const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR!;
       await mkdir(artifacts, { recursive: true });
       await inRenderer(
         url,

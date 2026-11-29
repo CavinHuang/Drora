@@ -153,7 +153,7 @@ describe("assertRemoteReleaseStaged", () => {
   it("skips the check for packaged apps, which never read mock-cdn", () => {
     expect(() =>
       assertRemoteReleaseStaged("CASE-1", {
-        DRORA_E2E_PACKAGED_APP_PATH: "/Applications/Drora.app",
+        ZCODE_E2E_PACKAGED_APP_PATH: "/Applications/Drora.app",
       }),
     ).not.toThrow();
   });

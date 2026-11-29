@@ -155,9 +155,9 @@ flowchart LR
 
 | 接口                                                            | 用途                                                                                  |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `window.drora.widgetState`                                      | 读取已保存的页面状态，初始值可能为 `null`                                             |
-| `window.drora.setWidgetState({ modelContent, privateContent })` | 替换整个 JSON 状态快照，合计不超过 16 KiB；只有 `modelContent` 会进入下一轮模型上下文 |
-| `window.drora.sendFollowUpMessage({ prompt, title })`           | 发送后续问题，`title` 可选；没有有效用户操作时需要确认，失效或只读会话不能发送        |
+| `window.zcode.widgetState`                                      | 读取已保存的页面状态，初始值可能为 `null`                                             |
+| `window.zcode.setWidgetState({ modelContent, privateContent })` | 替换整个 JSON 状态快照，合计不超过 16 KiB；只有 `modelContent` 会进入下一轮模型上下文 |
+| `window.zcode.sendFollowUpMessage({ prompt, title })`           | 发送后续问题，`title` 可选；没有有效用户操作时需要确认，失效或只读会话不能发送        |
 | `drora:set_globals`                                             | 监听状态或主题更新，从事件的 `detail.globals` 读取新值                                |
 
 桌面端会向 Agent 提供当前会话的专用输出目录。生成的 HTML 保存在该目录，由宿主加载，不写入项目工作区；页面状态按工作区和会话隔离。页面桥接由宿主注入，作者不用再创建 MCP Apps 连接。Gen UI 页面不提供 `callTool`、MCP 资源读取、Node 或任意文件访问；需要插件服务执行操作时使用 UI Plugin。
@@ -171,7 +171,7 @@ flowchart LR
 | 页面能力 | Gen UI 状态、追问与 Tweak 接口                   | MCP Apps API、插件 MCP 工具与资源，遵循宿主支持范围 |
 | 数据归属 | 宿主管理生成文件和会话页面状态                   | 插件服务管理业务文件或数据库，页面管理视图          |
 
-上面的 Excalidraw 截图展示的是 **UI Plugin**。如果需要按当前问题生成一个可调参数的小页面，使用 **Gen UI**；如果要分发一个长期使用、带服务和文档管理的工具，开发 UI Plugin。两者虽都可能出现 `window.drora`，可用方法和状态结构不同，不能混用。UI Plugin 的开发与 API 见[开发与调试](#开发与调试)和[页面 API 速查](#页面-api-速查)。
+上面的 Excalidraw 截图展示的是 **UI Plugin**。如果需要按当前问题生成一个可调参数的小页面，使用 **Gen UI**；如果要分发一个长期使用、带服务和文档管理的工具，开发 UI Plugin。两者虽都可能出现 `window.zcode`，可用方法和状态结构不同，不能混用。UI Plugin 的开发与 API 见[开发与调试](#开发与调试)和[页面 API 速查](#页面-api-速查)。
 
 实现与页面示例：[Gen UI 契约](packages/ui/src/gen-ui/CONTRACT.md)、[页面 API 示例](apps/drora-cli/packages/visualize-plugin/skills/visualize/references/api.md)、[Tweak 指南](apps/drora-cli/packages/visualize-plugin/skills/visualize/tweak.md)。桌面集成验证入口为 `node packages/desktop/scripts/gen-ui-e2e.mjs`。
 
@@ -201,14 +201,14 @@ flowchart LR
 ### 首次联调：只安装要测的插件
 
 ```sh
-DRORA_REPO=/path/to/drora
+ZCODE_REPO=/path/to/drora
 PLUGINS_REPO=/path/to/drora-plugins
 
 # 可选隔离开发配置；后续 CLI 和桌面启动保持同一个值。
-export DRORA_DATA_BASE_DIR="$HOME/.drora-ui-plugin-dev"
+export ZCODE_DATA_BASE_DIR="$HOME/.zcode-ui-plugin-dev"
 
 # 主仓库首次初始化；已完成时跳过。
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 pnpm bootstrap
 
 # 插件仓库：编译并生成本地目录，不会自动注册或安装插件。
@@ -217,7 +217,7 @@ pnpm install --frozen-lockfile
 pnpm build
 
 # 主仓库：使用刚构建的 CLI，将插件装进同一个开发配置。
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins marketplace add "$PLUGINS_REPO/dist/local-marketplace" --scope user
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins install excalidraw@drora-plugins-local --scope user
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins enable excalidraw@drora-plugins-local --scope user
@@ -234,7 +234,7 @@ pnpm dev:desktop
 ```sh
 cd "$PLUGINS_REPO"
 pnpm build
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins marketplace update drora-plugins-local
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins install excalidraw@drora-plugins-local --scope user
 ```
@@ -258,8 +258,8 @@ node apps/drora-cli/packages/cli/dist/drora.cjs plugins install excalidraw@drora
 测试页面前先 `pnpm build`；浏览器测试需要 Chrome，或通过 `CHROME_PATH` 指定 Chromium。Excalidraw 浏览器截图默认在系统临时目录的 `excalidraw-e2e`，可用 `EXCALIDRAW_E2E_ARTIFACTS` 指定输出路径。
 
 ```sh
-cd "$DRORA_REPO"
-DRORA_SHOWCASE_SERVER="$PLUGINS_REPO/plugins/showcase/dist/server.mjs" \
+cd "$ZCODE_REPO"
+ZCODE_SHOWCASE_SERVER="$PLUGINS_REPO/plugins/showcase/dist/server.mjs" \
   node packages/desktop/scripts/mcp-apps-host-e2e.mjs --showcase-only
 ```
 
@@ -273,7 +273,7 @@ DRORA_SHOWCASE_SERVER="$PLUGINS_REPO/plugins/showcase/dist/server.mjs" \
 | 已登记来源，侧栏仍没有面板  | `plugins list --json` 的安装/启用状态；当前是否是桌面本地工作区；清单的 `ui.surfaces` 是否引用正确 `mcpServers` 键和 `ui://` URI |
 | 修改代码后还是旧页面        | 是否执行根 `pnpm build`、刷新同一来源并重装目标插件；是否仍运行旧实例或旧会话                                                    |
 | 面板打开但资源失败          | 安装目录是否有 `dist`、离线字体/脚本/WASM；用 `test:artifacts` 排除工作区依赖；检查 CSP 与资源读取上限                           |
-| 握手两次或初始画布为空      | 是否创建了两个 App，或官方 App 与 `window.drora` 混用；是否在连接前安装事件处理器并保留初始结果                                  |
+| 握手两次或初始画布为空      | 是否创建了两个 App，或官方 App 与 `window.zcode` 混用；是否在连接前安装事件处理器并保留初始结果                                  |
 | 点击“引用”没有立刻发消息    | `updateModelContext` 是给下一轮添加上下文，发消息用 `sendMessage`；检查输入区的插件上下文                                        |
 | sampling 不可用或参数被拒绝 | 检查宿主是否声明 `sampling`，当前任务是否可操作，以及参数是否属于本文支持子集                                                    |
 | 改名后出现两份安装          | 插件 ID 已改变，旧名称和新名称是独立安装；按需处理旧安装，先保留数据，不直接删除插件数据目录                                     |
@@ -306,11 +306,11 @@ stdio MCP 服务的 stdout 只输出协议消息，调试日志写 stderr。定�
     "app": {
       "type": "stdio",
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/server.mjs"],
-      "cwd": "${DRORA_PROJECT_DIR}",
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
       "env": {
-        "DRORA_WORKSPACE_ROOT": "${DRORA_PROJECT_DIR}",
-        "DRORA_PLUGIN_DATA": "${DRORA_PLUGIN_DATA}"
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}",
+        "ZCODE_PLUGIN_DATA": "${ZCODE_PLUGIN_DATA}"
       }
     }
   },
@@ -330,7 +330,7 @@ stdio MCP 服务的 stdout 只输出协议消息，调试日志写 stderr。定�
 
 服务端需要实际注册 `ui://my-panel/editor.html` 资源并返回 `text/html;profile=mcp-app`。让工具结果使用该面板时，在工具定义中设置 `_meta.ui.resourceUri` 和 `_meta.ui.surface: "editor"`；`_meta.ui.visibility: ["model", "app"]` 允许模型与页面调用，仅页面工具使用 `["app"]`。`ui.surfaces` 可省略，此时仍可通过工具元数据提供内联页面。
 
-插件文件使用 `${DRORA_PLUGIN_ROOT}` 定位，工作区文件操作使用 `${DRORA_PROJECT_DIR}`，持久数据使用 `${DRORA_PLUGIN_DATA}`。用户配置通过清单 `userConfig` 定义，并在服务配置里用 `${user_config.<key>}` 引用。页面通过服务执行文件操作，不直接访问主应用源码或 Node API。
+插件文件使用 `${ZCODE_PLUGIN_ROOT}` 定位，工作区文件操作使用 `${ZCODE_PROJECT_DIR}`，持久数据使用 `${ZCODE_PLUGIN_DATA}`。用户配置通过清单 `userConfig` 定义，并在服务配置里用 `${user_config.<key>}` 引用。页面通过服务执行文件操作，不直接访问主应用源码或 Node API。
 
 ## 页面 API 速查
 
@@ -340,7 +340,7 @@ stdio MCP 服务的 stdout 只输出协议消息，调试日志写 stderr。定�
 
 | API / 事件                                                      | 用途                                 | Drora 行为与注意事项                                                                          |
 | --------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `new App(info, capabilities, options)`、`connect()`             | 创建页面连接并完成握手               | 每个活页面只建一个 App；不要同时访问会触发另一连接的 `window.drora`                           |
+| `new App(info, capabilities, options)`、`connect()`             | 创建页面连接并完成握手               | 每个活页面只建一个 App；不要同时访问会触发另一连接的 `window.zcode`                           |
 | `getHostVersion()`、`getHostCapabilities()`、`getHostContext()` | 读取宿主、能力、主题、语言和展示模式 | 在连接完成后使用；不要只按宿主版本号猜能力                                                    |
 | `ontoolinput`、`ontoolresult`、`ontoolcancelled`                | 接收完整输入、结果和取消             | 大 UI 延迟加载时，保留初始结果再交给 UI，避免丢通知                                           |
 | `onhostcontextchanged`                                          | 响应主题、语言、尺寸或模式变化       | 更新显示；不要因此重复执行业务操作                                                            |
@@ -375,7 +375,7 @@ Sampling 使用接纳请求时的任务模型，不读取主聊天历史；只�
 | 当前侧栏面板 | `app.getHostCapabilities()?.experimental?.["zcode/surface"]` 返回 `{ id }`                | 清单 `ui.surfaces[].id` 与工具 `_meta.ui.surface` 保持一致                                                            |
 | CSP 放宽     | 资源 `_meta["zcode/csp"]` 中 `unsafeEval`、`wasmUnsafeEval`                               | 检查 `experimental["zcode/csp"]` 返回的支持标记；不等于获得文件或网络权限                                             |
 
-### 现有 `window.drora` 页面
+### 现有 `window.zcode` 页面
 
 已有兼容页面可以继续使用以下别名。新页面优先使用官方 App；这两种连接方式选一种即可。
 

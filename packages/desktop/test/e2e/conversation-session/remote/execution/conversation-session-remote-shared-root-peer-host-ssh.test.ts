@@ -46,7 +46,7 @@ const PEER_UNIT_CONTENT = [
 const OBSERVE_MS = 30_000;
 const desktopRoot = process.cwd();
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-shared-root-peer-host-ssh",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/remote-shared-root-peer-host-ssh",
 );
 
 /** 以 dev 身份执行，带 user manager 的 bus，等同于 SSH 会话里的 systemctl --user。 */
@@ -125,12 +125,12 @@ describe(`${MARKER}: 共享 home 的另一台主机接管锁后不互相重启`,
         .at(-1) ?? "{}",
     ) as Record<string, unknown>;
     const before = await readRemoteDaemonFiles(container, DEV);
-    const localBefore = await readUnit(container, "com.zhipu.drora.server.*.service");
+    const localBefore = await readUnit(container, "com.zhipu.zcode.server.*.service");
     const localUnit = localBefore.Id ?? "";
     facts.before = { served, files: before, localUnit: localBefore };
     expect(served).toMatchObject({ state: "ready", serviceRegistered: true });
     expect(localBefore.ActiveState).toBe("active");
-    expect(localUnit).toMatch(/^com\.zhipu\.drora\.server\..+\.service$/);
+    expect(localUnit).toMatch(/^com\.zhipu\.zcode\.server\..+\.service$/);
     const localSupervisorPid = Number(localBefore.MainPID);
     const localCorePid = before.status?.pid as number;
     expect(await isRemotePidAlive(container, DEV, localCorePid)).toBe(true);

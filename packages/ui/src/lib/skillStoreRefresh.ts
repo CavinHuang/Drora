@@ -1,7 +1,7 @@
 import type { ISkillsService } from "@drora/services";
 import {
   normalizeAgentProviderToDroraAgent,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   type DroraProvider,
 } from "@drora/shared";
 import { useSkillStore } from "@/store/skillStore.js";
@@ -19,7 +19,7 @@ export async function refreshSharedSkillStoreForWorkspace(params: {
   const skillStore = useSkillStore.getState();
   const normalizedWorkspaceIdentity = params.workspaceIdentity?.trim() || null;
   const normalizedProvider = normalizeAgentProviderToDroraAgent(
-    params.provider ?? DRORA_AGENT_PROVIDER,
+    params.provider ?? ZCODE_AGENT_PROVIDER,
   );
   const refreshes: Promise<void>[] = [];
 

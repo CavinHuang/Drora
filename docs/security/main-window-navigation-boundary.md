@@ -6,10 +6,10 @@
 
 ## 背景
 
-- 主窗口 `BrowserWindow` 的 `webContents` 使用 `window.drora` preload，并通过 `contextBridge`
+- 主窗口 `BrowserWindow` 的 `webContents` 使用 `window.zcode` preload，并通过 `contextBridge`
   暴露 MCP 用户目录读写、本地文件打开、临时文件写入等特权 IPC（`packages/desktop/src/main/desktopWindowChrome.ts`
-  创建 `webPreferences.preload`；`packages/desktop/src/preload/index.ts` 的 `exposeInMainWorld("drora", ...)`）。
-- preload 绑定到 `webContents`，不随页面 origin 变化。主窗口一旦顶层导航到远程页面，该页面也能调用 `window.drora`。
+  创建 `webPreferences.preload`；`packages/desktop/src/preload/index.ts` 的 `exposeInMainWorld("zcode", ...)`）。
+- preload 绑定到 `webContents`，不随页面 origin 变化。主窗口一旦顶层导航到远程页面，该页面也能调用 `window.zcode`。
 - Markdown 中 Mermaid 生成的 SVG `<a xlink:href>` 通过 `dangerouslySetInnerHTML` 注入
   （`packages/ui/src/components/ai-elements/mermaid-block.tsx`），不经过应用的链接组件。点击后 Chromium 在主窗口内
   做顶层导航，文档作者可以借此把用户带到任意页面。
@@ -17,7 +17,7 @@
 
 ## 信任边界（预期行为）
 
-- 挂载 `preload/index.cjs`（window.drora）的窗口都有导航守卫，目前包括：
+- 挂载 `preload/index.cjs`（window.zcode）的窗口都有导航守卫，目前包括：
   - 主窗口（`createBrowserWindow`，`desktopWindowChrome.ts`）；
   - 更新状态窗口（`index.ts` 中 `windowKind: "update-status"`）。
     两者调用同一个 `guardWindowNavigation`，判定函数 `isAppOriginMainWindowUrl` 不复制。

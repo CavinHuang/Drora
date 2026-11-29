@@ -1,4 +1,4 @@
-import { DRORA_VERSION } from "@drora/shared";
+import { ZCODE_VERSION } from "@drora/shared";
 import type { IRemoteBackend, RemoteEnvironment } from "@drora/server/remote/backend.js";
 import {
   REMOTE_BASE,
@@ -300,7 +300,7 @@ async function resolveComponentManifest(
         remoteCdnBaseUrl: options.remoteCdnBaseUrl,
         remoteCdnBaseUrls: options.remoteCdnBaseUrls,
         remoteCacheDir: options.remoteCacheDir,
-        version: DRORA_VERSION,
+        version: ZCODE_VERSION,
         platformArch: `${env.platform}-${env.arch}`,
         manifestRequestTimeoutMs: options.manifestRequestTimeoutMs,
         remoteAssetNetwork: options.remoteAssetNetwork,

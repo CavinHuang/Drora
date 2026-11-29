@@ -15,7 +15,7 @@ Drora Sites 的端到端行为合同。CLI 链路（Agent 经 Skill 调 `drora-s
 
 ### SITE-E2E-CLI-01：首次部署
 
-- Setup：已登录、没有站点；项目里没有 `.drora-site.json`。
+- Setup：已登录、没有站点；项目里没有 `.zcode-site.json`。
 - 操作：Agent 按 Skill 准备 stage 并执行 `drora-site deploy`。
 - 断言：创建站点并写绑定文件；输出依次经过 preparing → uploading → publishing → verifying → success；退出码 0。
 

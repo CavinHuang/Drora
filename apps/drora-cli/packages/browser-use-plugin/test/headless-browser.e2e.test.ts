@@ -21,7 +21,7 @@ import {
 } from "../../bootstrap/src/app/node-repl-browser-broker.js";
 import type { NodeReplMcpRuntime } from "@drora/node-repl-host";
 
-const required = process.env.DRORA_HEADLESS_BROWSER_E2E_REQUIRED === "1";
+const required = process.env.ZCODE_HEADLESS_BROWSER_E2E_REQUIRED === "1";
 const executablePath = discoverBrowserExecutable();
 const realBrowserTest = executablePath || required ? it : it.skip;
 
@@ -72,7 +72,7 @@ realBrowserTest(
           "if (globalThis.agent?.browsers == null) {",
           "  const { join } = await import('node:path');",
           "  const { pathToFileURL } = await import('node:url');",
-          "  const root = process.env.DRORA_PLUGIN_ROOT;",
+          "  const root = process.env.ZCODE_PLUGIN_ROOT;",
           "  if (!root) throw new Error('missing browser plugin root');",
           "  const clientUrl = pathToFileURL(join(root, 'scripts', 'browser-client.mjs')).href;",
           "  const { setupBrowserRuntime } = await import(clientUrl);",
@@ -93,7 +93,7 @@ realBrowserTest(
         code: [
           "const { join } = await import('node:path');",
           "const { pathToFileURL } = await import('node:url');",
-          "const root = process.env.DRORA_PLUGIN_ROOT;",
+          "const root = process.env.ZCODE_PLUGIN_ROOT;",
           "if (!root) throw new Error('missing browser plugin root');",
           "const clientUrl = pathToFileURL(join(root, 'scripts', 'browser-client.mjs')).href;",
           "const { setupBrowserRuntime } = await import(clientUrl);",
@@ -206,7 +206,7 @@ async function connectBrowserTools(
   });
   await broker.ready;
 
-  setEnv("DRORA_PLUGIN_ROOT", fileURLToPath(new URL("..", import.meta.url)));
+  setEnv("ZCODE_PLUGIN_ROOT", fileURLToPath(new URL("..", import.meta.url)));
   setEnv(NODE_REPL_BROWSER_BROKER_SOCKET_ENV, broker.socketPath);
   setEnv(NODE_REPL_BROWSER_BROKER_TOKEN_ENV, broker.token);
   setEnv("DISPLAY", undefined);
@@ -226,7 +226,7 @@ function browserRuntimeSetupLines(): string[] {
   return [
     "const { join } = await import('node:path');",
     "const { pathToFileURL } = await import('node:url');",
-    "const root = process.env.DRORA_PLUGIN_ROOT;",
+    "const root = process.env.ZCODE_PLUGIN_ROOT;",
     "if (!root) throw new Error('missing browser plugin root');",
     "const clientUrl = pathToFileURL(join(root, 'scripts', 'browser-client.mjs')).href;",
     "const { setupBrowserRuntime } = await import(clientUrl);",
@@ -236,7 +236,7 @@ function browserRuntimeSetupLines(): string[] {
 
 function requestMeta(turnId: string) {
   return {
-    "com.drora/request-context": {
+    "com.zcode/request-context": {
       runtime_scope: "main" as const,
       session_id: "headless-e2e-session",
       turn_id: turnId,
@@ -248,7 +248,7 @@ function discoverBrowserExecutable(): string | undefined {
   try {
     const resolved = resolveInstalledBrowserExecutable(
       { chromium },
-      { executablePath: process.env.DRORA_HEADLESS_BROWSER_E2E_EXECUTABLE },
+      { executablePath: process.env.ZCODE_HEADLESS_BROWSER_E2E_EXECUTABLE },
     );
     if (process.platform !== "win32") accessSync(resolved, constants.X_OK);
     return resolved;

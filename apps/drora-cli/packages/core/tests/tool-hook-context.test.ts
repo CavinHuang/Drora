@@ -723,7 +723,7 @@ function createHookArtifactStore(writeError?: Error) {
         createdAt: new Date(),
         id: `hook-${requests.length}`,
         path: `/artifacts/hook-${requests.length}.txt`,
-        uri: `drora-artifact://test/hook-${requests.length}`,
+        uri: `zcode-artifact://test/hook-${requests.length}`,
       };
     },
     async readToolResultArtifact() {

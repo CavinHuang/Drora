@@ -95,13 +95,13 @@ interface V8CoveragePayload {
 const COVERAGE_ENABLED_VALUE = "1";
 const DOMAINS: E2ENodeCoverageDomain[] = ["main", "host", "cli"];
 const SOURCE_EXTENSIONS = [".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"];
-const SOURCE_MAP_CACHE_INDEX_MARKER = ".drora-source-map-cache-index-v2.marker";
-const COMPACTED_FILE_INDEX_MARKER = ".drora-compacted-coverage-files-v1.marker";
+const SOURCE_MAP_CACHE_INDEX_MARKER = ".zcode-source-map-cache-index-v2.marker";
+const COMPACTED_FILE_INDEX_MARKER = ".zcode-compacted-coverage-files-v1.marker";
 
 export function createE2ENodeCoverageCollector(
   options: E2ENodeCoverageCollectorOptions,
 ) {
-  const enabled = process.env.DRORA_E2E_COVERAGE === COVERAGE_ENABLED_VALUE;
+  const enabled = process.env.ZCODE_E2E_COVERAGE === COVERAGE_ENABLED_VALUE;
   const coverageDir = resolve(options.artifactDir, "coverage");
   const rawRoot = resolve(coverageDir, "raw");
   const sourceMapRoots: Record<E2ENodeCoverageDomain, string> = {

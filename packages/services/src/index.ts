@@ -159,13 +159,13 @@ export type {
 export {
   IDroraAgentService,
   type DroraAgentLocalRuntimeChildProcesses,
-  DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+  ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
 } from "./drora-agent/droraAgent.js";
 export {
   isDroraAgentModelSelectionBasisUnsupportedError,
   DroraAgentModelSelectionBasisUnsupportedError,
   isDroraAgentMcpStatusModeUnsupportedError,
-  DRORA_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE,
+  ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE,
   DroraAgentMcpStatusModeUnsupportedError,
 } from "./drora-agent/droraAgentErrors.js";
 export {

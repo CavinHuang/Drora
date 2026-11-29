@@ -7,7 +7,7 @@ export function installPluginSandboxHostBridge(): void {
   const supportsRetainedMove =
     contextBridge.executeInMainWorld({ func: enableSandboxRetainedMoves }) === true;
   /**
-   * 插件 UI 沙箱：独立命名空间，不进 window.drora。只暴露明确的沙箱操作；
+   * 插件 UI 沙箱：独立命名空间，不进 window.zcode。只暴露明确的沙箱操作；
    * 端口不能过 contextBridge，走下面的 window.postMessage transfer。
    */
   contextBridge.exposeInMainWorld("droraPluginSandbox", {

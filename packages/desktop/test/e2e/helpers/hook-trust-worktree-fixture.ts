@@ -15,17 +15,17 @@ import { DEFAULT_WORKSPACE } from "./desktop-app.js";
 export const HOOK_TRUST_WORKTREE_ENTRY_LABEL = "hook-trust-worktree-entry";
 
 const execGit = promisify(execFile);
-const DRORA_DIR = join(DEFAULT_WORKSPACE, ".drora");
-const CONFIG_RELATIVE_PATH = join(".drora", "config.json");
+const ZCODE_DIR = join(DEFAULT_WORKSPACE, ".zcode");
+const CONFIG_RELATIVE_PATH = join(".zcode", "config.json");
 // 相对路径的 node 入口会被识别为直接入口脚本，内容参与 digest（D24）。
-const SCRIPT_RELATIVE_PATH = ".drora/hook-trust-worktree.mjs";
+const SCRIPT_RELATIVE_PATH = ".zcode/hook-trust-worktree.mjs";
 
 async function git(...args: string[]): Promise<void> {
   await execGit("git", args, { cwd: DEFAULT_WORKSPACE });
 }
 
 export async function installHookTrustWorktreeFixture(): Promise<void> {
-  await mkdir(DRORA_DIR, { recursive: true });
+  await mkdir(ZCODE_DIR, { recursive: true });
   await writeFile(
     join(DEFAULT_WORKSPACE, CONFIG_RELATIVE_PATH),
     `${JSON.stringify(

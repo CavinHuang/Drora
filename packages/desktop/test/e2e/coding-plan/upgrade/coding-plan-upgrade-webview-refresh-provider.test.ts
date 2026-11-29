@@ -34,7 +34,7 @@ describe("BigModel Coding Plan 官网 webview 支付完成 E2E", () => {
 
     const setInventoryMode = async (mode: "hold" | "fail" | "ready") => {
       const base =
-        process.env.DRORA_CODING_PLAN_UPGRADE_MOCK_BASE_URL ??
+        process.env.ZCODE_CODING_PLAN_UPGRADE_MOCK_BASE_URL ??
         process.env.BIGMODEL_TEST_API_BASE_URL;
       if (!base) throw new Error("Missing mock URL");
       const response = await fetch(`${base}/__e2e/coding-plan/inventory-mode`, {
@@ -196,7 +196,7 @@ describe("BigModel Coding Plan 官网 webview 支付完成 E2E", () => {
         customerId: "e2e-user",
         accessToken: "e2e-linked-bigmodel-jwt",
       }),
-      drorajwttoken: "e2e-cn-drora-jwt",
+      zcodejwttoken: "e2e-cn-drora-jwt",
     });
     await writeFile(credentialsFile, JSON.stringify(saved), "utf8");
     await seedSettings({
@@ -220,13 +220,13 @@ describe("BigModel Coding Plan 官网 webview 支付完成 E2E", () => {
       { timeout: 10000 },
     );
     const storage = await readCodingPlanWebviewLocalStorage([
-      "drorajwttoken",
+      "zcodejwttoken",
       "oauth:zai_cn:access_token",
       "oauth:bigmodel:access_token",
       "oauth:zai:access_token",
     ]);
     expect(storage).toEqual({
-      drorajwttoken: "e2e-cn-drora-jwt",
+      zcodejwttoken: "e2e-cn-drora-jwt",
       "oauth:zai_cn:access_token": null,
       "oauth:bigmodel:access_token": null,
       "oauth:zai:access_token": null,
@@ -295,7 +295,7 @@ describe("BigModel Coding Plan 官网 webview 支付完成 E2E", () => {
           "oauth:session_revision",
           "e2e-upgraded-revision",
         );
-        await state.services.credentialService.save("drorajwttoken", "e2e-new-drora-jwt");
+        await state.services.credentialService.save("zcodejwttoken", "e2e-new-drora-jwt");
         state.release();
       });
       await browser.waitUntil(
@@ -305,7 +305,7 @@ describe("BigModel Coding Plan 官网 webview 支付完成 E2E", () => {
       await browser.executeAsync((done) =>
         requestAnimationFrame(() => requestAnimationFrame(() => done())),
       );
-      expect((await readCodingPlanWebviewLocalStorage(["drorajwttoken"])).drorajwttoken).not.toBe(
+      expect((await readCodingPlanWebviewLocalStorage(["zcodejwttoken"])).zcodejwttoken).not.toBe(
         "e2e-cn-drora-jwt",
       );
       expect(await $('[data-testid="coding-plan-upgrade-surface"]').getText()).toMatch(
@@ -398,12 +398,12 @@ async function waitForZaiWebviewCredentialsInjected() {
     async () => {
       latestStorage = await readCodingPlanWebviewLocalStorage([
         "oauth:zai:access_token",
-        "drorajwttoken",
+        "zcodejwttoken",
         "oauth:bigmodel:access_token",
       ]);
       return (
         latestStorage["oauth:zai:access_token"] === "zai-webview-oauth-token" &&
-        latestStorage.drorajwttoken === "zai-webview-oauth-token" &&
+        latestStorage.zcodejwttoken === "zai-webview-oauth-token" &&
         latestStorage["oauth:bigmodel:access_token"] === null
       );
     },

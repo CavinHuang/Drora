@@ -63,12 +63,12 @@ const scenario = process.env.R3_HISTORY_CASE ?? "single";
 // conflict：canonical 与 source 的身份冲突；conflict-sources：canonical 不含该任务，两个 source 之间冲突。
 const conflictScenario = scenario === "conflict" || scenario === "conflict-sources";
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/ssh-upgrade-history",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/ssh-upgrade-history",
 );
 
 async function replaceRunApplication(base: string) {
   const desktopRoot = resolve(import.meta.dirname, "../../../../../../..");
-  const runId = process.env.DRORA_E2E_RUN_ID;
+  const runId = process.env.ZCODE_E2E_RUN_ID;
   if (!runId) throw new Error("缺少隔离应用路径");
   const cache = join(desktopRoot, ".e2e-cache", runId);
   const copies: Array<[string, string]> = [
@@ -219,7 +219,7 @@ const hasProject= db.prepare('PRAGMA table_info(tasks)').all().some(row=>row.nam
 const result={injected,tasks:db.prepare('SELECT task_id,workspace_key,'+(hasProject?'project_id':'NULL AS project_id')+' FROM tasks').all(),projects:tables.has('projects')?db.prepare('SELECT project_id,name FROM projects WHERE deleted=0').all():[],roots:tables.has('project_roots')?db.prepare('SELECT project_id,root_path FROM project_roots').all():[],aliases:tables.has('workspace_alias')?db.prepare('SELECT * FROM workspace_alias').all():[],ledgers:tables.has('workspace_migration_ledger')?db.prepare('SELECT * FROM workspace_migration_ledger').all():[],conflicts:tables.has('workspace_migration_conflicts')?db.prepare('SELECT task_id,source_key,canonical_key FROM workspace_migration_conflicts').all():[]};
 db.close();process.stdout.write(JSON.stringify(result));\n`,
   );
-  const remoteRoot = "/home/" + config.username + "/r3-workspace-a/.drora-e2e/history-fixture";
+  const remoteRoot = "/home/" + config.username + "/r3-workspace-a/.zcode-e2e/history-fixture";
   expect((await runSSHCommand(config, `mkdir -p '${remoteRoot}'`)).code).toBe(0);
   await uploadSSHFixtureFile(config, script, `${remoteRoot}/history-store.mjs`);
   // 冲突必须在旧程序停止后、当前程序启动前注入；旧主链没有 Server runtime，不能先偷跑迁移。

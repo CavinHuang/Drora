@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { acquireFileLock, atomicWritePrivateTextFile } from "@drora/shared/node";
 
 const home = await mkdtemp(join(tmpdir(), "credential-conditional-recovery-"));
-process.env.DRORA_DATA_BASE_DIR = home;
+process.env.ZCODE_DATA_BASE_DIR = home;
 const { createCredentialService } = await import("@drora/services/node");
 const file = join(home, ".drora", "v2", "credentials.json");
 await mkdir(join(home, ".drora", "v2"), { recursive: true });
@@ -46,7 +46,7 @@ try {
     unlock = undefined;
     const result = await pending;
     assert.ok("error" in result && typeof result.error === "object" && result.error !== null);
-    assert.equal((result.error as { code?: string }).code, "DRORA_CREDENTIAL_STORE_CHANGED");
+    assert.equal((result.error as { code?: string }).code, "ZCODE_CREDENTIAL_STORE_CHANGED");
     assert.equal(await readFile(file, "utf8"), "{}");
     assert.equal(events.length, 0);
     assert.equal(await service.saveIfAbsent("synthetic", "new"), "new");

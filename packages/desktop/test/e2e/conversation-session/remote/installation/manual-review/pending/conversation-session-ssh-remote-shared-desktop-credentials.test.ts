@@ -17,7 +17,7 @@ const providerId = "e2e-r3-ssh-shared-cred";
 const providerName = "R3 SSH Shared Credentials";
 const modelId = "e2e-r3-ssh-shared-cred-model";
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-ssh-shared-desktop-credentials",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-ssh-shared-desktop-credentials",
 );
 const SHARED_DIR = '"$HOME/.drora/v2"';
 const SERVER_CREDENTIALS_DIR = '"$HOME/.drora/server/credentials"';
@@ -152,11 +152,11 @@ describe(`${marker}: 同机 Desktop 已固定系统库时远端使用 Server 自
     const agent = await ssh.runSSHCommand(
       activeConfig,
       [
-        `echo "expected=DRORA_CREDENTIALS_FILE=$(cd ${SERVER_CREDENTIALS_DIR} && pwd -P)/credentials.json"`,
+        `echo "expected=ZCODE_CREDENTIALS_FILE=$(cd ${SERVER_CREDENTIALS_DIR} && pwd -P)/credentials.json"`,
         "for d in /proc/[0-9]*; do",
         `  cmd=$(tr '\\0' ' ' < "$d/cmdline" 2>/dev/null) || continue`,
         '  case "$cmd" in drora-cli*) kind=agent;; */runtime/drora.cjs\\ *) kind=plugin;; *) continue;; esac',
-        `  value=$(tr '\\0' '\\n' < "$d/environ" 2>/dev/null | grep '^DRORA_CREDENTIALS_FILE=' || echo '<missing>')`,
+        `  value=$(tr '\\0' '\\n' < "$d/environ" 2>/dev/null | grep '^ZCODE_CREDENTIALS_FILE=' || echo '<missing>')`,
         '  echo "agent=${d#/proc/}|$kind|$value"',
         "done",
       ].join("\n"),

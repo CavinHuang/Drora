@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import {
-  DRORA_OFFICIAL_ENDPOINT_ENV_KEY,
-  DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
 } from "@drora/shared";
 import type {
   ExecutionPort,
@@ -207,8 +207,8 @@ export function createOfficialCommandEndpoint(
         sessionByToken.set(token, sessionId);
       }
       return {
-        [DRORA_OFFICIAL_ENDPOINT_ENV_KEY]: address,
-        [DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]: token,
+        [ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]: address,
+        [ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]: token,
       };
     },
     async close() {

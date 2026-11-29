@@ -17,9 +17,9 @@ const SESSION_CATALOG: SkillLoadOutcome = {
     {
       name: "frozen",
       description: "Frozen session skill",
-      path: "/workspace/.drora/skills/frozen/SKILL.md",
-      directory: "/workspace/.drora/skills/frozen",
-      rootPath: "/workspace/.drora/skills",
+      path: "/workspace/.zcode/skills/frozen/SKILL.md",
+      directory: "/workspace/.zcode/skills/frozen",
+      rootPath: "/workspace/.zcode/skills",
       scope: "project",
       source: "drora",
       safeToAutoLoad: true,
@@ -53,10 +53,10 @@ describe("skills/referenceCatalog protocol", () => {
       authority: "session",
       skills: [
         {
-          id: "glm:workspace:/workspace/.drora/skills/frozen/SKILL.md",
+          id: "glm:workspace:/workspace/.zcode/skills/frozen/SKILL.md",
           name: "frozen",
           description: "Frozen session skill",
-          path: "/workspace/.drora/skills/frozen/SKILL.md",
+          path: "/workspace/.zcode/skills/frozen/SKILL.md",
           scope: "workspace",
           enabled: true,
         },
@@ -76,7 +76,7 @@ describe("skills/referenceCatalog protocol", () => {
 
   it("rescans the current workspace catalog for a draft request", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-skill-reference-workspace-"));
-    const skillDirectory = join(root, ".drora", "skills", "manual-added");
+    const skillDirectory = join(root, ".zcode", "skills", "manual-added");
     await mkdir(skillDirectory, { recursive: true });
     await writeFile(
       join(skillDirectory, "SKILL.md"),
@@ -88,7 +88,7 @@ describe("skills/referenceCatalog protocol", () => {
           deps: {
             env: {
               HOME: root,
-              DRORA_STORAGE_DIR: join(root, "cli"),
+              ZCODE_STORAGE_DIR: join(root, "cli"),
             },
           },
           sessions: new Map(),

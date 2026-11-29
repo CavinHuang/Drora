@@ -29,9 +29,9 @@ import {
   HostResponseTypes,
   InternalChannels,
   LAUNCH_MARKS_QUERY_KEY,
-  RUNTIME_DRORA_DEBUG,
+  RUNTIME_ZCODE_DEBUG,
   serializeLaunchMarks,
-  DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
+  ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
 } from "@drora/shared";
 import type {
   PluginSandboxHandle,
@@ -292,7 +292,7 @@ export function spawnHostProcess(
   const credentialCipher = createSystemCredentialCipher({ filePath: getCredentialsFilePath() });
   const glmBinaryPath = resolveBundledGlmBinaryPath();
   const execArgv = [
-    ...(RUNTIME_DRORA_DEBUG ? [`--inspect-brk=${RUNTIME_DRORA_DEBUG}`] : []),
+    ...(RUNTIME_ZCODE_DEBUG ? [`--inspect-brk=${RUNTIME_ZCODE_DEBUG}`] : []),
     "--no-warnings",
   ];
   const child = electronUtilityProcess.fork(hostModulePath, [], {
@@ -301,7 +301,7 @@ export function spawnHostProcess(
     env: {
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
       ...buildHostE2ECoverageEnv(),
-      DRORA_PROCESS_LABEL: label,
+      ZCODE_PROCESS_LABEL: label,
       // macOS-only: the Computer Use Helper launcher runs inside this forked host utilityProcess, whose
       // code-signing identity is a nested Electron helper (NOT dev.drora.app). Publish THIS (main
       // Electron) process's pid — which IS dev.drora.app — so helperLauncher passes it as
@@ -309,7 +309,7 @@ export function spawnHostProcess(
       // the app, not a utilityProcess. Not set on Windows/Linux (CUA is macOS-only; nothing reads it
       // there) to keep the host env pristine.
       // R1.1 键名修复（specs/cua-gap-remediation-2026-11-09.md，审查 H3）：原注入键
-      // DRORA_CUA_LAUNCHER_PID 全仓零消费者，而运行链消费方（0.6.5 冻结切段
+      // ZCODE_CUA_LAUNCHER_PID 全仓零消费者，而运行链消费方（0.6.5 冻结切段
       // resolveLauncherPid，upstream/zcode-cua-0.6.5.index.js:7152；node-repl-host dist
       // mcp/server.js:78448 同源内联）读 ZCODE_CUA_LAUNCHER_PID，缺省回退 host 自身
       // pid——launcher 语义错位 + 同机官方 ZCode 终端泄漏的官方 pid 会顶替本进程值
@@ -321,7 +321,7 @@ export function spawnHostProcess(
             [ZCODE_CUA_LAUNCHER_PID_ENV]: String(process.pid),
             // 第二十八轮接缝修复（方案 A，spec §七.0）：CUA 安装链（豁免区
             // zcode-cua）以 ZCODE_HOME||~/.zcode 解析 helper 安装根，而 Drora
-            // 的数据根/standalone 枚举走 DRORA_HOME||~/.drora——不路由会让
+            // 的数据根/standalone 枚举走 ZCODE_HOME||~/.drora——不路由会让
             // helper 装进 ~/.zcode（与官方 ZCode 同根共存）而设置页在
             // ~/.drora 找不到。经 env 把 Drora 数据根路由进豁免区，零改动。
             ZCODE_HOME: resolveDroraHome(),
@@ -329,7 +329,7 @@ export function spawnHostProcess(
         : {}),
       ...(dependencies.desktopContextPromptEnabled
         ? {
-            [DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]: dependencies.desktopContextPromptEnabled()
+            [ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]: dependencies.desktopContextPromptEnabled()
               ? "1"
               : "0",
           }

@@ -24,7 +24,7 @@
 | --- | --- | --- | --- | --- |
 | Command semantics | `/init` is a normal prompt command, not a session command. | The UI sends `/init` through normal prompt send/queue flow; agent rewrites it into an initialization prompt. | No `session/init` protocol method and no special UI session-control path. | `docs/architecture/message-flow.md`, code inspection |
 | Target file | Current workspace root `AGENTS.md`. | Missing file creation; existing file read and patch. | `CLAUDE.md`, `AGNENTS.md`, user-global `~/.drora/AGENTS.md`. | User request and `agents-user-instructions-merge.md` |
-| Existing hidden instructions | Check workspace `.drora/AGENTS.md` and `.agents/AGENTS.md` before creating a new root file. | If either hidden-path instruction file exists, tell the user instructions already exist and no new file is needed. | Creating a duplicate root `AGENTS.md` in that case. | User follow-up |
+| Existing hidden instructions | Check workspace `.zcode/AGENTS.md` and `.agents/AGENTS.md` before creating a new root file. | If either hidden-path instruction file exists, tell the user instructions already exist and no new file is needed. | Creating a duplicate root `AGENTS.md` in that case. | User follow-up |
 | App support | Support app `--stdio` by reusing `session/send`. | `session/send -> record.app.sendInput -> input facade prompt resolver -> runtime turn`. | Relay/main ownership of business state. | `docs/architecture/drora-code-architecture-overview.md` |
 | Command ownership | Built-in `/init` reserves the `init` name. | App slash list and CLI help include `/init`; custom `/init` is hidden by reserved-name filtering. | Letting custom `/init` override builtin behavior. | Existing reserved command model |
 | Running session behavior | `/init` behaves like ordinary prompt input. | Completed sessions send immediately; running/compacting behavior follows existing queue/steer guards. | Special compact/goal control handling. | `docs/conversation-protocol-declaration.md` |
@@ -64,7 +64,7 @@
 | Dimension | Values / equivalence classes | Include? | Reason |
 | --- | --- | --- | --- |
 | Client surface | desktop app stdio, TUI, headless `--prompt` | yes | All should route `/init` to the same resolver. |
-| Workspace file state | missing `AGENTS.md`, existing `AGENTS.md`, hidden `.drora/AGENTS.md` or `.agents/AGENTS.md` present | yes | Prompt must distinguish write, edit, and no-op-with-message. |
+| Workspace file state | missing `AGENTS.md`, existing `AGENTS.md`, hidden `.zcode/AGENTS.md` or `.agents/AGENTS.md` present | yes | Prompt must distinguish write, edit, and no-op-with-message. |
 | Command source conflict | builtin `init`, custom `init` | yes | Builtin reserves the name. |
 | Session phase | completed, running/compacting | limited | Reuse existing normal prompt behavior; no new product rule. |
 | User-global target | `~/.drora/AGENTS.md` | pruned | Not in v1. |
@@ -79,7 +79,7 @@
 | INIT-04 | Running session | User sends `/init` | App composer | Existing normal prompt queue/steer behavior applies. | accepted | No special session command branch. |
 | INIT-05 | User requests global instructions | User sends `/init --user` | Any surface | v1 treats args as additional instruction but prompt keeps workspace target. | pruned | Future feature can add explicit `--user`. |
 | INIT-06 | App/stdIO sends `/init` | Runtime prompt resolver expands command | App composer and transcript | Provider receives expanded prompt; UI-visible user message remains `/init`. | accepted | Regression from `sess_12c80069-7d45-4288-959f-fb64c608cb97`. |
-| INIT-07 | Workspace has `.drora/AGENTS.md` or `.agents/AGENTS.md` | User sends `/init` | Any surface | Agent tells the user instructions already exist and does not create a duplicate root `AGENTS.md`. | accepted | User follow-up. |
+| INIT-07 | Workspace has `.zcode/AGENTS.md` or `.agents/AGENTS.md` | User sends `/init` | Any surface | Agent tells the user instructions already exist and does not create a duplicate root `AGENTS.md`. | accepted | User follow-up. |
 
 ## Pruning Decisions
 
@@ -99,7 +99,7 @@
 | INIT-D | UI prompt-control parser receives `/init` | Parse visible command | Returns null so normal prompt send path handles it. | unit | planned |
 | INIT-E | TUI command center receives `/init` | Submit command | Dispatches to active app `submitPrompt("/init")`, not resume. | unit | planned |
 | INIT-F | App facade submits `/init include package scripts` | Resolve and execute turn with fake model | Provider request includes expanded `/init` prompt; transcript and TurnStarted input show `/init include package scripts`. | unit | planned |
-| INIT-G | Input facade receives `/init` | Resolve prompt | Runtime prompt asks to check `.drora/AGENTS.md` and `.agents/AGENTS.md`, and to stop with a user message if either exists. | unit | planned |
+| INIT-G | Input facade receives `/init` | Resolve prompt | Runtime prompt asks to check `.zcode/AGENTS.md` and `.agents/AGENTS.md`, and to stop with a user message if either exists. | unit | planned |
 
 ## Matrix Backfill
 

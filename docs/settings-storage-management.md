@@ -1,6 +1,6 @@
 # 存储管理（Storage Management）规划
 
-> Bash 输出优先写入系统 tmp，目录不可用时复用 `cli/exec`。本页统计仍仅覆盖现有 `.drora` 数据根：
+> Bash 输出优先写入系统 tmp，目录不可用时复用 `cli/exec`。本页统计仍仅覆盖现有 `.zcode` 数据根：
 > tmp 输出暂不计入占用数字，也不增加清理入口；历史及降级的 `cli/exec` 继续归入工具输出与临时缓存。
 > 文件读取和打开入口使用实际输出路径，不受统计范围影响。路径合同见 `tmpdir-storage-paths-spec.md`。
 
@@ -13,7 +13,7 @@
 
 打开分区后立即开始计算 Drora 的磁盘占用，展示：
 
-- 每块磁盘（卷）上 `.drora` 占了多少空间；
+- 每块磁盘（卷）上 `.zcode` 占了多少空间；
 - 每块磁盘里的数据按类别拆分（数据库、日志、轨迹……），每类可下钻看明细；
 - 可清理的类别（如模型调用轨迹）提供清理动作。
 
@@ -23,13 +23,13 @@ App 允许设置「数据存储路径」（`setting.json.dataBaseDir`），但**
 
 | 写入方                                         | 根目录解析                                                                                       | 是否跟随「数据存储路径」 | 代码                                                                             |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------- |
-| app services（host 进程）                      | `{dataBaseDir}/.drora`，默认 `~/.drora`                                                          | 是                       | `packages/services/src/paths.ts` `getDroraDataRootDir()`                         |
+| app services（host 进程）                      | `{dataBaseDir}/.zcode`，默认 `~/.drora`                                                          | 是                       | `packages/services/src/paths.ts` `getDroraDataRootDir()`                         |
 | 「数据存储路径」切换时的迁移                   | 只复制 `.drora/v2`，且是复制不是移动                                                             | —                        | `packages/services/src/paths.ts` `copyDataDirectory()`                           |
 | 切换时的凭据系统密钥                           | 复制后由 Main 把当前密钥登记到 `{新根}/.drora/v2/credentials.json` 的系统条目，失败则路径不变    | —                        | `packages/services/src/setting/settingService.ts` `updateDataBaseDir()`          |
-| drora-cli（agent 进程）                        | `~/.drora/cli/config.json` 的 `storage.dir`，默认 `~/.drora`；app **不下发** `DRORA_STORAGE_DIR` | 否                       | `apps/drora-cli/packages/bootstrap/src/app/create-app.ts:184`                    |
+| drora-cli（agent 进程）                        | `~/.drora/cli/config.json` 的 `storage.dir`，默认 `~/.drora`；app **不下发** `ZCODE_STORAGE_DIR` | 否                       | `apps/drora-cli/packages/bootstrap/src/app/create-app.ts:184`                    |
 | 模型调用轨迹 model-io                          | 直接 `homedir()/.drora/cli/{debug,rollout}`                                                      | 否（硬编码）             | `apps/drora-cli/packages/adapters/src/model/runner-debug.ts` `getModelIOBaseDir` |
 | hooks 信任库 / subagents / skills / commands   | 读 `~/.drora/cli/config.json` 的 `storage.dir`                                                   | 否                       | `packages/services/src/hooks/hooksService.ts:153-173` 等                         |
-| Computer Use Helper、日志导出对 cli 目录的引用 | `homedir()/.drora/...`                                                                           | 否（硬编码）             | `packages/desktop/src/main/exportLogs.ts:34-48`                                  |
+| Computer Use Helper、日志导出对 cli 目录的引用 | `homedir()/.zcode/...`                                                                           | 否（硬编码）             | `packages/desktop/src/main/exportLogs.ts:34-48`                                  |
 | `v2/setting.json` 本身                         | 永远写在真实 HOME（bootstrap 文件）                                                              | 刻意不跟随               | `packages/services/src/setting/settingService.ts:36-46`                          |
 | GLM provider 的 workspace 配置目录             | `getDataBaseDir()/.drora/cli/...`，与上面 CLI 读 `~/.drora/cli` 两套口径并存                     | 是                       | `packages/services/src/paths.ts:295-299, 355-362`                                |
 | 轨迹查看器读 model-io                          | 同时扫 `homedir()` 与 `dataBaseDir` 两处                                                         | 两处都读                 | `packages/services/src/drora-agent/modelTrajectoryFileTail.ts:16-22`             |
@@ -40,7 +40,7 @@ App 允许设置「数据存储路径」（`setting.json.dataBaseDir`），但**
 
 ```text
 R1 = ~/.drora                       （永远存在：cli/、agents/、computer-use/、旧 v2 副本……）
-R2 = {dataBaseDir}/.drora           （仅在设置了数据存储路径且 ≠ HOME 时存在：v2/、workspace/、export-log/、feedback/……）
+R2 = {dataBaseDir}/.zcode           （仅在设置了数据存储路径且 ≠ HOME 时存在：v2/、workspace/、export-log/、feedback/……）
 ```
 
 本期只**如实展示**两个根，不修复分裂本身；是否让 CLI 跟随 `dataBaseDir` 是独立设计决策（见 §8）。注意现有 E2E `conversation-session-configurable-data-directory.test.ts` 明确断言「切换后 `{custom}/.drora/cli` 不存在、`~/.drora/cli/db/db.sqlite` 仍在」，即这是当前有意保留的产品边界。
@@ -73,7 +73,7 @@ R2 = {dataBaseDir}/.drora           （仅在设置了数据存储路径且 ≠ 
 
 | 目录                               | 写入方                                                                                | 内容                                                                                                                                                                       | 是否被回读                                                                                                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cli/artifacts/<sess>/`            | `apps/drora-cli/packages/adapters/src/storage/index.ts` `createNodeToolArtifactStore` | **不是用户附件**。是工具结果留档：超长 Bash 输出（`.txt`）、Edit/Write 的修改前后快照与 structuredPatch（`.json`）、截图（`.png`），以 `drora-artifact://<sess>/<id>` 引用 | 是：文件变更 checkpoint 汇总/回滚（`cold-file-change-summaries.ts`）、后续轮次引用历史媒体附件（`prompt-input.ts`）、UI 查看完整工具输出                                                                |
+| `cli/artifacts/<sess>/`            | `apps/drora-cli/packages/adapters/src/storage/index.ts` `createNodeToolArtifactStore` | **不是用户附件**。是工具结果留档：超长 Bash 输出（`.txt`）、Edit/Write 的修改前后快照与 structuredPatch（`.json`）、截图（`.png`），以 `zcode-artifact://<sess>/<id>` 引用 | 是：文件变更 checkpoint 汇总/回滚（`cold-file-change-summaries.ts`）、后续轮次引用历史媒体附件（`prompt-input.ts`）、UI 查看完整工具输出                                                                |
 | `cli/agents/<sess>/<agent>/`       | `apps/drora-cli/packages/core/src/subagent/runner.ts`                                 | subagent 运行产物：`metadata.json`、`output.txt`、`task.output`、`transcript.jsonl`（单文件可达 64 MB）                                                                    | 是：resume 对账、子代理会话查询、冷恢复后的 SendMessage 按父 transcript 记下的 `outputFile` 读同目录 `metadata.json`；升级前的旧 Agent part 由 resume 对账与子会话查询按回执 `output_file` 或配置目录读 |
 | `cli/sessions/<sess>/workflows/`   | `script-workflow-tool-port.ts`                                                        | 会话内生成的 workflow 脚本                                                                                                                                                 | 会话内                                                                                                                                                                                                  |
 | `v2/sessions/<hash>/<taskId>.json` | `packages/services/src/paths.ts` `getLegacyTaskSessionSnapshotPath`                   | 旧格式任务快照；**仍在用**：`readLegacyTaskSnapshot` 兜底读取，Claude 原生会话导入（`persistImportedClaudeTask.ts`）仍写入这里                                             | 是                                                                                                                                                                                                      |
@@ -92,7 +92,7 @@ R2 = {dataBaseDir}/.drora           （仅在设置了数据存储路径且 ≠ 
 
 - 不改变任何模块的写入路径，不修复「CLI 不跟随数据存储路径」（§8 单独立项）。
 - 不做自动定时清理、不做配额告警（可后续基于同一 catalog 扩展）。
-- 不清理 `.drora` 之外的任何路径（例如 `~/.claude`、系统 TMPDIR）。
+- 不清理 `.zcode` 之外的任何路径（例如 `~/.claude`、系统 TMPDIR）。
 - 手机 `/remote` 与 Web 端首期不显示该分区（§6.3）。
 
 ## 3. 分类目录（catalog）
@@ -206,7 +206,7 @@ Renderer <StorageSection>                 Host StorageService                   
   │ 进入分区                                      │                                      │
   ├─ startScan() ───────────────────────────────▶│ 新建 job(jobId, AbortController)      │
   │                                              │ 解析根：R1=~/.drora                    │
-  │                                              │        R2={dataBaseDir}/.drora (可选)  │
+  │                                              │        R2={dataBaseDir}/.zcode (可选)  │
   │                                              │ 每根：stat dev → 向上找挂载点 → statfs ─▶│
   │                                              │ readdir(withFileTypes) 有界并发(8) ────▶│
   │◀─ onScanProgress(snapshot 节流 300ms) ────────┤ 逐条 lstat → catalog.classify → 累加   │

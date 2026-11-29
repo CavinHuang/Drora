@@ -54,7 +54,7 @@ Subagent 兼容的完整边界见 `docs/subagent-compatibility.md`。
 
 启用 Superpowers 后，`SessionStart` hook 在 `startup|clear|compact` 匹配时应：
 
-- 通过 `CLAUDE_PLUGIN_ROOT` / `DRORA_PLUGIN_ROOT` 执行插件 hook。
+- 通过 `CLAUDE_PLUGIN_ROOT` / `ZCODE_PLUGIN_ROOT` 执行插件 hook。
 - 解析 `hookSpecificOutput.additionalContext`、top-level `additionalContext` 或 Cursor 风格 `additional_context`。
 - 将 `using-superpowers` 注入当前 turn 的 `hook_context` system reminder。
 

@@ -10,7 +10,7 @@ export function installRewardsPageBridge() {
     "oauth:zai_cn:access_token",
     "oauth:bigmodel:access_token",
     "oauth:active_provider",
-    "drorajwttoken",
+    "zcodejwttoken",
   ])
     storage.removeItem(key);
   const window = (
@@ -85,13 +85,13 @@ export function createRewardsInjectionScript(
     snapshot.auth.status === "ready"
       ? {
           [`oauth:${snapshot.auth.provider}:access_token`]: credentials.oauth?.trim() || null,
-          drorajwttoken: credentials.jwt?.trim() || null,
+          zcodejwttoken: credentials.jwt?.trim() || null,
           "oauth:active_provider": snapshot.auth.provider,
         }
       : {};
   return `(() => {
     ${expectedUrl ? `if (window.location.href !== ${JSON.stringify(expectedUrl)}) return;` : ""}
-    for (const key of ["oauth:zai:access_token", "oauth:zai_cn:access_token", "oauth:bigmodel:access_token", "oauth:active_provider", "drorajwttoken"]) localStorage.removeItem(key);
+    for (const key of ["oauth:zai:access_token", "oauth:zai_cn:access_token", "oauth:bigmodel:access_token", "oauth:active_provider", "zcodejwttoken"]) localStorage.removeItem(key);
     for (const [key, value] of Object.entries(${JSON.stringify(values)})) if (value) localStorage.setItem(key, value);
     window.dispatchEvent(new CustomEvent("drora-rewards-context", { detail: ${JSON.stringify(snapshot)} }));
   })()`;

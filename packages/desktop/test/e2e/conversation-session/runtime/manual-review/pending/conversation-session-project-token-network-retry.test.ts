@@ -51,7 +51,7 @@ async function tokenControl(patch: Partial<Pick<TokenState, "lifetimeSeconds" | 
 }
 
 async function save(name: string, state: TokenState) {
-  const dir = process.env.DRORA_E2E_ARTIFACT_DIR!;
+  const dir = process.env.ZCODE_E2E_ARTIFACT_DIR!;
   await browser.saveScreenshot(join(dir, `${name}.png`));
   await writeFile(join(dir, `${name}.json`), JSON.stringify(state, null, 2));
 }

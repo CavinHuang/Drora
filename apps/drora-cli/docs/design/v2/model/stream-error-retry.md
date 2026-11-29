@@ -4,7 +4,7 @@
 
 app-server 模式默认开启模型流式输出。Vercel AI SDK 的 `streamText().fullStream` 可能把 provider 429、5xx 或网络失败作为 `error` chunk 产出，而不是直接从 async iterator 抛出异常。
 
-历史实现把 `error` chunk 立即转成 `ModelStreamEvent.error` 交给 core。core 收到后会终止 turn，导致 adapter 的自定义重试循环没有机会发布 `model_retry_scheduled`，Drora app-server 侧也就无法通过 `_meta.drora.apiRetry` 通知 drora-2。
+历史实现把 `error` chunk 立即转成 `ModelStreamEvent.error` 交给 core。core 收到后会终止 turn，导致 adapter 的自定义重试循环没有机会发布 `model_retry_scheduled`，Drora app-server 侧也就无法通过 `_meta.zcode.apiRetry` 通知 drora-2。
 
 ## 契约
 
@@ -135,16 +135,16 @@ core recovery 的可观测性要求：
 
 ## 环境变量覆盖
 
-模型 adapter 的重试策略默认值可以通过 `DRORA_` 环境变量覆盖，入口只存在于 bootstrap/adapter 层，core 不读取 `process.env`。
+模型 adapter 的重试策略默认值可以通过 `ZCODE_` 环境变量覆盖，入口只存在于 bootstrap/adapter 层，core 不读取 `process.env`。
 
 | 环境变量 | 默认值 | 语义 |
 | --- | --- | --- |
-| `DRORA_MODEL_RETRY_MAX_RETRIES` | `10` | 可重试失败最多重试次数，不包含第一次请求；运行时事件中的 `maxAttempts` 等于该值加一。 |
-| `DRORA_MODEL_RETRY_BASE_DELAY_MS` | `2000` | 指数退避的初始延迟毫秒数，允许为 `0`。 |
-| `DRORA_MODEL_RETRY_BACKOFF_FACTOR` | `2` | 每次重试延迟的指数退避倍率，必须大于 `0`。 |
-| `DRORA_MODEL_RETRY_MAX_DELAY_MS` | `60000` | 普通指数退避延迟上限毫秒数，允许为 `0`；provider `retry-after` 提示在 `x-should-retry` 未显式为 `false`，且不超过 5 分钟或短于当前指数退避时仍优先。 |
+| `ZCODE_MODEL_RETRY_MAX_RETRIES` | `10` | 可重试失败最多重试次数，不包含第一次请求；运行时事件中的 `maxAttempts` 等于该值加一。 |
+| `ZCODE_MODEL_RETRY_BASE_DELAY_MS` | `2000` | 指数退避的初始延迟毫秒数，允许为 `0`。 |
+| `ZCODE_MODEL_RETRY_BACKOFF_FACTOR` | `2` | 每次重试延迟的指数退避倍率，必须大于 `0`。 |
+| `ZCODE_MODEL_RETRY_MAX_DELAY_MS` | `60000` | 普通指数退避延迟上限毫秒数，允许为 `0`；provider `retry-after` 提示在 `x-should-retry` 未显式为 `false`，且不超过 5 分钟或短于当前指数退避时仍优先。 |
 
-优先级：显式传入 adapter 的 `retry` 选项 > `DRORA_MODEL_RETRY_*` 环境变量 > 内置默认值。非法环境变量值不会让启动失败；adapter 忽略该变量并回退到下一层默认值，避免一个错误的调试变量让 CLI 完全不可用。日志和状态事件不得输出完整环境变量集合，只能暴露归一化后的 retry budget。
+优先级：显式传入 adapter 的 `retry` 选项 > `ZCODE_MODEL_RETRY_*` 环境变量 > 内置默认值。非法环境变量值不会让启动失败；adapter 忽略该变量并回退到下一层默认值，避免一个错误的调试变量让 CLI 完全不可用。日志和状态事件不得输出完整环境变量集合，只能暴露归一化后的 retry budget。
 
 上面算出的是本地退避。请求带着实现了 `retryCooldownMs` 的准入端口（目前只有主代理的 observer）时，普通重试（不含 off-peak 排队）的最终等待是 `max(本地退避, 端口报告的剩余冷却)`，冷却部分封顶 5 分钟；首次请求不读冷却。冷却拉长了等待、且 `jitter` 开着时，再往后加与 Retry-After 同一档的抖动（最多 20%、不超过 5 秒，总等待仍不超过 5 分钟）。空 completion 的那一次重试同样按这条规则等，并在 sleep 前归还准入票据；它的状态事件不转投票据，治理器仍按 `ended` 结算。`model_retry_scheduled.delayMs` 报的是最终等待；`model.retry.delay.resolved` 日志在叠加了冷却时另记 `admissionCooldownMs` 与 `backoffMs`。冷却从哪来见 `docs/dynamic-workflow/concurrency.md`「Where the port is bound」。
 
@@ -170,7 +170,7 @@ core recovery 的可观测性要求：
 - compact `preserveProviderStreamBoundaries=true` 的空 completion 不得因普通主请求
   规则增加额外重试。
 - 重试后的第二次 stream 成功时，最终只向 core 产出成功事件。
-- `model_retry_scheduled` 事件应保留 `reason=rate_limited`、`statusCode=429`、`nextAttempt` 和 `delayMs`，供 Drora app-server 转换为 `_meta.drora.apiRetry`。
+- `model_retry_scheduled` 事件应保留 `reason=rate_limited`、`statusCode=429`、`nextAttempt` 和 `delayMs`，供 Drora app-server 转换为 `_meta.zcode.apiRetry`。
 - 普通 adapter retry 的 `model_request_started attempt>1` 不应清空 `apiRetry`；下一次模型进展或成功完成才清空，避免重试状态闪烁。
 - provider SSE `event: error` 中携带非零业务 code 时，应归一为 `ProviderBusinessError`，最终用户看到 provider message，而不是空输出或 `finishReason: other`。
 - provider business error 可映射为 `HTTP 5xx` 或明确表示 provider 网络失败时，在首个已提交输出前应走统一 retry budget；达到上限后再发布最终失败。
@@ -184,8 +184,8 @@ core recovery 的可观测性要求：
 - SSE 总耗时超过 `modelStream.idleTimeoutMs` 但每个事件间隔都小于 idle timeout 时，应继续正常完成，不应触发普通 HTTP 总超时。
 - `modelStream.idleTimeoutMs` 配置应从 `~/.drora/cli/config.json` 进入 runtime config，并传入 `AiSdkModelAdapter`。
 - iterator 在已经产出 `text_delta` 或 `tool_call` 后发生可重试网络错误时，不应自动重试。
-- core recovery 的 `model_request_started` 即使 adapter `attempt=1`，只要携带 `streamRecovery.retryNumber/maxRetries`，Drora UI、service runtime snapshot 和 protocol `_meta.drora.apiRetry` 都应展示对应的重试次数。
-- `DRORA_MODEL_RETRY_MAX_RETRIES` 覆盖默认 retry budget，且 `maxAttempts` 仍按“首次请求 + 重试次数”上报。
+- core recovery 的 `model_request_started` 即使 adapter `attempt=1`，只要携带 `streamRecovery.retryNumber/maxRetries`，Drora UI、service runtime snapshot 和 protocol `_meta.zcode.apiRetry` 都应展示对应的重试次数。
+- `ZCODE_MODEL_RETRY_MAX_RETRIES` 覆盖默认 retry budget，且 `maxAttempts` 仍按“首次请求 + 重试次数”上报。
 - `modelRetryBudget = single-attempt` 时，429 等瞬态失败不得发布 `model_retry_scheduled`，首次失败即抛出 adapter error，状态事件 `maxAttempts` 为 1；流式与非流式同样适用。
-- `DRORA_MODEL_RETRY_BASE_DELAY_MS`、`DRORA_MODEL_RETRY_BACKOFF_FACTOR`、`DRORA_MODEL_RETRY_MAX_DELAY_MS` 覆盖指数退避默认值。
+- `ZCODE_MODEL_RETRY_BASE_DELAY_MS`、`ZCODE_MODEL_RETRY_BACKOFF_FACTOR`、`ZCODE_MODEL_RETRY_MAX_DELAY_MS` 覆盖指数退避默认值。
 - 显式 adapter `retry` 选项优先于环境变量；非法环境变量值回退默认值。

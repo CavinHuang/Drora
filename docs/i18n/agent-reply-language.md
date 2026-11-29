@@ -46,7 +46,7 @@ CLI 主线程 collectInputAttachments（轮首 / 完整工具批次后 / 纯文�
 - 冷重启：Host 先从 InitLocal 拿到值，再 spawn CLI，CLI 不会读到"尚未加载"而误发清除公告。
 - Host 不向 CLI 推送语言变化。只有正在执行的会话才拉取；空闲、dormant 会话和空闲 CLI 进程都不读取。
 - "已经公告过什么"只看历史，冷恢复不需要额外状态。
-- `DRORA_CLIENT_LANGUAGE`（spawn 时注入，用于 `X-Client-Language`）跟随界面语言，与回复语言无关。
+- `ZCODE_CLIENT_LANGUAGE`（spawn 时注入，用于 `X-Client-Language`）跟随界面语言，与回复语言无关。
 
 ## Host 应答
 
@@ -66,7 +66,7 @@ CLI 主线程 collectInputAttachments（轮首 / 完整工具批次后 / 纯文�
 
 - Params：`{ sessionId }`，`.strict()`。`sessionId` 只用于 trace 与日志。
 - Result：`{ language: string | null }`，`.strict()`。字符串去掉首尾空格后非空，最多 256 个字符。`null` 表示没有设置。
-- 超时：`DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS = 2_000`。
+- 超时：`ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS = 2_000`。
 - Host 在 workspace 路由守卫之前处理它：值是 Host 级的，不按 workspace 路由；放在守卫之后，服务多个 workspace 的 CLI 会被误拒。
 
 方法放在旧协议文件里：CLI→Host 反向请求（如 `subagents/readRuntimeConfig`、`session/requestRuntimePreferences`）只存在于这一层；它读取 Host 设置，不是聊天能力，不受 [Drora Protocol](../drora-protocol.md)"旧协议不承接新的聊天能力"的限制。

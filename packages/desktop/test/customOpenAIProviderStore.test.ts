@@ -23,7 +23,7 @@ describe("custom OpenAI Provider E2E seed", () => {
       cliConfigFile,
       JSON.stringify({ mcp: { example: { command: "example" } } }),
     );
-    vi.stubEnv("DRORA_E2E_HOME_DIR", homeDir);
+    vi.stubEnv("ZCODE_E2E_HOME_DIR", homeDir);
     vi.stubEnv("E2E_PROVIDER_RUNTIME_BASE_URL", "http://127.0.0.1:43123");
 
     const { seedCustomOpenAIChatCompletionsProvider } =
@@ -119,7 +119,7 @@ describe("custom OpenAI Provider E2E seed", () => {
 
   it("E2E 观察保留 Coding Plan API Key，而不把已保存凭据投影为空", async () => {
     const homeDir = await mkdtemp(join(tmpdir(), "drora-provider-key-read-"));
-    vi.stubEnv("DRORA_E2E_HOME_DIR", homeDir);
+    vi.stubEnv("ZCODE_E2E_HOME_DIR", homeDir);
     await writeFileWithParents(
       join(homeDir, ".drora", "v2", "provider_config.json"),
       JSON.stringify({
@@ -162,7 +162,7 @@ describe("custom OpenAI Provider E2E seed", () => {
         },
       ]),
     );
-    vi.stubEnv("DRORA_E2E_HOME_DIR", homeDir);
+    vi.stubEnv("ZCODE_E2E_HOME_DIR", homeDir);
 
     const { readModelProviders } = await import("./e2e/helpers/desktop-app.js");
     expect(await readModelProviders()).toEqual([]);

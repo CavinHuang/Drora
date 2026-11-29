@@ -1,5 +1,5 @@
 import {
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
   OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS,
 } from "@drora/contracts";
 
@@ -9,7 +9,7 @@ export function normalizeDroraOfficialMarketplace<T extends { name: string; raw?
   trustedId: string | undefined,
 ): T {
   if (
-    trustedId !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE ||
+    trustedId !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE ||
     manifest.name !== OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS
   ) {
     return manifest;
@@ -17,9 +17,9 @@ export function normalizeDroraOfficialMarketplace<T extends { name: string; raw?
   const raw = manifest.raw;
   return {
     ...manifest,
-    name: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+    name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
     ...(raw && typeof raw === "object" && !Array.isArray(raw)
-      ? { raw: { ...raw, name: DRORA_OFFICIAL_PLUGIN_MARKETPLACE } }
+      ? { raw: { ...raw, name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } }
       : {}),
   };
 }

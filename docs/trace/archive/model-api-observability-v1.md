@@ -649,12 +649,12 @@ OTEL_EXPORTER_OTLP_ENDPOINT          # 次选，CLI 自动追加 /v1/traces
 OTEL_EXPORTER_OTLP_TRACES_HEADERS    # 优先于 OTEL_EXPORTER_OTLP_HEADERS
 OTEL_SERVICE_NAME                    # 默认 drora-cli-agent
 OTEL_RESOURCE_ATTRIBUTES
-DRORA_MODEL_TELEMETRY_ENABLED        # false/0/off/disabled 可强制关闭
+ZCODE_MODEL_TELEMETRY_ENABLED        # false/0/off/disabled 可强制关闭
 ```
 
 Desktop main 只把 allowlist 内的 OTLP 配置定向传给 host，并丢弃外部传入的 UID hash、Identity State、Device MID 和 Runtime Surface，避免环境变量伪造身份。Host 初始化 services 时立即捕获 OTLP 配置并从公共 `process.env` 删除；启动 Agent 时再注入，CLI bootstrap 捕获后同样删除。因此认证 Header 不会进入 Bash、MCP 或 Tool 子进程。Desktop UID 从 OAuth Profile 读取后在 Host 内做 SHA-256 伪名化，原值不跨 Agent 边界；该散列仍是可关联标识符，并非匿名数据。Device MID 复用 App 已有 `telemetry-state.json`。
 
-当前 App 内置的 `DRORA_ARMS_RUM_ENDPOINT` 是 `/rum/web/v2`，不能推导 OTLP 地址或复用 RUM 鉴权。部署环境必须另外提供目标 ARMS Workspace 的 OTLP Endpoint/Header；缺失时新链路明确 No-op，原 RUM、SQLite 和 `/event/report` 均保持运行。
+当前 App 内置的 `ZCODE_ARMS_RUM_ENDPOINT` 是 `/rum/web/v2`，不能推导 OTLP 地址或复用 RUM 鉴权。部署环境必须另外提供目标 ARMS Workspace 的 OTLP Endpoint/Header；缺失时新链路明确 No-op，原 RUM、SQLite 和 `/event/report` 均保持运行。
 
 ### 11.1 Desktop 正式安装包配置交付
 
@@ -662,18 +662,18 @@ Desktop main 只把 allowlist 内的 OTLP 配置定向传给 host，并丢弃外
 以下专用变量向 Desktop Main 注入部署默认值：
 
 ```text
-DRORA_PACKAGED_AGENT_OTEL_ENDPOINT
-DRORA_PACKAGED_AGENT_OTEL_HEADERS
-DRORA_PACKAGED_AGENT_OTEL_SERVICE_NAME   # 可选，默认 drora-cli-agent
+ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT
+ZCODE_PACKAGED_AGENT_OTEL_HEADERS
+ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME   # 可选，默认 drora-cli-agent
 ```
 
 它们只用于构建 Desktop Main，不直接作为通用 `OTEL_*` 变量暴露给 pnpm、
 electron-builder 或其他构建子进程。运行时再映射为 Agent 已支持的标准字段：
 
 ```text
-DRORA_PACKAGED_AGENT_OTEL_ENDPOINT     -> OTEL_EXPORTER_OTLP_ENDPOINT
-DRORA_PACKAGED_AGENT_OTEL_HEADERS      -> OTEL_EXPORTER_OTLP_HEADERS
-DRORA_PACKAGED_AGENT_OTEL_SERVICE_NAME -> OTEL_SERVICE_NAME
+ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT     -> OTEL_EXPORTER_OTLP_ENDPOINT
+ZCODE_PACKAGED_AGENT_OTEL_HEADERS      -> OTEL_EXPORTER_OTLP_HEADERS
+ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME -> OTEL_SERVICE_NAME
 ```
 
 ```text

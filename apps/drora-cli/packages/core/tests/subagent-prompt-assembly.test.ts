@@ -67,7 +67,7 @@ function createParentContextSourcePort() {
           sources: [
             {
               scope: "user" as const,
-              filePath: "/Users/test/.drora/AGENTS.md",
+              filePath: "/Users/test/.zcode/AGENTS.md",
               fileName: "AGENTS.md",
               content: USER_AGENTS_INSTRUCTION,
               bytesRead: USER_AGENTS_INSTRUCTION.length,

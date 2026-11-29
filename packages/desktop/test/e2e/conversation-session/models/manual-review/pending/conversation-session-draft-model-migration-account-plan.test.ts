@@ -42,7 +42,7 @@ const TEAM_CONNECTION_KEY = "team:bigmodel:product-team-a:org-team-a:proj-team-a
 const NOTICE_ZH_CN = "E2E 账号套餐文案：草稿模型已按服务端规则切换";
 
 async function setMockClientConfigs(configs: Record<string, unknown>) {
-  const baseUrl = process.env.DRORA_E2E_CODING_PLAN_MOCK_URL?.trim();
+  const baseUrl = process.env.ZCODE_E2E_CODING_PLAN_MOCK_URL?.trim();
   if (!baseUrl) throw new Error("coding plan team mock 未启动，无法下发 client/configs");
   const response = await fetch(`${baseUrl}/__e2e/coding-plan/client-configs`, {
     body: JSON.stringify({ configs }),

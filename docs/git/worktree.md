@@ -405,7 +405,7 @@ interface ManagedWorktreeCreation {
     <仓库名>/                    linked worktree，`.git` 是一个文件
 ```
 
-- 数据根目录与 Host、CLI 一致：`DRORA_DATA_BASE_DIR` 优先，否则 homedir。bucket 只有 4 位，用来控制 Windows 路径长度。
+- 数据根目录与 Host、CLI 一致：`ZCODE_DATA_BASE_DIR` 优先，否则 homedir。bucket 只有 4 位，用来控制 Windows 路径长度。
 - 受管判定：路径符合两级布局；出现在源仓库的 `git worktree list --porcelain` 中；`.git` 是文件且 `git rev-parse --git-common-dir` 指向源仓库。不满足的条目不显示，也不允许删除。
 - 项目主目录可能是仓库的子目录（monorepo）。worktree 总是检出整个仓库，任务 cwd 取 `<worktree 根>/<主目录相对仓库 toplevel 的路径>`。起点中没有这个子目录时，创建失败（`start-ref-missing-subdir`）。
 
@@ -543,7 +543,7 @@ CLI 现在用 workspace key 分组了 MCP 配置池、workspace 配置与展示�
 
 | 状态                                                                     | 跟随                       | 说明                                                  |
 | ------------------------------------------------------------------------ | -------------------------- | ----------------------------------------------------- |
-| 工作目录、AGENTS.md、`.drora` 下的 settings、hook 声明、skills、commands | 会话 cwd（worktree）       | 这些文件随所选分支的版本变化                          |
+| 工作目录、AGENTS.md、`.zcode` 下的 settings、hook 声明、skills、commands | 会话 cwd（worktree）       | 这些文件随所选分支的版本变化                          |
 | Hook Trust 记录、权限记录、记忆                                          | 源仓库（经 resolver 映射） | 不必在每个 worktree 中重新授权或重建，见 §6.6.3、§7.3 |
 | MCP 连接池（含 `isolation: "workspace"` 的共享连接）                     | 会话 cwd（worktree）       | stdio MCP 进程的工作目录就是会话 cwd，见下文          |
 | 模型选择、运行时偏好、sessions-index、Settings 的 workspace 行           | workspace key（项目）      | 工作区级状态                                          |
@@ -559,7 +559,7 @@ MCP 连接池不跟随项目：stdio MCP 进程以会话 cwd 为工作目录，w
 
 效果：hook 声明从 worktree 的文件读取，信任记录和源仓库共用。内容与源仓库已信任版本相同的 hook 直接运行；只有在所选分支中内容被修改的 hook 会 pending 一次。在 worktree 中授予或撤销信任，对源仓库和它的所有 worktree 同时生效。
 
-审核入口（ZP-20261110-06，WT-41）：Settings 行的 workspace key 仍是项目，但发现目录要和 Runtime 一致。从 worktree 任务点「去审核」时，导航意图带上会话 cwd。钩子设置页在该项目范围下按 cwd 发现声明、计算 digest，并在列表上方的审核提示中写明「信任将同时作用于源仓库 <路径> 及其 worktree」。行内「信任」提交的 bundle 与 reviewItemId 和 Runtime 一致，所以走会话审核通道；信任后任务的待审核提示消失。该模式只允许信任，不提供新建、编辑、开关和导入，避免配置写进 worktree 的 `.drora/config.json`；也不被其他项目的审核请求自动切走范围。用户在范围菜单中手动切换后，设置页回到按项目目录读写。其他入口（含设置页侧栏）打开钩子时不带 cwd，行为不变。手机远控不读取 worktree 任务元数据，仍按项目目录发现。
+审核入口（ZP-20261110-06，WT-41）：Settings 行的 workspace key 仍是项目，但发现目录要和 Runtime 一致。从 worktree 任务点「去审核」时，导航意图带上会话 cwd。钩子设置页在该项目范围下按 cwd 发现声明、计算 digest，并在列表上方的审核提示中写明「信任将同时作用于源仓库 <路径> 及其 worktree」。行内「信任」提交的 bundle 与 reviewItemId 和 Runtime 一致，所以走会话审核通道；信任后任务的待审核提示消失。该模式只允许信任，不提供新建、编辑、开关和导入，避免配置写进 worktree 的 `.zcode/config.json`；也不被其他项目的审核请求自动切走范围。用户在范围菜单中手动切换后，设置页回到按项目目录读写。其他入口（含设置页侧栏）打开钩子时不带 cwd，行为不变。手机远控不读取 worktree 任务元数据，仍按项目目录发现。
 
 ```text
 worktree 任务 ──[去审核]──► intent {section: hooks, scopeKey: 项目 key, hookWorkspacePath: cwd}
@@ -716,7 +716,7 @@ forkAssistant: {
 
 ## 12. 验收场景
 
-桌面 E2E：`packages/desktop/test/e2e/git/worktrees/manual-review/pending/git-managed-worktree.test.ts` 覆盖 WT-01、WT-05、WT-08、WT-09、WT-29、WT-30、WT-34、WT-35，状态为 manual-review 待人工评审，评审后按 `e2e-case-lifecycle` 转正。回放命令：`DRORA_E2E_MANUAL_REVIEW=1 E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/git/managed-worktree.json pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/git/worktrees/manual-review/pending/git-managed-worktree.test.ts'`；fixture 是合成的固定回复，用例不依赖模型内容。2026-11-04 macOS 回放 4/4 通过。其余场景尚无桌面 E2E；WT-31 / WT-32 的竞态只有 CLI 侧 `session/releaseUnderDirectory` 的独立测试，Host 租约未做并发 E2E。CLI 侧另有独立测试（会话 cwd、历史标记、fork 到 cwd、冷恢复、sessions-index、权限与记忆派生）。WT-36 / WT-37 / WT-38 由 CLI 集成测试 `apps/drora-cli/packages/bootstrap/tests/v4-worktree-cwd.test.ts` 覆盖（WT-36 只在大小写不敏感的文件系统上执行）；WT-39 由 CLI 的 `official-mcp-auth-port`、`mcp-connection-pool`、`mcp-tool-bridge` 测试覆盖会话 key 的传递，Host 注入 workspace 的一侧没有自动化测试；这四项都没有桌面 E2E。未实跑 Windows / Linux，未做深浅主题视觉验收。
+桌面 E2E：`packages/desktop/test/e2e/git/worktrees/manual-review/pending/git-managed-worktree.test.ts` 覆盖 WT-01、WT-05、WT-08、WT-09、WT-29、WT-30、WT-34、WT-35，状态为 manual-review 待人工评审，评审后按 `e2e-case-lifecycle` 转正。回放命令：`ZCODE_E2E_MANUAL_REVIEW=1 E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/git/managed-worktree.json pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/git/worktrees/manual-review/pending/git-managed-worktree.test.ts'`；fixture 是合成的固定回复，用例不依赖模型内容。2026-11-04 macOS 回放 4/4 通过。其余场景尚无桌面 E2E；WT-31 / WT-32 的竞态只有 CLI 侧 `session/releaseUnderDirectory` 的独立测试，Host 租约未做并发 E2E。CLI 侧另有独立测试（会话 cwd、历史标记、fork 到 cwd、冷恢复、sessions-index、权限与记忆派生）。WT-36 / WT-37 / WT-38 由 CLI 集成测试 `apps/drora-cli/packages/bootstrap/tests/v4-worktree-cwd.test.ts` 覆盖（WT-36 只在大小写不敏感的文件系统上执行）；WT-39 由 CLI 的 `official-mcp-auth-port`、`mcp-connection-pool`、`mcp-tool-bridge` 测试覆盖会话 key 的传递，Host 注入 workspace 的一侧没有自动化测试；这四项都没有桌面 E2E。未实跑 Windows / Linux，未做深浅主题视觉验收。
 
 | ID    | 场景                                                                | 预期                                                                                                              |
 | ----- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

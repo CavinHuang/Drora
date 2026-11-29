@@ -17,7 +17,7 @@ import type {
   McpAppsOpenDirectoryPickerResult,
 } from "@drora/shared/mcp-apps";
 
-/** `window.drora` / `window.openai` 的公开形状；实现在 aliasRuntime / openaiAlias，两边只依赖这里。 */
+/** `window.zcode` / `window.openai` 的公开形状；实现在 aliasRuntime / openaiAlias，两边只依赖这里。 */
 export interface DroraAliasApi {
   readonly toolInput: Record<string, unknown> | null;
   readonly toolOutput: unknown;

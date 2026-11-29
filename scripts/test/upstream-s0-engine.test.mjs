@@ -262,6 +262,13 @@ test("规则 0 占位：官方驼峰版本头、CUA 插件真实包名、裸段 
     'export const CLOUD_HERO_MESSAGE_CHANNEL = "zcode-cloud-hero-v1" as const;',
     '{\n        name: "zcode",\n        version: "9.8.7",\n      }',
     '[{ name: "zcode", apiKey: "bigmodel-personal-api-key" }]',
+    // 工件链接协议与远端握手类型保持官方
+    'return ref.startsWith("zcode-artifact://") ? ref : null;',
+    'type: "zcode-hello-ack",',
+    // 规则 2 退役：环境变量键与 ZCODE_* 标识符保持官方
+    'const configuredHome = process.env.ZCODE_HOME?.trim();',
+    'export const ZCODE_VERSION = "4.0.0";',
+    '"ZCODE_CUA_PERMISSION_BROKER_SOCKET"',
   ];
   assert.equal(
     transformContent([...literals, "ZCode 品牌"].join("\n")),
@@ -609,4 +616,64 @@ test("01 分类器拒绝缺失及不可读的必需变换文件", (t) => {
   fs.rmdirSync(f.file("theirs/added.txt"));
   f.write("theirs/added.txt", "new");
   assert.equal(JSON.parse(ok(classify()).stdout).total, 3);
+});
+
+test("规则 3 收窄：只有用户数据目录、内部属性名与产品身份改成 .drora，其余 .zcode 保持官方（台账 77）", () => {
+  // 用户口径：服务相关与外部契约以官方为准，改名只动产品名；用户数据目录保持 ~/.drora，项目内目录回官方 .zcode/。
+  const renamed = [
+    ['join(homedir(), ".zcode", "cli", "log")', 'join(homedir(), ".drora", "cli", "log")'],
+    ['join(resolveUserHomeDir(), ".zcode", "AGENTS.md")', 'join(resolveUserHomeDir(), ".drora", "AGENTS.md")'],
+    ['join(dataBaseDir, ".zcode", "v2")', 'join(dataBaseDir, ".drora", "v2")'],
+    ['"~/.zcode/v2（配置、凭据、日志）"', '"~/.drora/v2（配置、凭据、日志）"'],
+    ['export const SAVED_WORKFLOW_GLOBAL_DIR = ".zcode/workflows";', 'export const SAVED_WORKFLOW_GLOBAL_DIR = ".drora/workflows";'],
+    ['posix.join(".zcode", "cli", "log"); archivePrefix: ".zcode/cli/log"', 'posix.join(".drora", "cli", "log"); archivePrefix: ".drora/cli/log"'],
+    ['const SEED_MARKER_FILE = ".zcode-bundled-skills-seed.json";', 'const SEED_MARKER_FILE = ".drora-bundled-skills-seed.json";'],
+    ['services.zcodeAgentService.x(); createLogger("bootstrap.zcode_protocol")', 'services.droraAgentService.x(); createLogger("bootstrap.drora_protocol")'],
+    ['HELPER_BUNDLE_ID = "dev.zcode.cua-helper"; join(appData, "ai.z.zcode", "store.json")', 'HELPER_BUNDLE_ID = "dev.drora.cua-helper"; join(appData, "ai.z.drora", "store.json")'],
+  ];
+  const kept = [
+    'join(workspacePath, ".zcode", "config.json")',
+    'join(workingDirectory, ".zcode", "agents")',
+    'resolve(workingDirectory, ".zcode", "config.json")',
+    'export const SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows";',
+    'export const WORKFLOW_DRAFTS_DIR = ".zcode/workflow-drafts";',
+    'const ZCODE_DIR = ".zcode";',
+    '"`.zcode/agents/*.md` frontmatter"',
+    'basename(configDirectory) === ".zcode"',
+    '".zcodeignore"',
+    '".zcode-site.json"',
+    'join(workspacePath, ".zcode-share")',
+  ];
+  for (const [input, expected] of renamed) assert.equal(transformContent(input), expected, input);
+  for (const input of kept) assert.equal(transformContent(input), input, input);
+  // 同一行里两支分别是工作区与用户目录
+  assert.equal(
+    transformContent('workspacePath ? join(baseDir, ".zcode") : join(baseDir, ".zcode", "cli")'),
+    'workspacePath ? join(baseDir, ".zcode") : join(baseDir, ".drora", "cli")',
+  );
+  assert.equal(
+    transformContent('userConfigDirSegments: [".zcode", "cli"],\n  workspaceConfigDirSegments: [".zcode"],'),
+    'userConfigDirSegments: [".drora", "cli"],\n  workspaceConfigDirSegments: [".zcode"],',
+  );
+});
+
+test("负载命名空间与 window.zcode 全局桥保持官方（台账 77）", () => {
+  const kept = [
+    "const host = window.zcode;",
+    "contextBridge.exposeInMainWorld(\"zcode\", {",
+    'Object.defineProperty(window, "zcode", { value: runtime.zcode,',
+    "_meta: {\n      ...meta,\n      zcode: {",
+    'readStringFromNestedRecord(raw, ["_meta", "zcode", "nickname"])',
+    'zcode: z.string().regex(ENGINE_RANGE_PATTERN, "engines.zcode must be ^x.y.z or x.y.z")',
+    "const required = engines.data.engines.zcode;",
+    '"com.zcode/official-mcp-auth"',
+    "credentials.zcodejwttoken",
+    "type: \"zcode_official\"",
+  ];
+  for (const input of kept) {
+    // ZcodeAliasApi 这类驼峰类型名仍按规则 6 改名，这里只断言裸 zcode 不动
+    assert.equal(transformContent(input), input.replace("ZcodeAliasApi", "DroraAliasApi"), input);
+  }
+  // 内部映射键不受影响，照常改名
+  assert.equal(transformContent('zcode: "ZCode"'), 'drora: "Drora"');
 });

@@ -3,7 +3,7 @@ import { SummaryGroupBoundaryContext } from "@/v4/conversationRowContext.js";
 import { ConsecutiveSummaryGroup } from "@/ToolCallBlocks/ToolSummaryRow.js";
 /* oxlint-disable eslint(max-lines) -- Share 与 Desktop 共用的只读 Row/turn presentation 需要保持在同一安全边界。
  * 安全边界约束：本文件被匿名公开分享页（packages/web/src/share）直接引用，新增依赖必须考虑
- * 公开页 bundle 体积与无 Desktop 宿主（window.drora / PlatformProvider / tab store）的运行环境；
+ * 公开页 bundle 体积与无 Desktop 宿主（window.zcode / PlatformProvider / tab store）的运行环境；
  * Desktop 专属能力（如 open-with 子树）一律由消费方经组件注入，不得静态 import。 */
 import { ToolPresentation } from "@/ToolCallBlocks/ToolPresentation.js";
 import {
@@ -430,12 +430,12 @@ function resolveImportedArtifactPath(
   workspacePath: string,
   workspaceRelativePath: string | undefined,
 ): string | null {
-  // 取舍：这里只校验形状（.drora-share/<dir>/shared-artifacts/<file> 四段），刻意不把
+  // 取舍：这里只校验形状（.zcode-share/<dir>/shared-artifacts/<file> 四段），刻意不把
   // 段 2 与导入记录的 shareId 交叉比对。元数据由本端导入服务自写（conversationShareService
   // 落盘时用 sanitizeFileSegment(share_id) 作目录名），自洽；若在 UI 侧比对，就得复制
   // service 层的 sanitize 规则，两边漂移会让合法导入静默丢打开按钮，而收益仅是防住
   // 「指向另一 share 目录」这种一致性噪声——路径仍被限制在 workspace 的
-  // .drora-share/*/shared-artifacts/ 内，无越权读放大。
+  // .zcode-share/*/shared-artifacts/ 内，无越权读放大。
   const normalizedPath = workspaceRelativePath?.trim();
   if (!normalizedPath || isAbsoluteFilePath(normalizedPath)) {
     return null;
@@ -445,7 +445,7 @@ function resolveImportedArtifactPath(
   if (
     segments.length !== 4 ||
     segments.some((segment) => !segment || segment === "." || segment === "..") ||
-    segments[0] !== ".drora-share" ||
+    segments[0] !== ".zcode-share" ||
     segments[2] !== "shared-artifacts"
   ) {
     return null;

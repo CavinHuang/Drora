@@ -19,7 +19,7 @@ import {
   HISTORY_FIRST_TEXT,
 } from "#e2e/helpers/session-history-first-fixture";
 
-const root = join(DEFAULT_WORKSPACE, ".drora", "history-first-e2e");
+const root = join(DEFAULT_WORKSPACE, ".zcode", "history-first-e2e");
 
 describe("HF04：旧标题迁移与历史首帧边界", () => {
   after(async () => {

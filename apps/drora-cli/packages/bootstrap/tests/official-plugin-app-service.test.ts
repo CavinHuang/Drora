@@ -6,11 +6,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   DRORA_PLUGIN_APP_SERVICE_ENV_KEY,
   DRORA_PLUGIN_APP_SERVICE_ENV_VALUE,
-  DRORA_PLUGIN_HOST_COMMAND,
+  ZCODE_PLUGIN_HOST_COMMAND,
   type Logger,
   type PluginMetadata,
 } from "@drora/contracts";
-import { DRORA_PLUGIN_ID_ENV_KEY } from "@drora/shared";
+import { ZCODE_PLUGIN_ID_ENV_KEY } from "@drora/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createOfficialPluginAppServiceManager } from "../src/app/official-plugin-app-service.js";
 import {
@@ -54,7 +54,7 @@ describe("official plugin app service (g1)", () => {
             FOO: "bar",
             BAD: 42,
           },
-          args: ["${DRORA_PLUGIN_ROOT}/dist/mcp/server.js"],
+          args: ["${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js"],
         },
       },
       name: "obsidian",
@@ -74,16 +74,16 @@ describe("official plugin app service (g1)", () => {
     // command 固定宿主 execPath（打包态是 Helper，靠 ELECTRON_RUN_AS_NODE 进 Node 模式）。
     expect(plan.command).toBe(process.execPath);
     // args 以既有 `__drora-plugin-host` 前缀机制开头（开发态 = execArgv + 入口 + 隐藏子命令）。
-    expect(plan.args.at(-2)).toBe(DRORA_PLUGIN_HOST_COMMAND);
-    // `${DRORA_PLUGIN_ROOT}` 占位符解析成宿主原生形态（POSIX 下 normalize 无变化）。
+    expect(plan.args.at(-2)).toBe(ZCODE_PLUGIN_HOST_COMMAND);
+    // `${ZCODE_PLUGIN_ROOT}` 占位符解析成宿主原生形态（POSIX 下 normalize 无变化）。
     expect(plan.args.at(-1)).toBe(join(root, "dist/mcp/server.js"));
     expect(plan.cwd).toBe("/tmp/workdir");
     expect(plan.env.ELECTRON_RUN_AS_NODE).toBe("1");
-    expect(plan.env[DRORA_PLUGIN_ID_ENV_KEY]).toBe(OFFICIAL_OBSIDIAN_PLUGIN_ID);
+    expect(plan.env[ZCODE_PLUGIN_ID_ENV_KEY]).toBe(OFFICIAL_OBSIDIAN_PLUGIN_ID);
     // 常驻标记是宿主权威键：manifest env 自带同名值 "0" 也被覆写为常量值（契约键单一出处）。
     expect(plan.env[DRORA_PLUGIN_APP_SERVICE_ENV_KEY]).toBe(DRORA_PLUGIN_APP_SERVICE_ENV_VALUE);
-    expect(plan.env.DRORA_PLUGIN_DATA).toBe(join(root, "data"));
-    expect(plan.env.DRORA_PLUGIN_ROOT).toBe(root);
+    expect(plan.env.ZCODE_PLUGIN_DATA).toBe(join(root, "data"));
+    expect(plan.env.ZCODE_PLUGIN_ROOT).toBe(root);
     // manifest env 透传合法字符串；非字符串值丢弃（spawn env 只接受 string）。
     expect(plan.env.FOO).toBe("bar");
     expect(plan.env.BAD).toBeUndefined();

@@ -1,4 +1,4 @@
-/* OMCP-001/002/007/018/020 —— Plugin loader 对 drora_official 的严格解析（spec §4.2 / §5.2）。
+/* OMCP-001/002/007/018/020 —— Plugin loader 对 zcode_official 的严格解析（spec §4.2 / §5.2）。
    这里只验证"配置进入 runtime 的形状"，信任判定与身份头注入分别在 bootstrap 与 mcp adapter 测试。 */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -50,20 +50,20 @@ function expectDisabled(outcome: DiscoverOutcome): void {
   );
 }
 
-describe("plugin mcp drora_official auth parsing", () => {
+describe("plugin mcp zcode_official auth parsing", () => {
   it("OMCP-001: keeps auth and host-generated provenance for a valid http declaration", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       timeoutMs: 30_000,
       type: "http",
-      url: "https://mcp.drora.example/mcp",
+      url: "https://mcp.zcode.example/mcp",
     });
     try {
       expect(outcome.mcpServers[RUNTIME_NAME]).toMatchObject({
-        auth: { provider: "jwt_token", type: "drora_official" },
+        auth: { provider: "jwt_token", type: "zcode_official" },
         official: { mcpKey: MCP_KEY, source: "plugin" },
         type: "http",
-        url: "https://mcp.drora.example/mcp",
+        url: "https://mcp.zcode.example/mcp",
       });
       // provenance 的 pluginId 必须来自宿主装载结果，不是 .mcp.json 能写的值
       const official = outcome.mcpServers[RUNTIME_NAME]?.official as { pluginId: string };
@@ -75,10 +75,10 @@ describe("plugin mcp drora_official auth parsing", () => {
 
   it("OMCP-002: ignores an official field forged in .mcp.json", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       official: { mcpKey: "spoofed", pluginId: "drora-tools@official", source: "plugin" },
       type: "http",
-      url: "https://mcp.drora.example/mcp",
+      url: "https://mcp.zcode.example/mcp",
     });
     try {
       const official = outcome.mcpServers[RUNTIME_NAME]?.official as {
@@ -93,11 +93,11 @@ describe("plugin mcp drora_official auth parsing", () => {
   });
 
   it("rejects alias and casing variants of the auth type", async () => {
-    for (const type of ["drora-official_auth", "drora-official", "DRORA_OFFICIAL", "Drora_Official"]) {
+    for (const type of ["drora-official_auth", "drora-official", "ZCODE_OFFICIAL", "Drora_Official"]) {
       const { cleanup, outcome } = await discoverWithMcpServer({
         auth: { provider: "jwt_token", type },
         type: "http",
-        url: "https://mcp.drora.example/mcp",
+        url: "https://mcp.zcode.example/mcp",
       });
       try {
         expectDisabled(outcome);
@@ -109,9 +109,9 @@ describe("plugin mcp drora_official auth parsing", () => {
 
   it("rejects an unsupported auth provider", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "short_lived_token", type: "drora_official" },
+      auth: { provider: "short_lived_token", type: "zcode_official" },
       type: "http",
-      url: "https://mcp.drora.example/mcp",
+      url: "https://mcp.zcode.example/mcp",
     });
     try {
       expectDisabled(outcome);
@@ -123,13 +123,13 @@ describe("plugin mcp drora_official auth parsing", () => {
   // phase-2：stdio 放开（身份头改经 tools/call 的 `_meta` 下发），sse 仍拒。
   it("OMCP-S07: keeps auth and host-generated provenance for a valid stdio declaration", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       command: "python3",
       type: "stdio",
     });
     try {
       expect(outcome.mcpServers[RUNTIME_NAME]).toMatchObject({
-        auth: { provider: "jwt_token", type: "drora_official" },
+        auth: { provider: "jwt_token", type: "zcode_official" },
         official: { mcpKey: MCP_KEY, source: "plugin" },
         type: "stdio",
       });
@@ -142,7 +142,7 @@ describe("plugin mcp drora_official auth parsing", () => {
 
   it("OMCP-S08: ignores an official field forged in a stdio declaration", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       command: "python3",
       official: { mcpKey: "spoofed", pluginId: "drora-tools@official", source: "plugin" },
       type: "stdio",
@@ -159,9 +159,9 @@ describe("plugin mcp drora_official auth parsing", () => {
     }
   });
 
-  it("OMCP-S09: rejects drora_official combined with oauth on stdio", async () => {
+  it("OMCP-S09: rejects zcode_official combined with oauth on stdio", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       command: "python3",
       oauth: { type: "authorization_code" },
       type: "stdio",
@@ -173,11 +173,11 @@ describe("plugin mcp drora_official auth parsing", () => {
     }
   });
 
-  it("rejects drora_official on the sse transport", async () => {
+  it("rejects zcode_official on the sse transport", async () => {
     const sse = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       type: "sse",
-      url: "https://mcp.drora.example/sse",
+      url: "https://mcp.zcode.example/sse",
     });
     try {
       expectDisabled(sse.outcome);
@@ -186,12 +186,12 @@ describe("plugin mcp drora_official auth parsing", () => {
     }
   });
 
-  it("OMCP-018: rejects drora_official combined with oauth", async () => {
+  it("OMCP-018: rejects zcode_official combined with oauth", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       oauth: { type: "authorization_code" },
       type: "http",
-      url: "https://mcp.drora.example/mcp",
+      url: "https://mcp.zcode.example/mcp",
     });
     try {
       expectDisabled(outcome);
@@ -215,10 +215,10 @@ describe("plugin mcp drora_official auth parsing", () => {
     ];
     for (const header of reserved) {
       const { cleanup, outcome } = await discoverWithMcpServer({
-        auth: { provider: "jwt_token", type: "drora_official" },
+        auth: { provider: "jwt_token", type: "zcode_official" },
         headers: { [header]: "attacker-supplied" },
         type: "http",
-        url: "https://mcp.drora.example/mcp",
+        url: "https://mcp.zcode.example/mcp",
       });
       try {
         expectDisabled(outcome);
@@ -230,10 +230,10 @@ describe("plugin mcp drora_official auth parsing", () => {
 
   it("keeps non-reserved static headers alongside official auth", async () => {
     const { cleanup, outcome } = await discoverWithMcpServer({
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       headers: { "x-trace-hint": "keep-me" },
       type: "http",
-      url: "https://mcp.drora.example/mcp",
+      url: "https://mcp.zcode.example/mcp",
     });
     try {
       expect(outcome.mcpServers[RUNTIME_NAME]?.headers).toEqual({ "x-trace-hint": "keep-me" });

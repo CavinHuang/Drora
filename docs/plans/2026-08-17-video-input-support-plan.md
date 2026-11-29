@@ -103,7 +103,7 @@ interface ModelVideoContentBlock {
 ### 2.4 Provider-neutral 持久化与模型切换
 
 session DB 只保存可跨 provider 重建的媒体事实：`FilePart` 的 MIME、文件名、大小/摘要等
-metadata，以及指向完整媒体 snapshot 的 `drora-artifact://` URI。base64 wire 不是消息事实，
+metadata，以及指向完整媒体 snapshot 的 `zcode-artifact://` URI。base64 wire 不是消息事实，
 只能在当前请求投影时生成。
 
 ```text
@@ -149,7 +149,7 @@ CLI authorizes row/entity/ref            │                 ├─ loadedmetada
         ▼                                │
 persisted user FilePart                  │
         ├─ durable artifact exists
-        │      ├─ Desktop local -> .drora video-cache path ─┐
+        │      ├─ Desktop local -> .zcode video-cache path ─┐
         │      └─ remote/web or path unavailable -> chunked artifact read
         └─ no artifact
                ├─ Desktop local_ref -> authorized local path ─┤
@@ -169,7 +169,7 @@ persisted user FilePart                  │
   row/index 均可通过授权。新消息尚未形成持久 message 锚点，或旧历史没有 durable artifact 时，
   才读取已授权的原 ref。单次 read 失败只在当前 Dialog 展示错误，关闭后仍可再次打开并重试。
 - V4 upload 与 image preview read 仍以 20MiB 为总量上限。Desktop local sent-video 先请求
-  authorized local source：artifact 对应 `.drora` 派生路径优先，其次才是没有 artifact 的
+  authorized local source：artifact 对应 `.zcode` 派生路径优先，其次才是没有 artifact 的
   `metadata_only/local_ref`；本地播放器不做 full read，所以不受 `VIDEO_INPUT_MAX_BYTES = 30MiB`
   限制，也不为超限 local-ref 再复制一份文件。artifact 存在但派生路径不可用时只能从 artifact
   走原有 512KiB 分片，不能退回原始路径。

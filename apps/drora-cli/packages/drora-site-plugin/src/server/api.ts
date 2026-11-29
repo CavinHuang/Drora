@@ -5,7 +5,7 @@ import type { SitesFailureReason, SitesResult } from "../contract.ts";
  * OFFICIAL_MCP_AUTH_META_KEY 一致（跨进程协议常量，单测比对）。这里不 import shared 的主入口，
  * 免得把整个 shared 打进 server.mjs。
  */
-export const OFFICIAL_MCP_AUTH_META_KEY = "com.drora/official-mcp-auth";
+export const OFFICIAL_MCP_AUTH_META_KEY = "com.zcode/official-mcp-auth";
 
 const AUTH_REASONS = new Set<SitesFailureReason>([
   "official_auth_unavailable",

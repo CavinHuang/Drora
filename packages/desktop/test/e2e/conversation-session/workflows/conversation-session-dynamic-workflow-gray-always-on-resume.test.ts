@@ -293,7 +293,7 @@ describe("动态工作流 · 恢复停下的 run", () => {
 
     await expectActivityAvatarSummary(true);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "activity-mixed-avatar-order.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "activity-mixed-avatar-order.png"),
     );
 
     await stopFromCard(runId, "E2E_DWU_A_STOP_NOTED");
@@ -342,7 +342,7 @@ describe("动态工作流 · 恢复停下的 run", () => {
 
     await expectActivityAvatarSummary(false);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "activity-completed-avatars.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "activity-completed-avatars.png"),
     );
 
     // 命令只跑过一次：副作用文件只有一行。
@@ -561,7 +561,7 @@ describe("动态工作流 · 恢复停下的 run", () => {
       `[data-status-capsule-content="activity"] [data-activity-id="workflow:${runId}"] [data-activity-result="completed"]`,
     ).waitForDisplayed({ timeout: 30000 });
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "activity-workflow-resumed-completed.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "activity-workflow-resumed-completed.png"),
     );
     await browser.keys("Escape");
   });

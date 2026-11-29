@@ -31,7 +31,7 @@ Drora 为减少行为变化，继续使用现有 64K 作为默认值，并提供
 ### 纳入本次修复
 
 - 用户 provider config 的 `model.limit.output` 优先；catalog/models.dev 只补缺失能力事实。
-- 新增独立全局请求上限 `DRORA_EXPERIMENTAL_OUTPUT_TOKEN_MAX`，仅接受正整数，未配置或非法时默认 64,000。
+- 新增独立全局请求上限 `ZCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX`，仅接受正整数，未配置或非法时默认 64,000。
 - 正常请求的有效预算为 `min(modelLimit ?? globalCap, globalCap)`。
 - 主轮次和 Target Completion Verification 都属于正常模型请求，使用相同预算策略。
 - OpenAI Compatible、OpenAI Responses、Anthropic 都通过通用 `maxOutputTokens` 进入 AI SDK，并验证最终请求体字段。
@@ -65,7 +65,7 @@ catalog 只填充缺失值，不覆盖用户已经显式配置的值；缺失 me
 ### 请求预算
 
 ```ts
-const globalCap = positiveInteger(adapterEnv.DRORA_EXPERIMENTAL_OUTPUT_TOKEN_MAX) ?? 64_000;
+const globalCap = positiveInteger(adapterEnv.ZCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX) ?? 64_000;
 const modelLimit = positiveInteger(model.maxOutputTokens);
 const effectiveMaxOutputTokens = Math.min(modelLimit ?? globalCap, globalCap);
 ```
@@ -153,7 +153,7 @@ pnpm exec vitest run packages/services/test/modelProviderService.test.ts
 - [x] Target Completion Verification 改为传递原始模型能力值并设置 `maxOutputTokensSource: "model-capability"`，不再在 core 预先截断到 64K。
 - [x] `model.ts` 对 `model-capability` 不再调用 core 的固定 64K precap，让 adapter 统一计算；其他未标记调用保持现状。
 - [x] 将原有固定 cap 收窄为 `compact-output-tokens.ts` 中的 Compact 专用 64K 保护；普通请求不再复用该常量。
-- [x] 在 adapter 中集中解析 `DRORA_EXPERIMENTAL_OUTPUT_TOKEN_MAX`，按行为契约计算正常请求预算；不要根据 `providerKind` 省略 `openai`、`openai-compatible`、`gateway` 或 `custom` 的正常预算。
+- [x] 在 adapter 中集中解析 `ZCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX`，按行为契约计算正常请求预算；不要根据 `providerKind` 省略 `openai`、`openai-compatible`、`gateway` 或 `custom` 的正常预算。
 - [x] Anthropic 在有效预算计算完成后继续执行现有 fixed thinking budget 扣减；默认环境下现有 64K 行为不变。
 - [x] `compact-active.ts` 仅改为调用 Compact 专用裁剪函数，并用 compact 测试确认 summary budget 仍为 20,000、来源仍为 `runtime-default`。
 - [x] 用 core 测试确认主轮次和 Target Completion Verification 的来源均为 `model-capability`，并确认现有模型异常处理断言没有变化。
@@ -256,7 +256,7 @@ pnpm --dir apps/drora-cli lint
 ## 验收标准
 
 - 用户配置 `limit.output = 131072` 时，App 不再把它改写成 catalog 的 64000。
-- 默认全局上限下，模型能力 131072 的正常请求发送 64000；设置 `DRORA_EXPERIMENTAL_OUTPUT_TOKEN_MAX=131072` 后发送 131072。
+- 默认全局上限下，模型能力 131072 的正常请求发送 64000；设置 `ZCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX=131072` 后发送 131072。
 - 未提供模型能力时，正常请求发送默认 64000。
 - OpenAI Compatible、OpenAI Responses、Anthropic 的最终请求体分别出现正确标准字段。
 - 已验证的 OpenAI Compatible provider/model 组合以及 provider id 为 `openai` 的请求省略输出上限；通用 OpenAI Compatible 和自定义 Responses provider 保持发送。

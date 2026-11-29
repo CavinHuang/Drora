@@ -64,7 +64,7 @@ export async function createFixture(options: { recordHooks?: boolean } = {}): Pr
   const workspace = join(root, "workspace");
   const storageDir = join(root, "storage");
   await mkdir(workspace, { recursive: true });
-  process.env.DRORA_STORAGE_DIR = storageDir;
+  process.env.ZCODE_STORAGE_DIR = storageDir;
   const hookLog = join(root, "hook-inputs.jsonl");
   const hooks = options.recordHooks ? await recordingHooks(root, hookLog) : undefined;
   const bodies: WireBody[] = [];
@@ -108,7 +108,7 @@ export async function createFixture(options: { recordHooks?: boolean } = {}): Pr
   // shell 用隔离的 HOME，不读本机 shell 配置；PATH 等其余环境沿用测试进程。
   const home = join(root, "home");
   await mkdir(home, { recursive: true });
-  const env = { ...process.env, HOME: home, DRORA_STORAGE_DIR: storageDir };
+  const env = { ...process.env, HOME: home, ZCODE_STORAGE_DIR: storageDir };
 
   const waitForRequest = (predicate: (body: WireBody) => boolean) =>
     waitFor(() => bodies.some(predicate), waiters);
@@ -318,11 +318,11 @@ export function escapeRegExp(value: string): string {
 
 export function setupBashWireTest() {
   beforeEach(() => {
-    previousStorageDir = process.env.DRORA_STORAGE_DIR;
+    previousStorageDir = process.env.ZCODE_STORAGE_DIR;
   });
   afterEach(async () => {
-    if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-    else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+    if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+    else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
     if (fixture) {
       await fixture.close();
       await rm(fixture.root, { recursive: true, force: true });

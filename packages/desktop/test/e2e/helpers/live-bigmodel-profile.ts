@@ -10,7 +10,7 @@ const IMPORT_KEYS = [
   "oauth:bigmodel:refresh_token",
   "oauth:bigmodel:user_info",
   "oauth:active_provider",
-  "drorajwttoken",
+  "zcodejwttoken",
 ];
 
 /**
@@ -38,7 +38,7 @@ export async function importLiveBigModelCredentials(caseMarker: string): Promise
   const username = userInfo().username;
   const sourceCipher = createCredentialCipherProvider({
     env: {
-      DRORA_CREDENTIAL_SECRET: `drora-credential-fallback:${platform()}:${sourceHome}:${username}`,
+      ZCODE_CREDENTIAL_SECRET: `drora-credential-fallback:${platform()}:${sourceHome}:${username}`,
     },
   });
   const original = JSON.parse(
@@ -68,8 +68,8 @@ export async function importLiveBigModelCredentials(caseMarker: string): Promise
   setDataBaseDir(paths.homeDir);
   const targetCipher = createCredentialCipherProvider({
     env: {
-      DRORA_CREDENTIAL_SECRET:
-        process.env.DRORA_CREDENTIAL_SECRET ||
+      ZCODE_CREDENTIAL_SECRET:
+        process.env.ZCODE_CREDENTIAL_SECRET ||
         `drora-credential-fallback:${platform()}:${paths.homeDir}:${username}`,
     },
   });

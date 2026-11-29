@@ -222,7 +222,7 @@ export function createSubagentRuntimeConfigCache(reader: ConfigReader) {
       if (workspace) {
         const workspaceKey = key(workspace);
         workspaces.get(workspaceKey)?.dispose();
-        const project = documentScope(join(workspace.workspacePath, ".drora", "agents"), "project");
+        const project = documentScope(join(workspace.workspacePath, ".zcode", "agents"), "project");
         workspaces.set(workspaceKey, project);
         initializing.push(project);
       }

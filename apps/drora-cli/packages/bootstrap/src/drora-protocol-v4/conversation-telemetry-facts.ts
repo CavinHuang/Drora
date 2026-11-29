@@ -132,7 +132,7 @@ function skillTelemetryFactFields(
 
 export function streamingParentToolCallId(payload: Record<string, unknown>): string | undefined {
   const meta = recordValue(payload._meta);
-  const drora = recordValue(meta.drora);
+  const drora = recordValue(meta.zcode);
   const claudeCode = recordValue(meta.claudeCode);
   return (
     optionalString(payload.parentToolCallId) ??

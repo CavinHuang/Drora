@@ -2,7 +2,7 @@
 # 优先选择预装入口；存在但运行失败时仍保留它，由用户决定是否切换。
 PY="$(command -v zcode-python || command -v python3)" || PY=""
 # 没有解释器时无法运行 Python 引导脚本；先给桌面选择，避免进入自动装包或下载。
-if [ -z "$PY" ] && [ -n "${DRORA_PREINSTALLED_TOOLS_AVAILABLE:-}" ]; then
+if [ -z "$PY" ] && [ -n "${ZCODE_PREINSTALLED_TOOLS_AVAILABLE:-}" ]; then
     echo "预装版本未就绪或已关闭，请在 帮助 → 预装工具 中查看"
     echo "Choose to wait, enable Python, or install system Python using the manual steps in env_setup/setup.md."
     return 1 2>/dev/null || exit 1

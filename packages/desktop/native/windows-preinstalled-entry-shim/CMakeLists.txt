@@ -6,8 +6,8 @@ project(drora_preinstalled_entry_shim LANGUAGES C)
 if(NOT MSVC)
   message(FATAL_ERROR "Drora preinstalled entry shim must be built with MSVC")
 endif()
-if(NOT DEFINED DRORA_SHIM_OUTPUT_DIR)
-  message(FATAL_ERROR "Missing DRORA_SHIM_OUTPUT_DIR")
+if(NOT DEFINED ZCODE_SHIM_OUTPUT_DIR)
+  message(FATAL_ERROR "Missing ZCODE_SHIM_OUTPUT_DIR")
 endif()
 
 # 静态链接 C 运行库：shim 复制到预装 bin 目录后独立运行，不依赖目标机器的 VC++ 运行库。
@@ -19,6 +19,6 @@ target_compile_definitions(drora-preinstalled-entry-shim PRIVATE UNICODE _UNICOD
 target_compile_options(drora-preinstalled-entry-shim PRIVATE /W4 /WX /utf-8 /guard:cf /Brepro)
 target_link_options(drora-preinstalled-entry-shim PRIVATE /GUARD:CF /Brepro /SUBSYSTEM:CONSOLE)
 set_target_properties(drora-preinstalled-entry-shim PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY "${DRORA_SHIM_OUTPUT_DIR}"
-  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${DRORA_SHIM_OUTPUT_DIR}"
+  RUNTIME_OUTPUT_DIRECTORY "${ZCODE_SHIM_OUTPUT_DIR}"
+  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${ZCODE_SHIM_OUTPUT_DIR}"
 )

@@ -93,7 +93,7 @@ export async function seedSessionHistoryFirstFixture(options: {
       database.close();
     }
   }
-  const root = join(options.workspacePath, ".drora", "history-first-e2e");
+  const root = join(options.workspacePath, ".zcode", "history-first-e2e");
   await mkdir(root, { recursive: true });
   const script = join(root, "resume-gate.mjs");
   // 文件事件屏障证明首帧不等待 hook；不用固定 sleep 猜测初始化进度。

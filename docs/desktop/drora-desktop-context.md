@@ -131,7 +131,7 @@ drora --surface desktop --prompt ... -> CLI 参数解析 ───────�
 
 ```text
 remote connect command
-  -> DRORA_SERVICE_AUTHORITY_MODE=desktop-attached-remote
+  -> ZCODE_SERVICE_AUTHORITY_MODE=desktop-attached-remote
   -> entry-stdio bootstrap
   -> createLocalServices(serviceAuthorityMode)
   -> DroraAgentProcessManager command resolver context
@@ -185,7 +185,7 @@ Desktop Main 在启动时旁路请求 `/api/v1/client/configs`，后续 Host 创
 
 只有 `code` 缺省或为 `0` 的成功响应才进入配置裁决：下发配置时要求 `enabled` 为 boolean；未下发
 `desktopContextPrompt` 时按 `{enabled:false}` 处理并覆盖旧的开启快照。Main 将本次裁决快照通过
-`DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED=1|0` 传给 Local Host，并沿现有 Remote runtime env 白名单
+`ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED=1|0` 传给 Local Host，并沿现有 Remote runtime env 白名单
 传给 Desktop-attached 的远端 Host；Host 不请求服务端、不重新分桶。未提供该环境变量时，保留历史
 Host 装配语义，便于 CLI、普通 HTTP server 和已有测试继续运行。
 

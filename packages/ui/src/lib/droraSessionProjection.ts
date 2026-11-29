@@ -24,7 +24,7 @@ import {
   formatModelPickerValue as formatSharedModelSelection,
   resolveDroraVisibleSessionTitle,
   textFromDroraMessageParts,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   droraBackgroundTaskNotificationFailureText,
   droraBackgroundTaskNotificationToolUpdateStatus,
   appendDroraStreamingToolInputDelta,
@@ -101,7 +101,7 @@ const STREAMING_TOOL_INPUT_INFO_LOG_LINE_BUCKET = 50;
 const streamingToolInputProjectionLogBuckets = new Map<string, number>();
 const COMPACTION_PROJECTION_DIAG_LIMIT = 200;
 const compactionProjectionDiagSignatures = new Set<string>();
-const DRORA_AGENT_MODE_OPTIONS = getSharedAgentAvailableModes();
+const ZCODE_AGENT_MODE_OPTIONS = getSharedAgentAvailableModes();
 
 export interface DroraSessionEventProjectionState extends DroraToolProjectionMemory {
   activePromptInputIdBySession?: Map<string, InputId>;
@@ -798,7 +798,7 @@ export function droraSessionSnapshotToTaskMeta(snapshot: DroraSessionStateSnapsh
     mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
     model: formatModelPickerValue(resolveTaskMetaModelSelectionFromSnapshot(snapshot)),
     thoughtLevel: snapshot.settings.thoughtLevel.current,
-    provider: DRORA_AGENT_PROVIDER,
+    provider: ZCODE_AGENT_PROVIDER,
     status: deriveDroraTaskStatusFromSessionSnapshot(snapshot),
     lastError: snapshot.projection.lastError
       ? {
@@ -3129,7 +3129,7 @@ function apiRetryFromSessionInfoPayload(
     return runtimeRetry;
   }
 
-  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).drora).apiRetry);
+  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).zcode).apiRetry);
   if (metaRetry !== undefined) {
     return metaRetry;
   }
@@ -3337,7 +3337,7 @@ function fromDroraMode(mode: DroraSessionMode): DroraTaskMode {
 }
 
 function getDroraAgentModeSelectOptions(): NonNullable<DroraConfigOption["options"]> {
-  return DRORA_AGENT_MODE_OPTIONS.map((mode) => ({
+  return ZCODE_AGENT_MODE_OPTIONS.map((mode) => ({
     value: mode.id,
     name: mode.name,
     description: mode.description,
@@ -3345,7 +3345,7 @@ function getDroraAgentModeSelectOptions(): NonNullable<DroraConfigOption["option
 }
 
 function getDroraAgentAvailableModes(): DroraTaskModeInfo[] {
-  return DRORA_AGENT_MODE_OPTIONS.map((mode) => ({ ...mode }));
+  return ZCODE_AGENT_MODE_OPTIONS.map((mode) => ({ ...mode }));
 }
 
 function fromDroraGoal(goal: unknown): DroraTaskGoal {

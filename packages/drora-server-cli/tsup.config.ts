@@ -17,9 +17,9 @@ const { loadBuiltinProviderConfig } = await import(
 const { content: droraBuiltinProviderConfigJson } = await loadBuiltinProviderConfig();
 
 export const SERVER_CLI_DEFINES = {
-  __DRORA_VERSION__: JSON.stringify(rootPackageJson.version),
-  __DRORA_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
-  __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
+  __ZCODE_VERSION__: JSON.stringify(rootPackageJson.version),
+  __ZCODE_MIN_COMPATIBLE_VERSION__: JSON.stringify(minCompatibleVersion),
+  __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__: JSON.stringify(droraBuiltinProviderConfigJson),
 };
 
 export default defineConfig({

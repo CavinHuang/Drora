@@ -53,10 +53,10 @@ import type {
   PluginStoreListing,
   PluginPort,
 } from "@drora/contracts";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@drora/contracts";
 import {
   DEFAULT_PLUGIN_MARKETPLACES,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
   isDroraCuaInternalFeatureEnabled,
 } from "@drora/shared";
 import {
@@ -294,7 +294,7 @@ function countVisibleMarketplacePlugins(
   plugins: readonly { name: string }[] | undefined,
 ): number | undefined {
   if (!plugins) return undefined;
-  if (marketplaceId !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE) return plugins.length;
+  if (marketplaceId !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) return plugins.length;
   return plugins.filter((entry) => entry.name !== OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME).length;
 }
 
@@ -450,7 +450,7 @@ export async function getDroraPluginsOverview(
   const suppressed = new Set(configResult.config.plugins.suppressedBuiltins);
   const restorableBuiltins: DroraAvailablePluginData[] = OFFICIAL_PLUGIN_DEFINITIONS.filter(
     (def) =>
-      suppressed.has(`${def.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`) &&
+      suppressed.has(`${def.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`) &&
       // computer-use 的恢复入口需要 internal 特性开启（与 restoreBuiltinPluginCore 同口径）。
       (def.name !== "computer-use" || isDroraCuaInternalFeatureEnabled(options.env ?? process.env)),
   ).map((def) => {
@@ -458,9 +458,9 @@ export async function getDroraPluginsOverview(
       ? parseEntryStoreListing({ name: def.name, ...def.listing })
       : undefined;
     return {
-      id: `${def.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+      id: `${def.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
       name: def.name,
-      marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+      marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
       version: def.version,
       installed: false,
       // Bugfix：可恢复条目只带 listing 时丢了 "ui"，卸载后的文档插件从「UI 插件」掉进分类分组。
@@ -549,7 +549,7 @@ function loadPluginListingsById(storageRoot: string): Record<string, PluginStore
     if (!definition.listing) continue;
     const listing = parseEntryStoreListing({ name: definition.name, ...definition.listing });
     if (listing) {
-      listings.set(`${definition.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`, listing);
+      listings.set(`${definition.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`, listing);
     }
   }
 
@@ -789,7 +789,7 @@ async function installDroraMarketplacePluginLocked(
     options.marketplace,
   )?.plugins.find((entry) => entry.name === options.pluginName);
   const isSuppressedBundledOfficial =
-    options.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE &&
+    options.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE &&
     configResult.config.plugins.suppressedBuiltins.includes(pluginId) &&
     (bundledEntry?.source === "filesystem" || bundledEntry?.source === "sea");
   if (isSuppressedBundledOfficial) {
@@ -869,7 +869,7 @@ async function installDroraMarketplacePluginLocked(
       ],
     };
   }
-  if (options.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE) {
+  if (options.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) {
     // 官方 marketplace 复用内置插件的 id 空间。若同名 CDN 插件重新安装，
     // 清掉历史内置 suppression，否则 Runtime 仍会把已拥有的安装误判为 suppressed。
     for (const record of installed.installed) {
@@ -1046,14 +1046,14 @@ function applySparsePaths(
  * 因此核心不能再次获取 promise-chain lock；公开入口再负责提供锁保护。
  */
 async function restoreBuiltinPluginCore(options: RestoreBuiltinPluginOptions): Promise<void> {
-  const droraCuaPluginId = DRORA_CUA_OFFICIAL_PLUGIN_ID;
+  const droraCuaPluginId = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
   if (
     options.pluginId === droraCuaPluginId &&
     !isDroraCuaInternalFeatureEnabled(options.env ?? process.env)
   ) {
     // overview 虽然隐藏了恢复入口，但协议调用仍可绕过 UI 写用户配置。
     // 功能开关关闭时在写盘前失败，确保用户配置与插件缓存都保持零痕迹。
-    throw new Error("computer-use built-in plugin requires DRORA_CUA_PRODUCT_HELPER to be enabled");
+    throw new Error("computer-use built-in plugin requires ZCODE_CUA_PRODUCT_HELPER to be enabled");
   }
   const { configResult, pluginStorageRoot } = await resolvePluginContext(options);
   // 准备取消或失败时不能先改变配置；seed 不按抑制态过滤，成功后再提交恢复。
@@ -1088,7 +1088,7 @@ async function configureDroraPluginLocked(options: ConfigureDroraPluginOptions):
     configPath: resolvePluginConfigPath(options, configResult, workingDirectory),
     options: normalizedOptions,
     plugin,
-    // workspace 配置固定写 <workingDirectory>/.drora/config.json，它的 baseDir 就是 workingDirectory。
+    // workspace 配置固定写 <workingDirectory>/.zcode/config.json，它的 baseDir 就是 workingDirectory。
     scope:
       options.scope === "workspace"
         ? { kind: "workspace", root: workingDirectory }
@@ -1485,10 +1485,10 @@ function resolvePluginConfigPath(
     return configResult.sources.user.path;
   }
 
-  // Workspace Plugin 配置固定落在当前 `<workspace>/.drora/config.json`。嵌套 workspace
+  // Workspace Plugin 配置固定落在当前 `<workspace>/.zcode/config.json`。嵌套 workspace
   // 可能同时发现仓库根与自身的配置，读取端 innermost 优先；写入端也必须锁定当前
   // workspace，不能用 project discovery 的第一个 outermost 文件。
-  const workspaceConfigPath = join(workingDirectory, ".drora", "config.json");
+  const workspaceConfigPath = join(workingDirectory, ".zcode", "config.json");
   const projectConfigPaths = [
     ...(options.projectConfigPath ? [options.projectConfigPath] : []),
     ...configResult.sources.project.paths,
@@ -1509,10 +1509,10 @@ export function isWorkspacePluginConfigPath(
   if (platform === "win32") {
     return (
       win32.basename(path).toLowerCase() === "config.json" &&
-      win32.basename(win32.dirname(path)).toLowerCase() === ".drora"
+      win32.basename(win32.dirname(path)).toLowerCase() === ".zcode"
     );
   }
-  return basename(path) === "config.json" && basename(dirname(path)) === ".drora";
+  return basename(path) === "config.json" && basename(dirname(path)) === ".zcode";
 }
 
 export function resolveMarketplaceRefreshTargetIds(input: {

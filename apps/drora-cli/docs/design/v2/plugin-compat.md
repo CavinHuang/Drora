@@ -69,7 +69,7 @@ version.
   only a catalog claim; installed capability comes from the installed manifest.
 - A catalog entry may carry `extensionSummary: { engines: { drora }, grants }`.
   The CLI reads it from the raw entry on every overview (old manifest caches
-  need no migration). It keeps the entry only when `engines.drora` is a
+  need no migration). It keeps the entry only when `engines.zcode` is a
   non-empty string, keeps only string `grants` (default `[]`), and drops every
   other key. It does not validate the range syntax.
 - Manifest synthesis for entries without `plugin.json`
@@ -150,7 +150,7 @@ only when the final installation is removed.
 
 `plugins/list` reports this directory as the optional `dataPath` of each plugin
 (the same `PluginMetadata.dataPath` that MCP servers and hooks receive as
-`${DRORA_PLUGIN_DATA}`). The App passes it to the plugin's extension as
+`${ZCODE_PLUGIN_DATA}`). The App passes it to the plugin's extension as
 `ctx.extension.dataPath` (docs/plugins/extension-host.md §18.1 H6) and never
 derives the path itself. The CLI does not create the directory when listing;
 the extension host creates it before activation.
@@ -601,8 +601,8 @@ MCP config file. It is valid inside `.zcode-plugin/plugin.json`, for example:
   "mcpServers": {
     "ios-simulator": {
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/mcp/server.js"],
-      "cwd": "${DRORA_PROJECT_DIR}"
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js"],
+      "cwd": "${ZCODE_PROJECT_DIR}"
     }
   }
 }
@@ -657,13 +657,13 @@ Plugin component config may reference:
 ${CLAUDE_PLUGIN_ROOT}
 ${CLAUDE_PLUGIN_DATA}
 ${CLAUDE_PROJECT_DIR}
-${DRORA_PLUGIN_ROOT}
-${DRORA_PLUGIN_DATA}
-${DRORA_PROJECT_DIR}
+${ZCODE_PLUGIN_ROOT}
+${ZCODE_PLUGIN_DATA}
+${ZCODE_PROJECT_DIR}
 ${user_config.KEY}
 ${GITHUB_TOKEN}
 ${TOKEN_PLAN_API_TOKEN}
-${DRORA_SOME_ENV}
+${ZCODE_SOME_ENV}
 ```
 
 Claude and Drora variable names are synonyms. MCP secret sinks (`stdio.env`,
@@ -675,7 +675,7 @@ placeholder.
 
 Arbitrary process environment variables are intentionally not expanded in
 model-visible or process-list-visible fields such as `command`, `args`, `cwd`,
-`url`, OAuth `clientId`, or OAuth `scope`. Existing `DRORA_*` runtime wiring
+`url`, OAuth `clientId`, or OAuth `scope`. Existing `ZCODE_*` runtime wiring
 variables remain available in those fields for backward compatibility.
 
 `userConfig` defaults are used when no explicit trusted plugin option exists. Repository
@@ -695,7 +695,7 @@ may only be expanded in MCP secret sinks.
 
 敏感值（`userConfig[key].sensitive === true`）和普通值一起明文写在
 `plugins.options[id]` 里：user 层是 `~/.drora/cli/config.json`，workspace 层是
-`<workspace>/.drora/config.json`（`bootstrap/src/plugins.ts` 的
+`<workspace>/.zcode/config.json`（`bootstrap/src/plugins.ts` 的
 `resolvePluginConfigPath`）。
 
 - workspace 配置可以进 Git，token 会被提交。
@@ -728,11 +728,11 @@ may only be expanded in MCP secret sinks.
 ```
 
 - `<workspace root>` 是 workspace 配置所在目录的绝对路径，即项目配置文件的 baseDir
-  （`<dir>/.drora/config.json` 与 `<dir>/drora.json` 都是 `<dir>`）。比较规则与
+  （`<dir>/.zcode/config.json` 与 `<dir>/zcode.json` 都是 `<dir>`）。比较规则与
   `normalizePluginConfigPathForComparison` 相同；写入时键存规范化后的路径。
 - 读取层与 `config.json` 一一对应：user 层随 user 配置读取（跳过 user 配置时不读）；
   每个被发现的项目配置文件是一个 workspace 层，用它的 baseDir 找私有文件里的条目。
-  workspace scope 的 configure 总会写 `<workspace>/.drora/config.json`（至少留一个空的
+  workspace scope 的 configure 总会写 `<workspace>/.zcode/config.json`（至少留一个空的
   `options[id]`），所以保存过的 workspace 私有选项一定有可被发现的层；空条目只作发现锚点，
   不向运行时提供值。
 
@@ -795,7 +795,7 @@ may only be expanded in MCP secret sinks.
    `config.json` 删除。
 3. 运行时展开：`${user_config.KEY}` 在 MCP secret sink 里读到私有文件的值；非 sink 字段
    仍拒绝。
-4. workspace scope：敏感值按 workspace root 存进私有文件，`<workspace>/.drora/config.json`
+4. workspace scope：敏感值按 workspace root 存进私有文件，`<workspace>/.zcode/config.json`
    里没有；嵌套 workspace 仍按最内层优先。
 5. `plugins/list` 仍过滤敏感值；`plugins/readUserOptions` 返回含敏感值的 user 层有效值。
 6. uninstall 与 reset 清掉私有文件里的对应条目。

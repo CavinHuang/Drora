@@ -283,7 +283,7 @@ Default strategy values mirror the bak GSAP defaults where applicable:
 - executor: `maxConcurrentLoops = 2`, `frontierTarget = 3`, `maxPlannerRuns = 10`, `maxConsecutiveErrors = 3`
 - final critic: `maxIterations = 3`
 
-Do not copy bak-only env vars such as `DRORA_GSAP_*` unless a future spec defines their priority, errors, and tests.
+Do not copy bak-only env vars such as `ZCODE_GSAP_*` unless a future spec defines their priority, errors, and tests.
 
 ## Tests
 

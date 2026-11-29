@@ -21,8 +21,8 @@ function request(generation = 1): WorkspaceHookReviewRequestPayload {
     deadlineAt: generation * 1_000 + 10_000,
     sourceFiles: [
       {
-        path: "/workspace/.drora/config.json",
-        displayPath: ".drora/config.json",
+        path: "/workspace/.zcode/config.json",
+        displayPath: ".zcode/config.json",
         editable: true,
       },
     ],
@@ -35,7 +35,7 @@ function request(generation = 1): WorkspaceHookReviewRequestPayload {
         type: "command",
         displayName: "SessionStart · startup",
         displayCommand: "echo project",
-        sourcePath: ".drora/config.json",
+        sourcePath: ".zcode/config.json",
         resolvedTimeoutMs: 60_000,
         resolvedMaxOutputBytes: 32_768,
         executionMode: "foreground",

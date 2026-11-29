@@ -1,6 +1,6 @@
 import { materializeDroraBuiltinProviderConfig } from "@drora/services/node";
 
-declare const __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__: string | undefined;
+declare const __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__: string | undefined;
 
 export interface MaterializeBundledDroraBuiltinProviderConfigOptions {
   readonly environmentConfigRoot: string;
@@ -9,10 +9,10 @@ export interface MaterializeBundledDroraBuiltinProviderConfigOptions {
 
 /** 返回构建时嵌入远端 Server 的 Drora Built-in Provider Config。 */
 export function readBundledDroraBuiltinProviderConfig(): string {
-  if (typeof __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__ !== "string") {
+  if (typeof __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__ !== "string") {
     throw new Error("当前构建未嵌入 Drora Built-in Provider Config");
   }
-  return __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__;
+  return __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__;
 }
 
 /**

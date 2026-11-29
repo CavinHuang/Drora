@@ -28,7 +28,7 @@ describe("预装进程初始化前退出（待审核）", () => {
     // 宿主可能使用英文，环境变量不能保证 macOS 界面语言；固定语言后再核对中文文案。
     await pinE2ELocale("zh-CN");
     const { exitBeforeInit } = await browser.electron.execute(() => ({
-      exitBeforeInit: process.env.DRORA_E2E_PREINSTALLED_TOOLS_EXIT_BEFORE_INIT ?? null,
+      exitBeforeInit: process.env.ZCODE_E2E_PREINSTALLED_TOOLS_EXIT_BEFORE_INIT ?? null,
     }));
     expect(exitBeforeInit).toBe("1");
 
@@ -43,7 +43,7 @@ describe("预装进程初始化前退出（待审核）", () => {
     );
     expect(workerPids).toEqual([]);
     await browser.saveScreenshot(
-      `${process.env.DRORA_E2E_ARTIFACT_DIR}/lop-worker-start-failure.png`,
+      `${process.env.ZCODE_E2E_ARTIFACT_DIR}/lop-worker-start-failure.png`,
     );
 
     // 关闭再打开：新的读取同样以错误结束，不能退回持续加载。

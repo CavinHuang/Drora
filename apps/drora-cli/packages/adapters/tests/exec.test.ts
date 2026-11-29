@@ -55,7 +55,7 @@ import {
   type ExecutionRunOptions,
   windowsPathToGitBashPath,
 } from "@drora/contracts";
-import { DRORA_NO_PROXY_ENV_KEY, DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY } from "@drora/shared";
+import { ZCODE_NO_PROXY_ENV_KEY, ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY } from "@drora/shared";
 import { discoverWindowsGitBash } from "@drora/shared/node";
 import * as sharedNode from "@drora/shared/node";
 
@@ -1506,8 +1506,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           `exec ${JSON.stringify(POSIX_BASH_PATH!)} "$@"`,
           "",
         ].join("\n"),
@@ -1521,7 +1521,7 @@ describe("NodeExecutionAdapter", () => {
             ...process.env,
             HOME: home,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
         const result = await adapter.run({
@@ -1669,8 +1669,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           `exec ${JSON.stringify(POSIX_BASH_PATH!)} "$@"`,
           "",
         ].join("\n"),
@@ -1684,7 +1684,7 @@ describe("NodeExecutionAdapter", () => {
             ...process.env,
             HOME: home,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
 
@@ -1752,7 +1752,7 @@ describe("NodeExecutionAdapter", () => {
       await writeFile(
         join(home, ".bashrc"),
         [
-          'if [ "$SHELL" = "$DRORA_EXPECTED_SHELL" ] && [ "$GIT_EDITOR" = "true" ]; then',
+          'if [ "$SHELL" = "$ZCODE_EXPECTED_SHELL" ] && [ "$GIT_EDITOR" = "true" ]; then',
           "  alias drora_env_overlay_alias='printf env-overlay-ok'",
           "fi",
           "",
@@ -1772,7 +1772,7 @@ describe("NodeExecutionAdapter", () => {
             GIT_EDITOR: "stale-editor",
             HOME: home,
             SHELL: "/bin/fish",
-            DRORA_EXPECTED_SHELL: shellWrapper,
+            ZCODE_EXPECTED_SHELL: shellWrapper,
           },
         });
 
@@ -1821,8 +1821,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           `exec ${JSON.stringify(POSIX_BASH_PATH!)} "$@"`,
           "",
         ].join("\n"),
@@ -1836,7 +1836,7 @@ describe("NodeExecutionAdapter", () => {
             ...process.env,
             HOME: home,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
 
@@ -1910,8 +1910,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           "if [ \"$1\" = '-c' ] && [ \"$2\" = '-l' ] && printf '%s' \"$3\" | grep -q 'SNAPSHOT_FILE='; then",
           "  sleep 0.2",
           "fi",
@@ -1927,7 +1927,7 @@ describe("NodeExecutionAdapter", () => {
           processEnv: {
             ...process.env,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
 
@@ -1992,8 +1992,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           "if [ \"$1\" = '-c' ] && [ \"$2\" = '-l' ] && printf '%s' \"$3\" | grep -q 'SNAPSHOT_FILE='; then",
           "  sleep 0.2",
           "fi",
@@ -2009,7 +2009,7 @@ describe("NodeExecutionAdapter", () => {
           processEnv: {
             ...process.env,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
         const controller = new AbortController();
@@ -2066,8 +2066,8 @@ describe("NodeExecutionAdapter", () => {
         shellWrapper,
         [
           "#!/usr/bin/env bash",
-          'printf \'%q \' "$@" >> "$DRORA_TEST_SHELL_LOG"',
-          "printf '\\n' >> \"$DRORA_TEST_SHELL_LOG\"",
+          'printf \'%q \' "$@" >> "$ZCODE_TEST_SHELL_LOG"',
+          "printf '\\n' >> \"$ZCODE_TEST_SHELL_LOG\"",
           "if [ \"$1\" = '-c' ] && [ \"$2\" = '-l' ] && printf '%s' \"$3\" | grep -q 'SNAPSHOT_FILE='; then",
           "  exit 42",
           "fi",
@@ -2083,7 +2083,7 @@ describe("NodeExecutionAdapter", () => {
           processEnv: {
             ...process.env,
             SHELL: shellWrapper,
-            DRORA_TEST_SHELL_LOG: shellLog,
+            ZCODE_TEST_SHELL_LOG: shellLog,
           },
         });
 
@@ -2126,7 +2126,7 @@ describe("NodeExecutionAdapter", () => {
 
       await mkdir(home, { recursive: true });
       await mkdir(child, { recursive: true });
-      await writeFile(join(home, ".bashrc"), 'drora_cd_child() { cd "$DRORA_TEST_CHILD"; }\n');
+      await writeFile(join(home, ".bashrc"), 'drora_cd_child() { cd "$ZCODE_TEST_CHILD"; }\n');
 
       try {
         const adapter = new NodeExecutionAdapter({
@@ -2135,7 +2135,7 @@ describe("NodeExecutionAdapter", () => {
             ...process.env,
             HOME: home,
             SHELL: POSIX_BASH_PATH!,
-            DRORA_TEST_CHILD: child,
+            ZCODE_TEST_CHILD: child,
           },
         });
 
@@ -2401,8 +2401,8 @@ describe("NodeExecutionAdapter", () => {
   it("applies cwd and env overlay through spawn options", async () => {
     const adapter = new NodeExecutionAdapter();
     const cwd = await realpath(await mkdtemp(join(tmpdir(), "drora-exec-")));
-    const previousUnsetValue = process.env.DRORA_EXEC_UNSET;
-    process.env.DRORA_EXEC_UNSET = "remove-me";
+    const previousUnsetValue = process.env.ZCODE_EXEC_UNSET;
+    process.env.ZCODE_EXEC_UNSET = "remove-me";
 
     try {
       const result = await adapter.run({
@@ -2414,8 +2414,8 @@ describe("NodeExecutionAdapter", () => {
             [
               "process.stdout.write(JSON.stringify({",
               "cwd: process.cwd(),",
-              "value: process.env.DRORA_EXEC_TEST,",
-              "unset: process.env.DRORA_EXEC_UNSET ?? null",
+              "value: process.env.ZCODE_EXEC_TEST,",
+              "unset: process.env.ZCODE_EXEC_UNSET ?? null",
               "}))",
             ].join(""),
           ],
@@ -2424,9 +2424,9 @@ describe("NodeExecutionAdapter", () => {
         env: {
           base: "inherit",
           set: {
-            DRORA_EXEC_TEST: "yes",
+            ZCODE_EXEC_TEST: "yes",
           },
-          unset: ["DRORA_EXEC_UNSET"],
+          unset: ["ZCODE_EXEC_UNSET"],
         },
       });
       const parsed = JSON.parse(result.stdout.text) as {
@@ -2441,9 +2441,9 @@ describe("NodeExecutionAdapter", () => {
       expect(parsed.unset).toBeNull();
     } finally {
       if (previousUnsetValue === undefined) {
-        delete process.env.DRORA_EXEC_UNSET;
+        delete process.env.ZCODE_EXEC_UNSET;
       } else {
-        process.env.DRORA_EXEC_UNSET = previousUnsetValue;
+        process.env.ZCODE_EXEC_UNSET = previousUnsetValue;
       }
       await rm(cwd, { force: true, recursive: true });
     }
@@ -2463,7 +2463,7 @@ describe("NodeExecutionAdapter", () => {
         processEnv: {
           Path: "C:\\base-bin",
           TEMP: "C:\\Temp",
-          DRORA_KEEP: "yes",
+          ZCODE_KEEP: "yes",
         },
       },
     );
@@ -2471,7 +2471,7 @@ describe("NodeExecutionAdapter", () => {
     expect(env.PATH).toBe("C:\\next-bin");
     expect(env.Path).toBeUndefined();
     expect(env.TEMP).toBeUndefined();
-    expect(env.DRORA_KEEP).toBe("yes");
+    expect(env.ZCODE_KEEP).toBe("yes");
   });
 
   it("injects configured network egress variables for subprocesses", () => {
@@ -2539,7 +2539,7 @@ describe("NodeExecutionAdapter", () => {
       network: {},
       platform: "linux",
       processEnv: {
-        [DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
+        [ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
           NODE_EXTRA_CA_CERTS: "/tmp/shell-ca.pem",
           http_proxy: "http://shell-proxy:8080",
           no_proxy: ".example.test",
@@ -2551,7 +2551,7 @@ describe("NodeExecutionAdapter", () => {
     });
 
     expect(env.NODE_ENV).toBeUndefined();
-    expect(env[DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
+    expect(env[ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
     expect(env.HTTP_PROXY).toBeUndefined();
     expect(env.http_proxy).toBe("http://shell-proxy:8080");
     expect(env.NO_PROXY).toBeUndefined();
@@ -2570,7 +2570,7 @@ describe("NodeExecutionAdapter", () => {
         network: {},
         platform: "linux",
         processEnv: {
-          [DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
+          [ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]: JSON.stringify({
             HTTP_PROXY: "http://shell-proxy:8080",
             NODE_EXTRA_CA_CERTS: "/tmp/shell-ca.pem",
           }),
@@ -2578,7 +2578,7 @@ describe("NodeExecutionAdapter", () => {
       },
     );
 
-    expect(env[DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
+    expect(env[ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]).toBeUndefined();
     expect(env.HTTP_PROXY).toBeUndefined();
     expect(env.NODE_EXTRA_CA_CERTS).toBeUndefined();
   });
@@ -2592,9 +2592,9 @@ describe("NodeExecutionAdapter", () => {
         network: {},
         platform: "linux",
         processEnv: {
-          DRORA_AGENT_CA_CERT: "/tmp/drora-ca.pem",
-          DRORA_HTTP_PROXY: "127.0.0.1:8888",
-          [DRORA_NO_PROXY_ENV_KEY]: "localhost,127.0.0.1",
+          ZCODE_AGENT_CA_CERT: "/tmp/drora-ca.pem",
+          ZCODE_HTTP_PROXY: "127.0.0.1:8888",
+          [ZCODE_NO_PROXY_ENV_KEY]: "localhost,127.0.0.1",
         },
       },
     );
@@ -4778,7 +4778,7 @@ describe("NodeExecutionAdapter", () => {
     const adapter = new NodeExecutionAdapter({
       processEnv: {
         ...process.env,
-        DRORA_STORAGE_DIR: storageRoot,
+        ZCODE_STORAGE_DIR: storageRoot,
       },
     });
 

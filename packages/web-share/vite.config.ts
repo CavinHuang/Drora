@@ -17,12 +17,12 @@ const { version } = JSON.parse(readFileSync(resolve(REPO_ROOT, "package.json"), 
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, REPO_ROOT, ""), ...process.env };
-  const droraEnv = env.DRORA_ENV?.trim().toLowerCase() === "production" ? "production" : "test";
-  const endpointEnv = { ...env, DRORA_ENV: droraEnv };
+  const droraEnv = env.ZCODE_ENV?.trim().toLowerCase() === "production" ? "production" : "test";
+  const endpointEnv = { ...env, ZCODE_ENV: droraEnv };
   const endpointOrigin = resolveRuntimeDroraEndpointOrigin(endpointEnv);
   const oauthOrigin = resolveZaiOAuthOrigin(endpointEnv);
   const oauthClientId = resolveZaiOAuthClientId(endpointEnv);
-  // BigModel 授权入口必须跟随 DRORA_ENV，否则测试环境会把测试账号带到生产授权页。
+  // BigModel 授权入口必须跟随 ZCODE_ENV，否则测试环境会把测试账号带到生产授权页。
   const bigmodelOAuthOrigin = resolveBigModelApiOrigin(endpointEnv);
 
   return {
@@ -95,11 +95,11 @@ export default defineConfig(({ mode }) => {
       ],
     },
     define: {
-      __DRORA_VERSION__: JSON.stringify(version),
-      __DRORA_COMMIT__: JSON.stringify(env.DRORA_COMMIT || "unknown"),
-      __DRORA_ENV__: JSON.stringify(droraEnv),
-      "import.meta.env.VITE_DRORA_BASE_URL": JSON.stringify(endpointOrigin),
-      "import.meta.env.VITE_DRORA_ENDPOINT_ORIGIN": JSON.stringify(endpointOrigin),
+      __ZCODE_VERSION__: JSON.stringify(version),
+      __ZCODE_COMMIT__: JSON.stringify(env.ZCODE_COMMIT || "unknown"),
+      __ZCODE_ENV__: JSON.stringify(droraEnv),
+      "import.meta.env.VITE_ZCODE_BASE_URL": JSON.stringify(endpointOrigin),
+      "import.meta.env.VITE_ZCODE_ENDPOINT_ORIGIN": JSON.stringify(endpointOrigin),
       "import.meta.env.VITE_ZAI_OAUTH_CLIENT_ID": JSON.stringify(oauthClientId),
       "import.meta.env.VITE_ZAI_OAUTH_ORIGIN": JSON.stringify(oauthOrigin),
       "import.meta.env.VITE_BIGMODEL_OAUTH_ORIGIN": JSON.stringify(bigmodelOAuthOrigin),

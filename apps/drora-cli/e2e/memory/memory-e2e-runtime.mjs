@@ -35,7 +35,7 @@ export async function createScenarioPaths(runRoot, modules) {
   await writeFile(project.indexFile, initialProjectMemoryIndex(), "utf8");
   await writeFile(project.existingFile, existingMemoryFile(), "utf8");
 
-  custom.memoryRoot = join(custom.workspace, ".drora", "agent-memory", "memory-curator");
+  custom.memoryRoot = join(custom.workspace, ".zcode", "agent-memory", "memory-curator");
   custom.memoryFile = join(custom.memoryRoot, "review-convention.md");
   await mkdir(custom.memoryRoot, { recursive: true });
   await writeFile(
@@ -299,8 +299,8 @@ async function runCloseCancellationScenario({ closeBarrier, modules, paths, prov
 function createApp(input) {
   const env = {
     ...process.env,
-    DRORA_ENV: "test",
-    DRORA_STORAGE_DIR: input.storageRoot,
+    ZCODE_ENV: "test",
+    ZCODE_STORAGE_DIR: input.storageRoot,
   };
   const target = {
     apiKey: "memory-e2e-key",

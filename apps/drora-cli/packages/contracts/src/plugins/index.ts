@@ -4,17 +4,17 @@ import type { McpServerConfig } from "../interfaces/mcp.port.js";
 import type { SkillRoot } from "../skills/index.js";
 import type { ExecutionContext, TraceContext } from "../tracing/tracer.js";
 
-export const DRORA_OFFICIAL_PLUGIN_MARKETPLACE = "drora-plugins-official";
+export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "drora-plugins-official";
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE = "claude-plugins-official";
 export const OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS = "zcode-plugins-official";
 export const CLAUDE_PLUGIN_MARKETPLACE = CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
-export const DRORA_INLINE_PLUGIN_MARKETPLACE = "inline";
-export const DRORA_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
+export const ZCODE_INLINE_PLUGIN_MARKETPLACE = "inline";
+export const ZCODE_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
 /**
  * 隐藏子命令：在 agent 运行时进程内执行 official plugin 的 hook 脚本
  * （`__drora-plugin-hook <script path>`；脚本须导出 `main()`）。
  *
- * 与 {@link DRORA_PLUGIN_HOST_COMMAND} 同族、同机制（SEA 前缀见
+ * 与 {@link ZCODE_PLUGIN_HOST_COMMAND} 同族、同机制（SEA 前缀见
  * `officialPluginHookPrefixArgs`），但**不共用同一入口**：plugin host 的 CUA broker
  * 凭据门禁会在"已捕获凭据 + 非CUA插件身份"时 fail-close 拒绝，hook 脚本不涉及
  * broker 凭据，必须走独立入口避免被误伤。
@@ -24,13 +24,13 @@ export const DRORA_PLUGIN_HOOK_COMMAND = "__drora-plugin-hook";
  * 隐藏子命令：dynamic workflow 的沙箱子进程入口（`__drora-dwf-child <entry path>`；argv 末位是
  * harness 写好的入口文件路径，payload 不过命令行）。
  *
- * 与 {@link DRORA_PLUGIN_HOST_COMMAND} 同族、同机制：SEA 单文件二进制不解释 Node CLI 旗标，
+ * 与 {@link ZCODE_PLUGIN_HOST_COMMAND} 同族、同机制：SEA 单文件二进制不解释 Node CLI 旗标，
  * 于是 harness 默认的 `node --max-old-space-size=… <entry>` spawn 在 SEA 下会把旗标交给严格
  * parseArgs 而必然失败。SEA 下改为自 re-exec 本二进制并由 `run.ts` 在 parseArgs **之前**分派。
  * 常量放在 contracts 而非 dynamic-workflow-runtime：后者刻意不依赖 contracts（app-free 证明），
  * 由 bootstrap 在 SEA 判定后把它作为 argsPrefix 递给 harness。
  */
-export const DRORA_DWF_CHILD_COMMAND = "__drora-dwf-child";
+export const ZCODE_DWF_CHILD_COMMAND = "__drora-dwf-child";
 /**
  * app 级常驻服务（g1，specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10-P1）标记
  * env 键：bootstrap appService 启动链经 `__drora-plugin-host` 拉起的插件 server 进程携带
@@ -54,7 +54,7 @@ export const DRORA_PLUGIN_APP_SERVICE_ENV_VALUE = "1";
  * 仅 drora canonical id 享受 CDN 双分区合并与公开商店分段；别名与 claude 不享受。
  */
 export function isOfficialMarketplaceId(id: string): boolean {
-  return id === DRORA_OFFICIAL_PLUGIN_MARKETPLACE || id === OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
+  return id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE || id === OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
 }
 
 export type PluginSource = "official" | "inline" | "cache";

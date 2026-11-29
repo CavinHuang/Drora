@@ -61,8 +61,8 @@ describe("remote asset staging CLI", () => {
     ["   ", "production"],
     [" TEST ", "test"],
     ["production", "production"],
-  ])("stages only Linux targets with DRORA_ENV=%s", async (input, expected) => {
-    vi.stubEnv("DRORA_ENV", input);
+  ])("stages only Linux targets with ZCODE_ENV=%s", async (input, expected) => {
+    vi.stubEnv("ZCODE_ENV", input);
     await runCli(["--linux"]);
     expect(spawn.mock.calls.map((call) => call[1])).toEqual([
       ["--filter", "@drora/server-cli", "build"],
@@ -89,7 +89,7 @@ describe("remote asset staging CLI", () => {
       ],
     ]);
     for (const call of spawn.mock.calls) {
-      expect(call[2].env.DRORA_ENV).toBe(expected);
+      expect(call[2].env.ZCODE_ENV).toBe(expected);
     }
     expect(collect).toHaveBeenCalledWith(
       expect.objectContaining({ targets: ["linux-x64", "linux-arm64"] }),
@@ -101,20 +101,20 @@ describe("remote asset staging CLI", () => {
   });
 
   it("preserves all four targets and environment for the default entry", async () => {
-    vi.stubEnv("DRORA_ENV", undefined);
+    vi.stubEnv("ZCODE_ENV", undefined);
     await runCli([]);
     expect(spawn).toHaveBeenCalledTimes(5);
     expect(spawn.mock.calls.slice(1).map((call) => call[1][6])).toEqual(allTargets);
     for (const call of spawn.mock.calls) {
       expect(call[1]).not.toContain("--skip-component-archives");
     }
-    expect(spawn.mock.calls[0]![2].env?.DRORA_ENV).toBeUndefined();
+    expect(spawn.mock.calls[0]![2].env?.ZCODE_ENV).toBeUndefined();
     expect(collect).toHaveBeenCalledWith(expect.objectContaining({ targets: allTargets }));
   });
 
   // E2E onPrepare 已在本轮构建 agent bundle；调用方声明后，第一个 target 也复用，不再构建第二轮。
   it("skips the agent build for every target when the caller already built it", async () => {
-    vi.stubEnv("DRORA_ENV", "test");
+    vi.stubEnv("ZCODE_ENV", "test");
     await runCli(["--linux", "--skip-agent-build"]);
     const stageCalls = spawn.mock.calls.slice(1).map((call) => call[1]);
     expect(stageCalls).toHaveLength(2);
@@ -124,8 +124,8 @@ describe("remote asset staging CLI", () => {
   });
 
   it("rejects invalid Linux environments before invalidating or building", async () => {
-    vi.stubEnv("DRORA_ENV", "invalid");
-    await expect(runCli(["--linux"])).rejects.toThrow(/Invalid DRORA_ENV/);
+    vi.stubEnv("ZCODE_ENV", "invalid");
+    await expect(runCli(["--linux"])).rejects.toThrow(/Invalid ZCODE_ENV/);
     expect(begin).not.toHaveBeenCalled();
     expect(spawn).not.toHaveBeenCalled();
     expect(collect).not.toHaveBeenCalled();

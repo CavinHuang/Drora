@@ -49,7 +49,7 @@ async function fixture() {
     },
   });
   const value = await cipher.encrypt("first-token");
-  await writeFile(filePath, JSON.stringify({ drorajwttoken: value }));
+  await writeFile(filePath, JSON.stringify({ zcodejwttoken: value }));
   return { filePath, cipher, value };
 }
 
@@ -174,7 +174,7 @@ describe("system credential access lifecycle", () => {
         encrypt: () => "",
         decrypt: () => {
           throw Object.assign(new Error("private native detail"), {
-            code: "DRORA_CREDENTIAL_DECRYPT_FAILED",
+            code: "ZCODE_CREDENTIAL_DECRYPT_FAILED",
           });
         },
       },
@@ -221,7 +221,7 @@ describe("system credential access lifecycle", () => {
     backend.fail = true;
     for (let i = 0; i < 3; i++) {
       const store = createSharedDroraCredentialStore({ filePath, env: {} });
-      await expect(store.load("drorajwttoken")).rejects.toHaveProperty(
+      await expect(store.load("zcodejwttoken")).rejects.toHaveProperty(
         "code",
         "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
       );
@@ -232,19 +232,19 @@ describe("system credential access lifecycle", () => {
     ).rejects.toHaveProperty("code", "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
     expect(backend.reads).toBe(1);
     const { readFile } = await import("node:fs/promises");
-    expect(JSON.parse(await readFile(filePath, "utf8")).drorajwttoken).toBe(value);
+    expect(JSON.parse(await readFile(filePath, "utf8")).zcodejwttoken).toBe(value);
   });
 
   it("reads current tokens from disk while reusing only the system key", async () => {
     const { filePath, cipher } = await fixture();
     const first = createSharedDroraCredentialStore({ filePath, env: {} });
-    expect(await first.load("drorajwttoken")).toBe("first-token");
+    expect(await first.load("zcodejwttoken")).toBe("first-token");
     await writeFile(
       filePath,
-      JSON.stringify({ drorajwttoken: await cipher.encrypt("replacement-token") }),
+      JSON.stringify({ zcodejwttoken: await cipher.encrypt("replacement-token") }),
     );
     const second = createSharedDroraCredentialStore({ filePath, env: {} });
-    expect(await second.load("drorajwttoken")).toBe("replacement-token");
+    expect(await second.load("zcodejwttoken")).toBe("replacement-token");
     expect(backend.reads).toBe(1);
   });
 

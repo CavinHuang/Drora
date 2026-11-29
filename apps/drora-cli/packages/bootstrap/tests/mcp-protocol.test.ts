@@ -149,7 +149,7 @@ describe("mcp/list connection revalidation", () => {
       statuses.disabled!.errorCode = errorCode;
       const context = {
         deps: {
-          env: { ...process.env, DRORA_STORAGE_DIR: join(root, "cli") },
+          env: { ...process.env, ZCODE_STORAGE_DIR: join(root, "cli") },
           mcpPort: {
             status: async () => statuses,
             listTools: () => adapter.listTools(),
@@ -204,8 +204,8 @@ describe("mcp/list connection revalidation", () => {
 
   it("asks the pool to revalidate on the default connect mode and skips it for status mode", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-mcp-list-revalidate-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "cli");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "cli");
     const connectConfiguredServers = vi.fn(async () => ({ statuses: {}, tools: [] }));
     const status = vi.fn(async () => ({}));
     const mcpPort = {
@@ -236,8 +236,8 @@ describe("mcp/list connection revalidation", () => {
       await listMcpServers(context, { ...params, mode: "status" });
       expect(connectConfiguredServers).not.toHaveBeenCalled();
     } finally {
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });

@@ -64,7 +64,7 @@ pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/settings/providers/p
 
 - 直接执行 `wdio run wdio.conf.ts` 时也必须校验 Electron package 的 `path.txt` 以及它指向的真实可执行文件，不能只因 `node_modules/.bin/electron` 包装脚本存在就认为 Electron 已安装。
 - WDIO config 必须先按优先级加载 desktop/repo 的 `.env.e2e.local`，再读取 Electron 安装配置并执行二进制预检，保证 `ELECTRON_MIRROR`、代理、证书和缓存目录等本地配置同时传给安装子进程与后续 E2E 进程。
-- Electron package 存在但二进制缺失时，WDIO config 在创建 ChromeDriver session 前运行该 package 的 `install.js`，随后重新校验真实可执行文件。安装必须有界等待：`DRORA_E2E_ELECTRON_INSTALL_TIMEOUT_MS` 可覆盖默认 5 分钟超时，超时后必须终止子进程。
+- Electron package 存在但二进制缺失时，WDIO config 在创建 ChromeDriver session 前运行该 package 的 `install.js`，随后重新校验真实可执行文件。安装必须有界等待：`ZCODE_E2E_ELECTRON_INSTALL_TIMEOUT_MS` 可覆盖默认 5 分钟超时，超时后必须终止子进程。
 - 安装失败、超时或安装脚本执行后仍无二进制时必须直接报告 Electron 安装根因，诊断包含生效超时、脱敏后的镜像地址并通过 `cause` 保留原始异常，不能继续运行并退化成笼统的 `Chrome instance exited`。
 - 该预检只修复本机 E2E 依赖，不改变桌面端 `desktop-continuous` session、手机端 `web-remote-replayable` 恢复链路或产品运行时状态。
 

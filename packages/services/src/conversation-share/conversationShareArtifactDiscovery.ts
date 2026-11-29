@@ -18,7 +18,7 @@ import type {
 } from "@drora/shared/drora-protocol-v4";
 import {
   PROTOCOL_V4_LIMITS,
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   readDroraAttachmentFaultCode,
 } from "@drora/shared/drora-protocol-v4";
 
@@ -576,7 +576,7 @@ async function discoverInputAttachments(options: {
         });
         const sourceRef = `input:${row.rowId}:${attachmentIndex}`;
         const artifactId = `share-input-artifact-${++artifactIndex}`;
-        const ref = `drora-artifact://share/${artifactId}`;
+        const ref = `zcode-artifact://share/${artifactId}`;
         const sha256 = createHash("sha256").update(materialized.bytes).digest("hex");
         artifacts.push({
           sourceRef,
@@ -605,8 +605,8 @@ async function discoverInputAttachments(options: {
       } catch (error) {
         const faultCode = readDroraAttachmentFaultCode(error);
         if (
-          faultCode === DRORA_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized ||
-          faultCode === DRORA_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted
+          faultCode === ZCODE_ATTACHMENT_FAULT_CODES.shareReadNotAuthorized ||
+          faultCode === ZCODE_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted
         ) {
           throw new ConversationShareServiceError(
             "artifact_protocol_not_ready",
@@ -615,8 +615,8 @@ async function discoverInputAttachments(options: {
           );
         }
         if (
-          faultCode === DRORA_ATTACHMENT_FAULT_CODES.previewTooLarge ||
-          faultCode === DRORA_ATTACHMENT_FAULT_CODES.shareStatTooLarge
+          faultCode === ZCODE_ATTACHMENT_FAULT_CODES.previewTooLarge ||
+          faultCode === ZCODE_ATTACHMENT_FAULT_CODES.shareStatTooLarge
         ) {
           // 容量超限是确定阻断，不能降级成「附件不可用」warning 后静默发布——
           // 那样接收者拿不到附件，分享者也看不出错误类别（见预检同名分类）。
@@ -653,8 +653,8 @@ async function discoverInputAttachments(options: {
           extension: allowed.extension,
           mimeType: allowed.mimeType,
           availability:
-            faultCode === DRORA_ATTACHMENT_FAULT_CODES.shareStatNotFound ||
-            faultCode === DRORA_ATTACHMENT_FAULT_CODES.statNotFile ||
+            faultCode === ZCODE_ATTACHMENT_FAULT_CODES.shareStatNotFound ||
+            faultCode === ZCODE_ATTACHMENT_FAULT_CODES.statNotFile ||
             (error instanceof ConversationShareServiceError &&
               error.diagnostics?.errno === "ENOENT")
               ? "not_found"

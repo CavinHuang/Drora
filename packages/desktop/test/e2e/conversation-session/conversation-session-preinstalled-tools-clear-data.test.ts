@@ -31,7 +31,7 @@ describe("预装工具清除数据边界（待审核）", () => {
   it("LOP-28: 真实清除隔离 v2、退出写入方并冷启动复用资源", async function () {
     this.timeout(120000);
     await prepareV4ConversationE2E();
-    const fixture = process.env.DRORA_E2E_PREINSTALL_FIXTURE_URL!;
+    const fixture = process.env.ZCODE_E2E_PREINSTALL_FIXTURE_URL!;
     await fetch(`${fixture}/release`);
     await fetch(`${fixture}/finish-check`);
     await browser.waitUntil(
@@ -40,9 +40,9 @@ describe("预装工具清除数据边界（待审核）", () => {
           await browser.execute(async () =>
             (
               window as typeof window & {
-                drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+                zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
               }
-            ).drora.getPreinstalledToolsState(),
+            ).zcode.getPreinstalledToolsState(),
           )
         ).tools.find((tool) => tool.toolId === "libreoffice")?.status === "ready",
       { timeout: 30000 },
@@ -52,8 +52,8 @@ describe("预装工具清除数据边界（待审核）", () => {
     const recordPath = await preinstalledFixtureRecordPath(join(roots, (await readdir(roots))[0]!));
     const record = JSON.parse(await readFile(recordPath, "utf8"));
     const environment = await browser.electron.execute(() => ({
-      home: process.env.DRORA_DESKTOP_HOME_DIR,
-      base: process.env.DRORA_DATA_BASE_DIR,
+      home: process.env.ZCODE_DESKTOP_HOME_DIR,
+      base: process.env.ZCODE_DATA_BASE_DIR,
     }));
     expect(resolve(environment.home!)).toBe(resolve(resolveE2EHomeDir()));
     if (environment.base) expect(resolve(environment.base)).toBe(resolve(resolveE2EHomeDir()));
@@ -90,9 +90,9 @@ describe("预装工具清除数据边界（待审核）", () => {
     await browser.execute(() => {
       void (
         window as typeof window & {
-          drora: { executeDesktopCommand(command: string): Promise<void> };
+          zcode: { executeDesktopCommand(command: string): Promise<void> };
         }
-      ).drora.executeDesktopCommand("clearAllData");
+      ).zcode.executeDesktopCommand("clearAllData");
     });
     let exitState = "";
     await browser.waitUntil(
@@ -111,9 +111,9 @@ describe("预装工具清除数据边界（待审核）", () => {
     const restored = await browser.execute(async () =>
       (
         window as typeof window & {
-          drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+          zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
         }
-      ).drora.getPreinstalledToolsState(),
+      ).zcode.getPreinstalledToolsState(),
     );
     expect(restored.tools.find((tool) => tool.toolId === "libreoffice")?.status).toBe("ready");
     expect(restored.tools.find((tool) => tool.toolId === "libreoffice")?.installed).toMatchObject({
@@ -129,7 +129,7 @@ describe("预装工具清除数据边界（待审核）", () => {
     expect(status.requests).toBe(1);
     expect(status.runtimeChecks).toBe(1);
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "lop-clear-facts.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "lop-clear-facts.json"),
       JSON.stringify(
         {
           ...identities,

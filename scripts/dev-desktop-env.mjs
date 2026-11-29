@@ -46,22 +46,21 @@ async function resolveComputerUseDevEnv() {
     // Standard dev launch must test the Helper built from this checkout.
     // Falling back to ~/.drora can silently reuse a same-version stale
     // Helper and make native changes appear verified when they never ran.
-    DRORA_CUA_BUNDLED_HELPER_APP_PATH: sourceBuiltCuaHelperApp,
-    DRORA_CUA_HELPER_VERSION: sourceBuiltCuaHelperVersion,
+    ZCODE_CUA_BUNDLED_HELPER_APP_PATH: sourceBuiltCuaHelperApp,
+    ZCODE_CUA_HELPER_VERSION: sourceBuiltCuaHelperVersion,
     // Keep Dev Desktop separate from signed Stable/Preview and standalone MCP installs.
-    DRORA_CUA_HELPER_INSTALL_VARIANT: "dev-desktop",
+    ZCODE_CUA_HELPER_INSTALL_VARIANT: "dev-desktop",
     // 修复原因：仅传 bundled path 不会进入 unsigned-local 的同版本内容刷新分支，
     // 导致标准 dev 启动继续复用 ~/.drora 中 native ABI 已过期的 Helper。
     // 修复原因（2026-11-15 dev 实测）：冻结还原区（helper-launcher.ts qre、
     // orphan-reaper.ts Ps）按官方键 ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL 判定路线 A
-    // 的 local_dev_unsigned 旁路（bn dev 门内生效）；本链原先只写 DRORA_ 名，键名撕裂
-    // 使旁路恒 false，ad-hoc 自建 Helper 走严格 TeamID 校验必死（verification_failed:
+    // 的 local_dev_unsigned 旁路（bn dev 门内生效）；环境变量键保持官方名（台账 77），
+    // 本链只写官方键，ad-hoc 自建 Helper 走严格 TeamID 校验必死（verification_failed:
     // not signed with a stable Apple TeamIdentifier）。按 AGENTS.md 改名边界规则补写
     // 官方键（先例：node-repl-host server.js 双读兜底）；发行构建 __ZCODE_LOCAL_
     // DEVELOPMENT_RUNTIME__ 折叠 false，bn 恒 false，双写不构成发行面逃逸口。
     ...(process.platform === "darwin"
       ? {
-          DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
           ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1",
           // 回滚说明（2026-11-17，回归修复 e816ddbb5 的 env 注入）：
           // ZCODE_CUA_PERMISSION_BROKER_SOCKET/XDG_RUNTIME_DIR 的 dev 隔离注入经
@@ -95,8 +94,8 @@ function run(command, args, extraEnv = {}) {
       env: withPinnedNodePath(
         {
           ...process.env,
-          DRORA_ENV: requestedEnv,
-          DRORA_DESKTOP_AGENT_BYTECODE: agentBytecode ? "1" : "0",
+          ZCODE_ENV: requestedEnv,
+          ZCODE_DESKTOP_AGENT_BYTECODE: agentBytecode ? "1" : "0",
           ...computerUseDevEnv,
           ...extraEnv,
         },
@@ -149,7 +148,7 @@ try {
     // dev-desktop 变体按 DEV_HELPER_APP_NAME（Drora Computer Use Dev.app）识别与安装
     // （zcode-cua-helper 的 helperLauncher/helperReaper 按该名取装）。构建脚本产出
     // HELPER_APP_NAME 产物（已带完整 .dev 身份），ditto 出 Dev 命名副本作为安装源，
-    // 保证 DRORA_CUA_BUNDLED_HELPER_APP_PATH 指向的路径真实存在。暂存副本需以
+    // 保证 ZCODE_CUA_BUNDLED_HELPER_APP_PATH 指向的路径真实存在。暂存副本需以
     // 本机自签证书重签（TCC 锚=证书哈希，跨重建持久；缺省回退 ad-hoc 零配置）。
     const { HELPER_APP_NAME, DEV_HELPER_APP_NAME, DEV_CUA_HELPER_BUNDLE_ID } = await import(
       "@drora/drora-cua/broker/helperConstants"

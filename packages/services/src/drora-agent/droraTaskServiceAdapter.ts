@@ -39,7 +39,7 @@ import {
   resolveWorkspaceKey,
   resolveDroraVisibleSessionTitle,
   textFromDroraMessageParts,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   droraBackgroundTaskNotificationFailureText,
   droraBackgroundTaskNotificationToolUpdateStatus,
   appendDroraStreamingToolInputDelta,
@@ -217,7 +217,7 @@ type DroraTerminalStreamEvent =
   | Extract<DroraStreamEvent, { type: "task_complete" }>
   | Extract<DroraStreamEvent, { type: "task_error" }>;
 
-const GLM_PROVIDER: DroraProvider = DRORA_AGENT_PROVIDER;
+const GLM_PROVIDER: DroraProvider = ZCODE_AGENT_PROVIDER;
 const EMPTY_SLASH_COMMANDS: DroraSlashCommand[] = [];
 const logger = createServiceLogger("drora-task-service");
 const ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
@@ -244,7 +244,7 @@ function formatDroraAgentLogDate(now: Date): string {
 }
 
 function resolveDroraAgentCurrentLogFilePath(now = new Date()): string {
-  const configuredLogDir = process.env.DRORA_LOG_DIR?.trim();
+  const configuredLogDir = process.env.ZCODE_LOG_DIR?.trim();
   const logDir = configuredLogDir || join(homedir(), ".drora", "cli", "log");
   return join(logDir, `drora-${formatDroraAgentLogDate(now)}.jsonl`);
 }
@@ -307,7 +307,7 @@ export function createDroraTaskServiceAdapter(
     throw Object.assign(
       new Error(`Drora task service adapter does not support IDroraTaskService.${name} yet.`),
       {
-        code: "DRORA_AGENT_UNSUPPORTED_LEGACY_TASK_METHOD",
+        code: "ZCODE_AGENT_UNSUPPORTED_LEGACY_TASK_METHOD",
       },
     );
   }
@@ -1011,7 +1011,7 @@ export function createDroraTaskServiceAdapter(
     const target = taskTargets.get(taskId);
     if (!target) {
       throw Object.assign(new Error(`Drora session target is not loaded: ${taskId}`), {
-        code: "DRORA_SESSION_TARGET_NOT_FOUND",
+        code: "ZCODE_SESSION_TARGET_NOT_FOUND",
       });
     }
     return target;
@@ -2971,7 +2971,7 @@ export function createDroraTaskServiceAdapter(
 
     async getTaskSessionFilePath(params) {
       return {
-        path: `${params.workspacePath}/${params.taskId}.drora-session`,
+        path: `${params.workspacePath}/${params.taskId}.zcode-session`,
         exists: false,
       };
     },
@@ -5557,7 +5557,7 @@ function apiRetryFromSessionInfoPayload(
     return runtimeRetry;
   }
 
-  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).drora).apiRetry);
+  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).zcode).apiRetry);
   if (metaRetry !== undefined) {
     return metaRetry;
   }

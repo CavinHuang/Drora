@@ -11,7 +11,7 @@ import { createGenUiVendorResources, type GenUiVendorResources } from "./genUiVe
 
 /** 打包产物在 out/renderer 下的文件名（vite input 名 `plugin-sandbox`）。 */
 export const PLUGIN_SANDBOX_SHELL_HTML_FILE = "plugin-sandbox.html";
-/** 注入插件 HTML 顶部的 `window.drora` 别名脚本；同源加载，避免依赖 inline nonce。 */
+/** 注入插件 HTML 顶部的 `window.zcode` 别名脚本；同源加载，避免依赖 inline nonce。 */
 export const PLUGIN_SANDBOX_ALIAS_SCRIPT_PATH = "/__drora__/alias.js";
 export const PLUGIN_SANDBOX_ALIAS_SCRIPT_FILE = "plugin-sandbox-alias.js";
 
@@ -268,7 +268,7 @@ export function createPluginSandboxProtocolHandler(options: {
       let html =
         record.contentKind === "gen-ui"
           ? record.html.replace(
-              "__DRORA_GEN_UI_RUNTIME__",
+              "__ZCODE_GEN_UI_RUNTIME__",
               `/instance/${record.sandboxId}/__drora__/gen-ui.js`,
             )
           : injectPluginSandboxAliasScript(themed, record.sandboxId);
@@ -281,7 +281,7 @@ export function createPluginSandboxProtocolHandler(options: {
           const decode = (value: Uint8Array) => new TextDecoder().decode(value);
           // bridge/Tweak 在作者脚本前，inner kit 在片段后；原手写 Widgets 改变了上游初始化语义。
           html = html.replace(
-            "<!--__DRORA_GEN_UI_STYLES__-->",
+            "<!--__ZCODE_GEN_UI_STYLES__-->",
             `<style>${decode(styles)}\n:root { --visualize-paint-gutter: 5px; --viz-fg: var(--foreground); }</style>`,
           );
           if (/\bviz-calendar\b/i.test(record.html)) {
@@ -291,7 +291,7 @@ export function createPluginSandboxProtocolHandler(options: {
               `<script>${calendar.replaceAll("</script", "<\\/script")}</script></head>`,
             );
           }
-          const marker = "<!--__DRORA_GEN_UI_INNER_KIT__-->";
+          const marker = "<!--__ZCODE_GEN_UI_INNER_KIT__-->";
           const index = html.lastIndexOf(marker);
           if (index < 0) throw new Error("Gen UI document is missing its runtime slot");
           html =

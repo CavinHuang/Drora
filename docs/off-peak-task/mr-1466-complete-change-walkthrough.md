@@ -44,7 +44,7 @@
 同时夹带两个非核心但确实属于 MR 的改动：
 
 - GitLab CI 允许 API source 触发部分手动测试/构建链路。
-- `mise run dev` 使用独立 `~/.drora-dev-home`，隔离生产数据目录。
+- `mise run dev` 使用独立 `~/.zcode-dev-home`，隔离生产数据目录。
 
 ## 2. 最终产品语义
 
@@ -440,7 +440,7 @@ desktop/scheduler restart
 
 - ticket JSON 接口统一带 `Authorization: Bearer <Drora JWT>` 和 `x-coding-plan-api-key`。
 - messages 端点还带 `X-Off-Peak-Ticket-ID`。
-- JWT 从 credential key `drorajwttoken` 读取。
+- JWT 从 credential key `zcodejwttoken` 读取。
 - Coding Plan key 按当前 provider family 与 selected connection 解析：ZAI/BigModel 个人套餐读取所选
   provider 的原始 `apiKey`，BigModel Team 复用既有 runtime-key helper 生成 `${apiKey}.${secretKey}`。
 - Start Plan、API Key mode、未选择、active OAuth provider 与所选 family 不一致、disabled/stale
@@ -606,16 +606,16 @@ MR 中间曾实现 `limit.max_tasks/sliding_window` 静态配置和按本地 `cr
 
 | 变量 | 作用 |
 |---|---|
-| `DRORA_OFFPEAK_MOCK` | 开启 mock |
-| `DRORA_OFFPEAK_MOCK_PORT` | 覆盖固定端口 |
-| `DRORA_OFFPEAK_MOCK_READY_DELAY_MS` | queued 到 ready 延迟，默认 15 秒 |
-| `DRORA_OFFPEAK_MOCK_READY_TTL_MS` | ready 未使用有效期，默认 5 分钟 |
-| `DRORA_OFFPEAK_MOCK_ACTIVE_MS` | active 时长，默认 3 小时 |
-| `DRORA_OFFPEAK_MOCK_QUEUE_429_COUNT` | messages 前 N 次回 429/3105 |
-| `DRORA_OFFPEAK_MOCK_QUOTA_COUNT` | take 前 N 次回 3103 |
-| `DRORA_OFFPEAK_MOCK_AVAILABILITY_BLOCK_MS` | availability 暂时不可取号 |
-| `DRORA_OFFPEAK_MOCK_RETRY_AFTER_S` | Retry-After，默认 5 秒 |
-| `DRORA_OFFPEAK_MOCK_NEXT_POLL_S` | next_poll_after，默认 5 秒 |
+| `ZCODE_OFFPEAK_MOCK` | 开启 mock |
+| `ZCODE_OFFPEAK_MOCK_PORT` | 覆盖固定端口 |
+| `ZCODE_OFFPEAK_MOCK_READY_DELAY_MS` | queued 到 ready 延迟，默认 15 秒 |
+| `ZCODE_OFFPEAK_MOCK_READY_TTL_MS` | ready 未使用有效期，默认 5 分钟 |
+| `ZCODE_OFFPEAK_MOCK_ACTIVE_MS` | active 时长，默认 3 小时 |
+| `ZCODE_OFFPEAK_MOCK_QUEUE_429_COUNT` | messages 前 N 次回 429/3105 |
+| `ZCODE_OFFPEAK_MOCK_QUOTA_COUNT` | take 前 N 次回 3103 |
+| `ZCODE_OFFPEAK_MOCK_AVAILABILITY_BLOCK_MS` | availability 暂时不可取号 |
+| `ZCODE_OFFPEAK_MOCK_RETRY_AFTER_S` | Retry-After，默认 5 秒 |
+| `ZCODE_OFFPEAK_MOCK_NEXT_POLL_S` | next_poll_after，默认 5 秒 |
 
 WDIO 管理流把 ready delay 设为 60 秒，避免任务在 UI 操作过程中抢先执行；额度 pre-gate spec 将 availability block 设为 1 小时。
 
@@ -744,7 +744,7 @@ AppSettings.keepAwakeWhileRunning
 
 ### 16.2 mise 开发目录隔离
 
-- `mise run dev` 增加 `DRORA_DATA_BASE_DIR={{env.HOME}}/.drora-dev-home`。
+- `mise run dev` 增加 `ZCODE_DATA_BASE_DIR={{env.HOME}}/.zcode-dev-home`。
 - 开发态桌面数据与默认 `~/.drora` 生产数据隔离。
 - 文档和 root build script test 同步。
 - `pnpm dev:desktop:test` 的既有语义未被改成相同入口。
@@ -871,7 +871,7 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 | 41 | `80e8d13ee0` | 2026-07-17 | docs(off-peak-task): D36 收口——确认 limit.{max_tasks,sliding_window} 字段名 + sliding_window 单位秒 |
 | 42 | `3ede57ca8e` | 2026-07-17 | feat(off-peak-task): D36 实现——配置预判置灰 + 3103 兜底 |
 | 43 | `eac5bb9e24` | 2026-07-17 | test(off-peak-task): D36 达上限 pre-emptive 置灰 E2E + wdio mock 钩子 |
-| 44 | `7e7a52ebf6` | 2026-07-17 | chore(off-peak-task): startOffPeakE2EMock 注入 DRORA_OFFPEAK_MOCK_LIMIT |
+| 44 | `7e7a52ebf6` | 2026-07-17 | chore(off-peak-task): startOffPeakE2EMock 注入 ZCODE_OFFPEAK_MOCK_LIMIT |
 | 45 | `f290620194` | 2026-07-20 | merge: origin/main into feat/off-peak-task |
 | 46 | `90a0a8bcc6` | 2026-07-20 | fix(build): repair merged development blockers |
 | 47 | `03e9661b15` | 2026-07-20 | docs(automations): align idle-time figma behavior |
@@ -927,7 +927,7 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 | 30 | M | +327/-128 | `docs/off-peak-task/tech-design.md` | 原 MR Head 扩充设计但混有规划期语义；2026-07-22 follow-up 已对齐最终接口、额度、Provider 和 permission 边界。 |
 | 31 | M | +23/-0 | `docs/testing/conversation-session-e2e-coverage-matrix.md` | 增加 Off-Peak case 覆盖矩阵，区分已覆盖、planned 与 pending execution。 |
 | 32 | M | +9/-4 | `docs/ui/scheduled-tasks-main-view.md` | 明确 Scheduled 与 Idle-time task 在 Automations 主视图中的并存和边界。 |
-| 33 | M | +2/-1 | `mise.toml` | 为 mise dev 注入 DRORA_DATA_BASE_DIR=~/.drora-dev-home，隔离正式数据。 |
+| 33 | M | +2/-1 | `mise.toml` | 为 mise dev 注入 ZCODE_DATA_BASE_DIR=~/.zcode-dev-home，隔离正式数据。 |
 | 34 | M | +5/-0 | `packages/client/src/remoteServiceAccess.ts` | remote service accessor 暴露 IOffPeakTaskService 合同；不等于 mobile remote 开启产品。 |
 | 35 | M | +381/-0 | `packages/desktop/src/host/index.ts` | 实现 host 侧 Off-Peak runtime 装配、双凭证、用户模型解析、首次 session 创建、续跑派发、终态订阅与 3102 闭环。 |
 | 36 | M | +62/-0 | `packages/desktop/src/main/desktopCronScheduler.ts` | 在 main 调度桥中转 OffPeakRun/Result、scheduler wake 和 active count 消息。 |

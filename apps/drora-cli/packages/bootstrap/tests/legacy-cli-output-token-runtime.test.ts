@@ -45,9 +45,9 @@ describe("CLI 旧输出上限从首次导入到请求", () => {
       const legacyPath = join(directory, "config.json");
       const personalPath = join(directory, "provider_config.json");
       const env = {
-        DRORA_DATA_BASE_DIR: directory,
-        DRORA_BUILTIN_PROVIDER_CONFIG_FILE: builtinPath,
-        DRORA_PERSONAL_PROVIDER_CONFIG_FILE: personalPath,
+        ZCODE_DATA_BASE_DIR: directory,
+        ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: builtinPath,
+        ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalPath,
       };
       const options = {
         standalone: {

@@ -80,7 +80,7 @@ export type McpOAuthConfig = McpAuthorizationCodeOAuthConfig | McpClientCredenti
  * - stdio：请求由插件进程自己发出，身份头随每条出站协议消息的 `_meta` 下发。
  */
 export interface DroraOfficialMcpAuthConfig {
-  type: "drora_official";
+  type: "zcode_official";
   provider: "jwt_token";
 }
 
@@ -177,18 +177,18 @@ export interface McpToolAnnotations {
   openWorldHint?: boolean;
 }
 
-export const DRORA_MCP_ERROR_PRESENTATION_META_KEY = "drora/errorPresentation";
-export const DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY = "message-only";
+export const ZCODE_MCP_ERROR_PRESENTATION_META_KEY = "zcode/errorPresentation";
+export const ZCODE_MCP_ERROR_PRESENTATION_MESSAGE_ONLY = "message-only";
 /** MCP content 中来自模型显式 tab.screenshot() 的 image block 索引。 */
 // node_repl 浏览器桥的 responseMeta 契约键。原版自身双前缀（codex/browserUse +
 // zcode/browserTurnScreenshot），本仓统一 drora/（codex→drora 映射见
 // specs/drora-rename.md）；生产方与消费方引用同一常量，禁止散布字面量。
-export const NODE_REPL_BROWSER_USE_META_KEY = "drora/browserUse";
-export const NODE_REPL_TOOL_SURFACE_META_KEY = "drora/toolSurface";
-export const NODE_REPL_BROWSER_TURN_SCREENSHOT_META_KEY = "drora/browserTurnScreenshot";
+export const NODE_REPL_BROWSER_USE_META_KEY = "zcode/browserUse";
+export const NODE_REPL_TOOL_SURFACE_META_KEY = "zcode/toolSurface";
+export const NODE_REPL_BROWSER_TURN_SCREENSHOT_META_KEY = "zcode/browserTurnScreenshot";
 
-export const DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
-  "drora/browserScreenshotContentIndices";
+export const ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
+  "zcode/browserScreenshotContentIndices";
 /**
  * 本次 node_repl cell 操作的目标应用身份，供工具卡显示 App 图标。
  *
@@ -196,9 +196,9 @@ export const DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
  * `drora.cua/app-associations-v1`，投影成这里的最小形态。producer 那个键本身经
  * `nodeRepl.setResponseMeta` / `nodeRepl.emitStructuredResult` 也能到达 `_meta`，而这两个
  * API 挂在模型可见的 sandbox globals 上，因此不可信、必须在宿主侧丢弃（同
- * `DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY` 的处置）。
+ * `ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY` 的处置）。
  */
-export const DRORA_MCP_NODE_REPL_CUA_APP_META_KEY = "drora/nodeReplCuaApp";
+export const ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY = "zcode/nodeReplCuaApp";
 /**
  * 本次 node_repl cell 调用过浏览器运行时（list/execute 请求到达主线程的浏览器代理 broker，不论成败），
  * 值为 `true`。会话能力标签 `browser_use` 据此派生（docs/design/v2/model/session-features-header.md）。
@@ -206,26 +206,26 @@ export const DRORA_MCP_NODE_REPL_CUA_APP_META_KEY = "drora/nodeReplCuaApp";
  * **只能由 node-repl-host 写入**：只由主线程 broker 记进调用账本，`toMcpRunResult` 先删掉 cell 经
  * sandbox API 写入的同名键，再只按账本 facts 写回；Worker 的结果消息不采信（MR !3207 评审 CR-01）。
  * 已知缺口：cell 可经 `node:inspector` 影响主线程（docs/design/v2/tool/20-node-repl-call-ledger.md
- * 「可信边界」）。不复用 `drora/browserUse`：那个键在命令失败时也会写，且属于 Browser Use meta 契约，
+ * 「可信边界」）。不复用 `zcode/browserUse`：那个键在命令失败时也会写，且属于 Browser Use meta 契约，
  * 含义不随统计口径变化。
  */
-export const DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY = "drora/nodeReplBrowserUse";
+export const ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY = "zcode/nodeReplBrowserUse";
 /**
  * 本次 node_repl cell 调用过 Computer Use 运行时（任一 CUA 方法的请求到达主线程的 CUA broker，含失败和
  * broker 侧拒绝），值为 `true`。会话能力标签 `computer_use` 据此派生；写入规则同
- * `DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY`。
+ * `ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY`。
  */
-export const DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY = "drora/nodeReplComputerUse";
+export const ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY = "zcode/nodeReplComputerUse";
 /**
  * 官方 Server MCP 响应头里的 `x-request-id`，附在失败的 tool result 上（值为 string）。
  *
- * 用短前缀 `drora/` 而不是 `com.drora/`：这不是跨语言协议——服务端在 header 里给，客户端
- * 读到后自己搬进 `_meta`，产出与消费都在客户端（`com.drora/` 留给 Go 侧直接产出的键，
- * 如 `com.drora/mcp-unavailable`）。
+ * 用短前缀 `drora/` 而不是 `com.zcode/`：这不是跨语言协议——服务端在 header 里给，客户端
+ * 读到后自己搬进 `_meta`，产出与消费都在客户端（`com.zcode/` 留给 Go 侧直接产出的键，
+ * 如 `com.zcode/mcp-unavailable`）。
  *
  * 只在 `isError` 时附加：这是给人看的排障线索（拿它去查服务端日志），成功路径上是纯噪声。
  */
-export const DRORA_MCP_SERVER_REQUEST_ID_META_KEY = "drora/officialMcpServerRequestId";
+export const ZCODE_MCP_SERVER_REQUEST_ID_META_KEY = "zcode/officialMcpServerRequestId";
 
 export interface McpToolDescriptor {
   /** live discovery；展示缓存必须显式使用 catalogOnly:true 的投影。 */
@@ -248,7 +248,7 @@ export interface McpToolDescriptor {
   annotations?: McpToolAnnotations;
   /**
    * 该 tool 的结果**可信到足以据此改变界面**：来自 `type: "http"` 且声明
-   * `auth.type = drora_official` 的 MCP server。
+   * `auth.type = zcode_official` 的 MCP server。
    *
    * 唯一用途是信任结果里的结构化标识（额度耗尽 / 无套餐的 `error_code`）。判据是"结果由谁产出"
    * 而不是"插件是谁"：

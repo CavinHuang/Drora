@@ -7,8 +7,8 @@ import { z } from "zod";
  * 避免各处内联 z.enum([...]) 副本随新增/删除 provider 漂移。
  * 本模块只依赖 zod(叶子),可被 validation / drora-protocol 等无环引用。
  */
-export const DRORA_PROVIDERS = ["glm"] as const;
+export const ZCODE_PROVIDERS = ["glm"] as const;
 
-export const droraProviderSchema = z.enum(DRORA_PROVIDERS);
+export const droraProviderSchema = z.enum(ZCODE_PROVIDERS);
 
-export type DroraProvider = (typeof DRORA_PROVIDERS)[number];
+export type DroraProvider = (typeof ZCODE_PROVIDERS)[number];

@@ -77,7 +77,7 @@ S03 条款与之冲突，按下述修订执行（实现与测试已同步对齐�
 另（2026-10-17 修订，增量评审 cli-p0-1/2）：`allowedTools` **不豁免 P0 门控**。此前
 「CLI 启动参数=操作员会话级授权、视同 yolo、不拦截」的定性不成立——`allowedTools` 实际
 来自五层合并配置（System<User<Project<Env<Cli，`create-app.ts` 装配），项目级
-`drora.json`/`.drora/config.json` 可携带 `permission.allowedTools` 且无信任门（对照：同层
+`drora.json`/`.zcode/config.json` 可携带 `permission.allowedTools` 且无信任门（对照：同层
 hooks 已有 pending-trust 门控，permission 字段没有）。若豁免 P0，不受信仓库提交一个配置
 文件即可为 Bash/js/任意 `mcp__*` 建立持久整工具放行——恰是不变量 2 明令禁止、且项目
 *规则*路径已在洞 2 封死的通道。因此：`allowedTools` 命中 P0 写向量时不放行，落回既有

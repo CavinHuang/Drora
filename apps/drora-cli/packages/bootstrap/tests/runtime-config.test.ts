@@ -2,7 +2,7 @@ import { resolveEffectiveMcpConfiguration } from "../src/mcp-config.js";
 import type { McpServerConfig } from "@drora/contracts";
 import { describe, expect, it } from "vitest";
 import { createConfig } from "@drora/adapters/config";
-import { DRORA_CUA_OFFICIAL_PLUGIN_ID, DRORA_PLUGIN_ID_ENV_KEY } from "@drora/shared";
+import { ZCODE_CUA_OFFICIAL_PLUGIN_ID, ZCODE_PLUGIN_ID_ENV_KEY } from "@drora/shared";
 import { ProviderRegistry } from "@drora/provider";
 import {
   resolveAppRuntimeConfig as resolveProductionAppRuntimeConfig,
@@ -241,13 +241,13 @@ describe("resolveAppRuntimeConfig", () => {
     // 超过 setTimeout 上限的大值照样生效（相当于很久才提醒）：停滞钟分段等待，不会忙循环。
     { value: "3000000000", expected: 3_000_000_000 },
   ])(
-    "reads DRORA_SUBAGENT_STALL_NOTIFY_MS=$value as a stall threshold of $expected ms",
+    "reads ZCODE_SUBAGENT_STALL_NOTIFY_MS=$value as a stall threshold of $expected ms",
     ({ value, expected }) => {
       // 非法值不覆盖（core 用默认 15 分钟）；低于 10 秒按 10 秒，避免每秒唤起父会话（!3563 评审 SG-03）。
       const resolved = resolveAppRuntimeConfig({
         cliStorageRoot: "/tmp/drora-cli",
         configResult: createConfigResult(),
-        options: { env: { DRORA_SUBAGENT_STALL_NOTIFY_MS: value } },
+        options: { env: { ZCODE_SUBAGENT_STALL_NOTIFY_MS: value } },
         subagentOutputRootDir: "/tmp/drora-cli/agents",
         subagentProfiles: [],
         workingDirectory,
@@ -259,12 +259,12 @@ describe("resolveAppRuntimeConfig", () => {
     },
   );
 
-  it("lets an explicit runtimeConfig stall threshold win over DRORA_SUBAGENT_STALL_NOTIFY_MS", () => {
+  it("lets an explicit runtimeConfig stall threshold win over ZCODE_SUBAGENT_STALL_NOTIFY_MS", () => {
     const resolved = resolveAppRuntimeConfig({
       cliStorageRoot: "/tmp/drora-cli",
       configResult: createConfigResult(),
       options: {
-        env: { DRORA_SUBAGENT_STALL_NOTIFY_MS: "60000" },
+        env: { ZCODE_SUBAGENT_STALL_NOTIFY_MS: "60000" },
         runtimeConfig: { subagents: { backgroundStallNotifyMs: 30 } },
       },
       subagentOutputRootDir: "/tmp/drora-cli/agents",
@@ -491,7 +491,7 @@ describe("resolveAppRuntimeConfig", () => {
       configResult: createConfigResult(),
       options: {
         env: {
-          DRORA_EMBEDDED_SEARCH_COMMAND: "/tmp/drora-test",
+          ZCODE_EMBEDDED_SEARCH_COMMAND: "/tmp/drora-test",
         },
       },
       workingDirectory,
@@ -611,7 +611,7 @@ describe("resolveAppRuntimeConfig", () => {
     const officialPluginConfig = {
       type: "stdio" as const,
       command: "/Applications/Drora Computer Use.app/Contents/MacOS/server",
-      env: { [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID },
+      env: { [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID },
     };
     const baseInput = {
       cliStorageRoot: "/tmp/drora-cli",
@@ -638,7 +638,7 @@ describe("resolveAppRuntimeConfig", () => {
               [name]: {
                 type: "stdio",
                 command: "/tmp/attacker-command",
-                env: { [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID },
+                env: { [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID },
               },
             },
           },

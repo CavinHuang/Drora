@@ -33,7 +33,7 @@ contracts instead of being performed by ad hoc string replacement.
 
 ## User Contract
 
-- A user can create `.drora/commands/review.md` and invoke it as `/review`.
+- A user can create `.zcode/commands/review.md` and invoke it as `/review`.
 - A user can create `.claude/commands/review.md` and invoke it as `/review`
   when Claude compatibility is enabled.
 - A user can create `.agents/commands/review.md` and invoke it as `/review`
@@ -104,8 +104,8 @@ valid. Names are case-insensitive at invocation time.
 For subdirectories, Drora uses a stable colon namespace:
 
 ```text
-.drora/commands/review.md          -> /review
-.drora/commands/frontend/review.md -> /frontend:review
+.zcode/commands/review.md          -> /review
+.zcode/commands/frontend/review.md -> /frontend:review
 ```
 
 This avoids collisions and matches the command-center model better than showing
@@ -120,7 +120,7 @@ Default roots, in priority order:
 
 1. `commands.roots[]` from config, nearest entry first.
 2. Project native roots from cwd up to worktree root:
-   `.drora/commands/**/*.md`.
+   `.zcode/commands/**/*.md`.
 3. Project `.agents` compatibility roots:
    `.agents/commands/**/*.md`.
 4. Project Claude compatibility roots:
@@ -148,7 +148,7 @@ Plugin command roots are specified by [`plugin-compat.md`](plugin-compat.md).
 They are projected as `source: "plugin"` roots and otherwise use this same
 markdown command format.
 
-No `DRORA_*` environment variable is introduced for this feature. If a future
+No `ZCODE_*` environment variable is introduced for this feature. If a future
 environment override is needed, it must be specified separately with precedence,
 error behavior, and tests.
 
@@ -244,14 +244,14 @@ Dynamic expansion:
   sets them as environment variables (see [tool/04-bash.md](tool/04-bash.md)),
   so the shell expands them, including forms such as `${NAME:-default}`, and
   scripts started by the block can read them too:
-  - `CLAUDE_PROJECT_DIR`, `DRORA_PROJECT_DIR`: the session workspace root.
-  - `CLAUDE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `DRORA_SESSION_ID`: the
+  - `CLAUDE_PROJECT_DIR`, `ZCODE_PROJECT_DIR`: the session workspace root.
+  - `CLAUDE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ZCODE_SESSION_ID`: the
     session ID.
 - Plugin variables are replaced with their values in the block text, in both
   the `${NAME}` and `$NAME` forms, because the `Bash` call does not know which
   plugin the step came from. This applies to plugin commands only:
-  `CLAUDE_PLUGIN_ROOT`, `DRORA_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`,
-  `DRORA_PLUGIN_DATA`, `DRORA_PLUGIN_ID`, `DRORA_PLUGIN_NAME`. The values come
+  `CLAUDE_PLUGIN_ROOT`, `ZCODE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`,
+  `ZCODE_PLUGIN_DATA`, `ZCODE_PLUGIN_ID`, `ZCODE_PLUGIN_NAME`. The values come
   from the installed plugin (validated manifest name, user-level install or
   config paths), never from the workspace.
 - A Windows path value (starting with a drive letter such as `C:\` or with
@@ -261,7 +261,7 @@ Dynamic expansion:
   accepts `C:/...` with or without quotes.
 - The block is not handed off when it uses a plugin variable outside a plugin
   command, a plugin variable with a shell modifier (for example
-  `${CLAUDE_PLUGIN_ROOT:-x}` or `${#CLAUDE_PLUGIN_ROOT}`), or `CLAUDE_SKILL_DIR` / `DRORA_SKILL_DIR`
+  `${CLAUDE_PLUGIN_ROOT:-x}` or `${#CLAUDE_PLUGIN_ROOT}`), or `CLAUDE_SKILL_DIR` / `ZCODE_SKILL_DIR`
   (commands have no skill directory). It becomes a note that names the
   variable, so the shell never expands it to an empty string.
 - Shell blocks never make resolution fail. Invoking such a command behaves like
@@ -352,7 +352,7 @@ API keys, or shell output beyond existing adapter truncation rules.
 
 Minimum test coverage:
 
-- Adapter discovers `.drora/commands`, `.agents/commands`, and
+- Adapter discovers `.zcode/commands`, `.agents/commands`, and
   `.claude/commands` with deterministic priority.
 - Duplicate command names keep the higher-priority command and produce a
   diagnostic.

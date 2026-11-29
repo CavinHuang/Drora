@@ -5,7 +5,7 @@ import { installRewardsPageBridge, isTrustedRewardsUrl } from "@drora/shared";
 if (
   isTrustedRewardsUrl(window.location.href, {
     dev: process.argv.includes("--drora-rewards-dev"),
-    e2e: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+    e2e: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
   })
 ) {
   contextBridge.executeInMainWorld({ func: installRewardsPageBridge, args: [] });

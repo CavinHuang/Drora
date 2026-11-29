@@ -19,7 +19,7 @@ UI 组件 (packages/ui/components/coding-plan-quota-reset/*)
        ├─ zustand 窗口内共享（codingPlanQuotaResetUiBySource，不广播不持久化）
        ├─ lib/codingPlanQuotaResetUi（状态机纯函数 available/processing/completed）
        └─ IUsageStatsService ── BigModelUsageQuotaProvider
-            ├─ Authorization: drora JWT（credentials["drorajwttoken"]）
+            ├─ Authorization: drora JWT（credentials["zcodejwttoken"]）
             ├─ X-Bigmodel-Authorization: MaaS 登录态 JWT（credentials["oauth:bigmodel:access_token"]）
             ├─ TEAM scope: Bigmodel-Organization / Bigmodel-Project
             └─ GET /status  POST /opportunity  POST /use  POST /history/read

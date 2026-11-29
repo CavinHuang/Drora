@@ -123,7 +123,7 @@ describe("PAT-KEY-E2E: 账号就绪时创建 Coding Plan Key", () => {
             customerId: "e2e-user",
             accessToken: "e2e-linked-bigmodel-jwt",
           }),
-          drorajwttoken: "e2e-cn-drora-jwt",
+          zcodejwttoken: "e2e-cn-drora-jwt",
         });
         await writeFile(credentialsFile, JSON.stringify(credentials), "utf8");
         await seedSettings({
@@ -577,7 +577,7 @@ describe("PAT-KEY-E2E: 账号就绪时创建 Coding Plan Key", () => {
       user_id: "e2e-association-user",
       name: "Associated User",
     });
-    credentials.drorajwttoken = "e2e-association-upgrade-jwt";
+    credentials.zcodejwttoken = "e2e-association-upgrade-jwt";
     await writeFile(credentialsFile, JSON.stringify(credentials), "utf8");
     const selections = {
       zai: { kind: "individual-coding-plan" as const },
@@ -722,7 +722,7 @@ describe("PAT-KEY-E2E: 账号就绪时创建 Coding Plan Key", () => {
         customerId: "e2e-user",
         accessToken: "e2e-expiring-business",
       }),
-      drorajwttoken: "e2e-expiring-primary",
+      zcodejwttoken: "e2e-expiring-primary",
     });
     await writeFile(credentialsFile, JSON.stringify(saved), "utf8");
     await seedSettings({
@@ -792,7 +792,7 @@ describe("PAT-KEY-E2E: 账号就绪时创建 Coding Plan Key", () => {
     await control("ok", false);
     expect(await query()).toBe(true);
     expect(await profiles()).toBe(initial);
-    const logDir = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+    const logDir = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
     if (!logDir) throw new Error("缺少 E2E 日志目录");
     const recoveryCompletions = async () => {
       const logs = await Promise.all(

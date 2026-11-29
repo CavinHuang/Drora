@@ -159,7 +159,7 @@ function readTaskHostId(taskId: string): string | null {
 }
 
 async function waitForHostMismatchDiagnostic(taskId: string): Promise<void> {
-  const logDir = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+  const logDir = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
   expect(logDir).toBeTruthy();
   let matched: string[] = [];
   await browser.waitUntil(

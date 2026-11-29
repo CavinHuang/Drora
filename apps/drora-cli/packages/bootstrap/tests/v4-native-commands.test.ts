@@ -169,8 +169,8 @@ function workspaceHookReviewRequest(input: {
     deadlineAt: input.deadlineAt,
     sourceFiles: [
       {
-        path: "/w/.drora/config.json",
-        displayPath: ".drora/config.json",
+        path: "/w/.zcode/config.json",
+        displayPath: ".zcode/config.json",
         editable: true,
       },
     ],
@@ -183,7 +183,7 @@ function workspaceHookReviewRequest(input: {
         type: "process",
         displayName: "echo hello",
         displayCommand: "echo hello",
-        sourcePath: "/w/.drora/config.json",
+        sourcePath: "/w/.zcode/config.json",
         resolvedTimeoutMs: 1_000,
         resolvedMaxOutputBytes: 1_024,
         executionMode: "foreground",
@@ -1482,7 +1482,7 @@ describe("v4 原生 sendText", () => {
       app,
       restoreWarning: {
         message: "runtime model unavailable",
-        type: "DRORA_RUNTIME_MODEL_UNAVAILABLE",
+        type: "ZCODE_RUNTIME_MODEL_UNAVAILABLE",
       },
     });
     await new V4CommandExecutor(
@@ -1497,7 +1497,7 @@ describe("v4 原生 sendText", () => {
     const record = makeRecord({
       restoreWarning: {
         message: "runtime model unavailable",
-        type: "DRORA_RUNTIME_MODEL_UNAVAILABLE",
+        type: "ZCODE_RUNTIME_MODEL_UNAVAILABLE",
       },
     });
     await expect(

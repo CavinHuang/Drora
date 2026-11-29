@@ -39,7 +39,7 @@ Bootstrap 官方 definition 是内置目录与默认启用的权威来源；Sett
 `<插件名>:visual-judge`。生成文档时不派子代理做视觉验收；需要视觉检查时，Agent 把产物渲染成图片后
 自己看图检查一次，不调用外部 VLM。不提供插件子代理的单独开关。
 原 `judge` 名称同样不再提供。每个插件只携带自己的格式 skill；四个插件本身不再声明
-`image_search` MCP，图片搜索由默认启用的 `image-search` 插件提供，版本为 `0.1.1`，通过既有官方 JWT 认证访问 `${DRORA_BASE_URL}/api/v1/mcp/server/image_search`；不新增本地 MCP runtime。
+`image_search` MCP，图片搜索由默认启用的 `image-search` 插件提供，版本为 `0.1.1`，通过既有官方 JWT 认证访问 `${ZCODE_BASE_URL}/api/v1/mcp/server/image_search`；不新增本地 MCP runtime。
 `image-search` 缓存路径为 `~/.drora/cli/plugins/cache/drora-plugins-official/image-search/0.1.1/`。
 
 ## 打包与验收
@@ -70,7 +70,7 @@ Settings 子智能体列表不出现四个 `<插件名>:visual-judge`；filesyst
 
 - 预装 Python 下安装的包写进它的附加区，不改动预装包。安装失败或预装 Python 无法运行时，Agent 先说明原因，再由用户选择是否改用自己的 Python。
 - LibreOffice 预装版本启动或运行失败时，统一入口先清理，再用系统版本重跑一次；系统失败直接报告，取消不重跑。每次调用使用独立 profile；重算使用本次的宏回执；不修改用户默认配置。
-- 工具都不可用时（五个工具一致）：有 `DRORA_PREINSTALLED_TOOLS_AVAILABLE` 的桌面端先说明预装版本未就绪或已关闭，提示“帮助 → 预装工具”，由用户选择等待、打开开关，或按插件原有方式继续（例如按 setup.md 安装）；其他环境保持原有安装引导。
+- 工具都不可用时（五个工具一致）：有 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 的桌面端先说明预装版本未就绪或已关闭，提示“帮助 → 预装工具”，由用户选择等待、打开开关，或按插件原有方式继续（例如按 setup.md 安装）；其他环境保持原有安装引导。
 - 不预装：Node.js 与 npm 包、tectonic、Chromium、Ghostscript、tesseract、pytesseract、markitdown、adjustText、PyMuPDF。它们仍按插件已有的环境检查和安装说明处理。
 - Web 服务端、独立 CLI、容器和远端环境没有入口目录和变量，行为与现在相同。预装只在本机，不部署到 SSH、WSL、Docker 或其他远端工作区。
 

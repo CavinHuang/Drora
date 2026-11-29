@@ -497,7 +497,7 @@ export interface AppSettings {
     workspaceIdentity?: string;
     initialTaskId?: string;
   };
-  /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 DRORA_BASE_URL env 管理。 */
+  /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 ZCODE_BASE_URL env 管理。 */
   droraEndpointOrigin?: string;
   /**
    * 远控「官方/自建 Relay」切换（specs/relay-v2-server.md §8.7）：仅覆盖远控三 URL 面

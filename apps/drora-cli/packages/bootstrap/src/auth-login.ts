@@ -30,7 +30,7 @@ import {
   createCliOAuthClient,
   createCliOAuthPollToken,
   openUrlInBrowser,
-  SHARED_DRORA_CREDENTIAL_KEYS,
+  SHARED_ZCODE_CREDENTIAL_KEYS,
   type CliOAuthClient,
   type SharedDroraCredentialStore,
 } from "@drora/adapters";
@@ -52,7 +52,7 @@ import {
   NodeModelSelectionConfigRepository,
   NodePersonalProviderConfigRepository,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
-  DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
 } from "@drora/provider-node";
 import { dirname, join } from "node:path";
 import { readLegacyCliPersonalProviderConfig } from "./app/legacy-cli-personal-provider-config-importer.js";
@@ -171,15 +171,15 @@ export async function loginDroraCli(
           const committed = await credentialStore.updateMany(
             {
               ...Object.fromEntries(
-                Object.values(SHARED_DRORA_CREDENTIAL_KEYS).map((key) => [key, null]),
+                Object.values(SHARED_ZCODE_CREDENTIAL_KEYS).map((key) => [key, null]),
               ),
-              [SHARED_DRORA_CREDENTIAL_KEYS.activeProvider]: providerId,
-              [SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken]: readyData.token,
-              [SHARED_DRORA_CREDENTIAL_KEYS.bigmodelAccessToken]: readyData.accessToken,
+              [SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider]: providerId,
+              [SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken]: readyData.token,
+              [SHARED_ZCODE_CREDENTIAL_KEYS.bigmodelAccessToken]: readyData.accessToken,
               ...(readyData.refreshToken
-                ? { [SHARED_DRORA_CREDENTIAL_KEYS.bigmodelRefreshToken]: readyData.refreshToken }
+                ? { [SHARED_ZCODE_CREDENTIAL_KEYS.bigmodelRefreshToken]: readyData.refreshToken }
                 : {}),
-              [SHARED_DRORA_CREDENTIAL_KEYS.bigmodelUserInfo]: JSON.stringify({
+              [SHARED_ZCODE_CREDENTIAL_KEYS.bigmodelUserInfo]: JSON.stringify({
                 id: accountIdentity,
                 username: displayName,
                 displayName,
@@ -345,7 +345,7 @@ async function persistStandaloneCodingPlanConnection(input: {
   });
   const path =
     input.personalProviderConfigPath ??
-    input.env[DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]?.trim() ??
+    input.env[ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]?.trim() ??
     join(dirname(input.credentialStore.filePath), PERSONAL_PROVIDER_CONFIG_FILE_NAME);
   // 登录与运行时共享文件和事务；首次写入仍先保留旧用户 Provider，不能仅写默认值。
   const personalRepository = new NodePersonalProviderConfigRepository({
@@ -405,7 +405,7 @@ export async function logoutDroraCli(
       : [];
   });
   const keys = [
-    ...Object.values(SHARED_DRORA_CREDENTIAL_KEYS),
+    ...Object.values(SHARED_ZCODE_CREDENTIAL_KEYS),
     ...identityKeys,
     ...sourceKeys,
     ...dynamicApiKeyKeys,

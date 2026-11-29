@@ -2,7 +2,7 @@
 import { createInMemorySessionEventStore } from "@drora/adapters/storage";
 import type { ModelSelection } from "@drora/contracts";
 import {
-  DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+  ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
   droraProtocolMethods,
   droraProviderTestModelConnectivityParamsSchema,
   droraSessionReadReplyLanguageResultSchema,
@@ -161,7 +161,7 @@ function createReplyLanguageReader(
       {
         signal,
         trace: protocolTraceFromTraceContext(traceContext),
-        timeoutMs: DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+        timeoutMs: ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
       },
     );
     return result.language;

@@ -44,11 +44,11 @@ async function main(): Promise<void> {
   if (linuxOnly) {
     // Linux 开发入口与 dev:desktop 共用 production 默认值，避免远端模型配置退回 test。
     // 原全平台入口继续沿用通用构建器的环境选择规则。
-    const droraEnv = env.DRORA_ENV?.trim().toLowerCase() || "production";
+    const droraEnv = env.ZCODE_ENV?.trim().toLowerCase() || "production";
     if (droraEnv !== "test" && droraEnv !== "production") {
-      throw new Error(`Invalid DRORA_ENV for prepare:remote-assets:linux: ${droraEnv}`);
+      throw new Error(`Invalid ZCODE_ENV for prepare:remote-assets:linux: ${droraEnv}`);
     }
-    env.DRORA_ENV = droraEnv;
+    env.ZCODE_ENV = droraEnv;
   }
   const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const repoRoot = resolve(packageRoot, "../..");

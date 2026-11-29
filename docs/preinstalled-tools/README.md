@@ -11,7 +11,7 @@ Status: ready-for-agent
 | [Poppler](poppler.md)                                                              | pdftoppm 等命令、安装时改写路径、字体配置               |
 | [Pandoc](pandoc.md)                                                                | 官方二进制、各平台版本                                  |
 | [qpdf](qpdf.md)                                                                    | conda-forge 来源                                        |
-| [Agent 侧入口](../../apps/drora-cli/docs/design/v2/preinstalled-document-tools.md) | `DRORA_PREINSTALLED_TOOLS_AVAILABLE`、PATH 与 Bash 快照 |
+| [Agent 侧入口](../../apps/drora-cli/docs/design/v2/preinstalled-document-tools.md) | `ZCODE_PREINSTALLED_TOOLS_AVAILABLE`、PATH 与 Bash 快照 |
 | [文档类官方插件](../document-skills-plugin.md)                                     | 插件来源与依赖边界                                      |
 | [法务确认](../issues/preinstalled-tools/01-license-review.md)                      | 资源进入正式 catalog 前的待办                           |
 
@@ -75,7 +75,7 @@ Agent PATH = bin/ + 原 PATH           ← Host 启动 Agent 时注入一次，�
 ## 目录
 
 ```text
-<数据根>/.drora/preinstalled-tools/<发布身份>/
+<数据根>/.zcode/preinstalled-tools/<发布身份>/
 ├─ bin/                                  固定入口目录，只由预装进程写
 │   pdftoppm pdftotext pdfimages pdfinfo qpdf pandoc zcode-python zcode-soffice
 │   （Windows 上每个入口是 <name>.exe 与 <name>.shim，另有 .retired/）
@@ -130,12 +130,12 @@ catalog 不写完整地址。下载地址由 Main 把 `archive.path` 拼到有�
 候选地址 = <基址>/<archive.path>（path 按段做 URL 编码）
 
 基址列表：
-  DRORA_PREINSTALLED_TOOLS_CDN_BASE_URL 已设置 ──► 只用它（逗号分隔，按书写顺序）
+  ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL 已设置 ──► 只用它（逗号分隔，按书写顺序）
   未设置 ──► https://cdn-zcode.z.ai/zcode/preinstalled-tools
 ```
 
 - 2026-11-06 用户确认默认只使用 `cdn-zcode.z.ai`，不再按语言或时区选择 CDN。覆盖变量中的候选仍按配置顺序尝试，重复基址只保留第一次出现的位置。
-- 规则不区分 `DRORA_ENV` 和发布身份。需要从内网或其他服务器下载时，启动 App 前设置 `DRORA_PREINSTALLED_TOOLS_CDN_BASE_URL`。它与 `DRORA_REMOTE_ASSET_CDN_BASE_URL` 相互独立：远程资源按 App 版本分目录，预装资源按 `resourceId` 分目录。
+- 规则不区分 `ZCODE_ENV` 和发布身份。需要从内网或其他服务器下载时，启动 App 前设置 `ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL`。它与 `ZCODE_REMOTE_ASSET_CDN_BASE_URL` 相互独立：远程资源按 App 版本分目录，预装资源按 `resourceId` 分目录。
 - 变量中有不合法的地址（不是 http 或 https，例如漏写协议）时，工具描述照常取自 catalog，所有工具的目标为 `null`，Main 写错误日志；不回退到官方基址，避免设置写错时静默改用公网。这不表示工具已移出 catalog：已安装的版本、入口和 Python 附加区保持不变，状态按“没有目标但有已安装版本”显示为 `ready`。
 - 服务器目录结构由发布命令决定，见“资源制作与发布”。官方 CDN 与内网服务器使用相同的结构，所以同一个 catalog 换基址即可下载。
 
@@ -162,7 +162,7 @@ catalog 不写完整地址。下载地址由 Main 把 `archive.path` 拼到有�
 - Main 按上一节生成下载地址。
 - Main 把装配结果交给预装进程。Host 不接收 catalog，也不等待这一步。
 - 内置 catalog 保留本期五个工具描述；没有可用资源的工具使用空 `resources`，不放示例地址或未验证的资源身份。本文的“无发布资源”不表示另设 UI 工具列表。
-- 仅在打开 E2E 编译开关的构建中，`DRORA_E2E_PREINSTALLED_TOOLS_CATALOG` 可以覆盖内置 catalog。生产构建即使继承了这个变量也忽略它。
+- 仅在打开 E2E 编译开关的构建中，`ZCODE_E2E_PREINSTALLED_TOOLS_CATALOG` 可以覆盖内置 catalog。生产构建即使继承了这个变量也忽略它。
 - catalog 本身无法读取或未通过校验时，清单不可用：Main 写错误日志，交给预装进程的工具列表为“不可用”，而不是空列表。工具归属未知，预装进程不清理无主入口，也不删除任何工具目录；对话框没有工具卡片。下次清单可用的启动再按正常规则对齐。空列表只表示 catalog 确实没有工具。
 
 ## 进程与状态
@@ -173,7 +173,7 @@ catalog 不写完整地址。下载地址由 Main 把 `archive.path` 拼到有�
 - 它不放在 Host 里，因为 Host 随窗口创建和销毁，本机工具不属于任何工作区。它也不放在 scheduler 里，因为 scheduler 不发 HTTP，下载故障也不能连带停掉定时任务。
 - 它在报告初始化完成后意外退出时，Main 重新拉起它。新进程清理 staging，重新核对磁盘，但不自动下载。
 - 它在报告初始化完成前就退出时（例如安装包损坏导致模块加载失败），视为启动失败。Main 不再拉起它，等待中和之后的查询与操作都以错误结束，直到下次 App 启动。立即重拉只会形成无上限的启动循环。对话框据此显示启动失败提示，见“UI”。
-- 仅在打开 E2E 编译开关的构建中，`DRORA_E2E_PREINSTALLED_TOOLS_EXIT_BEFORE_INIT=1` 让预装进程在初始化前退出，用于验证上一条（PT-30、PT-31）。生产构建即使继承了这个变量也忽略它。
+- 仅在打开 E2E 编译开关的构建中，`ZCODE_E2E_PREINSTALLED_TOOLS_EXIT_BEFORE_INIT=1` 让预装进程在初始化前退出，用于验证上一条（PT-30、PT-31）。生产构建即使继承了这个变量也忽略它。
 - 初始化时的目录或设置故障留在进程内，表现为可重试的失败状态，进程不退出，避免反复重启。
 
 进程内部：
@@ -290,7 +290,7 @@ catalog 不写完整地址。下载地址由 Main 把 `archive.path` 拼到有�
 
 ### 注入
 
-- 桌面 Local Host 启动本机 Agent 时，把 `<发布根>/bin` 加到 Agent PATH 的最前面，并注入 `DRORA_PREINSTALLED_TOOLS_AVAILABLE=1`。路径由数据根和发布身份按固定规则算出，不依赖 catalog，也不等待预装进程。
+- 桌面 Local Host 启动本机 Agent 时，把 `<发布根>/bin` 加到 Agent PATH 的最前面，并注入 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE=1`。路径由数据根和发布身份按固定规则算出，不依赖 catalog，也不等待预装进程。
 - 本机桌面总会注入。当前平台没有资源时，插件仍可能提示“帮助 → 预装工具”，对话框里显示“当前版本暂未提供此工具”。
 - 远端工作区（SSH、WSL、Docker）、Web 服务端和独立 CLI 不注入。Agent 进程管理在 spawn 边界只采用执行端 Host 给出的值，不继承 shell 或部署命令中的同名值。
 - Agent 侧的细节见 [Agent 侧入口](../../apps/drora-cli/docs/design/v2/preinstalled-document-tools.md)。
@@ -369,7 +369,7 @@ catalog 不写完整地址。下载地址由 Main 把 `archive.path` 拼到有�
 - **Python**：运行脚本和安装包都用 `"$(command -v zcode-python || command -v python3)"`。PowerShell 脚本先找 `zcode-python`，再用原有的 Python 选择逻辑。工程门禁禁止 skills 中出现裸 `python` 或 `python3` 调用。见 [Python 规格](python.md#插件调用规则)。
 - **LibreOffice**：继续通过插件统一入口调用。见 [LibreOffice 规格](libreoffice.md#插件统一入口)。
 - **工具不可用时的引导**（五个工具一致；Poppler 包括 pdf2image 报告找不到 Poppler 的情况）：
-  - 有 `DRORA_PREINSTALLED_TOOLS_AVAILABLE` 时，先停下，不安装任何东西。说明“预装版本未就绪或已关闭，请在 帮助 → 预装工具 中查看”，再由用户选择：等待准备（或打开开关），或按插件原有方式继续，例如让 Agent 按 setup.md 或依赖说明安装，或换用插件已有的替代做法。
+  - 有 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 时，先停下，不安装任何东西。说明“预装版本未就绪或已关闭，请在 帮助 → 预装工具 中查看”，再由用户选择：等待准备（或打开开关），或按插件原有方式继续，例如让 Agent 按 setup.md 或依赖说明安装，或换用插件已有的替代做法。
   - 没有这个变量时，保持插件原有的安装引导。
   - Agent 只知道“预装版本能不能用”，不区分“还没装好”和“开关已关闭”。准确状态在对话框中查看。
 - 不改系统提示词，不改 App ↔ Agent 协议，不新增 Agent 工具。不自动暂停、恢复或重发任务。工具就绪后由用户让 Agent 继续。
@@ -584,7 +584,7 @@ recipe ──► 转换器（任意 Windows 制作机）
 | PT-24 | catalog 为空，或当前平台没有资源                                             | 卡片显示“当前版本暂未提供此工具。”；没有下载请求                                       |
 | PT-25 | 初始化时目录或设置读取失败                                                   | 显示可重试的失败状态；聊天不受影响；进程不反复重启                                     |
 | PT-26 | Windows 上各类调用方经 shim 调用入口；撤下运行中的入口                       | 人工验证，见 [Windows 入口 shim](windows-entry-shim.md#验收)                           |
-| PT-27 | 已安装工具后，把 `DRORA_PREINSTALLED_TOOLS_CDN_BASE_URL` 写错再启动          | 五张卡片都没有目标；已安装版本、入口与 Python 附加区保留；错误日志；没有下载请求       |
+| PT-27 | 已安装工具后，把 `ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL` 写错再启动          | 五张卡片都没有目标；已安装版本、入口与 Python 附加区保留；错误日志；没有下载请求       |
 | PT-28 | 已安装工具后，catalog 无法读取或校验失败再启动                               | 错误日志；入口与工具目录保留；下次清单可用的启动恢复正常对齐                           |
 | PT-29 | 运行检查的目标派生后代，检查超时或被取消                                     | 检查返回时目标及其后代都已结束；检查目录已清理；报告 `runtime` 或取消                  |
 | PT-30 | 预装进程在报告初始化完成前退出（如进程文件损坏）                             | Main 只拉起一次，不循环重启；状态查询以错误结束，不挂起；聊天不受影响                  |
@@ -596,7 +596,7 @@ recipe ──► 转换器（任意 Windows 制作机）
 
 下列待审核的桌面 E2E 候选按新合同改写，再改实现：`conversation-session-preinstalled-tools-{env,tracer,controls,faults,delete,release-isolation,clear-data,empty-catalog,startup,real-loopback,remote-context}`。`env` 改为断言入口目录与 PATH 顺序；`delete` 不再依赖调用标记；所有候选的状态断言改为按 `toolId` 读取。[用例目录](../conversation-session-case-catalog.md) 和覆盖矩阵同步更新。候选仍按 [E2E 用例生命周期](../../.agents/skills/e2e-case-lifecycle/SKILL.md) 推进，未经人工审核不转正。
 
-所有候选的夹具都通过 `DRORA_PREINSTALLED_TOOLS_CDN_BASE_URL` 把基址指向本地服务，catalog 只写 `archive.path`。这个变量在 App 启动时读取，同一个用例内不变。所以主／备候选用两个本地基址表示；代理与私有 CA 场景需要一个只能经代理访问的域名作为基址，单独放在 `conversation-session-preinstalled-tools-proxy` 候选中，不和 `faults` 共用一次启动。
+所有候选的夹具都通过 `ZCODE_PREINSTALLED_TOOLS_CDN_BASE_URL` 把基址指向本地服务，catalog 只写 `archive.path`。这个变量在 App 启动时读取，同一个用例内不变。所以主／备候选用两个本地基址表示；代理与私有 CA 场景需要一个只能经代理访问的域名作为基址，单独放在 `conversation-session-preinstalled-tools-proxy` 候选中，不和 `faults` 共用一次启动。
 
 ### 工程测试
 
@@ -617,9 +617,9 @@ recipe ──► 转换器（任意 Windows 制作机）
 实施票为 `docs/issues/preinstalled-tools/` 下的 02～14，依赖关系写在各票的“Blocked by”中。下面是对应的步骤：
 
 1. 规格：本文、各工具规格、CLI 规格（本次）。
-2. 契约与预装进程：catalog、记录和状态 schema 带 `toolId`；按工具分子树；每个工具一个 owner；串行队列；两个开关；入口派生；改写与重签；简化删除与清理；删除旧环境变量 `DRORA_PREINSTALLED_TOOLS_RECORD` 及调用标记、删除门、删除意图记录。同时维护小包 E2E 候选。
+2. 契约与预装进程：catalog、记录和状态 schema 带 `toolId`；按工具分子树；每个工具一个 owner；串行队列；两个开关；入口派生；改写与重签；简化删除与清理；删除旧环境变量 `ZCODE_PREINSTALLED_TOOLS_RECORD` 及调用标记、删除门、删除意图记录。同时维护小包 E2E 候选。
 3. 打包工具：抽出 `scripts/preinstalled-tools/common/`，迁移 LibreOffice 转换器；新增 Python、Poppler、Pandoc、qpdf 转换器；本机产出 macOS arm64 真实资源。
-4. Host：注入 PATH 与 `DRORA_PREINSTALLED_TOOLS_AVAILABLE`；Host 启动不再等待 Main 读取 catalog。
+4. Host：注入 PATH 与 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE`；Host 启动不再等待 Main 读取 catalog。
 5. 插件：按各工具规格修改调用写法和统一入口，增加工程门禁，升版。
 6. UI：多张卡片、开关、排队与升级文案、国际化。
 7. 本机 macOS arm64 真实资源全链路验收，包括 Poppler 的中文 PDF 验收。
@@ -629,7 +629,7 @@ recipe ──► 转换器（任意 Windows 制作机）
 | 01 的规定                                                                                | 现在                                                                                                     |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 只预装 LibreOffice                                                                       | 预装五个工具，链路不区分工具                                                                             |
-| `DRORA_PREINSTALLED_TOOLS_RECORD` 指向 LibreOffice 的安装记录，统一入口读取并核对记录    | 固定入口目录放在 PATH 最前，另有 `DRORA_PREINSTALLED_TOOLS_AVAILABLE=1` 表示本机桌面；Agent 不读安装记录 |
+| `ZCODE_PREINSTALLED_TOOLS_RECORD` 指向 LibreOffice 的安装记录，统一入口读取并核对记录    | 固定入口目录放在 PATH 最前，另有 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE=1` 表示本机桌面；Agent 不读安装记录 |
 | 记录地址带目标身份：`records/<resourceId>/<version>-<platform>-<arch>/installation.json` | `tools/<toolId>/installation.json`                                                                       |
 | 调用标记 `usage/`、删除门、`deleting-record.json`、`installationId`                      | 删除。删除时先撤入口，再做进程占用检查                                                                   |
 | 启动时分三套清理规则                                                                     | 一条规则：只保留安装记录指向的目录                                                                       |

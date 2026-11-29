@@ -627,7 +627,7 @@ Execution-scoped Submission 不执行 Session 模型预检，不读取或修复 
 
 ### 23.4 Mock 与凭据边界
 
-`DRORA_OFFPEAK_MOCK=1` 的 Desktop E2E 会从正式 `official.json` 派生一份测试 Official Config，只改写
+`ZCODE_OFFPEAK_MOCK=1` 的 Desktop E2E 会从正式 `official.json` 派生一份测试 Official Config，只改写
 `builtin:offpeak-idle-plan.api.baseURL` 指向进程内 mock gateway，再通过 Official Config Source 路径注入 Host 和
 Worker。Mock Endpoint 因此仍属于测试 Config，不回到单次 Turn payload。
 
@@ -672,8 +672,8 @@ background Child 被拒绝，闲时完成后同一 Session 的普通 Prompt 恢�
 复现命令：
 
 ```text
-DRORA_E2E_CONTAINER=1 \
-DRORA_E2E_SPEC=./test/e2e/conversation-session/manual-review/pending/\
+ZCODE_E2E_CONTAINER=1 \
+ZCODE_E2E_SPEC=./test/e2e/conversation-session/manual-review/pending/\
 conversation-session-offpeak-subagent-model-inheritance.test.ts \
 pnpm --filter @drora/desktop test:e2e:serial
 ```

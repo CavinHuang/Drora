@@ -1,6 +1,6 @@
 import type { ConfigResult } from "@drora/adapters/config";
 import type { PluginLoadOutcome } from "@drora/contracts";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 import {
   listDroraPlugins,
   setDroraPluginEnabled,
@@ -70,7 +70,7 @@ function createPluginFacade(options: CreatePluginFacadeOptions): PluginFacade {
         enabledPlugins = next;
         // 内置（官方）插件卸载是写 suppressedBuiltins 标记；同步本地抑制集合，
         // 否则同一会话内后续 list 会用启动时的旧集合，把它重新解析出来。
-        if (removed.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE) {
+        if (removed.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) {
           if (!suppressedBuiltins.includes(removed.id)) {
             suppressedBuiltins = [...suppressedBuiltins, removed.id];
           }

@@ -81,7 +81,7 @@ vi.mock("@modelcontextprotocol/client/stdio", () => ({
 
 import { createMcpAdapter } from "../src/mcp/index.js";
 
-const DRORA_ORIGIN = "https://drora.example";
+const ZCODE_ORIGIN = "https://drora.example";
 const PLUGIN_ID = "video-agent-kit@drora-plugins-official";
 const MCP_KEY = "video-edit";
 
@@ -95,7 +95,7 @@ const IDENTITY_HEADERS = {
 
 function officialStdioConfig(): McpServerConfig {
   return {
-    auth: { provider: "jwt_token", type: "drora_official" },
+    auth: { provider: "jwt_token", type: "zcode_official" },
     command: "python3",
     official: { mcpKey: MCP_KEY, pluginId: PLUGIN_ID, source: "plugin" },
     type: "stdio",
@@ -129,7 +129,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
     const adapter = createMcpAdapter({
       officialMcpAuth: {
         authHeadersPort: { resolveHeaders },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: { isTrusted },
       },
       workingDirectory: "/repo",
@@ -161,7 +161,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
       expect.objectContaining({
         mcpKey: MCP_KEY,
         pluginId: PLUGIN_ID,
-        targetOrigin: DRORA_ORIGIN,
+        targetOrigin: ZCODE_ORIGIN,
         workspacePath: "/repo",
       }),
     );
@@ -173,7 +173,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
         authHeadersPort: {
           resolveHeaders: vi.fn(async () => ({ headers: IDENTITY_HEADERS, ok: true as const })),
         },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: { isTrusted: vi.fn(async () => ({ trusted: true })) },
       },
     });
@@ -188,7 +188,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
 
     const meta = lastWireMeta();
     expect(meta?.[OFFICIAL_MCP_AUTH_META_KEY]).toMatchObject({ ok: true });
-    expect(meta?.["com.drora/request-context"]).toEqual({
+    expect(meta?.["com.zcode/request-context"]).toEqual({
       session_id: "session-1",
       trace_id: "trace-1",
     });
@@ -205,7 +205,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
             reason: "official_auth_plan_required" as const,
           })),
         },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: { isTrusted: vi.fn(async () => ({ trusted: true })) },
       },
     });
@@ -280,7 +280,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
     const adapter = createMcpAdapter({
       officialMcpAuth: {
         authHeadersPort: { resolveHeaders },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: {
           isTrusted: vi.fn(async () => {
             throw new Error("registry exploded");
@@ -323,7 +323,7 @@ describe("official stdio MCP auth via tools/call _meta", () => {
         authHeadersPort: {
           resolveHeaders: vi.fn(async () => ({ headers: IDENTITY_HEADERS, ok: true as const })),
         },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: { isTrusted: vi.fn(async () => ({ trusted: true })) },
       },
     });
@@ -339,13 +339,13 @@ describe("official stdio MCP auth via tools/call _meta", () => {
     const adapter = createMcpAdapter({
       officialMcpAuth: {
         authHeadersPort: { resolveHeaders },
-        resolveDroraApiOrigin: () => DRORA_ORIGIN,
+        resolveDroraApiOrigin: () => ZCODE_ORIGIN,
         trustedOrigins: { isTrusted: vi.fn(async () => ({ trusted: true })) },
       },
     });
     // 只有 auth 字段、没有宿主生成的 provenance：不是 Plugin loader 的产出，一律不注入
     await adapter.connectServer("forged", {
-      auth: { provider: "jwt_token", type: "drora_official" },
+      auth: { provider: "jwt_token", type: "zcode_official" },
       command: "python3",
       type: "stdio",
     });

@@ -18,7 +18,7 @@ type ResourceStream = {
 /** 大包保留原始字节；只暂停下载边界，不替换实际应用或运行检查。 */
 export async function startPreinstalledToolsRealFixture(
   artifactDirectory: string,
-  artifactPaths: string | string[] | undefined = process.env.DRORA_E2E_LIBREOFFICE_ARTIFACT,
+  artifactPaths: string | string[] | undefined = process.env.ZCODE_E2E_LIBREOFFICE_ARTIFACT,
   upgradeArtifact?: string,
 ) {
   const paths = typeof artifactPaths === "string" ? [artifactPaths] : artifactPaths;

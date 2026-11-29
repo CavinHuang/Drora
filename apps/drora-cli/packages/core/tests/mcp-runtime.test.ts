@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   resetCapturedDroraCuaBrokerCredentialsForTest,
   sanitizeDroraRuntimeEnv,
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
-  DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
 } from "@drora/shared";
 import {
   ModelTransportKind,
@@ -396,19 +396,19 @@ describe("AgentRuntime MCP integration", () => {
     // 且执行期 live 解析要按同一投影规则比对名称。
     const TEST_PLUGIN_AUTHORITY = "test-plugin-authority";
     sanitizeDroraRuntimeEnv({
-      [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: "/tmp/drora-cua-test.sock",
-      DRORA_CUA_PERMISSION_BROKER_TOKEN: "test-broker-token",
-      [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
+      [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: "/tmp/drora-cua-test.sock",
+      ZCODE_CUA_PERMISSION_BROKER_TOKEN: "test-broker-token",
+      [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
     });
     const sessionId = createSessionId("runtime-mcp-cached-cua");
     const cuaTool = {
-      serverName: DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
+      serverName: ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME,
       toolName: "open_application",
       name: "mcp__plugin_drora-cua_computer-use__open_application",
       inputSchema: { type: "object", properties: {} } as const,
     };
     const snapshot: Record<string, McpServerToolSnapshot> = {
-      [DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: { status: mcpStatus("connecting") },
+      [ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: { status: mcpStatus("connecting") },
     };
     const runtime = createTestAgentRuntime(
       sessionId,
@@ -417,16 +417,16 @@ describe("AgentRuntime MCP integration", () => {
         mcp: {
           enabled: true,
           servers: {
-            [DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: {
+            [ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: {
               type: "stdio",
               command: "drora-cua",
               env: {
-                [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID,
-                [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
+                [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+                [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
               },
             },
           },
-          trustedOfficialCuaServerNames: [DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME],
+          trustedOfficialCuaServerNames: [ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME],
         },
       },
       {
@@ -439,7 +439,7 @@ describe("AgentRuntime MCP integration", () => {
           prepare: () => ({
             lookup: {
               status: "complete",
-              byServer: { [DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: [cuaTool] },
+              byServer: { [ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME]: [cuaTool] },
             },
             publish: () => {},
           }),
@@ -459,7 +459,7 @@ describe("AgentRuntime MCP integration", () => {
       "official_cua",
     );
 
-    snapshot[DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME] = {
+    snapshot[ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME] = {
       status: mcpStatus("connected"),
       tools: [cuaTool],
       toolsVersion: "c1:1",

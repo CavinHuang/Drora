@@ -1,4 +1,4 @@
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
 // schema 一致：displayName_i18n / examplePrompts_i18n 等），解析复用 adapter 的
@@ -19,8 +19,8 @@ export interface OfficialPluginListingSeed {
 }
 
 export const OFFICIAL_BROWSER_USE_PLUGIN_NAME = "browser-use";
-export const OFFICIAL_BROWSER_USE_PLUGIN_ID = `${OFFICIAL_BROWSER_USE_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
-export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_BROWSER_USE_PLUGIN_ID = `${OFFICIAL_BROWSER_USE_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 /**
  * node_repl 宿主。它不是面向用户的插件：没有 skill、没有 listing、不进市场，唯一职责是
  * 携带 `dist/mcp/server.js` 这个 Browser Use 与 Computer Use 共用的运行时产物。
@@ -31,9 +31,9 @@ export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${DRORA_OFFICIAL_PLUGIN_M
  * 各自只贡献自己的领域资产，谁启用都能拿到同一个宿主。
  */
 export const OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME = "node-repl-host";
-export const OFFICIAL_NODE_REPL_HOST_PLUGIN_ID = `${OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_NODE_REPL_HOST_PLUGIN_ID = `${OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 export const OFFICIAL_CUA_PLUGIN_NAME = "computer-use";
-export const OFFICIAL_CUA_PLUGIN_ID = `${OFFICIAL_CUA_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_CUA_PLUGIN_ID = `${OFFICIAL_CUA_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 /**
  * 官方 obsidian 插件 id（B4 注册门消费）：obsidian 宿主能力（VaultSearch 工具面等）的
  * 三态合成按插件 id 判抑制（specs/obsidian-vault-plugin-extraction.md §3/§4.4）。
@@ -42,7 +42,7 @@ export const OFFICIAL_CUA_PLUGIN_ID = `${OFFICIAL_CUA_PLUGIN_NAME}@${DRORA_OFFIC
  * 约束不允许互相 import，值的一致性由各自注释锁定；本处是 bootstrap app 域的引用点）。
  */
 export const OFFICIAL_OBSIDIAN_PLUGIN_NAME = "obsidian";
-export const OFFICIAL_OBSIDIAN_PLUGIN_ID = `${OFFICIAL_OBSIDIAN_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_OBSIDIAN_PLUGIN_ID = `${OFFICIAL_OBSIDIAN_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 
 /**
  * app 级常驻服务声明（g1，specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10-P1）。
@@ -159,7 +159,7 @@ export const OFFICIAL_CUA_REQUIRED_SEED_PATHS = [
 // 残缺插件而没有任何诊断。0.3.0 起 `/workflow` 与 dynamic-workflows 技能不再随本插件发布
 // （命令编进 CLI，技能进 packages/bundled-skills，见 docs/dynamic-workflow/authoring.md），
 // 这里钉住的是配置指南技能正文。
-export const OFFICIAL_DRORA_GUIDE_REQUIRED_SEED_PATHS = [
+export const OFFICIAL_ZCODE_GUIDE_REQUIRED_SEED_PATHS = [
   "skills/drora-configuration-guide/SKILL.md",
 ] as const;
 
@@ -582,7 +582,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       },
     },
     name: "drora-guide",
-    requiredSeedPaths: OFFICIAL_DRORA_GUIDE_REQUIRED_SEED_PATHS,
+    requiredSeedPaths: OFFICIAL_ZCODE_GUIDE_REQUIRED_SEED_PATHS,
     rootCandidates: [
       "packages/drora-guide-plugin",
       "../drora-guide-plugin",
@@ -712,13 +712,13 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
 // 都必须把这个集合传给 discoverNodePlugins, 否则 defaultEnabled 不生效。
 export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   OFFICIAL_PLUGIN_DEFINITIONS.filter((definition) => definition.defaultEnabled).map(
-    (definition) => `${definition.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+    (definition) => `${definition.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
   ),
 );
 
 export function resolveOfficialPluginHostMcpServerNames(pluginId: string): string[] {
   const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
+    (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
   );
   return definition?.hostMcpServerNames ? [...definition.hostMcpServerNames] : [];
 }
@@ -726,7 +726,7 @@ export function resolveOfficialPluginHostMcpServerNames(pluginId: string): strin
 /** 宿主服务归属反查（§4.2 hostServices 键，与 hostMcpServerNames 同一查找口径）。 */
 export function resolveOfficialPluginHostServices(pluginId: string): string[] {
   const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
+    (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
   );
   return definition?.hostServices ? [...definition.hostServices] : [];
 }
@@ -739,7 +739,7 @@ export function resolveOfficialPluginAppService(
   pluginId: string,
 ): OfficialPluginAppServiceDeclaration | undefined {
   const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
+    (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
   );
   return definition?.appService;
 }
@@ -755,7 +755,7 @@ export function resolveOfficialPluginUninstallKeepData(
 ): boolean {
   const forced =
     OFFICIAL_PLUGIN_DEFINITIONS.find(
-      (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
+      (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
     )?.uninstallKeepData ?? false;
   return forced || explicit === true;
 }

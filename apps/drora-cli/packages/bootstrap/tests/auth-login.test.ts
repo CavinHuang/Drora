@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { HttpClientPort, HttpClientRequest, HttpClientResponse } from "@drora/contracts";
 import {
-  SHARED_DRORA_CREDENTIAL_KEYS,
+  SHARED_ZCODE_CREDENTIAL_KEYS,
   createSharedDroraCredentialStore,
 } from "@drora/adapters/auth";
 import { BUILTIN_MODEL_PROVIDER_IDS } from "@drora/shared";
@@ -24,8 +24,8 @@ import {
 } from "../src/auth-login.js";
 
 const TEST_ENV = {
-  DRORA_CREDENTIAL_SECRET: "bootstrap-test-secret",
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE: fileURLToPath(
+  ZCODE_CREDENTIAL_SECRET: "bootstrap-test-secret",
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: fileURLToPath(
     new URL("../../../../../config/provider/drora-builtin.json", import.meta.url),
   ),
 };
@@ -225,10 +225,10 @@ describe("Drora CLI login", () => {
           name: "Alice",
         },
       });
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
         "zai-access-token",
       );
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken)).toBe(
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken)).toBe(
         "jwt-token",
       );
       expect(
@@ -285,8 +285,8 @@ describe("Drora CLI login", () => {
       const result = await logoutDroraCli({ credentialStore, env: TEST_ENV });
 
       expect(result.credentialsPath).toBe(credentialStore.filePath);
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.activeProvider)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBeNull();
       expect(
         await credentialStore.load(
           standaloneAccountIdentityCredentialKey(
@@ -310,7 +310,7 @@ describe("Drora CLI login", () => {
     });
     try {
       await credentialStore.saveMany({
-        [SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]: "valid-oauth",
+        [SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]: "valid-oauth",
         [standaloneAccountIdentityCredentialKey(providerId)]: "user",
         ...(source ? { [standaloneAccountAuthSourceCredentialKey(providerId)]: source } : {}),
       });
@@ -320,7 +320,7 @@ describe("Drora CLI login", () => {
       await expect(logoutDroraCli({ credentialStore, env: TEST_ENV })).resolves.toMatchObject({
         credentialsPath: credentialStore.filePath,
       });
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
       expect(
         await credentialStore.load(standaloneAccountIdentityCredentialKey(providerId)),
       ).toBeNull();
@@ -381,7 +381,7 @@ describe("Drora CLI login", () => {
         credentialStore,
         env: {
           ...TEST_ENV,
-          DRORA_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
+          ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
         },
         personalProviderConfigPath,
         providerId: "bigmodel",
@@ -397,7 +397,7 @@ describe("Drora CLI login", () => {
           credentialStore,
           env: {
             ...TEST_ENV,
-            DRORA_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
+            ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
           },
         }),
       ).resolves.toBe(true);
@@ -475,7 +475,7 @@ describe("Drora CLI login", () => {
           await unlock();
           unlock = undefined;
           expect(await pending).toMatchObject({
-            error: { code: "DRORA_CREDENTIAL_STORE_CHANGED" },
+            error: { code: "ZCODE_CREDENTIAL_STORE_CHANGED" },
           });
           expect(await readFile(credentialStore.filePath, "utf8")).toBe("{}");
           expect(await readFile(personalProviderConfigPath, "utf8")).toBe(original);
@@ -606,13 +606,13 @@ describe("Drora CLI login", () => {
           expect(completion).toMatchObject({
             error: {
               code: pauseAt === "config-lock" ? "config_update_failed" : "credential_write_failed",
-              cause: { code: "DRORA_CREDENTIAL_STORE_CHANGED" },
+              cause: { code: "ZCODE_CREDENTIAL_STORE_CHANGED" },
             },
           });
           expect(await readFile(credentialStore.filePath, "utf8")).toBe("{}");
           expect(await readFile(personalProviderConfigPath, "utf8")).toBe(originalConfig);
           await expect(loginDroraCli(options())).resolves.toMatchObject({ providerId });
-          expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.activeProvider)).toBe(
+          expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBe(
             providerId,
           );
           expect(await readFile(personalProviderConfigPath, "utf8")).not.toBe(originalConfig);

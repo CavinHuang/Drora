@@ -2,16 +2,16 @@
 
 关联规格：[预装工具](../../../../../docs/preinstalled-tools/README.md)。
 
-2026-10-29：本文取代旧的 `DRORA_PREINSTALLED_TOOLS_RECORD` 合同。该变量删除，Agent 不再读取安装记录。
+2026-10-29：本文取代旧的 `ZCODE_PREINSTALLED_TOOLS_RECORD` 合同。该变量删除，Agent 不再读取安装记录。
 
 ## PATH 与环境变量
 
 桌面 Local Host 启动本机 Agent 时做两件事：
 
-1. 把固定入口目录 `<数据根>/.drora/preinstalled-tools/<发布身份>/bin`（下称 `<bin>`）放在 Agent PATH 的最前面。Agent 靠 PATH 找到预装工具。
-2. 注入 `DRORA_PREINSTALLED_TOOLS_AVAILABLE=1`。
+1. 把固定入口目录 `<数据根>/.zcode/preinstalled-tools/<发布身份>/bin`（下称 `<bin>`）放在 Agent PATH 的最前面。Agent 靠 PATH 找到预装工具。
+2. 注入 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE=1`。
 
-`DRORA_PREINSTALLED_TOOLS_AVAILABLE` 的规则：
+`ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 的规则：
 
 - **用途**：表示“这台电脑可以在 帮助 → 预装工具 中管理预装工具”。插件只用它判断工具都不可用时给哪种提示：有这个变量，提示查看“帮助 → 预装工具”；没有，保持原有的安装引导。查找程序不使用这个变量。
 - **值**：固定为 `1`。插件只判断它是否非空。
@@ -21,7 +21,7 @@
 - **错误行为**：变量不存在或为空时，插件按非受管环境处理，保持原有的安装引导。CLI 不解释这个变量，不调度安装；唯一例外是 Windows Git Bash 下恢复 `<bin>` 的最前位置，见“与 Bash 快照的关系”。
 
 ```text
-桌面 Local Host ── spawn Agent ──► env.PATH = <bin> + 原 PATH，env.DRORA_PREINSTALLED_TOOLS_AVAILABLE = 1
+桌面 Local Host ── spawn Agent ──► env.PATH = <bin> + 原 PATH，env.ZCODE_PREINSTALLED_TOOLS_AVAILABLE = 1
                                      │
 Bash 快照：最后一行写 export PATH='<Agent 进程的 PATH>'，rc 文件对 PATH 的修改被覆盖
                                      │
@@ -51,6 +51,6 @@ Bash 快照：最后一行写 export PATH='<Agent 进程的 PATH>'，rc 文件�
 ## 验证
 
 - CLI ExecutionPort：先建立 Bash 快照，再在 `<bin>` 中创建入口，下一条命令用 `command -v` 能找到它；删除入口后，下一条命令找到系统程序或找不到。快照建立后，`<bin>` 仍在 PATH 最前。
-- CLI ExecutionPort：`DRORA_PREINSTALLED_TOOLS_AVAILABLE` 在快照建立后的新命令中仍可读到。
+- CLI ExecutionPort：`ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 在快照建立后的新命令中仍可读到。
 - MCP：stdio 服务的环境包含 `<bin>`；配置自行设置 PATH 时按配置为准。
 - 桌面 provider replay 候选：从本机会话读取 Host 注入的变量和 PATH 顺序；远端 Agent 进程中没有这个变量。远端不注入需要独立的远端 E2E 证据。

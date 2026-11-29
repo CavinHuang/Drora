@@ -39,11 +39,11 @@ for arg in "$@"; do
   printf '\\t%s' "$arg" >> "${logPath}"
 done
 printf '\\n' >> "${logPath}"
-if [[ "${toolName}" == "codesign" && "\${DRORA_FAKE_CODESIGN_FAIL_HELPER:-0}" == "1" && "$*" == *"${HELPER_APP_NAME}"* ]]; then
+if [[ "${toolName}" == "codesign" && "\${ZCODE_FAKE_CODESIGN_FAIL_HELPER:-0}" == "1" && "$*" == *"${HELPER_APP_NAME}"* ]]; then
   echo "fake helper codesign rejection" >&2
   exit 7
 fi
-if [[ "${toolName}" == "xcrun" && "\${DRORA_FAKE_STAPLER_FAIL_HELPER:-0}" == "1" && "$*" == *"${HELPER_APP_NAME}"* ]]; then
+if [[ "${toolName}" == "xcrun" && "\${ZCODE_FAKE_STAPLER_FAIL_HELPER:-0}" == "1" && "$*" == *"${HELPER_APP_NAME}"* ]]; then
   echo "fake helper stapler rejection" >&2
   exit 8
 fi
@@ -75,9 +75,9 @@ function runDoctor(appPath: string, binDir: string, extraEnv: NodeJS.ProcessEnv 
     cwd: REPO_ROOT,
     env: {
       ...process.env,
-      DRORA_ENV: "production",
+      ZCODE_ENV: "production",
       // Test selection must not inherit a developer's active dev/preview helper variant.
-      DRORA_CUA_HELPER_INSTALL_VARIANT: "",
+      ZCODE_CUA_HELPER_INSTALL_VARIANT: "",
       ...extraEnv,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
     },
@@ -98,7 +98,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir, "Drora Preview");
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
     const helperAppPath = createDroraHomeHelper(droraHome, "preview");
 
     mkdirSync(binDir, { recursive: true });
@@ -107,9 +107,9 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     writeFakeTool(binDir, "xcrun", toolLog);
 
     const output = runDoctor(appPath, binDir, {
-      DRORA_ENV: "test",
-      DRORA_CUA_REQUIRE_HELPER: "1",
-      DRORA_HOME: droraHome,
+      ZCODE_ENV: "test",
+      ZCODE_CUA_REQUIRE_HELPER: "1",
+      ZCODE_HOME: droraHome,
     });
 
     expect(output).toContain(`validating Drora Preview.app: ${appPath}`);
@@ -123,13 +123,13 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
 
     mkdirSync(binDir, { recursive: true });
     writeFakeTool(binDir, "codesign", toolLog);
     writeFakeTool(binDir, "spctl", toolLog);
 
-    const output = runDoctor(appPath, binDir, { DRORA_HOME: droraHome });
+    const output = runDoctor(appPath, binDir, { ZCODE_HOME: droraHome });
 
     expect(output).toContain("[macos-release-doctor] done");
     const log = readFileSync(toolLog, "utf-8");
@@ -144,7 +144,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -153,8 +153,8 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     writeFakeTool(binDir, "xcrun", toolLog);
 
     const output = runDoctor(appPath, binDir, {
-      DRORA_CUA_REQUIRE_HELPER: "1",
-      DRORA_HOME: droraHome,
+      ZCODE_CUA_REQUIRE_HELPER: "1",
+      ZCODE_HOME: droraHome,
     });
 
     expect(output).toContain("[macos-release-doctor] done");
@@ -171,7 +171,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -181,9 +181,9 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
 
     expect(() =>
       runDoctor(appPath, binDir, {
-        DRORA_CUA_REQUIRE_HELPER: "1",
-        DRORA_CUA_HELPER_APP_PATH: helperAppPath,
-        DRORA_FAKE_STAPLER_FAIL_HELPER: "1",
+        ZCODE_CUA_REQUIRE_HELPER: "1",
+        ZCODE_CUA_HELPER_APP_PATH: helperAppPath,
+        ZCODE_FAKE_STAPLER_FAIL_HELPER: "1",
       }),
     ).toThrow(/fake helper stapler rejection/);
   });
@@ -193,7 +193,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
 
     mkdirSync(binDir, { recursive: true });
     writeFakeTool(binDir, "codesign", toolLog);
@@ -201,13 +201,13 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
 
     expect(() =>
       runDoctor(appPath, binDir, {
-        DRORA_CUA_REQUIRE_HELPER: "1",
-        DRORA_HOME: droraHome,
+        ZCODE_CUA_REQUIRE_HELPER: "1",
+        ZCODE_HOME: droraHome,
       }),
     ).toThrow(/Computer Use Helper\.app missing/);
   });
 
-  it("CUA release gate 在没有 DRORA_HOME/HOME 时应 fail-closed", () => {
+  it("CUA release gate 在没有 ZCODE_HOME/HOME 时应 fail-closed", () => {
     const workspaceDir = makeTempDir("drora-macos-release-doctor-no-home-");
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
@@ -219,8 +219,8 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
 
     expect(() =>
       runDoctor(appPath, binDir, {
-        DRORA_CUA_REQUIRE_HELPER: "1",
-        DRORA_HOME: "",
+        ZCODE_CUA_REQUIRE_HELPER: "1",
+        ZCODE_HOME: "",
         HOME: "",
       }),
     ).toThrow(/no product helper path/);
@@ -231,7 +231,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -240,9 +240,9 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
 
     expect(() =>
       runDoctor(appPath, binDir, {
-        DRORA_CUA_REQUIRE_HELPER: "1",
-        DRORA_HOME: droraHome,
-        DRORA_FAKE_CODESIGN_FAIL_HELPER: "1",
+        ZCODE_CUA_REQUIRE_HELPER: "1",
+        ZCODE_HOME: droraHome,
+        ZCODE_FAKE_CODESIGN_FAIL_HELPER: "1",
       }),
     ).toThrow(/fake helper codesign rejection/);
 
@@ -256,7 +256,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".drora");
+    const droraHome = join(workspaceDir, ".zcode");
     const helperAppPath = createDroraHomeHelper(droraHome);
     writeExecutable(join(helperAppPath, "Contents", "MacOS", HELPER_DISPLAY_NAME), "#!/bin/bash\n");
 
@@ -266,8 +266,8 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
 
     expect(() =>
       runDoctor(appPath, binDir, {
-        DRORA_CUA_REQUIRE_HELPER: "1",
-        DRORA_HOME: droraHome,
+        ZCODE_CUA_REQUIRE_HELPER: "1",
+        ZCODE_HOME: droraHome,
       }),
     ).toThrow(/not a Mach-O executable/);
     const log = existsSync(toolLog) ? readFileSync(toolLog, "utf-8") : "";

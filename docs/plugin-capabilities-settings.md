@@ -52,7 +52,7 @@ Plugin（设置页导航）
 - 进入 MCP 新建或编辑子页面时隐藏 Plugin 的 Scope、Tabs 与 Search 工具栏，并移除列表态顶部间距；保存、删除或取消回到列表后恢复工具栏。
 - MCP 新建/编辑表单复用顶部完整 Scope 菜单（User 与当前窗口全部 Workspace），不再使用仅有 User/Workspace 的简化 Select。新建表单打开时快照父级当前 Scope；编辑表单显示资源实际归属并锁定，避免一次编辑隐式迁移配置。新建表单内切换 Scope 只改变本次保存目标，不修改父级 Scope；关闭表单后父级仍显示打开表单前的选择。
 - MCP 表单的 Form/JSON 模式切换复用自动化详情 Settings/History 的设置分段 Tabs：`bg-surface` 圆形外壳、`bg-background` 圆形激活项；两处由同一个通用组件维护，不复制视觉 class。
-- 新建 MCP 保存前必须先按表单 Scope 解析具体 workspace target，并等待对应 `workspacePath + workspaceIdentity` 的 MCP 配置加载完成；User 使用当前可用 host 的用户目录，Workspace 写入所选 Workspace 的 `.drora/config.json`。目标切换期间不得使用上一个 workspace 的 path 或远程 directory service。
+- 新建 MCP 保存前必须先按表单 Scope 解析具体 workspace target，并等待对应 `workspacePath + workspaceIdentity` 的 MCP 配置加载完成；User 使用当前可用 host 的用户目录，Workspace 写入所选 Workspace 的 `.zcode/config.json`。目标切换期间不得使用上一个 workspace 的 path 或远程 directory service。
 - Workspace 不混入 User 资源；User 不混入任意 Workspace 资源；不同 Workspace 之间也不共享资源投影。
 - Workspace 列表来自当前窗口已打开的 workspace tabs，保持标签顺序并按 workspace identity 去重。
 - Workspace 显示 tab label；身份 key 必须使用 `workspaceIdentity?.trim() || workspacePath`。

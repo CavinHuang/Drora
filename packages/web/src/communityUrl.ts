@@ -1,6 +1,6 @@
 import {
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
-  DRORA_VERSION,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
+  ZCODE_VERSION,
   buildHelpAppConfigUrl,
   createHelpAppConfigReader,
   resolveOptionalDroraAuthorization,
@@ -27,11 +27,11 @@ export async function resolveWebHelpConfig(options: ResolveWebCommunityUrlOption
   const env = import.meta.env;
   const endpoint =
     options.endpointOrigin ??
-    (env?.VITE_DRORA_BASE_URL?.trim() ||
-      env?.VITE_DRORA_ENDPOINT_ORIGIN?.trim() ||
-      DEFAULT_DRORA_ENDPOINT_ORIGIN);
+    (env?.VITE_ZCODE_BASE_URL?.trim() ||
+      env?.VITE_ZCODE_ENDPOINT_ORIGIN?.trim() ||
+      DEFAULT_ZCODE_ENDPOINT_ORIGIN);
   // 服务端拒绝 platform=web；浏览器省略可选平台参数，避免伪装桌面系统。
-  const url = buildHelpAppConfigUrl(endpoint, DRORA_VERSION);
+  const url = buildHelpAppConfigUrl(endpoint, ZCODE_VERSION);
   const authorization = await resolveOptionalDroraAuthorization(
     // 可选配置读取不能顺带清理过期或残缺的登录态；恢复/登出仍由原认证入口处理。
     options.resolveDroraJwtToken ?? (() => new BrowserOAuthCredentialRepo().loadDroraJwtToken()),

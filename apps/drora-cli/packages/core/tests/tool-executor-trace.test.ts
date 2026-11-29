@@ -1406,11 +1406,11 @@ describe("ToolExecutor trace propagation", () => {
       CLAUDE_PLUGIN_ROOT: "/tmp/superpowers",
       CLAUDE_PROJECT_DIR: "/workspace",
       CLAUDE_SESSION_ID: sessionId,
-      DRORA_PLUGIN_DATA: "/tmp/plugin-data",
-      DRORA_PLUGIN_ID: "superpowers@drora-plugins-official",
-      DRORA_PLUGIN_ROOT: "/tmp/superpowers",
-      DRORA_PROJECT_DIR: "/workspace",
-      DRORA_SESSION_ID: sessionId,
+      ZCODE_PLUGIN_DATA: "/tmp/plugin-data",
+      ZCODE_PLUGIN_ID: "superpowers@drora-plugins-official",
+      ZCODE_PLUGIN_ROOT: "/tmp/superpowers",
+      ZCODE_PROJECT_DIR: "/workspace",
+      ZCODE_SESSION_ID: sessionId,
     });
     expect(JSON.parse(String(capturedRequest?.stdin))).toMatchObject({
       hook_event_name: "SessionStart",
@@ -3431,7 +3431,7 @@ class RecordingArtifactStore implements ToolArtifactStorePort {
 
   async writeToolResultArtifact(request: ToolArtifactWriteRequest) {
     this.requests.push(request);
-    const uri = "drora-artifact://test/artifact-1";
+    const uri = "zcode-artifact://test/artifact-1";
     this.contents.set(uri, {
       content: request.content,
       contentType: request.contentType ?? "application/json",

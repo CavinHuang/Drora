@@ -2,31 +2,31 @@
 
 set -euo pipefail
 
-APP_PATH="${1:-${DRORA_MACOS_RELEASE_APP_PATH:-/Applications/Drora.app}}"
-DRORA_HOME_DIR="${DRORA_HOME:-${HOME:+$HOME/.drora}}"
-CUA_HELPER_INSTALL_VARIANT="${DRORA_CUA_HELPER_INSTALL_VARIANT:-}"
-# 安装包身份与后端环境分轴：DRORA_PREVIEW_IDENTITY=1 让生产后端的构建仍是 Drora Preview。
+APP_PATH="${1:-${ZCODE_MACOS_RELEASE_APP_PATH:-/Applications/Drora.app}}"
+ZCODE_HOME_DIR="${ZCODE_HOME:-${HOME:+$HOME/.drora}}"
+CUA_HELPER_INSTALL_VARIANT="${ZCODE_CUA_HELPER_INSTALL_VARIANT:-}"
+# 安装包身份与后端环境分轴：ZCODE_PREVIEW_IDENTITY=1 让生产后端的构建仍是 Drora Preview。
 # 只认 "1"，与 CI workflow / release 门的精确比较同一套语义（其它拼写由 resolve_drora_env 拒绝）。
 is_preview_identity_requested() {
-  [[ "${DRORA_PREVIEW_IDENTITY:-}" = "1" ]]
+  [[ "${ZCODE_PREVIEW_IDENTITY:-}" = "1" ]]
 }
-if [ -z "$CUA_HELPER_INSTALL_VARIANT" ] && { [ "${DRORA_ENV:-production}" = "test" ] || is_preview_identity_requested; }; then
+if [ -z "$CUA_HELPER_INSTALL_VARIANT" ] && { [ "${ZCODE_ENV:-production}" = "test" ] || is_preview_identity_requested; }; then
   CUA_HELPER_INSTALL_VARIANT="preview"
 fi
 if [ -n "$CUA_HELPER_INSTALL_VARIANT" ] && [[ ! "$CUA_HELPER_INSTALL_VARIANT" =~ ^[A-Za-z0-9_-]+$ ]]; then
-  echo "[macos-release-doctor] invalid DRORA_CUA_HELPER_INSTALL_VARIANT: $CUA_HELPER_INSTALL_VARIANT" >&2
+  echo "[macos-release-doctor] invalid ZCODE_CUA_HELPER_INSTALL_VARIANT: $CUA_HELPER_INSTALL_VARIANT" >&2
   exit 1
 fi
 CUA_HELPER_INSTALL_SUBDIR="${CUA_HELPER_INSTALL_VARIANT:+$CUA_HELPER_INSTALL_VARIANT/}"
 # Shell cannot import producer TS constants. macosReleaseAppDoctor.test.ts locks these literals to
 # @drora/drora-cua/broker/helperConstants so a future producer rename fails loudly.
-DRORA_HOME_HELPER_APP_PATH="${DRORA_HOME_DIR:+$DRORA_HOME_DIR/computer-use/${CUA_HELPER_INSTALL_SUBDIR}Drora Computer Use.app}"
-HELPER_APP_PATH="${DRORA_CUA_HELPER_APP_PATH:-$DRORA_HOME_HELPER_APP_PATH}"
+ZCODE_HOME_HELPER_APP_PATH="${ZCODE_HOME_DIR:+$ZCODE_HOME_DIR/computer-use/${CUA_HELPER_INSTALL_SUBDIR}Drora Computer Use.app}"
+HELPER_APP_PATH="${ZCODE_CUA_HELPER_APP_PATH:-$ZCODE_HOME_HELPER_APP_PATH}"
 APP_BUNDLE_NAME="$(basename "$APP_PATH")"
 APP_DISPLAY_NAME="${APP_BUNDLE_NAME%.app}"
-APP_EXECUTABLE_NAME="${DRORA_APP_EXECUTABLE_NAME:-$APP_DISPLAY_NAME}"
-HELPER_EXECUTABLE_NAME="${DRORA_CUA_HELPER_EXECUTABLE_NAME:-Drora Computer Use}"
-REQUIRE_CUA_HELPER="${DRORA_CUA_REQUIRE_HELPER:-0}"
+APP_EXECUTABLE_NAME="${ZCODE_APP_EXECUTABLE_NAME:-$APP_DISPLAY_NAME}"
+HELPER_EXECUTABLE_NAME="${ZCODE_CUA_HELPER_EXECUTABLE_NAME:-Drora Computer Use}"
+REQUIRE_CUA_HELPER="${ZCODE_CUA_REQUIRE_HELPER:-0}"
 REQUIRE_CUA_HELPER_STAPLE=0
 if [[ "$REQUIRE_CUA_HELPER" =~ ^(1|true|on)$ ]]; then
   REQUIRE_CUA_HELPER_STAPLE=1
@@ -36,21 +36,21 @@ if [ "${APP_PATH:-}" = "--help" ] || [ "${APP_PATH:-}" = "-h" ]; then
   cat <<'USAGE'
 Usage:
   bash scripts/doctor-macos-release-app.sh /Applications/Drora.app
-  DRORA_CUA_REQUIRE_HELPER=1 bash scripts/doctor-macos-release-app.sh /Applications/Drora.app
-  DRORA_CUA_HELPER_APP_PATH=/path/to/Drora\ Computer\ Use.app DRORA_CUA_REQUIRE_HELPER=1 bash scripts/doctor-macos-release-app.sh /Applications/Drora.app
-  DRORA_MACOS_RELEASE_APP_PATH=/Applications/Drora.app pnpm run doctor:macos-release
+  ZCODE_CUA_REQUIRE_HELPER=1 bash scripts/doctor-macos-release-app.sh /Applications/Drora.app
+  ZCODE_CUA_HELPER_APP_PATH=/path/to/Drora\ Computer\ Use.app ZCODE_CUA_REQUIRE_HELPER=1 bash scripts/doctor-macos-release-app.sh /Applications/Drora.app
+  ZCODE_MACOS_RELEASE_APP_PATH=/Applications/Drora.app pnpm run doctor:macos-release
 
 Always validates the installed macOS release app with:
   codesign --verify --deep --strict <app>
   spctl -a -vv -t exec <app>
 
-Set DRORA_CUA_REQUIRE_HELPER=1 for CUA/Helper release gates. In that mode this
+Set ZCODE_CUA_REQUIRE_HELPER=1 for CUA/Helper release gates. In that mode this
 also validates the independently signed Helper bundle selected below with the
 same codesign/spctl checks and a local notarization staple check.
 
 Helper lookup order:
-  1. DRORA_CUA_HELPER_APP_PATH (CI passes the Helper bundled inside Drora.app)
-  2. ${DRORA_HOME:-$HOME/.drora}/computer-use/<optional variant>/Drora Computer Use.app
+  1. ZCODE_CUA_HELPER_APP_PATH (CI passes the Helper bundled inside Drora.app)
+  2. ${ZCODE_HOME:-$HOME/.drora}/computer-use/<optional variant>/Drora Computer Use.app
 
 CI release acceptance validates the copy actually shipped at
 Drora.app/Contents/Resources/cua-helper/Drora Computer Use.app. Post-install checks
@@ -72,7 +72,7 @@ assert_bundle_dir() {
   local label="$1"
   local bundle_path="$2"
   if [ -z "$bundle_path" ]; then
-    echo "[macos-release-doctor] ${label} missing: <no product helper path; set DRORA_HOME or HOME>" >&2
+    echo "[macos-release-doctor] ${label} missing: <no product helper path; set ZCODE_HOME or HOME>" >&2
     exit 1
   fi
   if [ ! -d "$bundle_path" ]; then
@@ -152,7 +152,7 @@ if [ "$REQUIRE_CUA_HELPER" != "1" ] && [ "$REQUIRE_CUA_HELPER" != "true" ] && [ 
   if [ -d "$HELPER_APP_PATH" ]; then
     echo "[macos-release-doctor] standalone Computer Use Helper.app present; validating optional helper: $HELPER_APP_PATH"
   else
-    echo "[macos-release-doctor] standalone Computer Use Helper.app not required; set DRORA_CUA_REQUIRE_HELPER=1 for CUA release gates"
+    echo "[macos-release-doctor] standalone Computer Use Helper.app not required; set ZCODE_CUA_REQUIRE_HELPER=1 for CUA release gates"
     echo "[macos-release-doctor] done"
     exit 0
   fi

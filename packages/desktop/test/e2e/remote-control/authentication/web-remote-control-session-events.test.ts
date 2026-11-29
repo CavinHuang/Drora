@@ -21,8 +21,8 @@ import {
 async function remoteStatus() {
   const serialized = await browser.execute(async () => {
     const bridge = (
-      window as Window & { drora?: { getWebRemoteControlStatus(): Promise<{ status: string }> } }
-    ).drora;
+      window as Window & { zcode?: { getWebRemoteControlStatus(): Promise<{ status: string }> } }
+    ).zcode;
     if (!bridge) throw new Error("缺少 preload 远控接口");
     // WebDriver 把返回对象的 error 字段当成协议错误；序列化后再在测试端还原真实状态。
     return JSON.stringify(await bridge.getWebRemoteControlStatus());
@@ -33,8 +33,8 @@ async function remoteStatus() {
 describe("桌面 OAuth 凭据完成事件", () => {
   it("AUTH-08: 新设备身份保存失败终止启动并清理设备，恢复设置后可手动重启", async function () {
     this.timeout(120_000);
-    const origin = process.env.DRORA_E2E_REMOTE_AUTH_GATE_URL;
-    const artifacts = process.env.DRORA_E2E_ARTIFACT_DIR;
+    const origin = process.env.ZCODE_E2E_REMOTE_AUTH_GATE_URL;
+    const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR;
     if (!origin || !artifacts) throw new Error("缺少会话事件 fixture");
     const openDialog = async () => {
       await browser.waitUntil(
@@ -132,8 +132,8 @@ describe("桌面 OAuth 凭据完成事件", () => {
 
   it("AUTH-08: 登出后设置失败仍关闭已配对远控，且不依赖 UI 用户清空或重启", async function () {
     this.timeout(120_000);
-    const origin = process.env.DRORA_E2E_REMOTE_AUTH_GATE_URL;
-    const artifacts = process.env.DRORA_E2E_ARTIFACT_DIR;
+    const origin = process.env.ZCODE_E2E_REMOTE_AUTH_GATE_URL;
+    const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR;
     if (!origin || !artifacts) throw new Error("缺少会话事件 fixture");
     await browser.waitUntil(
       async () => {
@@ -166,7 +166,7 @@ describe("桌面 OAuth 凭据完成事件", () => {
     const settingsFile = join(appDataDir, "setting.json");
     let releaseSettingsLock: (() => Promise<void>) | undefined;
     // E2E 日志按 worker 隔离；从 Main 获取实际目录，不能读取普通用户配置目录。
-    const logs = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+    const logs = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
     if (!logs) throw new Error("缺少 worker 运行时日志目录");
     const readRuntimeLog = async () => {
       const names = (await readdir(logs)).filter((name) => name.endsWith(".log")).sort();
@@ -200,7 +200,7 @@ describe("桌面 OAuth 凭据完成事件", () => {
       await browser.waitUntil(
         async () => {
           const credentials = JSON.parse(await readFile(credentialsFile, "utf8"));
-          return !("drorajwttoken" in credentials);
+          return !("zcodejwttoken" in credentials);
         },
         { timeout: 15_000 },
       );
@@ -243,7 +243,7 @@ describe("桌面 OAuth 凭据完成事件", () => {
   });
   it("AUTH-CN-REMOTE: 中国区主身份可配对，补关联不断开，退出关闭连接", async function () {
     this.timeout(90_000);
-    const origin = process.env.DRORA_E2E_REMOTE_AUTH_GATE_URL;
+    const origin = process.env.ZCODE_E2E_REMOTE_AUTH_GATE_URL;
     if (!origin) throw new Error("缺少会话事件 fixture");
     const { credentialsFile } = getE2EAppDataPaths();
     await writeFile(
@@ -261,7 +261,7 @@ describe("桌面 OAuth 凭据完成事件", () => {
           customerId: "associated-customer",
           accessToken: "linked-before",
         }),
-        drorajwttoken: "mock-token",
+        zcodejwttoken: "mock-token",
       }),
       "utf8",
     );
@@ -270,7 +270,7 @@ describe("桌面 OAuth 凭据完成事件", () => {
     });
     await browser.reloadSession();
     // 修复原因（2026-11-28，v4.0.0 落地后真机验收）：重载会话后驱动的「当前窗口」可能落在启动期
-    // 预建的语音转写指示窗（voice-transcript.html，没有 window.drora）上，此后 remoteStatus 的
+    // 预建的语音转写指示窗（voice-transcript.html，没有 window.zcode）上，此后 remoteStatus 的
     // 抛错不会被 waitUntil 重试，整例必败（本机 3 次诊断 1 次命中，命中时当前句柄即该窗口）。
     // 先切回工作区主窗口，再轮询远控状态。
     await switchToWorkspaceRendererWindow(DEFAULT_WORKSPACE, 30_000);

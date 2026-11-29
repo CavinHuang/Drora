@@ -6,7 +6,7 @@ import { performance } from "node:perf_hooks";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { getHeapStatistics } from "node:v8";
-import { CLI_MEMORY_DIAGNOSTIC_DIRECTORY, DRORA_COMMIT, DRORA_VERSION } from "@drora/shared";
+import { CLI_MEMORY_DIAGNOSTIC_DIRECTORY, ZCODE_COMMIT, ZCODE_VERSION } from "@drora/shared";
 import {
   createMemoryDiagnosticRecorder,
   MEMORY_DIAGNOSTIC_INTERVAL_MS,
@@ -85,8 +85,8 @@ export function startCliMemoryDiagnostics(
   const metadata = {
     instanceId: randomUUID(),
     pid: process.pid,
-    version: DRORA_VERSION,
-    commit: DRORA_COMMIT,
+    version: ZCODE_VERSION,
+    commit: ZCODE_COMMIT,
     node: process.versions.node,
     v8: process.versions.v8,
     bundleSha256: "",

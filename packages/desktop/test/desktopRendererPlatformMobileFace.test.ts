@@ -36,7 +36,7 @@ function installWindowDroraStub() {
       return undefined;
     };
   }
-  // desktopBrowserPlatformBridge 在模块求值期就读取 window.drora 的可选能力，
+  // desktopBrowserPlatformBridge 在模块求值期就读取 window.zcode 的可选能力，
   // stub 必须先于 desktopPlatform 的首次 import 安装。
   (globalThis as { window?: unknown }).window = { drora: stub };
   return { invocations, listeners };
@@ -52,7 +52,7 @@ test("createDesktopPlatform 转发移动远控全方法面（官方 5 项 + 重�
     assert.equal(
       typeof platform[method],
       "function",
-      `platform.${method} 未转发到 window.drora（官方远控弹层将无法工作）`,
+      `platform.${method} 未转发到 window.zcode（官方远控弹层将无法工作）`,
     );
   }
 
@@ -74,7 +74,7 @@ test("createDesktopPlatform 转发移动远控全方法面（官方 5 项 + 重�
   await platform.stopWebRemoteControl?.();
   assert.equal(invocations.at(-1)?.method, "stopWebRemoteControl");
 
-  // 订阅面：回调必须接到 window.drora 的同名订阅上，否则弹层收不到状态推送。
+  // 订阅面：回调必须接到 window.zcode 的同名订阅上，否则弹层收不到状态推送。
   const relayListener = (state: unknown) => state;
   platform.onWebRemoteControlStatusChanged?.(relayListener);
   assert.equal(listeners.get("onWebRemoteControlStatusChanged"), relayListener);

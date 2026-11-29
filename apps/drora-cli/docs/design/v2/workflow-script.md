@@ -50,7 +50,7 @@ workflow names, descriptions, phases, and model hints before a run starts.
 
 Named user workflow scripts are stored by scope:
 
-- Project scope: `<workspace>/.drora/workflows/<name>.workflow.js`
+- Project scope: `<workspace>/.zcode/workflows/<name>.workflow.js`
 - User scope: `~/.drora/workflows/<name>.workflow.js`
 - Built-in scope: packaged definitions that are loaded only from an allowlist
 
@@ -61,7 +61,7 @@ templates that should be callable by name across projects.
 Lookup priority is:
 
 1. Explicit `scriptPath`
-2. Project `.drora/workflows`
+2. Project `.zcode/workflows`
 3. User `~/.drora/workflows`
 4. Built-in allowlist
 
@@ -239,7 +239,7 @@ project with read-only tools, write the final script with file tools, and use th
 Default output path:
 
 ```text
-<workspace>/.drora/workflows/<generated-name>.workflow.js
+<workspace>/.zcode/workflows/<generated-name>.workflow.js
 ```
 
 Command rules:
@@ -294,7 +294,7 @@ Input schema:
     },
     "name": {
       "type": "string",
-      "description": "Name of a predefined workflow resolved from built-ins, project .drora/workflows, or user ~/.drora/workflows."
+      "description": "Name of a predefined workflow resolved from built-ins, project .zcode/workflows, or user ~/.drora/workflows."
     },
     "args": {
       "description": "Optional input value exposed to the script as the global `args`."

@@ -110,18 +110,18 @@ export async function checkStandalone(root: string) {
       await frame.executeJavaScript("Boolean(document.querySelector('viz-calendar').shadowRoot)"),
       true,
     );
-    assert.equal(await frame.executeJavaScript("window.drora.statePersistence"), "local");
+    assert.equal(await frame.executeJavaScript("window.zcode.statePersistence"), "local");
     await frame.executeJavaScript(
-      "window.drora.setWidgetState({privateContent:{count:7},modelContent:'count:7'})",
+      "window.zcode.setWidgetState({privateContent:{count:7},modelContent:'count:7'})",
     );
     frame = await load();
     assert.equal(await frame.executeJavaScript("window.initialCount"), 7);
     assert.equal(await frame.executeJavaScript("d3.version"), "7.9.0");
-    assert.equal(await frame.executeJavaScript("window.drora.stateModelContext"), "none");
+    assert.equal(await frame.executeJavaScript("window.zcode.stateModelContext"), "none");
     assert.equal(await frame.executeJavaScript("typeof globalThis.Tweak"), "undefined");
     assert.equal(
       await frame.executeJavaScript(
-        "window.drora.sendFollowUpMessage({prompt:'test'}).then(()=>true)",
+        "window.zcode.sendFollowUpMessage({prompt:'test'}).then(()=>true)",
       ),
       true,
     );

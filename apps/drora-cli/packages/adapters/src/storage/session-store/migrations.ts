@@ -1109,4 +1109,116 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
     // 追加迁移而不修改已发布 SQL，保留现有数据及 checksum。
     sql: `create index if not exists dwf_run_parent_session_idx on dwf_run(parent_session_id);`,
   },
+  {
+    // 本仓专属（分歧台账 77「工件链接协议」）：旧版 Drora 把官方的 zcode-artifact:// 改名成了
+    // drora-artifact://，已存会话历史里全是旧写法。协议回官方后，按会话永久删除的引用扫描
+    // （repositories/sessions.ts 的 artifactReferenceQueries）与 0025 的引用触发器都只认官方
+    // 写法，旧会话对别的会话附件的引用会看不见，被引用的附件可能随源会话被删掉。这里在升级时
+    // 把 23 个可能藏引用的列整体改回官方写法（与 0025 触发器、引用扫描的列集相同），扫描方
+    // 不需要双写法。id 用 9001：迁移 id 必须是四位数字前缀且递增（session-store.test.ts 钉住），
+    // 本仓专属迁移统一排在 9xxx 段，既落在官方现有迁移之后，也不会与官方后续编号撞名。
+    id: "9001_legacy_artifact_uri_scheme",
+    appVersion: "4.0.0",
+    touchedTables: [
+      "dwf_run",
+      "workflow_run",
+      "dwf_node",
+      "dwf_event",
+      "dwf_actor",
+      "workflow_activity",
+      "workflow_event",
+      "part",
+      "message",
+      "session_entry",
+      "session_input",
+      "session",
+      "input_history",
+    ],
+    sql: [
+      ["dwf_run", "args_json"],
+      ["dwf_run", "result_json"],
+      ["dwf_run", "failure_json"],
+      ["workflow_run", "args_json"],
+      ["workflow_run", "stats_json"],
+      ["workflow_run", "failure_json"],
+      ["dwf_node", "input_json"],
+      ["dwf_node", "result_json"],
+      ["dwf_node", "error_json"],
+      ["dwf_event", "payload_json"],
+      ["dwf_actor", "persona_json"],
+      ["workflow_activity", "prompt"],
+      ["workflow_activity", "opts_json"],
+      ["workflow_activity", "result_json"],
+      ["workflow_activity", "error_json"],
+      ["workflow_event", "payload_json"],
+      ["part", "data"],
+      ["message", "data"],
+      ["session_entry", "data"],
+      ["session_input", "payload"],
+      ["session", "revert"],
+      ["input_history", "attachments"],
+    ]
+      .map(
+        ([table, column]) =>
+          `update ${table} set ${column}=replace(${column},'drora-artifact://','zcode-artifact://') where instr(${column},'drora-artifact://')>0;`,
+      )
+      .join("\n"),
+  },
+  {
+    // 本仓专属（同上条）：0025 建的引用触发器体里写死了旧写法 drora-artifact://。已发布迁移的 SQL
+    // 参与 checksum、不可改，所以这里按同一份 (表, 列) 清单把 44 个引用触发器删掉重建，换成官方写法。
+    id: "9002_artifact_uri_scheme_triggers",
+    appVersion: "4.0.0",
+    touchedTables: [
+      "dwf_run",
+      "workflow_run",
+      "dwf_node",
+      "dwf_event",
+      "dwf_actor",
+      "workflow_activity",
+      "workflow_event",
+      "part",
+      "message",
+      "session_entry",
+      "session_input",
+      "session",
+      "input_history",
+    ],
+    sql: [
+      ["dwf_run", "args_json"],
+      ["dwf_run", "result_json"],
+      ["dwf_run", "failure_json"],
+      ["workflow_run", "args_json"],
+      ["workflow_run", "stats_json"],
+      ["workflow_run", "failure_json"],
+      ["dwf_node", "input_json"],
+      ["dwf_node", "result_json"],
+      ["dwf_node", "error_json"],
+      ["dwf_event", "payload_json"],
+      ["dwf_actor", "persona_json"],
+      ["workflow_activity", "prompt"],
+      ["workflow_activity", "opts_json"],
+      ["workflow_activity", "result_json"],
+      ["workflow_activity", "error_json"],
+      ["workflow_event", "payload_json"],
+      ["part", "data"],
+      ["message", "data"],
+      ["session_entry", "data"],
+      ["session_input", "payload"],
+      ["session", "revert"],
+      ["input_history", "attachments"],
+    ]
+      .flatMap(([table, column]) =>
+        ["insert", "update"].map(
+          (action) => `
+        drop trigger if exists session_purge_reference_${table}_${column}_${action};
+        create trigger session_purge_reference_${table}_${column}_${action} before ${action}${action === "update" ? ` of ${column}` : ""} on ${table}
+        when exists(select 1 from session_purge where state='deleting'
+          and instr(new.${column}, 'zcode-artifact://' || session_id || '/')>0)
+        begin select raise(abort, 'session-data.deleting'); end;
+      `,
+        ),
+      )
+      .join("\n"),
+  },
 ];

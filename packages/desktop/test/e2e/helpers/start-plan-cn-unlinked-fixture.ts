@@ -4,7 +4,7 @@
  * Spec 与账号控制面 mock 共用这些值，避免两侧各写一份身份导致 profile 匹配不上。
  */
 export const CN_UNLINKED_E2E_USER_ID = "drora-cn-new-user";
-export const CN_UNLINKED_E2E_DRORA_JWT = "e2e-cn-unlinked-drora-jwt";
+export const CN_UNLINKED_E2E_ZCODE_JWT = "e2e-cn-unlinked-drora-jwt";
 export const CN_UNLINKED_E2E_UPSTREAM_TOKEN = "e2e-cn-unlinked-upstream-oauth";
 
 /** 明确成功但无关联的 profile：不能被解释成查询失败，也不能产生关联材料。 */
@@ -25,6 +25,6 @@ export function buildCnUnlinkedSessionCredentials(): Record<string, string> {
       user_id: CN_UNLINKED_E2E_USER_ID,
       name: "CN New User",
     }),
-    drorajwttoken: CN_UNLINKED_E2E_DRORA_JWT,
+    zcodejwttoken: CN_UNLINKED_E2E_ZCODE_JWT,
   };
 }

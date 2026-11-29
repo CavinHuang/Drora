@@ -38,7 +38,7 @@
 
 - `ModelProviderModelConfig` 能表达显式来源，但旧对象不要求该字段。
 - `createModelProviderModelConfig` 保留/归一化 input/output 和来源。
-- OpenCode config 写入 `modalities`，来源写入 `model.drora`。
+- OpenCode config 写入 `modalities`，来源写入 `model.zcode`。
 - 读写 round-trip 不丢来源；旧配置缺少来源时保持 `undefined`。
 - 只修改 context/max token 不会把 legacy text-only 升级成 explicit false。
 

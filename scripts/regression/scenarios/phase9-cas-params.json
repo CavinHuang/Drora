@@ -819,7 +819,7 @@
         {
           "op": "writeHome",
           "side": "drora",
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{\"features\":{\"mcp\":false},\"mcp\":{\"servers\":{\"regmcp\":{\"type\":\"stdio\",\"command\":\"node\",\"args\":[\"D:/workspace/projects/Drora/scripts/mcp-v2-probe.server.mjs\"],\"env\":{}}}}}"
         }
       ]
@@ -873,7 +873,7 @@
         {
           "op": "writeHome",
           "side": "zcode",
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{}"
         },
         {
@@ -885,7 +885,7 @@
         {
           "op": "writeHome",
           "side": "drora",
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{\"toolConcurrency\":{\"maxConcurrency\":1}}"
         }
       ]
@@ -961,7 +961,7 @@
         {
           "op": "writeHome",
           "side": "drora",
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{\"mcp\":{\"servers\":{\"regmcp\":{\"type\":\"stdio\",\"command\":\"node\",\"args\":[\"D:/workspace/projects/Drora/scripts/mcp-v2-probe.server.mjs\"],\"env\":{}}}},\"small_model\":\"x\"}"
         }
       ]
@@ -1032,7 +1032,7 @@
         {
           "op": "writeHome",
           "side": "drora",
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{\"provider\":{\"zai\":{\"kind\":\"anthropic\",\"name\":\"Z.AI Coding Plan\",\"options\":{\"apiKeyRequired\":true,\"baseURL\":\"http://10.255.255.1:9/v1\",\"apiKey\":\"sk-q12-seed\"},\"models\":{\"zai/glm-5.1\":{\"name\":\"GLM-5.1\"},\"zai/glm-4.7\":{\"name\":\"GLM-4.7\"}}}},\"model\":{\"main\":\"zai/glm-5.1\",\"lite\":\"zai/glm-4.7\"}}"
         }
       ]

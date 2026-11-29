@@ -1,7 +1,7 @@
 import { BIGMODEL_PROVIDER_ID } from "@drora/shared";
 
 const ACTIVE_PROVIDER_KEY = "oauth:active_provider";
-const DRORA_JWT_TOKEN_KEY = "drorajwttoken";
+const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
 
 interface BigModelStartPlanDroraJwtCredentialService {
   load(key: string): Promise<string | null>;
@@ -14,7 +14,7 @@ export async function resolveBigModelStartPlanDroraJwt(params: {
 }): Promise<string> {
   const activeProvider = (await params.credentialService?.load(ACTIVE_PROVIDER_KEY))?.trim() || "";
   if (params.trustCachedDroraJwt === true || activeProvider === BIGMODEL_PROVIDER_ID) {
-    const credentialJwt = (await params.credentialService?.load(DRORA_JWT_TOKEN_KEY))?.trim() || "";
+    const credentialJwt = (await params.credentialService?.load(ZCODE_JWT_TOKEN_KEY))?.trim() || "";
     if (credentialJwt) {
       return credentialJwt;
     }

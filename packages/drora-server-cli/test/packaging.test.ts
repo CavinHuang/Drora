@@ -593,7 +593,7 @@ describe("stageRelease", () => {
   );
   macIt("omits macOS extended attributes from POSIX release archives", async () => {
     const fixture = await makeStageFixture();
-    await execFileAsync("xattr", ["-w", "com.example.drora", "value", fixture.nodeBinaryPath]);
+    await execFileAsync("xattr", ["-w", "com.example.zcode", "value", fixture.nodeBinaryPath]);
 
     const staged = await stageRelease({
       target: "linux-x64",
@@ -689,7 +689,7 @@ describe("stageRelease", () => {
     };
     if (options.mcpEntry) {
       manifest.mcpServers = {
-        [name]: { command: "node", args: [`\${DRORA_PLUGIN_ROOT}/${options.mcpEntry}`] },
+        [name]: { command: "node", args: [`\${ZCODE_PLUGIN_ROOT}/${options.mcpEntry}`] },
       };
       if (options.withMcpEntryFile !== false) {
         const entryPath = join(pluginDir, ...options.mcpEntry.split("/"));

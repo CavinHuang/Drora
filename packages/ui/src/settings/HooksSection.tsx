@@ -52,7 +52,7 @@ function isEditableHook(hook: Hook): boolean {
   return hook.editable ?? (!hook.location || hook.location.source === "drora");
 }
 
-// workspace-hook-trust：editable=false 且 source=drora 的行是「上游/祖先 drora.json
+// workspace-hook-trust：editable=false 且 source=drora 的行是「上游/祖先 zcode.json
 // 里的只读工作区 Hook」。它们不是外部格式兼容导入源，塞进 Legacy 会让 Import 按钮
 // 必然失败（importHook 拒绝 source=drora），也违反「只读但可逐条 Trust」的约定。
 // 这类行应留在 Installed 分组，由信任状态门控 Switch，走行内 Trust 流程。
@@ -257,7 +257,7 @@ export function HooksSection({
   const hooksService = useMemo<IHooksService>(() => {
     if (activeScope !== "user") return targetHooksService;
     // Bug 原因：User scope 需要一个路径作 RPC 锚点（本机项目或设备 home），但该路径不是 project。
-    // 强制 user-only 合同，避免把锚点误当 workspace 并覆盖其 .drora/config.json。
+    // 强制 user-only 合同，避免把锚点误当 workspace 并覆盖其 .zcode/config.json。
     return {
       loadHooks: (params) => targetHooksService.loadHooks({ ...params, scope: "user" }),
       saveHooks: (params) => targetHooksService.saveHooks({ ...params, scope: "user" }),

@@ -25,7 +25,7 @@ async function fixture(mode: string, systemVersion = "printf 'LibreOfficeDev 7.6
   const driver = join(root, "invoke.py");
   await writeFile(driver, `import asyncio, dataclasses, json, sys\nfrom pathlib import Path\nsys.path.insert(0, ${JSON.stringify(helper)})\nfrom drora_libreoffice import run_libreoffice\nasync def main():\n  try:\n    recalculate = Path(sys.argv[4]) if len(sys.argv) > 4 else None\n    value = await run_libreoffice(json.loads(sys.argv[1]), environment=json.loads(sys.argv[2]), candidate_paths=[Path(p) for p in json.loads(sys.argv[3])], timeout=2, recalculate=recalculate)\n    print(json.dumps(dataclasses.asdict(value)))\n  except Exception as error:\n    print(json.dumps({'error':str(error), 'type':type(error).__name__}))\nasyncio.run(main())\n`);
   const run = async (args: string[], available = true, systemAvailable = true, recalculate?: string) => {
-    const env = { PATH: bin, TMPDIR: root, ...(available ? { DRORA_PREINSTALLED_TOOLS_AVAILABLE: "1" } : {}) };
+    const env = { PATH: bin, TMPDIR: root, ...(available ? { ZCODE_PREINSTALLED_TOOLS_AVAILABLE: "1" } : {}) };
     // -B：导入插件源码目录下的统一入口时不写 __pycache__。
     const { stdout } = await exec("python3", ["-B", driver, JSON.stringify(args), JSON.stringify(env), JSON.stringify(systemAvailable ? [system] : []), ...(recalculate ? [recalculate] : [])]);
     return JSON.parse(stdout);

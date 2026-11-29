@@ -47,7 +47,7 @@ test("R1.1 desktopHostProcess 注入键名切换（源文本锁定）", () => {
     "darwin 注入块必须以 services 常量键写入 main pid",
   );
   assert.ok(
-    !source.includes("DRORA_CUA_LAUNCHER_PID:"),
+    !source.includes("ZCODE_CUA_LAUNCHER_PID:"),
     "原 DRORA_ 名零消费者（方案 R1.1：直接切换，不保留双写；修复说明注释中的旧键名除外）",
   );
 });
@@ -61,10 +61,10 @@ test("R1.2.1 lazy launch 路径解析序：随包/显式注入优先，回落已
   // 上与原字面量逐字节相同（语义不变），win 宿主不再误报。
   const installedPath = join("/home/u/.drora", "computer-use", "Drora Computer Use.app");
   const exists = (path) => path === bundledPath || path === installedPath;
-  // ① 随包在场（desktop 场景）：DRORA_CUA_BUNDLED_HELPER_APP_PATH 注入值优先。
+  // ① 随包在场（desktop 场景）：ZCODE_CUA_BUNDLED_HELPER_APP_PATH 注入值优先。
   assert.equal(
     resolveDroraCuaHelperLazyLaunchAppPath(
-      { DRORA_CUA_BUNDLED_HELPER_APP_PATH: bundledPath },
+      { ZCODE_CUA_BUNDLED_HELPER_APP_PATH: bundledPath },
       exists,
     ),
     bundledPath,
@@ -82,10 +82,10 @@ test("R1.2.1 lazy launch 路径解析序：随包/显式注入优先，回落已
 });
 
 test("R1.2.2 install variant 桥接值对齐我方安装根语义", () => {
-  // preview 打包态：main 注入 DRORA_CUA_HELPER_INSTALL_VARIANT=preview → 透传（preview 子根）。
+  // preview 打包态：main 注入 ZCODE_CUA_HELPER_INSTALL_VARIANT=preview → 透传（preview 子根）。
   assert.equal(
     resolveZcodeCuaHelperInstallVariantForBridge({
-      DRORA_CUA_HELPER_INSTALL_VARIANT: "preview",
+      ZCODE_CUA_HELPER_INSTALL_VARIANT: "preview",
     }),
     "preview",
   );
@@ -110,7 +110,7 @@ test("R1.2 mac 桥接 env 构造（darwin）", async () => {
   // （docs/cua-restoration-manifest.md 第八十轮门禁定性：win 宿主平台敏感项、
   // 非产品回归）。补注入后三宿主均可跑 darwin 面断言，期望值零改动。
   const bridge = await buildZcodeCuaLazyLaunchBridgeEnv({
-    env: { DRORA_CUA_BUNDLED_HELPER_APP_PATH: appPath },
+    env: { ZCODE_CUA_BUNDLED_HELPER_APP_PATH: appPath },
     exists: (path) => path === appPath,
     platform: "darwin",
   });
@@ -125,23 +125,24 @@ test("R1.2 mac 桥接 env 构造（darwin）", async () => {
   assert.equal(
     (
       await buildZcodeCuaLazyLaunchBridgeEnv({
-        env: { DRORA_CUA_BUNDLED_HELPER_APP_PATH: appPath, ZCODE_HOME: "/custom/root" },
+        env: { ZCODE_CUA_BUNDLED_HELPER_APP_PATH: appPath, ZCODE_HOME: "/custom/root" },
         exists: (path) => path === appPath,
         platform: "darwin",
       })
     ).ZCODE_HOME,
     undefined,
   );
-  // DRORA_HOME 优先于数据根默认（与 drora-helper-locations 取值式同源）。
+  // 数据根键（官方名 ZCODE_DATA_BASE_DIR，2026-11-29 起不再有 DRORA_ 名）优先于家目录默认
+  //（与 drora-helper-locations 的 helperEnvironment 取值式同源）。
   assert.equal(
     (
       await buildZcodeCuaLazyLaunchBridgeEnv({
-        env: { DRORA_CUA_BUNDLED_HELPER_APP_PATH: appPath, DRORA_HOME: "/drora-home" },
+        env: { ZCODE_CUA_BUNDLED_HELPER_APP_PATH: appPath, ZCODE_DATA_BASE_DIR: "/drora-base" },
         exists: (path) => path === appPath,
         platform: "darwin",
       })
     ).ZCODE_HOME,
-    "/drora-home",
+    join("/drora-base", ".drora"),
   );
   // 路径不可解析 → 空桥接（bundled/variant 不注入；ZCODE_HOME 兜底仍在，切段
   // candidates 兜底臂同样需要数据根路由）。

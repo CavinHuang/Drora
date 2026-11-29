@@ -61,7 +61,7 @@ import {
 import {
   createOfficialMcpTrustedOriginRegistry,
   OFFICIAL_MCP_DEV_TRUSTED_ORIGINS_ENV,
-  DRORA_WORKSPACE_IDENTITY_ENV,
+  ZCODE_WORKSPACE_IDENTITY_ENV,
   resolveRuntimeDroraEndpointOrigin,
 } from "@drora/shared";
 import { DroraProtocolAgentServer } from "./drora-protocol/server.js";
@@ -195,7 +195,7 @@ export async function runDroraProtocolAgent(
     });
     pluginPrewarm = resolveDroraPlugins({
       pluginDiscovery,
-      workspaceIdentity: (options.env ?? process.env)[DRORA_WORKSPACE_IDENTITY_ENV]?.trim(),
+      workspaceIdentity: (options.env ?? process.env)[ZCODE_WORKSPACE_IDENTITY_ENV]?.trim(),
       env: options.env,
       logger,
       workingDirectory: options.cwd,
@@ -234,11 +234,11 @@ export async function runDroraProtocolAgent(
       create: () =>
         prepareDroraTelemetryEnv(runtimeEnv, {
           cliVersion: options.version,
-          productVersion: options.env?.DRORA_APP_VERSION,
+          productVersion: options.env?.ZCODE_APP_VERSION,
           runtimeSurface,
         }),
     });
-    const telemetryDeviceMid = telemetryEnv.DRORA_TELEMETRY_DEVICE_MID;
+    const telemetryDeviceMid = telemetryEnv.ZCODE_TELEMETRY_DEVICE_MID;
     mcpTelemetryTracker =
       configResult.config.features.mcp === false
         ? undefined
@@ -270,7 +270,7 @@ export async function runDroraProtocolAgent(
     // 与下面 trustedOrigins 的 resolveDroraApiOrigin 必须是同一个表达式，否则两侧判定分叉。
     const resolveDroraApiOrigin = (): string =>
       resolveRuntimeDroraEndpointOrigin(options.env ?? process.env);
-    const workspaceIdentity = (options.env ?? process.env)[DRORA_WORKSPACE_IDENTITY_ENV]?.trim();
+    const workspaceIdentity = (options.env ?? process.env)[ZCODE_WORKSPACE_IDENTITY_ENV]?.trim();
     const officialMcpAuth = {
       authHeadersPort: createOfficialMcpAuthHeadersPort({
         resolveContext: () => officialMcpAuthContext,
@@ -310,7 +310,7 @@ export async function runDroraProtocolAgent(
         logger,
       }).resolveHeaders,
       resolveDroraApiOrigin,
-      appVersion: endpointEnv.DRORA_APP_VERSION?.trim() || options.version,
+      appVersion: endpointEnv.ZCODE_APP_VERSION?.trim() || options.version,
       fetch: createMcpTransportFetch({ env: endpointEnv, network: configResult.config.network }),
       logger,
     });
@@ -385,7 +385,7 @@ export async function runDroraProtocolAgent(
           env: {
             ...telemetryEnv,
             ...appOptions.env,
-            ...(telemetryDeviceMid ? { DRORA_TELEMETRY_DEVICE_MID: telemetryDeviceMid } : {}),
+            ...(telemetryDeviceMid ? { ZCODE_TELEMETRY_DEVICE_MID: telemetryDeviceMid } : {}),
           },
           ...(nodeReplBrowserBroker ? { nodeReplBrowserBroker } : {}),
           ...(mcpConnectionPool
@@ -541,7 +541,7 @@ function resolveProtocolRuntimeSurface(
   env: NodeJS.ProcessEnv,
 ): "desktop_local_host" | "remote_workspace_host" {
   // Bug 根因：入口曾无条件覆盖 Host 注入值，远程 SSH/WSL/容器 Trace 被归入本地 Desktop。
-  return env.DRORA_TELEMETRY_RUNTIME_SURFACE?.trim() === "remote_workspace_host"
+  return env.ZCODE_TELEMETRY_RUNTIME_SURFACE?.trim() === "remote_workspace_host"
     ? "remote_workspace_host"
     : "desktop_local_host";
 }

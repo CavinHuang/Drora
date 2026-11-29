@@ -330,7 +330,7 @@ async function renderConversationSharePage(): Promise<void> {
   }
 
   const endpointOrigin =
-    import.meta.env.VITE_DRORA_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
   const mockMode =
     import.meta.env.DEV && import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
   // Share 加载失败不能只有通用 network 文案：需要区分 mock、endpoint 配置或跨域 fetch。
@@ -817,15 +817,15 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
 }
 
 function resolveExternalRelayWsUrl(): string {
-  // Drora 部署适配：优先托管 relay 解析，其次 VITE_DRORA_* 环境覆盖，最后回落当前 origin。
+  // Drora 部署适配：优先托管 relay 解析，其次 VITE_ZCODE_* 环境覆盖，最后回落当前 origin。
   const hostedUrl = resolveHostedRemoteRelayUrl(window.location);
   if (hostedUrl) return hostedUrl;
   const endpointOrigin =
-    import.meta.env.VITE_DRORA_BASE_URL?.trim() ||
-    import.meta.env.VITE_DRORA_ENDPOINT_ORIGIN?.trim();
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim() ||
+    import.meta.env.VITE_ZCODE_ENDPOINT_ORIGIN?.trim();
   return resolveWebRemoteControlRelayWsUrl({
     endpointOrigin,
-    overrideUrl: import.meta.env.VITE_DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL,
+    overrideUrl: import.meta.env.VITE_ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL,
   });
 }
 

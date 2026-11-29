@@ -56,7 +56,7 @@ Artifacts land in `artifacts/act-verify/` (gitignored): one `result.json` +
 `/tmp/act-verify-e2e-report.md` (override with `--report`).
 
 The per-tool-call **recording ledger** (!179) is enabled per scenario by pointing
-`DRORA_CUA_LEDGER_DIR` at the scenario's `ledger/` dir; it captures every tool's
+`ZCODE_CUA_LEDGER_DIR` at the scenario's `ledger/` dir; it captures every tool's
 redacted input + result/exception + duration + the exact backend method that crossed
 the OS boundary.
 

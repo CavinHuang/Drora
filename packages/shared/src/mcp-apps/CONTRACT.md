@@ -8,7 +8,7 @@
 - `visibility` 缺省等于 `["model", "app"]`；不含 `"model"` 的工具不得进入 provider contracts；`readMcpToolVisibility(meta)` 独立于 resourceUri 读取。
 - agent 对每个 MCP server 的 `initialize` 必须宣告 `extensions["io.modelcontextprotocol/ui"].mimeTypes = ["text/html;profile=mcp-app"]`（`buildMcpAppsClientCapabilities`），否则按官方模板写的 server 只会注册纯文本工具。
 - Drora 扩展能力一律放 `hostCapabilities.experimental["drora/…"]`（widgetState、resourceSubscribe、surface、csp、nestedFrames），官方 SDK 的 zod 会剥掉标准位之外的未知键。
-- `experimental["drora/nestedFrames"]` 宣告插件文档内部的子 frame 导航不会被当作页面重载；旧宿主不宣告此键，嵌套预览的插件应据此降级。
+- `experimental["zcode/nestedFrames"]` 宣告插件文档内部的子 frame 导航不会被当作页面重载；旧宿主不宣告此键，嵌套预览的插件应据此降级。
 - CSP 缺省按规范块；`'unsafe-eval'` / `'wasm-unsafe-eval'` 只在资源 `_meta["zcode/csp"]` 声明为 true 时放行，未知键与非布尔值丢弃。
 - 沙箱句柄的 `shellUrl` 由 `sandboxId` 派生（`drora-sandbox://shell-<id>/`）；`partition` 由 server 身份派生（`persist:plugin-sandbox-v1-<hash>`），同一 server 的页面共享持久存储，卡片关闭不清；`sandboxId` 只含 `[A-Za-z0-9-]`（CSP host-source 字符集）。
 - 宿主 renderer ↔ relay shell 只有一条 MessageChannel（`PLUGIN_SANDBOX_PORT_NAME`），上面跑原始 JSON-RPC；shell 不解析协议。

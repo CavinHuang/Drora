@@ -34,7 +34,7 @@ Hooks 的目标不是把业务逻辑散落到用户脚本里，而是在 agent l
 4. hook 自身的副作用通过 `HookExecutionPort`、`HttpClient`、`ExecutionPort` 等 adapter 收敛。
 5. hook 结果可以影响 agent 行为，但必须通过显式 `HookDecision`，不能直接修改 core 内部状态。
 6. hook 进度、结果、失败和阻断都进入 session event stream，UI 只消费 projection。
-7. 第一版避免新增 `DRORA_` 环境变量。配置走 config file、CLI/session override 或 SDK 注入。
+7. 第一版避免新增 `ZCODE_` 环境变量。配置走 config file、CLI/session override 或 SDK 注入。
 
 ## 非目标
 
@@ -68,7 +68,7 @@ Hooks 的目标不是把业务逻辑散落到用户脚本里，而是在 agent l
 - 执行前就返回的结果两种事件都不运行：PreToolUse 拒绝、权限拒绝、输入校验失败（含 Hook 改写后的输入）。这些结果的 `is_error` 仍是 true，mailbox 也不在这里投递。
 - 第二种情况的 Hook 输入：`error.message` 是模型看到的 tool_result 正文（例如 `Exit code 1\nls: …`），`error.type` 是 `tool_execution_failed`，`isInterrupt` 是 `false`。输入里没有 `toolResponse`；需要结构化输出的 Hook 改读 `error.message`。
 - 工具结果的字节、`is_error`、UI 和事件都不变；只有 Hook 事件和附件标题（`PostToolUseFailure:<ToolName> hook additional context: …`）改变。
-- 内置 session mailbox（`DRORA_MESSAGE_ENABLED=1`）同时注册 `PostToolUse` 和 `PostToolUseFailure`，两者都把邮件作为 guide 排队。错误结果和执行抛错之后也照常投递，不用等下一次成功的调用或 `Stop`。
+- 内置 session mailbox（`ZCODE_MESSAGE_ENABLED=1`）同时注册 `PostToolUse` 和 `PostToolUseFailure`，两者都把邮件作为 guide 排队。错误结果和执行抛错之后也照常投递，不用等下一次成功的调用或 `Stop`。
 - 例外：Hook 运行之后的步骤抛错时（例如写结果事件、登记后台任务、官方 CUA 帧校验），catch 路径会再运行一次 `PostToolUseFailure`。这时同一次调用先运行一次 `PostToolUse` 或 `PostToolUseFailure`，再运行一次 `PostToolUseFailure`；模型只看到 catch 路径的 Hook 附件。这种情况很少，现在不处理。
 
 实现状态：
@@ -369,7 +369,7 @@ Tool 执行路径：
 - hook 超时必须取消子进程，并记录 `hook_timeout`。
 - hook 被取消必须传播 abort signal，不留下 pending promise。
 - 用户/project hooks 后续应接入 workspace trust 或等价安全确认；P0 可以先在 TUI/CLI 中默认要求本地项目配置显式开启 `hooks.enabled`。
-- Workspace Hook Trust 的产品规格见 `docs/specs/workspace-hook-trust.md`。CLI 侧的 Trust identity（D23）只经 `@drora/adapters/config` 的 `resolveWorkspaceHookTrustIdentityForWorkspace` 计算。它调用 `@drora/shared/managed-worktree` 的共享 resolver，文件端口由 adapter 提供，数据根目录沿用 `DRORA_DATA_BASE_DIR`（为空时用 homedir），不新增环境变量。使用位置：
+- Workspace Hook Trust 的产品规格见 `docs/specs/workspace-hook-trust.md`。CLI 侧的 Trust identity（D23）只经 `@drora/adapters/config` 的 `resolveWorkspaceHookTrustIdentityForWorkspace` 计算。它调用 `@drora/shared/managed-worktree` 的共享 resolver，文件端口由 adapter 提供，数据根目录沿用 `ZCODE_DATA_BASE_DIR`（为空时用 homedir），不新增环境变量。使用位置：
   - Runtime snapshot：`createDroraApp` 先算出 identity，再经 `createConfig({ workspaceHookTrustIdentity })` 写入 snapshot；
   - `drora hooks trust` 命令与协议 `workspaceHookTrust/grant`：record 键与 policy 评估都用 Trust identity；
   - 审核控制器：`requestReview`、`respond`、`revokeCurrent` 的 target 带 workspaceKey，先解析成 Trust identity 再与 snapshot 比较；
@@ -416,7 +416,7 @@ Tool 执行路径：
 ### Phase 6: User-Facing Integration（已完成桌面/Web 共用设置页）
 
 - 设置页列出 user/project 配置、legacy import-only 配置和已启用/禁用插件 hooks。
-- 设置页支持新增、编辑、删除、逐条启停与 legacy 一键导入；写回只修改 `.drora/config.json`。
+- 设置页支持新增、编辑、删除、逐条启停与 legacy 一键导入；写回只修改 `.zcode/config.json`。
 - 修改配置后废弃 deferred draft session，下一次发送使用新 runtime snapshot。
 - TUI progress 和最近执行结果仍作为后续增强项。
 

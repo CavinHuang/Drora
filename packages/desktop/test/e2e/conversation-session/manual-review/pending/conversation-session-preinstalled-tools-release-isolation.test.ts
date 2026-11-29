@@ -13,7 +13,7 @@ import { resolveE2EHomeDir, resolveE2EStorageRoot } from "#e2e/helpers/e2e-runti
 import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
 const exec = promisify(execFile);
-const fixtureUrl = () => process.env.DRORA_E2E_PREINSTALL_FIXTURE_URL!;
+const fixtureUrl = () => process.env.ZCODE_E2E_PREINSTALL_FIXTURE_URL!;
 
 describe("预装工具发布身份隔离（待审核，仅 macOS）", () => {
   (process.platform === "darwin" ? it : it.skip)(
@@ -28,7 +28,7 @@ describe("预装工具发布身份隔离（待审核，仅 macOS）", () => {
         electronVersion: process.versions.electron!,
       }));
       expect(primary.packaged).toBe(false);
-      const artifact = join(process.env.DRORA_E2E_ARTIFACT_DIR!, "lop27-preview");
+      const artifact = join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "lop27-preview");
       const productName = "Drora LOP27 Preview";
       const previewApp = join(artifact, "packaged", "mac-arm64", `${productName}.app`);
       const userData = join(artifact, "user-data");
@@ -71,7 +71,7 @@ await import(${JSON.stringify(mainEntry)});
       await writeFile(
         configPath,
         JSON.stringify({
-          appId: "com.example.drora.lop27.preview",
+          appId: "com.example.zcode.lop27.preview",
           productName,
           electronVersion: primary.electronVersion,
           // 夹具只检查中英文双发布身份；全量语言包曾触发数百次无关资源签名。
@@ -144,13 +144,13 @@ await import(${JSON.stringify(mainEntry)});
               NODE_OPTIONS: undefined,
               HOME: resolveE2EHomeDir(),
               USERPROFILE: resolveE2EHomeDir(),
-              DRORA_DESKTOP_HOME_DIR: resolveE2EHomeDir(),
-              DRORA_DATA_BASE_DIR: resolveE2EHomeDir(),
-              DRORA_DESKTOP_APPLICATION_NAME: productName,
-              DRORA_DESKTOP_USER_DATA_DIR: userData,
-              DRORA_DESKTOP_SESSION_DATA_DIR: join(userData, "session"),
-              DRORA_DESKTOP_USE_ELECTRON_DEFAULT_USER_DATA: "0",
-              DRORA_E2E_RUNTIME_LOG_DIR: join(artifact, "runtime-logs"),
+              ZCODE_DESKTOP_HOME_DIR: resolveE2EHomeDir(),
+              ZCODE_DATA_BASE_DIR: resolveE2EHomeDir(),
+              ZCODE_DESKTOP_APPLICATION_NAME: productName,
+              ZCODE_DESKTOP_USER_DATA_DIR: userData,
+              ZCODE_DESKTOP_SESSION_DATA_DIR: join(userData, "session"),
+              ZCODE_DESKTOP_USE_ELECTRON_DEFAULT_USER_DATA: "0",
+              ZCODE_E2E_RUNTIME_LOG_DIR: join(artifact, "runtime-logs"),
             },
             stdio: ["ignore", "pipe", "pipe"],
           },
@@ -202,7 +202,7 @@ await import(${JSON.stringify(mainEntry)});
           .find((item) => item.url().includes("renderer/index.html"))!;
         await page.waitForFunction(() =>
           Boolean(
-            (window as typeof window & { drora?: { getPreinstalledToolsState?: unknown } }).drora
+            (window as typeof window & { zcode?: { getPreinstalledToolsState?: unknown } }).zcode
               ?.getPreinstalledToolsState,
           ),
         );
@@ -215,9 +215,9 @@ await import(${JSON.stringify(mainEntry)});
         const before = await page.evaluate(async () =>
           (
             window as typeof window & {
-              drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+              zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
             }
-          ).drora.getPreinstalledToolsState(),
+          ).zcode.getPreinstalledToolsState(),
         );
         expect(before.tools.find((tool) => tool.toolId === "libreoffice")?.status).toBe(
           "preparing",
@@ -225,9 +225,9 @@ await import(${JSON.stringify(mainEntry)});
         const own = await browser.execute(async () =>
           (
             window as typeof window & {
-              drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+              zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
             }
-          ).drora.getPreinstalledToolsState(),
+          ).zcode.getPreinstalledToolsState(),
         );
         expect(own.tools.find((tool) => tool.toolId === "libreoffice")?.status).toBe("preparing");
         await fetch(`${fixtureUrl()}/release`);
@@ -237,9 +237,9 @@ await import(${JSON.stringify(mainEntry)});
             (
               await (
                 window as typeof window & {
-                  drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+                  zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
                 }
-              ).drora.getPreinstalledToolsState()
+              ).zcode.getPreinstalledToolsState()
             ).tools.find((tool) => tool.toolId === "libreoffice")?.status === "ready",
         );
         await browser.waitUntil(
@@ -248,9 +248,9 @@ await import(${JSON.stringify(mainEntry)});
               await browser.execute(async () =>
                 (
                   window as typeof window & {
-                    drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+                    zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
                   }
-                ).drora.getPreinstalledToolsState(),
+                ).zcode.getPreinstalledToolsState(),
               )
             ).tools.find((tool) => tool.toolId === "libreoffice")?.status === "ready",
           { timeout: 30000 },
@@ -268,9 +268,9 @@ await import(${JSON.stringify(mainEntry)});
         const previewReady = await page.evaluate(async () =>
           (
             window as typeof window & {
-              drora: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
+              zcode: { getPreinstalledToolsState(): Promise<PreinstalledToolsState> };
             }
-          ).drora.getPreinstalledToolsState(),
+          ).zcode.getPreinstalledToolsState(),
         );
         expect(
           previewReady.tools.find((tool) => tool.toolId === "libreoffice")?.installed,

@@ -1069,7 +1069,7 @@ describe("provider code shape", () => {
   // 回归：上游 499 响应体的 code 字段曾是一整段多行脚本，被当成 providerCode 显示在报错详情里。
   const scriptCode = [
     "const root =",
-    "  process.env.DRORA_PLUGIN_ROOT;",
+    "  process.env.ZCODE_PLUGIN_ROOT;",
     "await agent.computerUse.listApps();",
   ].join("\n");
 

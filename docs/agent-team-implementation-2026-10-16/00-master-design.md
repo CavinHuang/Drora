@@ -901,7 +901,7 @@ You are the lead of an optional named team of teammate agents. Rules:
 
 ### 5.2 成员 persona 模板（profile → prompt）
 
-`.drora/agents/*.md` profile（`profile.ts:46-70` 按材料二）即成员角色载体；team 侧只追加一段成员协议头（message-format.ts 组装，spawn prompt 与复活消息共用骨架）：
+`.zcode/agents/*.md` profile（`profile.ts:46-70` 按材料二）即成员角色载体；team 侧只追加一段成员协议头（message-format.ts 组装，spawn prompt 与复活消息共用骨架）：
 
 ```
 You are "{memberName}", a teammate in team "{teamName}" led by the lead session.

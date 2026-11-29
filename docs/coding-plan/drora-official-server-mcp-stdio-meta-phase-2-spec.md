@@ -32,7 +32,7 @@ phase-1 只解决了 `type:"http"`：宿主在 fetch wrapper 里逐请求注入�
 
 ### 3.1 范围内
 
-- `McpStdioServerConfig` 支持 `auth: { type: "drora_official", provider: "jwt_token" }`；
+- `McpStdioServerConfig` 支持 `auth: { type: "zcode_official", provider: "jwt_token" }`；
 - 对声明了该 auth 的 stdio server，**每次 `tools/call`** 在 `params._meta` 上附带当前身份头；
 - stdio 场景的 targetOrigin 解析口径与失败语义；
 - 相应的 Plugin loader 解析、adapter 注入、测试。
@@ -44,7 +44,7 @@ phase-1 只解决了 `type:"http"`：宿主在 fetch wrapper 里逐请求注入�
   会话，JWT 一轮换就必然 401 且无法自救。这正是本方案要避开的问题，故显式否决；
 - 让宿主代发插件的整个 HTTP 请求（凭证完全不出宿主）。它是 phase-1 §5.1 残留风险 3 指出的更彻底
   方向，但需要宿主转发数百 MiB 的分片流量，成本与收益不匹配，留待后续；
-- server→client 反向自定义请求（如 `drora/officialMcpAuthHeaders`）。新鲜度更强（单次 tool call
+- server→client 反向自定义请求（如 `zcode/officialMcpAuthHeaders`）。新鲜度更强（单次 tool call
   内可重取），但 Python SDK 的 `send_request` 是 typed union，发非标准 method 要绕到裸 JSON-RPC 层
   自行对 id，且其它 MCP 宿主一律 Method not found。第二阶段不做，见 §7 的已知缺口；
 - 后端改动。`drora-server` 侧零改动。
@@ -58,7 +58,7 @@ phase-1 只解决了 `type:"http"`：宿主在 fetch wrapper 里逐请求注入�
       "type": "stdio",
       "command": "python3",
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/video_edit_server.py"],
-      "auth": { "type": "drora_official", "provider": "jwt_token" },
+      "auth": { "type": "zcode_official", "provider": "jwt_token" },
       "timeoutMs": 900000
     }
   }
@@ -68,7 +68,7 @@ phase-1 只解决了 `type:"http"`：宿主在 fetch wrapper 里逐请求注入�
 - `auth` 的严格解析完全复用 phase-1 §4.2 的 `parseDroraOfficialAuth`：精确值、区分大小写、
   不接受别名，形状不合法即 `plugin_mcp_server_disabled`；
 - **stdio 上没有 `url`**，因此也没有"插件声明的 origin"。这不是缺陷而是收紧：见 §5；
-- `oauth` 与 `drora_official` 并存仍是配置错误（stdio 本来就不支持 oauth，属无效声明，一并拒绝）；
+- `oauth` 与 `zcode_official` 并存仍是配置错误（stdio 本来就不支持 oauth，属无效声明，一并拒绝）；
 - `official` provenance 仍由宿主生成（`pluginId` / `mcpKey` / `source`），`.mcp.json` 里写了也被覆盖；
 - 静态保留头黑名单（phase-1 §5.2）对 stdio 不适用——它没有 `headers` 字段。stdio 的 `env` **不**纳入
   黑名单：插件通过 env 自带第三方凭证是既有合法用法（如降级回退路径），与身份头注入通道无关。
@@ -81,14 +81,14 @@ phase-1 的判定是"`URL.origin` === 运行时 Drora API origin"。stdio 没有
 targetOrigin := resolveRuntimeDroraEndpointOrigin(env)     # 客户端自行解析，不读任何插件配置
 ```
 
-口径与 `drora-protocol-entrypoint.ts` 现有的 4 处调用一致（`DRORA_BASE_URL` 由宿主
+口径与 `drora-protocol-entrypoint.ts` 现有的 4 处调用一致（`ZCODE_BASE_URL` 由宿主
 `resolveSpawnEnv` 下发权威值，见 commit `9c9d1683`）。
 
 **为什么这比 http 路径更严**：http 路径下插件能写 url，判定的作用是"把它挡回官方 origin"；
 stdio 路径下插件根本没有表达 origin 的渠道，身份头只可能被解析为"当前 Drora API origin 的凭证"。
 `isOfficialMcpOriginTrusted` 的调用照旧保留（同一份 `@drora/shared` 实现），此时它退化为一条
 恒真断言——**仍要调用**，因为它同时校验 https 与不带 username/password，且 dev loopback 开关
-（`DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`）必须继续生效。
+（`ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`）必须继续生效。
 
 host 侧二次校验（`droraAgentService` 在读取凭据**之前**用同一份 registry 校验三元组）不变：
 agent 上报的 `targetOrigin` 就是它自己解析出的那个值，未命中即 `official_mcp_origin_untrusted`，
@@ -108,13 +108,13 @@ http 路径下凭证只在 agent 进程的 fetch wrapper 里出现，插件拿�
 
 ### 6.1 载荷形状
 
-只放命名空间键，不放扁平键（与 `com.drora/request-context` 的扁平+命名空间双写不同——身份头
+只放命名空间键，不放扁平键（与 `com.zcode/request-context` 的扁平+命名空间双写不同——身份头
 不需要兼容任何既有消费者，少一处出现就少一处泄漏面）：
 
 ```json
 {
   "_meta": {
-    "com.drora/official-mcp-auth": {
+    "com.zcode/official-mcp-auth": {
       "ok": true,
       "headers": {
         "Authorization": "Bearer <jwt>",
@@ -131,13 +131,13 @@ http 路径下凭证只在 agent 进程的 fetch wrapper 里出现，插件拿�
 失败：
 
 ```json
-{ "_meta": { "com.drora/official-mcp-auth": { "ok": false, "reason": "official_auth_plan_required" } } }
+{ "_meta": { "com.zcode/official-mcp-auth": { "ok": false, "reason": "official_auth_plan_required" } } }
 ```
 
 - `headers` 的键集合、Team 成对原子性、`Bigmodel-Target-Type` 的取值，全部由
   `buildOfficialMcpAuthHeaders` 单点产出，与 http 路径同源（phase-1 §6.1）；
 - `reason` 为 `OfficialMcpAuthFailureReason` 枚举，不发自由文本（禁止按文本分流）；
-- 该键**只**出现在声明了 `drora_official` 的 stdio server 的请求上。普通 stdio server 的 `_meta`
+- 该键**只**出现在声明了 `zcode_official` 的 stdio server 的请求上。普通 stdio server 的 `_meta`
   里不得出现——否则等于把身份头广播给任意第三方插件。
 
 ### 6.2 新鲜度
@@ -175,7 +175,7 @@ phase-1 §6.3.3 对 http 是全 fail closed。stdio 路径改为**把 `{ok:false
 
 ### 6.4 OAuth 隔离
 
-phase-1 §6.3.1 的短路（`resolveAuthorizationCodeOAuthConfig` 遇 `drora_official` 返回 undefined）
+phase-1 §6.3.1 的短路（`resolveAuthorizationCodeOAuthConfig` 遇 `zcode_official` 返回 undefined）
 对 stdio 天然成立（stdio 不走 OAuth 分支），但仍要保证 `isOfficialAuthConfig(config)` 的既有
 短路点不因新增 stdio 分支而被绕过。
 
@@ -202,8 +202,8 @@ phase-1 §6.3.1 的短路（`resolveAuthorizationCodeOAuthConfig` 遇 `drora_off
 ## 8. 验收标准
 
 - 声明 `auth` 的 stdio Plugin MCP 能正常装载，`official` provenance 由宿主生成且不可由 `.mcp.json` 伪造；
-- `sse` + `drora_official` 仍被 `plugin_mcp_server_disabled` 拒绝；
-- 对该 server 的每次 `tools/call`，`_meta["com.drora/official-mcp-auth"].headers` 含 phase-1 §6.1
+- `sse` + `zcode_official` 仍被 `plugin_mcp_server_disabled` 拒绝；
+- 对该 server 的每次 `tools/call`，`_meta["com.zcode/official-mcp-auth"].headers` 含 phase-1 §6.1
   规定的头集合；Team 场景 org/project 成对出现；
 - `resolveHeaders` 失败时下发 `{ok:false, reason:<枚举>}`，且**不含** `headers` 键；连接不置 failed；
 - 普通 stdio server 的 `_meta` 里不出现该键；

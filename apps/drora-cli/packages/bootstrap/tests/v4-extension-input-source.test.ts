@@ -110,7 +110,7 @@ function createGate() {
 async function bootServer(dbPath: string, dataBaseDir: string, gate?: Promise<void>) {
   const store = await createSqliteSessionStore({ dbPath });
   const apps: DroraApp[] = [];
-  const env = { DRORA_DATA_BASE_DIR: dataBaseDir };
+  const env = { ZCODE_DATA_BASE_DIR: dataBaseDir };
   const providerRegistry = createTestProviderRegistry([MODEL_IDENTITY]);
   const server = new DroraProtocolAgentServer({
     cwd: dataBaseDir,

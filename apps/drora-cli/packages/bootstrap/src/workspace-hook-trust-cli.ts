@@ -25,7 +25,7 @@ export interface WorkspaceHookTrustCliTarget {
   workspacePath: string;
   workspaceIdentity?: string;
   userConfigPath?: string;
-  /** 解析受管 worktree 的数据根目录（DRORA_DATA_BASE_DIR）；缺省 process.env。 */
+  /** 解析受管 worktree 的数据根目录（ZCODE_DATA_BASE_DIR）；缺省 process.env。 */
   env?: Record<string, string | undefined>;
 }
 

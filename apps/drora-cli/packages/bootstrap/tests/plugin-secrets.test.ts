@@ -58,7 +58,7 @@ afterAll(async () => {
 describe("plugin sensitive option storage", () => {
   it("ignores repository options and stores only explicitly saved workspace values", async () => {
     await withFixture(async (fixture) => {
-      const configPath = join(fixture.root, ".drora", "config.json");
+      const configPath = join(fixture.root, ".zcode", "config.json");
       await fixture.writeUserConfig({
         [PLUGIN_ID]: { token: "user-secret", region: "user-region" },
       });
@@ -232,7 +232,7 @@ describe("plugin sensitive option storage", () => {
       });
       for (const workspaceRoot of [repositoryRoot, nestedRoot]) {
         const workspaceConfig = await readFile(
-          join(workspaceRoot, ".drora", "config.json"),
+          join(workspaceRoot, ".zcode", "config.json"),
           "utf8",
         );
         expect(workspaceConfig).not.toMatch(/(outer|inner)-secret/u);
@@ -296,7 +296,7 @@ describe("plugin sensitive option storage", () => {
         readPluginUserOptions(context, { pluginId: "missing@inline" }),
       ).rejects.toMatchObject({ code: -32602, data: { code: "plugin_not_found" } });
     } finally {
-      await rm(join(FAKE_HOME, ".drora"), { force: true, recursive: true });
+      await rm(join(FAKE_HOME, ".zcode"), { force: true, recursive: true });
       await rm(root, { force: true, recursive: true });
     }
   });

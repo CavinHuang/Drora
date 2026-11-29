@@ -13,7 +13,7 @@ import { loadBuiltinProviderConfig } from "../../../scripts/builtin-provider-con
 describe("server cli tsup config", () => {
   it("embeds the selected environment's Built-in config used by Server Core", async () => {
     const expected = await loadBuiltinProviderConfig();
-    expect(JSON.parse(SERVER_CLI_DEFINES.__DRORA_BUILTIN_PROVIDER_CONFIG_JSON__)).toBe(
+    expect(JSON.parse(SERVER_CLI_DEFINES.__ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__)).toBe(
       expected.content,
     );
   });
@@ -23,10 +23,10 @@ describe("server cli tsup config", () => {
       readFileSync(resolve(import.meta.dirname, "../../../package.json"), "utf8"),
     ) as { version: string; droraCompatibility?: { minCompatibleVersion?: string } };
 
-    expect(JSON.parse(SERVER_CLI_DEFINES.__DRORA_VERSION__)).toBe(rootPackageJson.version);
-    // 缺少这个 define 时 shared 的 DRORA_MIN_COMPATIBLE_VERSION 会回退为产品版本，
+    expect(JSON.parse(SERVER_CLI_DEFINES.__ZCODE_VERSION__)).toBe(rootPackageJson.version);
+    // 缺少这个 define 时 shared 的 ZCODE_MIN_COMPATIBLE_VERSION 会回退为产品版本，
     // Desktop 与远端 Server 的兼容性判定就失去了独立的下限。
-    expect(JSON.parse(SERVER_CLI_DEFINES.__DRORA_MIN_COMPATIBLE_VERSION__)).toBe(
+    expect(JSON.parse(SERVER_CLI_DEFINES.__ZCODE_MIN_COMPATIBLE_VERSION__)).toBe(
       rootPackageJson.droraCompatibility?.minCompatibleVersion ?? rootPackageJson.version,
     );
   });

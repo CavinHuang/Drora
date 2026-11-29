@@ -15,10 +15,10 @@
     "presentations": {
       "type": "stdio",
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/server.mjs"],
-      "cwd": "${DRORA_PROJECT_DIR}",
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
       "env": {
-        "DRORA_WORKSPACE_ROOT": "${DRORA_PROJECT_DIR}"
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
       },
       "isolation": "workspace"
     }

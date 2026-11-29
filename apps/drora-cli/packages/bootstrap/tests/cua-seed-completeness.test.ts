@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE, type Logger } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, type Logger } from "@drora/contracts";
 import {
   findMissingOfficialPluginSeedPaths,
   resolveOfficialPluginRoots,
@@ -47,7 +47,7 @@ describe("Computer Use seed completeness", () => {
         const cacheRoot = join(
           storageRoot,
           "cache",
-          DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+          ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
           CUA.name,
           CUA.version,
         );
@@ -66,7 +66,7 @@ describe("Computer Use seed completeness", () => {
                     hash: "test-manifest",
                     plugins: [
                       {
-                        marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+                        marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
                         name: CUA.name,
                         version: CUA.version,
                         files: [...contents].map(([path, content]) => ({
@@ -80,7 +80,7 @@ describe("Computer Use seed completeness", () => {
                 throw new Error(`unknown manifest asset: ${key}`);
               },
               getRawAsset(key: string) {
-                const prefix = `drora-official-plugins/${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}/${CUA.name}/${CUA.version}/`;
+                const prefix = `drora-official-plugins/${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}/${CUA.name}/${CUA.version}/`;
                 const content = contents.get(key.slice(prefix.length));
                 if (content === undefined) throw new Error(`unknown seed asset: ${key}`);
                 return Uint8Array.from(Buffer.from(content)).buffer;
@@ -122,8 +122,8 @@ describe("Computer Use seed completeness", () => {
         expect(logger.warn).toHaveBeenCalledWith(
           "Official plugin cache operation degraded",
           expect.objectContaining({
-            errorCode: "DRORA_PLUGIN_SEED_INCOMPLETE",
-            pluginId: `${CUA.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+            errorCode: "ZCODE_PLUGIN_SEED_INCOMPLETE",
+            pluginId: `${CUA.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
             missingSeedPaths: [SKILL_PATH],
           }),
         );

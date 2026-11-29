@@ -1462,7 +1462,7 @@ describe("v4 冷恢复（集成：真 sqlite + server + binder）", () => {
         const app = await createRegistryBackedTestApp({
           ...options,
           // 真实 App 冷恢复会迁移代理配置；测试必须隔离存储，不能触碰开发者目录。
-          env: { DRORA_STORAGE_DIR: join(tempRoot, "app-storage") },
+          env: { ZCODE_STORAGE_DIR: join(tempRoot, "app-storage") },
           skipUserConfig: true,
           providerRegistry: registry,
         });

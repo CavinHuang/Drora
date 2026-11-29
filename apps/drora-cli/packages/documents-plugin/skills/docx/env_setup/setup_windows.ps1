@@ -34,7 +34,7 @@ if (-not $PyCmd) {
     }
 }
 # 没有解释器时无法运行 Python 引导脚本；必须在网络探测和安装前给出桌面选择。
-if (-not $PyCmd -and $env:DRORA_PREINSTALLED_TOOLS_AVAILABLE) {
+if (-not $PyCmd -and $env:ZCODE_PREINSTALLED_TOOLS_AVAILABLE) {
     Write-Host "预装版本未就绪或已关闭，请在 帮助 → 预装工具 中查看"
     Write-Host "Choose to wait, enable Python, or install system Python using the manual steps in env_setup/setup.md."
     exit 1

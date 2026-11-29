@@ -6,7 +6,7 @@ export type BuiltinDroraSlashCommandHelpEntry = {
   usage: string;
 };
 
-export const BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES: readonly BuiltinDroraSlashCommandHelpEntry[] =
+export const BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES: readonly BuiltinDroraSlashCommandHelpEntry[] =
   [
     {
       details: [

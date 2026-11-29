@@ -13,8 +13,8 @@ Status: done
 本票沿用现有的单工具预装契约（一个目标、一份安装记录）。入口参数暂时由预装进程按现有清单字段生成；[03](03-multi-tool-contract-and-queue.md) 再改为读取 catalog 中的入口定义。
 
 - **Host**：
-  - 启动本机 Agent 时，把 `<发布根>/bin` 放在 Agent PATH 最前面，并注入 `DRORA_PREINSTALLED_TOOLS_AVAILABLE=1`。
-  - 删除 `DRORA_PREINSTALLED_TOOLS_RECORD` 的计算和注入。Host 不再接收预装目标，也不再等 Main 读完预装配置才启动。
+  - 启动本机 Agent 时，把 `<发布根>/bin` 放在 Agent PATH 最前面，并注入 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE=1`。
+  - 删除 `ZCODE_PREINSTALLED_TOOLS_RECORD` 的计算和注入。Host 不再接收预装目标，也不再等 Main 读完预装配置才启动。
   - Agent 进程管理在 spawn 边界只采用 Host 给出的值；Host 不注入时，清除继承来的同名值。远端、Web 服务端和独立 CLI 不注入。
 - **预装进程**：
   - 安装记录有效时写入口 `zcode-soffice`。初始化时按安装记录重建入口目录。
@@ -25,17 +25,17 @@ Status: done
   - 先在 PATH 上找 `zcode-soffice`，再找系统 LibreOffice。
   - 删除读取安装记录、核对记录地址、调用标记、删除门检查和 installationId 复读的代码。预装版本的后端和资源视图由入口提供。
   - 入口在调用途中消失时，按“启动失败”处理，用系统版本重跑一次。
-  - 工具都不可用时，按 `DRORA_PREINSTALLED_TOOLS_AVAILABLE` 是否存在选择引导文案。
+  - 工具都不可用时，按 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 是否存在选择引导文案。
   - 四个插件升版，版本权威保持一致。
 
 ## Acceptance criteria
 
-- [x] 本机会话中，Bash 快照建立后 `<bin>` 仍排在 PATH 最前，`DRORA_PREINSTALLED_TOOLS_AVAILABLE` 可以读到。远端 Agent 进程中两者都没有。
+- [x] 本机会话中，Bash 快照建立后 `<bin>` 仍排在 PATH 最前，`ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 可以读到。远端 Agent 进程中两者都没有。
 - [x] LibreOffice 就绪后，同一会话的下一次统一入口调用使用 `zcode-soffice`；删除后改用系统版本，或给出引导。
 - [x] 统一入口的回归测试覆盖：入口存在与不存在、系统回退、预装失败后重跑一次、取消不重跑、入口中途消失、两种引导文案。
 - [x] 新增工程门禁：四个插件中的统一入口和 profile 模板逐字节一致。
 - [x] 删除空闲的 LibreOffice 时，入口先消失，再删除记录和目录；有调用时入口恢复，并显示占用提示。
-- [x] 仓库中不再有 `DRORA_PREINSTALLED_TOOLS_RECORD`；统一入口中不再有调用标记与删除门逻辑。
+- [x] 仓库中不再有 `ZCODE_PREINSTALLED_TOOLS_RECORD`；统一入口中不再有调用标记与删除门逻辑。
 - [x] env、delete 两个桌面 E2E 候选按新合同改写，在本机回放通过，仍保持待审核。
 
 ## Blocked by

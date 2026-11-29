@@ -34,7 +34,7 @@ Drora 当前已经支持把本地用户级 Skills 同步到 SSH 远端主机。M
 本地 MCP 读取发生在 renderer 的 MCP store：
 
 1. `mcpStore.loadMcpFromUserDirectory()` 通过 `IPlatformService.loadMcpFromUserDirectory()` 读取宿主用户目录。
-2. desktop platform 的实现读取 workspace scope，再读取 user scope；每个 scope 先读 `.drora`，如果没有 server 再读 `.agents`。
+2. desktop platform 的实现读取 workspace scope，再读取 user scope；每个 scope 先读 `.zcode`，如果没有 server 再读 `.agents`。
 3. UI 内存里得到 `DroraMcpServer[]`，用户可启用、禁用、编辑或删除。
 4. 创建 / 恢复 task 前，`getEnabledMcpServersForDrora()` 把启用的 `droraagentmcp` 配置转成 Drora Protocol 的 `mcpServers` 参数。
 5. service adapter 把 `mcpServers` 传给 drora-agent create/resume session。
@@ -65,7 +65,7 @@ Drora 当前已经支持把本地用户级 Skills 同步到 SSH 远端主机。M
   - HTTP / SSE: `type`、`url`、`headers`、`http_headers`、`timeout` / `timeoutMs` 等字段。
   - provider-specific secret 字段，例如 `apiKey`、`personalAccessToken`、`Authorization` header。
 
-不直接同步文件内容、二进制包、npm / uv / pip 依赖、环境变量引用所指向的宿主环境，也不复制 workspace `.drora/config.json`。
+不直接同步文件内容、二进制包、npm / uv / pip 依赖、环境变量引用所指向的宿主环境，也不复制 workspace `.zcode/config.json`。
 
 ## filesystem MCP 路径改写
 
@@ -200,7 +200,7 @@ filesystem MCP 识别规则：
 
 - 单元测试：
   - 候选列表读取本机 `~/.drora/cli/config.json` 用户级 `mcp.servers`。
-  - `.drora` 用户级没有 server 时读取 `~/.agents/mcp.json` 的 `mcpServers` fallback。
+  - `.zcode` 用户级没有 server 时读取 `~/.agents/mcp.json` 的 `mcpServers` fallback。
   - 导入 HTTP MCP 时保留 URL、headers 和 secret。
   - 导入 context7 / stdio MCP 时直接复制 command / args / env。
   - 导入 filesystem MCP 时把本地 home 路径改写为远端 home 路径。

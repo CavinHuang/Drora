@@ -1,5 +1,5 @@
 /*
- * Plugin `.mcp.json` 里 `auth: { type: "drora_official" }` 的严格解析与 provenance 生成。
+ * Plugin `.mcp.json` 里 `auth: { type: "zcode_official" }` 的严格解析与 provenance 生成。
  *
  * 单独成文件而不是留在 mcp.ts：官方鉴权的解析规则覆盖 http 与 stdio 两种传输方式，
  * 且与模板变量解析、传输层字段解析没有耦合——放一起只会让 mcp.ts 继续膨胀（它已到 max-lines 上限）。
@@ -22,14 +22,14 @@ export function parseDroraOfficialAuth(
   if (!isRecord(value)) {
     throw new Error(`MCP server ${mcpKey}: auth must be an object`);
   }
-  // 精确值匹配，区分大小写；drora-official、drora_official_auth 等别名一律拒绝。
-  if (value.type !== "drora_official") {
+  // 精确值匹配，区分大小写；drora-official、zcode_official_auth 等别名一律拒绝。
+  if (value.type !== "zcode_official") {
     throw new Error(`MCP server ${mcpKey}: unsupported auth type: ${String(value.type)}`);
   }
   if (value.provider !== "jwt_token") {
     throw new Error(`MCP server ${mcpKey}: unsupported auth provider: ${String(value.provider)}`);
   }
-  return { type: "drora_official", provider: "jwt_token" };
+  return { type: "zcode_official", provider: "jwt_token" };
 }
 
 /**

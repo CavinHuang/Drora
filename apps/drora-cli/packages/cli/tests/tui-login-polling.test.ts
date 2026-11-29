@@ -7,7 +7,7 @@ import type { HttpClientPort, HttpClientResponse, SessionEvent } from "@drora/co
 import {
   createCliOAuthClient,
   createSharedDroraCredentialStore,
-  SHARED_DRORA_CREDENTIAL_KEYS as keys,
+  SHARED_ZCODE_CREDENTIAL_KEYS as keys,
 } from "@drora/adapters/auth";
 import { NodePersonalProviderConfigRepository } from "@drora/provider-node";
 import {
@@ -71,13 +71,13 @@ async function fixture(t: TestContext, providerId: "zai" | "bigmodel" = "bigmode
   await personal.update((current) => current);
   personal.dispose();
   const env = {
-    DRORA_DATA_BASE_DIR: dir,
-    DRORA_CREDENTIAL_SECRET: "test-encryption-key",
-    DRORA_BUILTIN_PROVIDER_CONFIG_FILE: resolve(
+    ZCODE_DATA_BASE_DIR: dir,
+    ZCODE_CREDENTIAL_SECRET: "test-encryption-key",
+    ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: resolve(
       import.meta.dirname,
       "../../../../../config/provider/drora-builtin.json",
     ),
-    DRORA_PERSONAL_PROVIDER_CONFIG_FILE: personalFile,
+    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalFile,
   };
   const store = createSharedDroraCredentialStore({ env });
   let now = 1_000_000;

@@ -1,6 +1,6 @@
 import { expandCustomCommandPrompt, type CustomCommandContent } from "@drora/contracts";
 import { AGENTS_TEAM_SKILL_NAME } from "@drora/contracts";
-import { BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES } from "@drora/shared";
+import { BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES } from "@drora/shared";
 
 /**
  * 内置 `/team` 命令（specs/agents-team.md §1；照 builtin-workflow-command.ts 体例——
@@ -10,7 +10,7 @@ import { BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES } from "@drora/shared";
  */
 export const BUILTIN_TEAM_COMMAND_NAME = "team";
 
-const helpEntry = BUILTIN_DRORA_SLASH_COMMAND_HELP_ENTRIES.find(
+const helpEntry = BUILTIN_ZCODE_SLASH_COMMAND_HELP_ENTRIES.find(
   (entry) => entry.name === BUILTIN_TEAM_COMMAND_NAME,
 );
 if (!helpEntry) {

@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- 开发态 agent 部署包含本地打包、远端 owner staging 与 wrapper 安装，后续独立拆分上传事务。 */
-import { DRORA_AGENT_PROVIDER, resolveDroraRuntimeEnv } from "@drora/shared";
+import { ZCODE_AGENT_PROVIDER, resolveDroraRuntimeEnv } from "@drora/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -48,7 +48,7 @@ import {
 import { repairLegacyRemoteOfficialPluginDirectoryPermissions } from "@drora/server/remote/droraAgentOfficialPluginPermissionRepair.js";
 
 const DEV_AGENT_BUNDLE_RELATIVE_PATH = "apps/drora-cli/packages/cli/dist/drora.cjs";
-const DEV_AGENT_BUNDLE_ENV = "DRORA_REMOTE_DEV_AGENT_BUNDLE";
+const DEV_AGENT_BUNDLE_ENV = "ZCODE_REMOTE_DEV_AGENT_BUNDLE";
 const REMOTE_DEV_AGENT_BUNDLE_NAME = REMOTE_AGENT_BUNDLE_NAME;
 const REMOTE_DEV_AGENT_VERSION_FILE_NAME = ".dev-version";
 
@@ -266,17 +266,17 @@ async function shouldSkipDevelopmentDroraAgentDeploy(params: {
   try {
     await waitForClose(
       await params.backend.exec(
-        `"\${DRORA_SERVER_RUNTIME_ROOT:-$HOME/.drora/server}/node" -e ${quotePosixShellArg(verifyBundleScript)} ${quotePosixPathArg(params.remoteBundlePath)} ${quotePosixShellArg(params.localBundleSha256)}`,
+        `"\${ZCODE_SERVER_RUNTIME_ROOT:-$HOME/.drora/server}/node" -e ${quotePosixShellArg(verifyBundleScript)} ${quotePosixPathArg(params.remoteBundlePath)} ${quotePosixShellArg(params.localBundleSha256)}`,
       ),
     );
   } catch {
     params.loggers.logWarn(
-      `[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 远端 bundle SHA 不匹配或无法校验，重新上传`,
+      `[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 远端 bundle SHA 不匹配或无法校验，重新上传`,
     );
     return false;
   }
 
-  params.loggers.log(`[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 开发态 drora.cjs 未变化，跳过`);
+  params.loggers.log(`[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 开发态 drora.cjs 未变化，跳过`);
   return true;
 }
 
@@ -345,11 +345,11 @@ async function uploadDevelopmentOfficialPluginPackages(params: {
         await waitForClose(cleanupStream);
       } catch (error) {
         params.loggers.logWarn(
-          `[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 清理 owner staging 失败 (${ownerSuffix}): ${String(error)}`,
+          `[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 清理 owner staging 失败 (${ownerSuffix}): ${String(error)}`,
         );
       }
     };
-    params.loggers.log(`[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 开发态上传官方插件资源`);
+    params.loggers.log(`[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 开发态上传官方插件资源`);
     try {
       await params.backend.upload(archivePath, remoteArchivePath);
       await repairLegacyRemoteOfficialPluginDirectoryPermissions({
@@ -432,7 +432,7 @@ export async function deployDevelopmentDroraAgentRuntime(
   // 本地修改 apps/drora-cli 后，远端测试仍运行滞后的发布包。这里改为上传 dev 启动时刚构建的
   // dist/drora.cjs，并用远端已部署的 node 包一层 wrapper 启动，保证 agent 仍运行在目标机器内。
   loggers.log(
-    `[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 开发态上传本地 drora.cjs ${devVersion.slice(0, 12)}`,
+    `[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 开发态上传本地 drora.cjs ${devVersion.slice(0, 12)}`,
   );
   const mkdirStream = await backend.exec(`mkdir -p ${quotePosixPathArg(params.remoteProviderDir)}`);
   await waitForClose(mkdirStream);
@@ -475,7 +475,7 @@ export async function deployDevelopmentDroraAgentRuntime(
   }
   await waitForClose(markerStream);
   loggers.log(
-    `[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 开发态部署完成 ${devVersion.slice(0, 12)}`,
+    `[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 开发态部署完成 ${devVersion.slice(0, 12)}`,
   );
   return true;
 }

@@ -349,7 +349,7 @@
 ### U02：迁移屏障在 desktop main 与 CLI 启动间的落点
 
 - 发现：app 库已在 main 建服务/窗口前升级；CLI 库由 CLI 启动时升级。设计文字要求“两库 main 建窗前”。两者时序并不完全相同。
-- 处理：main 复用现有 executable resolver 执行一次性 storage-migrate，CLI 同一个 Store/runner 负责升级并关闭数据库；严格 JSON 和零退出后才放行。失败复用重试/备份/退出交互。子进程适配器五例、CLI 命令三例（含真实进程自定义路径/幂等/checksum 失败）已通过；真实 run `desktop-e2e-20260910210656230-p6013-8e20a30e8015402d` 五例通过，首窗已可读两库 ledger，main 日志中的屏障完成早于建窗。CLI 路径继续由已有 storage.sessionDbPath / DRORA_SESSION_DB_PATH 解析；DRORA_DATA_BASE_DIR 不是 CLI 历史库路径的替代品，不迁移旧文件。
+- 处理：main 复用现有 executable resolver 执行一次性 storage-migrate，CLI 同一个 Store/runner 负责升级并关闭数据库；严格 JSON 和零退出后才放行。失败复用重试/备份/退出交互。子进程适配器五例、CLI 命令三例（含真实进程自定义路径/幂等/checksum 失败）已通过；真实 run `desktop-e2e-20260910210656230-p6013-8e20a30e8015402d` 五例通过，首窗已可读两库 ledger，main 日志中的屏障完成早于建窗。CLI 路径继续由已有 storage.sessionDbPath / ZCODE_SESSION_DB_PATH 解析；ZCODE_DATA_BASE_DIR 不是 CLI 历史库路径的替代品，不迁移旧文件。
 
 ### U03：产品入口的实现与验收进度
 

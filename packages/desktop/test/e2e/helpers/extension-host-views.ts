@@ -53,7 +53,7 @@ export async function writePluginDirsConfig(
 
 async function readExtensionLogLines(): Promise<string[]> {
   const logDir =
-    process.env.DRORA_E2E_RUNTIME_LOG_DIR?.trim() || join(resolveE2EStorageRoot(), "v2", "logs");
+    process.env.ZCODE_E2E_RUNTIME_LOG_DIR?.trim() || join(resolveE2EStorageRoot(), "v2", "logs");
   const names = (await readdir(logDir).catch(() => [] as string[]))
     .filter((name) => name.endsWith(".log"))
     .sort();
@@ -184,13 +184,13 @@ async function dumpSandboxFrames(sandboxId: string): Promise<unknown> {
           .executeJavaScript(
             `(async () => ({
               ready: document.readyState,
-              drora: typeof window.drora,
+              zcode: typeof window.zcode,
               text: (document.body?.innerText ?? "").slice(0, 300),
               errors: window.__e2eErrors ?? null,
               scripts: Array.from(document.scripts).map((script) => script.src || "inline"),
-              handshake: window.drora
+              handshake: window.zcode
                 ? await Promise.race([
-                    window.drora.ready().then(() => "ready", (error) => "error: " + (error?.message ?? error)),
+                    window.zcode.ready().then(() => "ready", (error) => "error: " + (error?.message ?? error)),
                     new Promise((resolve) => setTimeout(() => resolve("pending"), 3000)),
                   ])
                 : null,

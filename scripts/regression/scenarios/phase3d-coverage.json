@@ -80,7 +80,7 @@
       "ops": [
         {
           "op": "writeFile",
-          "path": ".drora/skills/reg-fixture-skill/SKILL.md",
+          "path": ".zcode/skills/reg-fixture-skill/SKILL.md",
           "content": "---\nname: reg-fixture-skill\ndescription: 回归夹具技能\n---\n技能正文：输出 reg-skill-ok"
         },
         {

@@ -35,10 +35,10 @@ import type { OpenAiCompatApi, DroraAliasApi } from "./aliasApi.js";
 import { createOpenAiCompatApi, readOpenAiGlobals } from "./openaiAlias.js";
 
 /**
- * 插件 iframe 内 `window.drora` / `window.openai` 别名的运行时：官方 ext-apps `App` 上的薄封装，协议、握手、
+ * 插件 iframe 内 `window.zcode` / `window.openai` 别名的运行时：官方 ext-apps `App` 上的薄封装，协议、握手、
  * 错误码全部来自 SDK，自己不持有 JSON-RPC。纯逻辑（消息经注入的 App 收发），alias.ts 负责接 DOM。
  *
- * 懒连接：别名脚本注入到每个插件页面，而用官方 SDK 自建 `App` 的页面（官方示例）不会碰 `window.drora`；
+ * 懒连接：别名脚本注入到每个插件页面，而用官方 SDK 自建 `App` 的页面（官方示例）不会碰 `window.zcode`；
  * 首次访问任一成员才握手，避免同一页面对宿主发两次 ui/initialize。
  */
 export interface AliasAppLike {
@@ -89,10 +89,10 @@ export interface AliasAppLike {
   downloadFile(params: { contents: McpAppsDownloadFileItem[] }): Promise<{ isError?: boolean }>;
 }
 
-export const DRORA_GLOBALS_EVENT = "drora:globals";
+export const ZCODE_GLOBALS_EVENT = "drora:globals";
 
 export interface PluginSandboxAliasRuntime {
-  drora: DroraAliasApi;
+  zcode: DroraAliasApi;
   openai: OpenAiCompatApi;
   /** 是否已经（或正在）握手；诊断用。 */
   readonly connecting: boolean;
@@ -167,7 +167,7 @@ export function createPluginSandboxAliasRuntime(options: {
     if (foreignApp && !connectPromise) {
       return Promise.reject(
         new Error(
-          "window.drora is unavailable: this page already connected its own MCP Apps App; use it directly",
+          "window.zcode is unavailable: this page already connected its own MCP Apps App; use it directly",
         ),
       );
     }
@@ -376,11 +376,11 @@ export function createPluginSandboxAliasRuntime(options: {
         return Reflect.get(object, key, receiver);
       },
     });
-  const drora = lazy(droraTarget);
+  const zcode = lazy(droraTarget);
   const openai = lazy(createOpenAiCompatApi(droraTarget));
 
   return {
-    drora,
+    zcode,
     openai,
     get connecting() {
       return connectPromise !== null;

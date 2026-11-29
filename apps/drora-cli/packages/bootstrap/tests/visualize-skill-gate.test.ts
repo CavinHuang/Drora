@@ -34,7 +34,7 @@ describe("visualize protocol-only skill discovery", () => {
     root = await mkdtemp(join(tmpdir(), "drora-visualize-gate-"));
     vi.stubEnv("HOME", root);
     vi.stubEnv("USERPROFILE", root);
-    env = { DRORA_STORAGE_DIR: join(root, "storage") };
+    env = { ZCODE_STORAGE_DIR: join(root, "storage") };
   });
 
   afterEach(async () => {
@@ -45,7 +45,7 @@ describe("visualize protocol-only skill discovery", () => {
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "loads skills with a read-only project config directory",
     async () => {
-      const directory = join(root, ".drora");
+      const directory = join(root, ".zcode");
       const configPath = join(directory, "config.json");
       const original = JSON.stringify({
         plugins: { enabledPlugins: { [VISUALIZE_PLUGIN_ID]: true } },
@@ -204,7 +204,7 @@ describe("visualize protocol-only skill discovery", () => {
     let app: DroraApp | undefined;
     try {
       app = await createRegistryBackedTestApp({
-        env: { ...env, DRORA_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") },
+        env: { ...env, ZCODE_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") },
         includeVisualize: true,
         userConfigPath: configPath,
         sessionStore,
@@ -271,9 +271,9 @@ describe("visualize protocol-only skill discovery", () => {
     "keeps protocol draft discovery consistent with enabled=%s",
     async (enabled) => {
       if (enabled) {
-        await mkdir(join(root, ".drora"));
+        await mkdir(join(root, ".zcode"));
         await writeFile(
-          join(root, ".drora", "config.json"),
+          join(root, ".zcode", "config.json"),
           JSON.stringify({
             plugins: {
               visualizeDefaultOffMigrated: true,

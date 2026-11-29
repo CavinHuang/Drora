@@ -11,7 +11,7 @@ Drora 的 skills 当前按运行时文件系统读取。本地 workspace 读取�
 ## 目标
 
 - 允许用户在已连接 SSH 远程 workspace 中，把本机用户级 skills 同步到该 SSH 主机的远端用户级 `~/.drora/skills`。
-- 本机可同步候选必须与本地用户级 skills 发现语义一致：包含 `~/.drora/skills`，也包含兼容目录 `~/.agents/skills`；当 `.agents` 中的同名 skill 已被 `.drora` 按目录名、skill name 或 `SKILL.md` 真实路径覆盖时只展示 `.drora` 版本。候选发现需要递归支持分组目录，并跟随目录软链；同步到远端时写入普通目录内容，不在远端创建软链。
+- 本机可同步候选必须与本地用户级 skills 发现语义一致：包含 `~/.drora/skills`，也包含兼容目录 `~/.agents/skills`；当 `.agents` 中的同名 skill 已被 `.zcode` 按目录名、skill name 或 `SKILL.md` 真实路径覆盖时只展示 `.zcode` 版本。候选发现需要递归支持分组目录，并跟随目录软链；同步到远端时写入普通目录内容，不在远端创建软链。
 - 支持逐项选择和全选。
 - 远端已存在同名 skill 时默认跳过，不覆盖。
 - 同步完成后展示 synced / skipped / failed 结果，并刷新远端 skills 列表。
@@ -24,7 +24,7 @@ Drora 的 skills 当前按运行时文件系统读取。本地 workspace 读取�
 - 首版不把技能同步入口放到 task 右键菜单；skills 同步是 host / workspace 级动作，不是 task 级动作。
 - 首版不支持未连接 SSH 历史项的一键同步；历史项同步需要临时建立 SSH session，后续单独设计。
 - 首版不同步 plugin-managed / system skills，也不把本机插件安装状态同步到远端。
-- 首版不默认写入远端项目目录 `.drora/skills`。
+- 首版不默认写入远端项目目录 `.zcode/skills`。
 - 不新增通用远端文件写入 API。
 
 ## UI 设计
@@ -115,7 +115,7 @@ Drora 的 skills 当前按运行时文件系统读取。本地 workspace 读取�
 
 - 单元测试：
   - 本机候选列表包含 `~/.drora/skills` 与 `~/.agents/skills` 的用户级 skills，并排除 plugin / system skills。
-  - `.agents/skills` 中已被 `.drora/skills` 按目录名、skill name 或 `SKILL.md` 真实路径覆盖的候选不重复出现。
+  - `.agents/skills` 中已被 `.zcode/skills` 按目录名、skill name 或 `SKILL.md` 真实路径覆盖的候选不重复出现。
   - 分组目录下的用户级 skill 可同步到远端相同相对目录。
   - 本机目录软链形式的用户级 skill 可同步为远端普通目录。
   - 导出归档只包含选中 user skills。

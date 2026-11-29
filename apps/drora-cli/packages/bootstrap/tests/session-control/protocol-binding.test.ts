@@ -39,7 +39,7 @@ describe("production protocol session control materialization", () => {
     const filePartId = createPartId("wire-image");
     const toolPartId = createPartId("wire-tool");
     const mediaMetadata = {
-      artifactUri: "drora-artifact://session/image",
+      artifactUri: "zcode-artifact://session/image",
       originalFilename: "sample.png",
     };
     const readArtifact = vi.fn(async () => ({

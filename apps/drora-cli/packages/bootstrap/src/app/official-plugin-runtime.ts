@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, normalize, resolve, sep } from "node:path";
 import {
-  DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
   DRORA_PLUGIN_APP_SERVICE_ENV_KEY,
   DRORA_PLUGIN_APP_SERVICE_ENV_VALUE,
-  DRORA_PLUGIN_HOST_COMMAND,
+  ZCODE_PLUGIN_HOST_COMMAND,
   DRORA_PLUGIN_HOOK_COMMAND,
   type McpServerConfig,
 } from "@drora/contracts";
-import { DRORA_PLUGIN_ID_ENV_KEY } from "@drora/shared";
+import { ZCODE_PLUGIN_ID_ENV_KEY } from "@drora/shared";
 import {
   createOfficialPluginCacheRetryBudget,
   type OfficialPluginCacheRetryBudget,
@@ -72,10 +72,10 @@ export interface OfficialPluginAppServiceSpawnConfig {
  * 解析官方定义 appService 声明所指 server 的 spawn 计划（specs/
  * obsidian-vault-phase2-true-extraction.md §3/§6，P1 启动链扩展）。与
  * {@link writeOfficialPluginRuntimeManifest} 的 mcpServers 重写同一套语义
- * （`${DRORA_PLUGIN_ROOT}` 占位符解析、ELECTRON_RUN_AS_NODE、宿主权威写入 plugin id），
+ * （`${ZCODE_PLUGIN_ROOT}` 占位符解析、ELECTRON_RUN_AS_NODE、宿主权威写入 plugin id），
  * 复用既有 `__drora-plugin-host` 前缀机制，差异仅三点：
  * 1. 追加常驻标记 DRORA_PLUGIN_APP_SERVICE=1（契约键单一出处见 contracts 常量区）；
- * 2. 权威注入 DRORA_PLUGIN_DATA/DRORA_PLUGIN_ROOT——与 adapters
+ * 2. 权威注入 ZCODE_PLUGIN_DATA/ZCODE_PLUGIN_ROOT——与 adapters
  *    resolvePluginMcpServers 的 env 面一致，常驻级与会话级两条启动路径给 server 的
  *    环境面不漂移；
  * 3. 只读不写：不回写缓存 manifest（重写仍归 seed 链路）。
@@ -124,19 +124,19 @@ export function resolveOfficialPluginAppServiceSpawnConfig(input: {
   env.ELECTRON_RUN_AS_NODE = "1";
   // 常驻标记与 plugin id 由宿主权威写入：manifest/user env 即使自带同名键也在其后覆写，
   // 第三方插件不能借 manifest env 伪造常驻身份。
-  env[DRORA_PLUGIN_ID_ENV_KEY] = input.pluginId;
+  env[ZCODE_PLUGIN_ID_ENV_KEY] = input.pluginId;
   env[DRORA_PLUGIN_APP_SERVICE_ENV_KEY] = DRORA_PLUGIN_APP_SERVICE_ENV_VALUE;
-  env.DRORA_PLUGIN_DATA = input.dataPath;
-  env.DRORA_PLUGIN_ROOT = input.rootPath;
+  env.ZCODE_PLUGIN_DATA = input.dataPath;
+  env.ZCODE_PLUGIN_ROOT = input.rootPath;
 
   return {
     args: [
       ...hostPrefixArgs,
       ...serverArgs.map((arg) =>
-        // 与 manifest 重写路径同一 Windows 修复：seed 模板里的 `${DRORA_PLUGIN_ROOT}/...`
+        // 与 manifest 重写路径同一 Windows 修复：seed 模板里的 `${ZCODE_PLUGIN_ROOT}/...`
         // 是 `/` 形态，直接替换会得到混合分隔符路径；normalize 成宿主原生形态。
-        arg.includes("${DRORA_PLUGIN_ROOT}")
-          ? normalize(arg.replaceAll("${DRORA_PLUGIN_ROOT}", input.rootPath))
+        arg.includes("${ZCODE_PLUGIN_ROOT}")
+          ? normalize(arg.replaceAll("${ZCODE_PLUGIN_ROOT}", input.rootPath))
           : arg,
       ),
     ],
@@ -193,12 +193,12 @@ export async function writeOfficialPluginRuntimeManifest(
       mcpServer.args = [
         ...hostPrefixArgs,
         ...serverArgs.map((arg) =>
-          // Windows 修复：seed 模板里的 `${DRORA_PLUGIN_ROOT}/dist/...` 是 `/` 形态，
+          // Windows 修复：seed 模板里的 `${ZCODE_PLUGIN_ROOT}/dist/...` 是 `/` 形态，
           // 直接替换会得到混合分隔符路径（rootPath 反斜杠 + 余段斜杠）。带占位符的
           // 参数一定是 rootPath 相对路径，替换后 normalize 成宿主原生形态——
           // POSIX 上替换结果本就是原生形态，行为不变。
-          arg.includes("${DRORA_PLUGIN_ROOT}")
-            ? normalize(arg.replaceAll("${DRORA_PLUGIN_ROOT}", input.rootPath))
+          arg.includes("${ZCODE_PLUGIN_ROOT}")
+            ? normalize(arg.replaceAll("${ZCODE_PLUGIN_ROOT}", input.rootPath))
             : arg,
         ),
       ];
@@ -210,7 +210,7 @@ export async function writeOfficialPluginRuntimeManifest(
         // 权威写入插件身份（pluginName@marketplace，来自本地 plugin registry，manifest/user env 不可覆盖）。
         // 其他 official plugin 仍带上不可伪造的 plugin identity；CUA broker 凭据由 shared
         // node_repl 的可信配置注入，不再写入独立 server。
-        [DRORA_PLUGIN_ID_ENV_KEY]: `${input.pluginName}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+        [ZCODE_PLUGIN_ID_ENV_KEY]: `${input.pluginName}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
       };
       mcpServers[serverKey] = mcpServer;
       mutated = true;
@@ -239,7 +239,7 @@ export async function writeOfficialPluginRuntimeManifest(
             ...hookEnv,
             // 与 MCP 重写同一约束：打包态 execPath 是 Drora Helper，缺 Node 模式 env 会误进 Electron main。
             ELECTRON_RUN_AS_NODE: "1",
-            [DRORA_PLUGIN_ID_ENV_KEY]: `${input.pluginName}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+            [ZCODE_PLUGIN_ID_ENV_KEY]: `${input.pluginName}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
           };
           mutated = true;
         }
@@ -262,7 +262,7 @@ export async function writeOfficialPluginRuntimeManifest(
 }
 
 /**
- * hooks.json 的 `${DRORA_PLUGIN_ROOT}/...` 脚本参数 → 插件根内绝对路径。
+ * hooks.json 的 `${ZCODE_PLUGIN_ROOT}/...` 脚本参数 → 插件根内绝对路径。
  * 无法解析（缺 args/空串/根外逃逸）时返回 undefined，调用方跳过该条目（保持原样）。
  */
 function resolveHookScriptPath(rootPath: string, args: unknown): string | undefined {
@@ -281,12 +281,12 @@ function resolveHookScriptPath(rootPath: string, args: unknown): string | undefi
 }
 
 export function officialPluginHostPrefixArgs(): string[] | undefined {
-  if (isSeaRuntime()) return [DRORA_PLUGIN_HOST_COMMAND];
+  if (isSeaRuntime()) return [ZCODE_PLUGIN_HOST_COMMAND];
 
   const entrypoint = process.argv[1];
   if (!entrypoint) return undefined;
 
-  return [...process.execArgv, resolve(entrypoint), DRORA_PLUGIN_HOST_COMMAND];
+  return [...process.execArgv, resolve(entrypoint), ZCODE_PLUGIN_HOST_COMMAND];
 }
 
 /**

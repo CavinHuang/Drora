@@ -34,7 +34,7 @@ beforeEach(async () => {
   await mkdir(plugins, { recursive: true });
   await mkdir(join(home, ".drora", "skills"), { recursive: true });
   await mkdir(join(workspace, ".git"), { recursive: true });
-  const projectConfig = join(workspace, ".drora", "config.json");
+  const projectConfig = join(workspace, ".zcode", "config.json");
   fixture = {
     root,
     home,
@@ -226,7 +226,7 @@ it("watches skill roots but not existing skills, plain subdirectories or bundled
     [
       join(fixture.home, ".drora", "skills"),
       userRoot,
-      join(fixture.workspace, ".drora", "skills"),
+      join(fixture.workspace, ".zcode", "skills"),
       join(fixture.workspace, ".agents", "skills"),
     ].toSorted(),
   );

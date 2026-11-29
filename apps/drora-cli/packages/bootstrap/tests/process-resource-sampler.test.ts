@@ -1,7 +1,7 @@
 import { droraProcessResourceSampleSchema } from "@drora/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
-  DRORA_PROCESS_RESOURCE_SAMPLE_INTERVAL_MS,
+  ZCODE_PROCESS_RESOURCE_SAMPLE_INTERVAL_MS,
   createDroraProcessResourceSampler,
   type ProcessMemoryUsageSnapshot,
 } from "../src/process-resource-sampler.js";
@@ -38,7 +38,7 @@ describe("createDroraProcessResourceSampler", () => {
       timer: {
         clearInterval: vi.fn(),
         setInterval(callback, intervalMs) {
-          expect(intervalMs).toBe(DRORA_PROCESS_RESOURCE_SAMPLE_INTERVAL_MS);
+          expect(intervalMs).toBe(ZCODE_PROCESS_RESOURCE_SAMPLE_INTERVAL_MS);
           scheduled = callback;
           return { unref };
         },

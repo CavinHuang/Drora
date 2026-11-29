@@ -29,7 +29,7 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 const CASE_MARKER = "E2E_DSYNC_10_COMMAND_PUSH";
 const NESTED_KEY = "/e2e-dsync/commit";
 const AGENTS_KEY = "/e2e-dsync-review";
-const REMOTE_COMMANDS = "/home/dev/.drora/commands";
+const REMOTE_COMMANDS = "/home/dev/.zcode/commands";
 const REMOTE_CLI_CONFIG = "/home/dev/.drora/cli/config.json";
 
 const NESTED_CONTENT = [

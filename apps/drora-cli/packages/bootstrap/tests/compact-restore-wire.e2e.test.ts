@@ -53,12 +53,12 @@ let fixture: Fixture | undefined;
 let previousStorageDir: string | undefined;
 
 beforeEach(() => {
-  previousStorageDir = process.env.DRORA_STORAGE_DIR;
+  previousStorageDir = process.env.ZCODE_STORAGE_DIR;
 });
 
 afterEach(async () => {
-  if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-  else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+  if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+  else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
   if (fixture) {
     await fixture.close();
     await rm(fixture.root, { recursive: true, force: true });
@@ -242,7 +242,7 @@ async function createFixture(options: { mcs: boolean }): Promise<Fixture> {
   const workspace = join(root, "workspace");
   const storageDir = join(root, "storage");
   await mkdir(workspace, { recursive: true });
-  process.env.DRORA_STORAGE_DIR = storageDir;
+  process.env.ZCODE_STORAGE_DIR = storageDir;
   const bodies: WireBody[] = [];
   const waiters: Array<() => void> = [];
   const server = createServer(async (req, res) => {
@@ -270,7 +270,7 @@ async function createFixture(options: { mcs: boolean }): Promise<Fixture> {
   // shell 用隔离的 HOME，不读本机 shell 配置；PATH 等其余环境沿用测试进程。
   const home = join(root, "home");
   await mkdir(home, { recursive: true });
-  const env = { ...process.env, HOME: home, DRORA_STORAGE_DIR: storageDir };
+  const env = { ...process.env, HOME: home, ZCODE_STORAGE_DIR: storageDir };
 
   const waitForRequest = async (predicate: (body: WireBody) => boolean) => {
     await waitFor(() => bodies.some(predicate), waiters);

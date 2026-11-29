@@ -6,7 +6,7 @@
 # POSIX sh only, so it also runs where Node is not installed (single-file CLI, desktop).
 # Every failure path exits 0 without output, so a missing file never blocks a session.
 
-root=${CLAUDE_PLUGIN_ROOT:-${DRORA_PLUGIN_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd)}}
+root=${CLAUDE_PLUGIN_ROOT:-${ZCODE_PLUGIN_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd)}}
 case "$root" in
   *\\*) command -v cygpath >/dev/null 2>&1 && root=$(cygpath -u "$root") ;;
 esac

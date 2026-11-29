@@ -7,17 +7,17 @@ Drora Computer Use Helper 必须作为独立 `.app` 运行，才能成为 macOS 
 产品安装位置固定为：
 
 ```text
-${DRORA_HOME:-$HOME/.drora}/computer-use/Drora Computer Use.app
+${ZCODE_HOME:-$HOME/.drora}/computer-use/Drora Computer Use.app
 ```
 
-内部 `Drora Preview` 与生产版共享 `DRORA_HOME` 里的任务、配置和凭据，但使用独立的 Helper
+内部 `Drora Preview` 与生产版共享 `ZCODE_HOME` 里的任务、配置和凭据，但使用独立的 Helper
 版本目录，避免两个不同 App 版本依次使用 CUA 时互相覆盖或触发降级保护：
 
 ```text
-${DRORA_HOME:-$HOME/.drora}/computer-use/preview/Drora Computer Use.app
+${ZCODE_HOME:-$HOME/.drora}/computer-use/preview/Drora Computer Use.app
 ```
 
-该路径由桌面 Host 注入 `DRORA_CUA_HELPER_INSTALL_VARIANT=preview`，只改变 CUA 运行组件位置，
+该路径由桌面 Host 注入 `ZCODE_CUA_HELPER_INSTALL_VARIANT=preview`，只改变 CUA 运行组件位置，
 不会改变业务数据根。两个 Helper bundle 的签名身份都保持 `dev.drora.cua-helper`，因此 macOS
 Accessibility / Screen Recording 的授权主体仍显示为同一个 `Drora Computer Use`。
 
@@ -30,14 +30,14 @@ arm64 Helper 与主 App 一起交付。
 
 以下覆盖只属于显式本地开发模式，不得作为产品分发配置：
 
-- `DRORA_CUA_HELPER_DOWNLOAD_URL`：完整 zip URL。
-- `DRORA_CUA_HELPER_DOWNLOAD_BASE_URL`：版本目录 base URL。
-- `DRORA_CUA_HELPER_VERSION`：本地下载包的期望 Helper 版本。
-- `DRORA_CUA_HELPER_TEAM_ID`：期望签名 TeamIdentifier。**未配置时默认锚定 Drora 官方 team `8A5X4JJ39T`（等价证书 pinning），不是"任意非 ad-hoc team"**；本变量仅用于开发或更换 team 时显式覆盖。
-- `DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1`：仅供本机开发调试。此模式不下载，也不通过
+- `ZCODE_CUA_HELPER_DOWNLOAD_URL`：完整 zip URL。
+- `ZCODE_CUA_HELPER_DOWNLOAD_BASE_URL`：版本目录 base URL。
+- `ZCODE_CUA_HELPER_VERSION`：本地下载包的期望 Helper 版本。
+- `ZCODE_CUA_HELPER_TEAM_ID`：期望签名 TeamIdentifier。**未配置时默认锚定 Drora 官方 team `8A5X4JJ39T`（等价证书 pinning），不是"任意非 ad-hoc team"**；本变量仅用于开发或更换 team 时显式覆盖。
+- `ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1`：仅供本机开发调试。此模式不下载，也不通过
   release 签名/Gatekeeper 验收；当来源是当前 checkout 显式提供的 bundled Helper 时，即使版本号
   相同，也必须比较产物内容并在发生变化时原子刷新安装，禁止静默复用旧 Helper。
-- `DRORA_CUA_PRODUCT_HELPER=0|false|off`（macOS/Windows）：显式关闭默认启用的产品 Helper resolver，
+- `ZCODE_CUA_PRODUCT_HELPER=0|false|off`（macOS/Windows）：显式关闭默认启用的产品 Helper resolver，
   关闭后不创建 host、不启动 Helper、不弹 TCC。未设置或显式 `1|true|on` 时，desktop-local
   按需启动外置 Helper，并把随机 socket/token 只注入给可信 shared `node_repl` host。
 
@@ -50,7 +50,7 @@ arm64 Helper 与主 App 一起交付。
 - 本地下载来源的 `CFBundleShortVersionString` 或 `CFBundleVersion` 必须等于期望版本。
 - `Contents/MacOS/<CFBundleExecutable>` 必须包含当前目标 arch。
 - `codesign --verify --deep --strict` 必须通过。
-- `codesign -dv --verbose=4` 必须能读到非 ad-hoc `TeamIdentifier`，且必须等于期望 team（默认 `8A5X4JJ39T`，可用 `DRORA_CUA_HELPER_TEAM_ID` 覆盖）。release 校验下 `expectedTeamIdentifier` 为空会被直接拒绝（fail-closed），不接受未锚定 team 的包。
+- `codesign -dv --verbose=4` 必须能读到非 ad-hoc `TeamIdentifier`，且必须等于期望 team（默认 `8A5X4JJ39T`，可用 `ZCODE_CUA_HELPER_TEAM_ID` 覆盖）。release 校验下 `expectedTeamIdentifier` 为空会被直接拒绝（fail-closed），不接受未锚定 team 的包。
 - `spctl -a -vv -t exec` 必须通过，用于验证 Gatekeeper/notarization 结果。
 
 校验失败时不能启动 Helper，也不能把 socket/token 注入给 shared `node_repl` host。
@@ -61,20 +61,20 @@ arm64 Helper 与主 App 一起交付。
 > [`cua-dev-mcp-runtime-assets.md`](./cua-dev-mcp-runtime-assets.md) 中的 Dev 构建、插件缓存与
 > session MCP 注册链路。
 
-`DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1` 用于解决开发机没有 Developer ID 签名身份时的
+`ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1` 用于解决开发机没有 Developer ID 签名身份时的
 迭代测试问题。产品 Helper resolver 默认启用，不需要额外开启变量；只有
-`DRORA_CUA_PRODUCT_HELPER=0|false|off` 才关闭。该模式保留 bundle id、版本、架构和 Mach-O 结构校验，
+`ZCODE_CUA_PRODUCT_HELPER=0|false|off` 才关闭。该模式保留 bundle id、版本、架构和 Mach-O 结构校验，
 但允许 ad-hoc/unsigned 签名并跳过 Gatekeeper/notarization；通过后仍按产品路径用
 LaunchServices 启动外置 Helper，并把随机 socket/token 注入给可信 shared `node_repl` host。
 
 非打包 macOS desktop 在显式开启上述 unsigned-local 模式后，优先使用非空的
-`DRORA_CUA_BUNDLED_HELPER_APP_PATH` 作为本地 bundled source；未设置、空串或仅空白时回退到
-`${DRORA_HOME:-$HOME/.drora}/computer-use/dev/Drora Computer Use Dev.app`。路径缺失或校验失败时
+`ZCODE_CUA_BUNDLED_HELPER_APP_PATH` 作为本地 bundled source；未设置、空串或仅空白时回退到
+`${ZCODE_HOME:-$HOME/.drora}/computer-use/dev/Drora Computer Use Dev.app`。路径缺失或校验失败时
 fail-closed，绝不回退下载。正式打包 desktop 会忽略该开发态覆盖并始终使用
 `Drora.app/Contents/Resources/cua-helper/Drora Computer Use.app`，因此 shell 不能改写生产来源。
 
 标准 `pnpm dev:desktop` 启动脚本必须同时注入当前 checkout 的 bundled Helper 路径和
-`DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1`。两者缺一不可：只有路径时 Host 不会进入本地开发
+`ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1`。两者缺一不可：只有路径时 Host 不会进入本地开发
 信任与同版本内容刷新分支，容易继续启动 `~/.drora` 中版本号相同但 native ABI 已过期的 Helper。
 
 ```text
@@ -93,9 +93,9 @@ TCC 身份或 release 可交付性。
 传入同一个绝对目录：
 
 ```bash
-DRORA_CUA_HELPER_RUNTIME_PACKAGE_DIR=/absolute/path/to/drora-cua \
+ZCODE_CUA_HELPER_RUNTIME_PACKAGE_DIR=/absolute/path/to/drora-cua \
   pnpm build:cua-helper -- --version <version>
-DRORA_CUA_RUNTIME_PACKAGE_DIR=/absolute/path/to/drora-cua \
+ZCODE_CUA_RUNTIME_PACKAGE_DIR=/absolute/path/to/drora-cua \
   pnpm --filter @drora/cli build
 ```
 

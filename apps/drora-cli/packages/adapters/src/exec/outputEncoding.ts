@@ -3,7 +3,7 @@ import { StringDecoder } from "node:string_decoder";
 import iconv from "iconv-lite";
 import { resolveWindowsComSpec } from "./windows-executable.js";
 
-const WINDOWS_OUTPUT_ENCODING_OVERRIDE_ENV = "DRORA_WINDOWS_OUTPUT_ENCODING";
+const WINDOWS_OUTPUT_ENCODING_OVERRIDE_ENV = "ZCODE_WINDOWS_OUTPUT_ENCODING";
 const PYTHON_UTF8_ENV_PATCH = {
   PYTHONIOENCODING: "utf-8",
   PYTHONUTF8: "1",

@@ -23,7 +23,7 @@ Drora CUA 的 macOS product 权限主体必须是外置 `Drora Computer Use.app`
 
 ## 边界
 
-- 授权目标固定为 `${DRORA_HOME:-$HOME/.drora}/computer-use/Drora Computer Use.app`。
+- 授权目标固定为 `${ZCODE_HOME:-$HOME/.drora}/computer-use/Drora Computer Use.app`。
 - Python、Terminal、`uvx`、local checkout 或 legacy `Drora.app` broker 不得显示 product
   onboarding。
 - `drora-cua` 通过 namespaced `_meta["drora.cua/request-access-status-v1"]` 提供最小权限快照，

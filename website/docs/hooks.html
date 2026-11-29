@@ -124,7 +124,7 @@
                 <td data-i18n="doc.hooks.src.tt.plugin">标准位置自动发现，随插件启停；不需要再在 manifest 中重复声明同一文件</td>
               </tr>
               <tr>
-                <td><code>&lt;工作区&gt;/.drora/config.json</code></td>
+                <td><code>&lt;工作区&gt;/.zcode/config.json</code></td>
                 <td data-i18n="doc.hooks.src.ts.proj">项目级、随仓库共享的 Hook</td>
                 <td data-i18n="doc.hooks.src.tt.proj">通过工作区信任审查后执行；声明改动后需重新审查（见「安全边界与信任审查」）</td>
               </tr>
@@ -194,7 +194,7 @@
           {
             "type": "process",
             "command": "node",
-            "args": ["${DRORA_PLUGIN_ROOT}/hooks/context.mjs"],
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/context.mjs"],
             "timeoutMs": 5000
           }
         ]
@@ -331,7 +331,7 @@ process.stdout.write(JSON.stringify({
             </tbody>
           </table>
           <p>
-            <span data-i18n="doc.hooks.stdin.p2.a">transcript_path 指向本次 Hook 可读的临时 JSONL 文件。Drora 会在 Hook 完成后清理临时目录，不要把它当作长期存储；插件持久化数据请写入 </span><code>DRORA_PLUGIN_DATA</code><span data-i18n="doc.hooks.stdin.p2.b">。</span>
+            <span data-i18n="doc.hooks.stdin.p2.a">transcript_path 指向本次 Hook 可读的临时 JSONL 文件。Drora 会在 Hook 完成后清理临时目录，不要把它当作长期存储；插件持久化数据请写入 </span><code>ZCODE_PLUGIN_DATA</code><span data-i18n="doc.hooks.stdin.p2.b">。</span>
           </p>
 
           <h2 id="output" data-i18n="doc.hooks.output.h">stdout、退出码与常用返回值</h2>
@@ -436,10 +436,10 @@ process.stdout.write(JSON.stringify({
               再指向同一个标准文件，否则会记录重复诊断并跳过重复项。
             </li>
             <li>
-              <span data-i18n="doc.hooks.disc.li3.a">插件进程可读取 </span><code>DRORA_PLUGIN_ROOT</code><span data-i18n="doc.hooks.disc.li3.b">、</span><code>DRORA_PLUGIN_DATA</code><span data-i18n="doc.hooks.disc.li3.c">、</span><code>DRORA_PLUGIN_ID</code><span data-i18n="doc.hooks.disc.li3.d">、</span><code>DRORA_PLUGIN_NAME</code><span data-i18n="doc.hooks.disc.li3.e">；兼容变量 </span><code>CLAUDE_PLUGIN_ROOT</code><span data-i18n="doc.hooks.disc.li3.f">、</span><code>CLAUDE_PLUGIN_DATA</code><span data-i18n="doc.hooks.disc.li3.g"> 也会注入。</span>
+              <span data-i18n="doc.hooks.disc.li3.a">插件进程可读取 </span><code>ZCODE_PLUGIN_ROOT</code><span data-i18n="doc.hooks.disc.li3.b">、</span><code>ZCODE_PLUGIN_DATA</code><span data-i18n="doc.hooks.disc.li3.c">、</span><code>ZCODE_PLUGIN_ID</code><span data-i18n="doc.hooks.disc.li3.d">、</span><code>ZCODE_PLUGIN_NAME</code><span data-i18n="doc.hooks.disc.li3.e">；兼容变量 </span><code>CLAUDE_PLUGIN_ROOT</code><span data-i18n="doc.hooks.disc.li3.f">、</span><code>CLAUDE_PLUGIN_DATA</code><span data-i18n="doc.hooks.disc.li3.g"> 也会注入。</span>
             </li>
             <li data-i18n="doc.hooks.disc.li4">
-              命令、参数里的插件路径变量会在执行前替换。长期数据写入 DRORA_PLUGIN_DATA，不要写回安装目录。
+              命令、参数里的插件路径变量会在执行前替换。长期数据写入 ZCODE_PLUGIN_DATA，不要写回安装目录。
             </li>
             <li data-i18n="doc.hooks.disc.li5">插件 Hook 在设置页只读，启停跟随插件本身。</li>
           </ul>

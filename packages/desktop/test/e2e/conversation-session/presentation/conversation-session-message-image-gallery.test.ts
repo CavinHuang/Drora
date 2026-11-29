@@ -16,7 +16,7 @@ import { startConversationModelProviderReplayServer } from "#e2e/helpers/model-p
 
 const CASE_NAME = "conversation-session-message-image-gallery";
 const MARKER = "E2E_MESSAGE_IMAGE_GALLERY";
-const IMAGE_DIR = join(DEFAULT_WORKSPACE, ".drora-e2e", "message-image-gallery");
+const IMAGE_DIR = join(DEFAULT_WORKSPACE, ".zcode-e2e", "message-image-gallery");
 const IMAGE_NAMES = ["one.svg", "two.svg", "three.svg", "standalone.svg"] as const;
 const SAVED_IMAGE_PATH = join(tmpdir(), `drora-e2e-message-image-gallery-${Date.now()}.svg`);
 

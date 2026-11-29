@@ -16,7 +16,7 @@ import { skipOccupationOnboardingIfPresent } from "#e2e/helpers/occupation-onboa
 import { sel } from "#e2e/helpers/selectors";
 import {
   CN_UNLINKED_E2E_USER_ID,
-  CN_UNLINKED_E2E_DRORA_JWT,
+  CN_UNLINKED_E2E_ZCODE_JWT,
   buildCnUnlinkedSessionCredentials,
 } from "#e2e/helpers/start-plan-cn-unlinked-fixture";
 import {
@@ -70,7 +70,7 @@ function buildLoginCredentials(provider: Exclude<LoginProvider, null>): Record<s
       user_id: CN_UNLINKED_E2E_USER_ID,
       name: "Region User",
     }),
-    drorajwttoken: CN_UNLINKED_E2E_DRORA_JWT,
+    zcodejwttoken: CN_UNLINKED_E2E_ZCODE_JWT,
   };
 }
 
@@ -84,7 +84,7 @@ async function relaunchWithLogin(provider: LoginProvider): Promise<void> {
         string
       >;
       for (const key of Object.keys(credentials)) {
-        if (key.startsWith("oauth:") || key === "drorajwttoken" || key === "auth_token") {
+        if (key.startsWith("oauth:") || key === "zcodejwttoken" || key === "auth_token") {
           delete credentials[key];
         }
       }

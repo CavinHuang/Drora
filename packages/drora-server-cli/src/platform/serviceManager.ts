@@ -36,7 +36,7 @@ export function createDaemonServiceDescriptor(options: {
       options.platform === "win32" ? "drora.cmd" : "drora",
     ),
     args: ["serve", "--supervisor", "--service-entry", "--server-root", options.layout.serverRoot],
-    name: `com.zhipu.drora.server.${stablePathId(options.layout.serverRoot)}`,
+    name: `com.zhipu.zcode.server.${stablePathId(options.layout.serverRoot)}`,
   });
 }
 
@@ -52,7 +52,7 @@ export function createServiceDescriptor(options: {
   args?: string[];
   name?: string;
 }): ServiceDescriptor {
-  const name = options.name ?? "com.zhipu.drora.server";
+  const name = options.name ?? "com.zhipu.zcode.server";
   const args = options.args ?? ["serve", "--daemon"];
   if (options.platform === "darwin") {
     return {

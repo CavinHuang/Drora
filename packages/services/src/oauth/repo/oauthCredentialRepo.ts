@@ -27,7 +27,7 @@ import { createServiceLogger } from "../../logger/serviceLogger.js";
 
 const ACTIVE_PROVIDER_KEY = "oauth:active_provider";
 const LOGIN_ATTRIBUTION_KEY = "oauth:login_attribution";
-const DRORA_JWT_TOKEN_KEY = "drorajwttoken";
+const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
 const SESSION_REVISION_KEY = OAUTH_SESSION_REVISION_KEY;
 const KNOWN_OAUTH_PROVIDER_IDS = [
   BIGMODEL_PROVIDER_ID,
@@ -214,7 +214,7 @@ export class OAuthCredentialRepo {
   private sessionKeys(): string[] {
     return [
       ACTIVE_PROVIDER_KEY,
-      DRORA_JWT_TOKEN_KEY,
+      ZCODE_JWT_TOKEN_KEY,
       SESSION_REVISION_KEY,
       OAUTH_LINKED_BIGMODEL_KEY,
       ...this.knownProviderIds.flatMap((provider) => [
@@ -238,7 +238,7 @@ export class OAuthCredentialRepo {
       const provider = identity[ACTIVE_PROVIDER_KEY];
       const keys = [
         ACTIVE_PROVIDER_KEY,
-        DRORA_JWT_TOKEN_KEY,
+        ZCODE_JWT_TOKEN_KEY,
         SESSION_REVISION_KEY,
         ...(provider
           ? [accessTokenKey(provider), refreshTokenKey(provider), userInfoKey(provider)]
@@ -284,7 +284,7 @@ export class OAuthCredentialRepo {
     const accessToken = snapshot[accessTokenKey(provider)];
     if (!accessToken) return null;
     const refreshToken = snapshot[refreshTokenKey(provider)];
-    const droraJwtToken = snapshot[DRORA_JWT_TOKEN_KEY];
+    const droraJwtToken = snapshot[ZCODE_JWT_TOKEN_KEY];
     let linkedBigModel: OAuthTokenSet["linkedBigModel"];
     try {
       const raw = JSON.parse(snapshot[OAUTH_LINKED_BIGMODEL_KEY] ?? "null");
@@ -319,7 +319,7 @@ export class OAuthCredentialRepo {
     const snapshot = await this.loadSessionSnapshot();
     const provider = snapshot[ACTIVE_PROVIDER_KEY];
     const profile = provider ? this.profileFromSnapshot(snapshot, provider) : null;
-    const jwt = snapshot[DRORA_JWT_TOKEN_KEY]?.trim();
+    const jwt = snapshot[ZCODE_JWT_TOKEN_KEY]?.trim();
     if (!provider || !profile || !jwt) return null;
     return {
       loginProvider: provider,
@@ -440,7 +440,7 @@ export class OAuthCredentialRepo {
     Object.assign(changes, {
       [ACTIVE_PROVIDER_KEY]: provider,
       [SESSION_REVISION_KEY]: randomUUID(),
-      [DRORA_JWT_TOKEN_KEY]: tokenSet.droraJwtToken ?? null,
+      [ZCODE_JWT_TOKEN_KEY]: tokenSet.droraJwtToken ?? null,
       [OAUTH_LINKED_BIGMODEL_KEY]: tokenSet.linkedBigModel
         ? JSON.stringify({ userId: profile.id, ...tokenSet.linkedBigModel })
         : null,
@@ -602,7 +602,7 @@ export class OAuthCredentialRepo {
   ): Promise<{ key: string; value: string }[] | null> {
     const snapshot = await this.loadSessionSnapshot();
     if (snapshot[ACTIVE_PROVIDER_KEY] !== provider) return null;
-    return [DRORA_JWT_TOKEN_KEY, accessTokenKey(provider)].map((key) => ({
+    return [ZCODE_JWT_TOKEN_KEY, accessTokenKey(provider)].map((key) => ({
       key,
       value: snapshot[key]?.trim() ?? "",
     }));
@@ -617,7 +617,7 @@ export class OAuthCredentialRepo {
       {
         [accessTokenKey(provider)]: tokenSet.accessToken,
         [refreshTokenKey(provider)]: tokenSet.refreshToken ?? null,
-        [DRORA_JWT_TOKEN_KEY]: tokenSet.droraJwtToken ?? null,
+        [ZCODE_JWT_TOKEN_KEY]: tokenSet.droraJwtToken ?? null,
         [SESSION_REVISION_KEY]: randomUUID(),
       },
       { expected: expected ?? (await this.loadSessionSnapshot()) },

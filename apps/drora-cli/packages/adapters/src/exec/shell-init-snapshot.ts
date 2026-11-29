@@ -200,7 +200,7 @@ export class ShellInitSnapshotManager {
 
 /** Agent PATH 第一项就是 Host 注入的预装入口目录；只有桌面 Host 注入变量时才成立。 */
 function gitBashPreinstalledBin(env: NodeJS.ProcessEnv): string | undefined {
-  if (!env.DRORA_PREINSTALLED_TOOLS_AVAILABLE) return undefined;
+  if (!env.ZCODE_PREINSTALLED_TOOLS_AVAILABLE) return undefined;
   // Windows 环境变量不区分大小写，普通对象里可能是 Path。
   const agentPath = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1];
   const first = agentPath?.split(";")[0];
@@ -427,9 +427,9 @@ function pathExportLines(pathValue: string): string[] {
   return [
     "",
     "# Add PATH to the file",
-    "cat >> \"$SNAPSHOT_FILE\" << 'PATH_END_DRORA_SHELL_INIT_SNAPSHOT'",
+    "cat >> \"$SNAPSHOT_FILE\" << 'PATH_END_ZCODE_SHELL_INIT_SNAPSHOT'",
     `export PATH=${shellQuoteAlways(pathValue)}`,
-    "PATH_END_DRORA_SHELL_INIT_SNAPSHOT",
+    "PATH_END_ZCODE_SHELL_INIT_SNAPSHOT",
   ];
 }
 

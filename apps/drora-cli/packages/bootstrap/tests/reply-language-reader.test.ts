@@ -6,7 +6,7 @@ import {
   type DroraProtocolAgentServerContext,
 } from "../src/drora-protocol/server-types.js";
 import type { DroraAppOptions } from "../src/app/types.js";
-import { DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS, droraProtocolMethods } from "@drora/shared";
+import { ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS, droraProtocolMethods } from "@drora/shared";
 
 const workspace = {
   workspacePath: "/work",
@@ -40,7 +40,7 @@ it("reads the Host reply language with a dedicated bounded request", async () =>
     expect.anything(),
     expect.objectContaining({
       signal: controller.signal,
-      timeoutMs: DRORA_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+      timeoutMs: ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
     }),
   );
 });

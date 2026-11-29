@@ -6,7 +6,7 @@ import {
 } from "@drora/services/node";
 import type { IChannel } from "@drora/rpc";
 import {
-  DRORA_VERSION,
+  ZCODE_VERSION,
   TOPIC_RESOURCE_RELAY_CHANNEL,
   SERVICE_AUTHORITY_MODE_ENV,
   formatLogPrefix,
@@ -40,15 +40,15 @@ console.debug = stderrConsoleLog;
 
 // --version flag: print version and exit (used by deploy version check)
 if (process.argv.includes("--version")) {
-  process.stdout.write(DRORA_VERSION + "\n");
+  process.stdout.write(ZCODE_VERSION + "\n");
   process.exit(0);
 }
 
 async function main() {
   // Phase 1: Send hello message
   const hello: HelloMessage = {
-    type: "drora-hello",
-    version: DRORA_VERSION,
+    type: "zcode-hello",
+    version: ZCODE_VERSION,
     platform: process.platform,
     arch: process.arch,
     pid: process.pid,

@@ -62,8 +62,8 @@ import {
 } from "@drora/contracts";
 import {
   subagentRuntimeConfigSchema,
-  DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
-  DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+  DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   droraProtocolErrorCodes,
   droraProtocolMethods,
   droraProtocolNotifications,
@@ -414,7 +414,7 @@ function readProtocolStreamingParentToolUseId(
     return direct;
   }
   const meta = asRecord(payload._meta);
-  const drora = asRecord(meta.drora);
+  const drora = asRecord(meta.zcode);
   const claudeCode = asRecord(meta.claudeCode);
   return (
     stringValue(meta.parentToolUseId) ??
@@ -2226,7 +2226,7 @@ export async function readMessages(context: DroraProtocolAgentServerContext, raw
     params.direction === "forward"
       ? messages.slice(0, params.limit)
       : limitMessages(messages, params.limit);
-  // 冷读没有 runtime 可回填历史图片的 data URL，保留 drora-artifact:// 引用（hydrate 失败即保留原值）。
+  // 冷读没有 runtime 可回填历史图片的 data URL，保留 zcode-artifact:// 引用（hydrate 失败即保留原值）。
   // ReadSession 两侧都只取 text part，回填只会放大结果（见规格 0.4 的 32 KiB 现场）。
   return {
     // 原先直接返回 Core 的 id/sessionID/messageID，真实客户端严格 wire schema 因此拒绝整页历史。
@@ -3731,7 +3731,7 @@ async function requestSessionRuntimePreferences(
       },
       droraSessionRuntimePreferencesResultSchema,
       {
-        timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+        timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
         ...(trace ? { trace } : {}),
       },
     );
@@ -3775,7 +3775,7 @@ async function requestSessionRuntimePreferences(
       return {
         askUserQuestionAutoResolutionEnabled: true,
         memoryEnabled: false,
-        modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+        modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         toolSearchMode: "off",
         totalTokensReminderEnabled: false,
@@ -3803,7 +3803,7 @@ async function resolveSessionStartupPreferences(
       // 执行许可 E 随普通 fork 继承父 Runtime 的冻结值（spec §5），不重读 Host 设置。
       personaEnabled: source.parent.personaEnabled,
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
-      modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+      modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
@@ -3832,7 +3832,7 @@ async function resolveSessionStartupPreferences(
     // 执行许可 E（spec §5）：仅新 Host 在确认 CLI 能力后附加；缺失按 false。
     // 该值随本次 Runtime 新建/cold materialization 冻结，warm 不重读。
     personaEnabled: runtimePreferences.personaEnabled === true,
-    modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+    modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
@@ -4052,7 +4052,7 @@ async function createRecord(
               subagentRuntimeConfigSchema,
               {
                 signal,
-                timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+                timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
                 trace: { traceId: traceContext.traceId },
               },
             );

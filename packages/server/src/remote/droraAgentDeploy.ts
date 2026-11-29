@@ -1,6 +1,6 @@
 import {
-  DRORA_AGENT_RUNTIME,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_RUNTIME,
+  ZCODE_AGENT_PROVIDER,
   type RemoteResourcePackageId,
 } from "@drora/shared";
 import type { IRemoteBackend, RemoteEnvironment } from "@drora/server/remote/backend.js";
@@ -126,7 +126,7 @@ async function shouldSkipDroraAgentDeploy(params: {
   }
 
   params.loggers.log(
-    `[drora-agent-deploy] ${DRORA_AGENT_PROVIDER}: 制品 SHA ${params.expectedArtifactSha256} 已部署，跳过`,
+    `[drora-agent-deploy] ${ZCODE_AGENT_PROVIDER}: 制品 SHA ${params.expectedArtifactSha256} 已部署，跳过`,
   );
   return true;
 }
@@ -155,8 +155,8 @@ export async function deployDroraAgentRuntime(
   options: DeployDroraAgentRuntimeOptions,
   loggers: DeployLoggers,
 ): Promise<void> {
-  const provider = DRORA_AGENT_PROVIDER;
-  const runtime = DRORA_AGENT_RUNTIME;
+  const provider = ZCODE_AGENT_PROVIDER;
+  const runtime = ZCODE_AGENT_RUNTIME;
   const componentId = provider;
   if (!isSelectedDroraAgentComponent(componentId, options.selectedResourcePackageIds)) {
     loggers.log(`[drora-agent-deploy] ${provider}: 未选择资源包 ${componentId}，跳过检查和部署`);

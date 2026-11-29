@@ -72,13 +72,13 @@ describe("system credential key failure diagnostics", () => {
   it("reports a Credential Manager write failure with the Windows error number", async () => {
     // 与事故相同：3.17.2 留下 v1 凭据，升级后首次迁移需要创建系统密钥。
     const v1 = createLegacyCredentialCipher({}).encrypt("legacy-login");
-    const file = await credentialFile(JSON.stringify({ drorajwttoken: v1 }));
+    const file = await credentialFile(JSON.stringify({ zcodejwttoken: v1 }));
     backend.set = async () => {
       throw windowsWriteFailure();
     };
     const cipher = createSystemCredentialCipher({ filePath: file, env: {} });
 
-    const error = await failureOf(migrateCredentialRecord({ drorajwttoken: v1 }, cipher));
+    const error = await failureOf(migrateCredentialRecord({ zcodejwttoken: v1 }, cipher));
 
     expect(error.code).toBe("CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
     expect(error.diagnostic).toEqual({ stage: "create", osCode: 8 });
@@ -152,8 +152,8 @@ describe("system credential key failure diagnostics", () => {
     const cipher = createSystemCredentialCipher({
       filePath: await credentialFile(),
       env: {
-        DRORA_CREDENTIAL_SECRET: "explicit-secret-0123456789-0123456789",
-        DRORA_CREDENTIAL_SECRET_FILE: "credential-secret-file",
+        ZCODE_CREDENTIAL_SECRET: "explicit-secret-0123456789-0123456789",
+        ZCODE_CREDENTIAL_SECRET_FILE: "credential-secret-file",
       },
     });
     expect((await failureOf(cipher.encrypt("x"))).diagnostic).toEqual({ stage: "config" });

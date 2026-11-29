@@ -46,7 +46,7 @@ async function fixture(event: "SessionStart" | "PreToolUse", hook: Record<string
   const userConfigPath = join(homeDir, ".drora", "cli", "config.json");
   await mkdir(join(homeDir, ".drora", "security"), { recursive: true });
   await mkdir(join(homeDir, ".drora", "cli"), { recursive: true });
-  await mkdir(join(workspace, ".drora"), { recursive: true });
+  await mkdir(join(workspace, ".zcode"), { recursive: true });
   await mkdir(join(workspace, ".git"));
   // storage.dir 指向测试 HOME：CLI/协议授权与会话装配读写同一个 Trust store，不碰真实 HOME。
   await writeFile(
@@ -54,7 +54,7 @@ async function fixture(event: "SessionStart" | "PreToolUse", hook: Record<string
     JSON.stringify({ storage: { dir: join(homeDir, ".drora") }, hooks: { enabled: true, events: {} } }),
   );
   await writeFile(
-    join(workspace, ".drora", "config.json"),
+    join(workspace, ".zcode", "config.json"),
     JSON.stringify({ hooks: { enabled: true, events: { [event]: [{ hooks: [hook] }] } } }),
   );
   await writeFile(join(workspace, "hook.sh"), "echo one\n", "utf8");

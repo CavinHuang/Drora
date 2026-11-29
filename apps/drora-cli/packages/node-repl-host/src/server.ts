@@ -64,12 +64,12 @@ const MAX_SYNC_TIMEOUT_MS = 120_000;
 const UNTRUSTED_SESSION_KEY = "__unscoped__";
 const WORKER_KIND = "drora-node-repl-call";
 export const NODE_REPL_MCP_PROCESS_TITLE = "drora-node-repl-mcp";
-const pluginRoot = process.env.DRORA_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
+const pluginRoot = process.env.ZCODE_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
 // CUA 与 Browser Use 共用 node_repl host，但文档和 native 依赖必须按领域隔离；
 // 否则 CUA skill 会因为 host root 恰好来自 Browser Use 而再次产生隐式依赖。
 const browserDocumentationRoot = resolve(pluginRoot, "docs");
 const cuaDocumentationRoot = resolve(
-  process.env.DRORA_CUA_PLUGIN_ROOT ?? pluginRoot,
+  process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot,
   "docs",
 );
 const jsInputSchema = z
@@ -376,7 +376,7 @@ function invalidParams(message: string): never {
 }
 
 function buildRequestMeta(meta: Record<string, unknown> | undefined): NodeReplRequestMeta {
-  const parsed = requestContextSchema.safeParse(meta?.["com.drora/request-context"]);
+  const parsed = requestContextSchema.safeParse(meta?.["com.zcode/request-context"]);
   // 安全边界：顶层 MCP _meta 是第三方可扩展字段，不能成为 Drora session 路由凭据。
   // 只有 host client 写入的命名空间会进入 Browser bridge；旧 client 的普通 JS 仍可执行。
   return parsed.success ? parsed.data : {};
@@ -453,14 +453,14 @@ export function captureComputerUseRuntimeFromEnvironment(
   // 上游 v4.0.0 经 BROKER_SOCKET_ENV 常量读 socket（值即冻结键 ZCODE_CUA_PERMISSION_BROKER_SOCKET，
   // packages/zcode-cua/src/broker/client.ts:8）；本仓 R10 键归一（台账 17 桥接键双轨）保留
   // Drora 旧面注入的 DRORA_ 旧值兜底一轮，与下方 refreshMarker 的双读形态一致。
-  const socketPath = env[BROKER_SOCKET_ENV]?.trim() ?? env.DRORA_CUA_PERMISSION_BROKER_SOCKET?.trim();
+  const socketPath = env[BROKER_SOCKET_ENV]?.trim() ?? env.ZCODE_CUA_PERMISSION_BROKER_SOCKET?.trim();
   if (!socketPath) return undefined;
   if (socketPath === IN_PROCESS_BROKER_SOCKET) {
     return createInProcessComputerUseRuntime(env);
   }
   return createComputerUseRuntime({
     brokerSocketPath: socketPath,
-    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim() ?? env.DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
+    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim() ?? env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
     // 懒启动不在此接线：官方形态（upstream node-repl-host 与本地 ZCode.app dist
     // server.js:123908-123915 逐字一致）capture 只传 socket+refreshMarker，Helper
     // 懒启动兜底在 zcode-cua runtime 内部（官方 :121687 ensureBrokerAvailable 缺省值
@@ -482,7 +482,7 @@ export function createInProcessComputerUseRuntime(
     startInProcessComputerUseBroker({
       socketPath,
       env: brokerEnv,
-      addonPath: await findSeededCuaAddon(brokerEnv.DRORA_CUA_PLUGIN_ROOT),
+      addonPath: await findSeededCuaAddon(brokerEnv.ZCODE_CUA_PLUGIN_ROOT),
     }),
 ): ComputerUseRuntime {
   const brokerEnv = { ...env };
@@ -521,7 +521,7 @@ export function createInProcessComputerUseRuntime(
 
 const SEEDED_CUA_ADDON_PATH = ["native", "ax_native.node"] as const;
 
-/** SEA 发布物把 addon seed 到插件根。源码运行没有这份文件，需要用 DRORA_CUA_HELPER_ADDON 指定。 */
+/** SEA 发布物把 addon seed 到插件根。源码运行没有这份文件，需要用 ZCODE_CUA_HELPER_ADDON 指定。 */
 export async function findSeededCuaAddon(pluginRoot: string | undefined): Promise<string | undefined> {
   if (!pluginRoot) return undefined;
   const candidate = join(pluginRoot, ...SEEDED_CUA_ADDON_PATH);

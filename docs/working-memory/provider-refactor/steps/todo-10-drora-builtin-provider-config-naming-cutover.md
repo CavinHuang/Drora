@@ -33,7 +33,7 @@ officialProviders / officialModels
 ProviderConfigService / Resolver / Facade
         |
         +--> Desktop Host init: officialProviderConfigFilePath
-        `--> CLI env / SEA: DRORA_OFFICIAL_PROVIDER_CONFIG_FILE
+        `--> CLI env / SEA: ZCODE_OFFICIAL_PROVIDER_CONFIG_FILE
 
 目标命名链
 
@@ -49,7 +49,7 @@ droraBuiltinProviders / droraBuiltinModelRules
 ProviderConfigService / Resolver / Facade
         |
         +--> Desktop Host init: droraBuiltinProviderConfigFilePath
-        `--> CLI env / SEA: DRORA_BUILTIN_PROVIDER_CONFIG_FILE
+        `--> CLI env / SEA: ZCODE_BUILTIN_PROVIDER_CONFIG_FILE
 ```
 
 本 Todo 只改变名称，不改变 Overlay 顺序、模型成员、Access、Registry 完整性、设置页行为或模型调用行为。
@@ -100,7 +100,7 @@ Effective Model Config Rules
 | `official-provider-config-source.ts`       | `drora-builtin-provider-config-source.ts`       |
 | `official-provider-config-materializer.ts` | `drora-builtin-provider-config-materializer.ts` |
 | `config/provider/official.json`            | `config/provider/drora-builtin.json`            |
-| `DRORA_OFFICIAL_PROVIDER_CONFIG_FILE`      | `DRORA_BUILTIN_PROVIDER_CONFIG_FILE`            |
+| `ZCODE_OFFICIAL_PROVIDER_CONFIG_FILE`      | `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`            |
 | SEA `drora-provider/official.json`         | SEA `drora-provider/drora-builtin.json`         |
 | 生成文件 `official-<hash>.json`            | 生成文件 `drora-builtin-<hash>.json`            |
 
@@ -144,7 +144,7 @@ Drora 产品下发的 Built-in 层；不能简化成会与 Account Built-in 混�
 
 ```bash
 rg -n \
-  'officialProviders|officialModels|officialSource|OfficialProviderConfig|officialProviderConfigFilePath|DRORA_OFFICIAL_PROVIDER_CONFIG_FILE|config/provider/official\.json|drora-provider/official\.json' \
+  'officialProviders|officialModels|officialSource|OfficialProviderConfig|officialProviderConfigFilePath|ZCODE_OFFICIAL_PROVIDER_CONFIG_FILE|config/provider/official\.json|drora-provider/official\.json' \
   packages/provider packages/provider-node packages/services packages/shared packages/desktop apps/drora-cli config
 ```
 
@@ -191,7 +191,7 @@ Personal Repository、Account Source、Registry Overlay 和 Active Model 不改�
 | Drora Built-in 发布内容       | `config/provider/drora-builtin.json` | 内容不变，只改物理名称              |
 | Node Source snapshot/revision | `DroraBuiltinProviderConfigSource`   | watch/reload 行为不变               |
 | Desktop Host 启动参数         | Shared strict schema                 | 原子改为新字段，不双读              |
-| CLI 显式路径                  | `DRORA_BUILTIN_PROVIDER_CONFIG_FILE` | 只认新变量                          |
+| CLI 显式路径                  | `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` | 只认新变量                          |
 | SEA 内置资产                  | `drora-provider/drora-builtin.json`  | 只打包/读取新 key                   |
 | Provider Config Snapshot      | Provider Domain                      | 字段改名，解析结果不变              |
 | Settings Built-in 标记        | Settings Facade View                 | 改为 `isDroraBuiltin`，显示行为不变 |
@@ -235,7 +235,7 @@ Personal Repository、Account Source、Registry Overlay 和 Active Model 不改�
 
 ### D. CLI、SEA、构建和物理文件
 
-1. 将显式环境变量改为 `DRORA_BUILTIN_PROVIDER_CONFIG_FILE`；
+1. 将显式环境变量改为 `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`；
 2. 将 SEA asset key 改为 `drora-provider/drora-builtin.json`；
 3. 将运行时解包和 content-addressed materializer 文件名改为 `drora-builtin-<hash>.json`；
 4. 原子重命名 `config/provider/official.json` 为 `config/provider/drora-builtin.json`；
@@ -277,7 +277,7 @@ createOfficialProviderConfigSource
 materializeOfficialProviderConfig
 resolveOfficialProviderConfigFilePath
 officialProviderConfigFilePath
-DRORA_OFFICIAL_PROVIDER_CONFIG_FILE
+ZCODE_OFFICIAL_PROVIDER_CONFIG_FILE
 config/provider/official.json
 drora-provider/official.json
 isOfficial（仅 Provider Settings Built-in 标记语义）

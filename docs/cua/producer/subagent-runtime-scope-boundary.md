@@ -1,7 +1,7 @@
 # Subagent runtime scope boundary
 
 The drora-cua MCP server is shared by the parent and child runtime in some launch
-paths. The request metadata namespace `com.drora/request-context` therefore carries
+paths. The request metadata namespace `com.zcode/request-context` therefore carries
 the trusted `runtime_scope` value from the Drora MCP adapter.
 
 When the nested value is exactly `subagent`, the registration middleware returns an

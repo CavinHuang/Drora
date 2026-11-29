@@ -18,7 +18,7 @@ Provider 菜单选中态遵循当前组件的 `role=option` / `aria-selected`，
 
 分享 HTTP 夹具必须在测试服务器监听前完成异步模块装载；初始化失败应直接阻止服务器就绪，不能等首个分享预检请求才加载。Mock 实例仍按服务器隔离，公开链接使用该服务器的实际 origin。SHARE34 保留原有预检等待和范围事务断言，不把夹具冷启动计入用户操作预算。工程回归覆盖初始化失败提前暴露和既有 multipart 字节完整性；Windows Desktop 回放验证首次打开、快速勾选、取消回滚及确认生效。
 
-多文件回放通过 `DRORA_E2E_SPEC` 提供逗号分隔的 spec 列表，并核对运行 manifest 的 `requestedSpecs` 包含全部目标。不要将逗号列表仅交给一个 `--spec` 参数：WDIO 展开后的多个位置参数可能只被预备阶段登记为第一个文件，导致后续 spec 缺少启动前应准备的 Mock。根类型检查会输出 JS 到 `out/`，应在 Desktop E2E 构建之前完成，避免覆盖打包产物。
+多文件回放通过 `ZCODE_E2E_SPEC` 提供逗号分隔的 spec 列表，并核对运行 manifest 的 `requestedSpecs` 包含全部目标。不要将逗号列表仅交给一个 `--spec` 参数：WDIO 展开后的多个位置参数可能只被预备阶段登记为第一个文件，导致后续 spec 缺少启动前应准备的 Mock。根类型检查会输出 JS 到 `out/`，应在 Desktop E2E 构建之前完成，避免覆盖打包产物。
 
 ## 手机配置 ACK 的传输注入
 
@@ -90,7 +90,7 @@ E2E 落地回答“怎么稳定测”：
 6. 跑本地 default replay。
 7. 需要进入 Docker suite 时，先单 spec 跑 `replay-isolated`，通过后再登记进 Docker preset。
 8. 常规 Docker 回归按 suite 批量运行，复用同一个镜像、容器和 WDIO 构建入口。
-9. MR 与 GitLab Web pipeline 通过手动 optional job 跑正式目录下的 default replay。入口复用 `DRORA_E2E_SPEC=./test/e2e/conversation-session/**/*.test.ts` 等递归 glob，配合 `DRORA_E2E_EXCLUDE_SPEC=./test/e2e/**/manual-review/**/*.test.ts` 排除候选。分片与 MR 增量选择在展开后同样排除候选，场景目录不改变准入状态。
+9. MR 与 GitLab Web pipeline 通过手动 optional job 跑正式目录下的 default replay。入口复用 `ZCODE_E2E_SPEC=./test/e2e/conversation-session/**/*.test.ts` 等递归 glob，配合 `ZCODE_E2E_EXCLUDE_SPEC=./test/e2e/**/manual-review/**/*.test.ts` 排除候选。分片与 MR 增量选择在展开后同样排除候选，场景目录不改变准入状态。
 10. Docker CI 只收已经自动化稳定的 suite。
 
 默认 Desktop 全量入口按任意层级的 `manual-review` 目录统一排除候选，不能只枚举已知领域，
@@ -368,36 +368,36 @@ packages/desktop/test/e2e/fixtures/cases/conversation-session/<case-name>.json
 
 ### 跨平台运行时路径合同
 
-`.e2e-home` 是 Desktop E2E 的隔离用户目录，不应把 case 文件散落到系统 `/tmp`。spec 在运行时创建、读取、修改或等待的文件统一放到 Agent 实际执行 workspace `DroraProject` 下的 `.drora-e2e/<case>`：
+`.e2e-home` 是 Desktop E2E 的隔离用户目录，不应把 case 文件散落到系统 `/tmp`。spec 在运行时创建、读取、修改或等待的文件统一放到 Agent 实际执行 workspace `DroraProject` 下的 `.zcode-e2e/<case>`：
 
 ```text
 .e2e-home/DroraProject/               Agent workspace cwd
-└── .drora-e2e/<case>/                case-owned runtime files
+└── .zcode-e2e/<case>/                case-owned runtime files
 ```
 
 - Node 文件操作使用共享 helper 生成的原生绝对路径。
 - provider fixture 的 Read/Write/Edit/Glob/Grep 等绝对路径使用 `{{e2eRuntimeRoot}}/<case>/...`；replay server 在请求匹配前展开变量。
-- Bash command 使用 `.drora-e2e/<case>/...` workspace-relative POSIX 路径，禁止依赖 `/tmp`、Windows drive 到 Git Bash mount 的隐式转换或用户 TEMP 目录。
+- Bash command 使用 `.zcode-e2e/<case>/...` workspace-relative POSIX 路径，禁止依赖 `/tmp`、Windows drive 到 Git Bash mount 的隐式转换或用户 TEMP 目录。
 - case manifest 的 `fileFixtures[].path` 使用 workspace-relative 路径。
 
 ```text
 spec native path ─────────────┐
-fixture absolute tool path ───┼─> DroraProject/.drora-e2e/<case>/file
+fixture absolute tool path ───┼─> DroraProject/.zcode-e2e/<case>/file
 Bash relative path ───────────┘
 ```
 
 该合同保证 macOS、Linux 和 Windows Git Bash 下的 Node/spec、工具执行与 shell barrier 指向同一文件。新增或修改 conversation E2E 时，fixture contract check 之外还必须通过裸 `/tmp` 审计。
 
-**已知问题（2026-11-05）：隔离 HOME 挡不住仓库根目录的项目配置。** `.e2e-home-<runId>` 在 `packages/desktop/` 下，CLI 读项目配置时从 workspace 一直向上读到仓库根目录，所以开发者本地未提交的 `<repo>/.drora/config.json` 会进入 E2E。
+**已知问题（2026-11-05）：隔离 HOME 挡不住仓库根目录的项目配置。** `.e2e-home-<runId>` 在 `packages/desktop/` 下，CLI 读项目配置时从 workspace 一直向上读到仓库根目录，所以开发者本地未提交的 `<repo>/.zcode/config.json` 会进入 E2E。
 
 ```text
 packages/desktop/.e2e-home-<runId>/DroraProject   E2E workspace
         ↑ 项目配置向上发现
-<repo>/.drora/config.json                         开发者本地修改也会生效
+<repo>/.zcode/config.json                         开发者本地修改也会生效
 ```
 
-- 实例：本地把官方插件设为禁用后，`conversation-session-composer-prefix-routing` 第 109 行的 `@` 插件分组不出现，看起来像代码回归。证据是 Agent 日志的 `"configPath":"<repo>/.drora/config.json","configScope":"project"`，以及插件目录的 `enabled` 数量（干净配置 12/16，本地配置 6/16）。
-- 判断失败前，先确认运行目录里的 `.drora/config.json` 与 git 版本一致；不一致时，在干净的临时 worktree 里重跑。
+- 实例：本地把官方插件设为禁用后，`conversation-session-composer-prefix-routing` 第 109 行的 `@` 插件分组不出现，看起来像代码回归。证据是 Agent 日志的 `"configPath":"<repo>/.zcode/config.json","configScope":"project"`，以及插件目录的 `enabled` 数量（干净配置 12/16，本地配置 6/16）。
+- 判断失败前，先确认运行目录里的 `.zcode/config.json` 与 git 版本一致；不一致时，在干净的临时 worktree 里重跑。
 - 本次不改隔离方式（用户决策）。根治的两个方向：把隔离 HOME 移到仓库外，或让 E2E workspace 的项目配置发现停在 workspace 边界。
 
 case manifest 与 case-local provider fixture 中的 `spec` 统一表示 **canonical formal target**，始终写成
@@ -491,7 +491,7 @@ pnpm --filter @drora/desktop e2e:fixture:check -- \
 
 pending manual-review 会按 case 是否已有 case-local fixture 自动隔离模式：已有 fixture 时使用 replay，
 缺 fixture 时使用 live/capture。需要临时覆盖 fixture 集合时仍可显式传入 fixture 路径；该变量同时把
-provider transport 切到 replay，但仍保留 `DRORA_E2E_MANUAL_REVIEW=1` 的 pending spec 运行边界，
+provider transport 切到 replay，但仍保留 `ZCODE_E2E_MANUAL_REVIEW=1` 的 pending spec 运行边界，
 避免把回放证据误当成真实 provider capture：
 
 ```bash
@@ -635,7 +635,7 @@ pending 或取消显式 fixture 环境变量而丢失本例响应。没有模型
 可由标准远程 runner 准备的 case 在转正时登记到队列，环境门禁继续从队列生成，避免新正式文件漏入无目标 CI。
 
 预装工具的两个专项正式用例也只接受逐文件定向运行：`preinstalled-tools-python-resource`
-需要 `DRORA_E2E_PYTHON_ARTIFACT` 指向当前平台已核对 SHA 的真实 Python 资源描述；
+需要 `ZCODE_E2E_PYTHON_ARTIFACT` 指向当前平台已核对 SHA 的真实 Python 资源描述；
 `preinstalled-tools-rewrite` 需要 macOS、codesign 和路径含 `中文 空格` 的隔离 E2E HOME。
 两者从默认 WDIO glob、Windows 分片及 CI 加权分片排除；提供 SSH 容器或资源变量不自动加入批量集合。
 定向入口继续执行原有平台、资源和路径检查，不把专项通过写成三平台默认 CI 准入。
@@ -661,7 +661,7 @@ DSYNC-18 本机配置生效场景逐类创建六种配置，再验证已有和�
 不通过展开整个批次并统一采用最长场景预算来掩盖问题。macOS CI 的原样 glob 必须覆盖此路径。
 逐步等待条件仍保持原上限，不因录制总时长而扩大。
 
-2026-11-11 本机 macOS 验证使用 CI 原样五个 `DRORA_E2E_SPEC` 模式，只通过 exclude
+2026-11-11 本机 macOS 验证使用 CI 原样五个 `ZCODE_E2E_SPEC` 模式，只通过 exclude
 选择本地 terminal/unread。两个 worker 均记录 `Mocha timeout: 900000ms`：
 unread 两条在 `worker-budget-glob-20261111094515853` 通过；首次 terminal 被隔离 HOME
 下缺少录像 ffmpeg 阻塞，显式复用现有 Playwright 缓存后，两条在
@@ -726,7 +726,7 @@ SSH harness  ── terminal-ssh / unread-ssh ── 独立 SSH 目标 + 手机�
 
 ### 2026-11-11 本地与 SSH 拆分复验
 
-四个入口均完成严格隔离与默认回放，共 12 次用例执行通过，无重试、无跳过。本地入口在清空全部 `DRORA_E2E_SSH_*` 后直接运行 WDIO；SSH 入口各自使用新建的独立容器。
+四个入口均完成严格隔离与默认回放，共 12 次用例执行通过，无重试、无跳过。本地入口在清空全部 `ZCODE_E2E_SSH_*` 后直接运行 WDIO；SSH 入口各自使用新建的独立容器。
 
 | 入口                                                   | 严格隔离回放                              | 默认回放                                   |
 | ------------------------------------------------------ | ----------------------------------------- | ------------------------------------------ |

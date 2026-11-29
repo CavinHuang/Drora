@@ -281,10 +281,10 @@
     },
     {
       "id": "d36",
-      "title": "hooks trust status --json（drora 锚 .drora/config.json 种子→drora 发现、zcode not_applicable，品牌锚镜像面）",
+      "title": "hooks trust status --json（drora 锚 .zcode/config.json 种子→drora 发现、zcode not_applicable，品牌锚镜像面）",
       "files": [
         {
-          "path": ".drora/config.json",
+          "path": ".zcode/config.json",
           "content": "{\"hooks\":{\"enabled\":true,\"events\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"echo hook-fired\"}]}]}}}"
         }
       ],

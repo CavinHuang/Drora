@@ -1,6 +1,7 @@
 # Drora 全量重命名 Spec（ZCode → Drora）
 
 用户决策：全量重命名（品牌层 + CLI 命令名 + 包名 + 环境变量 + 数据目录 + 市场 id）。
+2026-11-29 起收窄：环境变量键、项目内数据目录、外部契约键保持官方，见「对齐收窄」一节；本文件其余各节中与之冲突的表述以该节为准。
 本 spec 是映射规则、豁免清单与验收口径的唯一权威。
 
 ## 替换规则（有序，全部文本文件）
@@ -9,10 +10,10 @@
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0   | 占位保护 `cdn-zcode.z.ai`、`/zcode/official-plugin/`、`https://zcode.z.ai`、`zcode://oauth/callback`、bigmodel `appId: "zcode"` 与 URL 查询形态 `appId=zcode`（见 divergence-ledger 台账 6）及下列官方资源 | 外部 CDN 主机/路径与后端 API 端点是 z.ai 基础设施，改名即失效；OAuth 中转页白名单只认 `zcode://oauth/callback`，appId 是服务端注册值（对象形态与 URL 查询形态均豁免） |
 | 1   | `@zcode/` → `@drora/`                                                                                                                                                                                       | 包 scope（import specifier 与 package.json 依赖/名称）                                                                                                                |
-| 2   | `ZCODE_` → `DRORA_`                                                                                                                                                                                         | 环境变量（ZCODE_ENV、ZCODE_PLUGIN_ROOT/DATA/PROJECT_DIR 等）                                                                                                          |
-| 3   | `.zcode` → `.drora`（但 `.zcode-plugin`/`.zcode-plugin-seed.json` 保留）                                                                                                                                    | 用户数据目录 `~/.zcode`；插件 manifest 目录约定保留（与 0.5.13 逐字 seed 共享的磁盘格式，避免 8 处发现逻辑双读）                                                      |
+| 2   | （2026-11-29 退役）`ZCODE_*` 环境变量键与同前缀标识符保持官方                                                                                                                                              | 见下文「对齐收窄」：官方与第三方插件、技能脚本按官方键名读写；本仓自有功能的键仍用 `DRORA_` 前缀                                                                     |
+| 3   | `.zcode` → `.drora`，**只限**用户数据目录路径、`.zcodeXxx`/`.zcode_xxx` 形态的内部属性名与日志作用域名、四处产品身份（Helper bundle id、远端服务 launchd 标签、Android 包名、`ai.z.zcode`）；其余保持官方（`.zcode-plugin*` 一直保留） | 见下文「对齐收窄」：项目内 `.zcode/`、`window.zcode` 全局桥、`meta.zcode`/`engines.zcode` 等负载命名空间、`com.zcode/…` 键都保持官方                                                 |
 | 4   | `ZCode` → `Drora`                                                                                                                                                                                           | 品牌显示词（productName、UI 文案、文档）                                                                                                                              |
-| 5   | `ZCODE` → `DRORA`                                                                                                                                                                                           | 剩余全大写                                                                                                                                                            |
+| 5   | `ZCODE` → `DRORA`，其后紧跟 `_` 的除外（规则 2 退役后由本条守住 `ZCODE_*`）                                                                                                                              | 剩余全大写                                                                                                                                                            |
 | 6   | `Zcode` → `Drora`                                                                                                                                                                                           | 标题式变体（含标识符 normalizeDesktopZCodeEnv 等）                                                                                                                    |
 | 7   | `z-code` → `drora`                                                                                                                                                                                          | 连字变体                                                                                                                                                              |
 | 8   | `zcode` → `drora`                                                                                                                                                                                           | 兜底小写（命令名、路径、文件名、目录名引用）                                                                                                                          |
@@ -22,6 +23,17 @@
 - 预装文档工具（Python、LibreOffice、qpdf、pandoc、poppler）直接消费官方归档。完整保留对象路径 `cdn-zcode.z.ai/zcode/preinstalled-tools`；归档内的资源描述、约束路径、shim 和运行检查分别使用 `zcode-tool-resource.json`、`zcode/constraints.txt`、`zcode-python`、`zcode-soffice`、`zcode-python-ok`、`/__zcode_python_install__`。开源树无归档制作链。
 - 官方域名 `cdn.zcode-ai.com`、`studio.zcode-ai.com`，官方图标对象目录 `/zcode/official-plugin/assets/zcode-guide/` 与 `/zcode/official-plugin/assets/zcode-site/`，以及官方配置对象 `cdn-zcode.z.ai/zcode/config/zcode-builtin.json` 原样保留。占位按完整对象路径先于主机和目录前缀，避免较短占位截断保护范围。
 - 图标对象在插件声明里是**分开拼接**的：生产代码写成 `` `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png` ``（前缀是常量，对象目录跟在后面），只保护完整对象路径时匹配不到这种写法，对象目录会被兜底规则改成 `drora-guide`、`drora-site`。占位必须同时覆盖分开拼接的尾巴 `zcode-guide/icon.png`、`zcode-site/icon.png`（2026-11-28 补：v4.0.0 落地后调查发现「Drora 使用指南」「Drora Site」两个内置插件的图标地址在官方 CDN 上是 404，官方对象在 `zcode-guide`、`zcode-site` 下）。
+
+## 对齐收窄：规则 2 退役、规则 3 只改用户数据目录（2026-11-29，台账 77）
+
+用户口径：「所有服务相关的都是以 zcode 的为准，我们的改名只是改一些产品名，不会影响到服务和整个调用的过程」；四项处理方式由用户按建议裁定（「按照你的推荐进行，我们的目标是对齐 zcode 的实现」）。本仓直接使用官方插件市场，装进来的官方与第三方插件是未改名的——以下每一项都是它们或官方运行时按名字匹配的契约。
+
+- **环境变量键与 `ZCODE_*` 标识符**：全部保持官方（规则 2 退役，规则 5 加 `_` 除外）。官方与第三方插件、技能脚本按 `ZCODE_*` 读写；不留 `DRORA_*` 别名。本仓自有功能（Agents Team、桌宠、知识库等）自己定义的键不受影响，仍是 `DRORA_` 前缀。
+- **数据目录**：用户数据目录保持 `~/.drora`（含 `dataBaseDir` 下的 `.drora/v2`、`.drora/cli`、`.drora/server` 等，与同机官方安装隔离，既有数据不迁移）；**项目内目录恢复官方 `.zcode/`**（`.zcode/agents`、`.zcode/skills`、`.zcode/commands`、`.zcode/workflows`、`.zcode/config.json`、`.zcode/AGENTS.md`、`.zcode/workspace`、`.zcodeignore` 等），为 ZCode 配好的项目与官方插件在本仓直接可用。规则 3 的判定在转换器里（`scripts/upstream/transform-upstream-tree.mjs` 的规则 3 注释列出全部形态）：家目录标记形态、以家目录/数据根为基的 `join`、只出现在用户目录下的一级子目录与点文件、以及 `.zcodeXxx`/`.zcode_xxx` 形态的内部属性名与日志作用域名（沿用改名，不扩大本批范围）改为 `.drora`，其余保持 `.zcode`。同时供项目级与用户级使用的目录名常量（adapters 的 skills/commands `ZCODE_DIR`）拆成两个常量。旧版 Drora 在项目里留下的 `.drora/` 目录不做自动迁移（技能与命令的根目录解析器已合并多来源，另见台账 77 的登记）。
+- **工件链接协议**：`zcode-artifact://` 保持官方；读侧兼容旧会话里的 `drora-artifact://`（唯一一处有意分歧，在解析入口归一）。
+- **`window.zcode` 全局桥**：恢复官方，且只此一个名字。执行时发现「主渲染器 preload 桥保持 `window.drora`、只把插件沙箱改回 `zcode`」不可机械成立：官方里主渲染器桥与插件沙箱别名同名，E2E 夹具的插件页、`execute` 回调和类型声明都用同一个 `window.zcode` 兼指两个窗口，按文件区分必然改错一部分。因此主渲染器桥一并恢复官方名（本仓自有代码与测试同步改用），不再保留 `window.drora`。
+- **负载命名空间**：工具调用 `_meta.zcode.*`、工具结果 `data.zcode.error.*` 恢复官方命名空间，CLI 写侧与 UI 读侧同批改；UI 读侧对已存会话历史里的旧 `drora` 命名空间保留只读兼容。插件 manifest 的 `engines.zcode`、MCP 官方鉴权类型 `zcode_official`、宿主身份键 `com.zcode/official-mcp-auth`、`zcode/officialMcpServerRequestId`、三个浏览器桥键 `zcode/browserUse`、`zcode/toolSurface`、`zcode/browserTurnScreenshot`、远端握手类型 `zcode-hello`/`zcode-hello-ack` 一并恢复官方；「浏览器 responseMeta 键改名映射」一节作废。
+- **验收**：转换器引擎回归逐条钉住上述形态；全仓不得残留上游代码派生的 `DRORA_*`、项目级 `.drora/`、`drora-artifact://` 写入、`_meta.drora`/`data.drora.error` 写入、`drora_official`、`com.drora/official-mcp-auth`；typecheck、lint、CLI 与桌面测试、`verify:pre-push` 全过；旧会话（`drora-artifact://` 链接、`_meta.drora`/`data.drora.error` 负载）在 UI 仍可读。
 
 ## 改名桥接（规则 0 配套，2026-09-25）
 
@@ -125,7 +137,7 @@ zcode-cua-plugin` 保留原名（与其豁免身份一致，CI/打包清单路�
 
 ## 验收
 
-1. 除豁免区外，`git grep -i zcode` 零命中（外部保护 URL 除外）。
+1. ~~除豁免区外，`git grep -i zcode` 零命中（外部保护 URL 除外）。~~ 2026-11-29 起作废：环境变量键、项目内目录、外部契约键、`window.zcode` 全局桥都保持官方，验收以「对齐收窄」一节末尾的条目为准。
 2. `pnpm install` 重生成 lockfile 成功；`pnpm typecheck`、`pnpm lint` 通过。
 3. CLI 闭包构建 + cli-app-server-smoke（drora.cjs）通过。
 4. obsidian 插件测试（安全语义 + stdio E2E）通过。
@@ -134,6 +146,8 @@ zcode-cua-plugin` 保留原名（与其豁免身份一致，CI/打包清单路�
 7. 重打 v0.0.1 后 Release 资产为 Drora-_/drora-_ 命名且完整性门禁全 PASS。
 
 ## 浏览器 responseMeta 键改名映射（2026-09-26，批 5 审查补记）
+
+> 2026-11-29 起作废：三个键按「对齐收窄」一节恢复官方 `zcode/` 前缀（台账 77）。以下为历史记录。
 
 原版自身对浏览器桥 meta 键使用双前缀：`codex/browserUse`（@7523986 族）与
 `zcode/browserTurnScreenshot`（@7470647 族）。本仓统一为 `drora/*`，三个键

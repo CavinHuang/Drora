@@ -37,14 +37,14 @@ import { projectSectionSelector } from "./project-sidebar.js";
 
 const DEFAULT_E2E_HOME_DIR = resolve(process.cwd(), ".e2e-home");
 const E2E_HOME_DIR =
-  process.env.DRORA_E2E_HOME_DIR?.trim() ||
-  process.env.DRORA_DATA_BASE_DIR?.trim() ||
-  process.env.DRORA_DESKTOP_HOME_DIR?.trim() ||
+  process.env.ZCODE_E2E_HOME_DIR?.trim() ||
+  process.env.ZCODE_DATA_BASE_DIR?.trim() ||
+  process.env.ZCODE_DESKTOP_HOME_DIR?.trim() ||
   // 修复原因：WDIO worker 环境不稳定时，helper 曾回落到真实 HOME，
   // 导致 provider 诊断和清理读写开发者本机配置，而不是当前 e2e sandbox。
   DEFAULT_E2E_HOME_DIR;
 // Bug 根因：storage profile 回滚删除了该共享根字段，但多个 E2E 仍需定位 CLI 数据。
-// 隔离由测试 HOME 保证，目录名保持生产历史语义 .drora。
+// 隔离由测试 HOME 保证，目录名保持生产历史语义 .zcode。
 const E2E_STORAGE_ROOT = join(E2E_HOME_DIR, ".drora");
 const E2E_APP_DATA_DIR = join(E2E_STORAGE_ROOT, "v2");
 export const DEFAULT_WORKSPACE = join(E2E_HOME_DIR, "DroraProject");
@@ -582,7 +582,7 @@ export async function readE2ECredentialValue(key: string): Promise<string | unde
 }
 
 export async function clearAppData() {
-  if (process.env.DRORA_E2E_DEFER_APP_DATA_CLEANUP === "1") {
+  if (process.env.ZCODE_E2E_DEFER_APP_DATA_CLEANUP === "1") {
     // 修复原因：普通 spec 的 after hook 先 app.quit 会抢在 ChromeDriver
     // deleteSession 前销毁 browsing context，导致每个 worker 都支付断连超时。
     // WDIO afterSession 会在进程退出后删除 app data，此处只交还关闭所有权。
@@ -642,7 +642,7 @@ async function removeAppDataWithRetry() {
       if (!isRetryableRemoveError(error) || attempt === REMOVE_APP_DATA_MAX_ATTEMPTS) {
         if (
           !isRetryableRemoveError(error) ||
-          process.env.DRORA_E2E_STRICT_APP_DATA_CLEANUP === "1"
+          process.env.ZCODE_E2E_STRICT_APP_DATA_CLEANUP === "1"
         ) {
           throw error;
         } else {
@@ -712,7 +712,7 @@ function listWindowsLeftoverE2EProcessPids() {
     return collectWindowsE2EProcessTreePids(output, {
       currentPid: process.pid,
       homeDir: E2E_HOME_DIR,
-      runId: process.env.DRORA_E2E_RUN_ID,
+      runId: process.env.ZCODE_E2E_RUN_ID,
     });
   } catch {
     return [];
@@ -974,7 +974,7 @@ export async function seedCredentials(authToken = "mock-token") {
         "oauth:active_provider": ZAI_PROVIDER_ID,
         [`oauth:${ZAI_PROVIDER_ID}:access_token`]: authToken,
         [`oauth:${ZAI_PROVIDER_ID}:user_info`]: JSON.stringify(E2E_USER_PROFILE),
-        drorajwttoken: authToken,
+        zcodejwttoken: authToken,
       },
       null,
       2,

@@ -20,7 +20,7 @@ The important part is not the UI shape. The core pattern is:
 - Do not use `/btw` as a hidden continuation mechanism for the main agent.
 - Do not treat `/btw` answers as target/goal completion evidence.
 - Do not make `/btw` a background subagent. Background subagents have task lifecycle, notifications, and child sessions; `/btw` is a short local answer.
-- Do not add a `DRORA_*` environment variable for this feature. If a later version needs configuration, define it in this spec first.
+- Do not add a `ZCODE_*` environment variable for this feature. If a later version needs configuration, define it in this spec first.
 
 ## User Semantics
 

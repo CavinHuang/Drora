@@ -7,7 +7,7 @@ import {
   type ProviderTemplateMap,
 } from "@drora/provider";
 
-export const DRORA_BUILTIN_RELEASE_SCHEMA_VERSION = 1 as const;
+export const ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION = 1 as const;
 const RETIRED_ZAPI_PROVIDER_ID = "builtin:zapi";
 
 export interface DroraBuiltinConfigContent {
@@ -17,14 +17,14 @@ export interface DroraBuiltinConfigContent {
 }
 
 export interface DroraBuiltinRelease {
-  readonly schemaVersion: typeof DRORA_BUILTIN_RELEASE_SCHEMA_VERSION;
+  readonly schemaVersion: typeof ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION;
   readonly revision: number;
   readonly config: DroraBuiltinConfigContent;
 }
 
 const releaseSchema = z
   .object({
-    schemaVersion: z.literal(DRORA_BUILTIN_RELEASE_SCHEMA_VERSION),
+    schemaVersion: z.literal(ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION),
     revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     config: z
       .object({
@@ -46,7 +46,7 @@ export function decodeDroraBuiltinRelease(input: unknown): DroraBuiltinRelease {
     throw new Error(`Drora Built-in Release 包含已退出的 Provider: ${RETIRED_ZAPI_PROVIDER_ID}`);
   }
   return Object.freeze({
-    schemaVersion: DRORA_BUILTIN_RELEASE_SCHEMA_VERSION,
+    schemaVersion: ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION,
     revision: parsed.revision,
     config: Object.freeze({
       providers,
@@ -58,7 +58,7 @@ export function decodeDroraBuiltinRelease(input: unknown): DroraBuiltinRelease {
 
 export function encodeDroraBuiltinRelease(release: DroraBuiltinRelease): object {
   return {
-    schemaVersion: DRORA_BUILTIN_RELEASE_SCHEMA_VERSION,
+    schemaVersion: ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION,
     revision: release.revision,
     config: {
       providerConfigRules: {

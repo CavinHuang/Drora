@@ -5,6 +5,6 @@ const { stdout } = await promisify(execFile)("zcode-soffice", ["--fixture-locati
 console.log(
   JSON.stringify({
     executable: stdout.trim(),
-    available: process.env.DRORA_PREINSTALLED_TOOLS_AVAILABLE,
+    available: process.env.ZCODE_PREINSTALLED_TOOLS_AVAILABLE,
   }),
 );

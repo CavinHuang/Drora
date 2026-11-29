@@ -15,7 +15,7 @@
 - 不保留新的 provider-visible legacy `plan` 参数兼容路径。新的 provider-visible `ExitPlanMode.inputSchema` 只能包含 `allowedPrompts?`，不能包含 `plan`、`planFilePath`、`filePath`。
 - Runtime 可以有 internal injected input schema：`allowedPrompts?` + `plan?` + `planFilePath?`。该 schema 只用于 normalize / permission / hooks / handler，不能泄漏到 `registry.toContracts()`。
 - Output schema 字段固定为：`plan`, `isAgent`, `filePath`, `hasTaskTool?`, `planWasEdited?`, `awaitingLeaderApproval?`, `requestId?`。不要新增 `planFilePath` output 字段。
-- Plan file path 使用 workspace root 下的 `.claude/plans/plan-session-id.md` 命名模式。实际实现用 `plan-<sanitized session id>.md` 和数字后缀保证唯一；这是本仓库已有的 plan artifact 位置。不要改成 `.drora/plans`、artifact store、session sqlite、docs/superpowers/plans 或临时目录。
+- Plan file path 使用 workspace root 下的 `.claude/plans/plan-session-id.md` 命名模式。实际实现用 `plan-<sanitized session id>.md` 和数字后缀保证唯一；这是本仓库已有的 plan artifact 位置。不要改成 `.zcode/plans`、artifact store、session sqlite、docs/superpowers/plans 或临时目录。
 - Plan file 写入只允许当前 reserved plan file。Plan mode 仍禁止普通非只读修改；只对 `Write` / `Edit` 的 exact current plan file path 放行。不要允许 Bash redirect、ApplyPatch、任意 workspace write、任意 `.claude` 写入。
 - `EnterPlanMode` 只 reserve plan file path，不预创建文件。这样模型可用 `Write` 创建该文件，且不会触发已有文件未 Read 的 Write stale guard。
 - `ExitPlanMode` 不能在 handler 里才读 plan file，因为 permission、hooks、pending approval UI 都发生在 handler 之前。必须在 PreToolUse hook 之前完成 runtime input enrichment，让 PreToolUse、PermissionRequest、broker、pending snapshot、PostToolUse 都看到 injected input。

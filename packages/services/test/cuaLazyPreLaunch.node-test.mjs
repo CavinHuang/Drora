@@ -154,7 +154,7 @@ test("R2 等待预算超时返回 pre-launch-timeout（spawn 不卡冷启动；�
 });
 
 test("R10 resolveSpawnEnv 懒启动分支接线锁定（源文本，R1.1 desktopHostProcess 同款先例）", () => {
-  // R10 认证模型换代：token 缓存表/DRORA_CUA_PERMISSION_BROKER_TOKEN 注入整体退役。
+  // R10 认证模型换代：token 缓存表/ZCODE_CUA_PERMISSION_BROKER_TOKEN 注入整体退役。
   // 接线锁定改为：① pre-launch 占位调用在场；② token 缓存表与 token env 注入
   // 绝迹（负契约）；③ 占位发射仍复用设置页单一发射核心。
   const source = readFileSync(join(repoRoot, "packages/services/src/node.ts"), "utf8");

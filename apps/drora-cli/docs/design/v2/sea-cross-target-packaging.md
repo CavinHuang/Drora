@@ -2,7 +2,7 @@
 
 ## 背景
 
-Drora 的默认发布形态仍然是标准 Node.js CLI 包：`dist/drora.cjs` 加 `bin.drora`。SEA 只是可选的单文件分发路径，用于给没有预装 Node.js 的环境提供独立二进制。
+Drora 的默认发布形态仍然是标准 Node.js CLI 包：`dist/drora.cjs` 加 `bin.zcode`。SEA 只是可选的单文件分发路径，用于给没有预装 Node.js 的环境提供独立二进制。
 
 当前 SEA 脚本只复制 `process.execPath`，因此在 macOS arm64 上只能生成 `drora-darwin-arm64`。这不符合项目面向 Windows、macOS、Linux 的发布目标。
 
@@ -20,7 +20,7 @@ Drora 的默认发布形态仍然是标准 Node.js CLI 包：`dist/drora.cjs` �
 - 不实现完整 release pipeline、上传、压缩归档或包管理器发布。
 - 不实现 Windows Authenticode、macOS Developer ID、公证或 Linux 包格式。
 - 不支持 Alpine/musl 作为首批 SEA target。
-- 不把 target 配置做成 `DRORA_` 环境变量。
+- 不把 target 配置做成 `ZCODE_` 环境变量。
 
 ## Target 契约
 

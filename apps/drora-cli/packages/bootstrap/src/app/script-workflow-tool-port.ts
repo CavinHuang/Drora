@@ -349,7 +349,7 @@ async function resolveNamedWorkflowPath(
 ): Promise<string> {
   const fileName = workflowFileName(name);
   const candidates = [
-    join(deps.workingDirectory, ".drora", "workflows", fileName),
+    join(deps.workingDirectory, ".zcode", "workflows", fileName),
     join(homedir(), ".drora", "workflows", fileName),
   ];
   const builtIn = BUILTIN_WORKFLOW_ALLOWLIST.get(name);

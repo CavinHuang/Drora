@@ -52,8 +52,8 @@ describe("browser turn screenshot", () => {
     recordBrowserTurnToolResult({
       output: {
         _meta: {
-          "drora/nodeReplEmittedImage": true,
-          "drora/browserTurnScreenshot": {
+          "zcode/nodeReplEmittedImage": true,
+          "zcode/browserTurnScreenshot": {
             browserGeneration: 2,
             browserId: "iab-1",
             tabId: "tab-1",
@@ -127,8 +127,8 @@ describe("browser turn screenshot", () => {
     recordBrowserTurnToolResult({
       output: {
         _meta: {
-          "drora/nodeReplEmittedImage": true,
-          "drora/browserTurnScreenshot": {
+          "zcode/nodeReplEmittedImage": true,
+          "zcode/browserTurnScreenshot": {
             browserGeneration: 2,
             browserId: "iab-1",
             tabId: "tab-1",

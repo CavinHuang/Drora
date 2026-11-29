@@ -1,6 +1,6 @@
 import {
   ApiError,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   normalizeDroraEndpointOrigin,
   rewriteDroraEndpointUrl,
   type ApiClient,
@@ -158,7 +158,7 @@ function withDroraEndpointHeaders(
     });
   }
 
-  if (next.get("HTTP-Referer") === DEFAULT_DRORA_ENDPOINT_ORIGIN) {
+  if (next.get("HTTP-Referer") === DEFAULT_ZCODE_ENDPOINT_ORIGIN) {
     next.set("HTTP-Referer", endpointOrigin);
   }
   return next;
@@ -292,7 +292,7 @@ export class NodeApiClient implements ApiClient {
     const endpointOrigin = this.resolveDroraEndpointOrigin
       ? await this.resolveDroraEndpointOrigin()
       : undefined;
-    const activeEndpointOrigin = endpointOrigin ?? DEFAULT_DRORA_ENDPOINT_ORIGIN;
+    const activeEndpointOrigin = endpointOrigin ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN;
     const requestInput = rewriteDroraEndpointUrl(input, activeEndpointOrigin);
     const url = resolveUrl(requestInput);
     const method = resolveMethod(init);

@@ -49,7 +49,7 @@ app
     };
 
     // fixture vault：两篇互链笔记（wikilink 跳转 + lookup 候选）+ P8 第三篇唯一句笔记。
-    // 数据隔离：startAgent 把 agent-data 设为 DRORA_DATA_BASE_DIR，knowledge server
+    // 数据隔离：startAgent 把 agent-data 设为 ZCODE_DATA_BASE_DIR，knowledge server
     // 由 agent 作为会话级 MCP 拉起并继承该 env → 旧路径库与插件数据目录都落在
     // agent-data 内（resolveKnowledgeDataPlan 同一事实源推导，零真实 HOME 触碰）。
     const vaultDir = join(root, "obsidian-vault");
@@ -319,8 +319,8 @@ DOM: ${dump}`);
             command: process.execPath,
             args: [serverScript],
             env: {
-              DRORA_DATA_BASE_DIR: dataBase,
-              DRORA_PLUGIN_DATA: join(dataBase, ".drora", "cli", "data", "obsidian@drora-plugins-official"),
+              ZCODE_DATA_BASE_DIR: dataBase,
+              ZCODE_PLUGIN_DATA: join(dataBase, ".drora", "cli", "data", "obsidian@drora-plugins-official"),
             },
             stderr: "pipe",
           });

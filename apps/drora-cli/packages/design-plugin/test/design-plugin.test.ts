@@ -263,7 +263,7 @@ describe("design 官方插件内容与加载", () => {
     });
 
     it("在没有 Node 的 PATH 下输出合法的 additionalContext：只是指向 design 技能的指针，写明 base directory", () => {
-      const run = runHook({ DRORA_PLUGIN_ROOT: stripTrailingSep(pluginRoot) });
+      const run = runHook({ ZCODE_PLUGIN_ROOT: stripTrailingSep(pluginRoot) });
       expect(run.status).toBe(0);
       const out = JSON.parse(run.stdout);
       expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");
@@ -294,7 +294,7 @@ describe("design 官方插件内容与加载", () => {
       const run = spawnSync("sh", [join(hooksDir, "run-hook.cmd"), "design-rules"], {
         encoding: "utf8",
         timeout: 20000,
-        env: { PATH: `${bin}${pathSep}${noNodePath}`, DRORA_PLUGIN_ROOT: stripTrailingSep(pluginRoot) },
+        env: { PATH: `${bin}${pathSep}${noNodePath}`, ZCODE_PLUGIN_ROOT: stripTrailingSep(pluginRoot) },
       });
       expect(run.status).toBe(0);
       const ctx: string = JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
@@ -306,7 +306,7 @@ describe("design 官方插件内容与加载", () => {
     });
 
     it("入口缺失或路径错误时静默退出 0，不阻塞会话", () => {
-      const run = runHook({ DRORA_PLUGIN_ROOT: join(pluginRoot, "does-not-exist") });
+      const run = runHook({ ZCODE_PLUGIN_ROOT: join(pluginRoot, "does-not-exist") });
       expect(run.status).toBe(0);
       expect(run.stdout).toBe("");
     });

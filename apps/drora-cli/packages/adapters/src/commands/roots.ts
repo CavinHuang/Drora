@@ -7,7 +7,10 @@ const COMMANDS_DIR = "commands";
 const GIT_MARKER = ".git";
 const HOME_PREFIX = "~/";
 const PRIORITY_STEP = 10;
-const DRORA_DIR = ".drora";
+const ZCODE_DIR = ".zcode";
+// 用户数据目录保持 .drora（specs/drora-rename.md「对齐收窄」，分歧台账 77）：同一个目录名同时供
+// 用户级（家目录下）与项目级（工作区下）的根使用，按作用域取名。
+const USER_DATA_DIR = ".drora";
 const AGENTS_DIR = ".agents";
 
 export interface CustomCommandRootResolutionOptions {
@@ -109,10 +112,10 @@ function commandRootsForBase(
   scope: CustomCommandRoot["scope"],
   nextPriority: () => number,
 ): CustomCommandRoot[] {
-  // 合并而不是 fallback：兼容 `.agents` 命令和原生 `.drora` 命令需要同时可见。
-  // 同一级别 `.drora` 先扫描，命令同名时仍按“先到先赢”处理。
+  // 合并而不是 fallback：兼容 `.agents` 命令和原生 `.zcode` 命令需要同时可见。
+  // 同一级别 `.zcode` 先扫描，命令同名时仍按“先到先赢”处理。
   return [
-    root(join(baseDirectory, DRORA_DIR, COMMANDS_DIR), scope, "drora", nextPriority()),
+    root(join(baseDirectory, scope === "user" ? USER_DATA_DIR : ZCODE_DIR, COMMANDS_DIR), scope, "drora", nextPriority()),
     root(join(baseDirectory, AGENTS_DIR, COMMANDS_DIR), scope, "agents", nextPriority()),
   ];
 }

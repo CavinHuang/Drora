@@ -40,7 +40,9 @@ import {
 } from "./index.js";
 import { findWorktreeRoot, resolveDefaultSkillRoots } from "./roots.js";
 
-const DRORA_DIR = ".drora";
+// 用户数据目录保持 .drora（specs/drora-rename.md「对齐收窄」，分歧台账 77）：这里只以家目录为基，
+// 项目级技能目录用官方 .zcode（skills/roots.ts 按作用域取名）。
+const USER_DATA_DIR = ".drora";
 const AGENTS_DIR = ".agents";
 
 export interface SkillCatalogSourceOptions {
@@ -222,7 +224,7 @@ async function createSharedSkillCatalogEntry(
     load: () => loader.load(),
     // 缺失目录只在这些边界之内向上找锚点：不监听用户目录这类大目录。
     bounds: [
-      join(home, DRORA_DIR),
+      join(home, USER_DATA_DIR),
       join(home, AGENTS_DIR),
       projectBound,
       ...(options.additionalDirectories ?? []),

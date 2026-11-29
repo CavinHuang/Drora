@@ -34,7 +34,7 @@ it("does not watch above the known roots when configuration directories are miss
   const home = join(root, "home", "dev");
   await mkdir(workspace, { recursive: true });
   const userConfig = join(home, ".drora", "v2", "config.json");
-  const projectConfig = join(workspace, ".drora", "config.json");
+  const projectConfig = join(workspace, ".zcode", "config.json");
   const source = await createDynamicMcpConfigSource({
     configPaths: [projectConfig, userConfig],
     userConfigPath: userConfig,

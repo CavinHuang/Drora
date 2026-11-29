@@ -7,14 +7,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { Emitter, VSBuffer, SocketProtocol, type ISocket, type IServerChannel } from "@drora/rpc";
-import { DRORA_RPC_HOST_CAPABILITY_HEADER } from "@drora/shared";
+import { ZCODE_RPC_HOST_CAPABILITY_HEADER } from "@drora/shared";
 
 const childMode = process.argv.includes("--stdio-child");
 const home = childMode
-  ? process.env.DRORA_DATA_BASE_DIR!
+  ? process.env.ZCODE_DATA_BASE_DIR!
   : await mkdtemp(join(tmpdir(), "credential-rpc-"));
-process.env.DRORA_DATA_BASE_DIR = home;
-process.env.DRORA_DESKTOP_HOME_DIR = home;
+process.env.ZCODE_DATA_BASE_DIR = home;
+process.env.ZCODE_DESKTOP_HOME_DIR = home;
 const { createHttpServer } = await import("@drora/server");
 const { createStdioServer } = await import("@drora/server/stdio");
 const { createCoreHttpServer } =
@@ -128,11 +128,11 @@ try {
       const response = await fetch(`${base}/api/rpc-host-capability${auth}`, { method: "POST" });
       assert.equal(response.status, 200);
       const capability = (await response.json()) as { capability: string };
-      const hostHeaders = { [DRORA_RPC_HOST_CAPABILITY_HEADER]: capability.capability };
+      const hostHeaders = { [ZCODE_RPC_HOST_CAPABILITY_HEADER]: capability.capability };
       await assert.rejects(connect(`${base.replace("http:", "ws:")}/ws/host${auth}`), /401/);
       await assert.rejects(
         connect(`${base.replace("http:", "ws:")}/ws/host${auth}`, {
-          [DRORA_RPC_HOST_CAPABILITY_HEADER]: "synthetic-forged-ticket",
+          [ZCODE_RPC_HOST_CAPABILITY_HEADER]: "synthetic-forged-ticket",
         }),
         /401/,
       );

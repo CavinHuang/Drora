@@ -12,14 +12,14 @@ import {
   OFFICIAL_PLUGIN_DEFINITIONS,
   resolveOfficialPluginUninstallKeepData,
 } from "../src/app/official-plugin-definitions.js";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 
 const OBSIDIAN_PLUGIN_ID = OFFICIAL_OBSIDIAN_PLUGIN_ID;
 
 describe("D6 uninstall keepData（P6 强制语义）", () => {
   it("obsidian 定义声明 uninstallKeepData=true（前提锁定）", () => {
     const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-      (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === OBSIDIAN_PLUGIN_ID,
+      (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === OBSIDIAN_PLUGIN_ID,
     );
     expect(definition?.uninstallKeepData).toBe(true);
   });
@@ -37,7 +37,7 @@ describe("D6 uninstall keepData（P6 强制语义）", () => {
       (candidate) => candidate.uninstallKeepData !== true,
     );
     expect(undeclared).toBeDefined();
-    const undeclaredId = `${undeclared!.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+    const undeclaredId = `${undeclared!.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
     expect(resolveOfficialPluginUninstallKeepData(undeclaredId)).toBe(false);
     expect(resolveOfficialPluginUninstallKeepData(undeclaredId, true)).toBe(true);
     expect(resolveOfficialPluginUninstallKeepData(undeclaredId, false)).toBe(false);

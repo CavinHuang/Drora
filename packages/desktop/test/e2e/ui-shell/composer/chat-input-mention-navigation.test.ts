@@ -36,7 +36,7 @@ const PLUGIN_OPTION_ID = `plugin:${PLUGIN_STABLE_ID}`;
 const SCROLL_ANCHOR_PREFIX = "e2e-scroll-anchor";
 const SCROLL_ANCHOR_DIR = join(DEFAULT_WORKSPACE, SCROLL_ANCHOR_PREFIX);
 const SCROLL_ANCHOR_FILE_COUNT = 40;
-const DRORAIGNORE_PATH = join(DEFAULT_WORKSPACE, ".droraignore");
+const DRORAIGNORE_PATH = join(DEFAULT_WORKSPACE, ".zcodeignore");
 const OPTION_ROW_HEIGHT = 34;
 const LISTBOX_SELECTOR = `[data-testid="${TID_PROMPT_SUGGESTION_PANEL}"] [role="listbox"]`;
 
@@ -129,8 +129,8 @@ describe("chat input mention navigation", () => {
       });
       const beforeRefresh = await getListboxSnapshot();
 
-      // 刷新结果要和刷新前有可见差异，才能证明新结果真的替换上去了：用 .droraignore 去掉最后一个文件
-      // （远离视口，不影响当前滚动位置）。.droraignore 的修改时间与大小属于 Host 文件列表缓存签名，
+      // 刷新结果要和刷新前有可见差异，才能证明新结果真的替换上去了：用 .zcodeignore 去掉最后一个文件
+      // （远离视口，不影响当前滚动位置）。.zcodeignore 的修改时间与大小属于 Host 文件列表缓存签名，
       // 这次重新查询不会命中旧缓存。
       await writeFile(
         DRORAIGNORE_PATH,

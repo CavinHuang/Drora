@@ -171,7 +171,7 @@ describe("ensureSshRemoteReleaseAssets（默认全平台判断）", () => {
   });
 
   it("runs the full-platform entry without env overrides when nothing is declared", async () => {
-    // 未声明「只需 Linux」时（服务器队列、CI）保持原行为：调用全平台入口，不改 DRORA_ENV。
+    // 未声明「只需 Linux」时（服务器队列、CI）保持原行为：调用全平台入口，不改 ZCODE_ENV。
     const release = createFakeRelease({});
     const prepareReleaseAssets = vi.fn((_request: SshRemoteReleasePrepareRequest) => {
       for (const [name, text] of Object.entries(completeAllRelease()))
@@ -261,7 +261,7 @@ describe("ensureSshRemoteReleaseAssets（all → linux → all 切换）", () =>
   );
 });
 
-// Bug 根因（!3777 评审 CR-01 第二轮）：DRORA_E2E_SKIP_AGENT_BUILD=1 时 onPrepare 不构建 agent，只检查入口
+// Bug 根因（!3777 评审 CR-01 第二轮）：ZCODE_E2E_SKIP_AGENT_BUILD=1 时 onPrepare 不构建 agent，只检查入口
 // 存在；打包器若仍跳过首个 target 的 agent 重建，会把工作区里的旧 bundle 打进 archive，再写入当前
 // 提交回执，之后同提交运行一直复用这个错版本的包。只有本轮 onPrepare 真实构建过 agent 才能跳过。
 describe("ensureSshRemoteReleaseAssets（打包器是否复用本轮 agent）", () => {
@@ -313,7 +313,7 @@ describe("ensureSshRemoteReleaseAssets（声明只需 Linux）", () => {
     expect(prepareReleaseAssets).not.toHaveBeenCalled();
   });
 
-  it("rebuilds through the Linux entry with DRORA_ENV=test, never the full-platform entry", async () => {
+  it("rebuilds through the Linux entry with ZCODE_ENV=test, never the full-platform entry", async () => {
     // 磁盘上有 Linux 包但 descriptor 只列了 linux-x64：不能凭文件存在就复用。
     const release = createFakeRelease({
       "source-server-release.json": descriptor(["linux-x64"]),
@@ -334,7 +334,7 @@ describe("ensureSshRemoteReleaseAssets（声明只需 Linux）", () => {
     expect(prepared).toBe(true);
     expect(prepareReleaseAssets).toHaveBeenCalledExactlyOnceWith({
       script: "prepare:remote-assets:linux",
-      env: { DRORA_ENV: "test" },
+      env: { ZCODE_ENV: "test" },
       args: [],
     });
   });
@@ -382,11 +382,11 @@ describe("ensureSshRemoteReleaseAssets（声明只需 Linux）", () => {
 describe("resolveSshRemoteReleaseScope", () => {
   it("defaults to all and only switches to linux on the explicit declaration", () => {
     expect(resolveSshRemoteReleaseScope({})).toBe("all");
-    expect(resolveSshRemoteReleaseScope({ DRORA_E2E_REMOTE_RELEASE_SCOPE: " " })).toBe("all");
-    expect(resolveSshRemoteReleaseScope({ DRORA_E2E_REMOTE_RELEASE_SCOPE: "linux" })).toBe("linux");
+    expect(resolveSshRemoteReleaseScope({ ZCODE_E2E_REMOTE_RELEASE_SCOPE: " " })).toBe("all");
+    expect(resolveSshRemoteReleaseScope({ ZCODE_E2E_REMOTE_RELEASE_SCOPE: "linux" })).toBe("linux");
     expect(() =>
-      resolveSshRemoteReleaseScope({ DRORA_E2E_REMOTE_RELEASE_SCOPE: "darwin" }),
-    ).toThrow(/DRORA_E2E_REMOTE_RELEASE_SCOPE/u);
+      resolveSshRemoteReleaseScope({ ZCODE_E2E_REMOTE_RELEASE_SCOPE: "darwin" }),
+    ).toThrow(/ZCODE_E2E_REMOTE_RELEASE_SCOPE/u);
   });
 });
 

@@ -21,7 +21,7 @@ describe("createRuntimeAiSdkModelExecutionConfig", () => {
       },
     };
     const config = createRuntimeAiSdkModelExecutionConfig(
-      { DRORA_APP_VERSION: "3.9.0", DRORA_ENV: "test" },
+      { ZCODE_APP_VERSION: "3.9.0", ZCODE_ENV: "test" },
       {
         endpointRoutingPort,
         network: {
@@ -58,7 +58,7 @@ describe("buildCliDroraSourceHeaders", () => {
   it("生成运行时来源 Header，不根据模型或 Provider 推断", () => {
     expect(
       buildCliDroraSourceHeaders(
-        { DRORA_APP_VERSION: "3.9.0", DRORA_ENV: "production" },
+        { ZCODE_APP_VERSION: "3.9.0", ZCODE_ENV: "production" },
         { sourceTitle: "cli" },
       ),
     ).toMatchObject({
@@ -70,7 +70,7 @@ describe("buildCliDroraSourceHeaders", () => {
 
   it("X-Client-Language 优先使用 Desktop 下发的界面语言", () => {
     expect(
-      buildCliDroraSourceHeaders({ DRORA_CLIENT_LANGUAGE: " ja-JP " }, { sourceTitle: "electron" }),
+      buildCliDroraSourceHeaders({ ZCODE_CLIENT_LANGUAGE: " ja-JP " }, { sourceTitle: "electron" }),
     ).toMatchObject({ "X-Client-Language": "ja-JP" });
   });
 
@@ -78,7 +78,7 @@ describe("buildCliDroraSourceHeaders", () => {
     const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
     for (const value of ["", "  ", "ko\u0001KR"]) {
       expect(
-        buildCliDroraSourceHeaders({ DRORA_CLIENT_LANGUAGE: value }, { sourceTitle: "cli" }),
+        buildCliDroraSourceHeaders({ ZCODE_CLIENT_LANGUAGE: value }, { sourceTitle: "cli" }),
       ).toMatchObject({ "X-Client-Language": intlLocale });
     }
   });

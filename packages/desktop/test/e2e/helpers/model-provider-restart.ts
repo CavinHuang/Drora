@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import {
   BUILTIN_MODEL_PROVIDER_IDS,
   BUILTIN_PROVIDER_TEMPLATE_IDS,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   encodeCustomModelValue,
   onboardingRecordFileSchema,
   type ProviderFamilyConnectionSelection,
@@ -167,7 +167,7 @@ async function hasOnboardingIdentityRecord(userId: string): Promise<boolean> {
 /** 为需要经过 Highspeed 网关鉴权的 E2E 补齐登录 JWT。 */
 export async function seedHighspeedLoginCredential() {
   await writeJsonPatch(CREDENTIALS_FILE, {
-    drorajwttoken: "e2e-highspeed-drora-jwt",
+    zcodejwttoken: "e2e-highspeed-drora-jwt",
   });
 }
 
@@ -175,7 +175,7 @@ export async function seedHighspeedLoginCredential() {
  * 为需要实际进入 BigModel Start Plan 的 E2E 补齐 drora JWT。
  *
  * Start Plan 与个人 Coding Plan 共用 OAuth 用户身份，但请求授权读取的是
- * `drorajwttoken`；只 seed business access token 会让菜单把 Start Plan 判成未认证。
+ * `zcodejwttoken`；只 seed business access token 会让菜单把 Start Plan 判成未认证。
  */
 export async function seedBigModelStartPlanCredential() {
   await seedOnboardingDismissedFor(BIGMODEL_E2E_USER_ID);
@@ -187,7 +187,7 @@ export async function seedBigModelStartPlanCredential() {
       id: BIGMODEL_E2E_USER_ID,
       username: "bigmodel-e2e-user",
     }),
-    drorajwttoken: "e2e-bigmodel-start-plan-jwt",
+    zcodejwttoken: "e2e-bigmodel-start-plan-jwt",
   });
 }
 
@@ -257,7 +257,7 @@ export async function seedPersistedModelSelection(params: {
     },
     key,
     params,
-    DRORA_AGENT_PROVIDER,
+    ZCODE_AGENT_PROVIDER,
   );
 }
 

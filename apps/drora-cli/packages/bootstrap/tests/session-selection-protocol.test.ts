@@ -48,7 +48,7 @@ describe("Session 原选择与输入协议", () => {
   it("旧协议 session/send 的 Selection 不在 Registry 时在接纳前拒绝，不进入 Core 建模", async () => {
     // Bug 根因：带附件的手机远控 / Bot 输入仍走旧协议 session/send，它没有 V4 preflight；
     // 体验套餐到期后 Provider 下架，输入被接纳后才在 Core 以 Registry 内部文案失败。
-    // 现在与 V4 共用 model-admission：-32031 + DRORA_RUNTIME_MODEL_UNAVAILABLE + modelUnavailable。
+    // 现在与 V4 共用 model-admission：-32031 + ZCODE_RUNTIME_MODEL_UNAVAILABLE + modelUnavailable。
     let app!: ReturnType<typeof createFakeApp>;
     const sendInput = vi.fn();
     const server = new DroraProtocolAgentServer({
@@ -70,7 +70,7 @@ describe("Session 原选择与输入协议", () => {
     expect(explicit).toMatchObject({
       error: {
         code: -32031,
-        data: { code: "DRORA_RUNTIME_MODEL_UNAVAILABLE", reasonCode: "modelUnavailable" },
+        data: { code: "ZCODE_RUNTIME_MODEL_UNAVAILABLE", reasonCode: "modelUnavailable" },
       },
     });
     // 不带 Selection 时按会话常驻选择判定；常驻模型已被下架同样拒绝。

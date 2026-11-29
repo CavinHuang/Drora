@@ -17,19 +17,19 @@ it("imports OAuth without reading an unrelated cached Team key, and re-encrypts 
   fixture.credentialsFile = join(fixture.homeDir, ".drora/v2/credentials.json");
   const sourceDirectory = join(sourceHome, ".drora/v2");
   const previousHome = process.env.R3_LIVE_SOURCE_HOME;
-  const previousSecret = process.env.DRORA_CREDENTIAL_SECRET;
+  const previousSecret = process.env.ZCODE_CREDENTIAL_SECRET;
   const previousDataBaseDir = getDataBaseDir();
   process.env.R3_LIVE_SOURCE_HOME = sourceHome;
-  process.env.DRORA_CREDENTIAL_SECRET = "live-profile-target-test-secret";
+  process.env.ZCODE_CREDENTIAL_SECRET = "live-profile-target-test-secret";
   const sourceCipher = createLegacyCredentialCipher({
-    DRORA_CREDENTIAL_SECRET: `drora-credential-fallback:${platform()}:${sourceHome}:${userInfo().username}`,
+    ZCODE_CREDENTIAL_SECRET: `drora-credential-fallback:${platform()}:${sourceHome}:${userInfo().username}`,
   });
   const credentials = {
     "oauth:bigmodel:access_token": "test-access",
     "oauth:bigmodel:refresh_token": "test-refresh",
     "oauth:bigmodel:user_info": JSON.stringify({ id: "fixture-user" }),
     "oauth:active_provider": "bigmodel",
-    drorajwttoken: "test-jwt",
+    zcodejwttoken: "test-jwt",
   };
   const staleKey = "account-provider:coding-plan:account:bigmodel-team-coding-plan:fixture:api-key";
   try {
@@ -69,8 +69,8 @@ it("imports OAuth without reading an unrelated cached Team key, and re-encrypts 
     setDataBaseDir(previousDataBaseDir);
     if (previousHome === undefined) delete process.env.R3_LIVE_SOURCE_HOME;
     else process.env.R3_LIVE_SOURCE_HOME = previousHome;
-    if (previousSecret === undefined) delete process.env.DRORA_CREDENTIAL_SECRET;
-    else process.env.DRORA_CREDENTIAL_SECRET = previousSecret;
+    if (previousSecret === undefined) delete process.env.ZCODE_CREDENTIAL_SECRET;
+    else process.env.ZCODE_CREDENTIAL_SECRET = previousSecret;
     await rm(root, { recursive: true, force: true });
   }
 });

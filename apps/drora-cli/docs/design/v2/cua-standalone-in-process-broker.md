@@ -48,7 +48,7 @@ protocol server 一律不自签：桌面、SSH/WSL/Docker 远程都走 protocol 
 
 ### 不新增环境变量
 
-socket 字段使用哨兵值 `in-process`（CLI 侧常量 `DRORA_CUA_IN_PROCESS_BROKER_SOCKET` 在 `@drora/shared/runtime-env`；node_repl 侧常量 `IN_PROCESS_BROKER_SOCKET` 在 `@drora/drora-cua/broker/socketPath`，因 node_repl bundle 不得引入 shared 的 runtime-env，两处由测试钉成相等），复用已有的
+socket 字段使用哨兵值 `in-process`（CLI 侧常量 `ZCODE_CUA_IN_PROCESS_BROKER_SOCKET` 在 `@drora/shared/runtime-env`；node_repl 侧常量 `IN_PROCESS_BROKER_SOCKET` 在 `@drora/drora-cua/broker/socketPath`，因 node_repl bundle 不得引入 shared 的 runtime-env，两处由测试钉成相等），复用已有的
 `ZCODE_CUA_PERMISSION_BROKER_SOCKET`。下游的 authority 校验、官方 CUA server 判定、plugin-host
 恢复逻辑都不需要改。
 
@@ -139,7 +139,7 @@ controller lease 是用户级文件锁。谁参与了它，谁才互斥：
 - 构建期校验 addon 架构（darwin 读 Mach-O，win 读 PE machine）。缺少产物或架构不匹配时中止该 target。
   当前仓内提供 `darwin-arm64` 和 `win-x64` 产物，其余 target 需要对应架构的自建产物。
 - 开源占位 producer 没有 addon：检测到占位包时不内置 `computer-use`。
-- 运行时查找：node_repl 在首次 CUA 调用时检查 `$DRORA_CUA_PLUGIN_ROOT/native/ax_native.node`，存在就交给
+- 运行时查找：node_repl 在首次 CUA 调用时检查 `$ZCODE_CUA_PLUGIN_ROOT/native/ax_native.node`，存在就交给
   broker。sharp 由插件根下的 `node_modules` 解析。
 - Drora 的进程内 SDK 端口在未注册引擎时返回 unavailable。SEA 预种 addon 与 sharp 是资产装配，
   源码和 SEA 的独立 CLI 原生执行属于后续对齐验收。

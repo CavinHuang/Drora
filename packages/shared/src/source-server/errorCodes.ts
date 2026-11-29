@@ -45,7 +45,7 @@ export const SOURCE_SERVER_STOP_FAILED_ERROR_CODE = "source-server-stop-failed" 
 export const SOURCE_SERVER_CONTROL_UNRESPONSIVE_ERROR_CODE =
   "source-server-control-unresponsive" as const;
 
-export const PUBLIC_DRORA_ERROR_CODES = [
+export const PUBLIC_ZCODE_ERROR_CODES = [
   "remote-authentication-failed",
   // 服务器在密码之后还要求交互验证（例如动态口令）；当前只支持密码、私钥与 SSH agent。
   "remote-authentication-unsupported",
@@ -85,11 +85,11 @@ export const PUBLIC_DRORA_ERROR_CODES = [
   SOURCE_SERVER_CONTROL_UNRESPONSIVE_ERROR_CODE,
 ] as const;
 
-export type PublicDroraErrorCode = (typeof PUBLIC_DRORA_ERROR_CODES)[number];
+export type PublicDroraErrorCode = (typeof PUBLIC_ZCODE_ERROR_CODES)[number];
 
-export const publicDroraErrorCodeSchema = z.enum(PUBLIC_DRORA_ERROR_CODES);
+export const publicDroraErrorCodeSchema = z.enum(PUBLIC_ZCODE_ERROR_CODES);
 
-const publicDroraErrorCodeSet = new Set<string>(PUBLIC_DRORA_ERROR_CODES);
+const publicDroraErrorCodeSet = new Set<string>(PUBLIC_ZCODE_ERROR_CODES);
 
 export function isPublicDroraErrorCode(value: unknown): value is PublicDroraErrorCode {
   return typeof value === "string" && publicDroraErrorCodeSet.has(value);

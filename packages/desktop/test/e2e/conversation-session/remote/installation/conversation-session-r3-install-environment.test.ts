@@ -19,7 +19,7 @@ import {
 
 const CASE_MARKER = "E2E_R3_INSTALL_ENVIRONMENT";
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-install-environment",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-install-environment",
 );
 // old-glibc-runtime 需要真实 glibc < 2.28 的远端镜像，不注入 getconf。服务器队列没有该档位，
 // 只能本机运行，构建与运行命令见 harness/remote/README.md「低版本 glibc 目标」。
@@ -114,15 +114,15 @@ describe(`${CASE_MARKER}: 受限远端环境下的安装与连接（${SUBCASE}�
     await browser.execute(() => {
       const state = window as Window & {
         __installEnvironmentLogs?: Array<{ message: string; level: string }>;
-        drora?: {
+        zcode?: {
           onRemoteConnectionLog: (
             callback: (entry: { message: string; level: string }) => void,
           ) => () => void;
         };
       };
       state.__installEnvironmentLogs = [];
-      if (!state.drora) throw new Error("Missing desktop platform");
-      state.drora.onRemoteConnectionLog(({ message, level }) =>
+      if (!state.zcode) throw new Error("Missing desktop platform");
+      state.zcode.onRemoteConnectionLog(({ message, level }) =>
         state.__installEnvironmentLogs!.push({ message, level }),
       );
     });

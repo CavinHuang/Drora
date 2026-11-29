@@ -52,7 +52,7 @@ describe("AUTH-CN-STALE-DOMAIN: 国内关联账号纠正登录前跳过写入的
           string
         >;
         for (const key of Object.keys(credentials)) {
-          if (key.startsWith("oauth:") || key === "drorajwttoken") delete credentials[key];
+          if (key.startsWith("oauth:") || key === "zcodejwttoken") delete credentials[key];
         }
         Object.assign(credentials, {
           "oauth:active_provider": "zai_cn",
@@ -67,7 +67,7 @@ describe("AUTH-CN-STALE-DOMAIN: 国内关联账号纠正登录前跳过写入的
             customerId: "e2e-user",
             accessToken: "e2e-linked-bigmodel-jwt",
           }),
-          drorajwttoken: "e2e-cn-drora-jwt",
+          zcodejwttoken: "e2e-cn-drora-jwt",
         });
         await writeFile(credentialsFile, JSON.stringify(credentials), "utf8");
         await seedSettings({

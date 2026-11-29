@@ -7,7 +7,7 @@
 - `prepareDevElectronAppBundle` 通过现有 `runtimeRoot` 参数接收目录，并负责创建、
   校验和复用 `<Electron 版本>-<架构>/Drora Dev.app`。
 - 副本保留现有应用身份与 `drora` 协议声明；Windows、Linux 和打包版本的启动逻辑不变。
-- `.drora-runtime/` 是可重建的本地产物，必须由 `.gitignore` 忽略。
+- `.zcode-runtime/` 是可重建的本地产物，必须由 `.gitignore` 忽略。
 
 ## 切换与失败边界
 

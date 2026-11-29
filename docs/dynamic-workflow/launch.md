@@ -729,7 +729,7 @@ timeline").
 ### The fill file
 
 Every inline `script` fill is written, byte for byte, to
-`<cwd>/.drora/workflow-drafts/<slug>.<hole-slug>.dwf.ts` before the compile result is read,
+`<cwd>/.zcode/workflow-drafts/<slug>.<hole-slug>.dwf.ts` before the compile result is read,
 exactly as an inline script is written to a draft. `<slug>` is the run's draft slug and
 `<hole-slug>` the hole's name under the same slug rules; `-2`, `-3`, … is appended while the
 name is taken, so an inline resubmission mints a new file and never overwrites one behind the
@@ -1197,7 +1197,7 @@ path-traversal defense.
 
 | Scope | Directory | Visible from |
 |---|---|---|
-| `project` | `<cwd>/.drora/workflows/` | this project |
+| `project` | `<cwd>/.zcode/workflows/` | this project |
 | `global` | `~/.drora/workflows/` (the agent process's home directory) | every project on this machine |
 
 Lookups run over the roots in that order and the first hit wins: a project workflow hides
@@ -1400,8 +1400,8 @@ regenerates the whole body instead of editing a line.
 
 ### The drafts directory
 
-`<cwd>/.drora/workflow-drafts/`, a sibling of `.drora/workflows/` (the definitions the user
-keeps) and `.drora/workflow-runs/` (the compiled entry of every run). It is created on first
+`<cwd>/.zcode/workflow-drafts/`, a sibling of `.zcode/workflows/` (the definitions the user
+keeps) and `.zcode/workflow-runs/` (the compiled entry of every run). It is created on first
 use with its own `.gitignore` containing `*`, written once and never rewritten, so drafts
 never appear in the project's git status and the project's own `.gitignore` is not touched.
 Nothing deletes a draft.
@@ -1426,7 +1426,7 @@ model's back.
 | `path` | nothing; the file is already the working copy | — |
 
 The write is best effort. A project directory that cannot be written (a read-only checkout,
-`.drora` being a plain file) does not fail the call: the tool proceeds without a file, the
+`.zcode` being a plain file) does not fail the call: the tool proceeds without a file, the
 response carries no path, and the old instruction, fix the script and resubmit inline, is
 what the model reads. There is no fallback to a temporary directory, because a draft the
 user cannot find in the project is not worth a path.
@@ -1511,7 +1511,7 @@ transcript shows the body. Without a file (a draft the tool could not write) the
 
 ### Editing a draft needs no approval
 
-An `Edit` or `Write` whose target resolves under `<cwd>/.drora/workflow-drafts/` is allowed
+An `Edit` or `Write` whose target resolves under `<cwd>/.zcode/workflow-drafts/` is allowed
 without a window (`PermissionService`, rule `tool.workflowDraft.preapproved`), at the same
 point in the decision order as the preapproved `WebFetch` URLs: after the project's deny and
 ask rules, after plan mode (which still blocks every write), before the mode defaults. The
@@ -1534,7 +1534,7 @@ Nothing new. The confirmation window, the tool row, the run card and the run pan
 show the path: those surfaces are already dense, and the path is the model's handle, not
 the user's. A `path` submission has no drafting pen, since nothing streams
 (`docs/dynamic-workflow/presentation.md`, "The draft and the pen"); the model's edits appear
-as ordinary `Edit` rows on a file under `.drora/`.
+as ordinary `Edit` rows on a file under `.zcode/`.
 
 ## The hub page
 
@@ -1731,7 +1731,7 @@ directly".
 picks the first reusable local active runtime, else the plugin-management workspace's
 runtime; never a remote one, so `~` is this machine's home directory.
 
-**Freshness.** Each project group watches `<project>/.drora/workflows` and the global group
+**Freshness.** Each project group watches `<project>/.zcode/workflows` and the global group
 watches the `dir` it was told, non-recursively, and reloads 300 ms after a change; a save
 from a conversation therefore shows up on its own. Run records are not files: the hub
 re-reads them on load and refresh, and shows no live progress; the conversation and the
@@ -2205,7 +2205,7 @@ as its first continuation deferred to a background subagent.
 A single-executable build cannot spawn `node --eval`, so the CLI has a hidden subcommand
 `__drora-dwf-child <entry path>` dispatched before argument parsing, and the sandbox is
 started by re-executing the CLI itself with that subcommand. The child script is written
-to an entry file, `<cwd>/.drora/workflow-runs/<runId>.mjs` (with a temp-directory fallback
+to an entry file, `<cwd>/.zcode/workflow-runs/<runId>.mjs` (with a temp-directory fallback
 and a `.gitignore`), and the command line carries only its path, so a long script never
 exceeds the Windows command-line limit. The sandbox itself is the engine's:
 `apps/drora-cli/packages/dynamic-workflow/docs/execution-engine.md`.
@@ -2570,7 +2570,7 @@ key: the standalone CLI does not read `/client/configs`. Its mode comes from the
 Host (packages/services)
   BigModelCodingPlanSubscriptionProvider.getDynamicWorkflowClientConfig()
     ← the cached /client/configs snapshot (1 h TTL, forceRefresh bypasses it)
-    ← DRORA_DYNAMIC_WORKFLOW_MODE (local override, see below)
+    ← ZCODE_DYNAMIC_WORKFLOW_MODE (local override, see below)
     → the offer: { offeredMode, source }                     (latched once per Host process)
       key absent/malformed → disabled; request failed → onDemand
   settings.dynamicWorkflowMode (the user's choice, absent = follow the offer)
@@ -2851,7 +2851,7 @@ automations page.
 
 ### The local override
 
-One environment variable, `DRORA_DYNAMIC_WORKFLOW_MODE`, read by the Host resolver before any
+One environment variable, `ZCODE_DYNAMIC_WORKFLOW_MODE`, read by the Host resolver before any
 network call. When it holds one of the three values the resolver returns it with
 `source: "override"` and skips the fetch, so there is no TTL and no first-Host race. Desktop
 Main is the gatekeeper: in `buildHostProcessEnv` it always writes or deletes the key before
@@ -2860,7 +2860,7 @@ the Host starts, never passes it through untouched, so the Host trusts whatever 
 | Build | What Main writes into the Host env | Effect |
 |---|---|---|
 | unpackaged dev (`pnpm dev:desktop`) | the developer's shell value, if it is one of the three | any mode, for hand testing |
-| packaged preview (`DRORA_PRODUCT_FLAVOR === "preview"`, production backend) | the literal `alwaysOn` | preview users always have the feature; the server key is ignored |
+| packaged preview (`ZCODE_PRODUCT_FLAVOR === "preview"`, production backend) | the literal `alwaysOn` | preview users always have the feature; the server key is ignored |
 | packaged production | nothing; an inherited value is removed | the override cannot work |
 
 Remote Hosts started over SSH, WSL and Docker receive the same value through
@@ -2876,7 +2876,7 @@ key. **When the flag is absent the mode is `disabled`**: workflows in the standa
 opt-in. The value is read with the Host's normalizer (`normalizeDynamicWorkflowMode`: the
 exact spelling, surrounding whitespace ignored); anything else fails at the CLI entry with an
 error that names the three values, exit code 1, before any app or session exists. There is no
-environment variable and no config key; `DRORA_DYNAMIC_WORKFLOW_MODE` stays Host-only.
+environment variable and no config key; `ZCODE_DYNAMIC_WORKFLOW_MODE` stays Host-only.
 
 **Where the flag is accepted.** With `-p`/`--prompt`, with `--target`, and for the TUI (no
 command, or `tui`). Anywhere else it is an error with exit code 1: on `app-server` and

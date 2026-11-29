@@ -5860,9 +5860,9 @@ const ruRU: Record<string, string> = {
   "settings.hooks.title": "Хуки",
   "settings.workspaceFileSearch.title": "Область поиска в рабочем пространстве",
   "settings.workspaceFileSearch.description":
-    "Редактируйте правила .droraignore (синтаксис gitignore), ограничивающие поиск файлов в рабочем пространстве. Вступают в силу при следующем поиске после сохранения.",
+    "Редактируйте правила .zcodeignore (синтаксис gitignore), ограничивающие поиск файлов в рабочем пространстве. Вступают в силу при следующем поиске после сохранения.",
   "settings.workspaceFileSearch.templateHint":
-    "Файла .droraignore пока нет: ниже показан исходный вариант (копия .gitignore + исключения по умолчанию); в рабочее пространство он будет записан только после сохранения.",
+    "Файла .zcodeignore пока нет: ниже показан исходный вариант (копия .gitignore + исключения по умолчанию); в рабочее пространство он будет записан только после сохранения.",
   "settings.workspaceFileSearch.editorLabel":
     "Редактор правил исключения для поиска в рабочем пространстве",
   "settings.workspaceFileSearch.save": "Сохранить",
@@ -5876,7 +5876,7 @@ const ruRU: Record<string, string> = {
     "Не удалось применить операцию с разделом; проверьте логи",
   "settings.workspaceFileSearch.reveal": "Показать расположение файла",
   "settings.workspaceFileSearch.revealHint":
-    "Сначала сохраните; .droraignore находится в корне рабочего пространства",
+    "Сначала сохраните; .zcodeignore находится в корне рабочего пространства",
   "settings.workspaceFileSearch.unsaved": "Несохранённые изменения",
   "settings.workspaceFileSearch.noWorkspace":
     "Рабочее пространство не открыто, поэтому правила исключения для поиска настроить нельзя.",
@@ -5935,7 +5935,7 @@ const ruRU: Record<string, string> = {
   "settingsSync.action.importSelected": "Импортировать выбранное",
   "settingsSync.action.importing": "Импорт...",
   "settingsSync.action.finish": "Начать работу с Drora",
-  "settingsSync.agent.drora": "Drora Agent",
+  "settingsSync.agent.zcode": "Drora Agent",
   "settingsSync.agent.claudeCode": "Claude Code",
   "settingsSync.agent.codexCli": "Codex CLI",
   "settingsSync.agent.openCode": "OpenCode",
@@ -7679,9 +7679,9 @@ const ruRU: Record<string, string> = {
     "Текущие изображения слишком велики. Удалите или сожмите изображения и повторите попытку.",
   "drora.error.MEDIA_BUDGET_CURRENT_VIDEO_TOO_LARGE":
     "Текущие видео слишком велики. Удалите или сожмите видео и повторите попытку.",
-  "drora.error.DRORA_RUNTIME_MODEL_UNAVAILABLE":
+  "drora.error.ZCODE_RUNTIME_MODEL_UNAVAILABLE":
     "Текущая модель больше недоступна. Чтобы продолжить, выберите доступную модель из текущего списка.",
-  "drora.error.DRORA_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
+  "drora.error.ZCODE_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
     "Текущая модель недоступна. Проверьте, добавлен ли текущий аккаунт в список участников проекта.",
   "drora.error.CLAUDE_UNKNOWN_COMMAND":
     "Claude Code не распознаёт {command}. Проверьте имя команды или переключитесь на агент/навык, который её поддерживает, и повторите попытку.",

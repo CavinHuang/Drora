@@ -3,18 +3,18 @@ import { getPluginSandboxHost } from "./pluginSandbox/index.js";
 import { readDroraStdioTapDevState, setDroraStdioTapDevEnabled } from "@drora/services/node";
 import {
   buildDroraEndpointUrls,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DesktopCommandIds,
   REWARDS_PARTITION,
-  TEST_DRORA_ENDPOINT_ORIGIN,
+  TEST_ZCODE_ENDPOINT_ORIGIN,
   getCommunityUrlFromConfigs,
   getFeedbackUrlFromConfig,
   normalizeDroraEndpointOrigin,
   PlatformChannels,
   resolveHelpAppConfig,
   resolveDroraEndpointOrigin,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
   type AppSettings,
   type DesktopCommandId,
   type Locale,
@@ -40,9 +40,9 @@ import { exportLogs } from "./exportLogs.js";
 import { openResourceManager } from "./resourceManagerWindow.js";
 
 export const HELP_TOGGLE_DEV_TOOLS_MENU_ID = "help.toggle-dev-tools";
-export const HELP_TOGGLE_DRORA_STDIO_TAP_MENU_ID = "help.toggle-drora-stdio-tap";
-const DRORA_ENDPOINT_PROMPT_WIDTH = 460;
-const DRORA_ENDPOINT_PROMPT_HEIGHT = 210;
+export const HELP_TOGGLE_ZCODE_STDIO_TAP_MENU_ID = "help.toggle-drora-stdio-tap";
+const ZCODE_ENDPOINT_PROMPT_WIDTH = 460;
+const ZCODE_ENDPOINT_PROMPT_HEIGHT = 210;
 const CODING_PLAN_WEBVIEW_PARTITION = "persist:drora-coding-plan";
 
 let crashRestartRequested = false;
@@ -457,8 +457,8 @@ function showDroraEndpointPromptWindow(options: {
   return new Promise((resolve) => {
     let settled = false;
     const promptWindow = new BrowserWindow({
-      width: DRORA_ENDPOINT_PROMPT_WIDTH,
-      height: DRORA_ENDPOINT_PROMPT_HEIGHT,
+      width: ZCODE_ENDPOINT_PROMPT_WIDTH,
+      height: ZCODE_ENDPOINT_PROMPT_HEIGHT,
       parent: options.parentWindow,
       modal: Boolean(options.parentWindow),
       resizable: false,
@@ -513,7 +513,7 @@ async function setDroraEndpointOverride(options: {
   onDroraEndpointChanged: () => Promise<void> | void;
   logger: { warn: (...args: unknown[]) => void };
 }) {
-  if (DRORA_ENV === "production") {
+  if (ZCODE_ENV === "production") {
     return;
   }
   const normalized = options.value ? normalizeDroraEndpointOrigin(options.value) : undefined;
@@ -551,7 +551,7 @@ function toggleDroraStdioTapDevProxy(options: {
 
 function resolveChangelogUrl(
   locale: Locale,
-  endpointOrigin = DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ): string {
   // 帮助菜单里的外链以前只有固定英文地址，切到中文界面后仍会落到英文 changelog。
   // 这里统一收口到主进程按当前应用语言分流，避免菜单模板里手写分支后续再出现多处不一致。
@@ -561,7 +561,7 @@ function resolveChangelogUrl(
 
 export async function openChangelog(
   locale: Locale,
-  endpointOrigin = DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ) {
   await shell.openExternal(resolveChangelogUrl(locale, endpointOrigin));
 }
@@ -572,7 +572,7 @@ async function resolveCurrentDroraEndpointOrigin(settingService: {
 }): Promise<string> {
   const settings = await settingService.get();
   return resolveDroraEndpointOrigin({
-    env: DRORA_ENV,
+    env: ZCODE_ENV,
     envBaseOrigin: settingService.envBaseOrigin,
     overrideOrigin: settings.droraEndpointOrigin,
   });
@@ -697,7 +697,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.CheckForUpdates:
       // 按产品身份而不是后端环境放行：生产后端的 Preview 同样没有更新器。
-      if (DRORA_PRODUCT_FLAVOR === "production") {
+      if (ZCODE_PRODUCT_FLAVOR === "production") {
         checkForUpdateMenuClick(targetWindow);
       } else {
         options.logger.info("[auto-update] Preview 已禁用手动更新检查");
@@ -739,7 +739,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointProduction:
       await setDroraEndpointOverride({
-        value: DEFAULT_DRORA_ENDPOINT_ORIGIN,
+        value: DEFAULT_ZCODE_ENDPOINT_ORIGIN,
         settingService: options.settingService,
         onDroraEndpointChanged: options.onDroraEndpointChanged,
         logger: options.logger,
@@ -747,7 +747,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointTest:
       await setDroraEndpointOverride({
-        value: TEST_DRORA_ENDPOINT_ORIGIN,
+        value: TEST_ZCODE_ENDPOINT_ORIGIN,
         settingService: options.settingService,
         onDroraEndpointChanged: options.onDroraEndpointChanged,
         logger: options.logger,
@@ -755,7 +755,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointCustom: {
       const current =
-        (await options.settingService.get()).droraEndpointOrigin ?? DEFAULT_DRORA_ENDPOINT_ORIGIN;
+        (await options.settingService.get()).droraEndpointOrigin ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN;
       const value = await promptCustomDroraEndpoint(targetWindow, current);
       if (!value) {
         return;

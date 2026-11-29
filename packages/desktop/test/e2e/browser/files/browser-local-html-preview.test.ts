@@ -219,11 +219,11 @@ describe("本地 HTML 预览的文件权限边界", () => {
         };
         const platform = (
           window as Window & {
-            drora?: {
+            zcode?: {
               browserViewLoadUrl(payload: { webContentsId: number; url: string }): Promise<void>;
             };
           }
-        ).drora;
+        ).zcode;
         if (!platform) throw new Error("Desktop platform bridge is missing");
         const webContentsId = guest.getWebContentsId();
         await Promise.allSettled([

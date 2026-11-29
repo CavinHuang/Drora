@@ -33,9 +33,9 @@ afterEach(async () => {
 
 async function writeHooks(workspace: string, hooks: WorkspaceHookDefinition[]): Promise<void> {
   await mkdir(join(workspace, ".git"), { recursive: true });
-  await mkdir(join(workspace, ".drora"), { recursive: true });
+  await mkdir(join(workspace, ".zcode"), { recursive: true });
   await writeFile(
-    join(workspace, ".drora", "config.json"),
+    join(workspace, ".zcode", "config.json"),
     JSON.stringify({ hooks: { enabled: true, events: { SessionStart: [{ hooks }] } } }),
     "utf8",
   );
@@ -74,12 +74,12 @@ describe("identifyWorkspaceHookScriptPath", () => {
   it.each([
     ["./scripts/x.sh", "scripts/x.sh"],
     ["scripts/x.sh --log=out.log", "scripts/x.sh"],
-    ["bash .drora/hook.sh", ".drora/hook.sh"],
+    ["bash .zcode/hook.sh", ".zcode/hook.sh"],
     ["bash hook.sh", "hook.sh"],
-    ["node .drora/audit.mjs --log=.drora/audit.log", ".drora/audit.mjs"],
+    ["node .zcode/audit.mjs --log=.zcode/audit.log", ".zcode/audit.mjs"],
     ["python3 tools/check.py arg", "tools/check.py"],
     ['"$CLAUDE_PROJECT_DIR"/hooks/x.sh', "hooks/x.sh"],
-    ['bash "$DRORA_PROJECT_DIR"/x.sh', "x.sh"],
+    ['bash "$ZCODE_PROJECT_DIR"/x.sh', "x.sh"],
   ])("command %s → %s", (value, expected) => {
     expect(command(value)).toBe(expected);
     expect(command(value, true)).toBe(expected);
@@ -103,7 +103,7 @@ describe("identifyWorkspaceHookScriptPath", () => {
     "../x.sh",
     "bash ../x.sh",
     "./a/../x.sh",
-    "${DRORA_PROJECT_DIR}/../x.sh",
+    "${ZCODE_PROJECT_DIR}/../x.sh",
     "/bin/bash x.sh",
     "bash",
     "~/x.sh",
@@ -123,12 +123,12 @@ describe("identifyWorkspaceHookScriptPath", () => {
   // 第二轮 CR-01：按 \s 切分会吞掉非 ASCII 空白，shell 不按它们分词，绑定与执行的文件会不同；
   // % 会被 cmd.exe 展开。第二轮 SG-01：含 : 的路径在 Windows 上是盘符相对路径或备用数据流。
   it.each([
-    "bash .drora/check.sh\u00a0run",
-    "./.drora/check.sh\u00a0",
+    "bash .zcode/check.sh\u00a0run",
+    "./.zcode/check.sh\u00a0",
     "bash\u3000good.sh",
     "bash good.sh\varg",
     "bash good.sh\farg",
-    "node .drora/%OS%.js",
+    "node .zcode/%OS%.js",
     "node C:hook.js",
     "node sub/x:y.js",
   ])("%j 不识别", (value) => {
@@ -138,10 +138,10 @@ describe("identifyWorkspaceHookScriptPath", () => {
   // 第三轮 CR-01：首个 token 可能是 shell 的赋值前缀；cmd.exe 把未加引号的 , = 当分隔符并去掉开头的 @。
   // 这些写法曾把赋值或整串当作脚本路径，绑定的文件不是实际执行的文件，或合法 Hook 被误判 missing。
   it.each([
-    "ENV=decoy/ok bash .drora/h.sh",
+    "ENV=decoy/ok bash .zcode/h.sh",
     "PYTHONPATH=tools/lib python3 tools/check.py",
-    "node,.drora/h.js",
-    "python=.drora/h.py",
+    "node,.zcode/h.js",
+    "python=.zcode/h.py",
     "@scripts/hook.cmd",
     "bash @scripts/h.sh",
     "bash a,b/h.sh",
@@ -155,7 +155,7 @@ describe("identifyWorkspaceHookScriptPath", () => {
 
   // 第四轮 CR-01：Windows 上 command 经 cmd.exe 执行，它把 / 当开关、先在 cwd 找 node.cmd 等同名程序。
   // 不再用字符规则近似 cmd.exe：Windows 上 command 类型一律不识别入口，回到声明级信任（spec §12.9）。
-  it.each(["scripts/x.sh", "./x.sh", "node .drora/h.js", "bash .drora/hook.sh"])(
+  it.each(["scripts/x.sh", "./x.sh", "node .zcode/h.js", "bash .zcode/hook.sh"])(
     "Windows 上 command %j 不识别",
     (value) => {
       expect(
@@ -170,7 +170,7 @@ describe("identifyWorkspaceHookScriptPath", () => {
         { type: "process", command, ...(args ? { args } : {}) },
         "win32",
       );
-    expect(win("node", [".drora/h.js"])).toBe(".drora/h.js");
+    expect(win("node", [".zcode/h.js"])).toBe(".zcode/h.js");
     expect(win("./tools/check.exe")).toBe("tools/check.exe");
     // 无扩展名时 Windows 会按 PATHEXT 补 .cmd/.exe，执行的不是绑定的文件。
     expect(win("./tools/check")).toBeUndefined();
@@ -187,9 +187,9 @@ describe("identifyWorkspaceHookScriptPath", () => {
   // cwd 中的 " $ 反引号仍会被 shell 解释。只保留由 shell 在引号内展开的 "$VAR"/ 写法。
   // 第五轮需确认项：解释器后的无路径名字可能是子命令（node inspect x.js 加载的是 x.js），须带扩展名。
   it.each([
-    "${DRORA_PROJECT_DIR}/x.sh",
-    "$DRORA_PROJECT_DIR/x.sh",
-    'bash "${DRORA_PROJECT_DIR}"/x.sh',
+    "${ZCODE_PROJECT_DIR}/x.sh",
+    "$ZCODE_PROJECT_DIR/x.sh",
+    'bash "${ZCODE_PROJECT_DIR}"/x.sh',
     "bash $CLAUDE_PROJECT_DIR/x.sh",
     "bash hook",
     "node inspect payload.js",
@@ -219,9 +219,9 @@ describe("identifyWorkspaceHookScriptPath", () => {
   });
 
   it.each([
-    [["node", [".drora/audit.mjs", "--log=.drora/audit.log"]], ".drora/audit.mjs"],
+    [["node", [".zcode/audit.mjs", "--log=.zcode/audit.log"]], ".zcode/audit.mjs"],
     [["./scripts/x.sh", ["a b"]], "scripts/x.sh"],
-    [["${DRORA_PROJECT_DIR}/x.sh", []], "x.sh"],
+    [["${ZCODE_PROJECT_DIR}/x.sh", []], "x.sh"],
     [["bash", ["${CLAUDE_PROJECT_DIR}/x.sh"]], "x.sh"],
   ] as const)("process %j → %s", ([file, args], expected) => {
     expect(processHook(file, [...args])).toBe(expected);
@@ -267,22 +267,22 @@ describe("workspace hook snapshot 绑定入口脚本（D24）", () => {
     const workspace = makeRoot();
     await writeHooks(workspace, [
       // process 写法在所有平台都绑定入口，Windows CI 上同样成立。
-      { type: "process", command: "bash", args: [".drora/hook.sh", "--log=.drora/hook.log"] },
+      { type: "process", command: "bash", args: [".zcode/hook.sh", "--log=.zcode/hook.log"] },
     ]);
-    await writeFile(join(workspace, ".drora", "hook.sh"), "echo one\n", "utf8");
-    await writeFile(join(workspace, ".drora", "hook.log"), "a\n", "utf8");
+    await writeFile(join(workspace, ".zcode", "hook.sh"), "echo one\n", "utf8");
+    await writeFile(join(workspace, ".zcode", "hook.log"), "a\n", "utf8");
 
     const before = await snapshotOf(workspace);
     expect(before.hooks[0]?.scriptEntry).toEqual({
-      path: ".drora/hook.sh",
+      path: ".zcode/hook.sh",
       state: { kind: "file", sha256: expect.any(String) },
     });
 
-    await writeFile(join(workspace, ".drora", "hook.log"), "a\nb\n", "utf8");
+    await writeFile(join(workspace, ".zcode", "hook.log"), "a\nb\n", "utf8");
     const dataChanged = await snapshotOf(workspace);
     expect(dataChanged.hooks[0]?.hookDeclarationDigest).toBe(before.hooks[0]?.hookDeclarationDigest);
 
-    await writeFile(join(workspace, ".drora", "hook.sh"), "echo two\n", "utf8");
+    await writeFile(join(workspace, ".zcode", "hook.sh"), "echo two\n", "utf8");
     const scriptChanged = await snapshotOf(workspace);
     expect(scriptChanged.hooks[0]?.hookDeclarationDigest).not.toBe(
       before.hooks[0]?.hookDeclarationDigest,
@@ -291,7 +291,7 @@ describe("workspace hook snapshot 绑定入口脚本（D24）", () => {
 
   it("无法识别入口的声明没有 scriptEntry，digest 与不读脚本时相同", async () => {
     const workspace = makeRoot();
-    await writeHooks(workspace, [{ type: "command", command: "cd .drora && ./hook.sh" }]);
+    await writeHooks(workspace, [{ type: "command", command: "cd .zcode && ./hook.sh" }]);
     const { sources } = await readWorkspaceHookProjectSources({ workingDirectory: workspace });
     const runtimeRoot = resolveWorkspaceHookRuntimeRoot([...sources.map((s) => s.hooks)]);
     const withStates = await snapshotOf(workspace);

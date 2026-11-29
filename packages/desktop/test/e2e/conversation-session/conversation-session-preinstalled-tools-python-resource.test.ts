@@ -17,7 +17,7 @@ describe("Python 真实预装资源（待审核）", () => {
     await $('[data-testid="preinstalled-tools-dialog"]').waitForDisplayed();
     const card = $('[data-testid="preinstalled-tools-card"][data-tool-id="python"]');
     await card.waitForDisplayed();
-    await fetch(`${process.env.DRORA_E2E_PREINSTALL_FIXTURE_URL}/release`);
+    await fetch(`${process.env.ZCODE_E2E_PREINSTALL_FIXTURE_URL}/release`);
     await browser.waitUntil(
       async () =>
         (await card.$('[data-testid="preinstalled-tools-status"]').getAttribute("data-status")) ===
@@ -59,7 +59,7 @@ describe("Python 真实预装资源（待审核）", () => {
             : "Python packages added by the Agent will also be deleted.",
         );
         await browser.saveScreenshot(
-          `${process.env.DRORA_E2E_ARTIFACT_DIR}/python-delete-${locale}-${theme}.png`,
+          `${process.env.ZCODE_E2E_ARTIFACT_DIR}/python-delete-${locale}-${theme}.png`,
         );
         await $('[data-testid="preinstalled-tools-delete-confirm-cancel"]').click();
       }

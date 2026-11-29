@@ -8,7 +8,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { IServiceAccessor } from "@drora/services";
-import { DRORA_JWT_INVALID_BROADCAST_CHANNEL, type IPlatformService } from "@drora/shared";
+import { ZCODE_JWT_INVALID_BROADCAST_CHANNEL, type IPlatformService } from "@drora/shared";
 import { useRootOAuthEffects } from "@/root/useRootOAuthEffects.js";
 
 // confirmed=false → 走 onReauthenticationRequired 分支，便于断言（不触发 reload）。
@@ -84,7 +84,7 @@ describe("JWT-invalid 广播门：恢复窗口挂起与落定重判", () => {
   it("恢复未落定时到达的真实过期广播不弹窗也不吞掉；恢复成功后照常弹出", async () => {
     const gate = mountGate({ hasAuthenticatedUser: false, restoring: true });
     // 恢复窗口内：user=null 但 restoring=true → 挂起而非忽略（弹窗未弹）。
-    gate.broadcast(DRORA_JWT_INVALID_BROADCAST_CHANNEL);
+    gate.broadcast(ZCODE_JWT_INVALID_BROADCAST_CHANNEL);
     expect(requestAlertMock).not.toHaveBeenCalled();
     expect(gate.props.onReauthenticationRequired).not.toHaveBeenCalled();
     await gate.mounted.rerender({
@@ -102,14 +102,14 @@ describe("JWT-invalid 广播门：恢复窗口挂起与落定重判", () => {
 
   it("恢复落定后确为已登出：挂起的广播被丢弃，离线 Vault 不被过期弹窗劫持", async () => {
     const gate = mountGate({ hasAuthenticatedUser: false, restoring: true });
-    gate.broadcast(DRORA_JWT_INVALID_BROADCAST_CHANNEL);
+    gate.broadcast(ZCODE_JWT_INVALID_BROADCAST_CHANNEL);
     await gate.mounted.rerender({
       ...gate.props,
       hasAuthenticatedUser: false,
       isRestoringOAuthSession: false,
     });
     // 已落定且无登录用户：挂起广播被丢弃；随后新广播按原逻辑直接忽略。
-    gate.broadcast(DRORA_JWT_INVALID_BROADCAST_CHANNEL);
+    gate.broadcast(ZCODE_JWT_INVALID_BROADCAST_CHANNEL);
     expect(gate.props.onReauthenticationRequired).not.toHaveBeenCalled();
   });
 });

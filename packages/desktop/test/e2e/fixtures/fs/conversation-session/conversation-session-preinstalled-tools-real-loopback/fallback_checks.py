@@ -30,22 +30,22 @@ def fake_soffice(mode):
     arguments = sys.argv[2:]
     if mode == "managed":
         if "--version" in arguments:
-            sys.exit(subprocess.run([os.environ["DRORA_FALLBACK_ORIGINAL"], *arguments]).returncode)
-        with open(os.environ["DRORA_FALLBACK_MANAGED_LOG"], "a", encoding="utf8") as log:
+            sys.exit(subprocess.run([os.environ["ZCODE_FALLBACK_ORIGINAL"], *arguments]).returncode)
+        with open(os.environ["ZCODE_FALLBACK_MANAGED_LOG"], "a", encoding="utf8") as log:
             for argument in arguments:
                 if argument.startswith("-env:UserInstallation="):
                     log.write(argument + "\n")
-        if os.environ["DRORA_FALLBACK_MODE"] == "sleep":
+        if os.environ["ZCODE_FALLBACK_MODE"] == "sleep":
             time.sleep(60)
             sys.exit(0)
-        Path(os.environ["DRORA_FALLBACK_PARTIAL"]).write_text("failed partial output")
+        Path(os.environ["ZCODE_FALLBACK_PARTIAL"]).write_text("failed partial output")
         sys.exit(78)
-    actual = os.environ["DRORA_FALLBACK_SYSTEM"]
+    actual = os.environ["ZCODE_FALLBACK_SYSTEM"]
     if "--version" in arguments:
         sys.exit(subprocess.run([actual, *arguments]).returncode)
-    with open(os.environ["DRORA_FALLBACK_SYSTEM_LOG"], "a", encoding="utf8") as log:
+    with open(os.environ["ZCODE_FALLBACK_SYSTEM_LOG"], "a", encoding="utf8") as log:
         log.write("run\n")
-    if Path(os.environ["DRORA_FALLBACK_PARTIAL"]).exists():
+    if Path(os.environ["ZCODE_FALLBACK_PARTIAL"]).exists():
         sys.exit(91)
     sys.exit(subprocess.run([actual, *arguments]).returncode)
 
@@ -109,11 +109,11 @@ exec {quoted(actual_system)} "$@"
     env = dict(os.environ, PATH=str(system_dir) + os.pathsep + os.environ["PATH"])
     if WINDOWS:
         env.update({
-            "DRORA_FALLBACK_ORIGINAL": str(backup),
-            "DRORA_FALLBACK_MANAGED_LOG": str(managed_log),
-            "DRORA_FALLBACK_SYSTEM_LOG": str(system_log),
-            "DRORA_FALLBACK_PARTIAL": str(partial),
-            "DRORA_FALLBACK_SYSTEM": str(actual_system),
+            "ZCODE_FALLBACK_ORIGINAL": str(backup),
+            "ZCODE_FALLBACK_MANAGED_LOG": str(managed_log),
+            "ZCODE_FALLBACK_SYSTEM_LOG": str(system_log),
+            "ZCODE_FALLBACK_PARTIAL": str(partial),
+            "ZCODE_FALLBACK_SYSTEM": str(actual_system),
         })
     header = f'''#!/bin/sh
 for arg do
@@ -126,7 +126,7 @@ done
 
     def install_entry(mode):
         if WINDOWS:
-            env["DRORA_FALLBACK_MODE"] = mode
+            env["ZCODE_FALLBACK_MODE"] = mode
             entry.write_text(shim_config("managed"), encoding="utf-8")
         else:
             body = "sleep 60\n" if mode == "sleep" else f"printf 'failed partial output' > {quoted(partial)}\nexit 78\n"

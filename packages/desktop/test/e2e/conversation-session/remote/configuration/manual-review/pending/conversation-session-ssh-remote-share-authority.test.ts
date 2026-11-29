@@ -33,7 +33,7 @@ const syntheticToken = (actor: string) =>
 const LOCAL_TOKEN = syntheticToken("ssh-guide-local-account");
 const REMOTE_TOKEN = syntheticToken("ssh-guide-remote-account");
 const artifactDir = resolve(
-  process.env.DRORA_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/ssh-share-authority",
+  process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/ssh-share-authority",
 );
 
 describe(`${MARKER}: 远端分享账号权威与未登录拒绝`, () => {
@@ -78,7 +78,7 @@ describe(`${MARKER}: 远端分享账号权威与未登录拒绝`, () => {
             displayName: "SSH guide local",
             username: "ssh-guide-local-user",
           }),
-          drorajwttoken: LOCAL_TOKEN,
+          zcodejwttoken: LOCAL_TOKEN,
         });
         await writeFile(localPath, JSON.stringify(local), { mode: 0o600 });
       },
@@ -162,7 +162,7 @@ describe(`${MARKER}: 远端分享账号权威与未登录拒绝`, () => {
     // stop 是 Server 根命令，server stop 会误走旧 CLI，无法正确切换本 case 的 API 环境。
     const restarted = await runSSHCommand(
       prepared.config,
-      `"$HOME/.drora/server/bin/drora" stop --json; kill -TERM ${core.supervisorPid}; DRORA_BASE_URL='http://127.0.0.1:${remotePort}' "$HOME/.drora/server/bin/drora" serve --daemon --json`,
+      `"$HOME/.drora/server/bin/drora" stop --json; kill -TERM ${core.supervisorPid}; ZCODE_BASE_URL='http://127.0.0.1:${remotePort}' "$HOME/.drora/server/bin/drora" serve --daemon --json`,
       { timeoutMs: 60_000 },
     );
     expect(restarted.code).toBe(0);
@@ -174,7 +174,7 @@ describe(`${MARKER}: 远端分享账号权威与未登录拒绝`, () => {
       expectedPath: task.workspacePath,
       timeoutMs: 180_000,
     });
-    const setRemote = `const fs=await import('node:fs/promises');const p=process.env.HOME+'/.drora/v2/credentials.json';const d=JSON.parse(await fs.readFile(p,'utf8'));Object.assign(d,{'oauth:active_provider':'zai','oauth:zai:access_token':${JSON.stringify(REMOTE_TOKEN)},drorajwttoken:${JSON.stringify(REMOTE_TOKEN)}});await fs.writeFile(p,JSON.stringify(d),{mode:384});`;
+    const setRemote = `const fs=await import('node:fs/promises');const p=process.env.HOME+'/.drora/v2/credentials.json';const d=JSON.parse(await fs.readFile(p,'utf8'));Object.assign(d,{'oauth:active_provider':'zai','oauth:zai:access_token':${JSON.stringify(REMOTE_TOKEN)},zcodejwttoken:${JSON.stringify(REMOTE_TOKEN)}});await fs.writeFile(p,JSON.stringify(d),{mode:384});`;
     const runtime = JSON.parse(
       (await runSSHCommand(prepared.config, 'cat "$HOME/.drora/server/current.json"')).stdout,
     );
@@ -203,7 +203,7 @@ describe(`${MARKER}: 远端分享账号权威与未登录拒绝`, () => {
     facts.remoteAccountSelected = true;
 
     const removeRemote =
-      "const fs=await import('node:fs/promises');const p=process.env.HOME+'/.drora/v2/credentials.json';const d=JSON.parse(await fs.readFile(p,'utf8'));for(const k of ['oauth:active_provider','oauth:zai:access_token','drorajwttoken'])delete d[k];await fs.writeFile(p,JSON.stringify(d),{mode:384});";
+      "const fs=await import('node:fs/promises');const p=process.env.HOME+'/.drora/v2/credentials.json';const d=JSON.parse(await fs.readFile(p,'utf8'));for(const k of ['oauth:active_provider','oauth:zai:access_token','zcodejwttoken'])delete d[k];await fs.writeFile(p,JSON.stringify(d),{mode:384});";
     expect(
       (
         await runSSHCommand(

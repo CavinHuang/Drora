@@ -22,13 +22,13 @@ describe("虚拟项目多目录冷恢复", () => {
   after(async () => {
     const capture = process.env.E2E_PROVIDER_CAPTURE_PATH;
     if (capture)
-      await copyFile(capture, join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP16-network.json"));
-    await browser.saveScreenshot(join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP16-final.png"));
+      await copyFile(capture, join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP16-network.json"));
+    await browser.saveScreenshot(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP16-final.png"));
     await clearAppData();
   });
   it("VP16：运行实例保持旧 roots，完整进程重建才采用新 roots，cwd 与主目录配置链不变", async function () {
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 45_000);
-    const home = process.env.DRORA_E2E_HOME_DIR!;
+    const home = process.env.ZCODE_E2E_HOME_DIR!;
     if (
       !home ||
       // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
@@ -40,13 +40,13 @@ describe("虚拟项目多目录冷恢复", () => {
     for (const [i, root] of roots.entries()) {
       const name = ["A", "B", "C"][i];
       await mkdir(join(root, ".agents", "skills", "probe"), { recursive: true });
-      await mkdir(join(root, ".drora", "agents"), { recursive: true });
+      await mkdir(join(root, ".zcode", "agents"), { recursive: true });
       await writeFile(
         join(root, ".agents", "skills", "probe", "SKILL.md"),
         `---\nname: probe\ndescription: E2E_VP16_SKILL_${name}\n---\nFixture skill.\n`,
       );
       await writeFile(
-        join(root, ".drora", "agents", "review.md"),
+        join(root, ".zcode", "agents", "review.md"),
         `---\nname: review\ndescription: E2E_VP16_SUBAGENT_${name}\n---\nFixture agent.\n`,
       );
       await writeFile(
@@ -132,7 +132,7 @@ describe("虚拟项目多目录冷恢复", () => {
     await $(`[data-testid="${testId(TID_TASK_ITEM, taskId!)}"]`).click();
     await inspect("COLD", "C");
     expect(await readTask()).toBe(taskId);
-    await browser.saveScreenshot(join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP16-cold-roots.png"));
+    await browser.saveScreenshot(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP16-cold-roots.png"));
   });
 });
 

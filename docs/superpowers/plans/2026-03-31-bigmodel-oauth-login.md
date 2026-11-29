@@ -45,7 +45,7 @@
 | `packages/ui/src/App.tsx` | 右上角：未登录显示登录按钮，已登录显示退出按钮; +onLogin prop |
 | `packages/ui/src/store/index.ts` | 删除 MOCK_USER 相关；新增 oauthError 字段用于 Root→LoginDialog 错误传递 |
 | `packages/web/src/main.tsx` | platform 适配（-loginSuccess/-logout; +空实现） |
-| `AGENTS.md` | 更新 window.drora 允许列表 |
+| `AGENTS.md` | 更新 window.zcode 允许列表 |
 
 ### Deleted files
 | File |
@@ -147,7 +147,7 @@ export const BIGMODEL_OAUTH_CONFIG = {
 import type { SSHConnectOptions } from "./index.js";
 
 /**
- * 平台操作接口 —— 替代直接访问 window.drora
+ * 平台操作接口 —— 替代直接访问 window.zcode
  *
  * 定义需要宿主环境（Electron main / Web server）参与的操作。
  * Desktop 和 Web 各自提供不同的实现，UI 层通过此接口统一消费。
@@ -640,7 +640,7 @@ import { PlatformChannels, InternalChannels } from "@drora/shared";
  * loginSuccess/logout 已删除：登录/登出不再涉及窗口切换，
  * 完全在 UI/Hook 层通过 credentialService + Zustand 处理。
  */
-contextBridge.exposeInMainWorld("drora", {
+contextBridge.exposeInMainWorld("zcode", {
   connectRemote: (options: SSHConnectOptions) =>
     ipcRenderer.invoke(PlatformChannels.ConnectRemote, options),
   /** renderer 日志通过 IPC 传到 main 进程统一存储 */
@@ -696,21 +696,21 @@ ipcRenderer.on(InternalChannels.ServicePort, (event) => {
 });
 ```
 
-- [ ] **Step 2: 修改 globals.d.ts — 同步更新 window.drora 类型**
+- [ ] **Step 2: 修改 globals.d.ts — 同步更新 window.zcode 类型**
 
 替换 `packages/client/src/globals.d.ts` 为：
 ```ts
 import type { SSHConnectOptions } from "@drora/shared";
 
 /**
- * window.drora 类型定义 —— 仅包含需要 main 进程参与的平台操作
+ * window.zcode 类型定义 —— 仅包含需要 main 进程参与的平台操作
  *
  * 凭据管理已迁移到 ICredentialService（通过 RPC），不再经过此接口。
  * loginSuccess/logout 已删除：登录/登出不再涉及窗口切换。
  */
 declare global {
   interface Window {
-    drora: {
+    zcode: {
       connectRemote(options: SSHConnectOptions): Promise<{ success: boolean; error?: string }>;
       /** renderer 日志通过 IPC 传到 main 进程统一存储 */
       log(level: "info" | "warn" | "error", args: unknown[]): void;
@@ -951,19 +951,19 @@ git commit -m "feat(desktop): add protocol registration, deep link routing; remo
 ```ts
 // Desktop 平台操作实现：通过 preload bridge 调用 main 进程
 const desktopPlatform: IPlatformService = {
-  selectDirectory: () => window.drora.selectDirectory(),
+  selectDirectory: () => window.zcode.selectDirectory(),
   activateOrSetWorkspace: (path) =>
-    window.drora.activateOrSetWorkspace?.(path) ?? Promise.resolve({ activated: false }),
-  connectRemote: (options: SSHConnectOptions) => window.drora.connectRemote(options),
-  openExternal: (url) => window.drora.openExternal(url),
-  registerOAuthState: (state) => window.drora.registerOAuthState(state),
-  onOAuthCallback: (cb) => window.drora.onOAuthCallback(cb),
-  notifyRendererReady: () => window.drora.notifyRendererReady(),
-  syncWindowTabs: (paths) => window.drora.syncWindowTabs(paths),
-  onFocusTab: (handler) => window.drora.onFocusTab(handler),
-  onNewTab: (handler) => window.drora.onNewTab(handler),
-  onNewTask: (handler) => window.drora.onNewTask(handler),
-  addRecentDocument: (path) => window.drora.addRecentDocument(path),
+    window.zcode.activateOrSetWorkspace?.(path) ?? Promise.resolve({ activated: false }),
+  connectRemote: (options: SSHConnectOptions) => window.zcode.connectRemote(options),
+  openExternal: (url) => window.zcode.openExternal(url),
+  registerOAuthState: (state) => window.zcode.registerOAuthState(state),
+  onOAuthCallback: (cb) => window.zcode.onOAuthCallback(cb),
+  notifyRendererReady: () => window.zcode.notifyRendererReady(),
+  syncWindowTabs: (paths) => window.zcode.syncWindowTabs(paths),
+  onFocusTab: (handler) => window.zcode.onFocusTab(handler),
+  onNewTab: (handler) => window.zcode.onNewTab(handler),
+  onNewTask: (handler) => window.zcode.onNewTask(handler),
+  addRecentDocument: (path) => window.zcode.addRecentDocument(path),
 };
 ```
 
@@ -1597,13 +1597,13 @@ git commit -m "chore(desktop): remove login window, old login e2e tests, fix see
   mac: {
 ```
 
-- [ ] **Step 2: 修改 AGENTS.md — 更新 window.drora 允许列表和描述**
+- [ ] **Step 2: 修改 AGENTS.md — 更新 window.zcode 允许列表和描述**
 
 在 `AGENTS.md` 第 92 行，更新"包括登录窗口"为"包括远程窗口"（删除登录窗口引用）。
 
 第 99 行更新为：
 ```
-* `window.drora` 上只剩 `selectDirectory`、`activateOrSetWorkspace`、`connectRemote`、`log`、`openExternal`、`registerOAuthState`、`onOAuthCallback`、`notifyRendererReady`，不包含 credential
+* `window.zcode` 上只剩 `selectDirectory`、`activateOrSetWorkspace`、`connectRemote`、`log`、`openExternal`、`registerOAuthState`、`onOAuthCallback`、`notifyRendererReady`，不包含 credential
 ```
 
 - [ ] **Step 3: 验证**

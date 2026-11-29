@@ -1,6 +1,6 @@
 import {
   normalizeUnknownError,
-  DRORA_AGENT_PROVIDER_NOT_READY_CODE,
+  ZCODE_AGENT_PROVIDER_NOT_READY_CODE,
   type DroraProvider,
   type DroraError,
 } from "@drora/shared";
@@ -23,7 +23,7 @@ export function buildModelConfigMissingUiError(): ModelConfigMissingUiError {
 
 export function isProviderNotReadyError(error: unknown): boolean {
   return (
-    normalizeUnknownError(error).code === DRORA_AGENT_PROVIDER_NOT_READY_CODE
+    normalizeUnknownError(error).code === ZCODE_AGENT_PROVIDER_NOT_READY_CODE
   );
 }
 

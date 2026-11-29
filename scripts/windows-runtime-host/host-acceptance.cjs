@@ -36,7 +36,7 @@ for (const level of ["log", "warn", "error"]) {
 const nativeMarker = "[windows-runtime-host:exit] ";
 const buildDir = resolve(process.argv[2]);
 const { spawnWindowsRuntimeHost } = require(join(buildDir, "adapter.cjs"));
-process.env.DRORA_RUNTIME_HOST_PATH = join(buildDir, "drora-runtime-host.exe");
+process.env.ZCODE_RUNTIME_HOST_PATH = join(buildDir, "drora-runtime-host.exe");
 const fixture = join(buildDir, "drora-runtime-host-acceptance.exe");
 async function create(mode) {
   const abort = new AbortController();

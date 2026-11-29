@@ -50,7 +50,7 @@ import {
 const OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
 const OAUTH_PROFILE_TIMEOUT_MS = 10_000;
 const COMPLETED_POLLING_STATE_GRACE_MS = 30 * 1000;
-const DRORA_JWT_TOKEN_KEY = "drorajwttoken";
+const ZCODE_JWT_TOKEN_KEY = "zcodejwttoken";
 const log = (...args: unknown[]) =>
   console.log(formatLogPrefix("oauthService", process.pid), ...args);
 const serviceLog = createServiceLogger("oauthService");
@@ -314,7 +314,7 @@ export class OAuthService implements IOAuthService {
     }
 
     const tokens = [
-      DRORA_JWT_TOKEN_KEY,
+      ZCODE_JWT_TOKEN_KEY,
       ...(activeProvider === ZAI_CN_PROVIDER_ID ? [] : [`oauth:${activeProvider}:access_token`]),
     ].map((key) => ({
       key,
@@ -380,9 +380,9 @@ export class OAuthService implements IOAuthService {
 
     if (isZaiOAuthProvider(activeProvider)) {
       if (!droraJwtToken) {
-        // sidebar 登录入口之前只看缓存 user_info，会把“缺少 drorajwttoken”的状态误判成已登录。
-        // 这里补充 drorajwttoken 门槛，确保没有后端 JWT 时统一按未登录处理。
-        log("restoreCachedSession skipped: missing drorajwttoken:", activeProvider);
+        // sidebar 登录入口之前只看缓存 user_info，会把“缺少 zcodejwttoken”的状态误判成已登录。
+        // 这里补充 zcodejwttoken 门槛，确保没有后端 JWT 时统一按未登录处理。
+        log("restoreCachedSession skipped: missing zcodejwttoken:", activeProvider);
         return { status: "signed-out" };
       }
     }
@@ -397,7 +397,7 @@ export class OAuthService implements IOAuthService {
     expectedProfile: OAuthUserProfile,
     expectedJwt: string,
     expectedSnapshot: Readonly<Record<string, string | null>>,
-    credentialKey = DRORA_JWT_TOKEN_KEY,
+    credentialKey = ZCODE_JWT_TOKEN_KEY,
   ): Promise<boolean> {
     const invalidated = await this.runSessionMutation(async () => {
       const snapshot = await this.repo.loadSessionSnapshot();
@@ -703,7 +703,7 @@ export class OAuthService implements IOAuthService {
           activeProvider,
           {
             ...tokenSet,
-            droraJwtToken: tokenSet.droraJwtToken ?? snapshot[DRORA_JWT_TOKEN_KEY] ?? undefined,
+            droraJwtToken: tokenSet.droraJwtToken ?? snapshot[ZCODE_JWT_TOKEN_KEY] ?? undefined,
           },
           withProviderProfileSchema(activeProvider, profile),
         ))

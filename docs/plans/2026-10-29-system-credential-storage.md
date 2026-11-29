@@ -53,7 +53,7 @@ droraCredentialFormat: 2；恢复旧 current 指针、应用旧制品、崩溃�
 
 首次从旧 Supervisor 在线更新时，候选新 Core 由旧 owner 托管，若立刻迁移会先于
 新回滚保护生效。新 Supervisor 在 fork Core 时显式传入内部环境标记
-DRORA_SERVER_CREDENTIAL_FORMAT=2；旧 owner 没有此标记时，候选
+ZCODE_SERVER_CREDENTIAL_FORMAT=2；旧 owner 没有此标记时，候选
 Core 暂时注入仅 v1 的兼容 cipher，不迁移且拒绝已有 v2，直到既有 handoff 重启为新
 Supervisor 后再使用 v2。标记只属于进程装配，不是用户配置，不改变外部协议。
 因此旧 owner 失败可安全回滚；新 owner 写入 v2 后只能回滚到支持 v2 的制品。
@@ -98,7 +98,7 @@ RPC 帧，修正探针为字节读取后通过，两轮测试进程及临时目�
 远端构建和相关原生依赖/Docker 工程测试 6/6 通过。未在真实 SSH/WSL/Linux 容器执行。
 
 - 独立 Server（未由 Desktop 请求准备密钥）在开放 HTTP/stdio 服务前初始化凭据后端。没有系统库时，管理员须显式
-  提供 `DRORA_CREDENTIAL_SECRET` 或 `DRORA_CREDENTIAL_SECRET_FILE`；二者不可同时设置。
+  提供 `ZCODE_CREDENTIAL_SECRET` 或 `ZCODE_CREDENTIAL_SECRET_FILE`；二者不可同时设置。
   文件是管理员管理的只读 secret，32–4096 字节，按原字节读取、不 trim，不自动生成或
   写入凭据目录。文件内容只留在 owner 内存，不注入子进程；子进程继承文件位置。
   Docker 启动脚本挂载该文件并传递文件位置；缺少配置时明确停止，不恢复弱密钥兜底。
@@ -132,7 +132,7 @@ CLI 类型 34 项任务、根/CLI lint 与架构检查通过。新增断言仍�
   改用私有文件密钥；独立 CLI、Server 等其他进程不变。
 - 同一规范化凭据路径对应一个系统凭据条目；开发、正式、测试目录相互隔离。
   创建密钥复用跨进程锁，首次并发启动不得产生互不兼容的密钥。
-- 保留既有 `DRORA_CREDENTIAL_SECRET`，作为明确配置的无桌面/受管环境密钥来源；
+- 保留既有 `ZCODE_CREDENTIAL_SECRET`，作为明确配置的无桌面/受管环境密钥来源；
   不自动生成弱密钥、不把密钥写到普通配置/日志/环境变量。Desktop 请求的远端随机密钥
   仅保存在上述私有专用文件，不为子进程注入主密钥。
 - 读取旧明文和 `enc:v1` 使用既有解码规则；正常读取时在文件锁内迁移可读旧记录。
@@ -285,7 +285,7 @@ Main.getKey 失败（keyring 锁内）
   再在自己的进程写盘，单看“加密时密钥是否最新”无法发现。规则：先加密后写盘的写请求
   （Host 凭据服务的 `save`、`updateMany`、`deleteUnreadable`，CLI 共享存储的 `updateMany`、
   `saveReplacing`）在加密前领取恢复代次，由凭据文件锁内的代次屏障一直保护到写盘；代次
-  变化即以 `DRORA_CREDENTIAL_STORE_CHANGED` 拒绝且不写盘，调用方按当前存储重试，重试时
+  变化即以 `ZCODE_CREDENTIAL_STORE_CHANGED` 拒绝且不写盘，调用方按当前存储重试，重试时
   缓存复核换用当前密钥。已在登录等流程的代次作用域内时沿用外层代次。锁内加密（迁移、
   OAuth 会话修订号）无需提前领取：重置也要取同一把锁，二者不会交错。
   领取的代次作用域只覆盖加密与锁内写盘；提交后的变更通知在作用域外执行，监听启动的后台
@@ -484,7 +484,7 @@ Desktop 创建的系统库条目，同样不可用。只放开候选 Core 也不
 - 冲突判定：共享目录的 `credential-source` 为 `os`，或共享文件含 `enc:v2:os:`。只在
   Desktop 发起的准备命令（`serve`/`update --prepare-credentials`）中判定；判定与原有
   密钥准备在同一组共享锁（凭据文件锁 → 密钥锁）内完成，Desktop 不能在中间固定来源。
-- 例外：Server 配置了显式密钥（`DRORA_CREDENTIAL_SECRET` / `DRORA_CREDENTIAL_SECRET_FILE`），
+- 例外：Server 配置了显式密钥（`ZCODE_CREDENTIAL_SECRET` / `ZCODE_CREDENTIAL_SECRET_FILE`），
   且共享文件已含 `enc:v2:env:` 时，保持共享库。显式密钥优先于 OS 标记，Server 能读这些条目，
   切到空库会让非 allowlist 凭据失效；共享库已有 v2 说明主机已运行 ≥3.18 的 owner，
   回滚保护不允许退回旧 owner，不存在旧候选 Core 拒绝 v2 的问题。
@@ -498,12 +498,12 @@ Desktop 创建的系统库条目，同样不可用。只放开候选 Core 也不
   由服务（`serve --daemon`，不带准备参数）拉起的 Core 会选中无密钥的自有库，在系统库可用时
   创建 OS 密钥并固定来源，之后的准备不再生成文件密钥。
 - 判定结果以该目录是否存在为唯一事实，创建后不回退。Core 每次启动只读取该事实，不创建
-  目录或密钥：目录存在时把文件路径写入进程环境 `DRORA_CREDENTIALS_FILE`，否则清除该变量。
+  目录或密钥：目录存在时把文件路径写入进程环境 `ZCODE_CREDENTIALS_FILE`，否则清除该变量。
   只有 `ENOENT` 表示不存在；权限、I/O 错误或该路径不是目录时启动失败，不改选共享库。
   Core 内的凭据服务、Provisioning、兼容 cipher，以及 Core 拉起的 Agent，都按该变量解析
   凭据文件。该变量是进程装配，不是用户配置，Desktop 不设置。
 - Desktop 不采用该变量：Desktop Main 在启动最早阶段删除从启动环境继承的
-  `DRORA_CREDENTIALS_FILE`。Main 的系统 cipher、Host 的凭据服务与 Provisioning、
+  `ZCODE_CREDENTIALS_FILE`。Main 的系统 cipher、Host 的凭据服务与 Provisioning、
   Desktop 拉起的 Agent 因此都只使用 Desktop 数据根下的 `credentials.json`。否则从设置了
   该变量的 shell 或 `launchctl` 环境启动的 Desktop 会整体改用外部指定的凭据库。
 - 兼容 cipher 与回滚保护语义不变。旧 owner 下的候选 Core 运行在 Server 自有库上，该库
@@ -522,7 +522,7 @@ Desktop 准备命令（持共享凭据文件锁 → 密钥锁）
   │    ─▶ 临时目录内发布 credential-secret ─▶ rename 为 <server-root>/credentials/
   └─ 未固定 ───▶ 原逻辑：准备 ~/.drora/v2/credential-secret
 Core 启动（只读判定；非 ENOENT 错误或非目录直接失败）
-  ├─ <server-root>/credentials/ 存在 ─▶ DRORA_CREDENTIALS_FILE=<server-root>/credentials/credentials.json
+  ├─ <server-root>/credentials/ 存在 ─▶ ZCODE_CREDENTIALS_FILE=<server-root>/credentials/credentials.json
   └─ 不存在 ─────────────────────────▶ 清除变量，使用 ~/.drora/v2/credentials.json
        └─ Agent 子进程继承同一变量，与 Core 读写同一文件
 ```
@@ -538,7 +538,7 @@ Core 启动（只读判定；非 ENOENT 错误或非目录直接失败）
   `conversation-session-ssh-remote-shared-desktop-credentials` 通过
   （`local-docker-20261111153313-7c08ce`）：共享库字节不变，自有目录 700、密钥 600，
   Provisioning 以 `enc:v2:env:` 写入自有库；回复延迟窗口内 Agent（进程标题 `drora-cli`）
-  及其插件子进程的 `DRORA_CREDENTIALS_FILE` 均指向自有文件。远端 Agent 在回合结束后退出，
+  及其插件子进程的 `ZCODE_CREDENTIALS_FILE` 均指向自有文件。远端 Agent 在回合结束后退出，
   只能在运行窗口内观测。回归 `ssh-remote-provisioning-ready`（`local-docker-20261111153529-641953`）、
   `ssh-remote-server-fault`（`local-docker-20261111153738-5688d6`）、
   `remote-install-progress`（`local-docker-20261111154154-6f5298`）通过；
@@ -549,7 +549,7 @@ Core 启动（只读判定；非 ENOENT 错误或非目录直接失败）
   （`desktop-e2e-20261111154435847-p44762-3719331611725e70`）；pending `system-credential-storage`、
   `system-credential-owner` 2/2（`desktop-e2e-20261111154746936-p57806-da1856580749aa39`）。
 - Desktop 忽略继承变量（2026-11-16）：按 Main 入口顺序执行早期 bootstrap 后读取解析结果。设置
-  `DRORA_CREDENTIALS_FILE=/tmp/server/credentials.json` 时，修复前解析为该路径，修复后变量已删除，
+  `ZCODE_CREDENTIALS_FILE=/tmp/server/credentials.json` 时，修复前解析为该路径，修复后变量已删除，
   解析为 `{HOME}/.drora/v2/credentials.json`；未设置时结果不变。未启动完整 Desktop 检查 Host 进程环境。
 - 未验证：真实 macOS 经 SSH 连接装有 Desktop 的 Mac、Windows 远端、systemd/launchd 服务模式。
 

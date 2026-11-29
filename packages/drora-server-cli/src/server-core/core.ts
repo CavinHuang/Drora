@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import {
   createLegacyServerCredentialCipher,
   resolveServerCredentialFile,
-  DRORA_CREDENTIALS_FILE_ENV,
+  ZCODE_CREDENTIALS_FILE_ENV,
 } from "@drora/shared/credential-security";
 import {
   createServerHostServices,
@@ -10,11 +10,11 @@ import {
   materializeDroraBuiltinProviderConfig,
   getAppConfigDir,
   getCredentialsFilePath,
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   createTopicResourcePeers,
 } from "@drora/services/node";
 import { IDroraAgentService } from "@drora/services";
-import { DRORA_APP_VERSION_ENV, DRORA_VERSION } from "@drora/shared";
+import { ZCODE_APP_VERSION_ENV, ZCODE_VERSION } from "@drora/shared";
 import { createCoreHttpServer } from "./http.js";
 import { createIngressToken } from "./ingressToken.js";
 import { installParentDisconnectHandler } from "./parentDisconnect.js";
@@ -27,14 +27,14 @@ import {
 } from "../contracts.js";
 import { resolveServerLayout } from "../runtime/paths.js";
 
-declare const __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__: string | undefined;
+declare const __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__: string | undefined;
 
 export async function runServerCore(generation: number): Promise<void> {
-  // Bug 原因：Agent 的模型请求头从 DRORA_APP_VERSION 读 App 版本，缺失时回退到 CLI 包版本
+  // Bug 原因：Agent 的模型请求头从 ZCODE_APP_VERSION 读 App 版本，缺失时回退到 CLI 包版本
   // （0.17.0）。本地由 Desktop main 注入；远端 Core 由 SSH/WSL/Docker exec → Supervisor fork 拉起，
   // 整条链都没有这个 env，远端请求于是报 0.17.0（按客户端版本拦截的网关会拒绝）。升级时旧 Supervisor
   // 会拉起新 release 的 Core，所以只能由 Core 用自身编译期版本写入，Agent spawn 时继承。
-  process.env[DRORA_APP_VERSION_ENV] = DRORA_VERSION;
+  process.env[ZCODE_APP_VERSION_ENV] = ZCODE_VERSION;
   let shutdown: ((reason: string) => Promise<void>) | undefined;
   let parentDisconnected = false;
   let disposeParentDisconnectHandler = (): void => undefined;
@@ -42,7 +42,7 @@ export async function runServerCore(generation: number): Promise<void> {
     if (shutdown) void shutdown("parent-disconnected");
     else parentDisconnected = true;
   });
-  const layout = resolveServerLayout(process.env.DRORA_SERVER_ROOT?.trim());
+  const layout = resolveServerLayout(process.env.ZCODE_SERVER_ROOT?.trim());
   // Bug 原因（ZCT-2120452663971209216）：共享库被同机 Desktop 固定为系统库后，Core 读不到其密钥。
   // 准备命令此时已创建 Server 自有库；Core 只读该事实，并在任何凭据读写方创建前写入或清除
   // 进程环境，Core 内的凭据服务、兼容 cipher 和拉起的 Agent 由此指向同一文件。
@@ -51,27 +51,27 @@ export async function runServerCore(generation: number): Promise<void> {
     serverFilePath: layout.serverCredentialsFile,
   });
   if (credentialsFile === layout.serverCredentialsFile) {
-    process.env[DRORA_CREDENTIALS_FILE_ENV] = credentialsFile;
+    process.env[ZCODE_CREDENTIALS_FILE_ENV] = credentialsFile;
   } else {
-    delete process.env[DRORA_CREDENTIALS_FILE_ENV];
+    delete process.env[ZCODE_CREDENTIALS_FILE_ENV];
   }
   const topicResourcePeers = createTopicResourcePeers();
   const explicitDroraBuiltinProviderConfigFilePath =
-    process.env[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]?.trim();
+    process.env[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]?.trim();
   // Built-in Config 物化到所属 Environment 配置根（~/.drora/v2）而不是 release 自带的 runtime 目录：
   // release 目录是不可变的，同一 releaseId 重装时 assertExistingReleaseMatches 会重算整棵树的
   // 内容哈希，多出的物化文件会让校验失败。
   const droraBuiltinProviderConfigFilePath = explicitDroraBuiltinProviderConfigFilePath
     ? explicitDroraBuiltinProviderConfigFilePath
-    : typeof __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__ === "string"
+    : typeof __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__ === "string"
       ? await materializeDroraBuiltinProviderConfig({
           environmentConfigRoot: getAppConfigDir(),
-          content: __DRORA_BUILTIN_PROVIDER_CONFIG_JSON__,
+          content: __ZCODE_BUILTIN_PROVIDER_CONFIG_JSON__,
         })
       : undefined;
   if (!droraBuiltinProviderConfigFilePath) {
     throw new Error(
-      `当前构建未嵌入 Drora Built-in Provider Config，且未设置 ${DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV}`,
+      `当前构建未嵌入 Drora Built-in Provider Config，且未设置 ${ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV}`,
     );
   }
   const sourceServerId = (await resolveCoreServerId()) ?? hostname() ?? "drora-server";
@@ -115,9 +115,9 @@ export async function runServerCore(generation: number): Promise<void> {
     type: "ready",
     host: http.host,
     port: http.port,
-    version: DRORA_VERSION,
-    ...(process.env.DRORA_SERVER_RELEASE_ID?.trim()
-      ? { releaseId: process.env.DRORA_SERVER_RELEASE_ID.trim() }
+    version: ZCODE_VERSION,
+    ...(process.env.ZCODE_SERVER_RELEASE_ID?.trim()
+      ? { releaseId: process.env.ZCODE_SERVER_RELEASE_ID.trim() }
       : {}),
     generation,
   });

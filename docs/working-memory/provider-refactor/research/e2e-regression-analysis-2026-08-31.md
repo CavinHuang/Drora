@@ -59,7 +59,7 @@ legacy family mode / selectedKey
 - Samantha 工作区：独立 worktree
 - MacBook Pro 标准仓库：`/Users/dev/Desktop/projects/Z.AI/drora`
 - 两端提交：`21c38683e1 test(ui): remove stale built-in model label assertion`
-- MacBook Pro 使用已有标准 bootstrap/build 结果；执行时设置 `DRORA_E2E_SKIP_BUILD=1`、`DRORA_E2E_SKIP_AGENT_BUILD=1`，没有修改系统配置。
+- MacBook Pro 使用已有标准 bootstrap/build 结果；执行时设置 `ZCODE_E2E_SKIP_BUILD=1`、`ZCODE_E2E_SKIP_AGENT_BUILD=1`，没有修改系统配置。
 
 ### 2.2 四轮原生 Desktop E2E
 

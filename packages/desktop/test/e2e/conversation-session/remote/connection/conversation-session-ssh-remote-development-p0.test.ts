@@ -41,7 +41,7 @@ describe(`${CASE_MARKER}: SSH 远端开发基础能力 P0`, () => {
     this.timeout(20 * 60_000);
     config = readSSHRuntimeConfig(CASE_MARKER);
     // Bugfix：远端 E2E fixture 也必须落在专用隔离根目录，不能写入系统临时目录。
-    fixturePath = posix.join(config.workspacePaths[0], ".drora-e2e", `ssh-p0-dev-${Date.now()}`);
+    fixturePath = posix.join(config.workspacePaths[0], ".zcode-e2e", `ssh-p0-dev-${Date.now()}`);
     if (!isCaseFixturePath(fixturePath, config.workspacePaths[0])) {
       throw new Error(`${CASE_MARKER}: 非法远端 fixture path`);
     }
@@ -277,7 +277,7 @@ async function waitForWorkspaceFileTreeRow(path: string): Promise<void> {
 
 function isCaseFixturePath(value: string, workspaceRoot: string): boolean {
   return (
-    posix.dirname(value) === posix.join(workspaceRoot, ".drora-e2e") &&
+    posix.dirname(value) === posix.join(workspaceRoot, ".zcode-e2e") &&
     /^ssh-p0-dev-\d+$/u.test(posix.basename(value))
   );
 }

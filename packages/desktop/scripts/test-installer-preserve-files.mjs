@@ -41,8 +41,8 @@ if (process.platform !== "win32") {
         `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
         `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
         `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
-        `/DDRORA_INSTALLER_NSH=${installerNshPath}`,
-        `/DDRORA_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
+        `/DZCODE_INSTALLER_NSH=${installerNshPath}`,
+        `/DZCODE_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
         // 夹具只校验文件字节，不执行该载荷；避免 32 位 NSIS 将 System32 重定向到 SysWOW64。
         `/DFIXTURE_EXE=${fixturePath}`,
         `/DOUTPUT_FILE=${uninstallerOutput}`,
@@ -77,8 +77,8 @@ if (process.platform !== "win32") {
         `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
         `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
         `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
-        `/DDRORA_INSTALLER_NSH=${installerNshPath}`,
-        `/DDRORA_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
+        `/DZCODE_INSTALLER_NSH=${installerNshPath}`,
+        `/DZCODE_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
         `/DFIXTURE_EXE=${fixturePath}`,
         `/DOUTPUT_FILE=${outputPath}`,
         fixturePath,
@@ -114,11 +114,11 @@ if (process.platform !== "win32") {
       `/DNSIS_INCLUDE_DIR=${resolve(nsisDir, "Include")}`,
       `/DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${resolve(appBuilderLibDir, "templates/nsis/include")}`,
       `/DNSIS_PLUGIN_DIR=${resolve(nsisResourcesDir, "plugins/x86-unicode")}`,
-      `/DDRORA_INSTALLER_NSH=${installerNshPath}`,
-      `/DDRORA_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
+      `/DZCODE_INSTALLER_NSH=${installerNshPath}`,
+      `/DZCODE_INSTALLER_PROCESS_HELPER=${resolve(desktopDir, `bundled-tools/win32-${process.arch}/runtime-host/drora-installer-process-helper.exe`)}`,
       `/DFIXTURE_EXE=${fixturePath}`,
       `/DOUTPUT_FILE=${failureOutputPath}`,
-      `/DDRORA_UNINSTALLER_LOG_PATH=${failureLogPath}`,
+      `/DZCODE_UNINSTALLER_LOG_PATH=${failureLogPath}`,
       "/DFAIL_DELETE",
       fixturePath,
     ];
@@ -188,7 +188,7 @@ if (process.platform !== "win32") {
       recoveryArgs.push(
         `/DOUTPUT_FILE=${recoveryOutputPath}`,
         "/DRECOVERY_TEST",
-        `/DDRORA_INSTALLER_DEFAULT_LOG_PATH=${installerLogPath}`,
+        `/DZCODE_INSTALLER_DEFAULT_LOG_PATH=${installerLogPath}`,
         `/DOLD_CLEANUP_EXE=${installSucceeds ? legacySelfUninstaller : failureOutputPath}`,
       );
       if (scenario.startsWith("self-manifest")) recoveryArgs.push("/DSELF_MANIFEST");
@@ -285,7 +285,7 @@ if (process.platform !== "win32") {
 
     process.stdout.write("[installer-preserve-files] passed\n");
   } finally {
-    if (process.env.DRORA_KEEP_INSTALLER_FIXTURE !== "1") {
+    if (process.env.ZCODE_KEEP_INSTALLER_FIXTURE !== "1") {
       rmSync(tempRoot, { recursive: true, force: true });
     }
   }

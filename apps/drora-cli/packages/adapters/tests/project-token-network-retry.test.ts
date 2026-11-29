@@ -5,7 +5,7 @@
 // 只替换外部边界：Host 的 refreshRuntimeHeadersBeforeAttempt 端口与模型 runtime。
 import { APICallError } from "@ai-sdk/provider";
 import { ModelErrorCode, type ModelStatusEvent } from "@drora/contracts";
-import { DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR } from "@drora/shared";
+import { ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR } from "@drora/shared";
 import { describe, expect, it } from "vitest";
 import type { AiSdkModelRuntime } from "../src/model/runner.js";
 import {
@@ -108,7 +108,7 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
         maxAttempts: 3,
         failures: 2,
         message,
-        code: DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
+        code: ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
       });
       expect(result.error).toBeUndefined();
       expect(result.text).toBe("done");
@@ -132,7 +132,7 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
       maxAttempts: 3,
       failures: 99,
       message: NETWORK,
-      code: DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
+      code: ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
     });
     expect(result.error?.message).toBe(NETWORK);
     expect(result.port.attempts).toEqual([1, 2, 3]);
@@ -165,7 +165,7 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
 
   it("generate：同一错误同样按网络错误重试", async () => {
     const upstream = { calls: 0 };
-    const port = refreshFailingTimes(1, NETWORK, DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
+    const port = refreshFailingTimes(1, NETWORK, ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
     const result = await executeAdapterGenerateText(adapterFor(upstream, 2), {
       providerId: PROVIDER_ID as never,
       modelId: "GLM-5.3" as never,
@@ -227,7 +227,7 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
         });
         if (input.rejectedProjectTokenFingerprint && !recoveryFailed) {
           recoveryFailed = true;
-          throw hostFailure(NETWORK, DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
+          throw hostFailure(NETWORK, ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
         }
         return {
           headersApplied: true,
@@ -278,7 +278,7 @@ describe("项目 Token 网络/超时失败复用模型重试预算", () => {
       },
       refreshRuntimeHeadersBeforeAttempt: async ({ attempt }) => {
         attempts.push(attempt);
-        throw hostFailure(NETWORK, DRORA_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
+        throw hostFailure(NETWORK, ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR);
       },
     });
     await expect(request).rejects.toThrow();

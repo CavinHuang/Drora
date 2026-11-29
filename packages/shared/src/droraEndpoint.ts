@@ -1,7 +1,7 @@
 import type { DroraEnv } from "./env.js";
 
-export const DEFAULT_DRORA_ENDPOINT_ORIGIN = "https://zcode.z.ai";
-export const TEST_DRORA_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+export const DEFAULT_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+export const TEST_ZCODE_ENDPOINT_ORIGIN = "https://zcode.z.ai";
 export const CODING_PLAN_LOCAL_WEBVIEW_ORIGIN = "http://localhost:3000";
 export const DEFAULT_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
 export const TEST_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
@@ -75,16 +75,16 @@ export interface DroraEndpointUrls {
 
 export interface RuntimeDroraEndpointEnv {
   [key: string]: string | undefined;
-  DRORA_ENV?: string;
-  DRORA_BASE_URL?: string;
-  DRORA_ENDPOINT_ORIGIN?: string;
-  DRORA_TEST_BASE_URL?: string;
-  DRORA_PRODUCTION_BASE_URL?: string;
+  ZCODE_ENV?: string;
+  ZCODE_BASE_URL?: string;
+  ZCODE_ENDPOINT_ORIGIN?: string;
+  ZCODE_TEST_BASE_URL?: string;
+  ZCODE_PRODUCTION_BASE_URL?: string;
 }
 
 export interface RuntimeBigModelApiEnv {
   [key: string]: string | undefined;
-  DRORA_ENV?: string;
+  ZCODE_ENV?: string;
   BIGMODEL_API_BASE_URL?: string;
   BIGMODEL_TEST_API_BASE_URL?: string;
   BIGMODEL_PRODUCTION_API_BASE_URL?: string;
@@ -92,7 +92,7 @@ export interface RuntimeBigModelApiEnv {
 
 export interface RuntimeZaiEndpointEnv {
   [key: string]: string | undefined;
-  DRORA_ENV?: string;
+  ZCODE_ENV?: string;
   ZAI_OAUTH_ORIGIN?: string;
   ZAI_TEST_OAUTH_ORIGIN?: string;
   ZAI_PRODUCTION_OAUTH_ORIGIN?: string;
@@ -162,8 +162,8 @@ export function isTrustedCodingPlanWebviewOrigin(
   try {
     const origin = normalizeDroraEndpointOrigin(value);
     if (
-      origin === DEFAULT_DRORA_ENDPOINT_ORIGIN ||
-      origin === TEST_DRORA_ENDPOINT_ORIGIN ||
+      origin === DEFAULT_ZCODE_ENDPOINT_ORIGIN ||
+      origin === TEST_ZCODE_ENDPOINT_ORIGIN ||
       origin === CODING_PLAN_LOCAL_WEBVIEW_ORIGIN
     ) {
       return true;
@@ -185,7 +185,7 @@ export function resolveDroraEndpointOrigin(options?: {
   if (env === "production") {
     return envBaseOrigin
       ? normalizeDroraEndpointOrigin(envBaseOrigin)
-      : DEFAULT_DRORA_ENDPOINT_ORIGIN;
+      : DEFAULT_ZCODE_ENDPOINT_ORIGIN;
   }
 
   const overrideOrigin = options?.overrideOrigin?.trim();
@@ -193,12 +193,12 @@ export function resolveDroraEndpointOrigin(options?: {
     return normalizeDroraEndpointOrigin(overrideOrigin);
   }
 
-  return envBaseOrigin ? normalizeDroraEndpointOrigin(envBaseOrigin) : TEST_DRORA_ENDPOINT_ORIGIN;
+  return envBaseOrigin ? normalizeDroraEndpointOrigin(envBaseOrigin) : TEST_ZCODE_ENDPOINT_ORIGIN;
 }
 
 export function resolveRuntimeDroraEnv(env: RuntimeDroraEndpointEnv = {}): DroraEnv {
-  // 独立 CLI / 服务测试未注入 DRORA_ENV 时默认生产域；桌面测试包会显式下发 DRORA_ENV=test。
-  return env.DRORA_ENV?.trim().toLowerCase() === "test" ? "test" : "production";
+  // 独立 CLI / 服务测试未注入 ZCODE_ENV 时默认生产域；桌面测试包会显式下发 ZCODE_ENV=test。
+  return env.ZCODE_ENV?.trim().toLowerCase() === "test" ? "test" : "production";
 }
 
 export function resolveRuntimeDroraEndpointOrigin(
@@ -208,14 +208,14 @@ export function resolveRuntimeDroraEndpointOrigin(
   const droraEnv = resolveRuntimeDroraEnv(env);
   const scopedBaseOrigin =
     droraEnv === "production"
-      ? readRuntimeEnvValue(env, "DRORA_PRODUCTION_BASE_URL")
-      : readRuntimeEnvValue(env, "DRORA_TEST_BASE_URL");
+      ? readRuntimeEnvValue(env, "ZCODE_PRODUCTION_BASE_URL")
+      : readRuntimeEnvValue(env, "ZCODE_TEST_BASE_URL");
 
   return resolveDroraEndpointOrigin({
     env: droraEnv,
     envBaseOrigin:
-      readRuntimeEnvValue(env, "DRORA_BASE_URL") ??
-      readRuntimeEnvValue(env, "DRORA_ENDPOINT_ORIGIN") ??
+      readRuntimeEnvValue(env, "ZCODE_BASE_URL") ??
+      readRuntimeEnvValue(env, "ZCODE_ENDPOINT_ORIGIN") ??
       scopedBaseOrigin,
     overrideOrigin: options?.overrideOrigin,
   });
@@ -242,7 +242,7 @@ export function resolveWebRemoteControlRelayWsUrl(options?: {
   }
 
   const origin = new URL(
-    normalizeDroraEndpointOrigin(options?.endpointOrigin?.trim() || DEFAULT_DRORA_ENDPOINT_ORIGIN),
+    normalizeDroraEndpointOrigin(options?.endpointOrigin?.trim() || DEFAULT_ZCODE_ENDPOINT_ORIGIN),
   );
   origin.protocol = origin.protocol === "https:" ? "wss:" : "ws:";
   origin.pathname = "/api/v1/remote/ws2";
@@ -250,7 +250,7 @@ export function resolveWebRemoteControlRelayWsUrl(options?: {
 }
 
 // 远控「官方/自建 Relay」切换（specs/relay-v2-server.md §8.7）：设置键只覆盖远控三 URL 面
-// （注册 HTTP/relay WS/二维码页），未设置时回落全局 endpoint 链。有意不走 DRORA_ENV 门禁——
+// （注册 HTTP/relay WS/二维码页），未设置时回落全局 endpoint 链。有意不走 ZCODE_ENV 门禁——
 // 自建 relay 对生产用户可用是本特性的存在前提（与 droraEndpointOrigin 的 test-only 相反）。
 export function resolveWebRemoteControlEndpointOrigin(options?: {
   relayOrigin?: string | null | undefined;
@@ -261,7 +261,7 @@ export function resolveWebRemoteControlEndpointOrigin(options?: {
     return normalizeDroraEndpointOrigin(relayOrigin);
   }
   return normalizeDroraEndpointOrigin(
-    options?.endpointOrigin?.trim() || DEFAULT_DRORA_ENDPOINT_ORIGIN,
+    options?.endpointOrigin?.trim() || DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   );
 }
 
@@ -285,7 +285,7 @@ export function buildBigModelApiUrl(env: RuntimeBigModelApiEnv = {}, path: strin
 }
 
 export function buildBigModelCodingPlanPersonalManageUrl(env: RuntimeBigModelApiEnv = {}): string {
-  // 修复原因：BigModel Coding Plan 管理页要跟随 DRORA_ENV；
+  // 修复原因：BigModel Coding Plan 管理页要跟随 ZCODE_ENV；
   // 测试环境如果继续写死 bigmodel.cn，会把测试账号带到生产套餐页。
   return buildBigModelApiUrl(env, "/coding-plan/personal/overview");
 }
@@ -409,7 +409,7 @@ export function rewriteDroraEndpointUrl(input: string | URL, endpointOrigin: str
   } catch {
     return input;
   }
-  const sourceOrigin = DEFAULT_DRORA_ENDPOINT_ORIGIN;
+  const sourceOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN;
   if (parsed.origin !== sourceOrigin) {
     return input;
   }

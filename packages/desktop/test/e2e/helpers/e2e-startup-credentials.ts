@@ -23,7 +23,7 @@ export function createE2EStartupCredentialSeed(
       // Rewards 专项走本地控制面，需要同时验证 OAuth 与 JWT 注入。
       fileName === "marketing-touch-rewards.test.ts" ||
       fileName === "jwt-401-auto-logout.test.ts" ||
-      // 语音输入只对已登录用户显示，ticket 请求带 drorajwttoken。
+      // 语音输入只对已登录用户显示，ticket 请求带 zcodejwttoken。
       fileName === "composer-voice-input.test.ts" ||
       isRequestSecuritySpec(fileName) ||
       fileName === "coding-plan-upgrade-webview-refresh-provider.test.ts" ||
@@ -39,7 +39,7 @@ export function createE2EStartupCredentialSeed(
   // 默认空凭据；只有显式账号 mock 或 JWT 专项采用合成身份，不再逐条排除普通用例。
   if (!options.accountMock && !requiresDroraJwt) return {};
   const restoredOAuthCredentials = { ...options.restoredOAuthCredentials };
-  if (!requiresDroraJwt) delete restoredOAuthCredentials.drorajwttoken;
+  if (!requiresDroraJwt) delete restoredOAuthCredentials.zcodejwttoken;
   return {
     auth_token: options.legacyAuthToken,
     ...restoredOAuthCredentials,

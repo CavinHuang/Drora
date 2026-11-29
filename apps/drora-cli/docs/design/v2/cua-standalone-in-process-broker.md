@@ -1,6 +1,6 @@
 # 独立 CLI 的 Computer Use：进程内 broker
 
-状态：上游第一阶段覆盖 macOS、Windows。Drora 按 D1 复用自建 addon 完成 SEA 资产接线，纯命令行进程内 CUA 仍待引擎注册。
+状态：上游第一阶段覆盖 macOS、Windows。Drora 按 D1 复用自建 addon 完成 SEA 资产接线；进程内引擎按分歧台账 87 在 node-repl-host 打包时组合进宿主 bundle（SDK 子路径保持上游占位原文），纯命令行进程内 CUA 可用。
 
 ## 背景
 

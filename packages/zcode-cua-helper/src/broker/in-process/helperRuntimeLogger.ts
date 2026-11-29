@@ -2,7 +2,7 @@
 // 121999–122014 行，字节 4989633–4990280；sha256 d82509515dc5e616c7c9da7c3d0cb96b45b613f694bdedbf10c357addefc6b38。
 // 官方源模块头 packages/zcode-cua/dist/broker/server/helperMain.js。
 
-import type { InProcessEngineLogger } from "./index.js";
+import type { InProcessEngineLogger } from "./types.js";
 
 export function helperRuntimeLogger(): InProcessEngineLogger {
   const write = (level: string, args: unknown[]) => {

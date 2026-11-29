@@ -1298,6 +1298,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **原因**：官方 inProcessBroker.js 组合的整套 Helper 引擎在本仓位于 `packages/zcode-cua-helper/src/broker/server/`，依赖方向 Helper → SDK，SDK 不能反向 import；本仓从未有纯命令行下的 CUA（broker socket 一律由桌面端下发），收窄不丢现有特性。
 - **替换条件**：Helper 引擎可作为库被 node-repl-host 内嵌之日（合并后第一项 CUA 对齐工作）——装配侧经 `registerInProcessComputerUseBrokerEngine` 注册真实引擎后本端口即为透传面，届时复核本条与 `packages/zcode-cua/src/broker/in-process.ts` 头注释。
 - **依据**：specs/upstream-v4.0.0-migration.md 裁定表 D1 与 §4 S9 行；specs/cua-3.17.2-alignment.md §3 R3 不变项；实现 `packages/zcode-cua/src/broker/in-process.ts` 与根公共出口 `broker-in-process.js`/`broker-in-process.d.ts`/`broker-socket-path.js`/`broker-socket-path.d.ts`；回归 `packages/zcode-cua/test/in-process-broker-contract.mjs`。
+- **状态（2026-11-30）**：替换条件已由台账 87 满足——注册端口撤销，SDK 子路径回开源占位原文，真装配在宿主打包时组合进 bundle；本条登记的 `src/broker/in-process.ts` 与契约测试已删除。
 
 
 ## 台账 67：WaitForMcpServers 的工具身份守卫豁免（2026-11-27）
@@ -1673,3 +1674,28 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **落地记录（2026-11-30，集成分支）**：9 个文件（约 +35 / −215，含台账、规格退役注与架构快照）。与官方的文件级差异 505 → 503：`useRootOAuthEffects.ts`、`oauthCachedSessionRestore.ts` 回到与官方逐字相同，没有新进入差异集的文件；本仓独有文件 7,833 → 7,832（删 1 个测试）。`Root.tsx` 只摘向 `useRootOAuthEffects` 多传两个参数的一块，其它功能族的块保留；`scripts/drora-test-files.json` 只摘这一条，没有整体重生成（整体重生成会带进 11 条与本批无关的工程测试）。
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 工作区不依赖本批改动的 `packages/ui`）；lint 802 警告 0 错误，比上一轮多 1 条——`useRootOAuthEffects.ts` 的 `exhaustive-deps`（`services.oauthService`），该文件已与官方逐字相同，这条在官方原文上同样存在；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 254 个文件 1,747 通过（比上一轮少的一个文件两条用例即删除的门控测试）、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 1 条——bootstrap `workflow-fault-matrix.retry.test.ts` 的负载敏感子例：全量首轮是 B3 W4（`model_request_failed` 9 ≠ 8），整包复跑换成 B8a W4（7 ≠ 8）；本批没有改动 CLI 工作区任何文件，该文件单独运行 13/13 五轮，当时机器负载均值 18（同机另有 Electron 实例在跑）；同文件已有四个子例按同样证据登记为负载敏感（台账 74、76、78、79），这两条照此补登在本地门禁的已登记清单里；消失 2 条（同前几轮）、已登记的负载敏感 1 条；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
 - **未跑**：桌面 E2E；真机上「已登出状态下收到 JWT 失效广播」与「启动恢复窗口内收到广播」两个场景（撤销后按官方逻辑处理）。
+
+## 台账 87：CUA 进程内 broker 引擎（Helper 库化）——宿主侧按官方形态完成组合（2026-11-30 登记）
+
+- **用户裁定（原话）**：「CUA 进程内 broker 引擎（Helper 库化） 完整的按照 zcode 的实现对其」。
+- **官方实现的两副形态**（核实自 a4b444514 与本机官方 4.0.0 发行包 `node-repl-host/dist/mcp/server.js`，sha256 `d8250951…c6b38`）：
+  - 宿主：开源树与发行包同文。`captureComputerUseRuntimeFromEnvironment` 认哨兵 `in-process` → `createInProcessComputerUseRuntime(env, start)`，默认 `start` 调 SDK 子路径 `./broker/in-process` 的 `startInProcessComputerUseBroker({ socketPath, env, addonPath: await findSeededCuaAddon(env.ZCODE_CUA_PLUGIN_ROOT) })`；首次 `execute` 才启动，启动 Promise 复用，失败即清空、下次重试，`dispose` 时等 `stop()`。
+  - SDK 子路径 `./broker/in-process`：开源树 `packages/zcode-cua/broker-in-process.js` 是恒抛「Computer Use is not available in this build.」的占位；发行包里同模块（`zcode-cua/dist/broker/server/inProcessBroker.js`）是真装配，组合 `loadRealNativeAddon`、`mintBrokerSocketPath`、`createCuaControllerLease`、`createDefaultHelperPidEvidenceProvider`、`createCuaControllerCoordinator`、`createNodeSystemSurface`、`helperRuntimeLogger`、`runHelper`；这些模块在发行包里都位于 SDK 的 `dist/broker/server/` 下。
+- **本仓此前**：Helper 库入口（`packages/zcode-cua-helper/src/broker/in-process/`）已逐字还原官方装配本体与 `helperRuntimeLogger`（阶段 1）；SDK 子路径按裁定 D1 做成自研的引擎注册端口，宿主从未注册，独立 CLI 的进程内 CUA 恒为不可用。
+- **本次定案（构建期组合）**：
+  1. SDK 子路径回到开源占位原文：`broker-in-process.js`、`broker-in-process.d.ts` 与官方逐字相同；D1 的注册端口（`src/broker/in-process.ts` 及其产物与契约测试）撤销。SDK 仍不 import Helper，台账 66 的依赖方向不变。
+  2. 宿主源码不动（`server.ts` 的进程内三个函数本就与官方同文）；宿主 `scripts/build.mjs` 打包时把 `@drora/drora-cua/broker/in-process` 指向 Helper 库入口源码，由 esbuild 把真装配和 Helper 的 broker 模块打进宿主 bundle。产物形态与官方发行包一致：同一段装配代码落在同一份宿主 bundle 里。做法与同一脚本里已有的 SDK 根包名别名相同。
+  3. Helper 库入口的导出面改成官方模块面：只导出 `startInProcessComputerUseBroker` 与 `StartInProcessComputerUseBrokerOptions`、`InProcessComputerUseBroker` 两个接口；自研的引擎工厂适配器撤销。
+- **对齐后的行为**：独立 CLI（macOS、Windows）首次 CUA 调用时在 `node_repl` 进程内起 broker，授权对象是终端 App，与官方一致；桌面形态不走哨兵，行为不变。安全边界与已接受风险见官方文档 `apps/drora-cli/docs/design/v2/cua-standalone-in-process-broker.md`。本条达成台账 66 的替换条件。
+- **仍然是有意分歧的一点**：引擎代码放在 Helper 包而不是 SDK 包（官方发行包在 SDK 的 `dist/broker/server/` 下）。原因是本仓的包划分——Helper 的 broker 模块还原件在 `packages/zcode-cua-helper`，SDK 不反向依赖它；差异只在源码归属，装配本体与组合顺序与官方逐字一致。
+- **落地记录（2026-11-30，集成分支）**：21 个文件（约 +140 / −290，含台账、规格修订、架构快照与第三方声明清单）。
+  - SDK：`packages/zcode-cua/broker-in-process.js`、`broker-in-process.d.ts` 回到与官方逐字相同；删除 `src/broker/in-process.ts`、其入库产物 `broker/in-process.js` 与契约测试 `test/in-process-broker-contract.mjs`（`test` 脚本同步去掉）；架构策略里为该产物登记的例外条目删除。
+  - Helper 库：入口只导出 `startInProcessComputerUseBroker` 与两个接口；日志发射器类型挪到 `types.ts`，装配文件与 `helperRuntimeLogger.ts` 的运行语句不动（逐 token 还原校验仍过）。装配测试改为直接走入口导出，并补一条「`runHelper` 拒绝时错误原样上抛」。
+  - 宿主：`scripts/build.mjs` 新增一条精确匹配的 `onResolve`，把 `@drora/drora-cua/broker/in-process` 指到 Helper 库入口源码；`server.ts` 不动（进程内三个函数本就与官方同文）；`test/in-process-cua-runtime.test.ts` 回到官方原文；新增 `test/in-process-bundle.test.ts` 对构建产物做静态断言。
+  - 与官方的文件级差异 503 → 500（上述三个文件回到官方原文），本仓独有文件 7,832 → 7,831。
+- **本机实跑（macOS）**：
+  - 宿主 bundle 里还原装配的标识行与官方 4.0.0 发行包 122017–122045 行逐行对应，上游占位桩不在 bundle 里；bundle 2,942,561 → 3,552,829 字节。
+  - 引擎本体冒烟：普通 node 24 进程、真 `ax_native_mac.node`，进程内 broker 监听成功并接受一次连接（34 ms），`stop()` 后 socket 文件清除、进程退出码 0。
+  - 走官方接线的端到端冒烟：导入构建出的宿主 bundle，哨兵 `in-process` → 构造时没有 socket → 首次 `execute` 起进程内 broker（随机名 socket）→ 只读 `list_apps` 100 ms 返回真实应用列表 → `dispose` 后 broker 停止、socket 清除、退出码 0。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存，33 个任务全过）；lint 802 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；Helper 库测试 5/5（含逐 token 还原校验、import 无副作用、与 SDK 声明逐字段一致）；node-repl-host 11 个文件 80 通过（含官方原文的 `in-process-cua-runtime.test.ts`）；SDK 包测试全过；`test:drora` 254 个文件 1,747、隔离组 24、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0；node 单测相对基线仍只有 CUA 测试债 R1.3；第三方声明清单重生成后检查通过；Windows 独立入口产物 `dist/windows-helper.js` 重建前后 sha256 相同。
+- **未跑**：真机上由模型驱动的独立 CLI CUA 调用（规格 `specs/cua-helper-in-process-engine.md` 的 G–K：首次调用、并发、失败重试、退出清理、与桌面 Helper 互斥）；SEA 形态；Windows 与 Linux 实机。

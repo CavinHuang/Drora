@@ -28,18 +28,17 @@ describe("in-process Computer Use runtime", () => {
   it("uses the in-process path only for the sentinel socket", () => {
     expect(captureComputerUseRuntimeFromEnvironment({})).toBeUndefined();
     expect(
-      captureComputerUseRuntimeFromEnvironment({ [BROKER_SOCKET_ENV]: IN_PROCESS_BROKER_SOCKET }),
+      captureComputerUseRuntimeFromEnvironment({ ZCODE_CUA_PERMISSION_BROKER_SOCKET: "in-process" }),
     ).toBeDefined();
   });
 
   it("starts the broker on the first execute, not on construction or closeSession", async () => {
     const sockets: string[] = [];
     const runtime = createInProcessComputerUseRuntime(
-      { [BROKER_SOCKET_ENV]: IN_PROCESS_BROKER_SOCKET },
+      { ZCODE_CUA_PERMISSION_BROKER_SOCKET: "in-process" },
       async (socketPath, env) => {
         sockets.push(socketPath);
-        // S9 的 SDK 与 CLI 共享冻结 socket 键；broker 启动环境须去掉这份 sentinel。
-        expect(env[BROKER_SOCKET_ENV]).toBeUndefined();
+        expect(env.ZCODE_CUA_PERMISSION_BROKER_SOCKET).toBeUndefined();
         throw new Error("CUA native addon (ax_native.node) not found");
       },
     );
@@ -52,7 +51,7 @@ describe("in-process Computer Use runtime", () => {
     await expect(call()).rejects.toThrow("(ax_native.node) not found");
     expect(sockets).toHaveLength(2);
     expect(sockets[0]).toBe(sockets[1]);
-    expect(sockets[0]).not.toBe(IN_PROCESS_BROKER_SOCKET);
+    expect(sockets[0]).not.toBe("in-process");
     await runtime.dispose();
   });
 

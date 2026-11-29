@@ -12,11 +12,3 @@ export interface InProcessComputerUseBroker {
 export declare function startInProcessComputerUseBroker(
   options?: StartInProcessComputerUseBrokerOptions,
 ): Promise<InProcessComputerUseBroker>;
-
-export interface InProcessComputerUseBrokerEngine {
-  start(options?: StartInProcessComputerUseBrokerOptions): Promise<InProcessComputerUseBroker>;
-}
-
-export declare function registerInProcessComputerUseBrokerEngine(
-  engine: InProcessComputerUseBrokerEngine,
-): void;

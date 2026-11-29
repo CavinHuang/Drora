@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
-test("official assembly, factory logger lifetime and ordered shutdown", async (t) => {
+test("official assembly, entry surface and ordered shutdown", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "cua-assembly-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const outfile = join(dir, "assembly.mjs");
@@ -24,7 +24,7 @@ test("official assembly, factory logger lifetime and ordered shutdown", async (t
       resolveDir: join(import.meta.dirname, "../src/broker/in-process"),
       contents: `
         export { startInProcessComputerUseBroker } from "./inProcessBroker.ts";
-        export { createInProcessComputerUseBrokerEngine } from "./index.ts";
+        export { startInProcessComputerUseBroker as entryStart } from "./index.ts";
         export { slots } from "test-slots";`,
     },
     plugins: [
@@ -53,11 +53,9 @@ test("official assembly, factory logger lifetime and ordered shutdown", async (t
     target: "node24",
   });
 
-  const {
-    slots,
-    startInProcessComputerUseBroker,
-    createInProcessComputerUseBrokerEngine,
-  } = await import(pathToFileURL(outfile));
+  const { slots, startInProcessComputerUseBroker, entryStart } = await import(
+    pathToFileURL(outfile)
+  );
   const env = { CUSTOM: "original" };
   const native = {},
     lease = {},
@@ -178,8 +176,7 @@ test("official assembly, factory logger lifetime and ordered shutdown", async (t
   assert.deepEqual(calls, ["release", "stop"]);
 
   calls.length = 0;
-  const engine = createInProcessComputerUseBrokerEngine({ logger });
-  const minted = await engine.start({ env, addonPath: "explicit.node" });
+  const minted = await entryStart({ env, addonPath: "explicit.node", logger });
   assert.deepEqual(calls, [
     "loadNative",
     "mint",
@@ -211,8 +208,9 @@ test("official assembly, factory logger lifetime and ordered shutdown", async (t
   await stopping;
   assert.deepEqual(calls, ["release", "stop"]);
 
-  const defaultEngine = createInProcessComputerUseBrokerEngine();
-  await defaultEngine.start({ env });
+  // Official default: each start without an injected logger mints helperRuntimeLogger().
+  calls.length = 0;
+  await entryStart({ env });
   const defaultLogger = helperOptions.logger;
   assert.deepEqual(Object.keys(defaultLogger).sort(), [
     "debug",
@@ -220,7 +218,16 @@ test("official assembly, factory logger lifetime and ordered shutdown", async (t
     "info",
     "warn",
   ]);
-  await defaultEngine.start({ env });
-  assert.equal(helperOptions.logger, defaultLogger);
   assert.equal(loaderEnv, env);
+
+  // A rejected runHelper propagates unchanged and leaves nothing to stop: no lease is
+  // taken before the first admitted action and no handle is returned.
+  const failure = new Error("broker failed to start");
+  slots.runHelper = async () => {
+    calls.push("runHelper");
+    throw failure;
+  };
+  calls.length = 0;
+  await assert.rejects(entryStart({ env, logger }), (error) => error === failure);
+  assert.equal(calls.at(-1), "runHelper");
 });

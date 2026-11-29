@@ -13,9 +13,9 @@ import { createNodeSystemSurface } from "../server/nodeSystemSurface.js";
 import { helperRuntimeLogger } from "./helperRuntimeLogger.js";
 import type {
   InProcessComputerUseBroker,
-  InProcessEngineLogger,
   StartInProcessComputerUseBrokerOptions,
 } from "./index.js";
+import type { InProcessEngineLogger } from "./types.js";
 
 interface AssemblyOptions extends StartInProcessComputerUseBrokerOptions {
   logger?: InProcessEngineLogger;

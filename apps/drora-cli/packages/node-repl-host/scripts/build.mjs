@@ -64,6 +64,22 @@ const droraCuaUpstreamAliasPlugin = {
       // （index.js 平铺产物，exports "import" 入口）。
       path: resolve(packageRoot, "../../../../packages/zcode-cua/index.js"),
     }));
+    // 进程内 Computer Use broker 的真装配（分歧台账 87）。
+    // SDK 子路径 @drora/drora-cua/broker/in-process 在上游开源树里是恒抛「Computer Use is
+    // not available in this build.」的占位（packages/zcode-cua/broker-in-process.js，与官方
+    // 逐字相同）；官方 4.0.0 发行包里同模块是真装配（node-repl-host/dist/mcp/server.js
+    // 122016–122061 行的 zcode-cua/dist/broker/server/inProcessBroker.js 段），与本宿主代码
+    // 打在同一份 bundle 里。本仓的真装配逐字还原在 Helper 包
+    // packages/zcode-cua-helper/src/broker/in-process/（SDK 不反向依赖 Helper，台账 66），
+    // 所以在同一份宿主 bundle 里组合：打包时把该子路径指到库入口源码。与上面的根包名
+    // 别名一样用 onResolve 精确匹配整条导入说明符；指源码而不指 dist，宿主构建不依赖
+    // Helper 包先构建。SDK 的 ./broker/socketPath 等其它子路径不受影响。
+    build.onResolve({ filter: /^@drora\/drora-cua\/broker\/in-process$/ }, () => ({
+      path: resolve(
+        packageRoot,
+        "../../../../packages/zcode-cua-helper/src/broker/in-process/index.ts",
+      ),
+    }));
   },
 };
 

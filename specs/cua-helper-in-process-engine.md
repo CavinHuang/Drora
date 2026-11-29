@@ -4,6 +4,15 @@
 
 本稿只定设计：接口、依赖方向、状态所有者与事件顺序、副作用边界、验收场景、实施顺序。实现待本稿对齐后另起。
 
+> **2026-11-30 修订（分歧台账 87，用户裁定「CUA 进程内 broker 引擎（Helper 库化） 完整的按照 zcode 的实现对其」）**：阶段 2 不再走「宿主注册引擎」的端口方案，改为构建期组合。下列条目取代原文对应处：
+>
+> - §2 第一行「SDK 已有注册端口」与 §3.1 的依赖图：SDK 子路径回到开源占位原文，注册端口撤销；宿主源码保持官方原文，由 `apps/drora-cli/packages/node-repl-host/scripts/build.mjs` 在打包时把 `@drora/drora-cua/broker/in-process` 指向本库入口源码。
+> - §3.2 的库入口契约：导出面改为官方模块面——`startInProcessComputerUseBroker` 与 `StartInProcessComputerUseBrokerOptions`、`InProcessComputerUseBroker`；引擎工厂 `createInProcessComputerUseBrokerEngine` 及其两个类型撤销。`logger`、`loadNative` 仍是装配函数的内部注入点，不公开。
+> - §3.4 约束 4 与 §6.1 P1：`runHelper` 透传 `idleExit`／`onIdleExit` 已随在途改动入库，前置项已满足。§6.1 P2 维持零触碰。
+> - §5 的 D、F：D 由官方自带的 `in-process-cua-runtime.test.ts`（启动失败后重试）与本库装配测试（`runHelper` 拒绝时错误原样上抛、没有句柄产生）共同覆盖；F 改为对构建出的宿主 bundle 做静态断言——还原装配的标识行在 bundle 里。
+> - §7：待裁定 1 已消解；2、3 按默认（官方同形、沿用官方字面量）；4 随 P1 那批改动落地。
+> - §6.2 阶段 2 已实现；阶段 3 的真机验收（G–K）做到哪一步见台账 87 落地记录。
+
 ## 1. 目标
 
 让独立 CLI 的首次 CUA 调用真正可用：`node_repl` 进程内按**官方装配顺序**组合 Helper 的既有模块，起一个进程内 broker，并把它注册到 SDK 的进程内引擎端口。达成后台账 66 的替换条件。

@@ -14,8 +14,8 @@ test("import from the built package keeps process streams, listeners and natural
     const before = counts();
     assert.equal(stderr, Object.getPrototypeOf(process.stderr).write);
     const entry = await import("@drora/drora-cua-helper-runtime/broker/in-process");
-    assert.deepEqual(Object.keys(entry), ["createInProcessComputerUseBrokerEngine"]);
-    assert.equal(typeof entry.createInProcessComputerUseBrokerEngine, "function");
+    assert.deepEqual(Object.keys(entry), ["startInProcessComputerUseBroker"]);
+    assert.equal(typeof entry.startInProcessComputerUseBroker, "function");
     assert.equal(process.stderr.write, stderr);
     assert.equal(process.stdout.write, stdout);
     assert.deepEqual(counts(), before);

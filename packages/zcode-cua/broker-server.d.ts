@@ -32,8 +32,6 @@ export interface CuaHelperVerifierDependencies {
 }
 
 // 公共调用方依赖上下文类型；unknown 曾使日志回调在开源类型检查中失去参数类型。
-// （对齐上游 v3.18.2 桩 d.ts；services 的 ServiceLogger 与 desktop 安装器适配器
-// 均为此形状，收紧仅恢复官方类型面，不改运行时。）
 export interface BrokerLogger {
   debug: (traceId: string | undefined, ...args: unknown[]) => void;
   info: (traceId: string | undefined, ...args: unknown[]) => void;
@@ -63,11 +61,6 @@ export interface CuaHelperInstaller {
 export declare function createCuaHelperInstaller(
   options?: CuaHelperInstallerOptions,
 ): CuaHelperInstaller;
-
-// R10 认证模型换代（2026-11-10）：一次性 token 文件链（writeOneShotHelperTokenFile/
-// createHelperTokenFileReceipt/scheduleHelperTokenFileCleanup）随官方 0.6.5 零 token
-// 模型整体退役（实现已删，此前 stale 声明经 skipLibCheck 掩盖悬空调用——services
-// pre-launch 链同批已改免 token 直发）。
 
 export declare const defaultCuaHelperVerifierDependencies: CuaHelperVerifierDependencies;
 
@@ -138,7 +131,6 @@ export interface CuaProductHelperHost {
   readonly running: boolean;
   readonly socketPath: string | null;
   readonly pluginAuthority: string | null;
-  // R10：token/presentationToken 成员随 token 模型退役移除（官方 0.6.5 全线零 token）。
   start(): Promise<CuaHelperHandle>;
   stop(): Promise<void>;
   restart(): Promise<CuaHelperHandle>;
@@ -174,8 +166,6 @@ export interface CuaHelperHandle {
   socketPath: string;
   launchSocketPath?: string;
   pluginAuthority: string;
-  token?: string;
-  presentationToken?: string;
   helperAppPath?: string;
   bundleId?: string | null;
   pid?: number | null;
@@ -272,7 +262,6 @@ export declare function requestHelperScreenRecordingPermissionViaLaunchServices(
 ): Promise<HelperPermissionRequestResult>;
 
 export type { CuaPermissionRestartOptions, CuaPermissionRestartResult };
-/** v3.15 公共位置契约；实际 SDK 与 Drora 品牌/数据根之间由装配适配转换。 */
 export declare function resolveHelperAppName(env?: NodeJS.ProcessEnv): string;
 export declare function resolveCuaHelperInstallRoot(env?: NodeJS.ProcessEnv): string | null;
 export declare function standaloneHelperCandidatePaths(env?: NodeJS.ProcessEnv): string[];

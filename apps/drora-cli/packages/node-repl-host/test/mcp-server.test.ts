@@ -348,7 +348,6 @@ describe("node_repl MCP server", () => {
     ]) {
       expect(
         existsSync(resolve(import.meta.dirname, relative)),
-        // 文案勘误：唯一正本所在目录是 zcode-cua-plugin（见下方 :358 存在性断言），旧文案误写 drora-cua-plugin。
         `${relative} must not exist: the canonical copy lives in zcode-cua-plugin`,
       ).toBe(false);
     }

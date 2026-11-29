@@ -103,6 +103,10 @@ Desktop/Host 启动 Helper（windows-helper.js + ax_native.node）→ agent spaw
    `../zcode-cua-helper/runtime/cua-helper → tools/cua-helper`。该映射由 54ffe82 引入、
    被 599a427（mac 签名提交）误删——Windows Computer Use 在受影响发行版上永远
    fail-closed。规则：动 extraResources 时按 tool 清单逐项核对（ripgrep/ugrep/cua-helper）。
+   **2026-11-29 修订（分歧台账 76 R11②落地）**：官方 v4.0.0 自带的映射（`bundled-tools/<platform>/cua-helper`
+   主树与 `node_modules` 两段，受 `win32 && shouldPackageComputerUseHelper` 门控）已在同一 extraResources 里；
+   本仓这条自建运行时映射降为官方映射之外的**最小自研增量**，门控与官方一致（此前无平台条件，
+   mac/linux 包也背 win32 运行时）。Windows 实机验证官方映射能独立覆盖后删除本条。
 2. **manifest 包名校验错位**：入库的上游 0.6.3 runtime 资产的 `runtime-manifest.json`
    由上游生成，`packageName` 为 producer 原名 `@zcode/zcode-cua`（豁免区契约）；dev 路径
    校验的则是本仓 producer 包名 `@drora/drora-cua`。两条路径不得共用一个常量——
@@ -154,6 +158,8 @@ builder 未启用 asar integrity fuse，等长替换不动 header）。新版安
 远程并行会话独立完成了同向对齐（CUA 0.6.3 整代迁移含 63 表死代码删除、claude 市场补录、
 mac Resources/app 解包副本、natives 按平台 staging、Helper 缺失打包告警），与 42-46 轮
 改动合并时按以下裁定统一：
+> 2026-11-29：mac Resources/app 解包副本已移除（分歧台账 76 R11①落地）——它仿的是官方 3.14.3 发行物，
+> 官方 4.0.0 的 Resources/ 下已无 app 目录；同批移除的还有 mobile-web 随包死条目与本仓第四十四轮的旧 helper 映射。
 
 - **icon-sources 实现**：两套语义等价（原版 cdn/f8s/mdn 同构），按「唯一写者」统一到
   本仓原版对照实现（parsePluginIconSources / applyClaudePluginIcons /

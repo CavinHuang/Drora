@@ -316,19 +316,6 @@ function runAsarCommand(args) {
   });
 }
 
-/** 官方形态对齐（第四十二轮）：把最终 app.asar 全量解包为 Resources/app 副本。 */
-function extractUnpackedAppCopy(context) {
-  if (context.electronPlatformName !== "darwin") return;
-  const appAsarPath = resolveAppAsarPath(context);
-  if (!existsSync(appAsarPath)) {
-    throw new Error(`打包产物缺少 app.asar: ${appAsarPath}`);
-  }
-  const targetRoot = resolve(resolvePackagedResourcesDir(context), "app");
-  // 幂等：先清上代副本再全量解包，保证目录内容与 app.asar 逐文件一致。
-  rmSync(targetRoot, { recursive: true, force: true });
-  runAsarCommand(["extract", appAsarPath, targetRoot]);
-  console.log(`[afterPack] unpacked app copy staged at ${targetRoot}`);
-}
 
 function runAsarCommandAndReadStdout(args) {
   return runCommandAndReadStdout(process.execPath, [asarCliPath, ...args], {
@@ -710,17 +697,12 @@ export default {
     "!node_modules/react-dom/**",
   ],
   asarUnpack: [
-    // 并集：petSharpPackaging 为本仓自研宠物域打包面；@napi-rs/keyring 随上游 v3.18.0
-    // 凭据 cipher 链（S1 落 server 侧依赖）需要 unpack 原生模块。
+    // 并集：petSharpPackaging 为本仓自研宠物域打包面（specs/desktop-pet-codex-parity.md）。
     ...petSharpPackaging.unpackPatterns,
     "node_modules/@napi-rs/keyring-*/**/*.node",
     // node-pty 的 target prebuild 还包含 spawn-helper / winpty-agent.exe 等辅助可执行文件，
     // 整个目标目录必须 unpack；其他平台目录已由 files 规则裁剪。
     `node_modules/node-pty/prebuilds/${targetPlatform.key}/**`,
-    // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §3/§1-C7）：
-    // desktop 自带 node_modules 侧的 onnxruntime-node asarUnpack 条目随本体
-    // knowledge 服务退役——插件 staged 副本在 app.asar 外的官方插件缓存目录，
-    // 由插件自带依赖（obsidian-plugin package.json）与 staging 链提供，不依赖本条目。
   ],
   beforePack: async (context) => {
     runTimedSync("beforePack:restoreTargetNodePtyPrebuild", () =>
@@ -811,15 +793,6 @@ export default {
           electronVersion: desktopElectronVersion,
         }),
       );
-    }
-    // 官方 3.14.3 mac 发行物在 Resources/ 下同时携带 app.asar 与完整解包副本 Resources/app/
-    // （out/ + node_modules + .build-ready 构建标记；与 app.asar 解包内容逐文件零差异，
-    // lsof 实测官方 main/host 均从 app.asar 加载，该目录无运行时消费者——官方管线随包
-    // 携带的完整副本）。按用户裁定「完整对齐官方形态」照原版携带（第四十二轮）：在
-    // app.asar 全部重写（注入运行时依赖、剥 sourcemap 引用）之后把它全量解包落盘，
-    // 保证副本与最终 asar 逐文件一致；置于 adhoc 重签之前，副本随整包统一重签。
-    runTimedSync("afterPack:extractUnpackedAppCopy", () => extractUnpackedAppCopy(context));
-    if (actualWindowsTarget) {
       await runTimedAsync("afterPack:writeWindowsInstallManifest", () =>
         writeWindowsInstallManifest(context),
       );
@@ -862,7 +835,6 @@ export default {
         assertSignedWindowsHelper(context, BROWSER_IMPORT_HELPER),
       );
     }
-    // 上游 v3.17.1 新增：Windows 正式签名构建写出来源 publisher 信息，供更新链校验使用。
     if (context.electronPlatformName === "win32" && shouldEnableWindowsVsign) {
       await runTimedAsync("afterSign:writeWindowsUpdatePublisher", () =>
         writeWindowsUpdatePublisher({
@@ -951,11 +923,6 @@ export default {
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
-    {
-      // 本地远控页与桌面同包发布，LAN 无外网时仍完整加载 v4 双布局。
-      from: resolve(workspaceRoot, "packages/mobile-web/dist"),
-      to: "mobile-web",
-    },
     ...(targetPlatform.os === "darwin"
       ? [
           ...(shouldPackageComputerUseHelper
@@ -1076,16 +1043,6 @@ export default {
             from: "build/icon.ico",
             to: "tray_icon.ico",
           },
-          {
-            // Windows 专属 CUA helper 运行时（第四十四轮修复：此前误 staging 到 glm/tools，
-            // 消费方 resolveWindowsCuaRuntime 只读 resources/tools/cua-helper 永远够不着，
-            // 且 mac 包跟着背了 23.9MB win32 产物——官方 mac glm 无 tools/）。staging 落
-            // bundled-tools/<platform>/cua-helper（prepare-agent-node-bundle.mjs），此处映射到
-            // 消费方的产品路径。
-            from: `bundled-tools/${targetPlatform.key}/cua-helper`,
-            to: "tools/cua-helper",
-            filter: ["**/*"],
-          },
         ]
       : []),
     ...(targetPlatform.os === "win32"
@@ -1135,17 +1092,20 @@ export default {
       to: `tools/${toolId}`,
       filter: ["**/*"],
     })),
-    {
-      // CUA helper 运行时(0.6.5 自建三件套,Electron 44.7.0 构建):windows-helper.js +
-      // ax_native.node + 运行依赖。resolveWindowsCuaRuntime 在产品模式只读
-      // resources/tools/cua-helper,缺失时 Windows Computer Use fail-closed。
-      // 注意:glm staging 里也有一份(prepare-agent-node-bundle 写 glm/tools),
-      // 但 host 解析的是 resources/tools——599a427 曾误删本映射,导致 Windows
-      // Computer Use 在发行版上永远 broker_unavailable,恢复时勿再省略。
-      from: "../zcode-cua-helper/runtime/cua-helper",
-      to: "tools/cua-helper",
-      filter: ["**/*", "!**/*.map"],
-    },
+    // 本仓自建的 CUA helper 运行时（0.6.5 三件套：windows-helper.js + ax_native.node + 运行依赖）。
+    // resolveWindowsCuaRuntime 在产品模式只读 resources/tools/cua-helper，缺失时 Windows Computer Use
+    // fail-closed。它与官方映射（上方 bundled-tools/<platform>/cua-helper 两段）写同一目标，是官方
+    // 映射之外的最小自研增量：门控与官方一致（只在 Windows 且带 Computer Use 时入包，mac/linux 包
+    // 不再背 win32 运行时）。台账 76 R11②：Windows 实机验证官方映射能独立覆盖后删除本段。
+    ...(targetPlatform.os === "win32" && shouldPackageComputerUseHelper
+      ? [
+          {
+            from: "../zcode-cua-helper/runtime/cua-helper",
+            to: "tools/cua-helper",
+            filter: ["**/*", "!**/*.map"],
+          },
+        ]
+      : []),
   ],
   // pnpm 依赖图不完整时禁止仅记录警告并继续生成安装包；afterPack 只能补齐可解析依赖，
   // collector 已确认缺失的生产依赖必须在打包阶段停止。
@@ -1181,9 +1141,6 @@ export default {
       // 语音输入（docs/chat/composer-voice-input.md）：缺失该 key 时 askForMediaAccess 直接失败。
       NSMicrophoneUsageDescription: `${desktopProductIdentity.productName} needs microphone access to turn your speech into text when you use voice input.`,
     },
-    target: ["dmg", "zip"],
-    category: "public.app-category.developer-tools",
-    artifactName: buildDesktopArtifactName("mac"),
     // 预签名脚本走的是原生 codesign，要求完整的 "Developer ID Application: ..." 身份串；
     // 但 electron-builder 的 mac.identity 在 26.x 下会拒绝带此前缀的名字。
     // 这里仅对 electron-builder 侧做前缀归一化，避免本地预签名和最终 .app 签名互相打架。

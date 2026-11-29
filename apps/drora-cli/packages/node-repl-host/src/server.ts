@@ -450,21 +450,14 @@ if (!isMainThread && isWorkerCallData(workerData)) {
 export function captureComputerUseRuntimeFromEnvironment(
   env: NodeJS.ProcessEnv = process.env,
 ): ComputerUseRuntime | undefined {
-  // 上游 v4.0.0 经 BROKER_SOCKET_ENV 常量读 socket（值即冻结键 ZCODE_CUA_PERMISSION_BROKER_SOCKET，
-  // packages/zcode-cua/src/broker/client.ts:8）；本仓 R10 键归一（台账 17 桥接键双轨）保留
-  // Drora 旧面注入的 DRORA_ 旧值兜底一轮，与下方 refreshMarker 的双读形态一致。
-  const socketPath = env[BROKER_SOCKET_ENV]?.trim() ?? env.ZCODE_CUA_PERMISSION_BROKER_SOCKET?.trim();
+  const socketPath = env[BROKER_SOCKET_ENV]?.trim();
   if (!socketPath) return undefined;
   if (socketPath === IN_PROCESS_BROKER_SOCKET) {
     return createInProcessComputerUseRuntime(env);
   }
   return createComputerUseRuntime({
     brokerSocketPath: socketPath,
-    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim() ?? env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
-    // 懒启动不在此接线：官方形态（upstream node-repl-host 与本地 ZCode.app dist
-    // server.js:123908-123915 逐字一致）capture 只传 socket+refreshMarker，Helper
-    // 懒启动兜底在 zcode-cua runtime 内部（官方 :121687 ensureBrokerAvailable 缺省值
-    // = ensureStandaloneHelperLaunched；本仓已按官方实物对齐还原到 runtime.ts）。
+    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
   });
 }
 

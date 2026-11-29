@@ -566,9 +566,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Drora Guide",
       displayName_i18n: { "zh-CN": "Drora 使用指南" },
-      // 修复原因（2026-11-28，v4.0.0 落地后调查）：图标对象目录必须用官方名——官方 CDN 上只有
-      // zcode-guide/icon.png（drora-guide/icon.png 是 404），改名规格规则 0 要求官方对象原样保留。
-      // 此前写成 drora-guide 是改名转换漏掉了分开拼接的写法。
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
         "zh-CN": "提供 Drora 配置指南与插件、技能、MCP、命令和钩子诊断。",
@@ -620,7 +617,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   },
   {
     // 产品决策：电脑控制回退为默认关闭，需用户在设置页显式开启。
-    // 因此这里不声明 defaultEnabled——computer-use 携带 SDK 客户端与系统 Helper 依赖，
+    // 因此这里不声明 defaultEnabled——computer-use 携带 MCP server 与系统 Helper 依赖，
     // 默认开启意味着每个新用户首启即注入整套工具集并拉起 Helper。
     // 「defaultEnabled 仅限内容型插件」的旧约定随之恢复完整。
     // 判定式是 enabledPlugins[id] ?? defaultEnabled：曾在设置页手动开过的用户已落盘
@@ -656,8 +653,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     runtimeTopLevelPaths: ["node_modules"],
     // 这里的 version 追踪上游 drora-cua runtime 版本，使插件 UI 展示、缓存路径、
     // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
-    // 0.6.6：官方插件种子 verbatim 区随上游 0.6.6（specs/drora-rename.md 豁免区 1）；
-    // 版本一致性仍由 check-version-coherence.mjs --check 门禁锁定。
     version: "0.6.6",
   },
   {
@@ -678,7 +673,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       },
       examplePrompts: ["Deploy this project as a website"],
       examplePrompts_i18n: { "zh-CN": ["把这个项目部署成网站"] },
-      // 同上：官方 CDN 上只有 zcode-site/icon.png。
       icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-site/icon.png`,
     },
     rootCandidates: [
@@ -715,21 +709,6 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
     (definition) => `${definition.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
   ),
 );
-
-export function resolveOfficialPluginHostMcpServerNames(pluginId: string): string[] {
-  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-  );
-  return definition?.hostMcpServerNames ? [...definition.hostMcpServerNames] : [];
-}
-
-/** 宿主服务归属反查（§4.2 hostServices 键，与 hostMcpServerNames 同一查找口径）。 */
-export function resolveOfficialPluginHostServices(pluginId: string): string[] {
-  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-  );
-  return definition?.hostServices ? [...definition.hostServices] : [];
-}
 
 /**
  * app 级常驻服务声明反查（§6 g1，P1；与 hostServices 同一查找口径），未声明即 undefined。

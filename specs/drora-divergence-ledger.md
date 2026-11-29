@@ -908,3 +908,20 @@ knowledgeMigration ×1 既有项。
 - 主检出快进到 `48dd57aa5`：未提交条目 172 → 163。少掉的 9 件是未提交改动与新提交逐行相同（同向把 `drora/` 键改回官方），不再是差异，内容没有丢。撞车 32 件里 13 件三方重放冲突，逐件按「官方名为准、保留在途改动的依据注释与实质增量」解；对本仓未提交改动做的两处实质处理：`packages/shared/src/official-mcp-auth.ts` 里「不参照官方前缀」的设计注释改为注明按本条作废；`scripts/dev-desktop-env.mjs` 里在途新增的 `ZCODE_CUA_HELPER_INSTALL_VARIANT` 与提交后已有的同键重复，去掉前一处。快进后在主检出（含未提交改动）重跑四道 typecheck 均 0 错。
 - 快进脚本的真因（第三次才定位）：bash 在非 UTF-8 启动环境下，`$st，` 这类变量名后紧跟多字节字符会把字符首字节并进变量名，脚本里 `export LC_ALL` 救不了；变量名后一律写 `${var}`。
 
+### 台账 76 第二段落地记录：与在途改动重叠的文件（2026-11-29，用户「可以继续完成」）
+
+- **做法**：不再等在途批提交。在集成分支上按第二轮审查的逐块判定落地，主检出快进时把未提交改动三方重放上去；判定的依据仍是审查留档的逐块结论（`out/upstream-v4/alignment-audit2/verdicts/`），行号已漂移的按内容重新对位。
+- **整文件回官方**：`node-repl-host/src/server.ts`（`captureComputerUseRuntimeFromEnvironment` 的 socket 与 refreshMarker 读取；此前「双读」的两边在台账 77 之后读的是同一个键，已无意义）、`packages/zcode-cua/broker.d.ts`（一个空行）、`pip-session-node.d.ts`（删 `presentationToken` 残留成员）、`request-access-contract.d.ts`（删两行载因注释）。
+- **逐块回官方**：
+  - `.gitignore`：三处注释措辞与条目位置取官方（`.e2e-home*`、`.e2e-artifacts/`、`.codex-runtime/`、`.claude/worktrees/` 回到官方位置，本仓独有的忽略条目保留）。
+  - `node-repl-host/scripts/build.mjs`：四处注释措辞；0.6.5 切段 alias 插件整块保留（台账 16、`specs/cua-3.17.2-alignment.md` P3）。
+  - `node-repl-host/test/mcp-server.test.ts`：删一行已完成勘误的历史注释；`Symbol.for("zcode.node-repl.computer-use-bridge")` 两处是冻结线常量，保留。
+  - `adapters/src/mcp/index.ts`：三行注释措辞；g3 的 deferred 三行保留（台账 68(i)）。
+  - `official-plugin-definitions.ts`：四处合并期说明注释删除、「SDK 客户端」回官方的「MCP server」；删掉全仓零消费方且无登记的两个死导出 `resolveOfficialPluginHostMcpServerNames`、`resolveOfficialPluginHostServices`（同块里 `resolveOfficialPluginAppService`、`resolveOfficialPluginUninstallKeepData` 有消费方与登记，保留）。
+  - `packages/zcode-cua/broker-server.d.ts`：三处载因注释删除、`CuaHelperHandle` 的 `token`/`presentationToken` 残留成员删除（R10 后全仓零消费方）；安装器选项三项与 `env?` 放宽保留。
+  - `docs/cua/windows-source-development.md`：测试名回官方 `zcode-cua-plugin-host-authority`；`@drora/drora-cua-plugin` 是本仓包名，保留。
+  - `packages/desktop/package.json`：`pre-dev` 与 `build:no-runtime-assets` 前置的 `@drora/mobile-web` 构建、`prepare:remote-assets` 脚本行删除（随包条目已无消费方，E2E 资产测试本就断言该脚本不存在）；10 个 `@drora/*` 依赖回到官方位置；宠物三脚本、`prepare:cua-helper`、`prepare:macos-key-tap`、`sharp` 保留。
+- **R11 桌面打包三项（`electron-builder.config.js`）**：① Resources/app 解包副本移除（`extractUnpackedAppCopy` 与其调用；仿的是官方 3.14.3 发行物，4.0.0 的 Resources/ 下已无 app 目录），`writeWindowsInstallManifest` 回到官方的 `actualWindowsTarget && shouldPackageComputerUseHelper` 块内；② 本仓自建的 `../zcode-cua-helper/runtime/cua-helper → tools/cua-helper` 映射降为官方映射之外的最小自研增量，门控与官方一致（只在 Windows 且带 Computer Use 时入包；此前无平台条件），第四十四轮的旧映射删除——**Windows 实机验证官方映射能独立覆盖后删除本条**；③ 维护邮箱 `dev@drora.z.ai` 保留，登记为本仓身份（进入 deb/rpm 元数据；`author.email` 与 `linux.maintainer` 两处）。同文件另按判定删除：mobile-web 随包死条目、mac 段重复的 `target`/`category`/`artifactName` 三行、asarUnpack 末尾四行 P7 墓碑注释、一行合并期标注；路线 A adhoc 重签、R5 兜底门控、宠物域 Sharp 打包保留。`specs/plugin-marketplaces.md` §5b 与 §7 已加修订注。
+- **无需改动的重叠件**：`architecture-policy.yaml`（R4 的 S8 过渡例外在第一段已核删；36 条本仓例外整体保留）、`packages/desktop/src/main/index.ts`（R14 保留并登记）、`mcp.port.ts`、`tsconfig.main.json`、`SessionPane.tsx`、`packages/zcode-cua/package.json`、`pip-session-node.js`、`scripts/dev-desktop-env.mjs`（均判保留）。
+- **同批修掉的两处回归（台账 77 那一批漏跑 `test:drora` 与 `test:engineering`）**：① `desktopRendererPlatformMobileFace.test.ts` 与远控鉴权 E2E 用例仍把桥全局桩写成 `window.drora`，改为 `window.zcode`；② visualize 种子清单 `runtime-manifest.json` 的 `tweak.js` pin 重算为本仓 shipped 字节（`genUiTweakRuntime.js` 随桥全局名改动一行；重算做法见 `specs/upstream-v3.17.1-migration.md` §5.3.1）。**教训**：改了桥全局名之后这两道套件必须重跑，`verify:pre-push` 的 affected 工程测试在整包选中时是跳过而不是执行。
+

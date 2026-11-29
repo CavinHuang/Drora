@@ -69,7 +69,7 @@ official drora-cua plugin ── authenticated broker RPC ──┘
 broker token 鉴权已被 node_repl 重构整体删除：连接门改为 native peer-identity（code-signature /
 `parentProcessPid`），Helper 环境不再注入任何 broker token。`ZCODE_CUA_PERMISSION_BROKER_TOKEN`
 现在只作为**必须被剥离的敌意输入**存在（见 `windowsCuaDevRuntime.test.ts` 的 `must-not-be-forwarded`
-与 cli 侧 `drora-cua-plugin-host-authority` 测试），不再是凭据来源；源码中已无任何注入方。不要把它
+与 cli 侧 `zcode-cua-plugin-host-authority` 测试），不再是凭据来源；源码中已无任何注入方。不要把它
 与 browser-use 的 `ZCODE_NODE_REPL_BROWSER_BROKER_TOKEN` 混为一谈，后者属于 node_repl browser
 broker，是另一条链路。正式凭据只剩 socket + `pluginAuthority` 二元组，由 Host 通过
 `buildCuaProductHelperAgentEnv()` 交给官方 plugin，不接受用户编写的 plugin 配置覆盖。
@@ -244,7 +244,7 @@ held input、等待 Helper/fixture 干净退出；默认关闭或预检失败时
 pnpm --filter @drora/drora-cua-plugin test
 ```
 
-该命令会直接执行 `tests/drora-cua-plugin-host-authority.node-test.ts`。该文件只包含 Host authority 凭据边界测试；脚本不再依赖 Node 的 `--test-name-pattern`，因此文件缺失、无法加载或断言失败都会使验证命令失败，不能产生零匹配的假绿。
+该命令会直接执行 `tests/zcode-cua-plugin-host-authority.node-test.ts`。该文件只包含 Host authority 凭据边界测试；脚本不再依赖 Node 的 `--test-name-pattern`，因此文件缺失、无法加载或断言失败都会使验证命令失败，不能产生零匹配的假绿。
 
 应核对三项：没有 broker 凭据时可用 CUA 工具为零或返回明确 unavailable；Host 注入的有效凭据保留官方 server 配置；用户手写 plugin 配置中的 token 永远不会被接受。
 

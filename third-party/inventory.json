@@ -793,7 +793,7 @@
     "package.json": "bd504dc6388226c32d63f00a373a4571f24bba066c7429f2dbff4f5dd1c5b4f8",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
-    "packages/desktop/package.json": "2be44ab1c0c2c49938134a3ca589b9780d1815d763386a35a56e8dc548782045",
+    "packages/desktop/package.json": "294d6e331014ca8579561b315981736745642ab93b40d6a28f46acae129d1ace",
     "packages/desktop/src/renderer/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
     "packages/desktop/src/renderer/public/material-icons/abap.svg": "1335bd7eb9a0ed49deb622330d680c2e97731726a7a5eee8e4f46dc1e5db4de4",
     "packages/desktop/src/renderer/public/material-icons/abc.svg": "d1a68020e8f020ef29dca5f94dc8613b7ae8fb5b212d8b1cc23b0f975ac7acda",

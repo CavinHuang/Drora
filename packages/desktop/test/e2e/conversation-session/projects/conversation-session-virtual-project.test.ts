@@ -134,7 +134,7 @@ describe("虚拟项目", () => {
   });
   it("VP20：项目图标、hover 三入口和右键操作保持一致", async function () {
     this.timeout(90_000);
-    const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "project-row-actions");
+    const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "project-row-actions");
     const paths = [join(root, "one"), join(root, "two")] as const;
     await Promise.all(
       paths.map(async (path, index) => {
@@ -305,7 +305,7 @@ describe("虚拟项目", () => {
   it("VP20：本地项目共用详情，单多目录完整展示且不重复名称", async function () {
     this.timeout(180_000);
     const paths = ["one", "two-with-a-long-directory-name-for-hover-layout"].map((name) =>
-      join(DEFAULT_WORKSPACE, ".zcode-e2e", "project-hover-details", name),
+      join(DEFAULT_WORKSPACE, ".drora-e2e", "project-hover-details", name),
     );
     await Promise.all(paths.map((path) => mkdir(path, { recursive: true })));
     const cases = [
@@ -496,7 +496,7 @@ describe("虚拟项目", () => {
     )
       throw new Error("隔离 HOME required");
     const paths = ["test-aaa", "test-bbb"].map((name) =>
-      join(DEFAULT_WORKSPACE, ".zcode-e2e", "project-editor", name),
+      join(DEFAULT_WORKSPACE, ".drora-e2e", "project-editor", name),
     );
     await Promise.all(
       paths.map(async (path) => {

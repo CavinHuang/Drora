@@ -169,7 +169,7 @@ describe(`${CASE_MARKER}: 数据同步页推送 marketplace 插件`, () => {
       `${REMOTE_PLUGIN_STORAGE}/known_marketplaces.json`,
     );
     expect(knownMarketplaces).toContain(PLUGIN_LIFECYCLE_MARKETPLACE_ID);
-    expect(knownMarketplaces).toContain("/home/dev/.zcode/plugins/marketplace-sources/");
+    expect(knownMarketplaces).toContain("/home/dev/.drora/plugins/marketplace-sources/");
     const installed = await readRemoteContainerFile(
       container,
       `${REMOTE_PLUGIN_STORAGE}/installed_plugins.json`,

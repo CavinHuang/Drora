@@ -60,7 +60,7 @@ const CASE_MARKER = "E2E_R3_SUBAGENT";
 // 远端用例前置：Server 启动时设置 ZCODE_DYNAMIC_WORKFLOW_MODE=alwaysOn；WDIO 也为本文件开启。
 // 常驻 Server 不继承客户端环境；本用例验证会话归属，灰度另有专用用例。
 const artifactDir = resolve(process.env.ZCODE_E2E_ARTIFACT_DIR ?? ".e2e-artifacts/r3-subagent");
-const REMOTE_RELEASE_DIR = "/home/dev/r3-workspace-a/.zcode-e2e/r3-subagent";
+const REMOTE_RELEASE_DIR = "/home/dev/r3-workspace-a/.drora-e2e/r3-subagent";
 const REMOTE_RELEASE_FILE = `${REMOTE_RELEASE_DIR}/release-child`;
 
 async function selectFullAccessMode(): Promise<void> {

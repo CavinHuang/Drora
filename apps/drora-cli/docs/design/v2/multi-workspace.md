@@ -253,7 +253,7 @@ type PermissionUpdate =
 
 第二阶段：
 
-- skills discovery 把每个 additional root 的 `.zcode/skills`、`.agents/skills`、`.claude/skills` 加入 root 列表。
+- skills discovery 把每个 additional root 的 `.drora/skills`、`.agents/skills`、`.claude/skills` 加入 root 列表。
 - project context 可以按 root 生成摘要，但不要把每个 root 的完整 package scripts / git status 全塞进 prompt。
 
 ### 为什么不建议第一阶段直接接入全部动态上下文

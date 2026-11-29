@@ -133,7 +133,7 @@ CLI 用户 `config.json` 并执行一次性导入。协议 Worker 路径仍只�
 不得批量改名其他 `config.json`。以下文件明确不属于本 Todo：
 
 - `~/.drora/cli/config.json`；
-- workspace `.zcode/config.json`；
+- workspace `.drora/config.json`；
 - MCP、Plugin、Hook、Command、Skill 配置；
 - `model-selection.json`；
 - Drora Built-in Active/LKG 文件。

@@ -5869,9 +5869,9 @@ const ruRU: Record<string, string> = {
   "settings.hooks.title": "Хуки",
   "settings.workspaceFileSearch.title": "Область поиска в рабочем пространстве",
   "settings.workspaceFileSearch.description":
-    "Редактируйте правила .zcodeignore (синтаксис gitignore), ограничивающие поиск файлов в рабочем пространстве. Вступают в силу при следующем поиске после сохранения.",
+    "Редактируйте правила .droraignore (синтаксис gitignore), ограничивающие поиск файлов в рабочем пространстве. Вступают в силу при следующем поиске после сохранения.",
   "settings.workspaceFileSearch.templateHint":
-    "Файла .zcodeignore пока нет: ниже показан исходный вариант (копия .gitignore + исключения по умолчанию); в рабочее пространство он будет записан только после сохранения.",
+    "Файла .droraignore пока нет: ниже показан исходный вариант (копия .gitignore + исключения по умолчанию); в рабочее пространство он будет записан только после сохранения.",
   "settings.workspaceFileSearch.editorLabel":
     "Редактор правил исключения для поиска в рабочем пространстве",
   "settings.workspaceFileSearch.save": "Сохранить",
@@ -5885,7 +5885,7 @@ const ruRU: Record<string, string> = {
     "Не удалось применить операцию с разделом; проверьте логи",
   "settings.workspaceFileSearch.reveal": "Показать расположение файла",
   "settings.workspaceFileSearch.revealHint":
-    "Сначала сохраните; .zcodeignore находится в корне рабочего пространства",
+    "Сначала сохраните; .droraignore находится в корне рабочего пространства",
   "settings.workspaceFileSearch.unsaved": "Несохранённые изменения",
   "settings.workspaceFileSearch.noWorkspace":
     "Рабочее пространство не открыто, поэтому правила исключения для поиска настроить нельзя.",

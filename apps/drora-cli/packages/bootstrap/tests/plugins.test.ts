@@ -1134,7 +1134,7 @@ describe("Drora plugins", () => {
       );
       await writeTestFile(join(pluginRoot, "skills", "hello", "SKILL.md"), "# hello");
       // User 安装不能覆盖 User 或 Workspace 已有的禁用选择。
-      const projectConfigPath = join(root, ".zcode", "config.json");
+      const projectConfigPath = join(root, ".drora", "config.json");
       const overridePath = scope === "user" ? configPath : projectConfigPath;
       await writeTestFile(
         overridePath,
@@ -2179,7 +2179,7 @@ describe("Drora plugins", () => {
   it("persists sensitive plugin options in the selected User or Workspace config", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-plugin-options-"));
     const userConfigPath = join(root, "user-config.json");
-    const workspaceConfigPath = join(root, ".zcode", "config.json");
+    const workspaceConfigPath = join(root, ".drora", "config.json");
     const pluginStorageRoot = join(root, "plugins");
     const pluginRoot = join(root, "secret-plugin");
     const pluginId = "secret-plugin@inline";
@@ -2304,7 +2304,7 @@ describe("Drora plugins", () => {
   it("writes Workspace enablement without mutating User config", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-plugin-scope-"));
     const userConfigPath = join(root, "user-config.json");
-    const workspaceConfigPath = join(root, ".zcode", "config.json");
+    const workspaceConfigPath = join(root, ".drora", "config.json");
     const pluginStorageRoot = join(root, "plugins");
     const pluginRoot = join(root, "workspace-plugin");
     const pluginId = "workspace-plugin@inline";
@@ -2316,7 +2316,7 @@ describe("Drora plugins", () => {
       );
       await writeTestFile(userConfigPath, JSON.stringify({ plugins: { dirs: [pluginRoot] } }));
       await writeTestFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: { keep: { type: "http", url: "https://example.test" } },
@@ -2340,7 +2340,7 @@ describe("Drora plugins", () => {
       expect(JSON.parse(await readFile(workspaceConfigPath, "utf8"))).toEqual({
         plugins: { enabledPlugins: { [pluginId]: true } },
       });
-      expect(JSON.parse(await readFile(join(root, "zcode.json"), "utf8"))).toEqual({
+      expect(JSON.parse(await readFile(join(root, "drora.json"), "utf8"))).toEqual({
         mcp: {
           servers: { keep: { type: "http", url: "https://example.test" } },
         },
@@ -2354,8 +2354,8 @@ describe("Drora plugins", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-nested-plugin-scope-"));
     const repositoryRoot = join(root, "repository");
     const workspaceRoot = join(repositoryRoot, "packages", "app");
-    const repositoryConfigPath = join(repositoryRoot, ".zcode", "config.json");
-    const workspaceConfigPath = join(workspaceRoot, ".zcode", "config.json");
+    const repositoryConfigPath = join(repositoryRoot, ".drora", "config.json");
+    const workspaceConfigPath = join(workspaceRoot, ".drora", "config.json");
     const userConfigPath = join(root, "user-config.json");
     const pluginRoot = join(root, "workspace-plugin");
     const pluginId = "workspace-plugin@inline";
@@ -2411,7 +2411,7 @@ describe("Drora plugins", () => {
   it("resets Workspace plugin keys so effective config inherits User", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-plugin-reset-"));
     const userConfigPath = join(root, "user-config.json");
-    const workspaceConfigPath = join(root, ".zcode", "config.json");
+    const workspaceConfigPath = join(root, ".drora", "config.json");
     const pluginId = "workspace-plugin@inline";
     try {
       await writeTestFile(
@@ -2464,7 +2464,7 @@ describe("Drora plugins", () => {
     const marketplaceRoot = join(root, "user-marketplace");
     const pluginRoot = join(marketplaceRoot, "plugins", "workspace-demo");
     const userConfigPath = join(root, "user-config.json");
-    const workspaceConfigPath = join(root, ".zcode", "config.json");
+    const workspaceConfigPath = join(root, ".drora", "config.json");
     const marketplaceId = "workspace-market";
     const pluginName = "workspace-demo";
 
@@ -2618,7 +2618,7 @@ describe("Drora plugins", () => {
     const marketplaceId = "workspace-market";
     try {
       await writeTestFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({
           plugins: {
             extraKnownMarketplaces: {
@@ -2748,7 +2748,7 @@ describe("Drora plugins", () => {
     const pluginStorageRoot = join(root, "plugins");
     const originalSource = join(root, "original-marketplace");
     const workspaceSource = join(root, "workspace-marketplace");
-    const workspaceConfigPath = join(root, ".zcode", "config.json");
+    const workspaceConfigPath = join(root, ".drora", "config.json");
     const marketplaceId = "shared-market";
     try {
       await writeTestFile(
@@ -2880,8 +2880,8 @@ describe("Drora plugins", () => {
   });
 
   it("matches Workspace config paths case-insensitively on Windows", () => {
-    expect(isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\CONFIG.JSON", "win32")).toBe(true);
-    expect(isWorkspacePluginConfigPath("C:\\repo\\zcode.json", "win32")).toBe(false);
+    expect(isWorkspacePluginConfigPath("C:\\repo\\.DRORA\\CONFIG.JSON", "win32")).toBe(true);
+    expect(isWorkspacePluginConfigPath("C:\\repo\\drora.json", "win32")).toBe(false);
   });
 
   // Regression for c0120fa: the app-startup discovery path must default-enable

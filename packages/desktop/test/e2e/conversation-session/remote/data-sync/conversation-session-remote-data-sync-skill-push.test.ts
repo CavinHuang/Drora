@@ -31,7 +31,7 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 const CASE_MARKER = "E2E_DSYNC_04_SKILL_PUSH";
 const NEW_SKILL = "e2e-dsync-new";
 const DIFF_SKILL = "e2e-dsync-diff";
-const REMOTE_SKILLS = "/home/dev/.zcode/skills";
+const REMOTE_SKILLS = "/home/dev/.drora/skills";
 const BATCH_OK_SKILL = "e2e-dsync-batch-a";
 const BATCH_FAIL_SKILL = "e2e-dsync-batch-b";
 // 技能每批不超过 20MB：小技能 + 接近 20MB 的技能超过上限，分成两批。第二批含不可读文件，在本机导出时

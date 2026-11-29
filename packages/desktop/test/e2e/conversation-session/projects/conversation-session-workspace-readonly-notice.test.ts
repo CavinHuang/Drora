@@ -25,7 +25,7 @@ describe("VP-ROOT-02：目录失效时的会话输入区提示", () => {
   it("冷启动只读历史在原输入区说明原因，目录恢复并重启后恢复输入", async function () {
     this.timeout(240_000);
     const artifact = process.env.ZCODE_E2E_ARTIFACT_DIR!;
-    const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "readonly-notice");
+    const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "readonly-notice");
     const primary = join(root, "primary");
     const moved = join(root, "moved");
     await prepareV4ConversationE2E({ skipProvider: true });

@@ -294,10 +294,10 @@ export async function collectRemoteDiagnostics(container: string) {
       `exec 3<>/dev/tcp/127.0.0.1/${mockPort} && printf 'GET /__e2e/coding-plan/requests HTTP/1.0\\r\\n\\r\\n' >&3 && head -c 300 <&3`,
     ),
     logFiles: await run(
-      "find /home/dev/.zcode -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) | head -40",
+      "find /home/dev/.drora -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) | head -40",
     ),
     accountLines: await run(
-      "find /home/dev/.zcode -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 | xargs -0 grep -h -E 'coding-plan-availability|billing/balance|account-provider|provider-provisioning|entitle' 2>/dev/null | tail -40 | cut -c1-400",
+      "find /home/dev/.drora -maxdepth 5 -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 | xargs -0 grep -h -E 'coding-plan-availability|billing/balance|account-provider|provider-provisioning|entitle' 2>/dev/null | tail -40 | cut -c1-400",
     ),
   };
 }

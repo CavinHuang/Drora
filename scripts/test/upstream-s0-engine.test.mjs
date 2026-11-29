@@ -618,8 +618,10 @@ test("01 分类器拒绝缺失及不可读的必需变换文件", (t) => {
   assert.equal(JSON.parse(ok(classify()).stdout).total, 3);
 });
 
-test("规则 3 收窄：只有用户数据目录、内部属性名与产品身份改成 .drora，其余 .zcode 保持官方（台账 77）", () => {
-  // 用户口径：服务相关与外部契约以官方为准，改名只动产品名；用户数据目录保持 ~/.drora，项目内目录回官方 .zcode/。
+test("规则 3：数据目录与点文件改成 .drora，前面是标识符的点分名字保持官方（台账 79）", () => {
+  // 用户口径（2026-11-29）：「所有 Drora 应用的数据都应该进 .drora 目录」——用户数据目录与项目内目录都叫 .drora，
+  // 项目级 Hook 配置文件随规则 8 叫 drora.json。服务相关与外部契约仍以官方为准（台账 77）：window.zcode、
+  // _meta.zcode、engines.zcode、com.zcode/… 这类前面是标识符、`)`、`]`、`?` 的点分名字（属性访问）不动。
   const renamed = [
     ['join(homedir(), ".zcode", "cli", "log")', 'join(homedir(), ".drora", "cli", "log")'],
     ['join(resolveUserHomeDir(), ".zcode", "AGENTS.md")', 'join(resolveUserHomeDir(), ".drora", "AGENTS.md")'],
@@ -630,30 +632,54 @@ test("规则 3 收窄：只有用户数据目录、内部属性名与产品身�
     ['const SEED_MARKER_FILE = ".zcode-bundled-skills-seed.json";', 'const SEED_MARKER_FILE = ".drora-bundled-skills-seed.json";'],
     ['services.zcodeAgentService.x(); createLogger("bootstrap.zcode_protocol")', 'services.droraAgentService.x(); createLogger("bootstrap.drora_protocol")'],
     ['HELPER_BUNDLE_ID = "dev.zcode.cua-helper"; join(appData, "ai.z.zcode", "store.json")', 'HELPER_BUNDLE_ID = "dev.drora.cua-helper"; join(appData, "ai.z.drora", "store.json")'],
+    // 项目内目录（台账 79 回到 .drora）
+    ['join(workspacePath, ".zcode", "config.json")', 'join(workspacePath, ".drora", "config.json")'],
+    ['join(workingDirectory, ".zcode", "agents")', 'join(workingDirectory, ".drora", "agents")'],
+    ['resolve(workingDirectory, ".zcode", "config.json")', 'resolve(workingDirectory, ".drora", "config.json")'],
+    ['export const SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows";', 'export const SAVED_WORKFLOW_PROJECT_DIR = ".drora/workflows";'],
+    ['export const WORKFLOW_DRAFTS_DIR = ".zcode/workflow-drafts";', 'export const WORKFLOW_DRAFTS_DIR = ".drora/workflow-drafts";'],
+    ['const ZCODE_DIR = ".zcode";', 'const ZCODE_DIR = ".drora";'],
+    ['"`.zcode/agents/*.md` frontmatter"', '"`.drora/agents/*.md` frontmatter"'],
+    ['basename(configDirectory) === ".zcode"', 'basename(configDirectory) === ".drora"'],
+    ['".zcodeignore"', '".droraignore"'],
+    ['".zcode-site.json"', '".drora-site.json"'],
+    ['join(workspacePath, ".zcode-share")', 'join(workspacePath, ".drora-share")'],
+    ['"zcode.json"', '"drora.json"'],
+    // 点文件、CSS 类名与 E2E 目录（不以标识符开头）
+    ['".zcode-boot-loading__logo-shell"', '".drora-boot-loading__logo-shell"'],
+    ['"/.zcode-e2e-home"', '"/.drora-e2e-home"'],
+    ['".zcode/workspace-hook-trust-uat-recorder.mjs"', '".drora/workspace-hook-trust-uat-recorder.mjs"'],
+    ['/\\.zcode\\//u', '/\\.drora\\//u'],
   ];
   const kept = [
-    'join(workspacePath, ".zcode", "config.json")',
-    'join(workingDirectory, ".zcode", "agents")',
-    'resolve(workingDirectory, ".zcode", "config.json")',
-    'export const SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows";',
-    'export const WORKFLOW_DRAFTS_DIR = ".zcode/workflow-drafts";',
-    'const ZCODE_DIR = ".zcode";',
-    '"`.zcode/agents/*.md` frontmatter"',
-    'basename(configDirectory) === ".zcode"',
-    '".zcodeignore"',
-    '".zcode-site.json"',
-    'join(workspacePath, ".zcode-share")',
+    'window.zcode?.log?.("x")',
+    "window?.zcode?.log",
+    "(window as DesktopLogBridgeWindow).zcode?.log?.(level, args);",
+    "frames[0].zcode",
+    "globalThis.zcode",
+    "raw._meta.zcode.toolName",
+    "meta.zcode",
+    "data.zcode.error",
+    "engines.data.engines.zcode",
+    '"com.zcode/official-mcp-auth"',
+    "attributes.zcode.model_attempt.outcome",
+    '"application/vnd.zcode.workspace-checkpoint+json"',
+    "https://cdn.zcode-ai.com/x",
+    '"dev.zcode.app"',
+    '".zcode-plugin/plugin.json"',
+    "url: `https://${prefix}-${id}.zcode-cn.site`",
+    "/^https:\\/\\/tokyo-trip-\\d+\\.zcode-cn\\.site$/",
   ];
   for (const [input, expected] of renamed) assert.equal(transformContent(input), expected, input);
   for (const input of kept) assert.equal(transformContent(input), input, input);
-  // 同一行里两支分别是工作区与用户目录
+  // 同一行里工作区与用户目录两支都改名
   assert.equal(
     transformContent('workspacePath ? join(baseDir, ".zcode") : join(baseDir, ".zcode", "cli")'),
-    'workspacePath ? join(baseDir, ".zcode") : join(baseDir, ".drora", "cli")',
+    'workspacePath ? join(baseDir, ".drora") : join(baseDir, ".drora", "cli")',
   );
   assert.equal(
     transformContent('userConfigDirSegments: [".zcode", "cli"],\n  workspaceConfigDirSegments: [".zcode"],'),
-    'userConfigDirSegments: [".drora", "cli"],\n  workspaceConfigDirSegments: [".zcode"],',
+    'userConfigDirSegments: [".drora", "cli"],\n  workspaceConfigDirSegments: [".drora"],',
   );
 });
 
@@ -678,38 +704,17 @@ test("负载命名空间与 window.zcode 全局桥保持官方（台账 77）", 
   assert.equal(transformContent('zcode: "ZCode"'), 'drora: "Drora"');
 });
 
-test("工作区配置路径用例的大写 .ZCODE 与官方 CDN 配置目录保持官方（台账 78 续）", () => {
-  // bootstrap/tests/plugins.test.ts：isWorkspacePluginConfigPath 对项目内 .zcode 不分大小写；
-  // 改成 .DRORA 后转换树自己的用例会挂。
-  const fixture = String.raw`expect(isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\CONFIG.JSON", "win32")).toBe(true);`;
-  assert.equal(transformContent(fixture), fixture);
+test("官方 CDN 配置目录保持官方，同主机其它目录与大小写变体照常改名（台账 78 续、台账 79）", () => {
   // docs/force-update-client-config.md：官方 CDN 的对象目录，路径段改名即 404。
   const url = "静态 `https://cdn.zcode-ai.com/zcode/config/default.json`";
   assert.equal(transformContent(url), url);
-  // 占位只认这两处：同一主机下的其它目录与其它大写目录名照常改名。
+  // 占位只认这一处：同一主机下的其它目录照常改名。
   assert.equal(transformContent("https://cdn.zcode-ai.com/zcode/other/x.json"), "https://cdn.zcode-ai.com/drora/other/x.json");
+  // bootstrap/tests/plugins.test.ts 里工作区配置路径用例的 Windows 大写形态：项目内目录回 .drora（台账 79）后，
+  // 被测的 isWorkspacePluginConfigPath 认的是 .drora，夹具跟着改名才自洽。
+  const fixture = String.raw`expect(isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\CONFIG.JSON", "win32")).toBe(true);`;
   assert.equal(
-    transformContent(String.raw`isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\SKILLS", "win32")`),
-    String.raw`isWorkspacePluginConfigPath("C:\\repo\\.DRORA\\SKILLS", "win32")`,
+    transformContent(fixture),
+    String.raw`expect(isWorkspacePluginConfigPath("C:\\repo\\.DRORA\\CONFIG.JSON", "win32")).toBe(true);`,
   );
-});
-
-test("用户数据目录段改名只认完整段名，项目内 .zcode/<段>-… 不改（台账 78 续二）", () => {
-  // 向前断言里的分支组曾没加括号，边界条件只绑在最后一个分支 crash 上，其余分支没有边界。
-  for (const input of [
-    '".zcode/workspace-hook-trust-uat-recorder.mjs"',
-    '".zcode/serverfoo"',
-    '".zcode/clix"',
-  ]) {
-    assert.equal(transformContent(input), input, input);
-  }
-  // 段名后是分隔符、行尾或全角标点（中文注释里）的仍是用户数据目录，照常改名。
-  for (const [input, expected] of [
-    ['".zcode/cli"', '".drora/cli"'],
-    ['".zcode/v2）', '".drora/v2）'],
-    [".zcode/worktrees。", ".drora/worktrees。"],
-    ['".zcode/cli，导致', '".drora/cli，导致'],
-  ]) {
-    assert.equal(transformContent(input), expected, input);
-  }
 });

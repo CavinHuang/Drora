@@ -14,7 +14,7 @@
 - 用户级 agent Markdown 的默认运行时根目录是 `~/.drora/agents`，不是 `~/.drora/cli/agents`。
 - GUI 的 enabled/disabled 状态必须被 drora-cli runtime 启动时消费；不能只影响 Settings 列表或 mention 面板。
 - built-in agents `general-purpose` 和 `Explore` 在 P0 只读展示，不支持编辑/删除。
-- workspace/project agents 如果需要继续供 mention 使用，必须从 runtime 实际路径 `<workspace>/.zcode/agents` 读取；Settings P0 不提供编辑入口。
+- workspace/project agents 如果需要继续供 mention 使用，必须从 runtime 实际路径 `<workspace>/.drora/agents` 读取；Settings P0 不提供编辑入口。
 - 不让 `packages/services` 直接依赖 `@drora/core` 或 runtime 具体实现。
 - 涉及 `packages/ui` 必须遵守根目录 `DESIGN.md`：使用 semantic color tokens、现有 Button/Input/Switch/Select/Dialog primitives、紧凑 settings 布局、支持 Zai Light/Dark 和响应式。
 - UI 文案必须走 i18n：`packages/ui/src/i18n/locales/zh-CN.ts` 与 `packages/ui/src/i18n/locales/en-US.ts` 同步补齐。
@@ -27,7 +27,7 @@
 - CLI runtime 加载 profile 的入口是 `apps/drora-cli/packages/bootstrap/src/subagents.ts`。
 - CLI runtime 当前读取：
   - user root: `join(storageRoot, "agents")`
-  - project root: `join(workingDirectory, ".zcode", "agents")`
+  - project root: `join(workingDirectory, ".drora", "agents")`
 - `storageRoot` 默认来自 `DefaultRuntimeConfig.storage.dir = "~/.drora"`。
 - App service 当前 `packages/services/src/subagents/subagentsService.ts` 仍用 `ZCODE_AGENT_RUNTIME.nativeConfigDir` 推导 `~/.drora/cli/agents` 和 `<workspace>/.drora/cli/agents`，这和 runtime loader 不一致。
 - App service 当前只解析/写回 `name`、`description`、`color`、`model`、`tools`、body；runtime profile 还支持 `disallowedTools`、`skills`、`permissionMode`、`maxTurns`、`background`、`mcpServers`。
@@ -427,7 +427,7 @@ export async function resolveUserSubagentRoot(): Promise<string> {
 }
 
 export function resolveWorkspaceSubagentRoot(workspacePath: string): string {
-  return join(workspacePath, ".zcode", "agents");
+  return join(workspacePath, ".drora", "agents");
 }
 
 export async function resolveSubagentStateFile(): Promise<string> {

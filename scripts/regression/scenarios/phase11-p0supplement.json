@@ -32,7 +32,7 @@
         },
         {
           "op": "writeFile",
-          "path": ".zcode/config.json",
+          "path": ".drora/config.json",
           "content": "{\"permission\":{\"mode\":\"plan\"},\"model\":{\"main\":\"mock-project-model\"}}"
         },
         {

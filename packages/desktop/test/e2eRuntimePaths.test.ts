@@ -51,7 +51,7 @@ describe("Desktop E2E runtime paths", () => {
   it("keeps runtime files below the isolated Agent execution workspace", () => {
     const e2eHomeDir = resolve("root", "isolated-e2e-home");
 
-    expect(resolveE2ERuntimeRoot(e2eHomeDir)).toBe(join(e2eHomeDir, "DroraProject", ".zcode-e2e"));
+    expect(resolveE2ERuntimeRoot(e2eHomeDir)).toBe(join(e2eHomeDir, "DroraProject", ".drora-e2e"));
     expect(resolveE2ERuntimePath("bg25", "release-child-bash")).toBe(
       join(resolveE2ERuntimeRoot(), "bg25", "release-child-bash"),
     );
@@ -62,9 +62,9 @@ describe("Desktop E2E runtime paths", () => {
       resolveE2ERuntimePath("bg25", "continued-work.txt").replaceAll("\\", "/"),
     );
     expect(resolveE2EShellPath("bg25", "release-child-bash")).toBe(
-      ".zcode-e2e/bg25/release-child-bash",
+      ".drora-e2e/bg25/release-child-bash",
     );
-    expect(E2E_RUNTIME_RELATIVE_ROOT).toBe(".zcode-e2e");
+    expect(E2E_RUNTIME_RELATIVE_ROOT).toBe(".drora-e2e");
     expect(E2E_RUNTIME_ROOT_REPLAY_TOKEN).toBe("{{e2eRuntimeRoot}}");
     expect(createE2EReplayFixtureVariables(resolve("root", "fixture-home"))).toEqual({
       e2eRuntimeRoot: resolveE2ERuntimeRoot(resolve("root", "fixture-home")).replaceAll("\\", "/"),
@@ -89,7 +89,7 @@ describe("Desktop E2E runtime paths", () => {
     ).toBe(resolve("root", "explicit-home"));
   });
 
-  it("keeps the E2E CLI storage under the legacy .zcode directory", () => {
+  it("keeps the E2E CLI storage under the legacy .drora directory", () => {
     const homeDir = resolve("root", "isolated-e2e-home");
 
     expect(resolveE2EStorageRoot(homeDir)).toBe(join(homeDir, ".drora"));

@@ -61,7 +61,7 @@ describe("虚拟项目旧产品体验", () => {
       )
     )
       throw new Error("isolated project behavior E2E HOME required");
-    const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "project-behavior");
+    const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "project-behavior");
     await mkdir(root, { recursive: true });
     await writeFile(join(root, "E2E_TASK_FILES.txt"), "project root file");
     const taskRoot = join(root, "task-cwd");
@@ -741,7 +741,7 @@ describe("虚拟项目旧产品体验", () => {
 
   it("SBV07：按未读分页、重载、已读移除与空态，切换不改变导航", async () => {
     const before = await readNavigation();
-    const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "project-behavior");
+    const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "project-behavior");
     const setUnread = (index: number, unread: boolean) =>
       callHandoffHost(ServiceChannels.WindowController, "mutateTask", [
         {

@@ -7,7 +7,7 @@ MCP 设置页需要展示当前配置中各 server 的状态。旧方案在设�
 ## 目标
 
 - 设置页初次加载使用一次批量状态查询，避免按 server 数量触发自动检查。
-- 批量状态查询走独立的 `mcp-status` lane control-plane CLI 进程，与 plugin 管理命令（`plugins/*`）隔离进程；两者共用同一个内部 cwd（数据目录下的 `.zcode/plugin-workspace`，即 `getDataBaseDir()/.zcode/plugin-workspace`，默认等于 `~/.drora/plugin-workspace`；E2E 隔离 HOME 或自定义 data dir 时不在 `~` 下），但不共用 stdio 连接。
+- 批量状态查询走独立的 `mcp-status` lane control-plane CLI 进程，与 plugin 管理命令（`plugins/*`）隔离进程；两者共用同一个内部 cwd（数据目录下的 `.drora/plugin-workspace`，即 `getDataBaseDir()/.drora/plugin-workspace`，默认等于 `~/.drora/plugin-workspace`；E2E 隔离 HOME 或自定义 data dir 时不在 `~` 下），但不共用 stdio 连接。
 - 保留单 server 主动检查能力，但只在用户手动检查或启用后检查时触发。
 - 不把 MCP 状态下沉到 desktop main、relay 或 mobile remote 链路。
 
@@ -92,7 +92,7 @@ Host 的路由拒绝日志只保留 lane、阶段、错误码和请求关联信�
 
 设置 `mode=status` 只复用当前工作区已有的设置连接；没有匹配连接时按配置返回状态，不接管共享连接、取消 OAuth 或清理其他工作区。只有 default/connect 请求可以切换设置连接的所属工作区。
 
-本轮仅处理工作区直接 MCP（`.zcode/config.json` 和已有 `.agents/mcp.json` fallback）。
+本轮仅处理工作区直接 MCP（`.drora/config.json` 和已有 `.agents/mcp.json` fallback）。
 插件贡献的 MCP、用户级普通 MCP 保持现有行为。复用 Hooks 的目标 Host、workspaceIdentity、
 逐条带外审核和用户域持久记录；Hook 与 MCP 的批准互不继承。
 
@@ -143,7 +143,7 @@ env、header、OAuth 的值只参与摘要，不保存进记录；审核 UI 只�
 - 设置 lane 切换 workspace 时，先使旧 gate 失效，再串行释放旧连接；旧 OAuth/握手迟到后不得启动旧 workspace 的后续连接。关闭旧 gate 不关闭进程共享的 raw lease。
 - 审核摘要与 Host DTO 采用相同的 stdio 命令归一化；Windows `cmd /c` 包装与 `environment -> env` 不得造成“已信任但拒绝连接”。`isolation` 按现有执行字段校验并参与摘要。
 - fallback 逐条校验；无效条目保持拒绝，不拖垮其它 MCP 的列表与连接。项目配置无法读取时不提供可批准声明，用户级 MCP 的来源仍由配置装配层标明。
-- `.zcode` 的 MCP map 为空时允许 `.agents/mcp.json` fallback；已有项目条目（包括无效条目）不能因校验失败而被 fallback 替换。
+- `.drora` 的 MCP map 为空时允许 `.agents/mcp.json` fallback；已有项目条目（包括无效条目）不能因校验失败而被 fallback 替换。
 - 按 subscriber 清理订阅属于生命周期释放，不需要重新授权；其它 server 未信任或当前 server 已撤销均不得阻止清理。
 
 ### 会话内引导与状态语义

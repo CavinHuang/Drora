@@ -32,12 +32,12 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 const CASE_MARKER = "E2E_DSYNC_07_PLUGIN_PUSH";
 const PLUGIN_NAME = "e2e-dsync-plugin";
 const PLUGIN_KEY = `${PLUGIN_NAME}@inline`;
-const REMOTE_PLUGIN_DIR = `/home/dev/.zcode/plugins/${PLUGIN_NAME}`;
+const REMOTE_PLUGIN_DIR = `/home/dev/.drora/plugins/${PLUGIN_NAME}`;
 const REMOTE_CONFIG = "/home/dev/.drora/cli/config.json";
 const REMOTE_DATA_MARKER = `${CASE_MARKER}_REMOTE_DATA`;
 const BIG_PLUGIN_NAME = "e2e-dsync-big-plugin";
 const BIG_PLUGIN_KEY = `${BIG_PLUGIN_NAME}@inline`;
-const REMOTE_BIG_PLUGIN_DIR = `/home/dev/.zcode/plugins/${BIG_PLUGIN_NAME}`;
+const REMOTE_BIG_PLUGIN_DIR = `/home/dev/.drora/plugins/${BIG_PLUGIN_NAME}`;
 // 32MiB 随机内容：RPC 若把归档展开成 JSON 数字数组（约 3.6 倍）会超过远端 WebSocket 单条消息上限 100MiB；
 // 按 base64（约 4/3 倍）传输约 43MiB。
 const BIG_PLUGIN_PAYLOAD_BYTES = 32 * 1024 * 1024;

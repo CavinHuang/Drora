@@ -297,7 +297,7 @@ async function main() {
     await resetMocks();
     // 同 harness.mjs wave2ab 注记：ws 走短路径——避开 zcode project slug
     // 截断上限的跨场景相撞，且不置于真实 home 下（<HOME> 归一化通道）。
-    // d7/d8/d34/d35 污染治理：ws 必须在仓库外——仓根的 .zcode/commands/bench.md
+    // d7/d8/d34/d35 污染治理：ws 必须在仓库外——仓根的 .drora/commands/bench.md
     // fixture 会经祖先链上扫进 drora 的 project 域命令发现（zcode 侧无对应）。
     // 仓根同盘短路径（D:\drora-cli-ab-w\<id>）同时满足三条。
     const scWs = path.join(

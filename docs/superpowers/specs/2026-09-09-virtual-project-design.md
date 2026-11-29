@@ -86,12 +86,12 @@ UI 在 `useGroupedTaskView` / `useWorkspaceTaskLists` 里做客户端 join：`li
 
 | 配置                                    | 用户级                                    | 项目级路径                                                                  | 解析根                                  | 多层合并规则                                                                                   |
 | --------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| settings（model/permission/ui/storage） | `~/.drora/cli/config.json`                | `<dir>/zcode.json`、`<dir>/.zcode/config.json`                              | cwd 向上到 git root，根在前 cwd 在后    | 深合并，后者覆盖                                                                               |
+| settings（model/permission/ui/storage） | `~/.drora/cli/config.json`                | `<dir>/drora.json`、`<dir>/.drora/config.json`                              | cwd 向上到 git root，根在前 cwd 在后    | 深合并，后者覆盖                                                                               |
 | MCP servers                             | 同上 `mcp.servers`                        | 同上                                                                        | 同上                                    | 按 name：system → project → **user** → env → cli（用户级覆盖项目级）；project 来源标 untrusted |
 | hooks                                   | `config.json.hooks` 直接可执行            | 同上                                                                        | 同上                                    | 项目级只生成 hookCandidate，走 workspace hook trust                                            |
-| skills                                  | `~/.drora/skills`、`~/.agents/skills`     | `<dir>/.zcode/skills`、`<dir>/.agents/skills`                               | cwd 向上到 git root 每一级              | 全部可见；同名先发现者胜（用户级 shadow 项目级）                                               |
-| commands                                | `~/.drora/commands`、`~/.agents/commands` | `<dir>/.zcode/commands`、`<dir>/.agents/commands`                           | 同 skills                               | 同名先到先赢 + duplicate diagnostic                                                            |
-| subagents                               | `~/.drora/cli/agents/*.md`                | `<cwd>/.zcode/agents/*.md`                                                  | **仅 cwd 本级，不向上**                 | Map 按 name，后加载覆盖（项目级覆盖用户级）                                                    |
+| skills                                  | `~/.drora/skills`、`~/.agents/skills`     | `<dir>/.drora/skills`、`<dir>/.agents/skills`                               | cwd 向上到 git root 每一级              | 全部可见；同名先发现者胜（用户级 shadow 项目级）                                               |
+| commands                                | `~/.drora/commands`、`~/.agents/commands` | `<dir>/.drora/commands`、`<dir>/.agents/commands`                           | 同 skills                               | 同名先到先赢 + duplicate diagnostic                                                            |
+| subagents                               | `~/.drora/cli/agents/*.md`                | `<cwd>/.drora/agents/*.md`                                                  | **仅 cwd 本级，不向上**                 | Map 按 name，后加载覆盖（项目级覆盖用户级）                                                    |
 | AGENTS.md                               | `~/.drora/AGENTS.md`                      | `<dir>/AGENTS.md`                                                           | cwd 向上到 git root，**只取第一个命中** | user + workspace 两段拼接                                                                      |
 | agent 自写 memory                       | —                                         | `~/.drora/cli/memories/projects/<slug>-<sha(identity‖path)>/memory`         | 按 workspaceKey hash                    | 一目录一份                                                                                     |
 | permissions ruleset                     | —                                         | sqlite `local_setting(scope=project, scope_id=projectIdFromDirectory(cwd))` | cwd 精确目录                            | 一目录一份                                                                                     |
@@ -445,9 +445,9 @@ createSession / 显式 resume / v4/conversation/subscribe 参数新增（可选�
   additionalDirectories: string[]        // Host 解析的目录列表；本地绝对路径或远端实际路径
                                         // 仅初始化运行实例时消费；live subscribe 不更新目录范围
 CLI 消费点
-  1. skillPort.discoverSkills/loadSkill(roots?)  → 为每个附加目录追加 <dir>/.zcode/skills、<dir>/.agents/skills、<dir>/.zcode/commands
+  1. skillPort.discoverSkills/loadSkill(roots?)  → 为每个附加目录追加 <dir>/.drora/skills、<dir>/.agents/skills、<dir>/.drora/commands
                                                    来自附加目录的 skill.qualifiedName = `${basename(dir)}/${name}`；prompt 与 mention 列表使用 qualifiedName
-  2. subagents roots                             → 追加 <dir>/.zcode/agents；同名并存，qualifiedName 同上
+  2. subagents roots                             → 追加 <dir>/.drora/agents；同名并存，qualifiedName 同上
   3. tool path policy                            → additionalDirectories 并入可读写根
   4. 环境 prompt                                 → 仓库状态之后列出 Additional working directories，仅含路径；空列表不输出
 不变：AGENTS.md、config(settings/mcp/hooks/plugins)、memory、permissions 仍只按 workingDirectory 解析。

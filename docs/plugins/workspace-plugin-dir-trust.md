@@ -8,7 +8,7 @@
 
 ## 1. 背景
 
-项目配置 `<workspace>/.zcode/config.json`（以及 `zcode.json`、显式 `projectConfigPath`）可以用
+项目配置 `<workspace>/.drora/config.json`（以及 `drora.json`、显式 `projectConfigPath`）可以用
 `plugins.dirs` 声明随仓库分发的目录插件。2026-10 的安全修复（`fix(plugins): block workspace plugin
 directories`）为了堵住「打开仓库即执行插件 Hook、启动插件 MCP」的攻击链，直接在读取时丢弃了项目
 `plugins.dirs`。结果是团队无法再靠仓库分发插件，设置页「项目」视图也看不到这些插件。

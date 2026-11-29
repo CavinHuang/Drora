@@ -368,36 +368,36 @@ packages/desktop/test/e2e/fixtures/cases/conversation-session/<case-name>.json
 
 ### 跨平台运行时路径合同
 
-`.e2e-home` 是 Desktop E2E 的隔离用户目录，不应把 case 文件散落到系统 `/tmp`。spec 在运行时创建、读取、修改或等待的文件统一放到 Agent 实际执行 workspace `DroraProject` 下的 `.zcode-e2e/<case>`：
+`.e2e-home` 是 Desktop E2E 的隔离用户目录，不应把 case 文件散落到系统 `/tmp`。spec 在运行时创建、读取、修改或等待的文件统一放到 Agent 实际执行 workspace `DroraProject` 下的 `.drora-e2e/<case>`：
 
 ```text
 .e2e-home/DroraProject/               Agent workspace cwd
-└── .zcode-e2e/<case>/                case-owned runtime files
+└── .drora-e2e/<case>/                case-owned runtime files
 ```
 
 - Node 文件操作使用共享 helper 生成的原生绝对路径。
 - provider fixture 的 Read/Write/Edit/Glob/Grep 等绝对路径使用 `{{e2eRuntimeRoot}}/<case>/...`；replay server 在请求匹配前展开变量。
-- Bash command 使用 `.zcode-e2e/<case>/...` workspace-relative POSIX 路径，禁止依赖 `/tmp`、Windows drive 到 Git Bash mount 的隐式转换或用户 TEMP 目录。
+- Bash command 使用 `.drora-e2e/<case>/...` workspace-relative POSIX 路径，禁止依赖 `/tmp`、Windows drive 到 Git Bash mount 的隐式转换或用户 TEMP 目录。
 - case manifest 的 `fileFixtures[].path` 使用 workspace-relative 路径。
 
 ```text
 spec native path ─────────────┐
-fixture absolute tool path ───┼─> DroraProject/.zcode-e2e/<case>/file
+fixture absolute tool path ───┼─> DroraProject/.drora-e2e/<case>/file
 Bash relative path ───────────┘
 ```
 
 该合同保证 macOS、Linux 和 Windows Git Bash 下的 Node/spec、工具执行与 shell barrier 指向同一文件。新增或修改 conversation E2E 时，fixture contract check 之外还必须通过裸 `/tmp` 审计。
 
-**已知问题（2026-11-05）：隔离 HOME 挡不住仓库根目录的项目配置。** `.e2e-home-<runId>` 在 `packages/desktop/` 下，CLI 读项目配置时从 workspace 一直向上读到仓库根目录，所以开发者本地未提交的 `<repo>/.zcode/config.json` 会进入 E2E。
+**已知问题（2026-11-05）：隔离 HOME 挡不住仓库根目录的项目配置。** `.e2e-home-<runId>` 在 `packages/desktop/` 下，CLI 读项目配置时从 workspace 一直向上读到仓库根目录，所以开发者本地未提交的 `<repo>/.drora/config.json` 会进入 E2E。
 
 ```text
 packages/desktop/.e2e-home-<runId>/DroraProject   E2E workspace
         ↑ 项目配置向上发现
-<repo>/.zcode/config.json                         开发者本地修改也会生效
+<repo>/.drora/config.json                         开发者本地修改也会生效
 ```
 
-- 实例：本地把官方插件设为禁用后，`conversation-session-composer-prefix-routing` 第 109 行的 `@` 插件分组不出现，看起来像代码回归。证据是 Agent 日志的 `"configPath":"<repo>/.zcode/config.json","configScope":"project"`，以及插件目录的 `enabled` 数量（干净配置 12/16，本地配置 6/16）。
-- 判断失败前，先确认运行目录里的 `.zcode/config.json` 与 git 版本一致；不一致时，在干净的临时 worktree 里重跑。
+- 实例：本地把官方插件设为禁用后，`conversation-session-composer-prefix-routing` 第 109 行的 `@` 插件分组不出现，看起来像代码回归。证据是 Agent 日志的 `"configPath":"<repo>/.drora/config.json","configScope":"project"`，以及插件目录的 `enabled` 数量（干净配置 12/16，本地配置 6/16）。
+- 判断失败前，先确认运行目录里的 `.drora/config.json` 与 git 版本一致；不一致时，在干净的临时 worktree 里重跑。
 - 本次不改隔离方式（用户决策）。根治的两个方向：把隔离 HOME 移到仓库外，或让 E2E workspace 的项目配置发现停在 workspace 边界。
 
 case manifest 与 case-local provider fixture 中的 `spec` 统一表示 **canonical formal target**，始终写成

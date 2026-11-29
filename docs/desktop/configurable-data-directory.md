@@ -71,15 +71,15 @@ Windows 上禁止把数据根目录设置到 Drora 的安装目录或其子目�
 
 ### 安装器阻断保护
 
-Windows 安装包不会禁止用户选择任意安装目录。为覆盖历史版本已把数据放进安装目录的用户，NSIS assisted installer 会在用户选完安装目录、真正写入文件前检查最终安装目录及其子目录是否存在 `.zcode`：
+Windows 安装包不会禁止用户选择任意安装目录。为覆盖历史版本已把数据放进安装目录的用户，NSIS assisted installer 会在用户选完安装目录、真正写入文件前检查最终安装目录及其子目录是否存在 `.drora`：
 
 1. 按 electron-builder assisted installer 的目录补齐规则计算最终安装目录
 2. 若用户选择的是父目录，electron-builder 会安装到 `$INSTDIR\Drora`，因此检查 `$INSTDIR\Drora` 及其子目录
-3. 命中后展示阻断页，提示安装目录或其子目录包含 `.zcode` 数据，继续安装或更新会让安装器清理历史会话和配置
+3. 命中后展示阻断页，提示安装目录或其子目录包含 `.drora` 数据，继续安装或更新会让安装器清理历史会话和配置
 4. 阻断页禁用“下一步”，并把“上一步”按钮加宽、文案改为“重选目录”
 5. 用户点击“重选目录”后回到目录选择页，必须选择其他安装目录才能继续安装
 6. 用户仍可取消安装器退出；不提供“忽略并继续”入口
-7. 静默安装命中 `.zcode` 时直接退出失败，避免自动化安装绕过数据保护
+7. 静默安装命中 `.drora` 时直接退出失败，避免自动化安装绕过数据保护
 
 该阻断保护只面向安装包流程，不替代设置页的数据迁移校验。
 
@@ -104,7 +104,7 @@ Windows 安装包不会禁止用户选择任意安装目录。为覆盖历史版
 4. 目标目录已有 Drora 数据时拒绝迁移，不做逐文件或 SQLite 合并。
 5. 完整冷重启后，迁移前任务历史仍可见，并且可以在同一任务中继续对话。
 6. `dataBaseDir` 只改变 App 数据目录；CLI 用户资源仍使用 `<HOME>/.drora/cli`，项目内
-   `.zcode/*` 也保持原路径。
+   `.drora/*` 也保持原路径。
 
 首个自动化 case `CDD01` 暂不修改上述产品行为，只验证当前可安全执行的代表路径：Desktop
 本地 `desktop-continuous`、任务已空闲、目标目录为空、保存后不再执行任何业务操作并立即完整
@@ -141,7 +141,7 @@ new App root
 | `packages/services/src/setting/setting.ts` | `ISettingService` 接口定义 |
 | `packages/shared/src/protocol.ts` | `AppSettings.dataBaseDir` 类型 |
 | `packages/shared/src/validation.ts` | zod schema |
-| `packages/desktop/build/installer.nsh` | Windows 安装器在写入文件前阻断安装目录内已有 `.zcode` 的安装 |
+| `packages/desktop/build/installer.nsh` | Windows 安装器在写入文件前阻断安装目录内已有 `.drora` 的安装 |
 | `packages/desktop/src/main/index.ts` | 主进程 bootstrap 读取 |
 | `packages/desktop/src/main/desktopRuntimeEnv.ts` | `buildHostProcessEnv` 传递环境变量 |
 | `packages/ui/src/settingsPageHelpers.tsx` | UI 输入框 + 保存状态管理 |

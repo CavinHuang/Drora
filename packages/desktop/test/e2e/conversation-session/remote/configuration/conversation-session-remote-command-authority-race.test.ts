@@ -32,9 +32,9 @@ import { prepareV4ConversationE2E } from "#e2e/helpers/v4-conversation";
 
 const run = promisify(execFile);
 const MARKER = "E2E_COMMAND_AUTHORITY_RACE";
-const COMMAND_DIR = "/home/dev/.zcode/commands";
+const COMMAND_DIR = "/home/dev/.drora/commands";
 const FIFO = `${COMMAND_DIR}/pending-a.md`;
-const FIFO_KEEPER = "/home/dev/.zcode/e2e-command-fifo.pid";
+const FIFO_KEEPER = "/home/dev/.drora/e2e-command-fifo.pid";
 const CONFIG = "/home/dev/.drora/cli/config.json";
 const A_MARKER = "AUTHORITY_A_ONLY";
 const B_MARKER = "AUTHORITY_B_ONLY";

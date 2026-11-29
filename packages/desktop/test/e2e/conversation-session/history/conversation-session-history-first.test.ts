@@ -25,7 +25,7 @@ import {
   HISTORY_FIRST_TEXT,
 } from "#e2e/helpers/session-history-first-fixture";
 
-const root = join(DEFAULT_WORKSPACE, ".zcode", "history-first-e2e");
+const root = join(DEFAULT_WORKSPACE, ".drora", "history-first-e2e");
 const release = join(root, "release");
 const entered = join(root, "entered");
 const artifacts = process.env.ZCODE_E2E_ARTIFACT_DIR ?? join(process.cwd(), ".e2e-artifacts");

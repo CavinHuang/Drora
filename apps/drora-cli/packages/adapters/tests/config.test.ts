@@ -50,14 +50,14 @@ describe("config adapters", () => {
   it("resets legacy visualize flags per config once and preserves later opt-in", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-migration-"));
     const userConfigPath = join(root, "user.json");
-    const projectConfigPath = join(root, ".zcode", "config.json");
+    const projectConfigPath = join(root, ".drora", "config.json");
     const id = "visualize@drora-plugins-official";
     const original = {
       keep: "unknown",
       plugins: { enabledPlugins: { [id]: true, "other@fixture": true } },
     };
     try {
-      await mkdir(join(root, ".zcode"));
+      await mkdir(join(root, ".drora"));
       await writeFile(userConfigPath, JSON.stringify(original));
       await writeFile(projectConfigPath, JSON.stringify(original));
       const options = { env: {}, userConfigPath, workingDirectory: root };
@@ -156,9 +156,9 @@ describe("config adapters", () => {
       const root = await mkdtemp(join(tmpdir(), "drora-visualize-layer-failure-"));
       const id = "visualize@drora-plugins-official";
       const userConfigPath = join(root, "user.json");
-      const parentPath = join(root, ".zcode", "config.json");
+      const parentPath = join(root, ".drora", "config.json");
       const child = join(root, "child");
-      const childPath = join(child, ".zcode", "config.json");
+      const childPath = join(child, ".drora", "config.json");
       const explicitPath = join(root, "explicit.json");
       const paths = {
         user: userConfigPath,
@@ -177,8 +177,8 @@ describe("config adapters", () => {
       const { loggerFactory, warn } = captureConfigLogger();
       try {
         await mkdir(join(root, ".git"));
-        await mkdir(join(root, ".zcode"));
-        await mkdir(join(child, ".zcode"), { recursive: true });
+        await mkdir(join(root, ".drora"));
+        await mkdir(join(child, ".drora"), { recursive: true });
         await writeFile(userConfigPath, config(true));
         await writeFile(parentPath, config(true));
         if (scope === "ancestor") await writeFile(childPath, config(true));
@@ -273,7 +273,7 @@ describe("config adapters", () => {
     },
   );
 
-  it.each(["zcode.json", ".zcode/config.json", "explicit-project.json"])(
+  it.each(["drora.json", ".drora/config.json", "explicit-project.json"])(
     "restricts project runtime parameters while retaining extension settings in %s",
     async (fileName) => {
       const root = await mkdtemp(join(tmpdir(), "drora-project-runtime-boundary-"));
@@ -330,9 +330,6 @@ describe("config adapters", () => {
         vi.stubEnv("USERPROFILE", root);
         await mkdir(join(root, ".git"));
         await mkdir(join(root, ".drora", "cli"), { recursive: true });
-        // 用户数据目录（.drora）与项目内目录（官方 .zcode）不同名：上游靠上一步顺带建出 <root>/.zcode，
-        // 这里要显式建项目目录（分歧台账 77）。
-        await mkdir(join(root, ".zcode"), { recursive: true });
         await writeFile(userPath, JSON.stringify(userConfig));
         await writeFile(projectPath, JSON.stringify(projectConfig));
         const baseline = createConfig({ env: {}, userConfigPath: userPath });
@@ -385,7 +382,7 @@ describe("config adapters", () => {
 
   it("ignores invalid project runtime fields before validating extension settings", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-project-runtime-invalid-"));
-    const projectPath = join(root, "zcode.json");
+    const projectPath = join(root, "drora.json");
     const skillPath = join(root, "SKILL.md");
     try {
       await mkdir(join(root, ".git"));
@@ -561,10 +558,10 @@ describe("config adapters", () => {
   it("merges Workspace Plugin enablement without trusting repository options", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-workspace-plugins-"));
     const userPath = join(dir, "user.json");
-    const workspacePath = join(dir, ".zcode", "config.json");
+    const workspacePath = join(dir, ".drora", "config.json");
 
     try {
-      await mkdir(join(dir, ".zcode"), { recursive: true });
+      await mkdir(join(dir, ".drora"), { recursive: true });
       await writeFile(
         userPath,
         JSON.stringify({
@@ -640,14 +637,14 @@ describe("config adapters", () => {
     }
   });
 
-  it.each(["zcode.json", ".zcode/config.json", "explicit-project.json"])(
+  it.each(["drora.json", ".drora/config.json", "explicit-project.json"])(
     "strips plugin options before validating project config %s",
     async (fileName) => {
       const root = await mkdtemp(join(tmpdir(), "drora-project-plugin-options-"));
       const path = join(root, fileName);
       try {
         await mkdir(join(root, ".git"));
-        await mkdir(join(root, ".zcode"));
+        await mkdir(join(root, ".drora"));
         const original = JSON.stringify({
           plugins: {
             enabledPlugins: { "runner@fixture": true },
@@ -682,13 +679,13 @@ describe("config adapters", () => {
   it("merges skill and command toggles by path across user and project config", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-toggle-merge-"));
     const userPath = join(dir, "user.json");
-    const workspacePath = join(dir, ".zcode", "config.json");
+    const workspacePath = join(dir, ".drora", "config.json");
     const userSkill = join(dir, "user", "SKILL.md");
     const workspaceSkill = join(dir, "workspace", "SKILL.md");
     const userCommand = join(dir, "user", "command.md");
     const workspaceCommand = join(dir, "workspace", "command.md");
     try {
-      await mkdir(join(dir, ".zcode"), { recursive: true });
+      await mkdir(join(dir, ".drora"), { recursive: true });
       await writeFile(
         userPath,
         JSON.stringify({
@@ -723,14 +720,14 @@ describe("config adapters", () => {
     }
   });
 
-  it.each(["zcode.json", ".zcode/config.json", "explicit-project.json"])(
+  it.each(["drora.json", ".drora/config.json", "explicit-project.json"])(
     "keeps plugin directories from project config %s as untrusted candidates only",
     async (fileName) => {
       const dir = await mkdtemp(join(tmpdir(), "drora-project-plugin-dirs-"));
       const projectConfigPath = join(dir, fileName);
       try {
         await mkdir(join(dir, ".git"));
-        await mkdir(join(dir, ".zcode"));
+        await mkdir(join(dir, ".drora"));
         await writeFile(
           projectConfigPath,
           JSON.stringify({ plugins: { dirs: ["./plugin", join(dir, "absolute-plugin")] } }),
@@ -760,9 +757,9 @@ describe("config adapters", () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-project-plugin-dirs-invalid-"));
     try {
       await mkdir(join(dir, ".git"));
-      await mkdir(join(dir, ".zcode"));
+      await mkdir(join(dir, ".drora"));
       await writeFile(
-        join(dir, ".zcode", "config.json"),
+        join(dir, ".drora", "config.json"),
         JSON.stringify({
           plugins: { dirs: "./plugin", enabledPlugins: { "demo@inline": false } },
           mcp: { servers: { local: { type: "stdio", command: "node" } } },
@@ -1723,7 +1720,7 @@ describe("config adapters", () => {
   it("reports invalid discovered project config diagnostics", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-project-config-"));
     const logDir = join(root, "log");
-    const projectConfigPath = join(root, "zcode.json");
+    const projectConfigPath = join(root, "drora.json");
 
     try {
       await mkdir(join(root, ".git"));
@@ -1776,7 +1773,7 @@ describe("config adapters", () => {
       await mkdir(join(root, ".git"));
       await mkdir(cwd, { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: {
@@ -1798,7 +1795,7 @@ describe("config adapters", () => {
       });
 
       expect(result.sources.project.loaded).toBe(true);
-      expect(result.sources.project.paths).toEqual([join(root, "zcode.json")]);
+      expect(result.sources.project.paths).toEqual([join(root, "drora.json")]);
       expect(result.sources.project.mcpServerNames).toEqual(["project"]);
       expect(result.config.mcp.servers.project).toMatchObject({
         type: "stdio",
@@ -1813,13 +1810,13 @@ describe("config adapters", () => {
   it("merges project configs from root to cwd with nearest config winning", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-project-config-"));
     const cwd = join(root, "packages", "app");
-    const cwdConfigDir = join(cwd, ".zcode");
+    const cwdConfigDir = join(cwd, ".drora");
 
     try {
       await mkdir(join(root, ".git"));
       await mkdir(cwdConfigDir, { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: {
@@ -1852,7 +1849,7 @@ describe("config adapters", () => {
       });
 
       expect(result.sources.project.paths).toEqual([
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         join(cwdConfigDir, "config.json"),
       ]);
       expect(result.config.mcp.servers.project).toMatchObject({
@@ -1873,7 +1870,7 @@ describe("config adapters", () => {
       await mkdir(join(root, ".git"));
       await mkdir(join(root, "home"), { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: {
@@ -1944,7 +1941,7 @@ describe("config adapters", () => {
       await mkdir(join(root, ".git"), { recursive: true });
       await mkdir(cwd, { recursive: true });
       await writeFile(
-        join(parent, "zcode.json"),
+        join(parent, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: {
@@ -1976,7 +1973,7 @@ describe("config adapters", () => {
     try {
       await mkdir(join(root, ".git"));
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           features: {
             mcp: true,
@@ -2058,9 +2055,9 @@ describe("config adapters", () => {
 
     try {
       await mkdir(join(root, ".git"));
-      await mkdir(join(root, ".zcode"), { recursive: true });
+      await mkdir(join(root, ".drora"), { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           hooks: {
             enabled: true,
@@ -2076,7 +2073,7 @@ describe("config adapters", () => {
         }),
       );
       await writeFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({
           hooks: {
             enabled: true,
@@ -2104,7 +2101,7 @@ describe("config adapters", () => {
           (diagnostic) => diagnostic.code === "config_project_hooks_pending_trust",
         ),
       ).toHaveLength(2);
-      for (const configPath of [join(root, "zcode.json"), join(root, ".zcode", "config.json")]) {
+      for (const configPath of [join(root, "drora.json"), join(root, ".drora", "config.json")]) {
         expect(result.sources.project.diagnostics).toContainEqual(
           expect.objectContaining({
             code: "config_project_hooks_pending_trust",
@@ -2128,7 +2125,7 @@ describe("config adapters", () => {
 
     try {
       await mkdir(join(root, ".git"));
-      await mkdir(join(root, ".zcode"), { recursive: true });
+      await mkdir(join(root, ".drora"), { recursive: true });
       await writeFile(
         userConfigPath,
         JSON.stringify({
@@ -2146,7 +2143,7 @@ describe("config adapters", () => {
         }),
       );
       await writeFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({
           hooks: {
             enabled: true,

@@ -205,7 +205,7 @@ ZCODE_REPO=/path/to/drora
 PLUGINS_REPO=/path/to/drora-plugins
 
 # 可选隔离开发配置；后续 CLI 和桌面启动保持同一个值。
-export ZCODE_DATA_BASE_DIR="$HOME/.zcode-ui-plugin-dev"
+export ZCODE_DATA_BASE_DIR="$HOME/.drora-ui-plugin-dev"
 
 # 主仓库首次初始化；已完成时跳过。
 cd "$ZCODE_REPO"

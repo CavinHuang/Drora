@@ -885,35 +885,35 @@ async function seedRemote(container: string): Promise<void> {
   const write = (path: string, content: string) =>
     writeRemoteContainerFile(container, `${REMOTE_HOME}/${path}`, content);
   await write(
-    `.zcode/skills/${SKILL.update}/SKILL.md`,
+    `.drora/skills/${SKILL.update}/SKILL.md`,
     skillMarkdown(SKILL.update, "API design rules", "Use nouns for resources. v1.1"),
   );
-  await write(`.zcode/skills/${SKILL.update}/_meta.json`, '{ "version": "1.1.0" }\n');
+  await write(`.drora/skills/${SKILL.update}/_meta.json`, '{ "version": "1.1.0" }\n');
   await write(
-    `.zcode/skills/${SKILL.older}/SKILL.md`,
+    `.drora/skills/${SKILL.older}/SKILL.md`,
     skillMarkdown(SKILL.older, "Legacy migration tips", "Newer tips on the remote."),
   );
-  await write(`.zcode/skills/${SKILL.older}/_meta.json`, '{ "version": "2.0.0" }\n');
+  await write(`.drora/skills/${SKILL.older}/_meta.json`, '{ "version": "2.0.0" }\n');
   await write(
-    `.zcode/skills/${SKILL.differs}/SKILL.md`,
+    `.drora/skills/${SKILL.differs}/SKILL.md`,
     skillMarkdown(SKILL.differs, "Release notes format", "Remote release notes format."),
   );
-  await write(`.zcode/skills/${SKILL.synced}/SKILL.md`, STYLE_GUIDE);
+  await write(`.drora/skills/${SKILL.synced}/SKILL.md`, STYLE_GUIDE);
   await write(
-    `.zcode/skills/${SKILL.remoteOnly}/SKILL.md`,
+    `.drora/skills/${SKILL.remoteOnly}/SKILL.md`,
     skillMarkdown(SKILL.remoteOnly, "Notes that only exist on the remote", "Remote only."),
   );
-  await write(`.zcode/agents/${AGENT.synced}.md`, PLANNER);
-  await write(".zcode/commands/demo-standup.md", STANDUP);
+  await write(`.drora/agents/${AGENT.synced}.md`, PLANNER);
+  await write(".drora/commands/demo-standup.md", STANDUP);
   const remotePluginDirs: string[] = [];
   for (const [name, version] of [
     [PLUGIN.update, "1.0.0"],
     [PLUGIN.older, "2.0.0"],
   ] as const) {
-    await write(`.zcode/plugins/${name}/.zcode-plugin/plugin.json`, pluginManifest(name, version));
-    await write(`.zcode/plugins/${name}/README.md`, `${name} ${version}\n`);
-    await write(`.zcode/plugins/${name}/data/state.json`, '{ "remote": true }\n');
-    remotePluginDirs.push(`${REMOTE_HOME}/.zcode/plugins/${name}`);
+    await write(`.drora/plugins/${name}/.zcode-plugin/plugin.json`, pluginManifest(name, version));
+    await write(`.drora/plugins/${name}/README.md`, `${name} ${version}\n`);
+    await write(`.drora/plugins/${name}/data/state.json`, '{ "remote": true }\n');
+    remotePluginDirs.push(`${REMOTE_HOME}/.drora/plugins/${name}`);
   }
   const config = (await remoteContainerPathExists(container, REMOTE_CLI_CONFIG))
     ? (JSON.parse(await readRemoteContainerFile(container, REMOTE_CLI_CONFIG)) as Record<
@@ -1399,7 +1399,7 @@ describe(`${MARKER}: 数据同步功能演示走查`, () => {
         await caption("列表加载之后，远端另一处也写入了同名技能");
         await writeRemoteContainerFile(
           container,
-          `${REMOTE_HOME}/.zcode/skills/${SKILL.conflict}/SKILL.md`,
+          `${REMOTE_HOME}/.drora/skills/${SKILL.conflict}/SKILL.md`,
           skillMarkdown(SKILL.conflict, "Skill created on the remote", "Remote version."),
         );
         await beat();

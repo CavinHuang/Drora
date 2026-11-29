@@ -2971,7 +2971,7 @@ export function createDroraTaskServiceAdapter(
 
     async getTaskSessionFilePath(params) {
       return {
-        path: `${params.workspacePath}/${params.taskId}.zcode-session`,
+        path: `${params.workspacePath}/${params.taskId}.drora-session`,
         exists: false,
       };
     },

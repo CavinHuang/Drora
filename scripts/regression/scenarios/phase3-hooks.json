@@ -20,7 +20,7 @@
       "ops": [
         {
           "op": "writeFile",
-          "path": ".zcode/config.json",
+          "path": ".drora/config.json",
           "content": "{\"hooks\":{\"events\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"node -e \\\"\\\"\",\"timeout\":10}]}]}}}"
         },
         {

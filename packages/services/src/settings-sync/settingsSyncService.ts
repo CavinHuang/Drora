@@ -413,7 +413,7 @@ function resolveUserHomeDir(): string {
 }
 
 function getWorkspaceDroraSkillRoot(workspacePath: string): string {
-  return join(workspacePath, ".zcode", "skills");
+  return join(workspacePath, ".drora", "skills");
 }
 
 function getUserDroraSkillRoot(): string {
@@ -421,7 +421,7 @@ function getUserDroraSkillRoot(): string {
 }
 
 function getWorkspaceDroraCommandRoot(workspacePath: string): string {
-  return join(workspacePath, ".zcode", "commands");
+  return join(workspacePath, ".drora", "commands");
 }
 
 function getUserDroraCommandRoot(): string {
@@ -429,7 +429,7 @@ function getUserDroraCommandRoot(): string {
 }
 
 function getWorkspaceDroraPluginRoot(workspacePath: string): string {
-  return join(workspacePath, ".zcode", "plugins");
+  return join(workspacePath, ".drora", "plugins");
 }
 
 function getUserDroraPluginRoot(): string {
@@ -441,7 +441,7 @@ function getUserDroraCliConfigPath(): string {
 }
 
 function getWorkspaceDroraConfigPath(workspacePath: string): string {
-  return join(workspacePath, ".zcode", "config.json");
+  return join(workspacePath, ".drora", "config.json");
 }
 
 function getClaudeUserAgentsFileSourcePath(): string {

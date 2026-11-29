@@ -49,9 +49,9 @@ async function fixture() {
       hooks: { enabled: true, events: {} },
     }),
   );
-  await mkdir(join(source, ".zcode"), { recursive: true });
+  await mkdir(join(source, ".drora"), { recursive: true });
   await writeFile(
-    join(source, ".zcode", "config.json"),
+    join(source, ".drora", "config.json"),
     JSON.stringify({
       hooks: {
         enabled: true,

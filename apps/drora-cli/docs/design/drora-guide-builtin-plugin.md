@@ -61,10 +61,10 @@ apps/drora-cli/packages/drora-guide-plugin/
 
 ## 关键事实（对齐源码，修正了旧文档）
 
-- **用户主配置是 `~/.drora/cli/config.json`**（不是 `~/.drora/config.json`）。项目配置 `<repo>/.zcode/config.json` 或 `<repo>/zcode.json`。
-- **MCP `.agents/mcp.json` 差异（CLI vs 客户端）**：`apps/drora-cli` CLI 运行时不读 `.agents/mcp.json`；但**桌面客户端会读**（`packages/desktop/src/main/mcpUserDirectory/index.ts` 的 `AGENTS_MCP_DESCRIPTOR`），作为同 scope 的 fallback（该 scope 的 `.zcode` 无 MCP server 时才读，key 用顶层 `mcpServers`），并喂给运行会话。技能面向客户端，故按客户端行为书写。项目级 MCP 默认 **untrusted**，不自动连接，需 `/mcp connect`。MCP 覆盖顺序 `cli > env > user > project > system`（user 盖 project）。
+- **用户主配置是 `~/.drora/cli/config.json`**（不是 `~/.drora/config.json`）。项目配置 `<repo>/.drora/config.json` 或 `<repo>/drora.json`。
+- **MCP `.agents/mcp.json` 差异（CLI vs 客户端）**：`apps/drora-cli` CLI 运行时不读 `.agents/mcp.json`；但**桌面客户端会读**（`packages/desktop/src/main/mcpUserDirectory/index.ts` 的 `AGENTS_MCP_DESCRIPTOR`），作为同 scope 的 fallback（该 scope 的 `.drora` 无 MCP server 时才读，key 用顶层 `mcpServers`），并喂给运行会话。技能面向客户端，故按客户端行为书写。项目级 MCP 默认 **untrusted**，不自动连接，需 `/mcp connect`。MCP 覆盖顺序 `cli > env > user > project > system`（user 盖 project）。
 - **MCP 无 headless 子命令**：`/mcp`、`/mcp connect` 是 TUI 交互命令；无 `--json`。最接近的结构化视图是 `drora plugins list --json`（仅列插件 MCP 名，无连接状态）。
-- **skills/commands 发现顺序**：explicit → user `.zcode` → user `.agents` → project `.zcode`（cwd 上溯到 git 根）→ project `.agents` → 已启用插件。skills 按**路径**为身份、load 时**首个同名先赢**；commands 按**规范化命令名**去重、**先到先赢**并把 loser 记为 `custom_command_duplicate_name`。
+- **skills/commands 发现顺序**：explicit → user `.drora` → user `.agents` → project `.drora`（cwd 上溯到 git 根）→ project `.agents` → 已启用插件。skills 按**路径**为身份、load 时**首个同名先赢**；commands 按**规范化命令名**去重、**先到先赢**并把 loser 记为 `custom_command_duplicate_name`。
 - **嵌套命令名用 `:` 连接**：`review/code.md` → `/review:code`（不是 `/review/code`）。命令名正则 `^[a-z0-9][a-z0-9_:-]{0,63}$`。
 - **诊断默认隐藏**：`drora commands|skills|plugins list` 人类模式需加 `--verbose` 才打印 diagnostics；`--json` 恒包含。
 - **hooks 信任门已移除**（commit bfde6ff44）：`canRunPluginHooks` 现恒 `true`，三方插件 hook **也会执行**。旧“仅官方执行/三方仅诊断”说法已过时；`marketplace.ts` 仍残留一条误导性 `plugin_unsupported_component` 警告。配置文件 hooks 需显式 `hooks.enabled=true`；有任一插件 hook 时运行器被强制启用。

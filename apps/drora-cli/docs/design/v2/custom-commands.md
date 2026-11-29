@@ -33,7 +33,7 @@ contracts instead of being performed by ad hoc string replacement.
 
 ## User Contract
 
-- A user can create `.zcode/commands/review.md` and invoke it as `/review`.
+- A user can create `.drora/commands/review.md` and invoke it as `/review`.
 - A user can create `.claude/commands/review.md` and invoke it as `/review`
   when Claude compatibility is enabled.
 - A user can create `.agents/commands/review.md` and invoke it as `/review`
@@ -104,8 +104,8 @@ valid. Names are case-insensitive at invocation time.
 For subdirectories, Drora uses a stable colon namespace:
 
 ```text
-.zcode/commands/review.md          -> /review
-.zcode/commands/frontend/review.md -> /frontend:review
+.drora/commands/review.md          -> /review
+.drora/commands/frontend/review.md -> /frontend:review
 ```
 
 This avoids collisions and matches the command-center model better than showing
@@ -120,7 +120,7 @@ Default roots, in priority order:
 
 1. `commands.roots[]` from config, nearest entry first.
 2. Project native roots from cwd up to worktree root:
-   `.zcode/commands/**/*.md`.
+   `.drora/commands/**/*.md`.
 3. Project `.agents` compatibility roots:
    `.agents/commands/**/*.md`.
 4. Project Claude compatibility roots:
@@ -352,7 +352,7 @@ API keys, or shell output beyond existing adapter truncation rules.
 
 Minimum test coverage:
 
-- Adapter discovers `.zcode/commands`, `.agents/commands`, and
+- Adapter discovers `.drora/commands`, `.agents/commands`, and
   `.claude/commands` with deterministic priority.
 - Duplicate command names keep the higher-priority command and produce a
   diagnostic.

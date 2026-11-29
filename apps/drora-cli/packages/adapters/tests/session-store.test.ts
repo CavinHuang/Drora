@@ -1093,7 +1093,7 @@ describe("SQLite session store", () => {
         name: "test-workflow",
         scope: "project",
         scriptHash: "hash-script",
-        scriptPath: join(tempRoot, ".zcode", "workflows", "test.workflow.js"),
+        scriptPath: join(tempRoot, ".drora", "workflows", "test.workflow.js"),
         source: "user",
       });
       expect(definition.scope).toBe("project");

@@ -425,7 +425,7 @@ server.listen(port, "127.0.0.1", () => {
   // installedPlugins 里有记录的、或 source === "official" 的插件，
   // 因此经 plugins.dirs 挂进来的 inline 插件在那里不可见（agent 侧照常加载）。
   const pluginId = `${PLUGIN_NAME}@${marketplace}`;
-  const marketRoot = `${process.env.HOME ?? "~"}/.zcode-dev-plugins/${marketplace}`;
+  const marketRoot = `${process.env.HOME ?? "~"}/.drora-dev-plugins/${marketplace}`;
 
   console.log(`fake 官方 MCP 已监听 ${origin}${MCP_PATH}`);
   console.log("  （路径与线上 POST /api/v1/mcp/server/:mcp_group 同形；其它路径回 404）");

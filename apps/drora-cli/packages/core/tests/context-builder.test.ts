@@ -215,7 +215,7 @@ describe("ContextBuilder meta user context", () => {
   });
 
   it("sends Finishing work and memory notes after context management, with or without a Memory root", () => {
-    for (const memoryRoot of [undefined, "/workspace/.zcode/memory"]) {
+    for (const memoryRoot of [undefined, "/workspace/.drora/memory"]) {
       const dynamicSystem = String(
         createContextBuilder({
           workingDirectory: "/workspace",
@@ -531,7 +531,7 @@ describe("ContextBuilder meta user context", () => {
           keepRecentToolResults: 3,
         },
       },
-      memoryRoot: "/workspace/.zcode/memory",
+      memoryRoot: "/workspace/.drora/memory",
       guidanceToolNames: ["AskUserQuestion", "Agent", "Skill", "TodoWrite", "Read", "Edit", "Bash"],
     }).build();
 
@@ -978,7 +978,7 @@ describe("ContextBuilder meta user context", () => {
         sources: [
           {
             scope: "user",
-            filePath: "/Users/test/.zcode/AGENTS.md",
+            filePath: "/Users/test/.drora/AGENTS.md",
             fileName: "AGENTS.md",
             content: "default instructions",
             bytesRead: 20,
@@ -1002,7 +1002,7 @@ describe("ContextBuilder meta user context", () => {
     expect(meta).toContain("Codebase and user instructions are shown below.");
     expect(meta).not.toContain("# claudeMd");
     expect(meta).toContain(
-      "Contents of /Users/test/.zcode/AGENTS.md (user's private global instructions for all projects):",
+      "Contents of /Users/test/.drora/AGENTS.md (user's private global instructions for all projects):",
     );
     expect(meta).toContain(
       "Contents of /workspace/AGENTS.md (project instructions, checked into the codebase):",
@@ -1204,9 +1204,9 @@ describe("ContextBuilder meta user context", () => {
           {
             name: "demo-skill",
             description: "Use this for demos",
-            path: "/workspace/.zcode/skills/demo/SKILL.md",
-            directory: "/workspace/.zcode/skills/demo",
-            rootPath: "/workspace/.zcode/skills",
+            path: "/workspace/.drora/skills/demo/SKILL.md",
+            directory: "/workspace/.drora/skills/demo",
+            rootPath: "/workspace/.drora/skills",
             scope: "project",
             source: "drora",
             safeToAutoLoad: true,
@@ -1515,9 +1515,9 @@ describe("ContextBuilder meta user context", () => {
         {
           name: "demo-skill",
           description: "Use this for demos",
-          path: "/workspace/.zcode/skills/demo/SKILL.md",
-          directory: "/workspace/.zcode/skills/demo",
-          rootPath: "/workspace/.zcode/skills",
+          path: "/workspace/.drora/skills/demo/SKILL.md",
+          directory: "/workspace/.drora/skills/demo",
+          rootPath: "/workspace/.drora/skills",
           scope: "project",
           source: "drora",
           safeToAutoLoad: true,

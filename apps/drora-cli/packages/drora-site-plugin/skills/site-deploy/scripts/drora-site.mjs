@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
 import { apiError, CliError, localError } from "./errors.mjs";
 import { checkStage, packStage } from "./stage.mjs";
 
-const BINDING_FILE = ".zcode-site.json";
+const BINDING_FILE = ".drora-site.json";
 const POLL_INTERVAL_MS = 2000;
 // 服务端兜底清理会把 publishing / verifying 超 10 分钟的部署置为 failed，这里多等一点再放弃。
 const POLL_TIMEOUT_MS = 15 * 60 * 1000;
@@ -612,14 +612,14 @@ Site commands
       Pack the stage directory (its root becomes /app) and publish it. Packing runs first and
       checks the package contract: root start.sh with LF line endings, size, file count, path
       depth, reserved /.__drora/, broken symlinks, .env files, dependencies present, and every
-      native binary linux x86-64. It skips .git, .DS_Store, __pycache__ and .zcode-site.json.
+      native binary linux x86-64. It skips .git, .DS_Store, __pycache__ and .drora-site.json.
       PACKAGE_CHECK_FAILED (exit 1): data.problems lists everything to fix; nothing was created
       or uploaded. Fix all of them, then deploy again.
       --allow-foreign-binaries: accept non-linux binaries; only after confirming each listed file
                 is never loaded at runtime (e.g. prebuilt binaries for other platforms next to
                 the linux-x64 one).
-      Target site: --site <id>, else the site in .zcode-site.json, else with --new a new site.
-      A new site is linked by writing .zcode-site.json; keep it and don't put it in the stage.
+      Target site: --site <id>, else the site in .drora-site.json, else with --new a new site.
+      A new site is linked by writing .drora-site.json; keep it and don't put it in the stage.
       --new is ignored (with a warning) when the project is already linked.
       Without --new or --site on an unlinked project: SITE_NOT_SELECTED if the account has sites,
       data.candidates [{id, name, url, status}]; ask the user, never pick one yourself.
@@ -669,11 +669,11 @@ Site commands
           normalized like --prefix but never falls back: fewer than 4 usable characters is an error,
           and a prefix that fails content review gets 3614. The old address stops working at once
           (no redirect) and may go to another site; visit analytics start over. Confirm with the
-          user first. Updates .zcode-site.json. Result: as status, plus previousUrl.
+          user first. Updates .drora-site.json. Result: as status, plus previousUrl.
   delete --site <id>   permanently delete the site: its address returns 404 at once and it can't
           be restored; this month's traffic and requests are not refunded. Needs an explicit
           --site; confirm with the user first. 3610 while a deployment is in progress. Removes
-          .zcode-site.json when it points to this site.
+          .drora-site.json when it points to this site.
           Result: {siteId, deleted: true, unlinked}.
   analytics [--site <id>] [--range 24h|7d|30d]   visit analytics (default 7d), from browsers that
           ran the page; bots excluded, a few minutes of delay. Waits up to about a minute while
@@ -686,7 +686,7 @@ Site commands
   usage   Account traffic, requests and storage against the plan; canDeploy and exceededReasons.
   help    this text.
 
-Commands without --site use the site in .zcode-site.json. Numeric error codes come from the Sites
+Commands without --site use the site in .drora-site.json. Numeric error codes come from the Sites
 API (e.g. 3605 quota exceeded, 3610 another deployment in progress); their hint says what to do.`;
 
 // ---------- 入口 ----------

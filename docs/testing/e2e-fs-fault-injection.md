@@ -44,7 +44,7 @@
     "id": "D01-session-history-enospc",
     "code": "ENOSPC",
     "operations": ["writeFile", "rename"],
-    "pathIncludes": "/.zcode/",
+    "pathIncludes": "/.drora/",
     "maxMatches": 1,
     "message": "Injected ENOSPC while persisting session history"
   }
@@ -79,7 +79,7 @@
 {
   code: "ENOSPC",
   syscall: "writeFile",
-  path: "/tmp/workspace/.zcode/session.json",
+  path: "/tmp/workspace/.drora/session.json",
   droraFsFaultId: "D01-session-history-enospc"
 }
 ```

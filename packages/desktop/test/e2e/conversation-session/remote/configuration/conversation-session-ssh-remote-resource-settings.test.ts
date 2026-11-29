@@ -93,7 +93,7 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
         await uploadSSHFixtureFile(
           target,
           file,
-          `/home/${target.username}/.zcode/skills/${name}/SKILL.md`,
+          `/home/${target.username}/.drora/skills/${name}/SKILL.md`,
         );
       }
     }
@@ -172,12 +172,12 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
           file,
           'import { createInterface } from "node:readline";\ncreateInterface({ input: process.stdin }).on("line", line => { const r = JSON.parse(line); if (r.id == null) return; const result = r.method === "initialize" ? { protocolVersion: r.params.protocolVersion, serverInfo: {name:"guide",version:"1"}, capabilities:{tools:{}} } : r.method === "tools/list" ? {tools:[]} : {}; process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:r.id,result})+"\\n"); });\n',
         );
-        const remoteFile = `${config.workspacePath}/.zcode-e2e/resource-settings/mcp-server.mjs`;
+        const remoteFile = `${config.workspacePath}/.drora-e2e/resource-settings/mcp-server.mjs`;
         expect(
           (
             await runSSHCommand(
               a,
-              `mkdir -p '${config.workspacePath}/.zcode-e2e/resource-settings'`,
+              `mkdir -p '${config.workspacePath}/.drora-e2e/resource-settings'`,
             )
           ).code,
         ).toBe(0);
@@ -196,7 +196,7 @@ describe(`${MARKER}: 同名同路径设备上的设置隔离`, () => {
       }
       await clickLabel("保存");
       let paths = "";
-      const lookup = `find "$HOME/.drora" '${config.workspacePath}/.zcode' -type f \\( -name '*.json' -o -name '*.md' \\) -exec grep -lF '${name}' {} \\; 2>/dev/null || true`;
+      const lookup = `find "$HOME/.drora" '${config.workspacePath}/.drora' -type f \\( -name '*.json' -o -name '*.md' \\) -exec grep -lF '${name}' {} \\; 2>/dev/null || true`;
       await browser.waitUntil(
         async () => {
           paths = (await runSSHCommand(a, lookup)).stdout.trim();

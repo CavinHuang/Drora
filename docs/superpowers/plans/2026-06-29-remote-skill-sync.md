@@ -630,7 +630,7 @@ describe("RemoteSkillSyncDialog", () => {
             name: "review",
             directoryName: "review",
             description: "Review code",
-            path: "/Users/me/.zcode/skills/review/SKILL.md",
+            path: "/Users/me/.drora/skills/review/SKILL.md",
             sizeBytes: 128,
           },
         ],

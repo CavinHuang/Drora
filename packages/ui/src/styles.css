@@ -1122,7 +1122,7 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .zcode-turn-navigator-enter {
+  .drora-turn-navigator-enter {
     animation: drora-turn-navigator-enter 180ms ease-out;
   }
 }
@@ -1151,13 +1151,13 @@ body {
   }
 }
 
-.zcode-draft-prompt-waterfall {
+.drora-draft-prompt-waterfall {
   animation: drora-draft-prompt-waterfall 260ms cubic-bezier(0.22, 1, 0.36, 1)
     var(--drora-draft-prompt-waterfall-delay, 0ms) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcode-draft-prompt-waterfall {
+  .drora-draft-prompt-waterfall {
     animation: none;
   }
 }
@@ -1297,16 +1297,16 @@ body {
 
 /* 点赞/点踩选中时的反馈动画：参考微信/X 的做法，只做图标回弹 + 细小粒子飞散两段，
    粒子用 box-shadow 画在 ::after 上且跟随 currentColor，零额外 DOM、不引入新颜色。 */
-.zcode-reaction-burst {
+.drora-reaction-burst {
   position: relative;
   display: inline-flex;
 }
 
-.zcode-reaction-burst > svg {
+.drora-reaction-burst > svg {
   animation: drora-reaction-pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.zcode-reaction-burst::after {
+.drora-reaction-burst::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -1383,8 +1383,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcode-reaction-burst > svg,
-  .zcode-reaction-burst::after {
+  .drora-reaction-burst > svg,
+  .drora-reaction-burst::after {
     animation: none;
   }
 }
@@ -1411,13 +1411,13 @@ body {
   }
 }
 
-.zcode-task-interaction-countdown-fill {
+.drora-task-interaction-countdown-fill {
   animation: drora-task-interaction-countdown var(--drora-interaction-remaining-ms, 240000ms) linear
     forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcode-task-interaction-countdown-fill {
+  .drora-task-interaction-countdown-fill {
     animation: none;
     transform: scaleX(var(--drora-interaction-progress, 1));
   }
@@ -1427,12 +1427,12 @@ body {
   animation: workspace-remote-connecting-breathe 1.8s ease-in-out infinite;
 }
 
-.zcode-update-charge-progress [data-slot="progress-indicator"] {
+.drora-update-charge-progress [data-slot="progress-indicator"] {
   position: relative;
   overflow: hidden;
 }
 
-.zcode-update-charge-progress [data-slot="progress-indicator"]::after {
+.drora-update-charge-progress [data-slot="progress-indicator"]::after {
   content: "";
   position: absolute;
   bottom: 0;
@@ -1466,7 +1466,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcode-update-charge-progress [data-slot="progress-indicator"]::after {
+  .drora-update-charge-progress [data-slot="progress-indicator"]::after {
     animation: none;
     opacity: 0.2;
     transform: none;

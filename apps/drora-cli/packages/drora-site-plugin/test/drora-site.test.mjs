@@ -275,7 +275,7 @@ test("first deploy creates and binds a site, then later deploys reuse it", async
     linuxBinaries: 0,
   });
   assert.ok(r.lines.some((l) => l.event === "log" && l.message === "publishing"));
-  const binding = JSON.parse(await readFile(join(cwd, ".zcode-site.json"), "utf8"));
+  const binding = JSON.parse(await readFile(join(cwd, ".drora-site.json"), "utf8"));
   assert.deepEqual(binding, { siteId: fake.sites[0].id, domainLabel: fake.sites[0].domainLabel });
 
   const again = await run(fake, cwd, "deploy", "stage", "--quiet");
@@ -569,7 +569,7 @@ test("status, rename, offline and online use the bound site", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".zcode-site.json"),
+    join(cwd, ".drora-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -609,7 +609,7 @@ test("prefix changes the domain, updates the binding and reports the old address
   const site = fake.site({ prefix: "old-name" });
   const cwd = await project();
   await writeFile(
-    join(cwd, ".zcode-site.json"),
+    join(cwd, ".drora-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
   const oldUrl = site.url;
@@ -617,7 +617,7 @@ test("prefix changes the domain, updates the binding and reports the old address
   assert.equal(changed.code, 0);
   assert.match(changed.result.url, /^https:\/\/tokyo-trip-\d+\.zcode-cn\.site$/);
   assert.equal(changed.result.previousUrl, oldUrl);
-  const binding = JSON.parse(await readFile(join(cwd, ".zcode-site.json"), "utf8"));
+  const binding = JSON.parse(await readFile(join(cwd, ".drora-site.json"), "utf8"));
   assert.equal(binding.domainLabel, fake.sites[0].domainLabel);
 
   // 规范化后不足 4 位在本地就拦下，不发请求；机审不过是 3614，退出码 1。
@@ -637,7 +637,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
   const other = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".zcode-site.json"),
+    join(cwd, ".drora-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
   const missing = await run(fake, cwd, "delete");
@@ -647,7 +647,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
 
   const kept = await run(fake, cwd, "delete", "--site", other.id);
   assert.deepEqual(kept.result, { siteId: other.id, deleted: true, unlinked: false });
-  await readFile(join(cwd, ".zcode-site.json"), "utf8");
+  await readFile(join(cwd, ".drora-site.json"), "utf8");
 
   fake.deployment(site.id, { status: "publishing" });
   const busy = await run(fake, cwd, "delete", "--site", site.id);
@@ -656,7 +656,7 @@ test("delete needs an explicit --site and unlinks the project", async () => {
   fake.deployments = [];
   const removed = await run(fake, cwd, "delete", "--site", site.id);
   assert.deepEqual(removed.result, { siteId: site.id, deleted: true, unlinked: true });
-  await assert.rejects(readFile(join(cwd, ".zcode-site.json"), "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(join(cwd, ".drora-site.json"), "utf8"), { code: "ENOENT" });
   assert.equal(fake.sites.length, 0);
   assert.equal((await run(fake, cwd, "delete", "--site", site.id)).error.code, 3601);
 });
@@ -666,7 +666,7 @@ test("badge hide needs a plan that can remove the badge", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".zcode-site.json"),
+    join(cwd, ".drora-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -688,7 +688,7 @@ test("instance switches between single and multi instance", async () => {
   const site = fake.site();
   const cwd = await project();
   await writeFile(
-    join(cwd, ".zcode-site.json"),
+    join(cwd, ".drora-site.json"),
     JSON.stringify({ siteId: site.id, domainLabel: site.domainLabel }),
   );
 
@@ -763,7 +763,7 @@ test("a name that fails content review gets 3611 and nothing is linked", async (
   assert.equal(r.error.code, 3611);
   assert.match(r.error.hint, /--name/);
   assert.equal(fake.deployments.length, 0);
-  await assert.rejects(readFile(join(cwd, ".zcode-site.json")));
+  await assert.rejects(readFile(join(cwd, ".drora-site.json")));
 
   // 改名不通过时名称不变。
   assert.equal((await run(fake, cwd, "deploy", "stage", "--name", "good")).code, 0);

@@ -612,7 +612,7 @@ window.DRORA_I18N = {
       "doc.mcp.filesNoteT": " as ",
       "doc.mcp.filesNoteE": "; without the field a server counts as enabled.",
       "doc.mcp.filesWarn":
-        "Workspace config is committed with the repo, so teammates get the same MCP setup by opening the project. An MCP config declares local commands to launch and network addresses to reach — before opening an unfamiliar repository, check the MCP config in its .zcode/config.json first.",
+        "Workspace config is committed with the repo, so teammates get the same MCP setup by opening the project. An MCP config declares local commands to launch and network addresses to reach — before opening an unfamiliar repository, check the MCP config in its .drora/config.json first.",
       "doc.mcp.sub.import": "Import from other agents",
       "doc.mcp.import1":
         "The import entry on the Settings → MCP servers page scans other agent tools' MCP configs on this machine, including Claude Code, Codex CLI, OpenCode and generic .agents configs. Pick a scope (global or project), check the entries, and import in one click — results are written into Drora's own config files.",
@@ -984,7 +984,7 @@ window.DRORA_I18N = {
       "doc.hooks.src.tw.user": "the hooks section of ~/.drora/cli/config.json",
       "doc.hooks.src.tt.user": "hooks.enabled: true must be set in this file",
       "doc.hooks.src.ts.proj": "Project-level hooks shared via the repository",
-      "doc.hooks.src.tw.proj": "zcode.json or .zcode/config.json at the project root",
+      "doc.hooks.src.tw.proj": "drora.json or .drora/config.json at the project root",
       "doc.hooks.src.tt.proj": "Run after passing the workspace trust review; changes to the declaration require re-review (see “Plugin discovery, variables and safety boundaries”)",
       "doc.hooks.src.ts.plugin": "Plugin hooks/hooks.json",
       "doc.hooks.src.tw.plugin": "hooks/hooks.json inside the plugin directory",
@@ -1264,7 +1264,7 @@ window.DRORA_I18N = {
       "doc.subagents.background.li2": "Background: the main task doesn't wait — it can keep going or even finish its turn first. Either way, when the run finishes it automatically returns to the main conversation for the agent to pick up. Suited to lengthy research that shouldn't break your current train of thought.",
       "doc.subagents.background.p1": "Background execution is decided by how it's launched: the agent requests it at call time, or the definition file sets background: true. Note that idle-time tasks do not support background subagents — background dispatch fails with a clear error, and a custom subagent configured for background execution fails to invoke inside an idle-time task.",
       "doc.subagents.sub.limits": "Scope and limits",
-      "doc.subagents.limits.li1": "User level only: the settings panel manages global / user-level subagents (stored in ~/.drora/agents/) and the built-in roles; definitions under a project's .zcode/agents/ are repository content loaded with the workspace.",
+      "doc.subagents.limits.li1": "User level only: the settings panel manages global / user-level subagents (stored in ~/.drora/agents/) and the built-in roles; definitions under a project's .drora/agents/ are repository content loaded with the workspace.",
       "doc.subagents.limits.li2": "Project-level definitions cannot set the execution permission mode through frontmatter, for security — repository input must not escalate the sub-runtime's privileges.",
       "doc.subagents.limits.li3": "Built-in roles cannot be deleted or disabled. general-purpose and Explore cannot have their bodies edited, be deleted or be disabled, and their names are reserved; but you can assign each a model and thinking level on the settings page.",
       "doc.subagents.sub.related": "Related pages",

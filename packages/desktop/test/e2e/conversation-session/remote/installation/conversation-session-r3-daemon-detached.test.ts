@@ -110,7 +110,7 @@ describe(`${CASE_MARKER}: 无 user service manager 目标的 daemon 生命周期
 
     // Bug 原因：systemd offline 会跳过探测并返回 0；旧代码误判可用，在 enable --now 报 user bus 错误。
     // 在独立 SSH 目标的非交互 shell 注入真实 offline 环境，不替换 systemctl 或伪造探测结果。
-    const fixtureRoot = `'${`${workspaceA}/.zcode-e2e/${CASE_MARKER}`.replaceAll("'", "'\\''")}'`;
+    const fixtureRoot = `'${`${workspaceA}/.drora-e2e/${CASE_MARKER}`.replaceAll("'", "'\\''")}'`;
     const backup = `${fixtureRoot}/bashrc.original`;
     const setup = await runSSHCommand(
       prepared.config,

@@ -16,7 +16,7 @@ Agent 工具 description 仅指向会话中的 `<system-reminder>`。完整目�
 Agent description 的文案固定为 first-party MCS 分支的 lean 版本。
 续跑说明采用 `Use SendMessage with the agent's ID to continue a previously spawned agent with its context intact; a new Agent call starts fresh.`；
 当前只支持 agent ID 寻址，不引入按名称寻址的 `or name`。
-定义来源采用 ``Each agent type's model, reasoning effort, and tools come from its definition (`.zcode/agents/*.md` frontmatter).``；
+定义来源采用 ``Each agent type's model, reasoning effort, and tools come from its definition (`.drora/agents/*.md` frontmatter).``；
 沿用定义来源句式并替换为 Drora 的 Markdown 目录，不加入未支持的 SDK `agents` 入口；不改变实际加载路径、覆盖优先级或执行行为。
 并发提示只保留在首次 listing，description 删除重复句；后台默认行为与 isolation 保持现状。
 

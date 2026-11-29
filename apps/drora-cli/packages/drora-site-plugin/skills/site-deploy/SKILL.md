@@ -67,7 +67,7 @@ Smallest changes that still work locally; tell the user what changed.
 
 ### 3. Build the stage
 
-Build with the project's tooling, then copy **only what runs** into a fresh `.zcode-site/stage/` (delete the old one first). Add `.zcode-site/` to `.gitignore`. The stage root becomes `/app`. Layouts and what to leave out: [references/packaging.md](references/packaging.md).
+Build with the project's tooling, then copy **only what runs** into a fresh `.drora-site/stage/` (delete the old one first). Add `.drora-site/` to `.gitignore`. The stage root becomes `/app`. Layouts and what to leave out: [references/packaging.md](references/packaging.md).
 
 ### 4. Install runtime dependencies for linux x86-64
 
@@ -75,30 +75,30 @@ Cross-install into the stage, never copy the local `node_modules` or virtualenv:
 
 ### 5. Write start.sh
 
-Copy the template to `.zcode-site/stage/start.sh` and adjust the `ADJUST` lines. Keep: `cd` to its own directory, `exec` the server in the foreground (no `&`, `nohup`, pm2), bind `0.0.0.0:3000`, no install/build/download, LF line endings.
+Copy the template to `.drora-site/stage/start.sh` and adjust the `ADJUST` lines. Keep: `cd` to its own directory, `exec` the server in the foreground (no `&`, `nohup`, pm2), bind `0.0.0.0:3000`, no install/build/download, LF line endings.
 
 ### 6. Check it starts
 
 ```
-drora-site check .zcode-site/stage
+drora-site check .drora-site/stage
 ```
 
 `check` runs `start.sh` locally and expects `{"status":"live","httpStatus":200}`; on `START_FAILED` read `data.log` and [references/troubleshooting.md](references/troubleshooting.md). `"skipped"` means the stage holds Linux binaries (or there is no bash) — then start the app from its normal local environment with the same command and confirm `/` returns 200.
 
 ### 7. Deploy
 
-First deploy of the project (no `.zcode-site.json` in the project root):
+First deploy of the project (no `.drora-site.json` in the project root):
 
 ```
-drora-site deploy .zcode-site/stage --new --name "<display name>" --prefix <domain-prefix>
+drora-site deploy .drora-site/stage --new --name "<display name>" --prefix <domain-prefix>
 ```
 
-Later deploys: `drora-site deploy .zcode-site/stage`. If the user wants an unlinked project to update one of their existing sites, use `drora-site list` and `--site <id>` instead of `--new`.
+Later deploys: `drora-site deploy .drora-site/stage`. If the user wants an unlinked project to update one of their existing sites, use `drora-site list` and `--site <id>` instead of `--new`.
 
 - The display name can be any language. The domain is `{prefix}-{4 random chars}` and stays the same across deploys (changing it later breaks the old link): pick the prefix from what the project is (`happy-birthday`, `tokyo-trip-2026`, not `app` or `my-project`), 4–30 lowercase letters, digits and `-`, translating rather than transliterating Chinese.
 - The name and the prefix go through the server's content review. A name that fails gets 3611 and nothing is created: pick another display name and deploy again. A prefix that fails is replaced by `site` with a warning; tell the user the domain (they can change it later with `prefix`).
 - Deploy first checks the stage against the package contract, including that every native binary is linux x86-64. On `PACKAGE_CHECK_FAILED` nothing was created or uploaded: fix everything in `error.data.problems` and deploy again.
-- The deploy writes `.zcode-site.json`; keep it, never put it in the stage. It streams progress for a few minutes; let it finish.
+- The deploy writes `.drora-site.json`; keep it, never put it in the stage. It streams progress for a few minutes; let it finish.
 - On other failures follow `error.hint`. For `PACKAGE_INVALID` or `WARMUP_FAILED` read `drora-site logs <deploymentId>`, fix steps 3–6 and deploy again. For quota errors (exit 3), tell the user new deployments are paused until the next period and upgrading their plan raises the limits; don't retry. Exit 2 means the Sites credentials are missing or were rejected: ask the user to sign in again (or start a new session) and retry once; don't retry in a loop.
 
 Report: the URL, what you changed and why, how it was verified (`check` live, or local run when skipped) and that the cloud health check passed, and anything that won't work in the cloud.

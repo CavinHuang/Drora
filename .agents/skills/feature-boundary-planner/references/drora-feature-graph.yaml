@@ -3037,7 +3037,7 @@ nodes:
     label: "Workspace and user Skill catalog discovery"
     aliases:
       - "Skills discovery"
-      - ".zcode/skills and .agents/skills"
+      - ".drora/skills and .agents/skills"
       - "技能目录发现"
       - "用户技能引用"
     docs:
@@ -3075,7 +3075,7 @@ nodes:
 
   - id: "persistence.skill-roots"
     kind: "persistence"
-    label: "Workspace and user .zcode/skills and .agents/skills roots"
+    label: "Workspace and user .drora/skills and .agents/skills roots"
     docs:
       - "docs/external-agent-skills-import.md"
     codeSeeds:
@@ -4318,9 +4318,9 @@ nodes:
 
   - id: "persistence.workspace-plugin-project-config"
     kind: "persistence"
-    label: "Tracked workspace .zcode/config.json Plugin declaration and sensitive options"
+    label: "Tracked workspace .drora/config.json Plugin declaration and sensitive options"
     aliases:
-      - ".zcode/config.json plugins"
+      - ".drora/config.json plugins"
       - "project enabledPlugins"
     codeSeeds:
       - symbol: "loadProjectConfigs"
@@ -5266,7 +5266,7 @@ nodes:
 
   - id: "persistence.hooks-config-files"
     kind: "persistence"
-    label: "User and workspace .zcode Hook configuration files"
+    label: "User and workspace .drora Hook configuration files"
     docs:
       - "docs/hooks-runtime-contract.md"
 
@@ -6750,17 +6750,17 @@ edges:
     to: "boundary.local-development-runtime"
     type: "uses-dev-root-in"
     rank: "must-inspect"
-    condition: "Only app.isPackaged=false uses the dev profile and .zcode-dev root."
+    condition: "Only app.isPackaged=false uses the dev profile and .drora-dev root."
   - from: "capability.development-storage-isolation"
     to: "boundary.packaged-desktop-runtime"
     type: "uses-stable-root-in"
     rank: "must-inspect"
-    condition: "Packaged Stable and packaged Preview both use the stable profile and .zcode root; ZCODE_ENV does not select storage."
+    condition: "Packaged Stable and packaged Preview both use the stable profile and .drora root; ZCODE_ENV does not select storage."
   - from: "persistence.desktop-user-data-root"
     to: "boundary.workspace-key"
     type: "must-not-rewrite-workspace-project-config"
     rank: "invariant-only"
-    condition: "Workspace .zcode files remain project content and are not renamed to .zcode-dev."
+    condition: "Workspace .drora files remain project content and are not renamed to .drora-dev."
   - from: "capability.development-storage-isolation"
     to: "evidence.development-storage-isolation"
     type: "covered-by"
@@ -8120,7 +8120,7 @@ edges:
     to: "persistence.session-media-artifacts"
     type: "reads-exact-row-artifact-from"
     rank: "must-inspect"
-    condition: "The CLI authorizes row identity and attachment index. Desktop local preview prefers an artifact-derived .zcode media path, uses an authorized metadata-only local_ref only when no artifact exists, and Host registers the selected realpath with Main before renderer playback; arbitrary absolute paths in renderer URLs remain denied. Artifact path materialization failure still falls back only to chunked artifact bytes."
+    condition: "The CLI authorizes row identity and attachment index. Desktop local preview prefers an artifact-derived .drora media path, uses an authorized metadata-only local_ref only when no artifact exists, and Host registers the selected realpath with Main before renderer playback; arbitrary absolute paths in renderer URLs remain denied. Artifact path materialization failure still falls back only to chunked artifact bytes."
   - from: "surface.conversation-sent-media-preview"
     to: "boundary.web-remote-replayable"
     type: "must-not-change-recovery-semantics"
@@ -8301,12 +8301,12 @@ edges:
     to: "persistence.skill-roots"
     type: "reads-from"
     rank: "must-inspect"
-    condition: "At every workspace ancestor through the worktree root, .zcode/skills and .agents/skills are merged; the presence of one root must not suppress the other. User and Plugin roots retain their existing discovery contracts."
+    condition: "At every workspace ancestor through the worktree root, .drora/skills and .agents/skills are merged; the presence of one root must not suppress the other. User and Plugin roots retain their existing discovery contracts."
   - from: "capability.skill-catalog-discovery"
     to: "capability.agent-core-runtime"
     type: "must-match-discovery-roots-of"
     rank: "must-inspect"
-    condition: "Host/UI catalog discovery and Agent runtime discovery merge the same workspace .zcode/skills and .agents/skills roots so visible references match executable capabilities."
+    condition: "Host/UI catalog discovery and Agent runtime discovery merge the same workspace .drora/skills and .agents/skills roots so visible references match executable capabilities."
   - from: "capability.skill-catalog-discovery"
     to: "surface.customize-capability-settings"
     type: "renders-in"
@@ -8502,7 +8502,7 @@ edges:
     to: "persistence.workspace-plugin-project-config"
     type: "persists-shared-declaration-to"
     rank: "must-inspect"
-    condition: "Tracked .zcode/config.json owns project enabledPlugins, extraKnownMarketplaces and plaintext options/credentials/secrets; it never owns package bytes or Plugin data."
+    condition: "Tracked .drora/config.json owns project enabledPlugins, extraKnownMarketplaces and plaintext options/credentials/secrets; it never owns package bytes or Plugin data."
   - from: "persistence.workspace-plugin-project-config"
     to: "state.workspace-plugin-effective-config"
     type: "merges-into"

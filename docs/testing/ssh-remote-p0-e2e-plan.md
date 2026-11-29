@@ -52,7 +52,7 @@ Ubuntu 24.04 + password SSH
 
 ### B. 远端开发基础能力
 
-测试数据只放在由 case 创建的 `/root/.zcode-e2e/ssh-p0-*` 隔离目录；setup/cleanup 通过测试控制连接完成，不修改隔离目录外的用户文件。
+测试数据只放在由 case 创建的 `/root/.drora-e2e/ssh-p0-*` 隔离目录；setup/cleanup 通过测试控制连接完成，不修改隔离目录外的用户文件。
 
 | Case ID       | Setup                                        | Action                                                               | Assertions                                                                                   | 状态   |
 | ------------- | -------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
@@ -99,7 +99,7 @@ Ubuntu 24.04 + password SSH
   `ZCODE_E2E_SSH_PASSWORD` 均存在时才纳入真实 SSH spec；端口继续允许默认 22。缺少凭据
   时默认套件应排除这些环境型 case，不能把“环境未配置”统计成产品失败。显式定向运行 SSH
   spec 仍保持 fail-closed，并报告缺少的变量，方便环境维护者验证配置。
-- workspace 路径使用 `ZCODE_E2E_SSH_WORKSPACE_PATHS`；conversation 默认 `/root,/home`，开发基础能力使用 case-local `/root/.zcode-e2e/ssh-p0-*`。
+- workspace 路径使用 `ZCODE_E2E_SSH_WORKSPACE_PATHS`；conversation 默认 `/root,/home`，开发基础能力使用 case-local `/root/.drora-e2e/ssh-p0-*`。
 - provider case 使用 case-local OpenAI-compatible replay fixture；reverse tunnel 只传递测试 provider 流量，产品 SSH 连接仍通过真实 UI 建立。
 - 远端 fixture 必须带本次 run 唯一前缀并在 `finally` 清理。断线 case 只能终止由当前窗口连接启动的 `drora-server`，禁止修改 `sshd`、系统网络或其它用户进程。
 - 所有 spec 先放在 `manual-review/pending`，未经人工审阅不晋升 formal。

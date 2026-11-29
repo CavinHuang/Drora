@@ -54,7 +54,7 @@ const ZCODE_COMMAND_DESCRIPTOR: CommandAgentSourceDescriptor = {
   agentSource: "droraAgent",
   directorySource: "drora",
   userDirectorySegments: [".drora", "commands"],
-  workspaceDirectorySegments: [".zcode", "commands"],
+  workspaceDirectorySegments: [".drora", "commands"],
   fileExtension: ".md",
   format: "markdown",
   namespaceSeparator: "/",
@@ -544,7 +544,7 @@ export function createCommandsService(_options?: CommandsServiceOptions): IComma
     const enabledOverrides = await readCommandEnabledOverridesFromUserConfig();
 
     // Drora Agent 需要先合并所有 workspace 目录，再合并所有 user 目录；
-    // 按每个目录交错读取 project/user 会让 user .zcode 抢在 workspace .agents 前面。
+    // 按每个目录交错读取 project/user 会让 user .drora 抢在 workspace .agents 前面。
     for (const agentSource of agentSources) {
       const descriptors =
         agentSource === ZCODE_COMMAND_AGENT_SOURCE
@@ -1013,7 +1013,7 @@ async function discoverCommandsFromDirectorySources(params: {
       scope: params.scope,
       ...(params.projectPath ? { projectPath: params.projectPath } : {}),
     });
-    // `.zcode` 是强优先级来源；只要读到有效命令，同 scope 的 `.agents` 就不再参与。
+    // `.drora` 是强优先级来源；只要读到有效命令，同 scope 的 `.agents` 就不再参与。
     if (descriptor.directorySource === "drora" && discoveredCount > 0) {
       break;
     }

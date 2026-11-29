@@ -4015,7 +4015,7 @@ async function seedE2EGitReviewEntryWorkspace(specs: string[] = []) {
   if (!usesGitReviewEntryFixture(specs)) return;
 
   const workspacePath = resolve(E2E_HOME_DIR, "DroraProject");
-  const caseRoot = resolve(workspacePath, ".zcode-e2e/conversation-session-git-review-entry");
+  const caseRoot = resolve(workspacePath, ".drora-e2e/conversation-session-git-review-entry");
   await mkdir(caseRoot, { recursive: true });
   await runGitReviewEntryCommand(workspacePath, ["init"]);
   await runGitReviewEntryCommand(workspacePath, ["checkout", "-B", "main"]);
@@ -4205,10 +4205,10 @@ async function seedE2EWorkspacePluginState(specs: string[] = []) {
 
   const workspacePath = resolve(E2E_HOME_DIR, "DroraProject");
   const userConfigPath = resolve(E2E_CLI_CONFIG_DIR, "config.json");
-  const workspaceConfigPath = resolve(workspacePath, ".zcode", "config.json");
+  const workspaceConfigPath = resolve(workspacePath, ".drora", "config.json");
   const pluginId = "e2e-plugin-mcp-ping@e2e-fixture";
   const pluginRoot = resolve(DESKTOP_DIR, "test/e2e/fixtures/plugin-mcp-skill/e2e-plugin-mcp-ping");
-  await mkdir(resolve(workspacePath, ".zcode"), { recursive: true });
+  await mkdir(resolve(workspacePath, ".drora"), { recursive: true });
   const userConfig = await readOptionalE2ECliConfig(userConfigPath);
   const userPlugins = (userConfig.plugins as Record<string, unknown> | undefined) ?? {};
   const userEnabledPlugins =
@@ -4288,10 +4288,10 @@ async function seedE2EBuiltinWorkspacePluginDisable(specs: string[] = []) {
   await mkdir(E2E_CLI_CONFIG_DIR, { recursive: true });
   await writeFile(E2E_CLI_CONFIG_FILE, `${JSON.stringify(userConfig, null, 2)}\n`, "utf-8");
 
-  await mkdir(resolve(workspaceA, ".zcode"), { recursive: true });
+  await mkdir(resolve(workspaceA, ".drora"), { recursive: true });
   await mkdir(workspaceB, { recursive: true });
   await writeFile(
-    resolve(workspaceA, ".zcode", "config.json"),
+    resolve(workspaceA, ".drora", "config.json"),
     `${JSON.stringify(
       {
         plugins: {

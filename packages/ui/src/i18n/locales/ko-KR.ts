@@ -5754,9 +5754,9 @@ const koKR: Record<string, string> = {
   "settings.hooks.title": "훅",
   "settings.workspaceFileSearch.title": "워크스페이스 검색 범위",
   "settings.workspaceFileSearch.description":
-    "워크스페이스 파일 검색 범위를 정하는 .zcodeignore 규칙(gitignore 구문)을 편집합니다. 저장 후 다음 검색부터 적용됩니다.",
+    "워크스페이스 파일 검색 범위를 정하는 .droraignore 규칙(gitignore 구문)을 편집합니다. 저장 후 다음 검색부터 적용됩니다.",
   "settings.workspaceFileSearch.templateHint":
-    ".zcodeignore가 아직 없습니다. 아래 내용은 초기 미리 보기(.gitignore 복사본 + 기본 제외 항목)이며, 저장한 후에만 워크스페이스에 기록됩니다.",
+    ".droraignore가 아직 없습니다. 아래 내용은 초기 미리 보기(.gitignore 복사본 + 기본 제외 항목)이며, 저장한 후에만 워크스페이스에 기록됩니다.",
   "settings.workspaceFileSearch.editorLabel": "워크스페이스 검색 무시 규칙 편집기",
   "settings.workspaceFileSearch.save": "저장",
   "settings.workspaceFileSearch.saved": "저장되었습니다. 다음 검색부터 적용됩니다",
@@ -5768,7 +5768,7 @@ const koKR: Record<string, string> = {
     "섹션 작업을 적용하지 못했습니다. 로그를 확인하세요",
   "settings.workspaceFileSearch.reveal": "파일 위치 표시",
   "settings.workspaceFileSearch.revealHint":
-    "먼저 저장하세요. .zcodeignore는 워크스페이스 루트에 있습니다",
+    "먼저 저장하세요. .droraignore는 워크스페이스 루트에 있습니다",
   "settings.workspaceFileSearch.unsaved": "저장되지 않은 변경 사항",
   "settings.workspaceFileSearch.noWorkspace":
     "열린 워크스페이스가 없어 검색 무시 규칙을 구성할 수 없습니다.",

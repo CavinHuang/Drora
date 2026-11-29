@@ -193,7 +193,7 @@ describe("desktop e2e process cleanup", () => {
       { command: "chromedriver --port=55089", pid: 10, ppid: 9 },
       { command: "Drora E2E", pid: 11, ppid: 10 },
       {
-        command: `Electron Helper (Renderer) --user-data-dir=/repo/.e2e-cache/run-a/chromium-profiles/0-51 --config=${currentHome}/.zcode/config.json`,
+        command: `Electron Helper (Renderer) --user-data-dir=/repo/.e2e-cache/run-a/chromium-profiles/0-51 --config=${currentHome}/.drora/config.json`,
         pid: 12,
         ppid: 11,
       },
@@ -222,7 +222,7 @@ describe("desktop e2e process cleanup", () => {
       { command: "chromedriver --port=55089", pid: 10, ppid: 9 },
       { command: "Drora E2E", pid: 11, ppid: 10 },
       {
-        command: `Electron Helper (Renderer) --config=${currentHome}/.zcode/config.json`,
+        command: `Electron Helper (Renderer) --config=${currentHome}/.drora/config.json`,
         pid: 12,
         ppid: 11,
       },
@@ -328,7 +328,7 @@ describe("desktop e2e process cleanup", () => {
       { command: "Drora E2E", pid: 11, ppid: 10 },
       {
         command:
-          "Electron Helper --user-data-dir=/repo/.e2e-cache/run-a/chromium-profiles/0-51 --config=/tmp/drora-e2e-run-a/.zcode/config.json",
+          "Electron Helper --user-data-dir=/repo/.e2e-cache/run-a/chromium-profiles/0-51 --config=/tmp/drora-e2e-run-a/.drora/config.json",
         pid: 12,
         ppid: 11,
       },

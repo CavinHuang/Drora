@@ -109,8 +109,8 @@ async function prepareRemoteFixture(container: string, facts: Record<string, unk
     await rootShell(
       container,
       `set -e; groupadd ${ACCESS_GROUP}; install -d -o root -g ${ACCESS_GROUP} -m 0750 ${RESTRICTED_ROOT}; ` +
-        `install -d -o dev -g dev -m 0700 ${RESTRICTED_ROOT}/.zcode; ` +
-        `ln -sfn ${RESTRICTED_ROOT}/.zcode /home/dev/.zcode; chown -h dev:dev /home/dev/.zcode; ` +
+        `install -d -o dev -g dev -m 0700 ${RESTRICTED_ROOT}/.drora; ` +
+        `ln -sfn ${RESTRICTED_ROOT}/.drora /home/dev/.drora; chown -h dev:dev /home/dev/.drora; ` +
         `usermod -aG ${ACCESS_GROUP} dev`,
     );
     const gid = (await rootShell(container, `getent group ${ACCESS_GROUP} | cut -d: -f3`)).trim();
@@ -127,13 +127,13 @@ async function prepareRemoteFixture(container: string, facts: Record<string, unk
       "set -e; mkdir -p /etc/systemd/system/user@1000.service.d; " +
         "printf '[Service]\\nPrivateTmp=yes\\n' > /etc/systemd/system/user@1000.service.d/drora-e2e-private-tmp.conf; " +
         "systemctl daemon-reload; systemctl restart user@1000.service; " +
-        `install -d -o dev -g dev -m 0700 ${PRIVATE_TMP_ROOT}/.zcode; ` +
-        `ln -sfn ${PRIVATE_TMP_ROOT}/.zcode /home/dev/.zcode; chown -h dev:dev /home/dev/.zcode`,
+        `install -d -o dev -g dev -m 0700 ${PRIVATE_TMP_ROOT}/.drora; ` +
+        `ln -sfn ${PRIVATE_TMP_ROOT}/.drora /home/dev/.drora; chown -h dev:dev /home/dev/.drora`,
     );
     const manager = await readManager(container);
     const hidden = await rootShell(
       container,
-      `test -d ${PRIVATE_TMP_ROOT}/.zcode && echo host-visible; ` +
+      `test -d ${PRIVATE_TMP_ROOT}/.drora && echo host-visible; ` +
         `nsenter -t ${manager.pid} -m test -e ${PRIVATE_TMP_ROOT} && echo manager-visible || echo manager-hidden`,
     );
     expect(hidden.trim().split("\n")).toEqual(["host-visible", "manager-hidden"]);

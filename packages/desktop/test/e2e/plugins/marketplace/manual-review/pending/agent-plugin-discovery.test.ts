@@ -59,7 +59,7 @@ async function seedDisabledPlugin() {
   const { homeDir, workspace } = getE2EAppDataPaths();
   const paths = [
     join(homeDir, ".drora", "cli", "config.json"),
-    join(workspace, ".zcode", "config.json"),
+    join(workspace, ".drora", "config.json"),
     join(homeDir, "other-workspace", ".drora", "config.json"),
   ];
   for (const path of paths) {

@@ -46,7 +46,7 @@ describe("动态工作流 · 产物", () => {
     await prepareV4ConversationE2E();
     // 断言中文文案：固定界面语言，不跟随宿主系统语言（容器里默认英文）。
     await pinE2ELocale("zh-CN");
-    // `artifact.file` 读工作区里的文件：用例先把它放进 Agent 的工作区（`.zcode-e2e/` 在工作区内）。
+    // `artifact.file` 读工作区里的文件：用例先把它放进 Agent 的工作区（`.drora-e2e/` 在工作区内）。
     await mkdir(dirname(SCORES_PATH), { recursive: true });
     await writeFile(SCORES_PATH, SCORES_CSV);
     await rm(GATE_A, { force: true });

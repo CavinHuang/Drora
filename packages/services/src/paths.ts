@@ -43,7 +43,7 @@ export function getDataBaseDir(): string {
   return defaultDataBaseDir;
 }
 
-/** {dataBaseDir}/.zcode */
+/** {dataBaseDir}/.drora */
 export function getDroraDataRootDir(): string {
   return join(getDataBaseDir(), ".drora");
 }

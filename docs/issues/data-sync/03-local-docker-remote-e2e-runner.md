@@ -23,7 +23,7 @@ Status: done
  └─ ③ wdio --spec（声明只需要 Linux 目标）
         ├─ Electron（ZCODE_ENV=test，本机原生运行，非 Linux 系统不套 Xvfb）
         │    └─ SSH ──▶ 127.0.0.1:<本次固定端口> ──▶ 容器：安装 Linux 包，启动远端 drora-server
-        └─ 断言 ── docker exec ──▶ 容器内 /home/dev/.zcode
+        └─ 断言 ── docker exec ──▶ 容器内 /home/dev/.drora
 结束 / 失败 / 中断 → 删除容器
 ```
 

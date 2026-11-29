@@ -44,7 +44,7 @@
 同时夹带两个非核心但确实属于 MR 的改动：
 
 - GitLab CI 允许 API source 触发部分手动测试/构建链路。
-- `mise run dev` 使用独立 `~/.zcode-dev-home`，隔离生产数据目录。
+- `mise run dev` 使用独立 `~/.drora-dev-home`，隔离生产数据目录。
 
 ## 2. 最终产品语义
 
@@ -744,7 +744,7 @@ AppSettings.keepAwakeWhileRunning
 
 ### 16.2 mise 开发目录隔离
 
-- `mise run dev` 增加 `ZCODE_DATA_BASE_DIR={{env.HOME}}/.zcode-dev-home`。
+- `mise run dev` 增加 `ZCODE_DATA_BASE_DIR={{env.HOME}}/.drora-dev-home`。
 - 开发态桌面数据与默认 `~/.drora` 生产数据隔离。
 - 文档和 root build script test 同步。
 - `pnpm dev:desktop:test` 的既有语义未被改成相同入口。
@@ -927,7 +927,7 @@ ADR supersession 规则；批准切 provider 仍被标为未实现能力，而�
 | 30 | M | +327/-128 | `docs/off-peak-task/tech-design.md` | 原 MR Head 扩充设计但混有规划期语义；2026-07-22 follow-up 已对齐最终接口、额度、Provider 和 permission 边界。 |
 | 31 | M | +23/-0 | `docs/testing/conversation-session-e2e-coverage-matrix.md` | 增加 Off-Peak case 覆盖矩阵，区分已覆盖、planned 与 pending execution。 |
 | 32 | M | +9/-4 | `docs/ui/scheduled-tasks-main-view.md` | 明确 Scheduled 与 Idle-time task 在 Automations 主视图中的并存和边界。 |
-| 33 | M | +2/-1 | `mise.toml` | 为 mise dev 注入 ZCODE_DATA_BASE_DIR=~/.zcode-dev-home，隔离正式数据。 |
+| 33 | M | +2/-1 | `mise.toml` | 为 mise dev 注入 ZCODE_DATA_BASE_DIR=~/.drora-dev-home，隔离正式数据。 |
 | 34 | M | +5/-0 | `packages/client/src/remoteServiceAccess.ts` | remote service accessor 暴露 IOffPeakTaskService 合同；不等于 mobile remote 开启产品。 |
 | 35 | M | +381/-0 | `packages/desktop/src/host/index.ts` | 实现 host 侧 Off-Peak runtime 装配、双凭证、用户模型解析、首次 session 创建、续跑派发、终态订阅与 3102 闭环。 |
 | 36 | M | +62/-0 | `packages/desktop/src/main/desktopCronScheduler.ts` | 在 main 调度桥中转 OffPeakRun/Result、scheduler wake 和 active count 消息。 |

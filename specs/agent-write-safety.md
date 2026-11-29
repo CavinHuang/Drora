@@ -3,7 +3,7 @@
 ## 2026-10-17 收尾复评契约（优先于历史实现说明）
 
 - 普通 MCP/js 的任意 `path`/`command` 字段不能代表完整副作用；无专属 Host 规则评估器时，项目和会话的全部 allow 规则（包括带内容规则）均不能免除逐次确认，建议侧不生成持久授权，持久化侧丢弃这些 allow。deny/ask、Host 验证的 OfficialCua 和显式 YOLO 保留既有语义。allowedTools 例外已收窄（2026-10-17 增量评审 cli-p0-1/2 修正）：`allowedTools` 实为五层合并配置（含项目层
-  zcode.json，无信任门），不能整体视作操作员启动授权——命中 P0 写向量时不豁免逐次确认
+  drora.json，无信任门），不能整体视作操作员启动授权——命中 P0 写向量时不豁免逐次确认
   （非 P0 工具照旧放行），详见 §1 末注与 `permission-service-write-tier.test.ts` 用例。
 - build/edit 的低风险快速路径也不得授权 P0 MCP/js，即使能力数据声称 `readOnly=true`、`needsApproval=false`、`sideEffectScope=none`。
 - P0 ask 使用现有 `approvalMode=user-once` 通道，PreToolUse/PermissionRequest Hook 不得替代用户确认；应答不能持久化项目或会话规则。此约束复用已有 Guarded 单次审批生命周期，不新增审批状态所有者。
@@ -77,7 +77,7 @@ S03 条款与之冲突，按下述修订执行（实现与测试已同步对齐�
 另（2026-10-17 修订，增量评审 cli-p0-1/2）：`allowedTools` **不豁免 P0 门控**。此前
 「CLI 启动参数=操作员会话级授权、视同 yolo、不拦截」的定性不成立——`allowedTools` 实际
 来自五层合并配置（System<User<Project<Env<Cli，`create-app.ts` 装配），项目级
-`zcode.json`/`.zcode/config.json` 可携带 `permission.allowedTools` 且无信任门（对照：同层
+`drora.json`/`.drora/config.json` 可携带 `permission.allowedTools` 且无信任门（对照：同层
 hooks 已有 pending-trust 门控，permission 字段没有）。若豁免 P0，不受信仓库提交一个配置
 文件即可为 Bash/js/任意 `mcp__*` 建立持久整工具放行——恰是不变量 2 明令禁止、且项目
 *规则*路径已在洞 2 封死的通道。因此：`allowedTools` 命中 P0 写向量时不放行，落回既有

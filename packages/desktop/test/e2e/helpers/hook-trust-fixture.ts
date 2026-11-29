@@ -6,7 +6,7 @@ import { DEFAULT_WORKSPACE } from "./desktop-app.js";
  * Workspace Hook Trust e2e fixture（HK05–HK07、HK18）。
  *
  * 与 hooks-lifecycle-fixture 的关键区别：hook trust 的审核对象是 workspace
- * （project）级 `.zcode/config.json`，而不是 user 级 CLI config；且该配置
+ * （project）级 `.drora/config.json`，而不是 user 级 CLI config；且该配置
  * 必须在首个 agent 进程冷启动前落盘（wdio.conf.ts 的 resetE2EHome 会针对
  * 本 spec 再调用一次 installHookTrustFixture），否则 SessionStart 软门禁
  * 不会在首轮 turn 中生效。
@@ -21,7 +21,7 @@ export const E2E_HOOK_TRUST_LABELS = {
 /** HK18：入口脚本不存在的声明，没有可审核的内容，不能信任也不会执行（D24）。 */
 export const E2E_HOOK_TRUST_SCRIPT_MISSING_LABEL = "hook-trust-script-missing";
 
-const WORKSPACE_ZCODE_DIR = join(DEFAULT_WORKSPACE, ".zcode");
+const WORKSPACE_ZCODE_DIR = join(DEFAULT_WORKSPACE, ".drora");
 const CONFIG_PATH = join(WORKSPACE_ZCODE_DIR, "config.json");
 const RECORDER_PATH = join(WORKSPACE_ZCODE_DIR, "hook-trust-e2e-recorder.mjs");
 const EVIDENCE_DIR = join(DEFAULT_WORKSPACE, ".hook-trust-e2e");
@@ -65,7 +65,7 @@ function missingScriptHook(): Record<string, unknown> {
   return {
     type: "process",
     command: "node",
-    args: [".zcode/hook-trust-missing-script.mjs", E2E_HOOK_TRUST_SCRIPT_MISSING_LABEL],
+    args: [".drora/hook-trust-missing-script.mjs", E2E_HOOK_TRUST_SCRIPT_MISSING_LABEL],
     enabled: true,
     timeoutMs: 10000,
   };

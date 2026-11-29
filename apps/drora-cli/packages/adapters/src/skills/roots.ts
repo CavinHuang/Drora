@@ -7,10 +7,7 @@ const GIT_MARKER = ".git";
 const HOME_PREFIX = "~/";
 const PRIORITY_STEP = 10;
 const SKILLS_DIR = "skills";
-const ZCODE_DIR = ".zcode";
-// 用户数据目录保持 .drora（specs/drora-rename.md「对齐收窄」，分歧台账 77）：同一个目录名同时供
-// 用户级（家目录下）与项目级（工作区下）的根使用，按作用域取名。
-const USER_DATA_DIR = ".drora";
+const ZCODE_DIR = ".drora";
 const AGENTS_DIR = ".agents";
 
 export interface SkillRootResolutionOptions {
@@ -113,10 +110,10 @@ function skillRootsForBase(
   scope: SkillRoot["scope"],
   nextPriority: () => number,
 ): SkillRoot[] {
-  // 合并而不是 fallback：用户可能同时安装原生 `.zcode` skill 和兼容 `.agents` skill。
-  // 同一级别仍保持 `.zcode` 优先，后续同名按 root 顺序解析。
+  // 合并而不是 fallback：用户可能同时安装原生 `.drora` skill 和兼容 `.agents` skill。
+  // 同一级别仍保持 `.drora` 优先，后续同名按 root 顺序解析。
   return [
-    root(join(baseDirectory, scope === "user" ? USER_DATA_DIR : ZCODE_DIR, SKILLS_DIR), scope, "drora", nextPriority()),
+    root(join(baseDirectory, ZCODE_DIR, SKILLS_DIR), scope, "drora", nextPriority()),
     root(join(baseDirectory, AGENTS_DIR, SKILLS_DIR), scope, "agents", nextPriority()),
   ];
 }

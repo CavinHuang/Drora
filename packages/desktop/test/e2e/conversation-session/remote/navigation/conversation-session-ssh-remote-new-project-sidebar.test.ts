@@ -59,7 +59,7 @@ const SIBLING_PROMPT = "E2E_SSH_NEW_PROJECT_SIDEBAR_SIBLING";
 const SIBLING_REPLY = "SSH_NEW_PROJECT_SIBLING_DONE";
 const NAVIGATION_PROMPT = "E2E_SSH_NEW_PROJECT_SIDEBAR_NAVIGATION";
 const NAVIGATION_REPLY = "SSH_NEW_PROJECT_NAVIGATION_DONE";
-const OUTPUT_PATH = ".zcode-e2e/ssh-new-project-sidebar/output.txt";
+const OUTPUT_PATH = ".drora-e2e/ssh-new-project-sidebar/output.txt";
 interface SidebarState {
   exists: boolean;
   running: boolean;

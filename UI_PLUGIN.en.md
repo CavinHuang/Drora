@@ -205,7 +205,7 @@ ZCODE_REPO=/path/to/drora
 PLUGINS_REPO=/path/to/drora-plugins
 
 # Optional isolated development profile; use the same value for the CLI and desktop.
-export ZCODE_DATA_BASE_DIR="$HOME/.zcode-ui-plugin-dev"
+export ZCODE_DATA_BASE_DIR="$HOME/.drora-ui-plugin-dev"
 
 # Initialize the main repository once; skip if already done.
 cd "$ZCODE_REPO"

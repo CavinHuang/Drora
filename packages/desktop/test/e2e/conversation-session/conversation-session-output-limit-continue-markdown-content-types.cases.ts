@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
 
-const FIXTURE_DIR_RELATIVE = ".zcode-e2e/continue-markdown-otc10";
+const FIXTURE_DIR_RELATIVE = ".drora-e2e/continue-markdown-otc10";
 const FIXTURE_DIR = join(DEFAULT_WORKSPACE, FIXTURE_DIR_RELATIVE);
 const LINK_TARGET_RELATIVE = `${FIXTURE_DIR_RELATIVE}/link-target.md`;
 const IMAGE_ONE_RELATIVE = `${FIXTURE_DIR_RELATIVE}/one.svg`;

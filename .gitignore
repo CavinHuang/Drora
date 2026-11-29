@@ -38,7 +38,7 @@ coverage/
 z-work/
 openclaw/
 .run-logs/
-# 旧开发目录：开发版运行时已改名为 .zcode-runtime，老机器上残留的目录仍需忽略，避免误提交 Electron.app 副本。
+# 旧开发目录：开发版运行时已改名为 .drora-runtime，老机器上残留的目录仍需忽略，避免误提交 Electron.app 副本。
 .codex-runtime/
 .worktrees/
 packages/stream-animate/dist-server/
@@ -97,7 +97,9 @@ packages/zcode-cua-helper/dist-cua-helper/
 packages/mobile-web/remote-dist/
 # dev harness 临时文件（截图对照/CDP 探针/桩日志，§32.39-58）
 **/.tmp-*
-# ZCode CLI 本地会话/计划目录（工具产物，不入库）
+# Drora 在本仓作为工作区时写入的项目内数据目录（工作流、草稿、运行记录等），不入库。
+.drora/
+# 官方 ZCode 桌面端把本仓当工作区时的项目目录（本地工具链 shim、工作流草稿与运行记录等），不入库
 .zcode/
 # relay CLI 默认资产缓存（--asset-cache-dir 缺省目录），官方资产字节不入库。
 remote-asset-cache/

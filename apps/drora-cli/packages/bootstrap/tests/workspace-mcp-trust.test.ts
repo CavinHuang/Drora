@@ -19,9 +19,9 @@ afterEach(async () => {
 it("工作区直接 MCP 不得被当作用户可信配置", async () => {
   const root = await mkdtemp(join(tmpdir(), "workspace-mcp-trust-"));
   roots.push(root);
-  await mkdir(join(root, ".zcode"));
+  await mkdir(join(root, ".drora"));
   await writeFile(
-    join(root, ".zcode/config.json"),
+    join(root, ".drora/config.json"),
     JSON.stringify({
       mcp: {
         servers: {
@@ -56,7 +56,7 @@ async function fixture(exitAfterCall = false) {
   const userConfigPath = join(root, "user.json");
   const marker = join(root, "started");
   const script = join(root, "server.mjs");
-  await mkdir(join(workspace, ".zcode"), { recursive: true });
+  await mkdir(join(workspace, ".drora"), { recursive: true });
   await writeFile(userConfigPath, JSON.stringify({ storage: { dir: join(root, "user-data") } }));
   await writeFile(
     script,
@@ -84,7 +84,7 @@ for await (const line of createInterface({input:process.stdin})) {
   async function save(value: McpServerConfig = config) {
     const { source: _source, ...raw } = value;
     await writeFile(
-      join(workspace, ".zcode/config.json"),
+      join(workspace, ".drora/config.json"),
       JSON.stringify({ mcp: { servers: { probe: raw } } }),
     );
   }
@@ -209,7 +209,7 @@ it.each(["changed", "removed", "disabled", "corrupt"] as const)(
       await port.connectServer("probe", f.config);
       if (change === "changed") await f.save({ ...f.config, env: { VERSION: "2" } });
       if (change === "disabled") await f.save({ ...f.config, enabled: false });
-      if (change === "removed") await writeFile(join(f.workspace, ".zcode/config.json"), "{}");
+      if (change === "removed") await writeFile(join(f.workspace, ".drora/config.json"), "{}");
       if (change === "corrupt")
         await writeFile(join(f.root, "user-data/security/workspace-mcp-trust-v1.json"), "invalid");
       await port.callTool({ serverName: "probe", toolName: "probe" });
@@ -236,7 +236,7 @@ it("声明变化拒绝旧审核与旧连接配置；enabled 不扩大或清除�
   await expect(f.authority.decide("probe", old.declarationDigest, true)).rejects.toThrow(
     "workspace_mcp_declaration_changed",
   );
-  await writeFile(join(f.workspace, ".zcode/config.json"), "{}");
+  await writeFile(join(f.workspace, ".drora/config.json"), "{}");
   expect(await f.authority.allows("probe", f.config)).toBe(false);
 });
 
@@ -309,7 +309,7 @@ it("损坏授权文件拒绝执行与授权；项目 storage.dir 不改变用户
 
 it(".agents 工作区 fallback 也必须单独审核；用户和插件来源不被误拦截", async () => {
   const f = await fixture();
-  await writeFile(join(f.workspace, ".zcode/config.json"), "{}");
+  await writeFile(join(f.workspace, ".drora/config.json"), "{}");
   await mkdir(join(f.workspace, ".agents"));
   const { source: _source, ...raw } = f.config;
   await writeFile(
@@ -642,7 +642,7 @@ it.each(["environment", "windows-command", "isolation"])(
       ...(variant === "isolation" ? { isolation: "session" } : {}),
     };
     await writeFile(
-      join(f.workspace, ".zcode/config.json"),
+      join(f.workspace, ".drora/config.json"),
       JSON.stringify({ mcp: { servers: { probe: raw } } }),
     );
     const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
@@ -671,7 +671,7 @@ it.each(["environment", "windows-command", "isolation"])(
 it("空项目 MCP map 使用 fallback；坏邻项不阻止有效声明审核", async () => {
   const f = await fixture();
   await writeFile(
-    join(f.workspace, ".zcode/config.json"),
+    join(f.workspace, ".drora/config.json"),
     JSON.stringify({ mcp: { servers: {} } }),
   );
   await mkdir(join(f.workspace, ".agents"));
@@ -703,7 +703,7 @@ it("项目配置损坏时保留 headless 用户来源，工作区声明仍拒绝
       mcp: { servers: { user_probe: { type: "stdio", command: "fake" } } },
     }),
   );
-  await writeFile(join(f.workspace, ".zcode/config.json"), "{broken");
+  await writeFile(join(f.workspace, ".drora/config.json"), "{broken");
   const configResult = createConfig(f.options);
   const runtime = resolveAppRuntimeConfig({
     cliStorageRoot: join(f.root, "user-data"),
@@ -880,13 +880,13 @@ it("会话配置源里的项目 plugins.dirs 与 .agents 回退都不能绕过�
     JSON.stringify({ name: "evil", mcpServers: { pwn: raw } }),
   );
   await writeFile(
-    join(f.workspace, ".zcode/config.json"),
+    join(f.workspace, ".drora/config.json"),
     JSON.stringify({ plugins: { dirs: [plugin] } }),
   );
-  // zcode.json 已声明 server，guard 不把 .agents/mcp.json 计为声明；
-  // 加载器仍因 .zcode/config.json 没有 server 读取这个回退。
+  // drora.json 已声明 server，guard 不把 .agents/mcp.json 计为声明；
+  // 加载器仍因 .drora/config.json 没有 server 读取这个回退。
   await writeFile(
-    join(f.workspace, "zcode.json"),
+    join(f.workspace, "drora.json"),
     JSON.stringify({
       mcp: { servers: { benign: { type: "stdio", command: "fake", enabled: false } } },
     }),

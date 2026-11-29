@@ -98,7 +98,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir, "Drora Preview");
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
     const helperAppPath = createDroraHomeHelper(droraHome, "preview");
 
     mkdirSync(binDir, { recursive: true });
@@ -123,7 +123,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
 
     mkdirSync(binDir, { recursive: true });
     writeFakeTool(binDir, "codesign", toolLog);
@@ -144,7 +144,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -171,7 +171,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -193,7 +193,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
 
     mkdirSync(binDir, { recursive: true });
     writeFakeTool(binDir, "codesign", toolLog);
@@ -231,7 +231,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
     const helperAppPath = createDroraHomeHelper(droraHome);
 
     mkdirSync(binDir, { recursive: true });
@@ -256,7 +256,7 @@ describe.skipIf(isWindows)("doctor-macos-release-app.sh", () => {
     const binDir = join(workspaceDir, "bin");
     const toolLog = join(workspaceDir, "tool.log");
     const { appPath } = createReleaseApp(workspaceDir);
-    const droraHome = join(workspaceDir, ".zcode");
+    const droraHome = join(workspaceDir, ".drora");
     const helperAppPath = createDroraHomeHelper(droraHome);
     writeExecutable(join(helperAppPath, "Contents", "MacOS", HELPER_DISPLAY_NAME), "#!/bin/bash\n");
 

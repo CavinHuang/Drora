@@ -63,7 +63,7 @@ docker/plugin-eval/bin/build-image.sh --ref feat-cli-plugins-parity \
 2. `builder` 阶段 `pnpm install --frozen-lockfile --filter "@drora/cli..." --filter drora`，然后按仓库脚本
    `scripts/build-desktop-agent-cli.mjs` 的顺序构建 shared-types → contracts → core → adapters → i18n → telemetry → bootstrap → cli。
 3. `runtime` 阶段只带 `node + drora.cjs + jq/python3/git/ripgrep`，以 uid 10001 的 `drora` 用户运行；
-   `HOME=/data`、`ZCODE_DATA_BASE_DIR=/data`、`ZCODE_STORAGE_DIR=/data/.zcode`、`ZCODE_BASE_URL=https://zcode.z.ai`。
+   `HOME=/data`、`ZCODE_DATA_BASE_DIR=/data`、`ZCODE_STORAGE_DIR=/data/.drora`、`ZCODE_BASE_URL=https://zcode.z.ai`。
    内置插件不在 `drora.cjs` 里，CLI 在入口文件同级的 `packages/<name>-plugin` 找根目录，所以 builder 阶段把
    document-skills、drora-guide、skill-creator、restore-legacy-sessions 四个纯内容型内置插件 stage 到 `/opt/drora/packages/`；
    同理 CLI 启动必读的内置 provider 目录 `config/provider/drora-builtin.json` 放到 `/opt/drora/provider/`。
@@ -79,7 +79,7 @@ docker/plugin-eval/bin/build-image.sh --ref feat-cli-plugins-parity \
 node docker/plugin-eval/bin/prepare-auth.mjs --list-providers
 
 # 生成容器用凭据目录；provider 可写名字或 id，模型 id 与 reasoning 档位必须显式给
-node docker/plugin-eval/bin/prepare-auth.mjs --out ./.zcode-eval-auth \
+node docker/plugin-eval/bin/prepare-auth.mjs --out ./.drora-eval-auth \
   --provider ZAPI --model GLM-5.3-Highspeed --reasoning max
 # 末尾会打印：export ZCODE_EVAL_CREDENTIAL_SECRET=...   （复制执行）
 ```
@@ -131,7 +131,7 @@ export ZCODE_EVAL_CREDENTIAL_SECRET=...   # 第二步打印的值
 docker/plugin-eval/bin/run-suite.sh \
   --tasks docker/plugin-eval/tasks \
   --out ./eval-results \
-  --auth-dir ./.zcode-eval-auth \
+  --auth-dir ./.drora-eval-auth \
   --image drora-plugin-eval:staging \
   --jobs 2                       # 可选并行度；--filter 'finance-*' 只跑一部分
 ```

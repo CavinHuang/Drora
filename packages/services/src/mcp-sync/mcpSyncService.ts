@@ -41,7 +41,7 @@ const ZCODE_MCP_DESCRIPTOR: DirectoryMcpDescriptor = {
   source: "drora",
   directorySource: "drora",
   userConfigDirSegments: [".drora", "cli"],
-  workspaceConfigDirSegments: [".zcode"],
+  workspaceConfigDirSegments: [".drora"],
   fileName: "config.json",
   configKeyName: "mcp.servers",
 };

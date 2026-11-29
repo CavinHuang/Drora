@@ -8,7 +8,7 @@ Status: needs-triage
 
 1. Host 的 Git 自动刷新递归监听本 worktree 的 git 目录和主仓库的共享 `.git`（`packages/services/src/git/repo/gitCliRepo.ts` 的 `buildAutoRefreshWatchPaths`）。
 2. 模型请求的 gitStatus 段带开发者当前的分支名和改动文件列表，环境段为 `Is a git repository: true`。
-3. 模型请求带本仓库根目录 `AGENTS.md` 的全文（`Contents of <repo>/AGENTS.md (project instructions, checked into the codebase)`）；Agent 还读取仓库根的 `.zcode/config.json`（日志 `Project hooks pending workspace trust`）。
+3. 模型请求带本仓库根目录 `AGENTS.md` 的全文（`Contents of <repo>/AGENTS.md (project instructions, checked into the codebase)`）；Agent 还读取仓库根的 `.drora/config.json`（日志 `Project hooks pending workspace trust`）。
 
 ## 证据
 

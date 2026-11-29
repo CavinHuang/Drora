@@ -17,7 +17,7 @@ const PREVIEW_CASE_MARKER = "E2E_CONVERSATION_SHARE_PREVIEW_V1";
 // 回放 fixture 每条只匹配一次（maxMatches: 1），本用例使用独立 marker，不与 SHARE18/SHARE25 抢录制。
 const REJECT_CASE_MARKER = "E2E_CONVERSATION_SHARE_REJECT_V1";
 const ARTIFACT_LIMIT_CASE_MARKER = "E2E_CONVERSATION_SHARE_ARTIFACT_LIMIT_V1";
-const PREVIEW_CASE_ROOT = join(DEFAULT_WORKSPACE, ".zcode-e2e", "conversation-share-preview");
+const PREVIEW_CASE_ROOT = join(DEFAULT_WORKSPACE, ".drora-e2e", "conversation-share-preview");
 const PREVIEW_PDF = "晨报_2026-09-08_早会版.pdf";
 const PREVIEW_VIDEOS = ["condensed.mp4", "纵横四海_电影解说.mp4", "final_subtitled.mp4"] as const;
 

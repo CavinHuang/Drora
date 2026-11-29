@@ -40,7 +40,7 @@ const ZCODE_MCP_DESCRIPTOR: DirectoryMcpDescriptor = {
   source: "droraagentmcp",
   directorySource: "drora",
   userConfigDirSegments: [".drora", "cli"],
-  workspaceConfigDirSegments: [".zcode"],
+  workspaceConfigDirSegments: [".drora"],
   fileName: "config.json",
   format: "json",
   configKeyName: "mcp.servers",
@@ -351,14 +351,14 @@ async function readDirectoryServersFromPreferredSources(
     scope,
     workspacePath,
   );
-  // `.zcode` 是强优先级来源；只要读到 MCP server，同 scope 的 `.agents` 就不再参与。
+  // `.drora` 是强优先级来源；只要读到 MCP server，同 scope 的 `.agents` 就不再参与。
   if (droraServers.length > 0) {
     return droraServers;
   }
   return readDirectoryServersFromFile(AGENTS_MCP_DESCRIPTOR, scope, workspacePath);
 }
 
-/** 写前重读 `.zcode` 的 server map，只改 update 涉及的 server，其他字段原样保留。 */
+/** 写前重读 `.drora` 的 server map，只改 update 涉及的 server，其他字段原样保留。 */
 async function updateDroraServersInFile(
   scope: Exclude<McpScope, "common">,
   workspacePath: string | undefined,

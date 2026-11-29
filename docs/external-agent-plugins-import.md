@@ -40,7 +40,7 @@
 
 - 导入目标由用户在导入按钮下拉菜单中选择：
   - `Global` 写入 `~/.drora/plugins/<plugin-dir>/`，并把该绝对路径追加到 `~/.drora/cli/config.json` 的 `plugins.dirs`。
-  - `Project` 写入 `<workspace>/.zcode/plugins/<plugin-dir>/`，并把该绝对路径追加到 `<workspace>/.zcode/config.json` 的 `plugins.dirs`。
+  - `Project` 写入 `<workspace>/.drora/plugins/<plugin-dir>/`，并把该绝对路径追加到 `<workspace>/.drora/config.json` 的 `plugins.dirs`。
 - 导入方式与技能、命令一致：
   - `软链`：在目标路径创建指向来源插件目录的符号链接，默认选项。
   - `直接复制`：复制插件目录到目标路径。

@@ -3368,7 +3368,7 @@ export type DroraSkillsReferenceCatalogResult = z.infer<
 
 // ── 已保存工作流的 GUI 中枢──
 // workspace 级、无会话的五个方法，照 skills/referenceCatalog 的先例：每次调用现扫
-// `<cwd>/.zcode/workflows/`（挂载时快照会漏掉手改的文件）。形状与 @drora/contracts 的
+// `<cwd>/.drora/workflows/`（挂载时快照会漏掉手改的文件）。形状与 @drora/contracts 的
 // saved-workflow.ts 逐字对齐——依赖方向是 contracts → shared，所以这里结构化地再声明一遍，
 // 而不是 import；两边的 strict 形状由 bootstrap 侧的协议测试互相钉住。
 export const droraSavedWorkflowArgTypeSchema = z.enum(["string", "number", "boolean", "json"]);
@@ -3399,7 +3399,7 @@ export const droraSavedWorkflowMetaSchema = z
   })
   .strict();
 export type DroraSavedWorkflowMeta = z.infer<typeof droraSavedWorkflowMetaSchema>;
-// 作用域两档：项目档落 `<cwd>/.zcode/workflows/`、全局档落 agent 机器的 `~/.drora/workflows/`。作用域由文件所在目录推得，frontmatter 不存 scope。
+// 作用域两档：项目档落 `<cwd>/.drora/workflows/`、全局档落 agent 机器的 `~/.drora/workflows/`。作用域由文件所在目录推得，frontmatter 不存 scope。
 export const droraSavedWorkflowScopeSchema = z.enum(["project", "global"]);
 export type DroraSavedWorkflowScope = z.infer<typeof droraSavedWorkflowScopeSchema>;
 export const droraSavedWorkflowEntrySchema = z

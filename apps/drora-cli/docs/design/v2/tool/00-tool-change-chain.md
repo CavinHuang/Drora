@@ -300,7 +300,7 @@ CUA producer 将模型需要的恢复详情同时写入 content，应用继续�
 `Skill` handler 不变，仍调用 `SkillPort.loadSkill`；协议入口、TUI、headless 装配的端口改为读进程级实时 skill 目录
 （`adapters/src/skills/catalog.ts` 的 `createCatalogSkillPort`）：按 `name` 或 `qualifiedName` 查会话快照，未命中时 flush 一次再查，
 仍未命中时模型收到 `<tool_use_error>Unknown skill: X</tool_use_error>`（2026-11-14 起，见上面「工具错误的包装与文字」）；命中后只读该 `SKILL.md` 正文，截断上限不变。名称不再按当前工作目录重扫
-磁盘，所以 Bash `cd` 之后子目录 `.zcode/skills` 里的 skill 不再能加载，listing 与工具结果保持一致。
+磁盘，所以 Bash `cd` 之后子目录 `.drora/skills` 里的 skill 不再能加载，listing 与工具结果保持一致。
 schema、description、权限、副作用声明、事件、V4 与 UI 不变；tools 段字节不变。workflow child 仍用创建时的端口。
 合同见根目录 `docs/skills-live-catalog.md`。回归：adapters catalog 端口测试与 core skill 目录 runtime 测试。
 
@@ -646,7 +646,7 @@ SubagentSpawned/Completed → V4 subagent row → App 摘要名称。输出和 m
 桌面和手机设置经同一目标 Host 发送精确摘要，不新增模型可调用授权工具。
 完整合同见根目录 `docs/runtime-tools/mcp-status-list-control-plane.md`「手动信任」。
 显式 default/connect 工作区切换先使旧设置 gate 失效；只读 status 不切换 gate，不清理其他工作区连接。命令、环境变量与隔离字段在审核和执行之间保持一致。
-坏声明逐条拒绝，空 `.zcode` map 沿用 `.agents` fallback；订阅释放不经过执行授权，用户来源由装配层保留。
+坏声明逐条拒绝，空 `.drora` map 沿用 `.agents` fallback；订阅释放不经过执行授权，用户来源由装配层保留。
 工作区 MCP 准入沿用 Hooks 的会话内非阻断提示：gate 重读当前声明 → 会话事件 → V4 快照 → composer 图标弹层；
 设置授权后只刷新同 workspace 的待审核投影，不自动连接。展示与忽略不改变工具执行授权。
 提示读取只在初始化、新用户输入消费、恢复和显式授权变化时发生；普通模型续步与内部续跑不读取提示配置。
@@ -1114,7 +1114,7 @@ Runtime 在普通请求与 compact 恢复处共用增量收集器，按有效历
 最终 role/顺序由现有通用 attachment 重排、MCS 与位置校验裁决；不增加 source 特例或放宽通用 anchor。
 合同与分层覆盖见根目录 `docs/subagent-listing-attachment.md`；I21/SA 保留四类 profile，MCS 用一个代表场景验收，增量/恢复/失败路径由 focused tests 直接断言。
 description 使用精简基线文案：补齐按 agent ID 的 SendMessage 续跑及
-模型/reasoning/tools 定义来源说明（`.zcode/agents/*.md` frontmatter），去掉与首次 listing 重复的并发提示；执行、后台默认和 isolation 不变。
+模型/reasoning/tools 定义来源说明（`.drora/agents/*.md` frontmatter），去掉与首次 listing 重复的并发提示；执行、后台默认和 isolation 不变。
 用户／项目自定义 agent 的 Host、Settings 与独立 CLI 扫描均限 agents 根目录直接文件，
 与 depth:0 监听一致；插件递归发现不变。深层文件不进入 listing 或执行定义，父轮快照和 resume 边界不变。
 目录 metadata 在恢复及历史写入/替换边界校验、复制；请求收集只读有效 delta 的名称增删，
@@ -2251,7 +2251,7 @@ executor（permission-flow / permission-input-recheck）
      -> allowedTools -> 模式默认值
 ```
 
-Edit / Write 的 `file_path` 解析后落在 `<cwd>/.zcode/workflow-drafts/` 内即 allow，
+Edit / Write 的 `file_path` 解析后落在 `<cwd>/.drora/workflow-drafts/` 内即 allow，
 ruleId `tool.workflowDraft.preapproved`；判定在 `permission/workflow-draft-path.ts`，纯路径比较、
 不碰文件系统。ApplyPatch 虽同为 `edit` 权限名但输入是 `patch_text`，不在其列。
 位次与 WebFetch 预批同处：压不过项目 deny/ask，也压不过 plan（plan 仍拦下一切写入）；
@@ -2261,12 +2261,12 @@ ruleId `tool.workflowDraft.preapproved`；判定在 `permission/workflow-draft-p
 
 ### 草稿写入的执行点符号链接防护（ZP-20261110-04，2026-11-16）
 
-免确认判定只比较路径字符串。若 `<cwd>/.zcode` 或 `<cwd>/.zcode/workflow-drafts` 是符号链接（例如项目
+免确认判定只比较路径字符串。若 `<cwd>/.drora` 或 `<cwd>/.drora/workflow-drafts` 是符号链接（例如项目
 内被提交的链接），字符串上在草稿目录内的写入会落到项目外，覆盖用户级配置（用户级 `SessionStart`
 命令 Hook 随后可被执行）。权限判定保持同步纯函数不变，防护放在真正写入的执行点：
 
 ```text
-Write / Edit（handler，目标字符串落在 <cwd>/.zcode/workflow-drafts/ 内）
+Write / Edit（handler，目标字符串落在 <cwd>/.drora/workflow-drafts/ 内）
   -> FileSystemPort.writeTextFile({ symlinkFreeBase: <cwd>, ... })
   -> fs 适配器：建父目录前、原子写入前，两次从 <cwd> 之下逐级 lstat 到目标本身（含）
        任一级为符号链接 -> SymlinkWriteRefusedError，不建目录、不写入
@@ -2296,7 +2296,7 @@ contracts/tools/{create,amend,save}-workflow.ts、eval-workflow-snippet.ts
 之后 `script` 与来源字段同时在场是合法执行态。回填的 `script_line_offset` 与
 `saved.draft` 不进模型的 JSON schema（与 `AmendWorkflow.predecessor` 同一姿态）。
 
-内联与 saved 来源各写一份工作副本到 `<cwd>/.zcode/workflow-drafts/`（`handlers/workflow-drafts.ts`，
+内联与 saved 来源各写一份工作副本到 `<cwd>/.drora/workflow-drafts/`（`handlers/workflow-drafts.ts`，
 尽力而为、失败即无路径）；`path` 来源不写。绝对路径随 `submit` / `amend` 的 `scriptPath` 进
 `run-launched`，模型面显示的是工作区相对写法（`handlers/workflow-script-path.ts`）。诊断的
 `{path}:L{line}:C{col}` 按**文件行**（加 `script_line_offset`），而输出里的 `diagnostics` 数组与
@@ -2727,7 +2727,7 @@ persona 可以点名子代理跑在哪个模型上：`agent(name, { model: "GLM-
      `<workflow-hole>` 块 + 下一步（读草稿、只写语句、FillWorkflowHole）
   -> 模型 FillWorkflowHole{run_id, hole_id, script | path}
      handler（core handlers/fill-workflow-hole.ts）：技能门 -> 二选一 -> 内联体先写 **fill 文件**
-     `<cwd>/.zcode/workflow-drafts/<slug>.<hole-slug>.dwf.ts`（铸 -2 / -3；path 提交不铸）->
+     `<cwd>/.drora/workflow-drafts/<slug>.<hole-slug>.dwf.ts`（铸 -2 / -3；path 提交不铸）->
      `fill_unchanged`（path 字节等于上次被拒的尝试）-> 审批按「本会话的 run 免窗」同一谓词
      （hole.owned_by_this_session 由工具回填，模型不可声称）-> port.fillHole
   -> run service（bootstrap dynamic-workflow-run-fill.ts）：读行里的脚本 -> 站点表定位留白 ->

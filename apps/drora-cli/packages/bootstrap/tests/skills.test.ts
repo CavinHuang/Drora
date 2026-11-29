@@ -7,7 +7,7 @@ import { inspectDroraSkill, listDroraSkills } from "../src/skills.js";
 describe("inspectDroraSkill", () => {
   it("loads one discovered skill through the configured skill adapter", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-bootstrap-skill-"));
-    const skillDir = join(dir, ".zcode", "skills", "demo");
+    const skillDir = join(dir, ".drora", "skills", "demo");
 
     try {
       await mkdir(skillDir, { recursive: true });

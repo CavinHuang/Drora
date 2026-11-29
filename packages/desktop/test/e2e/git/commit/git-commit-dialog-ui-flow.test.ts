@@ -27,8 +27,8 @@ const TID_GIT_COMMIT_DIALOG = "git-commit-dialog";
 const TID_GIT_COMMIT_GENERATE_BUTTON = "git-commit-generate-button";
 const TID_GIT_COMMIT_INCLUDE_UNSTAGED = "git-commit-include-unstaged";
 const TID_GIT_COMMIT_MESSAGE_INPUT = "git-commit-message-input";
-const GIT_FIXTURE_FILE = join(".zcode-e2e", "git-commit-dialog", "tracked-file.md");
-const GIT_FIXTURE_STAGED_FILE = join(".zcode-e2e", "git-commit-dialog", "staged-file.md");
+const GIT_FIXTURE_FILE = join(".drora-e2e", "git-commit-dialog", "tracked-file.md");
+const GIT_FIXTURE_STAGED_FILE = join(".drora-e2e", "git-commit-dialog", "staged-file.md");
 const execGit = promisify(execFile);
 
 function testId(base: string, suffix: string): string {

@@ -45,20 +45,20 @@ NSIS .onInit
 ## 卸载器能力判断
 
 - 安装器在调用旧卸载器前检查旧 `$INSTDIR\\.drora-install-manifest`。
-- manifest 存在：上一版本卸载器支持 ownership cleanup，跳过 `.zcode` 目录保护扫描。
-- manifest 缺失：上一版本可能是旧的全量删除卸载器，先扫描安装目录及子目录；发现 `.zcode` 时阻止继续安装。
+- manifest 存在：上一版本卸载器支持 ownership cleanup，跳过 `.drora` 目录保护扫描。
+- manifest 缺失：上一版本可能是旧的全量删除卸载器，先扫描安装目录及子目录；发现 `.drora` 时阻止继续安装。
 - manifest 缺失不等同于某个精确数字版本，可能是历史版本、手动删除清单或安装损坏；统一采用保守路径。
 
 ## 兼容边界
 
-- 只有上一版本已经携带 `.drora-install-manifest` 时，ownership cleanup 和 `cleanup-failed` 分类才属于本规范的强保证；缺失 manifest 的路径采用旧卸载器兼容和 `.zcode` 保护。
+- 只有上一版本已经携带 `.drora-install-manifest` 时，ownership cleanup 和 `cleanup-failed` 分类才属于本规范的强保证；缺失 manifest 的路径采用旧卸载器兼容和 `.drora` 保护。
 - 从没有 manifest 的历史版本升级时，允许 electron-builder 原生卸载器重试和原生错误文案；本轮不接管其备份、恢复或全树清理。
 - 交互式 managed 更新若旧卸载器重试耗尽，显示本项目的清理失败及退出码提示；用户取消后恢复已删除文件。真实应用进程检查仍保留原有提示，静默更新以退出码和日志为准。
 - 清理失败提示使用 `/SD IDOK`：交互模式显示错误框，静默模式自动采用默认确认并返回退出码 `2`，不会等待用户操作。
 
 ## 当前未覆盖的诊断
 
-- 目录保护扫描的 reparse point/junction 拒绝、访问预算、循环检测和 `.zcode-dev` 识别。
+- 目录保护扫描的 reparse point/junction 拒绝、访问预算、循环检测和 `.drora-dev` 识别。
 - electron-builder 解压阶段每个 Copy/Extract 的 Win32 错误码（阶段和文件条目已覆盖）。
 
 ## 静默安装

@@ -13,7 +13,7 @@
 - MCP 导入不显示“软链/直接复制”选项，因为它只合并配置对象。
 - 导入目标：
   - 全局：`~/.drora/cli/config.json` 的 `mcp.servers`
-  - 项目：`<workspace>/.zcode/config.json` 的 `mcp.servers`
+  - 项目：`<workspace>/.drora/config.json` 的 `mcp.servers`
 - 同名 server 保留现有 Drora 配置，外部 server 标记为跳过，不覆盖。
 - 不扫描 Gemini 相关目录。
 

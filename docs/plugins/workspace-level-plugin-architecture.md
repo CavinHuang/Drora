@@ -11,12 +11,12 @@ Workspace-level Plugin 支持项目启停与用户显式保存的项目选项。
 
 ```text
 User       ~/.drora/cli/config.json + plugin-secrets.json 的 user 条目
-Workspace  <workspace>/.zcode/config.json（启停）+ plugin-secrets.json 的 workspaces 条目（选项）
+Workspace  <workspace>/.drora/config.json（启停）+ plugin-secrets.json 的 workspaces 条目（选项）
 ```
 
 不实现以下内容：
 
-- `<workspace>/.zcode/config.local.json`；
+- `<workspace>/.drora/config.local.json`；
 - Host 外部 `plugins/assignments/workspaces/<hash>.json`；
 - Workspace 独立 package/cache/data；
 - 打开项目时自动安装 Plugin；
@@ -76,7 +76,7 @@ effectiveOptions[pluginId] = {
 权威文件：
 
 ```text
-<workspace>/.zcode/config.json
+<workspace>/.drora/config.json
 ```
 
 支持的 Plugin 配置包括：
@@ -128,7 +128,7 @@ Plugin package、安装、更新、卸载、缓存和 data 仍是目标 Agent Ho
 读取 User config
           |
           v
-读取 <workspace>/.zcode/config.json
+读取 <workspace>/.drora/config.json
           |
           v
 剥离仓库 options，读取 Host 私有 workspace 选项
@@ -229,7 +229,7 @@ User scope:
   patch ~/.drora/cli/config.json#plugins.enabledPlugins[id]
 
 Workspace scope:
-  patch <workspace>/.zcode/config.json#plugins.enabledPlugins[id]
+  patch <workspace>/.drora/config.json#plugins.enabledPlugins[id]
 ```
 
 Workspace 页面提供“恢复 User 配置”，行为是删除 Workspace 中的 key，而不是写入第三种 sentinel。
@@ -307,7 +307,7 @@ one window-scoped Local Host
 文件读写使用执行语义：
 
 ```text
-<target workspacePath>/.zcode/config.json
+<target workspacePath>/.drora/config.json
 ```
 
 缓存、Session、异步请求和状态隔离使用：
@@ -459,7 +459,7 @@ promotion、Docker admission 和三平台 CI。`WPL-005` 当前只用 Skill+MCP 
 ## 10. Acceptance gates
 
 1. Plugin 页面存在 User/Workspace selector，行为与 Skill/Command scope 一致。
-2. Workspace 启停写入 `<workspace>/.zcode/config.json`；全部项目选项写入 Host 用户私有文件，不创建 Local 文件。
+2. Workspace 启停写入 `<workspace>/.drora/config.json`；全部项目选项写入 Host 用户私有文件，不创建 Local 文件。
 3. Workspace `enabledPlugins` 对新 Session 生效，缺包不自动安装。
 4. Workspace options 按 option key 覆盖 User；普通、credential、secret 均可生效。
 5. sensitive 值允许持久化，但 UI、日志、diagnostic、provider capture、mobile replay 不泄露。
@@ -503,7 +503,7 @@ Settings / CLI explicit workspace configure
         +--> trusted effective options enter Plugin runtime
 ```
 
-已安装插件仍按既有启停策略进入 runtime，但插件身份不授予仓库选项信任。tracked `.zcode/config.json` 不能改变插件 runtime 参数；显式配置的项目值保留在用户目录。即使插件在模块顶层探测或启动解释器，也只能消费可信配置值。
+已安装插件仍按既有启停策略进入 runtime，但插件身份不授予仓库选项信任。tracked `.drora/config.json` 不能改变插件 runtime 参数；显式配置的项目值保留在用户目录。即使插件在模块顶层探测或启动解释器，也只能消费可信配置值。
 
 | Boundary                        | Decision                                                      |
 | ------------------------------- | ------------------------------------------------------------- |
@@ -519,7 +519,7 @@ Settings / CLI explicit workspace configure
 
 当前实现和验证边界包括：
 
-- 项目配置由现有 `.zcode/config.json` discovery 链加载；
+- 项目配置由现有 `.drora/config.json` discovery 链加载；
 - Plugin startup、`mcp/list` 和 Settings overview 必须统一到同一 effective resolver；
 - Plugin package/installed record 当前是目标 Host 用户级；
 - `workspaceKey = workspaceIdentity?.trim() || workspacePath` 是状态隔离合同；

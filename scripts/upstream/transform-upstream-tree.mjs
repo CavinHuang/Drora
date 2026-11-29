@@ -30,6 +30,8 @@ export const PLACEHOLDERS = [
   "cdn.zcode-ai.com/zcode/config/",
   "cdn.zcode-ai.com",
   "studio.zcode-ai.com",
+  "zcode-cn.site", // 站点托管域名（模板串里 `${prefix}-${id}.zcode-cn.site`，前面是 `}`，不是数据目录）
+  "zcode-cn\\.site", // 同一域名的正则转义形态（站点插件测试的期望式 `\.zcode-cn\.site`）
   "zcode-tool-resource.json",
   "zcode/constraints.txt",
   "zcode-python-ok",
@@ -137,12 +139,6 @@ export const PLACEHOLDERS = [
   "zcode-artifact",
   // 远端握手的消息类型（桌面↔远端服务的 wire 字面量）与官方同名。
   "zcode-hello",
-  // 项目级 Hook 配置文件名（工作区根的 zcode.json，与 .zcode/config.json 并列）。
-  "zcode.json",
-  // 工作区插件配置路径用例的 Windows 大写形态（bootstrap/tests/plugins.test.ts）：isWorkspacePluginConfigPath
-  // 对 .zcode 不分大小写，项目内目录保持官方；规则 8 的大小写变体兜底会把它改成 .DRORA，
-  // 转换树自己的用例就会挂（2026-11-29 补，台账 78 续）。
-  ".ZCODE\\\\CONFIG.JSON",
   // 编程套餐内嵌官网读凭证的键名（zcode-plan 域通用凭证，官网按 zcodejwttoken 查 billing/balance）。
   "zcodejwttoken",
   // 插件 .mcp.json 的官方鉴权类型、官方 MCP 请求 id 与三个浏览器桥 _meta 键（为 ZCode 写的插件与
@@ -155,70 +151,26 @@ export const PLACEHOLDERS = [
   // 旧版配置读取器里配置文件的扩展命名空间键（读的是旧版 ZCode 配置格式，键名随文件）。
 ];
 
-// —— 规则 3 收窄与负载命名空间保护（2026-11-29，台账 77「对齐收窄」）——
-// .zcode 只有四类改成 .drora：① .zcodeXxx / .zcode_xxx 形态的内部属性名与日志作用域名（沿用改名，
-// 不扩大本批范围）；② 用户数据目录路径（家目录标记形态、以家目录/数据根为基的 join、只出现在
-// 用户目录下的一级子目录、user…Segments 属性、明细覆盖表）；③ 产品身份（Helper bundle id、远端
-// 服务 launchd 标签、Android 包名由 ① 覆盖、遥测与旧版 Windows 应用数据目录名）；④ 明细覆盖表。
-// 其余 .zcode 保持官方：项目内目录（.zcode/agents|skills|commands|workflows|config.json|AGENTS.md|
-// workflow-drafts|workflow-runs、.zcodeignore、.zcode-site.json、.zcode-share*）、负载命名空间
-// meta.zcode / data.zcode、插件 manifest 的 engines.zcode、window.zcode 全局桥、com.zcode/… 键。
+// —— 规则 3：数据目录与点文件改名，点分名字保持官方（2026-11-29 台账 79；承台账 77 的「对齐收窄」）——
+// 用户裁定「所有 Drora 应用的数据都应该进 .drora 目录」：数据目录（用户数据目录与项目内目录）、
+// 点文件（.zcode-site.json、.zcode-share*、.zcode-runtime*、各类 .zcode-… 标记）、CSS 类名与日志
+// 作用域名这类不以标识符开头的 .zcode 记号，一律改成 .drora（.zcode-plugin* 保留）；产品身份
+// （Helper bundle id、远端服务 launchd 标签、Android 包名）与 .zcodeXxx / .zcode_xxx 形态的内部
+// 属性名沿用改名。跟在标识符、`)`、`]`、`?` 后面的点分名字是属性访问、不是本仓数据，保持官方并罩住规则 8：window.zcode 全局桥、
+// _meta.zcode / data.zcode 负载命名空间、engines.zcode、com.zcode/… 宿主身份键、attributes.zcode.*
+// 遥测属性、application/vnd.zcode.… 内容类型、dev.zcode.app、cdn.zcode-ai.com 这类域名。
 const RULE3_PRODUCT_EXACT = ["dev.zcode.cua-helper", "com.hipu.zcode.server", "ai.z.zcode", "cn.aminer.zcode"];
-const RULE3_RENAME_EXACT = [
-  'SAVED_WORKFLOW_GLOBAL_DIR = ".zcode/workflows"', // 同一字面量在 PROJECT_DIR 下是项目级
-  "*/.zcode/workspace", // 缺省工作区根在数据目录下
-  ': join(baseDir, ".zcode", "cli")', // hooksService：同一行的另一支是工作区分支
-  ".zcode-carry-staged.patch",
-  ".zcode-carry-unstaged.patch",
-  ".zcode-bundled-skills-seed.json",
-  ".zcode-runtime-tool.json",
-  ".zcode-install-manifest",
-  ".zcode-migration-backups",
-  ".zcode-plugin-seed.json",
-  ".zcode-resource_probe_",
-  ".zcode-recording-",
-  ".zcode-dev-electron-source.json",
-  ".zcode-runtime/desktop-dev",
-];
-const RULE3_KEEP_EXACT = ['SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows"', 'workspacePath ? join(baseDir, ".zcode")'];
-const HOME_MARKER_RE = /(~\/|\$\{?HOME\}?\/|\$\{home\}\/|\{home\}\/|<home>\/|\/root\/|\$R9\\|%USERPROFILE%[\\/])\.zcode(?![A-Za-z0-9_-])/g;
-const HOME_JOIN_RE = /\b(?:join|resolve|resolvePath)\((?:[^;]*?)(["'])\.zcode(?![A-Za-z0-9_-])/g;
-// 调用实参里出现家目录/数据根线索（homedir()、home、homeDirectory、resolveUserHomeDir()、dataBaseDir、
-// 字面量 "home" 等）即用户目录：覆盖 join(dir, "home", ".zcode", …) 这类嵌套写法。
-const HOME_HINT_RE = /(?:^|[^A-Za-z_])(?:homedir\(\)|getDataBaseDir\(\)|[A-Za-z]*[dD]ataBaseDir|[A-Za-z]*[hH]ome[A-Za-z]*|HOME|baseDir|E2E_HOME_DIR)(?![A-Za-z_])/;
-const USER_SEGMENTS = "cli|v2|server|mailbox|tmp|computer-use|runtime|worktrees|beta|db|workspace|security|crash";
-const USER_SEGMENT_CALL_RE = new RegExp(String.raw`\.zcode(["'\`],\s*["'\`])(?:${USER_SEGMENTS})(?=["'\`/])`, "g");
-// 正则字面量里斜杠常写成 \/，两种写法都认。
-// 修复原因（2026-11-29，分歧台账 78 续二）：分支组必须自带括号。此前写成 `(?=cli|v2|…|crash(?:[…]|$))`，
-// 向前断言里的 `|` 优先级最低，边界条件只绑在最后一个分支 crash 上，其余分支没有边界——
-// `.zcode/workspace-hook-…`、`.zcode/serverfoo`、`.zcode/clix` 这类项目内路径也被当成用户数据目录改了名
-// （台账 77 那轮工作区 Hook 信任 UAT 夹具的 recorder 路径就是这样被改成 .drora 的）。
-// 边界认 ASCII 分隔符、行尾与任何非 ASCII 字符：中文注释里「其下 .zcode/v2）」「<dataBaseDir>/.zcode/worktrees。」
-// 后面跟的是全角标点，仍是用户数据目录，要照常改名。
-const USER_SEGMENT_PATH_RE = new RegExp(
-  String.raw`\.zcode(?:\/|\\\/)(?=(?:${USER_SEGMENTS})(?:[/"'\`\\\s.,;:)]|[^\x00-\x7F]|$))`,
-  "g",
-);
-const USER_SEGMENTS_PROP_RE = /(\buser[A-Za-z]*(?:Segments|DirSegments|DirectorySegments)\s*:\s*\[\s*["'])\.zcode(["'])/g;
 const sent = (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`;
 const applyRule3 = (s) => {
   let out = s;
-  for (const k of RULE3_KEEP_EXACT) out = out.split(k).join(sent(k));
-  out = out.replace(HOME_MARKER_RE, (m) => m.replace(".zcode", ".drora"));
-  out = out.replace(HOME_JOIN_RE, (m) =>
-    HOME_HINT_RE.test(m.slice(0, m.lastIndexOf('".zcode') >= 0 ? m.lastIndexOf('".zcode') : m.lastIndexOf("'.zcode")))
-      ? m.replace(/["']\.zcode/, (x) => x.replace(".zcode", ".drora"))
-      : m,
-  );
-  out = out.replace(USER_SEGMENT_CALL_RE, (m) => m.replace(".zcode", ".drora"));
-  // 只换目录名，正则字面量里的 \/ 写法原样保留。
-  out = out.replace(USER_SEGMENT_PATH_RE, (m) => m.replace(".zcode", ".drora"));
-  out = out.replace(USER_SEGMENTS_PROP_RE, (m) => m.replace(".zcode", ".drora"));
-  for (const k of [...RULE3_RENAME_EXACT, ...RULE3_PRODUCT_EXACT]) out = out.split(k).join(k.replace(".zcode", ".drora"));
+  for (const k of RULE3_PRODUCT_EXACT) out = out.split(k).join(k.replace(".zcode", ".drora"));
   out = out.replace(/\.zcode(?=[A-Z_])/g, ".drora");
-  // 其余 .zcode 保持官方：罩住，免被规则 8 的兜底小写改掉。
-  // 展开语法 `...zcode` 的第三个点不算 .zcode 记号（否则变量被规则 8 改名而展开式被罩住，前后不一致）。
-  out = out.replace(/(?<!\.\.)\.zcode(?!-plugin)/g, sent);
+  // 不以标识符开头的 .zcode：数据目录、点文件、类名、作用域名。
+  // 前面是 `)`、`]`、`?` 的也是属性访问（`(window as W).zcode`、`x[0].zcode`、`window?.zcode`），不算数据目录：
+  // 第一版只排除了标识符，类型断言后的桥访问被改成了 window.drora，根 typecheck 报了几百处。
+  out = out.replace(/(?<![A-Za-z0-9_$)\]?])\.zcode(?!-plugin)/g, ".drora");
+  // 其余（前面是标识符或 `)`、`]`、`?` 的点分名字）保持官方：罩住，免被规则 8 的兜底小写改掉。
+  out = out.replace(/\.zcode(?!-plugin)/g, sent);
   return out;
 };
 
@@ -300,7 +252,7 @@ const applyRules = (s) =>
     .replaceAll("@zcode/", "@drora/") // 1 包 scope
     // 规则 2（ZCODE_ → DRORA_）2026-11-29 退役（台账 77）：环境变量键与同前缀标识符保持官方，
     // 官方与第三方插件、技能脚本按 ZCODE_* 读写。本仓自有功能的键仍用自己的 DRORA_ 前缀。
-    // 规则 3 已并入 protect() 末尾的 applyRule3（只改用户数据目录等四类，其余保持官方）
+    // 规则 3 已并入 protect() 末尾的 applyRule3（数据目录与点文件改名；前面是标识符的点分名字保持官方）
     .replaceAll("ZCode", "Drora") // 4 品牌显示词
     .replace(/ZCODE(?!_)/g, "DRORA") // 5 剩余全大写（后面紧跟 _ 的归规则 2 的退役范围，保持官方）
     .replaceAll("Zcode", "Drora") // 6 标题式变体

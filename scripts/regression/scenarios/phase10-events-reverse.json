@@ -607,7 +607,7 @@
         {
           "op": "writeHome",
           "side": "drora",
-          "path": ".zcode/commands/mycmd.md",
+          "path": ".drora/commands/mycmd.md",
           "content": "MYCMD-TEMPLATE-BODY 请输出 ABC123"
         },
         {

@@ -58,7 +58,7 @@ function contextWithRuns(runs: readonly FakeRun[]): DroraProtocolAgentServerCont
 }
 
 function projectDir() {
-  return join(cwd, ".zcode", "workflows");
+  return join(cwd, ".drora", "workflows");
 }
 
 function globalDir() {

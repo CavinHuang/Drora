@@ -444,7 +444,7 @@ describe("TTFT02 真实发送诊断到最终 OTLP", () => {
     await focus();
     const before = (await spans()).filter((span) => span.name === "local_ttft").length;
     await sendV4Prompt(
-      "E2E_TTFT_DIAG_GUIDE_PARENT: Read .zcode-e2e/ttft-diagnostics/input.txt then reply ttft-diag-guide-ok.",
+      "E2E_TTFT_DIAG_GUIDE_PARENT: Read .drora-e2e/ttft-diagnostics/input.txt then reply ttft-diag-guide-ok.",
     );
     await waitForV4ConversationState((state) => state.state === "streaming", "引导主轮未启动");
     await sendV4Prompt("E2E_TTFT_DIAG_GUIDE_INPUT: Keep the requested final answer.");

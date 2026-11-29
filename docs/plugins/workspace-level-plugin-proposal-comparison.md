@@ -14,7 +14,7 @@
 ~/.drora/cli/plugins/assignments/workspaces/<hash>.json
 
 采用：
-<workspace>/.zcode/config.json
+<workspace>/.drora/config.json
 ```
 
 最终方案不是两份旧方案的折中。它以项目配置文件为权威，并按用户决策收敛为
@@ -76,16 +76,16 @@ runtime activation
 
 | Concern | Drora |
 | --- | --- |
-| Workspace 项目配置 | `.zcode/config.json` |
+| Workspace 项目配置 | `.drora/config.json` |
 | Local scope | 不采用；不做 Local 配置文件 |
 | 启用声明 | `plugins.enabledPlugins` |
 | 额外 Marketplace | `plugins.extraKnownMarketplaces`（仅 User/Host；Workspace 不支持 Marketplace） |
 | Plugin options | `plugins.options` 对 User/Workspace 全开放，含 sensitive values |
-| 项目 Plugin 目录 | `.zcode/plugins` or Workspace `plugins.dirs`，无 Workspace trust |
+| 项目 Plugin 目录 | `.drora/plugins` or Workspace `plugins.dirs`，无 Workspace trust |
 | Plugin MCP | 与 Hook/Skill/Command/Agent 一样直接进入 runtime，无独立 approval |
 | per-user Plugin install/cache | target Host `~/.drora/cli/plugins` |
 
-采用 Drora 既有 config 文件名，避免 `.zcode/settings.json` 与 `.zcode/config.json` 双权威；
+采用 Drora 既有 config 文件名，避免 `.drora/settings.json` 与 `.drora/config.json` 双权威；
 安全策略按 Drora 产品决策放开。
 
 ## 5. Explicitly removed design elements

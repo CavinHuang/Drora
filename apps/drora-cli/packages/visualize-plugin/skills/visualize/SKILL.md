@@ -64,7 +64,7 @@ Read this file in full before authoring. Reread truncated ranges in smaller call
 
 - Keep the fragment as the editable inline source. When the user explicitly asks to save, export, or publish a visualization that is already shown in the conversation, render it with `python3 scripts/render.py <absolute-fragment-path> <destination>.html`.
 - Apply this export flow only when the user explicitly asks to turn the existing inline source or visualization into a website. For a general website request, build a new responsive site in the output directory or open project, without applying this skill's guidance.
-- Keep only `window.zcode.widgetState` and `window.zcode.setWidgetState` calls from window\.zcode.\* when exporting: the standalone wrapper supplies fallback state storage. Replace other host-only interactions before using the standalone HTML outside Drora.
+- Keep only `window.zcode.widgetState` and `window.zcode.setWidgetState` calls from window\.drora.\* when exporting: the standalone wrapper supplies fallback state storage. Replace other host-only interactions before using the standalone HTML outside Drora.
 - The Drora inline host does not provide Sites publishing. Export standalone HTML when requested; use an available hosting workflow only when the user asks to publish.
 
 ## Runtime styles

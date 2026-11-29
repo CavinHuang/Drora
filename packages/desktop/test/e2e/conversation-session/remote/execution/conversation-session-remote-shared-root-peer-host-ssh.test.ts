@@ -130,7 +130,7 @@ describe(`${MARKER}: 共享 home 的另一台主机接管锁后不互相重启`,
     facts.before = { served, files: before, localUnit: localBefore };
     expect(served).toMatchObject({ state: "ready", serviceRegistered: true });
     expect(localBefore.ActiveState).toBe("active");
-    expect(localUnit).toMatch(/^com\.zhipu\.zcode\.server\..+\.service$/);
+    expect(localUnit).toMatch(/^com\.zhipu\.drora\.server\..+\.service$/);
     const localSupervisorPid = Number(localBefore.MainPID);
     const localCorePid = before.status?.pid as number;
     expect(await isRemotePidAlive(container, DEV, localCorePid)).toBe(true);

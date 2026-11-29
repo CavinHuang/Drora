@@ -52,7 +52,7 @@ interface WSLBackendOptions {
 
 ```typescript
 // Linux 路径 → Windows UNC 路径
-// ~/.drora/server/node → \\wsl$\Ubuntu\home\user\.zcode\server\node
+// ~/.drora/server/node → \\wsl$\Ubuntu\home\user\.drora\server\node
 function wslToWindowsPath(linuxPath: string, distro: string): string
 ```
 

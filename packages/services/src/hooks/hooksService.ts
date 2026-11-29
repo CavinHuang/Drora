@@ -72,7 +72,7 @@ function resolveUserHomeDir(): string {
 function getRootDir(source: SettingsDirectorySource, workspacePath?: string): string {
   const baseDir = workspacePath ?? resolveUserHomeDir();
   if (source === "drora") {
-    return workspacePath ? join(baseDir, ".zcode") : join(baseDir, ".drora", "cli");
+    return workspacePath ? join(baseDir, ".drora") : join(baseDir, ".drora", "cli");
   }
   return join(baseDir, source === "agents" ? ".agents" : ".claude");
 }
@@ -337,7 +337,7 @@ async function saveHooksImpl(params: {
   scope?: "all" | "user";
   hooks: Hook[];
 }): Promise<void> {
-  const currentProjectConfigPath = resolve(params.workspacePath, ".zcode", "config.json");
+  const currentProjectConfigPath = resolve(params.workspacePath, ".drora", "config.json");
   const userHooks = params.hooks.filter(
     (hook) =>
       hook.editable !== false &&

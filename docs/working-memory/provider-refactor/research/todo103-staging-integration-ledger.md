@@ -339,7 +339,7 @@ JSON 中状态只有在相应来源片段全部有明确去向时才能改为完
 
 ### 来源裁决与实现
 
-- Windows 八条来源 `049b2a539b`、`36368ef523`、`acb87a9a18`、`4b9f3844cf`、`a698fede1c`、`22d92c5dac`、`43839fd9a1`、`dd0b06f91c` 按固定 staging 最终行为整体保留：ownership manifest 限定 managed 更新清理；HKCU／SHELL_CONTEXT 清理诊断；静默错误框默认退出；安装详情阶段及逐文件清理日志；按旧卸载器 manifest 能力决定是否进行 `.zcode` 保护扫描；生产／Preview AUMID 与打包 appId 一致。
+- Windows 八条来源 `049b2a539b`、`36368ef523`、`acb87a9a18`、`4b9f3844cf`、`a698fede1c`、`22d92c5dac`、`43839fd9a1`、`dd0b06f91c` 按固定 staging 最终行为整体保留：ownership manifest 限定 managed 更新清理；HKCU／SHELL_CONTEXT 清理诊断；静默错误框默认退出；安装详情阶段及逐文件清理日志；按旧卸载器 manifest 能力决定是否进行 `.drora` 保护扫描；生产／Preview AUMID 与打包 appId 一致。
 - 不扩入旧版本备份／回滚、重做 NSIS 原生重试或 junction 扫描。普通卸载仍沿来源全量清理，隔离 fixture 不接触真实安装／用户数据。原 spec 的“原子落盘”没有实现证据，改为准确的随包落盘描述，不宣称额外事务保证。
 - `50a9c63c12` + `bbcc946c38`：保留 Helper signIgnore，避免 electron-builder 重签已签名／公证的嵌套 Helper；doctor 的必需 Helper gate 增加本地 staple 校验，并在文件存在、codesign/spctl 通过后才检查 xcrun，避免前置工具错误掩盖真实 Helper 错误。可选 Helper 的既有边界不变，不运行签名、公证或发布操作。
 - `7beb6487b2`：保留 Linux manifest 中 pacman/rpm/deb 过滤及过滤后为空的明确失败；macOS/Windows 不过滤。新增直接调用正式 resolveFiles 的验证，证明过滤接入实际解析入口、保留 AppImage 地址/校验值，而不只是 helper 单测通过。

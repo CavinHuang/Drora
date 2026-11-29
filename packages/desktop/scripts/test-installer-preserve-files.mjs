@@ -274,7 +274,7 @@ if (process.platform !== "win32") {
       if (
         scenario === "self-manifest-recovery" &&
         readFileSync(join(recoveryInstallDir, ".drora-install-manifest"), "utf8") !==
-          "Drora.exe\r\nowned-by-drora.txt\r\n.drora-install-manifest\r\n..\\user-data.txt\r\n"
+          "Drora.exe\r\nowned-by-drora.txt\r\n.zcode-install-manifest\r\n..\\user-data.txt\r\n"
       ) {
         throw new Error("self-manifest-recovery: original manifest bytes changed");
       }

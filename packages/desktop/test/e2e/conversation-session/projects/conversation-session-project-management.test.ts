@@ -32,7 +32,7 @@ const PROJECTS = [
 const PURGE_SESSION = "pjm-purge-task";
 const purgeArtifacts = () => join(home, ".drora/cli/artifacts", PURGE_SESSION);
 const CANDIDATES = ["pjm-missing", "pjm-idle", "pjm-keep", "pjm-empty"];
-const editRoot = () => join(DEFAULT_WORKSPACE, ".zcode-e2e/project-management/extra");
+const editRoot = () => join(DEFAULT_WORKSPACE, ".drora-e2e/project-management/extra");
 
 const row = (id: string) => $(`[data-testid="project-management-row"][data-project-id="${id}"]`);
 function readProjects() {

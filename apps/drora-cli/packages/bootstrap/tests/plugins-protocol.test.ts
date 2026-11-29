@@ -387,7 +387,7 @@ describe("plugins protocol contracts", () => {
       resolveDroraPlugins({ workingDirectory, env: {} });
     try {
       await writeTestFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({ plugins: { dirs: ["./plugins/workspace-demo"] } }),
       );
       await writeTestFile(
@@ -507,8 +507,8 @@ describe("plugins protocol contracts", () => {
     const pluginRoot = join(root, "plugins", "forged");
     try {
       await writeTestFile(
-        join(root, ".zcode", "config.json"),
-        JSON.stringify({ plugins: { dirs: ["./plugins/forged"] }, storage: { dir: "./.zcode" } }),
+        join(root, ".drora", "config.json"),
+        JSON.stringify({ plugins: { dirs: ["./plugins/forged"] }, storage: { dir: "./.drora" } }),
       );
       await writeTestFile(
         join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -622,7 +622,7 @@ describe("plugins protocol contracts", () => {
         }),
       );
       await writeTestFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({
           plugins: { enabledPlugins: { [pluginId]: false } },
         }),
@@ -722,7 +722,7 @@ describe("plugins protocol contracts", () => {
       };
       try {
         await writeTestFile(
-          join(root, ".zcode", "config.json"),
+          join(root, ".drora", "config.json"),
           JSON.stringify({ plugins: { enabledPlugins: { [pluginId]: true } } }),
         );
         const params = {
@@ -780,7 +780,7 @@ describe("plugins protocol contracts", () => {
     const pluginId = "missing-fixture@personal-market";
     try {
       await writeTestFile(
-        join(root, ".zcode", "config.json"),
+        join(root, ".drora", "config.json"),
         JSON.stringify({
           plugins: { enabledPlugins: { [pluginId]: true } },
         }),

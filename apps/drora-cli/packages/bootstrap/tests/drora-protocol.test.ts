@@ -1717,7 +1717,7 @@ describe("DroraProtocolAgentServer", () => {
       await mkdir(join(pluginRoot, ".zcode-plugin"), { recursive: true });
       await mkdir(workspacePath, { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           plugins: {
             dirs: [pluginRoot],
@@ -1789,7 +1789,7 @@ describe("DroraProtocolAgentServer", () => {
       await mkdir(join(root, ".git"));
       await mkdir(workspacePath, { recursive: true });
       await writeFile(
-        join(root, "zcode.json"),
+        join(root, "drora.json"),
         JSON.stringify({
           mcp: {
             servers: {

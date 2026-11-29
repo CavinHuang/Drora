@@ -19,7 +19,7 @@ There are two ways to work with configuration in the Drora client, and this plug
 - **User scope** — lives under your home directory and applies to every workspace.
 - **Workspace scope** — lives inside a repository and applies only to that project; can be shared with a team through version control.
 - **User configuration file**: `~/.drora/cli/config.json`. Holds MCP servers, hooks, plugin enable/disable state, and skill/command disable overrides.
-- **Workspace configuration file**: `<repo>/.zcode/config.json` (or `<repo>/zcode.json`).
+- **Workspace configuration file**: `<repo>/.drora/config.json` (or `<repo>/drora.json`).
 - **User instruction file**: `~/.drora/AGENTS.md`. Applies as default instructions for every workspace.
 - **Workspace instruction file**: `<repo>/AGENTS.md`. Applies only to that project; the current workspace path is searched upward until the project root.
 
@@ -27,14 +27,14 @@ There are two ways to work with configuration in the Drora client, and this plug
 
 | Resource | Form | User scope | Workspace scope | Conflict rule |
 |---|---|---|---|---|
-| **Skills** | Directory + `SKILL.md` | `~/.drora/skills/`, `~/.agents/skills/` | `<repo>/.zcode/skills/`, `<repo>/.agents/skills/` | Identity is the file path; on load the **first same-named skill wins** (user scope has priority) |
-| **Commands** | `.md` file | `~/.drora/commands/`, `~/.agents/commands/` | `<repo>/.zcode/commands/`, `<repo>/.agents/commands/` | Deduplicated by normalized command name; **first match wins** (user scope overrides workspace), the loser is ignored |
-| **MCP** | JSON object | `~/.drora/cli/config.json` → `mcp.servers` (fallback `~/.agents/mcp.json` → `mcpServers`) | `<repo>/.zcode/config.json` → `mcp.servers` (fallback `<repo>/.agents/mcp.json` → `mcpServers`) | **User overrides workspace** for a same-named server; workspace-scoped servers are **trusted and auto-connected** by default, same as user-scoped |
-| **Hooks** | `hooks.json` / config object | `~/.drora/cli/config.json` → `hooks` | `<repo>/.zcode/config.json` → `hooks` | Configuration-file hooks require `hooks.enabled: true`; plugin hooks are appended |
+| **Skills** | Directory + `SKILL.md` | `~/.drora/skills/`, `~/.agents/skills/` | `<repo>/.drora/skills/`, `<repo>/.agents/skills/` | Identity is the file path; on load the **first same-named skill wins** (user scope has priority) |
+| **Commands** | `.md` file | `~/.drora/commands/`, `~/.agents/commands/` | `<repo>/.drora/commands/`, `<repo>/.agents/commands/` | Deduplicated by normalized command name; **first match wins** (user scope overrides workspace), the loser is ignored |
+| **MCP** | JSON object | `~/.drora/cli/config.json` → `mcp.servers` (fallback `~/.agents/mcp.json` → `mcpServers`) | `<repo>/.drora/config.json` → `mcp.servers` (fallback `<repo>/.agents/mcp.json` → `mcpServers`) | **User overrides workspace** for a same-named server; workspace-scoped servers are **trusted and auto-connected** by default, same as user-scoped |
+| **Hooks** | `hooks.json` / config object | `~/.drora/cli/config.json` → `hooks` | `<repo>/.drora/config.json` → `hooks` | Configuration-file hooks require `hooks.enabled: true`; plugin hooks are appended |
 | **Plugins** | Directory + `plugin.json` | Installed from a marketplace; enable/disable state stored in `~/.drora/cli/config.json` | — | A plugin contributes skills, commands, hooks, MCP servers, and agents |
 | **Instructions** | `AGENTS.md` file | `~/.drora/AGENTS.md` | `<repo>/AGENTS.md` | User default instructions load first, then workspace instructions load later so the workspace can narrow or override broad defaults |
 
-> Note: `.agents/mcp.json` is a **compatibility fallback** for MCP. Within each scope the client reads `.zcode` first; only if that scope has no MCP servers does it fall back to `.agents/mcp.json` (which uses a top-level `mcpServers` key, whereas `.zcode` uses nested `mcp.servers`).
+> Note: `.agents/mcp.json` is a **compatibility fallback** for MCP. Within each scope the client reads `.drora` first; only if that scope has no MCP servers does it fall back to `.agents/mcp.json` (which uses a top-level `mcpServers` key, whereas `.drora` uses nested `mcp.servers`).
 
 ## Instructions / AGENTS.md: merge order
 
@@ -53,11 +53,11 @@ Locations are scanned in this order (earlier locations take precedence):
 1. Explicitly configured roots
 2. User `~/.drora/skills` (or `commands`)
 3. User `~/.agents/skills`
-4. Workspace `.zcode/skills` (from the current directory up to the repository root; every level counts)
+4. Workspace `.drora/skills` (from the current directory up to the repository root; every level counts)
 5. Workspace `.agents/skills`
 6. Enabled **plugin** roots (lowest precedence)
 
-Within a level, `.zcode` is scanned before `.agents`. A deeper working-directory location takes precedence over a repository-root location.
+Within a level, `.drora` is scanned before `.agents`. A deeper working-directory location takes precedence over a repository-root location.
 
 - **Skills merge**: identity is the file path, so same-named skills at different paths are **all discovered**, but only the first in discovery order is loaded — higher-precedence copies shadow the rest.
 - **Commands merge**: the key is the normalized command name, and the **first match wins**; duplicates are ignored. Nested directories join into the name with a colon: `review/code.md` becomes `/review:code` (not `/review/code`).
@@ -82,8 +82,8 @@ Within a level, `.zcode` is scanned before `.agents`. A deeper working-directory
 ## Choosing where to configure
 
 - Personal, used across projects → user scope (`~/.drora/...` or `~/.agents/...`).
-- Team- or project-shared, versioned with the repository → workspace scope (`<repo>/.zcode/...` or `.agents/...`).
-- Shared with other coding agents that read `~/.agents/skills/` → put skills there; to override a same-named skill only inside Drora, use `.zcode/skills/`.
+- Team- or project-shared, versioned with the repository → workspace scope (`<repo>/.drora/...` or `.agents/...`).
+- Shared with other coding agents that read `~/.agents/skills/` → put skills there; to override a same-named skill only inside Drora, use `.drora/skills/`.
 - Personal default instructions → `~/.drora/AGENTS.md`; repository-specific instructions → `<repo>/AGENTS.md`. If both exist, keep broad preferences in the user file and project rules in the workspace file.
 - MCP servers → user configuration for personal servers, or workspace configuration to share with a team; both scopes connect automatically. Because opening a project now auto-connects the MCP servers declared in its configuration, only open workspaces you trust.
 - Secrets → never commit them to version control; use environment variables or local settings.

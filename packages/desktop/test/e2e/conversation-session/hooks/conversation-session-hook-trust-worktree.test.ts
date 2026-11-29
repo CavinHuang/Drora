@@ -39,7 +39,7 @@ const MANAGED_ROOT = join(dirname(DEFAULT_WORKSPACE), ".drora", "worktrees");
 const HOOKS_SECTION_SELECTOR = '[data-testid="hooks-settings-section"]';
 // 「新建」按钮由 SettingsResourceHeaderActions 渲染，按 data 属性定位，不依赖 locale。
 const NEW_HOOK_BUTTON_SELECTOR = '[data-settings-create-action="settings.hooks.add"]';
-const CONFIG_RELATIVE_PATH = join(".zcode", "config.json");
+const CONFIG_RELATIVE_PATH = join(".drora", "config.json");
 const WORKTREE_NOTICE_SELECTOR = '[data-testid="workspace-hook-worktree-notice"]';
 const HOOK_ROW_SELECTOR = `//div[@data-testid="configured-hook-row"][contains(., "${HOOK_TRUST_WORKTREE_ENTRY_LABEL}")]`;
 // 信任按钮通过 ShieldCheck 图标定位（lucide class），不依赖 locale 文案。

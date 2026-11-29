@@ -39,7 +39,7 @@ UTF-8 编码的 JSON，由预装进程按安装记录中的入口定义生成：
 ```json
 {
   "schemaVersion": 1,
-  "target": "C:\\Users\\用户\\.zcode\\preinstalled-tools\\production\\tools\\qpdf\\versions\\r1\\Library\\bin\\qpdf.exe",
+  "target": "C:\\Users\\用户\\.drora\\preinstalled-tools\\production\\tools\\qpdf\\versions\\r1\\Library\\bin\\qpdf.exe",
   "args": ["--install=C:\\…\\versions\\r1"],
   "env": [
     { "name": "FIXTURE_DEFAULT", "action": "default", "value": "x" },
@@ -97,7 +97,7 @@ UTF-8 编码的 JSON，由预装进程按安装记录中的入口定义生成：
 - Windows 上直接启动检查目录中的 `<entry>.exe`，与 macOS 和 Linux 用同一套超时、取消和输出处理。不再经过 `cmd /d /s /c`，也不再需要 `windowsVerbatimArguments` 和 `taskkill`。
 - 超时或取消时结束 shim，作业对象负责结束目标及其后代。macOS 和 Linux 没有 shim，改为结束检查所在的进程组。
 - 检查目录中的入口同样按上面的布局写入。
-- 已知限制（本期不处理）：检查入口的完整路径是 `<数据根>\.zcode\preinstalled-tools\<发布身份>\tools\<工具>\staging\<uuid>\check-XXXXXX\<entry>.exe`，在默认数据根下约 130 个字符。数据根很深时，这个路径会超过 `MAX_PATH`（含结尾空字符共 260 个字符），入口启动失败（实测报 `ENOENT`），运行检查报 `runtime`。
+- 已知限制（本期不处理）：检查入口的完整路径是 `<数据根>\.drora\preinstalled-tools\<发布身份>\tools\<工具>\staging\<uuid>\check-XXXXXX\<entry>.exe`，在默认数据根下约 130 个字符。数据根很深时，这个路径会超过 `MAX_PATH`（含结尾空字符共 260 个字符），入口启动失败（实测报 `ENOENT`），运行检查报 `runtime`。
 
 ## shim 的来源、构建与签名
 

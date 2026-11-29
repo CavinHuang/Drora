@@ -63,7 +63,7 @@ const PROXY_NO_PROXY = [
   ".z.ai",
   ".codegeex.cn",
   ".z.ai",
-  ".zcode-ai.com",
+  ".drora-ai.com",
   "js.stripe.com",
 ].join(",");
 // 约 90MB 的 archive 按 1 MiB/s 需要一分多钟，足够观察本机阶段并点击取消。

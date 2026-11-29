@@ -16,7 +16,7 @@ async function seedRows() {
   const home = process.env.ZCODE_E2E_HOME_DIR;
   // 原因：runner 的隔离 HOME 可能是 .e2e-home、.e2e-home-<runId> 或显式根下的 shard 目录。
   if (!isIsolatedE2EHomeDir(home)) throw new Error("需要本 case 的隔离 HOME");
-  const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "show-more");
+  const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "show-more");
   await mkdir(root, { recursive: true });
   const db = new DatabaseSync(join(home, ".drora/v2/tasks-index.sqlite"));
   try {

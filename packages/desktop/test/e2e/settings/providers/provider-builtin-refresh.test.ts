@@ -63,7 +63,7 @@ describe("Todo127 Built-in 设置刷新整链", () => {
     let proxy: Awaited<ReturnType<typeof startE2ENetworkCaptureProxy>> | undefined;
     try {
       await prepareV4ConversationE2E({ skipProvider: true });
-      const root = join(paths.workspace, ".zcode-e2e", "builtin-refresh");
+      const root = join(paths.workspace, ".drora-e2e", "builtin-refresh");
       await mkdir(root, { recursive: true });
       // afterSession 会清理隔离工作区，验收证据必须写到报告目录。
       const artifacts = join(

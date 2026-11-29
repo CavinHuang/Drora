@@ -416,7 +416,7 @@ Tool 执行路径：
 ### Phase 6: User-Facing Integration（已完成桌面/Web 共用设置页）
 
 - 设置页列出 user/project 配置、legacy import-only 配置和已启用/禁用插件 hooks。
-- 设置页支持新增、编辑、删除、逐条启停与 legacy 一键导入；写回只修改 `.zcode/config.json`。
+- 设置页支持新增、编辑、删除、逐条启停与 legacy 一键导入；写回只修改 `.drora/config.json`。
 - 修改配置后废弃 deferred draft session，下一次发送使用新 runtime snapshot。
 - TUI progress 和最近执行结果仍作为后续增强项。
 

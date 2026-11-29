@@ -75,7 +75,7 @@ Agent PATH = bin/ + 原 PATH           ← Host 启动 Agent 时注入一次，�
 ## 目录
 
 ```text
-<数据根>/.zcode/preinstalled-tools/<发布身份>/
+<数据根>/.drora/preinstalled-tools/<发布身份>/
 ├─ bin/                                  固定入口目录，只由预装进程写
 │   pdftoppm pdftotext pdfimages pdfinfo qpdf pandoc zcode-python zcode-soffice
 │   （Windows 上每个入口是 <name>.exe 与 <name>.shim，另有 .retired/）

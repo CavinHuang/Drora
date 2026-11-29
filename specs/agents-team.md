@@ -197,8 +197,8 @@ contract?: { objective, acceptance[], inScope?, outOfScope?, verify? } }`。
   team 专属产物区 `.drora/team-artifacts/{teamId}/` **v1 不落盘**——
   `TEAM_ARTIFACTS_DIR` 仅承载引用约定、artifactRefs 引用成员侧既有产物
   （2026-10-24 裁决登记，§21 B20）。目录名保持本仓自己的 `.drora`（2026-11-29 用户裁定
-  「应用目录应该保持我们自己 .drora」：本仓自有功能的目录不随项目内官方目录 `.zcode/` 改名，
-  将来落盘时也不并入 `.zcode/`）。
+  「所有 Drora 应用的数据都应该进 .drora 目录」，分歧台账 79：项目内数据目录本来就是 `.drora/`，
+  本仓自有功能的目录将来落盘时同在 `.drora/` 下）。
 - 默认调度纪律：顺序优先、只读任务才并行（后派者能读先完成者产物）。
 
 ### 2.4 成员生命周期（定死：终态 + 复活路线，不新造 idle 钩子）
@@ -303,7 +303,7 @@ created（显式成队：权限模式与成员路由定死并记 journal）
 | lead 接收成员回复                                               | `core/src/runtime/methods/subagent-messages.ts:77-99`（persistSubagentMessageCommand 产生 subagent_reply(\_steer)）                                                      | 成员→lead 方向本来正确，现状复用                                                                                       |
 | 工具注册表                                                      | `core/src/tool/registry.ts:12-13`（ToolEntry 自包含）+ `agent-runtime.ts:332`（deps.toolRegistry 注入）                                                                  | 团队工具 = 闭包捕获 hub 的 ToolEntry，注册进 hub 自建注册表实例——runtime-tools.ts 零编辑（v2）                         |
 | 权限链路                                                        | permission-flow.ts:56-96、resolveSubagentPermissionMode（subagent.ts:527-549）、subagent origin（interaction-origin.ts:17-37）、v4 pendingInteraction/resolveInteraction | 全部原样（§8）                                                                                                         |
-| 成员角色定义                                                    | `.zcode/agents/*.md` profile（profile.ts:46-70；color 字段 :30,80 作成员视觉标识）+ ISubagentsService（subagents.ts:15-41）                                              | teammate 角色即 agent profile                                                                                          |
+| 成员角色定义                                                    | `.drora/agents/*.md` profile（profile.ts:46-70；color 字段 :30,80 作成员视觉标识）+ ISubagentsService（subagents.ts:15-41）                                              | teammate 角色即 agent profile                                                                                          |
 | UI 多会话下钻                                                   | WorkflowActorSessionSidePane.tsx:56-108（父投影门 + 只读 SessionPane 租约复用）                                                                                          | 复制为 TeamMemberSidePane                                                                                              |
 | 手机远控                                                        | webRemoteControlSharedHostAttachments.ts:41-189（clientMode=web-remote-replayable 已注入）                                                                               | team 帧沿既有 relay 桥透传，零新语义                                                                                   |
 

@@ -219,8 +219,8 @@ export function createRemoteBackend(options: RemoteConnectOptions): IRemoteBacke
 ### 1. WSL 路径转换
 
 WSL 有两种访问方式：
-- WSL 内部路径：`/home/user/.zcode`
-- Windows 访问 WSL：`\\wsl$\Ubuntu\home\user\.zcode`
+- WSL 内部路径：`/home/user/.drora`
+- Windows 访问 WSL：`\\wsl$\Ubuntu\home\user\.drora`
 
 但为了保持与 SSH 的一致性，建议使用 WSL 内部路径。
 

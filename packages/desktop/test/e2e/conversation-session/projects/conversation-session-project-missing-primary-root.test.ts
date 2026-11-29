@@ -35,7 +35,7 @@ describe("项目主目录失效", () => {
     this.timeout(150_000);
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 45_000);
     await browser.execute(() => (window as TestWindow).__testActions!.setLocale("zh-CN"));
-    const root = join(DEFAULT_WORKSPACE, ".zcode-e2e", "missing-primary");
+    const root = join(DEFAULT_WORKSPACE, ".drora-e2e", "missing-primary");
     const primary = join(root, "primary");
     const extra = join(root, "extra");
     const moved = join(root, "moved");

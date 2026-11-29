@@ -30,7 +30,7 @@ describe("Bash prefix permission E2E pnpm shim", () => {
       join(
         homeDir,
         "DroraProject",
-        ".zcode-e2e",
+        ".drora-e2e",
         "conversation-session-v4-bash-command-prefix-permission",
         "bin",
         "pnpm",
@@ -40,7 +40,7 @@ describe("Bash prefix permission E2E pnpm shim", () => {
       join(
         homeDir,
         "DroraProject",
-        ".zcode-e2e",
+        ".drora-e2e",
         "conversation-session-v4-bash-command-prefix-permission",
         "bin",
       ),
@@ -84,7 +84,7 @@ describe("Bash prefix permission E2E pnpm shim", () => {
       join(
         homeDir,
         "DroraProject",
-        ".zcode-e2e",
+        ".drora-e2e",
         "conversation-session-v4-bash-command-prefix-permission",
         "bin",
       ),

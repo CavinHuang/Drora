@@ -2,7 +2,7 @@ import { join, posix, resolve } from "node:path";
 import { readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
-export const E2E_RUNTIME_RELATIVE_ROOT = ".zcode-e2e";
+export const E2E_RUNTIME_RELATIVE_ROOT = ".drora-e2e";
 export const E2E_RUNTIME_ROOT_REPLAY_TOKEN = "{{e2eRuntimeRoot}}";
 const E2E_AGENT_WORKSPACE_NAME = "DroraProject";
 
@@ -45,7 +45,7 @@ export function isE2EHomeDirName(name: string): boolean {
 
 export function resolveE2EStorageRoot(e2eHomeDir = resolveE2EHomeDir()): string {
   // Bug 根因：回滚 storage profile 时删除了仍被 E2E 用例依赖的路径 helper。
-  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .zcode，不再区分 dev/stable profile。
+  // E2E 继续隔离 HOME，但 CLI 根固定使用历史目录 .drora，不再区分 dev/stable profile。
   return join(e2eHomeDir, ".drora");
 }
 

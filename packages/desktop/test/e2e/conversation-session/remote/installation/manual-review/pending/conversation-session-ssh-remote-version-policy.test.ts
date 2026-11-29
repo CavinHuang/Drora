@@ -128,7 +128,7 @@ describe(`${MARKER}: 版本兼容策略`, () => {
       version,
       minimum,
     });
-    const fixtureRoot = `${config.workspacePaths[0]}/.zcode-e2e/version-policy`;
+    const fixtureRoot = `${config.workspacePaths[0]}/.drora-e2e/version-policy`;
     const remoteArchive = `${fixtureRoot}/version.tar.gz`;
     expect((await runSSHCommand(config, `mkdir -p '${fixtureRoot}'`)).code).toBe(0);
     await uploadSSHFixtureFile(config, archive, remoteArchive);

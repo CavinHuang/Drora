@@ -5891,9 +5891,9 @@ const jaJP: Record<string, string> = {
   "settings.hooks.title": "フック",
   "settings.workspaceFileSearch.title": "ワークスペースの検索範囲",
   "settings.workspaceFileSearch.description":
-    "ワークスペースのファイル検索範囲を決める .zcodeignore ルール（gitignore 構文）を編集します。保存後の次回の検索から有効になります。",
+    "ワークスペースのファイル検索範囲を決める .droraignore ルール（gitignore 構文）を編集します。保存後の次回の検索から有効になります。",
   "settings.workspaceFileSearch.templateHint":
-    ".zcodeignore はまだ存在しません。以下の内容は初期プレビュー（.gitignore のコピー + デフォルトの除外）であり、保存したときにのみワークスペースに書き込まれます。",
+    ".droraignore はまだ存在しません。以下の内容は初期プレビュー（.gitignore のコピー + デフォルトの除外）であり、保存したときにのみワークスペースに書き込まれます。",
   "settings.workspaceFileSearch.editorLabel": "ワークスペース検索の除外ルールエディター",
   "settings.workspaceFileSearch.save": "保存",
   "settings.workspaceFileSearch.saved": "保存しました。次回の検索から有効になります",
@@ -5906,7 +5906,7 @@ const jaJP: Record<string, string> = {
     "セクション操作の適用に失敗しました。ログを確認してください",
   "settings.workspaceFileSearch.reveal": "ファイルの場所を表示",
   "settings.workspaceFileSearch.revealHint":
-    "先に保存してください。.zcodeignore はワークスペースのルートに配置されます",
+    "先に保存してください。.droraignore はワークスペースのルートに配置されます",
   "settings.workspaceFileSearch.unsaved": "未保存の変更",
   "settings.workspaceFileSearch.noWorkspace":
     "ワークスペースが開かれていないため、検索の除外ルールを構成できません。",

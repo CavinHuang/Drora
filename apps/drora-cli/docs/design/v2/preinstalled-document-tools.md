@@ -8,7 +8,7 @@
 
 桌面 Local Host 启动本机 Agent 时做两件事：
 
-1. 把固定入口目录 `<数据根>/.zcode/preinstalled-tools/<发布身份>/bin`（下称 `<bin>`）放在 Agent PATH 的最前面。Agent 靠 PATH 找到预装工具。
+1. 把固定入口目录 `<数据根>/.drora/preinstalled-tools/<发布身份>/bin`（下称 `<bin>`）放在 Agent PATH 的最前面。Agent 靠 PATH 找到预装工具。
 2. 注入 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE=1`。
 
 `ZCODE_PREINSTALLED_TOOLS_AVAILABLE` 的规则：

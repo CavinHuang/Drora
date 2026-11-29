@@ -15,7 +15,7 @@ import { stageE2EAppOutput } from "./e2e-app-output-stage.js";
  * 只做一次，之后的批次直接用。快照建好后只读；签名一变就另建，隔离效果与按 runId 复制相同。
  */
 
-const COMPLETE_MARKER = ".zcode-e2e-snapshot-complete";
+const COMPLETE_MARKER = ".drora-e2e-snapshot-complete";
 const KEEP_SNAPSHOTS = 3;
 
 /** 目录内容签名：相对路径 + 大小 + 修改时间。不读文件内容，Windows 上 6700 个文件约 0.3s */

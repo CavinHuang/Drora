@@ -78,16 +78,20 @@ RUN pnpm --filter @drora/relay-v2-server run build
 
 # 2) /remote/v4 手机页静态（vite 构建）。
 # DRORA_PUBLIC_ORIGIN 是唯一部署侧输入，同时注入两个键——spec §8.2 实测注记：web 包的
-# vite define 链消费**无 VITE_ 前缀**的 DRORA_ENDPOINT_ORIGIN，只设 VITE_ 变量时 OAuth
+# vite define 链消费**无 VITE_ 前缀**的 ZCODE_ENDPOINT_ORIGIN，只设 VITE_ 变量时 OAuth
 # redirect 仍会静默烘焙官方默认域 zcode.z.ai。产物形态由 relay 包 tools/verify-v4-build.mjs
 # 的判别逻辑背书（base=/remote/v4/ 前缀 + 自建域 redirect 烘焙）。
+# 修复原因（2026-11-29，分歧台账 78 续二）：台账 77 起环境变量键保持官方名，web 包读的是
+# ZCODE_ENDPOINT_ORIGIN / VITE_ZCODE_*；这里此前仍注入 DRORA_ 名，两个键都无人读，自建页会把
+# OAuth redirect 静默烘焙成官方域。修复依据：packages/shared/src/droraEndpoint.ts
+# resolveRuntimeDroraEndpointOrigin 只读 ZCODE_BASE_URL ?? ZCODE_ENDPOINT_ORIGIN。
 ARG DRORA_PUBLIC_ORIGIN
 # 自建页 OAuth 应用（spec §8.5/§8.7）：官方 client_id 的 redirect 白名单不含任意自建域，
 # 自有 OAuth 应用经这里透传烘焙；缺省沿用官方公开值（与桌面对齐）。
 ARG VITE_ZAI_OAUTH_CLIENT_ID
 ARG VITE_BIGMODEL_OAUTH_APP_ID
-ENV VITE_DRORA_ENDPOINT_ORIGIN=${DRORA_PUBLIC_ORIGIN} \
-    DRORA_ENDPOINT_ORIGIN=${DRORA_PUBLIC_ORIGIN} \
+ENV VITE_ZCODE_ENDPOINT_ORIGIN=${DRORA_PUBLIC_ORIGIN} \
+    ZCODE_ENDPOINT_ORIGIN=${DRORA_PUBLIC_ORIGIN} \
     VITE_ZAI_OAUTH_CLIENT_ID=${VITE_ZAI_OAUTH_CLIENT_ID} \
     VITE_BIGMODEL_OAUTH_APP_ID=${VITE_BIGMODEL_OAUTH_APP_ID}
 RUN pnpm --filter @drora/web exec vite build --base=/remote/v4/

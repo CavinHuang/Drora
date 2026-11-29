@@ -788,7 +788,7 @@ ACK → 真实 in-process 成员 spawn → 欢迎回合自然终态触发的自�
 夹具契约已就位（fixtures/upstream + fixtures/cases，逐条 maxMatches=1——TeamSpawn
 工具名会出现在续跑请求历史里，不封顶会让父会话被 tool_use 夹具反复命中成环，
 首跑实证）。2026-10-21 实际通过：`desktop-e2e-20261021-081600-613`（1/1，7s，
-DRORA_E2E_MANUAL_REVIEW=1 replay 模式）。转正待人工复核（e2e:promote --reviewed）。
+ZCODE_E2E_MANUAL_REVIEW=1 replay 模式）。转正待人工复核（e2e:promote --reviewed）。
 
 AT-01 施工过程修出的两处既有缺口（spec §14 登记）：
 
@@ -810,7 +810,7 @@ approve/revise/abandon/revise-note/rename 全部在位（改名入口（team-sta
 （role=alert）无失败时不得出现——假阳性守门。转正前人工项（无自动化夹具机制）：
 三动作失败出显的**正向**断言——approveTeamPlan/reviseTeamPlan/abandonTeamPlan 走
 v4 命令通道（sendCommand → hub），不经 provider HTTP，replay 夹具无拦截面，仓库亦无
-v4 命令故障注入 env（既有 DRORA_E2E 故障族仅 SSH/FS/auth）；人工验证须断言编辑器内
+v4 命令故障注入 env（既有 ZCODE_E2E 故障族仅 SSH/FS/auth）；人工验证须断言编辑器内
 出现 role=alert 且文案按 ack.reasonCode 出词典（未知码走
 `team.stagedEditor.failure.fallback` 兜底；传输异常走 transport 文案），两挂载点
 （TeamApprovalDock / TeamSidePane→TeamPanel）各验一次。

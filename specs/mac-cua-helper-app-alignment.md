@@ -187,7 +187,7 @@ pnpm --filter @drora/drora-cua-helper-runtime build:darwin-app
   ad-hoc 还是自有 Developer ID 都永远无法拉起它。折叠：路线 A **默认恒**
   注入 `CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`（自签名签名构建同属路线 A，
   §七.2 2026-09-27 部分裁定——launcher 严格门锚官方 Developer ID，自签名
-  无法满足，按 `DRORA_ENABLE_MAC_SIGN` 关折叠会让签名包 Helper 恒拒启）；
+  无法满足，按 `ZCODE_ENABLE_MAC_SIGN` 关折叠会让签名包 Helper 恒拒启）；
   仅 `DRORA_CUA_HELPER_STRICT_CHAIN=1`（Developer ID 落地 + §七.3 v2
   整体还原时）不折叠。buildId 取 `drora-<desktop 版本>`。
   构建失败即失败，不降级出"无 Helper 包"；构建经当前 node 直跑（pnpm

@@ -140,7 +140,7 @@ test("S03-P0-5：宿主验证能力组（OfficialCua）整工具规则豁免门�
 test("P0 全局 allowedTools 不得绕过 js 与普通 MCP 的逐次检查", () => {
   // 恢复 e70019d1 断言方向：d70baea5 曾把本用例翻转为 allow 并删守卫，
   // 增量评审 cli-p0-1/2 证实 allowedTools 来自五层合并配置（含项目级
-  // drora.json），不能视作操作员会话级授权，P0 必须落回模式检查。
+  // zcode.json），不能视作操作员会话级授权，P0 必须落回模式检查。
   const service = new PermissionService({
     ...defaultPermissionConfig,
     allowedTools: new Set(["js", "mcp__srv__search", "Read"]),

@@ -28,6 +28,7 @@
   "packages/desktop/test/desktopAgentBytecode.test.ts",
   "packages/desktop/test/desktopAppCliConfig.test.ts",
   "packages/desktop/test/desktopAppLexicalInputAdmission.test.ts",
+  "packages/desktop/test/desktopMainDefineContract.test.ts",
   "packages/desktop/test/desktopAppTestIdLookup.test.ts",
   "packages/desktop/test/desktopAppWorkspaceReadiness.test.ts",
   "packages/desktop/test/desktopE2EContainerScript.test.ts",

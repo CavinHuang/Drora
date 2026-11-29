@@ -45,7 +45,10 @@ import {
 } from "./remoteCdn.js";
 import { getElectronAppPath, isElectronAppPackaged } from "./desktopElectronApp.js";
 
-declare const __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
+// 修复原因（2026-11-29，分歧台账 78 续二）：注入方 tsup.config.ts 的 createMainDefines 自台账 77 起只定义
+// 官方名 __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__，这里此前仍读 __DRORA_ 名——typeof 恒为 undefined，
+// 打包态给 agent 的遥测环境静默退回进程环境；declare const 让 typecheck 发现不了。两侧同名才是契约。
+declare const __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
 
 const isLocalDevelopmentRuntime = !isElectronAppPackaged();
 export const desktopRuntimeEnv: DroraRuntimeEnv = isLocalDevelopmentRuntime
@@ -224,9 +227,9 @@ export function loadHostProcessEnvFromLocalFiles(): Record<string, string> {
 export function resolvePackagedAgentTelemetryEnv(
   compiledEnv:
     | Readonly<Record<string, string>>
-    | undefined = typeof __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__ === "undefined"
+    | undefined = typeof __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__ === "undefined"
     ? undefined
-    : __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__,
+    : __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__,
 ): Record<string, string> {
   if (!compiledEnv) {
     return {};

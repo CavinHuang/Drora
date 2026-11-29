@@ -119,7 +119,7 @@ React 组件**（i18n/主题/交互按插件页面能力重设计）：
   Proposal、vault 门面（obsidian-vault 迁入件）。vault-config/vault-focus 读写不变
   （本就在插件数据目录）。
 - **数据目录**：`knowledge-index.sqlite`（v1-v6 全表）、向量存储、bge 模型全部落
-  `<~/.drora>/cli/data/obsidian@drora-plugins-official/`（插件数据目录，DRORA_PLUGIN_DATA
+  `<~/.drora>/cli/data/obsidian@drora-plugins-official/`（插件数据目录，ZCODE_PLUGIN_DATA
   env 既有注入）；index_lease/fencing 随迁（进程内持有，g8 §6）。
 - **并发模型（评审 2 轮 H2 修正）**：**DB 级 index_lease/fencing 原样保留**——代码
   随 C1 物理迁移零成本，继续按 knowledge.md §5b.3/A05（两真实进程 writer 竞争→旧
@@ -308,7 +308,7 @@ knowledge-mcp-mapping.md`（含 onRunUpdated 订阅/轮询裁定与 g9 四动作
   关闭（与 K-JEV-8 凭据缺失同语义）。本体侧原件行为不变；插件 Jev userConfig 静态化
   接线归后续批次。5 个 Jev vitest 随迁后全绿（均注入 fake，不依赖缺省路径）。
 - **manifest 0.4.0 + appService 生效**：`.zcode-plugin/plugin.json` +mcpServers.
-  knowledge（stdio，`${DRORA_PLUGIN_ROOT}/dist/mcp/server.js`）；官方定义 0.3.0→
+  knowledge（stdio，`${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js`）；官方定义 0.3.0→
   0.4.0，P1 的 `appService:{server:"knowledge"}` 声明自此实际生效。ui.surfaces 现状
   （app 级宿主面板）不动——webview session 形态是 P5、hostPanelId 拆除是 P7（C4）。
 - **g7 打包面**：obsidian-plugin 新增依赖 `onnxruntime-node`/`onnxruntime-common`

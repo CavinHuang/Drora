@@ -33,7 +33,7 @@
 - **工件链接协议**：`zcode-artifact://` 保持官方；读侧兼容旧会话里的 `drora-artifact://`（唯一一处有意分歧，在解析入口归一）。
 - **`window.zcode` 全局桥**：恢复官方，且只此一个名字。执行时发现「主渲染器 preload 桥保持 `window.drora`、只把插件沙箱改回 `zcode`」不可机械成立：官方里主渲染器桥与插件沙箱别名同名，E2E 夹具的插件页、`execute` 回调和类型声明都用同一个 `window.zcode` 兼指两个窗口，按文件区分必然改错一部分。因此主渲染器桥一并恢复官方名（本仓自有代码与测试同步改用），不再保留 `window.drora`。
 - **负载命名空间**：工具调用 `_meta.zcode.*`、工具结果 `data.zcode.error.*` 恢复官方命名空间，CLI 写侧与 UI 读侧同批改；UI 读侧对已存会话历史里的旧 `drora` 命名空间保留只读兼容。插件 manifest 的 `engines.zcode`、MCP 官方鉴权类型 `zcode_official`、宿主身份键 `com.zcode/official-mcp-auth`、`zcode/officialMcpServerRequestId`、三个浏览器桥键 `zcode/browserUse`、`zcode/toolSurface`、`zcode/browserTurnScreenshot`、远端握手类型 `zcode-hello`/`zcode-hello-ack` 一并恢复官方；「浏览器 responseMeta 键改名映射」一节作废。
-- **验收**：转换器引擎回归逐条钉住上述形态；全仓不得残留上游代码派生的 `DRORA_*`、项目级 `.drora/`、`drora-artifact://` 写入、`_meta.drora`/`data.drora.error` 写入、`drora_official`、`com.drora/official-mcp-auth`；typecheck、lint、CLI 与桌面测试、`verify:pre-push` 全过；旧会话（`drora-artifact://` 链接、`_meta.drora`/`data.drora.error` 负载）在 UI 仍可读。
+- **验收**：转换器引擎回归逐条钉住上述形态；全仓不得残留上游代码派生的 `DRORA_*`、项目级 `.drora/`、`drora-artifact://` 写入、`_meta.drora`/`data.drora.error` 写入、`drora_official`、`com.drora/official-mcp-auth`；typecheck、lint、CLI 与桌面测试、`verify:pre-push` 全过；旧会话（`drora-artifact://` 链接、`_meta.drora`/`data.drora.error` 负载）在 UI 仍可读。2026-11-29 复核（分歧台账 78 续二）：这条验收当时只核了「旧名字是否还出现」，没核契约两端；补核后发现三处断裂并已修复（自建 relay V2 部署链、桌面主进程遥测 define、工作区 Hook 信任 UAT 夹具）。此后验收口径加一条——**本仓自有代码、脚本与部署说明里引用上游契约的地方，注入方与读取方必须同名**；编译期 define 的 main 一侧由 `packages/desktop/test/desktopMainDefineContract.test.ts` 钉住。
 
 ## 改名桥接（规则 0 配套，2026-09-25）
 
@@ -184,6 +184,7 @@ network-capture.ts 捕获列表同时认 zcode/drora 两种前缀。改名重放
 - Webhook 默认 wire header 使用 `x-zcode-bot-secret`。已持久化的 Drora 旧别名兼容经独立 adapter 处理；用户配置的自定义出站 header 不进行全量重写，验密规则保持严格。
 - **服务相关字面量总口径（2026-11-29，用户裁定，分歧台账 77）**：服务相关的一律以官方 ZCode 为准，改名只动面向用户显示的产品名，不能影响服务与整个调用过程。已据此补占位：插件 UI 扩展能力名 `zcode/surface`、`zcode/widgetState`、`zcode/resourceSubscribe`、`zcode/activity`、`zcode/isSkill`、`zcode/skillName`；MCP Apps 宿主名与插件 UI 宿主身份 `MCP_APPS_HOST_NAME`、`hostVersion`、`userAgent`；发往服务端的 `clientType: "zcode"`、API Key 名 `zcode-api-key`/`zcode-team-api-key`、`salesChannel ?? "zcode"`、MCP `clientName ?? "zcode"`（多行断言形态由正则 `MCP_CLIENT_INFO_RE` 保护）；云端 hero 通道 `zcode-cloud-hero-v1`。环境变量键、数据目录、`zcode-artifact://`、插件页全局桥与 `_meta` 命名空间待定范围。
 - 2026-11-29 补占位（分歧台账 76「转换器缺口」）：CUA 插件真实包名 `@zcode/zcode-cua-plugin`（须先于短占位 `zcode-cua-plugin` 整体保护，否则规则 1 产出 `@drora/zcode-cua-plugin` 半形态）；z.ai 后端路由的裸段 `zcode-plan`；appId 的链式默认值 `env.X?.trim() || "zcode"`（此前只护了对象与查询两种形态）；驼峰版本头 `X-ZCode-App-Version`。`ZCODE_CUA_PERMISSION_BROKER_*`、`ZCODE_CUA_PLUGIN_ROOT`、`com/zcode/request-context` 一族随 CUA 在途改动落地后补占位并重放。
+- 2026-11-29 再补两处占位（分歧台账 78 续二，逐行核对判定块时发现转换树自身不自洽）：① 工作区插件配置路径用例的 Windows 大写形态 `.ZCODE\\CONFIG.JSON`（`bootstrap/tests/plugins.test.ts`）——`isWorkspacePluginConfigPath` 对项目内 `.zcode` 不分大小写，规则 8 的大小写变体兜底会把它改成 `.DRORA`，转换树自己的用例就会挂；② 强更客户端配置的官方 CDN 对象目录 `cdn.zcode-ai.com/zcode/config/`（完整路径须先于短主机名 `cdn.zcode-ai.com` 占位，路径段改名即 404）。两条都只认这一处写法，同主机下的其它目录与其它大写目录名照常改名（引擎回归里有反例）。
 
 跨包契约键在 shared/contracts 定义一次，生产消费方引用同一出处；原始插件 seed、上游资产和 provenance 不经过品牌归一化。补齐批次与验收见 [后续合并方案](../docs/upstream/zcode-v3.15.1-followup-plan.md)。
 

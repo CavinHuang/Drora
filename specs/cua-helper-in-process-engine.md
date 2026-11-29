@@ -217,7 +217,7 @@ handle.stop()
 
 - **G 首次调用**：终端运行 `drora`，模型调 `list_apps` → `get_app_state`；授权对象是终端 App。
 - **H 并发启动**：一次回合内并发两次 CUA 调用，只起一个 broker。
-- **I 启动失败重试**：把 `DRORA_CUA_PLUGIN_ROOT` 指到没有 addon 的目录，首次调用报不可用；指回后下一次调用成功。
+- **I 启动失败重试**：把 `ZCODE_CUA_PLUGIN_ROOT` 指到没有 addon 的目录，首次调用报不可用；指回后下一次调用成功。
 - **J 退出清理**：正常退出后租约文件不存在；`kill -9` 后租约残留，下一次 `drora` 能判定 `stale` 并接管。
 - **K 与桌面 Helper 互斥**：桌面端持有 controller 时，独立 CLI 收到 `CUA_CONTROLLER_BUSY`；反之亦然。
 

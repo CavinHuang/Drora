@@ -81,19 +81,19 @@ seconds`；若底层错误带插件诊断码（PluginSourceMaterializationError�
   0.6.3 SKILL.md、plugin.json/package.json version=0.6.3；seed 清单
   （OFFICIAL_CUA_REQUIRED_SEED_PATHS）钉住 client/docs。旧 `dist/mcp/server.js`
   （0.5.x wrapper 产物，无消费方）与 node_modules 按发行物布局保留。
-- SKILL.md 与 docs 的引导 env 链前置 `DRORA_CUA_PLUGIN_ROOT ?? DRORA_PLUGIN_ROOT`
+- SKILL.md 与 docs 的引导 env 链前置 `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`
   （Drora 宿主注入，built-in-node-repl.ts），保留 `ZCODE_*/CLAUDE_*` 兜底。
 - 宿主 cua-bridge 的 bridge 以 Symbol.for 注册表键挂入 kernel globals：除 Drora 键
   `drora.node-repl.computer-use-bridge` 外双挂原版键 `zcode.node-repl.computer-use-bridge`
   （市场安装的上游 client 用该键取 bridge，逐字可用）。
-- 宿主 pluginRoot fallback 链对齐原版：`DRORA_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT ?? cwd`。
+- 宿主 pluginRoot fallback 链对齐原版：`ZCODE_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT ?? cwd`。
 
 ### 5b. Windows helper 凭据链修复（broker_unavailable → bridge 无 broker）
 
 继 5a 引导修复后的第二层症状 `Computer Use is unavailable for this node_repl session`
 （bridge 已找到但 `input.broker` 为空）。凭据链：
 Desktop/Host 启动 Helper（windows-helper.js + ax_native.node）→ agent spawn env 注入
-`DRORA_CUA_PERMISSION_BROKER_SOCKET` + `DRORA_CUA_PLUGIN_AUTHORITY` → CLI sanitize 前捕获
+`ZCODE_CUA_PERMISSION_BROKER_SOCKET` + `ZCODE_CUA_PLUGIN_AUTHORITY` → CLI sanitize 前捕获
 快照 → 定向注入 `node_repl` server env → `__drora-plugin-host` 恢复 → 宿主
 `captureComputerUseRuntimeFromEnvironment` 建 runtime/broker。链上两处发行版缺陷：
 
@@ -147,11 +147,12 @@ BROKER_SOCKET` → `DRORA_...`，等长 4 处；备份在 `resources/app.asar.ba
 builder 未启用 asar integrity fuse，等长替换不动 header）。新版安装覆盖后自动回归仓库
 修复形态。
 
-### 6. `${ZCODE_SKILL_DIR}` 兼容别名
+### 6. `${ZCODE_SKILL_DIR}` 技能变量
 
-技能内容变量展开（skill.ts）支持 `CLAUDE_SKILL_DIR`、`DRORA_SKILL_DIR`、`ZCODE_SKILL_DIR`
-三者：为原版 ZCode 编写、体内使用 `${ZCODE_SKILL_DIR}` 的技能可原样运行。hooks/shell/MCP
-上下文中该变量与 `DRORA_SKILL_DIR` 同样被拒绝（无技能目录语义）。
+技能内容变量展开（skill.ts）支持 `CLAUDE_SKILL_DIR`、`ZCODE_SKILL_DIR` 两者，与官方相同：
+为 ZCode 编写、体内使用 `${ZCODE_SKILL_DIR}` 的技能可原样运行。2026-11-29 起环境变量键保持
+官方名（分歧台账 77），此前并列支持的 `DRORA_SKILL_DIR` 随之取消。hooks/shell/MCP 上下文中
+`${ZCODE_SKILL_DIR}` 同样被拒绝（无技能目录语义）。
 
 ### 7. 并行会话合并（468c160..1048256，第 38-43 轮）
 
@@ -240,7 +241,7 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
   按本条豁免。同族文案分歧：memory section 收尾句的指令文件名本仓用 AGENTS.md
   （开源基线语义），闭源 bundle 保留 CLAUDE.md——跟随 OSS，有意分歧。
 - **ARMS/RUM 遥测**：原版桌面无条件 init 且租户端点内嵌 bundle；本仓 env 驱动
-  （DRORA_TELEMETRY_ENABLED + DRORA_ARMS_RUM_ENDPOINT，未配置即停用）——跟随开源
+  （`ZCODE_ARMS_RUM_ENDPOINT`，未配置即停用）——跟随开源
   基线，不内嵌租户设施。
 - **UI i18n 裁剪键族**（约 250 键）：rewards/marketingTouch/manualClaimPlan/
   chat.captcha/mode.label.{claude,codex,gemini,opencode}/settings.modelProvider._

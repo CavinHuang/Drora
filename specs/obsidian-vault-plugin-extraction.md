@@ -380,7 +380,7 @@ keepData 参数（services/plugins.ts:36-42）——vault-config.json/vault-focu
   「恢复」后 vault-config 原样（configuredAt 不变 → 指纹/sourceEpoch 不变 → 索引、
   向量、receipts、审核账本零损失）。
 - b 配置迁出插件数据目录（如 host 数据根）：需给 hooks 提供新的配置发现机制
-  （现仅经 DRORA_PLUGIN_DATA env），改动面大，不推荐。
+  （现仅经 ZCODE_PLUGIN_DATA env），改动面大，不推荐。
 - c 接受默认 rm：卸载删配置 = 解除 vault 集成（笔记与知识库仍不删，§5.8）；恢复后
   需重新授权，同根重配 vaultId 相同但 configuredAt 新 → 指纹变 → sourceEpoch+1
   重建索引缓存（可重建缓存；v2/v3 账本表不清但 receipts 因 sourceEpoch 失效）——

@@ -12,7 +12,7 @@
   `{ provider: "github", owner: "CavinHuang", repo: "Drora" }`；打包产物内嵌的
   `app-update.yml` 由此生成，electron-updater 内置 GitHub provider 直接消费。
 - 删除桌面主进程的服务端 manifest provider（`manifestUpdateProvider.ts`、
-  `applyManifestUpdateProvider`、`DRORA_UPDATE_FEED_URL`/`--drora-update-feed-url`
+  `applyManifestUpdateProvider`、`ZCODE_UPDATE_FEED_URL`/`--drora-update-feed-url`
   dev 覆盖链、`deviceMid`/`resolveEndpointOrigin` 更新遥测参数）。
 - 通道清单双架构合并：两个桌面构建位的 latest*.yml 各自只含本架构资产；
   非 arm64 构建位改名 `latest-*-x64.yml`上传，release job 合并回单一`latest.yml`/`latest-mac.yml`（electron-updater 按 `files[].url` 的架构后缀
@@ -50,7 +50,7 @@ code requirement(s)"）。链路其余环节（manifest 检查、下载/差分�
 
 - 采用**自签名 Code Signing 证书**（CN 稳定、代码签名 EKU、导入 login
   keychain 并信任）作为过渡发布身份。构建经既有
-  `CSC_NAME`（或 `APPLE_SIGNING_IDENTITY`）+ `DRORA_ENABLE_MAC_SIGN=1`
+  `CSC_NAME`（或 `APPLE_SIGNING_IDENTITY`）+ `ZCODE_ENABLE_MAC_SIGN=1`
   通道启用，electron-builder 以真实身份签名并自动跳过路线 A 的 afterSign
   adhoc 重签，无需新接线。
 - requirement 随之从 cdhash 锚变为证书锚
@@ -69,7 +69,7 @@ code requirement(s)"）。链路其余环节（manifest 检查、下载/差分�
 ### 不变量
 
 - 打包产物集合、publish（github provider）、通道清单双架构合并策略不变。
-- 无证书环境（`DRORA_ENABLE_MAC_SIGN` 未置）默认构建仍走路线 A adhoc。
+- 无证书环境（`ZCODE_ENABLE_MAC_SIGN` 未置）默认构建仍走路线 A adhoc。
 
 ### 验收
 
@@ -89,7 +89,7 @@ code requirement(s)"）。链路其余环节（manifest 检查、下载/差分�
 - 本地验证全部通过：`find-identity -v` 列出身份；测试签名 DR 为
   `certificate root = H"8287008F…"`（证书本体 SHA-1，跨构建稳定）；
   不同内容双构建 Squirrel 等价校验（`codesign -v -R=`）PASS。
-- 构建接线：既有 `CSC_NAME` + `DRORA_ENABLE_MAC_SIGN=1` 通道直接生效，
+- 构建接线：既有 `CSC_NAME` + `ZCODE_ENABLE_MAC_SIGN=1` 通道直接生效，
   无需改 electron-builder 配置（afterSign adhoc 分支按既有开关自动跳过）。
   注意：该开关**只**切换 app 主体的签名身份，不改变 CUA Helper 分发路线——
   路线 A 折叠（`CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`）默认恒生效，
@@ -98,7 +98,7 @@ code requirement(s)"）。链路其余环节（manifest 检查、下载/差分�
 - CI：release.yml 新增可选签名段——配置
   `MAC_SIGNING_CERT_P12_BASE64` / `MAC_SIGNING_CERT_PASSWORD` 两个 secret
   后，mac 构建位导入 p12 至临时 keychain 并以
-  `CSC_NAME="Drora Desktop Signing" DRORA_ENABLE_MAC_SIGN=1` 签名；
+  `CSC_NAME="Drora Desktop Signing" ZCODE_ENABLE_MAC_SIGN=1` 签名；
   secret 留空时维持无签名/路线 A adhoc 现状，行为不变。
 
 ### 上线步骤（签名链切换，一次性）
@@ -107,7 +107,7 @@ code requirement(s)"）。链路其余环节（manifest 检查、下载/差分�
    `MAC_SIGNING_CERT_PASSWORD`（本机导出：
    `security export -k login.keychain-db -t secs -f pkcs12 -o drora.p12`，
    GUI 亦可）。
-2. 打 tag 走 release.yml（或本地 `CSC_NAME` + `DRORA_ENABLE_MAC_SIGN=1`
+2. 打 tag 走 release.yml（或本地 `CSC_NAME` + `ZCODE_ENABLE_MAC_SIGN=1`
    构建后手工发布），产出重签名安装包与 latest-mac.yml。
 3. 所有 ad-hoc 存量用户（含本机 0.0.2）**手动下载安装该重签名版本一次**
    ——旧包的 requirement 锚死 adhoc cdhash，对重签名版本校验必败，这是

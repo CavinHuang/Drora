@@ -1368,7 +1368,7 @@ spec 先行面随批更新：§2.6 补 halted 中断/resume 唤醒语义（缺�
   probe 不到 ACK。修复：sendTeamCommand 统一补记（与 SessionPane 同口径
   type/status/reasonCode/at），登记于本节。
 - 运行证据：2026-10-21 `desktop-e2e-20261021-081600-613`（1/1 通过，replay 模式，
-  DRORA_E2E_MANUAL_REVIEW=1）——staged 自动开侧板、Approve 前零成员请求（M2）、
+  ZCODE_E2E_MANUAL_REVIEW=1）——staged 自动开侧板、Approve 前零成员请求（M2）、
   approveTeamPlan ACK accepted、成员欢迎请求 + 自动派发复活请求相继到达（缺口2
   E2E 化）、审批后 staged 编辑器退场。automation 保持 manual-review/pending，
   转正待人工复核（e2e:promote --reviewed）。夹具纪律：逐条 maxMatches=1

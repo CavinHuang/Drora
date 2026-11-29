@@ -84,7 +84,7 @@ const config = {
               type: "process",
               command: "node",
               args: [
-                ".drora/workspace-hook-trust-uat-recorder.mjs",
+                ".zcode/workspace-hook-trust-uat-recorder.mjs",
                 "SessionStart",
                 "session-start-a",
               ],
@@ -96,7 +96,7 @@ const config = {
               type: "process",
               command: "node",
               args: [
-                ".drora/workspace-hook-trust-uat-recorder.mjs",
+                ".zcode/workspace-hook-trust-uat-recorder.mjs",
                 "SessionStart",
                 "session-start-b",
               ],
@@ -114,7 +114,7 @@ const config = {
               type: "process",
               command: "node",
               args: [
-                ".drora/workspace-hook-trust-uat-recorder.mjs",
+                ".zcode/workspace-hook-trust-uat-recorder.mjs",
                 "UserPromptSubmit",
                 "prompt-submit",
               ],

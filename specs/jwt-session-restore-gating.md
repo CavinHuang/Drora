@@ -6,7 +6,7 @@
 
 ## 0. 背景与缺陷
 
-全局 JWT-invalid 广播（契约键 `DRORA_JWT_INVALID_BROADCAST_CHANNEL`，单一出处
+全局 JWT-invalid 广播（契约键 `ZCODE_JWT_INVALID_BROADCAST_CHANNEL`，单一出处
 `packages/shared/src/oauth.ts:153`）由任意后台 provider 请求在 token 失效时发出。
 ui-auth-1 修复前的两难：
 
@@ -40,7 +40,7 @@ ui-auth-1 修复前的两难：
 
 ```mermaid
 flowchart TD
-  A["广播源：任意 provider 请求<br/>token 失效"] -->|"DRORA_JWT_INVALID_BROADCAST_CHANNEL"| B{"门控判定<br/>(useRootOAuthEffects)"}
+  A["广播源：任意 provider 请求<br/>token 失效"] -->|"ZCODE_JWT_INVALID_BROADCAST_CHANNEL"| B{"门控判定<br/>(useRootOAuthEffects)"}
   C["OAuth 会话恢复（异步后台）<br/>isRestoringOAuthSession"] --> B
   B -->|"已登录"| D["过期弹窗 → 确认后写一次性<br/>重启标记 → RelaunchApp/reload"]
   B -->|"已登出且恢复已落定"| E["忽略（info 日志）<br/>离线 Vault 不被劫持"]

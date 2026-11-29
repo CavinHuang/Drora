@@ -25,6 +25,9 @@ export const PLACEHOLDERS = [
   // 2026-11-28 v4.0.0 落地后调查发现，specs/drora-rename.md「规则 0 官方资源与归档身份」已同步。
   "/zcode-guide/icon.png",
   "/zcode-site/icon.png",
+  // 强更客户端配置的对象目录（docs/force-update-client-config.md）：官方 CDN 路径，改名即 404。
+  // 完整路径要先于短主机名占位（2026-11-29 补，台账 78 续）。
+  "cdn.zcode-ai.com/zcode/config/",
   "cdn.zcode-ai.com",
   "studio.zcode-ai.com",
   "zcode-tool-resource.json",
@@ -136,6 +139,10 @@ export const PLACEHOLDERS = [
   "zcode-hello",
   // 项目级 Hook 配置文件名（工作区根的 zcode.json，与 .zcode/config.json 并列）。
   "zcode.json",
+  // 工作区插件配置路径用例的 Windows 大写形态（bootstrap/tests/plugins.test.ts）：isWorkspacePluginConfigPath
+  // 对 .zcode 不分大小写，项目内目录保持官方；规则 8 的大小写变体兜底会把它改成 .DRORA，
+  // 转换树自己的用例就会挂（2026-11-29 补，台账 78 续）。
+  ".ZCODE\\\\CONFIG.JSON",
   // 编程套餐内嵌官网读凭证的键名（zcode-plan 域通用凭证，官网按 zcodejwttoken 查 billing/balance）。
   "zcodejwttoken",
   // 插件 .mcp.json 的官方鉴权类型、官方 MCP 请求 id 与三个浏览器桥 _meta 键（为 ZCode 写的插件与

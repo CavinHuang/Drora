@@ -40,14 +40,16 @@ check(
   socketPath.BROKER_SOCKET_ENV === "ZCODE_CUA_PERMISSION_BROKER_SOCKET",
 );
 // 与 shared 常量同值：按台账口径读源码文本比对，不做跨包 import。
+// 修复原因（2026-11-29，分歧台账 78 续二）：台账 77 起环境变量键保持官方名，shared/runtimeEnv.ts 的常量是
+// ZCODE_CUA_IN_PROCESS_BROKER_SOCKET；这里仍按 DRORA_ 名取，正则匹配不到，本脚本自那之后一直红。
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const runtimeEnvSource = readFileSync(
   join(repoRoot, "packages", "shared", "src", "runtimeEnv.ts"),
   "utf8",
 );
-const sharedMatch = runtimeEnvSource.match(/DRORA_CUA_IN_PROCESS_BROKER_SOCKET\s*=\s*"([^"]+)"/);
+const sharedMatch = runtimeEnvSource.match(/ZCODE_CUA_IN_PROCESS_BROKER_SOCKET\s*=\s*"([^"]+)"/);
 check(
-  "与 shared/runtimeEnv.ts DRORA_CUA_IN_PROCESS_BROKER_SOCKET 同值",
+  "与 shared/runtimeEnv.ts ZCODE_CUA_IN_PROCESS_BROKER_SOCKET 同值",
   sharedMatch !== null && sharedMatch[1] === socketPath.IN_PROCESS_BROKER_SOCKET,
 );
 

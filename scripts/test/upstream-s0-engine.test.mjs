@@ -677,3 +677,19 @@ test("负载命名空间与 window.zcode 全局桥保持官方（台账 77）", 
   // 内部映射键不受影响，照常改名
   assert.equal(transformContent('zcode: "ZCode"'), 'drora: "Drora"');
 });
+
+test("工作区配置路径用例的大写 .ZCODE 与官方 CDN 配置目录保持官方（台账 78 续）", () => {
+  // bootstrap/tests/plugins.test.ts：isWorkspacePluginConfigPath 对项目内 .zcode 不分大小写；
+  // 改成 .DRORA 后转换树自己的用例会挂。
+  const fixture = String.raw`expect(isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\CONFIG.JSON", "win32")).toBe(true);`;
+  assert.equal(transformContent(fixture), fixture);
+  // docs/force-update-client-config.md：官方 CDN 的对象目录，路径段改名即 404。
+  const url = "静态 `https://cdn.zcode-ai.com/zcode/config/default.json`";
+  assert.equal(transformContent(url), url);
+  // 占位只认这两处：同一主机下的其它目录与其它大写目录名照常改名。
+  assert.equal(transformContent("https://cdn.zcode-ai.com/zcode/other/x.json"), "https://cdn.zcode-ai.com/drora/other/x.json");
+  assert.equal(
+    transformContent(String.raw`isWorkspacePluginConfigPath("C:\\repo\\.ZCODE\\SKILLS", "win32")`),
+    String.raw`isWorkspacePluginConfigPath("C:\\repo\\.DRORA\\SKILLS", "win32")`,
+  );
+});

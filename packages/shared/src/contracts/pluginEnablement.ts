@@ -7,7 +7,7 @@
  *
  * 消费方全集（spec §3）：CLI contracts/adapters（现持有方，B1 起改为此处 re-export）、
  * host 只读读取器（B3 装配条件化）、CLI 注册门（B4）、renderer 插件设置页（B2 开关编辑面）。
- * 结构照 contracts/voice.ts 先例（对象常量 + 纯函数，无 IO——shared 不落盘，文件读写由
+ * 结构照 contracts/desktopPet.ts 先例（对象常量 + 纯函数，无 IO——shared 不落盘，文件读写由
  * 各消费方执行，合成语义在此钉死，禁止消费方各自手写三态判定）。
  */
 

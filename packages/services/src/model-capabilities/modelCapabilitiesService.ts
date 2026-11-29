@@ -1,15 +1,17 @@
 /**
  * 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者；§13 供应商引用式重构）。
  *
- * v2（§13）：asr/tts/image-generation 条目为路由表形态（providerRef 指向官方供应商卡，
- * baseUrl+apiKey 归 provider_config.json 单点持有）；档案不再为这三者存凭据。
- * P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C11）：Jev 决策与
- * 本地语义嵌入两节点随 knowledge 栈迁插件拆除，本服务只剩三条语音/图像能力。
+ * v2（§13）：image-generation 条目为路由表形态（providerRef 指向官方供应商卡，
+ * baseUrl+apiKey 归 provider_config.json 单点持有）；档案不存凭据。
+ * 分歧台账 83（2026-11-29）：asr/tts 两用途随语音自研实现撤销，档案只剩图像生成；
+ * 此前 P7 已移除 Jev 决策与本地语义嵌入两节点。已撤销用途在旧档案文件里的残留键
+ * 由 schema 解析侧 strip。
  *
- * 迁移链（读取层升级，双标记幂等）：
- * - migratedFromLegacySettings（§3.3 v1 迁移）：AppSettings 14 键 + 旧凭据 5 键 → v1 档案
+ * 迁移链（读取层升级，幂等标记）：
+ * - migratedFromLegacySettings（§3.3 v1 迁移）：源键全部是语音设置，随台账 83 撤销后
+ *   不再执行；字段保留只为兼容已落盘的档案文件。
  * - migratedToProviderRef（§13 v2 迁移）：v1 自含条目（baseUrl+独立凭据键）→ 自动建
- *   供应商卡 + providerRef。两段迁移独立幂等，旧档案无论停在哪个版本都能收敛。
+ *   供应商卡 + providerRef。
  */
 
 import { readFile } from "node:fs/promises";
@@ -26,15 +28,8 @@ import {
 import { atomicWritePrivateTextFile, backupCorruptFile, withFileLock } from "@drora/shared/node";
 import { createCredentialService } from "../credential/credentialService.js";
 import type { ICredentialService } from "../credential/credential.js";
-import type { ISettingService } from "../setting/setting.js";
-import { readRawLegacyAppSettings } from "../setting/settingService.js";
 import { createServiceLogger } from "../logger/serviceLogger.js";
 import { getAppConfigDir } from "../paths.js";
-import {
-  resolveLegacyMigration,
-  deleteLegacySettingsKeys,
-  deleteLegacyCredentialKeys,
-} from "./legacyMigration.js";
 import type { IModelCapabilitiesService } from "./contract.js";
 import {
   upgradeV1FileToV2,
@@ -94,8 +89,6 @@ function applyCapabilityPatch(
   if (!patch) return base;
   return {
     ...base,
-    ...(patch.asr !== undefined ? { asr: { ...base.asr, ...patch.asr } } : {}),
-    ...(patch.tts !== undefined ? { tts: { ...base.tts, ...patch.tts } } : {}),
     ...(patch["image-generation"] !== undefined
       ? { "image-generation": { ...base["image-generation"], ...patch["image-generation"] } }
       : {}),
@@ -103,16 +96,6 @@ function applyCapabilityPatch(
 }
 
 export interface ModelCapabilitiesServiceDependencies {
-  /**
-   * Host 进程内直调（迁移旧键清理；RPC patch 会吞 undefined 删不掉键）。
-   */
-  settingService: Pick<ISettingService, "update">;
-  /**
-   * 迁移旧值读取（原始 setting.json；批次二 schema 删 14 键后 settingService.get()
-   * 会 strip 旧键，spec §3.3 迁移源必须读原始文件）。缺省 readRawLegacyAppSettings
-   * （settingService 模块的单一出处 reader）；测试注入内存假实现隔离真实 HOME。
-   */
-  readLegacySettings?: () => Promise<Record<string, unknown>>;
   /** 缺省自建无状态实例（同一加密文件；生产注入与装配共享实例更优，测试注入假实现）。 */
   credentialService?: Pick<ICredentialService, "load" | "save" | "delete">;
   /**
@@ -144,42 +127,12 @@ export function createModelCapabilitiesService(
   }
 
   /**
-   * 首次初始化：读档案（缺失/损坏 → 全默认；v1 → 读取层升级）→ 两段迁移各自未完成则执行。
+   * 首次初始化：读档案（缺失/损坏 → 全默认；v1 → 读取层升级）→ §13 迁移未完成则执行。
    * 迁移任何异常都按降级处理，不阻断读路径。
    */
   async function initialize(): Promise<void> {
     const { file } = await readModelCapabilitiesFile(filePath);
     const base = file ?? defaultModelCapabilitiesFile();
-    if (base.migratedFromLegacySettings !== true) {
-      const migration = await resolveLegacyMigration(
-        {
-          settingService: dependencies.settingService,
-          credentialService,
-          readLegacySettings: dependencies.readLegacySettings ?? readRawLegacyAppSettings,
-        },
-        base.capabilities,
-      );
-      base.capabilities = migration.capabilities;
-      base.migratedFromLegacySettings = true;
-      // §3.3 顺序不变式：标记落盘成功后才清理旧键（语义见 v1 注释，完整保留）。
-      let markerPersisted = false;
-      try {
-        await persist(base);
-        markerPersisted = true;
-      } catch (error) {
-        logger.warn(
-          undefined,
-          "model capabilities migration persist failed; legacy keys kept for retry",
-          { error: error instanceof Error ? error.message : String(error) },
-        );
-      }
-      if (markerPersisted) {
-        if (migration.hasLegacySettingsKeys) {
-          await deleteLegacySettingsKeys(dependencies.settingService);
-        }
-        await deleteLegacyCredentialKeys(credentialService, migration.legacyCredentialKeysToDelete);
-      }
-    }
     if (base.migratedToProviderRef !== true) {
       // §13 迁移：v1 自含条目（baseUrl 有值且旧凭据键有值）→ 自动建供应商卡 +
       // 条目转 providerRef。迁移器缺席（测试桩/远端 Host）时跳过，条目保持升级后的
@@ -231,8 +184,7 @@ export function createModelCapabilitiesService(
     await ready;
   }
 
-  // P7（spec §1-C11）：凭据写删面（Jev 分键）随 Jev 节点拆除——本域已无
-  // 自含凭据键（asr/tts/image-generation 走官方供应商卡，§13）。
+  // 本域已无运行时自含凭据键（image-generation 走官方供应商卡，§13）。
 
   function notify(): void {
     for (const listener of listeners) {
@@ -271,8 +223,7 @@ export function createModelCapabilitiesService(
         return merged;
       });
       current = next;
-      // P7（spec §1-C11）：凭据补丁面已随 Jev 节点拆除（本域无自含凭据键），
-      // update 只剩条目浅合并 + 落盘 + 广播。
+      // update 只有条目浅合并 + 落盘 + 广播（本域无自含凭据键）。
       notify();
       return structuredClone(current);
     },

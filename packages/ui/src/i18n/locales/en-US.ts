@@ -9472,27 +9472,11 @@ const enUS: Record<string, string> = {
   "settings.modelCapability.apiKey.saved": "API Key saved",
   "settings.modelCapability.apiKey.titleSuffix": " API Key",
   "settings.modelCapability.apiKey.toggleVisibility": "Toggle API Key visibility",
-  "settings.modelCapability.asr.apiKey.description":
-    "Stored encrypted; effective on the next dictation. Clearing and saving removes the key.",
-  "settings.modelCapability.asr.apiKey.title": "Speech recognition API key",
-  "settings.modelCapability.asr.baseUrl.placeholder": "e.g. https://api.siliconflow.cn/v1",
-  "settings.modelCapability.asr.baseUrl.title": "Vendor API base URL",
-  "settings.modelCapability.asr.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.asr.engine.description":
-    "Cloud engine is used only when its endpoint config is complete; otherwise dictation falls back to the built-in engine.",
-  "settings.modelCapability.asr.engine.label": "Speech recognition engine",
-  "settings.modelCapability.asr.engine.official": "Official service (sign-in required)",
-  "settings.modelCapability.asr.engine.remote": "Cloud engine",
-  "settings.modelCapability.asr.engine.webSpeech": "Built-in (Web Speech)",
-  "settings.modelCapability.asr.model.placeholder": "e.g. FunAudioLLM/SenseVoiceSmall",
-  "settings.modelCapability.asr.model.title": "ASR model",
   "settings.modelCapability.baseUrl.insecureWarning":
     "Plain HTTP to a remote address is blocked; use https or a loopback address.",
   "settings.modelCapability.baseUrl.unparseableWarning":
     "This is not a parseable URL; check the endpoint address.",
-  "settings.modelCapability.detail.asr.title": "Speech recognition",
   "settings.modelCapability.detail.imageGeneration.title": "Image generation",
-  "settings.modelCapability.detail.tts.title": "Speech synthesis",
   "settings.modelCapability.imageGeneration.apiKey.description":
     "Stored encrypted; credentials never leave the host process.",
   "settings.modelCapability.imageGeneration.apiKey.title": "Image generation API key",
@@ -9509,41 +9493,14 @@ const enUS: Record<string, string> = {
     "Image generation connection (Base URL and API Key) comes from the selected provider card, managed under Settings → Model providers.",
   "settings.modelCapability.imageGeneration.provider.title": "Provider",
   "settings.modelCapability.loadFailed": "Failed to load model capabilities",
-  "settings.modelCapability.nav.asr": "Speech recognition",
   "settings.modelCapability.nav.embedding": "Semantic embedding",
   "settings.modelCapability.nav.imageGeneration": "Image generation",
-  "settings.modelCapability.nav.tts": "Speech synthesis",
   "settings.modelCapability.provider.createFirst": "Create an API Key provider card",
   "settings.modelCapability.provider.incomplete":
     "{name} (missing API key / Base URL; selected card cannot send requests)",
   "settings.modelCapability.provider.unselected": "No provider selected",
   "settings.modelCapability.saveFailed": "Save failed. Please try again.",
   "settings.modelCapability.saved": "Saved",
-  "settings.modelCapability.tts.apiKey.description":
-    "Stored encrypted; effective on the next announcement. Clearing and saving removes the key.",
-  "settings.modelCapability.tts.apiKey.title": "Speech synthesis API key",
-  "settings.modelCapability.tts.baseUrl.placeholder": "e.g. https://api.siliconflow.cn/v1",
-  "settings.modelCapability.tts.baseUrl.title": "Vendor API base URL",
-  "settings.modelCapability.tts.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.tts.engine.cloud": "Cloud engine",
-  "settings.modelCapability.tts.engine.description":
-    "Cloud engine is used only when its endpoint config is complete; otherwise announcements use system speech.",
-  "settings.modelCapability.tts.engine.label": "Announcement engine",
-  "settings.modelCapability.tts.engine.system": "System speech",
-  "settings.modelCapability.tts.model.placeholder": "e.g. fnlp/MOSS-TTSD-v0.5",
-  "settings.modelCapability.tts.model.title": "Announcement model",
-  "settings.modelCapability.tts.preview.action": "Preview",
-  "settings.modelCapability.tts.preview.description":
-    "Synthesizes a fixed sentence with the current configuration and plays it; failures show the specific reason.",
-  "settings.modelCapability.tts.preview.failed": "Preview failed: {message}",
-  "settings.modelCapability.tts.preview.loading": "Synthesizing…",
-  "settings.modelCapability.tts.preview.ok": "Preview playback started",
-  "settings.modelCapability.tts.voice.placeholder": "Vendor voice id (empty = vendor default)",
-  "settings.modelCapability.tts.voice.title": "Cloud engine voice",
-  "settings.modelCapability.tts.voice.volcano.description":
-    "Volcano synthesizes per voice (voice_type): pick a built-in voice; a manually entered voice id is preserved.",
-  "settings.modelCapability.tts.voice.volcano.placeholder": "Pick a voice (required)",
-  "settings.modelCapability.tts.voice.volcano.title": "Voice",
   "settings.modelCapability.unavailable":
     "Model capabilities are managed by the local desktop host and unavailable in this context.",
   "settings.modelCapability.vendor.apiKey.label": "API Key",
@@ -9561,8 +9518,6 @@ const enUS: Record<string, string> = {
     "SiliconFlow API key (starts with sk-), shared with chat models.",
   "settings.modelCapability.vendor.credentialHint.volcano":
     "Volcano Engine: new speech console (console.volcengine.com/speech/new) takes a single API key (outbound via the desktop proxy in-app).",
-  "settings.modelCapability.vendor.credentialHint.volcano.asr":
-    "Streaming ASR: enable “Streaming Speech Recognition” in the Volcano speech console; use a single API key (same console as TTS — one key works for both); default model volc.seedasr.sauc.duration.",
   "settings.modelCapability.vendor.customGroup": "Custom endpoints",
   "settings.modelCapability.vendor.description":
     "Pick a built-in voice provider or a custom endpoint card; the API key is stored once on the selected provider card and reusable by other capabilities.",
@@ -9570,7 +9525,6 @@ const enUS: Record<string, string> = {
   "settings.modelCapability.vendor.needsKey": "no API key",
   "settings.modelCapability.vendor.optionState": "{name} ({state})",
   "settings.modelCapability.vendor.title": "Voice provider",
-  "settings.voice.title": "Voice",
   "sidePane.team": "Team",
   "team.board.completed": "Completed",
   "team.board.inProgress": "In progress",
@@ -9714,97 +9668,6 @@ const enUS: Record<string, string> = {
   "team.task.status.cancelled": "cancelled",
   "team.task.status.failed": "failed",
   "team.ui.managerBadge": "Manager",
-  "voice.ann.indicator": "Announcing",
-  "voice.ann.indicatorAria": "Voice announcement in progress",
-  "voice.ann.permission.truncated": " (content truncated, see the card)",
-  "voice.ann.stop.aria": "Stop announcement",
-  "voice.brief.prefix": "Running {tool} {target}",
-  "voice.brief.truncated": " (target truncated)",
-  "voice.dictation.draftSessionName": "Draft",
-  "voice.dictation.error.aborted": "Dictation ended.",
-  "voice.dictation.error.device":
-    "Cannot access the microphone device. Check the device connection.",
-  "voice.dictation.error.network":
-    "Speech service unavailable (the system engine may be limited in desktop builds). Inserted text was kept; switch to a cloud ASR engine in Settings → Model Capabilities → Speech Recognition.",
-  "voice.dictation.error.permission":
-    "Microphone permission was denied. Allow it in system settings and try again.",
-  "voice.dictation.preview.clear": "Clear",
-  "voice.dictation.preview.hint": "Listening…",
-  "voice.dictation.recordingIndicatorAria": "Recording voice, target session: {session}",
-  "voice.dictation.requestingMic": "Waiting for microphone permission…",
-  "voice.dictation.requestingMicTimeout":
-    "Timed out waiting for microphone permission and stopped. Allow the microphone in system settings and try again.",
-  "voice.dictation.restoreLast": "Restore last transcription",
-  "voice.dictation.sessionGone": "The session was closed and dictation stopped.",
-  "voice.dictation.status.recording":
-    "Listening · Click again to stop (hold to talk, release to stop)",
-  "voice.dictation.stop": "Stop dictation",
-  "voice.entry.mic.start.aria": "Start voice dictation",
-  "voice.entry.mic.stop.aria": "Stop voice dictation",
-  "voice.entry.mic.tooltip":
-    "Voice dictation: click to start, click again or press Esc to stop; text lands in the composer for review before sending",
-  "voice.settings.announcement.enable.description":
-    "Read the assistant answer aloud when a turn completes; announcement follows the focused session.",
-  "voice.settings.announcement.enable.label": "Turn-end announcement",
-  "voice.settings.announcement.lang.auto": "Follow interface language",
-  "voice.settings.announcement.lang.description":
-    "Applies to the system speech engine only; the cloud engine detects the language automatically.",
-  "voice.settings.announcement.lang.en": "English (US)",
-  "voice.settings.announcement.lang.label": "Announcement language",
-  "voice.settings.announcement.lang.zh": "中文（普通话）",
-  "voice.settings.announcement.outputDisclosure":
-    "Announcements play through the system default output device; unplugging Bluetooth or muting the system may route audio to speakers. Press the stop button on the announcement indicator to mute immediately.",
-  "voice.settings.announcement.rate.invalidWarning":
-    "Rate must be between 0.5 and 2; the last saved value was restored.",
-  "voice.settings.announcement.rate.label": "Announcement rate",
-  "voice.settings.announcement.voice.default": "System default",
-  "voice.settings.announcement.voice.label": "Announcement voice",
-  "voice.settings.announcement.voice.loading": "Loading system voices…",
-  "voice.settings.announcement.voice.preview": "Preview",
-  "voice.settings.announcement.voice.previewText":
-    "Hello, this is a preview of the current announcement voice and rate.",
-  "voice.settings.description":
-    "Dictation turns speech into composer text (review before sending); announcement reads assistant answers aloud. Both are off by default. Speech engine and vendor endpoints moved to Model Settings → Model capabilities.",
-  "voice.settings.dictation.entry.description":
-    "When off, the dictation entry is hidden and microphone permission is never requested.",
-  "voice.settings.dictation.entry.label": "Show microphone button in the composer",
-  "voice.settings.dictation.holdKey.description":
-    "Tap once to start, tap again to finish (hands-free); or hold to talk and release to finish (works alongside the mic button). The right Meta key is recommended (⌘ on macOS / Win on Windows, works out of the box); for Fn, set System Settings → Keyboard → “Press 🌐 key to” to “Do Nothing” first.",
-  "voice.settings.dictation.holdKey.fn": "Fn (🌐)",
-  "voice.settings.dictation.holdKey.label": "Hold-to-talk key",
-  "voice.settings.dictation.holdKey.off": "Off",
-  "voice.settings.dictation.holdKey.rightAlt": "Right ⌥",
-  "voice.settings.dictation.holdKey.rightMeta": "Right Meta (recommended)",
-  "voice.settings.dictation.holdKey.rightMeta.mac": "Right ⌘ (recommended)",
-  "voice.settings.dictation.holdKey.rightMeta.win": "Right Win (recommended)",
-  "voice.settings.dictation.hybridPreview.description":
-    "While holding with a cloud ASR engine, show live preview via system speech recognition; the final text written on release comes from the cloud engine.",
-  "voice.settings.dictation.hybridPreview.label": "Live transcription preview",
-  "voice.settings.dictation.lang.auto": "Follow interface language",
-  "voice.settings.dictation.lang.en": "English (US)",
-  "voice.settings.dictation.lang.label": "Dictation language",
-  "voice.settings.dictation.lang.zh": "中文（普通话）",
-  "voice.settings.persona.custom": "Custom",
-  "voice.settings.persona.description":
-    "Choosing a persona applies the announcement voice, cloud voice, rate, and language in one shot; changing any of them manually switches this back to “Custom”.",
-  "voice.settings.persona.label": "Announcement persona",
-  "voice.settings.persona.preset.brisk": "Brisk",
-  "voice.settings.persona.preset.composed": "Composed",
-  "voice.settings.persona.preset.narration": "Narration",
-  "voice.settings.persona.preset.standard": "Standard",
-  "voice.settings.privacy.acknowledge": "I have read and understood this",
-  "voice.settings.privacy.asr":
-    "Speech recognition engine & data flow: Dictation uses your browser/system built-in speech recognition (Web Speech API) by default. Audio and transcripts are processed by that engine's cloud service; Drora stores no audio itself. If another engine is added, its data handler will be disclosed here.",
-  "voice.settings.privacy.mic":
-    "Microphone boundaries: The microphone turns on only after you press the mic button, a recording indicator stays visible while recording, and Esc or a second press stops it immediately. Drora has no background listening or always-on mode; transcripts and audio are never written to logs.",
-  "voice.settings.privacy.persistence":
-    "Persistence of dictated text: Once you send it, dictated text is treated exactly like typed text — it is stored in the session transcript, can be exported or shared with the session, and is not auto-deleted. Dictation may contain credentials or paths; please review it in the composer before sending.",
-  "voice.settings.privacy.title": "Voice privacy notice",
-  "voice.settings.title": "Voice",
-  "voice.settings.toolBrief.enable.description":
-    'Spoken hints about the tool currently running (e.g. "Editing foo.ts") between announcements.',
-  "voice.settings.toolBrief.enable.label": "Tool briefs",
-  "voice.source.fromVoice": "From voice",
   "webRemoteControl.qr.renderFailed": "Failed to render QR code",
   "webRemoteControl.relay.description":
     "Connects through the official cloud relay — your phone does not need to be on the same network. Phone page hosted by z.ai.",

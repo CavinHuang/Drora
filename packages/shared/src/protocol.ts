@@ -297,28 +297,6 @@ export interface AppSettings {
   embeddedBrowserAllowInsecureCertificates?: boolean;
   /** 文件树单击本地 .html 文件时在内置浏览器打开（默认 false：沿用源码预览）。右键「打开」始终是源码预览。 */
   fileTreeHtmlClickOpensBrowser?: boolean;
-  /**
-   * 语音九键 wire 面（specs/voice-agent-integration.md §6.1，全部 optional：
-   * undefined 走 validationAppSettings default——入口默认隐藏、播报默认关、
-   * 隐私披露未确认）。键名与 contracts/voice.ts VOICE_SETTINGS_KEYS 一一对应。
-   */
-  voiceComposerEntryHidden?: boolean;
-  voiceAnnouncementEnabled?: boolean;
-  voiceAnnouncementVoice?: string;
-  voiceAnnouncementRate?: number;
-  voiceDictationLang?: string;
-  /** 播报语言（spec §9.7.5；空串 = 自动 = UI locale）。 */
-  voiceAnnouncementLang?: string;
-  /** persona 显示键（spec §9.7.8；设置面显示派生单处消费，运行时零读路径）。 */
-  voicePersonaId?: string;
-  voiceToolBriefEnabled?: boolean;
-  voicePrivacyDisclosureAcknowledged?: boolean;
-  /** 长按听写持键（spec §5.5.1；枚举单一出处 contracts/voice.ts，undefined 走 default "off"）。 */
-  voiceDictationHoldKey?: import("./contracts/voice.js").VoiceDictationHoldKey;
-  /** 混合流式预览（spec §5.5.2；undefined 走 default true）。 */
-  voiceDictationHybridPreview?: boolean;
-  /** §5.6 系统级听写总开关（undefined 走 default false；键名对应 VOICE_SETTINGS_KEYS.globalDictationEnabled）。 */
-  voiceGlobalDictationEnabled?: boolean;
   /** 人类用户主动打开 Browser tab 时的一次性显示偏好；Agent Browser Use 不读写。 */
   embeddedBrowserViewportPreference?: EmbeddedBrowserViewportPreference;
   /**

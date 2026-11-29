@@ -235,10 +235,8 @@ import {
 } from "@/composer-edit-mode/index.js";
 import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.js";
 // Drora 自研面（specs/upstream-v3.18.0-migration.md §1 例外 3）：窗口级 Esc 停止生成
-// 监听提取（§9.9.4-L3）与厂商语音播报——与上游 escapeStop/voice-input 双入口共存（D6）。
+// 监听提取，与上游 escapeStop 入口共存。
 import { usePaneEscapeStopGeneration } from "@/v4/paneEscapeStopGeneration.js";
-import { useVoiceAnnouncement } from "@/voice/useVoiceAnnouncement.js";
-import { AnnouncementIndicator } from "@/voice/AnnouncementIndicator.js";
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
@@ -949,13 +947,6 @@ export function SessionPane({
     () => (shareActive ? buildConversationTurnRenderUnits(snapshot?.rows.window ?? []) : null),
     [shareActive, snapshot?.rows.window],
   );
-  // 语音播报需要持续跟随轮尾（specs/voice-agent-integration.md §9.3），与分享弹窗开关无关；
-  // 上游 v3.17.1 把 shareRenderUnits 改为分享打开时才构建，语音腿改为独立无条件构建
-  //（输入与 HEAD 时代的 shareRenderUnits 相同，行为不变）。
-  const voiceRenderUnits = useMemo(
-    () => buildConversationTurnRenderUnits(snapshot?.rows.window ?? []),
-    [snapshot?.rows.window],
-  );
   const shareItems = useMemo(
     () =>
       shareRenderUnits
@@ -977,26 +968,6 @@ export function SessionPane({
     () => shareItems.filter((item) => !item.isRunning),
     [shareItems],
   );
-  // 语音播报腿接线（specs/voice-agent-integration.md §9.3）：每 pane 一个 planner 实例，
-  // 仅 focused pane 消费轮尾/权限段（非 focused 不播不排队 §4.1），双 pane 同时 focused
-  // 由播报 claim 仲裁（§3.5）。handleStop 在下方定义，经懒引用解 hook/handler 循环。
-  const voiceStopDispatchRef = useRef<((source: "button" | "escape" | "voice") => void) | null>(
-    null,
-  );
-  const voiceAnnouncement = useVoiceAnnouncement({
-    focused,
-    sessionId,
-    workspacePath,
-    workspaceIdentity,
-    units: voiceRenderUnits,
-    pendingInteractions: snapshot?.pendingInteractions,
-    requestTaskStop: () => voiceStopDispatchRef.current?.("voice"),
-    // §9.9.3-M11：远控壳播报腿门控——对齐 mic 入口的 §8.2/§8.3 冻结（远控 pane
-    // 零消费零出声；hook 保持整挂载，消费 effect 以 focused && !isWebRemoteControl 为门）。
-    isWebRemoteControl: compactForRemoteControl,
-  });
-  const voiceNotifyExternalStopRef = useRef(voiceAnnouncement.notifyExternalTaskStop);
-  voiceNotifyExternalStopRef.current = voiceAnnouncement.notifyExternalTaskStop;
   useEffect(() => {
     if (!sessionId || !shareActive) return;
     const rowsById = new Map((snapshot?.rows.window ?? []).map((row) => [row.rowId, row]));
@@ -5426,7 +5397,7 @@ export function SessionPane({
 
   // 误停排障需要区分按钮与 Esc；普通 info 在生产禁用，必须走生命周期日志。
   const handleStop = useCallback(
-    (source: "button" | "escape" | "voice") => {
+    (source: "button" | "escape") => {
       const current = snapshotRef.current;
       if (!sessionId || !current?.control.canStop) {
         logger.lifecycle.info("[v4-pane] stop 命令被跳过（无可停执行）", {
@@ -5450,13 +5421,9 @@ export function SessionPane({
       ).catch((error) => {
         logger.lifecycle.warn(`[v4-pane] stop 失败: ${String(error)}`);
       });
-      // §3.3 FD-1：任务被任何停止面取消（TID_V4_STOP / Esc 停止生成 / 语音层③）——播报
-      // 同步静音经 Cancelling 回 AnnIdle；TID_V4_STOP 的渲染条件与点击链零改动。
-      voiceNotifyExternalStopRef.current();
     },
     [dispatchCommand, sessionId],
   );
-  voiceStopDispatchRef.current = handleStop;
 
   const handlePauseGoal = useCallback(() => {
     const current = snapshotRef.current;
@@ -6935,14 +6902,6 @@ export function SessionPane({
               </span>
             </div>
           </div>
-        ) : null}
-        {/* 语音播报中指示（§9.3 / TV-6 行外 overlay）：仅 focused pane 渲染；内含
-            TID_VOICE_ANN_STOP 层①停止按钮（FD-1 唯一静音载体，零协议）。 */}
-        {focused ? (
-          <AnnouncementIndicator
-            phase={voiceAnnouncement.indicatorPhase}
-            onStopPressed={() => voiceAnnouncement.planner.notifyStopPressed()}
-          />
         ) : null}
         <ConversationHeader
           title={snapshot?.meta.title ?? ""}

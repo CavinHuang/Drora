@@ -55,7 +55,7 @@ export interface ImageGenerationServiceDependencies {
   fetchImpl?: typeof fetch;
 }
 
-/** https 强制；localhost/127.0.0.1/[::1]/*.localhost 明文例外（照 voiceVendorBaseUrl 规则）。 */
+/** https 强制；localhost/127.0.0.1/[::1]/*.localhost 明文例外（https 强制、本机地址明文例外）。 */
 function isUsableBaseUrl(baseUrl: string): boolean {
   try {
     const parsed = new URL(baseUrl);

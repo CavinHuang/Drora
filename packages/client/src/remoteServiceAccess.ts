@@ -114,7 +114,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
   // （server/stdio/远程 Host 不注册），所以必须走 options 显式能力门控——无条件
   // 裸建 getter 会把远端 workspace 的「不可用」劣化成调用期 Unknown channel 报错。
   // 修复依据：本 getter 缺失时 useModelCapabilities 恒 service=null，模型设置页
-  // 五个能力条目恒「不可用」、语音 asr/tts 档案消费恒缺省（同 obsidianVaultService
+  // 能力条目恒「不可用」、图像生成档案消费恒缺省（同 obsidianVaultService
   // 曾因合并丢失的事故形态，见上方 eff2ee71 注释）。
   readonly modelCapabilitiesService?: IModelCapabilitiesService;
   readonly providerProvisioningStatusService?: IProviderProvisioningStatusService;

@@ -7,7 +7,6 @@ export type {
 } from "./cloudContent.js";
 export * from "./desktopPet.js";
 export * from "./contracts/desktopPet.js";
-export * from "./contracts/voice.js";
 export * from "./contracts/persona.js";
 // 模型能力档案契约（specs/model-capabilities.md §3；批次一新增，仅追加）。
 export * from "./contracts/modelCapabilities.js";

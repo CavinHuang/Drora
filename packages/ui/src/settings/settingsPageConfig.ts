@@ -24,7 +24,6 @@ import {
   HardDrive,
   Keyboard,
   FileSearch,
-  Mic,
   RefreshCw,
   User,
 } from "lucide-react";
@@ -176,16 +175,6 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     icon: HardDrive,
     titleId: "settings.remoteDevicesTitle",
     contentTitleId: "settings.remoteDevicesTitle",
-    groupId: "basics",
-  },
-  // 语音（听写/播报）：同属输入/输出能力配置，收在基础设置。
-  // 上游 v4.0.0 把远程设备移到电脑控制正下方，本仓语音分区按「上游在前、自研在后」
-  // 排在远程设备之后。specs/voice-agent-integration.md §6.1；入口/播报默认关，隐私披露
-  // 确认门见 §6.2。
-  {
-    id: "voice",
-    icon: Mic,
-    titleId: "settings.voice.title",
     groupId: "basics",
   },
   // 键盘快捷键收纳在基础设置尾部，位于远程设备之后。

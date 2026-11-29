@@ -15,7 +15,6 @@ import {
   seedSettings,
   getE2EAppDataPaths,
   waitForTestIdByDom,
-  switchToWorkspaceRendererWindow,
 } from "#e2e/helpers/desktop-app";
 
 async function remoteStatus() {
@@ -269,11 +268,6 @@ describe("桌面 OAuth 凭据完成事件", () => {
       webRemoteControlLastEnabledContext: { workspacePath: DEFAULT_WORKSPACE },
     });
     await browser.reloadSession();
-    // 修复原因（2026-11-28，v4.0.0 落地后真机验收）：重载会话后驱动的「当前窗口」可能落在启动期
-    // 预建的语音转写指示窗（voice-transcript.html，没有 window.zcode）上，此后 remoteStatus 的
-    // 抛错不会被 waitUntil 重试，整例必败（本机 3 次诊断 1 次命中，命中时当前句柄即该窗口）。
-    // 先切回工作区主窗口，再轮询远控状态。
-    await switchToWorkspaceRendererWindow(DEFAULT_WORKSPACE, 30_000);
     await browser.waitUntil(async () => (await remoteStatus()).status === "running", {
       timeout: 15_000,
       timeoutMsg: "中国区主身份没有启动远控",

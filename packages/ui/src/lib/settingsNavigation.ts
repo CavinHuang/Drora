@@ -30,7 +30,6 @@ export type SettingsSectionId =
   | "hooks"
   | "workspaceFileSearch"
   | "computerUse"
-  | "voice"
   | "automations"
   | "shortcuts";
 
@@ -69,7 +68,7 @@ export interface SettingsSectionIntentEventDetail {
   pluginScopeKey?: string;
   usageTab?: SettingsUsageTabTarget;
   modelProviderId?: string;
-  /** 模型能力条目深链（specs/model-capabilities.md §12 F-5）：直达五条目之一。 */
+  /** 模型能力条目深链（specs/model-capabilities.md §12 F-5）：直达能力条目。 */
   modelCapabilityPurpose?: string;
   sourceServerId?: string;
   sourceServerDetails?: boolean;
@@ -79,8 +78,8 @@ export interface SettingsSectionIntentEventDetail {
 
 /**
  * 模型设置页深链目标：供应商（providerId）或模型能力条目（capabilityPurpose）
- * 二选一。capabilityPurpose 取值 = shared 的 ModelCapabilityPurpose（"asr" 等，
- * P7 后语音/图像三条目，specs/obsidian-vault-phase2-true-extraction.md §1-C11），
+ * 二选一。capabilityPurpose 取值 = shared 的 ModelCapabilityPurpose（分歧台账 83 后
+ * 只剩 "image-generation"），
  * 由 ModelProviderSection 校验后拼 `capability:` 导航节点 key。
  */
 export interface SettingsModelProviderTarget {
@@ -113,7 +112,6 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "hooks" ||
     value === "workspaceFileSearch" ||
     value === "computerUse" ||
-    value === "voice" ||
     value === "automations" ||
     value === "shortcuts"
   );

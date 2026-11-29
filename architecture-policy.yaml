@@ -2116,31 +2116,6 @@ modules:
       app: .
     owner: agent
 
-  - id: voice
-    roots:
-      - packages/ui/src/voice
-    managed: true
-    requires:
-      - services
-      - shared
-      - ui
-    publicEntrypoints:
-      - packages/ui/src/voice/contract.ts
-      - packages/ui/src/voice/voiceTuning.ts
-      - packages/ui/src/voice/voiceRecordingControl.ts
-      # baseUrl https/localhost 校验器（specs/model-capabilities.md §5.1 连接区模式
-      # 复用；通用 URL 形态校验，非语音专属）。
-      - packages/ui/src/voice/voiceVendorBaseUrl.ts
-      # §15 语音试听公开面（synthesizeOnce/playTtsBlob；settings/model-capabilities
-      # 表单跨模块消费，specs/model-capabilities.md §15.3）。
-      - packages/ui/src/voice/ttsPreview.ts
-      # §15.8 厂商出站 fetch 公开面（createVoiceVendorFetch；settings/model-capabilities
-      # 试听表单跨模块消费，specs/model-capabilities.md §15.8）。
-      - packages/ui/src/voice/voiceVendorFetch.ts
-    layers:
-      adapters: .
-    owner: drora
-
   # shared-contracts：由 architecture:adopt 登记
   - id: shared-contracts
     roots:
@@ -2151,7 +2126,6 @@ modules:
     publicEntrypoints:
       - packages/shared/src/contracts/contract.ts
       - packages/shared/src/contracts/desktopPet.ts
-      - packages/shared/src/contracts/voice.ts
       - packages/shared/src/contracts/persona.ts
       - packages/shared/src/contracts/modelCapabilities.ts
       - packages/shared/src/contracts/pluginEnablement.ts
@@ -2234,7 +2208,6 @@ modules:
       - services
       - shared
       - ui
-      - voice
     publicEntrypoints:
       - packages/ui/src/settings/model-capabilities/index.ts
       - packages/ui/src/settings/model-capabilities/contract.ts
@@ -2897,54 +2870,20 @@ exceptions:
     paths: [apps/drora-cli/packages/obsidian-plugin/src/server/knowledge/review/reviewEngine.ts]
     reason: C1 物理迁入件与 HEAD 逐字节等价（审查引擎 1620 行），拆分违反「迁移 PR 逐文件对照 HEAD 证据」纪律（§8）；本体侧同尺寸原件 P7 拆除时一并处置。
 
-  - id: voice-wiring-test-file-lines
-    rule: max-file-lines
-    paths: [ packages/ui/src/voice/useVoiceAnnouncement.wiring.test.ts ]
-    reason: §13 供应商引用式改造（specs/model-capabilities.md §13.6）新增连接解析 mock 控制柄与门闩用例，测试文件自然越限；语音 wiring 用例拆分另立工单。
-
   - id: window-host-attachment-rpc-policy-existing-edit
     rule: unmanaged-new-file
     paths: [ packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts ]
     reason: 既有文件（v3.16.1 起在库，base/HEAD 均存在）随上游 v3.17.2 内容更新；快照按 a9fe401ee 重生成后条目计数变化引发误判，接管 desktop host 目录不在本轮范围。
-
-  - id: voice-vendor-proxy-handler-unmanaged-dir
-    rule: unmanaged-new-file
-    paths: [ packages/desktop/src/main/voiceVendorProxy.ts, packages/desktop/src/main/doubaoAsrService.ts ]
-
-  - id: voice-transcript-indicator-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/desktop/src/main/voiceTranscriptIndicatorWindow.ts
-      - packages/desktop/src/renderer/voice-transcript/voiceTranscriptApp.tsx
-      - packages/desktop/src/preload/voice-transcript-preload.ts
-      - packages/desktop/src/main/voiceGlobalKeyTapService.ts
-      - packages/desktop/src/main/voiceTextInsertionService.ts
-    reason: §15.8/§16.2 整段+流式代理、§9.6.10 豆包流式 ASR handler（main 持 sauc WS，纯校验+帧编解码+转发）与 §5.5 悬浮指示窗（voiceTranscriptIndicatorWindow 窗口生命周期/voiceTranscriptApp 渲染入口/voice-transcript-preload 最小桥，specs/voice-agent-integration.md §9.6.10+§5.5）以及 §5.6 系统级听写两服务（voiceGlobalKeyTapService 原生 key-tap helper 生命周期/行协议、voiceTextInsertionService 终稿注入=剪贴板快照+⌘V+还原，Proma text-insertion 同款）：白名单/上限/超时全部来自 shared contracts 单一出处，net.fetch/spawn/剪贴板由 desktopMainIpcPlatform 装配注入；desktop main 目录为未受管 legacy 区（与 windowHostAttachmentRpcPolicy 先例同款），接管整个 main 目录不在本轮范围。
 
   - id: team-panel-size
     rule: max-file-lines
     paths: [ packages/ui/src/team/TeamPanel.tsx ]
     reason: TeamPanel 是 team 的唯一显示面（状态头/动作区/任务板/成员卡/消息尾窗共享同一投影模型与命令上抛链）；2026-10-18 审查修复兑现设计 §3.3.2 全部承诺（attention 卡/头像点/依赖缩进/artifactRefs/尾窗）后超线，拆文件会割裂单一派生通道。
 
-  - id: turn-speech-planner-size
-    rule: max-file-lines
-    paths: [ packages/ui/src/voice/turnSpeechPlanner.ts ]
-    reason: 播报规划器是句队列/claim/起播链编排的单一所有者（specs/voice-agent-integration.md §2.3/§3.2/§9.8/F4-F5/§9.9.2-M2-M3）；纯函数（turnSpeechText）、受控面（voiceAnnouncementControl）、端口类型（turnSpeechPlannerTypes）三层已拆出，剩余主体共享 planner 闭包瞬态（sentences/pendingTail/权限窗/起播链代数），继续机械拆分会割裂状态机并扩大与并行 §9.8 批次同文件的合并冲突面。
-
-  - id: turn-speech-planner-test-size
-    rule: max-file-lines
-    paths: [ packages/ui/src/voice/turnSpeechPlanner.test.ts ]
-    reason: 融合批次（§9.8 rebase §9.9）测试取并集：主文件保留顺延/起播链/多 pane 骨架用例并叠加 §9.9.2-M2/M3/H6 语义用例，权限段/打断与 debug 槽位已拆至 turnSpeechPlanner.interrupt.test.ts / .debug.test.ts；再拆会把同一 planner 装配 harness 复制第四份。
-
-  - id: use-voice-dictation-test-size
-    rule: max-file-lines
-    paths: [ packages/ui/src/voice/useVoiceDictation.test.ts ]
-    reason: 融合批次（§9.8 rebase §9.9）测试取并集：§9.8 的 Esc 定向 abort/目标切换/迟到凭据回归与 §9.9.3-M9/§9.9.4-L1/L10 describe 块并列，共享同一 fake adapter/store 复位夹具；按 describe 拆文件会复制 hoisted mock 状态（fakeAdapter/remoteAdapterState 是模块级单例）。
-
   - id: pane-escape-stop-generation-unmanaged
     rule: unmanaged-new-file
     paths: [ packages/ui/src/v4/paneEscapeStopGeneration.ts ]
-    reason: SessionPane 窗口级 Esc 停止生成监听提取（specs/voice-agent-integration.md §9.9.4-L3：注册条件去 canStop 前置 + handler 内现值守卫）——逻辑原样搬家，SessionPane 与 hook 一一对应；v4/ 整目录接管不在本批范围（照 composer-text-append-unmanaged-dir 先例）。
+    reason: SessionPane 窗口级 Esc 停止生成监听提取（注册条件不带 canStop 前置 + handler 内现值守卫）——逻辑原样搬家，SessionPane 与 hook 一一对应；v4/ 整目录接管不在本批范围（specs/upstream-v3.18.0-migration.md §1 例外 3；语音面随分歧台账 83 撤销后保留本 hook）。
 
   - id: team-panel-lint
     rule: disable-count
@@ -2967,47 +2906,11 @@ exceptions:
       - packages/ui/src/ToolCallBlocks/renderers/generate-image.tsx
     reason: Model-capabilities tool card (specs/model-capabilities.md §12 F-1) admitted path-exact; adopting the ToolCallBlocks renderer directory needs a separate module boundary refactor (same pattern as workflow-share-unmanaged-new-files).
 
-  - id: voice-session-store-spec-frozen-location
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/store/voiceSessionStore.ts
-    reason: 语音两条腿状态机（specs/voice-agent-integration.md §3.1/§3.2）；spec 冻结落位 store/ 目录（照 composerAttachmentUploadStore 先例，不做 feature-colocation 豁免），整目录接管 store/ 存量不在本批范围；播报腿唯一写路径经 ui/voice 的 AnnouncementLegControl 受控面进入，状态所有者不变。
-
-  - id: voice-section-settings-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/settings/VoiceSection.tsx
-    reason: 语音设置分节（specs/voice-agent-integration.md §6.1/§6.2/§9.2）；只经 useSettings 读写 appSettings 语音八键与复用 SettingsGroupCard/SettingsRow，不建立新模块边界；settings/ 目录整目录接管不在本批范围（照 shortcut-settings-existing-ui-edit 先例）。
-
-  - id: composer-text-append-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/v4/composer/composerTextAppend.ts
-    reason: composerTextInsertRequest mode="append" 的确定性拼接纯函数（§2.4），唯一消费方是同 unmanaged 聚合的 ConversationComposer 应用分支，无跨模块边界；v4/ 整目录接管不在本批范围。
-
   - id: model-capabilities-hook-unmanaged-dir
     rule: unmanaged-new-file
     paths:
       - packages/ui/src/hooks/useModelCapabilities.ts
     reason: 模型能力档案 hook（specs/model-capabilities.md §4/§5；与 useModelProviders 同构的 UI 服务访问入口）；照 useSettingService 先例落在 hooks/，hooks/ 整目录接管不在本批范围；表单本体在已 adopt 的 ui-model-capabilities 模块。
-
-  - id: voice-announcement-preferences-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/lib/voiceAnnouncementPreferences.ts
-    reason: 播报偏好 reader 收口（specs/voice-agent-integration.md §9.3，照 taskNotificationPreferences.ts:33 先例落在 lib/）；纯函数委托 ui/voice 的 reader，无新模块边界；lib/ 目录整目录接管不在本批范围。
-
-  - id: voice-mic-permission-policy-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/desktop/src/main/voicePermissionPolicy.ts
-    reason: 语音听写 mic 权限双 handler 显式登记（specs/voice-agent-integration.md §9.2 / TV-5 方案：audio 允许、含 video 拒绝、其余保持缺省现状）；照 embeddedBrowserPermissionPolicy 模式的独立单文件策略，不改变既有 desktop main 模块边界；main/ 整目录接管不在本批范围。
-
-  - id: composer-escape-plan-unmanaged-dir
-    rule: unmanaged-new-file
-    paths:
-      - packages/ui/src/prompt-editor/composerEscapePlan.ts
-    reason: composer Esc 仲裁顺序纯函数（§4.4 键位仲裁表；mention/录音/取消优先级单测钉住）；唯一消费方是同 unmanaged 聚合的 ChatPromptEditor，无新模块边界；prompt-editor/ 整目录接管不在本批范围。
 
   # —— v3.17.1 集成（specs/upstream-v3.17.1-migration.md D07）：快照重生成后仅存的两个
   #    非上游路径候选；其余 24 条 unmanaged-new-file 由 upstream-snapshot 按 U2 转换树重生成准入。

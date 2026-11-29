@@ -1603,3 +1603,27 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 自建 relay：本仓独有包 `packages/relay-v2-server`（协议实现、鉴权、`deploy/` 部署链与 standalone 编排），加桌面端切换面——`packages/shared/src/droraEndpoint.ts` 的 `resolveWebRemoteControlEndpointOrigin`、设置键、远控弹窗的「官方/自建」切换区 `WebRemoteControlRelaySourceSection`、`packages/web` 手机页的托管 relay 解析。
 - **形态**：切换式，一次只连一个 relay，不做并行双链路（`specs/relay-v2-server.md` §8.7）。「同时保留」指两条路作为能力并存、由用户在远控弹窗里选择；若要同一台设备同时挂官方与自建两条链路，属新能力，需另立规格。
 - **复核（2026-11-29，在 `df6c229ff` 上）**：切换的两个测试 10/10（含「无设置键时三面走官方链」「设置键非空时三面移到自建 origin」）；自建 relay 服务端 131/131；`verify:v4-build`（自建页烘焙校验）、进程冒烟（设备注册、WS 鉴权与配对、SIGTERM 优雅停机）、同源冒烟（页面与 65 个资产 200、无凭据 401、healthz 五字段、2,499 个文本资产无官方域）全过。未跑：桌面 E2E 与真机远控。
+
+## 台账 83：语音——本仓自研实现全部撤销，只保留官方的语音输入（2026-11-29 登记）
+
+- **用户裁定（原话）**：「语音 去除我们自己的实现，包括供应商和我们自己的实现注入等逻辑，全部清除，只使用官方的实现」。
+- **官方 v4.0.0 自带的语音面（保留，回到官方原文）**：输入框的语音按钮与快捷键（`packages/ui/src/voice-input/`）、麦克风权限引导、桌面麦克风权限模块（`packages/desktop/src/main/microphone-access/`）、官方服务端 ASR（`packages/services/src/voice-input/`），以及官方的 E2E、快捷键命令与文案键。本仓在这些文件里的改动全部是语音接入的加法，逐块摘掉。
+- **撤销清单**：
+  1. 供应商与档案：模型能力档案里的 `asr`、`tts` 两个用途（契约 schema 与默认值、设置表单 `AsrCapabilityForm`／`TtsCapabilityForm`、供应商注册表 `voiceVendorRegistry`、`VoiceVendorProviderRow`、导航图标）；六种识别与合成适配器（豆包流式 ASR、云端 TTS、系统语音合成、浏览器 Web Speech、远端 ASR、对官方服务端 ASR 的收编封装）；桌面主进程的 `doubaoAsrService.ts` 与 `voiceVendorProxy.ts`。
+  2. 轮尾播报：`packages/ui/src/voice/` 全目录（播报规划、打断词、工具简报、单播报者 claim、流式播放、指示条、隐私披露弹窗、输入框语音入口）、`voiceSessionStore`、`voiceAnnouncementPreferences`。
+  3. 听写：长按 Fn 听写与系统级听写（macOS 按键监听 Helper 的源码、构建脚本与随包二进制，打包配置与运行时资产脚本里的条目）、听写指示窗（preload、页面与入口）、文本注入服务、全局按键服务、权限策略、启动期麦克风授权探针（台账 76 R14）。
+  4. 契约与设置：`packages/shared/src/contracts/voice.ts`；输入来源 schema 的 `voice` 变体（shared 与 CLI contracts 两处）；`voiceComposerEntryHidden` 等九个 `voice*` 设置键；voice 族的 ServiceChannels、Platform 接口与 test-id 增项。
+  5. 接线：桌面主进程、preload、renderer 平台桥、host、插件沙箱模块、tsup 与 vite 入口、services 装配里的本仓语音注入；`ConversationComposer`、`SessionPane`、`ChatPromptEditor`、`LexicalChatInput`、设置页（语音分区、导航、页面配置）里的语音块；本仓追加文案块里的 `voice.*` 键。
+  6. 配套：语音测试与 E2E 用例、CI 步骤、测试清单、架构策略条目、用例目录与 E2E 覆盖矩阵里的语音用例。
+- **对齐后的行为**：输入框语音按钮走官方链路（官方服务端 ASR）；没有轮尾播报、没有听写、没有供应商配置；设置页没有「语音」分区；模型能力档案只剩「图像生成」一个条目。人格系统的音色设置随语音分区一并消失（人格本体不动）。
+- **已存数据**：`voice*` 设置键与模型能力档案里的 `asr`／`tts` 条目不再读取，不做迁移（见落地记录里的读入处理）。
+- **不在范围**：官方语音输入本体；模型能力的「图像生成」条目；`docs/` 下语音接入的设计报告与验证记录留档。
+- **落地记录（2026-11-30，集成分支）**：189 个文件（约 +570 / −27,160，含台账与架构快照）。与官方的文件级差异 519 → 511：8 个上游派生文件回到与官方逐字相同（CLI contracts 的 `session.port.ts`、shared 的 `input-intent.ts`、`settingService.ts`、`desktopMainIpcPlatform.ts`、`vite.config.ts`、`ensure-local-runtime-assets.mjs`、`ChatPromptEditor.tsx`、远控鉴权的会话事件 E2E），没有新进入差异集的文件；本仓独有文件 7,949 → 7,838（删 113 个；新增 `capabilityBaseUrl.ts` 及其测试——供应商 base URL 的归一化原属语音接入，图像生成条目仍在用）。
+- **只摘语音块、其余本仓块保留的上游派生文件（34 个）**：桌面端的 `main/index.ts`、`preload/index.ts`、`host/index.ts`、`desktopPlatform.ts`、`tsup.config.ts`、`electron-builder.config.js`、`package.json` 与两个运行时资产脚本；shared 的 `index.ts`、`channels.ts`、`platform.ts`、`protocol.ts`、`validationAppSettings.ts`、`test-ids.ts`；client 的 `globals.d.ts`；UI 的 `SessionPane.tsx`、`ConversationComposer.tsx`、`useComposerTextInsertApplied.ts`、两个 store 文件、设置页、导航、模型能力表单、样式与两种语言的文案块；`architecture-policy.yaml`、用例目录与 E2E 覆盖矩阵。
+- **保留的非语音面**：输入框的多槽定向插入（`composerTextInsertRequests` 的 `targetSessionId` 槽，Agents Team 的按会话预填在用）保留，只删掉语音播报专用的追加模式（`composerTextAppend` 与 store 里的 `append` 写路径）；窗口级 Esc 停止生成（`usePaneEscapeStopGeneration`，`specs/upstream-v3.18.0-migration.md` §1 例外 3）保留为非语音能力，摘掉它与录音态的耦合。
+- **读入处理**：旧 AppSettings 的 `voice*` 键、档案里的 `asr`／`tts` 条目、`credentials.json` 里的语音凭据键不再读取，也不删除；`asr`／`tts` 由档案 schema 按未知键丢弃，下一次写盘即物理清除。首启不再有「旧语音设置 → 档案」的迁移，读路径不落盘，档案只在 §13 建卡迁移或 `update` 时写入；`migratedFromLegacySettings` 字段保留只为兼容已落盘的档案，服务不再改写它。
+- **E2E 回到官方形态的一处**：远控鉴权的会话事件 E2E 里「`reloadSession()` 后先切回工作区主窗口」的补丁随语音转写指示窗一起删除——该补丁的根因窗口（启动期预建、没有页面桥）已不存在。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错；lint 801 警告 0 错误（上一轮 808，减少的 7 条都在删除的语音文件里），与上一轮逐条归一对比新增 0 条，改动的 React 文件没有新增 hooks 诊断（`SessionPane.tsx` 两处 exhaustive-deps 的缺失项集合不变，只是消息里的顺序变了）；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 255 个文件 1,749 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同上一轮）、已登记的负载敏感 1 条；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **门禁过程中查到并改正的问题**：段门首轮全量架构检查报 `packages/shared/src/contracts/module.ts` 的公开入口清单里还挂着已删的 `voice.ts`，摘掉后通过（`--changed` 不覆盖这一项）；首轮 `test:drora` 有 2 条失败，都在重写的 `modelCapabilitiesService.test.ts`——一条断言的是已撤销的旧语音设置迁移在首启落盘，一条是夹具取了自建的空凭据库而不是注入的那个；按现状改正断言后通过，服务实现没有为此改动。
+- **测试环境上的两次假红（都不涉及本批改动）**：①首轮 CLI 包在 `tui-login-polling.test.ts` 上停滞 26 分钟后机器合盖睡眠（电量 10%）约两小时，唤醒后仍未结束，终止该子进程让余下用例跑完；该文件单独运行 13/13、整包复跑 555 通过，停滞原因未定位；首轮 adapters 的 `skill-catalog`「publishes new and removed skill directories」等待 5 秒超时，单独 15/15 三轮、整包复跑通过。②机器唤醒后的会话环境在 PATH 最前面带上了官方桌面端的 `~/.zcode/preinstalled-tools/production/bin`，adapters 的 `preinstalled-tools`「finds entries published and removed…」因此必败——夹具把 `process.env.PATH` 拼在临时目录后面，`command -v` 找到机器上真实的 `zcode-soffice`（带该条目 3/3 失败，去掉 3/3 通过）；门禁环境去掉该条目后整包通过。
+- **未跑**：桌面 E2E、真机上的官方语音输入、打包产物里按键监听 Helper 不再随包的安装验证。

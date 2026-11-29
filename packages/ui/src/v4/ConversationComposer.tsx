@@ -108,8 +108,6 @@ import {
   useVoiceInputShortcut,
   VoiceInputButton,
 } from "@/voice-input/index.js";
-import { resolveOfficialVoiceButtonVisible } from "@/voice/voiceComposerEntryState.js";
-import { useVoiceEntrySupport } from "@/voice/useVoiceEntrySupport.js";
 import { ImagePreviewDialog } from "@/components/ai-elements/image-preview-dialog.js";
 import {
   ChatMediaAttachmentPreviewDialog,
@@ -118,11 +116,8 @@ import {
 import type { LexicalChatInputHandle } from "@/LexicalChatInput.js";
 import { ChatPromptEditor } from "@/prompt-editor/ChatPromptEditor.js";
 import { usePromptEditorDragState } from "@/prompt-editor/usePromptEditorDragState.js";
-import { consumeVoiceRecordingEscape } from "@/store/voiceSessionStore.js";
-import { V4ComposerVoiceEntry } from "@/voice/V4ComposerVoiceEntry.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { advanceComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
-import { appendComposerText } from "@/v4/composer/composerTextAppend.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
@@ -296,8 +291,7 @@ export interface ExternalTextInsertRequest {
   requestId: number;
   text: string;
   mention?: ComposerMentionPrefill;
-  /** mode="append"：语音听写逐句追加（§2.4），应用侧不覆盖既有正文。 */
-  mode?: "replace" | "prepend-if-missing" | "append";
+  mode?: "replace" | "prepend-if-missing";
   /** 路由元数据（缺口9）：消费门在 SessionPane（按会话定向），composer 本体不读。 */
   targetSessionId?: string | null;
 }
@@ -369,19 +363,6 @@ export function applyExternalTextInsertRequestToComposer({
     updateText(inputApi.getMarkdown());
     scheduleDraftPersist();
     requestFocus();
-    return request.requestId;
-  }
-  if (request.mode === "append") {
-    // 语音听写追加（specs/voice-agent-integration.md §2.4）：读当前正文拼接后整体回写，
-    // 用户已编辑内容保留、新句在尾部；不抢焦点（录音中用户可能正在别处编辑）。
-    const merged = appendComposerText(inputApi.getMarkdown(), request.text);
-    if (merged.includes("](plugin://")) {
-      inputApi.setTextWithPluginMentions(merged);
-    } else {
-      inputApi.setText(merged);
-    }
-    updateText(merged);
-    scheduleDraftPersist();
     return request.requestId;
   }
   if (request.mention && request.text.startsWith(request.mention.markdown)) {
@@ -799,25 +780,9 @@ function ConversationComposerImpl({
     enabled: !isWebRemoteControl,
     blocked: voiceInputBlocked,
   });
-  // §11 收编互斥门（specs/voice-agent-integration.md §11，2026-11-15 用户裁定 D6 升级）：
-  // 官方服务端 ASR 已收编为自研听写的第 4 引擎（engine=official 时自研 mic 入口经
-  // officialServerAsrAdapter 桥接官方链路）——mic 入口收敛为单入口：自研 voice 入口
-  // 可见时官方 VoiceInputButton 不渲染。可见性判定单一出处 =
-  // voiceComposerEntryState.resolveVoiceComposerEntryView（经 useVoiceEntrySupport 汇聚，
-  // 与自研入口 useVoiceComposerEntry 共用同一派生，不建第二判定源）。
-  // E2E 兼容（packages/desktop/test/e2e/ui-shell/composer/composer-voice-input.test.ts 17 例）：
-  // 测试环境默认 voiceComposerEntryHidden=true（!== false 判定，§6.1 开关 1 默认隐藏）→
-  // 自研入口不可见 → 本门条件为真 → 官方按钮照常渲染，17 例语义零变化。
-  const selfVoiceEntrySupport = useVoiceEntrySupport({ isWebRemoteControl });
   const settleVoiceInput = voiceInput.settle;
-  // 台账 44：官方语音按钮与官方语音快捷键共用同一互斥条件——自研语音入口可见时，
-  // 官方按钮不渲染，官方快捷键也不得注册（否则按钮已让位、快捷键仍抢占同一热键）。
-  const officialVoiceButtonVisible = resolveOfficialVoiceButtonVisible({
-    officialAvailable: voiceInput.available && remoteAvailable,
-    selfVoiceEntryVisible: selfVoiceEntrySupport.view.visible,
-  });
   const voiceInputShortcut = useVoiceInputShortcut({
-    enabled: officialVoiceButtonVisible && !voiceInputBlocked,
+    enabled: voiceInput.available && remoteAvailable && !voiceInputBlocked,
     ownsEvent: ownsKeyboardShortcut,
     inputApiRef,
     state: voiceInput.state,
@@ -2767,11 +2732,7 @@ function ConversationComposerImpl({
             />
           </span>
         ) : null}
-        {/* §11 收编互斥门（D6 升级）：自研 voice 入口可见时官方按钮让位（单入口，
-            engine=official 时自研入口即承载官方服务端 ASR）；默认 voiceComposerEntryHidden=true
-            → 自研入口不可见 → 官方按钮照常渲染（官方 wdio E2E 17 例基线不变）。
-            谓词单一出处 resolveOfficialVoiceButtonVisible（voiceComposerEntryState 纯函数层）。 */}
-        {officialVoiceButtonVisible ? (
+        {voiceInput.available && remoteAvailable ? (
           <VoiceInputButton
             state={voiceInput.state}
             onToggle={voiceInput.toggle}
@@ -2823,13 +2784,13 @@ function ConversationComposerImpl({
       canSend,
       activeConfigPicker,
       composerPhase,
+      voiceInput.available,
       voiceInput.state,
       voiceInput.toggle,
       voiceInput.subscribeLevel,
       voiceInput.permissionGuide,
       voiceInputShortcut,
       voiceInputBlocked,
-      officialVoiceButtonVisible,
       composerUsage,
       disabled,
       modelSelectionPending,
@@ -2924,14 +2885,6 @@ function ConversationComposerImpl({
           remoteSessionId={remoteSessionId}
           isWebRemoteControl={isWebRemoteControl}
           currentSessionBusy={canStop}
-        />
-        {/* 语音听写入口（specs/voice-agent-integration.md §9.2）：可见性/能力/隐私门
-            全部在入口内部判定，composer 只传绑定目标（本 composer 的会话）。 */}
-        <V4ComposerVoiceEntry
-          sessionId={sessionId}
-          workspacePath={workspacePath}
-          workspaceIdentity={workspaceIdentity}
-          isWebRemoteControl={isWebRemoteControl}
         />
       </>
     ),
@@ -3140,7 +3093,6 @@ function ConversationComposerImpl({
           enableMentionPanel
           leadingActions={leadingActionsNode}
           submitControl={submitControlNode}
-          onVoiceRecordingEscape={consumeVoiceRecordingEscape}
           layout={layout}
           className="p-0"
           shellClassName={

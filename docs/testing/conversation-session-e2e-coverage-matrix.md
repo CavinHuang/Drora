@@ -5796,21 +5796,6 @@ YC06 追加视觉合同：桌面弹窗不超过 448px；两端标题使用 text-
 
 验证（2026-10-16）：浏览器 Tooltip 12 项及 SPT03 性能回归 4 项通过，包含桌面/手机布局、中英文、深浅主题、触屏点击和键盘 focus；新增分组操作断言复测通过。macOS 完整桌面 E2E 通过，12 个入口实测 304–309ms，覆盖相邻提示切换、提前移出、文件树菜单和清空搜索。受影响单测 285 文件 / 3671 项、typecheck、E2E typecheck、lint、架构及改动代码格式检查通过。候选保持 pending；未覆盖 Windows/Linux 整机或真实手机远控传输。
 
-## 语音生命周期修复候选（2026-10-24）
-
-依据：`specs/voice-agent-integration.md §9.8`、catalog 的 VOICE-L01–06。
-候选：`packages/desktop/test/e2e/conversation-session/manual-review/pending/voice-lifecycle.test.ts`。
-
-- VOICE-L01：受控 Web Speech + MediaStream，操作真实 mic/Esc，断言资源释放和迟到文本隔离。
-- VOICE-L06：受控 MediaRecorder + 仅测试厂商 URL 的 renderer fetch，操作设置与真实 mic，
-  断言无 SpeechRecognition 时可见并追加 final 一次；不调用真实服务、不读取真实凭据。
-- VOICE-L02–05：本批以定向命令、双 hook/planner 与异步 lease UT 覆盖；没有伪称完成 Desktop E2E。
-- 运行结果由本批验证记录补记；保留 pending，尚无人审转正、未登记 Docker/CI admission。
-
-2026-10-24 实测：VOICE-L01/L06 在 Windows Electron 41.0.3、Chromium 146 通过（2/2），
-最终 run `desktop-e2e-20261024110611497-p52752-f6bac12bca1bea62`；其余边界为 316 项相关 UT
-中的定向回归。完整命令、失败过程与范围见 `docs/voice-lifecycle-fix-validation-2026-10-24.md`。
-
 PSR 桌面回放修订：使用真实 Provider SSE 和显式释放屏障，移除旧 renderer 消息注入与固定 9.5 秒等待。顺序为 `部分 ExitPlanMode 参数可见 → 切走 → 释放余下 SSE → CLI 工具完整输入落盘 → 切回 → 完整计划与审批可见`；仍不得先 Stop 再靠终态恢复补齐。
 
 PSR/TGE07 的 Provider 先输出真实正文以提交 retry-safe prelude。TGE07 使用两个独立释放点：`无路径工具预览 → 展开检查 → 释放路径与工具输入结束（刷新流式预览缓冲） → 展开态文件计数及 child 路径 → 收起态文件摘要 → 释放结束帧 → 实际文件写入`；不通过加长延时保存观察窗口。

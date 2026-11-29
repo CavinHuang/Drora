@@ -30,7 +30,7 @@ import type {
  *   DESKTOP_PET_CONTRACT.scheme），无内联字节/无 data:/无空白，长度受契约上限约束。
  */
 
-// radix Select 内容挂载需要（jsdom 缺失；与 VoiceSection.test.tsx 同款）。
+// radix Select 内容挂载需要（jsdom 缺失）。
 window.HTMLElement.prototype.scrollIntoView = () => undefined;
 window.HTMLElement.prototype.hasPointerCapture = () => false;
 window.HTMLElement.prototype.setPointerCapture = () => undefined;

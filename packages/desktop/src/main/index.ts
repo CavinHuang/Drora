@@ -16,7 +16,7 @@ import { createLocalTtftExporter } from "./localTtftExporter.js";
 /* eslint-disable max-lines */
 import "./desktopEarlyDataBaseDirBootstrap.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
-import { powerMonitor, powerSaveBlocker, systemPreferences } from "electron";
+import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
 import { armsInitPromise } from "./appARMSBootstrap.js";
 import {
@@ -259,9 +259,7 @@ import { createWebRemoteControlSharedHostAttachments } from "./webRemoteControlS
 import { createDesktopHelpConfigReader } from "./desktopHelpConfig.js";
 import { registerPlatformIpcHandlers } from "./desktopMainIpcPlatform.js";
 import { createExecutableFileOpenConfirmer } from "@desktop/main/file-open-apps/index.js";
-// 并集：voiceTranscriptIndicatorWindow 为本仓语音听写域（§1 例外 3）；
-// registerAppControlNavigationIpc 为 S2 责任块导航桥（§3.2 责任块表 main:241）。
-import { ownsVoiceTranscriptIndicatorWindow } from "./voiceTranscriptIndicatorWindow.js";
+// S2 责任块导航桥（§3.2 责任块表 main:241）。
 import { registerAppControlNavigationIpc } from "#src/app-control-navigation/main.js";
 import {
   loadCliMcpFromUserDirectory,
@@ -302,7 +300,6 @@ import {
 } from "./desktopNetworkTelemetry.js";
 import { applyDesktopChromiumNetworkPolicies } from "./desktopNetworkPolicy.js";
 import { applyEmbeddedBrowserPermissionPolicy } from "./embeddedBrowserPermissionPolicy.js";
-import { applyVoiceMicPermissionPolicy } from "./voicePermissionPolicy.js";
 import { createEmbeddedBrowserSitePermissionStore } from "./embeddedBrowserSitePermissionStore.js";
 import {
   createEmbeddedBrowserPermissionUiBridge,
@@ -1930,10 +1927,7 @@ function getApplicationWindowsExcludingCuaIndicator(): BrowserWindow[] {
     (win) =>
       !win.isDestroyed() &&
       !windowsCuaOperationIndicator.ownsWindow(win) &&
-      !droraDesktopPet.ownsWindow(win) &&
-      // 听写悬浮指示窗（§5.5 二次增补）：aux 面板不属于「应用主窗」语义——不排除时
-      // primaryWindowCoordinator 会把它当主窗「复用」（真机：主窗从未创建）。
-      !ownsVoiceTranscriptIndicatorWindow(win),
+      !droraDesktopPet.ownsWindow(win),
   );
 }
 
@@ -2378,24 +2372,6 @@ app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
 
 app.whenReady().then(async () => {
   markMainLaunchAppReady();
-  // §5.3 真机排障（2026-11-07）：主动查询+请求系统 TCC 麦克风授权。背景：macOS 对
-  // 无授权进程返回静音数据流（不报错），Chromium getUserMedia 层完全无感——主动
-  // askForMediaAccess 强制走系统授权框，并在日志暴露真实 TCC 状态（granted/denied/
-  // not-determined）供排障定位。
-  {
-    const micStatus = systemPreferences.getMediaAccessStatus("microphone");
-    logger.info("voice.permission", "microphone tcc status", { status: micStatus });
-    if (micStatus !== "granted") {
-      const granted = await systemPreferences.askForMediaAccess("microphone");
-      logger.info("voice.permission", "microphone tcc ask resolved", {
-        granted,
-        statusAfter: systemPreferences.getMediaAccessStatus("microphone"),
-      });
-    }
-  }
-  // 语音听写 mic 权限双 handler 显式登记（specs/voice-agent-integration.md §9.2 / TV-5
-  // 方案：request + check 双 handler；audio 允许、含 video 拒绝、其余保持缺省现状）。
-  applyVoiceMicPermissionPolicy(session.defaultSession, { logger });
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
@@ -2670,10 +2646,6 @@ app.whenReady().then(async () => {
     });
   }
 
-  // 悬浮指示窗预建延后到主窗就绪后（§5.5 二次增补）：早于 ensurePrimaryWindow 的
-  // 预建会让面板成为 App 首窗、被协调器「复用」为主窗（真机：主窗从未创建）。
-  // ref 对象持有：回调赋值的 let 会被 TS 控制流窄化为 null（闭包赋值不参与分析）。
-  const pendingVoiceIndicatorPreloadRef: { current: (() => void) | null } = { current: null };
   // S2 责任块（§3.2 责任块表 main:2467）：session-control 导航桥 IPC 注册。
   registerAppControlNavigationIpc(ipcMain, (contents) => BrowserWindow.fromWebContents(contents));
   // 平台与远控两组 IPC 共用同一确认器，打开可执行类文件时语言跟随当前应用设置。
@@ -2682,9 +2654,6 @@ app.whenReady().then(async () => {
   );
   registerPlatformIpcHandlers({
     fetchHelpConfig: readHelpConfig,
-    onVoiceTranscriptIndicatorReady: (preload) => {
-      pendingVoiceIndicatorPreloadRef.current = preload;
-    },
     logger,
     confirmExecutableFileOpen,
     // CDP-on-guest pivot：renderer `<webview>` dom-ready 上报 guest webContentsId → attach。
@@ -2932,13 +2901,6 @@ app.whenReady().then(async () => {
   const primaryWindow = getApplicationWindowsExcludingCuaIndicator()[0];
   if (primaryWindow) {
     scheduleReportPerfAppStartAfterMainViewReady(primaryWindow.webContents, logger);
-  }
-
-  // 主窗就绪后才预建听写悬浮指示窗（§5.5 二次增补）：面板必须晚于主窗存在，
-  // 且已被 ownsVoiceTranscriptIndicatorWindow 从窗口列表语义中排除（双保险）。
-  if (pendingVoiceIndicatorPreloadRef.current) {
-    pendingVoiceIndicatorPreloadRef.current();
-    pendingVoiceIndicatorPreloadRef.current = null;
   }
 
   // 启动后检测 CPU 架构是否匹配（如 Apple 芯片误装 x64 版本经 Rosetta 转译运行），

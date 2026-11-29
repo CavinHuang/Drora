@@ -560,31 +560,23 @@ export const TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON = "model-provider-model-dele
 export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-button";
 
 // Model Capabilities（模型能力档案设置，specs/model-capabilities.md §5.1/§5.2）
-/** 模型能力左侧导航条目（动态后缀为 capability node key，如 asr） */
+/** 模型能力左侧导航条目（动态后缀为 capability node key，如 image-generation） */
 export const TID_MODEL_CAPABILITY_NAV_ITEM = "model-capability-nav-item";
 /** 模型能力条目 API Key 输入框 */
 export const TID_MODEL_CAPABILITY_API_KEY_INPUT = "model-capability-api-key-input";
 /** 模型能力条目 API Key 保存按钮（留空保存即删除） */
 export const TID_MODEL_CAPABILITY_API_KEY_SAVE_BUTTON = "model-capability-api-key-save-button";
-/** 模型能力条目 baseUrl 输入框（动态后缀为条目名，如 asr / tts / image-generation） */
+/** 模型能力条目 baseUrl 输入框（动态后缀为条目名，如 image-generation） */
 export const TID_MODEL_CAPABILITY_BASE_URL_INPUT = "model-capability-base-url-input";
 /** 模型能力条目 baseUrl 行内警告（连接区 https 校验） */
 export const TID_MODEL_CAPABILITY_BASE_URL_WARNING = "model-capability-base-url-warning";
 /** 模型能力条目模型 id / 音色输入框（动态后缀为条目名 + 字段名） */
 export const TID_MODEL_CAPABILITY_MODEL_INPUT = "model-capability-model-input";
 
-/** §13 供应商引用下拉（asr/tts/image-generation 条目）。 */
+/** §13 供应商引用下拉（image-generation 条目）。 */
 export const TID_MODEL_CAPABILITY_PROVIDER_SELECT = "model-capability-provider-select";
-/** 模型能力条目开关（动态后缀为条目名，如 asr / image-generation） */
+/** 模型能力条目开关（动态后缀为条目名，如 image-generation） */
 export const TID_MODEL_CAPABILITY_TOGGLE = "model-capability-toggle";
-/** 模型能力条目引擎下拉触发器（动态后缀为 asr / tts） */
-export const TID_MODEL_CAPABILITY_ENGINE_SELECT = "model-capability-engine-select";
-/** §15 语音合成音色下拉（火山厂商变形行，动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_VOICE_SELECT = "model-capability-voice-select";
-/** §15 语音合成模型下拉（内置厂商 models 预设，动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_MODEL_SELECT = "model-capability-model-select";
-/** §15 语音合成试听按钮（动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_PREVIEW_BUTTON = "model-capability-preview-button";
 
 // Chat Toolbar
 /** 聊天工具栏模型选择按钮 */
@@ -695,8 +687,6 @@ export const TID_V4_ATTACHMENT_UPLOAD_PROGRESS = "v4-attachment-upload-progress"
 export const TID_V4_ATTACHMENT_UPLOAD_RETRY = "v4-attachment-upload-retry";
 /** v4 stop 按钮 */
 export const TID_V4_STOP = "v4-stop";
-/** 语音播报指示内停止按钮（specs/voice-agent-integration.md §3.3 FD-1：层①唯一载体，零协议） */
-export const TID_VOICE_ANN_STOP = "voice-ann-stop";
 /** v4 assistant 行 fork 按钮（动态后缀为 rowId） */
 export const TID_V4_FORK = "v4-fork";
 /** v4 fork 目的地菜单：在当前目录分叉（动态后缀为 rowId） */

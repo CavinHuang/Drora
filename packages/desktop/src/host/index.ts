@@ -4128,10 +4128,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           prepareLegacyAccountConnections,
           setWorkspaceProjection,
         } = createSettingServiceWithMigrations({ shareCredentialKeyWithDataRoot });
-        // 模型能力档案（specs/model-capabilities.md §4 唯一所有者）：Host 唯一构造点，
-        // 迁移直调本 settingService（RPC patch 吞 undefined 删不掉旧键）。档案服务只服务
-        // asr/tts/image-generation 能力面。
-        const modelCapabilitiesService = createModelCapabilitiesService({ settingService });
+        // 模型能力档案（specs/model-capabilities.md §4 唯一所有者）：Host 唯一构造点。
+        // 档案服务只服务图像生成能力面（asr/tts 随分歧台账 83 撤销）。
+        const modelCapabilitiesService = createModelCapabilitiesService({});
         // 不阻塞启动：读到持久化语言后作为 X-Client-Language 的兜底。
         void settingService.get().then(
           (settings) => {

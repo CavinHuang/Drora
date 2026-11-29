@@ -21,19 +21,21 @@ describe("settings capability 深链 intent", () => {
   });
 
   it("写入 modelCapabilityPurpose 后消费返回 capability target（往返一致）", () => {
-    setPendingSettingsSectionIntent("modelProvider", { modelCapabilityPurpose: "asr" });
+    setPendingSettingsSectionIntent("modelProvider", {
+      modelCapabilityPurpose: "image-generation",
+    });
     expect(consumePendingSettingsModelProviderTarget()).toEqual({
-      capabilityPurpose: "asr",
+      capabilityPurpose: "image-generation",
     });
   });
 
   it("capability 深链与供应商深链互斥：purpose 优先，消费后两键俱清", () => {
     setPendingSettingsSectionIntent("modelProvider", {
       modelProviderId: "account:zai-individual-coding-plan",
-      modelCapabilityPurpose: "tts",
+      modelCapabilityPurpose: "image-generation",
     });
     expect(consumePendingSettingsModelProviderTarget()).toEqual({
-      capabilityPurpose: "tts",
+      capabilityPurpose: "image-generation",
     });
     expect(consumePendingSettingsModelProviderTarget()).toBeUndefined();
   });

@@ -4,7 +4,7 @@ import {
   type OAuthProviderId,
   type ModelCapabilityPurpose,
 } from "@drora/shared";
-import { ImageIcon, MicIcon, PackageIcon, Volume2Icon } from "lucide-react";
+import { ImageIcon, PackageIcon } from "lucide-react";
 import { ProviderLogo } from "./ProviderLogo.js";
 import {
   CODING_PLAN_PROVIDER_SPECS,
@@ -41,10 +41,8 @@ export function resolveModelProviderNavLogo(item: ModelProviderNavItem) {
 }
 
 /** 「模型能力」条目的固定图标（specs/model-capabilities.md §5.1；lucide，语义对应 purpose；
- * P7 本体清除后剩三条目，specs/obsidian-vault-phase2-true-extraction.md §1-C11）。 */
+ * 分歧台账 83 后只剩图像生成一条目）。 */
 const CAPABILITY_NAV_ICONS: Record<ModelCapabilityPurpose, typeof PackageIcon> = {
-  asr: MicIcon,
-  tts: Volume2Icon,
   "image-generation": ImageIcon,
 };
 

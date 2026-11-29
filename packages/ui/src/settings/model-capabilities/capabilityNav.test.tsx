@@ -31,7 +31,7 @@ function mountNavigation() {
 }
 
 describe("「模型能力」导航分组（specs/model-capabilities.md §5.1）", () => {
-  it("第三分组 capabilities：条目固定顺序 = 契约 purpose 顺序（P7 后三条目）", () => {
+  it("第三分组 capabilities：条目固定顺序 = 契约 purpose 顺序（台账 83 后一条目）", () => {
     const { result } = mountNavigation();
     const groups = result.current.navigationGroups;
     expect(groups.map((group: ModelProviderNavGroup) => group.id)).toEqual([
@@ -56,11 +56,11 @@ describe("「模型能力」导航分组（specs/model-capabilities.md §5.1）"
 
   it("选中能力条目：side selection key 原样返回节点 key（无 family 归一）", () => {
     const item = {
-      key: createCapabilityNodeKey("asr"),
+      key: createCapabilityNodeKey("image-generation"),
       type: "capability",
-      purpose: "asr",
-      label: "语音识别",
+      purpose: "image-generation",
+      label: "图像生成",
     } as never as ModelProviderNavItem;
-    expect(resolveModelProviderSideSelectionKey(item)).toBe("capability:asr");
+    expect(resolveModelProviderSideSelectionKey(item)).toBe("capability:image-generation");
   });
 });

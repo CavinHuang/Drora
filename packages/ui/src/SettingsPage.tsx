@@ -105,7 +105,6 @@ import { MemorySettingsPage } from "@/settings/MemorySettingsSection.js";
 import { PersonalizationSection } from "@/settings/PersonalizationSection.js";
 import { BrowserSettingsSection } from "@/settings/BrowserSettingsSection.js";
 import { ComputerUseSection } from "@/settings/ComputerUseSection.js";
-import { VoiceSection } from "@/settings/VoiceSection.js";
 import { ShortcutSettingsSection } from "@/settings/ShortcutSettingsSection.js";
 import {
   SettingsSearch,
@@ -2364,8 +2363,6 @@ export function SettingsPage({
                               remoteTarget={activeWorkspaceTab?.remoteTarget}
                               localWorkspacePath={activeWorkspaceTab?.localWorkspacePath}
                             />
-                          ) : activeSection === "voice" ? (
-                            <VoiceSection />
                           ) : null}
                           {activeSection === "general" && isDesktop ? (
                             <DesktopPetSettingsRow

@@ -4,7 +4,7 @@
  */
 export const uiModelCapabilitiesModule = {
   id: "ui-model-capabilities",
-  requires: ["services", "shared", "ui", "voice"],
+  requires: ["services", "shared", "ui"],
   provides: ["ui-model-capabilities"],
   publicEntrypoints: ["index.ts", "contract.ts"],
 } as const;

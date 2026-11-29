@@ -9,7 +9,6 @@ export const sharedContractsModule = {
   publicEntrypoints: [
     "contract.ts",
     "desktopPet.ts",
-    "voice.ts",
     "persona.ts",
     "modelCapabilities.ts",
     "pluginEnablement.ts",

@@ -5,7 +5,7 @@
  *   （留空保存即删除、明文不回显、行内呈示「已配置/未配置」存在性态）；凭据写删走
  *   档案服务 update 的 credentials 面（apiKey 一律不进档案文件，spec §3.2）。
  * - CapabilityBaseUrlRow：连接区模式（baseUrl 输入 + 行内 https 校验警告，照
- *   ProviderCardSections/VoiceSection S1 先例：明文非本机地址阻止写入 + 警告分型）。
+ *   ProviderCardSections 先例：明文非本机地址阻止写入 + 警告分型）。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EyeIcon, EyeOffIcon, LoaderCircle } from "lucide-react";
@@ -35,7 +35,7 @@ import { useServices } from "@/hooks/useServices.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { useProviderSettingsServiceView } from "@/hooks/useProviderSettingsView.js";
 import { SettingsRow } from "@/settings/SettingsPageParts.js";
-import { validateVoiceVendorBaseUrl } from "@/voice/voiceVendorBaseUrl.js";
+import { validateCapabilityBaseUrl } from "./capabilityBaseUrl.js";
 
 /** 单个凭据键的「存在性」读取（明文永不回流 renderer 状态；照 useApiKeyPresence 先例）。 */
 export function useCredentialPresence(
@@ -181,8 +181,8 @@ export function CapabilityApiKeyRow({
 
 /**
  * baseUrl 行（连接区模式）：草稿态 + onBlur 校验——合法（https 或本机明文）才回调
- * 保存；非法阻止写入并按 reason 渲染行内警告（择「阻止」：明文外发是静默风险，照
- * VoiceSection S1 整改口径）。空串放行（各条目「未配置/回落默认端点」语义）。
+ * 保存；非法阻止写入并按 reason 渲染行内警告（择「阻止」：明文外发是静默风险）。
+ * 空串放行（各条目「未配置/回落默认端点」语义）。
  */
 export function CapabilityBaseUrlRow({
   labelId,
@@ -197,7 +197,7 @@ export function CapabilityBaseUrlRow({
   /** 持久值（档案快照）。 */
   value: string;
   onSave: (value: string) => void;
-  /** testid 后缀（条目名，如 asr / tts / decisionJev）。 */
+  /** testid 后缀（条目名，如 image-generation）。 */
   testIdValue: string;
   /** 可选输入建议（datalist 仅建议不参与校验，spec §5.1 图像生成预设）。 */
   datalist?: { id: string; values: readonly string[] };
@@ -233,7 +233,7 @@ export function CapabilityBaseUrlRow({
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => {
               const next = draft.trim();
-              const verdict = validateVoiceVendorBaseUrl(next);
+              const verdict = validateCapabilityBaseUrl(next);
               if (verdict.ok) {
                 setWarning(null);
                 if (next !== value) {
@@ -327,7 +327,7 @@ export function CapabilityTextValueRow({
 }
 
 // ---------------------------------------------------------------------------
-// §13 供应商引用行（asr/tts/image-generation 共用）：providerRef 下拉 + 数据源 hook
+// §13 供应商引用行（image-generation）：providerRef 下拉 + 数据源 hook
 // ---------------------------------------------------------------------------
 
 /** 能力条目可引用的供应商摘要（providerRef 下拉数据；§13 单一连接层）。 */

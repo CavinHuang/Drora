@@ -77,19 +77,14 @@ const explicit = norm([
   // packages/*/test 的 glob 只收 .ts；ui/test 下的 .tsx 用例若不显式登记会落出
   // 所有执行通道（baseline-gap#3，RG03 Team 分阶段审批回归）。
   "packages/ui/test/teamConversationSummaryStagedApproval.test.tsx",
-  "packages/ui/src/voice/AnnouncementIndicator.test.tsx",
-  "packages/ui/src/settings/VoiceSection.test.tsx",
   "packages/ui/src/settings/DesktopPetSettingsRow.test.tsx",
   "packages/ui/src/drora-persona/PersonaSettingsSection.test.tsx",
   "packages/ui/src/drora-persona/usePersonaControlAvailability.test.tsx",
   "packages/ui/src/drora-persona/usePersonaPreferences.test.tsx",
   "packages/ui/src/drora-persona/usePersonaLearning.test.tsx",
   "packages/ui/src/web-remote-control/WebRemoteControlRelaySourceSection.test.tsx",
-  "packages/ui/src/store/voiceSessionStore.test.ts",
-  "packages/ui/src/v4/composer/composerTextAppend.test.ts",
   "packages/ui/src/v4/useComposerTextInsertApplied.test.ts",
   "packages/ui/src/v4/paneEscapeStopGeneration.test.ts",
-  "packages/ui/src/prompt-editor/composerEscapePlan.test.ts",
   // ui/test 下的 .tsx 组件测试：上游 v3.17.1 删除 packages/ui/vitest.config.ts
   // （UP05372）后失去本地执行通道，且 test/ glob 只收 .ts——显式登记防再孤儿化
   // （完成度审查 2026-11-01 发现：knowledgeReviewView 曾因之全通道失执行）。
@@ -101,30 +96,25 @@ const explicit = norm([
   "scripts/ci/ci-telemetry-keyword-guard.test.mjs",
   "scripts/test/upstream-apply-ledger.test.mjs",
   // 修复依据（v3.18.0 S7 收敛）：以下 15 件为 HEAD 清单的人工增补面——glob 盲区
-  // （apps/ 域与 ui/src 内嵌测试不在 packages/*/test、voice、contract.test.ts 通配内），
+  // （apps/ 域与 ui/src 内嵌测试不在 packages/*/test、contract.test.ts 通配内），
   // 上游目录重组后重跑本脚本曾被洗掉；显式登记防再孤儿化（baseline-gap#3 同族）。
   "apps/drora-cli/packages/obsidian-plugin/test/knowledgeJevAdapter.test.ts",
   "apps/drora-cli/packages/obsidian-plugin/test/knowledgeJevAssembly.test.ts",
   "apps/drora-cli/packages/obsidian-plugin/test/knowledgeJevConnection.test.ts",
   "apps/drora-cli/packages/obsidian-plugin/test/knowledgeJevHotReload.test.ts",
   "apps/drora-cli/packages/obsidian-plugin/test/knowledgeSystemOneTransport.test.ts",
-  "packages/shared/src/mcp-apps/hostActionSchemas.test.ts",
   "packages/ui/src/drora-persona/personaPreferencesExportI18n.test.tsx",
   "packages/ui/src/drora-persona/personaSettingsEntryGate.test.tsx",
   "packages/ui/src/drora-persona/usePersonaPresets.test.tsx",
-  "packages/ui/src/plugin-ui/adapters/pluginUiPageRegistry.test.ts",
-  "packages/ui/src/plugin-ui/app/pluginUiHostActions.test.ts",
-  "packages/ui/src/plugin-ui/domain/pluginUiP2HostExtensions.test.ts",
   "packages/ui/src/settings/model-capabilities/ModelCapabilityDetail.test.tsx",
   "packages/ui/src/settings/model-capabilities/capabilityNav.test.tsx",
-  "packages/ui/src/settings/model-capabilities/voiceVendorRegistry.test.ts",
+  "packages/ui/src/settings/model-capabilities/capabilityBaseUrl.test.ts",
 ]).filter((f) => existsSync(resolve(root, f)));
 
 const globbed = norm([
   ...globSync("packages/*/test/**/*.test.{ts,tsx}", { cwd: root }),
   ...globSync("packages/*/src/**/contract.test.ts", { cwd: root }),
   ...globSync("packages/services/src/gen-ui/**/*.test.ts", { cwd: root }),
-  ...globSync("packages/ui/src/voice/**/*.test.{ts,tsx}", { cwd: root }),
 ]);
 
 const droraFiles = [...new Set([...globbed, ...explicit])]

@@ -197,22 +197,6 @@ export function createDesktopPlatform(options: {
     exportLogs: () => window.zcode.exportLogs(),
     captureWindowScreenshot: () =>
       window.zcode.captureWindowScreenshot?.() ?? Promise.resolve(null),
-    // §15.8 语音厂商出站代理：desktop main net.fetch，白名单校验在 main handler。
-    voiceVendorProxyFetch: (payload) => window.zcode.voiceVendorProxyFetch(payload),
-    // §16 真流式播报三通道：Start/onChunk 订阅/Abort，转发 main 推送帧。
-    voiceVendorProxyStreamStart: (payload) =>
-      window.zcode.voiceVendorProxyStreamStart(payload),
-    onVoiceVendorProxyStreamChunk: (handler) =>
-      window.zcode.onVoiceVendorProxyStreamChunk(handler),
-    voiceVendorProxyStreamAbort: (payload) =>
-      window.zcode.voiceVendorProxyStreamAbort(payload),
-    // §9.6.10 豆包流式 ASR 五方法。
-    voiceAsrStreamStart: (payload) => window.zcode.voiceAsrStreamStart(payload),
-    voiceAsrStreamSendAudio: (chunk) => window.zcode.voiceAsrStreamSendAudio(chunk),
-    onVoiceAsrStreamTranscript: (handler) =>
-      window.zcode.onVoiceAsrStreamTranscript(handler),
-    onVoiceAsrStreamState: (handler) => window.zcode.onVoiceAsrStreamState(handler),
-    voiceAsrStreamAbort: (payload) => window.zcode.voiceAsrStreamAbort(payload),
     onUpdateReady: (callback) => window.zcode.onUpdateReady(callback),
     onUpdateCheckResult: (callback) => window.zcode.onUpdateCheckResult(callback),
     onUpdateStateChanged: (callback) => window.zcode.onUpdateStateChanged?.(callback) ?? (() => {}),

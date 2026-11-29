@@ -5429,23 +5429,6 @@ YC06 视觉验收包含桌面 448px 宽度上限、两端 text-ui-lg 标题、�
 
 验证（2026-10-16）：浏览器 Tooltip 12 项及 SPT03 性能回归 4 项通过，包含桌面/手机布局、中英文、深浅主题、触屏点击和键盘 focus；新增分组操作断言复测通过。macOS 完整桌面 E2E 通过，12 个入口实测 304–309ms，覆盖相邻提示切换、提前移出、文件树菜单和清空搜索。受影响单测 285 文件 / 3671 项、typecheck、E2E typecheck、lint、架构及改动代码格式检查通过。候选保持 pending；未覆盖 Windows/Linux 整机或真实手机远控传输。
 
-
-## 语音生命周期修复（2026-10-24，spec §9.8）
-
-以下为已确认产品规则的 accepted 回归，不扩展手机语音或真实厂商验收。Desktop 候选位于
-`conversation-session/manual-review/pending/voice-lifecycle.test.ts`，保持 pending，不自动进入 CI。
-
-| ID | 场景与断言 | 验证边界 |
-|---|---|---|
-| VOICE-L01 | 开麦后 Esc：引擎 abort、音轨释放、入口 idle、迟到 final 不注入 | Desktop 受控媒体候选 + hook UT |
-| VOICE-L02 | A/B 并行只取消绑定目标，同会话双 pane 一次、远程同路径身份隔离 | 定向命令/双 hook UT；真实双任务 E2E 后续补证 |
-| VOICE-L03 | 非 owner pane 卸载不静音当前播报 | 双 planner UT；多窗口真机后续补证 |
-| VOICE-L04 | 停止/切离/卸载后迟到 acquire/renew 不起播且只释放对应 lease | planner/claim UT |
-| VOICE-L05 | 录音结束后仅权限 pending 也播报，已处理请求不播 | planner/hook UT |
-| VOICE-L06 | 无 SpeechRecognition、remote 档完整：入口可见、录音结果追加一次 | Desktop mock HTTP/MediaRecorder 候选 + hook UT |
-
-真实麦克风、音质、厂商 CORS/格式、多窗口和手机远控未由以上 mock 覆盖；沿用 TV 项。
-
 划词回放在关闭最后一个辅助 tab 后先等待右侧面板实际零宽，避免面板收起动画持续触发 timeline scroll 把浮层关闭；再完成目标行滚动，再用真实 pointer drag 建立选区并触发 mouseup；滚动会按产品契约关闭浮层，不能先选区再等待滚动，也不以重复派发选区或固定延时掩盖竞争。
 
 SSC 回放须为父会话追加的 `E2E_SSC_MAIN_DRAFT_KEEP` 提供独立回复，并在 idle 场景前等待该真实主轮完成。多 composer 输入通过对应 pane 的键盘输入与 DOM 正文断言完成，不依赖按共享 testid 挂载的单点 Lexical bridge；SSC31 显式证明父轮 streaming 后再提交 child 命令。

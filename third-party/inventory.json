@@ -793,7 +793,7 @@
     "package.json": "30b563b4591359fa22ab3bb4720c917b6de2b9579d6235c532f84d243be0637d",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
-    "packages/desktop/package.json": "87d6e3c2b46271b4f65f49430007bd6cfbbc8c367ef57cf6d09e7aa2f9598c80",
+    "packages/desktop/package.json": "9b403140969b6c0158db683fe61e2092698246ba2318ff91d7e060d46c9d6d2e",
     "packages/desktop/src/renderer/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
     "packages/desktop/src/renderer/public/material-icons/abap.svg": "1335bd7eb9a0ed49deb622330d680c2e97731726a7a5eee8e4f46dc1e5db4de4",
     "packages/desktop/src/renderer/public/material-icons/abc.svg": "d1a68020e8f020ef29dca5f94dc8613b7ae8fb5b212d8b1cc23b0f975ac7acda",
@@ -2090,7 +2090,7 @@
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
     "packages/ui/src/lib/builtinSkillI18n.ts": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93",
-    "packages/ui/src/styles.css": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994",
+    "packages/ui/src/styles.css": "332b5a8198601372246093f37bf3e5e8c92b2908bf8ee68ee2577d112ff9a4e1",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "0c6f34424d9342703c12209348b5eaecd281f1c2fed7a7974ba0382f4c52eee3",
     "packages/web/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
@@ -19486,7 +19486,7 @@
         },
         {
           "file": "packages/ui/src/styles.css",
-          "sha256": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994"
+          "sha256": "332b5a8198601372246093f37bf3e5e8c92b2908bf8ee68ee2577d112ff9a4e1"
         }
       ]
     },

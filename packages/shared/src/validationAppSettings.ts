@@ -1,6 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- AppSettings schema 聚合历史迁移、默认值和 patch 校验，拆分会削弱设置迁移的单一入口。 */
 import { z } from "zod";
-import { VOICE_DICTATION_HOLD_KEYS } from "./contracts/voice.js";
 import {
   desktopPetCharacterIdSchema,
   desktopPetSizeSchema,
@@ -563,29 +562,6 @@ const appSettingsObjectSchema = z.object({
   // 输入框电脑操作入口改为默认不展示，设置项保留、默认关闭。
   // default 只对缺省字段生效，显式存过 false 的用户仍保持展示。
   computerUseComposerEntryHidden: z.boolean().default(true),
-  // 语音九键（specs/voice-agent-integration.md §6.1，EG-3；键名与 contracts/voice.ts
-  // VOICE_SETTINGS_KEYS 一一对应，由 contracts/contract.test.ts parity 单测钉住）。
-  // 入口默认隐藏（!== false 判定照 CUA 哲学：新用户不闪按钮、不后台白跑权限查询）；
-  // 播报默认关；隐私披露未确认前两个语音开启入口都被 FD-5 确认门拦住。
-  voiceComposerEntryHidden: z.boolean().default(true),
-  voiceAnnouncementEnabled: z.boolean().default(false),
-  voiceAnnouncementVoice: z.string().default(""),
-  voiceAnnouncementRate: z.number().min(0.5).max(2).default(1),
-  voiceDictationLang: z.string().default(""),
-  // §9.7.5：播报语言；空串 = 自动 = UI locale（现状语义为缺省，显式值优先）。
-  voiceAnnouncementLang: z.string().default(""),
-  // §9.7.8：persona 显示键；空串 = 未选（显示「自定义」派生档）。
-  voicePersonaId: z.string().default(""),
-  voiceToolBriefEnabled: z.boolean().default(false),
-  voicePrivacyDisclosureAcknowledged: z.boolean().default(false),
-  // §5.5.1 长按听写持键（specs/voice-agent-integration.md §6.1 行 10；枚举单一出处）。
-  voiceDictationHoldKey: z.enum(VOICE_DICTATION_HOLD_KEYS).default("off"),
-  // §5.5.2 混合流式预览（§6.1 行 11）。
-  voiceDictationHybridPreview: z.boolean().default(true),
-  // §5.6 系统级听写总开关（specs/voice-agent-integration.md §5.6，22038fc10 批一已入
-  // VOICE_SETTINGS_KEYS）：默认关。补齐 parity 缺腿——契约键先落而 schema 未跟曾致
-  // contract.test parity 红（基线已知失败），此字段为该不变式的补齐面。
-  voiceGlobalDictationEnabled: z.boolean().default(false),
   taskAutoArchiveEnabled: z.boolean().default(false),
   taskAutoArchiveResetVersion: z.literal(1).default(1),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).default(30),
@@ -709,20 +685,6 @@ export const appSettingsPatchSchema = z.object({
   fileTreeHtmlClickOpensBrowser: z.boolean().optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.optional(),
   computerUseComposerEntryHidden: z.boolean().optional(),
-  // 语音九键 update 面（全部 optional：patch 语义）；§6.1 / contracts/voice.ts parity。
-  voiceComposerEntryHidden: z.boolean().optional(),
-  voiceAnnouncementEnabled: z.boolean().optional(),
-  voiceAnnouncementVoice: z.string().optional(),
-  voiceAnnouncementRate: z.number().min(0.5).max(2).optional(),
-  voiceDictationLang: z.string().optional(),
-  voiceAnnouncementLang: z.string().optional(),
-  voicePersonaId: z.string().optional(),
-  voiceToolBriefEnabled: z.boolean().optional(),
-  voicePrivacyDisclosureAcknowledged: z.boolean().optional(),
-  voiceDictationHoldKey: z.enum(VOICE_DICTATION_HOLD_KEYS).optional(),
-  voiceDictationHybridPreview: z.boolean().optional(),
-  // §5.6 系统级听写总开关：patch 面（见上方完整 schema 同名注释）。
-  voiceGlobalDictationEnabled: z.boolean().optional(),
   taskAutoArchiveEnabled: z.boolean().optional(),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).optional(),
   closeToTrayOnWindows: z.boolean().optional(),

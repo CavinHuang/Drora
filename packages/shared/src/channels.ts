@@ -493,39 +493,6 @@ export const PlatformChannels = {
   /** Renderer → Main：截取当前窗口作为反馈附件 */
   CaptureWindowScreenshot: "drora:capture-window-screenshot",
   /**
-   * Renderer → Main：语音厂商出站代理（specs/model-capabilities.md §15.8）。
-   * 厂商 CORS 白名单堵死浏览器直连（火山 X-Api-Key 不在预检白名单），desktop main
-   * 经 net.fetch 代理出站；host 白名单 fail-closed（contracts/voice.ts 单一出处）。
-   */
-  VoiceVendorProxyFetch: "drora:voice-vendor-proxy-fetch",
-  /**
-   * §16 真流式播报三通道：Start（invoke，载荷/校验同 §15.8）→ Chunk（main 逐行推帧）→
-   * Abort（invoke 取消）。详见 contracts/voice.ts 流式契约块。
-   */
-  VoiceVendorProxyStreamStart: "drora:voice-vendor-proxy-stream-start",
-  VoiceVendorProxyStreamChunk: "drora:voice-vendor-proxy-stream-chunk",
-  VoiceVendorProxyStreamAbort: "drora:voice-vendor-proxy-stream-abort",
-  /**
-   * §9.6.10 豆包流式 ASR 通道族：Start（invoke）→ Audio（renderer→main send 上行 PCM）→
-   * Transcript/State（main→renderer 推）→ Abort。详见 contracts/voice.ts ASR 流式块。
-   */
-  VoiceAsrStreamStart: "drora:voice-asr-stream-start",
-  VoiceAsrStreamAudio: "drora:voice-asr-stream-audio",
-  VoiceAsrStreamTranscript: "drora:voice-asr-stream-transcript",
-  VoiceAsrStreamState: "drora:voice-asr-stream-state",
-  VoiceAsrStreamAbort: "drora:voice-asr-stream-abort",
-  /**
-   * §5.6 系统级听写（2026-11-08）：Trigger（main→renderer 事件，右 ⌥+右 ⌘ 弦触发，
-   * main 已按前台 App 判定 target=composer|global）→ InsertText（renderer→main
-   * invoke，全局会话终稿注入前台 App）→ TriggerState（main→renderer 事件，输入监控
-   * 权限态变化）。详见 contracts/voice.ts 系统级听写块。
-   */
-  VoiceGlobalTrigger: "drora:voice-global-trigger",
-  VoiceGlobalInsertText: "drora:voice-global-insert-text",
-  VoiceGlobalTriggerState: "drora:voice-global-trigger-state",
-  /** §5.6：renderer→main invoke——开关驱动 key-tap helper 启停（关闭=零常驻进程）。 */
-  VoiceGlobalTriggerSetEnabled: "drora:voice-global-trigger-set-enabled",
-  /**
    * Renderer → Main：`<webview>` guest dom-ready 后上报 webContentsId，
    * main 用 BrowserGuestManager attach 该 guest（fire-and-forget）。CDP-on-guest pivot。
    */
@@ -1389,62 +1356,6 @@ export interface PlatformChannelMap {
     } | null;
   };
   // CDP-on-guest pivot：renderer `<webview>` 上报 guest webContentsId → main attach。
-  [PlatformChannels.VoiceVendorProxyFetch]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyFetchRequest;
-    response: import("./contracts/voice.js").VoiceVendorProxyFetchResponse;
-  };
-  [PlatformChannels.VoiceVendorProxyStreamStart]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyFetchRequest;
-    response: { streamId: string };
-  };
-  [PlatformChannels.VoiceVendorProxyStreamChunk]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyStreamChunkFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceVendorProxyStreamAbort]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyStreamAbortRequest;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamStart]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamStartRequest;
-    response: { streamId: string };
-  };
-  [PlatformChannels.VoiceAsrStreamAudio]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamAudioChunk;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamTranscript]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamTranscriptFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamState]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamStateFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamAbort]: {
-    request: { streamId: string };
-    response: void;
-  };
-  // §5.6 系统级听写：main→renderer 事件（弦触发 + main 判定的 target）。
-  [PlatformChannels.VoiceGlobalTrigger]: {
-    request: import("./contracts/voice.js").VoiceGlobalTriggerEvent;
-    response: void;
-  };
-  // §5.6：renderer→main invoke——全局会话终稿注入前台 App。
-  [PlatformChannels.VoiceGlobalInsertText]: {
-    request: { text: string };
-    response: import("./contracts/voice.js").VoiceGlobalInsertResult;
-  };
-  // §5.6：main→renderer 事件——输入监控权限态（denied→引导，granted→恢复监听）。
-  [PlatformChannels.VoiceGlobalTriggerState]: {
-    request: import("./contracts/voice.js").VoiceGlobalTriggerStateFrame;
-    response: void;
-  };
-  // §5.6：renderer→main invoke——开关驱动 key-tap helper 启停。
-  [PlatformChannels.VoiceGlobalTriggerSetEnabled]: {
-    request: { enabled: boolean };
-    response: import("./contracts/voice.js").VoiceGlobalTriggerStateFrame;
-  };
   [PlatformChannels.BrowserViewAttachGuest]: {
     request: {
       key: string;

@@ -2,8 +2,7 @@
  * 「模型能力」导航分组的静态目录（specs/model-capabilities.md §5.1）。
  *
  * 条目固定、顺序即呈现顺序（MODEL_CAPABILITY_PURPOSES 单一出处，shared 契约；
- * P7 本体清除后剩语音/图像三条目，specs/obsidian-vault-phase2-true-extraction.md
- * §1-C11）；固定顺序、不参与 dnd 排序（spec §5.1）。本文件零 React 依赖，供
+ * 分歧台账 83 后只剩图像生成一条目）；固定顺序、不参与 dnd 排序（spec §5.1）。本文件零 React 依赖，供
  * useModelProviderNavigation 构造第三分组（capabilities）消费。
  */
 import { MODEL_CAPABILITY_PURPOSES, type ModelCapabilityPurpose } from "@drora/shared";
@@ -15,8 +14,6 @@ export function createCapabilityNodeKey(purpose: ModelCapabilityPurpose): string
 
 /** 侧栏条目文案 i18n 键（静态清单模式，不做动态键拼接）。 */
 export const MODEL_CAPABILITY_NAV_LABEL_IDS: Record<ModelCapabilityPurpose, string> = {
-  asr: "settings.modelCapability.nav.asr",
-  tts: "settings.modelCapability.nav.tts",
   "image-generation": "settings.modelCapability.nav.imageGeneration",
 };
 

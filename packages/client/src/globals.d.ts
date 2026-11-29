@@ -324,38 +324,6 @@ declare global {
       }>;
       /** 截取当前窗口，用于错误反馈携带现场画面 */
       captureWindowScreenshot?(): Promise<WindowScreenshotResult | null>;
-      /** 语音厂商出站代理（specs/model-capabilities.md §15.8；desktop main net.fetch，不受 CORS） */
-      voiceVendorProxyFetch(
-        payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-      ): Promise<import("@drora/shared").VoiceVendorProxyFetchResponse>;
-      /** §16 真流式播报：发起流式代理，分片经 onVoiceVendorProxyStreamChunk 推送 */
-      voiceVendorProxyStreamStart(
-        payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-      ): Promise<{ streamId: string }>;
-      /** §16 真流式播报：订阅 main 推送的分片帧（返回退订函数） */
-      onVoiceVendorProxyStreamChunk(
-        callback: (frame: import("@drora/shared").VoiceVendorProxyStreamChunkFrame) => void,
-      ): () => void;
-      /** §16 真流式播报：取消进行中的流 */
-      voiceVendorProxyStreamAbort(
-        payload: import("@drora/shared").VoiceVendorProxyStreamAbortRequest,
-      ): Promise<void>;
-      /** §9.6.10 豆包流式 ASR：发起会话 */
-      voiceAsrStreamStart(
-        payload: import("@drora/shared").VoiceAsrStreamStartRequest,
-      ): Promise<{ streamId: string }>;
-      /** §9.6.10 豆包流式 ASR：上行 PCM 分片 */
-      voiceAsrStreamSendAudio(chunk: import("@drora/shared").VoiceAsrStreamAudioChunk): void;
-      /** §9.6.10 豆包流式 ASR：订阅下行转写帧 */
-      onVoiceAsrStreamTranscript(
-        callback: (frame: import("@drora/shared").VoiceAsrStreamTranscriptFrame) => void,
-      ): () => void;
-      /** §9.6.10 豆包流式 ASR：订阅会话状态 */
-      onVoiceAsrStreamState(
-        callback: (frame: import("@drora/shared").VoiceAsrStreamStateFrame) => void,
-      ): () => void;
-      /** §9.6.10 豆包流式 ASR：中止会话 */
-      voiceAsrStreamAbort(payload: { streamId: string }): Promise<void>;
       browserViewAttachGuest?(payload: {
         key: string;
         webContentsId: number;

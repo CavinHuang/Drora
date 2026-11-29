@@ -111,7 +111,6 @@ export interface DroraAgentSetPluginEnabledParams extends DroraAgentPluginMutati
   scope?: "user" | "workspace";
 }
 
-
 /** 信任或撤销项目 `plugins.dirs` 声明的目录插件（docs/plugins/workspace-plugin-dir-trust.md）。 */
 export interface DroraAgentSetWorkspacePluginTrustParams extends DroraAgentWorkspaceTarget {
   pluginRoot: string;

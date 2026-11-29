@@ -926,3 +926,15 @@ knowledgeMigration ×1 既有项。
 - **同批修掉的两处回归（台账 77 那一批漏跑 `test:drora` 与 `test:engineering`）**：① `desktopRendererPlatformMobileFace.test.ts` 与远控鉴权 E2E 用例仍把桥全局桩写成 `window.drora`，改为 `window.zcode`；② visualize 种子清单 `runtime-manifest.json` 的 `tweak.js` pin 重算为本仓 shipped 字节（`genUiTweakRuntime.js` 随桥全局名改动一行；重算做法见 `specs/upstream-v3.17.1-migration.md` §5.3.1）。**教训**：改了桥全局名之后这两道套件必须重跑，`verify:pre-push` 的 affected 工程测试在整包选中时是跳过而不是执行。
 - **落地**：`c4d3354f8`（两处回归修复）→ `fc3338ac9`（第二段），`main`＝`origin/main`。全量门禁在剥离 `ZCODE_*` 的环境里跑：四道 typecheck、lint 818 警告 0 错误、架构、CLI 全量测试（相对基线新增失败 0）、`db:schema:check`、`verify:pre-push` 全过；node 单测剩 `R1.3`、`R2` 三条 CUA 既有项。主检出快进时 16 件撞车、6 件三方冲突，按「新提交为准、保留未提交改动的依据注释与实质增量」解；未提交条目仍是 163，快进后在主检出重跑四道 typecheck 均 0 错。与官方差异按文件计 574 → 569（整文件回官方的 5 件不再有差异；逐块回官方的件本就因本仓特性仍有差异）。
 
+## 台账 78：v4.0.0 合并完整性核对（2026-11-29 登记）
+
+- **触发**：用户要求「继续完成合并，需要完整的把上游的改动合并过来」。先确认上游状态：`upstream/main` 仍是 a4b444514（v4.0.0），其后 0 个新提交、无新标签——所以「完整合并」的标的仍是 v4.0.0，问题变成：与官方转换树剩下的差异里，还有没有上游内容没并进来。
+- **方法**：用当前转换器重生成官方 a4b444514 的转换树，golden-compare 对账；对每件差异按形态分类（只差格式／本仓纯新增／删改官方行／二进制与生成物），再与第二轮审查的逐块判定（`verdicts/*.json`）对表，核对判 `a` 的块是否都已落地、判 `k` 的块是否都有登记出处。
+- **结果**：差异 568 件（本次处理前 569），**没有发现未并入的上游内容**。构成：
+  - 有审查判定的 520 件：`keep` 422、`decision` 43（R1–R17 均已按裁定落地）、`partial` 53（判 `a` 的块已全部落地，剩下的都是判 `k` 的本仓特性块）、`whole` 2（`plugin-runtime-features.test.ts` 本次取官方；`toolIdentity.ts` 只剩台账 77 登记的旧命名空间只读回退）。判 `k` 的块里，理由含「行级落地／部分回官方／死导出／应删」等待办的为 0；全部差异文件里「两侧都是注释、只是措辞不同」的替换块为 0（台账 65 裁定①已清零）。
+  - 没有审查判定的 48 件，逐类都有出处：品牌图标 31 件（`packages/desktop/build/`、`public/logo/`、`packages/web/public/favicon.ico`）；锁文件 2 件；依赖图生成物 7 件（`THIRD-PARTY-NOTICES.md`、`third-party/*.json`、架构快照）；本仓自有文档 1 件；本轮新增的有意本仓行为 7 件（台账 77 的迁移 9001/9002、目录名按作用域拆分、`config.test.ts` 显式建 `.zcode`、两个命名空间读侧回退）。
+  - 官方独有而本仓没有的 6 件，都是登记在案的有意缺席：强升门控四件（`forceUpdateGuard`、`forceUpdatePrompt`、`manifestUpdateProvider`、`shared/force-update`，台账 27 D5「发行通道保本仓，MOD-ABSENT 不复活」）、`packages/zcode-cua/vitest.config.ts`（台账 14）、`packages/web/src/webPlatform.ts`（台账 76 B7 陈旧副本）。
+- **本次顺带处理**：① 3 件只差格式的文件直接取官方字节（`docs/cua-permission-broker/2026-09-21-cua-helper-lazy-startup-spec.md`、`docs/cua-permission-broker/cua-dev-mcp-runtime-assets.md`、`packages/services/src/drora-agent/droraAgentPluginParams.ts`）；② `plugin-runtime-features.test.ts` 按审查判的 whole 取官方（删 8 行墓碑注释与尾部空行）；③ 转换器把已知文本扩展名里的 NUL 当成源码里有意写的分隔符，不再据此判二进制（`useWorkflowRunNodeResult.ts` 的 `\x00` 键分隔曾让该文件逐字落盘、对账永远显示一件差异）。
+- **本仓有意不搬的官方内容（登记备查）**：三语 locale 里官方自己漏删的 38 个死键（台账 42②、台账 71：跟随官方 en/zh 的删除，不搬死键）；强升门控（见上，官方实现读的是 zcode.z.ai 的 `forceUpdate.minimalVersion`，本仓直连官方服务端，照搬会让 Drora 被官方的最低版本号挡住）。
+- **结论**：v4.0.0 的上游改动已全部并入，剩余差异都是有登记的本仓特性、品牌资产或生成物。与官方的文件级差异：审查时 628 → 568。
+

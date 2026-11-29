@@ -364,10 +364,17 @@ const BINARY_EXT = new Set([
   ".onnx",
 ]);
 
+// 已知文本扩展名里的 NUL 是源码里有意写的分隔符（如 useWorkflowRunNodeResult.ts 的 `\x00` 键分隔），
+// 不据此判二进制：否则该文件逐字落盘，import specifier 不改名，对账会把它当成一件永远的差异。
+const TEXT_EXT = new Set([
+  ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".md", ".css", ".scss", ".html", ".htm",
+  ".yml", ".yaml", ".toml", ".sh", ".txt", ".svg", ".xml", ".sql", ".graphql", ".vue", ".svelte",
+]);
 const isTransformableText = (buf, filename) => {
-  if (BINARY_EXT.has(path.extname(filename).toLowerCase())) return false;
-  // NUL 字节 → 二进制
-  for (const b of buf.subarray(0, 4096)) if (b === 0) return false;
+  const ext = path.extname(filename).toLowerCase();
+  if (BINARY_EXT.has(ext)) return false;
+  // NUL 字节 → 二进制（已知文本扩展名除外）
+  if (!TEXT_EXT.has(ext)) for (const b of buf.subarray(0, 4096)) if (b === 0) return false;
   // 严格 UTF-8 解码失败（如 GB2312 夹具）→ 按二进制逐字保留，防止重编码损坏
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(buf);

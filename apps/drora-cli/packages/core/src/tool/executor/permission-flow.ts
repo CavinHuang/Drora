@@ -261,9 +261,6 @@ export async function resolveToolPermission(
 
     const requestId = "perm_" + crypto.randomUUID();
     const startedAt = Date.now();
-    // 评估与建议共用同一份解析能力（增量评审 cli-p0-4 修复）：静态判定已收敛进
-    // checkStaticToolPermission；建议路径在此重新解析同一 capability（纯函数，无副作用）。
-    const runtimeCapability = resolveRuntimePermissionCapability(entry, executionInput, context);
     const suggestedPermissionUpdates =
       decision.approvalMode === "user-once"
         ? []
@@ -272,10 +269,6 @@ export async function resolveToolPermission(
             toolCall.name,
             executionInput,
             entry.permissionCapabilityGroup,
-            {
-              permissionName: runtimeCapability.permission?.permission,
-              readOnly: runtimeCapability.readOnly,
-            },
           ));
     telemetry?.markPermissionRequested();
     let transition: PermissionResponseTransition;

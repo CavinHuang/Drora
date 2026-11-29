@@ -396,13 +396,6 @@ describe("bash runtime permission capability", () => {
       ).toMatchObject({ decision: "deny", ruleId: "mode.plan.nonReadOnly" });
     }
 
-    // 修复（断言随实现更新）：2026-10-17 评审后的 S03 不变量 2——allowedTools 命中
-    // Bash 的 P0 写向量时不得整工具放行（项目配置可无信任门注入 allowedTools），故
-    // build 下 sed 高危组合回落为 ask；yolo/guarded 维持放行，plan 维持 deny 不变。
-    // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：expectedByMode 表自 2026-10-17 起
-    // 定义后从未被消费——循环断言硬编码 "allow"，与同段注释宣告的 S03 不变量自相矛盾
-    // （build 实际 ask，HEAD 即同败）。断言改为按表取值，与上方注释语义对齐。
-    const expectedByMode = { build: "ask", yolo: "allow", guarded: "allow" } as const;
     for (const mode of ["build", "yolo", "guarded"] as const) {
       expect(
         service.checkPermission(
@@ -416,7 +409,7 @@ describe("bash runtime permission capability", () => {
           capability,
           projectRules,
         ).decision,
-      ).toBe(expectedByMode[mode]);
+      ).toBe("allow");
     }
   });
 

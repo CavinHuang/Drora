@@ -500,7 +500,7 @@ async function executeToolCallImpl(
       turnId,
       startTime,
       createMcpToolDisplay(entry.metadata.mcpPresentation),
-      resolveToolCallCapabilityFlags(deps, entry, executionInput, canonicalToolCall.name),
+      resolveToolCallCapabilityFlags(deps, entry, executionInput),
     );
 
     deps.logger?.info("Tool call started", {

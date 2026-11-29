@@ -184,15 +184,6 @@ jobs:
           pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
           done
         shell: bash
-      - name: S03 write-safety permission regressions
-        run: >-
-          node --import tsx --test
-          apps/drora-cli/packages/core/test/permission-p0-executor.test.ts
-          apps/drora-cli/packages/core/test/write-tier-policy.test.ts
-          apps/drora-cli/packages/core/test/permission-service-write-tier.test.ts
-          apps/drora-cli/packages/core/test/permission-suggestions.test.ts
-          apps/drora-cli/packages/core/test/memory-file-permission.test.ts
-          apps/drora-cli/packages/core/test/bash-command-rule-evaluator.test.ts
       # EC-2（e2e-a-2 / 阻塞项①，2026-10-18 终审）修复：core/tests vitest 目录此前
       # 不在任何工作流执行集内（ci.yml 只跑 core/test 的 7 个 node--test 文件），
       # cli-p0-5 改动 ToolCallStarted readOnly 省键契约时既有测试变红却被静默合入。

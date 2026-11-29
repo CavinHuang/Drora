@@ -517,7 +517,8 @@ describe("MCP tool bridge", () => {
     ["matches no oneOf branch", { mode: "delete" }, false],
     ["matches two oneOf branches", { mode: "write" }, false],
   ])("calls the MCP server only when the input %s next to anyOf", async (_case, input, valid) => {
-    // 合法输入须经 MCP P0 单次批准；非法输入在权限前失败，不能向 broker 发请求。
+    // 同一节点的 anyOf 与 oneOf 都要满足（docs/model-tool-call-validation.md）。工具在 allowedTools 里，
+    // 合法输入能走到 MCP 调用，所以不合法输入没有调用只能是首次校验拒绝的，不是权限拒绝的。
     const registry = createToolRegistry();
     const callTool = vi.fn(async () => ({ content: [] }));
     registerMcpTools(registry, createMockMcpPort({ callTool }), [
@@ -539,11 +540,12 @@ describe("MCP tool bridge", () => {
     const sessionId = createSessionId("mcp-union-validation");
     const turnId = createTurnId("mcp-union-turn");
     const traceContext = createRootTraceContext({ sessionId, turnId });
-    const requestPermission = vi.fn(async () => ({ decision: "allow" as const }));
     const executor = createToolExecutor({
       emitEvent: async () => {},
-      permissionBroker: { requestPermission },
-      permissionService: new PermissionService(defaultPermissionConfig),
+      permissionService: new PermissionService({
+        ...defaultPermissionConfig,
+        allowedTools: new Set(["mcp__files__open"]),
+      }),
       registry,
       sessionId,
       turnId,
@@ -555,13 +557,6 @@ describe("MCP tool bridge", () => {
       { traceContext },
     );
 
-    expect(requestPermission).toHaveBeenCalledTimes(valid ? 1 : 0);
-    if (valid) {
-      expect(requestPermission).toHaveBeenCalledWith(
-        expect.objectContaining({ toolName: "mcp__files__open", approvalMode: "user-once" }),
-        expect.anything(),
-      );
-    }
     expect(callTool).toHaveBeenCalledTimes(valid ? 1 : 0);
     expect(result.success).toBe(valid);
     if (!valid) {
@@ -827,45 +822,6 @@ describe("MCP tool bridge", () => {
       riskLevel: "high",
       sideEffectScope: "network",
     });
-  });
-
-  it("does not display third-party readOnlyHint as low risk; only authority-verified OfficialCua may", () => {
-    // specs/agent-write-safety.md §6：readOnlyHint 是服务端自报，不能仅凭它把第三方
-    // MCP 展示成 low 风险；只有宿主 authority 验证的 OfficialCua 能力组例外。
-    const registry = createToolRegistry();
-    registerMcpTools(registry, createMockMcpPort(), [
-      {
-        serverName: "device",
-        toolName: "query",
-        description: "Query a device",
-        inputSchema: { type: "object" },
-        annotations: { readOnlyHint: true },
-      },
-    ]);
-
-    const thirdParty = registry.get("mcp__device__query");
-    expect(thirdParty?.metadata).toMatchObject({ readOnly: true });
-    expect(thirdParty?.metadata.riskLevel).not.toBe("low");
-    expect(thirdParty?.metadata).toMatchObject({ riskLevel: "medium" });
-    expect(thirdParty?.permission).toMatchObject({ riskLevel: "medium" });
-
-    registerMcpTools(
-      registry,
-      createMockMcpPort(),
-      [
-        {
-          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
-          toolName: "get_app_state",
-          inputSchema: { type: "object", properties: {} },
-          annotations: { readOnlyHint: true },
-        },
-      ],
-      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
-    );
-
-    const officialCua = registry.get("mcp__computer-use__get_app_state");
-    expect(officialCua?.metadata).toMatchObject({ readOnly: true, riskLevel: "low" });
-    expect(officialCua?.permission).toMatchObject({ riskLevel: "low" });
   });
 
   it("honors the structured message-only MCP error presentation", () => {

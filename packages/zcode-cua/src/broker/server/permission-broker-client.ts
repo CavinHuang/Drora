@@ -290,8 +290,13 @@ export var Qu = class {
     let o = this.requestId(),
       s = `${JSON.stringify({ id: o, method: t, params: n })}
 `,
+      // 还原错误修正：首帧 authenticate 的 clientApiVersion 恒为 3——官方 0.6.5
+      // 切段 :37437 `var CUA_BROKER_IPC_VERSION = 3;`，:37551-37552 载荷引用该常量；
+      // 草稿沿袭 0.6.3 代值 2（0.6.3 切段 :29617）。Helper 侧仅拒 >3，2 会被放行，
+      // 属 wire 字段值与官方不符而非断裂；win 侧 vendored 0.6.3 helper（服务端=2、
+      // >2 即拒）不随本处单点先升，配套换装见 specs/win32-cua-0.6.5-implementation-design.md W1 批。
       a = {
-        clientApiVersion: 2,
+        clientApiVersion: 3,
         ...this.authenticateParams,
       },
       c = `${JSON.stringify({ id: 0, method: "authenticate", params: a })}

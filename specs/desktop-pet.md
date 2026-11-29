@@ -2,6 +2,9 @@
 
 The current product and protocol contract is [Codex desktop pet compatibility](desktop-pet-codex-parity.md).
 Verification and platform limits are tracked in [the coverage matrix](../docs/testing/desktop-pet-parity-coverage.md).
+Video animation packs (opt-in custom packs playing VP9-alpha WebM clips instead
+of an atlas) are specified separately in
+[desktop-pet-video-packs.md](desktop-pet-video-packs.md).
 
 All pets, including Violet, Noir, Snow and Ginger, use standard Codex manifests,
 1536×1872 v1 / 1536×2288 v2 atlases, and the same nine animation tracks.

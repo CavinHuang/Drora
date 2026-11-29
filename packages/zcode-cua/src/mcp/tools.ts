@@ -43,8 +43,17 @@ import {
 // （open_application/screenshot/zoom/list_displays/switch_display/cursor_position/
 // double_click/triple_click/right_click/middle_click/mouse_move/left_mouse_down/
 // left_mouse_up/hold_key/wait/read_clipboard/write_clipboard）。
-// 被剔除项的 ToolDef 仍保留在 session.ts 各数组（经包入口导出），只是不再注册为
-// MCP 工具；SCHEMA_BY_NAME/APP_ASSOCIATION_MODE_BY_TOOL 同步按切段 :40429-40465 对齐。
+// 被剔除项的 ToolDef 处置（三批）：mouse_move/left_mouse_down/left_mouse_up 三项的
+// ToolDef 与 schema 已随 0.6.5 世代退役从 session.ts 删除（官方 dist server.js 全文
+// 零命中，台账 45）；hold_key/wait/read_clipboard/write_clipboard 四 ToolDef 亦于
+// 2026-11-19 按官方 0.6.5 切段零命中退役删除（P2-11，keyboardRuntimeTools 恢复官方
+// 8 项＝切段 :44184-44197）；observation 超集 open_application/screenshot/zoom/
+// list_displays/cursor_position 五遗留与 switch_display 六 ToolDef 同日收口批按同构
+// 先例退役（observationTools 收敛切段 :42361-42366 三项、displayActionTools 空数组，
+// 六符号官方双锚零命中，退役注释见 session.ts observationTools 处）。
+// SCHEMA_BY_NAME/APP_ASSOCIATION_MODE_BY_TOOL 同步按切段 :40429-40465 对齐。
+// TOOL_DEF_BY_NAME（切段 :44198-44202 同构四数组合并）：收敛后 14 项＝官方
+// （observation 3 + display 0 + pointer 3 + keyboard 8），与官方逐项一致。
 var TOOL_NAMES = [
   // OBSERVATION (3)
   "list_apps",

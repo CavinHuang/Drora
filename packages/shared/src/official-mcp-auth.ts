@@ -28,7 +28,9 @@ export const OFFICIAL_MCP_AUTH_HEADER_NAMES = {
  *
  * 这是与插件进程之间的**跨语言协议常量**——Plugin 侧（如插件的 Python server）
  * 按同一字符串读取。改名即破坏所有已发布插件，等同于协议 breaking change。
- * 命名空间前缀沿用 `com.zcode/`，与既有的 `com.zcode/request-context` 一致。
+ * 命名空间前缀沿用 `com.zcode/`，与既有的 `com.zcode/request-context` 一致。2026-11-29 起按
+ * 分歧台账 77 回官方（服务相关字面量一律以 ZCode 为准）；此前面向 Drora 自有插件生态、
+ * 不参照官方前缀的 `com.drora/` 设计随之作废。
  */
 export const OFFICIAL_MCP_AUTH_META_KEY = "com.zcode/official-mcp-auth" as const;
 

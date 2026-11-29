@@ -4,7 +4,9 @@ import {
   desktopPetTargetKey,
   type DesktopPetPresentation,
 } from "@drora/shared";
-import { desktopPetPersonaExpression } from "../drora-extensions/desktopPet.js";
+// 2026-11-25 修复：不得从主进程扩展入口 ../drora-extensions/desktopPet.js 取本函数——它会把
+// @drora/services/node 带进沙箱化 preload（加载即 module not found），详见 desktopPet.ts 同处注释。
+import { desktopPetPersonaExpression } from "../drora-extensions/desktopPetPersonaExpression.js";
 
 export function createDesktopPetTray() {
   const activities = document.getElementById("activities")!;

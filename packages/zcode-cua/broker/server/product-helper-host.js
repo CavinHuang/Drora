@@ -273,32 +273,11 @@ export function QW(e, t = {}) {
         },
     };
 }
-export var Vh = class {
-    static { }
-    targetsByWorkspaceKey = new Map();
-    setEnabled(t, n) {
-        if (!n) {
-            this.targetsByWorkspaceKey.delete(t.workspaceKey);
-            return;
-        }
-        let r = {
-            workspacePath: t.workspacePath,
-            ...(t.workspaceIdentity
-                ? {
-                    workspaceIdentity: t.workspaceIdentity,
-                }
-                : {}),
-        };
-        this.targetsByWorkspaceKey.set(t.workspaceKey, r);
-    }
-    snapshot() {
-        return [...this.targetsByWorkspaceKey.values()];
-    }
-    pruneDisabled(t) {
-        for (let [n, r] of this.targetsByWorkspaceKey)
-            t(r) || this.targetsByWorkspaceKey.delete(n);
-    }
-};
+// CuaProductHelperWorkspaceRegistry（原 Vh）已按死面退役（用户终裁）：
+// 官方 0.6.3/0.6.5 切片与 3.18.2 host out/host/index.js 均无该类（targetsByWorkspaceKey/
+// pruneDisabled 双键零命中，3.18.2 同位能力为纯配置判定的 isCuaEnabledForContext，字节
+// 2106059）；3.11.2（/Applications/ZCode_副本.app asar 字节 957172）虽存在但多出 revision+
+// recycleUntilStable 两成员且官方随后删除；本仓源码零消费者。时间线见 specs/drora-divergence-ledger.md。
 export var Jh = class {
     static { }
     stopInstance;

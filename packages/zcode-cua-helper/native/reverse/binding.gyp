@@ -54,9 +54,10 @@
       ]
     },
     {
-      "target_name": "ax_native_mac_rebuilt",
+      "target_name": "ax_native_mac_waitstate_arc",
+      "type": "static_library",
       "sources": [
-        "src/ax_native_mac.mm"
+        "src/ax_native_mac_waitstate_arc.mm"
       ],
       "include_dirs": [
         "../../../../node_modules/node-addon-api"
@@ -70,15 +71,149 @@
           "OS=='mac'",
           {
             "xcode_settings": {
+              "OTHER_CFLAGS": [
+                "-U__cpp_exceptions",
+                "-Wno-builtin-macro-redefined",
+                "-isysroot",
+                "<!(S=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk; if [ -d \"$S\" ]; then echo \"$S\"; else echo \"FATAL: batch20 SDK pin: MacOSX26.2.sdk missing at $S (no silent fallback; install Xcode 26.2 SDK or revert the pin per batches/batches/sdk262-pin-batch20.py-batch19.md)\" >&2; exit 2; fi)",
+                "-fobjc-arc"
+              ],
               "CLANG_CXX_LANGUAGE_STANDARD": "c++17",
-              "MACOSX_DEPLOYMENT_TARGET": "12.0",
+              "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
+              "MACOSX_DEPLOYMENT_TARGET": "11.0"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "target_name": "ax_native_mac_weme_arc",
+      "type": "static_library",
+      "sources": [
+        "src/ax_native_mac_weme_arc.mm"
+      ],
+      "include_dirs": [
+        "../../../../node_modules/node-addon-api"
+      ],
+      "defines": [
+        "NAPI_DISABLE_CPP_EXCEPTIONS",
+        "NAPI_VERSION=9"
+      ],
+      "conditions": [
+        [
+          "OS=='mac'",
+          {
+            "xcode_settings": {
+              "OTHER_CFLAGS": [
+                "-U__cpp_exceptions",
+                "-Wno-builtin-macro-redefined",
+                "-isysroot",
+                "<!(S=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk; if [ -d \"$S\" ]; then echo \"$S\"; else echo \"FATAL: batch20 SDK pin: MacOSX26.2.sdk missing at $S (no silent fallback; install Xcode 26.2 SDK or revert the pin per batches/batches/sdk262-pin-batch20.py-batch19.md)\" >&2; exit 2; fi)",
+                "-fobjc-arc"
+              ],
+              "CLANG_CXX_LANGUAGE_STANDARD": "c++17",
+              "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
+              "MACOSX_DEPLOYMENT_TARGET": "11.0"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "target_name": "ax_native_mac_rebuilt",
+      "dependencies": [
+        "ax_native_mac_waitstate_arc",
+        "ax_native_mac_weme_arc"
+      ],
+      "sources": [
+        "src/ax_macos.mm",
+        "src/background_input_macos.mm",
+        "src/ghost_cursor.mm",
+        "src/pip_window.mm"
+      ],
+      "include_dirs": [
+        "../../../../node_modules/node-addon-api"
+      ],
+      "defines": [
+        "NAPI_DISABLE_CPP_EXCEPTIONS",
+        "NAPI_VERSION=9"
+      ],
+      "conditions": [
+        [
+          "OS=='mac'",
+          {
+            "xcode_settings": {
+              "OTHER_CFLAGS": [
+                "-U__cpp_exceptions",
+                "-Wno-builtin-macro-redefined",
+                "-isysroot",
+                "<!(S=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk; if [ -d \"$S\" ]; then echo \"$S\"; else echo \"FATAL: batch20 SDK pin: MacOSX26.2.sdk missing at $S (no silent fallback; install Xcode 26.2 SDK or revert the pin per batches/batches/sdk262-pin-batch20.py-batch19.md)\" >&2; exit 2; fi)",
+                "-fobjc-arc"
+              ],
+              "CLANG_CXX_LANGUAGE_STANDARD": "c++17",
+              "GCC_ENABLE_CPP_EXCEPTIONS": "YES",
+              "MACOSX_DEPLOYMENT_TARGET": "11.0",
               "OTHER_LDFLAGS": [
+                "-isysroot",
+                "<!(S=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk; if [ -d \"$S\" ]; then echo \"$S\"; else echo \"FATAL: batch20 SDK pin: MacOSX26.2.sdk missing at $S (no silent fallback; install Xcode 26.2 SDK or revert the pin per batches/batches/sdk262-pin-batch20.py-batch19.md)\" >&2; exit 2; fi)",
                 "-framework",
                 "AppKit",
                 "-framework",
                 "ApplicationServices",
                 "-framework",
-                "CoreGraphics"
+                "CoreGraphics",
+                "-framework",
+                "ScreenCaptureKit",
+                "-framework",
+                "CoreMedia",
+                "-framework",
+                "CoreVideo",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableIiNS_4hashIiEENS_8equal_toIiEENS_9allocatorIiEEE25__emplace_unique_key_argsIiJiEEENS_4pairINS_15__hash_iteratorIPNS_11__hash_nodeIiPvEEEEbEERKT_DpOT0_",
+                "-Wl,-unexported_symbol,__ZNSt3__112basic_stringIDsNS_11char_traitsIDsEENS_9allocatorIDsEEE25__init_copy_ctor_externalEPKDsm",
+                "-Wl,-unexported_symbol,__ZNSt3__112basic_stringIDsNS_11char_traitsIDsEENS_9allocatorIDsEEE6appendEmDs",
+                "-Wl,-unexported_symbol,__ZNSt3__112basic_stringIDsNS_11char_traitsIDsEENS_9allocatorIDsEEE9push_backEDs",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIbEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIiEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIjEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIdEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIPKcEEbS3_RKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA9_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA10_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA12_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA15_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA16_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA18_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA19_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA20_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIA25_cEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIS0_EEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetIS0_EEbjRKT_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_17__hash_value_typeIiNS_6vectorINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS6_IS8_EEEEEENS_22__unordered_map_hasherIiSB_NS_4hashIiEENS_8equal_toIiEELb1EEENS_21__unordered_map_equalIiSB_SG_SE_Lb1EEENS6_ISB_EEE25__emplace_unique_key_argsIiJRKNS_21piecewise_construct_tENS_5tupleIJRKiEEENSQ_IJEEEEEENS_4pairINS_15__hash_iteratorIPNS_11__hash_nodeISB_PvEEEEbEERKT_DpOT0_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_17__hash_value_typeIiNS_6vectorINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS6_IS8_EEEEEENS_22__unordered_map_hasherIiSB_NS_4hashIiEENS_8equal_toIiEELb1EEENS_21__unordered_map_equalIiSB_SG_SE_Lb1EEENS6_ISB_EEE11__do_rehashILb1EEEvm",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_17__hash_value_typeItNS_4pairItbEEEENS_22__unordered_map_hasherItS4_NS_4hashItEENS_8equal_toItEELb1EEENS_21__unordered_map_equalItS4_S9_S7_Lb1EEENS_9allocatorIS4_EEE25__emplace_unique_key_argsItJRKNS_21piecewise_construct_tENS_5tupleIJRKtEEENSK_IJEEEEEENS2_INS_15__hash_iteratorIPNS_11__hash_nodeIS4_PvEEEEbEERKT_DpOT0_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEtEENS_22__unordered_map_hasherIS7_S8_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_S8_SD_SB_Lb1EEENS5_IS8_EEE25__emplace_unique_key_argsIS7_JRKNS_4pairIKS7_tEEEEENSK_INS_15__hash_iteratorIPNS_11__hash_nodeIS8_PvEEEEbEERKT_DpOT0_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEtEENS_22__unordered_map_hasherIS7_S8_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_S8_SD_SB_Lb1EEENS5_IS8_EEE11__do_rehashILb1EEEvm",
+                "-Wl,-unexported_symbol,__ZNKSt3__112__hash_tableINS_17__hash_value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEtEENS_22__unordered_map_hasherIS7_S8_NS_4hashIS7_EENS_8equal_toIS7_EELb1EEENS_21__unordered_map_equalIS7_S8_SD_SB_Lb1EEENS5_IS8_EEE4findIS7_EENS_21__hash_const_iteratorIPNS_11__hash_nodeIS8_PvEEEERKT_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_4hashIS6_EENS_8equal_toIS6_EENS4_IS6_EEE4findIS6_EENS_15__hash_iteratorIPNS_11__hash_nodeIS6_PvEEEERKT_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_4hashIS6_EENS_8equal_toIS6_EENS4_IS6_EEE25__emplace_unique_key_argsIS6_JRKS6_EEENS_4pairINS_15__hash_iteratorIPNS_11__hash_nodeIS6_PvEEEEbEERKT_DpOT0_",
+                "-Wl,-unexported_symbol,__ZNSt3__112__hash_tableINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_4hashIS6_EENS_8equal_toIS6_EENS4_IS6_EEE11__do_rehashILb1EEEvm",
+                "-Wl,-unexported_symbol,__ZN4Napi7details9vf_numberIdE4FromEP10napi_env__d",
+                "-Wl,-unexported_symbol,__ZN4Napi7details9vf_numberIiE4FromEP10napi_env__i",
+                "-Wl,-unexported_symbol,__ZN4Napi7details9vf_numberIjE4FromEP10napi_env__j",
+                "-Wl,-unexported_symbol,__ZN4Napi7details9vf_numberIhE4FromEP10napi_env__h",
+                "-Wl,-unexported_symbol,__ZNK4Napi6Object3SetINSt3__112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEEEEbPKcRKT_",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value8IsNumberEv",
+                "-Wl,-unexported_symbol,__ZN4Napi7details14vf_utf8_string4FromEP10napi_env__RKNSt3__112basic_stringIcNS4_11char_traitsIcEENS4_9allocatorIcEEEE",
+                "-Wl,-unexported_symbol,__ZN4Napi6String3NewEP10napi_env__RKNSt3__112basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEE",
+                "-Wl,-unexported_symbol,__ZN4Napi7details9vf_numberIbE4FromEP10napi_env__b",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value8IsStringEv",
+                "-Wl,-unexported_symbol,__ZN4Napi5Error3NewEP10napi_env__RKNSt3__112basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEE",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value11IsUndefinedEv",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value6IsNullEv",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value9IsBooleanEv",
+                "-Wl,-unexported_symbol,__ZNK4Napi5Value8IsObjectEv",
+                "-Wl,-unexported_symbol,__ZNK4Napi6String10Utf16ValueEv",
+                "-Wl,-unexported_symbol,__ZNSt3__16vectorINS_5tupleIJjjjiNS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEbS7_bbbEEENS5_IS8_EEE12emplace_backIJjjjiS7_bS7_bbbEEERS8_DpOT_"
               ]
             }
           }

@@ -16,11 +16,19 @@
 //      的 vse 分支断言覆盖）。
 // 桌面包装层本体 import electron，无法在纯 node 测试中加载；其行为由
 // A（读取机制）+ B（字段组合契约）组合覆盖。
+//
+// 身份变体跟随（2026-11-19 门禁修复，spec §四.4）：dist-cua-helper 共享产物位
+// 的身份随最后一次构建链漂移——打包链（prepare:cua-helper）恒 stable，dev-desktop
+// 链（ee04bea14 起）以 CUA_HELPER_BUNDLE_ID_OVERRIDE 覆写同一路径为 .dev 完整
+// 身份。本测试验证的是读取机制 + 安装接线契约，不钉扎产物口味：接受 Drora 双身份
+// （HELPER_BUNDLE_ID / DEV_CUA_HELPER_BUNDLE_ID 单一出处），安装期望随产物实际
+// 身份构造（stable→production env；.dev→dev runtime env + Nh() 的 env 覆盖通道）。
+import { HELPER_BUNDLE_ID, DEV_CUA_HELPER_BUNDLE_ID } from "@drora/drora-cua/broker/helperConstants";
 import { spawnSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 
 // 平台守卫：身份读取依赖 macOS 专有的 /usr/bin/plutil 与 .app bundle 结构，
@@ -50,9 +58,23 @@ function readKey(key) {
 }
 const embeddedBuildId = readKey("ZCodeCUAHelperBuildId");
 const version = readKey("CFBundleShortVersionString");
+const bundleId = readKey("CFBundleIdentifier");
 assert.ok(embeddedBuildId.length > 0, "build id present");
 assert.match(version, /^\d+\.\d+\.\d+$/, "version shape");
-console.log(`A. identity read: buildId=${embeddedBuildId} version=${version}`);
+// 产物必须是 Drora 双身份之一（stable=打包链缺省 / .dev=dev-desktop 链 override，
+// 见文件头"身份变体跟随"）；官方 staging 身份（dev.zcode.*）仍被拒——其安装链
+// 由 adhoc-distribution-profile 的 vse 分支断言覆盖，不走本测试。
+const isDevVariant = bundleId === DEV_CUA_HELPER_BUNDLE_ID;
+assert.ok(
+  bundleId === HELPER_BUNDLE_ID || isDevVariant,
+  `bundled app must carry a Drora helper identity (${HELPER_BUNDLE_ID} or ${DEV_CUA_HELPER_BUNDLE_ID}), got ${bundleId}`,
+);
+console.log(`A. identity read: bundleId=${bundleId} buildId=${embeddedBuildId} version=${version}`);
+// .dev 变体走 Nh() 的 env 覆盖通道，该通道仅在 dev runtime（bn()）下可读；built
+// trust-policy 的折叠常量 Ere 在模块加载期取 NODE_ENV!=="production"，故动态
+// import 前须排除外层 NODE_ENV=production 让 Ere 确定为真（否则覆盖通道死路，
+// 期望恒 stable → mismatch 硬失败，不会静默假绿）。
+if (isDevVariant && process.env.NODE_ENV === "production") process.env.NODE_ENV = "development";
 
 // —— B. 路线 A 安装链（接线契约）——
 const mod = await import("../broker/server/helper-installer.js");
@@ -61,7 +83,16 @@ mkdirSync(home, { recursive: true });
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 try {
   const installer = mod.qu({
-    env: { ...process.env, ZCODE_HOME: home, ZCODE_RUNTIME_ENV: "production" },
+    // 安装期望随产物实际身份构造（spec §四.4"身份变体跟随"）：stable 产物按
+    // production 形态取 Nh() 兜底 stable id；.dev 产物走 dev runtime env +
+    // ZCODE_CUA_HELPER_BUNDLE_ID 覆盖（Nh() 唯一期望 id env 通道）。
+    env: {
+      ...process.env,
+      ZCODE_HOME: home,
+      ...(isDevVariant
+        ? { ZCODE_RUNTIME_ENV: "development", ZCODE_CUA_HELPER_BUNDLE_ID: DEV_CUA_HELPER_BUNDLE_ID }
+        : { ZCODE_RUNTIME_ENV: "production" }),
+    },
     logger,
     bundledAppPath: bundledApp,
     embeddedBuildId,
@@ -70,14 +101,17 @@ try {
   });
   const appPath = await installer.ensureInstalled();
   assert.ok(appPath, "installed path returned");
+  // meta 落安装根（appPath 的父目录）；dev runtime 下 XC() 会把根切到
+  // computer-use/dev（helper-launcher XC 的 dev-desktop 变体段），不能钉死
+  // computer-use 直下——随实际 appPath 取位（spec §四.4"身份变体跟随"）。
   const meta = JSON.parse(
-    readFileSync(join(home, "computer-use", ".zcode-cua-helper-meta.json"), "utf8"),
+    readFileSync(join(dirname(appPath), ".zcode-cua-helper-meta.json"), "utf8"),
   );
   assert.equal(meta.verificationMode, "local_dev_unsigned", "route-A verification mode");
   assert.equal(meta.releaseEligible, false, "not release eligible under route A");
   assert.equal(meta.buildId, embeddedBuildId, "meta carries the bundled build id");
   assert.equal(meta.version, version, "meta carries the bundled version");
-  assert.equal(meta.bundleId, "dev.drora.cua-helper", "meta carries the Drora bundle id");
+  assert.equal(meta.bundleId, bundleId, "meta carries the artifact's Drora bundle id");
   assert.equal(meta.source, "bundled:zcode-app", "bundled source");
   const again = await installer.ensureInstalled();
   assert.equal(again, appPath, "idempotent re-install");

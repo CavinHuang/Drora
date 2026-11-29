@@ -1552,7 +1552,7 @@ importers:
   packages/zcode-cua:
     dependencies:
       '@modelcontextprotocol/sdk':
-        specifier: 1.29.0
+        specifier: ^1.27.1
         version: 1.29.0(zod@4.6.5)
       express:
         specifier: ^5.2.1

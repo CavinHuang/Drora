@@ -1,5 +1,11 @@
-import { BrowserWindow } from "electron";
-import { PlatformChannels, type AppSettings, type Locale } from "@drora/shared";
+import { app, BrowserWindow } from "electron";
+import { join } from "node:path";
+import {
+  DESKTOP_PET_CONTRACT,
+  PlatformChannels,
+  type AppSettings,
+  type Locale,
+} from "@drora/shared";
 import { getDroraDataRootDir } from "@drora/services/node";
 import { registerDesktopPetWindow } from "../main/desktopPetWindow.js";
 import { createDesktopPetLibrary } from "../main/desktopPetLibrary.js";
@@ -28,7 +34,25 @@ export function createDroraDesktopPetExtension(dependencies: {
     initialize(settings: Partial<AppSettings> | null | undefined) {
       if (controller) return;
       currentSettings = { ...settings };
-      const library = createDesktopPetLibrary(getDroraDataRootDir(), decodeDesktopPetImage);
+      const library = createDesktopPetLibrary(getDroraDataRootDir(), decodeDesktopPetImage, {
+        // 开发态显式注入仓库内置视频包资产根（specs/desktop-pet-video-packs.md §Packaging）：
+        // 打包态留空走 process.resourcesPath/desktop-pet-packs（electron-builder extraResources
+        // 投放）；dev 的 resourcesPath 下没有该目录，不注入会让 dayu 在开发环境永远不可达。
+        // electron dev 的 app.getAppPath() 即 packages/desktop（scripts/dev.mjs 以
+        // spawn(electron, ["."], { cwd: packages/desktop }) 启动；macOS Dev 壳可执行
+        // 文件名仍为 Electron，app.isPackaged 按 basename≠"electron" 判定，dev 下恒
+        // false）。此处不做目录存在性判断（不猜测不兜底）：资产缺失时注入路径上的
+        // pet.json 探测失败 → bundledVideoPackAvailable=false，load 亦按不可用返回
+        // null（desktopPetLibrary.ts 内置包回退分支）→ 选择回落 Violet，优雅不可用。
+        builtinVideoPacksRoot: app.isPackaged
+          ? undefined
+          : // 2026-11-17 契约收口（审计项 F3）：资产根目录改引
+            // DESKTOP_PET_CONTRACT.videoPackAssetsDirectory，不再手写
+            // join("assets", "desktop-pets-video") 与生成器 ASSETS_RELATIVE_DIR 重复；
+            // 生成器是纯 .mjs 不能 import TS，其镜像一致性由
+            // desktopPetDayuBundle.test.ts 的漂移守卫锚定。
+            join(app.getAppPath(), DESKTOP_PET_CONTRACT.videoPackAssetsDirectory),
+      });
       controller = registerDesktopPetWindow({
         settings: currentSettings,
         library,

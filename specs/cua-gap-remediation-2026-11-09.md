@@ -152,7 +152,7 @@
 |---|---|---|
 | R4.1 | bootstrap definition 冻结 0.6.3 | `official-plugin-definitions.ts:478` bump 0.6.5（解除条件已满足，注释同步改写） |
 | R4.2 | 版本门硬退 | `check-version-coherence.mjs` 在 runtime 包不可用时给出显式诊断路径而非裸硬退（保持非零退出但可辨识） |
-| R4.3 | 包根 mcp 引擎 0.5.14 工具面 | 按 P3.4 原计划"还原草稿按 0.6.5 证据刷新"：`src/mcp/tools.ts` TOOL_NAMES 对齐官方 14 工具（含 paste、剔除 17 个非官方项）、`server.ts:69-70` 硬编码版本改 0.6.5、session 补 element_scroll——以切段为证据源逐字刷新（保持还原稿形态，不改为转发切段：包入口独立性是既有结构） |
+| R4.3 | 包根 mcp 引擎 0.5.14 工具面 | 按 P3.4 原计划"还原草稿按 0.6.5 证据刷新"：`src/mcp/tools.ts` TOOL_NAMES 对齐官方 14 工具（含 paste、剔除 17 个非官方项）、`server.ts:69-70` 硬编码版本改 0.6.5、session 补 element_scroll——以切段为证据源逐字刷新（保持还原稿形态，不改为转发切段：包入口独立性是既有结构。**2026-11-19 P2-11 勘误**：该句适用范围仅为「包入口独立、不转发切段」的结构形态，不豁免官方零命中的遗留 ToolDef——hold_key/wait/read_clipboard/write_clipboard 四 ToolDef 已按台账 45 先例退役删除，见下 P2-11 注） |
 | R4.4 | 占位包元数据失实 | `package.json` description 真实化 + `droraCuaPlaceholder:false`——**解锁三处调用方行为**（dev:desktop 注入 Helper env 并构建、CUA dev 暂存 Sharp、打包门 `shouldPackageComputerUseHelper→true`），故与 R5 同批验证 dev:desktop 全链 |
 | R4.5 | 切段头注释 ghost 增量归属失实 | 头注释改写：ghost 会话域实际位于 Helper native AX 桥（`nativeAxSource.ts:866-969`），切段内仅 pip/element_scroll 属实。改写在段头净插 6 行，本文件与各注释中的切段行号锚已于 2026-11-10 统一按改写后工作树基准校正（≥切段 :6898 的行 +6；更早行不受影响） |
 | R4.6 | zod 双内联（low） | `link:` → `workspace:*` 装配修正（node-repl-host package.json:26-27），验证 bundle 单内联；受阻则记档接受 |
@@ -170,6 +170,32 @@
   203 文件全部来自同一份 `zod@4.6.5`（drora-cli store，lockfile 已把 `^4.4.3`
   收敛到 4.6.5），shared 内 import zod 的模块（validation/channel-mention/
   conversationSelection）经 tree-shake 未进 bundle——无需装配修正。
+- 注（2026-11-19 P2-8）：`session.ts` open_application 的 file URL 窗口校验链，
+  handler 校验链随 0.6.5 对齐退役，ToolDef 保留依 R4.3。退役面：五函数
+  （titleMatches/distinguishableTargets/hasOneToOneWindowMatch/captureFileUrlWindowBaseline/
+  verifyFileUrlWindowEffect）、FILE_URL_WINDOW_VERIFY_ATTEMPTS 常量、三条拒绝文案、
+  attempts/delay 测试注入参数、handler baseline 采集与 verify 调用段及全部导出行；
+  官方 0.6.5/0.6.3 切段与 3.18.2 server.js 对上述符号 rg 零命中，且官方
+  REMOVED_TOOL_GUIDANCE（切段 :44887-44890）宣告 open_application 全平台退场。
+- 注（2026-11-19 P2-11）：`session.ts` holdKeyTool/waitTool/readClipboardTool/
+  writeClipboardTool 四 ToolDef（含 keyboardRuntimeTools 注册项与四条单独导出行）
+  按官方 0.6.5 切段零命中退役删除（rg 四符号 45106 行全文 exit=1）。keyboardRuntimeTools
+  由我方 12 项恢复官方 8 项（切段 :44184-44197 逐字：KEYBOARD (4)/SEMANTIC (1)/
+  PASTE (1)/RUNTIME (2)）。TOOL_DEF_BY_NAME（tools.ts :115-120，切段 :44198-44202
+  同构四数组合并）由 24 项收敛至 20 项＝官方 14（observation 3+display 0+pointer 3+
+  keyboard 8）+ R4.3 保留 6（observation 超集 openApplicationTool/screenshotTool/
+  zoomTool/listDisplaysTool/cursorPositionTool 五遗留 + displayActionTools
+  [switchDisplayTool]，官方为空数组）——该 6 项当时列为 R4.3 保留面待另行裁决。
+  **2026-11-19 收口批续裁**：六 ToolDef（openApplicationTool/screenshotTool/zoomTool/
+  listDisplaysTool/switchDisplayTool/cursorPositionTool）连同六 schema、专用辅助
+  （resolveCapturedDisplay/parseScreenshotCaptureWindows）、fileTarget/windowIds
+  孤儿函数、四 schema（holdKeySchema/waitSchema/readClipboardSchema/
+  writeClipboardSchema）与 waitNote/defaultSleep2（P2-11 后已无任何消费方，前文
+  「被其余工具共用」表述随之失效）一并按官方双锚零命中退役删除；observationTools
+  收敛官方三项（切段 :42361-42366）、displayActionTools 收敛空数组、TOOL_DEF_BY_NAME
+  随四数组合并自动收敛 14 项＝官方。MCP 暴露面 TOOL_NAMES 14 项不受影响。
+  R4.3 行「保持还原稿形态」一句适用范围两批连续勘误（见行内标注）。
+  先例：台账 45（mouse 三残留 ToolDef 同构退役）。
 
 ### R5（medium 打包门）主规则与 staging 对齐批
 

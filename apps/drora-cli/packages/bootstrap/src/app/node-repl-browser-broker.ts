@@ -88,8 +88,15 @@ export function injectNodeReplBrowserBroker(
 
 function createSocketPath(platform: NodeJS.Platform | string): string {
   const id = randomUUID();
+  // 官方证据：官方 CLI 主 bundle zcode.cjs（glm 0.16.9 真值，同
+  // docs/glm-parity-pass27-2026-10-08/parts/b21-browser-repl.md §2.2 取证源）
+  // @11882791 函数 kPi 整条三元为 win32 `\\\\.\\pipe\\zcode-node-repl-${t}` :
+  // join(tmpdir(),`znr-${t}.sock`)，两字面量全 bundle 各仅 1 处。此前 win32 分支被单方改名为
+  // drora- 而 unix 分支 znr- 一直保留官方字面（半改状态），2026-11-19 与浏览器代理
+  // broker 前缀同批恢复官方字面；socketPath 经 env 注入传递（消费方按 env 值连接），
+  // 仓内无该前缀测试断言（rg 复核），恢复无破坏面。
   return platform === "win32"
-    ? `\\\\.\\pipe\\drora-node-repl-${id}`
+    ? `\\\\.\\pipe\\zcode-node-repl-${id}`
     : join(tmpdir(), `znr-${id}.sock`);
 }
 

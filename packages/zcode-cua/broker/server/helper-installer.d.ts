@@ -91,6 +91,7 @@ export declare function Jie(e: any): "arm64" | "x64";
 export declare function Yie(e: any): void;
 export declare function Xie(e: any, t: any): Promise<void>;
 export declare function Qie(e: any): number;
+export declare function compareHelperVersions(a: any, b: any): 1 | 0 | -1;
 export declare function qh(e: any): any;
 export declare function ese(e: any): any;
 export declare function tse(e: any): Promise<void>;

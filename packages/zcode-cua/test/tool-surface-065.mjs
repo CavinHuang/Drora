@@ -1,9 +1,10 @@
 // R4.3（方案 specs/cua-gap-remediation-2026-11-09.md）回归锁定：包根 mcp 引擎按
 // 0.6.5 切段刷新后的工具面契约——TOOL_NAMES 对齐官方十四工具（含 paste、剔除
-// 17 个非官方项）、SERVER_VERSION 版本字面量 0.6.5、session 具备 element_scroll
-// 派发路径。证据源：upstream/zcode-cua-0.6.5.index.js :40407-40428（TOOL_NAMES）、
-// :44204-44206（SERVER_VERSION）、:42935-42967（element_scroll 分支）。
-import { readFileSync } from "node:fs";
+// 17 个非官方项）、session 具备 element_scroll 派发路径。证据源：
+// upstream/zcode-cua-0.6.5.index.js :40407-40428（TOOL_NAMES）、
+// :42935-42967（element_scroll 分支）。SERVER_VERSION 断言已随 stdio MCP
+// server 面退役改为退役钉（e11a32ef4，2026-11-18 终裁）。
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
@@ -35,12 +36,13 @@ assert.deepEqual(
   "TOOL_NAMES 必须与官方 0.6.5 十四工具面逐字一致（含顺序）",
 );
 
-// SERVER_VERSION 硬编码字面量（src/mcp/server.ts，切段 :44204-44206 同构）。
-const serverSource = readFileSync(join(packageRoot, "src/mcp/server.ts"), "utf8");
-assert.match(
-  serverSource,
-  /if \("0\.6\.5"\.trim\(\)\.length > 0\) \{\s*\n\s*return "0\.6\.5";/,
-  'src/mcp/server.ts SERVER_VERSION 字面量必须为 "0.6.5"',
+// SERVER_VERSION 断言随 stdio MCP server 面退役（e11a32ef4，2026-11-18 终裁：
+// 官方 0.6.5 唯一导出 createComputerUseRuntime；SERVER_VERSION 常量随
+// src/mcp/server.ts 一并删除，0.6.5 字面量此后仅存于 package.json 版本）。
+// 此处改为退役钉：源文件必须不存在，防止 server 面悄悄回流。
+assert.ok(
+  !existsSync(join(packageRoot, "src/mcp/server.ts")),
+  "src/mcp/server.ts 已随 stdio 14 工具 MCP server 面退役（e11a32ef4），不得回流",
 );
 
 // session 的 element_scroll 派发路径（切段 :42935-42967：element target 先走
@@ -55,4 +57,4 @@ assert.ok(
   "src/mcp/session.ts 必须包含 pasteSchema 与 pasteTool（0.6.5 新增工具）",
 );
 
-console.log("tool-surface-065: TOOL_NAMES(14, 含 paste) / SERVER_VERSION 0.6.5 / element_scroll ✓");
+console.log("tool-surface-065: TOOL_NAMES(14, 含 paste) / server 面退役钉 / element_scroll ✓");

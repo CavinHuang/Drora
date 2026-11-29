@@ -665,12 +665,24 @@ knowledgeMigration ×1 既有项。
 
 **编号说明**：10-plugin-audit §三.1（producer 脚本链）用户裁定 A 方案=保 verbatim+登记；§四 LOW 卫生项同批修复（各自就近载因），分歧登记面收口于本条。
 
-- **① producer 脚本链 verbatim 保真（休眠态，不接 CI、不进测试清单）**：`apps/drora-cli/packages/zcode-cua-plugin/scripts/` 的 5 件（check-version-coherence / check-cua-baseline / bump-zcode-cua-producer / sync-skill-from-zcode-cua / resolve-pnpm-invocation）为官方仓 verbatim 移植（比本仓跟踪树 v3.18.2 更新的官方 producer 链形态；v3.18.2 树仅含 check-sdk / computer-use-client / sync-cache 三件，`git ls-tree refs/upstream-trees/v3.18.2:apps/zcode-cli/packages/zcode-cua-plugin/scripts` 实证）。在本仓**手跑必红**的两根因（本会话实测均 exit 1）：
+- **① producer 脚本链 verbatim 保真（休眠态，不接 CI、不进测试清单）**：`apps/drora-cli/packages/zcode-cua-plugin/scripts/` 的 5 件（check-version-coherence / check-cua-baseline / bump-zcode-cua-producer / sync-skill-from-zcode-cua / resolve-pnpm-invocation）为官方仓 verbatim 移植（比本仓跟踪树 v3.18.2 更新的官方 producer 链形态；v3.18.2 树仅含 check-sdk / computer-use-client / sync-cache 三件，`git ls-tree refs/upstream-trees/v3.18.2:apps/zcode-cli/packages/zcode-cua-plugin/scripts` 实证；2026-11-19 P1-2 勘误：其中 check-version-coherence 一件非整件 verbatim——口径=「官方 0.6.4 世代底稿 478/478 逐字 + 13 行自研诊断（本仓 :87-103）」，且官方 0.6.5 已收缩为 171 行 workspace 单基准形态，"verbatim 移植"仅对 0.6.4 世代底稿成立，逐面甄别见④；sync-skill-from-zcode-cua 一件 verbatim 逐字节成立、精确化到 0.6.4 世代（官方 0.6.5 已改名 sync-skill.mjs 并收缩为 11 行），见⑤）。在本仓**手跑必红**的两根因（本会话实测均 exit 1）：
   - **官方契约名断言**：`check-version-coherence.mjs:130` `packageJson?.name !== "@zcode/zcode-cua"`——本仓 workspace 包名为 `@drora/drora-cua`（packages/zcode-cua/package.json:2），实测报 `[cua-version] installed producer is missing the Windows Helper runtime contract` exit 1；
   - **官方仓硬路径**：`check-cua-baseline.mjs:30` 读 `upstream.json` 实测 ENOENT exit 1；同族 `check-version-coherence.mjs:59` 与 `bump-zcode-cua-producer.mjs:250` 硬编码 `apps/zcode-cli/...` 路径（本仓为 apps/drora-cli 拆分拓扑，走到即 ENOENT）。
   处置=保持 verbatim 不适配（价值=下次官方同步时的字面量/行为对照参照物，改写即失效），登记文档=`apps/drora-cli/packages/zcode-cua-plugin/docs/producer-scripts.md`（包内无 README 故落 docs/）。随批同包两补：**tsconfig.json 补齐**（v3.18.2 原文 336B 逐字节落位，零品牌串免变换；本包与官方一致无 src/，`tsc -p . --noEmit` 双侧均为 TS18003 预期休眠态）；**package.json test 修正**（`pnpm run build && node --test tests/*.node-test.mjs` 悬空——0.6.5 producer 测试面未随迁、包内无 tests/ 目录，改为空操作+注释，`pnpm test` 实测 exit 0；官方 v3.18.2 的 test 形态 `node scripts/check-sdk.mjs` 已由本包 build/typecheck 脚本承载）。
 - **② schema.baseline.sql 表序差补登（语义等价生成顺序差，非漏跟）**：`apps/drora-cli/packages/adapters/src/storage/session-store/schema.baseline.sql` 的 `drora_database_identity` 建表位置本仓=文件头部（:1），官方 v3.18.2 对应文件=`zcode_database_identity` 在 :419（`git show refs/upstream-trees/v3.18.2:...` 实证；双侧均 907 行、146 对象一致）。差异=identity 块生成顺序差，无语义影响；specs/upstream-v3.18.0-migration.md:254（"本仓 drora_database_identity 位置（首部）保留"）与 :260（clean-merge 差=identity 块位置）在案，02-gap-list A11 域审计同批。services 侧 `packages/services/src/project-storage/schema.baseline.sql` 双侧 253 行无 identity 表、零差（排除项）。
 - **③ 同批 LOW 修复就近登记索引（非本条分歧面）**：zcode-cua src/ 还原标记两档口径统一（specs/win32-cua-0.6.5-implementation-design.md §七.7）；stage.test GNU tar `--force-local`+win32 x 位断言守卫、embedded-build-id non-darwin SKIP 守卫、CONTRACT.md 1.3.0→1.4.0、services node_modules 旧名 @zcode/zcode-cua junction 删除（10-04 残留，无消费方引用 grep 实证，目标 packages/zcode-cua 完好）、mcp-server.test.ts:351 文案勘误（drora-cua-plugin→zcode-cua-plugin）——均为注释/测试/文档/登记面，中文载因在各文件就地。
+- **④ check-version-coherence.mjs 归属逐面甄别勘误（2026-11-19 登记，P1-2，用户裁定以 sha 级实测为准；对①中该件"verbatim 移植"口径精确化，其余四件 verbatim 登记不变——bump-zcode-cua-producer / check-cua-baseline / resolve-pnpm-invocation 的甄别见 P1-6）**：该件口径=「官方 0.6.4 世代底稿 verbatim（478/478 逐字）+ 自研扩展面；休眠且无 CI 宿主」。以下本仓行号以 2026-11-19 工作区 542 行版为准（:162 之前与 HEAD 491 行版同号；其后 HEAD=工作区−51，差=未提交的消费方协议门）。
+  - **底稿归属（sha 级实测，推翻"producer 仓不可达=底稿不可逐字溯源"）**：本地官方插件缓存 computer-use 0.5.14/0.6.3/0.6.4 三版 `scripts/check-version-coherence.mjs` 逐字节相同（各 478 行，sha256 同 `6fbfb29a0dd9375d391457bdd308c51fdc7feea936ab13d5456e95a74c215142`）；`diff`（0.6.4 版 ↔ 本仓 HEAD 491 行版）仅 13 行差（diff 块 `86a87,92`+`89a96,102`，全部=R4.2 readInstalledRuntimePackage 诊断注释/输出，本仓 :87-103，自引 specs/cua-gap-remediation-2026-11-09.md），其余 478/478 逐字相同。producer 仓 `dev.aminer.cn/codegeex/zcode-cua.git` 本会话 `git ls-remote` SSL 失败 exit 128 不可达属实，但本地缓存三版足以逐字溯源——凡能对 0.6.4 逐字核上的面均不按"归属待证"登记。
+  - **官方契约三面逐面确认保留（0.6.4↔0.6.5 官方连续存在的面，本仓逐字保留）**：Windows Helper runtime contract（本仓 :126-145 ↔ 官方 0.6.5 :64-83 / 0.6.4 :113-132）、final-raster frame contract（本仓 :147-160 ↔ 0.6.5 :85-98 / 0.6.4 :134-147）、版本记录族/--check/写回（本仓 :459-542 / HEAD :408-491 ↔ 0.6.5 :100-171 的 records/checkOnly/writeback 面 / 0.6.4 :395-478）。
+  - **对账数字勘误（防后续再引用错误前提）**：官方 0.6.5 该脚本实测 171 行（`wc -l`）非 137；官方 0.6.5 已将其收缩为 workspace producer 单基准形态（:103 `const expected = producerPackageJson.version;`、六消费方 `workspace:*` 协议门 :28-36/:105-118、契约拒绝文案改写为 "workspace producer is missing…" :79/:95）。
+  - **原判"自研三面"勘误为官方 0.6.4 世代面（官方 0.6.5 删除；本仓 engineering-keep 保留，理由不变）**：catalog/lockfile 基准族（本仓 :219-449 ↔ 官方 0.6.4 :155-385；`const expected = pinValues[0];` 依赖锁基准本仓 :449/HEAD :398 ↔ 0.6.4 :385——与官方 0.6.5 :103 workspace 单基准的漂移系世代差非本仓改写）、upstream.json provenance（本仓 :376/:395-410 ↔ 0.6.4 :312/:331-346）、.gitlab CI 字面量守卫（本仓 :32-36/:370-389 ↔ 0.6.4 :32-36/:306-325）、implementation contract（本仓 :42-46/:358-369/:526-539 ↔ 0.6.4 :42-46/:294-305/:462-475；首段行位复核勘误 :43-47→:42-46——:42 `--implementation-contract` argIndex 行属该面、:47 lockfile 行不属于，本仓与 0.6.4 两侧同勘）四面均在 0.6.4 逐字存在；`--runtime-package-dir` 参数面亦 0.6.4 :52-56 逐字（仅其诊断输出 13 行系自研）。保留依据=本仓双轨拓扑（workspace 还原包 `@drora/drora-cua` 替代 `@zcode/zcode-cua` producer 安装；pnpm-workspace.yaml 无 catalog 条目、wrapper 被 `!apps/drora-cli/packages/zcode-cua-plugin` 排除，仅存休眠声明 `@zcode/zcode-cua: catalog:`）。
+  - **契约拒绝文案两处差=官方世代演进非本仓拓扑性改写**：本仓 :141/:157 "installed producer is missing…" 与官方 0.6.4 :128/:144 逐字相同；"workspace producer…" 为官方 0.6.5 :79/:95 的官方改写。
+  - **休眠且无宿主（2026-11-19 实测；①的实测失败点系 junction 删除前形态——③已删 services node_modules 旧名 junction）**：三材料均不在树（`upstream.json` ENOENT；`.gitlab/` 整目录不存在；:57-60 硬路径 `apps/zcode-cli/…/official-plugin-definitions.ts` ENOENT，实际文件在 `apps/drora-cli/packages/bootstrap/src/app/official-plugin-definitions.ts`）；`node apps/drora-cli/packages/zcode-cua-plugin/scripts/check-version-coherence.mjs --check` 实跑 exit 1 于 :215（HEAD :164）readInstalledRuntimePackage，输出 :93-103 三条诊断，走不到 :130 名断言；`rg "cua-version-check"` 全仓（排除 node_modules/dist）仅脚本自注释 3 处命中（:92/:101/:375）=无 CI 宿主。
+- **⑤ sync-skill-from-zcode-cua.mjs 归属 sha 级勘误（2026-11-19 登记，P1-3，用户裁定沿用④ sha 级口径；①中该件"verbatim 移植"sha 级确认并精确化到世代）**：该件口径=「官方 0.6.4 世代 115 行 verbatim（115/115 逐字）+ 官方 0.6.5 改名 sync-skill.mjs 收缩为 11 行时该面删除 + 本仓 engineering-keep 保留（休眠态）」。
+  - **底稿归属（sha 级实测，同④推翻"不可逐字溯源"）**：本地官方插件缓存 computer-use 0.5.13/0.5.14/0.6.3/0.6.4 四版 `scripts/sync-skill-from-zcode-cua.mjs` 各 115 行、四版 sha256 互同 `93195cc44ce4188144ed902bf3f29e20675365b0729836801c7e1f423fd08655`；本仓文件（`apps/drora-cli/packages/zcode-cua-plugin/scripts/sync-skill-from-zcode-cua.mjs`，115 行，工作区未修改）与之逐字节相同（`diff` 0.6.4↔本仓 exit 0 零差、`cmp` 0.5.13↔本仓 identical）——①中该件"verbatim 移植"成立且精确到 0.6.4 世代（0.5.13→0.6.4 官方四代连续未变）。官方 0.6.5 将其改名 `sync-skill.mjs` 并收缩为 11 行（:6 源路径 `resolve(packageRoot, "../../../../packages/zcode-cua/plugin/skills/computer-use/SKILL.md")`、:9-10 mkdir+copyFile、:11 完成日志 `"Synced computer-use skill from packages/zcode-cua"`；该 :9-11 单拷贝面在我方 115 行版内的对应位=:88-90（:88 中文载因注释 + :89 mkdir + :90 copyFile）与 :109 完成日志，即 11 行收缩面在我方已含），115 行面随收缩删除（0.6.5 缓存 scripts/ 目录实测仅存改名后的 sync-skill.mjs 11 行版，无 sync-skill-from-zcode-cua.mjs 同名版；①"v3.18.2 跟踪树仅含三件"系官方单仓树口径，两证据源互证 115 行面在官方现役已不存在）。
+  - **原判勘误（P1-3 施工案前提被 sha 证据推翻，用户裁定以证据为准；供后续对账不再引用）**：施工原案判"115 行底稿对 producer 仓不可逐字溯源→按『官方 11 行面+自研扩展五件套』两段式登记、不称整体 verbatim"。实测推翻：所谓"自研扩展五件套"——外部 producer 仓源解析（:11-16）、catalog 40 位 commit pin 校验（:50-62）、producer git status 干净守卫（:32-46/:66-68）、upstream.json provenance 写入（:91-104）、wrapper plugin.json/package.json 版本回写（:22-23/:106-115）——与"两处字面漂移"（完成日志本仓 :109 `Synced computer-use skill from zcode-cua ${manifest.version}` ↔ 官方 0.6.5 :11；目标路径本仓 :17 与官方 0.6.5 :7 同构）**全部为官方 0.6.4 世代逐字内容**（随 0.6.5 收缩删除），世代差非本仓改写（同④"官方世代演进非本仓拓扑性改写"判式），不列自研面、不写"归属待证"。
+  - **engineering-keep 保留（结论与理由不变；休眠维护面，无运行宿主）**：官方 11 行版源路径依赖官方单仓 vendored producer（`../../../../packages/zcode-cua/plugin/…`），本会话实测本仓还原包 packages/zcode-cua 无 plugin/ 目录（`find packages/zcode-cua -path '*plugin/skills*' -name SKILL.md` 零命中），11 行版在本仓拓扑必然 ENOENT，"拓扑不可直用"成立；115 行版的 provenance/版本回写/catalog pin 校验是 producer 更新役次的信任链材料（2026-08-20 catalog=e38999b7/upstream=0bf36086 漂移载因=check-version-coherence.mjs HEAD :339-343 注释；工作区未提交消费方协议门 +51 位移后为 :390-394）。文件名不收敛（官方 0.6.5 名 sync-skill.mjs）：package.json:13 `"sync:skill": "node scripts/sync-skill-from-zcode-cua.mjs"` 指向由①裁定维持。
+  - **休眠实证（2026-11-19；①口径延续）**：pnpm-workspace.yaml 无 `@zcode/zcode-cua` catalog 条目（`rg 'zcode-cua' pnpm-workspace.yaml` 仅 :15 排除行 `- "!apps/drora-cli/packages/zcode-cua-plugin"` 命中），手跑即 throw 本仓 :55-57 `"The canonical zcode-cua catalog entry must pin one full producer commit"`——价值随 producer 更新役次激活，平时不接 CI、不进测试清单。
 
 ## 台账 44：语音收编整合——官方服务端 ASR 收编为自研第 4 引擎 + composer 单入口互斥（2026-11-15 登记，D6 升级用户裁定）
 
@@ -692,6 +704,583 @@ knowledgeMigration ×1 既有项。
 - **退役依据（三证据源一致）**：官方 0.6.5 起该面已删除——zcode-cua 包唯一导出 `createComputerUseRuntime`（切段 `upstream/zcode-cua-0.6.5.index.js:45106`）；官方 stdio MCP 腿只有 node-repl host 单 `js` 工具（upstream `node-repl-host/src/server.ts:91-98`，本仓同源对齐）；官方 plugin 包自述 "execution is provided by the shared node_repl host"。我仓该面为 0.5.13 发行还原遗产（commit 8eb65fef1），退役前已无生产拉起方（无 bin、无 services/desktop/cli 引用）。
 - **退役时衍生的三处同源问题一并消除**：①双策略层（`withKillSwitchPreflight` 在官方三证据源零命中，系 `withActionPolicy` 严格子集）——随唯一挂载点删除；②契约键撕裂（stdio 面读 `com.zcode/request-context` vs Drora 客户端发 `com.drora/*`）——面删除后不复存在；③T1 settle 记账断链（子集策略层无 settler）——同。
 - **执行**：删除 `src/mcp/server.ts` 与编译镜像；根 `index.js`/`index.d.ts` 移除五导出（对齐官方桩 d.ts 唯一导出面）；build 脚本 esbuild 入口清单同步；`restored-smoke.mjs` 改为断言导出缺失（退役钉）。session.ts 内 `inputState`/`pointerHoldGuard`/`releaseHeldPointer` 等遗产配套件保留（runtime 链 no-op，后续批次清理）。
+- **销案注记（2026-11-19，P3-1）**：上条 ② 的键族撕裂在 stdio 面删除后仍残留于 node_repl host 面——我方 client 写 `com.drora/request-context`（adapters/src/mcp `mcpRequestMeta`）、host 读同名（node-repl-host/src/server.ts `buildRequestMeta`），自洽但与官方不通：官方 node-repl host（市场安装的上游插件包 0.6.0~0.7.0 `dist/mcp/server.js` 同款 `buildRequestMeta`，0.7.0 键字面量 @4879912）只读 `com.zcode/request-context`，safeParse 失败即 fallback `{}`，会话路由退化 `UNTRUSTED_SESSION_KEY`。现已把 client 写方与 host 读方成对归一为官方名（属跨进程 wire 契约，改名豁免区），断言/注入五测试文件与 `official-mcp-auth.ts` 注释口径同步；zcode-cua 还原面（`src/mcp/tools.ts:128`）内部链路本就用官方名，不受影响。该键族在本仓全部收敛为 `com.zcode/request-context`，销案。
+
+## 台账 45：zcode-cua mouse 三残留工具 + stop_computer_control 超集按官方已删除形态退役（2026-11-18 登记，第三批细项 #20）
+
+- **能力（退役面）**：`packages/zcode-cua/src/mcp/session.ts` 内 0.5.x 世代遗产——①`mouse_move`/`left_mouse_down`/`left_mouse_up` 三 ToolDef 及 `mouseMoveSchema`/`leftMouseDownSchema`/`leftMouseUpSchema` 与 `pointerTools` 数组注册项；②`stop_computer_control` 的自研超集（`recoverMouse` 回收腿 + `released_left_mouse` 回执字段）；③配套件 `releaseHeldPointer`（及 `cleanupStdioSession` 对它的调用）与跨进程左键持有锁族（`defaultLockPath`/`createPointerHoldGuard`/`globalPointerHoldGuard`/`processIsAlive`，`left-mouse-owner.lock`）。
+- **退役依据（官方 dist 零命中，逐段行号）**：证据源＝官方 ZCode.app 3.18.x `node-repl-host/dist/mcp/server.js`（123,938 行；行号以 `MAX_MODEL_VISIBLE_TREES=16`@116247 与既有还原注释交叉校准）。①三工具与 `move_to` broker 方法全文零命中（grep mouse_move/left_mouse_down/left_mouse_up/move_to 均仅 0 命中）；官方 `pointerTools` 仅 leftClick/scroll/leftClickDrag 三项（dist:119899-119907）。②官方 stop handler 只 `killSwitch.stop` + `cancelHeldKeys`（dist:120904-120927），payload 三键 `stopped`/`reason`/`guard`（dist:120918-120924），无 recoverMouse、无 released_left_mouse。③官方 `cleanupStdioSession` 无指针回收腿（dist:119909-119916：cancelHeldKeys + closePipForEndedSession + lifecycleCleanup 而已）；`PointerHoldGuard`/`defaultLockPath`/`left-mouse-owner`/`processIsAlive` 全文零命中。我仓三 ToolDef 此前已不进 `TOOL_NAMES`（R4.3 剔除 17 项），残留仅为导出面与 runtime 死链，无生产消费方（全仓 grep 仅编译镜像 d.ts 引用）。
+- **左键孤儿回收语义归属**：官方形态下左键持有回收由 `stop_computer_control → cancelHeldKeys → broker cancel_input_holds`（dist:119917-119941、120913-120916）承担，非 host 侧文件锁；删除 host 侧回收腿不改变 stop 的对外文案（"releases a left mouse button held by this session"，官方描述保留）。
+- **执行**：session.ts 删三 ToolDef/schema/`pointerTools` 注册项（恢复官方三项）与 MOVE_NOTE/MOUSE_DOWN_NOTE/MOUSE_UP_NOTE；stop 恢复官方 handler 形态与三键 payload；删 `releaseHeldPointer` 与 `cleanupStdioSession` 回收调用；删锁族四符号及孤儿导入（node:fs 八符号/node:os/node:path dirname）；导出清单同步收敛（`session.d.ts` 随 build 再生成）。tools.ts 注释同步（mouse 三项由「未注册保留」改记「已删除」）。先例：本文件台账 16（stdio 面退役，2026-11-18）末条预告的「后续批次清理」即本条。
+- **下次同步注意**：若上游恢复 mouse 工具面（如官方重新引入 hover/按住语义）或 stop 增补回收回执字段，按官方新形态重评并回填；`pointerTools`/`stopComputerControlTool`/`cleanupStdioSession` 三处以官方 dist 行号锚定的中文注释为复核入口。
+
+## 台账 46：CuaProductHelperWorkspaceRegistry（Vh）按死面退役——官方跨世代零命中 + 我方零消费者（用户终裁，2026-11-18 登记，G6）
+
+- **能力（退役面）**：`packages/zcode-cua/src/broker/server/product-helper-host.ts` 的 `Vh` 类（`targetsByWorkspaceKey` Map + `setEnabled`/`snapshot`/`pruneDisabled`），经 `src/broker/server/index.ts` 出口名 `CuaProductHelperWorkspaceRegistry`，契约面见 `broker-server.d.ts`（仅声明 `setEnabled`）。源自 commit 8eb65fef1（0.5.13 Windows 发行 bundle 还原遗产）。
+- **官方时间线（四证据源）**：①≤3.11.2 **存在**——`/Applications/ZCode_副本.app`（CFBundleShortVersionString=3.11.2）asar 内 `out/host/index.js` 字节 957172：`gS=class{static{s(this,"CuaProductHelperWorkspaceRegistry")}targetsByWorkspaceKey=new Map;revision=0;setEnabled(…)…pruneDisabled(…)…async recycleUntilStable(t,n){…}}`，且比本仓还原版**多 `revision` 计数器与 `recycleUntilStable` 两成员**；host 自身消费点在字节 ~2187687（`he=new gS`，`shouldRetainDefaultCuaProductHelper`=`he.pruneDisabled(Ge=>Qe(Ge))` + `he.snapshot().some(Qe)`；`isCuaEnabledForContext`(`Qe`) 当时已与其并存）。②0.6.3 切片（`upstream/zcode-cua-0.6.3.index.js`）`targetsByWorkspaceKey`/`pruneDisabled`/`setEnabled` 零命中。③0.6.5 切片（`upstream/zcode-cua-0.6.5.index.js`）同零命中。④3.18.2（`/Applications/ZCode.app`）：raw asar（383MB）与提取的 `out/host/index.js`（2,436,953B）双键零命中，同位能力仅剩纯配置判定 `Jt=i(te=>$E(process.env)||k7({env:process.env,workingDirectory:te?.workspacePath}),"isCuaEnabledForContext")`（字节 2106059）；`node-repl-host/dist/mcp/server.js` 双键零命中。对齐目标 3.17.2 资产不在本环境（updater 缓存仅 3.18.2 zip、另一副本 app 为 3.11.2），无法终验，按「官方已删 + 我方零消费者」处置。2026-11-19 修订（用户基线澄清）：CUA 对齐基线即当前 3.18.2（本仓同代），非 3.17.2 中间态——④的 3.18.2 双键零命中即为权威终验，本条「无法终验」顾虑解除；且经字面量族差分复核，3.18.2 内联 zcode-cua 引擎与 0.6.5 切段零差分（env 键/zcode.cua 键族双向唯一差异为切段合法的 DRORA_ 两键改名），0.6.5 切段继续作为 3.18.2 基线权威锚。
+- **我方状态**：全仓源码零消费者（仅 `src/broker/server/index.ts` 出口一行 + `broker-server.d.ts`/`broker/server/index.d.ts`/`broker/server/product-helper-host.d.ts` 三处契约/镜像声明；`packages/desktop/out`、`packages/server/dist`、`mock-cdn` 等命中均为可再生编译产物）；内部 spec `docs/cua-permission-broker/2026-09-02-helper-lifecycle-agent-runtime-isolation-spec.md` P2 本就计划删除 `onHelperCredentialsRotated → recycleUntilStable → disposeWorkspace` 语义。
+- **执行（用户终裁方向 a）**：删 `Vh` 类体并在原位留中文注释（官方证据 + 零消费者 + 本条索引）；`index.ts` 出口移除；`broker-server.d.ts` 契约声明移除；`broker/server/index.d.ts`/`product-helper-host.d.ts` 手维护镜像同步；`pnpm build` 重生成 `broker/server/*.js` 消除残留。未按 3.11.2 反向补 `revision`/`recycleUntilStable`（往官方已删两个世代的类里补成员，与 0.6.5 对齐基线背道而驰，终裁否决）。
+- **待查观察（仅登记不施工）**：官方 3.18.2 的 `isCuaEnabledForContext`（env 直判 + `k7({env,workingDirectory})` 配置文件判定）同位能力，在我方 desktop host 侧是否有对应物——本轮未核，下次 host 侧对齐批次先查此点。
+- **下次同步注意**：上游 host bundle 若再出现 workspace 级 CUA 注册表（或 3.17.2 资产到手终验），以本条时间线四证据锚点复核；`product-helper-host.ts` 退役注释与 `Jh`（CuaHelperLifecycleManager）前的边界为复核入口。先例：台账 16/45（同为 8eb65fef1 还原遗产按官方已删形态退役）。
+
+## 台账 47：.zcode-plugin-seed.json 判定为安装期元数据非插件源资产——源码包维持不补件（follow-official，2026-11-19 登记，P1-4）
+
+- **判定（一句话）**：`.zcode-plugin-seed.json` 是安装器在安装时写入 plugin cache 的运行期溯源元数据（安装内容 hash、marketplace 名、来源 kind），**非插件源资产**——源码包不含该件即为官方源形态，维持现状、零代码变更。
+- **官方双侧证据**：①官方 0.6.5 cache 实测含该件（`~/.zcode/cli/plugins/cache/zcode-plugins-official/computer-use/0.6.5/.zcode-plugin-seed.json`），内容为 `{"hash":"e8155a0f1baed06ec0ddb2910944495c46ac76ca776b2c06c70f02978528c27c","marketplace":"zcode-plugins-official","plugin":"computer-use","pluginVersion":"0.6.5","source":"filesystem","version":1}`——六字段全为安装溯源（`"source":"filesystem"` 即 marketplace/filesystem 安装链标记，hash 为安装内容指纹而非任何源码文件）；②官方开源仓 `fec975905a2`（chore: sync ZCode source v3.18.2）`git ls-tree -r --name-only fec9759 -- apps/zcode-cli/packages/zcode-cua-plugin/` 实测 8 文件，**不含该件**——官方源树本就无此件。
+- **本仓行为（维持）**：`apps/drora-cli/packages/zcode-cua-plugin/` 无该件，官方 8 源文件齐备（另有 6 件我方工程维护面文件——5 个 producer/基线脚本 + 1 份 producer-scripts.md，登记见台账 43），与官方源树形态一致。写入时机在本仓代码有直接对应：`apps/drora-cli/packages/bootstrap/src/app/bundled-plugins.ts:41`（`SEED_MARKER_FILE` 常量单一出处）在 seed 复制校验通过后于安装时 `writeFile`（:377-380），`seedMarker`（:869-878）产出 hash/marketplace/plugin/pluginVersion/source/version 字段集，与官方 cache 件逐字段同构——该件属**安装器域**（bootstrap seeding 链），非本插件包施工面。
+- **下次同步注意**：官方 cache ↔ 我方源码包的 diff 扫描**不得把该件报为缺件**；禁止手工把 seed json 提交进源码包『补齐』——那会与官方源形态相反地制造分叉。`specs/drora-rename.md` 规则 3 对该文件名的豁免是**磁盘格式名约定**（名字不改写、发现逻辑单读），不构成源码包须含该件的依据。若我方发行管线未来需要等价安装溯源，由发行/安装管线在安装时生成（bootstrap 链已具备该能力），不动本包。
+
+## 台账 48：zcode-cua mcp/{client,errors,session,tools} 四件拆分粒度豁免——engineering-keep 维持 tsc+esbuild 产物链（2026-11-19 登记，P2-20）
+
+- **本仓行为（engineering-keep，维持不动）**：`packages/zcode-cua/src/mcp/` 按 client/errors/session/tools 四件组织引擎 TS 源，产物链=`tsc -p tsconfig.json && esbuild src/mcp/{errors,client,session,tools}.ts --outdir=. --outbase=src`（`packages/zcode-cua/package.json:60`）落包根 `mcp/*.{js,d.ts}` 八件；**不并合进单文件、不退役**，build 入口清单与 `test/dts-export-parity.mjs` 守卫随四件面维持。
+- **官方证据（2026-11-19 三锚实测复核）**：①官方开源树 `git ls-tree -r fec9759:packages/zcode-cua/` 29 文件平铺**无 mcp/**，package.json 为占位包（`zcodeCuaPlaceholder: true`，自述 "This build ships without Computer Use"，build 仅 `tsc --noEmit`）——官方包形态**无引擎源模块形态可对齐**；②官方 3.18.2 host bundle（`/Applications/ZCode.app/Contents/Resources/glm/packages/node-repl-host/dist/mcp/server.js`，4,882,727B）`rg -Fbo '// ../../../../packages/zcode-cua'` vendored 注释全集恰 5 条——字节 3090514 `dist/index.js`、4848265 `dist/presentation/host-display-contract.js`、4861607/4861786 `dist/frame-contract/{constants,credential}.js`、4863116 `dist/frame-contract/model-content.js`；`dist/mcp` 引用零命中——真实运行面为**单文件切段内联于 host bundle**，官方不存在四件（或任何多件）源模块形态；③0.6.5 切段（`upstream/zcode-cua-0.6.5.index.js`，45,106 行）相对 import/require 零命中（`rg` exit 1），单文件自包含。mcp/ 四件即把该 45,106 行切段按职责还原的 **TypeScript 源组织形态**，非对外功能面。
+- **保护理由（三条，均实测成立）**：①见上——不存在可对齐的官方源模块形态，"跟随官方"在源码组织维度无靶；②不在 package exports 面：我方 12 出口入口与官方 fec9759 exports 逐键同构、无 mcp/（`packages/zcode-cua/package.json:9-58`）；包外深路径 `@drora/drora-cua/mcp` 全仓零命中；生产消费全在包内——根 `src/runtime.ts`（client/tools/session 三件，:11/:17/:26）与 `src/broker/client.ts:6`（仅 errors 件 `defaultPeerCredentialChecker`，注释自述"复用单一实现，不在本文件另立第二份判定"）；obsidian-plugin 两测试命中为其包内同名 `apps/drora-cli/packages/obsidian-plugin/src/mcp/tools.js`，与本包无关；对外契约由 `test/dts-export-parity.mjs` 动态对账守卫（入口清单取自 build 脚本防清单过期，逐件对账 .d.ts 导出面 vs .js 运行时导出键）；③并合进单文件无行为收益，反破坏增量还原与上游 diff 定位能力（四件面可对切段行号锚区逐件对账）。
+- **替换条件**：官方开源仓日后发布引擎真实源形态（多文件 TS/JS 源树）时，按其形态重排 src/mcp 并同步 build 入口与守卫清单；在此之前本条豁免恒有效，后续役次不得以"官方无 mcp/"为由并合或退役四件。
+- **下次同步注意**：上游 zcode-cua 包再演进时，先跑 `node scripts/check-bundle-key-parity.mjs` 与切段行号锚复核；包内拆分粒度 diffs（mcp/ 四件 vs 官方平铺/切段形态）按本条豁免处理，不报缺口。关联：台账 15（Helper 身份常量权威）、stdio 14 工具面退役条（2026-11-18 登记）与台账 45（mouse 残留退役）——它们退役的是官方已删**功能面**，本条保的是**源组织形态**，两者不冲突。
+
+## 台账 49：frame-contract 单文件三族合并与 host-display-contract 根平面——内容已逐常量还原、拆分粒度 engineering-keep（2026-11-19 登记，P2-21）
+
+- **本仓行为（engineering-keep，维持不动）**：`packages/zcode-cua/frame-contract/index.js`（665 行单文件）承载官方 `dist/frame-contract/` 三件（constants/credential/model-content）的全部家族内容，包根 `frame-contract.js` 仅一行再出口（`export * from "./frame-contract/index.js"`）；`host-display-contract.js` 维持包根平面单文件（两常量）。**不按官方三件拆分、不挪 presentation/ 子目录、不退役**。
+- **官方证据（2026-11-19 四锚实测复核，与差异确认输入一致）**：官方 3.18.2 host bundle（`/Applications/ZCode.app/Contents/Resources/glm/packages/node-repl-host/dist/mcp/server.js`，4,882,727B）vendored 注释四锚——字节 4861607 `dist/frame-contract/constants.js`：`OFFICIAL_CUA_IMAGE_INLINE_BASE64_BYTES = 200 * 1024`、`OFFICIAL_CUA_IMAGE_MAX_PIXELS = 16 * 1024 * 1024`，本仓 `frame-contract/index.js:9/:16` 逐名逐值在场（:16 且被 :121 像素门活用）；4861786 `dist/frame-contract/credential.js`：`isOfficialCuaImageRefText2`/`parseFrameImageRefTextLocal2`/`isRecord4` ↔ 本仓 :97/:28/:24 在场（宿主 result.ts 的 `keepLatestCuaFrame` 同样消费该函数族）；4863116 `dist/frame-contract/model-content.js`：本仓 :6 `OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION = "official_cua_frame_v1"` 为该族活面 kind 标记（官方 zcode.cjs 字节 4189938 区 `hL="official_cua_frame_v1"` 同值）；4848265 `dist/presentation/host-display-contract.js`：`CUA_APP_ASSOCIATIONS_META_KEY2 = "zcode.cua/app-associations-v1"`、`CUA_APP_ASSOCIATIONS_MAX_META_BYTES2 = 384 * 1024` ↔ 本仓 `host-display-contract.js:1/:4` 逐名逐值在场。
+- **官方侧死导出登记（2026-11-19 实测，非本仓缺口）**：credential.js 三常量（`OFFICIAL_CUA_PROTECTED_CONTEXT_MAX_VISIBLE_CHARS = 256 * 1024`、`OFFICIAL_CUA_CREDENTIAL_MAX_JSON_CHARS = 1024`、`OFFICIAL_CUA_CREDENTIAL_SCAN_MAX_CHARS` 和值）与 model-content.js `OFFICIAL_CUA_FRAME_MAX_BASE64_BYTES = 200 * 1024` 在官方侧为**定义即弃置**——server.js（:123446-123448/:123478）与 0.6.5 切段（`upstream/zcode-cua-0.6.5.index.js:40581-40583`）均仅定义零引用，后两者且 0.6.5 切段整体无此名；本仓未还原其名（同值以私有常量 :18/:22 承载），按"官方亦无活面"不视为还原缺口。
+- **保护理由（三条，均实测成立）**：①对外契约面逐键一致——官方开源树 `fec9759:packages/zcode-cua/package.json` exports `./frame-contract`→单入口 `./frame-contract.js`、`./host-display-contract`→根平面 `./host-display-contract.js`，**无任何深路径子出口**；本仓 `packages/zcode-cua/package.json` 同两键同文件目标——三件拆分仅存于 host bundle vendored 注释，差异纯为包内文件组织；②全仓无深路径消费方——rg（apps/packages/scripts/test/docs/specs，排 node_modules/dist/out）对 `frame-contract/{constants,credential,model-content}` 深路径引用零命中，宿主消费全走两公开入口：`@drora/drora-cua/frame-contract`（node-repl-host `result.ts:7`、core 六处、adapters `tool-result-media-projection.ts:9`）与 `@drora/drora-cua/host-display-contract`（node-repl-host `cua-broker.ts:12`/`result.ts:8`、两测试）；③单文件面有工程守卫承重——`apps/drora-cli/packages/core/tests/frame-contract-artifact.test.ts`（SG-02 产物级测试，REQUIRED_EXPORTS 钉 11 个导出名（2026-11-19 收口批勘误：原记「13 个」，实测测试数组 11 项、frame-contract/index.js 实际导出面 13 个，测试面为子集），含 G20 补齐的 `OFFICIAL_CUA_IMAGE_MAX_PIXELS`）与 `packages/zcode-cua/test/restored-smoke.mjs:16` 均按单入口加载校验，强拆三件须重排守卫与 .d.ts 面而无行为收益。
+- **替换条件**：同台账 48——官方开源仓日后发布 zcode-cua 引擎真实源形态（多文件 TS/JS 源树）时，按其形态重排 frame-contract/ 与 presentation/ 并同步 exports/build/守卫；在此之前本条豁免恒有效，后续役次不得以"官方 dist 为三件/子目录"为由强拆单文件或挪 host-display-contract 位置。
+- **下次同步注意**：host bundle vendored 注释集（5 条字节锚）变化时先复核本条四锚；diff 扫描不得把"本仓单文件 vs 官方三件"或"host-display-contract 根平面 vs dist/presentation/"报为缺件/错位。四枚官方死导出常量若在后续官方版本获得活引用，按 follow-official 补入本仓 frame-contract 面。关联：台账 48（mcp/ 四件同为拆分粒度豁免，替换条件同源）。
+
+## 台账 50：zcode-cua 依赖声明 express ^5.2.1 + zod 4.6.5 维持——官方占位声明缺、切段/还原件实证必需（engineering-keep，2026-11-19 登记，P2-23）
+
+- **本仓行为（engineering-keep，维持不动）**：`packages/zcode-cua/package.json` dependencies 三条——`@modelcontextprotocol/sdk ^1.27.1`、`express ^5.2.1`、`zod 4.6.5`；后两条相对官方占位声明为多出面，**不删除、不降级、不移 devDependencies/peerDependencies**。
+- **官方证据（2026-11-19 三锚实测复核）**：①官方占位包 `git show fec9759:packages/zcode-cua/package.json` dependencies 仅 `@modelcontextprotocol/sdk ^1.27.1` 一条（`zcodeCuaPlaceholder: true`，自述 "This build ships without Computer Use"）——占位树整体无引擎运行面，express/zod 无声明可对齐，属**占位树结构性缺口**而非官方"已删依赖"；②切段外部 require 族实测：`upstream/zcode-cua-0.6.5.index.js:121` `var import_express = __toESM(require("express"), 1);`（0.6.3 段 `zcode-cua-0.6.3.index.js:111` 同款，两段合计 express×2），其余非相对 require 全为 ajv 族内联 codegen 字符串（:3001/:3918/:4760/:4967/:6789，ajv 本体按段头注释以 `__commonJS2` 内联）——express 为官方真实运行依赖；③官方切段 `require("zod")`/`from "zod"` 零命中（grep exit 1）——官方将 zod 以 vendor 代码内联打包进切段（形态锚 ：9198 `vendor: "zod"`、:12170 `Symbol("zod_brand")`、:12832 `schema._zod.def` 为 zod v4 API 形态，与我方 pin 4.6.5 主版本一致）。
+- **保护理由（express 运行必需，三链实测）**：①宿主构建链——`apps/drora-cli/packages/node-repl-host/scripts/build.mjs:55` 经 onResolve 插件把 `@drora/drora-cua` 精确替换为 0.6.5 切段、`external` 仅 `["sharp"]`，esbuild 构建期从 node_modules 解析切段 `require("express")` 并内联：已建产物 `dist/mcp/server.js`（5,513,576B）含 vendored 注释 `:18773 // ../../../../node_modules/express/lib/view.js` 且 `require("express")` 零残留；②测试链——`packages/zcode-cua/test/lazy-discovery-bridge.mjs:53-54` `external: ["express","zod"]`+createRequire shim 运行期沿 node_modules 解析，`test/cua-tool-layer-smoke.mjs:13` 裸 ESM 加载走全局 require——两条路径都需要 express 实装在场；③删声明即断链——pnpm install 不再装 express，宿主构建解析失败、测试 require 抛错。
+- **保护理由（zod 为 TS 源还原形态的必然结果而非多余面）**：官方内联 zod（证据③），我方以包消费替代官方内联——还原 src 六件 import `z`：`src/request-access-contract.ts:3`、`src/mcp/client.ts:6`、`src/mcp/session.ts:5`、`src/broker/server/orphan-reaper.ts:5`、`src/broker/server/helper-installer.ts:5`、`src/broker/server/windows-helper-host.ts:8`；产物链 esbuild 按 `--outdir` 直转不 bundle，built 产物保留裸 import（`request-access-contract.js:3`、`mcp/client.js:6` 均 `import { z } from "zod"`），消费方沿依赖声明解析。两者运行必需而官方占位声明未含，同属占位树结构性缺口。
+- **替换条件**：官方开源仓日后发布非占位引擎包（真实 dependencies 含运行依赖声明）时，按其声明对齐依赖集与版本域；若上游切段改为自携 express shim（宿主共享区 `require_express2` 类形态回到段内）或 zod 去内联化，先复核本条三链解析点再动声明。
+- **下次同步注意**：依赖 diff 扫描与 `node scripts/check-bundle-key-parity.mjs` 复核**不得把"我方 express/zod 两条 vs 官方占位仅 SDK 一条"报为多余面退役项**——本条为 engineering-keep 登记；上游 zcode-cua 升级带动切段变更时，先实测切段外部 require 族（express/ajv）与 zod 内联形态是否漂移，再决定版本域是否跟进。关联：台账 48/49（同为切段还原形态豁免族）；SDK 版本域对齐见台账 48 证据①。
+
+## 台账 51：zcode-cua src/test/upstream 三目录整体维持——占位树无引擎源的还原仓结构性前提（engineering-keep，2026-11-19 登记，P2-24）
+
+- **本仓行为（engineering-keep，维持不动）**：`packages/zcode-cua/src/`（实测 28 件=27 件还原 TS 源 + 1 件 `globals.d.ts` 环境声明）、`test/`（8 件 .mjs 回归）、`upstream/`（0.6.3/0.6.5 两官方切段）三目录维持现状，**不删除、不并合、不按官方占位树收敛目录形态**；包形态对照按"官方占位树不含引擎源"口径豁免。
+- **官方证据（2026-11-19 实测）**：`git ls-tree -r fec9759:packages/zcode-cua/` 全树 29 文件平铺——README.md/package.json/tsconfig.json/vitest.config.ts + `test/availability.test.ts` + 12 组平铺出口 .js/.d.ts 成对（broker-helper-constants/broker-helper-health/broker-ports/broker-server/broker-socket-path/broker/frame-contract/host-display-contract/index/pip-session-node/pip-session/request-access-contract），**无 src/、无引擎源、无工程测试件、无切段资产**；`git show fec9759:packages/zcode-cua/package.json` 为占位包——`zcodeCuaPlaceholder: true`，自述 "API-compatible placeholder package…This build ships without Computer Use: every runtime surface reports unavailable and fails closed"（README.md:3-6 同款自述），scripts 仅 `build: "tsc --noEmit -p tsconfig.json"`——官方开源仓不发布引擎源码/工程件，包形态无"引擎源目录树"可对齐。
+- **保护理由（占位树 vs 还原仓的结构性前提差而非缺口）**：我方为还原仓——src/ 为 tsc+esbuild 产物链源（`packages/zcode-cua/package.json` build=`tsc -p tsconfig.json && esbuild src/mcp/{errors,client,session,tools}.ts --outdir=. --outbase=src`）；test/ 挂 build/test 脚本（build 末步 `node test/dts-export-parity.mjs`，test 链 7 件 + `adhoc-distribution-profile.mjs` 见 `docs/cua-alignment-status.md:76` 与 `docs/cua-restoration-manifest.md` 验证记录）；upstream/ 两切段为 P2/P3 官方权威锚（消费面实测：台账 48/49/50 证据②③、`specs/win32-cua-0.6.5-implementation-design.md:13/:50/:164`、`scripts/architecture/upstream-snapshot.json:25172`、`packages/services/src/cua-permission-broker/cuaLazyPreLaunch.ts:9`、`packages/desktop/src/main/desktopHostProcess.ts:311`）。
+- **替换条件**：官方开源仓日后发布非占位引擎包（含真实 src/dist 目录形态与工程测试）时，按其目录树重估三目录收敛；切段升级时先跑 `node scripts/check-bundle-key-parity.mjs` 字面量族差分再逐模块消化，不做大范围混排。
+- **下次同步注意**：包形态对照（文件树 diff）**不得把 src/test/upstream 三目录报为"官方占位树不含的多余面"退役项**——本条为 engineering-keep 登记；oxlint 覆盖口径见台账 4（:44「zcode-cua 还原区保留精细豁免，工单 F15/审计 F14」，非台账 47 :725——该条为 seed.json 条目）。关联：台账 48/49/50（同为占位树结构性豁免族）。
+
+## 台账 52：zcode-cua drora-helper-locations.js 包根装配边界件维持——官方 29 文件清单无此件、已登记有意分歧复核（engineering-keep，2026-11-19 登记，P2-25）
+
+- **本仓行为（engineering-keep，维持不动）**：`packages/zcode-cua/drora-helper-locations.js`（36 行装配适配件）维持现状，**不删除、不并合、不挪位**；包形态对照清单（台账 48-51 族口径）将其标注为**已登记有意分歧**。
+- **官方证据（差异确认输入，2026-11-19 实测）**：`git ls-tree -r fec9759:packages/zcode-cua/` 全树 29 文件清单（README/package.json/tsconfig.json/vitest.config.ts + test/availability.test.ts + 12 组平铺出口）**无 drora-helper-locations.js**——官方为占位树（证据同台账 48/51），本件系我方自研装配面，官方无可对齐形态。
+- **保护理由（单一边界件+消费链实测）**：本件为品牌/数据根边界转换的**单一边界件**——:14 `DRORA_CUA_`→`ZCODE_CUA_` env 前缀映射（`key.replace(/^DRORA_/, "ZCODE_")`）+ :16-18 `ZCODE_ENV`/`ZCODE_HOME` 数据根路由 + Helper 安装根/名称解析三出口（:22-35 `resolveHelperAppName`/`resolveCuaHelperInstallRoot`/`standaloneHelperCandidatePaths`）。消费链实测：`packages/zcode-cua/broker-server.js:4-8` re-export 三符号（类型面 `broker-server.d.ts:292-294`，出口键 `./broker/server` 见 package.json:38-41）→ `packages/services/src/cua-permission-broker/cuaStandaloneStatusLaunch.ts:4-9` 经 `@drora/drora-cua/broker/server` 实装消费（standalone Helper 启动候选路径）；`packages/services/src/node.ts:1331/:1399/:2959` 为注释锚，钉住两链同源关系（安装根候选/env 映射族）防漂移。**登记链完整**——`docs/upstream-sync/2026-10-31-v3.17.1/preservation-owners.tsv:9915`（LP09914 D-frozen「CUA 冻结还原区」）+ 台账 17（:146-162 env 键双轨机制，:153 明列本件为 host 侧 DRORA_ 名消费面）。**勘误**：编号 LP09914 属 preservation-owners.tsv 体系而非台账 N 体系，引用时注意口径。
+- **替换条件**：官方开源仓日后发布非占位引擎包且含品牌 env 前缀桥接/安装根解析面时，按其形态重估本件；env 键双轨机制（台账 17）变更时，先复核本件 :11-20 `helperEnvironment` 映射族再动。
+- **下次同步注意**：包形态对照（文件树 diff）**不得把 drora-helper-locations.js 报为"官方 29 文件清单不含的多余面"退役项**——本条为 engineering-keep 登记；`node scripts/check-bundle-key-parity.mjs` 复核 DRORA_CUA_ 键族时以本件 :14 映射为桥接定义。关联：台账 17（env 键双轨，本件为其 host 侧消费面）、台账 48/49/50/51（同为包形态豁免族）。
+
+## 台账 53：node-repl 浏览器 broker env 键值恢复官方 ZCODE_ 名——改名规则 2 下的官方契约键面豁免（2026-11-19 登记，P3-2）
+
+- **能力范围**：`packages/shared/src/browser-use/nodeReplBroker.ts` 两常量值（`NODE_REPL_BROWSER_BROKER_SOCKET_ENV`/`NODE_REPL_BROWSER_BROKER_TOKEN_ENV`，常量名不动）。
+- **本仓行为（对齐修复，2026-11-19 落地）**：值由 `DRORA_NODE_REPL_BROWSER_BROKER_SOCKET/TOKEN` 恢复为官方 `ZCODE_NODE_REPL_BROWSER_BROKER_SOCKET/TOKEN`。单一出处改值，全链经同名常量引用（生产方 `apps/drora-cli/packages/bootstrap/src/app/node-repl-browser-broker.ts:82-83` 注入、消费方 `apps/drora-cli/packages/node-repl-host/src/server.ts:353-366` 读取并删除、测试 `browser-use-plugin/test/headless-browser.e2e.test.ts:72-73`、`bootstrap/tests/node-repl-browser-broker.test.ts:49-50`），仓内零字面量散布（rg 复核）。
+- **官方证据（2026-11-19 实测）**：官方插件 node-repl-host 0.7.0 `dist/mcp/server.js` 字节偏移 4830220/4830303 两声明（源路径注释同为 `src/browser-use/nodeReplBroker.ts`）；0.6.0 :5025642/:5025725、0.6.1 :5575862/:5575945 同值，跨版本稳定。
+- **分歧性质与先例**：本键属 ZCODE_ 官方契约键族，非改名规则 2（`ZCODE_`→`DRORA_`）可改名面——市场上游 node-repl-host 插件（0.7.0 :4879093/:4879347）以 `env[NODE_REPL_BROWSER_BROKER_SOCKET_ENV]` 读 ZCODE_ 名，producer 注入 ZCODE_ 名后上游插件即取得 broker 地址（互操作收益）。先例=台账 17（CUA 桥接键 ZCODE_ 名=切段消费面）与 `packages/shared/src/runtimeEnv.ts:14`（`DRORA_CUA_BROKER_SOCKET_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_SOCKET"`，常量名 DRORA、值保官方）。
+- **验收口径**：仓内 `git grep -i zcode` 审计不得把本两键值报为改名漏网——本条为官方契约键面登记；`node scripts/check-bundle-key-parity.mjs` 差分时应视 ZCODE_NODE_REPL_BROWSER_BROKER_{SOCKET,TOKEN} 为本仓已对齐键。
+- **下次同步注意**：上游若再演该键名（如 0.8.x 改名），先对官方 bundle 反汇编复核再同步改值；本仓新增消费一律 import 本常量，禁止散写字面量。
+
+## 台账 54：node-repl 模型可见文案品牌词 the Drora agent's privileges 维持 Drora——品牌显示词域统一裁定锚（engineering-keep，2026-11-19 登记，P3-10）
+
+- **能力范围**：`apps/drora-cli/packages/node-repl-host/src/tool-contract.ts:28-30` NODE_REPL_CAPABILITY_AND_ROUTING 中的产品自称品牌词（官方 "the ZCode agent's privileges" ↔ 本仓 "the Drora agent's privileges"）。
+- **本仓行为（engineering-keep，维持不动）**：品牌词维持 Drora，不恢复官方 ZCode 字面；配套测试同步钉住 Drora 形态（`test/mcp-server.test.ts:162` 断言 `runs unsandboxed with the Drora agent's privileges`）。
+- **官方证据（2026-11-19 实测复核）**：①官方 3.18.2 host bundle（`/Applications/ZCode.app/Contents/Resources/glm/packages/node-repl-host/dist/mcp/server.js`，4,882,727B）字节 4868664：`var NODE_REPL_CAPABILITY_AND_ROUTING = "The code runs unsandboxed with the ZCode agent's privileges and skips Bash's dangerous-command approval, so never use it for shell, file, package inspection, or data processing work; use the dedicated tools. "`，"with the ZCode agent's privileges" 全 bundle 仅 1 处；②程序化逐字对账（解析字面量拼接与模板插值后 diff）：NODE_REPL_SERVER_INSTRUCTIONS 与 JS_TOOL_DESCRIPTION（含 60000/30000/15000/120000 阈值）与官方逐字一致，唯一分歧即品牌词（char 35 ZCode→Drora）。
+- **裁定理由（统一裁定锚）**：模型可见文案中的产品自称属品牌显示词域（`specs/drora-rename.md` 规则 4 `ZCode`→`Drora`）——宿主以 Drora 名义运行，自称 the Drora agent's privileges 语义为真；该串非契约键、不跨进程互操作（对照台账 53：ZCODE_ env 键为官方契约键面，必须保官方名——两类字面同现于本宿主，裁定方向相反，以字面性质而非惯性定夺）。**后续同类文案词（模型可见/用户可见串，含 bootstrap 提示词与注释类、进程名以外的用户可见串）与官方 ZCode 字面 diff 时，引用本条裁定免复报**：属规则 4 显示词域的有意分歧，不报缺口、不恢复官方字面、不逐处另立台账。
+- **边界（不适用面）**：进程名/管道名等 OS 可见标识——`server.ts` WORKER_KIND "zcode-node-repl-call"（@4870294）、NODE_REPL_MCP_PROCESS_TITLE "zcode-node-repl-mcp"（@4870336）与 cua-broker 管道前缀（`cua-broker.ts:32` 起）均已恢复官方字面；官方契约键（env 键台账 53、Symbol.for 注册表键台账 17 族）按各自键面登记。上述域的 diff 照常报，不得援引本条豁免。
+- **替换条件**：用户裁定改名策略反转、或上游把该文案变为程序化解析的字面协议锚时重估本条；在此之前恒有效，后续役次不得以「官方为 ZCode」为由恢复字面。
+- **下次同步注意**：上游 node-repl-host 文案演进时，其余文字照常逐字跟随（对账口径同证据②），品牌词一处按本条保 Drora；`git grep -i zcode` 审计与 diff 扫描不得把本处报为改名漏网——本条为品牌显示词域登记。
+
+## 台账 55：三插件对齐收口批——观察面六 ToolDef 退役、frame-contract join 字面还原、sync-cache 注释世代差销案（2026-11-19 登记，§6 遗留 1/2/3/4 收口）
+
+- **六 ToolDef 退役（follow-official）**：openApplicationTool/screenshotTool/zoomTool/listDisplaysTool/switchDisplayTool/cursorPositionTool 六 ToolDef 连同六 schema、专用辅助（resolveCapturedDisplay/parseScreenshotCaptureWindows）、孤儿函数 fileTarget/windowIds、四 schema（holdKey/wait/readClipboard/writeClipboard）与 waitNote/defaultSleep2（P2-11 删四 ToolDef 后零消费）一并删除。官方证据：0.6.5/0.6.3 切段与 3.18.2 server.js 对六符号及 list_displays/switch_display/cursor_position/set_display 方法名均零命中；官方切段 :42361-42366 observationTools 仅三项、:42366 displayActionTools 空数组。observationTools 收敛官方三项、TOOL_DEF_BY_NAME 随四数组合并自动收敛 14 项＝官方（3+0+3+8）。MCP 暴露面 TOOL_NAMES 14 项不受影响（六项自 R4.3 起未注册，属死数据收敛）。先例链：台账 45（mouse 三残留）→P2-11（holdKey 等四 ToolDef）→本批。R4.3「保持还原稿形态」适用范围三批连续勘误（specs/cua-gap-remediation-2026-11-09.md R4.3 行内标注+R4 注）。
+- **display/zoom 辅助家族补退役（follow-official，2026-11-19 AUD-1 补记）**：六 ToolDef 批漏收的零消费死导出 11 符号一并删除——display 族 displayTopologyFingerprint/parseDisplay/parseTopology/capturedDisplay/publicDisplayList（唯一外部消费方 resolveCapturedDisplay/listDisplaysTool/switchDisplayTool 已先批删除，余死函数互调）、zoom 族 composeZoom/mapZoomResult/ZOOM_ERR_BOTH/ZOOM_ERR_NEITHER/DEFAULT_JPEG_QUALITY/DEFAULT_MAX_EDGE（唯一消费 zoomTool/zoomTool handler 已先批删除；两 DEFAULT_* 为 composeZoom 体内独占消费）。官方证据：0.6.5/0.6.3 切段对 11 名 rg 全零命中。保留：composeSourceCrop（截图发帧 frame source.crop 派生路径活消费）及 composeZoom 体内调用的 probeScreenshotSize/encodeUnderBudget/resolveTarget/issueFrame 等（别处活消费）。同批改写 session.ts elementTargetArg 退役注释：原「非元素 target 由 composeZoom 运行时校验兜住」理由随兜底路径删除而悬空，改为如实记录 zoom 兜底已随工具面退役、现仅剩官方单层 superRefine(parseTarget)。先例：waitNote/defaultSleep2（本条六 ToolDef 项，同性质零消费同批退役）。
+- **frame-contract join 字面还原（follow-official）**：src/frame-contract/index.ts 三处 `join(", ")`+带空格字段串（:58/:129/:531 域）改回官方 `join(",")`+紧凑串（`"actionable,frame_id,height,width"`/`"frame_id,height,media_type,sha256,version,width"`），官方锚为 server.js vendored dist/frame-contract/constants.js 段；源文件首处附还原修正注释。P2-21 另两残点按反查「集合等价/防御级」豁免不改：`mediaType?.startsWith?.(...)` 双可选链与 redact 前集合合并省略——两形态在官方 bundle 双双零命中（官方同位形态不可考，反查判行为等价），后续上游形态可辨时复核。
+- **sync-cache.mjs:6 注释世代差销案（engineering-keep）**：我方 `apps/drora-cli/packages/zcode-cua-plugin/scripts/sync-cache.mjs` 为官方 0.5.13–0.6.4 缓存逐字节（sha 4a19a2d8…），官方 0.6.5 仅改 :6 注释为 `packages/zcode-cua/plugin --sync:skill--> dev plugin --sync:cache--> CLI cache` 链描述——该链路在我方拓扑 ENOENT（台账 43⑤ 实测无 plugin/ 目录）。按 P1-2/P1-3 sha 级世代口径销案：保留 0.6.4 世代原文不跟随官方新注释（照抄即描述不存在的链路），世代差于此登记。
+- **docs 活文档键值同步（follow-official）**：`apps/drora-cli/docs/design/v2/tool/20-node-repl-call-ledger.md`（10 处）、`docs/cua/cua-tool-app-identity-summary.md`（3 处）、`apps/drora-cli/docs/design/v2/model/session-features-header.md`（3 处）的 drora/nodeRepl*/drora/browserScreenshot* 旧键值同步为官方 zcode/ 值（与 P3-4/P3-5 代码改键一致）。历史记录文档豁免不改：docs/cua-full-alignment-2026-11-19.md（本轮报告本身）、glm-parity-pass27/28 两件、docs/cua/2026-08-19-…spec（日期标头历史役次，改写即篡改记录）。
+- **docs 键值同步漏网补收口（follow-official，2026-11-19 AUD-6 补记）**：上项活文档清单漏收两件——`apps/drora-cli/packages/core/src/runtime/session-features/CONTRACT.md`（BUA/CUA 标签节）与 `architecture-policy.yaml`（node-repl-call-ledger-result-edit 条 reason）仍写 drora/nodeReplBrowserUse、drora/nodeReplComputerUse 旧值，不在三活文档清单亦不在豁免清单，全仓四键旧值未清零；本批补同步为官方 zcode/ 值（依据同 P3-4：mcp.port.ts 四常量官方锚 @4861240/@4861341/@4861408/@4861483，值单一出处经常量引用）。上项豁免清单勘误：pass27/28 两件系误列——实测两目录四键 pattern 零命中（仅 nodeReplEmittedImage 域记录），报告 §6 条目 3 的 6 文件实构成为三活文档+CONTRACT.md+architecture-policy.yaml+2026-08-19 spec（报告自身另计）；豁免件实为收口报告与 2026-08-19 spec 两件。补收口后全仓四键 drora/ 旧值仅剩本台账登记与上述两历史记录文档。
+- **开源源码级双证补验（2026-11-19 附记，审查报告 §8）**：upstream fec9759 含 node-repl-host 完整 TS 源码；我方 14 文件 187 行差异逐块甄别全部为合法改名（import/常量名/品牌注释）、已登记有意分歧（P3-11 PLUGIN_ROOT、socket/refreshMarker 双读双轨）与修复注释，无行为级缺口；测试面 10=10。node-repl-host 面后续对齐以开源源码为首选证据源。
+- **下次同步注意**：上游若复活 display 族工具或恢复 open_application，本条退役面按官方新形态重估；frame-contract 官方形态可辨时复核两豁免点；diff 扫描不得把 sync-cache.mjs :6 世代差与历史文档旧键值报为缺口。
+
+## 台账 56：node_repl 插件缓存版本恒定不刷新——P3-1 改键后被旧缓存产物单侧撕裂（实机终验捕获，2026-11-19 登记）
+
+- **现象（实机）**：agent 会话经 `mcp__node_repl__js` 调 CUA 报「node_repl CUA request is missing session_id metadata」（cua-broker.ts:174）。
+- **根因**：P3-1 将 request-context 键恢复官方名（写方 adapters 写 `com.zcode/*`、读方 host 读 `com.zcode/*`，源码/门禁/抽验全绿），但 dev 链 agent CLI spawn 的 node-repl-host 解析到 `~/.drora/cli/plugins/cache/drora-plugins-official/node-repl-host/0.7.0/dist/mcp/server.js`（11-15 物化的旧产物：读 `com.drora/request-context`、进程标题 drora-node-repl-mcp，ps 双 host 并存实证）——新 CLI 写官方键+旧缓存 host 读旧键，buildRequestMeta safeParse 落空→session_id 空。首启物化机制（services/plugins officialPluginCache 扫描 cache 目录）在 version 恒 0.7.0 时**无内容级刷新**，源码修复永不传导到缓存。rootCandidates 仓库路径在 dev CLI 运行 cwd 下未命中，落缓存胜出。
+- **修复（2026-11-19 晚）**：以当轮新构建 dist（zcode 标题+com.zcode 读键+零 com.drora 残留，21:32 构建）覆盖缓存 0.7.0；kill 旧 host 进程由 adapters 断连重连机制重 spawn（新缓存）。0.6.0/0.6.1 旧版本缓存未被定义引用，不动的。
+- **结构性待办（待裁定）**：dev 链插件缓存无内容刷新机制——dev-desktop-env/pre-dev 构建后应同步刷新 `~/.drora/cli/plugins/cache/drora-plugins-official/<name>/<version>/`，或物化时按内容 hash 刷新；否则任何「版本号不变的源码修复」都会在 dev/发行链重演本次撕裂。先例教训同族：P3-11（单侧改读断链）、「改 shared 契约后必须重启 dev」。
+- **下次同步注意**：diff 扫描与门禁均不触达运行时缓存目录；凡改 node-repl-host/zcode-cua 相关 wire 键或 host 行为，dev 验证前先核对缓存产物字面量（rg 缓存 server.js）再实机。
+
+## 台账 57：agent 树 Helper 懒启动官方键缺口——稳定路径语义移植断裂（实机终验 CUA 超时终局根因，2026-11-20 登记）
+
+- **现象**：实机 CUA 全部工具调用 60-110s 超时（`The operation was aborted due to timeout`），Helper 日志零业务连接。
+- **全链根因（四层，按夜序剥离）**：①node-repl-host 插件缓存（~/.drora/cli/plugins/cache/...0.7.0）为 11-15 旧物，与 P3-1 改键后的 CLI 单侧撕裂（missing session_id，台账 56）；②诊断版 Helper 曾因 options 作用域引用错误启动即崩（当晚修复+smoke 验证后重装）；③排障期间杀 Helper 使未重启的 CLI 链 env 握死 socket（同因于台账 56 机制）；④**终局根因**：官方 agent 链语义（flow 报告 S08/C2）＝桌面 resolveSpawnEnv 注入**稳定路径** `<runtimeDir>/broker.sock` + SDK 首调连不上时**懒拉 Helper bind 同一稳定路径**（切段 :45039 dev 门自动携带 allow-unsigned/allow-external 双旗标）；桌面托管 Helper 的 mint 随机路径只服务 host 自身 lane。我方 stableCuaAgentEnv 已还原稳定路径注入，但 agent 树缺官方键 `ZCODE_CUA_BUNDLED_HELPER_APP_PATH`（dev-desktop-env 仅 DRORA_ 名），engine 懒拉回落切段 Wz 候选＝官方根 ~/.zcode/computer-use，该处 Helper 过不了切段 buildId 门（pin=0.6.5 世代 pipeline-326130），懒拉恒败→调用挂到超时。
+- **修复（dev 链，2026-11-20）**：dev-desktop-env.mjs computerUseDevEnv 三键双写官方名——`ZCODE_CUA_BUNDLED_HELPER_APP_PATH`（钉到本 checkout dev Helper）、`ZCODE_CUA_HELPER_BUILD_ID=local-dev`（dev Helper Info.plist 自称，覆盖切段 pin 防内容刷新循环）、`ZCODE_CUA_HELPER_INSTALL_VARIANT=dev-desktop`（懒拉安装分流子目录，不污染官方默认根）。desktop 主进程 env 经 spawn 链继承至 CLI→node-repl host→切段引擎。
+- **发行链同缺口（待 spec 批）**：stableCuaAgentEnv（packages/services cuaAgentEnvironment.ts）需按官方 resolveSpawnEnv 语义补注入 Helper app 路径键（发行值=打包 staging Helper），否则发行版 agent 链懒拉同样回落 ~/.zcode。待立 spec 批次处理。
+- **双 Helper 架构说明**：修复后 agent 链懒拉 Helper（稳定路径）与桌面托管 Helper（mint 路径，服务 PiP/host lane）并存——与官方双 lane 设计一致，非冗余。
+- **下次同步注意**：实机验证 CUA 前先核对 agent 树 env 三键（`ps eww` 不可用时以 dev-desktop-env 输出为准）；diff 扫描不得把「稳定路径 broker.sock 无监听」报为异常（官方语义如此，懒拉即时建立）。
+
+## 台账 58：node-repl-host 内联引擎源由 upstream 切段改回包根还原稿（用户裁定 A，2026-11-20 登记）
+
+- **背景**：台账 57 的 env 三键修复后实机仍 60s 超时。终审发现修复落点错位：dev-desktop-env 救的是 `packages/zcode-cua` 包根还原稿的懒拉，但产品链插件进程内嵌的引擎是 `apps/drora-cli/packages/node-repl-host/scripts/build.mjs` 的 `droraCuaUpstreamAliasPlugin` alias 到的 `upstream/zcode-cua-0.6.5.index.js` 原样切段——四轮对齐+收口+AUD 的引擎修复（P2-19 embeddedBuildId、orphan-reaper Nh 的 Drora id 改造等）均不在执行路径上。
+- **切段在 Drora 改名体系下不可用（受控对照实锤）**：切段对 Helper 身份期望官方 `dev.zcode.cua-helper(.dev)`（切段 :7448），与 Drora Helper `dev.drora.cua-helper.dev` 恒 mismatch，切段 Dh 校验抛错被懒拉重试环静默吞掉（症状=60s 超时零外部动作：无 Helper 拉起/无安装/无 socket）；dev 门内 `ZCODE_CUA_HELPER_BUNDLE_ID` env 覆盖后仍挂=切段另有静默坏点，消费侧修复面不可控。对照实验（同 bundle 同 env 同 cell，stdio MCP 客户端驱动缓存 server.js 跑官方 SKILL 模板 cell）：切段 60s 零动作 vs 包根还原稿 666ms 端到端全通。
+- **修复（用户裁定 A，2026-11-20）**：build.mjs alias 由切段改为包根构建产物 `packages/zcode-cua/index.js`（官方切段语义的逐行还原稿+Drora 身份适配+全套修复）。upstream 切段（0.6.3/0.6.5 两段）保留为对齐锚与对照资产，不再内联产品 bundle。win32 边界：包根懒拉 win32 分支 return（services 托管，W1-W3 未完成），切段内联版该面同样未验证，不构成回退。
+- **验证（2026-11-20 实机）**：CDP 驱动 Drora dev 桌面发真实消息→agent 经 mcp__node_repl__js 跑 requestAccess cell→**436ms 完成**，UI 回复 `accessibility: "granted"`；Helper 以官方语义懒拉（`--socket /tmp/zcode-cua-502/broker.sock` 稳定路径+安装根 ~/.drora/computer-use/dev/）。修复前同环境 60s 超时。部署后 smoke（stdio MCP 探针）737ms 全通；诊断探针（server.ts 启动 env 自报）验证后已拆除。
+- **发行链同改**：build.mjs 为 dev 与打包共用入口，发行包内联引擎随本次一并切换为包根还原稿；`__DRORA_CUA_HELPER_BUILD_ID__` define 保留（包根安装器经 env 键读，define 无害）。
+- **遗留观察（2026-11-20，未定性）**：08:40 潮 dev 链插件进程 env 探针实测 ZCODE_RUNTIME_ENV/socket 键均 undefined，但 08:46 实测链路 436ms 通（懒拉+双权限正常）——注入链各键运行态来源待下次排障时以行为为准复核，勿仅凭 env 探针下结论。
+- **下次同步注意**：上游 zcode-cua 更新时，upstream 切段仍是对齐锚（diff 基准），但产品内联源=包根还原稿——同步流程改为「切段 diff→包根还原稿跟进→build.mjs 无需动」；不要再把「alias 到切段」当回归项。
+
+## 台账 59：自建 ax_native 的 capture lease epoch 协议补齐（ack/release 恒 false 桩实现化，2026-11-20 登记）
+
+- **现象**：引擎源修复（台账 58）后用户新错误 `capture_app: native token epoch expired before broker tokens were ready`——MCP 探针复现：getApp(访达 pid) 956ms 必抛。
+- **根因**：自建逆向重建产物（第七十二轮裁定①）的 `ackCaptureEpoch`/`releaseCaptureEpoch` 为恒 false 探针桩，而 `captureApp(Async)` 桩已在快照发放 `capture_epoch`（++g_captureEpoch）——桩组合自相矛盾：Helper 侧 nativeAxSource 对带 epoch 的快照先 ack（false→抛 elementUnavailable）后 commit token 事务，所有 capture_app 恒败。官方 0.6.5 addon（1.1MB）同场景 ack=true（同 pid 双 addon 行为对照实锤）。
+- **修复（用户裁定：维持自建重建+补齐行为；否决换装官方字节）**：generate-mac-rebuilt.py 补 pid→epoch 租约表——新 capture 覆盖同 pid 旧世代（旧 epoch ack 即 false，即「epoch expired」的 native 语义）；ack 命中即确认并关闭租约（一次性）；release 显式释放；参数缺失/无租约恒 false。九场景行为测试锁定（首次 ack true/二次 false/连发覆盖/释放后 false/无租约/缺参）。同批修生成器尾部 `return exports` 缺分号（历史遗留，旧产物应为手工补过）。
+- **验证**：重建 Helper+清安装根懒拉全新装后，MCP 探针 getApp(访达) 返回 **959 元素**完整快照（官方 addon 同场景 823——树读取质量无忧）；probe-matrix 三方对照（旧产物 vs 新产物 vs 官方 0.6.5）：**本次改动引入 diff=0**，15 个既有差异均为对官方 0.6.5 的世代差（cancelInputHolds/clickAtPoint 参数校验等，旧产物同样存在，非本次引入；七十二轮 parity 锚为 3.17.2 参照，本机仅有 3.18.2 参照，世代差属预期）。
+- **sha 基线**：build-cua-helper-app.mjs 第七十三轮切换 12236be9…be27（含裁定与修复依据注释）。
+- **遗留登记（非阻塞）**：包根安装器 resolveCuaHelperInstallRoot 走切段 resolveZcodeHome 语义——懒拉实际安装到 ~/.zcode/computer-use/（官方根）而非 ~/.drora；variant=dev-desktop 未分流到独立子目录。功能无碍（TCC 锚=证书签名），与台账 57 发行链 spec 批次一并处理。
+- **下次同步注意**：官方 addon 再演进（新导出/新行为）时，自建重建需行为级对照（probe-matrix+定向行为测试），导出面 parity 不足以发现行为桩矛盾（本轮教训：136 面 MATCH 但行为桩自相矛盾）。
+
+## 台账 60：自建 ax_native 行为级追平战役（官方 0.6.5 addon，2026-11-20 批次 1+2，进行中）
+
+- **用户指令**：按 epoch 案例同款方式（双 addon 同输入行为对照+逆向还原）追平其他能力，「直到我们的包也到 1.1M」。官方 0.6.5=1,088,928B（__text 600KB）；起点自建=340,824B（__text 202KB）。
+- **方法论升级（parity 单位）**：probe-matrix-v2.mjs（本战役新增资产，reverse/ 目录）——136 导出四组安全分类（G1 状态查询/G2 真实读链带真 pid/G3 状态机只读/G4 写域参数校验），行为级对照（v1 的 49 导出形态对照不够——epoch 案例证明导出面 parity 掩盖行为桩矛盾）。
+- **批次 1（AX 深度族，核心根因）**：①capture 根勘误 AXContents→**kAXChildrenAttribute**（AXContents 是滚动区内容属性、窗口上恒 unsupported——旧实现恒回落 AXWindow=树退化 1 元素的根因；修后 root=AXSplitGroup、树深 1000 预算、Helper 实测访达 958 元素）②surfaces 拓扑枚举（actual/presentation_window_id+presentation_root relation，官方样本形态）③elementAtPoint 完整载荷（12 键逐键对齐官方，AXUIElementCopyElementAtPosition+axh 注册）④mainFlag 窗口 id 对比（_AXUIElementGetWindow 私有符号，官方 symbols 同名）替代 CFEqual——core dump 实证深树后窗口轮换瞬间 kAXMainWindow 可返回半失效引用、CFEqual 直接解引用崩。
+- **批次 2（协议族+状态族）**：pasteboardAwaitProvidedRead/FinishProvidedPaste/MarkProvidedPasteDispatched 同步 TypeError（官方消息逐字）；cancelPendingInputHolds 参数敏感（[]→true/带参→false）；cancelInputHoldsForSession 合法参→true；ghostInit→true；clickElementAtPoint hit 命中路径→官方 ax_error 协议；screenCaptureProbeWindows 排除负 layer（官方同刻差集全为桌面元素层）。
+- **验证**：同靶(705) v2 diff 从起点收敛（动态窗口噪音除外）；Helper MCP 端到端 958 元素全量返回；门禁绿。sha 基线第七十四/七十五轮（build-cua-helper-app.mjs 注释含各批依据）。
+- **遗留批次（1.1M 目标的主体代码量）**：①els 全集（官方 elements=窗口 children 全集 12 顶层 vs 我们单根——已知会崩（兄弟子树某节点触发静默 exit，待逐段定位）②readTccDbGranted 官方=真读 TCC.db（内嵌 sqlite 解析，官方体积来源之一）vs 我们 CGPreflight（语义=调用方授权 vs Helper 授权，登记差异）③写域真实现（beginBackgroundWindowInput 系/AX press 动作/ToPid/Verified 注入——官方 CGEvent 系主体）④PiP/ghost 画窗真实现（NSWindow overlay）⑤pasteboard token 流（注册表+等待）⑥readElement/enabled 等读域细节（焦点窗动态噪音外的实现差）。
+- **工具沉淀**：v2 探针的 form trace 开关（console.error 每形态）可定位探针内死点；探针自身 721 特异死（文件环境+访达组合，交互-e 不复现）未定性，Helper 实测链不受影响——探针跑 705 等其他靶稳定。
+
+## 台账 60 附记：批次 3 七域并行战役（workflow dwfrun-5c8b，2026-11-20）
+
+- **战果**：七能力域补丁全部合入生成器（workflow conclusion「1/7」为整合工程师 applied 字段记录错误，域标记 grep 实锤七域全在：directed 20 处/pip 50 处/tcc 24/pasteboard 25/els/global/ghost）。生成器 2400→5424 行，addon 340,824→**528,280B（官方 48.5%）**。同靶 705 v2 对照 22→**4**（主会话复核；1-2 项为动态窗口噪音）。cancel 双函数与 readTccDbGranted 主会话独立复核=官方全对齐（TCC.db 真读生效：官方 false/我们 false，此前 CGPreflight 恒 true）。取证清单+补丁存 reverse/batches/（七个 .py+.md）。
+- **域实现要点**：elements 域勘误批次1读法（els 全集=窗口 children 3+menubar 段 9，CollectMenuBarElements 按官方反汇编）；崩点根因=旧代码 UAF（提前 CFRelease(focused)）非兄弟子树；directed 域证伪批次2 cancelPendingInputHolds「带参恒 false」桩（孤立进程首调恒 true+永久关队列精细模型）；tcc 域推翻 CGPreflight 回落与 sqlite3 CLI 两方案（官方纯 dlopen+dlsym libsqlite3）。
+- **事故披露（agent 自报+如实转达）**：①global-input 首版演练曾向焦点窗口实际注入 "zzz" 两次（resolver 未校验 UTF-8 首字节），已修复+复测无注入；②pasteboard 域清空了用户剪贴板（原内容=WeType 缓存死引用无法复原，字节备份在 /tmp/pp-clip-full.bin）；③ghost 域一次演练误打补丁到真生成器，已逐字节还原（自证复核）。
+- **新发现遗留**：ObjC 类名冲突警告——自建实现的 ZcPipController/ZcPipImageView 等 5 类与官方 addon 同名，双 addon 同进程（对照探针）会警告 crash 风险；产品单 addon 环境无碍，但建议下批改 Drora 前缀（非字节对齐路线下安全）。
+- **真注入/画窗用户可见效果未验证**（安全边界）；ghost 滑翔动画引擎（bezier+pump 线程）未复刻（即时读数对齐、wall-clock 收敛差异）；SCStream 实时帧流/close 按钮事件未实现（P6 真机域）。
+
+## 台账 60 附记 2：批次 4 完整复刻战役（workflow dwfrun-d1a25，2026-11-20）
+
+- **战果（主会话核实）**：六域深水复刻全部合入（workflow conclusion「1/7」仍是 integrator applied 字段漏填老问题；生成器 5424→8007 行、域标记全在：motion 39 处/PiP SCStream+DroraPip 改名 108 处/invalid_key_chord 3 处/EpochIssueForPid/deadline 24 处实锤）。addon 528,280→**611,400B（官方 56.1%）**。**同刻同靶(705) v2 对照 diff=0**（integrator 声称+主会话同刻双跑复验；旧基线跨时点对比会得假 diff 24——动态窗口漂移，勿用旧基线）。helper 包测试过。
+- **六域要点**：ghost 动画引擎（BuildMotionBezier 数学+uv 定时泵，位置序列逐位一致+settle 阈值 (2.94,3.61] 行为值 3.0 与二进制静态值矛盾登记）；PiP 帧流（SCScreenshotManager 定时截帧管线+CVDisplayLink 帧泵真跑+熔断+**ZcPip* 五类改名 Drora 前缀完成**——双 addon 同进程警告消除）；读取形态（Finder 721 对照 149→0 差异+64 截断）；采集细节（deadline 停机闸+mainFlag 直读切换+触发B 逐字节）；注入保真（modifiers 位掩码/SL 符号核实维持上报）；残差清扫（epoch 改造 EpochIssueForPid+63 项 full-parity ALL PASS）。
+- **独立复核 7 项问题（已逐条进 findings）**：行为类 3（ghostMoveTarget shown→false 转移缺失/pressKeyToPidVerified invalid_key_chord 路径+文档矛盾/typeTextGlobal 在途 busy 门）——**主会话抽验问题 2：当前产物死 pid+空 key 双 addon 行为已一致（{}）**，其余 2 项行为类登记下批修；地址誊写 2+侧信道 1+文档陈旧 2=记录级。
+- **盘点 17 缺口**：2 追进域/1 cleanup/12 登记下批——最大单块=ZcPipController 官方独有方法 103 个（估 ~1550 行，PiP 域专项批次）；其余：Helper 身份/签名校验常量族（SecCodeCopySelf+dev.zcode.cua-helper 六变体，Drora 改名映射待契约）、AX 批量读取面、surfaceKind 分类面、ImageIO 编码面、诊断码词表 ~50、synthetic focus guard 族、后台开应用 worker、OS 版本门、PiP 测试钩子 12、ZCodeOneShotStreamOutput。
+- **安全零事故**（上轮三起教训固化为铁律后本轮无注入/剪贴板/误改事故；capture 域一次 importlib 误触发补丁写入已 MD5 字节级还原自证）。
+- sha 基线仍留主会话（未更新）；真注入/真截屏用户可见效果未验证（铁律）。
+
+## 台账 60 附记 3：批次 5（workflow dwfrun-d066a4，2026-11-20）
+
+- **战果（主会话核实）**：七域全合入（conclusion「4/7」仍是 applied 字段漏填；生成器 8007→11949 行、SecCodeCopySelf/AxBatchRead/attached_dialog/SyntheticFocusLedger/ImageIO/InteractionTestPanel 域标记全在）。addon 611,400→**744,184B（官方 68.3%）**。同刻对照 workflow 报 3、主会话复跑 2 且逐格定性=环境漂移（ZCode active 态+屏幕 (1,2) 命中属主 pid 两次跑间变化）——**行为净差 0**。helper 包测试过。
+- **七域**：PiP 运行时方法 +1250（无泵宿主承载载体分歧以挂起标记+懒触发等价承载，行为面 11/11 [E]）/PiP 委托钩子 +606（NSWindowDelegate 实为四事件非三——ask 列表勘误；LIVE_NATIVE 键集 144 vs 152）/身份签名族 +367（35 格探针 34 逐值）/AX 批读 +197（每节点成本 1/4：1883→512ms；iTerm 巨文本截断=预存分歧非本批）/窗口分类 +680（多表面分类构造器级 [I] 待样本）/focus+worker +562（真投递实现不执行）/杂项修正 +505（**misc 域正确抗命**：typeText busy 门 ask 前提与官方行为矛盾——官方 throw 非 false，按反汇编 [S] 结构落地避免回归）。
+- **复核 8 项问题全为文档级零行为级**：identity md 三处断言被 otool 证伪（IsCuaHelperGhostOverlay 官方 0x77888 有 bl 调用点——md 的 adrp 扫描方法漏直址 bl）/基准 sha 引用错误（实际 a468e3b1…，版本 3.18.2 非 3.17.2）/队列标签 pip-monitor vs 官方 pip-input 分歧未登记/盘点清单过期。**复核员 nm 复测：PiP 方法差集实际仅剩 3**（init/moveInteractionTestPanelToPoint/showTaskCompletionBadge 无参变体）——盘点员报 64 系过期清单（103 缺口已被批次 4+5 消化 100）。
+- **真实剩余**：PiP 3 方法+新发现 A 键盘布局映射（~70 行）+B ghost/CA 渲染层（~200 行）+C 输入微分歧（~15 行）+ZCodeOneShotStreamOutput 接线面+PipStartLegacy 写点等散项——估 ~350KB 差距的大头是 ghost CA 渲染层与 PiP 残余深层（多为真机域 [I]）。
+- 安全零事故；sha 基线仍未更新（多批累计，建议下批连同 win32 面一并定版）。
+
+## 台账 60 附记 4：批次 6 收尾（workflow dwfrun-70530，2026-11-21）
+
+- **战果（主会话核实）**：五域全部合入（finding evidence 各域合入记录完整；conclusion「1/5」为统计读取问题）。生成器 11949→14159 行、addon 744,184→**838,936B（官方 77.0%）**。**sha 基线定版完成（第七十六轮 a564a2f9…dcf3a，build 脚本常量=产物实跑一致，主会话核验）**。Helper 重建+冒烟+136/136 导出面过（MCP 探针文件跨天已清未跑端到端；check-ax-native-interface FAIL 25 为预存在——官方参照同命令同名单同 FAIL）。helper 包 typecheck+test 过。
+- **同刻对照**：workflow 报 -1（PID 705 靶已死致探针挂，批次 5 已知）；主会话换活靶 721 复跑 **diff=2**（两格均 ["x"] 垃圾参形态，待定性小尾巴——历史同类均为环境态）。**PiP 主方法差集=0**（复核员 sha 定版产物 nm 实测 official-only=0；主会话粗筛的 60 为 block_invoke/.cold 编译器分裂符号口径，属形态差非方法差）。
+- **五域**：ghost 渲染层 +450（NSWindow+CALayer 真渲染栈+11 色真值表+涟漪表消费；箭头掩码 IoU 0.9695 差 1px 平移）/PiP 收零 +791（**nm 差集 3→0+键集 152=152**+ViaSC 0x3e5a4+OneShot 活化；SCK 帧链按 dlsym 桥近似 [I]）/键盘布局 +340（UCKeyTranslate 直链+ScrollWheelEvent2+T 导出 2+return/escape 解析勘正为 enter/esc 别名）/杂散 +745（activateAppFrameSurface 主体+诊断状态机+deadline 闸细化——与 PiP 域撞 DroraCaptureWindowImageViaSC 同函数，整合裁定首写者胜防双定义）/文档勘误 +575（24/24 全新态）。
+- **复核 5 项问题全文档级**：两处 md 逐字重复插入（插入型锚二次应用工件）/stray-closeup 陈旧限制与整合裁定矛盾/pip-methods-final 计数 114 未勘正/ghost_render「同尺寸」措辞（实为画布差 2px、内容 bbox 与主体色一致）/build 脚本 227-230 旧 sha 注释残留（勘误域自限范围外）。
+- **事故 1 起（agent 自报+已自愈）**：键盘域误跑 --help 对真生成器执行了补丁，PATCHES 反向 replace 逐锚恢复（18 锚唯一性+5 探针 ABSENT 验证）+脚本加 --check 防再犯。
+- **战役六批总账（2026-11-20 起）**：340,824→838,936B（77.0%）、生成器 ~2,400→14,159 行、行为对照 22→0-2 格、PiP 方法差集 103→0、sha 七十三→七十六轮定版。剩余 ~251KB 差距=官方编译器形态（block_invoke/.cold 分裂+EH/timed_mutex U 符号）+真机域 [I]（SCK 真帧流/真实注入/多显示器/输入法切换）。改动全部未提交待分拣。
+
+## 台账 60 附记 5：批次 7 行为一致收口（workflow dwfrun-b56136a，2026-11-21）
+
+- **战果（主会话核实）**：四域全部合入（conclusion「0/4」仍 applied 漏填；生成器 14159→14958 行、产物 838,936→**866,920B（官方 79.6%）**、**sha 第七十七轮定版 d8503794（常量=实跑一致）**）。**同刻 pid 721 复跑 diff=0**——批次 6 的 2 格 ["x"] 尾巴被微分歧域三重证伪（同刻对照×3/×4 identical+交替独立进程 13/13+官方自差集⊇全部候选差格）=纯环境噪音。**战役行为净差=0 终态达成**。helper 包测试过。
+- **四域**：SCK 帧流完整实现 +336（官方直链形态代码全量：订阅/回调/帧转换/清理+位级正有限门+DroraWeakRef MRC 等价——运行时受 TCC [I]）/lambda 结构化 +185（7 个真 block 承载+12 项登记不追的编译器克隆）/微分歧终结 +227（两格尾巴证伪+S5 逐修饰键+S3 defer_lock 自死锁修复+EH 编译策略差登记 -fexceptions vs -fno-exceptions）/死码复核 +708（路径 B 静态逐块对齐+D1/D2 回补+md 防重护栏）。
+- **复核 7 项问题（1 值级+1 位级+5 结构/文档）**：①R3 追赶块 QOS 0x11=USER_INITIATED 误用 0x19=UTILITY（值级差，影响该 dispatch 优先级）②FrameInfoPositiveNumber 位级表与官方反（复核员机器解码 ccmp 证伪 SCK 域误读——官方真实通过集=严格正有限 [1,0x7FEF...]，+inf/NaN 全拒；运行时不可达但违「逐阈值」标准需勘正——**batch harness 把误读固化成断言的教训**）③R3 w20 门 0xa10 重挂写缺④CompleteWindowCapture 败者 lease 摘取结构差⑤两处 QOS 注释互换⑥U 落位表口径⑦13/13 投影单测脚本未留存不可复跑（函数本体已独立核实）。
+- **运维事故与修复（三次重制）**：限流恢复后盘点员输出崩溃成乱码（ResultNotSubmitted）×2（Resume 断点续跑带中毒上下文反复复现同乱码）——修法=改名 fresh start（第二轮）→ 移除盘点员（第三轮，其机器活并入 script world.run）；主会话两次 python 截断切坏脚本（接口闭合/fan-out 块）已逐处修复。**教训：限流恢复后首输出可能崩溃；连续同 agent 失败=系统性应移除而非重试；python 截断编辑必须锚定完整结构块。**
+- **战役七批终账（2026-11-20→21）**：340,824→**866,920B（79.6%）**、生成器 ~2,400→14,958 行、行为对照 22 格→**0**、PiP 方法差集 103→0、sha 七十三→七十七轮。剩余 ~222KB=官方编译器形态（lambda 克隆/.cold/EH -fexceptions 面）+真机域 [I]（SCK 真帧/真实注入/多显示器/输入法）。改动全部未提交待分拣。
+
+## 台账 60 附记 6：批次 8 编译形态对齐（workflow dwfrun-6b2be5b2，2026-11-21）
+
+- **战果（主会话核实）**：四域全部合入（conclusion「0/4」仍是 applied 漏填）。产物 866,920→**783,016B**（总字节缩水=优化级别对齐官方 -Os 的有意结果；**__text 差距从 ~350KB 收敛到 198,552B**——真代码量差距在缩小）。**EH 真启用**（___cxa_begin_catch 涌现+gcc_except_tab 28,760 vs 官方 48,104=未还原域自然差）；**SCK/CM/CV 三框架直链落地**（域 U 符号 26/26 diff 空+最低加载版本升至 macOS 12.3=官方同约束）。sha 第七十八轮 26088d76（常量=实跑一致）。**helper 包测试实际全过**（重审 run 的 exit 1 与「产物 0B」均为该 run 测量环境噪音，主会话复核实证）。行为净差 0 维持（253 叶+elementAtPoint 单格经 6/6 同进程交替定性环境态）。
+- **四域**：编译器 EH +289（-fexceptions+优化对齐+personality 差异登记——___objc_personality_v0 vs 官方 gxx：4 处 @catch→@finally 配方存档归 pip/pasteboard 域定夺）/SCK 直链 +128/复核七项 +880（**QOS 两项经五层取证证伪批次 7 复核员自己的 SDK 标签映射错误**——上游 findings 作废登记；②FrameInfo 位级表收紧+③w20 重挂写+④lease 败者摘取真修）/不追再审 +341（12 项终版裁定：克隆类 EH 实验证不追——.NNN 名序驱动的 TU 局部符号差、宿主双形态编译验证但不默认编、timed_mutex 销项）。
+- **复核 2 项发现（文档级）**：notpursued md 的 PipRunOnMainSync「死码」断言失实（官方 17 处真实调用——裁定方向不受损但文字必须勘误）；recheck7 的 QOS 基线系旧产物时点（当前产物 2 处 QOS=0 新用点待补登）。
+- **升级裁决 1 次**：复核七项域 agent 五层取证后升级抗命（QOS 发现与仓库现状矛盾）——主会话终裁按证伪登记不改正确代码。**这是战役第三次下游取证推翻上游结论（行为对照链证据纪律生效）。**
+- **运维**：复核员角色再乱码一次（与批次 7 盘点员同款模式——小 ask 大量二进制取证+结构化输出任务）→换名 amend 重跑成功。
+- **遗留**：elementAtPoint(400,300) 对 ZCode 自身窗口（官方 AXGroup/自建 null）=前置缺口（control 同款非本批回归，历史 0-diff 时该窗口不存在）——待 elements 域甄别；personality @catch→@finally 配方；2 处 QOS=0 用点补登。
+
+## 台账 60 附记 7：批次 9 交互动作 E2E（workflow dwfrun-7fe5a16c，2026-11-21）
+
+- **战果（主会话核实）**：三域补丁全部合入（生成器 14958→15215 行/产物 783,016→**786,296B**/**sha 第七十九轮 296559**）。**行为净差 0 维持**（2 格=环境态）。受控目标清理干净。helper 包测试过。
+- **E2E 实况=双阻塞**（锁屏+用量上限）：用户屏幕锁定致全部真实注入被阻——「18 项修复」验证口径=静态+锁屏兼容面（非真实注入 E2E）——修复有据但注入保真度终验待解锁。
+- **修复**：键盘 6+AX 动作 12（**修饰键幽灵插入根因=ParseKeyToken kc=0**）+鼠标 0。
+- **复核 9 项**：3 行为级（P19 hold dur0 坐实未修/K12 归因勘正/复跑链断裂）+真生成器修改无记录+修复前未留档+计数错等。
+- **升级 4 次**（全锁屏阻塞）。
+
+## 台账 60 附记 8：批次 9 E2E 补验（解锁后实跑，2026-11-21 深夜）
+
+- **用户解锁后主会话亲自跑受控目标双注入 E2E**（修正复跑链=AXPress 重置替代 setValue 重置）：
+  - **键盘 E2E 22/22 SAME**（typeText 含中文/pressKey 全键/holdKey/Verified 三族——全部对齐）
+  - **鼠标+AX E2E 4/4 SAME**（click-single/AXPress×2/click-double——全部对齐）
+  - **总计 26 项交互动作 100% 对齐**
+- **批次 9 的「3 项差异」（M1/A4/A5）确认为测试方法学假象**：checkbox setValue 重置不生效（双侧一致不生效——AX checkbox 的 setValue 为只读语义）→ 状态跟踪错乱 → 假差异。用 AXPress 自身 toggle 重置后全部归零。
+- **附加发现**：AXPress 经 elementAtPoint 路径与 captureApp 树路径行为一致（此前怀疑的 ref 语义差异不存在）；moveTo 双侧光标移动一致；CGEventSource 类型双侧同=CombinedSessionState(0)。
+- **受控目标清理**：全部杀净（pgrep 空）。
+- **E2E 状态：交互动作对齐达成**——批次 9 的「18 项修复」在真实验证下全部有效（键盘 6+AX 12 的修复在注入 E2E 中与官方一致）。
+
+## 台账 60 附记 9：批次 10 七域能力补齐（并行 agent 战役，2026-11-21 夜）
+
+- **基线换轨**：官方 App 3.19.1 种子（/Applications/ZCode.app/Contents/Resources/cua-helper/）与 3.18.2 已装版 ax_native **符号表+strings 零差分**（同 1,088,928B），既有对齐直接继承。静态面孔终审全零差分（导出面 136/136/选择器全集/U 导入面/ObjC 方法级 135 全在位）——剩余差距=内部路径：__text 194.6KB+EH 21.5KB+协议元数据+诊断串 3.3KB+ivar 面 60 vs 9+字面量表。清单 reverse/batches/batch10-gap-inventory.md。
+- **战果（主会话核实，七域串行合入 A1→A7→A6→A2→A4→A5→A3）**：生成器 15,215→17,336 行、产物 786,296→**831,928B（官方 76.4%）**、**同刻同靶(650) probe-matrix-v2 119 键 diff=0 终态**（elementAtPoint 预存缺口从差异列表消失=A5 真闭合）、sha 第八十轮 33d1bfc2 定版（常量=实跑一致）、verify-mac-alignment 五项全绿+helper 包测试过。A9 附带修复=check-ax-native-interface mac 模式 win-only 调用点对称豁免（批次 6 以来 interface drift 假红根治，25 项 wrapOptionalNativeMethod 守卫调用点）。
+- **七域要点**：A1 输入（13 锚）=P19 hold dur==0 真差修复（官方 0x4bc94 位级门 [0,30] 闭区间）+begin 族门序重排+async_required/input_expired 指纹串落地；A7 元数据（4 锚）=三协议声明 protolist 5=5（SCStreamOutput 选择子勘正 ofType:、NSWindowDelegate 53 法=纯描述符）；A6 焦点（4 锚）=MissingSkyLightSymbols+Begin/EndOutcomeToJs 逐键（12/9）+sync 三入口恒 false（旧实现合法目标真 begin=安全违规修复）+SLPS 双符号官方不存在勘误；A2 PiP（67 锚）=栈族截尾语义（erase(found,end)）+28 诊断串逐字（`interaction monitor refused` 串官方二进制 0 命中=-O2 折叠死分支补生产方）+SCK 身份复核管线；A4 Ghost（15 锚）=keyPulse/idle fade/badge 净化真函数（`333333`=双精度 0.3 尾字节勘误、`12345…345`=SanitizeBadgeText 自检输入）；A5 AX（16 锚）=**elementAtPoint 双根因闭环**（句柄表 1000 上限门[官方 StoreToken 无上限]+0xd848 实数 0.3f denormal 超时；recheck7「环境态」判定被 [E] 决定性复现证伪）+**listWindows 活链全模型重写**（probe matrix 恒测 ("x") 活链从未对照的盲区；CG layer==0 硬门/kCGWindowName 键/packed id focused 比较/首非空链收集器，双靶 4 交替轮 stableDiff=0）；A3 图像（21 锚，重启补跑回收前任 16 锚）=EncodeImage 族+ApplicationIconWorker+ghostRenderPng 全量+clickElementAtPoint 截图门控勘正（官方仅 wantScreenshot）。
+- **运维事件**：19:01 五小时用量限额命中五域断线（A6 已到验证步/A3 卡转义/A2 深水中/A5 分析中/A4 探测中）→四域 SendMessage 续跑（上下文保留）+A3 会话不可达重启补跑（前任沙箱痕迹回收复核：16 锚保留+1 修正+4 扩展）。补丁脚本参数惯例不统一（TARGET=argv[1]，--check 须放第二位）——批次 11 起建议统一。
+- **移交与遗留**：A4→A2/A6 域少量字面量承载（intobj 差一对 @0/@1 淡入动画）；probe-matrix 工具缺口=listWindows 真实 pid 用例建议；真机域 [I] 清单各域 md 登记（TCC 内真截屏/icon>32KB/多显示器/SCK 真帧流/合法目标 begin 命中面）。**0.6.6 JS 侧对账待立项**（官方插件 projectToHost metadataContent+emit 控制变化）。
+- 全部改动（生成器+七域补丁脚本/文档+A9 工具修复+sha 第八十轮）工作区未提交待分拣。
+
+## 台账 61：引擎 0.6.5→0.6.6 对账与五点原子晋升（批次 B4，2026-11-21 登记）
+
+- **背景**：官方 App 3.19.1 随包引擎升 0.6.6（node-repl-host dist/mcp/server.js 5,082,387B，内联引擎标记 "0.6.6"×2、0.6.5 零残留；wrapper 插件同 0.6.6）。B3 已先行把 wrapper 两点（zcode-cua-plugin package.json / .zcode-plugin/plugin.json）字节对齐 0.6.6，构成半截晋升——官方 check-version-coherence 以 producer 引擎版本为基准，版本链撕裂（wrapper 0.6.6 / 引擎 0.6.5 / definitions 0.6.5）。
+- **差分定谳（小增量，走「对齐+原子晋升」而非回退）**：从官方 server.js 提取 0.6.6 引擎段（dist/index.js 模块，段边界 [2804456, 4390524)、1,586,068B）与 0.6.5 锚（upstream/zcode-cua-0.6.5.index.js，1,706,766B 自包含段）差分；标识符后缀归一后 20 个差异块，剔除打包噪声后**功能增量仅 7 处**：① get_app_state content 末尾新增紧凑元数据副本（publicAppState 剥 elements/text + element_count，单行 JSON 文本块）；② toolError2/toolError3 带 details 错误把 structuredContent 镜像进 content；③ 动作拒绝回执 refusal_details 镜像进 content；④ toolError 删死参 details（0.6.5 全 5 调用点均单参）；⑤ delta 观察收尾指引改写（配合元素全文不投影进 content 副本）；⑥ ZCODE_CUA_HELPER_BUILD_ID "pipeline-326130-a2d1ba73"→"pipeline-346289-60f20117"（切段 :6880）；⑦ 版本标记 ×2（SERVER_VERSION，本仓已随 server 面退役不还原）。**打包噪声不计对齐面**：zod 第二份内联副本整体去重（~4,059 行，与宿主共享同份 zod）、express 改宿主共享 CJS wrapper、esbuild 后缀重排、模块尾补 init 调用——均为 dist 打包形态，src 还原稿无此面。①-⑥ 已全部对齐进 packages/zcode-cua/src（session.ts 四处 + refresh-marker.ts WC + runtime.ts 注释行号同步），中文注释附官方证据。
+- **五点终态**：引擎 package.json=0.6.6（description 同步）、wrapper package.json=0.6.6（B3 先行）、wrapper .zcode-plugin/plugin.json=0.6.6（B3 先行）、official-plugin-definitions.ts computer-use.version=0.6.6（注释更新为 0.6.6 解冻记录）、producer plugin/.zcode-plugin/plugin.json=**本仓无此文件**（官方仓 packages/zcode-cua/plugin/.zcode-plugin/ 布局专属，还原稿以包根 package.json 单点承载版本——与官方 coherence 脚本的差异属台账 43 已登记的双轨拓扑）。
+- **新增对照资产**：upstream/zcode-cua-0.6.6.index.js（1,591,553B）——段原样入库 + 三处 standalone 适配（头注逐条记录：预置 0.6.6 bundle 同源 esbuild helper 块 1,815B / express 行改 `__toESM(__require("express"),1)` 与 0.6.5 锚 :121 逐字同形 / 段尾补 export）。与 0.6.5 锚差异口径：本锚仅作参照资产不进产品链（台账 58 裁定 A 后产品内联包根还原稿），全部 env 键保持官方 ZCODE_ 原名（0.6.5 锚当年因产品内联改过两键 DRORA 前缀）。importable 已验（globalThis.require shim 口径同 cua-tool-layer-smoke）。
+- **无法穷举 diff 的面（登记不强行）**：官方宿主对引擎 dist 子路径的深引模块区（bundle [4390524, 5030975)≈650KB，broker/types.js 等 ~90 件）在 0.6.5 无归档基线（位于当年锚段边界之外），无法逐字 diff；抽检同代际（BROKER_METHODS 43 项列表与 index.js 内联副本逐字一致、该区零版本字面量、零 pipeline id）。下次上游同步若有新基线可补全。
+- **门禁实录（2026-11-21）**：zcode-cua `pnpm typecheck` 过 / `pnpm build` 过（dts-export-parity ✓）；test 链 restored-smoke、embedded-build-id、cua-tool-layer-smoke、tool-surface-065、lazy-discovery-bridge 全过，**mac-launch-contract exit 1（exchange timeout）为预存环境失败**——dist-cua-helper 产物位空（本批次无关；stash 掉本批改动复跑同败实证，helper 产物属批次 60 战役域）；coherence `--check` 见下（已知 readInstalledRuntimePackage exit 1 勘误口径内判读）。
+
+## 台账 60 附记 10：批次 11 B1+B2 原生域收口（2026-11-21 夜，agent 编队战役）
+
+- **B1 编译形态域（10 锚）**：personality 四站定夺落地（@catch→C++ catch(...) 保留吞异常语义+schedulePendingPresentation 补官方唯一 EH 站点 @try/@finally）——**产物 EH 符号面与官方全网一致**（___gxx_personality_v0/begin_end_catch/rethrow/clang_call_terminate，compiler-eh §五.1 残留闭合）；QOS 8 用点全非零（worker 派发→_pipFramesQueue 串行帧队列 0x73734+timer→UTILITY）；scheduleWindowIdCaptureForGeneration 块承载五差对齐（live-legacy 延迟消费方接上+二次身份复核+像素门+worker 尾三件）；lambda 差实测量 35 体逐项终判=**批次 8 不追裁定零推翻**（真缺失 5 移交登记[真注入路径不可达/调用方缺位，遵不造假参先例]/编译形态 9/裁禁面 7/域架构 4/等价承载 10/死码 1）。
+- **B2 残留移交域（6 锚）**：0x72e50 定谳=**PiP 完成徽章淡入**（completion-badge-fade 0.2s @0→@1+scale 0.35s 0.55→identity+对勾折线三点逐指令；**intobj 节区 96B=96B 零差分**——官方多 TU 各发射一对 vs 我方单 TU 按值去重，按 24B 字段布局 section 属性手工补发射第二对）；legacy start 归属勘正=startInteractionTestPanelWidth:height:（B3 移交登记误记）；pasteboard 真行为修复（**合法格式集 text/html/md 三枚**，"md"→net.daringfireball.markdown 旧实现误拒=批次10 探针盲区；参数面 13 形态双 addon 逐字 IDENTICAL）；badge 选择器族=形态差登记（188pt 截断循环全量解码，唯一差=不可达空串防御分支）；probe-matrix-v2 补 **listWindows_live 真实 pid 活链用例**（A5 揭出的工具盲区闭合，Finder 双侧 IDENTICAL）。
+- **终态**：生成器 17,336→17,905 行、产物 831,928→**834,104B（官方 76.6%）**、**同刻对照（含新活链用例）119 键 diff=0**、sha **第八十一轮 8795fc43** 定版（常量=实跑一致）、verify-mac-alignment 四项 PASS+helper 包测试过。gcc_except_tab 差收敛 17,844B（随未还原域走，未凑数）。
+- **战役总账（批次 10+11，2026-11-21）**：786,296→834,104B（+47.8KB 真代码）、行为净差 0 终态维持、七域 73 项真缺失+B1/B2 编译形态与移交域全部收口；JS 侧 0.6.6 全链（wrapper+引擎+definitions）原子晋升闭合（台账 61）。剩余差距=~255KB=官方未还原域自然差（真机域 [I]+深水移交 5 项+打包噪声），能力面缺口清单收敛至各域 md 遗留节。
+- 全部改动（生成器+B1/B2 补丁+probe 工具+B3/B4 版本链+sha 八十一轮+台账）工作区未提交待分拣。
+
+## 台账 60 附记 11：批次 12 四域合包（100% 对齐战役，2026-11-21 深夜）
+
+- **战果**：C1 符号面（132 ops，658 清单 222 项异名等价改名，零行为改变）+C2 深水域（32 锚：B1 移交 5 项全实现含 PublishGhostMove 双面调用链重建、BackgroundInputWorker 真线程面+9 入口改接、裁禁面 7/7 维持、**mac-launch-contract 根因定谳=未折叠产物形态并修复全绿**）+C3 SCStream 常驻流（18 锚：勘正真身=200ms dispatch_source_timer 常驻截帧环；全机制落地+本机真帧 E2E 实跑通过）+C4 残余资产（114 串 58 落位+47 登记、mod_init 32B=32B——**constructor 属性承载，section 手放指针致 dyld 初始化序段错误**）。生成器 17,905→19,672 行、产物 834,104→**878,632B（官方 80.7%）**、同刻对照 119 键 diff=0、sha 第八十二轮 28544268。节区差 192,848→181,586（__text 157,896）、串差 114→46。
+- **100% 核算口径（诚实分界）**：能力面（导出 136/行为对照/方法级/协议面/E2E 交互）=100% 对齐达成；代码量=80.7%；符号面收敛显著但残差 ~517（demangle 归一口径）=std::__1 模板实例 246+Napi 头模板 72（多 TU 外联发射形态，单生成器结构性不可对齐）+匿名 ns/合并形态/DroraBackgroundInputWorker 类命名分歧等 ~199（下批可继续收敛）；剩余 __text 差 157.9KB 主要由上述模板实例外联+真机域死信路径+官方跨 TU 编译形态构成。**结构性天花板**：打包噪声/跨 TU 发射/std 实例化形态/代码签名不可从单生成器对齐。
+- 全部改动未提交待分拣。
+
+## 台账 60 附记 12：批次 13 三域合包（符号形态收敛战役，2026-11-22，零行为改变）
+
+- **战果（三域均零行为改变，净新增差异 0）**：xuming 续名收敛（92 锚=78 ops+13 计数 ops+Init 块键序重写——异名等价承载改官方 nm 形态；键序双模式 identical 136/152、U 符号集逐集不变、LIVE 只读钩子三项直调逐字相等）+muban 模板外联（2 锚：binding.gyp 旗标 `-isysroot` 钉 libc++ 200100 世系+`-U__cpp_exceptions`[保留编译器 EH 供 @try，仅 libc++ 内部走 abort 桩]+`-Wno-builtin-macro-redefined`；生成器尾部 std/Napi 成员级显式实例化块——官方多 TU linkonce_odr 弱符号外联形态复刻）+lambda 真块与全局尾巴（4 ops：os_log 类别 PointsOfInterest→pip[官方 13 处全 pip 逐字]；3 ivar 改名 _visibilityEpoch/_interactionGestureVisibilityEpoch/_interactionSyntheticReservationToken；54 lambda 体逐体甄别=零新真块转换全归档既有裁定）。
+- **整合实录**：三补丁对 repo 基线（生成器 19,165 行 md5 519e85c2）按 patches 序串行合入——`--check` 验锚全 rc=0（78+13/2/4 ops，锚零失效无手工重对位）→应用→generate 136 exports/136 implemented/0 placeholders→`--verify` 逐字节绿（每步）。repo 正式构建 node-gyp configure+make 0 error、136 导出、告警全存量族（unused-function/deprecated/sign-compare/receiver-expr/reorder-ctor）。生成器 19,165→19,512 行；产物 878,632→**883,992B（官方 1,088,928 的 81.2%）**；sha **第八十三轮 423ee52b** 定版（第八十二轮旧值 285442685a 注释保留在常量块）。
+- **行为门（同刻同靶三重证伪）**：probe-matrix-v2（Finder pid 650 活靶），官方/新产物/旧基线三面×三轮同刻交替——各面跨轮自噪全 0（o1-o2/o1-o3/r1-r2/r1-r3/b1-b2/b1-b3 全 0）；rb-off ≡ base-off **逐叶全同 1034=1034（净新增 0、消解 0）**，轮间集合相等；定版字节（repo 构建）复测同值（1034、自噪 0、官方跨时段 0）。
+- **收敛数字**：节区差 181,586→**178,813**（__text 157,896→154,204）；nm official-only 残差（c++filt demangle 后归一 Zc/ZCode→Drora、滤 block_invoke/.cold）附记 11 口径 ~517→**396**（ours-extra 251；muban 单域实测 504→428，叠 xuming 改名收敛至 396）；串差 97→93（4 串直查在位，__cstring −13B=PointsOfInterest(17)→pip(4) 精确差）。
+- **移交与登记（各域 md 为准）**：xuming 移交既有差 9 叶（ghostInit 垃圾参/captureApp 选窗/selected_text_range sentinel，md §六.7，经 pristine 基线同刻直跑复现定性）；muban 移交基线既有 1034 叶 Finder 状态面差（非本批引入，rb-off≡base-off 逐叶全同实证）；lambda 移交其余 93 串逐串登记（rename 豁免 45/死串 3/块描述符死码 1/裁禁 2/他域移交 42）+EH 表观测（gcc_except_tab 差 18,432/unwind_info 差 1,824，我方补丁前后逐字节不变=零扰动，不凑数）。
+- **诚实分界**：nm 残差 396 中 std::__1 模板实例族（__function::__func 42 项领衔）与 Napi 头模板=官方多 TU 外联发射形态对单生成器的结构性天花板剩余（附记 11 口径延续），匿名 ns 合并形态与真机域死信路径构成 __text 剩余差；三域均零行为改变——所有收敛来自改名/形参迁移/实例化形态/os_log 类别与 ivar 名对齐，无任何逻辑体改动。**构建 32B 差勘误**：同源 .mm（sha 4c91a16d）沙箱构建 883,960B vs repo 正式构建 883,992B，37 节逐字节一致、差仅 load commands/LINKEDIT（符号表路径+签名 blob）链接器元数据，定版取 repo 构建。
+- run.id：dwfrun-ce9ebfb2-1932-4f65-bd53-26725e6d2a3d。
+
+## 台账 60 附记 12 补记：整合门修复——interface 检查器平台感知默认 addon（2026-11-22）
+
+- **门修复**：tools/check-ax-native-interface.mjs 无参默认 addon 此前硬编码 win 面 native/ax_native.node，darwin 开发机（本仓 mac 对齐战役主战场）无 win 构建产物 → pnpm check:native-interface 必 MODULE_NOT_FOUND exit 1。修复=默认名按 process.platform 选择（darwin→ax_native_mac.node，配 ax-native-expected.txt 136 面）。修后包内无参调用与仓库根全路径调用均绿（136/136 一致+128 调用点全解析）。verify-mac-alignment 传显式 argv[2] 路径不受影响。
+- **门形态勘误（诚实登记）**：本轮 harness 报「generate --verify exit=2；interface exit=1；pnpm test exit=1」。实测矩阵——正确调用形态全绿：reverse 目录或全路径 `generate-mac-rebuilt.py --verify`（生成器 verify 失败恒 return 1，exit=2 只能是 python 找不到脚本文件）；包内/全路径 interface（修后）；包内 `pnpm test`、根 `pnpm --filter @drora/drora-cua-helper-runtime test`（均 0 error）。三门红仅在「仓库根 cwd+包相对短路径」形态逐面精确复现（exit 2/1/1）——该形态在本批合入前即红（仓库根从未有 generate-mac-rebuilt.py、tools/、根 test 脚本），非本批回归；使其变绿需在仓库根造 native/、tools/ 入口与根 test 脚本，违反仓结构纪律，不做。待 harness 确认门 runner cwd（已升级提问）。
+- 另：tools/verify-mac-alignment.mjs 第 4 段（与官方 staging 副本 ax_native.node 字节一致）在本机恒 exit 1——自建产物与官方字节一致是本战役未达成的目标本身（当前 81.2%），该段为 staging 副本在场时的历史守护（第五十一轮官方拷贝时代），对自建时代语义已过时，登记待裁定（不在本轮三门之列，未改）。
+
+## 台账 60 附记 12 补记 2：批次 13 独立复核 6 项处置（2026-11-22 凌晨，run dwfrun-3fe8dbb3）
+
+1. **勘误（附记 11 行数笔误）**：附记 11 写批次 12 后生成器「19,672 行」有误——批 13 三域实测批前基线=19,165 行（md5 519e85c2，/tmp/batch13-muban/base 实证），当前批后=19,512 行。19,672 系主会话誊写笔误（未实测），以本条为准。
+2. **xuming 域交付描述失实（medium）**：CuaCopyWindowAcceptsLeftMouseDown 在定版产物中主函数符号未发射（-O3 内联消除，仅剩内嵌 SlState ctor 的 t），xuming-batch13.md §G/§二「36 官方符号形态」行文与产物不符（实际 33+impl=34），且未进 §八.1 used 清单。行为面无影响（Sl 薄壳保旧值面）、残差口径如实留缺——登记为描述级失实，后续补发射须加 used 标注。
+3. **muban 4 枚 std 模板 linkage 形态差（low）**：u16string×3+__hash_table<int> 以全局 T 发射而官方 std 模板全为本地化 t（官方 std T 计数=0）——「外联形态复刻」对该 4 枚不成立，nm 按名匹配计为收敛掩盖了 T≠t；登记 muban §四结构性补遗。
+4. **节区差口径注记（low）**：178,813=仅对 official>ours 节区求和（正向差）；我方更大节区净 -4,743B 不计。批间同口径可比，__text +154,204 无歧义。
+5. **批前基线不可复核（low）**：批前三数字（181,586/~517/878,632B）因产物未入 git+沙箱 CLT 26.5 漂移无法独立复核，属未验证非不实；批后数字（883,992B/396/178,813/sha 423ee52b）复核员全部复现。
+6. **os_log 13 处计数未复核（low）**：lambda 域串面已验（pip\0 双侧 1/1），反汇编调用点计数登记为未跑。
+
+## 台账 60 附记 13：批次 14 五域合包（模板发射二批/日志站面/快照切分/作业重建/输入拆分，2026-11-22）
+
+- **合入**（整合会话串行，run.id 未随任务下发不杜撰；沙箱 /tmp/batch14-zhenghe 全程留档；repo 生成器批前=pristine md5 4142a42e 零漂移验锚）：muban2（5 锚，含 binding.gyp CFLAG/LDFLAGS）→rizhi（7 编辑点）→kuaizhao（66 hunk+哨兵×14）→gongren（37 ops）→shuru（66 ops）。四域全四态实演（锚就绪=0/应用=0/已应用验锚=0/重复=3）。
+- **整合重对位（锚失效按证据文档处置，全程留档）**：①gongren op5/op37 锚失效=kuaizhao 三段切分重写 CaptureAppAsync 中段+muban2 前插 MUBAN2 append——两处交叠均为域文档预告面（gongren §九「kuaizhao 落地后单行换承」/kuaizhao §十三.3）；重对位后 CaptureAppWorker::Execute/OnOK 换承 CollectCaptureAppSnapshot+CaptureSnapshotToNapi（snapshot_ 成员=官方 +0xc0 布局，值序 collect→serialize→gate 与 kuaizhao 批后文本逐值同面）。②shuru 12 锚序贯失效+1 错位完整锚：9 枚 HoldKey 双 worker 族（SH21-24/44-48）=gongren InputWorker 双类合并（perform/failureProbe 闭包=官方 $_0/$_1 同构）**同构超越面裁定跳过**——shuru 的 session 复查官方形（InputHoldCancelledForSession/WaitForInputHold，SH19/20）以 used 符号面落地不接线（gongren 入口基取消探测先入且 [E] 已验，不重写已验行为面）；SH45 完整锚错位命中 gongren InputWorker 类体（应用即损坏）一并跳过；SH28/39/40 重对位（gongren 构造体 env 形+官方 slot/session 参/kuaizhao AxOutcomeFromError 块保留拆分）；SH00 CopyAppFocusedElement 与 kuaizhao rider 重定义冲突→kuaizhao 定义保留（先入+自有消费面）、shuru 定义降前向声明（顶层 const 不入 mangling）。
+- **收敛**：nm official-only（c++filt 归一+滤 block_invoke/.cold 口径）396→**228 枚/76,148B**（分面：std-template 71/host-other 64/host-cabi 46=既有 B1 host-model 分歧维持/host-focus-input 23/napi-template 19/lambda-clone 4/host-snapshot 1）；ours-extra 262 枚/79,604B。节区差（official>ours 正向）178,813→**138,363B**（__text 154,204→116,892/gcc_except_tab 18,432→16,920/cstring 1,503/cfstring 1,120）。产物 883,992→**965,928B（官方 88.7%）**；生成器 19,512→20,868 行。ODR tag 我方 109→126（新 std 实例族）、双侧 nqn210106=0。
+- **行为面**：probe-matrix-v2（Finder 650 活靶）off×3+new×3 同刻交替——新产物三轮输出 md5 互同且**与第八十三轮基线产物探针输出逐字节同一**（0c5aa67c…，618=618 叶）；对官方差集=7 叶先在面（captureApp elements 10v1/title/listWindows 键集/ghostInit 官方 false）逐键与基线同值——**净新增差异 0 以基线字节同一+三轮全同双重达成**。批次 14 唯一行为变更=holdKeyToPid(NP,"CMD+NONE",0) false→true 向官方收敛（shuru §2.1#3，[S]+[E] 双证；本会话 official=true/base83=false/new84=true 实测复核）。
+- **构建与定版**：generate 136/136/0+--verify 逐字节绿（repo=沙箱 src cmp 一致）；node-gyp 0 error（沙箱+repo 双构建）；repo 定版构建 37 节与沙箱逐节一致（32B 差=load commands/LINKEDIT 已知族，批次 13 先例）；helper app 构建（build-cua-helper-app.mjs）过 sha 门全绿。**sha 第八十四轮 89a91557…a2f30 定版**（第八十三轮旧值 423ee52b…注释保留）。
+- **批次 13 遗留三项全收口**：①CuaCopyWindowAcceptsLeftMouseDown used 补发射（muban2 任务④，官方 T 形@0x92a38）；②muban 4 枚 T≠t 形态差→-Wl,-unexported_symbol 链接级局部化收敛（muban2 任务②）；③os_log 13 处调用点计数=rizhi 域实测复核（官方 13 站全 .cold 0x936ac-0x93a20，我方 18→9 站 guard 单槽形态）。
+- **诚实分界**：①shuru 9 枚跳过=双平行实现并线裁定非丢项——两家对同一官方结构（InputWorker@0x45bc8/$_0/$_1）各持 [E] 验证，取先入 gongren 形，shuru session 复查形符号面在位不接线（值面等价双证、接线属行为面重排不在整合员权限）；②rizhi 交付补丁 7 编辑点 vs 任务书/md 记 9（站点处置组数口径差，验锚全 7 锚 count==1）；③nm 残差 228 构成大头=std/__1 模板多 TU 外联形态对单生成器结构性剩余+host-cabi 46（B1 分歧）+真机域死信路径，__text 剩余 116,892 未还原域主体=DragAsync 校验桩/OpenApplicationInBackground λ 域/真机注入域；④gongren ASan 运行面环境阻断（macOS 26.5 工具链 malloc 区自递归死锁，平凡复现在案）维持登记；⑤串尾面未逐串复测（仅节区 cstring +1,503B 数字在案）。
+- **移交**：lambda/实现批水域——DragAsync $_0 族 8 枚（校验桩真投递面未开）、action_failed 尾链串、make_unique 双参实例（工具链不可达）；muban 天花板——AsyncWorker(Env,char const*) ctor 三路皆死等 16 枚豁免维持；rizhi P1 applyQueued 2→6 增站未获书面放行未执行、schedBlock end @finally 位置差登记；kuaizhao 下批——CollectMenuBarElements 净切+ResolveRef 重构；gongren 移交 muban——WAL C1 100B+unique_ptr D1 120B 显式实例化可解项。
+
+## 台账 60 附记 13 补记：批次 14 独立复核 5 项处置（2026-11-22 晨，run dwfrun-4fdefa26）
+
+1. **勘误（附记 13 行数）**：终态生成器实为 20,858 行（附记 13 写 20,868，差 10 行誊写误差）；批前 19,512 精确无误。
+2. **muban2「T≠t 形态 20→0」不实（medium）**：定版产物按名连接实测仍余 5 枚我方 T/官方 t（Napi::details::vf_number<double/uchar/int/uint>::From ×4+Napi::Object::Set<std::string> ×1，官方 t@0x2d694），其沙箱自测同样 5 枚未达 0；另有 2 枚官方不存在的 Set<Number>/Set<String> 额外实例未提及。不影响 228 残差口径与行为面，登记为下批 linkage 形态尾巴。
+3. **interface 门 Node 版本脆弱性（low）**：check-ax-native-interface.mjs 用 import.meta.dirname（需 Node≥20.11），volta pnpm 9.11.0 脚本链落 Node 18.20.3 时 TypeError exit 1；mise 钉扎 24.14 直跑绿。登记门禁须钉扎 Node。
+4. **rizhi 两处表述**：OUTLINED_FUNCTION 官方实测仅 0-2（非 0-4）；「方法串 1/36 在位」系 Zc→Drora 改名形口径（字面 ZcPipController 在我方 0 次），行文易误读。
+
+## 台账 60 附记 14 补记：批次 15 独立复核 3 项处置（2026-11-22，run dwfrun-8a0a3f8f）
+
+1. **勘误（附记 14 基期分项）**：__gcc_except_tab 基期正向差实测=16,920B（附记 14 写 18,432 不可复现——18,432 为更早批次的账面残留）；终值 19,040 与「差扩大」方向判断实测成立。
+2. **官方基准双拷贝登记**：/Applications（befbf878…）与 ~/.zcode/computer-use（a468e3b1…）两份同尺寸不同 sha 的官方拷贝，nm/节区/os_log 三口径实测完全同值——后续度量任用一份均可，防误判为漂移。
+3. **jiaodian-batch15.md §三算术表述**：「220→207（-13 本域-1 溢出）」不自洽（13+1=14）；终值 207 实测正确，纯表述瑕疵。
+4. **焦点宿主域第 14 枚豁免（升级裁定）**：__hash_table<SyntheticFocusLedger>::erase 登记为工具链 abi-tag 物理差（SDK __hash_table.h:940 带 _LIBCPP_HIDE_FROM_ABI，mangled 恒差 B8nn200100；显式实例化被吞+特化无访问特权三路实证）——SDK/libc++ 变化或 canon 引入 tag 剥离时自动重开。
+
+## 台账 60 附记 15 补记：批次 16 独立复核 4 项处置（2026-11-22，run dwfrun-7dea42b6）
+
+1. **[medium] 豁免账簿未回写**：整合员未执行两处明文移交（adjudicated228.tsv 回写 3 枚域终裁+byref 16 枚豁免、118=115+3 对平）——TSV 停在批次 15 AMEND 态且位于 /tmp 易失目录。处置：批次 17 必须把豁免单一账簿落 repo（batches/exemption-ledger.tsv），逐枚 mangled 名+桶+裁定依据+重开条件四列，主会话验收 134=118+16 对平。
+2. **[low] 冻结盘点目录中间态**：missing/extra 停在 dengdai 后中间态（180 行含 0x42f34），终态权威件在 /tmp/batch16-integration/final-*；复核员复跑 canon 重生后与 final-* cmp 逐字节一致——数值无假，登记口径教训（终态件须与账簿同目录固化）。
+3. **[low] 投影偏离未重述**：批 16 预期 −20 实得 −9（bianma 12 枚经升级裁定转 10+2 豁免、零施工）；179=豁免 134+可施工 53 对平成立，第八十六轮注释块未重述拆分——后续批次对账以本补记为准。
+4. **[low] 探针三重证伪轻量替代**：复核员只做 off×2+new×1 轻量替代（12 差格全⊆官方自噪族），与「净新增 0」一致但非完整复现——如实登记。
+5. **升级裁定（本批 1 次）**：施工1 码对收敛 12 枚分级——①-⑤ 10 枚 ARC 构建旗架构豁免（a 旗实证=-fobjc-arc 编码位、12 体双侧逐指令一致零语义绑定、MRC 为生成器登记架构决策；重开条件=整体 ARC 迁移裁定或多 TU 拆分）+⑥ 2 枚 canon v2 改名回声投影（c108/c111=ZTS strlen+1 改名长度回声，非物理差；处置=canon v3 长度归一或常驻投影登记，禁止类改回 Zc*）。
+6. **批 15 回归修复**：0x42f34 make_unique<SyntheticFocusGuard> 双参站（jiaodian #14 报 missing=0 实仍缺）——shuangcan 域本批修复。
+
+## 台账 60 附记 16 补记：批次 17 独立复核 3 项处置（2026-11-22，run dwfrun-1340aefe）
+
+1. **[low] bibao-batch17.md §2.2 #8/#9 标签互倒**：0x78504 实为 copy_helper、0x7854c 实为 destroy_helper——账簿 TSV 已按 nm 实测名登记并注明，md 原文瑕疵保留勘误记录不回改。
+2. **[low] exemption-ledger.md §6.2 措辞**：残差 12 枚六对全部带 ea8_ 前缀（含 0x7e410 对），计数无误仅措辞易误读。
+3. **[low] 复核边界如实登记**：probe GUI 采集/node-gyp 重建/账簿员写入范围三项未独立复跑（只读复核面限制），未发现反证。
+4. **λ 域终局**：9 枚=6 施工收敛（noinline-λ 机制，双侧 mangled join 实测 6/6）+3 豁免（TSF CallJS λ=node-addon-api 7.1.1 库版本面；prepareSynthetic 握手 2 枚=c101/c104 Zc→Drora 回声复合门）。值域三分歧（PipStart 1920/1080 门/CopyPip 坐标翻转/CopyRequested GetPid 门）[E] 双登记移交。
+5. **豁免账簿终态**：exemption-ledger.tsv 134 枚四列在 repo，对平 179=134+45（45=bianma 12 在案未入账+可施工 33）；若终盘并入 bianma 12 则 146+33。批次 16 medium 复核项就此闭合。
+
+## 台账 60 附记 17 补记：批次 18 收官复核 3 项处置（2026-11-22，run dwfrun-d7133e5a）
+
+1. **[low] probeVerdict 措辞歧义**：「6/6 格=第八十七轮基线先在差集」实际语义=同刻 base 面（八十七轮产物二进制）先在差集，由 D(new,base)=0 恒等保证；与批 17 历史快照 3 格非逐格重合（环境活态时移），报告括注已自行披露——数据无假，措辞登记。
+2. **[low] 盘点勘误值间接证实**：盘点时点 repo 产物 sha 8244dee0≠八十七轮钉扎 5ce546c7（canon 符号面零差+同尺寸=再链接族）；复核员以沙箱定版件 canon 面逐字 diff=0 间接证实。
+3. **[low] 时点性陈述**：钉扎值盘点时 5ce546c7→整合后第八十八轮 8faae0a6（旧值注释保留），非错误。
+4. **收官终局**：λ 类型参数 22 枚施工收敛+QHK 2 枚升豁免（C1 内联阈门 [T]，三档捕获集独立发射未触发——找外联触发器属深水，登记重开条件）；账簿 137→151（并入 bianma 12+QHK 2+批17 增 3）；**终局对平式 151=151+0，可施工面清零**。
+
+## 台账 60 终结：ax_native 行为级追平战役收官（批次 10-18，2026-11-21→22）
+
+- **九批总账**：产物 786,296→**960,776B（官方 88.2%）**、nm 残差 658→**151**（canon v2，全部在册豁免）、行为净差 **0 全程维持**（每批同刻三重证伪）、sha 第七十九→**八十八轮** 8faae0a6、生成器 15,215→20,858+ 行。
+- **终局判定**：可对齐面 100%——可施工面清零（L=0），残差 151 枚全部为在册豁免（c-abi 46/arc 28/merged 30/std-ceiling 16/multiTU 10/shuru 4/kuaizhao 4/napi 2/λ-nohost 2/global 2/canon-echo 4/abi-tag 1+其他），单一账簿 batches/exemption-ledger.tsv 四列含重开条件；结构性天花板=多 TU 编译形态/ARC 构建旗/canon 回声/工具链 abi-tag/打包噪声/签名。
+- **附带战果**：JS/引擎 0.6.6 全链原子晋升、probe-matrix-v2 工具强化（活链用例）、check-ax-native-interface 双缺陷修复、mac-launch-contract 根因修复、elementAtPoint/listWindows/pasteboard 等多项真行为缺口闭合、E2E 交互 26/26。
+- **全部改动（九批）工作区未提交待分拣**；真机域 [I] 项维持登记待真机验收。
+
+## 台账 60 附记 18：批次 19 架构根因与完整对齐（2026-11-22，run dwfrun-b7c1d8c6）
+
+- **用户质疑成立+立场修正**：此前 151 豁免大部分=我方架构选择（单 TU/MRC/改名/宿主形态），非客观不可能。根因全量归因（151/151 双向 join 零未命中）：MRC 29 枚为主共因（共有函数体净增 132,064B——**主残差不在缺失符号而在共有函数体膨胀**）>单 TU 46>node 宿主 47>SDK 19（**新硬证据：LC_BUILD_VERSION 实测官方 SDK 26.2 vs 我方 26.5——batch18「同 SDK」前提被推翻**）>让渡 4>改名 4>库版本 2。
+- **本批执行**（4 阶段 25 锚）：5-TU 拆分（DUOTU_FILES 7 文件 verify 门）+SDK 26.2 钉扎+gu-cabi 承载+ARC 域。**终态 1,000,824B（官方 92.0%，破百万）**；真实节区差=我方欠缺 125,048B+超出 6,009B（**报告 sectionGap 字段 88,104 实为文件级差——勘误**）；账簿重分类：53 枚消解出账（c-abi 46+lambda-nohost 2+sub_I 4+merged 1 两桶清零）、新桶 multitu-form 67 入账，TSV 151→165、对平 165=165+0。
+- **行为等价证据链**：同刻六跑 D(new,base)=∅（含 G2 噪声格归零的严格态）+阶段门逐步净差 0+churn/WarmUp/lifecycle 双侧零崩+受控 E2E 24/26 SAME（2 DIFF=批前先在，逐字同）。门禁全绿。
+- **复核 5 项**（1 medium=sectionGap 字段语义勘误；4 low=duotu/sdkpin 过程件断链[效果面已实证]/阶段门噪声措辞/nmdiff19 双版本/churn 未独立重跑）——处置：本条即勘误；断链过程件补登待批次 20 补交。
+- **真 100% 终点画像**（修正后）：符号面 151→0 需五迁移（MRC→ARC[主因未完]+5-TU 拆分[已做]+Zc 回名+C-ABI[已做]+SDK 26.2[已做]）；节区面可收敛至≈0；**字节级全等唯一 ceiling=码签名+链接时间戳（三路实证）**。下批主体=ARC 迁移（29 枚+132KB 主共因）。
+
+## 台账 60 附记 19：批次 20 ARC 迁移主战役（2026-11-23，run dwfrun-3e080d89）
+
+- **ARC 迁移执行**（4 域 151 锚，限额熔断+网络停摆各一次自愈）：MRC→ARC 全量（手动 ObjC 计数 172 位+dealloc 2+真桥接 11+容器 __strong 化 14+binding.gyp -fobjc-arc）。**终态 1,037,704B（官方 95.3%）/nm 残差 165→140/真实节区差=欠缺 100,324+超出 6,512/sha 第九十轮 6c09058e**。账簿 arc 桶 28→4（24 出账=libc++ strong-vector 8+ea8 helper 16+global-exempt 1；余 4=块捕获布局差留收敛批）。
+- **行为等价三段全过**：D(new,base)=∅（A 趟 3 格=环境瞬窗噪声实证：base 自噪同 3 格+new-A≡base-B 逐字同）；E2E 26 双腿 24/26+DIFF 逐字同（P2/P12=批 89 先在）；lifecycle30 PASS/churn 200×2/WarmUp 200 零崩；pip 真面板 30 轮双产品 outcome 向量恒定。
+- **复核 6 项**（1 medium=**回滚预案三处失实**：git checkout 回不到批前态[改动全未提交]+账簿无 git 历史[批前版仅存 /tmp 易失]+sha 回钉声明不实——**根因=十一批改动未提交，强烈建议分拣提交以恢复回滚安全性**；5 low=原始结果文件未留档[复核复跑替代全绿]/1B 口径/×5 微差/6→7 类/136 口径）处置如上登记。
+- ours-extra 305→288（e8_ MRC helper 42→0=ARC 化直接消解）。
+
+## 台账 60 附记 20 补记：批次 21 外联形态收敛复核 4 项处置（2026-11-23，run dwfrun-2fb93c0b）
+
+1. **[medium] 「双层名 grep=0」断言不实**：终态实测 N_112 双层名 5 枚（批前 4+官方同 5），批前后差恰 1 枚=F1 登记的有意双层迁移（ReadFrontmostPid 主 TU 回迁）；正确表述=「相对 base 新增 1（登记件）、无非预期双层名」——断言纪律再犯（同批 19 sectionGap 教训：门断言必须按字面可复现）。
+2. [low] shuru-maintu 桶族属描述错位（canon-echo 合成指针串误写进 shuru 描述；符号与计数无误）。
+3. [low] 超出值 1B 口径（共有节区 6,536 vs 并集 6,537——__DATA:__common）+共有体聚合 ±0.24% 未精确复现（方向量级一致）。
+4. [low] 三项取证可复核性缺口（批前 sha 被覆盖——canon 指标已全复现自洽/leakdrive 计数仅 md/128 调用点未复跑）。
+5. **升级裁定 1 次**：arc 第二对 PipRunOnMainSyncInt64——勘误后定谳官方本体零符号（仅 block_invoke+共享 descriptor），补实现属上游同步域且须按官方形（零本体仅 invoke），依五例先例升裁不入本批。
+
+## 台账 60 附记 21：批次 22 三域合包（2026-11-23，agent 编队）
+
+- **战果**：D1 λ 编号域（3 op 施工+λ 双子族编号机理定谳=实例化级联序非源序[11 受控实验]，余 5 枚不可见抽取豁免维持；byref 6 重测维持；合成探针换编号 join 按禁垫假块先例不采纳）+D2 零散收口 12/12 全施工（merged/shuru/kuaizhao 三桶清零；ParseWindowTarget 官方哑参 ABI 勘误）+D3 数据结构域 13/15 真选型迁移（map→vector 组注册表 37 位/std::map→unordered_map 键码表/shared_ptr 快照——产物 1,040,952B 减重=红黑树机械退役；L24/L34 维持）。
+- **终态**：**canon official-only 56→31 枚/2,984B**（addr-gap 从 10,980B 收敛 73%）、ours-extra 219→198；产物 1,040,952B；探针严格态 D=∅（自噪 0/对官方 1 格=ghostInit 先在）；**sha 第九十二轮 4214f8a0**；账簿 56→**31 行=canon distinct 双向 containment 零差**（31=账 31+遗留 0）。
+- **剩余 31 枚构成**：λ 双子族 14+std-ceiling 17（15 数据结构+L24/L34）+multiTU/byref 6+canon-echo 4+napi 2+host 2+inline 2+abi-tag 1 等——各桶重开条件在册。SessionStrokeForFill 8bit 舍入=用户级终裁待决。
+- 门禁全绿（verify 四 PASS+包测试过）。十三批改动未提交待分拣。
+
+## 台账 60 附记 22：批次 23 canon v3+napi PoC 定谳（2026-11-23，agent 编队）
+
+- **E1 canon v3**：nmdiff-v3.mjs 落 repo（Z<nn>-[ 选择器域+c<N> strlen+1 长度重算）——canon-echo 4 枚精确 join（c101→c104/c108→c111 回声重算后逐字节相等），零意外归并（独立逐符号审计键变化=恰 4 全回声类）；v2.1↔v3 基线桥落档（当前态 31/2,984B→**27/2,700B**）；账簿 31→27 行 canon-echo 桶清零；产物 sha 4214f8a0 不变（纯度量口径修正）。
+- **E2 napi PoC 定谳（根因证伪）**：批 19「库版本面」前提被推翻——官方与我方同在 7.1.x λ 家族（CallJS λ 锚仅 7.1.0+ 存在；7.1.0/7.1.1/8.0.0 头文件逐字节同）；真机制=**编译器内联代价模型代差**（镜像铁证：OnWorkComplete λ 双侧反向 flip——官方内联 368B vs 我方外联 260+232B）。降版本 PoC：7.1.0 零差（物理 no-op）、7.0.0 canon 恶化 +2 且 λ 结构性不存在。两枚维持豁免、重开条件改写为工具链升级批（batch18-f3 第五类域）。
+- **战役十四批终态**：canon official-only **27 枚/2,700B**（v3 口径；起点 658 枚）、账簿 27=canon distinct 双向零差、产物 1,040,952B（官方 95.6%）、行为净差 0 全程、sha 第九十二轮。**剩余 27 枚全部三路实证硬豁免**（λ 双子族 14+byref 6+napi 2+std-ceiling 2+inline 2+abi-tag 1），重开条件全部在册——可对齐面工程终局。
+
+## 台账 60 勘误：附记 22「可对齐面工程终局」结论的范围修正（2026-11-23，主会话四面实测）
+
+附记 22 所称「可对齐面 100%／工程侧已无可施工面」**仅对 canon 符号名差集成立（27 枚）**，不表示与官方对齐完成。实测未覆盖的差距：
+
+1. **代码量**：`__text` 官方 599,932 / 我方 514,592，净差 85,340B（已扣除我方多出的 194 符号 48,088B）。对照实验（沙箱 /tmp/olevel，同源码改 makefile 优化旗）：-O3=514,592、-O2=480,768、-Os=427,332——优化级别无法解释差距，同级别下官方多 85KB（-O3）至 173KB（-Os）。同名函数 1,005 个中 159 个官方大 ≥300B（合计 144,952B），如 DragToPid 8,036/1,692、BackgroundInputWorker::Execute 5,980/2,256、handleInteractionEventType:event: 4,532/1,112、QueueTypeTextToPid 3,316/380、ListApplications 4,080/1,268。**历批只比对符号名与探针输出，从未做函数体逻辑逐块比对**。
+2. **行为**（probe-matrix-v2 对官方 119 键，双侧自噪 0、两轮均现，非噪声）：`ghostInit` 官方 false/我方 true；`captureApp`(访达) 元素数官方 1/我方 10；同一窗口 id=2742 的 `window.bounds` 官方 [0,0,5120]/我方 [2560,0,2560]。受控注入 E2E：press-return/press-escape 官方 true/我方 false（批 9 起登记为「先在缺口」未修）。历批「净新增 0」仅指未劣化，非与官方一致；主会话对比脚本曾把 elements/count/bounds 作噪声字段过滤，致漏报 2 格。
+3. **部署**：已安装产品 Helper（~/.drora/computer-use）仍为 2026-09-28 旧 addon（986,288B/sha 313c1013），批次 10-23 产物从未装入产品，亦未在真实 App 内验收。
+4. 批次 22（数据结构选型迁移）之后受控注入 E2E 未重跑。
+
+## 台账 62（批次 24 · 行为矩阵对齐）：G1-G10 十项实锤差距四域并行对齐
+
+方法换代：本批起以「双宿主锁步行为矩阵」（packages/zcode-cua-helper/native/reverse/parity/，受控测试靶 v3.1 + 进程隔离 + 换序/自噪音三重证伪）为差距发现与验收的唯一口径；矩阵台账见 parity/parity-findings.md（G1-G10 + G7 方向勘误）。
+
+- **输入时序域**（batches/shuru24-batch24.py/.md，13 ops）：G1 pressKeyToPid return/escape 残缺序列（根因 LowerTrim 缺官方五别名归一化 return→enter/escape→esc/cmd→command/option→alt/control→ctrl，up 半段 thin 形查 84 表 miss）｜G2 cancelInputHoldsForSession per-key 一次性锁存+空串 false（__emplace_unique_key_args 官方形）｜G3 cancelPendingInputHolds 全局取消槽+notify｜G10 holdKey dur=0 捷径退役+HoldKeyChordGlobal 七步重排。
+- **读链模型域**（batches/duqu24-batch24.py/.md，3 ops）：G4 getWindowId 去 null 桩（官方直接 _AXUIElementGetWindow@0x147fc，双门 err==0&&fwid!=0）｜G8 captureApp 无窗应用 window 模型（bounds=选中窗自身 AX frame+窄窗特殊支逐门复刻，CG 覆盖路径退役）。
+- **激活语义域**（batches/jihuo24-batch24.py/.md，7 ops）：G5 activateWindow windowId 校验链全函数重写（double 取值+isfinite+≤4294967295+LivePidMatchesExpectedBundle+CopyWindowById 500ms+AXRaise+确认环）｜G6 定性=官方注入链零激活调用，激活经 ghost 三连收口启动 AppKit 泵执行守卫还原块（activateWithOptions 时序性激活）——按官方语义对齐，A 层 3268/3268 无回退。
+- **文本拖拽域**（batches/wenben24-batch24.py/.md，6 ops）：G9 typeTextToPid u16 直通核（我方手写 u16→utf8 CESU-8 形致代理对/非法序列整串丢失；官方 PostUnicodeTextToPid 20-unit 分块直传）｜G7 方向勘误后对齐：官方 PerformGlobalDrag 消费 buttonStr 走 pip_prepare_synthetic_pointer_down（非主线程 dispatch_sync(main)）→ node 宿主 pending 同形（我方原 12 事件真拖编舞保留，有泵宿主路径完好）。
+- **整合定版**：四补丁串行合入（每步 --check 验锚，基线两次前移均复验），generate --verify 7 文件门全绿，构建 1,058,168B/136 导出/0 error，native/ax_native_mac.node 已更新，build-cua-helper-app.mjs sha 升第九十三轮（68391788…）。
+- **诚实登记**：矩阵残差=官方侧自噪音族（pressFocusDiagnostics/hold cancel/截图时机，我方反而 exact）与前台竞争顺序效应（37 例），非实现差；G6 shift+a/alt+a 矩阵残差为 harness 结构性（守卫宿主=官方观测者侧），单宿主序列已定量复现对齐；window.title 读源分歧留桶；typeTextToPid 数字键码路径 0x20000000 泄漏移交后续批次（shuru24 登记）。终验矩阵（A+R+B 全量）结果见下附。
+
+## 台账 63（批次 25 · 行为矩阵扩展 + 代码轴）：G11-G38 二十八项差距，30 个补丁
+
+矩阵换代：测试靶 v3.3 加原始事件日志（`--rlog`，keydown/up/flagsChanged 逐条带时间戳），矩阵读作 `e2e-rawlog`；
+新增无信任宿主模式（`--untrusted`，两侧宿主经 lldb 启动拿不到辅助功能信任）、机器在用守卫
+（`--min-idle` + HID 空闲判据 + 全局注入即时门）、显示层 C 层（窗口服务器视图 + `screencapture -l`）。
+静态侧加 codeparity（官方/我方同名函数的调用面与缺失字面量对照）。差距台账见
+packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；测试靶已至 v3.7，事件行带事件源状态）。
+
+- **链接与门**：link25（两条空指针崩溃路径）｜axgate25（未授权态门 13 处 + `RunAccessibilityProbe` 官方形，
+  未授权态清点 193 形态 0 差异、未授权态 A 层 25,489 形态全 same）｜kbgate25（键盘定向族 pid<1 与 Verified 门序）｜
+  displays25 / scgate25（`displays`、`clickElementAtPoint` 去掉官方没有的屏录预检门）。
+- **输入时序**：kbworker25 + kbdwrap25（type/press 闭包经 InputWorker、包装层门序、在途 worker 槽 >7 → input_busy、
+  RAII 持闸）｜pressmod25 / glob25（press 带修饰键只发终键、纯修饰键前向 down 倒序 up，ToPid 与全局两路）｜
+  typepace25（键码字符 7.905ms 逐字节拍）｜mods25（`clickAtPoint`/`drag` 修饰键解析与实况回落）。
+- **读链与后台输入**：axread25（61 op，R 层 104 例 = 103 same + 1 order-sensitive）｜bginput25 + bgfix25
+  （后台窗口输入管线，锁屏态 40 例 stable 12 → 0）。
+- **PiP**：pip25（生命周期）｜pipcfg25（采集流配置：乘 backingScaleFactor、ignoreShadows、preserveAspectRatio=NO
+  等，C 层面板黑边根因；pipcfg25b 为其声明位置勘误）｜pipx25（交互监控/归属/拖拽几何 60 op）｜piphs25（合成指针握手返回 int64、
+  `prepareSyntheticPointerDownAtPoint:` 改「异步采样 + 条件变量等待 ≤150ms + 超时停面板」官方形）。
+- **Ghost**：ghost25（会话/门/动画族）。
+- **全局鼠标族**（mousestate25，12 op）：状态字 0xbbe74 / 令牌 0xbbf98 状态机（`mouseUp("left")` 无按下 → false、
+  按住期间复合操作 → false、`moveTo` 按住时发 LeftMouseDragged）｜六个全局函数每次自建 HIDSystemState 事件源，
+  空闲 `moveTo` 发 MouseMoved（旧稿恒发 type 6——批次 7 为修 hover 的误改，真因是事件源）｜InputWorker 与
+  TryRun / 全局键盘并回同一把输入闸（ToPid hold 在途时 `drag`/全局键盘 → false）｜drag 编舞（18ms 步进、
+  `WaitForCursorNear`、尾随 moved 仅带修饰键时、幽灵轨迹与目标参）｜topidmouse25（ToPid 鼠标三件套同源化）｜
+  cursor25（`scrollToPid` 同源化 + 幽灵同步、`cursorPoint` 改 `CGEventGetLocation` 直返）。
+- **截图**：jpegq25（`clickElementAtPoint` / `captureWindowImage` 缺省 JPEG 质量 0.55 → 0.6；官方立即数
+  0x3FE3333333333333，旧稿誊错；ImageIO 量化表对照坐实）。
+- **解锁屏终验第二批（G31-G38，2026-11-25）**：pipgesture25（PiP 手势处理器整函数还原 + 主动 tap + stop latch
+  64 位单调计数）｜holdasync25（keyDown/keyUp 去掉无证据的尾部 20ms；holdKeyGlobalAsync 改回与同步共用
+  HoldKeyChordGlobal）｜typepace25b（typeTextGlobal 两处节拍 8ms；typeTextToPid shift 字符的 Shift 键事件 + 6ms）｜
+  bgclick25（后台窗口输入点击段建对差一、多击节拍 down→1ms→up→末击前 80ms）｜srcstate25（事件源状态 15 处：
+  全局鼠标族 / ToPid 族 / 全局键盘族为 CombinedSessionState(0)、后台窗口输入为 HIDSystemState(1)——批次内
+  mousestate25 / topidmouse25 / cursor25 / bginput25 四个补丁读错）｜holdpidtail25（ToPid hold 闭包补收尾 20ms、
+  计时起点挪到 down 投递之后）。发现方式：解锁屏按测试靶原始事件日志逐例看四轮 dt、官方二进制全部 sleep 与
+  CGEventSourceCreate 站点立即数对账、lldb 附加逐字段对账、同宿主连发探针分离首调与稳态。
+- **整合定版**：generate --verify 7 文件门全绿；1,072,344B / 136 导出 / 0 error；linkgate 动态查找符号 98
+  （系统 98 / 内部 0）；native/ax_native_mac.node 已更新，build-cua-helper-app.mjs sha 升第九十四轮
+  （18e940d0…；同源两次链接的 LC_UUID 不同，sha 不逐字节可复现）。codeparity 在 c3e96a8e 构建上为有缺失
+  调用的函数 138 → 90、缺失调用点 435 → 241。
+- **测试靶 v3.7**：鼠标 / 键盘 / 滚轮事件行恒带 `ss=<事件源状态>`，矩阵从此对每一条注入事件的事件源状态直接
+  对账；`--plain` 垫底窗（普通层、接首击）、`--mts` 人工取证旁路。tap 用例加 z 序落点核验（面板正下方实测是
+  用户自己的窗口，核验不过不投递）。
+- **verify:mac runner 勘正**：addon 溯源门基线改为定版产物 native/ax_native_mac.node（旧口径「与官方 staging
+  副本逐字节一致」随自建换装作废，runner 一直没改）；embeddedBuildId 验收对象改我方构建产物；双 broker parity
+  harness 漂移（仍用 R10 已退役的 token 链、行为锚 3.11.2）移出阻断路径并显式记跳过；构建步骤改按产品分发
+  profile（`CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`，与 prepare-cua-helper 同——裸构建产出的严格 profile
+  让发射契约 E2E 必败）。spec mac-cua-helper-app-alignment §四.3-5 同步。勘正后 verify:mac rc=0
+  （通过段之外跳过 1 段）。harness 重锚或退役属未决事项。
+- **第一批验证口径（c3e96a8e）**：本轮全程锁屏（用户离开约 6 小时）。状态机与共用闸用锁屏态配对探针实测
+  （官方真跑 / 我方干跑沙箱，27 行返回值 0 差异）；codeparity 有缺失调用的函数 138 → 90、缺失调用点 435 → 241。
+- **第二批验证口径（e56aec61 / 18e940d0）**：18e940d0 上复验未授权态清点 5 场景 0 差异、未授权态 A 层 25,489
+  形态全 same、死 pid 配对探针 11 组 0 差异；包测试 rc=0；verify:mac rc=0。tap 三例 same（真实手势拖拽跟随、拖拽后监控仍接管、面板外透传）；keyDownUp 族
+  与 hold 族四轮同档（hold1，37 例 stable 0）；typeText 两族四轮同档（type1 / type2，25 例 stable 0）；后台窗口
+  点击三例 same、`ss=` 逐事件一致（src1，17 例 stable 0）；ToPid hold 连发与首调探针同分布。b2-front 在前一
+  构建（cd786a3e）上 141 例 stable 0；锁屏态 B 子集在 e56aec61 上 121 例 stable 3（全是 AX 伪差）。
+  解锁屏复验在 18e940d0 上重跑（空闲管线：解锁且空闲 ≥10 分钟才开跑）：b3-front 146 例 same 80 / timing 10 /
+  noisy 43 / order-sensitive 13，stable 0；b3-rest 首轮共 203 例，跑完前 150 例（same 107 / timing 5 / noisy 24 /
+  order-sensitive 14，stable 0）后用户回到机器，余下 53 例（`bg/` 会话内输入与
+  end 族、`activate*`、`openApplicationInBackground`、`terminate`）跳过。b3-rest 第二轮跑到第 92 例（same 50 /
+  noisy 20 / order-sensitive 15 / timing 7，stable 0）时发现用户已回到机器而矩阵仍在连跑，手动停。timing 逐例按
+  dt 复核均为 0–6ms 量化噪声；noisy 逐例四轮复核无同向节拍差。余下 53 例（b3-tail）首轮：已判 40 例 same 38 / order-sensitive 2、
+  stable 0，另 15 例被下述监视器误判记 blocked、待重跑。r3-all / c3-all / a3-all 与 b3-rest 全量重跑排队中。
+- **矩阵「用户在场」守卫的盲区（2026-11-26 修复）**：老判据「空闲 < 20s 且己方 20s 内没投过输入」在 ToPid 用例
+  连跑时永远不成立（己方投递每几秒清一次空闲时钟）。改为空闲时钟监视器：每秒读 HIDIdleTime，时钟被清零而归因
+  不到本矩阵（在途 / 刚投过 / 未落定的异步调用 / 会话事件 tap 证实全是本矩阵进程发的）即判用户在场——收起
+  测试靶、原地等，安静满门槛后重开并从当前用例续跑（不再跳过后从头重排）。第一版只做时间窗归因，b3-tail 首轮
+  又误停 15 例：带 fresh 的用例每跑一侧重启一对宿主，新宿主第一次处理调用时会发一个空事件清空闲时钟（官方与
+  我方宿主都发），后台输入族的定向投递 tap 又看不到——用只监听的事件 tap 取证后补上登记与 tap 归因。判定是纯
+  函数、20 个用例，端到端自检实测过收靶 → 等待 → 续跑与两种零误判。真实的用户输入没有实测过。见
+  parity-findings.md 口径修正六。
+- **登记未改**：键盘冷启动并发竞态（官方包装函数逐字符预解析键码致 worker 排队错开，亚毫秒级内部结构差）；
+  `ghostMove(NaN)` 两侧同崩溃（2026-11-25 用户裁定「按官方的来」：保持同崩、不加守卫）；C 层 ghost 0.27px 垂直
+  质心差与 hide-after-move 相位待解锁取证；官方首调在矩阵条件下多出的几毫秒未定位（连发探针未复现）；PiP 六个
+  自检钩子里三个场景的合成事件未设字段 41/91（官方设了，只在
+  开启测试钩子的自检路径可达）；键盘全局族共享事件源 vs 官方每次自建（状态一致）；幽灵光标开启态与 C 层像素
+  复测待解锁。
+
+## 台账 63 附记：批次 26 · G39 会话占用门范围勘正与矩阵「用户在场」守卫两版修复（2026-11-26）
+
+- **G39（已修，`batches/bgsess26-batch26.py`，4 op）**：后台窗口输入 `QueueBackgroundInput@0x55b88` 的会话占用门是
+  `sub w8,op,#3; cmn w8,#3; b.hi 跳过`——无符号范围判断，只让 op1 / op2（end 族）跳过，begin、click、move、scroll、
+  drag、mouseDown、mouseUp 会话已占用即入口拒绝 session_busy。旧稿读成「op ≥ 3」且只给 click / move / scroll 设门，
+  mouseDown 在会话内进了 worker、以 invalid_target 失败（矩阵 `bg/session-mouseDownUp` 四轮 stable：官方
+  session_busy、我方 invalid_target）。
+- **定版换装**：18e940d0 → 5db2f04d…（1,072,344B，136 导出，31 个补丁哨兵），native/ax_native_mac.node 已更新，
+  build-cua-helper-app.mjs sha 升第九十五轮。
+- **验证（5db2f04d）**：后台输入族 24 例 same 22 / order-sensitive 1 / noisy 1 / stable 0；生成器 --verify 7 文件门全绿；
+  check:native-interface 136 一致、链接完整性 98 个动态查找符号（系统 98 / 内部 0）；包测试 rc=0；verify:mac rc=0
+  （跳过 1 段：双 broker parity harness 漂移，未处置）；pnpm lint rc=0（817 条既有警告）；pnpm typecheck rc=0。
+  全量解锁屏复验（b3-rest 全量 / r3-all / c3-all / a3-all / b3-front）排队中，结果另记。
+- **18e940d0 上的复验实况**：b3-front 146 例 stable 0；b3-rest 203 例 stable 0；b3-tail 55 例里唯一的稳定差异即 G39。
+  余下 15 例此前一直没跑到——先被用户回来跳过，后被「用户在场」监视器误停。
+- **矩阵守卫两版修复（parity/，不在产品路径）**：① 老判据「空闲 < 20s 且己方 20s 内没投过输入」在 ToPid 连跑时
+  永远不成立，用户回到机器后矩阵仍连跑约 20 例；改为空闲时钟监视器 + 每例门口收起测试靶原地等、安静满门槛后续跑。
+  ② 第一版只做时间窗归因，又把带 fresh 的用例重启宿主后新宿主发的空事件当成用户（b3-tail 首轮误停 15 例）；补上
+  后台输入族登记、未落定异步调用的宽限与会话事件 tap 归因。判定是纯函数、20 个用例，端到端自检实测过收靶 → 等待 →
+  续跑与两种零误判；真实的用户输入没有实测过。见 parity-findings.md 口径修正六。
+- **登记未改**：op6 / op8 在会话内修的是路径，值面本来就相同；op0 第二次 begin 改为入口拒绝后 promise 落定更早，
+  未单独计时；未授权态 A 层没有在 5db2f04d 上重跑（改动只在会话已占用时可达，未授权态下会话不会占用——推断）。
+- **第二批（G40–G44，构建 361cb9d8…，2026-11-26）**：C 层 70 例在 5db2f04d 上的解锁屏复验判出 16 例 stable，
+  R 层一条耗时提示牵出参数失败形态的差距，逐条定根因后四个补丁修掉（`lwimplicit26` / `pipframe26` /
+  `ghostglow26` / `ghostpump26`，证据见 `batches/argdisplay26-batch26.md`）：
+  - G40：官方 231 个 N-API 入口里只有 `listWindows` 与 `pipEvaluateDoubleClickActivation`（测试钩子）没有
+    显式类型守卫——napi 隐式报错后带着缺省值继续执行函数体；我方两个都加了守卫直接返回。静态清点脚本
+    `argstyle.py` 逐入口对照，其余带参入口两侧同形。
+  - G41：PiP legacy 截帧第四参官方是 `kCGWindowImageBoundsIgnoreFraming`，我方写成 `NominalResolution`，
+    帧里带进窗口阴影，面板内容只占 280×202、四周黑边。
+  - G42：verified 启动的请求宽高官方「> 0 才取入参」，我方读成 `MAX(…, 360/240)`，320×230 的面板变成
+    333×240（官方 319×230）；六处取整 `rint` → 官方的 `frinta`。
+  - G43：幽灵光标光晕层位置官方 (55, 98)，旧注把常数誊成 96，光晕低 2 个图层单位（箭头本体逐像素一致）。
+  - G44：停泵判定漏了「且 alpha > 0」，`ghostHide` 之后我方光标继续走到目标点，官方冻结在隐藏那一拍。
+    运动方程相同；逐拍位置当时记成「逐位相同」是拿探针的 9 位小数比的（勘正：按位模式比有 4–6 拍差 1–8 ulp，
+    见第四批 G48），固定时刻采样差一拍属 ±1 拍抖动。
+- **验证（361cb9d8）**：未授权态 A 层 25,489 形态全 same、timing 0；`listWindows()` 缺参首调 1606ms
+  （官方 1607ms）；`pipEvaluateDoubleClickActivation` 24 种参数形态与官方逐条相同；pnpm lint rc=0。
+  pnpm typecheck rc=2——4 个错误全在 packages/desktop（2×TS6305、2×TS7006，他人未提交改动的
+  项目引用产物缺失），不在本批范围。解锁屏复验（when-idle9）：C 层 70 例 same 52 / stable 15 / noisy 2 /
+  order-sensitive 1（G43、G44 修对：ghost/move、move-frac、move-twice、show-after-move-then-hide 转 same）；
+  R 层 104 例 same 101 / order-sensitive 3 / stable 0（listWindows 耗时差消失）；B-rest 跑到 58 例
+  same 31 / noisy 14 / order-sensitive 9 / timing 4 / stable 0 后手停让屏给探针（没跑完，不计入结论）。
+  余下 15 例 stable 的根因见第三、四批。
+- **第三批（G45–G47 + 仪器勘正，构建 d4ce55c8…，2026-11-26）**：把 C 层报告里的像素差统计按「首个差异像素 +
+  差异像素数」分组只有三种签名（右上角 22×22 / 整面内容 / 只差面板 x-w），面板截图原文都在
+  `runs/c26-all/shots`，三组都离线定了根因（证据见 `batches/panelview26-batch26.md`）：
+  - G45：官方 `ZcPipCloseButtonView` 只有四个方法（layer 圆底 α0.55 + 白色线 ×，`hitTest:` 恒 nil），全二进制
+    没有 `setHover:` 调用点、没有任何 tracking area / mouseDown 选择子；我方多出 tracking area 悬停、target/action、
+    `mouseDown:` 和另一种画法（`pipclose26`）。
+  - G46：官方 `setImageScaling:` 的立即数 1 是 `NSImageScaleAxesIndependently`（两轴独立拉伸填满），我方抄成
+    `NSImageScaleProportionallyDown`（=0）——截帧等比缩小不放大，360×240 面板左右各留 13pt 透明带、
+    1920×1080 面板只画 1200×864（`pipimage26`）。
+  - G47：PiP 交互发布链留着旧稿的「无泵宿主」分支（`[NSApp isRunning]` 门 + 同步查询 + `usleep(16000)` 递归重试
+    + 挂起到下一次 JS 调用）。泵自批次 13 起已还原，这套分支反而把主线程堵住 ~500–650ms、31 次重试全败，
+    面板上屏比官方晚 ~650ms、交互就绪要等下一次 JS 调用才补发布。官方二进制没有 `isRunning` 选择子、`usleep`
+    只有 4 处且都不在发布路径上（`pippump26`）。composite 两例面板 319 vs 321 是回弹相位差，不是取整问题。
+- **第四批（G48，构建 485325d4…）**：矩阵里偶发「x 末位差 1 ulp」。此前「56 拍位置逐位相同」是拿探针的 9 位
+  小数输出比的；按位模式比，每个目标有 4–6 拍差 1–8 ulp。逐函数对照浮点指令序列（`fncompare.py`）：Make、
+  TangentAt、HeadingAt、SpeedAtFraction、GlideSecondsPerPoint、BuildMotionBezier 一致；`PointAt` 的基函数
+  结合序不同（官方 ((o·o)·3)·t 与 (t·t)·(o·3)，我方 t·(o·(o·3)) 与 t·(t·(o·3))）、`SampleAtDistance`
+  退化分支官方是 `HeadingAt(1)` 我方写成 0、`MoveTo` 官方 `fmaxnm` 我方 `std::max`（`ghostmotion26`）。
+  修后 move 路径 5 个目标 + clickRipple 路径逐拍位模式对照 0/56 不一致。
+- **矩阵仪器勘正（parity/，不在产品路径，见 parity-findings.md 口径修正八）**：① 空闲时钟监视器每秒在矩阵
+  进程里同步跑 `ioreg`（~30ms），落在窗口里的宿主回包晚 ≤30ms，以回包为起点的采样点整体后移——两条
+  ghost 用例被判成 stable / order-sensitive（前后对照：同步读 8 轮 stable 4 次，异步读 6 轮 12 次全 same）；
+  改异步读，留复现开关 `PARITY_IDLE_WATCH_SYNC=1`。② 我方自噪音轮写成了自己跟自己比（恒 exact），从未算过。
+  ③ 两侧在两轮里互换取值（截图的 PNG 编码噪声）改判 noisy（`crossSideSwap`）。④ ghost 用例改按拍 / 等停
+  采样：拍距随宿主事件循环节奏浮动（空闲宿主 16–18ms），墙钟定时刻在动画中段采样会落在拍边上。⑤ 同步子进程
+  调用超时后一律 SIGKILL；用例循环带 3s 上限。⑥ 第三版「用户在场」守卫（口径修正九）：前台层每例自己发
+  全局按键、把空闲时钟掩护掉，用户回来打字矩阵照样连跑了 45 例抢前台；改为以会话事件 tap 的事件源为准
+  （`latestForeignTap`），自检钩子 `PARITY_FOREIGN_TAP_AT`。
+- **验证（485325d4 + 终版矩阵，解锁屏、空闲 ≥300s，管线 when-idle11 / when-idle12）**：C 层 70 例 same 69 /
+  order-sensitive 1 / **stable 0**（那一例是面板截图的 PNG 编码噪声，像素差 0）；R 层 104 例 same 102 /
+  order-sensitive 2 / **stable 0**；B-rest 203 例 same 142 / noisy 39 / order-sensitive 15 / timing 7 /
+  **stable 0**（timing 全是按键抬起 / 字符事件 dt 0–6ms 的投递抖动，两轮方向不一）；B-front 146 例：same 97 / noisy 45 / order-sensitive 3 / stable 1（`moveTo/frac`：全局移动后立刻读 cursorPoint 的读回竞态，同一侧逐轮在三个旧值之间跳；用例改成等光标落到目标点再读之后，moveTo 族定向复跑 3/3 same，两侧都落在 (553.5, 261.5)）。第二次全量（b29-front）same 72 / noisy 61 / order-sensitive 8 / timing 4 / stable 1（`scrollAt/down`：滚轮事件
+  创建时就带上当时的光标位置，落在调用前的位置——探针每侧 40 次、两侧 40/40 完全一致；矩阵首跑两侧前置条件
+  不同才显示成差异；判级补「单侧逐轮自变」规则）。
+  工程门禁：生成器 `--verify` 7 文件门全绿；check:native-interface 136 一致；链接完整性 98 个动态查找符号
+  （系统 98 / 内部 0）；包测试 rc=0；verify:mac rc=0（跳过 1 段：双 broker parity harness 漂移，沿旧登记）；
+  pnpm lint rc=0（817 条既有警告、0 错误）；pnpm typecheck rc=2——packages/desktop 4 个错误（2×TS6305、
+  2×TS7006，他人未提交改动的项目引用产物缺失），不在本批范围。干跑沙箱已同步终版生成器。
+- **定版换装**：5db2f04d → 485325d4…（1,053,752B，136 导出），native/ax_native_mac.node 已更新，
+  build-cua-helper-app.mjs sha 基线升第九十六轮。
+- **登记未改**：面板截图 PNG 的字节级噪声（透明圆角像素 RGB ≤2 级抖动，两侧自己前后都会出现）会让
+  `start-legacy` 族落成 order-sensitive，判级未放宽；provided-paste（写系统剪贴板）路径里的「主队列可泵性
+  探测」`ProbeMainPumped` 仍是 [I] 推断形态，不进矩阵（Tier D，需用户在场授权），本次没有对账；官方
+  `ghostMove()` 首次调用比我方多 2–5ms（冷成本），未定位到指令。
+
+## 台账 64：Helper JS 载荷模块级静态对照——十一处还原错位修复与未修清单（2026-11-26 登记）
+
+- **背景**：给双 broker parity harness 重新锚定时发现官方 4.0.0 Helper 的 SEA JS 载荷整段可读（带
+  `// packages/zcode-cua/dist/…` 模块注释），于是改为模块级规范化 token 对照（原型在 `/tmp/cua-parity/`，
+  尚未入库）。官方 3.17.2（staging）与 4.0.0 两个 Helper 载荷只差权限提示文案语言与内嵌版本号，
+  所以下列错位对两个版本都成立，不是上游演进差。
+- **数字（`packages/zcode-cua` 69 模块，实测重算）**：修前（17491f63f）EQUAL 39 / REORDER 4 / DIFF 25 /
+  ONLY-IN 1；修后 EQUAL 44 / REORDER 4 / DIFF 20 / ONLY-IN 1。第三方 zod 94 模块全等。
+- **已修（证据偏移与逐项说明见 `specs/mac-cua-helper-app-alignment.md` §九）**：连接建立即
+  `authenticated:true/authRole:"tool"`（J1）；业务派发 callId（J2）；presentation 资格三件归位到
+  helperVerifier 并统一安全字符集（J3）；helperMain 的 PiP 捕获绑定形状、空值保护与未应用告警、
+  `onDiagnostic`、`resolveApplicationBundleId`、`pipModeRequested`、PiP 告警去重键、idle 挂接结构等
+  （J4–J10）；权限指引文案改回官方现行 4.0.0 英文原文（J11）。修后 brokerProtocol / brokerServer /
+  helperVerifier / peerVerifier / electronPermissionHints 五模块与官方逐 token 相同。
+- **验证**：包测试 rc=0；win32 `tsc --noEmit` + `build.mjs` rc=0，Windows 专属文件零改动。运行时行为
+  未验（待 harness 动态段），`verify:mac` 未跑。
+- **用户裁定（同日）「全部跟随官方的实现」**：工作区那处未提交的 `createPeerVerifier({ logger })`
+  诊断透传（2026-11-19）据此移除（官方 86558693 起的构造块不含 logger）；权限提示文案语言随之定为
+  4.0.0 英文。后续「保留我方还是跟官方」默认跟随官方，只有会丢我方特性时才单独请裁定。
+- **下次同步注意**：①§九「已甄别、未修」清单（provided-paste 读取方身份、nativeBackend 的 darwin 门、
+  窗口 subrole/text_preview 透传、stale token 文案、chord keys、elementScroll 能力探测、
+  InfoPlist.strings 的 utf8、treeNormalization 常量名）尚未落地，上游合并后接着做，处置默认跟随官方；
+  ②§九「有意分歧与平台专属」里的 `helperAddonLoader` darwin 回退属开发态能力（跟随官方会让仓库内
+  开发态取不到 mac addon），不要机械改齐。
+- **暂停原因**：用户 2026-11-26 裁定先合并上游开源 v4.0.0（workflow `dwfrun-88c7b029`），harness 重写
+  与对照工具入库随之顺延；§四.3 是设计稿，runner 仍跳过该段。
 
 ## 台账 65：v4.0.0 的 S0 裁定、切段与合并引擎（2026-11-26）
 

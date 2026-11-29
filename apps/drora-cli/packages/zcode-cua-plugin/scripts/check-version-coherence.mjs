@@ -18,7 +18,7 @@
 //   node scripts/check-version-coherence.mjs           # 写回：把版本记录和实现契约对齐到依赖锁
 
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -161,6 +161,57 @@ function assertFinalRasterFrameContract(packageJson) {
 
 const wrapperPackageJson = await readJson(wrapperPackageJsonPath);
 const servicesPackageJson = await readJson(servicesPackageJsonPath);
+
+// 消费方协议门 —— 官方 0.6.5 scripts/check-version-coherence.mjs:105-118 有此面而本仓缺，
+// 此处等价覆盖（非逐字还原）。官方证据：
+//   - :28-36 六消费方列表（consumerPackageJsonPaths）+ `const workspaceProtocol = "workspace:*";`
+//   - :105-118 逐包断言 dependencies["@zcode/zcode-cua"] === "workspace:*"，漂移即打印
+//     "[cua-version] 消费方必须引用 workspace 内的 producer：" 并 exit 1，
+//     行格式 `${relative(repoRoot, path)} @zcode/zcode-cua: ${spec ?? "<未声明>"} (expected ${workspaceProtocol})`。
+// 官方期望字面 `@zcode/zcode-cua: workspace:*` 在本仓不可直套（改名 + CLI 拆分 workspace 拓扑）：
+//   - desktop/services 走 pnpm workspace 协议：@drora/drora-cua: workspace:*；
+//   - node-repl-host/core/adapters 位于 apps/drora-cli 子 workspace，等价形态为
+//     link:../../../../packages/zcode-cua（相对路径均解析到仓库根 packages/zcode-cua）；
+//   - wrapper（zcode-cua-plugin）被 pnpm-workspace.yaml 排除安装（`!apps/drora-cli/packages/zcode-cua-plugin`），
+//     保留休眠声明 @zcode/zcode-cua: catalog:。
+// 消费方路径按官方 :28-35 换名 apps/zcode-cli→apps/drora-cli；拒绝文案保留官方 :115 句式
+// 与 :110 行格式，仅替换包名与期望形态。置于 readInstalledRuntimePackage 之前：
+// 仅凭仓库文件即可本地判定，不依赖安装态 producer（本仓开源树该段为已登记预期失败）。
+const consumerProducerExpectations = [
+  ["packages/desktop/package.json", "@drora/drora-cua", "workspace:*"],
+  ["packages/services/package.json", "@drora/drora-cua", "workspace:*"],
+  [
+    "apps/drora-cli/packages/node-repl-host/package.json",
+    "@drora/drora-cua",
+    "link:../../../../packages/zcode-cua",
+  ],
+  [
+    "apps/drora-cli/packages/core/package.json",
+    "@drora/drora-cua",
+    "link:../../../../packages/zcode-cua",
+  ],
+  [
+    "apps/drora-cli/packages/adapters/package.json",
+    "@drora/drora-cua",
+    "link:../../../../packages/zcode-cua",
+  ],
+  ["apps/drora-cli/packages/zcode-cua-plugin/package.json", "@zcode/zcode-cua", "catalog:"],
+];
+const nonWorkspaceConsumers = [];
+for (const [consumerPath, consumerPkg, expectedSpec] of consumerProducerExpectations) {
+  const spec = (await readJson(resolve(repoRoot, consumerPath))).dependencies?.[consumerPkg];
+  if (spec !== expectedSpec) {
+    nonWorkspaceConsumers.push(
+      `${relative(repoRoot, resolve(repoRoot, consumerPath))} ${consumerPkg}: ${spec ?? "<未声明>"} (expected ${expectedSpec})`,
+    );
+  }
+}
+if (nonWorkspaceConsumers.length > 0) {
+  console.error("[cua-version] 消费方必须引用 workspace 内的 producer：");
+  for (const line of nonWorkspaceConsumers) console.error(`  ${line}`);
+  process.exit(1);
+}
+
 const installedRuntimePackage = await readInstalledRuntimePackage();
 assertWindowsHelperRuntimeContract(installedRuntimePackage);
 assertFinalRasterFrameContract(installedRuntimePackage);

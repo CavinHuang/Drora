@@ -70,7 +70,7 @@ broker token 鉴权已被 node_repl 重构整体删除：连接门改为 native 
 `parentProcessPid`），Helper 环境不再注入任何 broker token。`ZCODE_CUA_PERMISSION_BROKER_TOKEN`
 现在只作为**必须被剥离的敌意输入**存在（见 `windowsCuaDevRuntime.test.ts` 的 `must-not-be-forwarded`
 与 cli 侧 `zcode-cua-plugin-host-authority` 测试），不再是凭据来源；源码中已无任何注入方。不要把它
-与 browser-use 的 `ZCODE_NODE_REPL_BROWSER_BROKER_TOKEN` 混为一谈，后者属于 node_repl browser
+与 browser-use 的 `ZCODE_NODE_REPL_BROWSER_BROKER_TOKEN`（2026-11-19 恢复官方键名，见分歧台账 53）混为一谈，后者属于 node_repl browser
 broker，是另一条链路。正式凭据只剩 socket + `pluginAuthority` 二元组，由 Host 通过
 `buildCuaProductHelperAgentEnv()` 交给官方 plugin，不接受用户编写的 plugin 配置覆盖。
 `pluginAuthority` 是当前唯一的敏感凭据，不得出现在 child argv、进程标题、日志、错误文本、

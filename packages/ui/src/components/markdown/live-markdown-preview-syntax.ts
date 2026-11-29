@@ -46,8 +46,10 @@ export function findRawHtmlBlockEnd(lines: readonly string[], start: number): nu
     let match: RegExpExecArray | null;
     pattern.lastIndex = 0;
     while ((match = pattern.exec(lines[lineIndex] ?? "")) !== null) {
-      if (/^<\//.test(match[0])) depth -= 1;
-      else if (!/\/>$/.test(match[0])) depth += 1;
+      // match[0] 形如 `</tag…>`（闭标签）或 `<tag…>` / `<tag…/>`（开/自闭标签）；
+      // startsWith/endsWith 与原字面量正则（^<\/、\/>$）语义逐字等价。
+      if (match[0].startsWith("</")) depth -= 1;
+      else if (!match[0].endsWith("/>")) depth += 1;
       if (depth === 0) return lineIndex;
     }
   }

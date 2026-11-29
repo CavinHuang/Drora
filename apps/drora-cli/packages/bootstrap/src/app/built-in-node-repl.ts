@@ -36,6 +36,11 @@ export function resolveBuiltInNodeReplMcpServers(input: {
     env: {
       // 领域 root 各自注入，且只在对应能力启用时注入：宿主据此决定哪一半文档可用。
       ...(browserUsePackage ? { ZCODE_PLUGIN_ROOT: browserUsePackage.rootPath } : {}),
+            // 对齐修复：只注入官方名 ZCODE_CUA_PLUGIN_ROOT，退役官方没有的 DRORA_CUA_PLUGIN_ROOT
+            // 双名注入。依据：官方 CLI 注入链 env 仅含 ZCODE_CUA_PLUGIN_ROOT（docs/cua-official-flow-report.md
+            // S11），官方 node-repl host 0.7.0 dist/mcp/server.js @4870557 只读该名；seed SKILL.md
+            // 引导链（ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT）与
+            // SDK 客户端（zcode-cua session.ts、zcode-cua-helper load-sharp.ts）亦逐字用官方名。
       ...(cuaPackage ? { ZCODE_CUA_PLUGIN_ROOT: cuaPackage.rootPath } : {}),
     },
     rootPath: hostPackage.rootPath,

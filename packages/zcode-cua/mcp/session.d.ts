@@ -26,18 +26,6 @@ declare var KillSwitch: {
 };
 declare var defaultKillSwitch: any;
 declare function getDefaultKillSwitch(): any;
-declare function processIsAlive(pid: any): boolean;
-declare function defaultLockPath(): string;
-declare function createPointerHoldGuard(options?: any): {
-    acquire(sessionKey: any): "none" | "same" | "other";
-    ownerState: (sessionKey: any) => "none" | "same" | "other";
-    release(sessionKey: any): boolean;
-};
-declare var globalPointerHoldGuard: {
-    acquire(sessionKey: any): "none" | "same" | "other";
-    ownerState: (sessionKey: any) => "none" | "same" | "other";
-    release(sessionKey: any): boolean;
-};
 declare var InputHoldRegistry: {
     new (sessionKey: any): {
         nextId: number;
@@ -105,6 +93,9 @@ declare var DEFAULT_FRAME_TTL_MS: number;
 declare var MAX_EMPTY_TREE_WARMUPS: number;
 declare var AccessibilitySession: {
     new (maxStates?: number): {
+        windowsOperationGeneration: number;
+        windowsOperationPending: any;
+        windowsOperationAssociations: any[];
         /** Insertion-ordered map — `Map` iteration is insertion order, so the
          * first entry is the least-recently-used. Re-touching on `get` moves an
          * entry to the end (most-recently-used). */
@@ -116,15 +107,33 @@ declare var AccessibilitySession: {
         issuedFrameIds: Set<unknown>;
         frameGeneration: number;
         /** Stable native display id selected by this MCP transport. */
-        selectedDisplayId: any;
         /** Consecutive observation state is transport-scoped just like state ids
          * and visual frames. One HTTP client must not nudge another client to act. */
         lastObservationKey: any;
         observationRepeatCount: number;
         /** App/window identities that already received the one-shot empty AX-tree warmup. */
         emptyTreeWarmups: Set<unknown>;
-        /** 动作进入原生调用后，本次引用的旧观察不再具有执行权限。 */
-        supersededStateIds: Set<unknown>;
+        /** 模型可见树台账（官方 dist:116425-116490，2026-11-18 元素位移防护）：
+         * 只在树真的跨越到模型时记录（publicAppState 处），供 resolveElement 把
+         * 「模型看到的第 N 项」与当前树同位置对照。LRU 上限 MAX_MODEL_VISIBLE_TREES。 */
+        modelVisibleTrees: Map<any, any>;
+        /**
+         * app/窗口 → 「上一次以 return_state=none 派发的动作，其动作前观察的指纹」。
+         * 由下一次观察取出比较，见 recordPendingEffectBaseline（官方 dist:116244-116246）。
+         */
+        pendingEffectBaselines: Map<any, any>;
+        windowsOperationContext(params: any, mutation: any): {
+            associations: any[];
+            operation_surface_ids: any[];
+            pending?: any;
+            independent_root?: boolean;
+            presentation_independent_root?: boolean;
+            presentation_window_id?: any;
+            session_id: any;
+            session_generation: number;
+            root_window_id: any;
+        };
+        acceptWindowsOperationResult(context: any, result: any): void;
         issueFrame(input: any): any;
         /** Next monotonic state_id `s-N`, matching Python's `f"s-{self._counter}"`. */
         nextStateId(): string;
@@ -139,7 +148,6 @@ declare var AccessibilitySession: {
          * LRU position on hit. */
         get(state_id: any): any;
         has(state_id: any): boolean;
-        isSuperseded(state_id: any): boolean;
         /** 在原生调用前冻结基线，不改变任何可执行状态。 */
         beginMutation(appRef2: any, preStateId: any): {
             scope: {
@@ -150,14 +158,10 @@ declare var AccessibilitySession: {
             };
             preActionState: any;
         };
-        /**
-         * 原生调用已经开始：不能再依据 AX 返回值猜测副作用是否发生。只废弃本次动作
-         * 实际引用的 pre_state_id；同 app/window 的其它已观察状态不被 scope-wide 锁死。
-         */
-        markMutationDispatched(ticket: any): void;
-        /** 废弃动作明确引用、但已被 Helper 证明失效的唯一 state。 */
-        consumeReferencedState(ticket: any): void;
         requiresRefresh(appRef2: any): boolean;
+        /** 会话里最近一次观察（不限 app）。元素索引在调用方完全没给 app_ref 时退到这里。
+         * 还原自官方 dist server.js:116359-116365（observationForIndex 的 fallback）。 */
+        latestState(): any;
         /**
          * The most-recently-used state_id (last key — `Map` iteration is touch
          * order, so the last key is MRU), or null when no state is cached. Used to
@@ -179,13 +183,58 @@ declare var AccessibilitySession: {
          * may successfully accept an input event while the target UI ignores it.
          */
         latestStateForAppRef(appRef2: any, options?: any): any;
-        selectDisplay(displayId: any): void;
-        selectedDisplay(): any;
-        clearSelectedDisplay(): void;
         /** Record a fingerprint and return its consecutive count in this session. */
         noteObservation(key: any): number;
         /** Reset only the repeat-observation streak (test/diagnostic helper). */
         resetObservationFingerprint(): void;
+        /**
+         * 记下这棵树的元素身份——**只在树真的跨越到模型时调用**（observation.ts 的
+         * publicAppState 处），否则台账会把模型没看过的树当成看过的，校验反而失真。
+         * 还原自官方 dist server.js:116425-116443（2026-11-18 元素位移防护）。
+         */
+        recordModelVisibleTree(state: any): void;
+        /** 模型上次在这个 app/窗口 的第 index 项看到的**完整指纹**（重取判据）。
+         * 还原自官方 dist server.js:116444-116447。 */
+        modelVisibleFingerprintAt(state: any, index: any): any;
+        /** 模型上次在该位置看到的**原样**标题（仅用于面向模型的文案）。
+         * 还原自官方 dist server.js:116448-116451。 */
+        modelVisibleDisplayTitleAt(state: any, index: any): any;
+        /**
+         * 模型看到的那棵树里，该身份出现过几次。
+         *
+         * 用途是「重取无从开始」那一档：判据在**原始树**里就已经不唯一时，重取无从开始，
+         * 应该直接告诉模型
+         * 「你选的这个锚点从一开始就不唯一」，而不是先去当前树里捞一把再报歧义。
+         * 真机地图树实测：可按元素里有 20% 落在重复身份组，所以这一档不是理论情况。
+         * 还原自官方 dist server.js:116452-116464。
+         */
+        modelVisibleIdentityCount(state: any, identity: any): number;
+        /**
+         * 模型上次在这个 app/窗口 看到的第 index 项是什么身份。undefined = 无从对照
+         * （没记录过，或该位置当时不存在），此时调用方**不得**据此拒绝：证明不了就别拦。
+         * 还原自官方 dist server.js:116465-116470。
+         */
+        modelVisibleIdentityAt(state: any, index: any): string;
+        /**
+         * 以 return_state=none 派发的动作，把动作前的观察指纹寄存到这里，等**下一次**观察
+         * 取出比较 —— 那次观察本来就要做全量 capture，所以效果证据是零额外开销的。
+         * 还原自官方 dist server.js:116472-116485（2026-11-18 #12）。
+         *
+         * 为什么必须推迟（2026-09-15 真机）：模型面的 SDK 恒不传 return_state，工具默认
+         * `none`，于是动作自己那一步没有观察、算不出效果；而回执又只是个纯文本块，
+         * projectToHost 只转发媒体/错误/structured，纯文本到不了模型。两条一起导致
+         * 「按了没生效」在模型侧完全不可见 —— 而这正是文档教模型写的
+         * `click(n); getAXState()` 写法。把判定挂到下一次观察上，信息就落在模型必读的树文本里。
+         *
+         * 每个 app/窗口只保留最近一条：更早的没被观察过的动作已经无从归因。
+         */
+        recordPendingEffectBaseline(state: any, fingerprint: any, kind: any): void;
+        /**
+         * 取出并清除该 app/窗口 待判定的动作前指纹。一次性：判过就不再重复提醒，
+         * 否则同一次没生效的动作会在后续每一次观察里反复出现。
+         * 还原自官方 dist server.js:116497-116503。
+         */
+        takePendingEffectBaseline(state: any): any;
         /**
          * Claim the one allowed empty-tree warmup for this app/window in this
          * transport session. Stable canvas/video windows may legitimately expose
@@ -209,6 +258,7 @@ declare function sameApp(cached2: any, observed: any): boolean;
 declare function sameWindow(cached2: any, observed: any): any;
 declare var defaultSession: any;
 declare var sessionContext: AsyncLocalStorage<unknown>;
+declare function currentAccessibilitySession(): unknown;
 declare function getDefaultSession(): any;
 declare function runWithSession(session: any, callback: any): unknown;
 declare var ActionTier: {
@@ -220,35 +270,19 @@ declare var READ_ONLY_TOOLS: Set<string>;
 declare var SAFETY_CONTROL_TOOLS: Set<string>;
 declare var TIER_TABLE: Readonly<{
     list_apps: string;
-    open_application: string;
     list_windows: string;
     get_app_state: string;
-    screenshot: string;
-    zoom: string;
-    list_displays: string;
-    switch_display: string;
-    cursor_position: string;
     left_click: string;
-    double_click: string;
-    triple_click: string;
-    right_click: string;
-    middle_click: string;
     scroll: string;
     left_click_drag: string;
-    mouse_move: string;
-    left_mouse_down: string;
-    left_mouse_up: string;
     type: string;
     set_value: string;
     select_text: string;
     key: string;
-    hold_key: string;
     perform_action: string;
+    paste: string;
     request_access: string;
     stop_computer_control: string;
-    wait: string;
-    read_clipboard: string;
-    write_clipboard: string;
 }>;
 declare function classifyTier(name: any): string;
 declare var RESTRICTED_MODE_TIERS: Set<string>;
@@ -277,8 +311,27 @@ declare function probeScreenshotSize(screenshot: any): Promise<{
     width: any;
     height: any;
 }>;
-declare function issueCaptureFrame(raw: any, app: any, window2: any, session: any): Promise<any>;
+declare function issueCaptureFrame(raw: any, app: any, window2: any, session: any): Promise<{
+    imageRef: any;
+    nonActionableReason: string;
+}>;
 declare function ingestCaptureAppResult(raw: any, options: any): Promise<{
+    screenshot_composition?: any;
+    decorative_summaries?: {
+        label: any;
+        count: any;
+        representative_window_id: any;
+    }[];
+    independent_candidates?: {
+        window_id: any;
+        pid: any;
+        class_name: any;
+        title: any;
+        bounds: any[];
+        layer: any;
+        attribution_failure: any;
+    }[];
+    frame_surfaces?: any[];
     state_id: any;
     app: {
         bundle_id: any;
@@ -300,6 +353,11 @@ declare function ingestCaptureAppResult(raw: any, options: any): Promise<{
         presentation_window_id: any;
         surface_kind: any;
         surface_lifecycle: any;
+        actual_owner_pid?: any;
+        actual_owner_bundle_id?: any;
+        presentation_independent_root?: boolean;
+        independent_root?: boolean;
+        modal_blocker?: any;
     };
     elements: any;
     has_image: boolean;
@@ -309,16 +367,14 @@ declare function ingestCaptureAppResult(raw: any, options: any): Promise<{
     };
     screenshot_blank: true;
 }>;
-declare var GLOBAL_SCREEN_COORDINATE_CONTRACT: string;
 declare var EMPTY_CAPTURE_GUIDANCE: {
     "cg-only-no-ax-window": string;
     "ax-window-empty-tree": string;
 };
 declare function flag(value: any, label: any): any;
-declare function synthesizeLabel(el: any, index: any): string;
-declare function elementRow(index: any, el: any, detail: any): string;
+declare function elementRow(index: any, el: any): string;
 declare function truncate(text: any, max: any): any;
-declare function formatAppStateTree(state: any, detail?: string): string;
+declare function formatAppStateTree(state: any): string;
 declare function elementPriority(el: any, windowBounds: any): number;
 declare function projectFramePixelToPointer(frame: any, pixel: any): {
     x: any;
@@ -352,12 +408,9 @@ declare var elementTargetJSONSchema: {
         type: {
             const: string;
         };
-        state_id: {
-            type: string;
-            description: string;
-        };
         index: {
             type: string;
+            minimum: number;
             description: string;
         };
     };
@@ -397,12 +450,9 @@ declare var targetArgJSONSchema: {
             type: {
                 const: string;
             };
-            state_id: {
-                type: string;
-                description: string;
-            };
             index: {
                 type: string;
+                minimum: number;
                 description: string;
             };
         };
@@ -432,111 +482,19 @@ declare var targetArgJSONSchema: {
         additionalProperties: boolean;
     })[];
 };
-declare var OPEN_APPLICATION_APP_PROPERTIES: {
-    bundle_id: {
-        type: string;
-        description: string;
-    };
-    name: {
-        type: string;
-        description: string;
-    };
-    pid: {
-        type: string;
-        description: string;
-    };
-    url: {
-        type: string;
-        description: string;
-    };
-    urls: {
-        type: string;
-        items: {
-            type: string;
-        };
-        description: string;
-    };
-};
-declare function openApplicationAppBranch(required2: any): {
-    type: string;
-    required: any[];
-    properties: {
-        bundle_id: {
-            type: string;
-            description: string;
-        };
-        name: {
-            type: string;
-            description: string;
-        };
-        pid: {
-            type: string;
-            description: string;
-        };
-        url: {
-            type: string;
-            description: string;
-        };
-        urls: {
-            type: string;
-            items: {
-                type: string;
-            };
-            description: string;
-        };
-    };
-    additionalProperties: boolean;
-};
-declare var openApplicationAppArgJSONSchema: {
-    description: string;
-    anyOf: {
-        type: string;
-        required: any[];
-        properties: {
-            bundle_id: {
-                type: string;
-                description: string;
-            };
-            name: {
-                type: string;
-                description: string;
-            };
-            pid: {
-                type: string;
-                description: string;
-            };
-            url: {
-                type: string;
-                description: string;
-            };
-            urls: {
-                type: string;
-                items: {
-                    type: string;
-                };
-                description: string;
-            };
-        };
-        additionalProperties: boolean;
-    }[];
-};
 declare function coercePixel(value: any, name: any): number;
 declare function parseTarget(value: any): {
     type: string;
-    state_id: string;
     index: number;
 } | {
     x: number;
     y: number;
     frame_id?: any;
     type: string;
-    state_id?: undefined;
     index?: undefined;
 };
 declare var targetArg: z.ZodUnknown;
 declare var targetArgNullable: z.ZodOptional<z.ZodUnknown>;
-declare function elementTargetArg(opts: any): z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-declare function coordinateTargetArg(opts: any): z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
 declare function boundsCenter(bounds: any): {
     x: any;
     y: any;
@@ -563,29 +521,6 @@ declare function findFingerprintMatch(stored: any, candidates: any, options?: an
     native: any;
     bounds: any;
     value: any;
-};
-declare function findSameCaptureVisualMatchInRawElements(stored: any, storedNative: any, rawElements: any): {
-    reason: string;
-    match_criteria: string;
-    confidence: string;
-    value_matched: boolean;
-    native: any;
-    bounds: any;
-    value: any;
-} | {
-    role: any;
-    kind: any;
-    title: any;
-    value: any;
-    bounds: number[];
-    enabled: any;
-    editable: any;
-    actions: any;
-    focused: any;
-    pressable: any;
-    has_menu: any;
-    native: any;
-    owner_pid: any;
 };
 declare function captureFreshElements(deps: any, appRef2: any): Promise<{
     elements: {
@@ -669,7 +604,21 @@ declare function visibleElementCenter(elementBounds: any, windowBounds: any): {
     y: any;
 };
 declare function appRefFromState(state: any): {};
+declare function observationForIndex(session: any, appRef2: any): any;
 declare function resolveElement(target: any, ctx: any): {
+    app_ref: {};
+    isElement: boolean;
+    kind: string;
+    observedValue: any;
+};
+declare function resolveShiftedIndex(ctx: any, state: any, index: any, seenIdentity: any, live: any): {
+    relocation: {
+        requested_index: any;
+        actual_index: any;
+        match_criteria: string;
+        confidence: string;
+        seen: any;
+    };
     app_ref: {};
     isElement: boolean;
     kind: string;
@@ -712,33 +661,6 @@ declare function resolveTarget(target: any, ctx: any): {
     isElement: boolean;
     kind: string;
 };
-declare function displayTopologyFingerprint(displays: any): string;
-declare function parseDisplay(value: any): {
-    index: any;
-    id: any;
-    bounds: any[];
-    main: boolean;
-    scale_factor: number;
-};
-declare function parseTopology(value: any): {
-    index: any;
-    id: any;
-    bounds: any[];
-    main: boolean;
-    scale_factor: number;
-}[];
-declare function capturedDisplay(selected: any, topology: any): {
-    index: any;
-    id: any;
-    bounds: any;
-    topology_fingerprint: string;
-};
-declare function resolveCapturedDisplay(_deps: any, reply: any): Promise<{
-    index: any;
-    id: any;
-    bounds: any;
-    topology_fingerprint: string;
-}>;
 declare function roundHalfToEven(n: any): number;
 declare var MAX_EDGE: number;
 declare function computeAgentSize(w: any, h: any, maxEdge?: number): {
@@ -825,23 +747,22 @@ declare function clampKeyRepeat(repeat: any): {
     requested?: undefined;
 };
 declare function validateTextRange(textRange: any): number[];
-declare function waitNote(bounded: any, requested: any): string;
 declare function scrollNote(applied: any, requested: any): string;
 declare var strategyEnum: z.ZodEnum<{
-    event: "event";
     auto: "auto";
     a11y: "a11y";
+    event: "event";
 }>;
 declare var returnStateEnum: z.ZodEnum<{
     none: "none";
-    full: "full";
     compact: "compact";
+    full: "full";
 }>;
 declare var scrollDirectionEnum: z.ZodEnum<{
+    up: "up";
+    down: "down";
     left: "left";
     right: "right";
-    down: "down";
-    up: "up";
 }>;
 declare function stringifiedJsonArray(schema: any): z.ZodPreprocess<any, unknown>;
 declare var applicationName: z.ZodString;
@@ -877,185 +798,81 @@ declare var pidBranch: z.ZodObject<{
     url: z.ZodOptional<z.ZodString>;
     urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
 }, z.core.$strict>;
-declare var openApplicationAppArg: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodObject<{
-    bundle_id: z.ZodString;
-    name: z.ZodOptional<z.ZodString>;
-    pid: z.ZodOptional<z.ZodNumber>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>, z.ZodObject<{
-    name: z.ZodString;
-    bundle_id: z.ZodOptional<z.ZodString>;
-    pid: z.ZodOptional<z.ZodNumber>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>, z.ZodObject<{
-    pid: z.ZodNumber;
-    bundle_id: z.ZodOptional<z.ZodString>;
-    name: z.ZodOptional<z.ZodString>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>]>, unknown>;
 declare var listAppsSchema: z.ZodObject<{}, z.core.$strict>;
-declare var openApplicationSchema: z.ZodObject<{
-    app: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodObject<{
-        bundle_id: z.ZodString;
-        name: z.ZodOptional<z.ZodString>;
-        pid: z.ZodOptional<z.ZodNumber>;
-        window_id: z.ZodOptional<z.ZodNumber>;
-        url: z.ZodOptional<z.ZodString>;
-        urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-    }, z.core.$strict>, z.ZodObject<{
-        name: z.ZodString;
-        bundle_id: z.ZodOptional<z.ZodString>;
-        pid: z.ZodOptional<z.ZodNumber>;
-        window_id: z.ZodOptional<z.ZodNumber>;
-        url: z.ZodOptional<z.ZodString>;
-        urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-    }, z.core.$strict>, z.ZodObject<{
-        pid: z.ZodNumber;
-        bundle_id: z.ZodOptional<z.ZodString>;
-        name: z.ZodOptional<z.ZodString>;
-        window_id: z.ZodOptional<z.ZodNumber>;
-        url: z.ZodOptional<z.ZodString>;
-        urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-    }, z.core.$strict>]>, unknown>;
-    activate: z.ZodDefault<z.ZodBoolean>;
-    new_instance: z.ZodDefault<z.ZodBoolean>;
-}, z.core.$strict>;
 declare var listWindowsSchema: z.ZodObject<{
     app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
 }, z.core.$strict>;
 declare var getAppStateSchema: z.ZodObject<{
     app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-    detail: z.ZodDefault<z.ZodEnum<{
-        full: "full";
-        compact: "compact";
-    }>>;
     include_screenshot: z.ZodDefault<z.ZodBoolean>;
+    disable_diffing: z.ZodDefault<z.ZodBoolean>;
+    tree_shown_to_model: z.ZodDefault<z.ZodBoolean>;
 }, z.core.$strict>;
-declare var screenshotSchema: z.ZodObject<{}, z.core.$strict>;
-declare var zoomSchema: z.ZodObject<{
-    frame_id: z.ZodOptional<z.ZodString>;
-    region: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
-    target: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-}, z.core.$strict>;
-declare var listDisplaysSchema: z.ZodObject<{}, z.core.$strict>;
-declare var switchDisplaySchema: z.ZodObject<{
-    index: z.ZodUnknown;
-}, z.core.$strict>;
-declare var cursorPositionSchema: z.ZodObject<{}, z.core.$strict>;
+declare var mouseButtonEnum: z.ZodEnum<{
+    left: "left";
+    right: "right";
+    middle: "middle";
+}>;
 declare var clickShape: {
     target: z.ZodUnknown;
     modifiers: z.ZodDefault<z.ZodString>;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
+    mouse_button: z.ZodDefault<z.ZodEnum<{
+        left: "left";
+        right: "right";
+        middle: "middle";
+    }>>;
+    click_count: z.ZodDefault<z.ZodUnknown>;
 };
 declare var leftClickSchema: z.ZodObject<{
     target: z.ZodUnknown;
     modifiers: z.ZodDefault<z.ZodString>;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-}, z.core.$strict>;
-declare var doubleClickSchema: z.ZodObject<{
-    target: z.ZodUnknown;
-    modifiers: z.ZodDefault<z.ZodString>;
-    strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
-        auto: "auto";
-        a11y: "a11y";
+    mouse_button: z.ZodDefault<z.ZodEnum<{
+        left: "left";
+        right: "right";
+        middle: "middle";
     }>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-}, z.core.$strict>;
-declare var tripleClickSchema: z.ZodObject<{
-    target: z.ZodUnknown;
-    modifiers: z.ZodDefault<z.ZodString>;
-    strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
-        auto: "auto";
-        a11y: "a11y";
-    }>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-}, z.core.$strict>;
-declare var rightClickSchema: z.ZodObject<{
-    target: z.ZodUnknown;
-    modifiers: z.ZodDefault<z.ZodString>;
-    strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
-        auto: "auto";
-        a11y: "a11y";
-    }>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-}, z.core.$strict>;
-declare var middleClickSchema: z.ZodObject<{
-    target: z.ZodUnknown;
-    modifiers: z.ZodDefault<z.ZodString>;
-    strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
-        auto: "auto";
-        a11y: "a11y";
-    }>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
+    click_count: z.ZodDefault<z.ZodUnknown>;
 }, z.core.$strict>;
 declare var scrollSchema: z.ZodObject<{
     target: z.ZodUnknown;
     scroll_direction: z.ZodEnum<{
+        up: "up";
+        down: "down";
         left: "left";
         right: "right";
-        down: "down";
-        up: "up";
     }>;
     scroll_amount: z.ZodUnknown;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
 }, z.core.$strict>;
@@ -1063,37 +880,17 @@ declare var leftClickDragSchema: z.ZodObject<{
     from_target: z.ZodUnknown;
     to: z.ZodUnknown;
     modifiers: z.ZodDefault<z.ZodString>;
+    strategy: z.ZodDefault<z.ZodEnum<{
+        auto: "auto";
+        a11y: "a11y";
+        event: "event";
+    }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-}, z.core.$strict>;
-declare var mouseMoveSchema: z.ZodObject<{
-    coordinate: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-}, z.core.$strict>;
-declare var leftMouseDownSchema: z.ZodObject<{
-    target: z.ZodUnknown;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
-}, z.core.$strict>;
-declare var leftMouseUpSchema: z.ZodObject<{
-    return_state: z.ZodDefault<z.ZodEnum<{
-        none: "none";
-        full: "full";
-        compact: "compact";
-    }>>;
 }, z.core.$strict>;
 declare var PUBLIC_KEY_TOKENS: Set<string>;
 declare function findUnsupportedKeyToken(text: any): any;
@@ -1102,67 +899,69 @@ declare var typeSchema: z.ZodObject<{
     target: z.ZodOptional<z.ZodUnknown>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
 }, z.core.$strict>;
 declare var setValueSchema: z.ZodObject<{
     target: z.ZodUnknown;
     value: z.ZodString;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
+    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
 }, z.core.$strict>;
 declare var selectTextSchema: z.ZodObject<{
     target: z.ZodUnknown;
     text_range: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
+    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
 }, z.core.$strict>;
 declare var keySchema: z.ZodObject<{
     text: z.ZodString;
     repeat: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
+    hold_seconds: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
     app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
         auto: "auto";
         a11y: "a11y";
+        event: "event";
     }>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
 }, z.core.$strict>;
-declare var holdKeySchema: z.ZodObject<{
+declare var pasteSchema: z.ZodObject<{
     text: z.ZodString;
-    duration: z.ZodUnknown;
-    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-    strategy: z.ZodDefault<z.ZodEnum<{
-        event: "event";
-        auto: "auto";
-        a11y: "a11y";
+    format: z.ZodDefault<z.ZodEnum<{
+        text: "text";
+        md: "md";
+        html: "html";
     }>>;
+    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
 }, z.core.$strict>;
 declare var performActionSchema: z.ZodObject<{
@@ -1170,9 +969,10 @@ declare var performActionSchema: z.ZodObject<{
     action: z.ZodString;
     return_state: z.ZodDefault<z.ZodEnum<{
         none: "none";
-        full: "full";
         compact: "compact";
+        full: "full";
     }>>;
+    app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
 }, z.core.$strict>;
 declare var requestAccessSchema: z.ZodObject<{
     capabilities: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
@@ -1180,31 +980,12 @@ declare var requestAccessSchema: z.ZodObject<{
 declare var stopComputerControlSchema: z.ZodObject<{
     reason: z.ZodOptional<z.ZodNullable<z.ZodString>>;
 }, z.core.$strict>;
-declare var waitSchema: z.ZodObject<{
-    duration: z.ZodUnknown;
-}, z.core.$strict>;
-declare var readClipboardSchema: z.ZodObject<{}, z.core.$strict>;
-declare var writeClipboardSchema: z.ZodObject<{
-    text: z.ZodString;
-}, z.core.$strict>;
-declare var DEFAULT_JPEG_QUALITY: number;
-declare var DEFAULT_MAX_EDGE: number;
-declare var ZOOM_ERR_BOTH: string;
-declare var ZOOM_ERR_NEITHER: string;
 declare function composeSourceCrop(parent: any, crop: any): {
     left: any;
     top: any;
     right: any;
     bottom: any;
 };
-declare function composeZoom(deps: any, args: any, options: any): Promise<{
-    image: {
-        data: any;
-        format: string;
-    };
-    image_ref: any;
-    text_blocks: any[];
-}>;
 declare var APP_INSTRUCTIONS: {
     app: string;
     bundle_ids: string[];
@@ -1242,7 +1023,6 @@ declare function asRgbRawFromBuffer(png: any): Promise<{
 }>;
 declare function rgbRawToSharp(rgb: any): Promise<any>;
 declare function encodeScreenshotRaw(rgb: any, opts?: any): Promise<{
-    originalBytes: any;
     agentBytes: any;
     mediaFormat: string;
     geometry: {
@@ -1259,7 +1039,6 @@ declare function encodeScreenshotRaw(rgb: any, opts?: any): Promise<{
     shrinkTrail: any[];
 }>;
 declare function encodeScreenshotFromPng(png: any, opts: any): Promise<{
-    originalBytes: any;
     agentBytes: any;
     mediaFormat: string;
     geometry: {
@@ -1275,21 +1054,6 @@ declare function encodeScreenshotFromPng(png: any, opts: any): Promise<{
     finalQuality: any;
     shrinkTrail: any[];
 }>;
-declare var FILE_URL_WINDOW_VERIFY_ATTEMPTS: number;
-declare function fileTarget(rawUrl: any): {
-    filename: any;
-    stem: any;
-};
-declare function windowIds(windows: any): Set<unknown>;
-declare function titleMatches(title: any, target: any): any;
-declare function distinguishableTargets(targets: any): any;
-declare function hasOneToOneWindowMatch(windows: any, baseline: any): any;
-declare function captureFileUrlWindowBaseline(listWindows: any, urls: any): Promise<{
-    targets: any;
-    windowIds: Set<unknown>;
-    windowTitles: Map<unknown, unknown>;
-}>;
-declare function verifyFileUrlWindowEffect(listWindows: any, baseline: any, options?: any): Promise<"unavailable" | "verified">;
 declare var OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY: string;
 declare function textBlock(text: any): {
     type: string;
@@ -1304,7 +1068,7 @@ declare function imageRefBlock(imageRef: any): {
     type: string;
     text: any;
 };
-declare function imageWithRef(imageRef: any, data: any, format: any): ({
+declare function imageWithRef(imageRef: any, data: any, format: any, nonActionableReason?: any): ({
     type: string;
     text: any;
 } | {
@@ -1314,6 +1078,8 @@ declare function imageWithRef(imageRef: any, data: any, format: any): ({
 })[];
 declare function withOfficialFrameIntegrity(result: any, imageRef: any, data: any, format: any, session: any): any;
 declare function mimeTypeFor(format: any): string;
+declare function isOfficialCuaImageRefText(text: any): boolean;
+declare function stripDeliveryForModelText(result: any): any;
 declare function normalizeImageFormat(format: any): any;
 declare function textResult(text: any): {
     content: {
@@ -1346,8 +1112,26 @@ declare function mapAppStateResult(result: any): {
     isError?: boolean;
     content: any;
 };
-declare function mapRawCaptureAppResult(result: any, detail: any, includeTree: any, options: any): Promise<any>;
-declare function actionReceiptBlock(receipt: any): {
+declare function asSnapshotMode(value: any): any;
+declare function publicAppState(state: any, text: any, snapshot: any): {
+    text: any;
+    base_state_id?: any;
+    snapshot_mode: any;
+    device_pixel_ratio?: any;
+    screenshot_composition?: any;
+    non_actionable_reason?: any;
+    screenshot_blank?: any;
+    image_size?: any;
+    independent_candidates?: any;
+    frame_surfaces?: any;
+    state_id: any;
+    app: any;
+    window: any;
+    elements: any;
+    has_image: any;
+};
+declare function mapRawCaptureAppResult(result: any, includeTree: any, options: any): Promise<any>;
+declare function actionReceiptBlock(receipt: any, effectEvidence?: any, opts?: any): {
     type: string;
     text: any;
 };
@@ -1358,16 +1142,12 @@ declare function stateUnavailableBlock(error51: any): {
 declare function normalizeActionDispatchReceipt(result: any): {
     target_verification_status?: any;
     ax_error?: any;
-    action_sent: boolean;
-    dispatch_status: any;
-};
-declare function actionDispatchReceiptFromError(error51: any): {
-    ax_error?: any;
+    dispatch_surface?: any;
     action_sent: boolean;
     dispatch_status: string;
 };
+declare function actionDispatchReceiptFromError(error51: any): any;
 declare function postActionObserve(deps: any, opts: any): Promise<any>;
-declare function mapZoomResult(result: any, session: any): any;
 declare function observationFingerprint(raw: any): string;
 declare function noteObservation(raw: any, session?: any): any;
 declare var listAppsTool: {
@@ -1376,43 +1156,6 @@ declare var listAppsTool: {
     description: string;
     inputSchema: z.ZodObject<{}, z.core.$strict>;
     buildHandler: (deps: any) => () => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-};
-declare var openApplicationTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodObject<{
-            bundle_id: z.ZodString;
-            name: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            name: z.ZodString;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            pid: z.ZodNumber;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            name: z.ZodOptional<z.ZodString>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>]>, unknown>;
-        activate: z.ZodDefault<z.ZodBoolean>;
-        new_instance: z.ZodDefault<z.ZodBoolean>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
         content: {
             type: string;
             text: any;
@@ -1439,269 +1182,50 @@ declare var getAppStateTool: {
     description: string;
     inputSchema: z.ZodObject<{
         app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-        detail: z.ZodDefault<z.ZodEnum<{
-            full: "full";
-            compact: "compact";
-        }>>;
         include_screenshot: z.ZodDefault<z.ZodBoolean>;
+        disable_diffing: z.ZodDefault<z.ZodBoolean>;
+        tree_shown_to_model: z.ZodDefault<z.ZodBoolean>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare function isIncrementalSnapshotResult(result: any): boolean;
-declare var screenshotTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<any>;
-};
-declare var zoomTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        frame_id: z.ZodOptional<z.ZodString>;
-        region: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
-        target: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var listDisplaysTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-};
-declare var switchDisplayTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        index: z.ZodUnknown;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-};
-declare function publicDisplayList(value: any): any[];
-declare function parseScreenshotCaptureWindows(value: any): {
-    fingerprint: any;
-    order: string;
-    windows: {
-        accepts_left_mouse_down?: any;
-        window_id: any;
-        owner_pid: any;
-        owner_bundle_id: any;
-        layer: any;
-        bounds: any[];
-    }[];
-};
-declare var cursorPositionTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
 };
 declare var observationTools: ({
     name: string;
     title: string;
     description: string;
-    inputSchema: z.ZodObject<{
-        app: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodObject<{
-            bundle_id: z.ZodString;
-            name: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            name: z.ZodString;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            pid: z.ZodNumber;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            name: z.ZodOptional<z.ZodString>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>]>, unknown>;
-        activate: z.ZodDefault<z.ZodBoolean>;
-        new_instance: z.ZodDefault<z.ZodBoolean>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-        detail: z.ZodDefault<z.ZodEnum<{
-            full: "full";
-            compact: "compact";
-        }>>;
-        include_screenshot: z.ZodDefault<z.ZodBoolean>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-} | {
-    name: string;
-    title: string;
-    description: string;
     inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<any>;
+    buildHandler: (deps: any) => () => Promise<{
+        content: {
+            type: string;
+            text: any;
+        }[];
+    }>;
 } | {
     name: string;
     title: string;
     description: string;
     inputSchema: z.ZodObject<{
-        frame_id: z.ZodOptional<z.ZodString>;
-        region: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
-        target: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
+        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
+    }, z.core.$strict>;
+    buildHandler: (deps: any) => (input: any) => Promise<{
+        content: {
+            type: string;
+            text: any;
+        }[];
+    }>;
+} | {
+    name: string;
+    title: string;
+    description: string;
+    inputSchema: z.ZodObject<{
+        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
+        include_screenshot: z.ZodDefault<z.ZodBoolean>;
+        disable_diffing: z.ZodDefault<z.ZodBoolean>;
+        tree_shown_to_model: z.ZodDefault<z.ZodBoolean>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 })[];
-declare var displayActionTools: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        index: z.ZodUnknown;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-}[];
-declare var observationToolsByName: Map<string, {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodObject<{
-            bundle_id: z.ZodString;
-            name: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            name: z.ZodString;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            pid: z.ZodOptional<z.ZodNumber>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>, z.ZodObject<{
-            pid: z.ZodNumber;
-            bundle_id: z.ZodOptional<z.ZodString>;
-            name: z.ZodOptional<z.ZodString>;
-            window_id: z.ZodOptional<z.ZodNumber>;
-            url: z.ZodOptional<z.ZodString>;
-            urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-        }, z.core.$strict>]>, unknown>;
-        activate: z.ZodDefault<z.ZodBoolean>;
-        new_instance: z.ZodDefault<z.ZodBoolean>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
-        detail: z.ZodDefault<z.ZodEnum<{
-            full: "full";
-            compact: "compact";
-        }>>;
-        include_screenshot: z.ZodDefault<z.ZodBoolean>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<any>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        frame_id: z.ZodOptional<z.ZodString>;
-        region: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
-        target: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        index: z.ZodUnknown;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-}>;
+declare var displayActionTools: any[];
+declare var observationToolsByName: Map<any, any>;
 declare function textBlock2(text: any): {
     type: string;
     text: any;
@@ -1712,7 +1236,7 @@ declare function textResult2(text: any): {
         text: any;
     }[];
 };
-declare function toolError2(text: any, details?: any, _cause?: unknown): {
+declare function toolError2(text: any, details?: any): {
     isError: boolean;
     content: {
         type: string;
@@ -1749,14 +1273,12 @@ declare function bindPointerTarget(deps: any, rawTarget: any): {
     y: any;
 } | {
     type: string;
-    state_id: string;
     index: number;
 } | {
     x: number;
     y: number;
     frame_id?: any;
     type: string;
-    state_id?: undefined;
     index?: undefined;
 };
 declare function resolveCoordinateFrame(deps: any, target: any, bindingKind?: string): any;
@@ -1805,7 +1327,7 @@ declare function pointerDispatchErrorResult(deps: any, error51: any, options: an
 };
 declare function toText2(value: any): string;
 declare function resolvedActionAppRef(result: any, fallback: any): any;
-declare function resolveTargetForClick(deps: any, target: any): Promise<{
+declare function resolveTargetForClick(deps: any, target: any, appRef2: any): Promise<{
     isError: boolean;
     content: {
         type: string;
@@ -1820,6 +1342,7 @@ declare function resolveTargetForClick(deps: any, target: any): Promise<{
     }[];
     structuredContent: any;
 } | {
+    relocation?: any;
     point: any;
     app_ref: {};
     fingerprint: any;
@@ -1873,7 +1396,7 @@ declare function frameDispatchIdentityError(deps: any, appRef2: any, ...targets:
     structuredContent: any;
 };
 declare function targetHasFrameAuthority(rawTarget: any): boolean;
-declare function runClick(deps: any, input: any, button: any, clicks: any): Promise<any>;
+declare function runClick(deps: any, input: any): Promise<any>;
 declare function clickToolDef(opts: any): {
     name: any;
     title: any;
@@ -1889,34 +1412,6 @@ declare var leftClickTool: {
     inputSchema: any;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
-declare var doubleClickTool: {
-    name: any;
-    title: any;
-    description: any;
-    inputSchema: any;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var tripleClickTool: {
-    name: any;
-    title: any;
-    description: any;
-    inputSchema: any;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var rightClickTool: {
-    name: any;
-    title: any;
-    description: any;
-    inputSchema: any;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var middleClickTool: {
-    name: any;
-    title: any;
-    description: any;
-    inputSchema: any;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
 declare var scrollTool: {
     name: string;
     title: string;
@@ -1924,21 +1419,21 @@ declare var scrollTool: {
     inputSchema: z.ZodObject<{
         target: z.ZodUnknown;
         scroll_direction: z.ZodEnum<{
+            up: "up";
+            down: "down";
             left: "left";
             right: "right";
-            down: "down";
-            up: "up";
         }>;
         scroll_amount: z.ZodUnknown;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
@@ -1953,58 +1448,17 @@ declare var leftClickDragTool: {
         from_target: z.ZodUnknown;
         to: z.ZodUnknown;
         modifiers: z.ZodDefault<z.ZodString>;
+        strategy: z.ZodDefault<z.ZodEnum<{
+            auto: "auto";
+            a11y: "a11y";
+            event: "event";
+        }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var MOVE_NOTE: string;
-declare var mouseMoveTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        coordinate: z.ZodUnknown | z.ZodOptional<z.ZodUnknown>;
-        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-        return_state: z.ZodDefault<z.ZodEnum<{
-            none: "none";
-            full: "full";
-            compact: "compact";
-        }>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var MOUSE_DOWN_NOTE: string;
-declare var leftMouseDownTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        target: z.ZodUnknown;
-        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-        return_state: z.ZodDefault<z.ZodEnum<{
-            none: "none";
-            full: "full";
-            compact: "compact";
-        }>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var MOUSE_UP_NOTE: string;
-declare var leftMouseUpTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        return_state: z.ZodDefault<z.ZodEnum<{
-            none: "none";
-            full: "full";
-            compact: "compact";
-        }>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
@@ -2023,7 +1477,6 @@ declare var pointerToolsByName: Map<any, {
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 }>;
 declare function closePipForEndedSession(_deps: any): Promise<void>;
-declare function releaseHeldPointer(deps: any): Promise<boolean>;
 declare function cleanupStdioSession(deps: any, lifecycleCleanup: any): Promise<void>;
 declare function cancelHeldKeys(deps: any): Promise<boolean>;
 declare function softError(message: any): {
@@ -2045,7 +1498,9 @@ declare function resolveCoordinateToNative(deps: any, target: any): Promise<{
         pid: number;
     };
 }>;
-declare function resolveTargetOrSoftError(target: any, session: any): {
+declare function resolveTargetOrSoftError(target: any, session: any, appRef2: any, options?: {
+    allowRelocation?: boolean;
+}): {
     isError: boolean;
     content: {
         type: string;
@@ -2099,17 +1554,15 @@ declare function readCuaRequestAccessStatus(platform: any, report: any): {
 declare function attachCuaRequestAccessStatusMeta(result: any, platform: any, report: any): any;
 declare function explicitElementTarget(target: any): {
     type: string;
-    state_id: string;
     index: number;
 } | {
     x: number;
     y: number;
     frame_id?: any;
     type: string;
-    state_id?: undefined;
     index?: undefined;
 };
-declare function explicitElementStateId(target: any): string;
+declare function explicitElementStateId(target: any): any;
 declare function keyboardIdentityConstraints(appRef2: any): any;
 declare function processScopedKeyboardAppRef(appRef2: any): any;
 declare function verifyCompoundKeyboardAppRef(deps: any, appRef2: any, method: any): Promise<void>;
@@ -2144,8 +1597,7 @@ declare function keyboardDispatchErrorResult(deps: any, error51: any, options: a
 declare function appRefHasIdentity(appRef2: any): boolean;
 declare function toText3(value: any): string;
 declare function typedTextNote(text: any): string;
-declare function defaultSleep2(seconds: any): Promise<void>;
-declare function typeViaAppOrFocus(deps: any, text: any, returnState: any, appRef2: any, strategy: any): Promise<any>;
+declare function typeViaAppOrFocus(deps: any, text: any, returnState: any, appRef2: any, strategy: any, elementNative: any): Promise<any>;
 declare function coordinateHitTestPreflight(deps: any, target: any, resolved: any): Promise<{
     native: any;
     app_ref: any;
@@ -2172,14 +1624,14 @@ declare var typeTool: {
         target: z.ZodOptional<z.ZodUnknown>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
@@ -2192,15 +1644,16 @@ declare var setValueTool: {
         target: z.ZodUnknown;
         value: z.ZodString;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
@@ -2213,12 +1666,14 @@ declare var selectTextTool: {
         text_range: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
+declare function runKeyHold(deps: any, input: any): Promise<any>;
 declare var keyTool: {
     name: string;
     title: string;
@@ -2226,37 +1681,17 @@ declare var keyTool: {
     inputSchema: z.ZodObject<{
         text: z.ZodString;
         repeat: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
+        hold_seconds: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
-        }>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-};
-declare var holdKeyTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        text: z.ZodString;
-        duration: z.ZodUnknown;
-        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-        strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
-            auto: "auto";
-            a11y: "a11y";
-        }>>;
-        return_state: z.ZodDefault<z.ZodEnum<{
-            none: "none";
             full: "full";
-            compact: "compact";
         }>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
@@ -2271,9 +1706,10 @@ declare var performActionTool: {
         action: z.ZodString;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
@@ -2300,45 +1736,25 @@ declare var stopComputerControlTool: {
         }[];
     }>;
 };
-declare var waitTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        duration: z.ZodUnknown;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-};
-declare var readClipboardTool: {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-};
-declare var writeClipboardTool: {
+declare var pasteTool: {
     name: string;
     title: string;
     description: string;
     inputSchema: z.ZodObject<{
         text: z.ZodString;
+        format: z.ZodDefault<z.ZodEnum<{
+            text: "text";
+            md: "md";
+            html: "html";
+        }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
+        return_state: z.ZodDefault<z.ZodEnum<{
+            none: "none";
+            compact: "compact";
+            full: "full";
+        }>>;
     }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
+    buildHandler: (deps: any) => (input: any) => Promise<any>;
 };
 declare var keyboardRuntimeTools: ({
     name: string;
@@ -2349,14 +1765,14 @@ declare var keyboardRuntimeTools: ({
         target: z.ZodOptional<z.ZodUnknown>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
@@ -2368,15 +1784,16 @@ declare var keyboardRuntimeTools: ({
         target: z.ZodUnknown;
         value: z.ZodString;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 } | {
@@ -2388,9 +1805,10 @@ declare var keyboardRuntimeTools: ({
         text_range: z.ZodOptional<z.ZodNullable<z.ZodPreprocess<any, unknown>>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 } | {
@@ -2400,36 +1818,17 @@ declare var keyboardRuntimeTools: ({
     inputSchema: z.ZodObject<{
         text: z.ZodString;
         repeat: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
+        hold_seconds: z.ZodOptional<z.ZodNullable<z.ZodUnknown>>;
         app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
         strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
             auto: "auto";
             a11y: "a11y";
+            event: "event";
         }>>;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
-        }>>;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<any>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
-        text: z.ZodString;
-        duration: z.ZodUnknown;
-        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
-        strategy: z.ZodDefault<z.ZodEnum<{
-            event: "event";
-            auto: "auto";
-            a11y: "a11y";
-        }>>;
-        return_state: z.ZodDefault<z.ZodEnum<{
-            none: "none";
             full: "full";
-            compact: "compact";
         }>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
@@ -2442,9 +1841,10 @@ declare var keyboardRuntimeTools: ({
         action: z.ZodString;
         return_state: z.ZodDefault<z.ZodEnum<{
             none: "none";
-            full: "full";
             compact: "compact";
+            full: "full";
         }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
     }, z.core.$strict>;
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 } | {
@@ -2473,37 +1873,59 @@ declare var keyboardRuntimeTools: ({
     title: string;
     description: string;
     inputSchema: z.ZodObject<{
-        duration: z.ZodUnknown;
-    }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{}, z.core.$strict>;
-    buildHandler: (deps: any) => () => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
-} | {
-    name: string;
-    title: string;
-    description: string;
-    inputSchema: z.ZodObject<{
         text: z.ZodString;
+        format: z.ZodDefault<z.ZodEnum<{
+            text: "text";
+            md: "md";
+            html: "html";
+        }>>;
+        app_ref: z.ZodOptional<z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>>;
+        return_state: z.ZodDefault<z.ZodEnum<{
+            none: "none";
+            compact: "compact";
+            full: "full";
+        }>>;
     }, z.core.$strict>;
-    buildHandler: (deps: any) => (input: any) => Promise<{
-        content: {
-            type: string;
-            text: any;
-        }[];
-    }>;
+    buildHandler: (deps: any) => (input: any) => Promise<any>;
 })[];
-export { AGENT_B64_BUDGET, APP_INSTRUCTIONS, AccessibilitySession, ActionTier, BLANK_CANDIDATE, CAPTURE_APP_TIMEOUT_MS, CUA_REQUEST_ACCESS_STATUS_META_KEY, DEFAULT_FRAME_TTL_MS, DEFAULT_JPEG_QUALITY, DEFAULT_MAX_EDGE, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STATES, DEFAULT_MCP_SESSION_KEY, DRAG_NOTE, EMPTY_CAPTURE_GUIDANCE, FILE_URL_WINDOW_VERIFY_ATTEMPTS, FINITE_BOOL_MSG, FINITE_MSG, FINITE_STRING_MSG, FRAME_PIXEL_TRANSFORM_VERSION, FrameRegistry, FrameRegistryError, GLOBAL_SCREEN_COORDINATE_CONTRACT, HEAL_MAX_DISPLACEMENT_PX, InputHoldRegistry, InvalidTextRangeError, JFIF_APP0, KEY_REPEAT_MAX, KEY_REPEAT_MIN, KillSwitch, MAX_EDGE, MAX_EMPTY_TREE_WARMUPS, MIN_QUALITY, MOUSE_DOWN_NOTE, MOUSE_UP_NOTE, MOVE_NOTE, NUM_INT_BOOL_MSG, NUM_INT_INT_MSG, NUM_INT_STRING_MSG, NegativeDurationError, OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY, OPEN_APPLICATION_APP_PROPERTIES, PNG_SIG, POINTER_MODIFIER_ALIASES, PUBLIC_KEY_TOKENS, QUALITY_STEP, READ_ONLY_TOOLS, RESTRICTED_MODE_TIERS, SAFETY_CONTROL_TOOLS, SCROLL_AMOUNT_MAX, SCROLL_AMOUNT_MIN, SHRINK_FACTOR, SHRINK_MIN_EDGE, SKILL_REF, SKILL_REF2, TIER_TABLE, TargetResolveError, ZOOM_ERR_BOTH, ZOOM_ERR_NEITHER, actionDispatchReceiptFromError, actionReceiptBlock, appRef, appRefFromState, appRefHasIdentity, appRefMatchesFrame, appRefNullable, applicationName, asBounds, asBounds2, asElements, asRgbRawFromBuffer, asSurfaceKind, asSurfaceKind2, attachCuaRequestAccessStatusMeta, b64Len, bindFramePixelTarget, bindPointerTarget, boundDuration, boundsCenter, boundsNear, brokerErrorDetails, buildFromElement, bundleBranch, callPointerAction, cancelHeldKeys, captureFileUrlWindowBaseline, captureFingerprint, captureFreshElements, captureFreshFingerprintMatch, capturedDisplay, clampKeyRepeat, clampScrollAmount, classifyTier, cleanupStdioSession, clickShape, clickToolDef, cloneAndFreeze, closePipForEndedSession, coercePixel, composeSourceCrop, composeZoom, compositeAlphaOntoWhite, computeAgentSize, coordinateHitTestPreflight, coordinateTargetArg, coordinateTargetJSONSchema, createPointerHoldGuard, cuaRequestAccessStatusSchema, cursorPositionSchema, cursorPositionTool, deepFreeze, defaultKillSwitch, defaultLockPath, defaultSession, defaultSleep2, displayActionTools, displayTopologyFingerprint, distinguishableTargets, doubleClickSchema, doubleClickTool, elementCenter, elementPriority, elementRow, elementTargetArg, elementTargetJSONSchema, encodeJpegFromSharp, encodeScreenshotFromPng, encodeScreenshotRaw, encodeUnderBudget, explicitElementStateId, explicitElementTarget, extractAppRefPid, fileTarget, findAppInstruction, findFingerprintMatch, findSameCaptureVisualMatchInRawElements, findUnsupportedKeyToken, finiteFloat, flag, formatAppInstructions, formatAppStateTree, frameActionProvenance, frameBindingKind, frameDispatchIdentityError, frameScopedAppRef, freshSurfaceMatches, getAppStateSchema, getAppStateTool, getDefaultKillSwitch, getDefaultSession, globalPointerHoldGuard, hasOneToOneWindowMatch, holdKeySchema, holdKeyTool, imageBlock, imageRefBlock, imageWithRef, implicitFrameBindings, ingestCaptureAppResult, injectJfifApp0, isIncrementalSnapshotResult, issueCaptureFrame, keySchema, keyTool, keyboardDispatchErrorResult, keyboardIdentityConstraints, keyboardRuntimeTools, leftClickDragSchema, leftClickDragTool, leftClickSchema, leftClickTool, leftMouseDownSchema, leftMouseDownTool, leftMouseUpSchema, leftMouseUpTool, listAppsSchema, listAppsTool, listDisplaysSchema, listDisplaysTool, listWindowsSchema, listWindowsTool, loadRgbaRawFromBuffer, loadSharp, mapAppStateResult, mapRawCaptureAppResult, mapZoomResult, middleClickSchema, middleClickTool, mimeTypeFor, mouseMoveSchema, mouseMoveTool, mutationScopeFrom, mutationScopeHasAppIdentity, nameBranch, norm, normalizeActionDispatchReceipt, normalizeCandidate, normalizeImageFormat, normalizePointerModifiers, normalizeTitle, normalizeValue, noteObservation, numInt, observationFingerprint, observationTools, observationToolsByName, openApplicationAppArg, openApplicationAppArgJSONSchema, openApplicationAppBranch, openApplicationSchema, openApplicationTool, parseAppFrameSurfaceSet, parseAppRef, parseDisplay, parseScreenshotCaptureWindows, parseTarget, parseTopology, performActionSchema, performActionTool, pidBranch, pointerActionError, pointerDispatchErrorResult, pointerResolveError, pointerTools, pointerToolsByName, postActionObserve, present, probeScreenshotSize, processIsAlive, processScopedKeyboardAppRef, projectFramePixelToPointer, publicDisplayList, readClipboardSchema, readClipboardTool, readCuaRequestAccessStatus, releaseHeldPointer, renderInstructionBlock, requestAccessSchema, requestAccessTool, resizeLanczos, resolveActionAlias, resolveCapturedDisplay, resolveCoordinate, resolveCoordinateFrame, resolveCoordinateToNative, resolveElement, resolveExpectedPid, resolveFramePixelTarget, resolveTarget, resolveTargetForClick, resolveTargetOrSoftError, resolvedActionAppRef, returnStateEnum, rgbRawToSharp, rightClickSchema, rightClickTool, roundHalfToEven, runClick, runWithSession, sameApp, sameWindow, screenshotSchema, screenshotTool, scrollDirectionEnum, scrollNote, scrollSchema, scrollTool, selectTextSchema, selectTextTool, sessionContext, setValueSchema, setValueTool, sharedAppProperties, sharpPromise, softError, splitsUtf16SurrogatePair, stateUnavailableBlock, stopComputerControlSchema, stopComputerControlTool, strategyEnum, stringifiedJsonArray, stripPngIcc, switchDisplaySchema, switchDisplayTool, synthesizeLabel, targetArg, targetArgJSONSchema, targetArgNullable, targetHasFrameAuthority, textBlock, textBlock2, textBlock3, textRangeSplitsUtf16SurrogatePair, textResult, textResult2, textResult3, titleMatches, toText, toText2, toText3, toolAnnotationsFor, toolError, toolError2, toolError3, toolKillSwitch, toolSession, toolSessionKey, tripleClickSchema, tripleClickTool, truncate, typeSchema, typeTool, typeViaAppOrFocus, typedTextNote, unsentPointerIdentityError, unwrapStringifiedObject, validateTextRange, verifiedPointerAppRef, verifyCompoundKeyboardAppRef, verifyFileUrlWindowEffect, visibleElementCenter, waitNote, waitSchema, waitTool, windowIds, withOfficialFrameIntegrity, writeClipboardSchema, writeClipboardTool, zoomSchema, zoomTool, };
+/** settle 目标桶：deadline 只推高不回退；pendingActionAt 记未被观察的动作时刻。 */
+interface SettlerBucket {
+    deadline: number;
+    pendingActionAt: number | null;
+    fingerprint: unknown;
+}
+interface SettlerClock {
+    now(): number;
+    sleep(ms: number): Promise<void>;
+}
+declare var ActionSettler: {
+    new (options?: {
+        clock?: SettlerClock;
+        postActionMs?: number;
+        observationBaseMs?: number;
+        observationCeilingMs?: number;
+        stabilityPollMs?: number;
+    }): {
+        buckets: Map<string, SettlerBucket>;
+        clock: SettlerClock;
+        postActionMs: number;
+        observationBaseMs: number;
+        observationCeilingMs: number;
+        stabilityPollMs: number;
+        defer(key: any): void;
+        wait(key: any): Promise<void>;
+        settleObservation(key: any, steps: any): Promise<any>;
+        forget(key: any): void;
+        bucketFor(key: string): SettlerBucket;
+        sleepUntil(deadline: any): Promise<boolean>;
+    };
+};
+declare function settleTargetKey(appRef: any): string;
+declare function settlerForSession(scope: any): any;
+declare function toolSettler(deps: any): any;
+declare function appRefFromInput(input: any): any;
+declare function appIdFromAppRef(appRef: any): string;
+declare var REMOVED_TOOL_GUIDANCE: Readonly<{
+    open_application: "It no longer exists on any platform: get_app_state binds an app and transparently launches it in the background when it is not running, so there is nothing to open first. Nothing in this surface fronts a window or takes the user's focus.";
+}>;
+export { AGENT_B64_BUDGET, APP_INSTRUCTIONS, AccessibilitySession, ActionSettler, ActionTier, REMOVED_TOOL_GUIDANCE, BLANK_CANDIDATE, CAPTURE_APP_TIMEOUT_MS, CUA_REQUEST_ACCESS_STATUS_META_KEY, DEFAULT_FRAME_TTL_MS, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STATES, DEFAULT_MCP_SESSION_KEY, DRAG_NOTE, EMPTY_CAPTURE_GUIDANCE, FINITE_BOOL_MSG, FINITE_MSG, FINITE_STRING_MSG, FRAME_PIXEL_TRANSFORM_VERSION, FrameRegistry, FrameRegistryError, HEAL_MAX_DISPLACEMENT_PX, InputHoldRegistry, InvalidTextRangeError, JFIF_APP0, KEY_REPEAT_MAX, KEY_REPEAT_MIN, KillSwitch, MAX_EDGE, MAX_EMPTY_TREE_WARMUPS, MIN_QUALITY, NUM_INT_BOOL_MSG, NUM_INT_INT_MSG, NUM_INT_STRING_MSG, NegativeDurationError, OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY, PNG_SIG, POINTER_MODIFIER_ALIASES, PUBLIC_KEY_TOKENS, QUALITY_STEP, READ_ONLY_TOOLS, RESTRICTED_MODE_TIERS, SAFETY_CONTROL_TOOLS, SCROLL_AMOUNT_MAX, SCROLL_AMOUNT_MIN, SHRINK_FACTOR, SHRINK_MIN_EDGE, SKILL_REF, SKILL_REF2, TIER_TABLE, TargetResolveError, actionDispatchReceiptFromError, actionReceiptBlock, appRef, appRefFromState, appRefHasIdentity, appRefMatchesFrame, appRefNullable, applicationName, asBounds, asBounds2, asElements, asSnapshotMode, asRgbRawFromBuffer, asSurfaceKind, asSurfaceKind2, attachCuaRequestAccessStatusMeta, b64Len, bindFramePixelTarget, bindPointerTarget, boundDuration, boundsCenter, boundsNear, brokerErrorDetails, buildFromElement, bundleBranch, callPointerAction, cancelHeldKeys, captureFingerprint, captureFreshElements, captureFreshFingerprintMatch, clampKeyRepeat, clampScrollAmount, classifyTier, cleanupStdioSession, clickShape, clickToolDef, cloneAndFreeze, closePipForEndedSession, coercePixel, composeSourceCrop, compositeAlphaOntoWhite, computeAgentSize, coordinateHitTestPreflight, coordinateTargetJSONSchema, cuaRequestAccessStatusSchema, deepFreeze, defaultKillSwitch, defaultSession, displayActionTools, elementCenter, elementPriority, elementRow, elementTargetJSONSchema, encodeJpegFromSharp, encodeScreenshotFromPng, encodeScreenshotRaw, encodeUnderBudget, explicitElementStateId, explicitElementTarget, extractAppRefPid, findAppInstruction, findFingerprintMatch, findUnsupportedKeyToken, finiteFloat, flag, formatAppInstructions, formatAppStateTree, frameActionProvenance, frameBindingKind, frameDispatchIdentityError, frameScopedAppRef, freshSurfaceMatches, getAppStateSchema, getAppStateTool, getDefaultKillSwitch, getDefaultSession, imageBlock, imageRefBlock, imageWithRef, implicitFrameBindings, ingestCaptureAppResult, injectJfifApp0, isOfficialCuaImageRefText, issueCaptureFrame, keySchema, keyTool, keyboardDispatchErrorResult, keyboardIdentityConstraints, keyboardRuntimeTools, leftClickDragSchema, leftClickDragTool, leftClickSchema, leftClickTool, listAppsSchema, listAppsTool, listWindowsSchema, listWindowsTool, loadRgbaRawFromBuffer, loadSharp, mapAppStateResult, mapRawCaptureAppResult, mimeTypeFor, mutationScopeFrom, mutationScopeHasAppIdentity, nameBranch, norm, normalizeActionDispatchReceipt, normalizeCandidate, mouseButtonEnum, normalizeImageFormat, normalizePointerModifiers, normalizeTitle, normalizeValue, noteObservation, numInt, observationFingerprint, observationTools, observationToolsByName, parseAppFrameSurfaceSet, parseAppRef, publicAppState, parseTarget, pasteSchema, pasteTool, performActionSchema, performActionTool, pidBranch, pointerActionError, pointerDispatchErrorResult, pointerResolveError, pointerTools, pointerToolsByName, postActionObserve, present, probeScreenshotSize, processScopedKeyboardAppRef, projectFramePixelToPointer, readCuaRequestAccessStatus, renderInstructionBlock, requestAccessSchema, requestAccessTool, resizeLanczos, resolveActionAlias, observationForIndex, resolveCoordinate, resolveCoordinateFrame, resolveShiftedIndex, resolveCoordinateToNative, resolveElement, resolveExpectedPid, resolveFramePixelTarget, resolveTarget, resolveTargetForClick, resolveTargetOrSoftError, resolvedActionAppRef, returnStateEnum, rgbRawToSharp, appRefFromInput, appIdFromAppRef, currentAccessibilitySession, toolSettler, roundHalfToEven, runKeyHold, runClick, runWithSession, settleTargetKey, settlerForSession, sameApp, sameWindow, scrollDirectionEnum, scrollNote, scrollSchema, scrollTool, selectTextSchema, selectTextTool, sessionContext, setValueSchema, setValueTool, sharedAppProperties, sharpPromise, softError, splitsUtf16SurrogatePair, stateUnavailableBlock, stopComputerControlSchema, stopComputerControlTool, strategyEnum, stripDeliveryForModelText, stringifiedJsonArray, stripPngIcc, targetArg, targetArgJSONSchema, targetArgNullable, targetHasFrameAuthority, textBlock, textBlock2, textBlock3, textRangeSplitsUtf16SurrogatePair, textResult, textResult2, textResult3, toText, toText2, toText3, toolAnnotationsFor, toolError, toolError2, toolError3, toolKillSwitch, toolSession, toolSessionKey, truncate, typeSchema, typeTool, typeViaAppOrFocus, typedTextNote, unsentPointerIdentityError, unwrapStringifiedObject, validateTextRange, verifiedPointerAppRef, verifyCompoundKeyboardAppRef, visibleElementCenter, withOfficialFrameIntegrity, };

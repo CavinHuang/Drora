@@ -5,8 +5,6 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, unlinkSync, writeFi
 import { dirname, isAbsolute, join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import process from "node:process";
-import { timingSafeEqual, createHash } from "node:crypto";
 // R3.3（specs/cua-gap-remediation-2026-11-09.md）：主入口 socket 解析的第三兜底
 // resolveBrokerSocketPath + env 键常量（BROKER_SOCKET_ENV 单一出处，消费方即本文件
 // main() 的 socket 三段解析），还原自官方 SEA（官方 helperMain 字面量直写，我方按
@@ -48,23 +46,44 @@ import { parseLauncherPid, parseStartupTtlMs } from "./helperLifecycle.js";
 import { createNodeSystemSurface } from "./nodeSystemSurface.js";
 import { createNodeAutomationAdapter } from "./nodeAutomationAdapter.js";
 import { createBrokerInfo, createRuntimeAuthorizationSubjectDiagnostics } from "./nativeBackend.js";
-import {
-  createPeerVerifier,
-  isLauncherTrustedZCode,
-  resolveCuaPresentationPeerIdentifiers,
-  isPresentationPeerEligible,
-} from "./peerVerifier.js";
+import { createPeerVerifier, isLauncherTrustedZCode } from "./peerVerifier.js";
 import { createCuaControllerLease } from "./controllerLease.js";
 import { createCuaControllerCoordinator } from "./controllerCoordinator.js";
 import { shouldCancelCuaHelperBrokerLaunch } from "./helperLaunchGuard.js";
 import {
   resolveZCodeLauncherCodeRequirement,
   resolveCuaPeerTeamRequirement,
+  resolveCuaPresentationPeerIdentifiers,
+  isPresentationPeerEligible,
 } from "./helperVerifier.js";
 import { releaseElectronPointerHoldForShutdown } from "./electronInputHandlers.js";
 import { createElectronNativeBackend } from "./electronNativeBackend.js";
 import { selectPlatformAxSource } from "./platformAxSource.js";
 import { cropLinuxWindowFromScreen } from "./linuxWindowCapture.js";
+// 还原自官方 4.0.0 SEA helperMain.js @86531155（修复还原错位，2026-11-26）：PiP 捕获绑定
+// 是「会话 + 轮次 + 目标窗口」三元组，由当前请求的 pip_session_context 提供 session/turn，
+// 由捕获到的窗口提供 windowId/presentationWindowId/pid/bundleId。旧稿（3.11.2 血统的
+// payload 25877 区形状）返回 {bundleId, windowId}——而 pip-session/coordinator 的
+// bindCapture（两侧逐 token 相同）按 binding.sessionId/turnId 找会话，拿到 undefined 后
+// 会凭空建出键为 undefined 的伪会话并把缺 target 的绑定交给呈现调度器。
+function pipCaptureBindingFromWindow(target, context) {
+  if (!target.bundleId) return null;
+  const presentationWindowId = target.presentationWindowId;
+  return {
+    sessionId: context.sessionId,
+    turnId: context.turnId,
+    target: {
+      windowId: target.windowId,
+      ...typeof presentationWindowId === "number" &&
+        Number.isSafeInteger(presentationWindowId) &&
+        presentationWindowId > 0
+        ? { presentationWindowId }
+        : {},
+      pid: target.pid,
+      bundleId: target.bundleId,
+    },
+  };
+}
 function safeGetPgid() {
   try {
     const fn = (process as any).getpgid;
@@ -190,11 +209,6 @@ function createDeferredBackend(brokerInfo) {
   };
 }
 export async function runHelper(options: any) {
-  // 还原自发行 bundle（官方 3.17.2 / 0.6.5）：native 先过 ghost 会话域守卫再下传
-  // （withGhostRequestSessionScope；官方 helperMain 组装 `const native =
-  // withGhostRequestSessionScope(native)`）。配无 ghost 面的旧 addon 时透传原对象
-  //（现行自建 74 面 addon 自 W2 批起已含 ghost 原生面，Proxy 正常生效）。
-  const native = withGhostRequestSessionScope(options.native);
   const brokerInfo =
     options.brokerInfo ??
     createBrokerInfo({
@@ -211,10 +225,12 @@ export async function runHelper(options: any) {
   // 还原自发行 bundle（官方 0.6.5 win32 entry :33625，字节偏移 1327858）：严格
   // === true 才延迟 backend 初始化（win entry 延迟分支传 true，立即分支不传）。
   const deferBackendInitialization = options.deferBackendInitialization === true;
-  const pipSessionEnabled =
-    // 官方 SEA @ 86537195 逐字：pip 会话资格=peerIdentityAuth 门（presentation
-    // token 判据为 3.11.2 幻影字段，官方 3.14.3 起 presentation 走 peer 角色）。
-    options.peerIdentityAuth === true && options.enablePipSession !== false;
+  // 官方 SEA @ 86537195 逐字：pip 会话资格=peerIdentityAuth 门（presentation
+  // token 判据为 3.11.2 幻影字段，官方 3.14.3 起 presentation 走 peer 角色）。
+  const pipSessionEnabled = options.peerIdentityAuth === true && options.enablePipSession !== false;
+  // native 先过 ghost 会话域守卫再下传（withGhostRequestSessionScope）。配无 ghost 面的
+  // 旧 addon 时透传原对象（现行自建 addon 已含 ghost 原生面，Proxy 正常生效）。
+  const native = withGhostRequestSessionScope(options.native);
   let adapter;
   let pipPresentationScheduler = null;
   let pipSessionCoordinator = null;
@@ -223,6 +239,14 @@ export async function runHelper(options: any) {
     const { axSource, roleToKind: roleToKind3 } = selectPlatformAxSource({
       native: native,
       captureWindowPng: (windowId) => options.system.captureWindowPng(windowId),
+      // capture_app 的透明后台拉起在只有名字时先查 LaunchServices —— open_application
+      // 一直有这一步，透明启动此前漏了，导致显示名与 .app 文件名不一致的应用只能用
+      // bundle id 启动（2026-09-11 真机：WPS）。（官方 4.0.0 SEA @86537117；修复还原
+      // 错位 2026-11-26：旧稿漏了这一项透传，nodeAutomationAdapter 的
+      // resolveApplicationBundleId 恒为 undefined。）
+      ...(options.system.resolveApplicationBundleId
+        ? { resolveApplicationBundleId: (name) => options.system.resolveApplicationBundleId(name) }
+        : {}),
       // Linux capture_app 的 per-window screenshot：抓一张全屏帧（gnome-screenshot/
       // scrot/import 都支持，与 binary 无关），再由 sharp 按 AX window bounds 裁剪。
       // gnome-screenshot 不支持区域 crop、import 只能抓 root，所以在 TS 层用 sharp
@@ -237,28 +261,14 @@ export async function runHelper(options: any) {
           : void 0,
     });
     const nextAdapter = createNodeAutomationAdapter({
-      native: native,
+      native,
       system: options.system,
       virtualPointerEnabled: options.virtualPointerEnabled,
       logger: options.logger,
     });
     if (pipSessionEnabled) {
-      native.pipSetEnabled?.(true);
+      options.native.pipSetEnabled?.(true);
     }
-    // 还原自发行 bundle（官方 3.17.2 / 0.6.5）：PiP 诊断去重键（消息:会话:轮次:presentation 窗口）。
-    const pipWarnKey = (message, details) => {
-      const pick = (name) => {
-        const value = details?.[name];
-        return typeof value === "string" || typeof value === "number" ? String(value) : "";
-      };
-      const turn = pick("turnId") || pick("bindingTurnId") || pick("schedulerTurnId");
-      return [
-        message,
-        pick("sessionId") || "unknown",
-        turn || "no-turn",
-        pick("presentationWindowId") || "0",
-      ].join(":");
-    };
     const reportedPipDiagnostics = /* @__PURE__ */ new Set();
     const warnPipOnce = (key, message, evidence?) => {
       if (reportedPipDiagnostics.has(key)) return;
@@ -301,15 +311,7 @@ export async function runHelper(options: any) {
             options.logger?.info(void 0, message, details);
           },
           warn(message, details) {
-            const sessionId =
-              typeof details?.sessionId === "string" ? details.sessionId : "unknown";
-            const presentationWindowId =
-              typeof details?.presentationWindowId === "number" ? details.presentationWindowId : 0;
-            warnPipOnce(
-              `${message}:${sessionId}:${presentationWindowId}`,
-              message,
-              JSON.stringify(details ?? {}),
-            );
+            warnPipOnce(pipWarnKey(message, details), message, details ?? {});
           },
         });
     // 还原自发行 bundle（官方 3.17.2 / 0.6.5，SEA offset 86540514 区）：coordinator
@@ -321,11 +323,13 @@ export async function runHelper(options: any) {
       effects: withGhostCursorSessionLifecycle(
         options.pipSessionEffects ?? nextPipPresentationScheduler,
         {
+          // per-session 化（spec §4.7）：turn-ended 立即隐藏**该 session 的组**，
+          // 不再受 anyTurnRunning 布尔守卫（A 结束不藏 B）。
           hideSessionCursor: (sessionId) => {
-            native.ghostSessionTurnEnd?.(sessionId);
+            options.native.ghostSessionTurnEnd?.(sessionId);
           },
           removeSessionCursor: (sessionId) => {
-            native.ghostRemoveSession?.(sessionId);
+            options.native.ghostRemoveSession?.(sessionId);
           },
         },
       ),
@@ -337,6 +341,14 @@ export async function runHelper(options: any) {
     });
     const nextBackend = createElectronNativeBackend({
       adapter: nextAdapter,
+      // 官方 4.0.0 SEA @86540554：backend 诊断（含 provided-paste 四阶段回执、读取方核验
+      // 字段）经 helperRuntimeLogger 落 stderr/--exit-log。修复还原错位（2026-11-26）：
+      // 旧稿没传 onDiagnostic，backend 侧 diagnostic?.(…) 全部静默丢弃。
+      onDiagnostic: (event, evidence, level) => {
+        const log = helperRuntimeLogger();
+        if (level === "warn") log.warn?.(void 0, event, evidence);
+        else log.info?.(void 0, event, evidence);
+      },
       // linux/win32 adapter 可能 fail-closed 返回 null（非 X11 / Session 0）。null → undefined：
       // backend 把"无 axSource"视为纯 Electron 路径，AX 观测方法保持 fail-closed 基线，绝不伪造空树。
       axSource: axSource ?? void 0,
@@ -351,7 +363,20 @@ export async function runHelper(options: any) {
           return;
         }
         const binding = pipCaptureBindingFromWindow(target, context);
-        if (binding) nextPipSessionCoordinator.bindCapture(binding);
+        if (!binding) return;
+        const outcome = nextPipSessionCoordinator.bindCapture(binding);
+        if (outcome.applied !== true) {
+          const active = nextPipSessionCoordinator
+            .snapshot()
+            .sessions.find((entry) => entry.sessionId === binding.sessionId);
+          warnPipOnce(`capture-binding:${outcome.reason ?? "unknown"}`, "PiP capture binding not applied", {
+            reason: outcome.reason ?? null,
+            bindingSessionId: binding.sessionId,
+            bindingTurnId: binding.turnId,
+            coordinatorActiveTurnId: active?.activeTurnId ?? null,
+            coordinatorStatus: active?.status ?? "unknown",
+          });
+        }
       },
       // roleToKind 仅 linux/win32 非 undefined 时透传（darwin 留 undefined → 默认 macOS ROLE_TO_KIND）。
       ...(roleToKind3 ? { roleToKind: roleToKind3 } : {}),
@@ -371,6 +396,9 @@ export async function runHelper(options: any) {
       nextBackend,
       createPipSessionBrokerHandlers({
         coordinator: nextPipSessionCoordinator,
+        // 官方 @86543041：PiP 会话 broker handlers 需要 pipModeRequested 才算运行时就绪
+        //（broker-handlers.js 两侧逐 token 相同；修复还原错位 2026-11-26：旧稿漏传）。
+        pipModeRequested: pipSessionEnabled,
         runtimeReady:
           pipSessionEnabled &&
           typeof nextAdapter.pipStartVerified === "function" &&
@@ -415,7 +443,7 @@ export async function runHelper(options: any) {
   const beginTerminalInputShutdown = () => {
     if (!activeBackend) return true;
     try {
-      return native.cancelPendingInputHolds?.() !== false;
+      return options.native.cancelPendingInputHolds?.() !== false;
     } catch (error51) {
       options.logger?.error(
         void 0,
@@ -433,29 +461,12 @@ export async function runHelper(options: any) {
     logger: options.logger,
     verifyPeer: options.verifyPeer,
     peerPresentationEligible: options.peerPresentationEligible,
-    // 还原修正（官方证据：官方 Helper 二进制 off≈85215354-85226000 idle 挂接区，
-    // 报告 S25 与附录 B，docs/cua-official-flow-report.md:406/:571）：idle 自眠仅
-    // launcherPid===null（standalone/设置页拉起）时挂接
-    // idleExit{timeoutMs:3e5, pollMs:1s, reason:"idle_timeout_reached"}；launcher-pinned
-    // Helper 只受 5s launcher-liveness watchdog（本文件 mainRun 尾部）管辖，永不 idle 自灭。
-    // 修复原因：第五十八轮接线时无条件挂接，dev 会话经 ZCODE_CUA_LAUNCHER_PID
-    // （desktopHostProcess.ts darwin 注入）拉起的托管 Helper 会在 300s 零连接后
-    // exit(0)——host 重拉只在 spawn/resolver 边界，不会覆盖会话中途，成为会话中途
-    // Helper 死亡的第二触发源（与官方「launcher-pinned 永不 idle 自灭」语义矛盾）。
-    idleExit:
-      options.launcherPid == null
-        ? { timeoutMs: 3e5, pollMs: 1e3, reason: "idle_timeout_reached" }
-        : undefined,
-    // 官方 3.14.3 同款显式退出处理器（strings 实证 `onIdleExit: (reason) => {`）：
-    // broker 优雅 stop 后原生句柄（AX 观察者/CG watcher）仍撑住事件循环，自然
-    // drain 不会发生——必须像 startup-claim-timeout 一样显式 process.exit(0)。
-    // 文案对齐官方 onIdleExit 形态 "[helper-exit] <reason> at <ISO>"（附录 B :571，
-    // 官方该行不带 trigger=/launcherPid= 字段）。
-    onIdleExit: (reason) => {
-      process.stderr.write(`[helper-exit] ${reason} at ${new Date().toISOString()}
-`);
-      process.exit(0);
-    },
+    // M2 standalone 空闲自退：必须透传给 server（官方 4.0.0 SEA @86545058；2026-09-10
+    // 事故：构造块重写时丢了这两项，options 可选、缺省即 null，TS 静默放行——单测直接
+    // 构造 BrokerServer 因此全绿，真机 standalone Helper 永不自退）。「仅 launcherPid===null
+    // 时挂接」的判定在 main() 的调用点（@86547403），与官方同构。
+    idleExit: options.idleExit,
+    onIdleExit: options.onIdleExit,
     // 认领完成 = 客户端成功拿到 broker_info（health probe 收尾），此时主进程已接管并拿到 pid。只在此刻
     // 取消启动看门狗：若 authenticate 成功但 broker_info 超时/断开，claimed 仍为 false，看门狗照常自杀，
     // 不会留下已认证但无人接管的孤儿 Helper。
@@ -534,7 +545,7 @@ export async function runHelper(options: any) {
       await options.releaseController?.();
       pipPresentationScheduler?.dispose();
       pipSessionCoordinator?.dispose();
-      if (pipSessionEnabled && activeBackend) native.pipSetEnabled?.(false);
+      if (pipSessionEnabled && activeBackend) options.native.pipSetEnabled?.(false);
     },
   };
 }
@@ -554,13 +565,13 @@ export async function runHelper(options: any) {
   } catch {}
   pruneHelperLogs(dirname(logPath));
   const originalWrite = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (chunk, ...rest) => {
+  process.stderr.write = ((chunk, ...rest) => {
     try {
       const text = typeof chunk === "string" ? chunk : String(chunk);
       appendFileSync(logPath, helperLogLines(text));
     } catch {}
     return originalWrite(chunk, ...rest);
-  };
+  });
 })();
 // 还原自发行 bundle（官方 SEA offset 86549645 区）。stderr 文本逐行转 JSONL 记录：
 // 已是 helperRuntimeLogger 形态（{scope,level,event,evidence}）的行改写为
@@ -625,15 +636,6 @@ export function pruneHelperLogs(dir) {
   } catch {}
 }
 
-
-// PiP 会话捕获绑定：从 AX window 元数据解析 bundle id 绑定（payload 25877 区）。
-function pipCaptureBindingFromWindow(target, context) {
-  if (!target || !context) return null;
-  const bundleId = target.bundle_id ?? target.bundleId ?? context.bundleId ?? null;
-  if (!bundleId) return null;
-  return { bundleId, windowId: target.window_id ?? target.windowId ?? null };
-}
-
 function argOf(argv, flag) {
   const index = argv.indexOf(flag);
   return index >= 0 && index + 1 < argv.length ? argv[index + 1] : void 0;
@@ -657,6 +659,21 @@ function resolveControllerVariantFromArgv(argv) {
 // export 供回归测试钉扎（值 7 不变，仅增加测试面）。
 export var HELPER_LOG_RETENTION_DAYS = 7;
 var DEFAULT_STARTUP_CLAIM_TTL_MS = 9e4;
+// 还原自官方 4.0.0 SEA helperMain.js @86551047：PiP 诊断去重键
+//（消息:会话:轮次:presentation 窗口；轮次取 turnId / bindingTurnId / schedulerTurnId 三源）。
+function pipWarnKey(message, details) {
+  const pick = (name) => {
+    const value = details?.[name];
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+  };
+  const turn = pick("turnId") || pick("bindingTurnId") || pick("schedulerTurnId");
+  return [
+    message,
+    pick("sessionId") || "unknown",
+    turn || "no-turn",
+    pick("presentationWindowId") || "0",
+  ].join(":");
+}
 function helperRuntimeLogger() {
   const write = (level, args) => {
     const event = typeof args[0] === "string" ? args[0] : "helper runtime event";
@@ -754,7 +771,9 @@ export async function main(argv, runtimePolicy: any = {}) {
   // 保留边界（上游 0.6.5 host index :44507-44508 墓碑原文）：--pip-live-probe argv
   // 本身保留——它负责置位 ZCODE_CUA_LIVE_NATIVE=1，那是原生 live 测试钩子的能力门，
   // 与已删除的 pip_live_probe_* 协议表无关。六个 broker 方法已随 R10 后续清退。
-  if (argv.includes(HELPER_PIP_LIVE_PROBE_ARG)) process.env.ZCODE_CUA_LIVE_NATIVE = "1";
+  if (argv.includes(HELPER_PIP_LIVE_PROBE_ARG)) {
+    process.env.ZCODE_CUA_LIVE_NATIVE = "1";
+  }
   const native = loadRealNativeAddon();
   // 还原自发行 bundle（官方 SEA @ 86555928-86556224 逐字）：peer 身份能力门——
   // darwin 且原生四原语齐备才可在产品态起 broker；dev 逃生（unauthenticatedLocalDev）除外。
@@ -789,6 +808,22 @@ export async function main(argv, runtimePolicy: any = {}) {
     argv,
     runtimePolicy.allowUnsignedLauncherLocalDev === true,
   );
+  const resolveResponsibleOrParentPid = (pid: number): number | null => {
+    if (!Number.isInteger(pid) || pid <= 0) return null;
+    try {
+      if (typeof nativeResponsiblePid === "function") {
+        const responsible = nativeResponsiblePid.call(native, pid);
+        if (Number.isInteger(responsible) && responsible > 1 && responsible !== pid) {
+          return responsible;
+        }
+      }
+      if (typeof nativeParentPid !== "function") return null;
+      const ppid = nativeParentPid.call(native, pid);
+      return Number.isInteger(ppid) && ppid > 0 ? ppid : null;
+    } catch {
+      return null;
+    }
+  };
   const nativeVerifyCodeSig = native.verifyProcessCodeSignature;
   const launcherRequirement = resolveZCodeLauncherCodeRequirement(process.env);
   // 官方 SEA @ 86558800 逐字：launcherPid === null 时整体跳过 launcher 门
@@ -822,22 +857,6 @@ export async function main(argv, runtimePolicy: any = {}) {
   const nativeSigningSummary = native.peerCodeSigningSummary;
   const peerTeamRequirement = resolveCuaPeerTeamRequirement(process.env);
   const currentUid = typeof process.getuid === "function" ? process.getuid() : null;
-  const resolveResponsibleOrParentPid = (pid: number): number | null => {
-    if (!Number.isInteger(pid) || pid <= 0) return null;
-    try {
-      if (typeof nativeResponsiblePid === "function") {
-        const responsible = nativeResponsiblePid.call(native, pid);
-        if (Number.isInteger(responsible) && responsible > 1 && responsible !== pid) {
-          return responsible;
-        }
-      }
-      if (typeof nativeParentPid !== "function") return null;
-      const ppid = nativeParentPid.call(native, pid);
-      return Number.isInteger(ppid) && ppid > 0 ? ppid : null;
-    } catch {
-      return null;
-    }
-  };
   let verifyPeer;
   if (
     typeof nativeGetPeerCredentials === "function" &&
@@ -952,8 +971,22 @@ export async function main(argv, runtimePolicy: any = {}) {
     // 官方 SEA @ 86563839：peerIdentityAuth 由 verifyPeer 在场决定（presentation
     // 会话资格判据），useSocketLock 显式 true（M2 单实例租约）。
     peerIdentityAuth: verifyPeer !== void 0,
-    peerPresentationEligible,
     useSocketLock: true,
+    // M2 单实例 + standalone 空闲 300s 自退（desktop 托管模式由 launcher-liveness
+    // watchdog 管生命周期，不启用 idle 退出）。官方 4.0.0 SEA @86547403。
+    ...(launcherPid === null
+      ? {
+          idleExit: { timeoutMs: 3e5, reason: "idle_timeout_reached" },
+          // broker 优雅 stop 后原生句柄（AX 观察者/CG watcher）仍撑住事件循环，自然 drain
+          // 不会发生——必须像 startup-claim-timeout 一样显式 process.exit(0)。
+          onIdleExit: (reason) => {
+            process.stderr.write(`[helper-exit] ${reason} at ${/* @__PURE__ */ new Date().toISOString()}
+`);
+            process.exit(0);
+          },
+        }
+      : {}),
+    peerPresentationEligible,
     enablePipSession: wantsPip,
     virtualPointerEnabled: argv.includes(HELPER_GHOST_CURSOR_OVERLAY_ARG),
     version: version2,
@@ -965,7 +998,6 @@ export async function main(argv, runtimePolicy: any = {}) {
       authorizationSubject: authorizationSubject2,
     }),
     verifyPeer,
-    launcherPid,
     startupAllowed: brokerLaunchAllowed,
     admitControllerAction: controller.admitAction,
     getControllerStatus: controller.status,
@@ -1070,3 +1102,4 @@ export async function main(argv, runtimePolicy: any = {}) {
 // runWindowsDevHelper()；macOS SEA 入口在 src/helper-sea-entry.ts。此前 SEA 入口
 // 代码曾被整段内联到本文件尾部，导致 Windows Helper 启动时两条入口同时执行、
 // ZCODE_CUA_HELPER_ADDON 被指向 .app Resources 路径，入口行为偏离原版发行物。
+// [BATCH27-HELPERMAIN-APPLIED]

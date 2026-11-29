@@ -8,6 +8,17 @@ import { execFile } from "node:child_process";
 import process from "node:process";
 import { randomUUID } from "node:crypto";
 import { brokerRuntimeDir } from "../socket-path.js";
+// 还原修复：LaunchServices 发射（open）必须走官方 env 白名单净化，禁止把宿主
+// process.env 原样传给 execFile。官方证据：官方桌面宿主 out/host/index.js
+// @854210 t9（sanitizeHelperLaunchEnv，白名单集合 jMe @853941：HOME/TMPDIR/TMP/
+// TEMP/USER/LOGNAME/SHELL/TERM/LANG/LC_ALL/LC_CTYPE/__CF_USER_TEXT_ENCODING/
+// ZCODE_CUA_PIP_DEBUG + LC_* 前缀，PATH 固定为 bQ @844845 "/usr/bin:/bin:
+// /usr/sbin:/sbin"）；官方所有 LaunchServices 发射均套用——$Me（openHelperApp）
+// 传 {env:t9(e.env)}，preflight QQ @853672 传 t9(void 0)。本模块 open -W 拉起
+// Helper 属同类发射，套用同款 Uz（t9 的还原身，见 helper-launcher.ts）。
+// 注意仅发射边界净化：sentinel 目录解析（brokerRuntimeDir）仍用原始 env，
+// 与官方一致（t9 只出现在 exec options，不污染调用方 env 语义）。
+import { Uz } from "./helper-launcher.js";
 
 const LAUNCH_CANCEL_DIR_NAME = ".permission-request";
 const DEFAULT_REQUEST_TIMEOUT_MS = 8000;
@@ -62,7 +73,8 @@ export async function requestHelperPermissionViaLaunchServices(
     cancelFilePath,
   ];
   return new Promise((resolveRequest) => {
-    execFile("/usr/bin/open", args, { env, timeout: timeoutMs, killSignal: "SIGKILL" }, (error) => {
+    // 还原修复：env 经官方白名单净化（Uz=t9）后再传 execFile，见文件头注释的官方证据。
+    execFile("/usr/bin/open", args, { env: Uz(env), timeout: timeoutMs, killSignal: "SIGKILL" }, (error) => {
       if (error) {
         resolveRequest({
           ok: false,

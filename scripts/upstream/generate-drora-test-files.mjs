@@ -79,6 +79,7 @@ const explicit = norm([
   "packages/ui/test/teamConversationSummaryStagedApproval.test.tsx",
   "packages/ui/src/voice/AnnouncementIndicator.test.tsx",
   "packages/ui/src/settings/VoiceSection.test.tsx",
+  "packages/ui/src/settings/DesktopPetSettingsRow.test.tsx",
   "packages/ui/src/drora-persona/PersonaSettingsSection.test.tsx",
   "packages/ui/src/drora-persona/usePersonaControlAvailability.test.tsx",
   "packages/ui/src/drora-persona/usePersonaPreferences.test.tsx",

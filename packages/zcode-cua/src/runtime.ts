@@ -2,7 +2,9 @@
 // 真实工具流走 MCP → helper broker；这里按 node-repl-host 的消费契约做语义还原：
 // execute({ toolName, arguments }) → 以每次调用一条连接的方式与 Helper broker 交换，
 // 连接/鉴权/协议封装复用 broker/client.ts 的 brokerExchange（per-call 连接语义）。
-import { BrokerError, BROKER_SOCKET_ENV } from "./broker/client.js";
+// G1 修复：socketPath 装配接入本仓 socket-path.ts 的官方同款 resolveBrokerSocketPath
+// （依据见 createComputerUseRuntime 内注释）。
+import { resolveBrokerSocketPath } from "./broker/socket-path.js";
 // 官方 runtime 装配（dist server.js:121680-121788）：BrokerClient + 会话池 + 工具面。
 // 上游开源仓无 zcode-cua 源（仅 zcode-cua-plugin 壳），工具面/BrokerClient 以本仓
 // mcp/ 已还原件为准（其自身逐行锚定官方 dist，见各自文件头）。
@@ -75,7 +77,8 @@ interface RuntimeOptionsLike {
 // （切段 upstream/zcode-cua-0.6.5.index.js:44889-44896 createComputerUseRuntime 无
 // token 读；:37522/:37551-37556 authenticate 载荷仅 clientApiVersion+身份字段），
 // ZCODE_CUA_PERMISSION_BROKER_TOKEN / DRORA_CUA_PERMISSION_BROKER_TOKEN 两键的
-// 读取与常量随之退役；BROKER_SOCKET_ENV（ZCODE_ 面，R1 级键迁移产物）保留。
+// 读取与常量随之退役；BROKER_SOCKET_ENV（ZCODE_ 面，R1 级键迁移产物）保留——G1 起
+// 其读取随官方装配收进 resolveBrokerSocketPath（socket-path.ts），本文件不再直读。
 
 function readTrimmed(env: NodeJS.ProcessEnv, key: string): string | undefined {
   const raw = env[key];
@@ -83,26 +86,34 @@ function readTrimmed(env: NodeJS.ProcessEnv, key: string): string | undefined {
   return raw.trim().length > 0 ? raw : undefined;
 }
 
-export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
-  execute(input: {
-    toolName: string;
-    arguments?: unknown;
-    context?: RuntimeContextLike;
-    signal?: AbortSignal;
-  }): Promise<unknown>;
-  closeSession(_context?: RuntimeContextLike): Promise<void>;
-  dispose(): Promise<void>;
-} {
+// 修复原因（2026-11-28，落地上游 v4.0.0）：返回类型按上游 index.d.ts 的声明取公开接口 ComputerUseRuntime
+// （上游原文：`export declare function createComputerUseRuntime(options?): ComputerUseRuntime;`，其 closeSession 的
+// context 可选）。上游 v4.0.0 的 node-repl-host（src/server.ts 的 createInProcessComputerUseRuntime）按公开接口把
+// 可能为 undefined 的 context 透传进来；这里的返回类型若收窄成必选，CLI typecheck 报 TS2345。
+// 下方实现里的 closeSession 仍是官方形态（形参必选、无空守卫），context 缺失时照官方在 sessionKeyFor 处 TypeError。
+export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): ComputerUseRuntime {
   // 官方 dist server.js:121680-121788 逐句还原（2026-11-18 重写）：
   // 此前还原稿为 brokerExchange 直发链（单连接一帧、无会话/工具面），导致 SDK 工具名
   // 直发 Helper method_not_found（left_click 等非同名工具）、CUA_NOT_READY 信封不折叠、
   // cuaApps 投影断链——官方 runtime 恰恰经 withActionPolicy 走完整工具面（:121714）。
   const env = options.env ?? process.env;
-  const socketPath = options.brokerSocketPath ?? readTrimmed(env, BROKER_SOCKET_ENV);
+  // 修复原因（G1，socketPath 装配缺官方默认路径回落）：官方 dist server.js:121682-121683
+  // （切段 upstream/zcode-cua-0.6.5.index.js:44892）为
+  // `const socketPath = options.brokerSocketPath ?? resolveBrokerSocketPath({ env });`
+  // ——env 键缺失时回落固定默认 socket，永不为空（官方 resolveBrokerSocketPath 原文，
+  // 字节偏移 @3353104 / 切段 :6811-6824：env 显式值 → win32
+  // `\\.\pipe\zcode-cua-helper-default` → options.dir/broker.sock →
+  // brokerRuntimeDir(env)/broker.sock；BROKER_SOCKET_FILENAME/WINDOWS_NAMED_PIPE_PREFIX
+  // 见官方 :83644-83645）。此前还原稿只读 env 键，缺失时 socketPath 为 undefined，
+  // 连带 execute 入口自造官方不存在的 unavailable 守卫与构造侧 `socketPath ?? ""`。
+  // 本仓逐句同款还原件 src/broker/socket-path.ts:90-99（含 win32 管道 default 与
+  // brokerRuntimeDir/broker.sock 回落），此处接入。
+  const socketPath = options.brokerSocketPath ?? resolveBrokerSocketPath({ env });
   // :121683-121688 BrokerClient 装配（懒启动兜底 = ensureStandaloneHelperLaunched，
   // 官方 :121687；ensure/cooldown/warmup/claim 全套在 mcp/client.ts 已还原件内）。
   const broker = new BrokerClient({
-    socketPath: socketPath ?? "",
+    // G1：官方 :44893-44894 直接传 socketPath（装配后恒为 string），无 `?? ""` 兜底。
+    socketPath,
     operationHooks: sessionOperationHooks(),
     refreshMarkerPath: options.refreshMarkerPath,
     ensureBrokerAvailable:
@@ -120,7 +131,13 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
       context.workspaceIdentity?.trim() ||
       context.workspacePath?.trim() ||
       "__unknown_workspace__";
-    return [workspaceKey, context.remoteSessionId?.trim() || "__local__", (context.sessionId ?? "__unknown__").trim() || "__unknown__"].join("\0");
+    // 修复原因（G3，sessionId 自加兜底属还原错误）：官方 dist server.js:121694
+    // （切段 upstream/zcode-cua-0.6.5.index.js:44903 同款原文）第三段直取
+    // `context.sessionId.trim()`，无 `?? "__unknown__"`、无 `|| "__unknown__"` 兜底；
+    // 官方全文下划线常量仅 "__unknown_workspace__"（:121693）与 "__local__"（:121694），
+    // 无 "__unknown__"。自加兜底会把空串/缺失 sessionId 静默折叠成 "__unknown__" 会话，
+    // 而官方空串即键空段、缺失即 TypeError 失败，此处回归官方直取。
+    return [workspaceKey, context.remoteSessionId?.trim() || "__local__", context.sessionId.trim()].join("\0");
   };
   // :121697-121717 createSession：deps 五件套（broker/session/killSwitch/inputHolds/settler）
   // + handlers（TOOL_REGISTRY_MAP 全表 × TOOL_DEF_BY_NAME.buildHandler × withActionPolicy）。
@@ -200,16 +217,21 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
       context?: RuntimeContextLike;
       signal?: AbortSignal;
     }): Promise<unknown> {
-      if (!socketPath) {
-        throw new BrokerError("Computer Use broker socket is not configured for this session.", {
-          code: "unavailable",
-        });
-      }
-      if (input.signal?.aborted) {
-        throw new BrokerError("Computer Use request was aborted.", { code: "cancelled" });
-      }
-      const context: RuntimeContextLike = input.context ?? { sessionId: "__unknown__" };
-      const session = await sessionFor(context);
+      // G1：官方 execute（dist server.js:121756-121758 / 切段 :44967-44968）直接
+      // `sessionFor(input22.context)`，无 socketPath 守卫——装配后 socketPath 恒非空，
+      // 且 "broker socket is not configured" 在官方全文零命中；自造 unavailable 守卫已移除。
+      // G2：官方 execute 无 signal.aborted 入口预检——signal 原样透传 handler
+      // （dist server.js:121768-121770 `signal: input22.signal` / 切段
+      // upstream/zcode-cua-0.6.5.index.js:44979），"request was aborted"
+      // 在官方 dist 全文零命中（:48621 的 aborted 检查属 MCP SDK 通用层 SdkError，
+      // 非 CUA runtime 面）；自造 BrokerError("Computer Use request was aborted.",
+      // code cancelled) 拒绝信封已移除，取消语义交由 handler/broker 链处理。
+      // 修复原因（G3，缺省 context 自加兜底属还原错误）：官方 dist server.js:121756
+      // （切段 upstream/zcode-cua-0.6.5.index.js:44968）直接 `sessionFor(input22.context)`，
+      // 无 `?? { sessionId: "__unknown__" }` 兜底——context 缺失时官方在 sessionKeyFor
+      // 即 TypeError 失败；自加兜底会让无身份调用静默建成 "__unknown__" 会话而非失败，
+      // 此处删除兜底、context 原样直传（requestMetaFor 同官方 :44980 直取 input.context）。
+      const session = await sessionFor(input.context);
       const def = TOOL_REGISTRY_MAP.get(input.toolName) as any;
       const handler = session.handlers.get(input.toolName);
       if (!def || !handler) {
@@ -221,12 +243,19 @@ export function createComputerUseRuntime(options: RuntimeOptionsLike = {}): {
       const parsed = def.schema.parse(input.arguments ?? {});
       return await handler(parsed, {
         signal: input.signal,
-        _meta: { [REQUEST_CONTEXT_META_KEY]: requestMetaFor(context) },
+        _meta: { [REQUEST_CONTEXT_META_KEY]: requestMetaFor(input.context) },
       });
     },
     // :121767-121773 closeSession：单会话清理（killSwitch/inputHolds/settler 状态随 deps 回收）。
-    async closeSession(context?: RuntimeContextLike): Promise<void> {
-      if (!context) return;
+    // 修复原因（P2-17，context 空守卫属自加还原错误）：官方 dist server.js:121767-121773
+    // （切段 upstream/zcode-cua-0.6.5.index.js:44983-44986）closeSession 直接
+    // `const key = sessionKeyFor(context);`，仅有 session 存在性检查 `if (!session) return;`，
+    // 无 `if (!context) return;` 空守卫——context 缺失时官方在 sessionKeyFor 即
+    // TypeError 失败而非静默 no-op。此处删除自加守卫并把形参收窄为必选，回归官方直取。
+    // （2026-11-28 落地上游 v4.0.0 时：上方 createComputerUseRuntime 的返回类型声明改回公开接口
+    // ComputerUseRuntime，与上游 index.d.ts 的声明一致——否则 node-repl-host 的进程内运行时包装
+    // 过不了 CLI typecheck；本实现的必选形态不变。）
+    async closeSession(context: RuntimeContextLike): Promise<void> {
       const key = sessionKeyFor(context);
       const session = sessions.get(key);
       if (!session) return;
@@ -262,18 +291,68 @@ function multiCursorOverlayDisableRequested(env: NodeJS.ProcessEnv): boolean {
   return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
 }
 
+// 修复原因（P2-18，exit log 目录误用安装链 XC 根）：官方 0.6.5 切段 :44851-44865
+// 日志目录链用的是独立的 resolveStandaloneInstallRoot（SAFE_VARIANT 形态），与安装链
+// resolveCuaHelperInstallRoot（切段 :7229-7241，本仓还原件 helper-launcher.ts XC）是
+// 两个函数：这里只读 ZCODE_CUA_HELPER_INSTALL_VARIANT 原始值，不做安装链的变体推断
+// （bn→dev-desktop / ZCODE_ENV=test→preview）。分支逐字对齐官方——未设 variant→
+// baseRoot；SAFE_VARIANT 不过或 "."/".."→null（回落 brokerRuntimeDir）；dev-desktop→
+// dev 子根；preview→preview 子根；其余→baseRoot。此前还原稿借用 XC，导致 dev runtime
+// （ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL=1）未显式设 variant 时 exit log 误落
+// computer-use/dev/logs，官方落 computer-use/logs。ZCODE_HOME 与 variant 键保持官方
+// 原名（仓内改名豁免仅 ZCODE_CUA_PERMISSION_BROKER_SOCKET/REFRESH_MARKER 两键）。
+const SAFE_VARIANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+
+async function resolveStandaloneInstallRoot(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  const { join } = await import("node:path");
+  const { HELPER_INSTALL_VARIANT_ENV } = await import("./broker/server/helper-launcher.js");
+  const zcodeHome =
+    env.ZCODE_HOME?.trim() || (env.HOME?.trim() ? join(env.HOME.trim(), ".zcode") : null);
+  if (!zcodeHome) return null;
+  const baseRoot = join(zcodeHome, "computer-use");
+  const rawVariant = env[HELPER_INSTALL_VARIANT_ENV]?.trim();
+  if (!rawVariant) return baseRoot;
+  if (!SAFE_VARIANT.test(rawVariant) || rawVariant === "." || rawVariant === "..") {
+    return null;
+  }
+  return rawVariant === "dev-desktop"
+    ? join(baseRoot, "dev")
+    : // 与 services 侧 resolveCuaHelperInstallRoot 同步（2026-08-21）：preview 独立子根，
+      // 避免 Stable/Preview 并存时互相重装共享 Helper；standalone/stable 留 canonical root。
+      rawVariant === "preview"
+      ? join(baseRoot, "preview")
+      : baseRoot;
+}
+
 function helperLogDateStamp(now: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-async function helperExitLogPathFor(_socketPath: string, env: NodeJS.ProcessEnv): Promise<string> {
+// 官方 :44873-44875：root ? join(root, "logs") : brokerRuntimeDir(env)。
+async function helperLogDirectory(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   const { join } = await import("node:path");
   const { brokerRuntimeDir } = await import("./broker/socket-path.js");
-  const { XC: resolveCuaHelperInstallRoot } = await import("./broker/server/helper-launcher.js");
-  const root = resolveCuaHelperInstallRoot(env);
-  const dir = root ? join(root, "logs") : brokerRuntimeDir(env);
-  return join(dir, `zcode-cua-helper-${helperLogDateStamp(new Date())}.jsonl`);
+  const root = await resolveStandaloneInstallRoot(env);
+  return root ? join(root, "logs") : brokerRuntimeDir(env);
+}
+
+// 官方 :44877-44880 helperExitLogPathFor(socketPath, env = process.env)：void socketPath，
+// join(helperLogDirectory(env), `zcode-cua-helper-<date>.jsonl`)。本仓因惰性 import 保持
+// async；调用点回落官方单参形态（:45035 `exitLogPath: helperExitLogPathFor(socketPath)`，
+// 读宿主 process.env——与 test/lazy-discovery-bridge.mjs 对照组注释同款语义）。
+async function helperExitLogPathFor(
+  _socketPath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
+  void _socketPath;
+  const { join } = await import("node:path");
+  return join(
+    await helperLogDirectory(env),
+    `zcode-cua-helper-${helperLogDateStamp(new Date())}.jsonl`,
+  );
 }
 
 /**
@@ -286,12 +365,17 @@ async function helperExitLogPathFor(_socketPath: string, env: NodeJS.ProcessEnv)
  * （官方同款 fail 语义）。
  */
 async function ensureStandaloneHelperLaunched(
-  socketPath: string | undefined,
+  socketPath: string,
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
   if (process.platform === "win32") return;
   if (process.platform !== "darwin") return;
-  if (!socketPath) return;
+  // P2-19 对齐修复：官方切段 upstream/zcode-cua-0.6.5.index.js:45000-45005 函数头仅有
+  // 平台判定（win32 fork 后 return / 非 darwin return），随后直接 import("node:fs")，
+  // 全函数无任何 socketPath 空检查；且装配点（本文件 :115，官方 :44892 同款）
+  // `brokerSocketPath ?? resolveBrokerSocketPath({ env })` 恒返回 string（本仓还原件
+  // socket-path.ts:90-99 四条返回路径均为 string）。此前还原稿自加的
+  // `if (!socketPath) return;` 属死代码守卫，按官方删除，形参同步收窄为 string。
   const { existsSync } = await import("node:fs");
   const bundledDevAppPath = env.ZCODE_CUA_BUNDLED_HELPER_APP_PATH?.trim();
   if (bundledDevAppPath && existsSync(bundledDevAppPath)) {
@@ -302,7 +386,8 @@ async function ensureStandaloneHelperLaunched(
     // build-identity.json、Info.plist）同族同值（实测均 pipeline-337296-2681f4af），
     // 安装计划缺省回落 WC 钉扎即正确配对。本仓 Helper 是自建产物
     // （build-cua-helper-app.mjs:54 helperBuildId 缺省 "local-dev"，:212 写入 plist
-    // ZCodeCUAHelperBuildId），缺省回落 WC 常量（refresh-marker.ts:29
+    // ZCodeCUAHelperBuildId），缺省回落 WC 常量（refresh-marker.ts:31，
+    // 0.6.6 起为官方钉扎 "pipeline-346289-60f20117"，0.6.5 时为
     // "pipeline-326130-a2d1ba73"）必与自建身份失配——Dh 校验
     // （helper-verifier.ts:42-46 buildId 比对先于 :59 allowUnsignedLocalDev 旁路，
     // 行序核实）恒抛 verification_failed，被 ensureBrokerForRetry 吞掉后 Helper 永远
@@ -348,7 +433,8 @@ async function launchHelperApp(
       // 官方 121819-121823：产品链恒开项（PiP / ghost cursor）与按天分文件 exit log。
       pipMode: true,
       ghostCursorOverlay: true,
-      exitLogPath: await helperExitLogPathFor(socketPath, env),
+      // P2-18：回落官方单参形态（:45035）——exit log 目录读宿主 process.env。
+      exitLogPath: await helperExitLogPathFor(socketPath),
       // 官方 121826-121829：dev runtime（bn）的 Helper 是开发签名，不带成对 escape
       // 会被 launcher 签名校验拒启动（2026-09-10 链④事故，官方注释原文）。
       ...(await bnAlias(env)

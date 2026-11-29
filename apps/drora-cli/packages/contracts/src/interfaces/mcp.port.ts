@@ -187,17 +187,29 @@ export const NODE_REPL_BROWSER_USE_META_KEY = "zcode/browserUse";
 export const NODE_REPL_TOOL_SURFACE_META_KEY = "zcode/toolSurface";
 export const NODE_REPL_BROWSER_TURN_SCREENSHOT_META_KEY = "zcode/browserTurnScreenshot";
 
+// 以下四个 node_repl 结果 _meta 键保持官方 zcode/ 前缀（2026-11-29 起全部扩展键回官方，台账 77；此前的「本仓统一 drora/」映射已退役）。
+// 映射（那条只覆盖 browserUse/toolSurface/browserTurnScreenshot 三个浏览器桥键）。
+// 官方证据：node-repl-host 0.7.0 发行 bundle dist/mcp/server.js 字节偏移
+// @4861240 "zcode/browserScreenshotContentIndices"、@4861341 "zcode/nodeReplCuaApp"、
+// @4861408 "zcode/nodeReplBrowserUse"、@4861483 "zcode/nodeReplComputerUse"。
+// 此前误改为 drora/ 前缀属未登记 wire 键分歧，现按官方值勘误；常量名 DRORA_MCP_* 为本仓
+// 命名，生产方（node-repl-host/src/result.ts）与消费方（core result-display /
+// image-normalization / session-features）均引用本常量，改值即全链生效。
+
 export const ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
   "zcode/browserScreenshotContentIndices";
 /**
  * 本次 node_repl cell 操作的目标应用身份，供工具卡显示 App 图标。
  *
  * **只能由 node-repl-host 写入**：宿主的 CUA bridge 从 broker 响应里读 producer 的
- * `drora.cua/app-associations-v1`，投影成这里的最小形态。producer 那个键本身经
+ * `zcode.cua/app-associations-v1`，投影成这里的最小形态（官方值，权威常量
+ * packages/zcode-cua/host-display-contract.js 的 CUA_APP_ASSOCIATIONS_META_KEY；此前注释
+ * 误写 drora.cua/ 前缀，属 P3-4 四键勘误的同族漏网，运行时不存在那个键）。producer 那个键本身经
  * `nodeRepl.setResponseMeta` / `nodeRepl.emitStructuredResult` 也能到达 `_meta`，而这两个
  * API 挂在模型可见的 sandbox globals 上，因此不可信、必须在宿主侧丢弃（同
  * `ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY` 的处置）。
  */
+// 值对齐官方 zcode/nodeReplCuaApp（bundle @4861341，依据见上）。
 export const ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY = "zcode/nodeReplCuaApp";
 /**
  * 本次 node_repl cell 调用过浏览器运行时（list/execute 请求到达主线程的浏览器代理 broker，不论成败），
@@ -209,12 +221,14 @@ export const ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY = "zcode/nodeReplCuaApp";
  * 「可信边界」）。不复用 `zcode/browserUse`：那个键在命令失败时也会写，且属于 Browser Use meta 契约，
  * 含义不随统计口径变化。
  */
+// 值对齐官方 zcode/nodeReplBrowserUse（bundle @4861408，依据见上）。
 export const ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY = "zcode/nodeReplBrowserUse";
 /**
  * 本次 node_repl cell 调用过 Computer Use 运行时（任一 CUA 方法的请求到达主线程的 CUA broker，含失败和
  * broker 侧拒绝），值为 `true`。会话能力标签 `computer_use` 据此派生；写入规则同
  * `ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY`。
  */
+// 值对齐官方 zcode/nodeReplComputerUse（bundle @4861483，依据见上）。
 export const ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY = "zcode/nodeReplComputerUse";
 /**
  * 官方 Server MCP 响应头里的 `x-request-id`，附在失败的 tool result 上（值为 string）。

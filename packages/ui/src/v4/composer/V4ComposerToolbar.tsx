@@ -1027,7 +1027,6 @@ function V4ComposerModelControlsImpl({
     },
     [
       configOptionsError,
-      displayProvider,
       draftMode,
       effectiveConfig?.model,
       effectiveConfig?.provider,

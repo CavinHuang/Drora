@@ -250,6 +250,13 @@ export function toMcpRunResult(
       ? {
           _meta: {
             ...responseMeta,
+            // 官方证据：ZCode 官方插件包 packages/node-repl-host/dist/mcp/server.js
+            // @4868284（// src/result.ts 段 toMcpRunResult 返回体）字面量为
+            // "zcode/nodeReplEmittedImage": true，全 bundle 仅 1 处（pass28
+            // p28-b6-k2.md K2-13 先证官方插件包 @5055153 同键）。该跨进程
+            // tool_result _meta wire 键不在 drora-rename 浏览器双前缀键映射豁免内，
+            // 2026-11-19 恢复官方字面量；此前 drora/ 名系误登记为自研新增（见
+            // specs/plugin-marketplaces.md §14 勘误）。src 零读取方，两侧同为纯生产侧标记。
             ...((run.images?.length ?? 0) > 0 || structuredContent.some((block) => block.type === "image")
               ? { "zcode/nodeReplEmittedImage": true }
               : {}),

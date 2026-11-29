@@ -9,8 +9,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select.js";
-import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { useDesktopPetLibrary } from "@/hooks/useDesktopPetLibrary.js";
+import { useDroraIntl } from "@/i18n/IntlProvider.js";
+import { logger } from "@/logger.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
 export function DesktopPetSettingsRow({
@@ -38,19 +39,39 @@ export function DesktopPetSettingsRow({
   useEffect(() => {
     setSizeDraft(size);
   }, [size]);
+  // 视频预览加载失败（drora-pet:// 未服务、资产缺失、解码失败）时切换为可见占位，
+  // 不留空白 <video>——spec 要求预览可见（specs/desktop-pet-video-packs.md Settings UI）。
+  // 预览对象更换（换角色/重新 list）时复位重试。
+  const [previewFailed, setPreviewFailed] = useState(false);
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [preview]);
   const message = (key: string) => intl.formatMessage({ id: `settings.desktopPet.${key}` });
   const custom = character.startsWith(C.customPrefix);
+  // 内置视频包条目（dayu，wire 值 = shared 契约 builtinVideoPackWireId）仅在打包资产
+  // 可达（catalog.bundledVideoPackAvailable，由 library list 产出）时透出；条目可见而
+  // 不可达会静默回落 Violet，radio 却显示选中（specs/desktop-pet-video-packs.md：
+  // unavailable selections fall back）。缺省（catalog 未就绪）不据此隐藏。
+  const bundledVideoPackAvailable = catalog?.bundledVideoPackAvailable !== false;
   const entries = [
-    ...DESKTOP_PET_BUILTINS.map((pet) => ({
+    ...DESKTOP_PET_BUILTINS.filter(
+      (pet) => pet.kind !== C.kind.video || bundledVideoPackAvailable,
+    ).map((pet) => ({
       id: pet.id,
       label: locale.startsWith("zh") ? pet.nameZh : pet.nameEn,
     })),
     ...(catalog?.pets ?? []).map((pet) => ({ id: pet.id, label: pet.displayName })),
   ];
   const missing = !entries.some((pet) => pet.id === character);
-  const canUpgrade = catalog?.pets.some(
-    (pet) => pet.id === character && pet.spriteVersionNumber === 1,
-  );
+  // 升级入口只服务精灵图集包（specs/desktop-pet-video-packs.md：v1→v2 upgrade 不适用
+  // 视频包）。库条目的 spriteVersionNumber 与 kind 无关（视频包条目是解析占位、恒为
+  // 1），仅按版本号判断会对视频包渲染必失败的升级按钮。kind 字段由 shared 契约接线
+  // （可选字段），缺省（旧 catalog wire 数据 / 精灵包）按 spritesheet 向后兼容。
+  const selectedEntry = catalog?.pets.find((pet) => pet.id === character);
+  const selectedKind = (selectedEntry as { kind?: string } | undefined)?.kind;
+  const canUpgrade =
+    (selectedKind ?? C.kind.spritesheet) === C.kind.spritesheet &&
+    selectedEntry?.spriteVersionNumber === 1;
   // 固定 192px 控件列会把窄窗口的说明挤成短行；复用现有 wide 布局，在小屏上下排列。
   return (
     <SettingsGroupCard>
@@ -96,15 +117,55 @@ export function DesktopPetSettingsRow({
           aria-hidden="true"
           data-testid="desktop-pet-preview"
         >
-          <div
-            className="bg-no-repeat"
-            style={{
-              width: preview.width,
-              height: preview.height,
-              backgroundImage: `url("${preview.image}")`,
-              backgroundSize: `${preview.columns * 100}% ${preview.rows * 100}%`,
-            }}
-          />
+          {/* 视频包预览契约（specs/desktop-pet-video-packs.md）使 DesktopPetPreviewConfiguration
+              变为「精灵切片 | 视频剪辑」union；按 clips 字段收窄，精灵分支逐字保持不变。
+              视频分支按 spec 显示暂停首帧（preload="metadata"、不自动播放），剪辑 URL 为
+              drora-pet:// 引用（协议只服务已通过整包校验的已登记包根，不随桌面宠物开关
+              变化——2026-11-25 修复，此前宠物关闭时预览必然 404）。加载失败显示可见占位
+              而非空白 <video>（见 previewFailed 分支）。 */}
+          {"clips" in preview ? (
+            previewFailed ? (
+              <div
+                className="flex items-center justify-center rounded-md border border-dashed bg-muted"
+                style={{ width: preview.width, height: preview.height }}
+                data-testid="desktop-pet-preview-unavailable"
+              >
+                <span className="text-ui-caption text-foreground-subtle">
+                  {message("unavailable")}
+                </span>
+              </div>
+            ) : (
+              <video
+                src={preview.clips.idle?.url}
+                muted
+                playsInline
+                preload="metadata"
+                style={{ width: preview.width, height: preview.height }}
+                onError={(event) => {
+                  // 预览视频加载失败是可恢复异常（AGENTS.md 日志分级：warn）。2026-11-25
+                  // 之前这里只切换占位、不留日志，排查「宠物不可用」时渲染进程与主进程都
+                  // 无迹可循；记下地址与媒体错误码，便于定位是地址、协议还是解码环节。
+                  const media = event.currentTarget.error;
+                  logger.warn("[desktop-pet] video preview failed to load", {
+                    src: preview.clips.idle?.url,
+                    code: media?.code,
+                    message: media?.message,
+                  });
+                  setPreviewFailed(true);
+                }}
+              />
+            )
+          ) : (
+            <div
+              className="bg-no-repeat"
+              style={{
+                width: preview.width,
+                height: preview.height,
+                backgroundImage: `url("${preview.image}")`,
+                backgroundSize: `${preview.columns * 100}% ${preview.rows * 100}%`,
+              }}
+            />
+          )}
         </div>
       ) : null}
       <SettingsRow

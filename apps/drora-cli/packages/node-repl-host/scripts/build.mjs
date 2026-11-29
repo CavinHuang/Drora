@@ -38,21 +38,31 @@ const require = __droraCreateRequire(import.meta.url);`;
 const resolveCuaHelperBuildId = (env = process.env) =>
   env.ZCODE_CUA_HELPER_BUILD_ID?.trim() ?? "";
 
-// CUA producer 运行时用上游原样切段（packages/zcode-cua/upstream/，含完整
-// 工具层、broker 协议方法表、会话注册表、CUA_NOT_READY、possibly_sent、
-// app-associations），替换本仓 0.5.14 时代的透传还原稿。用 onResolve 插件做**精确**包名
-// 匹配（esbuild 的 alias 选项是前缀替换，会误伤 ./host-display-contract、./frame-contract
-// 子路径——它们仍走 node_modules 的类型/常量还原稿，键值两侧同名已核）。
-// 第六十七轮起切 0.6.5 段（官方 3.17.2 对齐，specs/cua-3.17.2-alignment.md P3）：
-// 方法表 42→43（element_scroll）、懒启动路径 ghostCursorOverlay 恒开、ghost 会话域
-// 接线。0.6.3 段保留在 upstream/ 供对照与回退。
+// CUA producer 运行时引擎源（2026-11-20 用户裁定 A：切段内联 → 包根还原稿）。
+// 修复原因（受控对照实验实锤，docs/cua-full-alignment-2026-11-19.md 实机终验延续）：
+// 此前内联 upstream 0.6.5 原样切段，但切段对 Helper 身份的期望是官方
+// dev.zcode.cua-helper(.dev)（切段 :7448 resolveExpectedCuaHelperBundleId），与 Drora
+// 改名后的 Helper dev.drora.cua-helper.dev 恒 mismatch——切段 Dh 校验抛错被懒拉重试环
+// 静默吞掉，产品链症状=每次 CUA 调用 60s 超时零外部动作（无 Helper 拉起/无安装/无
+// socket，timeline 观察实证）；dev 门内 ZCODE_CUA_HELPER_BUNDLE_ID env 覆盖后仍挂，
+// 切段消费侧静默坏点未找齐、修复面不可控。包根还原稿=官方切段语义的逐行还原
+// （src/runtime.ts 注释全带切段行号锚）+ Drora 身份适配（orphan-reaper Nh 期望
+// Drora id 树）+ P2-19 embeddedBuildId 等全套修复。受控对照（同 bundle 同 env 同
+// cell，stdio MCP 客户端驱动缓存 server.js）：切段 60s 超时零动作 vs 包根 666ms
+// 端到端全通（accessibility/screenRecording granted）。upstream 切段保留为对齐锚
+// 与对照资产（含 0.6.3/0.6.5 两段），不再内联进产品 bundle。win32 边界：包根懒拉
+// win32 分支 return（services 托管线负责，W1-W3 未完成），切段内联版在该面同样
+// 未验证过，不构成回退。onResolve 精确包名匹配（esbuild alias 是前缀替换，会误伤
+// ./host-display-contract、./frame-contract 子路径——它们仍走 node_modules 的
+// 类型/常量还原稿，键值两侧同名已核）。
 const droraCuaUpstreamAliasPlugin = {
   name: "drora-cua-upstream-alias",
   setup(build) {
     build.onResolve({ filter: /^@drora\/drora-cua$/ }, () => ({
       // node_modules 的 @drora/drora-cua symlink 指向根 workspace 的
-      // packages/zcode-cua（drora-cli 无独立 workspace）；upstream 切段在该包内。
-      path: resolve(packageRoot, "../../../../packages/zcode-cua/upstream/zcode-cua-0.6.5.index.js"),
+      // packages/zcode-cua（drora-cli 无独立 workspace）；内联其包根构建产物
+      // （index.js 平铺产物，exports "import" 入口）。
+      path: resolve(packageRoot, "../../../../packages/zcode-cua/index.js"),
     }));
   },
 };

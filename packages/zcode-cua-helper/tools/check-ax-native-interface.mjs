@@ -10,11 +10,18 @@ import path from "node:path";
 import process from "node:process";
 
 const pkgRoot = path.resolve(import.meta.dirname, "..");
+// 默认 addon 路径按平台选择：mac 开发机只产 ax_native_mac.node（本仓原生对齐
+// 战役的自建产物），win 面 ax_native.node 需 win 机构建后才存在——此前硬编码
+// win 路径导致 darwin 上无参调用（pnpm check:native-interface）必
+// MODULE_NOT_FOUND exit 1（2026-11-22 批次 13 整合门修复；修复依据：
+// expectedName 判定链按 addon 路径选 mac/win 清单，mac 产物配
+// ax-native-expected.txt 136 面已在 verify-mac-alignment 链内验证一致）。
+const defaultAddonName = process.platform === "darwin" ? "ax_native_mac.node" : "ax_native.node";
 const addonPath = process.argv[2]
   ? // require 把不以 ./ 或 / 开头的参数当包名解析（CI 从仓库根传相对路径即
     // MODULE_NOT_FOUND），这里统一先按 cwd 解析成绝对路径。
     path.resolve(process.argv[2])
-  : path.resolve(pkgRoot, "native", "ax_native.node");
+  : path.resolve(pkgRoot, "native", defaultAddonName);
 
 // 源码中经适配层间接调用的包装名（nativeAxSource / nodeAutomationAdapter 提供，
 // 非 addon 直接导出）：调用点豁免清单。
@@ -114,6 +121,24 @@ if (expectedName === "ax-native-expected-win.txt") {
     .map((l) => l.trim())
     .filter(Boolean);
   for (const name of macExpected) {
+    if (!actualSet.has(name)) OPTIONAL_GUARDED.add(name);
+  }
+}
+// 批次10 2026-11-21：对称豁免——mac addon 模式下，win 家族导出（97 win 面 −
+// 136 mac 面差集，如 postMessageClickAsync/frameWindowContext/winAxElementFromToken
+// 共 25 项）在共享 TS 源（nodeAutomationAdapter/electronInputHandlers/win.ts 等）
+// 中经 wrapOptionalNativeMethod 平台守卫调用。此前只有 win 模式豁免 mac-only
+// 调用点的单向逻辑，mac 模式下这 25 个守卫调用点被误报「未知的 native 调用」，
+// 导致 verify-mac-alignment 恒 FAIL 假红（官方参照同命令同名单同 FAIL 掩盖了
+// 真实漂移信号）。修复依据：25 项全部在 ax-native-expected-win.txt 清单内，
+// 调用点均经 wrapOptionalNativeMethod(native.X) 可选守卫，mac 运行时不会触达。
+if (expectedName === "ax-native-expected.txt") {
+  const winExpected = fs
+    .readFileSync(path.resolve(pkgRoot, "tools", "ax-native-expected-win.txt"), "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  for (const name of winExpected) {
     if (!actualSet.has(name)) OPTIONAL_GUARDED.add(name);
   }
 }

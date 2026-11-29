@@ -4,6 +4,8 @@ import {
   VOICE_INPUT_SOURCE_KIND,
   VOICE_SETTINGS_KEYS,
 } from "./voice.js";
+import { DESKTOP_PET_BUILTINS, DESKTOP_PET_CONTRACT } from "./desktopPet.js";
+import type { DesktopPetLibraryEntry } from "../desktopPet.js";
 import {
   conversationInputIntentSchema,
   conversationInputSourceSchema,
@@ -23,6 +25,10 @@ import {
  * §6.1 九键与 validationAppSettings schema 字段名的 parity 断言在本文件内
  * （persisted defaults + patch optional 两 schema 的字段名集合 === VOICE_SETTINGS_KEYS
  * 值集合，另抽查 §6.1 默认值）。
+ *
+ * 桌宠内置条目的 kind 判别守护也在本文件（specs/desktop-pet-video-packs.md
+ * §Bundled video built-in「carrying its kind」）：四只猫 = spritesheet、dayu = video，
+ * wire 选择值 = builtinVideoPackWireId；库条目 kind 为 additive 可选透传字段。
  */
 
 describe("voice contract constants", () => {
@@ -153,6 +159,43 @@ describe("voiceInputSourceSchema (strict, additive)", () => {
     expect(conversationInputSourceSchema.safeParse({ kind: "genUi", path: "a.ts" }).success).toBe(
       true,
     );
+  });
+});
+
+describe("desktop pet builtins kind discriminant (specs/desktop-pet-video-packs.md)", () => {
+  it("carries kind on every builtin entry: four sprite cats + one video dayu entry", () => {
+    expect(DESKTOP_PET_BUILTINS).toHaveLength(5);
+    // 四只猫固定 spritesheet 判别。
+    expect(
+      DESKTOP_PET_BUILTINS.filter((pet) => pet.kind === DESKTOP_PET_CONTRACT.kind.spritesheet).map(
+        (pet) => pet.id,
+      ),
+    ).toEqual(["violet", "noir", "snow", "ginger"]);
+    // dayu 是唯一 video 条目，wire 选择值 = builtinVideoPackWireId（"custom:dayu"）；
+    // 裸 "dayu" 只是协议侧 pack id，禁止作为选择值下发（spec §Bundled video built-in）。
+    const videoEntries = DESKTOP_PET_BUILTINS.filter(
+      (pet) => pet.kind === DESKTOP_PET_CONTRACT.kind.video,
+    );
+    expect(videoEntries.map((pet) => pet.id)).toEqual([
+      DESKTOP_PET_CONTRACT.builtinVideoPackWireId,
+    ]);
+    expect(DESKTOP_PET_CONTRACT.builtinVideoPackWireId).toBe("custom:dayu");
+  });
+
+  it("keeps DesktopPetLibraryEntry.kind optional-additive (video packs pass it through)", () => {
+    // kind 缺省 = spritesheet 包的既有条目形状，additive 不破坏旧消费方。
+    const spriteEntry: DesktopPetLibraryEntry = {
+      id: "custom:mochi",
+      displayName: "mochi",
+      description: null,
+      spriteVersionNumber: 1,
+      updatedAt: 0,
+    };
+    expect(spriteEntry.kind).toBeUndefined();
+    // 视频包条目透传 kind=video：设置页据此跳过 v1→v2 升级入口（视频包条目的
+    // spriteVersionNumber 是解析占位，恒 1，单看它会渲染必失败的升级按钮）。
+    const videoEntry: DesktopPetLibraryEntry = { ...spriteEntry, kind: "video" };
+    expect(videoEntry.kind).toBe("video");
   });
 });
 

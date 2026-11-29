@@ -83,12 +83,12 @@ export async function DW(e): Promise<number[]> {
           t([]);
           return;
         }
+        // 修复还原错误：lsof 失败错误消息 stderr 前缀官方为单换行——官方 app.asar listUnixSocketOwnerPids（Q9，i(Q9,"listUnixSocketOwnerPids") 字节偏移 318321000）字节偏移 318320951 原文为 failed: ${o.message}${a?`\n${a}`:""}（内层模板仅单个换行，无空行、无尾随换行），还原本误写成两个换行（\n\n），此处改回单换行。
         n(
           new Error(
             `${dn.lsof} ${r.join(" ")} failed: ${o.message}${
               a
                 ? `
-
 ${a}`
                 : ""
             }`,
@@ -111,8 +111,11 @@ export var yse = {
     },
     async readProcessHostingPaths(e) {
       let { stdout: t, stderr: n } = await Hr(dn.codesign, ["--hosting", String(e)]);
+      // 修复还原错误：codesign --hosting 的 stdout/stderr 拼接官方为单换行——官方 app.asar
+      // readProcessHostingPaths（cNe 内，位于字节偏移 318321298）字节偏移 318321394 原文为
+      // return`${t}\n${n}`.split(/\r?\n/u).map(r=>r.trim()).filter(r=>X9(r))（模板内仅单个换行），
+      // 还原本误写成两个换行（\n\n 空行）；双换行经 split+trim+isAbsolute 过滤后功能等价但字面不一致，此处改回单换行。
       return `${t}
-
 ${n}`
         .split(/\r?\n/u)
         .map((r) => r.trim())
@@ -344,11 +347,11 @@ export async function zW(e) {
     mode: 448,
   }),
     await UW(n, 448));
+  // 修复还原错误：broker-credentials.json 内容结尾官方为单换行——官方 app.asar writeDevBrokerCredentialsFile（i7）字节偏移 318326254 原文为 o=`${JSON.stringify(r)}\n`（单个实际换行字符），还原本误写成两个换行，此处改回单换行。
   let r = {
       socket: e.socketPath,
     },
     o = `${JSON.stringify(r)}
-
 `,
     s = `${t}.${process.pid}.tmp`;
   (await Cse(s, o, {
@@ -650,7 +653,10 @@ export var $se = "dev.drora.cua-helper",
               }
             : {}),
           // 第二轮 R7.4：multi-cursor overlay 诊断开关随发射向量下发（官方同款条件）。
-          ...(disableMultiCursorOverlayRequested(this.options.env)
+          // G29 还原修复：官方 doStart 发射向量处为无参 GQ()（默认 process.env），与同向量
+          // 的 KQ() 一致（官方 app.asar 偏移 ≈318332646：`...KQ()?{disableCpsActivation:!0}:{},...GQ()?{disableMultiCursorOverlay:!0}:{}`）。
+          // 此前误传 this.options.env 属还原笔误；生产两者同源，仅测试向量可分叉。
+          ...(disableMultiCursorOverlayRequested()
             ? {
                 disableMultiCursorOverlay: !0,
               }

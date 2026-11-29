@@ -10,6 +10,8 @@
   "include": [
     "src/main/desktopPet*.ts",
     "src/preload/desktopPet*.ts",
+    "src/desktop-pet-video/desktopPet*.ts",
+    "src/desktop-pet-video/contract.ts",
     "src/shared/desktopPet*.ts",
     "src/drora-extensions/desktopPet.ts",
     "src/drora-extensions/desktopPetPersonaExpression.ts"

@@ -81,8 +81,12 @@ seconds`；若底层错误带插件诊断码（PluginSourceMaterializationError�
   0.6.3 SKILL.md、plugin.json/package.json version=0.6.3；seed 清单
   （OFFICIAL_CUA_REQUIRED_SEED_PATHS）钉住 client/docs。旧 `dist/mcp/server.js`
   （0.5.x wrapper 产物，无消费方）与 node_modules 按发行物布局保留。
-- SKILL.md 与 docs 的引导 env 链前置 `ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT`
-  （Drora 宿主注入，built-in-node-repl.ts），保留 `ZCODE_*/CLAUDE_*` 兜底。
+- SKILL.md 与 docs 的引导 env 链逐字保留官方名：`ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT ??
+  CLAUDE_PLUGIN_ROOT`（与官方 0.6.3 seed 一致）。勘误（2026-11-19）：本条旧文「前置
+  `DRORA_CUA_PLUGIN_ROOT ?? DRORA_PLUGIN_ROOT`」描述的是 2026-09 中间态，与 seed 现状不符；
+  同步退役我方宿主/producer 的 `DRORA_CUA_PLUGIN_ROOT` 双名面——宿主文档根只读官方名
+  `ZCODE_CUA_PLUGIN_ROOT`（官方 node-repl-host 0.7.0 dist/mcp/server.js @4870557，
+  全 bundle 无 DRORA_ 名），built-in-node-repl.ts 注入亦只剩该官方名。
 - 宿主 cua-bridge 的 bridge 以 Symbol.for 注册表键挂入 kernel globals：除 Drora 键
   `drora.node-repl.computer-use-bridge` 外双挂原版键 `zcode.node-repl.computer-use-bridge`
   （市场安装的上游 client 用该键取 bridge，逐字可用）。
@@ -284,7 +288,6 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
 方法名/meta 键差分中 only-ours 的项，全部自洽（生产=消费同仓）：
 
 - `drora/isSkill`、`drora/skillName`（shared/src/hooks.ts——hook meta 标注）
-- `drora/nodeReplEmittedImage`（node-repl-host result.ts——合成图元数据）
 - `drora/session`（ui workbenchDragDrop——UI 拖拽 payload kind，非 wire 协议）
 - `drora/toolSurface`、`drora/browserUse`、`drora/browserTurnScreenshot`
   （原版双前缀 codex/zcode 的统一，见 drora-rename.md 浏览器键映射节）
@@ -293,6 +296,14 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
   docs/web-remote-control/web-remote-control-architecture.md）
 - session.events 的 malformed_tool_call 与 blockedReason 细化值（闭源 bundle 为
   自由 string，本仓收紧为枚举——消费端 UI 已适配）
+
+勘误（2026-11-19，node-repl 对齐项 P3-5）：`nodeReplEmittedImage` 原登记为
+only-ours 属登记依据错误——官方插件包 node-repl-host server.js 真值存在
+`zcode/nodeReplEmittedImage`（本机 ZCode.app GLM bundle @4868284 复核命中、全
+bundle 仅 1 处；pass28 p28-b6-k2.md K2-13 先证 @5055153），系改名而非自研新增。
+该跨进程 tool_result _meta wire 键不在浏览器双前缀键映射（§11）豁免内，
+node-repl-host/src/result.ts 已恢复官方字面量，本条随之移出 only-ours 清单；
+src 零读取方，两侧同为纯生产侧 wire 标记。
 
 bundle parity 归一化脚本按本节豁免 only-ours 检查项。
 

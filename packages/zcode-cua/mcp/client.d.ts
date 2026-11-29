@@ -4,10 +4,9 @@ declare var PermissionBrokerClient: {
     new (socketPath: any, options: any): {
         socketPath: any;
         timeoutMs: any;
-        token: any;
+        authenticateParams: any;
         peerChecker: any;
         maxFrameBytes: any;
-        nowMs: any;
         cancelSignal: any;
         onPresentation: any;
         _nextId: number;
@@ -214,17 +213,25 @@ declare function readAppAssociations(mode: any): {
     }[];
 };
 declare function attachAppAssociationsMeta(result: any, mode?: string): any;
-declare var storage: AsyncLocalStorage<unknown>;
+declare var storage: AsyncLocalStorage<{
+    sessionId: string;
+    turnId: string;
+    actionTitle?: string;
+}>;
 declare function parsePipToolRequestContext(value: any): {
+    actionTitle?: any;
     sessionId: any;
     turnId: any;
 };
 declare function runWithPipToolRequestContext(value: any, operation: any): any;
-declare function currentPipToolRequestContext(): unknown;
+declare function currentPipToolRequestContext(): {
+    sessionId: string;
+    turnId: string;
+    actionTitle?: string;
+};
 declare var BrokerClient: {
     new (options: any): {
         socketPath: any;
-        token: any;
         warmup: {
             warmupDeadlineMs: any;
             backoffBaseMs: any;
@@ -234,6 +241,9 @@ declare var BrokerClient: {
         claimPromise: any;
         refreshCheck: any;
         refreshGate: any;
+        ensureBrokerAvailable: any;
+        operationHooks: any;
+        ensureBrokerCooldownUntil: number;
         screenshot(options?: any): Promise<{
             capture_windows?: any;
             coordinate_contract?: any;
@@ -278,7 +288,7 @@ declare var BrokerClient: {
          * Per-call wiring:
          *   1. Build a fresh PermissionBrokerClient (per-call connection, matching
          *      Python's `BrokerBackend._call_client_once`). The peer-check runs
-         *      on connect, BEFORE any token/method bytes leave this process.
+         *      on connect, BEFORE any method bytes leave this process.
          *   2. Compute one monotonic absolute deadline covering the whole call
          *      (computeAbsoluteDeadline = rpc-deadline-cap + bounded-hold, capped
          *      by the outer per-call timeoutMs). This is the hard upper bound the
@@ -290,6 +300,8 @@ declare var BrokerClient: {
          */
         call(method: any, params: any, opts: any): Promise<any>;
         invoke(method: any, params: any, opts: any): Promise<any>;
+        /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+        ensureBrokerForRetry(): Promise<boolean>;
         /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */
         resolveTargetAppDisplay(appRef2: any): Promise<any>;
     };

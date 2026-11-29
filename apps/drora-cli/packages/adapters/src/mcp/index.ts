@@ -2802,6 +2802,10 @@ function mcpRequestMeta(request: McpCallToolRequest): Record<string, unknown> {
   };
   return {
     ...requestContext,
+    // 契约键保持官方名 com.zcode/request-context（改名豁免）：官方 node-repl host
+    // （含市场安装的上游插件包，0.6.0~0.7.0 dist/mcp/server.js buildRequestMeta，
+    // 0.7.0 键字面量 @4879912）只读该键；写 com.drora/* 会被 safeParse 静默丢弃，
+    // 会话路由退化 UNTRUSTED_SESSION_KEY。见 specs/drora-divergence-ledger.md 台账 16。
     "com.zcode/request-context": requestContext,
   };
 }

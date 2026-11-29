@@ -144,9 +144,26 @@ export interface CuaProductHelperHost {
 
 export type ManagedCuaProductHelperHost = CuaProductHelperHost;
 
-export interface CuaHelperHost extends CuaProductHelperHost {
+// G19：CuaHelperHost 运行时是 class 值导出（broker/server/index.js:22
+// `export { CuaHelperHost … } from "./helper-host.js"`，构造器见 src/broker/server/
+// helper-host.ts:508），此前仅 interface 为类型-only 声明、不能作值使用（new/instanceof）。
+// 改为 declare class 同时提供值面与类型面；成员自 CuaProductHelperHost 展平
+// （implements），形状与原 interface 保持一致，既有 type 用法不变。
+export declare class CuaHelperHost implements CuaProductHelperHost {
+  readonly running: boolean;
+  readonly socketPath: string | null;
+  readonly pluginAuthority: string | null;
   readonly reservedTransport: CuaHelperTransportHandle | undefined;
+  constructor(options: unknown);
+  start(): Promise<CuaHelperHandle>;
+  stop(): Promise<void>;
+  restart(): Promise<CuaHelperHandle>;
+  restartAfterCurrentStart(): Promise<CuaHelperHandle>;
+  restartAfterCurrentStartPreservingTransport?(
+    restartOptions?: CuaHelperTransportRestartOptions,
+  ): Promise<CuaHelperTransportRestartResult>;
   waitForTransport(timeoutMs?: number): Promise<CuaHelperTransportHandle>;
+  checkHealth(timeoutMs?: number): Promise<import("./broker.d.ts").HelperHealth>;
   queryScreenCaptureProbe(): Promise<{ ok: boolean; reason?: string }>;
   queryScreenRecordingPreflight(): Promise<"granted" | "denied" | "unknown" | undefined>;
   queryPermissionStatus(): Promise<CuaPermissionStatusQueryReport>;
@@ -185,9 +202,8 @@ export interface CuaProductMcpServerResolver {
   restartAfterPermissionGrant(onboardingSessionId?: string): Promise<void>;
 }
 
-export declare class CuaProductHelperWorkspaceRegistry {
-  setEnabled(context: CuaProductMcpServerResolverContext | undefined, enabled: boolean): void;
-}
+// CuaProductHelperWorkspaceRegistry 契约声明已随死面退役（官方 0.6.3/0.6.5/3.18.2 均无
+// 该类、本仓零消费者，用户终裁），证据与时间线见 specs/drora-divergence-ledger.md。
 
 export interface CreateProductCuaHelperHostOptions {
   logger?: unknown;
@@ -271,4 +287,22 @@ export declare function standaloneHelperCandidatePaths(env?: NodeJS.ProcessEnv):
 export declare function injectPermissionBrokerAgentMcpServers<T>(
   servers: T[] | undefined,
   options: unknown,
+): T[] | undefined;
+// G19：以下 3 名同样经 broker/server/index.js:29 从 permission-broker-config.js 转出
+// （sz→injectPermissionBrokerConfig、ZC→isAuthorizedOfficialZCodeCuaPluginServer、
+// dz→omitUnbrokeredZCodeCuaAgentMcpServers；node import @drora/drora-cua/broker/server
+// 实测含全部 3 名，test/restored-smoke.mjs:97-116 在用），此前缺声明使 TS 消费方
+// 经 "./broker/server" 子路径 import 无类型。签名按实现语义手写：
+// injectPermissionBrokerConfig 按 options.socketPath 注入
+// --permission-broker-socket 参数与对应 env（permission-broker-config.js:15-30）；
+// isAuthorizedOfficialZCodeCuaPluginServer 判定官方授权插件 server（:86-94）；
+// omitUnbrokeredZCodeCuaAgentMcpServers 过滤未注入 broker 配置的官方 CUA
+// agent server（:99-104）。
+export declare function injectPermissionBrokerConfig<T>(
+  server: T,
+  options: { socketPath: string; [key: string]: unknown },
+): T;
+export declare function isAuthorizedOfficialZCodeCuaPluginServer(server: unknown): boolean;
+export declare function omitUnbrokeredZCodeCuaAgentMcpServers<T>(
+  servers: T[] | undefined,
 ): T[] | undefined;

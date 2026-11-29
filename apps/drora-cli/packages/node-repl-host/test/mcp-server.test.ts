@@ -332,13 +332,16 @@ describe("node_repl MCP server", () => {
     );
     expect(output._meta).toEqual({
       browser_use: { url: "https://example.test" },
+      // 官方字面量 zcode/nodeReplEmittedImage（官方 server.js@4868284，全 bundle 仅 1 处）；
+      // 2026-11-19 自 drora/ 名恢复，该 wire 键不属浏览器双前缀键映射豁免。
       "zcode/nodeReplEmittedImage": true,
     });
   });
 
   it("carries no copy of the Computer Use assets", () => {
     // 宿主与两个能力插件独立之后，CUA 的 SDK 与文档只有一份，属于 computer-use 插件；
-    // 宿主按 ZCODE_CUA_PLUGIN_ROOT 去取。2026-09-11 之前 browser-use 各存一份手工副本，
+    // 宿主按 ZCODE_CUA_PLUGIN_ROOT 去取（对齐官方 0.7.0 server.js@4870557，DRORA_ 名已退役）。
+    // 2026-09-11 之前 browser-use 各存一份手工副本，
     // 其中文档那份悄悄停在重构前的 API，兜底路径会把它发给模型。
     for (const relative of [
       "../../browser-use-plugin/scripts/computer-use-client.mjs",

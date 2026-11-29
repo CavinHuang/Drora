@@ -120,7 +120,7 @@ BUA/CUA 标签的补充规则：
   - token 无效（伪造、过期、调用已结束）的请求不记。
   - `toMcpRunResult` 先删除 `_meta` 里的同名 key（模型可以经 `nodeRepl.setResponseMeta`、
     `nodeRepl.emitStructuredResult` 或内嵌的 `_meta` 写入），再只根据账本的 facts 写回
-    `drora/nodeReplBrowserUse: true` / `drora/nodeReplComputerUse: true`。Worker 发来的结果消息只当作内容，
+    `zcode/nodeReplBrowserUse: true` / `zcode/nodeReplComputerUse: true`。Worker 发来的结果消息只当作内容，
     cell 经 `require("node:worker_threads").parentPort.postMessage(...)` 冒充结果也写不出这两个 key
     （MR !3207 评审 CR-01）。
   - core 只在工具名为 `mcp__node_repl__js` 时读这两个 key。第三方 MCP 也能在自己的结果里写同名 key，

@@ -1,8 +1,8 @@
 /* oxlint-disable eslint(max-lines) -- 还原自官方发行 bundle 的单模块源码，保持 producer 仓库的原始文件边界，不拆分。 */
-import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { dirname } from "node:path";
+import { randomBytes } from "node:crypto";
 // 还原自发行 bundle（官方 3.17.2 / 0.6.5，SEA offset ~85211920 区）：broker 请求会话域
 // （AsyncLocalStorage）——ghost 会话域守卫（nativeAxSource withGhostRequestSessionScope）与
 // PiP capture 绑定从这里取当前请求的 session/actionTitle；来源=请求参数 pip_session_context
@@ -18,7 +18,6 @@ import {
 } from "../brokerProtocol.js";
 import { CUA_BROKER_IPC_VERSION } from "../ipcVersion.js";
 import { silentBrokerLogger } from "../logging.js";
-import { tokensMatch } from "../brokerAuth.js";
 import { isPipSessionBrokerMethod, isReadOnlyBrokerMethod } from "../types.js";
 
 var brokerRequestScopeStorage = new AsyncLocalStorage<{ sessionId: unknown; actionTitle: unknown }>();
@@ -40,7 +39,7 @@ export function currentBrokerRequestActionTitle() {
   return brokerRequestScopeStorage.getStore()?.actionTitle ?? null;
 }
 export function brokerRequestScopeFromParams(params) {
-  const context = (params as any)?.pip_session_context;
+  const context = params.pip_session_context;
   if (typeof context !== "object" || context === null)
     return { sessionId: null, actionTitle: null };
   const record2: any = context;
@@ -625,20 +624,24 @@ export var CuaPermissionBrokerServer = class {
       socket.destroy();
       return;
     }
-    // 还原自发行 bundle（官方 0.6.5 win32 entry :21140-21159）：verifyPeer 返回
-    // verdict 对象（{pid, parentPid, identifier}）挂 conn 供 authenticate 的
-    // presentation 角色门复核；布尔 false = 拒连。token developmentNoAuth 预置位
-    // 随 token 链一并移除——官方无 token，authenticate 是唯一认证置位面。
+    // 还原自发行 bundle（官方 3.17.2/4.0.0 SEA brokerServer.js @85233850）：verifyPeer
+    // 返回 verdict 对象（{pid, parentPid, identifier}）挂 conn 供 authenticate 的
+    // presentation 角色门复核；布尔 false = 拒连。
     const peerVerdict = this.verifyPeer ? this.verifyPeer(socket) : true;
     if (this.verifyPeer && !peerVerdict) {
       this.logger.warn(void 0, "cua broker rejected connection: peer verification failed");
       socket.destroy();
       return;
     }
+    // 修复还原错位（2026-11-26，官方 SEA @85234230/@85234257 `authenticated: true,
+    // authRole: "tool"`，3.17.2 staging 同文）：R10 认证模型下对端签名校验是唯一门，
+    // 通过即视作已认证的 tool 连接，authenticate 只承载 client_hello 身份声明与
+    // presentation 角色声明。旧稿照抄 0.6.5 win32 entry 的 false/null，导致认证前调
+    // 业务方法被 "broker requires authenticate as the first request" 拒绝并断连——
+    // 与官方「认证前 list_applications 正常返回」相悖（双 broker parity 实测）。
     const conn: any = {
-      authenticated: false,
-      authRole: null,
-      peerVerdict: typeof peerVerdict === "object" ? peerVerdict : null,
+      authenticated: true,
+      authRole: "tool",
       closeAfterWrite: false,
       processing: Promise.resolve(),
       closed: false,
@@ -646,6 +649,7 @@ export var CuaPermissionBrokerServer = class {
       businessRequestsAdmitted: 0,
       connectionId: randomBytes(8).toString("hex"),
       identity: null,
+      peerVerdict: typeof peerVerdict === "object" ? peerVerdict : null,
     };
     this.connections.set(socket, conn);
     this.noteActivity();
@@ -865,9 +869,9 @@ export var CuaPermissionBrokerServer = class {
     }
     // 还原自发行 bundle（官方 3.17.2 / 0.6.5）：业务派发包进请求会话域（pip_session_context
     // 的 session/actionTitle），供 ghost 会话域守卫与 PiP capture 绑定在异步链内读取。
-    const requestScope = brokerRequestScopeFromParams(request.params);
-    const work = runWithBrokerRequestSession(requestScope.sessionId, requestScope.actionTitle, () =>
-      dispatchRequest(this.backend, request),
+    const scope = brokerRequestScopeFromParams(request.params);
+    const work = runWithBrokerRequestSession(scope.sessionId, scope.actionTitle, () =>
+      dispatchRequest(this.backend, request, `${conn.identity?.connectionId ?? "unclaimed"}:${request.id}`),
     );
     const canSoftTimeout =
       isReadOnlyBrokerMethod(request.method) &&

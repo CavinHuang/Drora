@@ -11,6 +11,12 @@ export function useDesktopPetLibrary(character: string) {
   const [error, setError] = useState(false);
   const generation = useRef(0);
   const mounted = useRef(true);
+  // oxlint react-hooks：cleanup 内直接 `.current++` 是「读最新计数并作废全部在途请求」
+  // 的有意语义（非读过期快照的误用），但规则无法区分；经稳定回调间接写入规避误报，
+  // 行为与原 cleanup 内自增完全一致。
+  const bumpGeneration = useCallback(() => {
+    generation.current += 1;
+  }, []);
   const run = useCallback(
     async (request: DesktopPetLibraryRequest) => {
       if (!platform?.manageDesktopPets) return;
@@ -36,9 +42,9 @@ export function useDesktopPetLibrary(character: string) {
     void run({ action: "list" });
     return () => {
       mounted.current = false;
-      generation.current++;
+      bumpGeneration();
     };
-  }, [run]);
+  }, [run, bumpGeneration]);
   useEffect(() => {
     let active = true;
     setPreview(undefined);

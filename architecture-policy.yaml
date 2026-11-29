@@ -2267,6 +2267,21 @@ modules:
     layers:
       adapters: .
     owner: plugin
+  # desktop-pet-video：由 architecture:adopt 登记
+  - id: desktop-pet-video
+    roots:
+      - packages/desktop/src/desktop-pet-video
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/desktop/src/desktop-pet-video/desktopPetVideoProtocol.ts
+      - packages/desktop/src/desktop-pet-video/desktopPetPlayerVideo.ts
+      # 2026-11-17 审计补登记：main×2 + preload×1 深导入的在用出口，与 module.ts 一致。
+      - packages/desktop/src/desktop-pet-video/desktopPetVideoGeometry.ts
+    layers:
+      adapters: .
+    owner: drora
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
@@ -2321,7 +2336,7 @@ exceptions:
   - id: node-repl-call-ledger-result-edit
     rule: unmanaged-new-file
     paths: [apps/drora-cli/packages/node-repl-host/src/result.ts]
-    reason: 已准入的 node_repl 结果组装改为只从账本 facts 取可信 key，忽略 Worker 结果消息里的同名字段（20-node-repl-call-ledger.md「结果组装」）；MR !3207 按同样处置追加 drora/nodeReplBrowserUse、drora/nodeReplComputerUse 两个 key（docs/design/v2/model/session-features-header.md）；结果内容与其他 meta 处置不变。
+    reason: 已准入的 node_repl 结果组装改为只从账本 facts 取可信 key，忽略 Worker 结果消息里的同名字段（20-node-repl-call-ledger.md「结果组装」）；MR !3207 按同样处置追加 zcode/nodeReplBrowserUse、zcode/nodeReplComputerUse 两个 key（docs/design/v2/model/session-features-header.md）；结果内容与其他 meta 处置不变。
   - id: offpeak-expiration-codes-existing-edit
     rule: unmanaged-new-file
     paths: [apps/drora-cli/packages/core/src/runtime/off-peak/model-binding.ts]
@@ -2725,6 +2740,9 @@ exceptions:
       - packages/zcode-cua-helper/src/**
       - packages/zcode-cua-helper/tools/**
       - packages/zcode-cua/upstream/**
+      # 自建 ax_native 逆向对齐的生成器、补丁脚本、行为矩阵与证据文档（native/reverse，2026-11-25）：
+      # 只在开发机离线运行的工具与证据，不是产品代码路径；接入模块边界需单独梳理，不并入对齐批。
+      - packages/zcode-cua-helper/native/reverse/**
     reason: The whole drora-cua producer package (broker, native adapters, tools) entered the repo after the gate timestamp as pre-existing code moved from a separate repository; adopting its internal layers needs a dedicated CONTRACT pass (it has known internal cycles by design), not a mechanical split in this branch. helper src 并入同准入（2026-11-09 CUA 3.17.2 对齐 P4 新增 ghostCursorTurnLifecycle.ts，specs/cua-3.17.2-alignment.md；同属发行 bundle 还原区，同理不经机械拆分）。 helper tools 并入同准入（2026-11-11 win32 0.6.5 W1 批新增 probe-one-win.cjs 探针与 e2e-fork-win.cjs fork 链验收器，specs/win32-cua-0.6.5-implementation-design.md §四 L0.4/§五 W1；同域还原区工具链，同理不经机械拆分）。
   - id: ui-more-locales-new-files
     rule: unmanaged-new-file

@@ -653,6 +653,14 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     runtimeTopLevelPaths: ["node_modules"],
     // 这里的 version 追踪上游 drora-cua runtime 版本，使插件 UI 展示、缓存路径、
     // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
+    // 0.6.6（2026-11-21 原子晋升，批次 B4）：官方 App 3.19.1 引擎 0.6.5→0.6.6，
+    // 差分定谳为小增量（get_app_state 紧凑元数据副本进 content、错误/拒绝面
+    // structuredContent 镜像、buildId 钉扎 346289 等 7 处，详见
+    // packages/zcode-cua/upstream/zcode-cua-0.6.6.index.js 头注），功能增量已
+    // 全部对齐进引擎还原稿，wrapper 两点已由 B3 先行对齐 0.6.6；五点版本链
+    // （引擎 package.json/wrapper×2/definitions；producer plugin manifest 本仓
+    // 无此文件=官方仓布局专属）就此收口。版本一致性仍由
+    // check-version-coherence.mjs --check 门禁锁定。
     version: "0.6.6",
   },
   {

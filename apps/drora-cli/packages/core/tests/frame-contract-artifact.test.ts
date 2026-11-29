@@ -26,6 +26,9 @@ const producerPackageRoot = findProducerPackageRoot();
 const REQUIRED_EXPORTS = [
   "OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY",
   "OFFICIAL_CUA_IMAGE_INLINE_BASE64_BYTES",
+  // G20：官方 constants.js 具名导出（node-repl-host 0.7.0 server.js 偏移 4861735），
+  // 还原稿曾降为私有 MAX_RASTER_PIXELS，导出面补齐后钉住防再缺失。
+  "OFFICIAL_CUA_IMAGE_MAX_PIXELS",
   "containsOfficialCuaImageRefCredentialText",
   "isOfficialCuaImageRefText",
   "parseOfficialCuaImageRef",

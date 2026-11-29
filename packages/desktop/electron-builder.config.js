@@ -25,6 +25,7 @@ import {
 } from "./scripts/desktop-product-identity.mjs";
 import { createWindowsPowerShellSecurityArgs } from "./scripts/powershell-command.mjs";
 import { createDesktopPetSharpPackaging } from "./scripts/desktop-pet-sharp-packaging.mjs";
+import { resolveDesktopPetVideoPackExtraResources } from "./scripts/desktop-pet-video-pack-resources.mjs";
 import { writeWindowsUpdatePublisher } from "./scripts/windows-update-publisher.mjs";
 import {
   isSharpRequiredByComputerUse,
@@ -923,6 +924,15 @@ export default {
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
+    // dayu 内置视频包（specs/desktop-pet-video-packs.md §Packaging）：随包投放到
+    // resources/desktop-pet-packs（目录名契约 = DESKTOP_PET_VIDEO_BUILTIN_PACKS_DIRECTORY，
+    // 由 desktopPetDayuBundle.test.ts 守卫）。素材为 CC BY-NC-SA 4.0（NonCommercial，
+    // spec §License），商业发行必须整体摘除该包——NC 排除 flag
+    // （键的单一出处 shared/contracts/desktopPet.ts.excludeBundledVideoPackEnv，此处经
+    // helper 读取构建镜像常量）置 1 时整包不投放：运行时 resources 缺失 → 内置包优雅
+    // 不可用、选择回落 Violet。决策与 env 读取集中在
+    // scripts/desktop-pet-video-pack-resources.mjs（env 可注入，测试验证两种形态）。
+    ...resolveDesktopPetVideoPackExtraResources(workspaceRoot),
     ...(targetPlatform.os === "darwin"
       ? [
           ...(shouldPackageComputerUseHelper
@@ -969,7 +979,9 @@ export default {
               ? [
                   (() => {
                     console.warn(
-                      "[electron-builder] WARN: 主规则源 " + bundledCuaHelperSource + " 缺失，" +
+                      "[electron-builder] WARN: 主规则源 " +
+                        bundledCuaHelperSource +
+                        " 缺失，" +
                         "回退整目录拷贝 bundled-cua-helper → cua-helper（可能为旧布局残留或" +
                         "prepare 步骤被绕过）。该兜底绕过 <arch> 段主规则，请重跑 " +
                         "prepare:cua-helper 刷新 staging 布局；afterPack 的 " +

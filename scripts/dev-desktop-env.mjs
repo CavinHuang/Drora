@@ -46,7 +46,20 @@ async function resolveComputerUseDevEnv() {
     // Standard dev launch must test the Helper built from this checkout.
     // Falling back to ~/.drora can silently reuse a same-version stale
     // Helper and make native changes appear verified when they never ran.
+    // 修复原因（2026-11-19 实机终验全链诊断）：agent 树（CLI→node-repl host→切段
+    // 引擎）的 Helper 懒启动读官方键 ZCODE_CUA_BUNDLED_HELPER_APP_PATH——官方桌面
+    // resolveSpawnEnv 不注入该键、靠切段 Wz 候选回落官方根 ~/.zcode/computer-use；
+    // Drora dev 链若无官方键，engine 首调连稳定路径 broker.sock 失败后懒拉会去
+    // ~/.zcode 找官方 Helper（buildId 门必拒，切段 pin=0.6.5 世代），调用挂到超时
+    // （Helper 日志零连接+「CUA request timeout」实证）。双写官方键把懒启动钉到本
+    // checkout 构建的 dev Helper；dev 门（ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL）
+    // 已双写，切段 :45039 会自动为懒拉 Helper 带 allow-unsigned/external 双旗标。
     ZCODE_CUA_BUNDLED_HELPER_APP_PATH: sourceBuiltCuaHelperApp,
+    // 同因双写：切段安装器 dev 门内读官方键 ZCODE_CUA_HELPER_BUILD_ID 覆盖内嵌 pin
+    // （pipeline-326130-a2d1ba73）；dev Helper 自称 local-dev（build 脚本缺省），
+    // 不覆盖则 expected==installed 之外的另一种失配：官方键 ZCODE_CUA_HELPER_VERSION 与随包版本不一致
+    // 时同样触发内容刷新循环。
+    ZCODE_CUA_HELPER_BUILD_ID: "local-dev",
     ZCODE_CUA_HELPER_VERSION: sourceBuiltCuaHelperVersion,
     // Keep Dev Desktop separate from signed Stable/Preview and standalone MCP installs.
     ZCODE_CUA_HELPER_INSTALL_VARIANT: "dev-desktop",

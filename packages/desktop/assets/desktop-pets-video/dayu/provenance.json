@@ -1,0 +1,179 @@
+{
+  "packId": "dayu",
+  "source": {
+    "repository": "https://github.com/PC2005-cloud/dsh-pet",
+    "commit": "572cf0ff68e7ffbe76afe4ba5fd8ae99ec7e0733",
+    "directory": "dsh-pet/assets/webm"
+  },
+  "generatedAt": "2026-11-16T09:19:39.650Z",
+  "license": {
+    "name": "CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International)",
+    "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "redistributionNotice": "THIRD-PARTY.md"
+  },
+  "clips": [
+    {
+      "states": [
+        "idle"
+      ],
+      "packFile": "idle.webm",
+      "upstream": "dsh-pet/assets/webm/待机呼吸休闲.webm",
+      "bytes": 441437,
+      "sha256": "deb965d05a85dacf5ff4a20faa757846f0d11679598c3ec578a5571487660395",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "running"
+      ],
+      "packFile": "running.webm",
+      "upstream": "dsh-pet/assets/webm/工作状态-忙碌点按.webm",
+      "bytes": 475613,
+      "sha256": "b5d702e0c04adb7b255ac702001c24da36c8bf95efc891f693f4976986ab2435",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "waiting"
+      ],
+      "packFile": "waiting.webm",
+      "upstream": "dsh-pet/assets/webm/工作状态-原地踱步张望.webm",
+      "bytes": 471725,
+      "sha256": "a56c17ef901fa531324a46a04def2381f65922d319ec83dadde34d2a4669e411",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "review"
+      ],
+      "packFile": "review.webm",
+      "upstream": "dsh-pet/assets/webm/工作状态-雀跃庆祝.webm",
+      "bytes": 488024,
+      "sha256": "3ff681051a0bb4f152d7535d64b7f3194c30298bf56d41e521216a278f135d3e",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "failed"
+      ],
+      "packFile": "failed.webm",
+      "upstream": "dsh-pet/assets/webm/工作状态-垂头叹气冒汗.webm",
+      "bytes": 198937,
+      "sha256": "ab00c844e62221905574b4c070e0d7b6fa14fb2afa1064c27a160f10e25f7196",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "waving"
+      ],
+      "packFile": "waving.webm",
+      "upstream": "dsh-pet/assets/webm/点击回应-元气挥手.webm",
+      "bytes": 421669,
+      "sha256": "48cd729ccdcf746369942ea954d242e9afdd5643e1dac3827fa5e67450eb8776",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "jumping"
+      ],
+      "packFile": "jumping.webm",
+      "upstream": "dsh-pet/assets/webm/点击回应-开心跃动.webm",
+      "bytes": 538110,
+      "sha256": "86dcb0c3dd7b651de9c107e927d57a5c4224599101706dbdcc782fa48bcd0ad7",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    },
+    {
+      "states": [
+        "running-left",
+        "running-right"
+      ],
+      "packFile": "running-left.webm",
+      "upstream": "dsh-pet/assets/webm/原地左转奔跑.webm",
+      "bytes": 614526,
+      "sha256": "79882aedd7b77caaacce1a34dece68e2f001a3dbfa5f9d049c1ce2fc04518d52",
+      "width": 640,
+      "height": 360,
+      "alphaMode": 1,
+      "via": "raw.githubusercontent.com"
+    }
+  ],
+  "videoWidth": 640,
+  "videoHeight": 360,
+  "contentRect": {
+    "x": 137,
+    "y": 11,
+    "width": 330,
+    "height": 325
+  },
+  "contentRectProvenance": {
+    "method": "electron-chromium-alpha-union",
+    "threshold": 8,
+    "samplesPerClip": 16,
+    "clipsMeasured": 8
+  },
+  "alphaEvidence": "electron-chromium-decode",
+  "states": {
+    "idle": {
+      "packFile": "idle.webm",
+      "mirror": false
+    },
+    "running": {
+      "packFile": "running.webm",
+      "mirror": false
+    },
+    "waiting": {
+      "packFile": "waiting.webm",
+      "mirror": false
+    },
+    "review": {
+      "packFile": "review.webm",
+      "mirror": false
+    },
+    "failed": {
+      "packFile": "failed.webm",
+      "mirror": false
+    },
+    "waving": {
+      "packFile": "waving.webm",
+      "mirror": false
+    },
+    "jumping": {
+      "packFile": "jumping.webm",
+      "mirror": false
+    },
+    "running-left": {
+      "packFile": "running-left.webm",
+      "mirror": false
+    },
+    "running-right": {
+      "packFile": "running-left.webm",
+      "mirror": true
+    }
+  },
+  "notes": [
+    "Clips ship byte-for-byte as published upstream; no re-encode.",
+    "dsh-pet CSS reference stage width is 462px (its display default); contentRect here is measured from decoded alpha, not from the stage size.",
+    "Upstream clips decode with a faint background rectangle (alpha 1-7/255) in Chromium; pixel hit tests should threshold above ALPHA_BBOX_THRESHOLD=8."
+  ]
+}

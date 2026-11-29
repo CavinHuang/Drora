@@ -78,14 +78,6 @@ export declare function QW(e: any, t?: {
     restartAfterPermissionGrant(M: any): Promise<void>;
     reconcileRecoveredHelper(): Promise<void>;
 };
-export declare var Vh: {
-    new (): {
-        targetsByWorkspaceKey: Map<any, any>;
-        setEnabled(t: any, n: any): void;
-        snapshot(): any[];
-        pruneDisabled(t: any): void;
-    };
-};
 export declare var Jh: {
     new (t: any): {
         stopInstance: any;

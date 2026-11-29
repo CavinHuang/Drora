@@ -62,13 +62,25 @@ import {
 
 const MAX_SYNC_TIMEOUT_MS = 120_000;
 const UNTRUSTED_SESSION_KEY = "__unscoped__";
-const WORKER_KIND = "drora-node-repl-call";
-export const NODE_REPL_MCP_PROCESS_TITLE = "drora-node-repl-mcp";
+// 对齐修复：恢复官方字面量。官方插件包 node-repl-host 0.7.0 dist/mcp/server.js
+// @4870294：`var WORKER_KIND = "zcode-node-repl-call";`。该值仅为 workerData.kind 的
+// 进程内部标记，producer（executeJsInWorker 组装）与 consumer（isWorkerCallData
+// 校验）同文件闭合，全仓 rg 无其他引用与测试断言，恢复零外部影响。
+const WORKER_KIND = "zcode-node-repl-call";
+// 对齐修复：恢复官方字面量。官方插件包 node-repl-host 0.7.0 dist/mcp/server.js
+// @4870336：`var NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";`。该值是 ps 可见的
+// 进程内部标识（main() 内 setNodeReplMcpProcessTitle 写入 process.title），非 UI/模型文案；
+// 唯一外部消费方是 desktop E2E multisession 测试的 isNodeReplProcessCommand 断言，已成对同步。
+export const NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";
 const pluginRoot = process.env.ZCODE_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
 // CUA 与 Browser Use 共用 node_repl host，但文档和 native 依赖必须按领域隔离；
 // 否则 CUA skill 会因为 host root 恰好来自 Browser Use 而再次产生隐式依赖。
 const browserDocumentationRoot = resolve(pluginRoot, "docs");
 const cuaDocumentationRoot = resolve(
+  // 对齐修复：官方 node-repl host 只读官方名 ZCODE_CUA_PLUGIN_ROOT（官方插件包
+  // node-repl-host 0.7.0 dist/mcp/server.js @4870557：`cuaDocumentationRoot = resolve4(
+  // process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot, "docs")`，全 bundle 无 DRORA_ 名）。
+  // 我方宿主与 producer（built-in-node-repl.ts）同步归一，消除官方没有的同进程双名并存面。
   process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot,
   "docs",
 );
@@ -376,6 +388,10 @@ function invalidParams(message: string): never {
 }
 
 function buildRequestMeta(meta: Record<string, unknown> | undefined): NodeReplRequestMeta {
+  // 对齐修复：官方 node-repl host 读官方键名 com.zcode/request-context（官方插件包
+  // 0.6.0~0.7.0 dist/mcp/server.js buildRequestMeta 同款语句，0.7.0 键字面量 @4879912）。
+  // 该键是跨进程 wire 契约，客户端写方（adapters/src/mcp mcpRequestMeta）已同步归一，
+  // 官方 client 发来的 _meta 也能被本 host 读到，互操作不再撕裂（台账 16 键族残余收口）。
   const parsed = requestContextSchema.safeParse(meta?.["com.zcode/request-context"]);
   // 安全边界：顶层 MCP _meta 是第三方可扩展字段，不能成为 Drora session 路由凭据。
   // 只有 host client 写入的命名空间会进入 Browser bridge；旧 client 的普通 JS 仍可执行。

@@ -11,6 +11,7 @@
   // 并集：src/drora-extensions 为本仓自研域（§1 例外 3 物理隔离），src/extension-host 与 src/preinstalled-tools 随上游落位。
   "include": [
     "src/main",
+    "src/desktop-pet-video",
     "src/shared",
     "src/scheduler",
     "src/extension-host",

@@ -10,7 +10,6 @@ import type {
 import type { Logger } from "@drora/contracts";
 import type { NodeReplCuaAppIdentity, NodeReplRequestMeta } from "@drora/core/repl";
 import { CUA_APP_ASSOCIATIONS_META_KEY } from "@drora/drora-cua/host-display-contract";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { NodeReplCallLedger } from "./call-ledger/contract.js";
 import { CUA_UNAVAILABLE_IN_SUBAGENT_MESSAGE } from "./cua-bridge.js";
 
@@ -29,9 +28,16 @@ export function createNodeReplCuaBroker(input: {
   logger?: Logger;
   platform?: NodeJS.Platform | string;
 }): NodeReplCuaBroker {
+  // 官方证据：官方 node-repl-host 0.7.0 bundle dist/mcp/server.js@4848635
+  // （createNodeReplCuaBroker 内）整条三元为 win32 `\\.\pipe\zcode-node-repl-cua-${randomUUID5()}`
+  // : join(tmpdir(),`znrc-${randomUUID5()}.sock`)。此前 win32 分支被单方改名为 drora- 而
+  // unix 分支 znrc- 一直保留官方字面（半改状态），2026-11-19 与 browser 桥前缀
+  // （bootstrap node-repl-browser-broker.ts，P3-6）同批恢复官方字面；台账 25 的
+  // 「宿主内部标识符 drora 化」仅涉 Symbol.for 注册表键，不覆盖管道名。socketPath 值域
+  // 封闭于宿主主线程↔同宿主 Worker，仓内 rg 复核无该前缀测试断言，恢复无破坏面。
   const socketPath =
     input.platform === "win32"
-      ? `\\\\.\\pipe\\drora-node-repl-cua-${randomUUID()}`
+      ? `\\\\.\\pipe\\zcode-node-repl-cua-${randomUUID()}`
       : join(tmpdir(), `znrc-${randomUUID()}.sock`);
   const server = createServer((socket) => {
     void handleSocket(socket, input.runtime, input.ledger).catch((error) => {
@@ -135,8 +141,12 @@ async function handleSocket(
  * 已经确立的身份。producer 自带的内联 icon PNG 刻意不取：会话协议不承载图标字节，UI 按
  * appKey 派生 locator 后交平台服务解析。
  */
-function readPrimaryAppIdentity(result: CallToolResult): NodeReplCuaAppIdentity | undefined {
-  const meta = result._meta;
+// 2026-11-19 修复依据：P2 轮将 packages/zcode-cua/runtime.d.ts 对齐官方 0.6.5 桩后
+// ComputerUseRuntime.execute 返回 Promise<unknown>（不再静态断言 CallToolResult），
+// 消费侧按官方契约放宽入参为 unknown、靠下方既有的逐字段运行时校验收窄，无安全损失。
+function readPrimaryAppIdentity(result: unknown): NodeReplCuaAppIdentity | undefined {
+  if (!result || typeof result !== "object") return undefined;
+  const meta = (result as { _meta?: unknown })._meta;
   if (!meta || typeof meta !== "object") return undefined;
   const associations = (meta as Record<string, unknown>)[CUA_APP_ASSOCIATIONS_META_KEY];
   if (!associations || typeof associations !== "object" || Array.isArray(associations)) {
@@ -231,7 +241,19 @@ function parseContext(value: unknown): ComputerUseRuntimeContext {
     ...(context.deliveryKind === "web-remote-replayable" || context.deliveryKind === "desktop-continuous"
       ? { deliveryKind: context.deliveryKind }
       : {}),
-    ...(context.trace && typeof context.trace === "object" ? { trace: context.trace as ComputerUseRuntimeContext["trace"] } : {}),
+    // 2026-11-19 修复依据：P2 轮对齐官方 0.6.5 桩后，trace 从导出的
+    // ComputerUseRuntimeContext 移入未导出的 RuntimeContextLike
+    // （packages/zcode-cua/runtime.d.ts，官方 dist:121751-121753），此处按官方形状
+    // 内联标注，不再引用已不存在的导出索引类型 ComputerUseRuntimeContext["trace"]。
+    ...(context.trace && typeof context.trace === "object"
+      ? {
+          trace: context.trace as {
+            traceId?: string;
+            spanId?: string;
+            parentSpanId?: string;
+          },
+        }
+      : {}),
   };
 }
 

@@ -39,6 +39,11 @@ import {
   installLocalMediaPreviewProtocol,
   registerLocalMediaPreviewScheme,
 } from "./localMediaPreviewProtocol.js";
+// H2 修复：drora-pet 特权登记此前「导出后零消费」——desktopPetVideoPrivilegedScheme
+// 没进下面的附加列表，stream/standard 缺失会让设置页视频预览（preload="metadata"）与
+// 播放 seek 的 Range 请求受损。registerSchemesAsPrivileged 全进程仅一次调用，必须在此
+// 与其他 privileged scheme 同一列表登记。
+import { desktopPetVideoPrivilegedScheme } from "../desktop-pet-video/desktopPetVideoProtocol.js";
 import { createDesktopBrowserScreenshotSurfaceCoordinator } from "./browserView/browserScreenshotSurfaceCoordinatorWiring.js";
 import { EMBEDDED_BROWSER_PARTITION } from "./browserDataManager.js";
 import { EmbeddedBrowserJavaScriptDialogController } from "./embeddedBrowserJavaScriptDialog.js";
@@ -357,6 +362,10 @@ if (!fallbackEnabled) {
 registerLocalMediaPreviewScheme(protocol, [
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
+  // H2：drora-pet 视频包协议（specs/desktop-pet-video-packs.md）与本地媒体预览同一
+  // 先例（localMediaPreviewProtocol.ts:132-135）：standard 缺失时 Chromium 不按标准
+  // URL 处理文件尾读取，视频元数据/seek 受损；standard + stream 共同保视频播放。
+  desktopPetVideoPrivilegedScheme,
 ]);
 const localMediaPreviewPathRegistry = createLocalMediaPreviewPathRegistry();
 

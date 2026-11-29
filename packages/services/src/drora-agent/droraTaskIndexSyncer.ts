@@ -16,7 +16,6 @@ import {
   type DroraSessionStateSnapshot,
   type DroraWorkspaceEvent,
   type DroraWorkspaceTaskListChanged,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import {
   PROTOCOL_V4_LIMITS,
@@ -1893,11 +1892,8 @@ function buildPresentationFromSnapshot(
 ): Pick<DroraTaskMeta, "mode" | "model" | "thoughtLevel" | "lastError" | "target"> {
   const modelOverride = options?.modelOverride?.trim();
   const thoughtLevelOverride = options?.thoughtLevelOverride?.trim();
-  // 上游 3.16.1：presentation 只投影 mode/model/thoughtLevel/lastError/target，
-  // 归属字段（taskId/title/workspace 等）由调用方拼装；mode 保留 Drora 的 canonical
-  // 归一（与 UI droraSessionProjection、adapter snapshotToMeta 同语义）。
   const meta: Pick<DroraTaskMeta, "mode" | "model" | "thoughtLevel" | "lastError" | "target"> = {
-    mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+    mode: fromDroraMode(snapshot.session.mode),
     // 用户显式切模型或历史模型不可用时，session 操作已经带了新的可用模型。
     // 这类场景要同步覆盖 sqlite 的 task model，否则下次恢复仍会从已删除的历史模型起跳；
     // 普通历史快照仍走最近消息模型优先，避免被误污染的 settings.current 反向污染索引。

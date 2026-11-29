@@ -121,7 +121,6 @@ import {
   type DroraUserInputRequestParams,
   type DroraUserInputResponse,
   type DroraAgentMcpServer,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import type {
   DroraTaskListQuery,
@@ -1334,9 +1333,6 @@ export function createDroraTaskServiceAdapter(
       workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
     };
     rememberTaskTarget(target);
-    // 上游 3.16.1 移除了 pending overlay 子系统（applyOverlayToMeta/TaskOverlay 随上游
-    // 删除，工作树已无定义），此处随上游直接返回 snapshot 投影；mode 保留 Drora 的
-    // canonical 归一（与 UI droraSessionProjection 同语义，legacy 会话入索引前统一）。
     return {
       taskId: snapshot.session.sessionId,
       traceId: snapshot.session.traceId ?? generateTraceId(snapshot.session.sessionId),
@@ -1345,7 +1341,7 @@ export function createDroraTaskServiceAdapter(
       workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
       createdAt: snapshot.session.createdAt,
       updatedAt: snapshot.session.updatedAt,
-      mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+      mode: fromDroraMode(snapshot.session.mode),
       model: formatTaskMetaModelSelectionFromSnapshot(snapshot),
       thoughtLevel: snapshot.settings.thoughtLevel.current,
       provider: GLM_PROVIDER,
@@ -3402,11 +3398,11 @@ function toDroraMode(mode: DroraTaskMode | undefined): DroraSessionMode | undefi
     case "dontAsk":
       return "yolo";
     case "auto":
+      return "auto";
+    case "build":
     case "default":
     case "acceptEdits":
-    case "build":
     case "autoEdit":
-      // 会话级 auto（全 deny 保留模式）不进任务 wire 面，按原版投影为 build。
       return "build";
     default:
       return undefined;

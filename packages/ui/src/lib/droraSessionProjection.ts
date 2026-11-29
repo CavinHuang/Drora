@@ -85,7 +85,6 @@ import {
   type DroraUserInputRequestParams,
   type DroraUserInputResponse,
   droraContextUsageBreakdownSchema,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import { errorAttributionSchema } from "@drora/shared/drora-protocol-v4";
 import { logger } from "@/logger.js";
@@ -795,7 +794,7 @@ export function droraSessionSnapshotToTaskMeta(snapshot: DroraSessionStateSnapsh
     workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
     createdAt: snapshot.session.createdAt,
     updatedAt: snapshot.session.updatedAt,
-    mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+    mode: fromDroraMode(snapshot.session.mode),
     model: formatModelPickerValue(resolveTaskMetaModelSelectionFromSnapshot(snapshot)),
     thoughtLevel: snapshot.settings.thoughtLevel.current,
     provider: ZCODE_AGENT_PROVIDER,

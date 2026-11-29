@@ -33,6 +33,7 @@
 - **本仓行为**：`packages/services/src/drora-agent/droraTaskServiceAdapter.ts:3307` `toDroraMode` 把 `auto` 与 default/acceptEdits/build/autoEdit 同落 `return "build"`（:3327），注释（:3326）「会话级 auto（全 deny 保留模式）不进任务 wire 面，按原版投影为 build」。
 - **依据**：原版桌面投影语义——`docs/glm-parity-pass28-2026-10-09/parts/p28-b7-k1.md:110`（解析后归一 `uYa` @14453420：default/auto/acceptEdits/autoEdit→build）；`packages/shared/src/drora-task-types-core.ts:170-171`（`normalizeDroraTaskMode` 注释同引 uYa 投影语义）。该折叠早于 v3.16.1 合并（ac72baf59^ 已如此），本条为既有分歧补登记，非 v3.16.1 delta。
 - **下次同步注意**：上游投影函数若仍是 auto→auto，不采纳、视为已知分歧（diff 中 `case "auto"` 的语义差异不按合并缺口处理）；只有当上游归一函数本身改为向 build 折叠（与 uYa 语义对齐）时才重新评估跟随。
+- **状态（2026-11-30）**：已由台账 84 取代——用户裁定任务模式投影逐字节跟随官方，本条登记的折叠实现已撤销。
 
 ## 台账 3：pnpm-lock——四插件 importer 不采纳上游非空条目（工单 F14 / 审计 F6）
 
@@ -1627,3 +1628,17 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **门禁过程中查到并改正的问题**：段门首轮全量架构检查报 `packages/shared/src/contracts/module.ts` 的公开入口清单里还挂着已删的 `voice.ts`，摘掉后通过（`--changed` 不覆盖这一项）；首轮 `test:drora` 有 2 条失败，都在重写的 `modelCapabilitiesService.test.ts`——一条断言的是已撤销的旧语音设置迁移在首启落盘，一条是夹具取了自建的空凭据库而不是注入的那个；按现状改正断言后通过，服务实现没有为此改动。
 - **测试环境上的两次假红（都不涉及本批改动）**：①首轮 CLI 包在 `tui-login-polling.test.ts` 上停滞 26 分钟后机器合盖睡眠（电量 10%）约两小时，唤醒后仍未结束，终止该子进程让余下用例跑完；该文件单独运行 13/13、整包复跑 555 通过，停滞原因未定位；首轮 adapters 的 `skill-catalog`「publishes new and removed skill directories」等待 5 秒超时，单独 15/15 三轮、整包复跑通过。②机器唤醒后的会话环境在 PATH 最前面带上了官方桌面端的 `~/.zcode/preinstalled-tools/production/bin`，adapters 的 `preinstalled-tools`「finds entries published and removed…」因此必败——夹具把 `process.env.PATH` 拼在临时目录后面，`command -v` 找到机器上真实的 `zcode-soffice`（带该条目 3/3 失败，去掉 3/3 通过）；门禁环境去掉该条目后整包通过。
 - **未跑**：桌面 E2E、真机上的官方语音输入、打包产物里按键监听 Helper 不再随包的安装验证。
+
+## 台账 84：任务模式投影——本仓的折叠实现撤销，逐字节回到官方（2026-11-30 登记）
+
+- **用户裁定（原话）**：「任务模式投影 完整的按照 zcode 的实现，完整的照 zcode 的实现逐字节实现」。取代台账 2：该条把「`toDroraMode` 把 auto 折叠为 build」登记为有意分歧，并写明上游仍是 auto→auto 时不采纳；按本裁定这条分歧不再保留。
+- **撤销的实现**（差异表里「任务模式投影」一族，4 个上游派生文件 9 个差异块，全部属于本族，逐件回到官方原文）：
+  1. `packages/services/src/drora-agent/droraTaskServiceAdapter.ts`：`toDroraMode` 把 `auto` 并进 `build` 分支（启动参数与三处协作模式切换都经它）；`snapshotToMeta` 的 `mode` 包一层归一；两处说明注释。
+  2. `packages/services/src/drora-agent/droraTaskIndexSyncer.ts`：任务索引 presentation 的 `mode` 包一层归一。
+  3. `packages/ui/src/lib/droraSessionProjection.ts`：`droraSessionSnapshotToTaskMeta` 的 `mode` 包一层归一。
+  4. `packages/shared/src/drora-task-types-core.ts`：自研的 `DroraCanonicalTaskMode` 别名与 `normalizeDroraTaskMode`（把 legacy 词归一到 canonical 四档，注释引的是解析原版桌面 bundle 得到的 `uYa` 投影语义）；`DroraTaskMode` 联合类型的成员顺序回到官方。
+- **对齐后的行为（即官方 v4.0.0）**：任务模式是 `auto` 时，写到会话上的模式就是 `auto`，不再折叠成 `build`。任务 → 会话方向对 legacy 词的归一（`default`／`acceptEdits`／`autoEdit` → `build`，`dontAsk`／`bypassPermissions` → `yolo`）官方 `toDroraMode` 本来就有，这一段前后一致。会话 → 任务方向（任务索引、快照元数据、UI 投影）不再额外归一，会话模式原样进任务的 `mode` 字段。
+- **范围外**：`docs/glm-parity-pass28-2026-10-09/parts/p28-b7-k1.md:110` 记录的 `uYa` 投影语义是解析原版 bundle 的历史证据，保留不动；台账 2 的条目保留并标注已被本条取代。
+- **落地记录（2026-11-30，集成分支）**：4 个源文件回到与官方逐字相同（+10 / −44，另有台账与架构快照）。与官方的文件级差异 511 → 507，正好是这 4 个文件，没有新进入差异集的文件，本仓独有文件数不变（7,838）。`normalizeDroraTaskMode` 与 `DroraCanonicalTaskMode` 的三处消费方都在这 4 个文件之内，全仓没有其它引用，也没有测试断言折叠语义，不需要连带改动。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错——CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过（CLI 工作区以 link 方式依赖根 `packages/shared`，缓存命中不能作数）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 255 个文件 1,749 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 1 条（本轮落在 core `subagent-cold-resume`）；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **未跑**：桌面 E2E；任务模式为 `auto` 的任务在真机上的会话模式切换与任务列表显示。

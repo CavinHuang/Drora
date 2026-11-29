@@ -1594,3 +1594,12 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **范围外**：`docs/vaultview/` 下的 S03 交付留档与 `specs/obsidian-knowledge.md` 对 NO-GO 状态的历史描述保留为记录；Obsidian 插件文案里没有描述本门控的内容。
 - **落地记录（2026-11-29，集成分支）**：31 个文件（约 +100 / −1,130，含台账与架构快照）。与官方的文件级差异 537 → 519：18 个上游派生文件回到与官方逐字相同（权限服务、工具执行器六个权限文件、`mcp/index.ts`、九个测试文件、`docs/model-tool-call-validation.md`），没有新进入差异集的文件；本仓独有文件 7,956 → 7,949。`call-runner.ts` 只摘掉只读旗标门控的实参，`mcp-tool-bridge.test.ts` 只摘掉写入安全的四块，其余本仓块（文生图端口、CUA broker 环境键常量）保留。
 - **门禁（剥离 `ZCODE_*` 环境变量）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错；lint 808 警告 0 错误（与上一轮持平，本轮没有改动 React 文件）；`architecture:check --changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora`、隔离组、`test:engineering` 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（core `permission-service` 的 plan-mode 用例、`prompt-attachments`）；node 单测相对基线仍只有 CUA 测试债 R1.3，基线失败集里的五个 S03 测试文件随文件删除而消失；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。design-plugin 测试门在段门里退出码为 1 但日志 58/58 全过，单独复跑两次退出码都是 0，判为负载下的偶发。
+
+## 台账 82：Relay / 远控——官方远控与自建 relay 并存保留（2026-11-29 登记）
+
+- **用户裁定（原话）**：「Relay / 远控  远控同时保留官方的远控和我们自己的自建」。承接并维持台账 9（远控「官方/自建 Relay」切换）、台账 11（`zcode-*` 官方通道别名转发）、台账 12（分享与远程控制保持官方原实现）与台账 27（双 relay 导出保 ours）的既有登记；本条明确这一族是有意保留的分歧，后续对齐轮次不按「只留官方」处理，也不把自建面撤掉。
+- **两条路都在**：
+  - 官方远控（默认路径）：设置键 `webRemoteControlRelayOrigin` 为空时，远控三 URL（设备注册、relay WebSocket、二维码页面）全部由官方全局 endpoint 链解析到 `zcode.z.ai`；手机页用官方冻结资源（`packages/mobile-web/upstream`、`src/recovered`），官方 relay 协议文件 `packages/client/src/webRemoteControlRelayProtocol.ts` 与官方逐字相同；官方自带的远控与 SSH 远程测试文件与官方逐字相同（只有两个远控 E2E 文件带本仓的切换适配）。自建面在官方路径上只有加法：一个导出、一个设置键、弹窗里的一个切换区。
+  - 自建 relay：本仓独有包 `packages/relay-v2-server`（协议实现、鉴权、`deploy/` 部署链与 standalone 编排），加桌面端切换面——`packages/shared/src/droraEndpoint.ts` 的 `resolveWebRemoteControlEndpointOrigin`、设置键、远控弹窗的「官方/自建」切换区 `WebRemoteControlRelaySourceSection`、`packages/web` 手机页的托管 relay 解析。
+- **形态**：切换式，一次只连一个 relay，不做并行双链路（`specs/relay-v2-server.md` §8.7）。「同时保留」指两条路作为能力并存、由用户在远控弹窗里选择；若要同一台设备同时挂官方与自建两条链路，属新能力，需另立规格。
+- **复核（2026-11-29，在 `df6c229ff` 上）**：切换的两个测试 10/10（含「无设置键时三面走官方链」「设置键非空时三面移到自建 origin」）；自建 relay 服务端 131/131；`verify:v4-build`（自建页烘焙校验）、进程冒烟（设备注册、WS 鉴权与配对、SIGTERM 优雅停机）、同源冒烟（页面与 65 个资产 200、无凭据 401、healthz 五字段、2,499 个文本资产无官方域）全过。未跑：桌面 E2E 与真机远控。

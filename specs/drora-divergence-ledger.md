@@ -902,3 +902,9 @@ knowledgeMigration ×1 既有项。
 - **有意的本仓行为（登记）**：①读旧命名空间与旧工件链接的兼容只读不写；②用户数据目录仍是 `.drora`，旧版 Drora在项目里留下的 `.drora/` 目录不自动迁移（需要的话手工改名）；③环境变量键回官方后，`ZCODE_HOME`、`ZCODE_DATA_BASE_DIR` 这类官方键若在用户环境里已设置（例如给同机的官方 ZCode 设过），Drora 也会照读——这是「不留 `DRORA_*` 别名」的直接后果；④在官方 ZCode 桌面端的进程环境里跑本仓的测试会读到官方键（`ZCODE_RUNTIME_ENV`、`ZCODE_BASE_URL` 等），结果与干净环境不同，门禁必须在剥离 `ZCODE_*` 的环境里跑（`cuaHostInstallerBuildIdentity` 用例据此改为显式带 `ZCODE_RUNTIME_ENV=production`）。
 - **与主检出在途改动的关系**：在途的 CUA 还原修复里有与本批同向的改动（`com.zcode/request-context`、四个 node_repl 结果键），也有相反的（`com.drora/official-mcp-auth` 的设计注释、三个浏览器桥键）。本批在集成分支上已全部回官方；主检出快进时在途补丁按三方重放，写法的行需要同步改名，逐件在落地记录里列出。
 
+### 台账 77 落地记录（2026-11-29）
+
+- 提交 `48dd57aa5`（2,358 个文件），`main`＝`origin/main`。官网部署工作流已成功；推送前门禁在剥离 `ZCODE_*` 环境变量的环境里跑：四道 typecheck 0 错、lint 821 警告 0 错误、CLI 全量测试相对基线新增失败 0、node 单测新增 0（剩 `R1.3`、`R2` 两条 CUA 在途批依赖，与本批前相同）、`test:engineering`、架构检查、第三方声明清单、`db:schema:check`、`verify:pre-push` 通过。桌面 E2E 未跑。
+- 主检出快进到 `48dd57aa5`：未提交条目 172 → 163。少掉的 9 件是未提交改动与新提交逐行相同（同向把 `drora/` 键改回官方），不再是差异，内容没有丢。撞车 32 件里 13 件三方重放冲突，逐件按「官方名为准、保留在途改动的依据注释与实质增量」解；对本仓未提交改动做的两处实质处理：`packages/shared/src/official-mcp-auth.ts` 里「不参照官方前缀」的设计注释改为注明按本条作废；`scripts/dev-desktop-env.mjs` 里在途新增的 `ZCODE_CUA_HELPER_INSTALL_VARIANT` 与提交后已有的同键重复，去掉前一处。快进后在主检出（含未提交改动）重跑四道 typecheck 均 0 错。
+- 快进脚本的真因（第三次才定位）：bash 在非 UTF-8 启动环境下，`$st，` 这类变量名后紧跟多字节字符会把字符首字节并进变量名，脚本里 `export LC_ALL` 救不了；变量名后一律写 `${var}`。
+

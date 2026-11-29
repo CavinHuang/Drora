@@ -196,7 +196,9 @@ contract?: { objective, acceptance[], inScope?, outOfScope?, verify? } }`。
   消息只传轻量引用与结论（Cognition/MetaGPT 实证：抑制级联幻觉与上下文碎片化）；
   team 专属产物区 `.drora/team-artifacts/{teamId}/` **v1 不落盘**——
   `TEAM_ARTIFACTS_DIR` 仅承载引用约定、artifactRefs 引用成员侧既有产物
-  （2026-10-24 裁决登记，§21 B20）。
+  （2026-10-24 裁决登记，§21 B20）。目录名保持本仓自己的 `.drora`（2026-11-29 用户裁定
+  「应用目录应该保持我们自己 .drora」：本仓自有功能的目录不随项目内官方目录 `.zcode/` 改名，
+  将来落盘时也不并入 `.zcode/`）。
 - 默认调度纪律：顺序优先、只读任务才并行（后派者能读先完成者产物）。
 
 ### 2.4 成员生命周期（定死：终态 + 复活路线，不新造 idle 钩子）

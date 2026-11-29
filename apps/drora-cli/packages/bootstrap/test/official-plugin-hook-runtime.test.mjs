@@ -55,7 +55,7 @@ const HOOK_ENTRY = {
 // ---- manifest hooks 重写 ----
 
 await test("hooks 中 command:\"node\" 被重写为 __drora-plugin-hook 宿主启动", () => {
-  withManifest({ name: "obsidian", hooks: { SessionStart: [{ hooks: [structuredClone(HOOK_ENTRY)] }] } }, async ({ rootPath, read }) => {
+  return withManifest({ name: "obsidian", hooks: { SessionStart: [{ hooks: [structuredClone(HOOK_ENTRY)] }] } }, async ({ rootPath, read }) => {
     await writeOfficialPluginRuntimeManifest({ pluginName: "obsidian", rootPath });
     const entry = read().hooks.SessionStart[0].hooks[0];
     const prefix = officialPluginHookPrefixArgs();
@@ -71,7 +71,7 @@ await test("hooks 中 command:\"node\" 被重写为 __drora-plugin-hook 宿主�
 });
 
 await test("重写幂等：二次调用内容字节不变", () => {
-  withManifest({ name: "obsidian", hooks: { PermissionRequest: [{ matcher: "Write|Edit", hooks: [structuredClone(HOOK_ENTRY)] }] } }, async ({ rootPath, manifestPath }) => {
+  return withManifest({ name: "obsidian", hooks: { PermissionRequest: [{ matcher: "Write|Edit", hooks: [structuredClone(HOOK_ENTRY)] }] } }, async ({ rootPath, manifestPath }) => {
     await writeOfficialPluginRuntimeManifest({ pluginName: "obsidian", rootPath });
     const first = readFileSync(manifestPath, "utf8");
     await writeOfficialPluginRuntimeManifest({ pluginName: "obsidian", rootPath });
@@ -80,7 +80,7 @@ await test("重写幂等：二次调用内容字节不变", () => {
 });
 
 await test("根外逃逸脚本参数保持原样（不被重写）", () => {
-  withManifest(
+  return withManifest(
     {
       name: "obsidian",
       hooks: { SessionStart: [{ hooks: [{ ...structuredClone(HOOK_ENTRY), args: ["${ZCODE_PLUGIN_ROOT}/../../evil.mjs"] }] }] },
@@ -95,7 +95,7 @@ await test("根外逃逸脚本参数保持原样（不被重写）", () => {
 });
 
 await test("非 node 命令与 command 型 hook 不参与重写", () => {
-  withManifest(
+  return withManifest(
     {
       name: "obsidian",
       hooks: {
@@ -120,7 +120,7 @@ await test("非 node 命令与 command 型 hook 不参与重写", () => {
 });
 
 await test("mcpServers 与 hooks 并存时两者都被重写（历史 MCP 行为不回归）", () => {
-  withManifest(
+  return withManifest(
     {
       name: "mixed",
       mcpServers: { srv: { command: "node", args: ["${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js"] } },
@@ -140,7 +140,7 @@ await test("mcpServers 与 hooks 并存时两者都被重写（历史 MCP 行为
 });
 
 await test("skill-only manifest（无 mcpServers/hooks）文件保持不动", () => {
-  withManifest({ name: "content", skills: "skills" }, async ({ rootPath, manifestPath }) => {
+  return withManifest({ name: "content", skills: "skills" }, async ({ rootPath, manifestPath }) => {
     const before = readFileSync(manifestPath, "utf8");
     await writeOfficialPluginRuntimeManifest({ pluginName: "content", rootPath });
     assert.equal(readFileSync(manifestPath, "utf8"), before);

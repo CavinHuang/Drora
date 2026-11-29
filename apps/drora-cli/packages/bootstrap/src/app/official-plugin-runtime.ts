@@ -268,7 +268,7 @@ export async function writeOfficialPluginRuntimeManifest(
 function resolveHookScriptPath(rootPath: string, args: unknown): string | undefined {
   if (!Array.isArray(args) || typeof args[0] !== "string" || args[0].trim() === "") return undefined;
   const raw = args[0];
-  const stripped = raw.replace(/^\$\{(?:DRORA|CLAUDE)_PLUGIN_ROOT\}/u, "");
+  const stripped = raw.replace(/^\$\{(?:ZCODE|CLAUDE)_PLUGIN_ROOT\}/u, "");
   if (stripped === raw && !raw.startsWith("/")) {
     // 既无模板前缀也不是绝对路径：无法安全定位脚本，交由运行时原样处理。
     return undefined;

@@ -175,7 +175,6 @@ const RULE3_RENAME_EXACT = [
 ];
 const RULE3_KEEP_EXACT = ['SAVED_WORKFLOW_PROJECT_DIR = ".zcode/workflows"', 'workspacePath ? join(baseDir, ".zcode")'];
 const HOME_MARKER_RE = /(~\/|\$\{?HOME\}?\/|\$\{home\}\/|\{home\}\/|<home>\/|\/root\/|\$R9\\|%USERPROFILE%[\\/])\.zcode(?![A-Za-z0-9_-])/g;
-const HOME_BASE = String.raw`homedir\(\)|resolveUserHomeDir\([^)]*\)|resolveUserPath\([^)]*\)|resolveAgentUserInstructionsHomeDir\([^)]*\)|getDataBaseDir\(\)|[A-Za-z]*[dD]ataBaseDir|home|homePath|homeDir|E2E_HOME_DIR`;
 const HOME_JOIN_RE = /\b(?:join|resolve|resolvePath)\((?:[^;]*?)(["'])\.zcode(?![A-Za-z0-9_-])/g;
 // 调用实参里出现家目录/数据根线索（homedir()、home、homeDirectory、resolveUserHomeDir()、dataBaseDir、
 // 字面量 "home" 等）即用户目录：覆盖 join(dir, "home", ".zcode", …) 这类嵌套写法。

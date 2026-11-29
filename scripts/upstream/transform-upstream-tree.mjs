@@ -189,7 +189,16 @@ const HOME_HINT_RE = /(?:^|[^A-Za-z_])(?:homedir\(\)|getDataBaseDir\(\)|[A-Za-z]
 const USER_SEGMENTS = "cli|v2|server|mailbox|tmp|computer-use|runtime|worktrees|beta|db|workspace|security|crash";
 const USER_SEGMENT_CALL_RE = new RegExp(String.raw`\.zcode(["'\`],\s*["'\`])(?:${USER_SEGMENTS})(?=["'\`/])`, "g");
 // 正则字面量里斜杠常写成 \/，两种写法都认。
-const USER_SEGMENT_PATH_RE = new RegExp(String.raw`\.zcode(?:\/|\\\/)(?=${USER_SEGMENTS}(?:[/"'\`\\\s.,;:)]|$))`, "g");
+// 修复原因（2026-11-29，分歧台账 78 续二）：分支组必须自带括号。此前写成 `(?=cli|v2|…|crash(?:[…]|$))`，
+// 向前断言里的 `|` 优先级最低，边界条件只绑在最后一个分支 crash 上，其余分支没有边界——
+// `.zcode/workspace-hook-…`、`.zcode/serverfoo`、`.zcode/clix` 这类项目内路径也被当成用户数据目录改了名
+// （台账 77 那轮工作区 Hook 信任 UAT 夹具的 recorder 路径就是这样被改成 .drora 的）。
+// 边界认 ASCII 分隔符、行尾与任何非 ASCII 字符：中文注释里「其下 .zcode/v2）」「<dataBaseDir>/.zcode/worktrees。」
+// 后面跟的是全角标点，仍是用户数据目录，要照常改名。
+const USER_SEGMENT_PATH_RE = new RegExp(
+  String.raw`\.zcode(?:\/|\\\/)(?=(?:${USER_SEGMENTS})(?:[/"'\`\\\s.,;:)]|[^\x00-\x7F]|$))`,
+  "g",
+);
 const USER_SEGMENTS_PROP_RE = /(\buser[A-Za-z]*(?:Segments|DirSegments|DirectorySegments)\s*:\s*\[\s*["'])\.zcode(["'])/g;
 const sent = (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`;
 const applyRule3 = (s) => {

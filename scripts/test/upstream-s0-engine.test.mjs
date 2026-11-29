@@ -693,3 +693,23 @@ test("工作区配置路径用例的大写 .ZCODE 与官方 CDN 配置目录保�
     String.raw`isWorkspacePluginConfigPath("C:\\repo\\.DRORA\\SKILLS", "win32")`,
   );
 });
+
+test("用户数据目录段改名只认完整段名，项目内 .zcode/<段>-… 不改（台账 78 续二）", () => {
+  // 向前断言里的分支组曾没加括号，边界条件只绑在最后一个分支 crash 上，其余分支没有边界。
+  for (const input of [
+    '".zcode/workspace-hook-trust-uat-recorder.mjs"',
+    '".zcode/serverfoo"',
+    '".zcode/clix"',
+  ]) {
+    assert.equal(transformContent(input), input, input);
+  }
+  // 段名后是分隔符、行尾或全角标点（中文注释里）的仍是用户数据目录，照常改名。
+  for (const [input, expected] of [
+    ['".zcode/cli"', '".drora/cli"'],
+    ['".zcode/v2）', '".drora/v2）'],
+    [".zcode/worktrees。", ".drora/worktrees。"],
+    ['".zcode/cli，导致', '".drora/cli，导致'],
+  ]) {
+    assert.equal(transformContent(input), expected, input);
+  }
+});

@@ -4,7 +4,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { DESKTOP_PET_BUILTINS, desktopPetManifestSchema } from "@drora/shared";
+import {
+  DESKTOP_PET_BUILTINS,
+  DESKTOP_PET_CONTRACT,
+  desktopPetManifestSchema,
+} from "@drora/shared";
 import { decodeDesktopPetImage } from "../src/main/desktopPetImageDecoder.js";
 import { resolvePetConfiguration } from "../src/main/desktopPetConfiguration.js";
 import { createDesktopPetLibrary } from "../src/main/desktopPetLibrary.js";
@@ -12,9 +16,17 @@ import { codexPetTracks } from "../src/shared/desktopPetAnimation.js";
 
 const required = [6, 8, 8, 4, 5, 8, 6, 6, 6];
 
-test("every built-in is a standard Codex pack with exact tracks and populated required cells", async () => {
+// 修复原因（2026-11-29，在途提交 628c0da3f 的复核）：DESKTOP_PET_BUILTINS 新增了 kind=video 的内置视频包
+// （dayu），它走 desktopPetLibrary 的视频分支、不经共享的精灵图包加载器，这两条「标准 Codex 包」守卫
+// 对它必然失败。守卫的职责是钉住精灵图内置包，所以只遍历 kind=spritesheet 的条目；视频包由
+// desktopPetDayuBundle 等用例守卫。
+const spritesheetBuiltins = DESKTOP_PET_BUILTINS.filter(
+  (pet) => pet.kind === DESKTOP_PET_CONTRACT.kind.spritesheet,
+);
+
+test("every spritesheet built-in is a standard Codex pack with exact tracks and populated required cells", async () => {
   const library = createDesktopPetLibrary("unused", decodeDesktopPetImage);
-  for (const { id } of DESKTOP_PET_BUILTINS) {
+  for (const { id } of spritesheetBuiltins) {
     const pack = await library.load(id);
     assert.ok(pack, `${id} must use the shared pack loader`);
     const asset = new URL(`../assets/desktop-pets/${id}/`, import.meta.url);
@@ -54,11 +66,11 @@ test("every built-in is a standard Codex pack with exact tracks and populated re
   }
 });
 
-test("each built-in exports as a standard pack that imports unchanged through the custom path", async () => {
+test("each spritesheet built-in exports as a standard pack that imports unchanged through the custom path", async () => {
   const root = await mkdtemp(join(tmpdir(), "drora-pet-builtin-roundtrip-"));
   try {
     const library = createDesktopPetLibrary(join(root, "owned"), decodeDesktopPetImage);
-    for (const { id } of DESKTOP_PET_BUILTINS) {
+    for (const { id } of spritesheetBuiltins) {
       const before = await library.load(id);
       await library.exportPet(id, join(root, "export"));
       await library.importDirectory(join(root, "export", id));

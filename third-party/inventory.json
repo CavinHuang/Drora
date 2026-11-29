@@ -793,7 +793,7 @@
     "package.json": "bd504dc6388226c32d63f00a373a4571f24bba066c7429f2dbff4f5dd1c5b4f8",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
-    "packages/desktop/package.json": "294d6e331014ca8579561b315981736745642ab93b40d6a28f46acae129d1ace",
+    "packages/desktop/package.json": "87d6e3c2b46271b4f65f49430007bd6cfbbc8c367ef57cf6d09e7aa2f9598c80",
     "packages/desktop/src/renderer/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
     "packages/desktop/src/renderer/public/material-icons/abap.svg": "1335bd7eb9a0ed49deb622330d680c2e97731726a7a5eee8e4f46dc1e5db4de4",
     "packages/desktop/src/renderer/public/material-icons/abc.svg": "d1a68020e8f020ef29dca5f94dc8613b7ae8fb5b212d8b1cc23b0f975ac7acda",
@@ -2090,7 +2090,7 @@
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
     "packages/ui/src/lib/builtinSkillI18n.ts": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93",
-    "packages/ui/src/styles.css": "edc8fdf1407933efee5787b6fd8d520be5714f97bb8f8303df2a3c354ea594bb",
+    "packages/ui/src/styles.css": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "0c6f34424d9342703c12209348b5eaecd281f1c2fed7a7974ba0382f4c52eee3",
     "packages/web/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
@@ -3239,8 +3239,8 @@
     "packages/web/public/material-icons/zeabur.svg": "8bb7c84934202e9b24842ddb1ca69d316b9d69f1a4f5ebc9bbcce78eb2cea1a7",
     "packages/web/public/material-icons/zig.svg": "37be0ce02cf471b18d86150b3c38e80caa7c16c49a15078e7db6f1f41788d101",
     "packages/web/public/material-icons/zip.svg": "dad79a45f756542d37abd422502ecfbea15720b92ea1c9d80ef0439ab6b9448a",
-    "packages/zcode-cua-helper/package.json": "0c6d2b0031644225816b065a0650fbf1ef40b6b310d1dd90de31b596c12408a8",
-    "packages/zcode-cua/package.json": "d601aa8a96b5abce02d713a381627c00df8f82ab7111066f59fb8d3386135031",
+    "packages/zcode-cua-helper/package.json": "149528b2b838e92d88f66d3569974ab66dce7bd8e0edef38b74018504832c45b",
+    "packages/zcode-cua/package.json": "01ce258b6a90fbe3d9f032355258fcca568ab77ac47dc67d30a16a1ae749116e",
     "patches/@ai-sdk__anthropic@3.0.81.patch": "e7de52af28ec7a205e5697e64703343b14c00110e263eb4b1553bddf89a6c91b",
     "patches/@ai-sdk__openai-compatible@2.0.60.patch": "9182206529689dd9c3bece9d5ae977824bfbe9ee6db2f297f0f9f65e158d366f",
     "patches/@aiden0z__pptx-renderer@1.2.4.patch": "e1a90a724324c45a2cc90cf84d1ae1f35755b8fc9438a208d610960bd0d5f65a",
@@ -3250,7 +3250,7 @@
     "patches/@radix-ui__react-menu@2.1.16.patch": "4b05eae73074149ac453ee047d9f48707df7d5c9ddedeab8d514f9b9fa097a6c",
     "patches/vitest@4.1.7.patch": "11fdb66aa985e1d77e68752deeb7c1130ae33c9a4e2968f23aae8adaf8bc9ba0",
     "patches/wdio-electron-service@9.2.1.patch": "52481dae5e76772fcb8c2a9ff42feb3d0e1478e28815a4b975c81b9287e3385f",
-    "pnpm-lock.yaml": "da1fc8107ae07b0a0a6fcb7faa3097b789d5c817e182cc19003b0e503cf7fe3f",
+    "pnpm-lock.yaml": "82bd0eaeac31eeeba68ec9a656f883d68dafa1b730dfc073080f8a8dd26bd212",
     "pnpm-workspace.yaml": "8bfb73cdcbc2eb794c621e0dbb69a7716fe9022322195480989ed72671b5d733",
     "scripts/license-texts/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "scripts/native-search-tools-config.mjs": "f0a9b98cf7cc00b099b52204d65134c599f0f44224b2958b9294acc616c72a16",
@@ -19486,7 +19486,7 @@
         },
         {
           "file": "packages/ui/src/styles.css",
-          "sha256": "edc8fdf1407933efee5787b6fd8d520be5714f97bb8f8303df2a3c354ea594bb"
+          "sha256": "c9734e35f4f82b66f1e1661445910a4f63ceca2694c234655b5d88adb706b994"
         }
       ]
     },

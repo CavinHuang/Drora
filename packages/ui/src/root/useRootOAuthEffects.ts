@@ -19,7 +19,6 @@ import {
 } from "@/root/oauthProviderFamilySelectionRefresh.js";
 import {
   applyCachedOAuthSessionRestoreResult,
-  shouldShowJwtInvalidSessionDialog,
   requestOAuthReauthentication,
 } from "@/root/oauthCachedSessionRestore.js";
 import { shouldApplyOAuthPollingFailure } from "@/root/oauthLoginAttemptGuard.js";
@@ -74,8 +73,6 @@ export async function handleOAuthCallbackSuccess(params: {
 
 export function useRootOAuthEffects({
   accountIntentKey,
-  hasAuthenticatedUser,
-  isRestoringOAuthSession,
   platform,
   services,
   refreshProviderState,
@@ -89,9 +86,6 @@ export function useRootOAuthEffects({
   onReauthenticationRequired,
 }: {
   accountIntentKey: string;
-  hasAuthenticatedUser: boolean;
-  /** 启动会话恢复未落定期间，user===null 不等于「已登出」（ui-auth-1 修复）。 */
-  isRestoringOAuthSession: boolean;
   platform: IPlatformService;
   services: IServiceAccessor;
   refreshProviderState: () => Promise<void>;
@@ -110,20 +104,6 @@ export function useRootOAuthEffects({
   const oauthLoginSucceededRef = useRef(false);
   const oauthLoginSuccessInFlightRef = useRef(false);
   const oauthLoginSuccessOwnerRef = useRef<"polling" | "deep-link" | null>(null);
-  // Keep the authentication fact current without resubscribing to the global
-  // broadcast on every provider or account-render update.
-  const authenticatedUserRef = useRef(hasAuthenticatedUser);
-  authenticatedUserRef.current = hasAuthenticatedUser;
-  const oauthSessionRestoreInFlightRef = useRef(true);
-  oauthSessionRestoreInFlightRef.current = isRestoringOAuthSession;
-  // 恢复窗口内到达的 JWT-invalid 广播挂起待重判（修复 ui-auth-1：原实现以
-  // user!==null 为唯一判据，启动恢复完成前真实过期广播会被静默吞掉——恢复链
-  // 因 activeProvider 被清而收敛成 signed-out，用户被无提示登出）。
-  const pendingJwtInvalidDuringRestoreRef = useRef(false);
-  const showJwtInvalidDialogRef = useRef((): void => {});
-  // 重建提示进行中标记：广播 effect 与弹窗实现 effect 分离后仍需共享同一去重闸，
-  // 避免提示等待期间重复触发（对齐上游单 effect 内局部 promptPending 的语义）。
-  const jwtInvalidPromptPendingRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
@@ -210,55 +190,13 @@ export function useRootOAuthEffects({
 
   useEffect(() => {
     let disposed = false;
+    let promptPending = false;
     const disposable = services.broadcastService.onMessage((message) => {
-      if (
-        message.channel !== ZCODE_JWT_INVALID_BROADCAST_CHANNEL ||
-        disposed ||
-        jwtInvalidPromptPendingRef.current
-      ) {
+      if (message.channel !== ZCODE_JWT_INVALID_BROADCAST_CHANNEL || disposed || promptPending) {
         return;
       }
-      // Unrelated background provider requests can emit a JWT-invalid
-      // broadcast while already signed out. Never hijack an offline Vault
-      // workspace with an expired-session modal for a nonexistent login.
-      if (!shouldShowJwtInvalidSessionDialog(authenticatedUserRef.current)) {
-        if (oauthSessionRestoreInFlightRef.current) {
-          // 启动恢复未落定：user===null 还不能证明已登出，挂起并等恢复结束后
-          // 重判——否则真实过期会被静默吞掉、用户被无提示登出（ui-auth-1）。
-          pendingJwtInvalidDuringRestoreRef.current = true;
-          logger.info("[Root] deferring JWT-invalid broadcast until session restore settles");
-          return;
-        }
-        logger.info("[Root] ignoring JWT-invalid broadcast: no signed-in user");
-        return;
-      }
-      showJwtInvalidDialogRef.current();
-    });
-    return () => {
-      disposed = true;
-      disposable.dispose();
-    };
-  }, [services.broadcastService]);
-
-  // 恢复落定后重判挂起的 JWT-invalid 广播：登录态恢复成功 → 照常走过期弹窗；
-  // 确为已登出 → 丢弃（离线 Vault 不被无关广播劫持）。
-  useEffect(() => {
-    if (isRestoringOAuthSession) return;
-    if (!pendingJwtInvalidDuringRestoreRef.current) return;
-    pendingJwtInvalidDuringRestoreRef.current = false;
-    if (!shouldShowJwtInvalidSessionDialog(authenticatedUserRef.current)) {
-      logger.info("[Root] 恢复落定后忽略挂起的 JWT-invalid 广播：确为已登出");
-      return;
-    }
-    showJwtInvalidDialogRef.current();
-  }, [isRestoringOAuthSession]);
-
-  useEffect(() => {
-    let disposed = false;
-    // 上游 v3.16.1 演进：运行时 JWT 失效改为 setUser(null) + 过期弹窗 + Welcome 重登，
-    // 不再走重启进程流程；Drora 的已登出免疫与恢复期挂起重判仍由上面的广播 effect 保留。
-    showJwtInvalidDialogRef.current = () => {
-      jwtInvalidPromptPendingRef.current = true;
+      promptPending = true;
+      // 业务 token 撤销后仍显示头像并要求重启会阻断恢复；与启动过期共用 Welcome 登录入口。
       void requestOAuthReauthentication({
         setUser,
         requestAlert,
@@ -275,13 +213,14 @@ export function useRootOAuthEffects({
       })
         .catch((error) => logger.error("[Root] 登录失效恢复提示失败", { error }))
         .finally(() => {
-          jwtInvalidPromptPendingRef.current = false;
+          promptPending = false;
         });
-    };
+    });
     return () => {
       disposed = true;
+      disposable.dispose();
     };
-  }, [intl, onReauthenticationRequired, requestAlert, services.oauthService, setUser]);
+  }, [intl, onReauthenticationRequired, requestAlert, services.broadcastService, setUser]);
 
   useEffect(() => {
     if (!oauthPollingActive) {

@@ -1658,3 +1658,18 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **连带改动**：`scripts/test/run-drora-tests-cli.test.mjs` 的端到端用例原拿验证码的 node 单测当保留集示例，换成 `packages/desktop/test/server-remote-host.node-test.mjs`；`scripts/upstream/check-channel-duplicate-keys.mjs` 注释里的同名键示例去掉 `CaptchaSolveResult`。测试清单里本来就没有这两个测试（`startPlanCaptchaMainBridge.test.ts` 此前不在清单内，属孤儿用例，随文件删除）。
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 255 个文件 1,749 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 1 条；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
 - **未跑**：桌面 E2E；真实 Start Plan 账号下的模型请求（撤销后预期：被 WAF 拦截时报 3007）。
+
+## 台账 86：JWT 会话恢复门控——本仓的三态门控撤销，逐字节回到官方（2026-11-30 登记）
+
+- **用户裁定（原话）**：「JWT 会话恢复门控 完全按照 zcode 的实现」。
+- **官方实现（v4.0.0 开源树）**：JWT 失效广播到达后一律调用 `requestOAuthReauthentication`，由它按「当前没有 active provider」决定是否清登录态、弹过期提示、确认后打开 Welcome 登录；不看 renderer 的登录态投影，也不区分会话恢复窗口。
+- **撤销的实现**（`specs/jwt-session-restore-gating.md` 登记的三态门控，该规格就此退役）：
+  1. `packages/ui/src/root/useRootOAuthEffects.ts`：门控主逻辑——`hasAuthenticatedUser`／`isRestoringOAuthSession` 两个入参、三个 ref（登录态镜像、恢复窗口镜像、恢复期挂起标记）、广播 effect 里「已登出忽略／恢复窗口挂起」的早退、恢复落定后的重判 effect，以及为此把广播 effect 与弹窗实现 effect 拆开用的两个 ref。文件回到官方原文。
+  2. `packages/ui/src/root/oauthCachedSessionRestore.ts`：判定函数 `shouldShowJwtInvalidSessionDialog`。文件回到官方原文。
+  3. `packages/ui/src/Root.tsx`：向 `useRootOAuthEffects` 多传的两个参数。
+  4. 测试与 CI：`packages/ui/test/rootJwtInvalidBroadcastGate.test.ts`、`scripts/drora-test-files.json` 的条目、CI 的「UI auth JWT broadcast gate regression」步骤。
+- **对齐后的行为（即官方）**：广播到达时不再因「renderer 里没有已登录用户」而忽略，也不再在启动恢复未落定时挂起等重判；是否走过期提示只取决于那一刻 `oauthService.getActiveProvider()` 是否为空。按官方逻辑，已登出状态下若有 JWT 失效广播到达，会照常弹过期提示。
+- **范围外**：`docs/upstream-sync/` 里的历史登记不动。
+- **落地记录（2026-11-30，集成分支）**：9 个文件（约 +35 / −215，含台账、规格退役注与架构快照）。与官方的文件级差异 505 → 503：`useRootOAuthEffects.ts`、`oauthCachedSessionRestore.ts` 回到与官方逐字相同，没有新进入差异集的文件；本仓独有文件 7,833 → 7,832（删 1 个测试）。`Root.tsx` 只摘向 `useRootOAuthEffects` 多传两个参数的一块，其它功能族的块保留；`scripts/drora-test-files.json` 只摘这一条，没有整体重生成（整体重生成会带进 11 条与本批无关的工程测试）。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 工作区不依赖本批改动的 `packages/ui`）；lint 802 警告 0 错误，比上一轮多 1 条——`useRootOAuthEffects.ts` 的 `exhaustive-deps`（`services.oauthService`），该文件已与官方逐字相同，这条在官方原文上同样存在；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 254 个文件 1,747 通过（比上一轮少的一个文件两条用例即删除的门控测试）、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 1 条——bootstrap `workflow-fault-matrix.retry.test.ts` 的负载敏感子例：全量首轮是 B3 W4（`model_request_failed` 9 ≠ 8），整包复跑换成 B8a W4（7 ≠ 8）；本批没有改动 CLI 工作区任何文件，该文件单独运行 13/13 五轮，当时机器负载均值 18（同机另有 Electron 实例在跑）；同文件已有四个子例按同样证据登记为负载敏感（台账 74、76、78、79），这两条照此补登在本地门禁的已登记清单里；消失 2 条（同前几轮）、已登记的负载敏感 1 条；node 单测相对基线仍只有 CUA 测试债 R1.3；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **未跑**：桌面 E2E；真机上「已登出状态下收到 JWT 失效广播」与「启动恢复窗口内收到广播」两个场景（撤销后按官方逻辑处理）。

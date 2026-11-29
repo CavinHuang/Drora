@@ -51,11 +51,6 @@ jobs:
         # 自建 relay 服务端(specs/relay-v2-server.md)的 L0 契约套件+差异测试:
         # 真实 loopback 服务器+真实定时器,fileParallelism=false 串行执行(约 15s)。
         run: pnpm --filter @drora/relay-v2-server test
-      - name: UI auth JWT broadcast gate regression
-        # rootJwtInvalidBroadcastGate（ui-auth JWT 广播门控回归，oauthCachedSessionRestore /
-        # useRootOAuthEffects 的已登出免疫与恢复期挂起重判）。本步原先还跑对话里的知识引用
-        # 渲染与证据传输测试，那批实现已随分歧台账 80（Obsidian 宿主侧兼容面撤销）删除。
-        run: pnpm exec vitest run packages/ui/test/rootJwtInvalidBroadcastGate.test.ts
       - name: Obsidian source-to-receipt integration and CLI admission gate
         # The bootstrap handler imports @drora/contracts/dist at runtime. Run that
         # wiring suite in cli-build after its dependency closure has been built.

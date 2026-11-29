@@ -38,7 +38,7 @@ function installWindowDroraStub() {
   }
   // desktopBrowserPlatformBridge 在模块求值期就读取 window.zcode 的可选能力，
   // stub 必须先于 desktopPlatform 的首次 import 安装。
-  (globalThis as { window?: unknown }).window = { drora: stub };
+  (globalThis as { window?: unknown }).window = { zcode: stub };
   return { invocations, listeners };
 }
 

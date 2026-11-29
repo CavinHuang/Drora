@@ -67,7 +67,7 @@ describe("桌面远控登录门禁", () => {
         expect(await $('[role="dialog"] select').isExisting()).toBe(false);
         expect(
           await browser.execute(() => {
-            const bridge = (window as Window & { drora?: Record<string, unknown> }).drora;
+            const bridge = (window as Window & { zcode?: Record<string, unknown> }).zcode;
             return [
               "startMobileRelayControl",
               "stopMobileRelayControl",

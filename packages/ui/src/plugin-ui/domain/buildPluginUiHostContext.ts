@@ -42,7 +42,7 @@ export function buildPluginUiHostContext(input: PluginUiHostContextInput): McpUi
     },
     safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
     platform: "desktop",
-    userAgent: "drora",
+    userAgent: "zcode",
     timeZone: input.timeZone ?? resolveTimeZone(),
     // g4（specs/obsidian-vault-phase2-true-extraction.md §2/§6/§10-P2）：Drora 只读扩展键，值与标准位
     // theme/locale 同源同步写入（本函数是 hostContext 唯一构造点，不产生第二事实源）。页面只读：

@@ -368,11 +368,11 @@ The `app.request()` calls below use the official App's low-level interface. Vali
 
 | Interface / field             | Request or declaration                                                                            | Scope                                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session view state            | `ui/set-widget-state`, parameters `{ widgetState }`, result `EmptyResultSchema`                   | Check `experimental["drora/widgetState"]` first; the initial value comes from the same key in hostContext. Stored in host memory only; can restore views within the session, with no guarantee across application restarts |
+| Session view state            | `ui/set-widget-state`, parameters `{ widgetState }`, result `EmptyResultSchema`                   | Check `experimental["zcode/widgetState"]` first; the initial value comes from the same key in hostContext. Stored in host memory only; can restore views within the session, with no guarantee across application restarts |
 | Resource template list        | `resources/templates/list`, result `ListResourceTemplatesResultSchema`                            | Lists the current server's MCP templates; do not assume the App has a `listServerResourceTemplates()` helper                                                                                                               |
-| Resource subscriptions        | `resources/subscribe` / `resources/unsubscribe`, parameters `{ uri }`, result `EmptyResultSchema` | Check `experimental["drora/resourceSubscribe"]` first; the server must also support subscriptions                                                                                                                          |
+| Resource subscriptions        | `resources/subscribe` / `resources/unsubscribe`, parameters `{ uri }`, result `EmptyResultSchema` | Check `experimental["zcode/resourceSubscribe"]` first; the server must also support subscriptions                                                                                                                          |
 | Resource change notifications | `notifications/resources/updated` / `notifications/resources/list_changed`                        | Register handlers with `setNotificationHandler()` first; reread the resource when its URI is reported                                                                                                                      |
-| Current side panel            | `app.getHostCapabilities()?.experimental?.["drora/surface"]` returns `{ id }`                     | Keep manifest `ui.surfaces[].id` aligned with tool `_meta.ui.surface`                                                                                                                                                      |
+| Current side panel            | `app.getHostCapabilities()?.experimental?.["zcode/surface"]` returns `{ id }`                     | Keep manifest `ui.surfaces[].id` aligned with tool `_meta.ui.surface`                                                                                                                                                      |
 | CSP relaxation                | `unsafeEval` and `wasmUnsafeEval` in resource `_meta["zcode/csp"]`                                | Check the support flags returned by `experimental["zcode/csp"]`; this does not grant file or network permissions                                                                                                           |
 
 ### Existing `window.drora` Pages
@@ -417,7 +417,7 @@ await app.connect();
 applyTheme();
 
 async function saveViewState(state: unknown) {
-  if (!app.getHostCapabilities()?.experimental?.["drora/widgetState"]) return;
+  if (!app.getHostCapabilities()?.experimental?.["zcode/widgetState"]) return;
   await app.request(
     { method: "ui/set-widget-state", params: { widgetState: state } },
     EmptyResultSchema,

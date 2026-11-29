@@ -107,6 +107,28 @@ export const PLACEHOLDERS = [
   // 不占位会被规则 8b/8 sweep 成 drora- 名，下次上游同步 F11/F2 双名问题原样复发。
   "zcode-cua-action-receipt-v1",
   "zcode-cua-pip-session-v2",
+  // 插件 UI 的扩展能力名（ext-apps hostCapabilities.experimental 与 hostContext 的键）：为 ZCode 写的
+  // 插件 UI 按 zcode/… 读取，改名后读不到。2026-11-29 补（台账 77，用户口径「服务相关一律以 zcode 为准」）。
+  "zcode/surface",
+  "zcode/widgetState",
+  "zcode/resourceSubscribe",
+  "zcode/activity",
+  "zcode/isSkill",
+  "zcode/skillName",
+  // 发往服务端的裸默认值按表达式钉（裸 "zcode" 太宽）：大模型 Coding Plan 订阅的 salesChannel、MCP 客户端名。
+  'salesChannel: request.salesChannel ?? "zcode"',
+  'options.clientName ?? "zcode"',
+  // 同上口径的二次普查（台账 77）：项目访问令牌请求体的 clientType、BigModel 编程套餐 API Key 的名字
+  // （服务端按键名识别）、MCP Apps 宿主名与插件 UI 宿主上下文、云端弹窗 hero 的消息通道名
+  // （云端 bundle 内脚本按通道名过滤消息），以及测试与桩里对应的断言和响应。
+  'clientType: "zcode"',
+  "zcode-team-api-key",
+  "zcode-api-key",
+  'MCP_APPS_HOST_NAME = "zcode"',
+  'hostVersion: "zcode"',
+  'userAgent: "zcode"',
+  "zcode-cloud-hero-v1",
+  'name: "zcode", apiKey:',
 ];
 // appId 契约字面量占位（specs/drora-rename.md 规则 0：appId 是 bigmodel 服务端注册值，改名即失效）。
 // 须同时覆盖对象形态 `appId: "zcode"` 与 URL 查询形态 `appId=zcode`：旧正则只护对象形态，
@@ -116,6 +138,10 @@ const APPID_RE = /(?<![A-Za-z])appId\s*([:=])\s*(["']?)zcode\2/g;
 // appId 的链式默认值（`env.X?.trim() || "zcode"`）同样是大模型服务端注册值：对象与查询两种形态
 // 之外，第三种形态此前被规则 8 改成了 drora（2026-11-29 补，台账 76）。只认 trim 链，普通 `?? "zcode"` 照常改名。
 const APPID_DEFAULT_CHAIN_RE = /(\?\.\s*trim\(\)\s*\|\|)\s*(["']?)zcode\2/g;
+// MCP initialize 报给 MCP server 的 clientInfo 名：实现侧按表达式占位；测试断言是多行对象
+// （name 与 version 分行），子串占位跨不了行，所以按「name: "zcode" 后跟 version:」的形态用正则保护
+// （2026-11-29 补，台账 77）。
+const MCP_CLIENT_INFO_RE = /name\s*:\s*(["'])zcode\1(?=\s*,\s*version\s*:)/g;
 
 // —— 豁免区（内容逐字不动；upstream 命名空间下的路径前缀）。
 export const VERBATIM_PREFIXES = [
@@ -141,6 +167,7 @@ const protect = (s) => {
   // appId: "zcode" 整体保护（服务端注册值）
   out = out.replace(APPID_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   out = out.replace(APPID_DEFAULT_CHAIN_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
+  out = out.replace(MCP_CLIENT_INFO_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   for (const p of PLACEHOLDERS) {
     out = out.split(p).join(`${SENTINEL}${Buffer.from(p).toString("base64url")}!`);
   }

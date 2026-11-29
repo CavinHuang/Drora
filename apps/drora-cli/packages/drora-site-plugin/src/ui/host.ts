@@ -24,7 +24,7 @@ export type Route =
 /** 站点页的标签；概览不写 tab。 */
 export type SiteTab = "deployments" | "analytics";
 
-const WIDGET_STATE_KEY = "drora/widgetState";
+const WIDGET_STATE_KEY = "zcode/widgetState";
 const SET_WIDGET_STATE = "ui/set-widget-state";
 const ID = /^[1-9][0-9]{0,19}$/;
 

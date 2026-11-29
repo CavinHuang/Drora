@@ -2,7 +2,7 @@
  * Vault 面板入口（§2 UI 重建、§10-P5）。状态单一所有者在本文件：视图组件只收 props。
  *
  * 启动链：connectPanelHost（握手 + g9 openWith 注册）→ 读 status（D14 冲突态先行分支）
- * → 草稿恢复（hostContext["drora/widgetState"]）→ 按视图装载数据（全部 readData =
+ * → 草稿恢复（hostContext["zcode/widgetState"]）→ 按视图装载数据（全部 readData =
  * resources/read，无审批）。写操作一律不接线（D13 保守缺省，各视图降级提示）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";

@@ -290,7 +290,7 @@ export function usePluginUiSidePaneModel({
     toolResult,
     toolCallId,
     toolCancelled,
-    hostVersion: "drora",
+    hostVersion: "zcode",
     availableDisplayModes: canReturnInline ? INLINE_AND_FULLSCREEN : FULLSCREEN_ONLY,
     onDisplayModeRequest: handleDisplayModeRequest,
     onOpenExternal: onOpenBrowserUrl,

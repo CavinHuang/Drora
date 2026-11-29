@@ -171,7 +171,7 @@ agent 工具注册表在 `src/mcp/agent-tools.ts`（P4，54 工具 = 52 服务�
   新建/改名/删除、N2 一键插入 wikilink、N3 确认插入、审核 approve/apply/reject、
   configureVault 写入、startReconcile/requestRebuild——各处降级提示，不放死按钮。
 - **草稿**：视图/打开笔记/检索草稿/树展开态经 `ui/set-widget-state` 落宿主内存
-  （回收重建时 `hostContext["drora/widgetState"]` 下发恢复）；「自持久化到插件 server」
+  （回收重建时 `hostContext["zcode/widgetState"]` 下发恢复）；「自持久化到插件 server」
   形态（工具调用续活跃，§2）随写操作面补批。
 - **i18n**：页面自带 zh-CN/en 资源（`src/ui/i18n.ts`，语义对照本体 vault.* 文案）；本体
   342 键×2 的迁移对账归 P7/P8（双轨期旧面板仍引用）。

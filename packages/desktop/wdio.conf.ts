@@ -2206,7 +2206,7 @@ async function startCodingPlanTeamMockIfNeeded(specs: string[] = []) {
           {
             apiKey: personal ? "personal-ak" : "team-ak",
             keyType: personal ? 1 : 2,
-            name: personal ? "drora-api-key" : "drora-team-api-key",
+            name: personal ? "zcode-api-key" : "zcode-team-api-key",
           },
         ],
       });

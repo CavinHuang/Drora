@@ -83,7 +83,7 @@ export interface ToolCallHookMeta {
   hookFeedback?: string;
   hookStderr?: string;
   /** Skill-related metadata */
-  "drora/isSkill"?: boolean;
-  "drora/skillName"?: string;
+  "zcode/isSkill"?: boolean;
+  "zcode/skillName"?: string;
   [key: string]: unknown;
 }

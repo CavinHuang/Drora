@@ -1107,7 +1107,7 @@ describe("createMcpAdapter", () => {
 
     expect(capturedClientInfo).toEqual([
       {
-        name: "drora",
+        name: "zcode",
         version: "9.8.7",
       },
     ]);

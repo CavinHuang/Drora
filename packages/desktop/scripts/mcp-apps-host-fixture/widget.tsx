@@ -201,7 +201,7 @@ connectGate.promise
 
 (window as any).saveWidget = (widgetState: unknown) =>
   app.request({ method: "ui/set-widget-state", params: { widgetState } }, EmptyResultSchema);
-(window as any).readWidget = () => app.getHostContext()?.["drora/widgetState"] ?? null;
+(window as any).readWidget = () => app.getHostContext()?.["zcode/widgetState"] ?? null;
 
 // g9 宿主动作桥（specs/obsidian-vault-phase2-true-extraction.md §6/§8）：页面侧三动作 +
 // openWith 通知接收。方法名/schema 全部引用 shared 契约（单一出处），不写第二份字面量。

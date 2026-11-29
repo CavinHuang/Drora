@@ -235,7 +235,7 @@ export function deriveLookupBanners(params: {
 }
 
 // ── widgetState 草稿（§2 display modes 段：后台回收前草稿落宿主内存，重建时经
-//    hostContext["drora/widgetState"] 下发恢复；服务端草稿持久化随写操作面补批，D13）──
+//    hostContext["zcode/widgetState"] 下发恢复；服务端草稿持久化随写操作面补批，D13）──
 
 /** 面板持久化草稿：视图路由 + 打开笔记 + 检索草稿 + 树展开态。形状向后兼容（缺省逐字段回退）。 */
 export interface VaultPanelDraft {

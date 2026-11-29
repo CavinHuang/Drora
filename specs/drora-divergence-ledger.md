@@ -862,3 +862,26 @@ knowledgeMigration ×1 既有项。
 - **顺带修订上一轮遗留**：`packages/desktop/test/server-remote-host.node-test.mjs` 里断言 serverInfo 随 descriptor 透出的用例（透出链已在台账 75 回官方）改写为「descriptor 不携带 serverInfo 并通过协议校验」。
 - **存疑上报（未动，待确认）**：`packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts` 的 `salesChannel: request.salesChannel ?? "drora"`（官方是 `"zcode"`；两棵树一致所以审查没有标，但疑似服务端契约）；`adapters/src/mcp/index.ts` 的 `clientName ?? "drora"`、`desktopLinuxDeepLinkRegistration.ts` 的图标名等「裸默认值」同族，是否该按规则 0 保留官方值需逐个确认消费方。
 - **第二段（在途批提交后）**：24 件与在途改动重叠的文件，含 R8、R11（③ 维护邮箱按「保留并登记」处理）与上述 3 条 node 单测。
+
+## 台账 77：服务相关字面量的总口径——一律以官方 ZCode 为准，改名只动产品名（2026-11-29 登记）
+
+- **用户裁定（原话）**：「所有服务相关的都是以 zcode 的为准，我们的改名只是改一些产品名，不会影响到服务和整个调用的过程」。本条凌驾于此前「兜底规则把小写 zcode 一律换成 drora」的默认做法：凡是会发到服务端、或被官方组件与为 ZCode 编写的插件按名字匹配的字面量，都保持官方形态；只有面向用户显示的产品名（应用名、窗口标题、界面文案、安装包与图标文件名、可执行文件名）才用 Drora。本仓直接使用官方插件市场（`cdn-zcode.z.ai/zcode/official-plugin/marketplace.json`），装进来的官方与第三方插件是未改名的，这是本条的现实依据。
+- **普查（确定性）**：上游 v4.0.0 生产代码里含 zcode 的字符串字面量去重后 1,306 个、6,257 处。本批之后：转换器用占位或正则保护、本仓保持官方值的 45 个（120 处）；两端一起改名、属内部标识或产品名的 1,248 个（5,969 处）——源码模块路径、存储键、CSS 变量与 data 属性、worker 名、日志前缀、IPC 通道名、遥测事件名、临时目录名，两端都是本仓代码，不跨边界，不在本条处理范围；形态混合 2 个（裸 `zcode`：16 处官方值如 appId、126 处改名；`@zcode/zcode-cua` 属 CUA 在途族）；本仓对应行结构不同、无法按字面量对照的 10 个；CUA 在途 1 个。留档：集成工作区 `out/upstream-v4/alignment-audit2/exec/service-literals.tsv`（不入库；普查脚本此前对 4MB 以上文件按空文件处理，会造出约 600 个假「找不到」，已修正）。
+- **本条口径下已核实的现状（无需改动）**：服务端域名与路径全部是官方值（`zcode.z.ai`、`cdn-zcode.z.ai`、`cdn.codegeex.cn/zcode/electron/releases`）；大模型 OAuth 的 `appId: "zcode"` 与 `|| "zcode"` 默认值早已由转换器守卫；请求头 `x-zcode-bot-secret`、`x-zcode-query-source`、版本头 `X-ZCode-App-Version`、深链 `zcode://` 与注册的 `zcode` scheme 均为官方值。
+- **本次按口径改回官方的**：
+  1. 插件 UI 的扩展能力名：宿主在 `hostCapabilities.experimental` 与 `hostContext` 里宣告的 `zcode/surface`、`zcode/widgetState`、`zcode/resourceSubscribe`，以及工具结果 `_meta` 的 `zcode/activity`、`zcode/isSkill`、`zcode/skillName`。为 ZCode 编写的插件 UI 按这些键读取。宿主、本仓自带三个插件的 UI 两侧与契约文档一并改回。
+  2. MCP Apps 与插件 UI 的宿主身份：`MCP_APPS_HOST_NAME = "zcode"`（hostInfo.name，报给 MCP App 页面）、插件 UI 宿主上下文的 `hostVersion: "zcode"` 与 `userAgent: "zcode"`（官方原值如此）。
+  3. 发往服务端的请求体字段与键名：项目访问令牌的 `clientType: "zcode"`；大模型编程套餐 API Key 的名字 `zcode-api-key` / `zcode-team-api-key`（服务端按键名识别，创建与查找都用它）；Coding Plan 订阅的 `salesChannel ?? "zcode"`；MCP 客户端在 initialize 里报的 `clientName ?? "zcode"`。
+  4. 云端弹窗 hero 的消息通道名 `zcode-cloud-hero-v1`：iframe 里跑的是云端下发的 bundle，其脚本按通道名过滤宿主消息，改名后收不到 init。
+  5. 上述各处的测试断言、桩与文档随官方值回改（CLI adapters/bootstrap 单测、桌面 E2E 桩与夹具、设计文档）。
+- **改回的方式与验证**：转换器 `scripts/upstream/transform-upstream-tree.mjs` 为以上各项补规则 0 占位（两个裸默认值按表达式钉住；MCP clientInfo 的多行断言形态用正则 `MCP_CLIENT_INFO_RE` 保护），重生成官方转换树后把逐行替换重放进本仓（52 件，零漏），其中 44 件与官方转换结果逐字相同，其余 8 件的残差都是本仓自有特性。门禁：typecheck（根/CLI/UI）、lint（821 警告 0 错误，与本批前持平）、`test:drora` 2218 通过、CLI 相关单测 326＋24 通过、site/office/obsidian 插件各自测试通过。
+- **有意保留 Drora 的同类项（产品名，不是服务）**：Linux 桌面图标名默认值 `iconName ?? "drora"`（安装包随产品带的图标文件名）；hooks 的内置来源标记 `source === "drora"`（本仓内部判别值）；`zcode`/`zcode.cmd` 可执行文件名、`latest.json` 的 `name`（发行物名）。
+- **本仓自有扩展键保持 `drora/` 前缀**（官方没有对应物，不属于「改回」）：`drora/hostActions`、`drora/navigate`、`drora/openWith`、`drora/theme`、`drora/locale` 等宿主动作桥与只读上下文键。
+- **待用户定范围的大族**（体量大、涉及既有数据、与官方安装共存或与在途改动重叠，未动）：
+  1. 环境变量键 `ZCODE_*` → `DRORA_*`（规则 2）：上游生产代码 545 个键、2,946 处、553 个文件。官方与第三方插件、技能脚本按官方键名读取时会读不到。恢复不需要数据迁移，但面最广。
+  2. 数据目录 `~/.zcode`、项目内 `.zcode/`（规则 3）：上游生产代码 141 个文件。官方 Helper、官方插件与为 ZCode 配好的项目都按 `.zcode` 找文件。改回意味着与同机的官方 ZCode 安装共用数据目录，要先定共存策略与既有 `~/.drora` 数据的迁移。
+  3. 工件链接协议 `zcode-artifact://`：本仓 33 个文件 50 处，写在会话历史里，改回要兼容读旧的 `drora-artifact://`。
+  4. 插件页全局桥 `window.drora`：官方是 `window.zcode`（插件沙箱 alias 注入，`@…/plugin-api` 类型包声明同名全局）。为 ZCode 写的插件 UI 调 `window.zcode.*`，在本仓沙箱里是 undefined。官方形态是只保留 `zcode`；本仓主渲染器的 preload 桥也叫 `window.drora`，两者要分开处理。
+  5. 负载命名空间 `_meta.drora.*` 与 `data.drora.error.*`：UI 读侧 19 处（`droraUiError.ts`、`agentHelpers.ts`、`toolIdentity.ts`），CLI 写侧同族。官方运行时、官方插件与旧会话数据都按 `zcode` 命名空间放；改回要读写两侧同批。
+- **与主检出在途改动重叠、留到在途批之后的**：`drora_official`（插件 `.mcp.json` 的 `auth.type`，本仓严格解析，为 ZCode 写的插件填 `zcode_official` 会被拒）、`com.drora/official-mcp-auth`（宿主附在每条 MCP 消息上的身份键）、`zcode/officialMcpServerRequestId` 与三个浏览器桥 `_meta` 键。在途改动里已把 `com.zcode/request-context` 与四个 node_repl 结果键改回官方值，但对 `com.drora/official-mcp-auth` 写明了「面向 Drora 自有插件生态、不参照官方前缀」的设计注释，与本条口径相反；三个浏览器桥键的在途设计也是保留 `drora/`。按本条口径这些也应回到官方的 `zcode`/`com.zcode`，请随在途批一并裁定。
+- **依据**：普查脚本 `out/upstream-v4/alignment-audit2/tools/service-literal-census.mjs`；重放脚本同目录 `replay-placeholders.mjs`（旧/新转换目录 `theirs-transformed-b10`→`-b13`）；官方原文 a4b444514 的对应行见普查留档的 sample 列。

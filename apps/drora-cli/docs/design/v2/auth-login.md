@@ -229,9 +229,9 @@ stable identity, then resolves a Project Access Token before each HTTP attempt.
 1. `POST https://api.z.ai/api/auth/z/login` with `{ "token": accessToken }`.
 2. Use the returned biz token as `Authorization: Bearer <token>`.
 3. Read customer org/project information.
-4. Find or create an API key named `drora-api-key`.
+4. Find or create an API key named `zcode-api-key`.
 5. Issue `POST /api/biz/v1/organization/{org}/projects/{project}/api_keys/{id}/access_tokens`
-   with the biz login JWT and `{clientType: "drora", clientVersion}`.
+   with the biz login JWT and `{clientType: "zcode", clientVersion}`.
 6. Keep the Token in memory; persist only the stable user identity and OAuth source marker.
 
 `BigModel Coding Plan` uses a local callback server rather than the desktop app
@@ -245,7 +245,7 @@ deeplink:
 4. Show the URL in the TUI/CLI and try to open it in the system browser.
 5. Accept callback query `authCode` or `code` plus `state`.
 6. Exchange the code through `https://bigmodel.cn/api/auth/tokenByAuthCode`.
-7. Use the returned access token to find or create `drora-api-key`.
+7. Use the returned access token to find or create `zcode-api-key`.
 8. Use its `apiKey` ID and login JWT to issue a Project Access Token; never call Copy.
 9. Derive a stable connection identity from organization/project metadata, independent
    of the rotating Token. Persist the login session, identity and OAuth source marker.

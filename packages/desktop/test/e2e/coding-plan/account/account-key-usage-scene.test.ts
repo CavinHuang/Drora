@@ -1056,7 +1056,7 @@ async function assertCreation(authorization: string) {
       request.method === "POST" &&
       request.path.endsWith("/organization/org-e2e/projects/proj-e2e/api_keys") &&
       request.headers.authorization === authorization &&
-      request.keyCreation?.name === "drora-api-key" &&
+      request.keyCreation?.name === "zcode-api-key" &&
       request.keyCreation.usageScene === 1,
     "真实 Host 没有创建 usageScene=1 的套餐 Key",
   );

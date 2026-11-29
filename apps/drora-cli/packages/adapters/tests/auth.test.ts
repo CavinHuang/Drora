@@ -614,7 +614,7 @@ describe("Coding Plan API key resolver", () => {
         jsonResponse({ code: 200, data: [] }),
         jsonResponse({
           code: 200,
-          data: { apiKey: "key", name: "drora-api-key" },
+          data: { apiKey: "key", name: "zcode-api-key" },
         }),
         jsonResponse({
           code: 200,
@@ -637,14 +637,14 @@ describe("Coding Plan API key resolver", () => {
       expect(issuance.url).toMatch(/\/api_keys\/key\/access_tokens$/);
       expect(issuance.method).toBe("POST");
       expect(JSON.parse(new TextDecoder().decode(issuance.body))).toMatchObject({
-        clientType: "drora",
+        clientType: "zcode",
       });
       const create = httpClient.requests.find(
         (request) => request.method === "POST" && request.url.endsWith("/api_keys"),
       );
       expect(create).toBeDefined();
       expect(JSON.parse(new TextDecoder().decode(create!.body))).toEqual({
-        name: "drora-api-key",
+        name: "zcode-api-key",
         usageScene: 1,
       });
     },
@@ -667,7 +667,7 @@ describe("Coding Plan API key resolver", () => {
           ],
         },
       }),
-      jsonResponse({ code: 200, data: [{ apiKey: "key", name: "drora-api-key" }] }),
+      jsonResponse({ code: 200, data: [{ apiKey: "key", name: "zcode-api-key" }] }),
       jsonResponse({
         code: 200,
         data: {
@@ -705,7 +705,7 @@ describe("Coding Plan API key resolver", () => {
         code: 200,
         data: {
           apiKey: "zai-api-key",
-          name: "drora-api-key",
+          name: "zcode-api-key",
         },
       }),
       jsonResponse({
@@ -742,7 +742,7 @@ describe("Coding Plan API key resolver", () => {
         data: [
           {
             apiKey: "bigmodel-api-key",
-            name: "drora-api-key",
+            name: "zcode-api-key",
           },
         ],
       }),
@@ -781,7 +781,7 @@ describe("Coding Plan API key resolver", () => {
         data: [
           {
             apiKey: "bigmodel-api-key",
-            name: "drora-api-key",
+            name: "zcode-api-key",
           },
         ],
       }),

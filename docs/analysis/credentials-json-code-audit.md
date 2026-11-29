@@ -422,7 +422,7 @@ CLI OAuth ready 响应的源码类型仅含 `status`、`token`、`user`、`zai.a
                 |      旧 BigModel namespace、旧 ZAI refresh 当前不清
                 |
                 +--> POST api.z.ai/api/auth/z/login（用原始 OAuth access 换 MaaS JWT）
-                +--> 用 MaaS JWT 查询机构/项目、查找或创建 drora-api-key、copy secret
+                +--> 用 MaaS JWT 查询机构/项目、查找或创建 zcode-api-key、copy secret
                 +--> 最终模型 API Key 写 ~/.drora/cli/config.json
 ```
 

@@ -24,7 +24,7 @@ export interface PluginUiHostCapabilityInput {
    * 只列真实接了 handler 的动作；空数组 / 缺省不宣告，页面据此回退降级路径（D10）。
    */
   hostActions?: readonly McpAppsHostActionName[];
-  /** 常驻面板实例：宣告 `experimental["drora/surface"]: { id }`，页面据此判断自己运行在面板里。 */
+  /** 常驻面板实例：宣告 `experimental["zcode/surface"]: { id }`，页面据此判断自己运行在面板里。 */
   surfaceId?: string;
   /** 窗口恢复键，仅接受宿主派生的不透明摘要。 */
   surfaceStateKey?: string;

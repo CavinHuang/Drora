@@ -243,15 +243,34 @@ test("规则 0 占位：官方驼峰版本头、CUA 插件真实包名、裸段 
     "fetch(\"/api/v1/zcode-plan/anthropic\")",
     "// 见 zcode-plan 路由",
     'bigmodelAppId: env.VITE_BIGMODEL_OAUTH_APP_ID?.trim() || "zcode",',
+    // 2026-11-29 补（台账 77，用户口径「服务相关一律以 zcode 为准」）：发往服务端的裸默认值按表达式钉，
+    // 插件 UI 的扩展能力名为 ZCode 写的插件 UI 按名读取
+    'salesChannel: request.salesChannel ?? "zcode",',
+    'this.clientName = options.clientName ?? "zcode";',
+    'experimental["zcode/widgetState"]',
+    'experimental["zcode/resourceSubscribe"]',
+    'experimental["zcode/surface"]',
+    '_meta["zcode/activity"]',
+    '"zcode/isSkill"?',
+    '"zcode/skillName"?',
+    // 二次普查补齐：服务端请求体字段、API Key 名、MCP Apps 与插件 UI 宿主身份、云端 hero 通道名、桩里的响应
+    '{ clientType: "zcode", clientVersion: 1 },',
+    'const name = input.team ? "zcode-team-api-key" : "zcode-api-key";',
+    'export const MCP_APPS_HOST_NAME = "zcode";',
+    'hostVersion: "zcode",',
+    'userAgent: "zcode",',
+    'export const CLOUD_HERO_MESSAGE_CHANNEL = "zcode-cloud-hero-v1" as const;',
+    '{\n        name: "zcode",\n        version: "9.8.7",\n      }',
+    '[{ name: "zcode", apiKey: "bigmodel-personal-api-key" }]',
   ];
   assert.equal(
     transformContent([...literals, "ZCode 品牌"].join("\n")),
     [...literals, "Drora 品牌"].join("\n"),
   );
-  // 对照：普通包 scope、裸默认值与非链式的 ?? 写法照常改名
+  // 对照：普通包 scope、未登记表达式的裸默认值照常改名（Linux 图标名这类本仓资产名要跟着产品走）
   assert.equal(
-    transformContent('import a from "@zcode/shared";\nconst n = options.clientName ?? "zcode";'),
-    'import a from "@drora/shared";\nconst n = options.clientName ?? "drora";',
+    transformContent('import a from "@zcode/shared";\nconst icon = params.iconName ?? "zcode";'),
+    'import a from "@drora/shared";\nconst icon = params.iconName ?? "drora";',
   );
 });
 

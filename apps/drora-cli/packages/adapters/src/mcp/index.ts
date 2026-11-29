@@ -392,7 +392,7 @@ class NodeMcpAdapter implements McpPort {
   private readonly activeCallTraces = new Map<string, McpElicitationTrace>();
 
   constructor(options: CreateMcpAdapterOptions) {
-    this.clientName = options.clientName ?? "drora";
+    this.clientName = options.clientName ?? "zcode";
     this.clientVersion = options.clientVersion ?? "0.0.0";
     this.connectionContext = options.connectionContext;
     this.env = options.env;

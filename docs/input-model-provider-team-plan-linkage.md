@@ -115,14 +115,14 @@ Team Plan 只在 BigModel family 开放。一个账号可以有多个 organizati
 
 ```text
 GET /api/biz/v1/organization/{organizationId}/projects/{projectId}/api_keys
-  -> 复用 name=drora-team-api-key 且 keyType=2
+  -> 复用 name=zcode-team-api-key 且 keyType=2
   -> 不存在则 POST 创建
   -> 仅当前选中的团队项目按需 copy secret
   -> runtime 使用 apiKey.secretKey
 ```
 
 - 请求必须携带 `bigmodel-organization` 与 `bigmodel-project` header。
-- 不能复用个人 preset 的 `drora-api-key`，也不能复用同名但 `keyType != 2` 的 key。
+- 不能复用个人 preset 的 `zcode-api-key`，也不能复用同名但 `keyType != 2` 的 key。
 - 预热所有团队项目时只确保 key 存在，不批量复制 secret；单项目失败不阻断其他项目。
 - `apiKeyStatus=available | unavailable` 是产品状态。unavailable 项在设置页保留并解释原因，但输入框和
   自动连接选择不能把它当成可发送连接。

@@ -502,7 +502,7 @@ export class BigModelCodingPlanSubscriptionProvider {
         ticket: request.ticket ?? null,
         randstr: request.randstr ?? null,
         // Coding Plan 试算接口默认按 Maas 渠道处理，不显式标记会丢失 drora 来源归因。
-        salesChannel: request.salesChannel ?? "drora",
+        salesChannel: request.salesChannel ?? "zcode",
       },
     );
   }
@@ -1035,7 +1035,7 @@ export class BigModelCodingPlanSubscriptionProvider {
           createTeamPlanProjectApiKeyPrewarmStatusFromEnsureResult(result),
         );
       } catch (error) {
-        // 多团队套餐每个项目都需要独立 drora-team-api-key。
+        // 多团队套餐每个项目都需要独立 zcode-team-api-key。
         // 单个团队项目创建失败不能阻断 pricing 返回，否则会让其他团队入口一起不可见。
         log.warn(undefined, "Team Plan project api key prewarm failed", {
           family: this.codingPlanProviderId(),

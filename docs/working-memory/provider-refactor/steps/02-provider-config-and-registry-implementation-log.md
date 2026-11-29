@@ -1957,7 +1957,7 @@ accessId + OAuth Credential Port + ApiClient
         v
 Team Plan Request Key Resolver
 ├─ 校验选中的 organization / project
-├─ 查找或创建 drora-team-api-key
+├─ 查找或创建 zcode-team-api-key
 ├─ 复制 Secret
 └─ 返回本次请求使用的 Key
 ```

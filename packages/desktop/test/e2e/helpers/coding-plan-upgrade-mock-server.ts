@@ -730,11 +730,11 @@ async function handleRequest(
       code: 200,
       data: !state.purchaseCompleted
         ? request.method === "GET"
-          ? [{ name: "drora", apiKey: "bigmodel-personal-api-key" }]
-          : { name: "drora", apiKey: "bigmodel-personal-api-key" }
+          ? [{ name: "zcode", apiKey: "bigmodel-personal-api-key" }]
+          : { name: "zcode", apiKey: "bigmodel-personal-api-key" }
         : request.method === "GET"
-          ? [{ name: "drora", apiKey: "bigmodel-webview-refreshed-key" }]
-          : { name: "drora", apiKey: "bigmodel-webview-refreshed-key" },
+          ? [{ name: "zcode", apiKey: "bigmodel-webview-refreshed-key" }]
+          : { name: "zcode", apiKey: "bigmodel-webview-refreshed-key" },
     });
     return;
   }

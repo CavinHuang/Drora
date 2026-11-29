@@ -192,7 +192,7 @@ export function usePluginUiToolCallModel(
     toolResult,
     toolCallId: toolCall.toolId,
     toolCancelled: isPluginUiToolCancelled(toolCall),
-    hostVersion: "drora",
+    hostVersion: "zcode",
     // 此处声明宿主入口；controller 在握手后与页面能力取交集。
     availableDisplayModes: onOpenSidePane ? INLINE_AND_FULLSCREEN : INLINE_ONLY,
     onDisplayModeRequest: handleDisplayModeRequest,

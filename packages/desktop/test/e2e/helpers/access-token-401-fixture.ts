@@ -127,7 +127,7 @@ export async function prepareAccessToken401Fixture(options: {
         };
       } else if (path.endsWith("/api_keys")) {
         if (request.method === "POST") keyCreateRequests++;
-        data = [{ apiKey: "key-e2e", name: "drora-api-key" }];
+        data = [{ apiKey: "key-e2e", name: "zcode-api-key" }];
       } else if (path.endsWith("/access_tokens")) {
         tokenRequests++;
         if (tokenRetryMode) {

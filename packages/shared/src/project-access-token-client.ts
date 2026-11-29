@@ -224,7 +224,7 @@ export class ProjectAccessTokenClient {
                 {
                   method: "POST",
                   headers,
-                  body: JSON.stringify({ clientType: "drora", clientVersion: DRORA_VERSION }),
+                  body: JSON.stringify({ clientType: "zcode", clientVersion: DRORA_VERSION }),
                 },
               );
               break;
@@ -352,7 +352,7 @@ export class ProjectAccessTokenClient {
       };
     }
     const url = keyListUrl(origin, location);
-    const name = input.team ? "drora-team-api-key" : "drora-api-key";
+    const name = input.team ? "zcode-team-api-key" : "zcode-api-key";
     const keyHeaders = input.team
       ? {
           ...headers,

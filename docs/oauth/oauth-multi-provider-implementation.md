@@ -172,7 +172,7 @@ BigModel 兼容迁移：
 
 1. 使用 `oauth:zai:access_token` 调 `POST https://api.z.ai/api/auth/z/login` 交换 ZAI 业务 token
 2. 使用业务 token 调 `GET /api/biz/customer/getCustomerInfo` 选择默认机构/项目
-3. 调 `GET /api_keys` 查找 `drora-api-key`，不存在则 `POST /api_keys` 创建
+3. 调 `GET /api_keys` 查找 `zcode-api-key`，不存在则 `POST /api_keys` 创建
 4. 调 `GET /api_keys/copy/{apiKey}` 获取 `secretKey`
 5. 写入预置 provider 的 `apiKey` 为 `apiKey.secretKey`
 

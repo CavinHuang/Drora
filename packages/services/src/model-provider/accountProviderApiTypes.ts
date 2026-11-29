@@ -35,4 +35,4 @@ export interface RemoteApiKeySecret {
 
 export const DEFAULT_ORG_NAME = "默认机构";
 export const DEFAULT_PROJECT_NAME = "默认项目";
-export const DRORA_API_KEY_NAME = "drora-api-key";
+export const DRORA_API_KEY_NAME = "zcode-api-key";

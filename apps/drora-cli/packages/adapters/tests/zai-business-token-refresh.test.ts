@@ -80,7 +80,7 @@ it.each([
     } else if (url.endsWith("getCustomerInfo")) {
       data = { organizations: [{ organizationId: "org", projects: [{ projectId: "project" }] }] };
     } else if (url.endsWith("api_keys")) {
-      data = [{ apiKey: "key", name: "drora-api-key" }];
+      data = [{ apiKey: "key", name: "zcode-api-key" }];
     } else {
       data = {
         accessToken: "valid-pat",

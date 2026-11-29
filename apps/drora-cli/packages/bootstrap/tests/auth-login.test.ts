@@ -173,7 +173,7 @@ describe("Drora CLI login", () => {
         code: 200,
         data: {
           apiKey: "zai-api-key",
-          name: "drora-api-key",
+          name: "zcode-api-key",
         },
       }),
       jsonResponse({
@@ -333,7 +333,7 @@ describe("Drora CLI login", () => {
   });
 
   it("manual Coding Plan API Key uses the same Account Access and Selection facts", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "drora-api-key-login-"));
+    const dir = await mkdtemp(join(tmpdir(), "zcode-api-key-login-"));
     const credentialStore = createSharedDroraCredentialStore({
       baseDir: join(dir, "home"),
       env: TEST_ENV,

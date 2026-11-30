@@ -36,10 +36,10 @@ import {
   openPluginSettings,
 } from "#e2e/helpers/plugin-management-lifecycle";
 
-const PLUGIN_STABLE_ID = "skill-creator@drora-plugins-official";
-const STORE_TRY_PLUGIN_STABLE_ID = "drora-guide@drora-plugins-official";
+const PLUGIN_STABLE_ID = "skill-creator@zcode-plugins-official";
+const STORE_TRY_PLUGIN_STABLE_ID = "drora-guide@zcode-plugins-official";
 const STORE_TRY_PLUGIN_ICON =
-  "https://cdn-zcode.z.ai/zcode/official-plugin/assets/drora-guide/icon.png";
+  "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png";
 const PROMPT_MARKER = "E2E_PLUGIN_REFERENCE";
 const REPLY_MARKER = "PLUGIN_REFERENCE_REPLY_OK";
 const NOTE_RELATIVE_PATH = "plugin-reference-e2e/note.md";
@@ -258,7 +258,7 @@ describe("PLG plugin 引用：@ 面板 plugins 分组与 plugin_reference remind
     expect(serialized).toContain(PLUGIN_STABLE_ID);
     expect((serialized.match(/<plugin_reference>/g) ?? []).length).toBe(1);
     // identifiers-only：禁injected 字段（路径、插件环境变量、rootPath 字段名）不得进入 provider 输入。
-    expect(serialized).not.toContain("DRORA_PLUGIN_ROOT");
+    expect(serialized).not.toContain("ZCODE_PLUGIN_ROOT");
     expect(serialized).not.toContain('"rootPath"');
 
     // reminder 是 model-only：用户可见时间线不得渲染 plugin_reference 标签。

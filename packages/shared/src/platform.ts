@@ -1,8 +1,11 @@
+import type {
+  PreinstalledToolsState,
+  PreinstalledToolsCommand,
+} from "@drora/shared/preinstalled-tools";
 /* eslint-disable max-lines -- 跨端 platform contract 集中声明 renderer 能力；OAuth 与 browser lifecycle 必须保持 desktop/web 类型合同，本 MR 不拆分平台边界。 */
 import type {
   DockerConnectOptions,
   RemoteTarget,
-  ServerConnectOptions,
   SSHConnectOptions,
   WSLConnectOptions,
 } from "./remoteTarget.js";
@@ -308,8 +311,7 @@ export interface ApplicationIconRequest {
 export type OpenInEditorRemoteTarget =
   | Pick<SSHConnectOptions, "kind" | "host" | "port" | "username" | "sshConfigAlias">
   | Pick<WSLConnectOptions, "kind" | "distro" | "user">
-  | Pick<DockerConnectOptions, "kind" | "container">
-  | Pick<ServerConnectOptions, "kind" | "url">;
+  | Pick<DockerConnectOptions, "kind" | "container">;
 
 export interface OpenInEditorOptions {
   remoteTarget?: OpenInEditorRemoteTarget;
@@ -451,11 +453,7 @@ export function createOpenInEditorRemoteTarget(
         container: target.container,
       };
     case "server":
-      // server 远端没有本机可用的编辑器跳转语义；只透传脱敏的连接标识。
-      return {
-        kind: "server",
-        url: target.url,
-      };
+      return undefined;
   }
 }
 
@@ -776,6 +774,7 @@ export const DesktopCommandIds = {
   OpenChangelog: "openChangelog",
   CheckForUpdates: "checkForUpdates",
   RelaunchApp: "relaunchApp",
+  RestartAfterCrash: "restartAfterCrash",
   OpenFeedback: "openFeedback",
   OpenCommunity: "openCommunity",
   ExportLogs: "exportLogs",
@@ -808,7 +807,7 @@ export type CuaOsSupport =
   | { kind: "not-applicable" };
 
 /**
- * 平台操作接口 —— 替代直接访问 window.drora
+ * 平台操作接口 —— 替代直接访问 window.zcode
  *
  * 定义需要宿主环境（Electron main / Web server）参与的操作。
  * Desktop 和 Web 各自提供不同的实现，UI 层通过此接口统一消费。
@@ -818,6 +817,9 @@ export type CuaOsSupport =
  * 业务服务（文件、终端、凭据等）走 IServiceAccessor 的 RPC 通道。
  */
 export interface IPlatformService {
+  getPreinstalledToolsState?(): Promise<PreinstalledToolsState>;
+  executePreinstalledToolsCommand?(command: PreinstalledToolsCommand): Promise<void>;
+  onPreinstalledToolsState?(callback: (state: PreinstalledToolsState) => void): () => void;
   /** 是否支持当前客户端本机文件的默认应用与目录操作；Web 不具备此能力。 */
   canOpenLocalFiles?: boolean;
 
@@ -903,9 +905,6 @@ export interface IPlatformService {
 
   /** 订阅 Source transport 自动重连后的 logical session 换代事件。 */
   onRemoteSessionReconnected?(handler: (event: RemoteSessionReconnectedEvent) => void): () => void;
-
-  /** 订阅 bot 远端工作区重连事件（bot-project-runtime；Web 端空实现）。 */
-  onBotRemoteWorkspaceReconnected?(handler: () => void): () => void;
 
   /** 检查目录是否已在其他窗口打开；如果是则激活该窗口并切到对应 tab */
   activateOrSetWorkspace(path: string): Promise<{ activated: boolean }>;
@@ -1278,60 +1277,6 @@ export interface IPlatformService {
   /** 截取当前窗口，用于错误反馈携带现场画面；Web fallback 可返回 null */
   captureWindowScreenshot?(): Promise<WindowScreenshotResult | null>;
 
-
-  /**
-   * 语音厂商出站代理（specs/model-capabilities.md §15.8）：desktop main 经 net.fetch
-   * 代理白名单厂商域（火山单 Key 被 CORS 预检白名单堵死，浏览器直连不可修复）。
-   * Web/手机不实现——消费方（voiceVendorFetch）按方法缺席回退直连。
-   */
-  voiceVendorProxyFetch?(payload: import("./contracts/voice.js").VoiceVendorProxyFetchRequest): Promise<
-    import("./contracts/voice.js").VoiceVendorProxyFetchResponse
-  >;
-
-  /**
-   * §16 真流式播报三通道（specs/model-capabilities.md §16）：Start 返回 streamId、
-   * 分片经 onVoiceVendorProxyStreamChunk 推送、Abort 取消。Web/手机不实现——
-   * 消费方（cloudTtsAdapter 火山分支）按缺席回退整段路径。
-   */
-  voiceVendorProxyStreamStart?(payload: import("./contracts/voice.js").VoiceVendorProxyFetchRequest): Promise<{
-    streamId: string;
-  }>;
-  onVoiceVendorProxyStreamChunk?(
-    handler: (frame: import("./contracts/voice.js").VoiceVendorProxyStreamChunkFrame) => void,
-  ): () => void;
-  voiceVendorProxyStreamAbort?(payload: import("./contracts/voice.js").VoiceVendorProxyStreamAbortRequest): Promise<void>;
-
-  /**
-   * §9.6.10 豆包流式 ASR 通道族（specs/voice-agent-integration.md §9.6.10）：main 持
-   * sauc WebSocket（鉴权四头），renderer 上行 PCM 分片/下行转写。Web/手机不实现——
-   * 消费方（doubaoStreamingAsrAdapter）按方法缺席走「引擎不可用」出腿。
-   */
-  voiceAsrStreamStart?(payload: import("./contracts/voice.js").VoiceAsrStreamStartRequest): Promise<{
-    streamId: string;
-  }>;
-  voiceAsrStreamSendAudio?(chunk: import("./contracts/voice.js").VoiceAsrStreamAudioChunk): void;
-  onVoiceAsrStreamTranscript?(
-    handler: (frame: import("./contracts/voice.js").VoiceAsrStreamTranscriptFrame) => void,
-  ): () => void;
-  onVoiceAsrStreamState?(
-    handler: (frame: import("./contracts/voice.js").VoiceAsrStreamStateFrame) => void,
-  ): () => void;
-  voiceAsrStreamAbort?(payload: { streamId: string }): Promise<void>;
-
-  /**
-   * §5.6 系统级听写（specs/voice-agent-integration.md §5.6）：右 ⌥+右 ⌘ 弦全局触发
-   * （main 原生 key-tap helper）+ 全局会话终稿注入前台 App。Web/手机不实现——
-   * 方法缺席=能力不可用，设置页入口置灰。
-   */
-  onVoiceGlobalTrigger?(
-    handler: (event: import("./contracts/voice.js").VoiceGlobalTriggerEvent) => void,
-  ): () => void;
-  onVoiceGlobalTriggerState?(
-    handler: (frame: import("./contracts/voice.js").VoiceGlobalTriggerStateFrame) => void,
-  ): () => void;
-  voiceGlobalTriggerSetEnabled?(payload: { enabled: boolean }): Promise<import("./contracts/voice.js").VoiceGlobalTriggerStateFrame>;
-  voiceGlobalInsertText?(payload: { text: string }): Promise<import("./contracts/voice.js").VoiceGlobalInsertResult>;
-
   /** 可信宿主导航自己承载的 guest；main 负责本地 HTML 的目录授权。 */
   browserViewLoadUrl?(payload: { webContentsId: number; url: string }): Promise<void>;
 
@@ -1471,6 +1416,12 @@ export interface IPlatformService {
 
   /** 同步应用菜单语言，驱动 main 进程重建原生菜单 */
   setApplicationLocale(locale: Locale): Promise<void>;
+
+  /**
+   * 保存 Agent 回复语言（空串清除）；Main 写盘后推送给各窗口 Host。
+   * 只有桌面端实现：Web 远控不写本机设置，设置页按方法缺失显示本机提示。
+   */
+  setReplyLanguage?(language: string): Promise<void>;
 
   /** 同步桌面标题栏亮/暗色，驱动原生窗口控制按钮配色 */
   setTitleBarTheme(theme: DesktopTitleBarTheme): Promise<void>;

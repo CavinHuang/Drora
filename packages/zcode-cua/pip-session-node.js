@@ -5,10 +5,12 @@ import { S$ as createPipSessionClientFactory } from "./broker/server/windows-hel
 import { resolveBrokerSocketPath } from "./broker/socket-path.js";
 
 export function createPipSessionClient(options = {}) {
-  const { socketPath, env, presentationToken, ...rest } = options;
+  // R10：token 模型整体退役，presentationToken 透传（第十九轮接入）移除——
+  // 客户端恒以 {role:"presentation"} authenticate（官方桌面宿主 out/host/index.js
+  // @952535 z7 切片无 token 通道）。
+  const { socketPath, env, ...rest } = options;
   return createPipSessionClientFactory({
     socketPath: socketPath ?? resolveBrokerSocketPath({ env: env ?? process.env }),
-    ...(presentationToken ? { presentationToken } : {}),
     ...rest,
   });
 }

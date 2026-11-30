@@ -23,9 +23,9 @@ const MODEL_RETRY_DISABLED_SPEC_MARKERS = [
   // 把 turn 保持在 streaming，必须沿用 N05 的零重试隔离。
   "conversation-session-turn-error-history-activity.test.ts",
 ] as const;
-const MODEL_RETRY_MAX_RETRIES_ENV = "DRORA_MODEL_RETRY_MAX_RETRIES";
-const HTTP_PROXY_ENV = "DRORA_HTTP_PROXY";
-const NO_PROXY_ENV = "DRORA_NO_PROXY";
+const MODEL_RETRY_MAX_RETRIES_ENV = "ZCODE_MODEL_RETRY_MAX_RETRIES";
+const HTTP_PROXY_ENV = "ZCODE_HTTP_PROXY";
+const NO_PROXY_ENV = "ZCODE_NO_PROXY";
 
 interface E2EWorkerNetworkEnvSnapshot {
   httpProxy: string | undefined;
@@ -72,7 +72,9 @@ export function applyE2EWorkerReplayProxyEnv(
   restoreEnvValue(env, NO_PROXY_ENV, configuredEnv.noProxy);
 }
 
-export function resolveE2EWorkerModelStreamIdleTimeoutMs(specs: string[]): number | undefined {
+export function resolveE2EWorkerModelStreamIdleTimeoutMs(
+  specs: string[],
+): number | undefined {
   if (workerSpecsContain(specs, SSE_STALL_DIAGNOSTIC_SPEC_MARKER)) {
     // 诊断原因：该 case 必须让 socket 保持打开且不再下发 event，再由真实
     // model-stream idle watchdog 触发恢复；只缩短当前 worker，避免五个 cutoff

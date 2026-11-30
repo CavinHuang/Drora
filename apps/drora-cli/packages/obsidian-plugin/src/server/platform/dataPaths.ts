@@ -15,8 +15,8 @@
  *   升级制造多余的搬迁）。
  *
  * 数据根推导与 services paths.getDataBaseDir 同式（setDataBaseDir 进程内覆写 >
- * env DRORA_DATA_BASE_DIR > homedir()）：测试用 setDataBaseDir 注入临时根，生产经
- * env 跨进程对齐。插件数据目录优先取宿主注入的 DRORA_PLUGIN_DATA（official-plugin-
+ * env ZCODE_DATA_BASE_DIR > homedir()）：测试用 setDataBaseDir 注入临时根，生产经
+ * env 跨进程对齐。插件数据目录优先取宿主注入的 ZCODE_PLUGIN_DATA（official-plugin-
  * runtime 的 appService/env 注入面），缺省回落与 services
  * resolveObsidianPluginDataDir 同式的本地推导（公式以注释锁定，见 vault/
  * obsidianVaultService.ts 同款）。
@@ -27,7 +27,7 @@ import { basename, join } from "node:path";
 import { KNOWLEDGE_INDEX_DB_FILE_NAME } from "./knowledgeEvidence.js";
 
 let dataBaseDirOverride: string | null = null;
-const envDataBaseDir = process.env.DRORA_DATA_BASE_DIR?.trim() || null;
+const envDataBaseDir = process.env.ZCODE_DATA_BASE_DIR?.trim() || null;
 // 进程启动期快照默认值：与 services paths.ts 同式（HOME 优先于 homedir()，防止运行中
 // 环境变化导致旧实例写新目录）——旧路径推导必须与本体逐字节一致，否则双轨期插件侧
 // 会指向另一个目录制造假 dual_db_conflict。
@@ -38,7 +38,7 @@ export function setDataBaseDir(dir: string | null): void {
   dataBaseDirOverride = dir?.trim() || null;
 }
 
-/** 数据基目录：setDataBaseDir() > env DRORA_DATA_BASE_DIR > homedir()。 */
+/** 数据基目录：setDataBaseDir() > env ZCODE_DATA_BASE_DIR > homedir()。 */
 export function getDataBaseDir(): string {
   if (dataBaseDirOverride) return dataBaseDirOverride;
   if (envDataBaseDir) return envDataBaseDir;
@@ -55,14 +55,14 @@ export function getDroraDataRootDir(): string {
  * definitions 的本地常量同值（各侧依赖方向约束不允许互相 import，值的一致性由
  * 各自注释锁定；本处是插件包内的引用点）。
  */
-const OBSIDIAN_PLUGIN_ID = "obsidian@drora-plugins-official";
+const OBSIDIAN_PLUGIN_ID = "obsidian@zcode-plugins-official";
 
 /**
- * 插件数据目录：优先宿主注入的 DRORA_PLUGIN_DATA（appService/会话级 MCP 两条启动
+ * 插件数据目录：优先宿主注入的 ZCODE_PLUGIN_DATA（appService/会话级 MCP 两条启动
  * 链一致注入），缺省按 services resolveObsidianPluginDataDir 同式本地推导。
  */
 export function resolvePluginDataDir(): string {
-  const injected = process.env.DRORA_PLUGIN_DATA?.trim();
+  const injected = process.env.ZCODE_PLUGIN_DATA?.trim();
   if (injected) return injected;
   const storageRoot = getDroraDataRootDir();
   const cliStorageRoot = basename(storageRoot) === "cli" ? storageRoot : join(storageRoot, "cli");

@@ -666,9 +666,6 @@ export type WebRemoteControlReconnectWorkspaceResult =
       error: string;
     };
 
-// 手机任务索引的显示状态；不参与 Relay 鉴权或连接状态。
-export type WebRemoteControlTaskDisplayStatus = "idle" | "running" | "completed" | "error";
-
 export interface WebRemoteControlTaskTarget {
   taskId: string;
   hostId?: string;
@@ -682,16 +679,6 @@ export interface WebRemoteControlTaskTarget {
   updatedAt: number;
   provider?: DroraProvider;
   unreadAt?: number;
-  displayStatus?: WebRemoteControlTaskDisplayStatus;
-  // 会话挂着后台工作（动态工作流 run / 后台 bash / 分离子代理）。只参与列表运行层排序，
-  // 不影响 displayStatus 图标；缺省视为 false，旧 desktop 快照照常解析。
-  hasBackgroundWork?: boolean;
-  // 工作流运行摘要（docs/dynamic-workflow/presentation.md「The sidebar run line」）：手机行在标题下
-  // 画与桌面一致的运行行。只绘制，不参与排序或状态 pill；无 run 时缺席，旧 desktop 快照照常解析。
-  workflowActivity?: SessionWorkflowActivity;
-  teamActivity?: SessionTeamActivity;
-  pinned?: boolean;
-  archived?: boolean;
 }
 
 export interface WebRemoteControlWorkspaceListResult {

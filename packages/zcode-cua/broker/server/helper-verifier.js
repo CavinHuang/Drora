@@ -84,8 +84,11 @@ export async function poe(e) {
     await Hr(dn.codesign, ["--verify", "--deep", "--strict", e]);
 }
 export async function foe(e) {
+    // 还原修复：rawOutput 拼接官方为单换行 `${stdout}\n${stderr}`，还原稿误写成
+    // 双换行；TeamIdentifier/Authority/adHoc 正则均行锚定故行为等价，但返回字段
+    // 内容与官方不一致。证据：upstream/zcode-cua-0.6.5.index.js:7371-7377
+    // （"const rawOutput" 行字节偏移 286423，od 确认二者之间恰一个 \n）。
     let { stdout: t, stderr: n } = await Hr(dn.codesign, ["-dv", "--verbose=4", e]), r = `${t}
-
 ${n}`, o = r.match(/^TeamIdentifier=(.+)$/mu)?.[1]?.trim() || null, s = [...r.matchAll(/^Authority=(.+)$/gmu)].map((a) => a[1]?.trim()).filter((a) => !!a);
     return {
         teamIdentifier: o === "not set" ? null : o,
@@ -95,6 +98,14 @@ ${n}`, o = r.match(/^TeamIdentifier=(.+)$/mu)?.[1]?.trim() || null, s = [...r.ma
     };
 }
 export async function moe(e) {
+    // 还原修复：官方 defaultAssessGatekeeper 在 /usr/bin/syspolicy_check 存在时优先
+    // 运行 `syspolicy_check distribution <app>` 后直接返回，仅不存在时才回落
+    // `spctl -a -vv -t exec`；此前还原稿恒走 spctl，属还原缺分支。
+    // 证据：upstream/zcode-cua-0.6.5.index.js:7387-7402（0.6.3:8092-8096 同构）。
+    if (existsSync(dn.syspolicyCheck)) {
+        await Hr(dn.syspolicyCheck, ["distribution", e]);
+        return;
+    }
     await Hr(dn.spctl, ["-a", "-vv", "-t", "exec", e]);
 }
 export function goe(e, t) {
@@ -107,15 +118,27 @@ export function hoe(e, t) {
 export function Hu(e) {
     return typeof e == "string" && e.trim() ? e.trim() : null;
 }
+// 还原修复：官方 0.6.5 已将该阶段表改名为 UNPORTED_NORMALIZATION_STAGES，六项
+// 全部改为 kebab-case 且末项改为 "flatten-links-into-text"；此前还原稿停留在
+// 0.6.3 的 UNPORTED_CODEX_STAGES camelCase 形态（末项 flattenLinksIntoMarkdownText），
+// 属跨版本还原滞后。证据：upstream/zcode-cua-0.6.5.index.js:44558-44564
+// （0.6.3:36881-36888 为旧 camelCase 形态）。
 export var jKe = Object.freeze([
-    "associateTitleUIElements",
-    "flattenIntoSelectableAncestor",
-    "pruneEmptyDisabledElements",
-    "mergeSingleItemGroups",
-    "flattenRepetitiveStaticText",
-    "flattenLinksIntoMarkdownText",
+    "associate-title-elements",
+    "flatten-into-selectable-ancestor",
+    "prune-empty-disabled-elements",
+    "merge-single-item-groups",
+    "flatten-repetitive-static-text",
+    "flatten-links-into-text",
 ]);
 export var koe = new Set(["textfield", "textarea", "searchfield", "securefield", "combobox"]), S1e = new Set([...koe, "slider", "stepper"]);
+// 还原修复：官方 0.6.5 的键和弦白名单在 "command" 后直连 "shift"，并无
+// meta/super/win 三键；此前还原稿把 0.6.3 旧集（:32525-32540，彼时还含
+// escape/cmd/opt/option/control）的这三键混入 0.6.5 形态，形成两代混合，
+// 会放行官方拒绝的和弦。meta/super/win 仅作为别名经 KEY_CHORD_ALIASES
+// 归一到 "command"（官方 0.6.5 注释：mac native 白名单只认 command，
+// win/meta/super 在 mac 是死 token），不进白名单本集。
+// 证据：upstream/zcode-cua-0.6.5.index.js:44574-44610。
 export var cqe = new Set([
     ..."abcdefghijklmnopqrstuvwxyz0123456789".split(""),
     "=",
@@ -137,9 +160,6 @@ export var cqe = new Set([
     "delete",
     "esc",
     "command",
-    "meta",
-    "super",
-    "win",
     "shift",
     "capslock",
     "alt",

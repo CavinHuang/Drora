@@ -1,6 +1,6 @@
 import { buildRuntimeDroraApiUrl, resolveZaiBusinessBaseUrl } from "@drora/shared";
 
-export const DRORA_CLIENT_SCENES_URL = buildRuntimeDroraApiUrl(
+export const ZCODE_CLIENT_SCENES_URL = buildRuntimeDroraApiUrl(
   process.env,
   "/api/v1/client/scenes",
 );

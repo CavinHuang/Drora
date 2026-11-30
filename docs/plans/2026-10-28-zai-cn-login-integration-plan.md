@@ -61,7 +61,7 @@
 | Drora user ID        | 登录/profile 的 `user.user_id`                                | 会话、设备、权限等业务身份           | 不用上游 `sub`、customer ID 覆盖     |
 | 上游 Z.ai user ID    | 返回的 `zai.user_id`                                          | 上游账号身份与关联校验               | 不当作 Drora 业务 ID                 |
 | BigModel customer ID | 返回的 `bigmodel.customer_id`                                 | BigModel 账号／套餐调用所需身份      | 不写成第二个已登录 Drora 用户        |
-| Drora JWT            | 登录响应 `token`；现有 `drorajwttoken`                        | Drora API、Relay、官方能力的用户身份 | 不发给 BigModel 充当其登录 JWT       |
+| Drora JWT            | 登录响应 `token`；现有 `zcodejwttoken`                        | Drora API、Relay、官方能力的用户身份 | 不发给 BigModel 充当其登录 JWT       |
 | Z.ai token           | 当前海外流程先取 OAuth token，再换业务 JWT                    | 仅访问明确匹配的区域和接口           | 中国区能否沿用转换必须实测           |
 | BigModel JWT         | 返回的 `bigmodel.access_token`                                | 关联账号的 MaaS 请求                 | 不用残留的另一个用户 token 兜底      |
 | 套餐家族／选择       | Account Source、`providerFamilyDomain`、connection selections | 指定使用哪个套餐及个人／团队范围     | 不等同于 OAuth 登录 provider         |

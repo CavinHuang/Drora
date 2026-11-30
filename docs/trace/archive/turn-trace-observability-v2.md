@@ -134,8 +134,8 @@ Detached Operation（标题、Goal 校验、Workspace Generate）
   失败率。
 - 所有字符串 Attribute 在出口前有统一长度上限，避免异常对象、用户自定义 Provider/
   Model/Tool 名称造成单 Span 膨胀。
-- 宿主注入的 `DRORA_TELEMETRY_USER_SUBJECT_ID` 只有符合受控 ID 约束时才可作为
-  `user_subject_id`；旧变量 `DRORA_TELEMETRY_USER_ID_HASH` 已废弃并在子进程环境边界剔除。
+- 宿主注入的 `ZCODE_TELEMETRY_USER_SUBJECT_ID` 只有符合受控 ID 约束时才可作为
+  `user_subject_id`；旧变量 `ZCODE_TELEMETRY_USER_ID_HASH` 已废弃并在子进程环境边界剔除。
   当前 Desktop Host 以 SHA-256 生成稳定假名标识；它是关联键，不是匿名化承诺。
   `deviceMid` 也只接受有界、无空白和路径分隔符的标识符；不合法时降级为缺少设备关联。
 - 错误文本除清洗 URL、Header、邮箱、IP 和本地路径外，还必须识别常见裸凭据前缀以及

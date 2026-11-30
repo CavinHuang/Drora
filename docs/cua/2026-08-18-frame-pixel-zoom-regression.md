@@ -122,7 +122,7 @@ request lifetime 修复，以及 `d55c5f3a7713a3499bfd7102fd7d2842b53e71ec` 的 
 
 标准 `pnpm dev:desktop` 构建必须无条件把 CUA plugin 视为开发态 filesystem seed，
 将 `sharp` 及当前平台 native closure 写入 seed source 后再构建 agent。不能要求调用者额外设置
-`DRORA_CUA_DEV_MODE=1`；否则 bootstrap 会用不含 `sharp` 的同版本 seed 原子替换缓存，
+`ZCODE_CUA_DEV_MODE=1`；否则 bootstrap 会用不含 `sharp` 的同版本 seed 原子替换缓存，
 `screenshot`、`zoom` 与 `get_app_state(include_screenshot=true)` 会在真实模型回合中同时失效。
 
 模型可见的 `frame_id` 使用短不透明 token（例如 `frame-a1b2c3d4`），不公开可被模型

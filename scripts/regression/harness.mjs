@@ -1268,16 +1268,16 @@ async function main() {
           ...envBase,
           USERPROFILE: homeDrora,
           HOME: homeDrora,
-          DRORA_BASE_URL: `http://127.0.0.1:${portDrora}/v1`,
-          DRORA_API_KEY: "mock-key",
-          DRORA_MODEL: "mock-drora",
+          ZCODE_BASE_URL: `http://127.0.0.1:${portDrora}/v1`,
+          ZCODE_API_KEY: "mock-key",
+          ZCODE_MODEL: "mock-drora",
           DRORA_DEBUG_V2: "1",
           DRORA_DEBUG_PERM: "1",
           // fixM：真值 providerID 面——zcode 侧 mock 挂 anthropic 槽（wire
           // model.providerID "anthropic"），drora 的 env 别名经 DRORA_PROVIDER_ID
           // 对齐同值（wire-shape 残差清零面；不涉请求行为）。
           DRORA_PROVIDER_ID: "anthropic",
-          DRORA_PERSONAL_PROVIDER_CONFIG_FILE: providerCfgDrora,
+          ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: providerCfgDrora,
           DRORA_OFFICIAL_PLUGIN_ROOT,
         },
         path.join(OUT, "frames-drora.jsonl"),

@@ -4,57 +4,23 @@ import type { McpServerConfig } from "../interfaces/mcp.port.js";
 import type { SkillRoot } from "../skills/index.js";
 import type { ExecutionContext, TraceContext } from "../tracing/tracer.js";
 
-export const DRORA_OFFICIAL_PLUGIN_MARKETPLACE = "drora-plugins-official";
+export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "zcode-plugins-official";
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE = "claude-plugins-official";
-export const OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS = "zcode-plugins-official";
-export const CLAUDE_PLUGIN_MARKETPLACE = CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
-export const DRORA_INLINE_PLUGIN_MARKETPLACE = "inline";
-export const DRORA_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
-/**
- * 隐藏子命令：在 agent 运行时进程内执行 official plugin 的 hook 脚本
- * （`__drora-plugin-hook <script path>`；脚本须导出 `main()`）。
- *
- * 与 {@link DRORA_PLUGIN_HOST_COMMAND} 同族、同机制（SEA 前缀见
- * `officialPluginHookPrefixArgs`），但**不共用同一入口**：plugin host 的 CUA broker
- * 凭据门禁会在"已捕获凭据 + 非CUA插件身份"时 fail-close 拒绝，hook 脚本不涉及
- * broker 凭据，必须走独立入口避免被误伤。
- */
-export const DRORA_PLUGIN_HOOK_COMMAND = "__drora-plugin-hook";
+export const ZCODE_INLINE_PLUGIN_MARKETPLACE = "inline";
+export const ZCODE_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
 /**
  * 隐藏子命令：dynamic workflow 的沙箱子进程入口（`__drora-dwf-child <entry path>`；argv 末位是
  * harness 写好的入口文件路径，payload 不过命令行）。
  *
- * 与 {@link DRORA_PLUGIN_HOST_COMMAND} 同族、同机制：SEA 单文件二进制不解释 Node CLI 旗标，
+ * 与 {@link ZCODE_PLUGIN_HOST_COMMAND} 同族、同机制：SEA 单文件二进制不解释 Node CLI 旗标，
  * 于是 harness 默认的 `node --max-old-space-size=… <entry>` spawn 在 SEA 下会把旗标交给严格
  * parseArgs 而必然失败。SEA 下改为自 re-exec 本二进制并由 `run.ts` 在 parseArgs **之前**分派。
  * 常量放在 contracts 而非 dynamic-workflow-runtime：后者刻意不依赖 contracts（app-free 证明），
  * 由 bootstrap 在 SEA 判定后把它作为 argsPrefix 递给 harness。
  */
-export const DRORA_DWF_CHILD_COMMAND = "__drora-dwf-child";
-/**
- * app 级常驻服务（g1，specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10-P1）标记
- * env 键：bootstrap appService 启动链经 `__drora-plugin-host` 拉起的插件 server 进程携带
- * `DRORA_PLUGIN_APP_SERVICE=1`。当前消费方仅在宿主侧：bootstrap 启动链经本常量写入、
- * 契约测试断言；插件侧（obsidian-plugin）**尚未读取该键**——「区分宿主常驻实例与会话级
- * stdio 实例（日志、lease owner 命名等）」的插件内消费未落地（2026-11-15 审计核对零
- * 消费，见 docs/upstream-v3.18.0-diff-2026-11-11/10-plugin-audit.md §四，原注释「P3 起
- * 消费」与「消费侧以本地常量锁定同值」均为漂移）。契约键单一出处在本 contracts 常量区；
- * obsidian-plugin 包不依赖 contracts（自包含插件，构建期 esbuild 独立打包，引 contracts
- * 会破坏该边界），插件侧未来出现消费点时按 OFFICIAL_OBSIDIAN_PLUGIN_ID 先例以本地
- * 常量 + 注释分侧锁定同值。该键由宿主权威写入，插件 manifest/user env 不可覆盖
- * （启动链最后覆写）。
- */
-export const DRORA_PLUGIN_APP_SERVICE_ENV_KEY = "DRORA_PLUGIN_APP_SERVICE";
-/** {@link DRORA_PLUGIN_APP_SERVICE_ENV_KEY} 的固定值；常量化避免生产/消费两侧字面量漂移。 */
-export const DRORA_PLUGIN_APP_SERVICE_ENV_VALUE = "1";
-
-/**
- * 官方保留市场 id 判定（对齐原版 UQ 的双 id 语义 + Drora 改名桥接的上游别名）：
- * 用户侧新增市场声明任一保留 id 会被拒绝，防止注册出与官方/claude 市场平行的同名市场。
- * 仅 drora canonical id 享受 CDN 双分区合并与公开商店分段；别名与 claude 不享受。
- */
+export const ZCODE_DWF_CHILD_COMMAND = "__drora-dwf-child";
 export function isOfficialMarketplaceId(id: string): boolean {
-  return id === DRORA_OFFICIAL_PLUGIN_MARKETPLACE || id === OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
+  return id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
 }
 
 export type PluginSource = "official" | "inline" | "cache";
@@ -88,6 +54,7 @@ export type PluginDiagnosticCode =
   // 敏感选项私有文件读不出（损坏或 I/O 失败）：按空处理，诊断里只有文件路径，不含任何值。
   | "plugin_secrets_unreadable"
   | "plugin_duplicate_id"
+  | "plugin_load_failed"
   | "plugin_not_found"
   | "plugin_ambiguous_name";
 
@@ -177,7 +144,16 @@ export interface PluginStoreListing {
    * 因此不参与安装门禁与计费；命名不绑定具体套餐商品名，套餐改名不会让字段过期。
    */
   requiresPaidPlan?: boolean;
+  /**
+   * 目录条目声明的可见区域：`cn` 国内、`global` 海外。商店按当前登录区域只显示对应插件；
+   * 缺省表示所有区域可见。CLI 只保留这两个值并去重，过滤后为空时不写。
+   * 只影响商店展示，不限制安装与运行（docs/plugin-marketplace-ui-ux.md「按登录区域定向展示」）。
+   */
+  regions?: PluginStoreRegion[];
 }
+
+/** 商店定向展示的区域：`cn` 国内登录入口，`global` 海外登录入口。 */
+export type PluginStoreRegion = "cn" | "global";
 
 export interface PluginManifest {
   agents?: unknown;
@@ -203,47 +179,27 @@ export interface PluginManifest {
   version?: string;
 }
 
-/**
- * 面板生命周期：`session` = 会话级沙箱面板（server+resourceUri 形态）。
- * 阶段一引入的 `app` 宿主面板形态（hostPanelId + renderer 注册表）已随阶段二 P7
- * 本体清除整体废除（specs/obsidian-vault-phase2-true-extraction.md §1-C4：联合
- * 成员删除不留死成员；若日后需要 app 级沙箱面板须另立 spec 重引入）。
- */
+/** 面板生命周期：第一版只接受会话级；`draft` 留待需要时放开。 */
 export type PluginUiSurfaceAvailability = "session";
 /** 标题：单一字符串或按 locale 键的映射（`{ "zh-CN": "...", "en-US": "..." }`）。 */
 export type PluginUiSurfaceTitle = string | Record<string, string>;
-interface PluginUiSurfaceBaseDefinition {
+export interface PluginUiSurfaceDefinition {
   id: string;
   title: PluginUiSurfaceTitle;
   icon?: string;
-}
-/** session 形态：需要插件运行时 MCP（server+resourceUri），UI 走沙箱面板链路。 */
-export interface PluginUiSurfaceSessionDefinition extends PluginUiSurfaceBaseDefinition {
   /** 运行时 namespaced MCP server 名（`plugin:${name}:${server}`），UI 直接用它调 mcp/uiReadResource。 */
   server: string;
   /** 清单里声明的原始 server 键，仅供诊断与展示。 */
   declaredServer: string;
   /** 必须以 `ui://` 开头。 */
   resourceUri: string;
-  availability: "session";
+  availability: PluginUiSurfaceAvailability;
 }
-/**
- * 清单 `ui.surfaces[]` 条目：session 唯一形态（P7 废除 app/hostPanelId 形态后，
- * 解析器对 `availability:"app"` 与 `hostPanelId` 字段一律拒绝并记诊断，
- * 契约测试锁定该拒绝行为，防止白名单外形态回流）。
- */
-export type PluginUiSurfaceDefinition = PluginUiSurfaceSessionDefinition;
 
 export interface PluginConfig {
   dirs: string[];
   enabled: boolean;
   enabledPlugins: Record<string, boolean>;
-  /**
-   * 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3，D1a）：缺省 true；
-   * 键名与三态合成语义的单一出处在 shared contracts（DRORA_PLUGINS_CONFIG_KEYS /
-   * resolvePluginHostComponentsPresence），此处类型仅承载 config 装载结果。
-   */
-  hostComponents?: boolean;
   extraKnownMarketplaces: Record<string, PluginMarketplaceConfig>;
   options: Record<string, PluginOptionValues>;
   suppressedBuiltins: string[];
@@ -280,6 +236,26 @@ export interface PluginMetadata {
   uiSurfaces?: PluginUiSurfaceDefinition[];
   userConfig?: Record<string, PluginUserConfigOption>;
   version?: string;
+  /** 只有项目配置 `plugins.dirs` 声明的目录插件才有；见 docs/plugins/workspace-plugin-dir-trust.md。 */
+  workspaceTrust?: PluginWorkspaceTrust;
+}
+
+/**
+ * 项目目录插件的信任状态。pending 时插件强制停用、不解析任何组件；
+ * trusted 表示用户域记录命中当前声明摘要，启停回到配置。
+ */
+export interface PluginWorkspaceTrust {
+  state: "pending" | "trusted";
+  /** 插件根相对工作区目录的路径（`/` 分隔），是信任记录的定位键。 */
+  pluginRoot: string;
+  declarationDigest: string;
+}
+
+/** 项目目录插件的发现输入：候选目录来自项目配置，信任记录来自用户域存储。 */
+export interface WorkspacePluginDiscovery {
+  workspaceRoot: string;
+  roots: string[];
+  trusted: ReadonlyArray<{ pluginRoot: string; declarationDigest: string }>;
 }
 
 export interface PluginDiagnostic {
@@ -353,6 +329,8 @@ export interface PluginDiscoverRequest {
   storageRoot: string;
   trace?: TraceContext;
   workingDirectory: string;
+  /** 项目 `plugins.dirs` 候选；只有命中信任记录的目录才会启用。 */
+  workspacePlugins?: WorkspacePluginDiscovery;
 }
 
 export interface PluginOperationOptions {

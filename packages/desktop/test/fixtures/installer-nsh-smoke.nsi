@@ -16,19 +16,19 @@ SilentInstall silent
 
 !define APP_DESCRIPTION "Drora NSIS smoke fixture"
 !define APP_FILENAME "Drora"
-!define APP_ID "dev.drora.installer-nsh-smoke"
+!define APP_ID "dev.zcode.installer-nsh-smoke"
 !define UNINSTALL_REGISTRY_KEY "Software\\DroraInstallerSmoke\\{7C2A992D-72BB-4F8C-8DF0-0EA8A7B1F1C3}"
 ; This fixture invokes the cleanup macro from a normal section; electron-builder's real uninstaller uses un.*.
 !ifdef BUILD_UNINSTALLER
-  !define DRORA_UNINSTALLER_FUNCTION_PREFIX ""
+  !define ZCODE_UNINSTALLER_FUNCTION_PREFIX ""
 !endif
 ; Simulate a manually launched overwrite installer without --updated.
 !define isUpdated `1 == 0`
 !define allowToChangeInstallationDirectory
-!define DRORA_INSTALLER_DEFAULT_LOG_PATH "${DEFAULT_LOG_PATH}"
-!define DRORA_INSTALLER_ELEVATED_LOG_PATH "${ELEVATED_LOG_PATH}"
+!define ZCODE_INSTALLER_DEFAULT_LOG_PATH "${DEFAULT_LOG_PATH}"
+!define ZCODE_INSTALLER_ELEVATED_LOG_PATH "${ELEVATED_LOG_PATH}"
 !ifdef FORCE_ELEVATED_INNER
-  !define DRORA_INSTALLER_IS_ELEVATED_INNER `1 == 1`
+  !define ZCODE_INSTALLER_IS_ELEVATED_INNER `1 == 1`
 !endif
 
 Var appExe
@@ -37,7 +37,7 @@ Var newStartMenuLink
 Var newDesktopLink
 Var keepShortcuts
 
-!include "${DRORA_INSTALLER_NSH}"
+!include "${ZCODE_INSTALLER_NSH}"
 ; 与正式构建保持顺序：common.nsh 的常量在自定义 include 之后才可用。
 !define UNINSTALL_FILENAME "uninstaller.exe"
 ; 回归原因：electron-builder 异步生成 header 时，自定义 include 可能先于插件目录注册。

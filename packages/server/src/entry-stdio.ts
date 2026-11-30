@@ -1,8 +1,12 @@
 import { migrateApplicationStorage, createSettingService } from "@drora/services/node";
-import { disposeServiceResourcesAndWait, getAppConfigDir } from "@drora/services/node";
+import {
+  disposeServiceResourcesAndWait,
+  getAppConfigDir,
+  getCredentialsFilePath,
+} from "@drora/services/node";
 import type { IChannel } from "@drora/rpc";
 import {
-  DRORA_VERSION,
+  ZCODE_VERSION,
   TOPIC_RESOURCE_RELAY_CHANNEL,
   SERVICE_AUTHORITY_MODE_ENV,
   formatLogPrefix,
@@ -11,7 +15,6 @@ import {
 } from "@drora/shared";
 import type { HelloMessage, HelloAckMessage } from "@drora/shared";
 import { prepareServerCredentialStorage } from "@drora/shared/credential-security";
-import { join } from "node:path";
 import { createStdioServer } from "./stdio.js";
 import { registerStdioProcessLifecycle } from "./stdio-lifecycle.js";
 import { createStdioServices } from "./stdioServices.js";
@@ -37,15 +40,15 @@ console.debug = stderrConsoleLog;
 
 // --version flag: print version and exit (used by deploy version check)
 if (process.argv.includes("--version")) {
-  process.stdout.write(DRORA_VERSION + "\n");
+  process.stdout.write(ZCODE_VERSION + "\n");
   process.exit(0);
 }
 
 async function main() {
   // Phase 1: Send hello message
   const hello: HelloMessage = {
-    type: "drora-hello",
-    version: DRORA_VERSION,
+    type: "zcode-hello",
+    version: ZCODE_VERSION,
     platform: process.platform,
     arch: process.arch,
     pid: process.pid,
@@ -61,7 +64,7 @@ async function main() {
   // 生命周期所有者，必须在 services 创建前确保 deviceMid 存在（详见 stdioDeviceMid.ts）。
   await ensureRemoteServerDeviceMid({ log });
   if (process.argv.includes("--prepare-credentials")) {
-    await prepareServerCredentialStorage({ filePath: join(getAppConfigDir(), "credentials.json") });
+    await prepareServerCredentialStorage({ filePath: getCredentialsFilePath() });
   }
 
   // Phase 3: Initialize services and start stdio RPC server

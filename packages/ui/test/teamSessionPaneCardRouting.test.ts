@@ -97,6 +97,17 @@ vi.mock("@/hooks/useServices.js", () => ({
   useComposerClientNamespace: () => "desktop",
   useOptionalServices: () => null,
   useServices: () => ({
+    // 官方 useSubagents 在渲染期就以 subagentsService 作上下文缓存键（WeakMap），服务缺席直接
+    // TypeError。本 mock 按 useServices 的契约补最小桩；产品侧对齐官方后不再为缺席服务兜底。
+    subagentsService: {
+      list: async () => ({
+        agents: [],
+        userAgents: [],
+        pluginAgents: [],
+        capability: { userScopeAvailable: true },
+      }),
+      setEnabled: async () => undefined,
+    },
     droraSessionService: {
       updateProviderRegistry: vi.fn(),
     },
@@ -157,6 +168,9 @@ vi.mock("@/v4/ConversationHeader.js", async () => {
 vi.mock("@/v4/ConversationStatusPanel.js", async () => {
   const React = await import("react");
   return {
+    // S6 对齐（上游 v4.0.0）：SessionPane readOnly 分支将状态胶囊包进 ComposerStatusRow。
+    ComposerStatusRow: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement("div", { "data-testid": "mock-status-row" }, children),
     ConversationStatusPanel: () => React.createElement("div", { "data-testid": "mock-status" }),
   };
 });

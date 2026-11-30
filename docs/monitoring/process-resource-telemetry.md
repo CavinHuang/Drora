@@ -78,6 +78,20 @@ CLI 真实读数时间 ──> 分组新读数 ──> 有界窗口；交付不�
 但文档不参与源码 import / 行数分析；文档真实缺失时仍报 `missing-module-artifact`。
 回归沿用 `checkArchitecture` 的临时模块 fixture 边界，不修改架构策略或刷新 baseline。
 
+## Main 调度延迟诊断
+
+复用现有 10 秒资源采样 timer，不新增心跳、探针、资源读数或 ARMS 事件。Main 用单调时钟计算相邻采样回调间隔减去 10 秒的超额间隔；每次回调更新锚点，超过 5 秒才计入有界的次数和最大值。
+
+借现有报告窗口（生产 5 分钟，开发/E2E 1 分钟）输出一条本地 `main_schedule_delay` JSON 汇总，包含 Main PID、异常次数及最大超额间隔；正常窗口不输出。启停清空状态，正常退出复用残窗排空，不触发新采样。
+
+```text
+现有采样 tick → 单调时间超额间隔 → count/max → 现有报告窗口 → 本地异常汇总
+```
+
+该记录只证明回调晚执行，可能包含系统休眠，不等同于连续卡死，也不定位阻塞函数。Main 卡住后直接被结束时可能无法写出。日志不参与状态同步、恢复或资源窗口计算。
+
+验收通过隔离 Electron 运行时的有界 Main 阻塞，确认超阈值汇总、下一正常窗口无重复输出及启停清零；不增加产品测试开关。
+
 ## Problem Statement
 
 产品与开发团队现在无法用一句话回答"Drora 的哪个进程、在哪个版本、在哪类机器上占了多少 CPU 与内存，
@@ -360,7 +374,7 @@ adapter spawn → 每命令 owner → 15s / 30s / …（最多 20 次）
 CLI 进程退出时在途样本直接丢弃。崩溃、强杀、断电允许丢失未上报窗口。
 
 E2E 跑的是打包构建（`app.isPackaged === true`），因此 1 分钟窗口的判据是「开发构建」或
-「`DRORA_ENV=test` 且带 `DRORA_E2E_RUN_ID`」；生产客户端始终 5 分钟。
+「`ZCODE_ENV=test` 且带 `ZCODE_E2E_RUN_ID`」；生产客户端始终 5 分钟。
 
 量级估算：每 5 分钟约 14 条（10 个角色若全部存活，约 3 个 mcp_id，1 条系统事件），每天在线 8 小时
 约 1350 条趋势事件每设备，Bash 事件按慢命令条数另计。现状约 480 到 576 条。计费按条数，效果优先。
@@ -598,7 +612,7 @@ HAVING COUNT(DISTINCT device_mid) >= 100
   `createNodeSelfResourceSampler` 是 host 与 scheduler 共用的一份差分逻辑（构造即建立 CPU 基线，
   基线不可用时返回 null）；它不持有定时器、不负责发送，因此"定时器只有一个"的约束留在调用方。
 - **renderer**：内存诊断采样器在写本地日志的同一次采样中，经 preload 桥向 main 发送 heap 样本；
-  Web 端无桥 no-op。UI 层不得直接调用 `window.drora.log` 或 ipc。
+  Web 端无桥 no-op。UI 层不得直接调用 `window.zcode.log` 或 ipc。
   落地位置（04）：
   - `packages/ui/src/lib/memoryDiagnostics.ts` 的 `startMemoryDiagnosticsLogger` 新增
     `reportHeapSample` 注入点，在写盘门控之前调用；桥抛错只丢这条遥测样本，本地日志照旧写出
@@ -767,7 +781,7 @@ HAVING COUNT(DISTINCT device_mid) >= 100
   停发的负向断言。遥测关键字门禁通过（56 个受保护文件、2 个已登记豁免）。
 - E2E：按用户最新要求仅运行受影响的 PRT-023 / PRT-024，命令退出码 0：PRT-023
   **1 passed（59.7s）**，PRT-024 **1 skipped**（macOS 平台条件，需 Windows 补验）。
-  使用 `DRORA_E2E_SPEC` 指定 `process-resource-telemetry-roles.test.ts` 与
+  使用 `ZCODE_E2E_SPEC` 指定 `process-resource-telemetry-roles.test.ts` 与
   `windows-agent-metric-probe-absence.test.ts`；运行 ID：
   `desktop-e2e-20260915090553275-p30388-8c6c049d47706164`。先前全量尝试已按用户要求中止，
   套餐、后台会话等失败保留在对应产物中，不作为本票受影响验收结果，不继续扩大范围。

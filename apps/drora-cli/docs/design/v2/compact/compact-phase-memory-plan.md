@@ -9,7 +9,7 @@
 - `/compact` 手动压缩入口。
 - auto compact policy 和失败熔断。
 - provider context overflow 后的 reactive compact retry。
-- compact summary prompt、tool call 拒绝、prompt-too-long retry。
+- compact summary prompt、摘要回复里的工具调用不执行（见 README「摘要文本的选取」）、prompt-too-long retry。
 - compact timeline part、summary message、compact boundary 事件。
 - resume 时从最近 compaction boundary 后恢复 provider-visible history。
 - compact phase/compactReason 元数据，覆盖 manual、pre-request、mid-turn 和 reactive 路径。
@@ -442,7 +442,7 @@ Drora 第一阶段没有 reference baseline/diff，也仍然要保住这个约�
 - 不在 streaming delta 中途 compact。
 - 不把所有 memory 文件塞进每次 provider request。
 - 不让 compact 自动写长期 memory。
-- 不新增 `DRORA_` 环境变量。
+- 不新增 `ZCODE_` 环境变量。
 - 不把 memory write path 和 read path 一次性合并上线。
 
 ## 五、风险

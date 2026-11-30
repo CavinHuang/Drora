@@ -26,26 +26,6 @@ export interface McpServerConfigBase {
   /** 仅限宿主生成，公共配置 schema 会拒绝该字段。 */
   source?: McpServerRuntimeSource;
   timeoutMs?: number;
-  /**
-   * 工具级声明（g3，specs/obsidian-vault-phase2-true-extraction.md §4/§6/§10-P2）：
-   * 插件 manifest `mcpServers.<server>.tools.<原始 tool 名>` 的解析结果（adapters
-   * `resolveMcpServerConfig` 归一化写入，键为 tools/list 的原始 tool 名）。契约键在此
-   * 单一出处；消费侧（adapters descriptor / core createMcpToolEntry）只经类型引用。
-   */
-  tools?: Record<string, McpServerToolDeclaration>;
-}
-
-/**
- * manifest 工具级声明条目。`deferred: true` = 该工具按既有 shouldDefer 语义
- *（specs/obsidian-vault-phase2-true-extraction.md §4：对齐基准随 CLI 旧工具面拆除，
- * 由插件 knowledge server 的 vault 工具声明承接）进入 tool-search「先公告、按需加载
- * schema」集合，并**覆盖** server 级 alwaysLoad 与工具 `_meta["anthropic/alwaysLoad"]` 的常驻
- * 声明（优先级：manifest 工具级 deferred > 自报 alwaysLoad > server 级 alwaysLoad > 缺省
- * deferred-eligible）。缺省 / false 行为完全不变。D15 收敛路径：知识 server 可 alwaysLoad
- * 常驻面板数据工具，同时让插件侧 vault 检索工具按需加载，不常驻每会话 context。
- */
-export interface McpServerToolDeclaration {
-  deferred?: boolean;
 }
 
 export interface McpClientCredentialsOAuthConfig {
@@ -80,7 +60,7 @@ export type McpOAuthConfig = McpAuthorizationCodeOAuthConfig | McpClientCredenti
  * - stdio：请求由插件进程自己发出，身份头随每条出站协议消息的 `_meta` 下发。
  */
 export interface DroraOfficialMcpAuthConfig {
-  type: "drora_official";
+  type: "zcode_official";
   provider: "jwt_token";
 }
 
@@ -127,6 +107,22 @@ export interface McpSseServerConfig extends McpServerConfigBase {
 
 export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig | McpSseServerConfig;
 
+/**
+ * MCP 配置的唯一身份：键排序、丢弃 undefined 字段后序列化。pool 连接 key、adapter 复用判断、
+ * MCP App 连接摘要与 session 的配置变化判断共用它；修复前三处各自比较（排序 key、深比较、
+ * 原样 JSON），`{ timeoutMs: undefined }` 与 `{}` 会被判成不同配置并重建共享连接。
+ */
+export function mcpConfigKey(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map(mcpConfigKey).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .toSorted()
+    .filter((key) => record[key] !== undefined)
+    .map((key) => `${JSON.stringify(key)}:${mcpConfigKey(record[key])}`)
+    .join(",")}}`;
+}
+
 export type McpServerStatusKind =
   | "connecting"
   | "connected"
@@ -142,6 +138,8 @@ export interface McpServerStatus {
   toolCount: number;
   updatedAt: string;
   error?: string;
+  /** 端点/传输诊断码，与供 UI 分类的 failureKind 分开。 */
+  errorCode?: string;
   failureKind?: McpServerFailureKind;
   serverRequestId?: string;
   protocolEra?: "legacy" | "modern";
@@ -159,28 +157,40 @@ export interface McpToolAnnotations {
   openWorldHint?: boolean;
 }
 
-export const DRORA_MCP_ERROR_PRESENTATION_META_KEY = "drora/errorPresentation";
-export const DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY = "message-only";
+export const ZCODE_MCP_ERROR_PRESENTATION_META_KEY = "zcode/errorPresentation";
+export const ZCODE_MCP_ERROR_PRESENTATION_MESSAGE_ONLY = "message-only";
 /** MCP content 中来自模型显式 tab.screenshot() 的 image block 索引。 */
 // node_repl 浏览器桥的 responseMeta 契约键。原版自身双前缀（codex/browserUse +
 // zcode/browserTurnScreenshot），本仓统一 drora/（codex→drora 映射见
 // specs/drora-rename.md）；生产方与消费方引用同一常量，禁止散布字面量。
-export const NODE_REPL_BROWSER_USE_META_KEY = "drora/browserUse";
-export const NODE_REPL_TOOL_SURFACE_META_KEY = "drora/toolSurface";
-export const NODE_REPL_BROWSER_TURN_SCREENSHOT_META_KEY = "drora/browserTurnScreenshot";
+export const NODE_REPL_BROWSER_USE_META_KEY = "zcode/browserUse";
+export const NODE_REPL_TOOL_SURFACE_META_KEY = "zcode/toolSurface";
+export const NODE_REPL_BROWSER_TURN_SCREENSHOT_META_KEY = "zcode/browserTurnScreenshot";
 
-export const DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
-  "drora/browserScreenshotContentIndices";
+// 以下四个 node_repl 结果 _meta 键保持官方 zcode/ 前缀（2026-11-29 起全部扩展键回官方，台账 77；此前的「本仓统一 drora/」映射已退役）。
+// 映射（那条只覆盖 browserUse/toolSurface/browserTurnScreenshot 三个浏览器桥键）。
+// 官方证据：node-repl-host 0.7.0 发行 bundle dist/mcp/server.js 字节偏移
+// @4861240 "zcode/browserScreenshotContentIndices"、@4861341 "zcode/nodeReplCuaApp"、
+// @4861408 "zcode/nodeReplBrowserUse"、@4861483 "zcode/nodeReplComputerUse"。
+// 此前误改为 drora/ 前缀属未登记 wire 键分歧，现按官方值勘误；常量名 DRORA_MCP_* 为本仓
+// 命名，生产方（node-repl-host/src/result.ts）与消费方（core result-display /
+// image-normalization / session-features）均引用本常量，改值即全链生效。
+
+export const ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY =
+  "zcode/browserScreenshotContentIndices";
 /**
  * 本次 node_repl cell 操作的目标应用身份，供工具卡显示 App 图标。
  *
  * **只能由 node-repl-host 写入**：宿主的 CUA bridge 从 broker 响应里读 producer 的
- * `drora.cua/app-associations-v1`，投影成这里的最小形态。producer 那个键本身经
+ * `zcode.cua/app-associations-v1`，投影成这里的最小形态（官方值，权威常量
+ * packages/zcode-cua/host-display-contract.js 的 CUA_APP_ASSOCIATIONS_META_KEY；此前注释
+ * 误写 zcode.cua/ 前缀，属 P3-4 四键勘误的同族漏网，运行时不存在那个键）。producer 那个键本身经
  * `nodeRepl.setResponseMeta` / `nodeRepl.emitStructuredResult` 也能到达 `_meta`，而这两个
  * API 挂在模型可见的 sandbox globals 上，因此不可信、必须在宿主侧丢弃（同
- * `DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY` 的处置）。
+ * `ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY` 的处置）。
  */
-export const DRORA_MCP_NODE_REPL_CUA_APP_META_KEY = "drora/nodeReplCuaApp";
+// 值对齐官方 zcode/nodeReplCuaApp（bundle @4861341，依据见上）。
+export const ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY = "zcode/nodeReplCuaApp";
 /**
  * 本次 node_repl cell 调用过浏览器运行时（list/execute 请求到达主线程的浏览器代理 broker，不论成败），
  * 值为 `true`。会话能力标签 `browser_use` 据此派生（docs/design/v2/model/session-features-header.md）。
@@ -188,36 +198,34 @@ export const DRORA_MCP_NODE_REPL_CUA_APP_META_KEY = "drora/nodeReplCuaApp";
  * **只能由 node-repl-host 写入**：只由主线程 broker 记进调用账本，`toMcpRunResult` 先删掉 cell 经
  * sandbox API 写入的同名键，再只按账本 facts 写回；Worker 的结果消息不采信（MR !3207 评审 CR-01）。
  * 已知缺口：cell 可经 `node:inspector` 影响主线程（docs/design/v2/tool/20-node-repl-call-ledger.md
- * 「可信边界」）。不复用 `drora/browserUse`：那个键在命令失败时也会写，且属于 Browser Use meta 契约，
+ * 「可信边界」）。不复用 `zcode/browserUse`：那个键在命令失败时也会写，且属于 Browser Use meta 契约，
  * 含义不随统计口径变化。
  */
-export const DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY = "drora/nodeReplBrowserUse";
+// 值对齐官方 zcode/nodeReplBrowserUse（bundle @4861408，依据见上）。
+export const ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY = "zcode/nodeReplBrowserUse";
 /**
  * 本次 node_repl cell 调用过 Computer Use 运行时（任一 CUA 方法的请求到达主线程的 CUA broker，含失败和
  * broker 侧拒绝），值为 `true`。会话能力标签 `computer_use` 据此派生；写入规则同
- * `DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY`。
+ * `ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY`。
  */
-export const DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY = "drora/nodeReplComputerUse";
+// 值对齐官方 zcode/nodeReplComputerUse（bundle @4861483，依据见上）。
+export const ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY = "zcode/nodeReplComputerUse";
 /**
  * 官方 Server MCP 响应头里的 `x-request-id`，附在失败的 tool result 上（值为 string）。
  *
- * 用短前缀 `drora/` 而不是 `com.drora/`：这不是跨语言协议——服务端在 header 里给，客户端
- * 读到后自己搬进 `_meta`，产出与消费都在客户端（`com.drora/` 留给 Go 侧直接产出的键，
- * 如 `com.drora/mcp-unavailable`）。
+ * 用短前缀 `drora/` 而不是 `com.zcode/`：这不是跨语言协议——服务端在 header 里给，客户端
+ * 读到后自己搬进 `_meta`，产出与消费都在客户端（`com.zcode/` 留给 Go 侧直接产出的键，
+ * 如 `com.zcode/mcp-unavailable`）。
  *
  * 只在 `isError` 时附加：这是给人看的排障线索（拿它去查服务端日志），成功路径上是纯噪声。
  */
-export const DRORA_MCP_SERVER_REQUEST_ID_META_KEY = "drora/officialMcpServerRequestId";
+export const ZCODE_MCP_SERVER_REQUEST_ID_META_KEY = "zcode/officialMcpServerRequestId";
 
 export interface McpToolDescriptor {
+  /** live discovery；展示缓存必须显式使用 catalogOnly:true 的投影。 */
+  catalogOnly?: false;
   alwaysLoad?: boolean;
   searchHint?: string;
-  /**
-   * g3：manifest 工具级 `deferred: true` 声明的归一化结果（键 = 本 descriptor 的
-   * `toolName`）。`true` 时运行时 metadata 以 shouldDefer 语义进入 deferred 集合并压过
-   * alwaysLoad（见 `McpServerToolDeclaration` 注释）；缺省不置位、行为不变。
-   */
-  deferred?: boolean;
   serverName: string;
   toolName: string;
   name?: string;
@@ -228,7 +236,7 @@ export interface McpToolDescriptor {
   annotations?: McpToolAnnotations;
   /**
    * 该 tool 的结果**可信到足以据此改变界面**：来自 `type: "http"` 且声明
-   * `auth.type = drora_official` 的 MCP server。
+   * `auth.type = zcode_official` 的 MCP server。
    *
    * 唯一用途是信任结果里的结构化标识（额度耗尽 / 无套餐的 `error_code`）。判据是"结果由谁产出"
    * 而不是"插件是谁"：
@@ -347,11 +355,106 @@ export interface McpNotificationPort {
   onNotification(notification: McpServerNotification): void;
 }
 
+export interface McpConfigurationSnapshot {
+  enabled: boolean;
+  servers: Record<string, McpServerConfig>;
+  trustedOfficialCuaServerNames?: readonly string[];
+}
+export interface McpConfigurationSource {
+  getSnapshot(): McpConfigurationSnapshot;
+  subscribe(listener: () => void): () => void;
+  close(): void;
+}
+
 export interface McpConnectionSnapshot {
   statuses: Record<string, McpServerStatus>;
   tools: McpToolDescriptor[];
 }
 
+/**
+ * 单个 server 的内存快照：只读当前连接层状态，不发起网络/进程 I/O。
+ * `tools` / `toolsVersion` 只在该 server 曾经成功拿到 tools/list 时出现；
+ * 空数组表示"已确认没有工具"，与"还没拿到列表"（undefined）严格区分。
+ * 断线后保留最后一次成功列表与版本（展示保留），执行前仍要重新取 live 连接。
+ * 授权未完成就结束（`failureKind: "oauth_authorization_failed"`）的行同样保留上次的工具，执行准入时重连。
+ * 来源 `builtin` 的 stdio server 超过自动重启上限（`failureKind: "unexpected_disconnect"`）时也保留，执行准入时重启。
+ */
+export interface McpServerToolSnapshot {
+  status: McpServerStatus;
+  tools?: McpToolDescriptor[];
+  /** 不透明版本号；同一 server 列表每次成功替换都会变化。 */
+  toolsVersion?: string;
+}
+
+export interface McpWaitForServerOptions {
+  signal?: AbortSignal;
+  timeoutMs: number;
+  /**
+   * 工具执行前检查与 MCP App 打开前：server 已断线时走与 callTool 相同的重连路径再等待。
+   * ToolSearch 不传，不触发自动重连。
+   */
+  reconnect?: boolean;
+  /**
+   * 仅供工具执行准入，与 reconnect 一起传：授权未完成就结束、保留了目录的 server 也重连，
+   * 仍需授权时发起交互授权。MCP App 打开不传，不发起授权。
+   */
+  reauthorize?: boolean;
+}
+
+export interface McpToolCatalogScope {
+  servers: Record<string, McpServerConfig>;
+  workingDirectory?: string;
+  /** 身份隔离使用 workspaceIdentity；本地缺省时才 fallback 到 workingDirectory。 */
+  workspaceIdentity?: string;
+}
+
+export type McpCatalogToolDescriptor = Pick<
+  McpToolDescriptor,
+  | "serverName"
+  | "toolName"
+  | "name"
+  | "description"
+  | "inputSchema"
+  | "outputSchema"
+  | "alwaysLoad"
+  | "searchHint"
+  | "visibility"
+>;
+
+/** 展示定义不能携带执行注解；消费方必须解析 live 定义。 */
+export type McpToolDefinition =
+  | McpToolDescriptor
+  | (McpCatalogToolDescriptor & {
+      catalogOnly: true;
+      annotations?: never;
+      timeoutMs?: never;
+      official?: never;
+      ui?: never;
+    });
+
+export interface McpToolCatalogLookupResult {
+  /** 按 server 命中的缓存；[] 是缓存过的合法空列表，缺 key 才是未命中。 */
+  byServer: Record<string, McpCatalogToolDescriptor[]>;
+  /** complete：所有启用的 server 都命中。 */
+  status: "complete" | "incomplete";
+}
+
+export interface McpToolCatalogPublication {
+  lookup: McpToolCatalogLookupResult;
+  /** 有效生产者发布；prepare/lookup 不撤销其他生产者，invalidate 后拒绝该来源迟到写入。 */
+  publish(snapshot: Readonly<Record<string, McpServerToolSnapshot>>): void;
+  invalidate?(serverNames?: readonly string[]): void;
+}
+
+/**
+ * 进程级 MCP tool catalog 只负责 provider advertisement 快路径。
+ * 它不持有 live client，也不能作为工具执行或权限判断的事实来源。
+ */
+export interface McpToolCatalogPort {
+  prepare(scope: McpToolCatalogScope): McpToolCatalogPublication;
+}
+
+/** 相同 `mcpConfigKey` 的连接请求只复用当前记录与连接任务，不探测、不重启失败连接。 */
 export interface McpConnectOptions {
   /**
    * authorization_code OAuth callback 的等待上限。
@@ -359,9 +462,8 @@ export interface McpConnectOptions {
    */
   oauthAuthorizationTimeoutMs?: number;
   /**
-   * 复用既有连接前先校验其存活性（见 McpPort.pingServer），已死则重连。
-   * 设置页刷新这类"用户明确要求重新探测"的调用必须置位；session 启动不需要，
-   * 复用池中刚建立的连接即可。
+   * 显式校验（设置页刷新、手动连接）：connected 时 ping，失败或未连接时重新连接，允许交互授权；
+   * 连接中、disabled、untrusted 只返回当前状态。调用方 signal 只取消自己的等待。
    */
   revalidate?: boolean;
   signal?: AbortSignal;
@@ -401,8 +503,13 @@ export interface McpToolCallProgress {
 }
 
 export interface McpCallToolOptions {
-  /** 页面写操作固定此连接；禁止恢复或重新授权后自动重放。 */
+  /** MCP App 调用固定打开时的连接身份与 generation；换代后拒绝，不重试，也不做授权恢复。 */
   appConnection?: { identity: string; generation: number };
+  /**
+   * 模型调用在重连后重试前由租约持有方确认仍可重放；返回 false 时直接返回原错误。
+   * 自动重试只在会话过期或连接关闭时发生一次，见 `docs/mcp-async-tool-catalog-cache.md`。
+   */
+  retryAllowed?: () => boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
   /** 收到服务端进度通知时回调；SDK 侧同时以 resetTimeoutOnProgress 让每次进度重置超时。 */
@@ -491,6 +598,8 @@ export interface McpElicitationPort {
 export interface McpPort {
   /** 只读重算工作区准入并通知会话投影，不连接、授权或重放工具。 */
   refreshWorkspaceTrustAdmission?(reannounce?: boolean): Promise<void>;
+  /** 内存目录或连接状态变化；订阅不发起 I/O。 */
+  onSnapshotChanged?(listener: () => void): () => void;
   /** 可信配置派生的稳定来源与现有连接代际。断线时不签发新页面凭证。 */
   onAppConnectionInvalidated?(serverName: string, listener: () => void): () => void;
   appConnectionSnapshot?(serverName: string): { identity: string; generation: number } | null;
@@ -510,7 +619,8 @@ export interface McpPort {
   ): Promise<McpServerStatus>;
   disconnectServer(name: string): Promise<McpServerStatus | undefined>;
   /**
-   * 主动探测连接是否仍然存活，返回 false 表示 transport 已断。
+   * 主动探测连接是否仍然存活，false 表示本次未确认存活，不是重新建连的指令。
+   * 探测失败由 adapter 复用失效入口（远程进入恢复，stdio 进入 failed）；显式校验使用 connectServer 的 revalidate。
    * HTTP/SSE MCP 被停掉时不会派发 onclose，status() 会长期停在 connected；
    * 只有显式 ping 才能把这种"无声死亡"暴露出来。实现可选：未实现时调用方按存活处理。
    */
@@ -518,10 +628,20 @@ export interface McpPort {
   status(): Promise<Record<string, McpServerStatus>>;
   listTools(): Promise<McpToolDescriptor[]>;
   /**
-   * 自端口创建以来收到 `notifications/tools/list_changed` 的累计次数。
-   * runtime 在回合开始前比较该值，变了才重新 listTools 并重注册；未实现表示端口不会主动变化。
+   * 同步读取每个 server 的内存快照（请求准备阶段用，不等待任何 server）。
+   * getter 只读内存、不发起 I/O：list_changed 标脏的 server 由通知触发后台刷新，本次返回旧列表。
    */
-  toolListRevision?(): number;
+  getToolSnapshot(): Record<string, McpServerToolSnapshot>;
+  /**
+   * 等待该 server 已有的启动任务结束（复用同一个启动 Promise，不新建连接、不重连）。
+   * 启动转为 OAuth 授权 pending 时也结束本次等待（不取消授权或共享连接）。
+   * 超时返回 `{ timedOut: true }` 且不取消启动；signal 中止时以 signal.reason 拒绝。
+   * 没有启动任务时立即返回 `{ timedOut: false }`，调用方再读 getToolSnapshot 得到结果。
+   */
+  waitForServer?(
+    serverName: string,
+    options: McpWaitForServerOptions,
+  ): Promise<{ timedOut: boolean }>;
   callTool(request: McpCallToolRequest, options?: McpCallToolOptions): Promise<McpToolCallResult>;
   /**
    * 读取 MCP 资源（插件 UI 的 `ui://` HTML）。与 pingServer 同样可选：mock port 不必实现，

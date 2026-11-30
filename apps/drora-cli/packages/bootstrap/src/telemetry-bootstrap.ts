@@ -18,10 +18,10 @@ export async function prepareDroraTelemetryEnv(
     ...env,
   }, {
     ...options,
-    productVersion: options.productVersion ?? env.DRORA_APP_VERSION,
+    productVersion: options.productVersion ?? env.ZCODE_APP_VERSION,
   });
-  const deviceMid = prepared.DRORA_TELEMETRY_DEVICE_MID;
-  return deviceMid ? { ...env, DRORA_TELEMETRY_DEVICE_MID: deviceMid } : env;
+  const deviceMid = prepared.ZCODE_TELEMETRY_DEVICE_MID;
+  return deviceMid ? { ...env, ZCODE_TELEMETRY_DEVICE_MID: deviceMid } : env;
 }
 
 /**

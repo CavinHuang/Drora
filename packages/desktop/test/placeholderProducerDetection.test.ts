@@ -57,7 +57,7 @@ describe("Computer Use producer detection", () => {
     const desktopRoot = createWorkspace({ name: "@drora/drora-cua", droraCuaPlaceholder: true });
     expect(
       stageDevCuaPluginRuntime({
-        env: { DRORA_CUA_DEV_MODE: "1" },
+        env: { ZCODE_CUA_DEV_MODE: "1" },
         desktopPackageRoot: desktopRoot,
         pluginRoot: join(desktopRoot, "missing-plugin"),
       }),

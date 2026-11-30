@@ -1,4 +1,6 @@
 import { createWorkspaceMcpTrust } from "../workspace-mcp-trust/index.js";
+import { createAppMcpConfigurationSource } from "./dynamic-mcp-config.js";
+import { createAppSkillPort } from "./dynamic-skill-catalog.js";
 import { subagentProfilesFromSnapshot } from "../runtime-subagents/index.js";
 import { CliDefaultSelection } from "./cli-default-selection.js";
 import {
@@ -28,7 +30,6 @@ import { createJimpImageProcessorAdapter } from "@drora/adapters/image";
 import { createPopplerPdfDocumentAdapter } from "@drora/adapters/pdf";
 import { createNodeSessionMailboxAdapter } from "@drora/adapters/mailbox";
 import { createNodeContextSourceAdapter } from "@drora/adapters/context";
-import { createNodeSkillAdapter } from "@drora/adapters/skills";
 import { createMcpAdapter } from "@drora/adapters/mcp";
 import {
   AgentRuntime,
@@ -56,7 +57,7 @@ import {
 } from "@drora/contracts";
 import { isRemoteWorkspaceIdentity, resolveDroraRuntimeEnv, resolveWorkspaceKey } from "@drora/shared";
 import {
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   DroraAttachmentFaultError,
 } from "@drora/shared/drora-protocol-v4";
 
@@ -97,7 +98,7 @@ import { createSessionFacade } from "./session-facade.js";
 import { resolveAppRuntimeConfig, runtimeConfigLogContext } from "./runtime-config.js";
 import { resolveBundledSkillRoots } from "./bundled-skills.js";
 import { resolveMcpNodeFallbackProvider } from "./mcp-node-fallback.js";
-import { collectDynamicWorkflowDisabledSkillPaths } from "./dynamic-workflow-gate.js";
+// 本仓自研接线（specs/drora-persona-system.md、specs/agents-team.md §11）：
 import { gateAgentsTeamSkillPort } from "./agents-team-skill-gate/index.js";
 import {
   createSessionStoreLearningSourceOwner,
@@ -124,7 +125,6 @@ import { startWorkflowQuotaAutoResume } from "./dynamic-workflow-quota-resume.js
 import { workflowActorToolPolicy } from "./workflow-actor-tools.js";
 import {
   createNodeReplBrowserBroker,
-  injectNodeReplBrowserBroker,
   type NodeReplBrowserBroker,
 } from "./node-repl-browser-broker.js";
 import { resolveBuiltInNodeReplMcpServers } from "./built-in-node-repl.js";
@@ -134,7 +134,6 @@ import { BUILTIN_WORKFLOW_COMMAND_NAME } from "../builtin-workflow-command.js";
 // 接缝 α（specs/agents-team.md §11）：Agents Team 装配——deps 注入团队工具注册表，
 // 构造后接线 hub/私有端口。上游镜像文件零编辑（v2 组装根集中制）。
 import { installDroraAgentsTeam, resolveAgentsTeamEnabled } from "./drora-team/install.js";
-import { collectDisabledPaths } from "../skill-command-overrides.js";
 import {
   loadPluginAgentTemplates,
   resolvePluginAgentProfiles,
@@ -143,10 +142,6 @@ import {
 import { createRuntimeAiSdkModelExecutionConfig } from "../model-config.js";
 import { withOfficialCommandEnv } from "../official-command-endpoint/index.js";
 import { ApiProviderModelRuntime } from "./provider-registry-model-runtime.js";
-import {
-  createOfficialPluginAppServiceManager,
-  type OfficialPluginAppServiceManager,
-} from "./official-plugin-app-service.js";
 import {
   completeAppStartup,
   debugRuntimeConfigResolved,
@@ -265,9 +260,10 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
   let ownedNodeReplBrowserBroker: NodeReplBrowserBroker | undefined;
   let providerModelRuntime: ApiProviderModelRuntime | undefined;
   let standaloneSessionControl: CliSessionControlRuntime | undefined;
-  // g1 常驻服务管理器提升到 try 外声明：启动失败的 catch 路径也要能收割已拉起的
-  // 子进程（与 nodeReplBrowserBroker 同一先例）。
-  let officialPluginAppServices: OfficialPluginAppServiceManager | undefined;
+  let mcpConfigurationSource:
+    | Awaited<ReturnType<typeof createAppMcpConfigurationSource>>
+    | undefined;
+  let skillCatalogPending: ReturnType<typeof createAppSkillPort> | undefined;
   try {
     const storageRoot = resolvePath(configResult.config.storage.dir);
     const cliStorageRoot = getCliStorageRoot(storageRoot);
@@ -298,20 +294,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       startupTimer,
       workingDirectory,
     });
-    // g1 app 级常驻服务（specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10-P1）：
-    // 官方定义声明 appService 的插件 server 在宿主启动期拉起（当前仅 obsidian 的
-    // knowledge；P3 落地 manifest mcpServers 清单前按声明缺条目惰性跳过）。生命周期 =
-    // 宿主进程：独立于 session lease、崩溃重启带退避、close 时全量收割（见下方 close）。
-    // singleton 作用域 = 宿主进程级（每 pluginId 至多一实例），跨进程多实例由 DB 级
-    // fence 兜底（§3/g8）；packages/server stdioServices（createLocalServices 独立装配
-    // 链）不装配本机制——server/stdio host 插件 server 工具面回退（§9 差异⑨，P1 裁定
-    // 见 spec §6，待终裁）。
-    officialPluginAppServices = createOfficialPluginAppServiceManager({
-      cwd: workingDirectory,
-      logger,
-      plugins: pluginOutcome.plugins,
-    });
-    officialPluginAppServices.start();
     // 随 CLI 内置的技能包（dynamic-workflows 等）：不属于任何插件，用户无法停用或卸载。
     const bundledSkillRoots = resolveBundledSkillRoots({ cliStorageRoot, logger });
     const pluginTemplates = loadPluginAgentTemplates({ logger, plugins: pluginOutcome.plugins });
@@ -387,6 +369,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
             configuredDefaultModelSelection: options.configuredDefaultModelSelection,
             providerEndpointRoutingPort: options.providerEndpointRoutingPort,
             providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
+            readReplyLanguage: options.readReplyLanguage,
             modelAdapter: options.modelAdapter,
             env: options.env,
             skipUserConfig: options.skipUserConfig,
@@ -436,24 +419,62 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
     const persistedMode = options.runtimeConfig?.mode
       ? undefined
       : readProjectPermissionMode(localSettingStore, projectID);
-    let { configuredMcpServers, runtimeConfig, untrustedProjectMcpServers } =
-      resolveAppRuntimeConfig({
-        cliStorageRoot,
-        configResult,
-        options,
-        persistedMode,
-        pluginHooks: pluginOutcome.hooks,
-        pluginMcpServers: pluginOutcome.mcpServers,
-        builtInMcpServers,
-        pluginRuntimeFeatures,
-        builtInSubagentModelSelectionOverrides:
-          droraSubagentProfileOutcome.builtInModelSelectionOverrides,
-        subagentOutputRootDir: getSubagentOutputRootDir(cliStorageRoot),
-        subagentProfiles,
-        storageRoot,
-        workingDirectory,
-        workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
-      });
+    const browserControlPort = options.browserControlPort;
+    // 与 MCP 配置源并发获取：两者各自读盘，互不等待。注入 skillPort（测试）时不建实时目录。
+    skillCatalogPending =
+      configResult.config.features.skill && configResult.config.skills.enabled && !options.skillPort
+        ? createAppSkillPort({
+            options,
+            configResult,
+            pluginOutcome,
+            bundledSkillRoots,
+            cliStorageRoot,
+            workingDirectory,
+            logger,
+          })
+        : undefined;
+    // 先挂上处理，MCP 获取失败时 skill 目录的拒绝不成为未处理的 rejection。
+    skillCatalogPending?.catch(() => undefined);
+    mcpConfigurationSource = await createAppMcpConfigurationSource({
+      options,
+      configResult,
+      runtimeFeatures: pluginRuntimeFeatures,
+      pluginOutcome,
+      builtInMcpServers,
+      cliStorageRoot,
+      workingDirectory,
+      logger,
+      getNodeReplBrowserBroker: () => {
+        if (!browserControlPort || pluginRuntimeFeatures.browserUse !== true) return undefined;
+        return (nodeReplBrowserBroker ??=
+          options.nodeReplBrowserBroker ??
+          (ownedNodeReplBrowserBroker = createNodeReplBrowserBroker({
+            browserControlPort,
+            logger,
+            platform: options.platform,
+          })));
+      },
+    });
+    const catalogSkillPort = await skillCatalogPending;
+    const configuredMcpServers =
+      mcpConfigurationSource?.getSnapshot().servers ?? options.runtimeConfig?.mcp?.servers ?? {};
+    const { runtimeConfig, untrustedProjectMcpServers } = resolveAppRuntimeConfig({
+      cliStorageRoot,
+      configResult,
+      options,
+      persistedMode,
+      pluginHooks: pluginOutcome.hooks,
+      mcpConfiguration: mcpConfigurationSource?.getSnapshot() ??
+        options.runtimeConfig?.mcp ?? { enabled: false, servers: {} },
+      pluginRuntimeFeatures,
+      builtInSubagentModelSelectionOverrides:
+        droraSubagentProfileOutcome.builtInModelSelectionOverrides,
+      subagentOutputRootDir: getSubagentOutputRootDir(cliStorageRoot),
+      subagentProfiles,
+      storageRoot,
+      workingDirectory,
+      workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
+    });
     // 过去仅凭宿主目录注入 Gen UI 上下文，插件关闭后仍污染模型请求；复用已解析的插件启用态。
     if (
       !pluginOutcome.plugins.some(
@@ -466,31 +487,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
     // 协议入口给出会话所属 workspace 的 key（受管 worktree 会话 = 项目）；MCP 工具调用与官方 MCP
     // 授权头以它为身份，不按工作目录重算（docs/git/worktree.md §9.3）。
     if (options.workspaceKey) runtimeConfig.workspaceKey = options.workspaceKey;
-    const browserControlPort = options.browserControlPort;
-    if (
-      browserControlPort &&
-      pluginRuntimeFeatures.browserUse === true &&
-      runtimeConfig.mcp?.servers?.node_repl?.type === "stdio"
-    ) {
-      nodeReplBrowserBroker =
-        options.nodeReplBrowserBroker ??
-        (ownedNodeReplBrowserBroker = createNodeReplBrowserBroker({
-          browserControlPort,
-          logger,
-          platform: options.platform,
-        }));
-      configuredMcpServers = injectNodeReplBrowserBroker(
-        configuredMcpServers,
-        nodeReplBrowserBroker,
-      );
-      runtimeConfig.mcp = {
-        ...runtimeConfig.mcp,
-        servers: injectNodeReplBrowserBroker(
-          runtimeConfig.mcp.servers ?? {},
-          nodeReplBrowserBroker,
-        ),
-      };
-    }
     startupTimer.mark("Drora runtime configuration resolved", {
       context: runtimeConfigLogContext(runtimeConfig, workingDirectory),
       event: "bootstrap.app.startup.runtime_config.completed",
@@ -578,7 +574,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       (messageEnabled
         ? createNodeSessionMailboxAdapter({
             rootDir: resolvePath(
-              (options.env ?? process.env).DRORA_MAILBOX_ROOT ?? "~/.drora/mailbox",
+              (options.env ?? process.env).ZCODE_MAILBOX_ROOT ?? "~/.drora/mailbox",
             ),
           })
         : undefined);
@@ -591,43 +587,37 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
     });
     const rawMcpPort =
       options.mcpPort ??
-      (runtimeConfig.mcp?.enabled === false
-        ? undefined
-        : (options.mcpPortFactory?.({ workingDirectory }) ??
-          createMcpAdapter({
-            clientVersion: appVersion,
-            env: options.env,
-            logger,
-            network: {
-              httpProxy: configResult.config.network.httpProxy,
-              noProxy: configResult.config.network.noProxy,
-              caCertFile: configResult.config.network.caCertFile,
-            },
-            nodeFallback: resolveMcpNodeFallbackProvider({ cliStorageRoot, logger }),
-            workingDirectory,
-          })));
-    const mcpPort = rawMcpPort
-      ? createWorkspaceMcpTrust({
-          workingDirectory,
-          workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
-          userConfigPath: options.userConfigPath,
-          projectConfigPath: options.projectConfigPath,
-          skipUserConfig: options.skipUserConfig,
-          env: options.env,
-          onAdmissionChanged: async (payload) => {
-            if (!runtime) return;
-            await runtime.appendEvent(
-              createSessionEvent(
-                SessionEventType.WorkspaceMcpAdmissionUpdated,
-                sessionId,
-                payload,
-                { traceId: traceContext.traceId },
-              ),
-              traceContext,
-            );
-          },
-        }).guard(rawMcpPort)
-      : undefined;
+      // MCP 开关可由配置热更新打开，所以端口始终创建，不按启动时的开关省略。
+      options.mcpPortFactory?.({ workingDirectory }) ??
+      createMcpAdapter({
+        clientVersion: appVersion,
+        env: options.env,
+        logger,
+        network: {
+          httpProxy: configResult.config.network.httpProxy,
+          noProxy: configResult.config.network.noProxy,
+          caCertFile: configResult.config.network.caCertFile,
+        },
+        nodeFallback: resolveMcpNodeFallbackProvider({ cliStorageRoot, logger }),
+        workingDirectory,
+      });
+    const mcpPort = createWorkspaceMcpTrust({
+      workingDirectory,
+      workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
+      userConfigPath: options.userConfigPath,
+      projectConfigPath: options.projectConfigPath,
+      skipUserConfig: options.skipUserConfig,
+      env: options.env,
+      onAdmissionChanged: async (payload) => {
+        if (!runtime) return;
+        await runtime.appendEvent(
+          createSessionEvent(SessionEventType.WorkspaceMcpAdmissionUpdated, sessionId, payload, {
+            traceId: traceContext.traceId,
+          }),
+          traceContext,
+        );
+      },
+    }).guard(rawMcpPort);
     const ownsMcpPort = options.mcpPort === undefined && mcpPort !== undefined;
     const baseExecutionPort =
       options.executionPort ??
@@ -693,15 +683,18 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       return runtime;
     };
     let resumePrepared = false;
-    const resolveDefaultShellSelection = (): ExecutionShellSelection =>
-      resolveEffectiveBashShellSelection({
-        env: options.env ?? process.env,
-        platform: options.platform ?? process.platform,
-      }).selection;
+    const resolveDefaultShellSelection = async (): Promise<ExecutionShellSelection> =>
+      (
+        await resolveEffectiveBashShellSelection({
+          env: options.env ?? process.env,
+          platform: options.platform ?? process.platform,
+        })
+      ).selection;
     let initialShellSelectionPromise: Promise<ExecutionShellSelection> | undefined;
     const resolveInitialShellSelection = (): Promise<ExecutionShellSelection> => {
       initialShellSelectionPromise ??= (async () =>
-        (await options.resolveInitialBashShellSelection?.()) ?? resolveDefaultShellSelection())();
+        (await options.resolveInitialBashShellSelection?.()) ??
+        (await resolveDefaultShellSelection()))();
       return initialShellSelectionPromise;
     };
     const initializeSessionShellEnvironment = async (): Promise<void> => {
@@ -850,7 +843,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       imageProcessorPort,
       pdfDocumentPort,
       logger,
-      mcpPort,
       modelFactory,
       permissionService,
       pluginSkillRoots: pluginOutcome.skillRoots,
@@ -929,7 +921,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
                   httpClientPort,
                   imageProcessorPort,
                   logger,
-                  mcpPort,
                   // 父会话的 model factory：actor 与主 turn 从同一份 Registry 视图造 Model，
                   // 不各自冻结一份。
                   modelFactory,
@@ -1034,13 +1025,13 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       registry: options.providerRegistry,
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
-    // 接缝 α/2：team 注册表先于 runtime 构造（deps.toolRegistry 注入，内建与团队工具同表）。
-    // v1 灰度：默认关闭（agentsTeam.enabled 设置面在 M2 接入）；开启即装配。
-    // 灰度设置面 M2.5 接入(spec §6.4):settings agentsTeam.enabled 显式值优先,
-    // 缺省回落 env DRORA_AGENTS_TEAM=1(裁决单一出处 resolveAgentsTeamEnabled)。
+    // 接缝 α/2（specs/agents-team.md §11）：team 注册表先于 runtime 构造（deps.toolRegistry
+    // 注入，内建与团队工具同表）。灰度设置面 M2.5(spec §6.4)：settings agentsTeam.enabled
+    // 显式值优先，缺省回落 env DRORA_AGENTS_TEAM=1（裁决单一出处 resolveAgentsTeamEnabled）。
     const agentsTeamEnabled = resolveAgentsTeamEnabled(agentsTeamSetting);
     const agentsTeamToolRegistry = agentsTeamEnabled ? createToolRegistry() : undefined;
     const runtimeAgentDeps: AgentRuntimeDeps = {
+      mcpConfigurationSource,
       ...(agentsTeamToolRegistry ? { toolRegistry: agentsTeamToolRegistry } : {}),
       ...(options.readSubagentRuntimeConfig
         ? {
@@ -1098,31 +1089,21 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       artifactStore,
       contextSourcePort:
         options.contextSourcePort ?? createNodeContextSourceAdapter({ env: options.env }),
+      // 会话的 skill 端口读进程级实时目录：插件启停、新建删除 skill 在下一次普通请求生效。
       skillPort:
         configResult.config.features.skill && configResult.config.skills.enabled
           ? (options.skillPort ??
-            gateAgentsTeamSkillPort(
-              createNodeSkillAdapter({
-                additionalDirectories: options.additionalDirectories,
-                extraRoots: configResult.config.skills.roots,
-                extraResolvedRoots: [...pluginOutcome.skillRoots, ...bundledSkillRoots],
-                disabledPaths: [
-                  ...collectDisabledPaths(configResult.config.skillOverrides),
-                  // 动态工作流关闭时不提供 dynamic-workflows 技能：
-                  // 十个工具都不在场，再让模型读到「怎么写工作流脚本」只会诱导它去调不存在的工具。
-                  ...(runtimeConfig.dynamicWorkflowEnabled === false
-                    ? collectDynamicWorkflowDisabledSkillPaths(bundledSkillRoots)
-                    : []),
-                ],
-              }),
-              // agents-team 技能门（specs/agents-team.md §17 契约 1）：与 skills.ts 目录清单面
-              // 同门同裁决值（:812 agentsTeamEnabled）——门关时团队工具缺席，会话内模型的
-              // 说明书（bundled agents-team 技能）也必须缺席，否则「说明书在、工具不在」
-              // （session_76d145bb 实证）。只剔 bundled 来源，同名用户/项目/插件技能不误伤。
-              agentsTeamEnabled,
-            ))
+            // 本仓 agents-team 技能门（specs/agents-team.md §17 契约 1）：与 skills.ts 目录清单面
+            // 同门同裁决值（上方 agentsTeamEnabled）——门关时团队工具缺席，会话内模型的
+            // 说明书（bundled agents-team 技能）也必须缺席，否则「说明书在、工具不在」
+            // （session_76d145bb 实证）。只剔 bundled 来源，同名用户/项目/插件技能不误伤。
+            // skillOverrides 与 dynamic-workflow 剔除已由上游 catalog source 内部处理
+            // （adapters/skills/catalog.ts skillOverrides 合并、dynamic-skill-catalog.ts fixedDisabledPaths）。
+            (catalogSkillPort && gateAgentsTeamSkillPort(catalogSkillPort, agentsTeamEnabled)))
           : undefined,
       mcpPort,
+      mcpToolCatalogPort: options.mcpToolCatalogPort,
+      mcpStartupPolicy: options.mcpStartupPolicy,
       eventSink: options.eventSink,
       onOffPeakLifecycleEvent: options.onOffPeakLifecycleEvent
         ? (event) => options.onOffPeakLifecycleEvent!({ ...event, sessionId })
@@ -1130,6 +1111,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       modelFactory,
       modelIoDir,
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
+      readReplyLanguage: options.readReplyLanguage,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,
       isRemoteWorkspace: () =>
         isRemoteWorkspaceIdentity(runtimeConfig.memory?.workspaceIdentity ?? ""),
@@ -1141,8 +1123,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       modelCatalogPort,
       sessionControl,
       automationPort: options.automationPort,
-      // agent 内置文生图端口（specs/model-capabilities.md §6）：恒注入传递（不做注册门）。
-      imageGenerationPort: options.imageGenerationPort,
       offPeakPort: options.offPeakPort,
       topicResourcePort: options.topicResourcePort,
       pluginDiscoveryPort: options.pluginDiscoveryPort,
@@ -1248,7 +1228,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       imageProcessorPort,
       pdfDocumentPort,
       logger,
-      mcpPort,
       modelFactory,
       permissionService,
       prepareUserExecutionBoundary,
@@ -1301,7 +1280,8 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
             },
           }),
       configResult,
-      configuredMcpServers,
+      getConfiguredMcpServers: () =>
+        mcpConfigurationSource?.getSnapshot().servers ?? configuredMcpServers,
       ...(options.configuredDefaultModelSelection
         ? {
             configuredDefaultModelSelection: options.configuredDefaultModelSelection,
@@ -1317,6 +1297,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
       closeNodeReplBrowserBroker: async () => {
         await ownedNodeReplBrowserBroker?.close();
       },
+      closeSkillCatalog: () => catalogSkillPort?.close(),
       ownsSessionStore,
       prepareUserExecutionBoundary,
       prepareResume,
@@ -1357,7 +1338,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
           // 热态预览会和冷恢复 artifact 不一致。同一 message/index 必须优先取不可变副本。
           artifactUri =
             persistedAttachment.metadata?.artifactUri ??
-            (persistedAttachment.url.startsWith("drora-artifact://")
+            (persistedAttachment.url.startsWith("zcode-artifact://")
               ? persistedAttachment.url
               : undefined);
           ref =
@@ -1484,7 +1465,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         const { ref, mediaType } = await resolvePromptAttachment(input);
         // 读取必须留在 session runtime 内：artifact 走 session store，路径走当前
         // FileSystemPort，SSH/WSL/Docker 才会命中正确的远端文件系统。
-        if (ref.startsWith("drora-artifact://")) {
+        if (ref.startsWith("zcode-artifact://")) {
           const artifact = await artifactStore.readToolResultArtifact({
             uri: ref,
             trace: traceContext,
@@ -1502,15 +1483,22 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         const { ref, mediaType, artifactUri } = await resolvePromptAttachment(input);
         if (artifactUri) {
           if (!artifactStore.statToolResultArtifact) {
-            throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.statUnsupported);
+            throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.statUnsupported);
           }
           const result = await artifactStore.statToolResultArtifact({
             uri: artifactUri,
             trace: traceContext,
           });
+          // 根因：此前直接返回 artifact 文件大小（data URL 文本长度，约为原图的 4/3）和文件自身的
+          // contentType（text/plain）。Share 预检拿它和行里记录的原始字节数比较，所有经 artifact
+          // 保存的附件都被误判为「在分享前发生变化」而跳过，接近上限的附件还会被误判为超限。
+          // 上传附件一律按 data URL 落盘；不是 data URL 时与读取路径一样按无效 artifact 处理。
+          if (result.dataUrlPayloadBytes === undefined) {
+            throw new Error("fault.attachment.previewArtifactInvalid");
+          }
           return {
-            totalBytes: result.bytes,
-            mediaType: result.contentType || mediaType,
+            totalBytes: result.dataUrlPayloadBytes,
+            mediaType,
             ...(result.mtimeMs === undefined ? {} : { mtimeMs: result.mtimeMs }),
           };
         }
@@ -1518,7 +1506,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
         if (result.kind !== "file") {
           // 目录/符号链接/已消失都意味着「这个附件不再是可分享的文件」，用稳定码上抛，
           // 让 share 预检按确定分类处理，而不是靠错误文本猜。
-          throw new DroraAttachmentFaultError(DRORA_ATTACHMENT_FAULT_CODES.statNotFile);
+          throw new DroraAttachmentFaultError(ZCODE_ATTACHMENT_FAULT_CODES.statNotFile);
         }
         return {
           totalBytes: result.sizeBytes,
@@ -1567,9 +1555,6 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
             await closeSession?.();
           }
         } finally {
-          // g1 退出收割（§6）：常驻插件子进程先行有序终止（SIGTERM→宽限→SIGKILL）。
-          // harvest 自身不抛错（内部吞错 + 宽限超时兜底），不会阻断既有资源清理序。
-          await officialPluginAppServices?.harvest();
           try {
             providerModelRuntime?.dispose();
           } finally {
@@ -1677,6 +1662,9 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
             listDynamicWorkflowRuns: async (input: { limit?: number }) =>
               dynamicWorkflowRunPort.listRunsForSession!(input.limit),
           }),
+      ...(dynamicWorkflowRunPort?.getActivityHistory
+        ? { getWorkflowActivityHistory: () => dynamicWorkflowRunPort.getActivityHistory!() }
+        : {}),
       // workflow run 的冷回放。能力缺席条件同上。
       ...(dynamicWorkflowRunPort === undefined ||
       typeof dynamicWorkflowRunPort.replayProgressForSession !== "function"
@@ -1757,7 +1745,12 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
     // 启动失败的兜底收割：常驻子进程若已在装配期拉起，随宿主启动失败一并回收
     //（宿主进程随即退出，stdio EOF 是二级兜底；这里是显式先行收割）。
     await standaloneSessionControl?.close();
-    void officialPluginAppServices?.harvest();
+    mcpConfigurationSource?.close();
+    // 启动失败时 runtime 不会关闭端口；等获取完成后释放目录引用。
+    void skillCatalogPending?.then(
+      (port) => port.close(),
+      () => undefined,
+    );
     providerModelRuntime?.dispose();
     void modelTelemetry.shutdown().catch(() => undefined);
     void ownedNodeReplBrowserBroker?.close();

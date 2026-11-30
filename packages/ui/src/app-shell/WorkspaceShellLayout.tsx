@@ -1,15 +1,4 @@
-// C5a citation 打开路由（P7 本体清除，spec §1-C5a/§6-g9）：chat 点击引用经宿主→面板
-// openWith 投递给插件面板，receipt 解析在面板内经插件 server 完成——宿主面板注册表与
-// 内置 VaultView 旁路已随 C4/C3 拆除，本文件只保留侧栏面板同一开 tab 通道的编排。
 import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
-import {
-  buildPluginUiSurfaceKey,
-  documentViewerInstance,
-  readPluginUiScopeRef,
-} from "@/plugin-ui/contract.js";
-import { resolvePluginUiSurfaceTitle } from "@/plugin-ui/adapters/usePluginUiSurfaces.js";
-import { deliverPluginUiPageOpenWith } from "@/plugin-ui/adapters/pluginUiPageRegistry.js";
-import { useOpenPluginUi } from "@/plugin-ui/adapters/PluginUiProviders.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 /* eslint-disable max-lines -- workspace shell 当前集中编排 sidebar、chat、terminal 和 browser pane 的布局联动，先保持单文件收口，避免为满足行数限制打散关键布局状态。*/
@@ -118,11 +107,8 @@ import {
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { getPathLeaf, toFileUrl } from "@/lib/path.js";
+import { buildFileLinkLineFocus } from "@/lib/codeViewer.js";
 import { shouldOpenAssistantHtmlInBrowser } from "@/lib/assistantPreviewCards.js";
-import {
-  getKnowledgeCitationOpenEventName,
-  isKnowledgeCitationOpenEvent,
-} from "@/lib/conversationSelectionReference.js";
 import { setWorkspaceSidebarResizeActive } from "@/lib/workspaceSidebarResizeState.js";
 import { buildTaskWorkspaceKey } from "@/lib/taskQueryCache.js";
 import {
@@ -136,7 +122,7 @@ import {
   requestSelectionSideChatOpen,
 } from "@/lib/selectionSideChatRuntime.js";
 import { getActiveSelectionSideChatTab } from "@/lib/workspaceSidePane.js";
-import type { OpenTeamMemberSideTabRequest } from "@/lib/workspaceSidePane.js";
+import type { OpenTeamMemberSideTabRequest } from "@/team/sidePaneTabTypes.js";
 import { logger } from "@/logger.js";
 import {
   areWorkspaceFilePathsEqual,
@@ -394,8 +380,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   sidePaneFullView,
   isBrowserOpen,
   supportsEmbeddedBrowser,
-  summaryPanelVariantOverride,
-  onSummaryPanelVariantOverrideChange,
   sidePaneState,
   recentClosedSidePaneTabs,
   projectName,
@@ -450,6 +434,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   handleOpenDeveloperTools,
   handleOpenFileManager,
   handleNavigateFileManager,
+  handleCodeViewerFocusRequestApplied,
   handleOpenPluginMarket,
   // Drora 扩展挂载：agents-team 面板打开回调（specs/agents-team.md §10），
   // 由 TeamNavigationProvider 内的入口触发，Shell 负责落到 side pane tab。
@@ -1427,15 +1412,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       webRemoteNavigationPanelStyle,
     ],
   );
-  // Drora 扩展挂载：side pane 预览路径投影（ProjectSidebarProps.activePreviewPath）。
-  // 侧栏项目行需要感知 code-viewer 当前预览文件，仍以 sidePaneState 为唯一事实来源。
-  const activePreviewPath = useMemo(() => {
-    const activeSidePaneTab =
-      sidePaneState?.tabs.find((tab) => tab.id === sidePaneState.activeTabId) ?? null;
-    return activeSidePaneTab?.type === "code-viewer"
-      ? (activeSidePaneTab.source.path ?? null)
-      : null;
-  }, [sidePaneState]);
   const findFileLinkOwnerWorkspace = useCallback(
     (
       targetPath: string,
@@ -2119,98 +2095,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     workspaceAbsPath,
     workspaceIdentity,
   ]);
-  // C5a citation 打开路由（P7 本体清除，specs/obsidian-vault-phase2-true-extraction.md
-  // §1-C5a/§6-g9）：chat 点击引用不再有内置 VaultView resolver，改为宿主→面板
-  // openWith——解析 obsidian 插件清单声明的 session 级 surface（pluginName "obsidian" +
-  // surface id "vault"，插件侧唯一声明位），复用侧栏面板同一条开 tab 通道，openWith
-  // 携带 {kind:"citation",receiptId} 投递（页面异步准入由 deliverPluginUiPageOpenWith
-  // 等待），receipt 解析与原文定位全部在面板内经插件 server 完成。插件不在场（未启用/
-  // 投影缺席/远程 workspace/bridge 缺席）给结构化 unavailable 终态，由会话引用面 toast
-  // 降级提示（spec §9 已知差异③，不静默落空、不报错崩溃；历史 citation 的渲染不受
-  // 影响——receipt 数据在 UI 投影层）。
-  const openPluginUiForCitation = useOpenPluginUi();
-  useEffect(() => {
-    if (isWebRemoteControlShell) return;
-    const handleCitationOpen = (event: Event): void => {
-      if (!isKnowledgeCitationOpenEvent(event)) return;
-      const detail = event.detail;
-      if (detail.accepted || !detail.isActive()) return;
-      if (detail.targetSessionId !== activeTaskId || detail.workspaceKey !== workspaceKey) return;
-      // 同步认领（单消费者）：accepted 使请求保持活跃并等待本 handler 的 finish 终态。
-      detail.accepted = true;
-      void (async () => {
-        const finishUnavailable = (): void => detail.finish({ ok: false, reason: "unavailable" });
-        const bridge = services.pluginUiBridgeService;
-        if (!openPluginUiForCitation || !bridge) {
-          finishUnavailable();
-          return;
-        }
-        try {
-          const surfaces = await bridge.listSurfaces({
-            workspacePath: workspaceAbsPath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-          });
-          const target = surfaces.find(
-            (surface) =>
-              surface.availability === "session" &&
-              surface.pluginName === "obsidian" &&
-              surface.id === "vault",
-          );
-          if (!target) {
-            finishUnavailable();
-            return;
-          }
-          openPluginUiForCitation({
-            parentSessionId: detail.targetSessionId,
-            surfaceId: target.id,
-            serverName: target.server,
-            pluginId: target.pluginId,
-            resourceUri: target.resourceUri,
-            ...documentViewerInstance(target.resourceUri),
-            title: resolvePluginUiSurfaceTitle(target.title, locale),
-            workspacePath: workspaceAbsPath,
-            ...(workspaceIdentity ? { workspaceIdentity } : {}),
-            remoteSessionId: workspaceRemoteSessionId ?? null,
-          });
-          const scope = readPluginUiScopeRef({ surfaceId: target.id });
-          const delivered = scope
-            ? await deliverPluginUiPageOpenWith(
-                buildPluginUiSurfaceKey(
-                  {
-                    workspacePath: workspaceAbsPath,
-                    ...(workspaceIdentity ? { workspaceIdentity } : {}),
-                    remoteSessionId: workspaceRemoteSessionId,
-                    sessionId: detail.targetSessionId,
-                    pluginId: target.pluginId,
-                    serverName: target.server,
-                    resourceUri: target.resourceUri,
-                  },
-                  scope,
-                ),
-                { kind: "citation", receiptId: detail.receiptId },
-              )
-            : false;
-          detail.finish(delivered ? { ok: true } : { ok: false, reason: "failed" });
-        } catch {
-          detail.finish({ ok: false, reason: "failed" });
-        }
-      })();
-    };
-    window.addEventListener(getKnowledgeCitationOpenEventName(), handleCitationOpen);
-    return () => {
-      window.removeEventListener(getKnowledgeCitationOpenEventName(), handleCitationOpen);
-    };
-  }, [
-    activeTaskId,
-    isWebRemoteControlShell,
-    locale,
-    openPluginUiForCitation,
-    services,
-    workspaceAbsPath,
-    workspaceIdentity,
-    workspaceKey,
-    workspaceRemoteSessionId,
-  ]);
   const handleOpenMarkdownFileLink = useCallback(
     async (target: WorkspacePathOpenRequest) => {
       if (workspaceReadOnlyReason && target.serviceScope !== "base-local") {
@@ -2241,6 +2125,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             type: "file",
             title: getPathLeaf(target.path),
             path: target.path,
+            // Bugfix：这里曾只传 path，链接里的行号被丢弃，预览总停在第 1 行。
+            // 每次点击带上新的 focusRequestId，复用已打开的同文件 tab 时也能重新定位。
+            ...buildFileLinkLineFocus(target.lineRanges),
             workspacePath: target.workspacePath,
             workspaceIdentity: target.workspaceIdentity,
             workspaceRemoteSessionId: target.workspaceRemoteSessionId,
@@ -2301,6 +2188,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             type: "file",
             title: getPathLeaf(target.path),
             path: target.path,
+            ...buildFileLinkLineFocus(target.lineRanges),
             workspacePath: target.workspacePath,
             workspaceIdentity: target.workspaceIdentity,
             workspaceRemoteSessionId: target.workspaceRemoteSessionId,
@@ -2466,6 +2354,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       onOpenDeveloperTools={handleOpenDeveloperTools}
       onOpenFileManager={handleOpenFileManager}
       onNavigateFileManager={handleNavigateFileManager}
+      onCodeViewerFocusRequestApplied={handleCodeViewerFocusRequestApplied}
       onOpenPluginMarket={handleOpenPluginMarket}
       onCreateTask={handleCreateTaskInChat}
       isMacDesktop={isMacDesktop}
@@ -2523,7 +2412,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       workspacePath={workspaceAbsPath}
       workspaceIdentity={workspaceIdentity}
       workspaceRemoteSessionId={workspaceRemoteSessionId}
-      activePreviewPath={activePreviewPath}
       onOpenFileManager={
         mobile
           ? (target) => {
@@ -2792,8 +2680,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                   gitWorktreeReviewSourceId={gitWorktreeReviewSourceId}
                   gitWorktreeChangeSummary={gitWorktreeChangeSummary}
                   activeTaskChangeSummary={activeTaskChangeSummary}
-                  summaryPanelVariantOverride={summaryPanelVariantOverride}
-                  onSummaryPanelVariantOverrideChange={onSummaryPanelVariantOverrideChange}
                   onRefreshGit={handleRefreshGit}
                   onOpenGitReview={handleOpenGitReview}
                   onOpenBrowserUrl={handleOpenBrowserUrl}
@@ -3207,18 +3093,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                             </AutomationsMainBreadcrumbFrame>
                           </main>
                         ) : (
-                          // P7 本体清除（spec §1-C3/C4）：vault 宿主面板旁路与保活层拆除，
-                          // chat 主视图回归唯一挂载（插件面板走侧栏沙箱链路，不经本层）。
-                          <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-                            <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-                              {renderChatFindDialog()}
-                              <ScopedErrorBoundary
-                                scope="workspace-chat"
-                                resetKeys={workspaceDraftResetKeys}
-                                variant="panel"
-                                className="h-full"
-                              >
-                                {/* Bugfix(2026-07-05, M3 验收)：pane 绑定必须用原始选择态 activeTaskId，
+                          <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+                            {renderChatFindDialog()}
+                            <ScopedErrorBoundary
+                              scope="workspace-chat"
+                              resetKeys={workspaceDraftResetKeys}
+                              variant="panel"
+                              className="h-full"
+                            >
+                              {/* Bugfix(2026-07-05, M3 验收)：pane 绑定必须用原始选择态 activeTaskId，
                                   不能用 meta 派生的 activeSessionId——v4 createSession 刚建的会话
                                   不在 taskListCache/optimistic 缓存里，meta 解析为 null 会让 pane
                                   永远停在 draft。v4 语义下 sessionId ≡ taskId，meta 只服务 Header 显示。
@@ -3260,10 +3143,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   activeTaskChangeSummary={activeTaskChangeSummary}
                                   gitWorktreeReviewSourceId={gitWorktreeReviewSourceId}
                                   gitWorktreeChangeSummary={gitWorktreeChangeSummary}
-                                  summaryPanelVariantOverride={summaryPanelVariantOverride}
-                                  onSummaryPanelVariantOverrideChange={
-                                    onSummaryPanelVariantOverrideChange
-                                  }
                                   onRefreshGit={handleRefreshGit}
                                   onOpenGitReview={handleOpenGitReview}
                                   onPaneActiveSessionChange={handlePaneActiveSessionChange}
@@ -3301,14 +3180,12 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               )}
                             </ScopedErrorBoundary>
                           </main>
-                          </div>
                         )}
                       </div>
                     </section>
                   </ResizablePanel>
                   {isWebRemoteControlShell ||
-                  (workspaceMainView !== "automations" &&
-                    workspaceMainView !== "plugin-store") ? (
+                  (workspaceMainView !== "automations" && workspaceMainView !== "plugin-store") ? (
                     <AnimatedTerminalPanel
                       frameClassName={cn(
                         isSidePaneVisible

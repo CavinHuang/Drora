@@ -1,7 +1,7 @@
 const MODEL_AUTH_HEADER_NAMES = new Set(["authorization", "x-api-key"]);
 export const MODEL_QUERY_SOURCE_HEADER = "x-zcode-query-source";
 /** 会话能力标签（docs/design/v2/model/session-features-header.md）。 */
-export const MODEL_SESSION_FEATURES_HEADER = "x-drora-session-features";
+export const MODEL_SESSION_FEATURES_HEADER = "x-zcode-session-features";
 /** 只能由调用上下文生成的归因头：provider 静态值和 SDK 默认值一律剔除，缺失时也不回退。 */
 const MODEL_CONTEXT_OWNED_HEADER_NAMES = new Set([
   MODEL_QUERY_SOURCE_HEADER,

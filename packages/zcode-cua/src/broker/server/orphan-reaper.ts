@@ -591,8 +591,10 @@ export var jJe = z
 export function oie(e) {
   let t = new Date().toISOString(),
     n = "";
+  // 修复还原错误：官方 helperLogLines 的 stderr 分隔与每条 JSONL 拼接尾换行均为单个换行
+  // （官方 main bundle 偏移 318299933-318299936 字节为 60 0A 60 29，即 e.split(`\n`)）。
+  // 原还原稿误写成两个换行，导致单换行分隔的 stderr 无法逐行解析、[scope] 正则只命中块首。
   for (let r of e.split(`
-
 `)) {
     let o = r.trim();
     if (!o) continue;
@@ -629,8 +631,9 @@ export function oie(e) {
         message: c ? o.slice(c[0].length).trim() : o,
       };
     }
+    // 修复还原错误：官方每条 JSONL 记录后拼接单个换行（官方 bundle 偏移 318300485 起
+    // 原文 `n+=`${JSON.stringify(s)}\n`，尾部 318300509-318300511 字节为 0A 60 7D）。
     n += `${JSON.stringify(s)}
-
 `;
   }
   return n;

@@ -7,8 +7,9 @@ export interface PipSessionApplyResult {
 
 export interface PipSessionClientOptions {
   socketPath?: string;
-  /** 第十五轮 token 模式：role=presentation authenticate 携带的 presentation token */
-  presentationToken?: string;
+  // R10：token 模型整体退役，客户端恒以 {role:"presentation"} authenticate
+  // （官方桌面宿主 out/host/index.js @952535 z7 切片无 token 通道）；
+  // 第十五轮 token 模式、第十九轮接入的 presentationToken 选项随 R10 移除。
   timeoutMs?: number;
   reconnectAttempts?: number;
   reconnectDelayMs?: number;

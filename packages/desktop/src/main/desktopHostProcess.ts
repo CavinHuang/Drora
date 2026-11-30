@@ -3,7 +3,7 @@ import {
   createSystemCredentialCipher,
   executeCredentialCipherRequest,
 } from "@drora/shared/credential-security";
-import { getAppConfigDir } from "@drora/services/node";
+import { getCredentialsFilePath } from "@drora/services/node";
 import { ingestToolExecResource } from "./desktopResourceTelemetry.js";
 import { bindAppControlNavigationHost } from "#src/app-control-navigation/main.js";
 import { ingestMcpResourceSamples } from "./processResourceMcpTelemetrySource.js";
@@ -29,9 +29,9 @@ import {
   HostResponseTypes,
   InternalChannels,
   LAUNCH_MARKS_QUERY_KEY,
-  RUNTIME_DRORA_DEBUG,
+  RUNTIME_ZCODE_DEBUG,
   serializeLaunchMarks,
-  DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
+  ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
 } from "@drora/shared";
 import type {
   PluginSandboxHandle,
@@ -101,8 +101,11 @@ export interface HostInitMessage {
   }>;
   agentSpawnFallbackCwd?: string;
   remoteAssets?: RemoteAssetDirs;
+  /** Main 持有的 Agent 回复语言（null 为未设置）；后续变化由 reply-language-changed 推送。 */
+  replyLanguage: string | null;
   /** Main 解析后的 Drora Built-in Provider Config 路径；Host/Services 不感知 Electron 安装布局。 */
   droraBuiltinProviderConfigFilePath: string;
+  /** 构建固定目标，不包含安装状态；本机 Host 用共享纯函数解析记录地址。 */
   /** Main 提前异步采集并过滤的本机 runtime 环境；只允许传给 InitLocal。 */
   runtimeProcessEnvPatch?: Record<string, string>;
 }
@@ -250,22 +253,6 @@ export function spawnHostProcess(
       sessionContext?: "live" | "cached";
       command: unknown;
     }) => Promise<{ ok: boolean; [k: string]: unknown }>;
-    /** Start Plan 人机验证：main 隐藏窗口采集一次性凭证；缺省则 captcha_unavailable 降级。 */
-    handleCaptchaSolveRequest?: (params: {
-      captcha: {
-        enabled: boolean;
-        region: string;
-        prefix: string;
-        sceneId: string;
-      };
-      language: "cn" | "en";
-    }) => Promise<{
-      ok: boolean;
-      captchaVerifyParam?: string;
-      captchaRegion?: string;
-      errorCode?: string;
-      errorMessage?: string;
-    }>;
     /** Host 已完成附件授权后，由 Main 将本地视频 realpath 加入精确协议授权集合。 */
     authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
     /** Host 校验完插件 UI HTML 后交给 Main 沙箱注册表登记，返回句柄。 */
@@ -285,12 +272,11 @@ export function spawnHostProcess(
 ): ElectronUtilityProcess {
   const hostId = randomUUID();
   // 系统库只由 Main 访问；路径在 fork 时绑定，Host 不能指定其他凭据目录。
-  const credentialCipher = createSystemCredentialCipher({
-    filePath: join(getAppConfigDir(), "credentials.json"),
-  });
+  // 与 Host 凭据服务共用同一路径解析入口，保证 Main 绑定的 cipher 与 Host 读写的文件一致。
+  const credentialCipher = createSystemCredentialCipher({ filePath: getCredentialsFilePath() });
   const glmBinaryPath = resolveBundledGlmBinaryPath();
   const execArgv = [
-    ...(RUNTIME_DRORA_DEBUG ? [`--inspect-brk=${RUNTIME_DRORA_DEBUG}`] : []),
+    ...(RUNTIME_ZCODE_DEBUG ? [`--inspect-brk=${RUNTIME_ZCODE_DEBUG}`] : []),
     "--no-warnings",
   ];
   const child = electronUtilityProcess.fork(hostModulePath, [], {
@@ -299,7 +285,7 @@ export function spawnHostProcess(
     env: {
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
       ...buildHostE2ECoverageEnv(),
-      DRORA_PROCESS_LABEL: label,
+      ZCODE_PROCESS_LABEL: label,
       // macOS-only: the Computer Use Helper launcher runs inside this forked host utilityProcess, whose
       // code-signing identity is a nested Electron helper (NOT dev.drora.app). Publish THIS (main
       // Electron) process's pid — which IS dev.drora.app — so helperLauncher passes it as
@@ -307,7 +293,7 @@ export function spawnHostProcess(
       // the app, not a utilityProcess. Not set on Windows/Linux (CUA is macOS-only; nothing reads it
       // there) to keep the host env pristine.
       // R1.1 键名修复（specs/cua-gap-remediation-2026-11-09.md，审查 H3）：原注入键
-      // DRORA_CUA_LAUNCHER_PID 全仓零消费者，而运行链消费方（0.6.5 冻结切段
+      // ZCODE_CUA_LAUNCHER_PID 全仓零消费者，而运行链消费方（0.6.5 冻结切段
       // resolveLauncherPid，upstream/zcode-cua-0.6.5.index.js:7152；node-repl-host dist
       // mcp/server.js:78448 同源内联）读 ZCODE_CUA_LAUNCHER_PID，缺省回退 host 自身
       // pid——launcher 语义错位 + 同机官方 ZCode 终端泄漏的官方 pid 会顶替本进程值
@@ -319,7 +305,7 @@ export function spawnHostProcess(
             [ZCODE_CUA_LAUNCHER_PID_ENV]: String(process.pid),
             // 第二十八轮接缝修复（方案 A，spec §七.0）：CUA 安装链（豁免区
             // zcode-cua）以 ZCODE_HOME||~/.zcode 解析 helper 安装根，而 Drora
-            // 的数据根/standalone 枚举走 DRORA_HOME||~/.drora——不路由会让
+            // 的数据根/standalone 枚举走 ZCODE_HOME||~/.drora——不路由会让
             // helper 装进 ~/.zcode（与官方 ZCode 同根共存）而设置页在
             // ~/.drora 找不到。经 env 把 Drora 数据根路由进豁免区，零改动。
             ZCODE_HOME: resolveDroraHome(),
@@ -327,7 +313,7 @@ export function spawnHostProcess(
         : {}),
       ...(dependencies.desktopContextPromptEnabled
         ? {
-            [DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]: dependencies.desktopContextPromptEnabled()
+            [ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]: dependencies.desktopContextPromptEnabled()
               ? "1"
               : "0",
           }
@@ -649,31 +635,6 @@ export function spawnHostProcess(
           requestId,
           result: commandResult,
         });
-      });
-      return;
-    }
-
-    if (result.data.type === HostResponseTypes.CaptchaSolveRequest) {
-      // Start Plan 人机验证：main 隐藏窗口跑阿里云 captcha SDK（createCaptchaSolver）。
-      // 缺省实现时返回 captcha_unavailable，host 侧降级为无验证头请求。
-      const requestId = result.data.requestId;
-      const handler = dependencies.handleCaptchaSolveRequest;
-      void (
-        handler
-          ? handler({ captcha: result.data.captcha, language: result.data.language }).catch(
-              (error: unknown) => ({
-                ok: false as const,
-                errorCode: "solve_error",
-                errorMessage: error instanceof Error ? error.message : String(error),
-              }),
-            )
-          : Promise.resolve({
-              ok: false as const,
-              errorCode: "captcha_unavailable",
-              errorMessage: "captcha solver not ready",
-            })
-      ).then((outcome) => {
-        child.postMessage({ type: HostMessageTypes.CaptchaSolveResult, requestId, ...outcome });
       });
       return;
     }

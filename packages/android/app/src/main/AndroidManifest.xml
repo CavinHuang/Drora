@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:host="drora.z.ai"
+                    android:host="zcode.z.ai"
                     android:pathPrefix="/remote"
                     android:scheme="https" />
             </intent-filter>

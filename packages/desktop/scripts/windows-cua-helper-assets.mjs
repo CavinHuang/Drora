@@ -731,8 +731,8 @@ export async function resolveWindowsCuaHelperSourceRoot({
   if (explicitRoot) {
     if (!isAbsolute(explicitRoot)) {
       const variableName = explicitRuntimePackageDir
-        ? "DRORA_CUA_HELPER_RUNTIME_PACKAGE_DIR"
-        : "DRORA_CUA_DEV_ROOT";
+        ? "ZCODE_CUA_HELPER_RUNTIME_PACKAGE_DIR"
+        : "ZCODE_CUA_DEV_ROOT";
       throw new Error(`[windows-cua-helper-assets] ${variableName} must be absolute`);
     }
     return realpath(explicitRoot);

@@ -1,4 +1,3 @@
-import { requireModelSelectionForExecution } from "./commandModelSelection.js";
 import { genUiModelContextSchema } from "../gen-ui/contract.js";
 import { createSessionRequestedConfigSchema } from "./create-session-config.js";
 import { localTtftContextSchema, localTtftClockSchema } from "../local-ttft/contract.js";
@@ -38,13 +37,9 @@ import { highspeedMessageMetaSchema } from "../highspeed.js";
 import { TEAM_COMMAND_PAYLOAD_SCHEMAS } from "./team.js";
 import { TEAM_HISTORY_QUERY_SCHEMAS, teamHistoryResultSchema } from "./team-history.js";
 import { sharedContextRefSchema } from "./shared-context-ref.js";
-import { conversationInputSourceSchema, evidenceRefSchema } from "./input-intent.js";
+import { conversationInputSourceSchema } from "./input-intent.js";
 export type { SharedContextRef } from "./shared-context-ref.js";
 export * from "./workflow-command-rejections.js";
-// 收口（PR #23 终审 shared-1）：sendText payload 的 evidenceRef 形状与 input-intent
-// 的 evidenceRefSchema 完全同构，改引同一份 schema——两处内联漂移会造成 admission
-// 固定进 intent 的引用与 wire 校验各认一套形状。
-import { MAX_EVIDENCE_REFS_PER_INPUT } from "./input-intent.js";
 
 /**
  * 受管 worktree 的创建结果（docs/git/worktree.md §6.6.4）。CLI 把它写成会话历史中的
@@ -79,6 +74,19 @@ export type ForkTargetCwd = z.infer<typeof forkTargetCwdSchema>;
 
 // sendText / editUserQuery / sendQueuedNow 共用的执行材料不变量：modelExecution 只能依附
 // 本次 modelSelection，禁止在缺 Selection 时单独补供凭据（历史消息 rewind 后不复用旧凭据）。
+function requireModelSelectionForExecution(
+  payload: { modelSelection?: unknown; modelExecution?: unknown },
+  context: z.RefinementCtx,
+): void {
+  if (payload.modelExecution && !payload.modelSelection) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "modelExecution requires modelSelection",
+      path: ["modelExecution"],
+    });
+  }
+}
+
 // ── §6.4 命令 payload 全集 ──
 export const commandPayloadSchemas = {
   // firstInput 缺省 → phase=draft 空会话；携带 → 直接 turnHeader+userInput rows。
@@ -165,12 +173,6 @@ export const commandPayloadSchemas = {
       // 加速本轮的模型与凭据走上面的 modelSelection + modelExecution，见
       // docs/highspeed/highspeed-access-mode-migration.md。
       highspeedMeta: highspeedMessageMetaSchema.optional(),
-      // @deprecated P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6）：
-      // 旧 VaultView Evidence 引用（W03）。字段定义保留使 .strict() 仍能解析旧持久化
-      // 账本（删定义会破坏会话恢复）；生产端写入路径已全删，携带 refs 的输入在 CLI
-      // admission 层被 D9 legacy 探测器拒绝（legacy_evidence_unverifiable）。
-      // 形状复用 input-intent 的 evidenceRefSchema（单一出处；PR #23 终审 shared-1 收口）。
-      evidenceRefs: z.array(evidenceRefSchema).max(MAX_EVIDENCE_REFS_PER_INPUT).optional(),
       automationId: z.string().min(1).optional(),
       offPeakTaskId: z.string().min(1).optional(),
       offPeakRunType: z.enum(["init", "resume"]).optional(),

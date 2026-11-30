@@ -34,8 +34,8 @@ cd <drora 仓> && node scripts/ensure-cua-helper-dev-identity.mjs
 
 **防护**（同步固化）：
 - build 脚本在退回 adhoc 签名时会打印醒目黄色警告（说明 TCC 后果 + 一次性修复
-  命令）；测试可用 `DRORA_CUA_HELPER_QUIET_ADHOC=1` 静音。
-- `DRORA_CUA_ADDON_PATH=<producer>/build/Release/ax_native.node` 允许 producer
+  命令）；测试可用 `ZCODE_CUA_HELPER_QUIET_ADHOC=1` 静音。
+- `ZCODE_CUA_ADDON_PATH=<producer>/build/Release/ax_native.node` 允许 producer
   worktree 的 freshly-built addon 直接进 helper 包——否则 build 静默使用 consumer
   `node_modules` 里的**旧 addon**（按 pinned commit 编译），producer native 修复
   根本没进包，白烧一轮 TCC 授权才能发现（2026-08-16 实际踩坑）。

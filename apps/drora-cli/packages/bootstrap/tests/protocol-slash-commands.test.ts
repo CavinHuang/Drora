@@ -36,11 +36,11 @@ describe("protocol slash command surface", () => {
       // homeDirectory 只隔离自定义命令；插件存储也必须隔离，避免读取本机已安装插件。
       // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：这里原先合并进来的 pluginDiscovery
       // 空桩把 bundled 官方插件（drora-site 的 /site-* 七命令）一并清空，与下方期望清单
-      // （含 site-*，v3.17.1 S2 起在列）自相矛盾。隔离目标由 DRORA_STORAGE_DIR 指向
+      // （含 site-*，v3.17.1 S2 起在列）自相矛盾。隔离目标由 ZCODE_STORAGE_DIR 指向
       // 临时目录即可达成；插件发现走默认链（bundled 官方插件随包发现，不读本机安装面），
       // 期望清单维持不变。
       const commands = await listProtocolSlashCommands({
-        env: { DRORA_ENV: "test", DRORA_STORAGE_DIR: join(tempRoot, "storage") },
+        env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
         homeDirectory: home,
         skipUserConfig: true,
         workingDirectory: workspace,
@@ -103,7 +103,7 @@ describe("protocol slash command surface", () => {
       await writeCommand(userCommands, "plan", "Reserved Plan action", "Should not expand.");
 
       const options = {
-        env: { DRORA_ENV: "test", DRORA_STORAGE_DIR: join(tempRoot, "storage") },
+        env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
         homeDirectory: home,
         skipUserConfig: true,
         workingDirectory: workspace,
@@ -185,7 +185,7 @@ describe("protocol slash command surface", () => {
       await mkdir(userCommands, { recursive: true });
       await writeCommand(userCommands, "workflow", "Shadowing workflow", "Should not expand.");
       const options = {
-        env: { DRORA_ENV: "test", DRORA_STORAGE_DIR: join(tempRoot, "storage") },
+        env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
         homeDirectory: home,
         skipUserConfig: true,
         workingDirectory: workspace,
@@ -288,7 +288,7 @@ describe("protocol slash command surface", () => {
       // 项目配置会剥离 plugins.dirs（工作区不能引入插件根目录），测试插件只能经用户配置加载；
       // homeDirectory 指向临时目录，不读本机用户命令。
       const prompt = await resolveDroraCustomCommandPrompt("/ralph-loop build demo", {
-        env: { DRORA_ENV: "test", DRORA_STORAGE_DIR: join(tempRoot, "storage") },
+        env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
         homeDirectory: join(tempRoot, "home"),
         userConfigPath: configPath,
         workingDirectory: workspace,
@@ -317,7 +317,7 @@ describe("protocol slash command surface", () => {
           "```!", `echo \"$${variable}\"`, "```",
         ].join("\n"));
         const prompt = await resolveDroraCustomCommandPrompt("/runtime-context", {
-          env: { DRORA_ENV: "test", DRORA_STORAGE_DIR: join(tempRoot, "storage") },
+          env: { ZCODE_ENV: "test", ZCODE_STORAGE_DIR: join(tempRoot, "storage") },
           homeDirectory: home,
           skipUserConfig: true,
           workingDirectory: tempRoot,

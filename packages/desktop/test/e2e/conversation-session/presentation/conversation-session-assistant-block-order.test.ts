@@ -1,6 +1,6 @@
 // I76：一次响应里交错的思考、文字和工具按流顺序保存，并按请求规则回放。
 // 规格见 apps/drora-cli/docs/design/v2/model/assistant-block-order.md。
-// 运行时指定 DRORA_E2E_UPSTREAM_CONTEXT_WINDOW=128000，避免待审默认小窗口插入自动压缩。
+// 运行时指定 ZCODE_E2E_UPSTREAM_CONTEXT_WINDOW=128000，避免待审默认小窗口插入自动压缩。
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -30,6 +30,7 @@ import { E2E_NETWORK_CAPTURE_REDACTION_VALUE } from "#e2e/helpers/e2e-network-ca
 import { resolveE2ERuntimePath } from "#e2e/helpers/e2e-runtime-paths";
 import { openMobilePairingPage, seedMobileFixtureLogin } from "#e2e/helpers/mobile-pairing";
 import { startDraftFromProject } from "#e2e/helpers/project-sidebar";
+import { assertProviderToolContracts } from "#e2e/helpers/provider-prefix";
 import { selectUpstreamProviderModelById } from "#e2e/helpers/upstream-provider";
 import {
   clickV4Stop,
@@ -149,9 +150,9 @@ describe("I76 assistant block order", () => {
     for (const block of assistantBlocks(cold).filter((item) => item.type === "thinking")) {
       expect(block.signature).toBe(E2E_NETWORK_CAPTURE_REDACTION_VALUE);
     }
-    // 冷恢复后只在末尾追加：system、tools 和已发送的消息逐字节不变。
+    // 冷恢复会重建异步 MCP 目录；system、内置工具和已发送的消息仍须保持原样。
     expect(stripCacheControl(cold.system)).toEqual(stripCacheControl(live.system));
-    expect(stripCacheControl(cold.tools)).toEqual(stripCacheControl(live.tools));
+    assertProviderToolContracts(live.tools, cold.tools);
     expect(stripCacheControl(cold.messages.slice(0, live.messages.length))).toEqual(
       stripCacheControl(live.messages),
     );
@@ -388,8 +389,8 @@ describe("I76 assistant block order", () => {
 // 把会话里的 assistant 消息改写成改动前的存储格式：part 没有 blockIndex，多个文字块直接拼接成
 // 一个 text part，工具 part 带 declarationIndex。node:sqlite 只提供同步接口；调用时应用已退出，没有并发写入。
 function rewriteAsLegacyMessages(sessionId: string) {
-  const home = process.env.DRORA_E2E_HOME_DIR;
-  if (!home) throw new Error("缺少 DRORA_E2E_HOME_DIR");
+  const home = process.env.ZCODE_E2E_HOME_DIR;
+  if (!home) throw new Error("缺少 ZCODE_E2E_HOME_DIR");
   const database = new DatabaseSync(join(home, ".drora", "cli", "db", "db.sqlite"));
   try {
     database.exec("begin immediate");
@@ -529,11 +530,11 @@ async function expectTaskSearchFinds(query: string, sessionId: string) {
 
 // 手机远控读取同一会话：展开过程区后，停止消息与反馈消息的文字行顺序和桌面相同。
 async function expectPhoneRowOrder(sessionId: string) {
-  const endpoint = process.env.DRORA_WEB_REMOTE_CONTROL_URL;
-  const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR;
+  const endpoint = process.env.ZCODE_WEB_REMOTE_CONTROL_URL;
+  const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR;
   if (!endpoint || !artifactDir) throw new Error("缺少手机 fixture 或 artifact 目录");
   const pairingUrl = await obtainUnreadPairingUrl(new URL(endpoint).origin);
-  const executablePath = process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE;
+  const executablePath = process.env.ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE;
   const chrome = await chromium.launch({
     ...(executablePath ? { executablePath } : { channel: "chrome" }),
     headless: true,
@@ -629,21 +630,14 @@ async function runShapeTurn(shape: (typeof SHAPES)[number]) {
 }
 
 // 按发送顺序比较同一会话的相邻主请求：上一次的 messages 必须原样出现在下一次的开头。
-// 唯一例外是续写：续写提示不写入历史（TS09-CONTINUE），下一次请求去掉它，
-// 并把续写文字接在原 assistant 消息的末尾，原有的块不变。
+// 续写提示按隐藏记录写入历史，续写之后的请求也只追加，没有例外。
 async function expectEachRequestAppends(firstPrompt: string) {
   const requests = (await getUpstreamRequestEvidence({ includes: [firstPrompt] })).map(
     (record) => stripCacheControl((record.requestJson as RequestJson).messages) as RequestMessage[],
   );
   expect(requests.length).toBeGreaterThan(SHAPES.length);
   for (const [index, next] of requests.slice(1).entries()) {
-    let previous = requests[index]!;
-    if (JSON.stringify(previous.at(-1)).includes("Output token limit hit")) {
-      previous = previous.slice(0, -1);
-      const kept = blocksOf(previous.at(-1)!.content);
-      expect(blocksOf(next[previous.length - 1]!.content).slice(0, kept.length)).toEqual(kept);
-      previous = previous.slice(0, -1);
-    }
+    const previous = requests[index]!;
     expect(next.slice(0, previous.length)).toEqual(previous);
   }
 }

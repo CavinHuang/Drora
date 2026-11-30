@@ -45,7 +45,7 @@
 ### 非官方市场风险确认（2026-10-29）
 
 - 浏览器候选：`packages/ui/test/browser/manual-review/pending/plugin-marketplace-risk.test.mjs`，8/8 通过。覆盖未勾选/撤销勾选、按钮/Enter、关闭重开、失败重试、提交中防重、中英文及深浅主题。日志与截图：`packages/desktop/.e2e-artifacts/marketplace-risk-20261029/browser/`。受控提交回调验证共享弹框，不代表真实手机 Host。
-- 桌面独立风险用例：`plugins/marketplace/plugin-localization-creator.test.ts` 的“非官方市场必须确认风险才能添加，关闭后重新确认”，1/1 通过；共享添加 helper 显式勾选。运行产物：`packages/desktop/.e2e-artifacts/desktop-e2e-20261029122013512-p41331-196fa3432633342b/`。通过 `DRORA_E2E_MOCHA_GREP='非官方市场必须确认风险'` 选择此场景。
+- 桌面独立风险用例：`plugins/marketplace/plugin-localization-creator.test.ts` 的“非官方市场必须确认风险才能添加，关闭后重新确认”，1/1 通过；共享添加 helper 显式勾选。运行产物：`packages/desktop/.e2e-artifacts/desktop-e2e-20261029122013512-p41331-196fa3432633342b/`。通过 `ZCODE_E2E_MOCHA_GREP='非官方市场必须确认风险'` 选择此场景。
 - 同文件原有完整本地化用例仍在最后的窄屏商店布局断言失败：`clientWidth=269, scrollWidth=306, viewportWidth=390`。恢复基线 `024fde56b5` 的原始弹框、用例和 helper 后结果相同，基线产物：`packages/desktop/.e2e-artifacts/desktop-e2e-20261029121823423-p33643-11909677e38e9a71/`。该失败不计为通过，未修改商店布局或放宽断言。
 - 本次不新增人工晋级或 Docker/CI 准入；实际手机远控及 Windows/Linux 待验。
 
@@ -65,7 +65,7 @@
   新增候选未人工晋级，也未新增 Docker/CI admission。Windows/Linux 和真实手机远控未验证。
 
 浏览器入口：`node --test packages/ui/test/browser/manual-review/pending/plugin-update-all.test.mjs`。
-桌面候选按 E2E 工作流设置 `DRORA_E2E_MANUAL_REVIEW=1`，显式使用
+桌面候选按 E2E 工作流设置 `ZCODE_E2E_MANUAL_REVIEW=1`，显式使用
 `fixtures/upstream/common.json` 与 `fixtures/upstream/plugin-management/plugin-update-all-failure.json`
 作为 replay fixture，再运行该 spec。
 
@@ -91,24 +91,24 @@
 
 ## Candidate spec paths
 
-Todo103 新增/迁接候选：PLM-LC-018/019 对应 `plugins/manual-review/pending/plugin-store-auto-refresh-{throttled,on-enter}.test.ts`；Pro `desktop-e2e-20260909-152018-653` 两例通过。PLM-LC-020 对应 `plugins/runtime/plugin-subagent-override-cold.test.ts`，Pro `desktop-e2e-20260909-152419-828` 冷启动 child/父 continuation 请求验证通过，case-local fixture check 通过。三项均未人工晋级；019 保持公网 smoke、不进入正式 CI。
+Todo103 新增/迁接候选：PLM-LC-018/019 对应 `plugins/manual-review/pending/plugin-store-auto-refresh-{throttled,on-enter}.test.ts`；Pro `desktop-e2e-20260909-152018-653` 两例通过。PLM-LC-020 对应 `plugins/runtime/plugin-subagent-override-cold.test.ts`，Pro `desktop-e2e-20260909-152419-828` 冷启动 child/父 continuation 请求验证通过，case-local fixture check 通过；内置文档插件移除 visual-judge 后，该例样本改为夹具插件 `e2e-subagent-refresh:reviewer`，迁移后的结果待重跑。三项均未人工晋级；019 保持公网 smoke、不进入正式 CI。
 
-| Abbreviation | Pending spec                                                                        |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `PD` / `PP`  | `plugins/marketplace/plugin-management-discovery-presentation.test.ts`                          |
-| `PM`         | `plugins/installation/plugin-management-personal-lifecycle.test.ts`                              |
-| `PV` / `PO`  | `plugins/installation/plugin-management-persistence-source.test.ts`                              |
-| `PB` / `PI`  | `plugins/installation/plugin-management-builtin-inline.test.ts`                                  |
-| `PC`         | `plugins/installation/plugin-cdn-zip-marketplace-install.test.ts`                                |
-| `PCS`        | `plugins/installation/manual-review/pending/plugin-cdn-zip-official-cdn-smoke.test.ts`           |
-| `PF`         | `plugins/installation/manual-review/pending/plugin-management-recoverable-failures.test.ts`      |
+| Abbreviation | Pending spec                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `PD` / `PP`  | `plugins/marketplace/plugin-management-discovery-presentation.test.ts`                      |
+| `PM`         | `plugins/installation/plugin-management-personal-lifecycle.test.ts`                         |
+| `PV` / `PO`  | `plugins/installation/plugin-management-persistence-source.test.ts`                         |
+| `PB` / `PI`  | `plugins/installation/plugin-management-builtin-inline.test.ts`                             |
+| `PC`         | `plugins/installation/plugin-cdn-zip-marketplace-install.test.ts`                           |
+| `PCS`        | `plugins/installation/manual-review/pending/plugin-cdn-zip-official-cdn-smoke.test.ts`      |
+| `PF`         | `plugins/installation/manual-review/pending/plugin-management-recoverable-failures.test.ts` |
 | `PEA`        | `plugins/runtime/plugin-runtime-env-agent-projection.test.ts`                               |
-| `PGA`        | `plugins/installation/plugin-no-git-github-archive.test.ts`                                      |
-| `PRA`        | `plugins/manual-review/pending/plugin-refresh-atomic-cache.test.ts`                 |
-| `PBD`        | `plugins/manual-review/pending/plugin-management-builtin-detail-parity.test.ts`     |
-| `PBO`        | `plugins/manual-review/pending/plugin-management-bundled-install-ownership.test.ts` |
-| `PBS`        | `plugins/manual-review/pending/plugin-management-seed-runtime-separation.test.ts`   |
-| `PML`        | `plugins/marketplace/plugin-management-installed-menu-layout.test.ts`                           |
+| `PGA`        | `plugins/installation/plugin-no-git-github-archive.test.ts`                                 |
+| `PRA`        | `plugins/manual-review/pending/plugin-refresh-atomic-cache.test.ts`                         |
+| `PBD`        | `plugins/manual-review/pending/plugin-management-builtin-detail-parity.test.ts`             |
+| `PBO`        | `plugins/manual-review/pending/plugin-management-bundled-install-ownership.test.ts`         |
+| `PBS`        | `plugins/manual-review/pending/plugin-management-seed-runtime-separation.test.ts`           |
+| `PML`        | `plugins/marketplace/plugin-management-installed-menu-layout.test.ts`                       |
 
 ## Latest targeted verification
 
@@ -238,7 +238,7 @@ case-local replay 验证 Agent 工具执行 -> 官方目录 -> 确认卡片 -> �
 
 ### 打开 UI 收敛到会话右侧市场（2026-10-12）
 
-- 规则：主导航市场的卡片与管理页行整行进入详情，没有「打开」「详情」按钮，详情主按钮为「立即试用」；会话右侧市场的卡片、详情、管理页行多一个「打开」（暂停态「启用」，先启用再打开）。
+- 规则：主导航市场的卡片与管理页行整行进入详情，没有「打开」「详情」按钮，详情主按钮为「立即试用」；会话右侧市场的卡片、详情、管理页行多一个「打开」（User 未启用时为「启用」，先启用 User 再打开；当前项目覆盖禁用导致无法打开时提示并引导到插件管理，不改写项目覆盖）。
 - 浏览器卡片/详情 14/14：新增 `PLM-UI-MAIN-NAV`（主导航无打开、整行进详情、详情为立即试用）；`PLM-UI-DETAILS` 改为键盘回车整卡进详情。
 - PLM-UI-001 run `desktop-e2e-20261012-104955-651`、`desktop-e2e-20261012-105655-477`、`desktop-e2e-20261012-105824-912` 通过；步骤截图 06–16 改为主导航无打开 → 右侧市场打开 → 右侧管理页打开 → 项目暂停后右侧「启用」并打开 → 管理页整行进详情恢复继承。用例在主导航断言前关闭右侧市场标签：会话视图后台保持挂载，两份市场并存会让按 testid 取到隐藏的那份。
 - 已知偶发：`desktop-e2e-20261012-105221-558` 在主导航第二次进入管理页时等待 `plugin-store-manage` 超时，随后 3 次连跑未复现，原因未定位。
@@ -247,7 +247,7 @@ case-local replay 验证 Agent 工具执行 -> 官方目录 -> 确认卡片 -> �
 
 - `side-pane-plugin-menu.test.mjs` 不再替换静态名单模块，改为请求配置响应并通过真实公开配置解析器。
 - 1200px / 英文 / Zai Light 和 390px / 中文 / Zai Dark 两组通过：推荐交集、重复项去重、未收录开发插件与未知面板排除、启动页/菜单、键盘打开，以及空配置/请求失败回归。
-- 可选 `DRORA_UI_RECOMMENDATIONS_LIVE_CONFIG_URL` 接入真实测试环境配置；本次接口返回 5 条推荐并完成展示和打开参数断言。工作区面板仍由 fixture 提供，不代表真实安装或沙箱运行验收。
+- 可选 `ZCODE_UI_RECOMMENDATIONS_LIVE_CONFIG_URL` 接入真实测试环境配置；本次接口返回 5 条推荐并完成展示和打开参数断言。工作区面板仍由 fixture 提供，不代表真实安装或沙箱运行验收。
 - 真实 Host 配置服务连接测试接口：并行读取仅发一次请求，后续读取命中缓存，5 条插件/面板身份与已校验发布包一致。
 - Nacos 测试配置保留原有 16 项，只追加 `uiPluginRecommendations`；使用原 MD5 发布、精确回读，并核对公共接口返回。生产配置未修改。
 - 未重跑各插件的真实安装与沙箱运行，也未做 Windows/Linux 或真实手机远控实机验证。用例保留 pending，不晋级。
@@ -266,8 +266,8 @@ case-local replay 验证 Agent 工具执行 -> 官方目录 -> 确认卡片 -> �
 
 ### 生命周期埋点（2026-10-15）
 
-| Case        | 场景                   | 用例                                         | 验证                    | 状态               |
-| ----------- | ---------------------- | -------------------------------------------- | ----------------------- | ------------------ |
+| Case        | 场景                   | 用例                                                   | 验证                    | 状态               |
+| ----------- | ---------------------- | ------------------------------------------------------ | ----------------------- | ------------------ |
 | PLM-TEL-001 | 插件安装最终结果与隐私 | `plugins/telemetry/plugin-lifecycle-telemetry.test.ts` | macOS Electron 回放通过 | pending，未加入 CI |
 
 验证批次 `desktop-e2e-20261015031949530-p54859-5f1860f2585df3f1`：真实商店详情安装成功，最终 HTTP 出口仅一条 install 结果，含 event_id 和 duration_ms，无 operation_id 和路径。手机白名单、远端同步结果与 MCP 归属由定向单测验证；Windows/Linux 和真实远端安装未运行。
@@ -287,7 +287,7 @@ case-local replay 验证 Agent 工具执行 -> 官方目录 -> 确认卡片 -> �
 | PLM-UI-BACKGROUND           | 无锚点/隐藏 tab 冷启动、最小化后首次创建与执行、session 空闲时仍执行且不销毁、删除释放                                              | `mcp-apps-host-e2e.mjs --background-only`                                            | 真实 Electron、生产 owner/Agent/沙箱；受控页面，未晋升 CI                                        |
 | PLM-UI-BACKGROUND-ADMISSION | 无卡片挂载和 conversation 订阅的真实工具结果首次创建、后台运行、返回复用；双窗口不同会话的同插件实例保留与释放                      | `mcp-apps-host-e2e.mjs --background-only`                                            | macOS Electron 通过；同窗口并发准入和不同会话键隔离另以单测覆盖，未晋升 CI                       |
 | PLM-UI-VISIBILITY           | 保活侧栏收起、切标签、离开聊天/工作区时不可见且不拦点击；后台工作、编辑状态及实例保留，恢复交互                                     | `mcp-apps-host-e2e.mjs --managed-only`                                               | macOS Electron 深浅主题通过；生产组件集成，宿主页面投影另以桌面/手机壳 UT 覆盖，未晋升 CI        |
-| PLM-UI-BACKGROUND-CRAFT     | 最小化窗口且无卡片时，真实工具结果触发 WASM 首次初始化；后台图层操作、编辑状态保留与恢复展示截图；切主页面后隐藏 UI、后台编辑并返回 | `mcp-apps-host-e2e.mjs --photocraft-background-only`，设置 `DRORA_PHOTOCRAFT_SERVER` | macOS Electron 通过；未修改的 PhotoCraft 0.2.2，恢复截图包含后台新增图层，不替代商店安装路径验证 |
+| PLM-UI-BACKGROUND-CRAFT     | 最小化窗口且无卡片时，真实工具结果触发 WASM 首次初始化；后台图层操作、编辑状态保留与恢复展示截图；切主页面后隐藏 UI、后台编辑并返回 | `mcp-apps-host-e2e.mjs --photocraft-background-only`，设置 `ZCODE_PHOTOCRAFT_SERVER` | macOS Electron 通过；未修改的 PhotoCraft 0.2.2，恢复截图包含后台新增图层，不替代商店安装路径验证 |
 
 Web/remote 不支持回退、runtime 失效、内联滚动与页面保留沿用 `--managed-only`。
 Windows/Linux、真实手机和其它第三方插件需独立验证。
@@ -326,16 +326,20 @@ React 面板等待连接后自动运行、无错误闪现和重复实例。2026-
 
 - 浏览器候选：`packages/ui/test/browser/manual-review/pending/plugin-concurrent-install.test.mjs`。真实 store 和安装按钮，390/1200px × 中英文 × 深浅主题共 8 组通过；旧实现 8 组均在第二次安装清掉第一次忙碌态处失败。日志和截图写入系统临时目录的 `drora-plugin-concurrent-install/`。
 - 桌面正式用例：`plugins/installation/plugin-concurrent-install.test.ts`。macOS Electron + 真实 CLI，个人来源本地 HTTP 下载响应门验证两项同时安装中、第一项失败不清理第二项、两项失败后均可重试；运行 `desktop-e2e-20261015143344848-p62610-27dafbf8f737df99` 通过。截图位于 `.e2e-artifacts/plugin-management/plm-concurrent-install/both-pending.png`。
-- 离线执行：`DRORA_E2E_MANUAL_REVIEW=1 E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/plugins/installation/plugin-concurrent-install.test.ts'`。
+- 离线执行：`ZCODE_E2E_MANUAL_REVIEW=1 E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/plugins/installation/plugin-concurrent-install.test.ts'`。
 - PLM-DETAIL-DURING-INSTALL：同一桌面用例中，A 下载被响应门挂起、B 排在 A 后面时打开本地插件详情，组件区 30 秒内渲染技能，返回后两项仍为安装中。修复后运行 `desktop-e2e-20261019044431890-p93406-b0458048236a975f` 通过，截图 `.e2e-artifacts/plugin-management/plm-detail-during-install/detail-loaded.png`；还原 CLI 修复后运行 `desktop-e2e-20261019044633752-p3203-b44c097feed8ea0d` 在组件区等待处失败。
 - 新建右侧标签页骨架屏（list/overview 排队）：同一桌面用例在 A 下载挂起、B 排队时经桌面服务链路请求 `listPlugins` 与 `getPluginsOverview`，要求 10 秒内返回。修复后运行 `desktop-e2e-20261019062945458-p57938-d3a0c643c27817e2` 通过；只还原 transport 的 list/overview 立即派发后，运行 `desktop-e2e-20261019063058281-p64564-98a2c55f0e022488` 在该步失败（`plugins/list and plugins/overview waited for the install`）。现场证据：dev 日志 `listPlugins`/`getPluginsOverview` 耗时 14569 ms，在第二次安装结束 1.4 秒后才返回。
 - store 回归覆盖成功乱序、失败、同名操作及上下文切换隔离、来源校验与安装交叠。浏览器成功路径使用受控服务，不等于真实下载成功验证。手机真机/远控、Windows/Linux 未执行。浏览器用例 pending；桌面用例已转正，PLM-DETAIL-DURING-INSTALL 与 list/overview 两步经作者确认随之转正。
 
 WPL-009 与 PGA 的 Agent bridge setup 先通过侧栏进入指定项目草稿，使 workspace App 注册真实服务入口。全局未归类草稿没有这组 action，不能用轮询时长替代前置导航。
 
+WPL-009 市场卡片启停作用域（2026-11-13）：项目上下文中在市场卡片关闭再开启，关闭须写 User=false，开启后 Workspace 无 enabled 条目且来源为 user。修复后运行 `desktop-e2e-20261113072926568-p18941-5e9a0d8cde75e1c3` 通过；还原 `PluginStorePage` 旧实现后运行 `desktop-e2e-20261113072614664-p13112-4e1a091210e46205` 在关闭断言失败（User 配置仍为 true）。「打开」改为方案 B 后在远端 macOS 复跑 `desktop-e2e-20261113100632231-p86635-c202e97adc8d1297` 通过。仅 macOS 桌面深色主题，本地中文、远端英文界面；手机远控、Windows/Linux 未执行。
+
+PLM-UI-001 项目覆盖与市场「打开」（2026-11-13）：右侧市场卡片读 User 层，按钮按 User 状态显示。三种组合：User 开 × 项目关，点「打开」不写配置，提示“当前项目已禁用”并提供「插件管理」入口（生效视图仍为禁用、User 仍为启用、无插件 UI 标签），入口进入「本机 · DroraProject」视图（截图 14、15、15b）；User 关 × 项目关，点「启用」先写 User=true，生效视图仍为禁用，再提示并引导（截图 15c）；User 关 × 项目开，点「启用」写 User=true，项目覆盖保持启用，面板标签打开，按钮变为「打开」（截图 15d，回归评审 CR-01：曾按生效状态跳过 User 写入）。15d 不等沙箱握手：step 10 留在后台的页面在 step 12 禁用时被撤销并停在错误态，重开同一面板不自动重建，这是发布基线已有的问题，见 [插件 UI 页生命周期 01](../issues/plugin-ui-page-lifecycle/01-disabled-page-stays-error-after-reenable.md)。生效状态只在打开失败后查询，查询之后不写配置（评审 CR-02：曾在写入前插入查询，迟到结果可覆盖后续启停）；该竞态由结构消除，没有用延迟注入做 E2E。首版（打开前预查询）运行 `desktop-e2e-20261113080845481-p88872-ee16eaf160c78100` 通过；修订后运行 `desktop-e2e-20261113100430717-p85049-e23b805eae0cb952`（远端 macOS，英文界面）通过。仅 macOS 桌面深色主题；手机远控、Windows/Linux 未执行。
+
 ## PLM-BUILTIN-UI-UNINSTALL：内置 UI 插件卸载后的分组
 
-- 桌面候选：`plugins/installation/manual-review/pending/plugin-builtin-ui-uninstall.test.ts`。macOS Electron + 真实 CLI，卸载 `documents@drora-plugins-official` 后卡片仍在 UI 插件专区。修复后运行 `desktop-e2e-20261019071852360-p65132-d5426628aee5a21e` 通过，截图 `.e2e-artifacts/plugin-management/plm-builtin-ui-uninstall/restorable-in-ui-section.png`；还原 CLI 修复后运行 `desktop-e2e-20261019072006864-p72979-1022c7e87a447a4e` 在 restorable 阶段失败（卡片不在 UI 插件专区）。
+- 桌面候选：`plugins/installation/manual-review/pending/plugin-builtin-ui-uninstall.test.ts`。macOS Electron + 真实 CLI，卸载 `documents@zcode-plugins-official` 后卡片仍在 UI 插件专区。修复后运行 `desktop-e2e-20261019071852360-p65132-d5426628aee5a21e` 通过，截图 `.e2e-artifacts/plugin-management/plm-builtin-ui-uninstall/restorable-in-ui-section.png`；还原 CLI 修复后运行 `desktop-e2e-20261019072006864-p72979-1022c7e87a447a4e` 在 restorable 阶段失败（卡片不在 UI 插件专区）。
 - bootstrap 单测：内置定义 `ui` 组件类型与插件包 `ui.surfaces` 一致；卸载后官方目录与可恢复列表都带 `ui`。两条旧实现失败、新实现通过。Windows/Linux、手机远控未执行；用例 pending。
 
 ## 2026-10-22 市场与管理列表统一回归
@@ -344,6 +348,7 @@ WPL-009 与 PGA 的 Agent bridge setup 先通过侧栏进入指定项目草稿�
 - `desktop-e2e-20261022-064056-895`：PD/PP 通过。市场与管理返回、搜索/分段保留、中英文和宽窄窗口通过；开关透明点击区收紧至卡片边距后不再产生 4px 横向溢出。
 - `desktop-e2e-20261022-063909-309`：PLM-LC-017 通过。开关外显、无逐行来源标签、菜单仅卸载且文字不折行。
 - WPL 的 workspace-enabled / workspace-inherited 两个额外 pending 用例在 beforeSession 缺少隔离 HOME 的 `cli/config.json` 时停止；未执行到 UI 断言，不记为通过。其来源标签断言已对齐当前列表，Agent 配置来源断言保留。
+- 2026-11-16：`conversation-session-plugin-mcp-skill-workspace-enabled` 增加仓库选项拒绝、设置页显式保存普通/敏感项目值、项目文件不含保存值及实际 MCP 启动回归。macOS run `kicad-options-final-1116-e348` 1/1 首次通过，MCP 返回确认标记证明私有值进入实际子进程；证据位于 `.e2e-artifacts/kicad-options-final-1116-e348/`。Windows/Linux 与真实手机远控未运行。
 - 全部用例仍保持 manual-review/pending，不据此自动晋级三平台正式门禁。真实手机远控未验证。
 
 - `desktop-e2e-20261022-064824-136`：PLM-LC-008 通过。无效来源/来源冲突、刷新/describe/安装/升级失败与重试通过；用例等待列表初始化，使用弹窗错误提示、现有刷新与详情更新入口。
@@ -417,6 +422,8 @@ PLM-LC-021 新断言：安装后保留任务、自动换代、没有额外用户
 ## PLM-EXT-2A：扩展进程基础设施与插槽（2026-11-05）
 
 正式桌面入口：`packages/desktop/test/e2e/plugins/extensions/plugin-extension-host-runtime.test.ts`，场景见 [case catalog](../plugin-management-lifecycle-case-catalog.md) 的 PLM-EXT-2A。
+
+启动页在窄屏收起后须按当前系统的真实快捷键展开：macOS 使用 `Meta+Alt+B`，Windows/Linux 使用 `Ctrl+Alt+B`；以可见性判定完成，不能把仍保留的 DOM 当作已展开。2026-11-10 Windows CI `ci-conversation-windows-334899-1114406-1-1` 在重启预算耗尽后的启动页等待失败：用例写死了 macOS 修饰键。修复后 `packages/desktop/.e2e-artifacts/local-docker-20261110120527-2f8651` 中本用例在 macOS 1/1 通过、零跳过，含深浅主题、中英文、窄屏、崩溃预算与重新加载；该结果不代表 Windows/Linux 桌面通过。后续 Windows `ci-conversation-windows-334947-1114689-1-1` 在 900px 时完整工具栏仍放得下，未满足收起前提；窄屏场景改为 500px，保留相同收起断言。窄屏也可能收起左侧栏，重新加载命令通过 `CmdOrCtrl+K` 打开 Command Center，不能点击仍保留但已隐藏的侧栏搜索 DOM。最终本地回放 `local-docker-20261110124718-ecccc5` 中本用例 1/1 通过、零跳过，覆盖 500px 收起、命令中心重新加载、退出收口和原有主题/语言组合；Windows 结果另由 MR CI 验证。
 
 | 子项                         | 状态    | 证据                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -637,7 +644,7 @@ f 的时机：首跑（`desktop-e2e-20261106091604741-p7841-a9d94834325c4557`）
 
 ### 2026-11-06 插件 E2E 整轮复跑
 
-改动：已有 `sessions.write` 授权要重新确认（§17.12）、context-inspector 总量用服务商数字（§11 方案 A）、Jarvis 顶栏权限模式下拉不截断、dot 改名 Jarvis。分支 `feat/extension-session-approvals`，macOS，逐个用例顺序运行（`DRORA_E2E_MANUAL_REVIEW=1`）。产物都在 `packages/desktop/.e2e-artifacts/` 下。
+改动：已有 `sessions.write` 授权要重新确认（§17.12）、context-inspector 总量用服务商数字（§11 方案 A）、Jarvis 顶栏权限模式下拉不截断、dot 改名 Jarvis。分支 `feat/extension-session-approvals`，macOS，逐个用例顺序运行（`ZCODE_E2E_MANUAL_REVIEW=1`）。产物都在 `packages/desktop/.e2e-artifacts/` 下。
 
 | 用例               | 入口                                         | 模型（replay 夹具或 dummy provider）                       | 结果     | 运行产物                                                                  |
 | ------------------ | -------------------------------------------- | ---------------------------------------------------------- | -------- | ------------------------------------------------------------------------- |
@@ -712,7 +719,7 @@ P3b 之后复跑（macOS）：PLM-EXT-P3A（replay）`desktop-e2e-20261105144638
 
 | 子项                 | 状态    | 证据                                                                                                                                                                                                                     |
 | -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| a 能力位与透传       | covered | 测试动作 `getPluginsOverview`（经 services）：ok 的 `listing.extensionSummary` 为 `{ engines: { drora: "^1.4.0" }, grants: ["sessions.fullAccess", "notifications"] }`，`componentTypes` 含 `extension`；plain 没有      |
+| a 能力位与透传       | covered | 测试动作 `getPluginsOverview`（经 services）：ok 的 `listing.extensionSummary` 为 `{ engines: { zcode: "^1.4.0" }, grants: ["sessions.fullAccess", "notifications"] }`，`componentTypes` 含 `extension`；plain 没有      |
 | b 列表挡不兼容       | covered | future 按钮 `disabled`、`data-install-blocked="requires-update"`、文字「需要更新 Drora」；ok、plain 为可点的「安装」                                                                                                     |
 | c 不兼容的详情页     | covered | `plugin-store-extension-incompatible` 含「更新 Drora」；扩展说明含「含常驻代码」，档位只有「读取会话」，没有完全访问一行                                                                                                 |
 | d 兼容的详情页       | covered | 档位「读写会话（含完全访问）」「发送系统通知」；`plugin-store-extension-full-access` 以「完全访问：」开头；没有不兼容说明                                                                                                |
@@ -746,7 +753,7 @@ CLI 一侧（2026-11-07）：`apps/drora-cli/packages/bootstrap/tests/plugins-pr
 | 2C e 点击插槽经 `views.open` 打开视图                                  | PLM-EXT-2B d                                                                       |
 | 2C f 页面跟随宿主主题与语言                                            | 新加：PLM-EXT-2B k（hostContext 的主题与语言写在页面上）                           |
 | 2C f 悬停说明跟随 App 语言                                             | PLM-EXT-2B j（`env.onDidChange`）；文案本身删除                                    |
-| 2C g 窄工具栏插槽收起                                                  | PLM-EXT-2A（900px 收起）                                                           |
+| 2C g 窄工具栏插槽收起                                                  | PLM-EXT-2A（窄工具栏收起）                                                         |
 | J1 `nav.primary` 打开 App 作用域视图                                   | PLM-EXT-JARVISHOST a、PLM-EXT-P2B                                                  |
 | J1 页面「需要授权」、欢迎页、Markdown 渲染、开场动画                   | 删除（插件页面）；未授权报 `not-granted` 由 PLM-EXT-P3A、P3E 0 覆盖                |
 | J1 `grants.request` 弹授权对话框                                       | PLM-EXT-JARVISHOST e                                                               |
@@ -783,7 +790,7 @@ CLI 一侧（2026-11-07）：`apps/drora-cli/packages/bootstrap/tests/plugins-pr
 | J2 `grants.request` 申请完全访问的对话框                               | 新加：PLM-EXT-JARVISHOST j                                                         |
 | J2 摘要文案、卡片、重试、小结分隔线、设置面板、模式提示与宽度          | 删除（插件页面）                                                                   |
 
-迁移后的运行（macOS，逐个顺序，`DRORA_E2E_MANUAL_REVIEW=1`）：
+迁移后的运行（macOS，逐个顺序，`ZCODE_E2E_MANUAL_REVIEW=1`）：
 
 | 用例        | 入口                                         | 模型                                                       | 结果     | 运行产物                                                |
 | ----------- | -------------------------------------------- | ---------------------------------------------------------- | -------- | ------------------------------------------------------- |

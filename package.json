@@ -1,9 +1,16 @@
 {
   "name": "drora",
-  "version": "3.18.2",
+  "version": "4.0.0",
   "private": true,
-  "license": "Apache-2.0",
   "type": "module",
+  "imports": {
+    "#libreoffice/*": "./scripts/preinstalled-tools/libreoffice/*.mjs",
+    "#preinstalled-common/*": "./scripts/preinstalled-tools/common/*.mjs",
+    "#preinstalled-python/*": "./scripts/preinstalled-tools/python/*.mjs",
+    "#preinstalled-qpdf/*": "./scripts/preinstalled-tools/qpdf/*.mjs",
+    "#preinstalled-pandoc/*": "./scripts/preinstalled-tools/pandoc/*.mjs",
+    "#preinstalled-poppler/*": "./scripts/preinstalled-tools/poppler/*.mjs"
+  },
   "scripts": {
     "dev:web": "concurrently -k -n server,web -c blue,green \"pnpm --filter @drora/server dev\" \"pnpm --filter @drora/web dev\"",
     "dev:docs": "pnpm --filter @drora/dev-docs dev",
@@ -32,7 +39,7 @@
     "test:e2e:container:conversation": "bash scripts/test-desktop-e2e-container.sh conversation-session-verified",
     "test:e2e:container:plugins": "bash scripts/test-desktop-e2e-container.sh plugins-verified",
     "test:docker:web-app-gateway": "node scripts/test-web-app-gateway-reset.mjs",
-    "verify:pre-push": "node scripts/check-push-worktree.mjs && node scripts/check-vault-extraction-residuals.mjs && pnpm run check:e2e-remote-targets && pnpm run lint && pnpm run docs:stale-phrases:check && pnpm run db:schema:check && pnpm run test:architecture && pnpm run architecture:check -- --changed && pnpm run test:engineering:affected --scope push",
+    "verify:pre-push": "node scripts/check-push-worktree.mjs && pnpm run check:e2e-remote-targets && pnpm run lint && pnpm run docs:stale-phrases:check && pnpm run db:schema:check && pnpm run test:architecture && pnpm run architecture:check -- --changed && pnpm run test:engineering:affected --scope push",
     "build": "pnpm -r build",
     "build:desktop-agent:bytecode": "node scripts/build-desktop-agent-bytecode.mjs",
     "build:docs": "pnpm --filter @drora/dev-docs build",
@@ -62,7 +69,7 @@
     "ci:assert-node": "node scripts/assert-node-version.mjs",
     "build:cua": "pnpm --filter @drora/drora-cua build",
     "doctor:macos-release": "bash scripts/doctor-macos-release-app.sh",
-    "lint": "oxlint && node scripts/architecture/session-control-boundary.mjs",
+    "lint": "oxlint && node scripts/architecture/session-control-boundary.mjs && node scripts/check-document-libreoffice.mjs && node scripts/check-document-python.mjs",
     "lint:fix": "oxlint --fix --fix-suggestions",
     "bootstrap": "node scripts/bootstrap.mjs",
     "bootstrap:with-remote": "node scripts/bootstrap.mjs --with-remote",
@@ -79,6 +86,7 @@
     "db:schema:check": "node --test scripts/test/sqlite-schema-contract.test.mjs && pnpm --dir apps/drora-cli exec tsx ../../scripts/check-sqlite-schema.ts",
     "db:schema:update": "pnpm --dir apps/drora-cli exec tsx ../../scripts/check-sqlite-schema.ts --update",
     "provider:regression:report": "tsx apps/drora-cli/tools/provider-regression/src/report-cli.ts",
+    "test:git-invocation": "node --import tsx --test scripts/test/git-product-invocation.test.ts",
     "provider:regression": "pnpm --dir apps/drora-cli exec turbo run build --filter=@drora/bootstrap... && tsx apps/drora-cli/tools/provider-regression/src/cli.ts",
     "test:engineering": "vitest run --project engineering",
     "test:engineering:affected": "node scripts/run-affected-engineering-tests.mjs",
@@ -94,11 +102,12 @@
     "tailwind-scrollbar-hide": "^4.0.0"
   },
   "devDependencies": {
-    "@drora/drora-cua": "workspace:*",
     "@jridgewell/trace-mapping": "0.3.31",
     "@release-it/conventional-changelog": "^10.0.6",
     "@tanstack/react-virtual": "^3.13.23",
     "@types/node": "^25.5.0",
+    "@drora/shared": "workspace:*",
+    "@drora/drora-cua": "workspace:*",
     "concurrently": "^9.1.2",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "conventional-changelog-writer": "^8.4.0",
@@ -111,12 +120,16 @@
     "oxlint": "^1.57.0",
     "postject": "1.0.0-alpha.6",
     "release-it": "^19.2.4",
+    "tar-stream": "3.1.8",
     "ts-morph": "^28.0.0",
     "tsx": "^4.19.4",
     "turbo": "^2.4.0",
     "typescript": "^6.0.2",
+    "unbzip2-stream": "1.4.3",
     "vitest": "^4.1.1",
-    "yaml": "2.9.0"
+    "yaml": "2.9.0",
+    "yauzl": "3.3.0",
+    "zod": "4.6.5"
   },
   "peerDependencies": {
     "@tanstack/react-virtual": "^3.13.23"
@@ -144,5 +157,6 @@
       "@radix-ui/react-menu@2.1.16": "patches/@radix-ui__react-menu@2.1.16.patch"
     },
     "allowUnusedPatches": true
-  }
+  },
+  "license": "Apache-2.0"
 }

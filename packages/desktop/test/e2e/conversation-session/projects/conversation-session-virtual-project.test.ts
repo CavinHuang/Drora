@@ -1,4 +1,5 @@
 // 统一 runner 与旧手工入口均使用隔离 HOME；不能因 runId 前缀不同拒绝安全夹具。
+import { isE2EHomeDirName } from "#e2e/helpers/e2e-runtime-paths";
 import {
   installHandoffRpcProbe,
   callHandoffHost,
@@ -100,7 +101,7 @@ describe("虚拟项目", () => {
       /可读取和编辑|can read and edit/,
     );
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "virtual-project-editor.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "virtual-project-editor.png"),
     );
     await captureProjectDialogLayouts("editor");
     await browser.keys("Escape");
@@ -175,7 +176,7 @@ describe("虚拟项目", () => {
     for (const icon of ["ellipsis", "list-tree", "message-circle-plus"])
       expect(await row.$(`svg.lucide-${icon}`).isExisting()).toBe(true);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP20-project-row-hover.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP20-project-row-hover.png"),
     );
     await row.$('[data-testid="virtual-project-menu"]').click();
     await $('[data-testid="virtual-project-edit"]').click();
@@ -219,28 +220,43 @@ describe("虚拟项目", () => {
         window as Window & { __testActions?: { getTheme(): string } }
       ).__testActions!.getTheme(),
     }));
+    const sidebarExpanded = () =>
+      browser.execute(() => {
+        const shell = document.querySelector('[data-workspace-shell="true"]')!;
+        return (
+          Number.parseFloat(
+            getComputedStyle(shell).getPropertyValue("--workspace-sidebar-panel-width"),
+          ) > 200
+        );
+      });
     const ensureSidebarExpanded = async () => {
-      const expanded = () =>
-        browser.execute(() => {
-          const shell = document.querySelector('[data-workspace-shell="true"]')!;
-          return (
-            Number.parseFloat(
-              getComputedStyle(shell).getPropertyValue("--workspace-sidebar-panel-width"),
-            ) > 200
-          );
-        });
-      if (!(await expanded()))
+      if (!(await sidebarExpanded()))
         await $('button[aria-label="Toggle sidebar"], button[aria-label="切换侧边栏"]').click();
-      await browser.waitUntil(expanded);
+      await browser.waitUntil(sidebarExpanded);
       await original.waitForDisplayed();
     };
     const files = $('[data-testid="virtual-project-context-files-0"]');
     try {
-      await original.$('[data-testid="virtual-project-row"]').click({ button: "right" });
-      await files.waitForDisplayed();
-      // 与弹窗布局验收一致：先打开菜单，再缩放；桌面窄屏会自动收起侧栏，不代表手机导航入口。
+      const openMenu = async () => {
+        await original.$('[data-testid="virtual-project-row"]').click({ button: "right" });
+        await files.waitForDisplayed();
+      };
+      await openMenu();
+      // 先打开菜单再缩放；桌面窄屏不代表手机导航入口。
       for (const width of [1200, 390]) {
         await setRendererViewport(width, 844);
+        if (width < 400) {
+          // 修复原因：窗口缩小后 300ms resize idle 才自动收起侧栏，菜单随之被关闭/卸载，
+          // 此前紧接着 await animation.finished 会因动画被取消而 AbortError。
+          // 先等收起这一可观察结果落定并关掉菜单，再展开侧栏并重新打开菜单，只在稳定布局上测量。
+          await browser.waitUntil(async () => !(await sidebarExpanded()), {
+            timeoutMsg: "窄屏没有自动收起侧栏",
+          });
+          await browser.keys("Escape");
+          await files.waitForExist({ reverse: true });
+          await ensureSidebarExpanded();
+          await openMenu();
+        }
         for (const theme of ["zai-light", "zai-dark"]) {
           await browser.execute((value) => {
             (
@@ -263,7 +279,7 @@ describe("虚拟项目", () => {
           expect(fit.left).toBeGreaterThanOrEqual(0);
           expect(fit.right).toBeLessThanOrEqual(fit.viewport);
           await browser.saveScreenshot(
-            join(process.env.DRORA_E2E_ARTIFACT_DIR!, `VP20-single-root-${width}-${theme}.png`),
+            join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `VP20-single-root-${width}-${theme}.png`),
           );
         }
       }
@@ -384,6 +400,15 @@ describe("虚拟项目", () => {
             await $('button[aria-label="Toggle sidebar"], button[aria-label="切换侧边栏"]').click();
           }
           await browser.waitUntil(sidebarExpanded);
+          // 修复原因：CSS 变量先于侧栏宽度过渡（200ms）变化，只看变量就 moveTo 会落在仍在动画的侧栏上，
+          // hover 卡片不出现；等侧栏面板的过渡全部结束后再 hover。
+          await browser.waitUntil(() =>
+            browser.execute(
+              () =>
+                document.querySelector('[data-workspace-sidebar-panel="true"]')!.getAnimations()
+                  .length === 0,
+            ),
+          );
           for (const entry of ["sidebar", "composer"]) {
             if (entry === "composer") {
               await $('[data-testid="composer-workspace-trigger"]').click();
@@ -427,7 +452,7 @@ describe("虚拟项目", () => {
             );
             await browser.saveScreenshot(
               join(
-                process.env.DRORA_E2E_ARTIFACT_DIR!,
+                process.env.ZCODE_E2E_ARTIFACT_DIR!,
                 `VP20-hover-${project.paths.length}-${entry}-${width}-${theme}-${locale}.png`,
               ),
             );
@@ -460,10 +485,13 @@ describe("虚拟项目", () => {
   });
   it("VP22：已有目录列表、设为主要与编辑器删除", async function () {
     this.timeout(90_000);
-    const testHome = process.env.DRORA_E2E_HOME_DIR!;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR!;
     if (
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("隔离 HOME required");
@@ -569,11 +597,14 @@ describe("虚拟项目", () => {
   it("VP12：Bot 访问范围选择项目 ID，同 cwd 的项目分别保存", async function () {
     this.timeout(90_000);
     await openWorkspaceDraftFromSidebar(DEFAULT_WORKSPACE);
-    const testHome = process.env.DRORA_E2E_HOME_DIR!;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR!;
     if (
       !testHome ||
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("隔离 HOME required");
@@ -673,11 +704,14 @@ describe("虚拟项目", () => {
   it("VP01：首个窗口可用时 app 与 CLI 两库的版本化迁移已经完成", async function () {
     this.timeout(60_000);
     await openWorkspaceDraftFromSidebar(DEFAULT_WORKSPACE);
-    const testHome = process.env.DRORA_E2E_HOME_DIR;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR;
     if (
       !testHome ||
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("isolated temporary E2E HOME required");
@@ -698,11 +732,14 @@ describe("虚拟项目", () => {
   it("VP08：离线远端项目只显示缓存，移除入口后重载不复活", async function () {
     this.timeout(90_000);
     await openWorkspaceDraftFromSidebar(DEFAULT_WORKSPACE);
-    const testHome = process.env.DRORA_E2E_HOME_DIR;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR;
     if (
       !testHome ||
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("isolated temporary E2E HOME required");
@@ -808,11 +845,14 @@ describe("虚拟项目", () => {
   });
   it("VP08/VP17/VP18 URL：元数据无 tab，远端任务执行、重开与 CLI 冷恢复", async function () {
     this.timeout(120_000);
-    const testHome = process.env.DRORA_E2E_HOME_DIR;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR;
     if (
       !testHome ||
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("isolated E2E HOME required");
@@ -827,8 +867,8 @@ describe("虚拟项目", () => {
           ...process.env,
           HOME: serverHome,
           USERPROFILE: serverHome,
-          DRORA_DATA_BASE_DIR: serverHome,
-          DRORA_DESKTOP_HOME_DIR: serverHome,
+          ZCODE_DATA_BASE_DIR: serverHome,
+          ZCODE_DESKTOP_HOME_DIR: serverHome,
         },
         stdio: ["pipe", "pipe", "pipe"],
       },
@@ -1058,7 +1098,7 @@ describe("虚拟项目", () => {
         };
       });
       await writeFile(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-draft.json"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-draft.json"),
         JSON.stringify(draftOwner, null, 2),
       );
       expect(draftOwner.projectId).toBe(ready.projectId);
@@ -1120,7 +1160,7 @@ describe("虚拟项目", () => {
       await renamed.$(`[data-testid="${testId(TID_TASK_ITEM, remoteTaskId)}"]`).click();
       await $('//*[normalize-space(.)="E2E_VP17_READY" and not(*)]').waitForDisplayed();
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-remote-task.png"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-remote-task.png"),
       );
       const currentRuntime = () =>
         Array.from(output.matchAll(/E2E_VP18_RUNTIME ([^\n]+)\n/g))
@@ -1147,13 +1187,24 @@ describe("虚拟项目", () => {
         timeout: 60_000,
       });
       const coldCapture = await waitForUpstreamNetworkCapture("E2E_VP18_COLD");
-      const coldRequest = JSON.stringify(coldCapture.requestJson);
-      expect(coldRequest.includes("E2E_VP18_REMOTE_COLD_SKILL")).toBe(true);
-      expect(coldRequest.includes("E2E_VP17_REMOTE_EXTRA_SKILL")).toBe(false);
+      const initialMessages = (captured.requestJson as { messages: unknown[] }).messages;
+      const coldMessages = (coldCapture.requestJson as { messages: unknown[] }).messages;
+      // Skill 公告只追加，冷恢复不改写旧历史；全文排除旧 marker 会把正确恢复误报成失败。
+      // cache_control 是本次请求的缓存断点，会移到新消息；它不属于持久化历史内容。
+      const historyContent = (messages: unknown[]) =>
+        JSON.stringify(messages, (key, value: unknown) =>
+          key === "cache_control" ? undefined : value,
+        );
+      expect(historyContent(coldMessages.slice(0, initialMessages.length))).toBe(
+        historyContent(initialMessages),
+      );
+      const appendedMessages = JSON.stringify(coldMessages.slice(initialMessages.length));
+      expect(appendedMessages).toContain("E2E_VP18_REMOTE_COLD_SKILL");
+      expect(appendedMessages).not.toContain("E2E_VP17_REMOTE_EXTRA_SKILL");
       expect(currentRuntime()).toBeTruthy();
       expect(currentRuntime()).not.toBe(previousRuntime);
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP18-remote-cold.png"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP18-remote-cold.png"),
       );
 
       // VP25：远端留存 activeTaskId 不能让离开的行继续高亮；归档当前任务后必须退出正文。
@@ -1213,7 +1264,7 @@ describe("虚拟项目", () => {
       }
     } finally {
       try {
-        await browser.saveScreenshot(join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-final.png"));
+        await browser.saveScreenshot(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-final.png"));
         // 测试服务退出前回到本地，防止后续用例被已关闭 Source 的活动 tab 阻塞。
         await $('[data-project-name="DroraProject"]')
           .$('[data-testid="virtual-project-create-task"]')
@@ -1221,7 +1272,7 @@ describe("虚拟项目", () => {
         await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30_000);
       } catch (error) {
         await writeFile(
-          join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-cleanup-error.log"),
+          join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-cleanup-error.log"),
           String(error),
         );
       } finally {
@@ -1235,7 +1286,7 @@ describe("虚拟项目", () => {
       });
       try {
         await writeFile(
-          join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-facts.json"),
+          join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-facts.json"),
           JSON.stringify(
             factsDb
               .prepare(
@@ -1249,11 +1300,11 @@ describe("虚拟项目", () => {
       } finally {
         factsDb.close();
       }
-      await writeFile(join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-server.log"), output);
-      if (process.env.DEEPSEEK_E2E_CAPTURE_PATH)
+      await writeFile(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-server.log"), output);
+      if (process.env.E2E_PROVIDER_CAPTURE_PATH)
         await writeFile(
-          join(process.env.DRORA_E2E_ARTIFACT_DIR!, "VP17-network.json"),
-          await readFile(process.env.DEEPSEEK_E2E_CAPTURE_PATH),
+          join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "VP17-network.json"),
+          await readFile(process.env.E2E_PROVIDER_CAPTURE_PATH),
         );
     }
   });
@@ -1304,7 +1355,7 @@ describe("虚拟项目", () => {
     expect(second.projectId).toBeNull();
     expect(second.activeTaskId).toBeNull();
     expect(second.path).toBe(first.path);
-    const testHome = process.env.DRORA_E2E_HOME_DIR!;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR!;
     await browser.waitUntil(async () => {
       const settings = JSON.parse(await readFile(join(testHome, ".drora/v2/setting.json"), "utf8"));
       return settings.lastActiveWorkspace?.workspacePath === second.path;
@@ -1343,7 +1394,7 @@ describe("虚拟项目", () => {
     });
     // 从草稿新建项目会初始化主目录；恢复必须选回实际 roots，不能再次用空 roots 比较。
     const db = new DatabaseSync(
-      join(process.env.DRORA_E2E_HOME_DIR!, ".drora/v2/tasks-index.sqlite"),
+      join(process.env.ZCODE_E2E_HOME_DIR!, ".drora/v2/tasks-index.sqlite"),
       { readOnly: true },
     );
     let restoreRoots: string[];
@@ -1373,10 +1424,13 @@ describe("虚拟项目", () => {
   });
   it("VP11：设置目录来自去重 roots，未打开的目录可以选择", async function () {
     this.timeout(90_000);
-    const testHome = process.env.DRORA_E2E_HOME_DIR!;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR!;
     if (
-      ![".e2e-home-", "drora-virtual-project-e2e-"].some((prefix) =>
-        basename(testHome).startsWith(prefix),
+      // 修复原因：Windows CI 单 WDIO job 使用默认 `.e2e-home`（无 runId 后缀），旧前缀
+      // `.e2e-home-` 把隔离 HOME 误判为日常目录；改用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*` 两种布局。
+      !(
+        isE2EHomeDirName(basename(testHome)) ||
+        basename(testHome).startsWith("drora-virtual-project-e2e-")
       )
     )
       throw new Error("隔离 HOME required");
@@ -1420,12 +1474,16 @@ describe("虚拟项目", () => {
       await scope.click();
       // 项目在「本机」的「项目」子菜单里（19 号票）。
       await openScopeProjectSubmenu("local");
+      // 修复原因：Windows 下 root 是 `C:\...` 路径，CSS 属性字符串里的 `\` 会被当作转义，
+      // 选择器永远不匹配（VP11 Windows 失败）；按 CSS 字符串规则转义 `\` 与 `"`。
+      const scopeOption = (root: string) =>
+        `[data-testid="${testId("plugin-settings-scope-option", root).replace(/[\\"]/g, "\\$&")}"]`;
       for (const root of roots) {
-        const selector = `[data-testid="${testId("plugin-settings-scope-option", root)}"]`;
+        const selector = scopeOption(root);
         await $(selector).waitForDisplayed();
         expect(await $$(selector).length).toBe(1);
       }
-      await $(`[data-testid="${testId("plugin-settings-scope-option", roots[1]!)}"]`).click();
+      await $(scopeOption(roots[1]!)).click();
       expect(await scope.getAttribute("data-plugin-scope-key")).toBe(roots[1]);
       expect(await workspacePaths()).not.toContain(roots[1]);
       await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "hooks"));
@@ -1505,7 +1563,7 @@ describe("虚拟项目", () => {
     );
     await clickTestIdByDom(TID_AUTOMATION_FORM_SUBMIT);
     await $(`[data-testid="${TID_AUTOMATIONS_LIST}"]`).waitForDisplayed({ timeout: 15_000 });
-    const testHome = process.env.DRORA_E2E_HOME_DIR;
+    const testHome = process.env.ZCODE_E2E_HOME_DIR;
     if (!testHome) throw new Error("isolated E2E HOME required");
     const db = new DatabaseSync(join(testHome, ".drora", "v2", "tasks-index.sqlite"), {
       readOnly: true,
@@ -1601,7 +1659,7 @@ async function captureProjectDialogLayouts(stage: string) {
           expect(fit.inputSize).toBeGreaterThanOrEqual(16);
         await browser.saveScreenshot(
           join(
-            process.env.DRORA_E2E_ARTIFACT_DIR!,
+            process.env.ZCODE_E2E_ARTIFACT_DIR!,
             `VP19-${stage}-${width}-${dark ? "dark" : "light"}.png`,
           ),
         );

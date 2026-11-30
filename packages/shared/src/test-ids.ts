@@ -212,12 +212,6 @@ export const TID_REMOTE_KIND_SERVER = "remote-kind-server";
 export const TID_REMOTE_KIND_WSL = "remote-kind-wsl";
 /** 远程连接方式切换到 Docker */
 export const TID_REMOTE_KIND_DOCKER = "remote-kind-docker";
-/** 远程连接方式切换到 Server */
-
-/** Server 连接的基地址输入框 */
-export const TID_SERVER_URL_INPUT = "server-url-input";
-/** Server 连接的访问令牌输入框 */
-export const TID_SERVER_TOKEN_INPUT = "server-token-input";
 /** SSH 主机地址输入框 */
 export const TID_SSH_HOST_INPUT = "ssh-host-input";
 /** SSH 端口号输入框 */
@@ -249,11 +243,11 @@ export const TID_DOCKER_CONTAINER_SELECT = "docker-container-select";
 /** Docker 容器名称/ID 输入框 */
 export const TID_DOCKER_CONTAINER_INPUT = "docker-container-input";
 /** Server 远程服务 URL 输入框 */
-
+export const TID_SERVER_URL_INPUT = "server-url-input";
 /** Server 远程服务名称输入框 */
 export const TID_SERVER_NAME_INPUT = "server-name-input";
 /** Server 远程服务 token 输入框 */
-
+export const TID_SERVER_TOKEN_INPUT = "server-token-input";
 /** Server 远程默认工作区路径输入框 */
 export const TID_SERVER_WORKSPACE_PATH_INPUT = "server-workspace-path-input";
 /** SSH 连接确认按钮 */
@@ -327,8 +321,6 @@ export const TID_CHAT_SEND_BUTTON = "chat-send-button";
 export const TID_CHAT_STOP_BUTTON = "chat-stop-button";
 /** 聊天加载指示器 */
 export const TID_CHAT_LOADING = "chat-loading";
-/** 聊天右上角状态摘要面板 */
-export const TID_CHAT_SUMMARY_PANEL = "chat-summary-panel";
 /** 聊天上下文压缩 timeline 横条（动态后缀为 inputId 或 operationId） */
 export const TID_CHAT_COMPACT_MARKER = "chat-compact-marker";
 /** 聊天上下文压缩失败/中断后的重试按钮（动态后缀为 inputId 或 operationId） */
@@ -422,6 +414,13 @@ export const TID_SETTINGS_PERSONALIZATION_SIZE_HINT = "settings-personalization-
 export const TID_SETTINGS_TOOL_SEARCH_SELECT = "settings-tool-search-select";
 export const TID_SETTINGS_TOOL_SEARCH_OPTION = "settings-tool-search-option";
 export const TID_SETTINGS_NATIVE_SEARCH_SWITCH = "settings-native-search-switch";
+/** 行为与工具中的 token 预算提醒开关 */
+export const TID_SETTINGS_TOTAL_TOKENS_REMINDER_SWITCH = "settings-total-tokens-reminder-switch";
+/** 行为与工具中的 Agent 总在后台运行开关 */
+export const TID_SETTINGS_AGENT_ALWAYS_BACKGROUND_SWITCH =
+  "settings-agent-always-background-switch";
+/** 行为与工具中的 Agent 回复语言输入框 */
+export const TID_SETTINGS_REPLY_LANGUAGE_INPUT = "settings-reply-language-input";
 /** 常规设置中的数据存储路径只读输入框 */
 export const TID_SETTINGS_DATA_BASE_DIR_INPUT = "settings-data-base-dir-input";
 /** 常规设置中的数据存储路径目录选择按钮 */
@@ -560,39 +559,13 @@ export const TID_MODEL_PROVIDER_MODEL_DELETE_BUTTON = "model-provider-model-dele
 /** 模型供应商添加模型按钮 */
 export const TID_MODEL_PROVIDER_ADD_MODEL_BUTTON = "model-provider-add-model-button";
 
-// Model Capabilities（模型能力档案设置，specs/model-capabilities.md §5.1/§5.2）
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C11）：知识评分
-//（连接测试按钮）与语义嵌入（下载按钮）两条目 test-id 随表单拆除；注释中的
-// decision/embedding 示例后缀同步改为现存条目。
-/** 模型能力左侧导航条目（动态后缀为 capability node key，如 asr） */
-export const TID_MODEL_CAPABILITY_NAV_ITEM = "model-capability-nav-item";
-/** 模型能力条目 API Key 输入框 */
-export const TID_MODEL_CAPABILITY_API_KEY_INPUT = "model-capability-api-key-input";
-/** 模型能力条目 API Key 保存按钮（留空保存即删除） */
-export const TID_MODEL_CAPABILITY_API_KEY_SAVE_BUTTON = "model-capability-api-key-save-button";
-/** 模型能力条目 baseUrl 输入框（动态后缀为条目名，如 asr / tts / image-generation） */
-export const TID_MODEL_CAPABILITY_BASE_URL_INPUT = "model-capability-base-url-input";
-/** 模型能力条目 baseUrl 行内警告（连接区 https 校验） */
-export const TID_MODEL_CAPABILITY_BASE_URL_WARNING = "model-capability-base-url-warning";
-/** 模型能力条目模型 id / 音色输入框（动态后缀为条目名 + 字段名） */
-export const TID_MODEL_CAPABILITY_MODEL_INPUT = "model-capability-model-input";
-
-/** §13 供应商引用下拉（asr/tts/image-generation 条目）。 */
-export const TID_MODEL_CAPABILITY_PROVIDER_SELECT = "model-capability-provider-select";
-/** 模型能力条目开关（动态后缀为条目名，如 asr / image-generation） */
-export const TID_MODEL_CAPABILITY_TOGGLE = "model-capability-toggle";
-/** 模型能力条目引擎下拉触发器（动态后缀为 asr / tts） */
-export const TID_MODEL_CAPABILITY_ENGINE_SELECT = "model-capability-engine-select";
-/** §15 语音合成音色下拉（火山厂商变形行，动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_VOICE_SELECT = "model-capability-voice-select";
-/** §15 语音合成模型下拉（内置厂商 models 预设，动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_MODEL_SELECT = "model-capability-model-select";
-/** §15 语音合成试听按钮（动态后缀为条目名 tts） */
-export const TID_MODEL_CAPABILITY_PREVIEW_BUTTON = "model-capability-preview-button";
-
 // Chat Toolbar
 /** 聊天工具栏模型选择按钮 */
 export const TID_CHAT_MODEL_SELECT_TRIGGER = "chat-model-select-trigger";
+/** 模型选择按钮上的引导气泡（如服务端规则切换草稿模型后的提示） */
+export const TID_CHAT_MODEL_GUIDE = "chat-model-guide";
+/** 模型引导气泡的关闭按钮 */
+export const TID_CHAT_MODEL_GUIDE_DISMISS = "chat-model-guide-dismiss";
 /** 聊天工具栏模型供应商分组（动态后缀为 provider group key） */
 export const TID_CHAT_MODEL_SELECT_GROUP = "chat-model-select-group";
 /** 聊天工具栏模型选择条目（动态后缀为模型 value） */
@@ -663,8 +636,6 @@ export const TID_V4_WORKSPACE_MCP_PENDING_DISMISS = "v4-workspace-mcp-pending-di
 export const TID_V4_COMPOSER = "v4-composer";
 /** v4 composer 文本输入 */
 export const TID_V4_COMPOSER_INPUT = "v4-composer-input";
-/** v4 composer 当前会话后台任务入口 */
-export const TID_V4_COMPOSER_BACKGROUND_WORK_TRIGGER = "v4-composer-background-work-trigger";
 /** v4 composer 电脑操作（CUA）常驻入口按钮 */
 export const TID_V4_COMPOSER_CUA_ENTRY = "v4-composer-cua-entry";
 /** v4 composer 发送按钮 */
@@ -697,8 +668,6 @@ export const TID_V4_ATTACHMENT_UPLOAD_PROGRESS = "v4-attachment-upload-progress"
 export const TID_V4_ATTACHMENT_UPLOAD_RETRY = "v4-attachment-upload-retry";
 /** v4 stop 按钮 */
 export const TID_V4_STOP = "v4-stop";
-/** 语音播报指示内停止按钮（specs/voice-agent-integration.md §3.3 FD-1：层①唯一载体，零协议） */
-export const TID_VOICE_ANN_STOP = "voice-ann-stop";
 /** v4 assistant 行 fork 按钮（动态后缀为 rowId） */
 export const TID_V4_FORK = "v4-fork";
 /** v4 fork 目的地菜单：在当前目录分叉（动态后缀为 rowId） */

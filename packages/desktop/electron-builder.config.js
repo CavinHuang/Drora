@@ -25,6 +25,7 @@ import {
 } from "./scripts/desktop-product-identity.mjs";
 import { createWindowsPowerShellSecurityArgs } from "./scripts/powershell-command.mjs";
 import { createDesktopPetSharpPackaging } from "./scripts/desktop-pet-sharp-packaging.mjs";
+import { resolveDesktopPetVideoPackExtraResources } from "./scripts/desktop-pet-video-pack-resources.mjs";
 import { writeWindowsUpdatePublisher } from "./scripts/windows-update-publisher.mjs";
 import {
   isSharpRequiredByComputerUse,
@@ -58,11 +59,11 @@ const targetPlatform = getTargetPlatform();
 // 修复原因：Windows Chrome 导入入口已暂时隐藏，默认安装包不应继续携带、签名或校验原生 helper。
 // 代码和完整供应链保留在显式 opt-in 后，便于未来恢复而不影响当前发布流程。
 const shouldPackageWindowsBrowserImportHelper =
-  targetPlatform.os === "win32" && process.env.DRORA_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
+  targetPlatform.os === "win32" && process.env.ZCODE_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
 const builtinProviderConfig = await loadBuiltinProviderConfig();
 const desktopProductIdentity = resolveDesktopProductIdentity({
   ...process.env,
-  DRORA_ENV: builtinProviderConfig.environment,
+  ZCODE_ENV: builtinProviderConfig.environment,
 });
 const nativeSearchReleasePlan = resolveNativeSearchReleasePlan({
   platform: targetPlatform.os,
@@ -72,19 +73,22 @@ const rawMacSigningIdentity = process.env.APPLE_SIGNING_IDENTITY || process.env.
 const macSigningIdentity =
   rawMacSigningIdentity?.replace(/^Developer ID Application:\s*/, "") ?? null;
 const shouldEnableMacSigning =
-  process.env.DRORA_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
+  process.env.ZCODE_ENABLE_MAC_SIGN === "1" && Boolean(macSigningIdentity);
 const workspaceRoot = resolve(import.meta.dirname, "../..");
 const desktopPackageRoot = import.meta.dirname;
 // Computer Use Helper（macOS .app、Windows runtime）只随真实 producer 打包；开源占位包下跳过随包资源与校验。
 const shouldPackageComputerUseHelper = isRealComputerUseProducerInstalled({ desktopPackageRoot });
 const HELPER_FILENAME = "drora-browser-import-helper.exe";
+// 预装工具的 Windows 入口 shim 会被复制到用户的预装 bin 目录，由 Agent 直接运行，必须与 App 同一签名。
+const PREINSTALLED_ENTRY_SHIM = "preinstalled-entry-shim/drora-preinstalled-entry-shim.exe";
+const BROWSER_IMPORT_HELPER = `browser-import/${HELPER_FILENAME}`;
 const runtimeModuleLookupRoots = [
   desktopPackageRoot,
   workspaceRoot,
   resolve(desktopPackageRoot, "node_modules", ".pnpm", "node_modules"),
   resolve(workspaceRoot, "node_modules", ".pnpm", "node_modules"),
 ];
-const desktopDistDir = process.env.DRORA_DESKTOP_DIST_DIR || "dist";
+const desktopDistDir = process.env.ZCODE_DESKTOP_DIST_DIR || "dist";
 const bundledCuaHelperSource = resolve(
   desktopPackageRoot,
   "bundled-cua-helper",
@@ -208,7 +212,7 @@ async function writeWindowsInstallManifest(context) {
 
 function resolveElectronDownloadMirror(env = process.env) {
   const existingMirror =
-    env.DRORA_ELECTRON_RUNTIME_MIRROR ||
+    env.ZCODE_ELECTRON_RUNTIME_MIRROR ||
     env.NPM_CONFIG_ELECTRON_MIRROR ||
     env.npm_config_electron_mirror ||
     env.npm_package_config_electron_mirror ||
@@ -250,7 +254,7 @@ function assertPackagedCuaHelper(context) {
   }
 }
 const shouldEnableWindowsVsign =
-  process.platform === "win32" && process.env.DRORA_ENABLE_WINDOWS_SIGN === "1";
+  process.platform === "win32" && process.env.ZCODE_ENABLE_WINDOWS_SIGN === "1";
 const commandStdoutMaxBuffer = 64 * 1024 * 1024;
 // 产物后缀只标记后端环境（_TEST）；身份靠 productName 区分，生产后端的 Preview 包没有后缀。
 const desktopArtifactEnvSuffix = resolveDesktopArtifactSuffix(process.env);
@@ -259,11 +263,11 @@ const desktopArtifactEnvSuffix = resolveDesktopArtifactSuffix(process.env);
 // 避免“产物存在”被误认为已经走完和生产版相同的签名链路。
 if (
   desktopProductIdentity.flavor === "preview" &&
-  process.env.DRORA_ENABLE_MAC_SIGN === "1" &&
+  process.env.ZCODE_ENABLE_MAC_SIGN === "1" &&
   !macSigningIdentity
 ) {
   throw new Error(
-    "Drora Preview macOS packaging requires APPLE_SIGNING_IDENTITY or CSC_NAME when DRORA_ENABLE_MAC_SIGN=1",
+    "Drora Preview macOS packaging requires APPLE_SIGNING_IDENTITY or CSC_NAME when ZCODE_ENABLE_MAC_SIGN=1",
   );
 }
 
@@ -313,19 +317,6 @@ function runAsarCommand(args) {
   });
 }
 
-/** 官方形态对齐（第四十二轮）：把最终 app.asar 全量解包为 Resources/app 副本。 */
-function extractUnpackedAppCopy(context) {
-  if (context.electronPlatformName !== "darwin") return;
-  const appAsarPath = resolveAppAsarPath(context);
-  if (!existsSync(appAsarPath)) {
-    throw new Error(`打包产物缺少 app.asar: ${appAsarPath}`);
-  }
-  const targetRoot = resolve(resolvePackagedResourcesDir(context), "app");
-  // 幂等：先清上代副本再全量解包，保证目录内容与 app.asar 逐文件一致。
-  rmSync(targetRoot, { recursive: true, force: true });
-  runAsarCommand(["extract", appAsarPath, targetRoot]);
-  console.log(`[afterPack] unpacked app copy staged at ${targetRoot}`);
-}
 
 function runAsarCommandAndReadStdout(args) {
   return runCommandAndReadStdout(process.execPath, [asarCliPath, ...args], {
@@ -506,7 +497,7 @@ async function stripPackagedSourcemapReferences(context) {
       }),
     pruneStagingDirectory:
       targetPlatform.key === "win32-x64" &&
-      process.env.DRORA_PRUNE_PACKAGED_PLATFORM_DEPENDENCIES === "1"
+      process.env.ZCODE_PRUNE_PACKAGED_PLATFORM_DEPENDENCIES === "1"
         ? (stagingDir) => pruneIncompatiblePlatformPackages(stagingDir, targetPlatform)
         : null,
   });
@@ -633,7 +624,7 @@ export function installerProcessHelperDefineLine(appOutDir) {
   );
   // NSIS 的 File 指令只认反斜杠绝对路径；引号字符串中 $ 与 " 需转义，属防御性处理。
   const escaped = helperPath.replaceAll("$", "$$").replaceAll('"', '$\\"');
-  return `!define DRORA_INSTALLER_PROCESS_HELPER "${escaped}"\n`;
+  return `!define ZCODE_INSTALLER_PROCESS_HELPER "${escaped}"\n`;
 }
 
 async function writeInstallerProcessHelperDefine(context, archName) {
@@ -707,17 +698,12 @@ export default {
     "!node_modules/react-dom/**",
   ],
   asarUnpack: [
-    // 并集：petSharpPackaging 为本仓自研宠物域打包面；@napi-rs/keyring 随上游 v3.18.0
-    // 凭据 cipher 链（S1 落 server 侧依赖）需要 unpack 原生模块。
+    // 并集：petSharpPackaging 为本仓自研宠物域打包面（specs/desktop-pet-codex-parity.md）。
     ...petSharpPackaging.unpackPatterns,
     "node_modules/@napi-rs/keyring-*/**/*.node",
     // node-pty 的 target prebuild 还包含 spawn-helper / winpty-agent.exe 等辅助可执行文件，
     // 整个目标目录必须 unpack；其他平台目录已由 files 规则裁剪。
     `node_modules/node-pty/prebuilds/${targetPlatform.key}/**`,
-    // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §3/§1-C7）：
-    // desktop 自带 node_modules 侧的 onnxruntime-node asarUnpack 条目随本体
-    // knowledge 服务退役——插件 staged 副本在 app.asar 外的官方插件缓存目录，
-    // 由插件自带依赖（obsidian-plugin package.json）与 staging 链提供，不依赖本条目。
   ],
   beforePack: async (context) => {
     runTimedSync("beforePack:restoreTargetNodePtyPrebuild", () =>
@@ -808,15 +794,6 @@ export default {
           electronVersion: desktopElectronVersion,
         }),
       );
-    }
-    // 官方 3.14.3 mac 发行物在 Resources/ 下同时携带 app.asar 与完整解包副本 Resources/app/
-    // （out/ + node_modules + .build-ready 构建标记；与 app.asar 解包内容逐文件零差异，
-    // lsof 实测官方 main/host 均从 app.asar 加载，该目录无运行时消费者——官方管线随包
-    // 携带的完整副本）。按用户裁定「完整对齐官方形态」照原版携带（第四十二轮）：在
-    // app.asar 全部重写（注入运行时依赖、剥 sourcemap 引用）之后把它全量解包落盘，
-    // 保证副本与最终 asar 逐文件一致；置于 adhoc 重签之前，副本随整包统一重签。
-    runTimedSync("afterPack:extractUnpackedAppCopy", () => extractUnpackedAppCopy(context));
-    if (actualWindowsTarget) {
       await runTimedAsync("afterPack:writeWindowsInstallManifest", () =>
         writeWindowsInstallManifest(context),
       );
@@ -832,7 +809,17 @@ export default {
     }
     if (shouldPackageWindowsBrowserImportHelper) {
       runTimedSync("afterPack:signWindowsBrowserImportHelper", () =>
-        signWindowsHelper(context, `browser-import/${HELPER_FILENAME}`),
+        signWindowsHelper(context, BROWSER_IMPORT_HELPER),
+      );
+    }
+    if (targetPlatform.os === "win32") {
+      // extraResources 缺源文件时 electron-builder 不报错；没有 shim，Windows 预装入口全部无法写入。
+      const shimPath = resolve(context.appOutDir, "resources", PREINSTALLED_ENTRY_SHIM);
+      if (!existsSync(shimPath)) {
+        throw new Error(`Preinstalled entry shim is missing in the packaged app: ${shimPath}`);
+      }
+      runTimedSync("afterPack:signPreinstalledEntryShim", () =>
+        signWindowsHelper(context, PREINSTALLED_ENTRY_SHIM),
       );
     }
   },
@@ -840,13 +827,15 @@ export default {
     if (context.electronPlatformName === "win32") {
       assertSignedWindowsHelper(context, "tools/runtime-host/drora-runtime-host.exe");
       assertSignedWindowsHelper(context, "tools/runtime-host/drora-installer-process-helper.exe");
+      runTimedSync("afterSign:assertSignedPreinstalledEntryShim", () =>
+        assertSignedWindowsHelper(context, PREINSTALLED_ENTRY_SHIM),
+      );
     }
     if (shouldPackageWindowsBrowserImportHelper) {
       runTimedSync("afterSign:assertSignedWindowsBrowserImportHelper", () =>
-        assertSignedWindowsHelper(context, `browser-import/${HELPER_FILENAME}`),
+        assertSignedWindowsHelper(context, BROWSER_IMPORT_HELPER),
       );
     }
-    // 上游 v3.17.1 新增：Windows 正式签名构建写出来源 publisher 信息，供更新链校验使用。
     if (context.electronPlatformName === "win32" && shouldEnableWindowsVsign) {
       await runTimedAsync("afterSign:writeWindowsUpdatePublisher", () =>
         writeWindowsUpdatePublisher({
@@ -864,8 +853,8 @@ export default {
     //    specs/cua-3.17.2-alignment.md「达标换装」；早前注释称“官方原始字节/自带
     //    官方 Developer ID 签名”属换装前旧口径，失实已勘）；② 整包 --deep ad-hoc
     // 重签以新封条覆盖（恢复后的字节与封条恒匹配）。正式签名构建
-    // （DRORA_ENABLE_MAC_SIGN=1）由 electron-builder 以真实身份签名，不走此分支。
-    if (context.electronPlatformName === "darwin" && process.env.DRORA_ENABLE_MAC_SIGN !== "1") {
+    // （ZCODE_ENABLE_MAC_SIGN=1）由 electron-builder 以真实身份签名，不走此分支。
+    if (context.electronPlatformName === "darwin" && process.env.ZCODE_ENABLE_MAC_SIGN !== "1") {
       runTimedSync("afterSign:adhoc-resign", () => {
         const appName = `${context.packager?.appInfo?.productFilename ?? "Drora"}.app`;
         const packagedCuaAddon = join(
@@ -935,11 +924,15 @@ export default {
         ]
       : []),
     { from: resolve(workspaceRoot, noticesFileName), to: noticesFileName },
-    {
-      // 本地远控页与桌面同包发布，LAN 无外网时仍完整加载 v4 双布局。
-      from: resolve(workspaceRoot, "packages/mobile-web/dist"),
-      to: "mobile-web",
-    },
+    // dayu 内置视频包（specs/desktop-pet-video-packs.md §Packaging）：随包投放到
+    // resources/desktop-pet-packs（目录名契约 = DESKTOP_PET_VIDEO_BUILTIN_PACKS_DIRECTORY，
+    // 由 desktopPetDayuBundle.test.ts 守卫）。素材为 CC BY-NC-SA 4.0（NonCommercial，
+    // spec §License），商业发行必须整体摘除该包——NC 排除 flag
+    // （键的单一出处 shared/contracts/desktopPet.ts.excludeBundledVideoPackEnv，此处经
+    // helper 读取构建镜像常量）置 1 时整包不投放：运行时 resources 缺失 → 内置包优雅
+    // 不可用、选择回落 Violet。决策与 env 读取集中在
+    // scripts/desktop-pet-video-pack-resources.mjs（env 可注入，测试验证两种形态）。
+    ...resolveDesktopPetVideoPackExtraResources(workspaceRoot),
     ...(targetPlatform.os === "darwin"
       ? [
           ...(shouldPackageComputerUseHelper
@@ -956,13 +949,6 @@ export default {
             // 只是不吸附，所以这里不做存在性断言。
             from: "resources/macos-window-bounds/drora-window-bounds",
             to: "macos-window-bounds/drora-window-bounds",
-          },
-          {
-            // §5.6 系统级听写全局触发 key-tap（CGEventTap 右 ⌥+右 ⌘ 弦，需「输入监控」
-            // 权限）。缺失时触发服务 spawn 失败走退避重试并终态 denied，设置页开关置灰
-            // fail-closed，不挡安装包。
-            from: "resources/macos-key-tap/drora-key-tap",
-            to: "macos-key-tap/drora-key-tap",
           },
           // Computer Use Helper 随包资产：整个 .app 原样拷贝，保持其既有代码签名
           // 与 TCC 身份不被破坏。主进程/安装器按
@@ -986,7 +972,9 @@ export default {
               ? [
                   (() => {
                     console.warn(
-                      "[electron-builder] WARN: 主规则源 " + bundledCuaHelperSource + " 缺失，" +
+                      "[electron-builder] WARN: 主规则源 " +
+                        bundledCuaHelperSource +
+                        " 缺失，" +
                         "回退整目录拷贝 bundled-cua-helper → cua-helper（可能为旧布局残留或" +
                         "prepare 步骤被绕过）。该兜底绕过 <arch> 段主规则，请重跑 " +
                         "prepare:cua-helper 刷新 staging 布局；afterPack 的 " +
@@ -1060,15 +1048,14 @@ export default {
             from: "build/icon.ico",
             to: "tray_icon.ico",
           },
+        ]
+      : []),
+    ...(targetPlatform.os === "win32"
+      ? [
           {
-            // Windows 专属 CUA helper 运行时（第四十四轮修复：此前误 staging 到 glm/tools，
-            // 消费方 resolveWindowsCuaRuntime 只读 resources/tools/cua-helper 永远够不着，
-            // 且 mac 包跟着背了 23.9MB win32 产物——官方 mac glm 无 tools/）。staging 落
-            // bundled-tools/<platform>/cua-helper（prepare-agent-node-bundle.mjs），此处映射到
-            // 消费方的产品路径。
-            from: `bundled-tools/${targetPlatform.key}/cua-helper`,
-            to: "tools/cua-helper",
-            filter: ["**/*"],
+            // 预装工具入口 shim；Main 按 process.resourcesPath 解析后交给预装进程。
+            from: `bundled-tools/${targetPlatform.key}/preinstalled-entry-shim/drora-preinstalled-entry-shim.exe`,
+            to: PREINSTALLED_ENTRY_SHIM,
           },
         ]
       : []),
@@ -1110,17 +1097,20 @@ export default {
       to: `tools/${toolId}`,
       filter: ["**/*"],
     })),
-    {
-      // CUA helper 运行时(0.6.5 自建三件套,Electron 44.7.0 构建):windows-helper.js +
-      // ax_native.node + 运行依赖。resolveWindowsCuaRuntime 在产品模式只读
-      // resources/tools/cua-helper,缺失时 Windows Computer Use fail-closed。
-      // 注意:glm staging 里也有一份(prepare-agent-node-bundle 写 glm/tools),
-      // 但 host 解析的是 resources/tools——599a427 曾误删本映射,导致 Windows
-      // Computer Use 在发行版上永远 broker_unavailable,恢复时勿再省略。
-      from: "../zcode-cua-helper/runtime/cua-helper",
-      to: "tools/cua-helper",
-      filter: ["**/*", "!**/*.map"],
-    },
+    // 本仓自建的 CUA helper 运行时（0.6.5 三件套：windows-helper.js + ax_native.node + 运行依赖）。
+    // resolveWindowsCuaRuntime 在产品模式只读 resources/tools/cua-helper，缺失时 Windows Computer Use
+    // fail-closed。它与官方映射（上方 bundled-tools/<platform>/cua-helper 两段）写同一目标，是官方
+    // 映射之外的最小自研增量：门控与官方一致（只在 Windows 且带 Computer Use 时入包，mac/linux 包
+    // 不再背 win32 运行时）。台账 76 R11②：Windows 实机验证官方映射能独立覆盖后删除本段。
+    ...(targetPlatform.os === "win32" && shouldPackageComputerUseHelper
+      ? [
+          {
+            from: "../zcode-cua-helper/runtime/cua-helper",
+            to: "tools/cua-helper",
+            filter: ["**/*", "!**/*.map"],
+          },
+        ]
+      : []),
   ],
   // pnpm 依赖图不完整时禁止仅记录警告并继续生成安装包；afterPack 只能补齐可解析依赖，
   // collector 已确认缺失的生产依赖必须在打包阶段停止。
@@ -1156,9 +1146,6 @@ export default {
       // 语音输入（docs/chat/composer-voice-input.md）：缺失该 key 时 askForMediaAccess 直接失败。
       NSMicrophoneUsageDescription: `${desktopProductIdentity.productName} needs microphone access to turn your speech into text when you use voice input.`,
     },
-    target: ["dmg", "zip"],
-    category: "public.app-category.developer-tools",
-    artifactName: buildDesktopArtifactName("mac"),
     // 预签名脚本走的是原生 codesign，要求完整的 "Developer ID Application: ..." 身份串；
     // 但 electron-builder 的 mac.identity 在 26.x 下会拒绝带此前缀的名字。
     // 这里仅对 electron-builder 侧做前缀归一化，避免本地预签名和最终 .app 签名互相打架。

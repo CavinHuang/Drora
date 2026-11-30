@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
-import {
-  type BuiltinModelProviderId,
-  type OAuthProviderId,
-  type ModelCapabilityPurpose,
-} from "@drora/shared";
-import { ImageIcon, MicIcon, PackageIcon, Volume2Icon } from "lucide-react";
+import { type BuiltinModelProviderId, type OAuthProviderId } from "@drora/shared";
+import { PackageIcon } from "lucide-react";
 import { ProviderLogo } from "./ProviderLogo.js";
 import {
   CODING_PLAN_PROVIDER_SPECS,
@@ -40,19 +36,7 @@ export function resolveModelProviderNavLogo(item: ModelProviderNavItem) {
   return "provider" in item ? item.provider?.config.logo : undefined;
 }
 
-/** 「模型能力」条目的固定图标（specs/model-capabilities.md §5.1；lucide，语义对应 purpose；
- * P7 本体清除后剩三条目，specs/obsidian-vault-phase2-true-extraction.md §1-C11）。 */
-const CAPABILITY_NAV_ICONS: Record<ModelCapabilityPurpose, typeof PackageIcon> = {
-  asr: MicIcon,
-  tts: Volume2Icon,
-  "image-generation": ImageIcon,
-};
-
 export function renderModelProviderNavIcon(item: ModelProviderNavItem): ReactNode {
-  if (item.type === "capability") {
-    const Icon = CAPABILITY_NAV_ICONS[item.purpose];
-    return <Icon className="size-4 shrink-0" aria-hidden="true" />;
-  }
   if ("provider" in item && item.provider) {
     return <ProviderLogo logo={resolveModelProviderNavLogo(item)} className="size-4" />;
   }

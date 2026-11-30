@@ -58,7 +58,7 @@ ensureDaemon 打印 "registered…" → readFile run/ingress-token → 文件不
 ls -la --time-style=full-iso ~/.drora/server/run
 P=$(sed -n 's/^[[:space:]]*"pid"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' ~/.drora/server/run/status.json | head -n1)
 readlink /proc/$P/exe; ps -o pid,ppid,lstart,args -p "$P"
-systemctl --user show -p ActiveEnterTimestamp,MainPID 'com.zhipu.drora.server.*'
+systemctl --user show -p ActiveEnterTimestamp,MainPID 'com.zhipu.zcode.server.*'
 ```
 
-`run/` 只有 status.json、exe 显示 `(deleted)`、unit 启动早于 `run/` 创建 → 本机制成立。临时恢复：`systemctl --user restart 'com.zhipu.drora.server.*'` 后重连。
+`run/` 只有 status.json、exe 显示 `(deleted)`、unit 启动早于 `run/` 创建 → 本机制成立。临时恢复：`systemctl --user restart 'com.zhipu.zcode.server.*'` 后重连。

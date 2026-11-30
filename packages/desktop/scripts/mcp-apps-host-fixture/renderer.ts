@@ -135,7 +135,7 @@ async function start() {
     getHostCapabilities: () => ({
       serverTools: {},
       serverResources: {},
-      experimental: { "drora/widgetState": {} },
+      experimental: { "zcode/widgetState": {} },
     }),
     onUpdateWidgetState: async (value) => {
       setPluginUiWidgetState("fixture", value);

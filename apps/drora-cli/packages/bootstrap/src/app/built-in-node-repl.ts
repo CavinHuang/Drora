@@ -35,15 +35,13 @@ export function resolveBuiltInNodeReplMcpServers(input: {
     cwd: input.workingDirectory,
     env: {
       // 领域 root 各自注入，且只在对应能力启用时注入：宿主据此决定哪一半文档可用。
-      ...(browserUsePackage ? { DRORA_PLUGIN_ROOT: browserUsePackage.rootPath } : {}),
-      ...(cuaPackage
-        ? {
-            DRORA_CUA_PLUGIN_ROOT: cuaPackage.rootPath,
-            // computer-use 插件属 specs/drora-rename.md 豁免区：其 SKILL 引导与 SDK 客户端
-            // 逐字携带官方变量名 ZCODE_CUA_PLUGIN_ROOT，不改名就必须由宿主侧提供同名变量。
-            ZCODE_CUA_PLUGIN_ROOT: cuaPackage.rootPath,
-          }
-        : {}),
+      ...(browserUsePackage ? { ZCODE_PLUGIN_ROOT: browserUsePackage.rootPath } : {}),
+            // 对齐修复：只注入官方名 ZCODE_CUA_PLUGIN_ROOT，退役官方没有的 DRORA_CUA_PLUGIN_ROOT
+            // 双名注入。依据：官方 CLI 注入链 env 仅含 ZCODE_CUA_PLUGIN_ROOT（docs/cua-official-flow-report.md
+            // S11），官方 node-repl host 0.7.0 dist/mcp/server.js @4870557 只读该名；seed SKILL.md
+            // 引导链（ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT）与
+            // SDK 客户端（zcode-cua session.ts、zcode-cua-helper load-sharp.ts）亦逐字用官方名。
+      ...(cuaPackage ? { ZCODE_CUA_PLUGIN_ROOT: cuaPackage.rootPath } : {}),
     },
     rootPath: hostPackage.rootPath,
     timeoutMs: 600_000,
@@ -54,6 +52,8 @@ export function resolveBuiltInNodeReplMcpServers(input: {
       ...nodeRepl,
       isolation: "workspace",
       protocolVersion: "2026-07-28",
+      // 内建来源：进程意外退出后由 adapter 自动重启（用户无法在设置页手动重连它）。
+      source: { kind: "builtin" },
     },
   };
 }

@@ -41,7 +41,7 @@ function makeEnv(overrides = {}) {
       ...overrides.config,
     }),
   );
-  return { base, vault, dataDir, env: { ...process.env, DRORA_PLUGIN_DATA: dataDir } };
+  return { base, vault, dataDir, env: { ...process.env, ZCODE_PLUGIN_DATA: dataDir } };
 }
 
 function runHook(script, stdin, env) {
@@ -75,7 +75,7 @@ await test("SessionStart：未配置 → 输出引导上下文", () => {
   const dataDir = join(base, "data");
   mkdirSync(dataDir, { recursive: true });
   try {
-    const result = runHook(sessionStartScript, {}, { ...process.env, DRORA_PLUGIN_DATA: dataDir });
+    const result = runHook(sessionStartScript, {}, { ...process.env, ZCODE_PLUGIN_DATA: dataDir });
     assert.equal(result.status, 0, result.stderr);
     const output = JSON.parse(result.stdout);
     assert.match(output.additionalContext, /尚未配置 Vault/);

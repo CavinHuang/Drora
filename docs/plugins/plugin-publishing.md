@@ -36,7 +36,7 @@
 
 - App 在构建时固定一个常量：它实现的插件 API 版本。现在叫 `EXTENSION_API_VERSION`（`packages/shared/src/extension-host/manifest.ts:14`；staging 为 `1.3.0`，MR !3556 为 `1.4.0`）。它不是 App 版本。
 - 类型包的版本号等于这个常量。工程测试已经钉住两者相等（`packages/plugin-api/test/version.test.ts`）。
-- 插件在清单 `extension.engines.drora` 写它需要的范围，例如 `^1.4.0`。只支持 `^x.y.z` 与精确版本（[extension-host.md](./extension-host.md) §5）。
+- 插件在清单 `extension.engines.zcode` 写它需要的范围，例如 `^1.4.0`。只支持 `^x.y.z` 与精确版本（[extension-host.md](./extension-host.md) §5）。
 - 只有带扩展的插件声明版本。只有 MCP Apps 页面的 UI 插件现在不声明、不判断，以后出现不兼容再加（用户决策，2026-11-07）。
 - 不用 App 版本的原因：
   - App 版本只能表示「最低版本」，不能表示接口有没有破坏性变化。宿主删掉或改掉一个能力时，没法靠它挡住旧插件。
@@ -46,7 +46,7 @@
 
 ```text
 App 构建时固定：插件 API 版本 1.4.0
-插件清单：     extension.engines.drora = "^1.2.0"
+插件清单：     extension.engines.zcode = "^1.2.0"
 判断：         主版本相同，并且 App 的版本不低于范围下限 → 兼容
 ```
 
@@ -80,7 +80,7 @@ App 构建时固定：插件 API 版本 1.4.0
 
 | 市场仓库分支 | 市场 id                  | 目录                                       | Drora 读不读                                                    |
 | ------------ | ------------------------ | ------------------------------------------ | --------------------------------------------------------------- |
-| `main`       | `drora-plugins-official` | `…/zcode/official-plugin/marketplace.json` | 内置，默认读（`packages/shared/src/plugin-marketplaces.ts:48`） |
+| `main`       | `zcode-plugins-official` | `…/zcode/official-plugin/marketplace.json` | 内置，默认读（`packages/shared/src/plugin-marketplaces.ts:48`） |
 | `staging`    | `drora-plugins-test`     | `…/drora/test-plugin/marketplace.json`     | 默认不读；在「插件市场 → 新增」里手动填地址才看得到             |
 
 ```text
@@ -102,11 +102,11 @@ App 构建时固定：插件 API 版本 1.4.0
 
 ### 3.5 构建时检查
 
-- 市场构建检查：`engines.drora` 的下限不能低于构建时用的类型包版本。例：用 `@drora-dev/plugin-api@1.4.0` 构建，`engines` 写 `^1.2.0`，构建失败。
+- 市场构建检查：`engines.zcode` 的下限不能低于构建时用的类型包版本。例：用 `@drora-dev/plugin-api@1.4.0` 构建，`engines` 写 `^1.2.0`，构建失败。
 - 原因：插件可能用到 1.3、1.4 才有的能力。装到 1.2 的宿主上，宿主判它兼容，调用时却报「方法不存在」。
 - 只比较版本号，不分析插件用了哪些能力（§2：不做能力判断）。
 - 类型包版本从哪里读（市场仓库的做法，2026-11-07）：源码包 `ui-plugins/<名字>/package.json` 里 `@drora-dev/plugin-api` 必须写精确版本（如 `"1.4.0"`，不写 `^`、`~` 或范围）。下限检查读这个精确版本，不读锁文件。
-- 例：context-inspector 在市场里的 `engines.drora` 是 `^1.4.0`。它用了 1.4 才有的 `ContextComposition.providerContextTokens`（§3.3 的例子）。
+- 例：context-inspector 在市场里的 `engines.zcode` 是 `^1.4.0`。它用了 1.4 才有的 `ContextComposition.providerContextTokens`（§3.3 的例子）。
 
 ## 4. 市场目录与商店
 
@@ -139,6 +139,8 @@ App：用自己的插件 API 版本判断 ──► 安装按钮、「有更新�
 
 - 清单的 `extension` 没有 `grants` 时，摘要也写 `grants`，值是空数组 `[]`（不省略这个键）。CLI 读到缺 `grants` 的旧条目时同样按 `[]` 处理（§4.3「字段」）。
 
+- 可选 `regions`：`("cn" | "global")[]`，声明插件只给国内（`cn`）或只给海外（`global`）登录用户在商店里看到。不写表示所有区域可见。CLI 只保留这两个值并去重，未知值忽略；过滤后为空也按不写处理。只影响商店展示，不限制安装和运行；已安装插件不受影响。口径见 [按登录区域定向展示](../plugin-marketplace-ui-ux.md#按登录区域定向展示2026-11-17)。
+
 - 字段名不用 `extension`：没有 `plugin.json` 的插件，CLI 会用目录条目合成清单（`createManifestFromMarketplaceEntry`），一个不完整的 `extension` 键会被当成清单内容。`extensionSummary` 在合成清单时剔除，与商店信息字段同样处理。
 - 旧 Drora 不受影响：App 的 `componentTypes` 是开放的字符串数组（`packages/shared/src/drora-protocol/index.ts` 的 `componentTypes: z.array(z.string())`）；目录里不认识的键，CLI 读目录时会忽略。
 - 新 CLI 要改：现在 `inferComponentTypes`（`apps/drora-cli/packages/bootstrap/src/plugins.ts:1376-1386`）只把目录条目里的 `"ui"` 传给 App，要同样传 `"extension"`。
@@ -164,7 +166,7 @@ Web 与手机远控：浏览器 ─ 远控 bridge 转发（不校验）─ 桌�
 ```
 
 - 只有一层用 strict schema 解析商店信息：调用 CLI 的 services（`packages/services/src/drora-agent/droraAgentService.ts` 的 `getPluginsOverview`，用 `droraPluginsOverviewResultSchema`）。Renderer、Window Host 的远程转发、远控 bridge 都不解析，只按 TypeScript 类型读。所以 Desktop 与远端 Server 的版本差不会让解析失败：旧 Renderer 不读新键，新 Renderer 读不到时按「没有扩展摘要」处理。
-- services 与它调用的 CLI 版本可能不同：环境变量 `DRORA_AGENT_SERVER_COMMAND` 指定的 CLI，远端兜底用的已部署 CLI 二进制（`droraAgentProcessManager.ts` 的 `resolveDefaultDroraAgentCommand`）。所以 CLI 不能无条件加新字段，services 也不能盲发新参数。
+- services 与它调用的 CLI 版本可能不同：环境变量 `ZCODE_AGENT_SERVER_COMMAND` 指定的 CLI，远端兜底用的已部署 CLI 二进制（`droraAgentProcessManager.ts` 的 `resolveDefaultDroraAgentCommand`）。所以 CLI 不能无条件加新字段，services 也不能盲发新参数。
 
 #### 做法：能力位 + 请求参数（选定，2026-11-07）
 
@@ -201,7 +203,7 @@ Desktop（Renderer）与远端 Server（services 与 CLI 同一个发行包）�
 { "engines": { "drora": "^1.4.0" }, "grants": ["sessions.fullAccess", "notifications"] }
 ```
 
-- CLI 只在目录条目的 `extensionSummary.engines.drora` 是非空字符串时写这个字段。`grants` 只留字符串，没有时是 `[]`。其余键丢掉，所以线上只有这两个键，schema 可以是 strict。以后要加键，再加一个能力位。
+- CLI 只在目录条目的 `extensionSummary.engines.zcode` 是非空字符串时写这个字段。`grants` 只留字符串，没有时是 `[]`。其余键丢掉，所以线上只有这两个键，schema 可以是 strict。以后要加键，再加一个能力位。
 - CLI 不检查范围格式（只透传）。App 用扩展进程加载清单时的同一个函数判断：`isExtensionEngineCompatible`（`packages/shared/src/extension-host/manifest.ts`），对 App 的 `EXTENSION_API_VERSION`。
 - 范围格式 App 不认识时（例如以后的新写法）判不兼容，显示「需要更新 Drora」：新版 App 可能认识它。
 - 已装插件的 `listing` 来自目录里的最新版条目，所以 `installedPlugins[].listing.extensionSummary` 说的是最新版，不是已装的版本。
@@ -290,7 +292,7 @@ Desktop（Renderer）与远端 Server（services 与 CLI 同一个发行包）�
 | `marketplace.json`                                    | 两个条目：`displayName`、`description_i18n`、`icon`、`category`、`keywords`                                                                                                                                                                |
 | `scripts/build_dist.py` 的 `build_index_entry`        | 清单有 `extension` 时 `componentTypes` 加 `"extension"`，写 `extensionSummary`（§4.2；没有 `grants` 时写 `[]`）。能力只认包内清单，不接受目录条目自报，与现有 `ui` 的规则相同                                                              |
 | `scripts/build_dist.py` 的 `build_zip`                | 打包时检查 `extension.main` 指向的文件在插件目录里，不在就失败。放在打包阶段的原因：CI 第一次跑 `validate.py` 时还没有构建产物（`dist/` 由 `scripts/build-plugins.mjs` 构建后才复制进来）                                                  |
-| `scripts/validate.py`                                 | §3.5 与下面两项：`engines.drora` 格式合法；下限不低于 `@drora-dev/plugin-api` 的版本。版本读 `ui-plugins/<名字>/package.json` 里写的精确版本（§3.5：必须是精确版本），不读锁文件                                                           |
+| `scripts/validate.py`                                 | §3.5 与下面两项：`engines.zcode` 格式合法；下限不低于 `@drora-dev/plugin-api` 的版本。版本读 `ui-plugins/<名字>/package.json` 里写的精确版本（§3.5：必须是精确版本），不读锁文件                                                           |
 | `tests/`                                              | 给 `build_dist.py`、`validate.py` 的新规则加 python 测试。这是市场工具自己的测试，不是插件测试                                                                                                                                             |
 | 文档                                                  | 新增一篇：带扩展的插件怎么开发、调试、提交（本地用 `plugins.dirs` 加载、构建、上测试市场）；README 补 `extension` 组件类型                                                                                                                 |
 

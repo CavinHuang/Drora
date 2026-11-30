@@ -1,6 +1,9 @@
 export declare const OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY = "zcode.cua/official-frame-integrity-v1";
 export declare const OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION = "official_cua_frame_v1";
+/** 被拒结果的 _meta 标注键（原版 rln；曾误用 INTEGRITY 键，同 48 轮键名还原错误模式）。 */
+export declare const OFFICIAL_CUA_FRAME_REJECTIONS_META_KEY = "zcode.cua/frame-integrity-rejections-v1";
 export declare const OFFICIAL_CUA_IMAGE_INLINE_BASE64_BYTES: number;
+export declare const OFFICIAL_CUA_IMAGE_MAX_PIXELS: number;
 export interface OfficialFrameImageRef {
     frameId: string;
     width: number;

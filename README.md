@@ -39,7 +39,8 @@ Drora 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Age
 
 ## 更新
 
-- **2026-11-12**：更新至 Drora v3.18.2 版本。
+- **2026-11-23**：更新至 Drora v4.0.0 版本。
+- 2026-11-12：更新至 Drora v3.18.2 版本。
 - 2026-11-12：更新至 Drora v3.18.1 版本。
 - 2026-11-11：更新至 Drora v3.18.0 版本。
 - 2026-11-03：更新至 Drora v3.17.2 版本。
@@ -88,10 +89,10 @@ pnpm dev:desktop:test
 
 `pnpm dev:desktop` 默认等同于 `pnpm dev:desktop:prod`，使用生产服务配置。启动脚本会准备本地运行资源、构建桌面 Agent，再启动 Electron 和源码监听。
 
-需要独立开发数据目录时，可设置 `DRORA_DATA_BASE_DIR`。例如在 macOS / Linux 中：
+需要独立开发数据目录时，可设置 `ZCODE_DATA_BASE_DIR`。例如在 macOS / Linux 中：
 
 ```bash
-DRORA_DATA_BASE_DIR="$HOME/.drora-dev-home" pnpm dev:desktop:test
+ZCODE_DATA_BASE_DIR="$HOME/.drora-dev-home" pnpm dev:desktop:test
 ```
 
 ### 远程功能（SSH/WSL）
@@ -106,7 +107,7 @@ DRORA_DATA_BASE_DIR="$HOME/.drora-dev-home" pnpm dev:desktop:test
 pnpm dev:web
 
 # 指定后端工作区（macOS / Linux）
-DRORA_SERVER_WORKSPACE=/path/to/project pnpm dev:web
+ZCODE_SERVER_WORKSPACE=/path/to/project pnpm dev:web
 ```
 
 该命令同时启动 Web 开发服务器（默认 `http://localhost:5173`）和后端（默认 `http://localhost:3030`）；浏览器访问前者。`/ws` 和一般 `/api` 请求代理到本地后端，`/api/v1/oauth/token` 单独代理到当前配置的产品服务。
@@ -134,7 +135,7 @@ drora --web --help
 
 Web 模式默认工作目录为当前目录，监听 `127.0.0.1`，默认不启用访问令牌，自动选择空闲端口并打开浏览器。访问终端输出的地址，按 `Ctrl+C` 停止服务。局域网访问可使用 `--host 0.0.0.0`；监听非本机地址时默认生成访问令牌，使用终端输出的带令牌链接。可通过 `--token` 指定令牌或 `--no-token` 关闭令牌认证。
 
-直接启动通用 Web 服务的 HTTP 入口时，通过 `DRORA_SERVER_AUTH_TOKEN` 配置 API／WebSocket 认证；通过程序接口创建服务时，使用 `authToken` 选项。
+直接启动通用 Web 服务的 HTTP 入口时，通过 `ZCODE_SERVER_AUTH_TOKEN` 配置 API／WebSocket 认证；通过程序接口创建服务时，使用 `authToken` 选项。
 
 构建方式见下方打包章节。`pnpm build:drora` 只生成发行包，不会替换 `PATH` 中已有的 `drora`。如果命令仍指向旧安装或其他源码目录，macOS / Linux 可用 `command -v drora` 检查，Windows 可用 `where.exe drora` 检查。
 
@@ -155,16 +156,22 @@ node apps/drora-cli/packages/cli/dist/drora.cjs --help
 
 这个入口直接运行 Agent CLI，不经过发行包的 `--web` 分流。开发 Web 用 `pnpm dev:web`；验证统一的 `drora` 命令，用下方解压后的 `bin/drora.mjs`。
 
+### UI Plugin 开发
+
+参见 [UI Plugin：能力、API 与调试](UI_PLUGIN.md)，从 Excalidraw 的画布协作示例开始，了解插件安装更新、页面 API 和宿主联调入口。
+
+**向 `drora-plugins` 提交插件 PR 时，必须在 PR 模板中声明是否为 UI Plugin，并填写插件名称。** 判断标准见[提交 PR 时声明插件类型](UI_PLUGIN.md#提交-pr-时声明插件类型)。
+
 ## 配置
 
 根目录 [.env.example](.env.example) 提供服务地址与构建配置示例，可按需复制到 `.env`，本地覆盖放入 `.env.local`。Desktop 的开发环境通过 `dev:desktop:test` / `dev:desktop:prod` 选择。
 
 | 配置                                 | 用途                                             |
 | ------------------------------------ | ------------------------------------------------ |
-| `DRORA_DATA_BASE_DIR`                | 应用数据基目录，数据写入其下的 `.drora/`         |
-| `DRORA_SERVER_WORKSPACE`             | Web 后端的工作区路径                             |
-| `DRORA_BUILTIN_PROVIDER_CONFIG_FILE` | 本地 Provider 配置文件路径；未设置时使用内置配置 |
-| `DRORA_DIST_BASE_URL`                | 命令行安装脚本使用的下载根地址                   |
+| `ZCODE_DATA_BASE_DIR`                | 应用数据基目录，数据写入其下的 `.drora/`         |
+| `ZCODE_SERVER_WORKSPACE`             | Web 后端的工作区路径                             |
+| `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE` | 本地 Provider 配置文件路径；未设置时使用内置配置 |
+| `ZCODE_DIST_BASE_URL`                | 命令行安装脚本使用的下载根地址                   |
 
 运行时变量可在启动命令的环境中显式设置。随客户端发布的默认配置见 [config/README.md](config/README.md)。
 
@@ -206,12 +213,12 @@ sudo xattr -rd com.apple.quarantine /Applications/Drora.app
 
 构建入口为 `pnpm build:drora`。脚本会依次构建 CLI/TUI、后端和 Web，收集 TUI 的原生库、worker 与运行时依赖，再组装发行包；运行发行包仍需要 Node.js，版本以 `mise.toml` 为准。
 
-打包前必须设置下载根地址 `DRORA_DIST_BASE_URL`（可放在 `.env`、`.env.local` 或环境变量中），也可以通过 `--base-url` 传入。以下地址是占位示例，发布时替换为实际托管地址：
+打包前必须设置下载根地址 `ZCODE_DIST_BASE_URL`（可放在 `.env`、`.env.local` 或环境变量中），也可以通过 `--base-url` 传入。以下地址是占位示例，发布时替换为实际托管地址：
 
 ```bash
 pnpm build:drora --base-url https://downloads.example.com/drora/
 
-# 已配置 DRORA_DIST_BASE_URL 时
+# 已配置 ZCODE_DIST_BASE_URL 时
 pnpm build:drora
 
 # 仅重新组包，复用已有的 Agent、后端和 Web 构建产物
@@ -227,7 +234,7 @@ pnpm build:drora --help
 - `releases/<version>/sha256.txt`：校验摘要。
 - `latest.json`、`install.sh`：版本索引和安装脚本。
 
-完整目录可上传到配置的下载根地址。安装脚本从该地址下载运行包，默认安装到 `~/.drora/runtime`，并在 `~/.local/bin` 创建 `drora` 命令。安装目录可通过 `DRORA_DIST_HOME` 修改，命令目录可通过 `DRORA_DIST_BIN_DIR` 修改。
+完整目录可上传到配置的下载根地址。安装脚本从该地址下载运行包，默认安装到 `~/.drora/runtime`，并在 `~/.local/bin` 创建 `drora` 命令。安装目录可通过 `ZCODE_DIST_HOME` 修改，命令目录可通过 `ZCODE_DIST_BIN_DIR` 修改。
 
 旧 Lite 用户需要改用上述构建命令、环境变量和新的安装脚本。新安装不会删除旧 Lite 目录，也不会迁移或删除已有会话数据。
 

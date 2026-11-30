@@ -17,9 +17,6 @@ export const CONTROL_PROTOCOL = WINDOWS_DEV_CONTROL_PROTOCOL;
 export const ADDON_ENV = HELPER_ADDON_ENV;
 /** ghost overlay 恒开 argv（spec §4.9，Windows 产品链对齐 macOS）。 */
 export const GHOST_CURSOR_OVERLAY_ARG = HELPER_GHOST_CURSOR_OVERLAY_ARG;
-// v3.17.2 回切（2026-11-04）：zcode-cua 占位包随上游更新，broker re-export 在场，
-// HELPER_GHOST_CURSOR_OVERLAY_ARG 恢复从 producer 导入；v3.17.1 S3 的本地临时
-// 声明（原注释所述中间态）已移除，回切义务就此关闭。
 
 export interface WindowsCuaChild {
   readonly pid?: number;
@@ -67,8 +64,10 @@ export const defaultChildProcess: WindowsCuaChildProcessAdapter = {
 };
 
 export const defaultSocketPathFactory = mintBrokerSocketPath;
-export const defaultHealthProbe = (socketPath: string, timeoutMs: number): Promise<HelperHealth> =>
-  probeHelperHealth(socketPath, { timeoutMs });
+export const defaultHealthProbe = (
+  socketPath: string,
+  timeoutMs: number,
+): Promise<HelperHealth> => probeHelperHealth(socketPath, { timeoutMs });
 
 export class WindowsCuaChildLifecycle {
   constructor(private readonly logger: ServiceLogger) {}

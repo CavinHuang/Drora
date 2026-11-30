@@ -35,6 +35,8 @@ async function run(
 
 async function main(): Promise<void> {
   const linuxOnly = process.argv.slice(2).includes("--linux");
+  // E2E onPrepare 已在本轮构建 agent bundle 时传入：所有 target 复用它，不再构建第二轮。
+  const callerBuiltAgent = process.argv.slice(2).includes("--skip-agent-build");
   const targets = linuxOnly
     ? SOURCE_SERVER_REMOTE_RELEASE_TARGETS.filter((target) => target.startsWith("linux-"))
     : SOURCE_SERVER_REMOTE_RELEASE_TARGETS;
@@ -42,11 +44,11 @@ async function main(): Promise<void> {
   if (linuxOnly) {
     // Linux 开发入口与 dev:desktop 共用 production 默认值，避免远端模型配置退回 test。
     // 原全平台入口继续沿用通用构建器的环境选择规则。
-    const droraEnv = env.DRORA_ENV?.trim().toLowerCase() || "production";
+    const droraEnv = env.ZCODE_ENV?.trim().toLowerCase() || "production";
     if (droraEnv !== "test" && droraEnv !== "production") {
-      throw new Error(`Invalid DRORA_ENV for prepare:remote-assets:linux: ${droraEnv}`);
+      throw new Error(`Invalid ZCODE_ENV for prepare:remote-assets:linux: ${droraEnv}`);
     }
-    env.DRORA_ENV = droraEnv;
+    env.ZCODE_ENV = droraEnv;
   }
   const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const repoRoot = resolve(packageRoot, "../..");
@@ -68,7 +70,7 @@ async function main(): Promise<void> {
         "--target",
         target,
         ...(linuxOnly ? ["--skip-component-archives"] : []),
-        ...(index === 0 ? [] : ["--skip-agent-build"]),
+        ...(index === 0 && !callerBuiltAgent ? [] : ["--skip-agent-build"]),
       ],
       repoRoot,
       env,

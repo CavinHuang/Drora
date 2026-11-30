@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { channelReplyPartsSchema, channelReplyResultSchema, channelMentionClarificationSchema } from "@drora/shared";
+import { channelReplyPartsSchema, channelReplyResultSchema } from "@drora/shared";
 import type { SessionId } from "@drora/contracts";
 
 import type { ToolEntry, ToolHandler } from "../types.js";
@@ -112,11 +112,7 @@ export const replyToChannelToolEntry: ToolEntry = {
       },
     },
   },
-  outputSchema: z.toJSONSchema(z.object({
-    ...channelReplyResultSchema.options[0].partial().shape,
-    ...channelMentionClarificationSchema.partial().shape,
-    status: z.enum(["sent", "failed", "unknown", "invalidated", "needs_clarification"]),
-  }).strict()),
+  outputSchema: z.toJSONSchema(channelReplyResultSchema),
   runtimeInputSchema: inputSchema,
   runtimeOutputSchema: channelReplyResultSchema,
   permission: {

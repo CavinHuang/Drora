@@ -1,6 +1,6 @@
 import {
   parseToolResultDisplayPayload,
-  DRORA_MCP_NODE_REPL_CUA_APP_META_KEY,
+  ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY,
 } from "@drora/contracts";
 import { toolCallGetWorkflowRunDisplaySchema } from "@drora/shared/drora-protocol-v4";
 import { describe, expect, it } from "vitest";
@@ -231,7 +231,7 @@ describe("tool result display", () => {
     const display = createToolResultDisplay("mcp__node_repl__js", {
       content: [{ type: "text", text: "clicked" }],
       _meta: {
-        [DRORA_MCP_NODE_REPL_CUA_APP_META_KEY]: {
+        [ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY]: {
           appKey: "darwin:com.apple.notes",
           displayName: "Notes",
         },
@@ -249,7 +249,7 @@ describe("tool result display", () => {
     const display = createToolResultDisplay("mcp__node_repl__js", {
       content: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
       _meta: {
-        [DRORA_MCP_NODE_REPL_CUA_APP_META_KEY]: {
+        [ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY]: {
           appKey: "windows-aumid:Microsoft.WindowsCalculator",
         },
       },
@@ -266,7 +266,7 @@ describe("tool result display", () => {
   it("ignores a malformed node_repl app identity instead of dropping the whole display", () => {
     const display = createToolResultDisplay("mcp__node_repl__js", {
       content: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
-      _meta: { [DRORA_MCP_NODE_REPL_CUA_APP_META_KEY]: { appKey: "" } },
+      _meta: { [ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY]: { appKey: "" } },
     });
 
     expect(display).toEqual({
@@ -298,7 +298,7 @@ describe("tool result display", () => {
     const output = {
       content: [{ type: "text", text: "pressed" }],
       _meta: {
-        "drora.cua/target-app-display-v1": {
+        "zcode.cua/target-app-display-v1": {
           schemaVersion: 1,
           displayName: "Calculator",
           iconLocators: [{ kind: "darwin-bundle-id", value: "com.apple.calculator" }],
@@ -331,7 +331,7 @@ describe("tool result display", () => {
       {
         content: [{ type: "text", text: "permission report" }],
         _meta: {
-          "drora.cua/request-access-status-v1": {
+          "zcode.cua/request-access-status-v1": {
             schemaVersion: 1,
             platform: "darwin",
             grantOwner: "dev.drora.cua-helper.dev",

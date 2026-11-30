@@ -17,7 +17,13 @@
 //   H. runtime 消费层免 token env → broker 真值；
 //   G. 真实 LaunchServices 发射（opt-in MAC_LAUNCH_CONTRACT_OPEN=1，免 token 轮询）；
 //   D. services 侧 agent env：不再携带 broker token 键。
-import { spawn, execFileSync } from "node:child_process";
+// 身份变体跟随（2026-11-19 门禁修复，spec mac-cua-helper-app-alignment §四.4）：
+//   dist-cua-helper 共享产物位的身份随最后一次构建链漂移（打包链 stable /
+//   dev-desktop 链 ee04bea14 起 .dev）。broker_info 自报 bundle_id 不钉扎 stable：
+//   断言「等于产物 plist CFBundleIdentifier 且属 Drora 双身份（HELPER_BUNDLE_ID/
+//   DEV_CUA_HELPER_BUNDLE_ID 单一出处）」——同时锁住「plist 与 SEA 常量三处同源」
+//   不变量（d76be9d2e 类混身份产物会在此硬失败）。
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { connect } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -25,6 +31,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { HELPER_BUNDLE_ID, DEV_CUA_HELPER_BUNDLE_ID } from "@drora/drora-cua/broker/helperConstants";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
 const helperApp =
@@ -116,6 +123,19 @@ const exchange = (requests) =>
   });
 if (runE2E) {
   assert.ok(existsSync(exe), "helper executable exists");
+  // 产物身份期望（spec §四.4"身份变体跟随"）：从产物 plist 读实际身份，仅接受
+  // Drora 双身份；broker_info 自报必须与之一致（plist=SEA 三处同源不变量）。
+  const plistProbe = spawnSync(
+    "/usr/bin/plutil",
+    ["-extract", "CFBundleIdentifier", "raw", "-o", "-", join(helperApp, "Contents", "Info.plist")],
+    { encoding: "utf8", timeout: 2000 },
+  );
+  assert.equal(plistProbe.status, 0, "plutil -extract CFBundleIdentifier failed");
+  const expectedBundleId = (plistProbe.stdout ?? "").trim();
+  assert.ok(
+    expectedBundleId === HELPER_BUNDLE_ID || expectedBundleId === DEV_CUA_HELPER_BUNDLE_ID,
+    `helper app must carry a Drora identity (${HELPER_BUNDLE_ID} or ${DEV_CUA_HELPER_BUNDLE_ID}), got ${expectedBundleId}`,
+  );
   // 同源新向量的裸 args 直启（官方门序：无 --launcher-pid → launcher 门整体跳过；
   // 双逃生旗（路线 A 折叠 allow=true 的产物）使 unsigned 测试进程按 same-uid
   // peer 逃生接入，presentation 走官方「双逃生并开」短路）。
@@ -153,7 +173,7 @@ if (runE2E) {
   ]);
   assert.equal(replies[0].ok, true, "identity authenticate passes");
   assert.equal(replies[1].ok, true, "broker_info claim passes");
-  assert.equal(replies[1].result?.bundle_id, "dev.drora.cua-helper", "broker_info identity");
+  assert.equal(replies[1].result?.bundle_id, expectedBundleId, "broker_info identity follows artifact identity");
   const bogusToken = await exchange([
     { id: 3, method: "authenticate", params: { client_type: "zcode_cua_mcp", token: "bogus-token-ignored" } },
   ]);
@@ -192,15 +212,29 @@ if (runE2E) {
   console.log("F. presentation role: escape+lineage pass / tool role rejected OK");
 
   // H. runtime 消费层：免 token env → authenticate → broker 真值。
+  // context 必传（G3 官方契约：runtime.execute 无 context 兜底，缺失即
+  // sessionKeyFor TypeError 硬失败——官方 dist server.js:121756 直取
+  // input.context；本调用补最小身份，与真实消费方（mcp/session）同形）。
   const runtime = await import("../runtime.js");
   const rt = runtime.createComputerUseRuntime({
     brokerSocketPath: socketPath,
     env: {},
   });
-  const status = await rt.execute({ toolName: "screen_capture_status", arguments: {} });
+  const rtResult = await rt.execute({
+    toolName: "list_apps",
+    arguments: {},
+    context: { sessionId: "mac-launch-contract-h" },
+  });
+  // screen_capture_status 是 broker 方法（C2 的 callBrokerMethod 面）而非注册
+  // 工具名——TOOL_REGISTRY 无此项（restored-smoke 同款断言其属 Unknown tool 官方
+  // 文案）；H 的契约是"runtime 消费层免 token 走完工具面"，改用注册的只读工具
+  // list_apps（与 §四.3 只读安全面一致），断言 MCP CallToolResult 形状。
+  const rtApps = Array.isArray(rtResult?.structuredContent?.items)
+    ? rtResult.structuredContent.items
+    : JSON.parse(rtResult?.content?.[0]?.text ?? "[]");
   assert.ok(
-    ["granted", "denied", "unknown", "not-determined"].includes(status),
-    `runtime execute token-free returns broker status (got ${JSON.stringify(status)})`,
+    Array.isArray(rtApps),
+    `runtime token-free tool roundtrip returns app list (got ${JSON.stringify(rtResult)?.slice(0, 160)})`,
   );
   console.log("H. runtime consumer layer: token-free env → broker result OK");
 
@@ -268,7 +302,7 @@ if (runE2E) {
       if (existsSync(logP)) console.log("DIAG exit-log:", readFileSync(logP, "utf8").slice(-800));
     }
     assert.ok(openReplies?.[0]?.ok === true, "LS launch: identity authenticate passes");
-    assert.equal(openReplies[1]?.result?.bundle_id, "dev.drora.cua-helper", "LS launch broker_info claims");
+    assert.equal(openReplies[1]?.result?.bundle_id, expectedBundleId, "LS launch broker_info claims");
     const helperPid = openReplies[1].result.pid;
     console.log(`G. real LaunchServices open: token-free claim (helper pid=${helperPid})`);
     process.kill(helperPid);

@@ -29,7 +29,7 @@
   - user root: `join(storageRoot, "agents")`
   - project root: `join(workingDirectory, ".drora", "agents")`
 - `storageRoot` 默认来自 `DefaultRuntimeConfig.storage.dir = "~/.drora"`。
-- App service 当前 `packages/services/src/subagents/subagentsService.ts` 仍用 `DRORA_AGENT_RUNTIME.nativeConfigDir` 推导 `~/.drora/cli/agents` 和 `<workspace>/.drora/cli/agents`，这和 runtime loader 不一致。
+- App service 当前 `packages/services/src/subagents/subagentsService.ts` 仍用 `ZCODE_AGENT_RUNTIME.nativeConfigDir` 推导 `~/.drora/cli/agents` 和 `<workspace>/.drora/cli/agents`，这和 runtime loader 不一致。
 - App service 当前只解析/写回 `name`、`description`、`color`、`model`、`tools`、body；runtime profile 还支持 `disallowedTools`、`skills`、`permissionMode`、`maxTurns`、`background`、`mcpServers`。
 - `agents-state.json` 当前只被 service 读写，runtime 不消费。
 
@@ -415,11 +415,11 @@ it("uses runtime storage.dir agents root for user subagents", async () => {
 
 - [ ] **Step 2: 实现 storage helper**
 
-`subagentStorage.ts` 不直接使用 `DRORA_AGENT_RUNTIME.nativeConfigDir` 推导 agent root。它只用 native config path 读取 config 文件：
+`subagentStorage.ts` 不直接使用 `ZCODE_AGENT_RUNTIME.nativeConfigDir` 推导 agent root。它只用 native config path 读取 config 文件：
 
 ```ts
 const DEFAULT_STORAGE_DIR = "~/.drora";
-const DRORA_CONFIG_PATH = join(resolveUserHomeDir(), ".drora", "cli", "config.json");
+const ZCODE_CONFIG_PATH = join(resolveUserHomeDir(), ".drora", "cli", "config.json");
 
 export async function resolveUserSubagentRoot(): Promise<string> {
   const storageDir = await readStorageDirFromCliConfig();
@@ -847,7 +847,7 @@ Expected: PASS。
 
 **Interfaces:**
 
-- Consumes: `useSubagents(activeWorkspacePath, DRORA_AGENT_PROVIDER, { mode: "settingsUserOnly" })`
+- Consumes: `useSubagents(activeWorkspacePath, ZCODE_AGENT_PROVIDER, { mode: "settingsUserOnly" })`
 - Produces: search/filter/list/toggle/edit/delete entry points。
 
 - [ ] **Step 1: 写 failing render test**
@@ -907,7 +907,7 @@ Rules:
 
 - [ ] **Step 4: open user folder**
 
-Use existing `subagentsService.getPrimaryUserAgentsDirectory({ provider: DRORA_AGENT_PROVIDER })` then `platform.openInFileManager(path)`。Failure toast uses existing `appHeader.openInFileManagerFailed`。
+Use existing `subagentsService.getPrimaryUserAgentsDirectory({ provider: ZCODE_AGENT_PROVIDER })` then `platform.openInFileManager(path)`。Failure toast uses existing `appHeader.openInFileManagerFailed`。
 
 - [ ] **Step 5: toggle enabled**
 
@@ -1014,13 +1014,13 @@ Errors:
 Create:
 
 ```ts
-await createAgent(config, DRORA_AGENT_PROVIDER, subagentsService);
+await createAgent(config, ZCODE_AGENT_PROVIDER, subagentsService);
 ```
 
 Edit:
 
 ```ts
-await updateAgent(agent.id, config, agent.path, DRORA_AGENT_PROVIDER, subagentsService);
+await updateAgent(agent.id, config, agent.path, ZCODE_AGENT_PROVIDER, subagentsService);
 ```
 
 After success:

@@ -36,7 +36,8 @@ export { CuaHelperHost, FW as isScreenCaptureProbeSuccess } from "./helper-host.
 export {
   JW as createProductCuaHelperHost,
   QW as createCuaProductMcpServerResolver,
-  Vh as CuaProductHelperWorkspaceRegistry,
+  // CuaProductHelperWorkspaceRegistry（Vh）已退役：官方 0.6.3/0.6.5/3.18.2 均无该类、
+  // 本仓零消费者，用户终裁按死面退役，证据与时间线见 specs/drora-divergence-ledger.md。
   Jh as CuaHelperLifecycleManager,
   Vu as waitForCuaHelperStartup,
   zi as markCuaProductHelperAgentEnvUnavailable,

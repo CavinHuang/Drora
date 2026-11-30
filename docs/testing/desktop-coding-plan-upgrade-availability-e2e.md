@@ -32,7 +32,7 @@ worker spec -> reset(scenario, marketingTouch) -> 同一 mock origin
 
 1. E2E 隔离 HOME 只写入 BigModel OAuth 凭据，表示账号已登录，不夹带其他账号族。
 2. 写入 BigModel Coding Plan provider，保持未开通套餐状态。
-3. 将 `DRORA_TEST_BASE_URL` 和 `BIGMODEL_TEST_API_BASE_URL` 指向本地 mock server。
+3. 将 `ZCODE_TEST_BASE_URL` 和 `BIGMODEL_TEST_API_BASE_URL` 指向本地 mock server。
 4. `client/configs` 返回 BigModel 个人 Lite / Pro / Max 静态套餐。
 5. `pay/batch-preview` 返回同一批个人套餐，且每个 SKU `soldOut=true`。
 
@@ -88,7 +88,7 @@ worker spec -> reset(scenario, marketingTouch) -> 同一 mock origin
 ## 验证命令
 
 升级页的本地 mock origin 写入 renderer 构建产物。新建 run 时需正常构建，不能复用
-上一次 run 的 `DRORA_E2E_SKIP_BUILD=1` 产物，否则 webview 会访问已关闭的旧端口。
+上一次 run 的 `ZCODE_E2E_SKIP_BUILD=1` 产物，否则 webview 会访问已关闭的旧端口。
 
 - `pnpm --filter @drora/desktop typecheck:e2e`
 - `pnpm typecheck`

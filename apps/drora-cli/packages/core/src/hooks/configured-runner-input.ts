@@ -81,8 +81,8 @@ export function createPluginEnvOverlay(
     CLAUDE_CODE_SESSION_ID: input.sessionId,
     CLAUDE_PROJECT_DIR: input.cwd || workingDirectory,
     CLAUDE_SESSION_ID: input.sessionId,
-    DRORA_PROJECT_DIR: input.cwd || workingDirectory,
-    DRORA_SESSION_ID: input.sessionId,
+    ZCODE_PROJECT_DIR: input.cwd || workingDirectory,
+    ZCODE_SESSION_ID: input.sessionId,
   };
   if (!plugin) {
     // hook 配置 env（如 official plugin 重写写入的 ELECTRON_RUN_AS_NODE）优先于通用 overlay。
@@ -93,10 +93,10 @@ export function createPluginEnvOverlay(
       ...set,
       CLAUDE_PLUGIN_DATA: plugin.dataPath,
       CLAUDE_PLUGIN_ROOT: plugin.rootPath,
-      DRORA_PLUGIN_DATA: plugin.dataPath,
-      DRORA_PLUGIN_ID: plugin.id,
-      DRORA_PLUGIN_NAME: plugin.name,
-      DRORA_PLUGIN_ROOT: plugin.rootPath,
+      ZCODE_PLUGIN_DATA: plugin.dataPath,
+      ZCODE_PLUGIN_ID: plugin.id,
+      ZCODE_PLUGIN_NAME: plugin.name,
+      ZCODE_PLUGIN_ROOT: plugin.rootPath,
       ...hookEnv,
     },
   };
@@ -112,19 +112,19 @@ export function expandPluginVariables(
     CLAUDE_CODE_SESSION_ID: input.sessionId,
     CLAUDE_PROJECT_DIR: input.cwd || workingDirectory,
     CLAUDE_SESSION_ID: input.sessionId,
-    DRORA_PROJECT_DIR: input.cwd || workingDirectory,
-    DRORA_SESSION_ID: input.sessionId,
+    ZCODE_PROJECT_DIR: input.cwd || workingDirectory,
+    ZCODE_SESSION_ID: input.sessionId,
   };
   if (plugin) {
     replacements.CLAUDE_PLUGIN_DATA = plugin.dataPath;
     replacements.CLAUDE_PLUGIN_ROOT = plugin.rootPath;
-    replacements.DRORA_PLUGIN_DATA = plugin.dataPath;
-    replacements.DRORA_PLUGIN_ROOT = plugin.rootPath;
+    replacements.ZCODE_PLUGIN_DATA = plugin.dataPath;
+    replacements.ZCODE_PLUGIN_ROOT = plugin.rootPath;
   }
   return value.replace(
-    /\$\{(CLAUDE_CODE_SESSION_ID|CLAUDE_PLUGIN_DATA|CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|CLAUDE_SESSION_ID|CLAUDE_SKILL_DIR|DRORA_PLUGIN_DATA|DRORA_PLUGIN_ROOT|DRORA_PROJECT_DIR|DRORA_SESSION_ID|DRORA_SKILL_DIR|ZCODE_SKILL_DIR)\}/gu,
+    /\$\{(CLAUDE_CODE_SESSION_ID|CLAUDE_PLUGIN_DATA|CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|CLAUDE_SESSION_ID|CLAUDE_SKILL_DIR|ZCODE_PLUGIN_DATA|ZCODE_PLUGIN_ROOT|ZCODE_PROJECT_DIR|ZCODE_SESSION_ID|ZCODE_SKILL_DIR)\}/gu,
     (_match, key: string) => {
-      if (key === "CLAUDE_SKILL_DIR" || key === "DRORA_SKILL_DIR" || key === "ZCODE_SKILL_DIR") {
+      if (key === "CLAUDE_SKILL_DIR" || key === "ZCODE_SKILL_DIR") {
         // hook 运行时没有“当前 skill”语义，不能把该变量交给 shell 展开为空字符串。
         // 这里提前报错，插件诊断/日志能看到明确的上下文缺失原因。
         throw createCoreError(

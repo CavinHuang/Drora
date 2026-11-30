@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { HttpClientPort, HttpClientRequest, HttpClientResponse } from "@drora/contracts";
 import {
-  SHARED_DRORA_CREDENTIAL_KEYS,
+  SHARED_ZCODE_CREDENTIAL_KEYS,
   createSharedDroraCredentialStore,
 } from "@drora/adapters/auth";
 import { BUILTIN_MODEL_PROVIDER_IDS } from "@drora/shared";
@@ -24,8 +24,8 @@ import {
 } from "../src/auth-login.js";
 
 const TEST_ENV = {
-  DRORA_CREDENTIAL_SECRET: "bootstrap-test-secret",
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE: fileURLToPath(
+  ZCODE_CREDENTIAL_SECRET: "bootstrap-test-secret",
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: fileURLToPath(
     new URL("../../../../../config/provider/drora-builtin.json", import.meta.url),
   ),
 };
@@ -173,7 +173,7 @@ describe("Drora CLI login", () => {
         code: 200,
         data: {
           apiKey: "zai-api-key",
-          name: "drora-api-key",
+          name: "zcode-api-key",
         },
       }),
       jsonResponse({
@@ -225,10 +225,10 @@ describe("Drora CLI login", () => {
           name: "Alice",
         },
       });
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
         "zai-access-token",
       );
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken)).toBe(
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken)).toBe(
         "jwt-token",
       );
       expect(
@@ -285,8 +285,8 @@ describe("Drora CLI login", () => {
       const result = await logoutDroraCli({ credentialStore, env: TEST_ENV });
 
       expect(result.credentialsPath).toBe(credentialStore.filePath);
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.activeProvider)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBeNull();
       expect(
         await credentialStore.load(
           standaloneAccountIdentityCredentialKey(
@@ -310,7 +310,7 @@ describe("Drora CLI login", () => {
     });
     try {
       await credentialStore.saveMany({
-        [SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]: "valid-oauth",
+        [SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]: "valid-oauth",
         [standaloneAccountIdentityCredentialKey(providerId)]: "user",
         ...(source ? { [standaloneAccountAuthSourceCredentialKey(providerId)]: source } : {}),
       });
@@ -320,7 +320,7 @@ describe("Drora CLI login", () => {
       await expect(logoutDroraCli({ credentialStore, env: TEST_ENV })).resolves.toMatchObject({
         credentialsPath: credentialStore.filePath,
       });
-      expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
+      expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBeNull();
       expect(
         await credentialStore.load(standaloneAccountIdentityCredentialKey(providerId)),
       ).toBeNull();
@@ -333,7 +333,7 @@ describe("Drora CLI login", () => {
   });
 
   it("manual Coding Plan API Key uses the same Account Access and Selection facts", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "drora-api-key-login-"));
+    const dir = await mkdtemp(join(tmpdir(), "zcode-api-key-login-"));
     const credentialStore = createSharedDroraCredentialStore({
       baseDir: join(dir, "home"),
       env: TEST_ENV,
@@ -381,7 +381,7 @@ describe("Drora CLI login", () => {
         credentialStore,
         env: {
           ...TEST_ENV,
-          DRORA_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
+          ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
         },
         personalProviderConfigPath,
         providerId: "bigmodel",
@@ -397,7 +397,7 @@ describe("Drora CLI login", () => {
           credentialStore,
           env: {
             ...TEST_ENV,
-            DRORA_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
+            ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: droraBuiltinProviderConfigPath,
           },
         }),
       ).resolves.toBe(true);
@@ -475,7 +475,7 @@ describe("Drora CLI login", () => {
           await unlock();
           unlock = undefined;
           expect(await pending).toMatchObject({
-            error: { code: "DRORA_CREDENTIAL_STORE_CHANGED" },
+            error: { code: "ZCODE_CREDENTIAL_STORE_CHANGED" },
           });
           expect(await readFile(credentialStore.filePath, "utf8")).toBe("{}");
           expect(await readFile(personalProviderConfigPath, "utf8")).toBe(original);
@@ -606,13 +606,13 @@ describe("Drora CLI login", () => {
           expect(completion).toMatchObject({
             error: {
               code: pauseAt === "config-lock" ? "config_update_failed" : "credential_write_failed",
-              cause: { code: "DRORA_CREDENTIAL_STORE_CHANGED" },
+              cause: { code: "ZCODE_CREDENTIAL_STORE_CHANGED" },
             },
           });
           expect(await readFile(credentialStore.filePath, "utf8")).toBe("{}");
           expect(await readFile(personalProviderConfigPath, "utf8")).toBe(originalConfig);
           await expect(loginDroraCli(options())).resolves.toMatchObject({ providerId });
-          expect(await credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.activeProvider)).toBe(
+          expect(await credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBe(
             providerId,
           );
           expect(await readFile(personalProviderConfigPath, "utf8")).not.toBe(originalConfig);
@@ -692,6 +692,80 @@ describe("Drora CLI login", () => {
       ).rejects.toMatchObject({
         code: "auth_timeout",
       });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("本机时钟比服务端快 394 秒时按 init 响应的 server_time 计算剩余寿命", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drora-login-clock-skew-"));
+    const credentialStore = createSharedDroraCredentialStore({ baseDir: dir, env: TEST_ENV });
+    const serverTime = Date.parse("2026-11-12T03:21:58Z") / 1_000;
+    const httpClient = new FakeHttpClient([
+      jsonResponse({
+        code: 0,
+        msg: "",
+        data: {
+          flow_id: "flow-clock-skew",
+          authorize_url: "https://chat.z.ai/oauth/authorize?state=clock-skew",
+          expires_at: serverTime + 300,
+          server_time: serverTime,
+          poll_interval_sec: 2,
+        },
+      }),
+      jsonResponse({ code: 0, msg: "", data: { status: "failed" } }),
+    ]);
+
+    try {
+      // 修复前用本机时间计算剩余寿命为 300 − 394 秒，init 后直接报 auth_timeout，不会发出查询。
+      await expect(
+        loginDroraCli({
+          credentialStore,
+          env: TEST_ENV,
+          httpClient,
+          noBrowser: true,
+          now: () => serverTime * 1_000 + 394_000,
+          pollToken: "poll-token",
+          sleep: async () => undefined,
+        }),
+      ).rejects.toMatchObject({ code: "auth_failed" });
+      expect(httpClient.requests.map((request) => request.method)).toEqual(["POST", "GET"]);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("服务端以 3004 结束 flow 时报告可重试的 auth_timeout", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drora-login-invalid-flow-"));
+    const credentialStore = createSharedDroraCredentialStore({ baseDir: dir, env: TEST_ENV });
+    try {
+      // 服务端过期后返回 HTTP 400；也兼容 HTTP 200 的业务错误形态。
+      for (const status of [400, 200]) {
+        const httpClient = new FakeHttpClient([
+          jsonResponse({
+            code: 0,
+            msg: "",
+            data: {
+              flow_id: "flow-invalid",
+              authorize_url: "https://chat.z.ai/oauth/authorize?state=invalid",
+              expires_at: 9999999999,
+              poll_interval_sec: 2,
+            },
+          }),
+          jsonResponse({ code: 3004, msg: "invalid_flow" }, { status }),
+        ]);
+        await expect(
+          loginDroraCli({
+            credentialStore,
+            env: TEST_ENV,
+            httpClient,
+            noBrowser: true,
+            now: () => 1_000,
+            pollToken: "poll-token",
+            sleep: async () => undefined,
+          }),
+        ).rejects.toMatchObject({ code: "auth_timeout" });
+      }
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -851,7 +925,7 @@ class FakeHttpClient implements HttpClientPort {
   }
 }
 
-function jsonResponse(body: unknown): HttpClientResponse {
+function jsonResponse(body: unknown, init: { status?: number } = {}): HttpClientResponse {
   const encoded = new TextEncoder().encode(JSON.stringify(body));
   return {
     body: encoded,
@@ -860,8 +934,8 @@ function jsonResponse(body: unknown): HttpClientResponse {
     headers: {
       "content-type": "application/json",
     },
-    status: 200,
-    statusText: "OK",
+    status: init.status ?? 200,
+    statusText: init.status && init.status >= 400 ? "Bad Request" : "OK",
     url: "https://drora.example/api/v1",
   };
 }

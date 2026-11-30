@@ -1,7 +1,6 @@
 import { createSystemCredentialCipher } from "@drora/shared/credential-security";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
   providerProvisioningEnvelopeSchema,
   OAUTH_LINKED_BIGMODEL_KEY,
@@ -17,7 +16,6 @@ import { decodeProviderConfigFile, encodeProviderConfigFile } from "@drora/provi
 import { type CredentialCipherProvider } from "../credential/providers/credentialCipherProvider.js";
 import type { ISettingService } from "../setting/setting.js";
 
-const CREDENTIAL_FILE_NAME = "credentials.json";
 export const PROVIDER_PROVISIONING_LEGACY_OAUTH_CREDENTIAL_KEYS = [
   "oauth:active_provider",
   "oauth:zai:access_token",
@@ -26,7 +24,7 @@ export const PROVIDER_PROVISIONING_LEGACY_OAUTH_CREDENTIAL_KEYS = [
   "oauth:bigmodel:access_token",
   "oauth:bigmodel:refresh_token",
   "oauth:bigmodel:user_info",
-  "drorajwttoken",
+  "zcodejwttoken",
 ] as const;
 
 /** v3 的 OAuth 会话组；旧信封不允许声明新增字段。 */
@@ -165,10 +163,6 @@ function isFileNotFound(error: unknown): boolean {
     "code" in error &&
     (error as { code?: unknown }).code === "ENOENT"
   );
-}
-
-export function resolveCredentialFilePath(appConfigDir: string): string {
-  return join(appConfigDir, CREDENTIAL_FILE_NAME);
 }
 
 /** 只枚举 Provisioning allowlist 的物理 key，供目标端实现 replace-allowlist 删除语义。 */

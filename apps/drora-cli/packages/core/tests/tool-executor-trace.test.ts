@@ -52,7 +52,7 @@ describe("ToolExecutor trace propagation", () => {
         context.recordSkillTelemetryMetadata?.({
           name: "pptx",
           qualifiedName: "document-skills:pptx",
-          pluginId: "document-skills@drora-plugins-official",
+          pluginId: "document-skills@zcode-plugins-official",
           source: "plugin",
         });
         throw new Error("post hook failed");
@@ -77,7 +77,7 @@ describe("ToolExecutor trace propagation", () => {
       skillMetadata: {
         name: "pptx",
         qualifiedName: "document-skills:pptx",
-        pluginId: "document-skills@drora-plugins-official",
+        pluginId: "document-skills@zcode-plugins-official",
         source: "plugin",
       },
     });
@@ -805,7 +805,9 @@ describe("ToolExecutor trace propagation", () => {
 
     expect(result.success).toBe(false);
     expect(result.error?.type).toBe("permission_denied");
-    expect(result.error?.message).toContain("No permission client configured");
+    expect(result.error?.message).toBe(
+      "Drora requested permissions to use WriteLike, but you haven't granted it yet.",
+    );
     expect(events.map((event) => event.type)).toEqual([
       SessionEventType.PermissionRequested,
       SessionEventType.PermissionResolved,
@@ -1363,7 +1365,7 @@ describe("ToolExecutor trace propagation", () => {
                     '"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" session-start "${CLAUDE_PROJECT_DIR}" "${CLAUDE_SESSION_ID}"',
                   plugin: {
                     dataPath: "/tmp/plugin-data",
-                    id: "superpowers@drora-plugins-official",
+                    id: "superpowers@zcode-plugins-official",
                     name: "superpowers",
                     rootPath: "/tmp/superpowers",
                   },
@@ -1404,11 +1406,11 @@ describe("ToolExecutor trace propagation", () => {
       CLAUDE_PLUGIN_ROOT: "/tmp/superpowers",
       CLAUDE_PROJECT_DIR: "/workspace",
       CLAUDE_SESSION_ID: sessionId,
-      DRORA_PLUGIN_DATA: "/tmp/plugin-data",
-      DRORA_PLUGIN_ID: "superpowers@drora-plugins-official",
-      DRORA_PLUGIN_ROOT: "/tmp/superpowers",
-      DRORA_PROJECT_DIR: "/workspace",
-      DRORA_SESSION_ID: sessionId,
+      ZCODE_PLUGIN_DATA: "/tmp/plugin-data",
+      ZCODE_PLUGIN_ID: "superpowers@zcode-plugins-official",
+      ZCODE_PLUGIN_ROOT: "/tmp/superpowers",
+      ZCODE_PROJECT_DIR: "/workspace",
+      ZCODE_SESSION_ID: sessionId,
     });
     expect(JSON.parse(String(capturedRequest?.stdin))).toMatchObject({
       hook_event_name: "SessionStart",
@@ -2613,9 +2615,6 @@ describe("ToolExecutor trace propagation", () => {
     const sessionId = createSessionId("tool-trusted-cua-receipt");
     const turnId = createTurnId("tool-turn");
     const traceContext = createRootTraceContext({ sessionId, turnId });
-    // schema_version 保留原版名：还原区生产者 packages/zcode-cua/src/mcp/session.ts:3436 逐字产出
-    // zcode-cua-action-receipt-v1（specs/drora-rename.md 豁免区 2「身份字符串逐字保留」与
-    // 「兼容点」映射条目；2026-10-21 v3.16.1 合并审计 F11——还原区/wire 契约字面量不随品牌归一化改名）。
     const receipt = {
       type: "text" as const,
       text: JSON.stringify({
@@ -3432,7 +3431,7 @@ class RecordingArtifactStore implements ToolArtifactStorePort {
 
   async writeToolResultArtifact(request: ToolArtifactWriteRequest) {
     this.requests.push(request);
-    const uri = "drora-artifact://test/artifact-1";
+    const uri = "zcode-artifact://test/artifact-1";
     this.contents.set(uri, {
       content: request.content,
       contentType: request.contentType ?? "application/json",

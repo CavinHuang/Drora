@@ -70,10 +70,10 @@ function runtimeToolFixtures(releasePlan) {
       binaryName,
       envVar:
         toolId === "bfs"
-          ? "DRORA_BFS_BINARY"
+          ? "ZCODE_BFS_BINARY"
           : toolId === "ugrep"
-            ? "DRORA_UGREP_BINARY"
-            : "DRORA_RG_BINARY",
+            ? "ZCODE_UGREP_BINARY"
+            : "ZCODE_RG_BINARY",
       id: toolId,
       sha256: sha256(sourcePath),
       sourcePath,
@@ -117,11 +117,11 @@ function main() {
     const storageRoot = join(e2eRoot, "storage");
     const seaEnv = {
       ...process.env,
-      DRORA_STORAGE_DIR: storageRoot,
+      ZCODE_STORAGE_DIR: storageRoot,
     };
-    delete seaEnv.DRORA_BFS_BINARY;
-    delete seaEnv.DRORA_RG_BINARY;
-    delete seaEnv.DRORA_UGREP_BINARY;
+    delete seaEnv.ZCODE_BFS_BINARY;
+    delete seaEnv.ZCODE_RG_BINARY;
+    delete seaEnv.ZCODE_UGREP_BINARY;
 
     execute(isolatedBinary, ["--version"], {
       cwd: e2eRoot,

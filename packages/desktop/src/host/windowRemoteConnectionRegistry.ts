@@ -4,7 +4,6 @@ import {
   buildServerRemoteWorkspaceIdentity,
   stripRemoteTargetSecrets,
   type RemoteTarget,
-  type ServerRemoteInfo,
   type SourceServerArtifactPolicy,
   type WorkspacePurpose,
   type WindowHostAttachmentScope,
@@ -35,12 +34,6 @@ export interface WindowRemoteConnectionHandle<TServices, TCapabilities = never> 
   services: TServices;
   reusedConnectionTarget?: RemoteTarget;
   capabilities?: TCapabilities;
-  /**
-   * 第四十九轮：server 形态连接成功后透出的 server-info 自描述。
-   * registry 把它带进 logical session descriptor，main 再随 ScopedServicePort
-   * 发给 renderer，供目录步骤展示 serverInfo.workspaces 快捷选择列表。
-   */
-  serverInfo?: ServerRemoteInfo;
   dispose(): void | Promise<void>;
   onDidClose?(listener: (event: WindowRemoteConnectionCloseEvent) => void): {
     dispose(): void;
@@ -199,8 +192,6 @@ function buildConnectionKey(target: RemoteTarget): string {
     case "docker":
       return `docker:${target.container.trim()}`;
     case "server":
-      // 上游 sourceServer 体系：server 连接按 serverId/URL 复用（替代 Drora 旧 dedicated
-      // session 语义）；远控 attachment 的会话隔离仍由 LogicalSession/remoteSessionId 承担。
       return `server:${target.serverId?.trim() || normalizeServerConnectionUrl(target.url)}`;
   }
 }
@@ -1383,8 +1374,6 @@ export function createWindowRemoteConnectionRegistry<TServices, TCapabilities = 
         ...(session.workspaceIdentity ? { workspaceIdentity: session.workspaceIdentity } : {}),
         ...(session.workspacePurpose ? { workspacePurpose: session.workspacePurpose } : {}),
         generation: session.generation,
-        // server 形态复用同目标连接时 handle 常驻，serverInfo 始终可取；其余形态为 undefined。
-        ...(entry.handle?.serverInfo ? { serverInfo: entry.handle.serverInfo } : {}),
       };
     } catch (error) {
       const entry = session.entry;

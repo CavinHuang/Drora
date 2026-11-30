@@ -4,7 +4,7 @@
  * createServiceLogger 导入改指本副本（services 包不可被插件反向依赖，见同目录
  * descriptors.ts 头注释）。与 services 版的差异仅一处：开发态判定不再经 services 的
  * `#src/runtime-tools/nodeEnv` 私有子路径，而是直接消费同一最终事实源
- * `@drora/shared` 的 resolveDroraRuntimeEnv——判定语义（只认 DRORA_RUNTIME_ENV，
+ * `@drora/shared` 的 resolveDroraRuntimeEnv——判定语义（只认 ZCODE_RUNTIME_ENV，
  * 不认 NODE_ENV）逐条保留。日志分级口径不变：debug 仅开发态、生产不落盘。
  */
 import { formatLogPrefix, resolveDroraRuntimeEnv, type TraceId } from "@drora/shared";
@@ -40,7 +40,7 @@ export function createServiceLogger(
       ? debugOption
       : typeof debugOption === "boolean"
         ? () => debugOption
-        : // 与 services nodeEnv.isEffectiveDevelopmentNodeEnv 同式：只认 DRORA_RUNTIME_ENV
+        : // 与 services nodeEnv.isEffectiveDevelopmentNodeEnv 同式：只认 ZCODE_RUNTIME_ENV
           // 显式注入的 development；NODE_ENV 是用户 shell 变量，不能作为判据。
           () => resolveDroraRuntimeEnv(process.env) === "development";
 

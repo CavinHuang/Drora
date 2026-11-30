@@ -1,8 +1,10 @@
 import {
   collectTelemetryRendererContext,
   resolveWorkspaceTelemetryDetail,
+  ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
   type RendererTelemetryEventPayload,
 } from "@drora/shared";
+import type { ConversationTelemetryFact } from "@drora/shared/drora-protocol-v4";
 // 设置页插件管理薄服务实现——plugins/* 旧协议词的唯一 host 侧消费点。
 // 插件安装/市场/启停的事实源在 drora-cli 进程（读写 ~/.drora 插件目录并热更新
 // 运行态），host 无副本，故实现保持 agent 协议往返；收敛价值在 UI 层不再直触
@@ -47,7 +49,7 @@ export interface PluginManagementServiceDependencies {
     | "validatePlugin"
     | "describePlugin"
     | "setPluginEnabled"
-    | "setHostComponentsEnabled"
+    | "setWorkspacePluginTrust"
   >;
 }
 
@@ -79,8 +81,6 @@ export function createPluginManagementService(
     marketplaces?: unknown[];
     marketplace?: { id: string };
     plugin?: { id: string; marketplace: string; source: string; version?: string };
-    // 宿主能力开关（§3 D1a，B1）结果形状：observe 的弱类型约束要求结果与观测类型
-    // 有公共属性，setHostComponentsEnabled 只回 { enabled }，在此登记该字段。
     enabled?: boolean;
   };
   const report = (
@@ -237,11 +237,54 @@ export function createPluginManagementService(
       observe(params.enabled ? "enable" : "disable", params, (clean) =>
         agent.setPluginEnabled(clean as typeof params),
       ),
-    // 宿主能力开关（§3 D1a，B1）：镜像 setPluginEnabled 的 observe 包装（telemetry 只观察，
-    // 不改变业务语义）；开关写盘经 CLI file-config 原子写，重启生效。
-    setHostComponentsEnabled: (params) =>
-      observe(params.enabled ? "enable" : "disable", params, (clean) =>
-        agent.setHostComponentsEnabled(clean as typeof params),
-      ),
+    setWorkspacePluginTrust: (params) => agent.setWorkspacePluginTrust(params),
+  };
+}
+
+type PluginDiscoveryFact = Extract<ConversationTelemetryFact, { kind: "plugin.discovery" }>;
+
+const DISCOVERY_ACTION = {
+  searched: "agent_search",
+  card_shown: "recommend_view",
+  card_resolved: "recommend_decision",
+} as const;
+
+/** Agent 推荐链路的 CLI 事实 → 插件业务埋点；Host 单点调用，见 docs/monitoring/plugin-lifecycle-telemetry.md。 */
+export function toAgentPluginDiscoveryTelemetry(
+  fact: PluginDiscoveryFact,
+  workspace: { workspaceIdentity?: string | null; remoteSessionId?: string | null },
+): RendererTelemetryEventPayload {
+  const detail: Record<string, string> = {
+    schema_version: "1",
+    entry: "agent_recommendation",
+    ...resolveWorkspaceTelemetryDetail(workspace),
+    ...(fact.pluginId
+      ? { plugin_id: fact.pluginId, marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID }
+      : {}),
+    ...(fact.result ? { result: fact.result } : {}),
+    ...(fact.decision ? { decision: fact.decision } : {}),
+    ...(fact.resultCount !== undefined ? { result_count: String(fact.resultCount) } : {}),
+  };
+  if (fact.phase === "install_settled") {
+    return {
+      elementName: "plugin_lifecycle",
+      eventRegion: "app",
+      eventType: "result",
+      context: collectTelemetryRendererContext(),
+      eventExtraDetail: {
+        ...detail,
+        action: fact.action ?? "install",
+        trigger: "user",
+        scope: "workspace",
+        ...(fact.durationMs !== undefined ? { duration_ms: String(fact.durationMs) } : {}),
+      },
+    };
+  }
+  return {
+    elementName: "plugin_discovery",
+    eventRegion: "app",
+    eventType: fact.phase === "card_resolved" ? "ck" : "view",
+    context: collectTelemetryRendererContext(),
+    eventExtraDetail: { ...detail, action: DISCOVERY_ACTION[fact.phase] },
   };
 }

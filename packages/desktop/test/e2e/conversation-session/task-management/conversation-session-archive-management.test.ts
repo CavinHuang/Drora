@@ -1,16 +1,18 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright-core";
+import { e2eMobileBrowserLaunchOptions } from "#e2e/helpers/e2e-mobile-browser-executable";
 import { openMobilePairingPage, seedMobileFixtureLogin } from "#e2e/helpers/mobile-pairing";
 import { DatabaseSync } from "node:sqlite";
 import { readFile, mkdir, writeFile, access } from "node:fs/promises";
 import { join, basename } from "node:path";
+import { isE2EHomeDirName } from "#e2e/helpers/e2e-runtime-paths";
 import { restartIntoWorkspacePreservingProfile } from "#e2e/helpers/model-provider-restart-runtime";
 import { waitForWorkspaceApp, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
 import { seedArchiveAutomations } from "#e2e/helpers/archive-automations";
 
 const row = (id: string) => $(`[data-testid="archive-task"][data-task-id="${id}"]`);
-const home = process.env.DRORA_E2E_HOME_DIR!;
+const home = process.env.ZCODE_E2E_HOME_DIR!;
 const ids = ["arm-alpha", "arm-beta", "arm-scheduled", "arm-loose", "arm-removed"];
 function readRow(id: string) {
   const db = new DatabaseSync(join(home, ".drora/v2/tasks-index.sqlite"), { readOnly: true });
@@ -49,10 +51,23 @@ async function waitForArchiveAnimations() {
   );
 }
 describe("归档管理", () => {
+  // 每个 case 不继承上一个 case 残留的确认弹窗；只关闭弹窗，不吞掉 case 自身的失败。
+  afterEach(async () => {
+    const overlay = $('[data-testid="confirm-dialog-confirm"]');
+    if (await overlay.isExisting()) {
+      await browser.keys("Escape");
+      await overlay.waitForExist({ reverse: true, timeoutMsg: "确认弹窗未能关闭" });
+    }
+  });
   before(async function () {
     this.timeout(60000);
     // 原因：批量 runner 使用 runId 隔离 HOME，不能只接受早期手工回放的目录名。
-    if (!home || !/^(?:drora-archive-e2e-|\.e2e-home-)/u.test(basename(home)))
+    // 修复原因：旧守卫只认 `.e2e-home-` 前缀，Windows CI 未设 ZCODE_E2E_HOME_DIR 时默认 HOME 是
+    // `.e2e-home`，before 直接抛错。统一用 isE2EHomeDirName，只接受 `.e2e-home` 与 `.e2e-home-*`。
+    if (
+      !home ||
+      !(isE2EHomeDirName(basename(home)) || basename(home).startsWith("drora-archive-e2e-"))
+    )
       throw new Error("isolated archive HOME required");
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 45000);
     // 旧夹具在运行中的 Host 下写库且缺少必填 meta，列表可见不代表任务命令能读取它。
@@ -136,7 +151,7 @@ describe("归档管理", () => {
             .prepare(
               "INSERT INTO part(id,message_id,session_id,time_created,time_updated,data) VALUES('arm-fork-part','arm-fork-msg','arm-fork',1,1,?)",
             )
-            .run(JSON.stringify({ type: "file", url: "drora-artifact://arm-beta/shared" }));
+            .run(JSON.stringify({ type: "file", url: "zcode-artifact://arm-beta/shared" }));
           const artifactDir = join(home, ".drora/cli/artifacts/arm-beta");
           await mkdir(artifactDir, { recursive: true });
           await writeFile(join(artifactDir, "shared.png"), "retained shared attachment");
@@ -231,7 +246,7 @@ describe("归档管理", () => {
       await browser.waitUntil(async () => (await state()).calls === 1);
       expect((await state()).openedBeforeRequest).toBe(true);
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "apd-preflight-pending.png"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "apd-preflight-pending.png"),
       );
       await browser.keys("Escape");
       await dialog.waitForExist({ reverse: true });
@@ -379,7 +394,7 @@ describe("归档管理", () => {
     });
     expect(ids.map((id) => readRow(id).archived)).toEqual(ids.map(() => 1));
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "ARM07-disabled-30-days.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "ARM07-disabled-30-days.png"),
     );
   });
   it("ARM01/05/06：分组折叠、搜索、时间排序和项目选择", async () => {
@@ -548,7 +563,11 @@ describe("归档管理", () => {
   it("ARM03：全部删除仅作用于当前筛选，分组更多取消归档", async () => {
     await $('[data-testid="archive-search"]').setValue("Unclassified");
     await $('[data-testid="archive-delete-all"]').click();
-    expect(await $('[data-confirm-intent="archive-management-delete"]').getText()).toContain("1");
+    // 修复原因：点击后弹窗文本首帧为空（getText 读到 ""），ARM03 失败后未关闭的弹窗遮罩还会拦截后续 case；
+    // 改为等待文本就绪（toHaveText 自带重试），并在 afterEach 关闭残留弹窗。
+    await expect($('[data-confirm-intent="archive-management-delete"]')).toHaveText(
+      expect.stringContaining("1"),
+    );
     await expect($('[data-testid="confirm-dialog-confirm"]')).toBeEnabled();
     await $('[data-testid="confirm-dialog-confirm"]').click();
     // 折叠组没有行 DOM，等整个分组消失并核对落库，避免把未渲染误当成已删除。
@@ -616,9 +635,7 @@ describe("归档管理", () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("pair receiver unavailable");
     const mobile = await chromium.launch({
-      ...(process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE
-        ? { executablePath: process.env.DRORA_E2E_MOBILE_BROWSER_EXECUTABLE }
-        : { channel: "chrome" }),
+      ...e2eMobileBrowserLaunchOptions(),
       headless: true,
     });
     try {
@@ -673,7 +690,7 @@ describe("归档管理", () => {
       await seedMobileFixtureLogin(context);
       const page = await context.newPage();
       await openMobilePairingPage(page, await pairing, {
-        artifactDir: process.env.DRORA_E2E_ARTIFACT_DIR!,
+        artifactDir: process.env.ZCODE_E2E_ARTIFACT_DIR!,
         caseMarker: "APD11",
         phase: "pairing",
         readySelector: '[data-testid="task-settings-button"]',
@@ -729,7 +746,7 @@ describe("归档管理", () => {
       );
       expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
       await page.screenshot({
-        path: join(process.env.DRORA_E2E_ARTIFACT_DIR!, "apd-mobile-confirmation.png"),
+        path: join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "apd-mobile-confirmation.png"),
       });
       await page.getByTestId("confirm-dialog-confirm").tap();
       await page.waitForFunction(() =>
@@ -867,7 +884,7 @@ async function captureArchiveLayouts() {
         }
         await browser.saveScreenshot(
           join(
-            process.env.DRORA_E2E_ARTIFACT_DIR!,
+            process.env.ZCODE_E2E_ARTIFACT_DIR!,
             `archive-${width}-${locale}-${theme}-collapsed.png`,
           ),
         );
@@ -882,7 +899,7 @@ async function captureArchiveLayouts() {
         ).toBe(true);
         await browser.saveScreenshot(
           join(
-            process.env.DRORA_E2E_ARTIFACT_DIR!,
+            process.env.ZCODE_E2E_ARTIFACT_DIR!,
             `archive-${width}-${locale}-${theme}-expanded.png`,
           ),
         );

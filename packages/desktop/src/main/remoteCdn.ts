@@ -1,9 +1,8 @@
-import { DRORA_VERSION, type DroraEnv } from "@drora/shared";
+import { ZCODE_VERSION, type DroraEnv } from "@drora/shared";
 
-declare const __DRORA_REMOTE_CDN_RELEASE_ROOTS__: readonly string[] | undefined;
+declare const __ZCODE_REMOTE_CDN_RELEASE_ROOTS__: readonly string[] | undefined;
 
 const REMOTE_CDN_RELEASE_ROOTS = {
-  // 官方桶的对象 key 是外部契约；3.15.1 新 CDN 路径不能随产品品牌改名。
   domestic: "https://cdn.codegeex.cn/zcode/electron/releases",
   // 开发构建未注入 CDN_DOMAIN 时也须使用当前发布域名，避免仍请求旧域名。
   overseas: "https://cdn-zcode.z.ai/zcode/electron/releases",
@@ -53,16 +52,16 @@ export function resolveRemoteCdnBaseUrls(options: ResolveRemoteCdnOptions = {}):
   const orderedReleaseRoots = shouldPreferDomesticRemoteCdn(options)
     ? [REMOTE_CDN_RELEASE_ROOTS.domestic, REMOTE_CDN_RELEASE_ROOTS.overseas]
     : [REMOTE_CDN_RELEASE_ROOTS.overseas, REMOTE_CDN_RELEASE_ROOTS.domestic];
-  const version = options.version ?? DRORA_VERSION;
+  const version = options.version ?? ZCODE_VERSION;
 
   if (options.env === "test") {
     return [`${TEST_REMOTE_CDN_RELEASE_ROOT}/${version}`];
   }
 
   const configuredReleaseRoots =
-    typeof __DRORA_REMOTE_CDN_RELEASE_ROOTS__ === "undefined"
+    typeof __ZCODE_REMOTE_CDN_RELEASE_ROOTS__ === "undefined"
       ? []
-      : __DRORA_REMOTE_CDN_RELEASE_ROOTS__;
+      : __ZCODE_REMOTE_CDN_RELEASE_ROOTS__;
   if (configuredReleaseRoots.length > 0) {
     // Bugfix：remote runtime 的 manifest/components 下载根不能继续写死旧 CDN。
     // 构建期按 CI 的 CDN_DOMAIN/OSS_PATH_PREFIX 注入有序列表，切换时只改 CI 变量。

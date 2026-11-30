@@ -143,7 +143,7 @@ export function parseWorktreeListPorcelain(output: string): PorcelainWorktree[] 
 
 export function createGitWorktreeRepo(options: {
   commandProvider: GitCommandProvider;
-  /** 数据根目录（与 CLI 一致：DRORA_DATA_BASE_DIR 优先，否则 homedir）。 */
+  /** 数据根目录（与 CLI 一致：ZCODE_DATA_BASE_DIR 优先，否则 homedir）。 */
   dataBaseDir: () => string;
   platform?: NodeJS.Platform;
 }): GitWorktreeRepo {
@@ -250,6 +250,7 @@ export function createGitWorktreeRepo(options: {
         throw new Error(`git ${args[0]} failed: ${stderrDetail(result) || "output too large"}`);
       return result.stdout;
     };
+    // 补丁必须能应用到原始文件：external diff 与 textconv 由 GitCommandProvider 统一禁用。
     const staged = await read(["diff", "--cached", "--binary", commit]);
     const unstaged = await read(["diff", "--binary"]);
     const changed = new Set([

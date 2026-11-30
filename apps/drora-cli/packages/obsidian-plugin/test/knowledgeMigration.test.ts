@@ -43,7 +43,7 @@ function buildFixture(): Fixture {
   mkdirSync(legacyDir, { recursive: true });
   mkdirSync(pluginDataDir, { recursive: true });
   // 数据根/插件数据目录分别经进程内覆写与宿主注入 env 对齐（与生产两条注入面同款）。
-  process.env.DRORA_PLUGIN_DATA = pluginDataDir;
+  process.env.ZCODE_PLUGIN_DATA = pluginDataDir;
   setDataBaseDir(join(root, "base"));
   return {
     root,
@@ -56,7 +56,7 @@ function buildFixture(): Fixture {
 
 function cleanupFixture(fixture: Fixture): void {
   setDataBaseDir(null);
-  delete process.env.DRORA_PLUGIN_DATA;
+  delete process.env.ZCODE_PLUGIN_DATA;
   rmSync(fixture.root, { recursive: true, force: true });
 }
 

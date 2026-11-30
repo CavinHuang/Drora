@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { writePluginTextIfChanged } from "./helpers.js";
 import { withFileLock } from "@drora/shared/node";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 
 const BUNDLED_PARTITION_FILE = "bundled-marketplace.json";
 const CDN_PARTITION_FILE = "cdn-marketplace.json";
@@ -51,10 +51,22 @@ async function publishPartition(
 export async function loadBundledOfficialPluginRoots(
   storageRoot: string,
 ): Promise<string[] | undefined> {
-  const bundledPartition = await readBundledPartition(storageRoot);
-  if (!bundledPartition) return undefined;
+  return parseBundledOfficialPluginRoots(await readBundledPartition(storageRoot), storageRoot);
+}
 
-  const officialCacheRoot = resolve(storageRoot, "cache", DRORA_OFFICIAL_PLUGIN_MARKETPLACE);
+export function bundledOfficialMarketplacePath(storageRoot: string): string {
+  return partitionPath(storageRoot, BUNDLED_PARTITION_FILE);
+}
+
+/** 插件发现与 MCP 配置加载共用：从 bundled 分片内容解析当前官方插件的缓存目录。 */
+export function parseBundledOfficialPluginRoots(
+  value: unknown,
+  storageRoot: string,
+): string[] | undefined {
+  if (!isRecord(value) || value.version !== 1 || !isRecord(value.manifest)) return undefined;
+  const bundledPartition = { manifest: value.manifest };
+
+  const officialCacheRoot = resolve(storageRoot, "cache", ZCODE_OFFICIAL_PLUGIN_MARKETPLACE);
   return readPluginEntries(bundledPartition.manifest).flatMap((plugin) => {
     const name = readPluginName(plugin);
     const cachePath = typeof plugin.cachePath === "string" ? plugin.cachePath : undefined;
@@ -90,7 +102,7 @@ async function rebuildOfficialMarketplace(storageRoot: string): Promise<Record<s
   const merged = {
     ...(bundledManifest ?? {}),
     ...(cdnManifest ?? {}),
-    name: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+    name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
     plugins: [...cdnPlugins, ...bundledPlugins],
   };
   await writeJsonFile(partitionPath(storageRoot, MERGED_MARKETPLACE_FILE), merged);
@@ -133,15 +145,15 @@ function isStrictDescendant(parentPath: string, childPath: string): boolean {
 }
 
 function assertOfficialManifest(manifest: Record<string, unknown>): void {
-  if (manifest.name !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE) {
+  if (manifest.name !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) {
     throw new Error(
-      `Official marketplace manifest must be named ${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+      `Official marketplace manifest must be named ${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
     );
   }
 }
 
 function partitionPath(storageRoot: string, fileName: string): string {
-  return join(storageRoot, "marketplaces", DRORA_OFFICIAL_PLUGIN_MARKETPLACE, fileName);
+  return join(storageRoot, "marketplaces", ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, fileName);
 }
 
 async function readJsonRecord(path: string): Promise<Record<string, unknown> | undefined> {

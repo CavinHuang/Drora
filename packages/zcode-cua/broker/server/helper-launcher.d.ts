@@ -22,7 +22,8 @@ export declare var xt: string, DEV_HELPER_APP_NAME_APP: string;
 export declare var Ss: string, DEV_CUA_HELPER_BUNDLE_ID_VALUE: string;
 export declare var ha: string, GC: string, HELPER_INSTALL_VARIANT_ENV: string, $u: string[], Sh: string, kh: string;
 export declare function xz(e?: NodeJS.ProcessEnv): boolean;
-export declare var Ph: string, Ch: string, bh: string, Ih: string, _h: string, Rh: string, HELPER_ADDON_ENV_VALUE: string, Ah: string;
+export declare function disableMultiCursorOverlayRequested(e?: NodeJS.ProcessEnv): boolean;
+export declare var Ph: string, Ch: string, bh: string, Ih: string, _h: string, Rh: string, HELPER_ADDON_ENV_VALUE: string, Ah: string, Hg: string;
 export declare var Eh: string, Th: string;
 export declare var VC: {
     new (t: any): {

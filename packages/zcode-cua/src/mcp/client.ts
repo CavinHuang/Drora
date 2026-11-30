@@ -36,7 +36,10 @@ var PermissionBrokerClient = class {
   authenticateParams;
   peerChecker;
   maxFrameBytes;
-  nowMs;
+  // P2-16：退役我方多余的 nowMs 字段与构造赋值——官方 0.6.5 PermissionBrokerClient
+  // 字段表无 nowMs、构造体止于 authenticateParams（切段
+  // upstream/zcode-cua-0.6.5.index.js:37498-37530）；时钟注入仅官方保留在
+  // PermissionBrokerRefreshGate（切段 :38100/:38117）。
   cancelSignal;
   onPresentation;
   _nextId = 0;
@@ -61,7 +64,6 @@ var PermissionBrokerClient = class {
         : null;
     this.peerChecker = options.peerChecker ?? defaultPeerCredentialChecker();
     this.maxFrameBytes = options.maxFrameBytes ?? MAX_FRAME_BYTES;
-    this.nowMs = options.nowMs ?? Date.now;
     this.cancelSignal = options.cancelSignal;
     this.onPresentation = options.onPresentation;
   }
@@ -721,6 +723,9 @@ async function callWithWarmupRetry(client, method, params, options) {
   const sleep = options.sleep ?? defaultSleep;
   const invoke = options.callOnce ?? ((c, m, p) => c.call(m, p));
   let refreshObserved = options.refreshObserved === true;
+  // 官方 dist:114975：launchInFlight 顶层声明——跨 attempt 粘性（一旦观察到拉起
+  // 在途，后续迭代 stopAt 恒取绝对期限，即使 onUnavailable 后来返回 false）。
+  let launchInFlight = false;
   let currentClient = client;
   let attempt = 0;
   while (true) {
@@ -747,6 +752,15 @@ async function callWithWarmupRetry(client, method, params, options) {
       if (monotonic() >= options.absoluteDeadlineMs) {
         throw exc;
       }
+      // 官方 dist:115001-115007（M2 懒启动接线，2026-09-10 事故修复原文）：每次
+      // broker_unavailable+not_sent 重试前经冷却地拉起 Helper；launchInFlight=true
+      // 后下方 stopAt 直接取绝对期限（覆盖 Helper 冷启动窗口）——缺此段时首败即按
+      // min(绝对时间戳, 相对窗口 2000)=2000 恒过期立即抛出，warmup 环形同虚设
+      // （2026-11-18 实测 2ms 抛出定位）。
+      if (options.onUnavailable !== void 0) {
+        const launched = await options.onUnavailable();
+        launchInFlight = launchInFlight || launched === true;
+      }
       if (options.refreshCheck !== void 0) {
         const observed = await options.refreshCheck(
           options.absoluteDeadlineMs,
@@ -754,9 +768,10 @@ async function callWithWarmupRetry(client, method, params, options) {
         );
         refreshObserved = refreshObserved || observed;
       }
-      const stopAt = refreshObserved
-        ? options.absoluteDeadlineMs
-        : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
+      const stopAt =
+        refreshObserved || launchInFlight
+          ? options.absoluteDeadlineMs
+          : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
       if (monotonic() >= stopAt) {
         throw exc;
       }
@@ -1050,7 +1065,10 @@ function attachAppAssociationsMeta(result, mode = "primary") {
     },
   };
 }
-var storage = new AsyncLocalStorage();
+// P2-13：为 pip 上下文 store 补类型参数（载荷即 parsePipToolRequestContext 的返回
+// 形状，P2-12 已对齐 0.6.5 含条件 actionTitle），使 callBroker 注入块可逐字对齐
+// 官方 :38696-38703 的直接字段访问形态，替代原先的 (context as any) 门面。
+var storage = new AsyncLocalStorage<{ sessionId: string; turnId: string; actionTitle?: string }>();
 function parsePipToolRequestContext(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record2 = value;
@@ -1058,7 +1076,15 @@ function parsePipToolRequestContext(value) {
   const turnId = typeof record2.turn_id === "string" ? record2.turn_id.trim() : "";
   const valid = (identifier) =>
     identifier.length > 0 && identifier.length <= 255 && !identifier.includes("\0");
-  return valid(sessionId) && valid(turnId) ? { sessionId, turnId } : null;
+  if (!valid(sessionId) || !valid(turnId)) return null;
+  // P2-12：补齐官方 0.6.5 的 meta.title → actionTitle 解析（切段
+  // upstream/zcode-cua-0.6.5.index.js:38484-38486：title 为 string 时 trim 后
+  // slice(0,120)，非空才并入返回对象；:44958 requestMetaFor 消费为 title）。
+  // 此前还原稿停留在 0.6.3 形态（同切段 0.6.3 :30693-30700 无 title 解析），
+  // 导致注入面字段集缺 action_title；runtime.ts:64/202 类型与消费面已备。
+  const rawTitle = typeof record2.title === "string" ? record2.title.trim() : "";
+  const actionTitle = rawTitle.slice(0, 120);
+  return { sessionId, turnId, ...actionTitle ? { actionTitle } : {} };
 }
 function runWithPipToolRequestContext(value, operation) {
   const context = parsePipToolRequestContext(value);
@@ -1088,8 +1114,16 @@ var BrokerClient = class {
   // attempt. Observing a marker invalidates the cached claim (see below).
   refreshCheck;
   refreshGate;
+  // 官方 dist:121686-121687：懒启动兜底与 operation hooks 均经构造注入（此前还原稿
+  // 注释声明四键但只存两键，2026-11-18 补齐——runtime 装配依赖这两个成员）。
+  ensureBrokerAvailable;
+  operationHooks;
+  // 官方 dist:115473-115487：ensureBrokerForRetry 的 5s 冷却水位。
+  ensureBrokerCooldownUntil = 0;
   constructor(options) {
     this.socketPath = options.socketPath;
+    this.ensureBrokerAvailable = options.ensureBrokerAvailable;
+    this.operationHooks = options.operationHooks;
     const markerPath = options.refreshMarkerPath?.trim();
     if (markerPath) {
       const gate = new PermissionBrokerRefreshGate(markerPath);
@@ -1190,7 +1224,37 @@ var BrokerClient = class {
    */
   async call(method, params, opts) {
     await this.claim();
-    return this.invoke(method, params, opts);
+    // 官方 dist:115397-115400：win32 操作上下文经 operationHooks 取当前会话（darwin 无操作）。
+    const session = this.operationHooks?.();
+    // G7 已退役（2026-11-19，台账无 G7 裁定，官方形态优先）：官方 0.6.5 切段
+    // :38620-38624 为直调形态——`session?.windowsOperationContext(params,
+    // opts.kind === "action")` 与 `session?.acceptWindowsOperationResult(context,
+    // result)`，仅保留 session 级可选链，无方法级可选链、无 opts 可选容忍。
+    // 两方法已在 AccessibilitySession 还原（upstream 切段 :39375），会话对象缺
+    // 该方法时按官方行为抛 TypeError，不再静默跳过。
+    const context =
+      process.platform === "win32"
+        ? session?.windowsOperationContext(params, opts.kind === "action")
+        : void 0;
+    const result = await this.invoke(
+      method,
+      context ? { ...params, windows_operation_context: context } : params,
+      opts,
+    );
+    session?.acceptWindowsOperationResult(context, result);
+    // 官方 dist:115414-115419：win32 操作的内部证据键不进工具结果——含其一即
+    // 浅拷贝剥离后返回公共视图（darwin 无此键，零开销路径）。
+    if (
+      result &&
+      typeof result === "object" &&
+      ("windows_operation_evidence" in result || "windows_operation_associations" in result)
+    ) {
+      const publicResult = { ...result };
+      delete publicResult.windows_operation_evidence;
+      delete publicResult.windows_operation_associations;
+      return publicResult;
+    }
+    return result;
   }
   async invoke(method, params, opts) {
     const timeoutMs = opts.timeoutMs ?? (opts.kind === "read" ? 5e3 : 3e4);
@@ -1226,9 +1290,23 @@ var BrokerClient = class {
       // path was configured (callWithWarmupRetry then skips the fence).
       refreshCheck: this.refreshCheck,
       refreshObserved,
+      // 官方 dist:115449-115450（M2 懒启动接线）：socket 不可用时经冷却地拉起 Helper；
+      // 冷却期内返回 true 让重试环延窗。undefined 时 callWithWarmupRetry 只重试。
+      onUnavailable: this.ensureBrokerAvailable ? () => this.ensureBrokerForRetry() : void 0,
       cancelSignal,
     });
     return result;
+  }
+  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+  async ensureBrokerForRetry() {
+    if (!this.ensureBrokerAvailable) return false;
+    const now = Date.now();
+    if (now < this.ensureBrokerCooldownUntil) return true;
+    this.ensureBrokerCooldownUntil = now + 5e3;
+    try {
+      await this.ensureBrokerAvailable();
+    } catch {}
+    return true;
   }
   /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */
   async resolveTargetAppDisplay(appRef2) {
@@ -1236,17 +1314,21 @@ var BrokerClient = class {
   }
 };
 async function callBroker(deps, method, params, opts) {
-  if (method === "capture_app") {
-    const context = currentPipToolRequestContext();
-    if (context) {
-      params = {
-        ...params,
-        pip_session_context: {
-          session_id: (context as any).sessionId,
-          turn_id: (context as any).turnId,
-        },
-      };
-    }
+  // P2-13：退役 pip_session_context 的 capture_app 方法门，恢复官方对所有方法
+  // 无条件注入三字段形态。官方证据：upstream/zcode-cua-0.6.5.index.js:38693-38704
+  // callBroker 顶部 `const context = currentPipToolRequestContext(); if (context) {...}`
+  // 无任何方法门；:38700-38701 turn_id / action_title 均为条件展开。此前还原稿自加的
+  // capture_app 门属多出门面，且无条件 turn_id 与官方字段集不符。
+  const context = currentPipToolRequestContext();
+  if (context) {
+    params = {
+      ...params,
+      pip_session_context: {
+        session_id: context.sessionId,
+        ...context.turnId ? { turn_id: context.turnId } : {},
+        ...context.actionTitle ? { action_title: context.actionTitle } : {},
+      },
+    };
   }
   const appRef2 = readAppRef(params.app_ref);
   const displayLookup =
@@ -1341,28 +1423,25 @@ function startTargetAppDisplayLookup(deps, appRef2) {
     .then(recordBrokerTargetApp)
     .catch(() => {});
 }
+// P2-14（follow-official）：方法门收窄为官方两元集，并删除 open_application pid
+// 兜底查询段。官方证据：upstream/zcode-cua-0.6.5.index.js:38787-38798
+// recordBrokerResultTargetApp——门为 `method !== "capture_app" &&
+// method !== "activate_application"`，函数体到 recordBrokerTargetApp(evidence) 即
+// 结束，无 open_application 分支；官方对该函数外 startTargetAppDisplayLookup 的
+// 引用仅 :38706 callBroker 主链一处（本文件 :1331 同款保留），函数内无二次查询。
+// 此前还原稿自加的三元门与 open_application pid 兜底属多出门面，会令
+// open_application 路径额外发一次 resolveTargetAppDisplay RPC，对齐官方删除。
 async function recordBrokerResultTargetApp(deps, method, value) {
   if (method === "application_info") {
     recordBrokerTargetApp(value);
     return;
   }
-  if (
-    method !== "capture_app" &&
-    method !== "open_application" &&
-    method !== "activate_application"
-  )
+  if (method !== "capture_app" && method !== "activate_application")
     return;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return;
   const record2 = value;
   const evidence = record2.app ?? record2.resolved_app_ref ?? value;
   recordBrokerTargetApp(evidence);
-  if (method !== "open_application" || !deps.broker.resolveTargetAppDisplay) return;
-  const app =
-    typeof evidence === "object" && evidence !== null && !Array.isArray(evidence)
-      ? evidence
-      : void 0;
-  if (typeof app?.pid !== "number") return;
-  await startTargetAppDisplayLookup(deps, { pid: app.pid });
 }
 async function callBrokerControl(deps, method, params, opts) {
   if (opts.kind !== "action") {

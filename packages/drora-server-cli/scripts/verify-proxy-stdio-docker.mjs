@@ -18,7 +18,7 @@ const readArg = (flag) => {
 const target = resolveVerificationTarget(readArg("--target"));
 const archive = join(packageRoot, "dist-release", `drora-server-${target}.tar.gz`);
 const containerName = `drora-proxy-stdio-${process.pid}`;
-const image = process.env.DRORA_PROXY_STDIO_IMAGE ?? "node:24-bookworm-slim";
+const image = process.env.ZCODE_PROXY_STDIO_IMAGE ?? "node:24-bookworm-slim";
 
 function run(command, args, options = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -64,7 +64,7 @@ try {
       "mkdir -p /tmp/drora-bootstrap",
       "tar -xzf /tmp/drora-server.tar.gz -C /tmp/drora-bootstrap --strip-components=1",
       "/tmp/drora-bootstrap/bin/drora update --from-archive /tmp/drora-server.tar.gz --server-root /root/.drora/server --json",
-      "DRORA_SERVER_SKIP_SERVICE_REGISTRATION=1 /root/.drora/server/bin/drora serve --daemon --server-root /root/.drora/server --json",
+      "ZCODE_SERVER_SKIP_SERVICE_REGISTRATION=1 /root/.drora/server/bin/drora serve --daemon --server-root /root/.drora/server --json",
     ].join(" && "),
   ]);
   const statusResult = await run("docker", [

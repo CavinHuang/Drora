@@ -16,7 +16,7 @@ interface NormalizeDroraUiErrorOptions {
   taskId?: string;
 }
 
-const GENERIC_DRORA_UI_ERROR_MESSAGES = new Set([
+const GENERIC_ZCODE_UI_ERROR_MESSAGES = new Set([
   "Internal error",
   "Turn execution failed",
   "Compact failed",
@@ -82,14 +82,14 @@ function collectMessageCandidatesFromRecord(record: Record<string, unknown>): st
     ["data", "error", "message"],
     ["data", "error", "detail"],
     ["data", "error", "details"],
-    // drora-cli 会把模型/网络错误摘要放在 data.drora.error 下。
+    // drora-cli 会把模型/网络错误摘要放在 data.zcode.error 下。
     // 之前 UI 只读 data.error，导致已经结构化好的 provider 根因仍被 “Internal error” 盖住。
-    ["data", "drora", "error", "message"],
-    ["data", "drora", "error", "detail"],
-    ["data", "drora", "error", "details"],
+    ["data", "zcode", "error", "message"],
+    ["data", "zcode", "error", "detail"],
+    ["data", "zcode", "error", "details"],
   ];
   for (const path of messagePaths) {
-    push(readValueByPath(record, path));
+    push(readValueByPathWithLegacyNamespace(record, path));
   }
 
   return result;
@@ -156,7 +156,7 @@ function readFirstStringFromPaths(
   }
 
   for (const path of paths) {
-    const value = normalizeString(readValueByPath(record, path));
+    const value = normalizeString(readValueByPathWithLegacyNamespace(record, path));
     if (value) {
       return value;
     }
@@ -178,10 +178,10 @@ function readFirstAttributionFromPaths(error: unknown): ErrorAttribution | undef
     ["attribution"],
     ["data", "attribution"],
     ["data", "error", "attribution"],
-    ["data", "drora", "error", "attribution"],
+    ["data", "zcode", "error", "attribution"],
   ];
   for (const path of paths) {
-    const parsed = errorAttributionSchema.safeParse(readValueByPath(record, path));
+    const parsed = errorAttributionSchema.safeParse(readValueByPathWithLegacyNamespace(record, path));
     if (parsed.success) {
       return parsed.data;
     }
@@ -189,29 +189,40 @@ function readFirstAttributionFromPaths(error: unknown): ErrorAttribution | undef
   return undefined;
 }
 
+// 旧版 Drora 把负载命名空间写成了 data.drora.error（分歧台账 77「对齐收窄」）：已存会话历史里的错误
+// 负载仍是旧名，读不到官方命名空间时回退读一次。只读兼容，写入只用官方的 zcode。
+function readValueByPathWithLegacyNamespace(
+  record: Record<string, unknown>,
+  path: readonly string[],
+): unknown {
+  const value = readValueByPath(record, path);
+  if (value !== undefined || path[0] !== "data" || path[1] !== "zcode") return value;
+  return readValueByPath(record, ["data", "drora", ...path.slice(2)]);
+}
+
 export function normalizeDroraUiError(
   error: unknown,
   options: NormalizeDroraUiErrorOptions = {},
 ): DroraUiError {
   const candidates = collectMessageCandidates(error);
-  // drora-cli 已经把 provider/network 根因放进 detail 或 data.drora.error，
+  // drora-cli 已经把 provider/network 根因放进 detail 或 data.zcode.error，
   // 外层仍可能保留 "Internal error" 这类包装文案。主提示优先选非泛化候选，避免根因被盖住。
   const primaryMessage =
-    candidates.find((candidate) => !GENERIC_DRORA_UI_ERROR_MESSAGES.has(candidate)) ??
+    candidates.find((candidate) => !GENERIC_ZCODE_UI_ERROR_MESSAGES.has(candidate)) ??
     candidates[0] ??
     options.fallbackMessage ??
     "Internal error";
   const detailMessage = candidates.find(
-    (candidate) => candidate !== primaryMessage && !GENERIC_DRORA_UI_ERROR_MESSAGES.has(candidate),
+    (candidate) => candidate !== primaryMessage && !GENERIC_ZCODE_UI_ERROR_MESSAGES.has(candidate),
   );
   const codeFromError = readFirstStringFromPaths(error, [
     ["code"],
     ["providerCode"],
     ["data", "code"],
     ["data", "error", "code"],
-    ["data", "drora", "error", "code"],
+    ["data", "zcode", "error", "code"],
     // turn-errors 会把 provider 业务码写入 summary.code；部分链路仍只落在 context.providerCode。
-    ["data", "drora", "error", "context", "providerCode"],
+    ["data", "zcode", "error", "context", "providerCode"],
     ["data", "error", "context", "providerCode"],
     ["context", "providerCode"],
   ]);
@@ -219,19 +230,19 @@ export function normalizeDroraUiError(
     ["detail"],
     ["data", "detail"],
     ["data", "error", "detail"],
-    ["data", "drora", "error", "detail"],
+    ["data", "zcode", "error", "detail"],
   ]);
   const underlyingErrorMessage = readFirstStringFromPaths(error, [
     ["underlyingErrorMessage"],
     ["data", "underlyingErrorMessage"],
     ["data", "error", "underlyingErrorMessage"],
-    ["data", "drora", "error", "underlyingErrorMessage"],
+    ["data", "zcode", "error", "underlyingErrorMessage"],
   ]);
   const underlyingErrorDetail = readFirstStringFromPaths(error, [
     ["underlyingErrorDetail"],
     ["data", "underlyingErrorDetail"],
     ["data", "error", "underlyingErrorDetail"],
-    ["data", "drora", "error", "underlyingErrorDetail"],
+    ["data", "zcode", "error", "underlyingErrorDetail"],
   ]);
   const providerCodeFromDetail = detailFromError?.match(/provider_code=([0-9]+)/)?.[1];
   const verificationRejectedCode = resolveRequestVerificationBusinessCode(
@@ -242,19 +253,19 @@ export function normalizeDroraUiError(
     ["traceId"],
     ["data", "traceId"],
     ["data", "error", "traceId"],
-    ["data", "drora", "error", "traceId"],
+    ["data", "zcode", "error", "traceId"],
   ]) as TraceId | undefined;
   const taskIdFromError = readFirstStringFromPaths(error, [
     ["taskId"],
     ["data", "taskId"],
     ["data", "error", "taskId"],
-    ["data", "drora", "error", "taskId"],
+    ["data", "zcode", "error", "taskId"],
   ]);
   const attribution = readFirstAttributionFromPaths(error);
 
   return {
     // 部分上游错误外层 code 只是 PROVIDER_BUSINESS_ERROR，
-    // 真实 GLM / drora-plan 业务码只保存在 detail 的 provider_code=xxxx。
+    // 真实 GLM / zcode-plan 业务码只保存在 detail 的 provider_code=xxxx。
     // 业务码需要进入统一错误分类层，否则 ChatView quota 横幅无法命中。
     code:
       verificationRejectedCode ??

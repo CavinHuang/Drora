@@ -21,7 +21,6 @@ import {
 import { OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME } from "@drora/shared";
 import { resolvePlanModeTransitionPermission } from "./plan-mode-policy.js";
 import { webFetchRuleSubjects, wildcardToRegExp } from "./rule-matching.js";
-import { isP0WriteTarget, isTrustedReadOnlyTool } from "./write-tier-policy.js";
 import { isPreapprovedWorkflowDraftWrite } from "./workflow-draft-path.js";
 import { applyPermissionUpdates } from "../tool/executor/permission-rules.js";
 import { isWebFetchPreapprovedUrl } from "../tool/webfetch-preapproved.js";
@@ -33,6 +32,14 @@ import type { ToolPermissionRulePolicy } from "../tool/types.js";
 
 /** 草稿免确认的规则号。 */
 const WORKFLOW_DRAFT_PREAPPROVED_RULE_ID = "tool.workflowDraft.preapproved";
+
+/**
+ * `disallowedTools` 拒绝整个工具时模型看到的文字（2026-11-14，原来是 `Tool X is explicitly disallowed`）。
+ * 项目权限规则的拒绝可能只针对部分输入（路径、命令），文字不变，不能说成整个工具被拒绝。
+ */
+function toolDeniedMessage(toolName: string): string {
+  return `Permission to use ${toolName} has been denied.`;
+}
 
 export interface PermissionContext {
   toolName: string;
@@ -123,7 +130,7 @@ export class PermissionService {
           context,
           capability,
           "rule.disallowedTools",
-          `Tool ${context.toolName} is explicitly disallowed`,
+          toolDeniedMessage(context.toolName),
         );
       }
 
@@ -164,7 +171,7 @@ export class PermissionService {
         context,
         capability,
         "rule.disallowedTools",
-        `Tool ${context.toolName} is explicitly disallowed`,
+        toolDeniedMessage(context.toolName),
       );
     }
 
@@ -281,23 +288,7 @@ export class PermissionService {
       );
     }
 
-    // allowedTools 命中 P0 写向量（Bash/js/普通 MCP）时不得整工具放行（S03 不变量 2）。
-    // 修复依据（2026-10-17 增量评审 cli-p0-1/2）：allowedTools 并非注释曾声称的
-    // 「仅 CLI 启动参数」——它来自五层合并配置（System<User<Project<Env<Cli，
-    // create-app.ts 装配），项目级 drora.json/.drora/config.json 可无信任门注入，
-    // 不受信仓库提交配置文件即可为 P0 工具建立持久放行通道。e70019d1 曾加本守卫、
-    // d70baea5 以「操作员显式授权」为由回退——该前提与配置装配事实不符，故恢复守卫；
-    // P0 工具落回既有逐次/模式检查，非 P0 工具的 allowedTools 放行不受影响。
-    if (
-      this.config.allowedTools.has(context.toolName) &&
-      !isP0WriteTarget({
-        toolName: context.toolName,
-        permissionName: capability.permissionName,
-        readOnly: capability.readOnly,
-        destructive: capability.destructive,
-        permissionCapabilityGroup: capability.permissionCapabilityGroup,
-      })
-    ) {
+    if (this.config.allowedTools.has(context.toolName)) {
       return this.allow(
         context,
         capability,
@@ -334,30 +325,8 @@ export class PermissionService {
       this.matchesRuleScope(rule, context.toolName, capability),
     );
     if (toolRules.length === 0) return false;
-    if (rulePolicy) {
-      // 有内容级评估器的工具（Bash）由它自己处理整工具规则 × 安全性
-      // （2026-11-14 用户裁定后评估器恢复上游语义：整工具 allow 恒短路），这里不过滤。
-      return rulePolicy.evaluateRules(behavior, toolRules);
-    }
-    // S03 洞 2 评估侧（specs/agent-write-safety.md §2 与 2026-10-17 收尾复评契约）：无
-    // rulePolicy 的 P0 工具（js / 所有普通 MCP——不区分是否自报 readOnlyHint，自报不构成
-    // 信任锚），全部 allow 规则（含带内容规则）均不匹配——一次确认、永久放行的通道必须
-    // 不存在。宿主验证能力组（OfficialCua）豁免。
-    const effectiveRules =
-      behavior === "allow" &&
-      capability.permissionCapabilityGroup !== PermissionCapabilityGroup.OfficialCua &&
-      isP0WriteTarget({
-        toolName: context.toolName,
-        permissionName: capability.permissionName,
-        readOnly: capability.readOnly,
-        destructive: capability.destructive,
-        permissionCapabilityGroup: capability.permissionCapabilityGroup,
-      })
-        ? // path/command 只覆盖输入的一部分，不能授权 MCP/js 的其它任意负载。
-          []
-        : toolRules;
-    if (effectiveRules.length === 0) return false;
-    return effectiveRules.some((rule) => this.matchesRule(rule, context, capability));
+    if (rulePolicy) return rulePolicy.evaluateRules(behavior, toolRules);
+    return toolRules.some((rule) => this.matchesRule(rule, context, capability));
   }
 
   private matchesRule(
@@ -462,7 +431,7 @@ export class PermissionService {
         context,
         capability,
         "rule.disallowedTools",
-        `Tool ${context.toolName} is explicitly disallowed`,
+        toolDeniedMessage(context.toolName),
       );
     }
     if (this.matchesProjectRules(projectRules, "deny", context, capability, rulePolicy)) {
@@ -552,7 +521,7 @@ export class PermissionService {
         context,
         capability,
         "mode.plan.readOnly",
-        "Plan mode allows host-trusted read-only tool execution",
+        "Plan mode allows read-only tool execution",
       );
     }
 
@@ -605,37 +574,12 @@ export class PermissionService {
     context: PermissionContext,
     capability: ResolvedPermissionCapability,
   ): PermissionDecisionResult {
-    // 即使插件声称无副作用，P0 仍需逐次确认；不得落入最后的 lowRisk 放行。
-    if (
-      isP0WriteTarget({
-        toolName: context.toolName,
-        permissionName: capability.permissionName,
-        permissionCapabilityGroup: capability.permissionCapabilityGroup,
-      }) &&
-      context.toolName !== "Bash"
-    ) {
-      return this.ask(
-        context,
-        capability,
-        capability.riskLevel === "high" ? "mode.build.highRisk" : "mode.build.sideEffect",
-        "P0 tools require explicit approval for each execution",
-      );
-    }
-    if (
-      !capability.needsApproval &&
-      isTrustedReadOnlyTool({
-        toolName: context.toolName,
-        permissionName: capability.permissionName,
-        readOnly: capability.readOnly,
-        destructive: capability.destructive,
-        permissionCapabilityGroup: capability.permissionCapabilityGroup,
-      })
-    ) {
+    if (capability.readOnly && !capability.destructive && !capability.needsApproval) {
       return this.allow(
         context,
         capability,
         "mode.build.readOnly",
-        "Build mode allows host-trusted read-only tool execution",
+        "Build mode allows read-only tools",
       );
     }
 
@@ -802,18 +746,7 @@ export class PermissionService {
     ruleId: string,
     reason: string,
   ): PermissionDecisionResult {
-    const result = this.result("ask", context, capability, ruleId, reason);
-    // P0 必须由用户逐次确认，复用 user-once 以阻止 Hook 代批和持久权限应答。
-    if (
-      isP0WriteTarget({
-        toolName: context.toolName,
-        permissionName: capability.permissionName,
-        permissionCapabilityGroup: capability.permissionCapabilityGroup,
-      })
-    ) {
-      return { ...result, approvalMode: "user-once" };
-    }
-    return result;
+    return this.result("ask", context, capability, ruleId, reason);
   }
 
   private deny(

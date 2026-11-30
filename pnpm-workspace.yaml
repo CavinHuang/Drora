@@ -2,18 +2,6 @@ packages:
   - apps/dev-docs
   - packages/*
   - apps/website
-  # 内容型/冻结插件仍作为 seed 分发；Android/iOS 已公开源码，参与安装和 runtime 构建。
-  # 保留冻结 CUA 的排除，避免 install 解析其独立 catalog: 协议。
-  - "!apps/drora-cli/packages/documents-plugin"
-  - "!apps/drora-cli/packages/image-search-plugin"
-  - "!apps/drora-cli/packages/pdf-plugin"
-  - "!apps/drora-cli/packages/plugin-creator-plugin"
-  - "!apps/drora-cli/packages/presentations-plugin"
-  - "!apps/drora-cli/packages/restore-legacy-sessions-plugin"
-  - "!apps/drora-cli/packages/skill-creator-plugin"
-  - "!apps/drora-cli/packages/spreadsheets-plugin"
-  - "!apps/drora-cli/packages/zcode-cua-plugin"
-  - "!apps/drora-cli/packages/drora-guide-plugin"
 supportedArchitectures:
   os:
     - current

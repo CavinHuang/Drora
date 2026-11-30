@@ -1,0 +1,26 @@
+{
+  "kind": "video",
+  "id": "dayu",
+  "displayName": "大肥鱼 · 鲸鱼娘",
+  "description": "大肥鱼 whale-girl assets © dsh-pet asset authors, CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International); source https://github.com/PC2005-cloud/dsh-pet @ 572cf0ff68e7",
+  "animations": {
+    "idle": "anims/idle.webm",
+    "running": "anims/running.webm",
+    "waiting": "anims/waiting.webm",
+    "review": "anims/review.webm",
+    "failed": "anims/failed.webm",
+    "waving": "anims/waving.webm",
+    "jumping": "anims/jumping.webm",
+    "running-left": "anims/running-left.webm",
+    "running-right": "anims/running-left.webm"
+  },
+  "mirror": {
+    "running-right": true
+  },
+  "contentRect": {
+    "x": 137,
+    "y": 11,
+    "width": 330,
+    "height": 325
+  }
+}

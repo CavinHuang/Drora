@@ -7,7 +7,7 @@ import {
   isDroraGoalContinuationReminderText,
   isDroraModelOnlySyntheticUserMessage,
   resolveWorkspaceKey,
-  DRORA_AGENT_PROVIDER_NOT_READY_CODE,
+  ZCODE_AGENT_PROVIDER_NOT_READY_CODE,
   type DroraTaskGoal,
   type DroraTaskMode,
   type DroraTaskMeta,
@@ -16,7 +16,6 @@ import {
   type DroraSessionStateSnapshot,
   type DroraWorkspaceEvent,
   type DroraWorkspaceTaskListChanged,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import {
   PROTOCOL_V4_LIMITS,
@@ -43,7 +42,7 @@ import type {
   DroraAgentSessionTarget,
   DroraAgentWorkspaceTarget,
 } from "./droraAgent.js";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
 import { formatTaskMetaModelSelectionFromSnapshot } from "./droraConfigOptions.js";
 
 import { createTaskFacts, type TaskFactMutation } from "#src/task-facts/index.js";
@@ -176,6 +175,7 @@ export interface DroraTaskIndexSyncer {
 interface CreateDroraTaskIndexSyncerOptions {
   agentService: IDroraAgentService;
   taskIndexRepo: TaskIndexRepo;
+  reportActiveSessionCount?: (count: number) => void;
 }
 
 /** phase 终态集合（sessions-index 的 conflated 最新态里判定迁移用）。 */
@@ -237,6 +237,8 @@ interface WorkspaceIngestState {
   configLastWarnAt: number | null;
   /** 会话摘要基线（terminal 迁移/标题变化的 diff 依据）。 */
   summaries: Map<string, SessionSummary>;
+  /** 当前 runtime 已应用过活动快照；同代重订阅保留，换代撤销。 */
+  hasActivityBaseline: boolean;
   /** 首帧（snapshot）静默补缺失行，但不回放历史终态事件或列表广播。 */
   seeded: boolean;
   /** workspace 级 frame emitter 跨 runtime generation 保持稳定，只允许安装一组 listener。 */
@@ -277,6 +279,27 @@ export function createDroraTaskIndexSyncer(
   // workspace-config topic 提供配置目录热更新；正文搜索索引在 phase 终态迁移时
   // 回源完整 snapshot 收敛（v4 命令路径不再有 op 驱动的 snapshot 同步兜底）。
   const workspaceIngests = new Map<string, WorkspaceIngestState>();
+  let reportedActiveSessionCount = 0;
+  function reportActiveSessions(): void {
+    if (!options.reportActiveSessionCount) return;
+    let count = 0;
+    for (const state of workspaceIngests.values()) {
+      // 旧 runtime 的摘要仍留给 task-index 对账；只有当前代已应用的基线能证明活动。
+      if (!state.hasActivityBaseline) continue;
+      for (const summary of state.summaries.values()) {
+        if (
+          summary.phase === "prewarming" ||
+          summary.phase === "running" ||
+          summary.hasBackgroundWork ||
+          summary.hasCompactWork === true
+        )
+          count += 1;
+      }
+    }
+    if (count === reportedActiveSessionCount) return;
+    reportedActiveSessionCount = count;
+    options.reportActiveSessionCount(count);
+  }
   // 之前 workspaceEmitters 私有在 adapter 里，syncer 写完 sqlite 没有广播渠道，
   // UI 永远收不到 workspace_task_list_changed。把 emitter 上提到 syncer，adapter 改为转发，
   // 让 adapter 路径和 desktop-continuous 路径共用同一份订阅，事件不再分裂。
@@ -292,11 +315,11 @@ export function createDroraTaskIndexSyncer(
   const isProviderNotReadyError = (error: unknown): boolean =>
     typeof error === "object" &&
     error !== null &&
-    (error as { code?: unknown }).code === DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    (error as { code?: unknown }).code === ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
   const isRuntimeUnavailableError = (error: unknown): boolean =>
     typeof error === "object" &&
     error !== null &&
-    (error as { code?: unknown }).code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+    (error as { code?: unknown }).code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   const logTopicSubscribeFailure = (
     state: WorkspaceIngestState,
     topic: TaskIndexTopicKind,
@@ -1027,6 +1050,8 @@ export function createDroraTaskIndexSyncer(
         // 防止远端/新安装的空 sqlite 因纯 V4 路径永远没有存量。
         state.summaries = nextSummaries;
         state.seeded = true;
+        state.hasActivityBaseline = true;
+        reportActiveSessions();
         void seedMissingRowsFromInitialSnapshot(state, nextSummaries.values()).then(() =>
           reconcileSnapshotOmissions(state, frame.toSeq),
         );
@@ -1055,6 +1080,8 @@ export function createDroraTaskIndexSyncer(
       for (const summary of nextSummaries.values()) {
         processSummary(state, previousSummaries.get(summary.sessionId), summary, deliveryKind);
       }
+      state.hasActivityBaseline = true;
+      reportActiveSessions();
       void reconcileSnapshotOmissions(state, frame.toSeq);
       completeIndexRecoveryFrame(state, deliveryKind);
       return;
@@ -1100,6 +1127,7 @@ export function createDroraTaskIndexSyncer(
     }
     state.indexSeq = frame.toSeq;
     state.indexHasAppliedBase = true;
+    reportActiveSessions();
     completeIndexRecoveryFrame(state, deliveryKind);
   }
 
@@ -1465,7 +1493,12 @@ export function createDroraTaskIndexSyncer(
       if (isLiveState(state) && state.indexSubscriptionGeneration === generation) {
         clearIndexPendingState(state);
         if (isRuntimeUnavailableError(error)) {
-          state.runtimeGeneration = null;
+          if (state.runtimeGeneration !== null) {
+            suspendWorkspaceAfterRuntimeUnavailable(
+              resolveWorkspaceKey(state.target),
+              state.runtimeGeneration,
+            );
+          }
           return;
         }
         const retryKind = isProviderNotReadyError(error) ? "provider-not-ready" : "transient";
@@ -1506,7 +1539,12 @@ export function createDroraTaskIndexSyncer(
       if (isLiveState(state) && state.configSubscriptionGeneration === generation) {
         clearConfigPendingState(state);
         if (isRuntimeUnavailableError(error)) {
-          state.runtimeGeneration = null;
+          if (state.runtimeGeneration !== null) {
+            suspendWorkspaceAfterRuntimeUnavailable(
+              resolveWorkspaceKey(state.target),
+              state.runtimeGeneration,
+            );
+          }
           return;
         }
         const retryKind = isProviderNotReadyError(error) ? "provider-not-ready" : "transient";
@@ -1569,6 +1607,8 @@ export function createDroraTaskIndexSyncer(
     const state = workspaceIngests.get(workspaceKey);
     if (!state || state.runtimeGeneration !== generation) return;
     state.runtimeGeneration = null;
+    state.hasActivityBaseline = false;
+    reportActiveSessions();
     state.indexSubscriptionGeneration += 1;
     state.configSubscriptionGeneration += 1;
     state.indexRecoveryGeneration += 1;
@@ -1613,15 +1653,20 @@ export function createDroraTaskIndexSyncer(
     }
     if (existing.runtimeGeneration === event.runtimeIdentity.generation) return;
     existing.runtimeGeneration = event.runtimeIdentity.generation;
+    existing.hasActivityBaseline = false;
+    reportActiveSessions();
     resubscribeWorkspaceAfterRuntimeRestart(event.workspaceKey);
   });
 
   // 旧测试夹具/host 没有 lifecycle 时保留 restart 兼容；生产只走 available/unavailable。
   const runtimeRestartedDisposable = hasRuntimeLifecycle
     ? undefined
-    : agentService.onAgentRuntimeRestarted?.((event) =>
-        resubscribeWorkspaceAfterRuntimeRestart(event.workspaceKey),
-      );
+    : agentService.onAgentRuntimeRestarted?.((event) => {
+        const state = workspaceIngests.get(event.workspaceKey);
+        if (state) state.hasActivityBaseline = false;
+        reportActiveSessions();
+        resubscribeWorkspaceAfterRuntimeRestart(event.workspaceKey);
+      });
 
   function ensureWorkspaceSubscription(target: DroraAgentWorkspaceTarget): void {
     if (disposed) {
@@ -1663,6 +1708,7 @@ export function createDroraTaskIndexSyncer(
       indexLastWarnAt: null,
       configLastWarnAt: null,
       summaries: new Map(),
+      hasActivityBaseline: false,
       seeded: false,
       frameListenersInstalled: false,
       disposables: [],
@@ -1823,6 +1869,7 @@ export function createDroraTaskIndexSyncer(
         }
       }
       workspaceIngests.clear();
+      reportActiveSessions();
       for (const emitter of workspaceEmitters.values()) {
         emitter.dispose();
       }
@@ -1845,11 +1892,8 @@ function buildPresentationFromSnapshot(
 ): Pick<DroraTaskMeta, "mode" | "model" | "thoughtLevel" | "lastError" | "target"> {
   const modelOverride = options?.modelOverride?.trim();
   const thoughtLevelOverride = options?.thoughtLevelOverride?.trim();
-  // 上游 3.16.1：presentation 只投影 mode/model/thoughtLevel/lastError/target，
-  // 归属字段（taskId/title/workspace 等）由调用方拼装；mode 保留 Drora 的 canonical
-  // 归一（与 UI droraSessionProjection、adapter snapshotToMeta 同语义）。
   const meta: Pick<DroraTaskMeta, "mode" | "model" | "thoughtLevel" | "lastError" | "target"> = {
-    mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+    mode: fromDroraMode(snapshot.session.mode),
     // 用户显式切模型或历史模型不可用时，session 操作已经带了新的可用模型。
     // 这类场景要同步覆盖 sqlite 的 task model，否则下次恢复仍会从已删除的历史模型起跳；
     // 普通历史快照仍走最近消息模型优先，避免被误污染的 settings.current 反向污染索引。

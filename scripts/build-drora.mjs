@@ -14,7 +14,7 @@ import { installScriptSource } from "./drora-distribution/installer.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const defaultOutDir = resolve(root, "dist", "drora");
-const defaultBaseUrl = (await loadEndpointEnv()).DRORA_DIST_BASE_URL?.trim() || "";
+const defaultBaseUrl = (await loadEndpointEnv()).ZCODE_DIST_BASE_URL?.trim() || "";
 const packageDirName = "drora";
 const usage = `Usage:
   pnpm build:drora
@@ -237,7 +237,7 @@ async function createTarball({ packageParent, releaseDir, tarballName }) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!options.help && !options.baseUrl)
-    throw new Error("Configure DRORA_DIST_BASE_URL in .env or pass --base-url");
+    throw new Error("Configure ZCODE_DIST_BASE_URL in .env or pass --base-url");
   if (options.help) {
     console.log(usage);
     return;

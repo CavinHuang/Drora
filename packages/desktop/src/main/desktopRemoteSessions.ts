@@ -392,16 +392,7 @@ export function createRemoteWorkspaceSessionManager(options: {
           },
           [port2],
         );
-        // 第四十九轮：server 形态连接的 server-info 随端口元数据透出，
-        // renderer 把它挂进 remote session store，目录步骤据此展示快捷 workspace 列表。
-        // rendererPayload 走上游 strict schema（不含 serverInfo），透传字段在 schema 外展开。
-        win.webContents.postMessage(
-          InternalChannels.ScopedServicePort,
-          descriptor.serverInfo
-            ? { ...rendererPayload, serverInfo: descriptor.serverInfo }
-            : rendererPayload,
-          [port1],
-        );
+        win.webContents.postMessage(InternalChannels.ScopedServicePort, rendererPayload, [port1]);
       } catch (error) {
         clearTimeout(timeout);
         route.pendingRendererAttachment = undefined;

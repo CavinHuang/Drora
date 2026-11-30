@@ -1,7 +1,6 @@
 export * from "./appTools.js";
 export * from "./content.js";
 export * from "./contract.js";
-export * from "./hostActions.js";
 export * from "./hostContract.js";
 export * from "./instance.js";
 export * from "./schemas.js";

@@ -1,6 +1,6 @@
 import type { DroraProvider } from "@drora/shared";
 
-export const DRORA_MODE_OPTION_LABEL_IDS: Record<DroraProvider, Record<string, string>> = {
+export const ZCODE_MODE_OPTION_LABEL_IDS: Record<DroraProvider, Record<string, string>> = {
   glm: {
     default: "mode.label.glm.default",
     build: "mode.label.glm.build",
@@ -11,7 +11,7 @@ export const DRORA_MODE_OPTION_LABEL_IDS: Record<DroraProvider, Record<string, s
   },
 };
 
-export const DRORA_MODE_OPTION_DESCRIPTION_IDS: Record<DroraProvider, Record<string, string>> = {
+export const ZCODE_MODE_OPTION_DESCRIPTION_IDS: Record<DroraProvider, Record<string, string>> = {
   glm: {
     default: "mode.description.glm.default",
     build: "mode.description.glm.build",

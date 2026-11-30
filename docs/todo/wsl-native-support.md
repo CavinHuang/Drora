@@ -243,7 +243,7 @@ ipcMain.handle(PlatformChannels.ListWSLDistros, async () => {
 
 **文件**: `packages/desktop/src/preload/index.ts`
 
-在 `window.drora` 上新增：
+在 `window.zcode` 上新增：
 
 ```typescript
 connectWSL: (options: WSLConnectOptions) =>
@@ -267,7 +267,7 @@ listWSLDistros(): Promise<WSLDistro[]>;
 
 **文件**: `packages/desktop/src/renderer/src/main.tsx`
 
-Desktop 实现接入 `window.drora.connectWSL` / `window.drora.listWSLDistros`。
+Desktop 实现接入 `window.zcode.connectWSL` / `window.zcode.listWSLDistros`。
 
 **文件**: `web/src/main.tsx`
 

@@ -88,7 +88,7 @@ describe("skills/referenceCatalog protocol", () => {
           deps: {
             env: {
               HOME: root,
-              DRORA_STORAGE_DIR: join(root, "cli"),
+              ZCODE_STORAGE_DIR: join(root, "cli"),
             },
           },
           sessions: new Map(),

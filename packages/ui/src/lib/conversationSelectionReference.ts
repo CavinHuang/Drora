@@ -84,119 +84,6 @@ export type ConversationSelectionAppendResult =
   | { ok: false; reason: ConversationSelectionLimitReason };
 
 const ADD_EVENT = "drora:conversation-selection-add";
-const KNOWLEDGE_CITATION_OPEN_EVENT = "drora:knowledge-citation-open";
-
-export type KnowledgeCitationOpenResult =
-  | { ok: true }
-  | {
-      ok: false;
-      /** unavailable：插件面板不在场（未启用/投影缺席/bridge 缺席）——P7 后唯一空态终态。 */
-      reason: "unavailable" | "stale" | "missing" | "forbidden" | "failed";
-    };
-
-export interface KnowledgeCitationOpenEventDetail {
-  targetSessionId: string;
-  workspaceKey: string;
-  receiptId: string;
-  /** Set immediately by exactly one citation-open consumer to acknowledge ownership. */
-  accepted: boolean;
-  /** Turns false on completion or timeout; async handlers must check before navigation. */
-  isActive: () => boolean;
-  /** Claim a one-time wait while the matching workspace lazily mounts the panel consumer. */
-  deferUntilMounted: () => boolean;
-  /** Re-dispatch the same active request after the consumer installed its resolver listener. */
-  retryAfterMount: () => boolean;
-  finish: (result: KnowledgeCitationOpenResult) => void;
-}
-
-/** A hung Vault RPC must not leave a permanent spinner or authorize a late navigation. */
-export const KNOWLEDGE_CITATION_OPEN_TIMEOUT_MS = 15_000;
-const pendingCitationOpens = new Map<string, Promise<KnowledgeCitationOpenResult>>();
-
-/**
- * The only navigation capability is the opaque Receipt, freshly resolved by
- * VaultView. Identical rapid clicks share one in-flight RPC; every request
- * settles even when the Vault accepts but never responds.
- */
-export function requestKnowledgeCitationOpen(input: {
-  targetSessionId: string;
-  workspaceKey: string;
-  receiptId: string;
-}): Promise<KnowledgeCitationOpenResult> {
-  if (!input.targetSessionId.trim() || !input.workspaceKey.trim() || !input.receiptId.trim()) {
-    return Promise.resolve({ ok: false, reason: "unavailable" });
-  }
-  const key = [input.workspaceKey, input.targetSessionId, input.receiptId].join("\0");
-  const pending = pendingCitationOpens.get(key);
-  if (pending) return pending;
-
-  const request = new Promise<KnowledgeCitationOpenResult>((resolve) => {
-    let active = true;
-    let deferredUntilMounted = false;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let detail: KnowledgeCitationOpenEventDetail;
-    const finish = (result: KnowledgeCitationOpenResult): void => {
-      if (!active) return;
-      active = false;
-      if (timeout !== undefined) clearTimeout(timeout);
-      resolve(result);
-    };
-    const ensureTimeout = (): void => {
-      if (!active || timeout !== undefined) return;
-      timeout = setTimeout(
-        () => finish({ ok: false, reason: "failed" }),
-        KNOWLEDGE_CITATION_OPEN_TIMEOUT_MS,
-      );
-    };
-    const dispatch = (): void => {
-      if (!active) return;
-      detail.accepted = false;
-      try {
-        window.dispatchEvent(new CustomEvent(KNOWLEDGE_CITATION_OPEN_EVENT, { detail }));
-      } catch {
-        finish({ ok: false, reason: "failed" });
-        return;
-      }
-      if (detail.accepted || deferredUntilMounted) ensureTimeout();
-      else finish({ ok: false, reason: "unavailable" });
-    };
-    detail = {
-      ...input,
-      accepted: false,
-      isActive: () => active,
-      deferUntilMounted: () => {
-        if (!active || detail.accepted || deferredUntilMounted) return false;
-        deferredUntilMounted = true;
-        ensureTimeout();
-        return true;
-      },
-      retryAfterMount: () => {
-        if (!active || !deferredUntilMounted) return false;
-        deferredUntilMounted = false;
-        dispatch();
-        return true;
-      },
-      finish,
-    };
-    dispatch();
-  });
-  pendingCitationOpens.set(key, request);
-  void request.then(() => {
-    if (pendingCitationOpens.get(key) === request) pendingCitationOpens.delete(key);
-  });
-  return request;
-}
-
-export function getKnowledgeCitationOpenEventName(): string {
-  return KNOWLEDGE_CITATION_OPEN_EVENT;
-}
-
-export function isKnowledgeCitationOpenEvent(
-  event: Event,
-): event is CustomEvent<KnowledgeCitationOpenEventDetail> {
-  return event.type === KNOWLEDGE_CITATION_OPEN_EVENT && event instanceof CustomEvent;
-}
-
 const USER_SELECT_KEYS = new Set(["text", "path", "comment", "agent"]);
 const USER_SELECT_BLOCK_PATTERN = /(?:\n\n)?# userselect:\n```userselect\n([\s\S]*?)\n```\s*$/;
 const LEGACY_BLOCK_PATTERN =
@@ -286,16 +173,13 @@ function readPersistedReferenceScope(
     const persisted = (parsed as PersistedReferenceFile).scopes[sessionId ?? "__draft__"];
     if (!Array.isArray(persisted)) return null;
     // 形状守卫：只收 contentType/text 齐全的条目；坏存储整批丢弃（回落无引用态，
-    // 与旧行为一致，不抛错）。P7 后 markdown 引用不再携带 evidenceReceiptId/
-    // evidenceSource（C5b 生产端拆除），历史存储中的残留字段按条丢弃。
+    // 与旧行为一致，不抛错）。
     const references = persisted.filter(
       (item): item is ConversationSelectionReference =>
         typeof item === "object" &&
         item !== null &&
         typeof (item as { contentType?: unknown }).contentType === "string" &&
-        typeof (item as { text?: unknown }).text === "string" &&
-        (item as { evidenceReceiptId?: unknown }).evidenceReceiptId === undefined &&
-        (item as { evidenceSource?: unknown }).evidenceSource === undefined,
+        typeof (item as { text?: unknown }).text === "string",
     );
     return references.length > 0 ? references : [];
   } catch (error) {
@@ -349,7 +233,12 @@ export function getConversationSelectionReferenceScope(
   if (referencesByScope.has(key)) return referencesByScope.get(key)!;
   // 懒水合：重载后首次读取从持久化快照恢复（D-4）。
   const persisted = readPersistedReferenceScope(sessionId, workspaceKey);
-  if (persisted === null || persisted.length === 0) return [];
+  // 修复依据：空作用域必须返回缓存的 EMPTY_REFERENCES 而非新 [] 字面量。
+  // 本函数是 useSyncExternalStore 的 getSnapshot（useConversationAnnotationScope），
+  // React 契约要求 store 未变时快照引用稳定；返回新 [] 会让每次渲染都被判定为
+  // store 变化并同步强制重渲染，发消息时订阅组件（ConversationAnnotationMarks 等）
+  // 报 Maximum update depth exceeded（同文件 getSentConversationSelections 的既有模式）。
+  if (persisted === null || persisted.length === 0) return EMPTY_REFERENCES;
   referencesByScope.set(key, persisted);
   return persisted;
 }
@@ -446,30 +335,6 @@ export function appendConversationSelectionReference(
   }
   return { ok: true, references: [...current, reference], duplicate: false };
 }
-
-/** Validate a whole batch before mutating the composer scope; never attach only a prefix. */
-export function appendConversationSelectionReferences(
-  current: readonly ConversationSelectionReference[],
-  references: readonly ConversationSelectionReference[],
-): ConversationSelectionAppendResult {
-  if (references.length === 0) return { ok: false, reason: "count" };
-  let next = current;
-  let duplicate = true;
-  for (const reference of references) {
-    const result = appendConversationSelectionReference(next, reference);
-    if (!result.ok) return result;
-    next = result.references;
-    duplicate &&= result.duplicate;
-  }
-  return { ok: true, references: next, duplicate };
-}
-
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C5b/C6）：
-// drora:knowledge-agent-handoff 窗口事件与 collectConversationEvidenceRefs
-// （发送链 evidenceRefs 生产端）已随 VaultView 生产面拆除——插件面板的 handoff 走
-// g9 `drora/openConversationHandoff`（pluginUiModelContext 既有通道），发送链不再
-// 携带 wire 证据引用（evidenceRefs 字段 deprecated，旧账本带 refs 条目由 CLI
-// legacy 探测器 fail-closed 拒绝）。
 
 export function parsePromptConversationSelections(text: string): {
   visibleContent: string;

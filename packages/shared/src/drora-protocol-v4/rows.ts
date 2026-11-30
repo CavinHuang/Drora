@@ -7,7 +7,7 @@ import { z } from "zod";
 import { highspeedMessageMetaSchema } from "../highspeed.js";
 import { executionOutputPreviewSchema } from "../execution-output-preview.js";
 import { timestampSchema, type Timestamp } from "./core.js";
-import { conversationInputSourceSchema, conversationInputIntentSchema } from "./input-intent.js";
+import { conversationInputSourceSchema } from "./input-intent.js";
 import { backgroundResultOriginMetaSchema, workflowLaunchMetaSchema } from "./workflow-row-meta.js";
 import { attachmentRefSchema } from "./attachment-ref.js";
 import { modelSelectionSchema } from "../model-selection.js";
@@ -122,8 +122,6 @@ export const userInputRowSchema = z.object({
   inputOrigin: z.enum(["desktop", "mobile"]).optional(),
   botGroupSource: botGroupInputSourceSchema.optional(),
   conversationQuotes: conversationQuotesSchema.optional(),
-  /** Admission-verified opaque receipts bound to THIS user input and product turn. */
-  evidenceRefs: conversationInputIntentSchema.shape.evidenceRefs,
   // 该输入提交时的执行配置（canonical intent 原样投影）：编辑最后一条消息时载入工具栏，
   // 与排队项编辑一致（docs/ui/composer-edit-mode.md）。旧输入缺省，客户端沿用当前配置。
   modelSelection: modelSelectionSchema.optional(),
@@ -244,7 +242,7 @@ export const toolCallRowSchema = z.object({
 export type ToolCallRow = z.infer<typeof toolCallRowSchema>;
 
 // 分享结果物是会话正式投影的一部分；ref 在本地投影中是受 Host 授权的读取引用，
-// 公开分享投影必须将其替换为 drora-artifact://share/:id，禁止透传本地路径。
+// 公开分享投影必须将其替换为 zcode-artifact://share/:id，禁止透传本地路径。
 export const conversationArtifactTypeSchema = z.enum([
   "pdf",
   "pptx",

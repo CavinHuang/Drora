@@ -14,7 +14,7 @@ describe("prompt attachment provider content order", () => {
   it("resolves an inline PDF into a provider file block and durable artifact", async () => {
     const dataUrl = `data:application/pdf; charset=binary;base64,${Buffer.from("%PDF-1.7\\nbody").toString("base64")}`;
     const writeToolResultArtifact = vi.fn(async () => ({
-      uri: "drora-artifact://pdf-inline-1",
+      uri: "zcode-artifact://pdf-inline-1",
       bytes: dataUrl.length,
       contentType: "text/plain",
       createdAt: new Date(),
@@ -37,14 +37,14 @@ describe("prompt attachment provider content order", () => {
         mediaType: "application/pdf",
         name: "report.pdf",
         dataUrl,
-        source: { uri: "drora-artifact://pdf-inline-1" },
+        source: { uri: "zcode-artifact://pdf-inline-1" },
       },
       metadata: {
-        artifactUri: "drora-artifact://pdf-inline-1",
+        artifactUri: "zcode-artifact://pdf-inline-1",
         storageKind: "artifact",
       },
       mime: "application/pdf",
-      url: "drora-artifact://pdf-inline-1",
+      url: "zcode-artifact://pdf-inline-1",
     });
     expect(writeToolResultArtifact).toHaveBeenCalledOnce();
   });
@@ -60,7 +60,7 @@ describe("prompt attachment provider content order", () => {
       revision: { id: "rev-pdf", mtimeMs: 1, sizeBytes: pdfBytes.byteLength, hash: "hash-pdf" },
     }));
     const writeToolResultArtifact = vi.fn(async () => ({
-      uri: "drora-artifact://pdf-local-1",
+      uri: "zcode-artifact://pdf-local-1",
       bytes: pdfBytes.byteLength,
       contentType: "text/plain",
       createdAt: new Date(),
@@ -97,7 +97,7 @@ describe("prompt attachment provider content order", () => {
         name: "report.pdf",
         source: { kind: "local_file", path: resolve(path) },
       },
-      metadata: { artifactUri: "drora-artifact://pdf-local-1", storageKind: "artifact" },
+      metadata: { artifactUri: "zcode-artifact://pdf-local-1", storageKind: "artifact" },
       mime: "application/pdf",
     });
   });
@@ -876,7 +876,7 @@ describe("prompt attachment provider content order", () => {
           storageKind: "metadata_only",
         },
         mime: "image/*",
-        url: "drora-artifact://prompt-attachment",
+        url: "zcode-artifact://prompt-attachment",
       },
     ] satisfies ResolvedTurnAttachment[]);
 
@@ -1050,15 +1050,16 @@ describe("prompt attachment provider content order", () => {
       },
     );
 
-    // 修复（断言随实现更新）：v3.17.1 起本地引用型附件只回显 `[Attached <mime>: <path>]`
-    // 的极简正文（不读取内容，sizeBytes 保持未定义），元数据 recoverability/mime/url 不变。
     expect(resolved).toMatchObject({
       contentBlock: {
         type: "text",
-        text: `[Attached text/plain: ${path}]`,
+        text: expect.stringContaining(
+          "pasted-text temporary attachment that is deferred to keep the model context small",
+        ),
       },
       metadata: {
         recoverability: "metadata_only",
+        sizeBytes: 8192,
         storageKind: "local_ref",
       },
       mime: "text/plain",
@@ -1105,7 +1106,7 @@ describe("话题历史文本附件", () => {
       [
         {
           type: "file",
-          content: "drora-artifact://history",
+          content: "zcode-artifact://history",
           filename: "topic-history.txt",
           mimeType: "text/plain",
           sourceKind: "topic-history",

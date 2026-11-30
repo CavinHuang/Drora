@@ -1,19 +1,21 @@
 export declare function isBrokerMethod(method: string): boolean;
 export declare function isReadOnlyBrokerMethod(method: string): boolean;
 export interface BrokerRequest {
-    id?: string | null;
+    id?: number | string | null;
     method: string;
     params?: unknown;
 }
 export interface BrokerResponse {
     ok: boolean;
+    id?: number | string | null;
     [key: string]: unknown;
 }
 /** 解析一行 socket 请求；非法输入返回 undefined（宿主侧静默丢弃）。 */
 export declare function parseRequestLine(line: string): BrokerRequest | undefined;
-export declare function okResponse(result: unknown): BrokerResponse;
+export declare function okResponse(result: unknown, id?: number | string | null): BrokerResponse;
 export declare function errorResponse(message: string, options?: {
     code?: string;
+    id?: number | string | null;
 }): BrokerResponse;
 export declare function errorResponseFromException(error: unknown): BrokerResponse;
 export declare function serializeResponse(response: BrokerResponse): string;

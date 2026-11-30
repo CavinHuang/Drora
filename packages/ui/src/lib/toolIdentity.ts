@@ -6,9 +6,7 @@ import {
   type DroraKnownToolName,
   type DroraToolFamily,
 } from "@drora/shared";
-// 包内运行时导入用相对路径（tsconfig 约定）：tsx 按进程 CWD 发现 tsconfig，从仓库根
-// 跑 node --test 时 @/ 别名不可解析（全量门禁失败修复）。
-import { normalizeAskUserQuestionInput, readAskUserQuestionInput } from "./askUserQuestion.js";
+import { normalizeAskUserQuestionInput, readAskUserQuestionInput } from "@/lib/askUserQuestion.js";
 
 export type ToolCallPresentationFamily =
   | DroraToolFamily
@@ -121,7 +119,10 @@ function readRawToolNameCandidates(raw: unknown) {
       readNestedString(raw, ["toolName"]) ??
       readNestedString(raw, ["tool_name"]) ??
       readNestedString(raw, ["name"]),
-    drora: readNestedString(raw, ["_meta", "drora", "toolName"]),
+    // 旧版 Drora 的会话历史里是 _meta.drora（分歧台账 77）：读不到官方命名空间时回退读一次。
+    zcode:
+      readNestedString(raw, ["_meta", "zcode", "toolName"]) ??
+      readNestedString(raw, ["_meta", "drora", "toolName"]),
     claudeCode: readNestedString(raw, ["_meta", "claudeCode", "toolName"]),
     rawKind: readNestedString(raw, ["kind"]),
     rawTitle: readNestedString(raw, ["title"]),
@@ -135,7 +136,7 @@ function isLegacyAgentTool(
   const kind = normalizeLegacyToken(toolCall.kind);
   const title = normalizeLegacyToken(toolCall.title);
   const rawDirect = normalizeLegacyToken(rawNames.direct);
-  const rawDrora = normalizeLegacyToken(rawNames.drora);
+  const rawDrora = normalizeLegacyToken(rawNames.zcode);
   const rawClaude = normalizeLegacyToken(rawNames.claudeCode);
 
   return (
@@ -231,7 +232,7 @@ export function resolveToolCallIdentity(toolCall: ToolIdentityLike): ToolCallIde
     { value: toolCall.toolName, source: "toolName" as const },
     { value: toolCall.kind, source: "kind" as const },
     { value: rawNames.direct, source: "raw" as const },
-    { value: rawNames.drora, source: "raw-drora-meta" as const },
+    { value: rawNames.zcode, source: "raw-drora-meta" as const },
   ]) {
     const identity = identityFromKnownToolName(candidate.value, candidate.source);
     if (identity) {
@@ -241,7 +242,7 @@ export function resolveToolCallIdentity(toolCall: ToolIdentityLike): ToolCallIde
 
   if (isLegacyAgentTool(toolCall, rawNames)) {
     return identityFromLegacyFamily(
-      rawNames.direct ?? rawNames.drora ?? rawNames.claudeCode ?? "Agent",
+      rawNames.direct ?? rawNames.zcode ?? rawNames.claudeCode ?? "Agent",
       "agent",
       "legacy-payload",
     );
@@ -307,7 +308,7 @@ export function resolveToolCallIdentity(toolCall: ToolIdentityLike): ToolCallIde
       toolCall.kind,
       toolCall.title,
       rawNames.direct,
-      rawNames.drora,
+      rawNames.zcode,
       rawNames.claudeCode,
       rawNames.rawKind,
       rawNames.rawTitle,

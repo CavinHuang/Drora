@@ -1,16 +1,15 @@
 import {
   createLocalServices,
-  getAppConfigDir,
+  getCredentialsFilePath,
   type DroraAgentCommandResolver,
 } from "@drora/services/node";
 import { createServerCredentialCipher } from "@drora/shared/credential-security";
-import { join } from "node:path";
 import type { IChannel } from "@drora/rpc";
 import {
   parseServiceAuthorityMode,
-  DRORA_REMOTE_HTTP_PROXY_ENV_KEY,
-  DRORA_REMOTE_NO_PROXY_ENV_KEY,
-  DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
+  ZCODE_REMOTE_HTTP_PROXY_ENV_KEY,
+  ZCODE_REMOTE_NO_PROXY_ENV_KEY,
+  ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY,
 } from "@drora/shared";
 
 export interface CreateStdioServicesOptions {
@@ -28,12 +27,12 @@ export interface RemoteAgentNetworkOptions {
 export function resolveRemoteAgentNetworkFromEnv(
   env: Record<string, string | undefined>,
 ): RemoteAgentNetworkOptions | undefined {
-  if (env[DRORA_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY]?.trim() !== "1") {
+  if (env[ZCODE_REMOTE_RUNTIME_NETWORK_AUTHORITY_ENV_KEY]?.trim() !== "1") {
     return undefined;
   }
   return {
-    httpProxy: env[DRORA_REMOTE_HTTP_PROXY_ENV_KEY]?.trim() || undefined,
-    noProxy: env[DRORA_REMOTE_NO_PROXY_ENV_KEY]?.trim() || undefined,
+    httpProxy: env[ZCODE_REMOTE_HTTP_PROXY_ENV_KEY]?.trim() || undefined,
+    noProxy: env[ZCODE_REMOTE_NO_PROXY_ENV_KEY]?.trim() || undefined,
   };
 }
 
@@ -42,8 +41,9 @@ export async function createStdioServices(options: CreateStdioServicesOptions) {
   const authorityModeParseResult = parseServiceAuthorityMode(env);
   const remoteAgentNetwork = resolveRemoteAgentNetworkFromEnv(env);
   // 旧 stdio 入口也必须在发布 ready 前验证存储，不能在同步到一半时才失败。
+  // cipher 与 createLocalServices 内的凭据服务共用同一路径解析入口。
   const credentialCipherProvider = await createServerCredentialCipher({
-    filePath: join(getAppConfigDir(), "credentials.json"),
+    filePath: getCredentialsFilePath(),
     env,
   });
   // 远程 Desktop 的呈现能力必须从 stdio 入口收到的 authority mode 进入 Services 推导链。

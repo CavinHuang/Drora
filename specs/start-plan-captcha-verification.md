@@ -1,5 +1,10 @@
 # Start Plan 模型请求的阿里云 Captcha 校验（3007 修复）
 
+> **已退役（2026-11-30，分歧台账 85）**：用户裁定「start-plan 验证码 按照 zcode 的实现，不要我们自己的」。
+> 本规格登记的自研采集链（隐藏窗口采集器、host 桥、`StartPlanCaptchaResolver` 端口、`configs.captcha` 解析、两条 host ↔ main 消息）
+> 已全部撤销。官方开源树（v4.0.0）没有验证码实现，对 3007 只做错误归一与提示；官方桌面发行包里的 renderer 版实现不在开源树里。
+> 下文只作历史记录。
+
 ## 背景与根因
 
 `account:bigmodel-start-plan` / `account:zai-start-plan` 的模型请求（`https://zcode.z.ai/api/v1/zcode-plan/anthropic`）在认证通过后仍被拒：

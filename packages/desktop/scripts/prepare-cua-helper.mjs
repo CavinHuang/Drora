@@ -12,7 +12,7 @@
 // 严格 launcher 门（锚官方 Developer ID + TeamID 8A5X4JJ39T）只在
 // DRORA_CUA_HELPER_STRICT_CHAIN=1（未来 Developer ID + spec §七.3 v2 整体
 // 还原）时打开——自签名证书（spec §七.2 2026-09-27 部分裁定）无法满足严格门，
-// 若按 DRORA_ENABLE_MAC_SIGN 关折叠会让签名包的 Helper 恒拒启。
+// 若按 ZCODE_ENABLE_MAC_SIGN 关折叠会让签名包的 Helper 恒拒启。
 // 构建失败即失败：发布构建不允许静默降级为"不带 Helper 的包"。
 import process from "node:process";
 import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";

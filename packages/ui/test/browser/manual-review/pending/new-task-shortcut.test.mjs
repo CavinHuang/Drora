@@ -13,7 +13,7 @@ test(
   { timeout: 180_000 },
   async () => {
     const connection = await chromium.connectOverCDP(
-      process.env.DRORA_E2E_CDP_URL ?? "http://localhost:9229",
+      process.env.ZCODE_E2E_CDP_URL ?? "http://localhost:9229",
     );
     const page = connection
       .contexts()[0]
@@ -21,14 +21,14 @@ test(
       .find((candidate) => /localhost:517/.test(candidate.url()));
     assert.ok(page, "需要运行中的 Drora Dev App");
     const artifacts =
-      process.env.DRORA_E2E_ARTIFACT_DIR ??
+      process.env.ZCODE_E2E_ARTIFACT_DIR ??
       fileURLToPath(
         new URL("../../../../../desktop/.e2e-artifacts/new-task-shortcut/", import.meta.url),
       );
     await mkdir(artifacts, { recursive: true });
     const originalClass = await page.locator("html").getAttribute("class");
-    const row = process.env.DRORA_E2E_TASK_ID
-      ? page.getByTestId(`task-item-${process.env.DRORA_E2E_TASK_ID}`).first()
+    const row = process.env.ZCODE_E2E_TASK_ID
+      ? page.getByTestId(`task-item-${process.env.ZCODE_E2E_TASK_ID}`).first()
       : page.locator("[data-project-id] [data-task-item-key]").first();
     const target = await row.evaluate((element) => ({
       key: element.getAttribute("data-task-item-key"),
@@ -115,7 +115,7 @@ test(
             window.__newTaskShortcutBegin = () => {
               start = performance.now();
             };
-            const dispose = window.drora.onNewTask(() => {
+            const dispose = window.zcode.onNewTask(() => {
               sample.menuEvents++;
               start = performance.now();
             });
@@ -184,7 +184,7 @@ test(
               };
             };
           });
-          if (process.env.DRORA_E2E_TRACE === "1" && index === 0) {
+          if (process.env.ZCODE_E2E_TRACE === "1" && index === 0) {
             await cdp.send("Tracing.start", {
               categories:
                 "devtools.timeline,blink.user_timing,disabled-by-default-devtools.timeline,disabled-by-default-devtools.screenshot",

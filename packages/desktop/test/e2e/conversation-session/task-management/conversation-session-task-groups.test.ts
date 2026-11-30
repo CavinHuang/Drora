@@ -13,7 +13,7 @@ import {
   waitForV4ComposerText,
 } from "#e2e/helpers/v4-conversation";
 import { installHandoffRpcProbe, callHandoffHost } from "#e2e/helpers/remote-project-handoff-probe";
-import { ServiceChannels, DRORA_AGENT_PROVIDER } from "@drora/shared";
+import { ServiceChannels, ZCODE_AGENT_PROVIDER } from "@drora/shared";
 import { TID_TASK_ITEM, testId } from "@drora/shared/test-ids";
 
 declare global {
@@ -62,7 +62,7 @@ describe("任务分组独立视图", () => {
   afterEach(async function () {
     if (this.currentTest?.state === "failed") {
       const failureName = `task-groups-failure-${this.currentTest?.title.split("：")[0]?.replaceAll("/", "_")}`;
-      await browser.saveScreenshot(join(process.env.DRORA_E2E_ARTIFACT_DIR!, `${failureName}.png`));
+      await browser.saveScreenshot(join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `${failureName}.png`));
       const layout = await browser.execute(() => {
         const root = document.querySelector('[data-testid="task-grouped-view"]');
         const viewport = root?.closest("[data-scroll-mask]");
@@ -88,7 +88,7 @@ describe("任务分组独立视图", () => {
         };
       });
       await writeFile(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, `${failureName}.json`),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `${failureName}.json`),
         JSON.stringify(layout, null, 2),
       );
       process.stderr.write(
@@ -205,7 +205,7 @@ describe("任务分组独立视图", () => {
           (locale === "zh-CN" ? "新建分组" : "New group"),
       );
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, `task-groups-${theme}.png`),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `task-groups-${theme}.png`),
       );
     }
     await renamed.$('[data-testid="task-group-menu"]').click({ button: "right" });
@@ -418,6 +418,11 @@ describe("任务分组独立视图", () => {
     this.timeout(45_000);
     await $('[data-testid="sidebar-view-menu"]').click();
     await $('[data-testid="sidebar-view-grouped"]').click();
+    // 失败原因：视图菜单是 modal DropdownMenu，选中后在 Portal 里还有约 100ms 的退场动画，
+    // 期间 Radix 给 body 设 pointer-events:none。日志里选中菜单项到 pointerDown 只隔 68ms
+    // （wdio.log 27.959 → 28.027），按下事件落在不可交互的页面上，dnd-kit 没有激活，
+    // aria-pressed 一直是 null。等菜单项卸载（可观察结果）后再开始拖拽。
+    await $('[data-testid="sidebar-view-grouped"]').waitForExist({ reverse: true });
     await installHandoffRpcProbe();
     const first = await callHandoffHost<{ id: string }>(ServiceChannels.TaskGroups, "save", [
       { title: "E2E_ORDER_A" },
@@ -497,7 +502,7 @@ describe("任务分组独立视图", () => {
       "readTree",
     );
     const cwd = tree.tasks[0]?.workspacePath;
-    const home = process.env.DRORA_E2E_HOME_DIR;
+    const home = process.env.ZCODE_E2E_HOME_DIR;
     // 批量 runner 的 HOME 可能是 .e2e-home、带 runId 或显式根下的 shard 目录；仍只允许写入隔离 E2E HOME。
     if (!isIsolatedE2EHomeDir(home) || !cwd) throw new Error("隔离 HOME 和真实任务目录 required");
     const db = new DatabaseSync(join(home, ".drora/v2/tasks-index.sqlite"));
@@ -524,7 +529,7 @@ describe("任务分组独立视图", () => {
           id,
           now + i,
           now + i,
-          DRORA_AGENT_PROVIDER,
+          ZCODE_AGENT_PROVIDER,
         );
         member.run(group.id, cwd, cwd, id, i, now, now, now);
       }
@@ -575,7 +580,7 @@ describe("任务分组独立视图", () => {
     });
     expect(Math.abs(geometry.header - geometry.top)).toBeLessThan(40);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "task-groups-long-list.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "task-groups-long-list.png"),
     );
     await scroll(false);
     const header = $('[data-task-group-title="E2E_LARGE_GROUP"]');

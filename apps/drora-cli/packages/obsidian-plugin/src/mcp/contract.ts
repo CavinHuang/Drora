@@ -25,7 +25,7 @@ export type ObsidianPluginServerStatus =
 export interface ObsidianPluginServerContract {
   /**
    * 启动 stdio MCP server（宿主经 g1 appService 常驻拉起或会话级 MCP client 直连）。
-   * 前置：进程 env 已注入 DRORA_PLUGIN_DATA（宿主权威）；缺省回落本地推导。
+   * 前置：进程 env 已注入 ZCODE_PLUGIN_DATA（宿主权威）；缺省回落本地推导。
    * 后置：stdin 关闭/SIGTERM/SIGINT 时停 run 事件流与定时器并关 DB（租约 TTL 兜底）。
    * 幂等性：进程级单次调用；重复调用行为未定义。
    */

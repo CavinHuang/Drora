@@ -36,9 +36,9 @@ import {
   SERVER_REMOTE_PROTOCOL_VERSION,
   TOPIC_RESOURCE_RELAY_CHANNEL,
   serverRemoteInfoOutputSchema,
-  DRORA_COMPATIBILITY_MANIFEST,
-  DRORA_RPC_HOST_CAPABILITY_HEADER,
-  DRORA_VERSION,
+  ZCODE_COMPATIBILITY_MANIFEST,
+  ZCODE_RPC_HOST_CAPABILITY_HEADER,
+  ZCODE_VERSION,
   type ServerRemoteInfo,
 } from "@drora/shared";
 import { createHostCapabilityStore, type HostCapabilityStore } from "./hostCapability.js";
@@ -220,11 +220,11 @@ export async function createCoreHttpServer(
   const ingressToken = options.ingressToken?.trim();
   const info: ServerRemoteInfo = serverRemoteInfoOutputSchema.parse({
     serverId: options.serverId ?? hostname() ?? "drora-server",
-    version: DRORA_VERSION,
+    version: ZCODE_VERSION,
     protocolVersion: SERVER_REMOTE_PROTOCOL_VERSION,
     authRequired: Boolean(ingressToken),
     workspaces: [],
-    compatibility: DRORA_COMPATIBILITY_MANIFEST,
+    compatibility: ZCODE_COMPATIBILITY_MANIFEST,
     migration: { failedPathCount: options.migrationFailedPathCount ?? 0 },
     identity: { osUser: resolveServerOsUser(), hostname: hostname() },
     capabilities: {
@@ -285,7 +285,7 @@ export async function createCoreHttpServer(
     })),
   );
   app.use("/ws/host", async (context, next) => {
-    const capability = context.req.header(DRORA_RPC_HOST_CAPABILITY_HEADER);
+    const capability = context.req.header(ZCODE_RPC_HOST_CAPABILITY_HEADER);
     if (!capabilities.consume(capability)) {
       return context.json({ error: "Invalid or expired host capability" }, 401);
     }

@@ -30,7 +30,7 @@ const nativeSearchBuildPlan = nativeSearchReleasePlan.enabled
 // Windows Chrome 导入入口未启用，默认 dev 启动不应把可选 helper 当成本地必需资源。
 // 显式 opt-in 时继续沿用原有按需构建，避免删除未来恢复所需代码。
 const shouldRequireWindowsBrowserImportHelper =
-  target.os === "win32" && process.env.DRORA_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
+  target.os === "win32" && process.env.ZCODE_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
 // CUA 权限浮窗靠 drora-window-bounds 读系统设置窗口 bounds 才能吸附。该 Swift 产物被
 // .gitignore 排除（仓库卫生门禁禁产物入库），生产链 prepare:runtime-assets 会在 darwin 上编它，
 // dev 链也必须 ensure —— 新 checkout、换 worktree 或清过 resources 后二进制缺失，watcher spawn
@@ -99,6 +99,23 @@ const REQUIRED_LOCAL_RUNTIME_ASSETS = [
         },
       ]
     : []),
+  ...(target.os === "win32"
+    ? [
+        {
+          // 预装工具的 Windows 入口都由这个 shim 提供；缺失时入口无法写入。
+          label: "Windows preinstalled entry shim",
+          script: "prepare:preinstalled-entry-shim",
+          isReady: () =>
+            existsSync(
+              join(
+                bundledToolsRoot,
+                "preinstalled-entry-shim",
+                "drora-preinstalled-entry-shim.exe",
+              ),
+            ),
+        },
+      ]
+    : []),
   ...(shouldRequireMacosWindowBounds
     ? [
         {
@@ -108,13 +125,6 @@ const REQUIRED_LOCAL_RUNTIME_ASSETS = [
             existsSync(
               join(desktopRoot, "resources", "macos-window-bounds", "drora-window-bounds"),
             ),
-        },
-        {
-          // §5.6 系统级听写全局触发 key-tap（缺失时能力 fail-closed 置灰）。
-          label: "macOS key tap helper",
-          script: "prepare:macos-key-tap",
-          isReady: () =>
-            existsSync(join(desktopRoot, "resources", "macos-key-tap", "drora-key-tap")),
         },
       ]
     : []),

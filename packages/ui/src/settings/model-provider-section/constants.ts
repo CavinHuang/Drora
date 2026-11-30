@@ -5,10 +5,9 @@ import {
   BUILTIN_MODEL_PROVIDER_IDS,
   createUuid,
   type OAuthProviderId,
-  DRORA_ENV,
+  ZCODE_ENV,
   ZAI_PROVIDER_ID,
   type BuiltinModelProviderId,
-  type ModelCapabilityPurpose,
   type UsageQuotaLimit,
   type UsageEntitlementSubscriptionDetail,
   type UsageEntitlementSnapshot,
@@ -21,9 +20,9 @@ export function generateId(): string {
 }
 
 export const PRESET_SUBSCRIPTION_TIMEOUT_MS = 2 * 60 * 1000;
-export const BIGMODEL_REGISTRATION_URL = buildBigModelApiUrl({ DRORA_ENV }, "/login");
+export const BIGMODEL_REGISTRATION_URL = buildBigModelApiUrl({ ZCODE_ENV }, "/login");
 export const BIGMODEL_CODING_PLAN_PERSONAL_MANAGE_URL = buildBigModelCodingPlanPersonalManageUrl({
-  DRORA_ENV,
+  ZCODE_ENV,
 });
 
 export interface PresetProviderSpec {
@@ -219,16 +218,9 @@ export type ModelProviderNavItem =
       label: string;
       provider: ProviderSettingsFormProvider;
       statusActive: boolean;
-    }
-  | {
-      /** 「模型能力」条目（specs/model-capabilities.md §5.1）：固定五类、固定顺序，不参与 dnd。 */
-      key: string;
-      type: "capability";
-      purpose: ModelCapabilityPurpose;
-      label: string;
     };
 
-export type ModelProviderNavGroupId = "preset" | "custom" | "capabilities";
+export type ModelProviderNavGroupId = "preset" | "custom";
 
 export interface ModelProviderNavGroup {
   id: ModelProviderNavGroupId;

@@ -155,7 +155,7 @@ Electron version、target triplet 和所有文件 digest。
 ### 5.2 Runtime resolver
 
 `windowsCuaDevRuntime.ts` 使用同一个 producer contract/manifest schema 校验开发目录和
-产品资源。产品运行时只信任 app `resources/tools/cua-helper`；`DRORA_CUA_DEV_ROOT` 只作为
+产品资源。产品运行时只信任 app `resources/tools/cua-helper`；`ZCODE_CUA_DEV_ROOT` 只作为
 显式本地开发覆盖，不扫描相邻目录、不下载资源。
 
 ### 5.3 Clean checkout
@@ -273,7 +273,7 @@ Windows live smoke 在自动化门禁后运行，覆盖 WGC、pointer、clipboar
 pnpm exec vitest run packages/desktop/test/windows-cua-helper-assets.test.ts
 pnpm exec vitest run packages/services/test/windowsCuaDevRuntime.test.ts
 pnpm exec vitest run packages/services/test/windowsCuaDevHelperHost.test.ts
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 pnpm typecheck
 pnpm lint
 ```
@@ -300,14 +300,14 @@ pnpm lint
 
 ### 9.2 关系分级
 
-| 等级           | 关系                                          | 原因                                |
-| -------------- | --------------------------------------------- | ----------------------------------- |
-| must-inspect   | drora-cua package -> drora staging/resolver   | producer/consumer 同一运行时契约    |
-| must-inspect   | Host lifecycle -> official plugin credentials | Helper ready 后才可投影 authority   |
-| should-inspect | electron-builder/runtime preparation          | clean checkout 必须可重现           |
+| 等级           | 关系                                          | 原因                                   |
+| -------------- | --------------------------------------------- | -------------------------------------- |
+| must-inspect   | drora-cua package -> drora staging/resolver  | producer/consumer 同一运行时契约       |
+| must-inspect   | Host lifecycle -> official plugin credentials | Helper ready 后才可投影 authority      |
+| should-inspect | electron-builder/runtime preparation          | clean checkout 必须可重现              |
 | invariant-only | macOS Helper/TCC/PiP                          | Windows 迁移不得改变上游 macOS 语义 |
-| invariant-only | web remote shared-host                        | 不新增独立 runtime                  |
-| evidence-only  | Windows live smoke                            | 证明实机行为，不定义产品边界        |
+| invariant-only | web remote shared-host                        | 不新增独立 runtime                     |
+| evidence-only  | Windows live smoke                            | 证明实机行为，不定义产品边界           |
 
 ### 9.3 Graph drift
 
@@ -320,7 +320,7 @@ runtime/Host code seeds；是否“发布可用”仍由本 spec 的 clean-packa
 | ID      | Setup                                      | Action                 | Assertions                                  | 状态               |
 | ------- | ------------------------------------------ | ---------------------- | ------------------------------------------- | ------------------ |
 | WCFR-01 | clean drora-cua latest main                | build/package          | contract、entry、native source 均在 pack 中 | accepted           |
-| WCFR-02 | clean drora checkout + fixed producer SHA  | prepare runtime        | 不依赖 ignored 文件，生成 digest manifest   | accepted           |
+| WCFR-02 | clean drora checkout + fixed producer SHA | prepare runtime        | 不依赖 ignored 文件，生成 digest manifest   | accepted           |
 | WCFR-03 | packaged Windows local desktop             | enable official plugin | Helper ready，30 tools 可调用，退出无孤儿   | accepted           |
 | WCFR-04 | occluded non-minimized test window         | capture                | WGC 返回与 HWND 绑定的非空图片              | accepted           |
 | WCFR-05 | minimized/locked/high-IL target            | capture/action         | fail closed，不伪造成功                     | accepted           |

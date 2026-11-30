@@ -195,6 +195,23 @@ Host 项目仓库在现有创建写事务中分配同 Host 的 `min(position) - 
 手动拖拽 → 当前控制端侧栏偏好；重复目录 / 离线恢复 → 保留已记录位置
 ```
 
+2026-11-12 手机远控（Z.ai App）项目顺序补充：众测反馈桌面侧栏拖动排序后，手机远控项目列表前几项顺序对不上，刷新、重开远控都不变。根因是手动顺序只存在桌面 renderer 的侧栏偏好（`drora-project-sidebar-preferences.order`，键为 `[hostId, projectId]`），手机 App 没有这份偏好，只能按 Host `position` 排（远端 Host 项目在前、本机项目按 position 升序），而拖动不写 position、也不发变更通知。
+
+本条不改变「不向远端回写 position」：远端 Host 的 `projects.position` 被连接同一 Host 的多个控制端共享，且不同 Host 的 position 不可比较，不能表达本地与远端混排。改为由桌面 renderer 上报显示投影：
+
+- 桌面目录 owner（`ProjectDirectoryProvider`，常驻，`isDesktop` 且首次读取完成后）把侧栏实际显示顺序（置顶区在前、普通区在后，本机与远端统一）经 `window-controller.setProjectDisplayOrder({ order: [{ hostId, projectId }] })` 上报。手机 Web 不上报。
+- Host 只接受 `desktop-continuous` attachment 的上报，手机 attachment 调用为空操作；顺序只存在 Window Host 内存，不落盘、不改 position。内容不变不处理；有手机 attachment 时广播一次 `state:projects`（手机 `window-project-changes` 与 broadcast 两条变化流都由它触发），复用手机「收到即重读」。
+- 手机 attachment 的 `project` / `window-project` 频道 `readTree` 在桌面上报过顺序后带顶层 `projectOrder`（完整列表，每个 Host 的 readTree 都带同一份，离线入口也能排到原位）；桌面自己的 readTree 不变。
+- 分组 / 时间线 / 未读视图不展示项目，手机始终使用项目视图的顺序。
+
+兼容：旧 App 忽略 `projectOrder`，行为不变；旧桌面不下发该字段，新 App 回退原排序；Host 重启后在 renderer 再次上报前同样回退。
+
+```text
+桌面拖动 → 侧栏偏好(localStorage) → ProjectDirectoryProvider.projects(置顶在前)
+        → window-controller.setProjectDisplayOrder → Window Host 内存顺序
+        → (有手机 attachment) broadcast state:projects → 手机重读 readTree(+projectOrder) → 按桌面顺序排
+```
+
 PRO01（accepted/pending）：已有项目时创建新项目，侧栏立即排首位，刷新后仍在首位；沿用 `workspace/projects/project-native-directory-picker.test.ts` 的真实创建路径。仓库单测覆盖空库、连续创建、手动重排后新建、编辑/恢复保序以及不同 Host 隔离。不以本地 E2E 声称真实手机/远端传输已验证。
 
 PRO01 验证：`desktop-e2e-20260915130441227-p90013-a508c06fba08fa3a` 1/1 通过，断言保存后与刷新后的实际项目行顺序；相关单测 8 文件 / 54 项通过，root/E2E typecheck、lint（0 errors / 47 既有 warnings）、相对 HEAD 架构检查通过。默认 staging 基线仍有开工前既存的 root resolver unmanaged-new-file；真实远端/手机链路及 Windows/Linux GUI 未复跑。保持 pending。
@@ -243,7 +260,7 @@ PRO02：已有项目 A/B 的手动顺序与 Host 默认顺序不同；手机保�
 
 #### 2026-10-15 旧执行后端会话可见性修复
 
-项目树与既有任务列表/Controller 使用同一执行后端准入规则：只读取 `tasks.provider = DRORA_AGENT_PROVIDER`（当前为 `glm`）的任务。此列是执行后端，不是模型供应商；新导入到当前 CLI 的会话仍保留，不能按 `migration_source` 或标题过滤。项目、置顶、未归类、时间线、归档与未读展示均消费该 Host 项目树，远端在所属 Host 执行相同读取。
+项目树与既有任务列表/Controller 使用同一执行后端准入规则：只读取 `tasks.provider = ZCODE_AGENT_PROVIDER`（当前为 `glm`）的任务。此列是执行后端，不是模型供应商；新导入到当前 CLI 的会话仍保留，不能按 `migration_source` 或标题过滤。项目、置顶、未归类、时间线、归档与未读展示均消费该 Host 项目树，远端在所属 Host 执行相同读取。
 
 根因：迁移为旧行补齐 `cli_*` 后，项目仓库漏掉旧列表的 provider 过滤，使旧后端行可见，Controller 操作前的列表却找不到它。修复只收口读取，不删除旧行、不重写 provider/时间/组织态、不改已发布 migration/checksum；已有迁移 ledger 的库同样立即生效。不按目录是否存在或是否打开 tab 隐藏正常历史。
 
@@ -1282,7 +1299,7 @@ Host readTree + CLI 时间镜像 -> 纯选择器 -> 项目列表 / 最近更新�
 
 桌面验证：`desktop-e2e-20260915131918480-p99856-ceccb6286a056017`，8/8 通过；含 SBV01–05、旧项目交互及 1200/390px 明暗主题截图。相关单测 7 文件 / 45 条通过；`pnpm typecheck`、`pnpm lint`（47 条既有 warning，0 error）及 desktop E2E 类型检查通过。相对 HEAD 的架构检查 0 违规；默认相对 origin/staging 仍有开工前已存在的 `packages/ui/src/root/resolveConversationWorkspaceTarget.ts` 未受管文件错误，本次不改其模块归属。
 
-手机验证：`desktop-e2e-20260915133055419-p10183-be1302f33f03e81a`，1/1 通过；Chrome for Testing 以 390×844、hasTouch/isMobile 访问本仓 Web，经真实 relay/shared-host 完成搜索、两种视图与刷新恢复、任务重开和连续切换保留当前任务，桌面 task 标记及 Host/tab 数断言通过。用例使用隔离 HOME 与既有 synthetic provider fixture；新入口使用 touch tap，菜单关闭后继续下一操作。取 Host 证据后关闭资源管理器，避免检查器持续采样干扰待启动 CLI。通过 `DRORA_E2E_BROWSER_NO_PROXY=1` 与 `DRORA_E2E_MOBILE_BROWSER_EXECUTABLE` 选用测试浏览器直连，未关闭 TLS 校验。
+手机验证：`desktop-e2e-20260915133055419-p10183-be1302f33f03e81a`，1/1 通过；Chrome for Testing 以 390×844、hasTouch/isMobile 访问本仓 Web，经真实 relay/shared-host 完成搜索、两种视图与刷新恢复、任务重开和连续切换保留当前任务，桌面 task 标记及 Host/tab 数断言通过。用例使用隔离 HOME 与既有 synthetic provider fixture；新入口使用 touch tap，菜单关闭后继续下一操作。取 Host 证据后关闭资源管理器，避免检查器持续采样干扰待启动 CLI。通过 `ZCODE_E2E_BROWSER_NO_PROXY=1` 与 `ZCODE_E2E_MOBILE_BROWSER_EXECUTABLE` 选用测试浏览器直连，未关闭 TLS 校验。
 
 范围说明：手机证据为浏览器触屏模拟中的真实 shared-host 链路，不是实体手机；Windows/Linux 快捷键由单测覆盖，未在对应操作系统跑 GUI。跨 Host 同路径/同 taskId 的排序身份由单测覆盖，未新增 SSH/WSL 真机验证。默认 staging 架构基线问题保持单独记录，不记为本次增量通过。
 

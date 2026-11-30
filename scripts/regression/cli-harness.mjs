@@ -351,9 +351,9 @@ async function main() {
         HOME: home,
         ...(side === "drora"
           ? {
-              DRORA_BASE_URL: `http://127.0.0.1:${port}/v1`,
-              DRORA_API_KEY: "mock-key",
-              DRORA_MODEL: "mock-drora",
+              ZCODE_BASE_URL: `http://127.0.0.1:${port}/v1`,
+              ZCODE_API_KEY: "mock-key",
+              ZCODE_MODEL: "mock-drora",
               DRORA_PROVIDER_ID: "anthropic",
             }
           : {

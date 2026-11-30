@@ -1,6 +1,6 @@
 import armsRum from "@arms/rum-electron";
 import {
-  DRORA_VERSION,
+  ZCODE_VERSION,
   type DatabaseStartupState,
   type ArmsCustomEventPayload,
 } from "@drora/shared";
@@ -38,7 +38,7 @@ function send(
       context: {
         deviceMid,
         platform: process.platform,
-        appVersion: DRORA_VERSION,
+        appVersion: ZCODE_VERSION,
         armsEnv: armsRum.getConfig().env === "prod" ? "prod" : "local",
         rendererId: 0,
       },

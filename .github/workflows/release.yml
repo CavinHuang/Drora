@@ -4,7 +4,7 @@ name: Release
 # CLI 单可执行,tag(v*)推送或手动触发;产物汇总为 GitHub Release。
 #
 # 产物形态:
-#   - 正式(tag v*):DRORA_ENV=production,安装包名无 _TEST 后缀,
+#   - 正式(tag v*):ZCODE_ENV=production,安装包名无 _TEST 后缀,
 #     Release 标记为 latest(非 prerelease),附 SHA256SUMS 与 latest.yml
 #     (electron-builder 自动更新通道清单)。
 #   - 手动 nightly:保留 _TEST 后缀与 prerelease 标记,便于区分。
@@ -53,10 +53,10 @@ jobs:
       # 桌面安装包不依赖 mock-cdn 的跨平台 remote 资产(node/pty 等,是远端部署
       # 与 WSL 链路用的;脚本注释明载 Windows build job 应跳过)。skip 后不再
       # 下载 node tarball —— 之前四跑 50 分钟超时全是这一步在 CI 网络下挂死。
-      DRORA_SKIP_REMOTE_ASSETS: "1"
+      ZCODE_SKIP_REMOTE_ASSETS: "1"
       # 正式发布用生产后端身份:安装包名不带 _TEST 后缀,应用连接生产环境。
       # 手动 nightly(dispatch 无 tag)保持 test 后缀以示区分。
-      DRORA_ENV: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'test' }}
+      ZCODE_ENV: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'test' }}
     steps:
       - uses: actions/checkout@v4
       # 版本单一真相源:tag(v*)构建时把 tag 版本写入根 package.json,
@@ -190,7 +190,7 @@ jobs:
           # 会因找不到身份而打包失败。
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.builder-os == 'mac' && secrets.MAC_SIGNING_CERT_P12_BASE64 != '' && 'true' || 'false' }}
           CSC_NAME: ${{ matrix.builder-os == 'mac' && secrets.MAC_SIGNING_CERT_P12_BASE64 != '' && 'Drora Desktop Signing' || '' }}
-          DRORA_ENABLE_MAC_SIGN: ${{ matrix.builder-os == 'mac' && secrets.MAC_SIGNING_CERT_P12_BASE64 != '' && '1' || '' }}
+          ZCODE_ENABLE_MAC_SIGN: ${{ matrix.builder-os == 'mac' && secrets.MAC_SIGNING_CERT_P12_BASE64 != '' && '1' || '' }}
       - name: Cleanup macOS signing keychain
         if: >-
           always() &&

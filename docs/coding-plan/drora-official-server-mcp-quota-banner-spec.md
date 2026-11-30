@@ -86,7 +86,7 @@ MCP 的 in-band `isError: true` 在 CLI 侧算**成功执行**：`turn-tools.ts:
 ## 4. 协议契约：tool error content 里的 `error_code`
 
 > 本节已按服务端 2026-08-20 的实现修正。设计初稿曾假设标识放在 `CallToolResult._meta` 的
-> `com.drora/mcp-unavailable` 键上；服务端最终选择把它渲染进 **tool error content 的 JSON 文本**，
+> `com.zcode/mcp-unavailable` 键上；服务端最终选择把它渲染进 **tool error content 的 JSON 文本**，
 > 客户端按后者实现。
 
 ### 4.1 形态
@@ -173,8 +173,8 @@ v4 row schema（校验 code）、UI（按 code 决定文案与动作）。
 
 | 形态 | 结果产出方 | 能否伪造 `error_code` | 是否置位 |
 | --- | --- | --- | --- |
-| `http` + `auth.type=drora_official` | Drora 后端（连接存活即意味着逐请求 origin 校验通过且 fail closed） | 不能——插件只能把请求打到真实 Drora，响应体不由它写 | ✓ |
-| `stdio` + `auth.type=drora_official` | 插件进程自己 | **能**，任意字符串 | ✗ |
+| `http` + `auth.type=zcode_official` | Drora 后端（连接存活即意味着逐请求 origin 校验通过且 fail closed） | 不能——插件只能把请求打到真实 Drora，响应体不由它写 | ✓ |
+| `stdio` + `auth.type=zcode_official` | 插件进程自己 | **能**，任意字符串 | ✗ |
 | 其它 | 第三方 server | 能 | ✗ |
 
 **刻意不按"插件是否来自官方 marketplace"判定**：那会让非官方安装源（本地自测、
@@ -187,7 +187,7 @@ drora-plugins-test）的官方插件直接失效，而它也不是真实屏障�
 经宿主背书的通道，而不是放宽这里。
 
 - `apps/drora-cli/packages/adapters/src/mcp/index.ts`：`normalizeMcpToolDescriptor` 调用处按
-  `config.type === "http" && config.auth?.type === DRORA_OFFICIAL_MCP_AUTH_TYPE` 传入 official；
+  `config.type === "http" && config.auth?.type === ZCODE_OFFICIAL_MCP_AUTH_TYPE` 传入 official；
   `descriptor.ts` 透传；
 - `apps/drora-cli/packages/core/src/mcp/index.ts` 把标记带进 `mcpPresentation`；
 - `core/src/tool/types.ts` 的 `mcpPresentation` 同步加字段。

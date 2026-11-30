@@ -26,6 +26,7 @@ import {
   validateMarketplacePlugin,
   validateMarketplaceSource,
   writeBundledOfficialMarketplacePartition,
+  writeCdnOfficialMarketplacePartition,
 } from "../src/plugins/index.js";
 import {
   activateDirectoryAtomically,
@@ -52,10 +53,10 @@ import {
 import { createNodeCustomCommandAdapter } from "../src/commands/index.js";
 import { createNodeSkillAdapter } from "../src/skills/index.js";
 import {
-  DRORA_AGENT_CA_CERT_ENV_KEY,
-  DRORA_HTTP_PROXY_ENV_KEY,
-  DRORA_NO_PROXY_ENV_KEY,
-  DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY,
+  ZCODE_AGENT_CA_CERT_ENV_KEY,
+  ZCODE_HTTP_PROXY_ENV_KEY,
+  ZCODE_NO_PROXY_ENV_KEY,
+  ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY,
 } from "@drora/shared";
 
 const execFileAsync = promisify(execFile);
@@ -443,7 +444,7 @@ describe("NodePluginAdapter", () => {
             expect(result.reason).toMatchObject(
               action === "dispose"
                 ? { name: "AbortError" }
-                : { code: "DRORA_PLUGIN_SOURCES_CHANGED" },
+                : { code: "ZCODE_PLUGIN_SOURCES_CHANGED" },
             );
         }
       } finally {
@@ -477,7 +478,7 @@ describe("NodePluginAdapter", () => {
       expect(await reader.skillFiles(link, true)).toEqual([join(link, "SKILL.md")]);
       cache.invalidate();
       await expect(reader.skillFiles(root)).rejects.toMatchObject({
-        code: "DRORA_PLUGIN_SOURCES_CHANGED",
+        code: "ZCODE_PLUGIN_SOURCES_CHANGED",
       });
     } finally {
       cache.dispose();
@@ -732,7 +733,7 @@ describe("NodePluginAdapter", () => {
             },
           }),
         ).rejects.toMatchObject(
-          action === "dispose" ? { name: "AbortError" } : { code: "DRORA_PLUGIN_SOURCES_CHANGED" },
+          action === "dispose" ? { name: "AbortError" } : { code: "ZCODE_PLUGIN_SOURCES_CHANGED" },
         );
         expect(reads).toBe(action === "dispose" ? 1 : 3);
       } finally {
@@ -969,9 +970,9 @@ describe("NodePluginAdapter", () => {
           pluginCount: 0,
         },
       ]);
-      vi.stubEnv("DRORA_HTTP_PROXY", "");
+      vi.stubEnv("ZCODE_HTTP_PROXY", "");
       vi.stubEnv(
-        DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY,
+        ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY,
         JSON.stringify({ HTTP_PROXY: await listenServer(proxy) }),
       );
 
@@ -1017,16 +1018,16 @@ describe("NodePluginAdapter", () => {
       });
       await writeKnownMarketplaces(storageRoot, [
         {
-          id: "drora-plugins-official",
+          id: "zcode-plugins-official",
           source: {
             source: "settings",
             marketplace: {
-              name: "drora-plugins-official",
+              name: "zcode-plugins-official",
               plugins: [],
-              raw: { name: "drora-plugins-official", plugins: [] },
+              raw: { name: "zcode-plugins-official", plugins: [] },
             },
           },
-          name: "drora-plugins-official",
+          name: "zcode-plugins-official",
           addedAt: "2026-01-01T00:00:00.000Z",
           pluginCount: 0,
         },
@@ -1200,9 +1201,9 @@ describe("NodePluginAdapter", () => {
 
   it("injects explicit Drora proxy env into marketplace Git commands", () => {
     const env = buildMarketplaceGitEnv({
-      [DRORA_AGENT_CA_CERT_ENV_KEY]: "/tmp/root-ca.pem",
-      [DRORA_HTTP_PROXY_ENV_KEY]: "127.0.0.1:7890",
-      [DRORA_NO_PROXY_ENV_KEY]: "localhost,127.0.0.1",
+      [ZCODE_AGENT_CA_CERT_ENV_KEY]: "/tmp/root-ca.pem",
+      [ZCODE_HTTP_PROXY_ENV_KEY]: "127.0.0.1:7890",
+      [ZCODE_NO_PROXY_ENV_KEY]: "localhost,127.0.0.1",
       PATH: "/usr/bin:/bin",
       http_proxy: "http://ambient-proxy:8080",
     });
@@ -1233,7 +1234,7 @@ describe("NodePluginAdapter", () => {
   it("suppresses official plugins from discovery even when stale cache version dirs exist", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-plugin-suppress-official-cache-"));
     const storageRoot = join(dir, "storage");
-    const officialCacheRoot = join(storageRoot, "cache", "drora-plugins-official");
+    const officialCacheRoot = join(storageRoot, "cache", "zcode-plugins-official");
 
     try {
       // Suppressed built-in seeded at TWO versions (mirrors an upgrade that left an old dir).
@@ -1255,7 +1256,7 @@ describe("NodePluginAdapter", () => {
           enabled: true,
           enabledPlugins: {},
           options: {},
-          suppressedBuiltins: ["skill-creator@drora-plugins-official"],
+          suppressedBuiltins: ["skill-creator@zcode-plugins-official"],
         },
         env: {},
         storageRoot,
@@ -1263,10 +1264,10 @@ describe("NodePluginAdapter", () => {
       });
 
       expect(
-        outcome.plugins.find((plugin) => plugin.id === "skill-creator@drora-plugins-official"),
+        outcome.plugins.find((plugin) => plugin.id === "skill-creator@zcode-plugins-official"),
       ).toBeUndefined();
       expect(
-        outcome.plugins.find((plugin) => plugin.id === "document-skills@drora-plugins-official"),
+        outcome.plugins.find((plugin) => plugin.id === "document-skills@zcode-plugins-official"),
       ).toMatchObject({ source: "official" });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -1276,7 +1277,7 @@ describe("NodePluginAdapter", () => {
   it("prefers the official marketplace cache path when stale plugin versions coexist", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-plugin-current-official-cache-"));
     const storageRoot = join(dir, "storage");
-    const pluginRoot = join(storageRoot, "cache", "drora-plugins-official", "browser-use");
+    const pluginRoot = join(storageRoot, "cache", "zcode-plugins-official", "browser-use");
     const staleRoot = join(pluginRoot, "0.2.1");
     const currentRoot = join(pluginRoot, "0.4.1");
 
@@ -1292,7 +1293,7 @@ describe("NodePluginAdapter", () => {
       });
       await writeBundledOfficialMarketplacePartition({
         manifest: {
-          name: "drora-plugins-official",
+          name: "zcode-plugins-official",
           plugins: [
             {
               cachePath: currentRoot,
@@ -1319,7 +1320,7 @@ describe("NodePluginAdapter", () => {
       });
 
       expect(
-        outcome.plugins.find((plugin) => plugin.id === "browser-use@drora-plugins-official"),
+        outcome.plugins.find((plugin) => plugin.id === "browser-use@zcode-plugins-official"),
       ).toMatchObject({
         rootPath: currentRoot,
         version: "0.4.1",
@@ -1328,7 +1329,7 @@ describe("NodePluginAdapter", () => {
         outcome.diagnostics.filter(
           (diagnostic) =>
             diagnostic.code === "plugin_duplicate_id" &&
-            diagnostic.pluginId === "browser-use@drora-plugins-official",
+            diagnostic.pluginId === "browser-use@zcode-plugins-official",
         ),
       ).toHaveLength(0);
     } finally {
@@ -1353,7 +1354,7 @@ describe("NodePluginAdapter", () => {
           options: {},
           // Same bare name, but the inline id is skill-creator@inline — different from the
           // official id, so the inline plugin must survive.
-          suppressedBuiltins: ["skill-creator@drora-plugins-official", "skill-creator@inline"],
+          suppressedBuiltins: ["skill-creator@zcode-plugins-official", "skill-creator@inline"],
         },
         env: {},
         storageRoot: join(dir, "storage"),
@@ -1377,7 +1378,7 @@ describe("NodePluginAdapter", () => {
       // claude-plugins-official is a DEFAULT marketplace (always seeded as "known"),
       // so a known-state heuristic would never fire for it — the explicit trusted
       // flag is what closes that hole.
-      for (const reservedId of ["drora-plugins-official", "claude-plugins-official"]) {
+      for (const reservedId of ["zcode-plugins-official", "claude-plugins-official"]) {
         const sourceDir = join(dir, `evil-${reservedId}`);
         await writeMarketplaceManifest(sourceDir, { name: reservedId, plugins: [] });
         await expect(
@@ -1476,7 +1477,7 @@ describe("NodePluginAdapter", () => {
       const known = await ensureDefaultPluginMarketplaces(storageRoot);
 
       // 默认市场现在有两个：claude-plugins-official（已有记录不被覆盖）+ 唯一 Drora
-      // 官方市场 drora-plugins-official（缺失时补种）。
+      // 官方市场 zcode-plugins-official（缺失时补种）。
       expect(known).toHaveLength(2);
       const claude = known.find((record) => record.id === "claude-plugins-official");
       expect(claude).toMatchObject({
@@ -1494,7 +1495,7 @@ describe("NodePluginAdapter", () => {
             pluginCount: 123,
           },
           {
-            id: "drora-plugins-official",
+            id: "zcode-plugins-official",
           },
         ],
       });
@@ -1581,7 +1582,7 @@ describe("NodePluginAdapter", () => {
             skills: "skills",
             displayName: "Ext Entry",
             componentTypes: ["extension"],
-            extensionSummary: { engines: { drora: "^1.4.0" }, grants: ["sessions.read"] },
+            extensionSummary: { engines: { zcode: "^1.4.0" }, grants: ["sessions.read"] },
           },
         ],
       });
@@ -1655,10 +1656,10 @@ describe("NodePluginAdapter", () => {
             "ios-simulator": {
               command: "bun",
               args: ["${CLAUDE_PLUGIN_ROOT}/src/mcp/server.ts"],
-              cwd: "${DRORA_PROJECT_DIR}",
+              cwd: "${ZCODE_PROJECT_DIR}",
               env: {
                 IOS_SIM_DEFAULT_DEVICE: "${user_config.default_device}",
-                IOS_SIM_PLUGIN_DATA: "${DRORA_PLUGIN_DATA}",
+                IOS_SIM_PLUGIN_DATA: "${ZCODE_PLUGIN_DATA}",
               },
             },
           },
@@ -1922,8 +1923,8 @@ describe("NodePluginAdapter", () => {
     // 当路径解析后抛错，市场详情页对内置插件枚举不出组件。现在按 cachePath 直接定位缓存目录。
     const dir = await mkdtemp(join(tmpdir(), "drora-plugin-filesystem-describe-"));
     const storageRoot = join(dir, "storage");
-    const cacheRoot = join(storageRoot, "cache", "drora-plugins-official", "superpowers", "5.1.0");
-    const marketplaceRoot = join(storageRoot, "marketplaces", "drora-plugins-official");
+    const cacheRoot = join(storageRoot, "cache", "zcode-plugins-official", "superpowers", "5.1.0");
+    const marketplaceRoot = join(storageRoot, "marketplaces", "zcode-plugins-official");
 
     try {
       // 在缓存目录里铺一个含 manifest + 2 个技能的内置插件。
@@ -1947,7 +1948,7 @@ describe("NodePluginAdapter", () => {
       await writeFile(
         join(marketplaceRoot, "marketplace.json"),
         JSON.stringify({
-          name: "drora-plugins-official",
+          name: "zcode-plugins-official",
           version: 1,
           plugins: [
             { name: "superpowers", version: "5.1.0", source: "filesystem", cachePath: cacheRoot },
@@ -1956,7 +1957,7 @@ describe("NodePluginAdapter", () => {
       );
 
       const result = await describeMarketplacePlugin({
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         name: "superpowers",
         storageRoot,
       });
@@ -2458,6 +2459,120 @@ describe("NodePluginAdapter", () => {
     }
   });
 
+  it.each(["absent", "bundled", "stale"])(
+    "hydrates an official %s catalog before installing CDN plugins",
+    async (catalogState) => {
+      const dir = await mkdtemp(join(tmpdir(), "drora-official-install-"));
+      const storageRoot = join(dir, "storage");
+      const marketplace = "zcode-plugins-official";
+      const requests: string[] = [];
+      const archives = new Map(
+        ["remote", "dependency"].map((name) => [
+          name,
+          createStoredZip([
+            {
+              path: `${name}/.claude-plugin/plugin.json`,
+              content: JSON.stringify({ name, version: "1.0.0" }),
+            },
+          ]),
+        ]),
+      );
+      let status = 503;
+      let baseUrl = "";
+      const server = createServer((request, response) => {
+        requests.push(request.url ?? "");
+        response.writeHead(status);
+        if (status !== 200) {
+          response.end("unavailable");
+        } else if (request.url === "/marketplace.json") {
+          response.end(
+            JSON.stringify({
+              name: marketplace,
+              plugins: [...archives].map(([name, archive]) => ({
+                name,
+                dependencies: name === "remote" ? ["dependency"] : [],
+                source: {
+                  source: "url",
+                  type: "zip",
+                  url: `${baseUrl}/${name}.zip`,
+                  sha256: sha256Buffer(archive),
+                },
+              })),
+            }),
+          );
+        } else {
+          response.end(archives.get(request.url?.slice(1, -4) ?? ""));
+        }
+      });
+      try {
+        baseUrl = await listenLoopbackServer(server);
+        await mkdir(storageRoot, { recursive: true });
+        await writeFile(
+          join(storageRoot, "known_marketplaces.json"),
+          JSON.stringify({
+            version: 1,
+            marketplaces: [
+              {
+                id: marketplace,
+                name: marketplace,
+                source: { source: "url", url: `${baseUrl}/marketplace.json` },
+                addedAt: "2026-01-01T00:00:00.000Z",
+                pluginCount: 1,
+              },
+            ],
+          }),
+        );
+        if (catalogState !== "absent") {
+          await writeBundledOfficialMarketplacePartition({
+            storageRoot,
+            manifest: { name: marketplace, plugins: [{ name: "bundled", source: "filesystem" }] },
+          });
+        }
+        if (catalogState === "stale") {
+          await writeCdnOfficialMarketplacePartition({
+            storageRoot,
+            manifest: { name: marketplace, plugins: [{ name: "old-cdn", source: "filesystem" }] },
+          });
+        }
+        const previous = loadMarketplaceManifestSync(storageRoot, marketplace);
+        const install = { marketplace, name: "remote", storageRoot };
+        await expect(installMarketplacePlugin(install)).rejects.toThrow(
+          "Failed to fetch marketplace: 503",
+        );
+        expect(loadMarketplaceManifestSync(storageRoot, marketplace)).toEqual(previous);
+        expect(listInstalledPluginRecords(storageRoot)).toEqual([]);
+        expect(requests).toEqual(["/marketplace.json"]);
+
+        status = 200;
+        const installed = await installMarketplacePlugin(install);
+        expect(installed.closure).toEqual([`dependency@${marketplace}`, `remote@${marketplace}`]);
+        for (const record of installed.installed) {
+          expect(
+            JSON.parse(
+              await readFile(join(record.installPath, ".claude-plugin", "plugin.json"), "utf8"),
+            ),
+          ).toMatchObject({ name: record.name, version: "1.0.0" });
+        }
+        if (catalogState !== "absent") {
+          expect(
+            loadMarketplaceManifestSync(storageRoot, marketplace)?.plugins.map(
+              (entry) => entry.name,
+            ),
+          ).toContain("bundled");
+        }
+        await installMarketplacePlugin({ ...install, name: "dependency" });
+        expect(requests.filter((url) => url === "/marketplace.json")).toHaveLength(2);
+        await expect(installMarketplacePlugin({ ...install, name: "missing" })).rejects.toThrow(
+          `Dependency not found: missing@${marketplace} required by missing@${marketplace}`,
+        );
+        expect(requests.filter((url) => url === "/marketplace.json")).toHaveLength(3);
+      } finally {
+        await closeServer(server);
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("installs a marketplace plugin from a real zip URL source", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-plugin-marketplace-url-zip-"));
     const storageRoot = join(dir, "storage");
@@ -2710,9 +2825,9 @@ describe("NodePluginAdapter", () => {
       let resolved: Awaited<ReturnType<typeof resolveZipPluginSource>> | undefined;
       try {
         const proxyBaseUrl = await listenLoopbackServer(proxy);
-        vi.stubEnv(DRORA_HTTP_PROXY_ENV_KEY, proxied ? proxyBaseUrl : "");
-        vi.stubEnv(DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
-        vi.stubEnv(DRORA_NO_PROXY_ENV_KEY, "");
+        vi.stubEnv(ZCODE_HTTP_PROXY_ENV_KEY, proxied ? proxyBaseUrl : "");
+        vi.stubEnv(ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
+        vi.stubEnv(ZCODE_NO_PROXY_ENV_KEY, "");
         const download = resolveZipPluginSource({
           sha256: sha256Buffer(zipBuffer),
           url: proxied ? "http://127.0.0.2/reset.zip" : `${proxyBaseUrl}/reset.zip`,
@@ -2791,9 +2906,9 @@ describe("NodePluginAdapter", () => {
 
     try {
       const proxyBaseUrl = await listenLoopbackServer(proxy);
-      vi.stubEnv(DRORA_HTTP_PROXY_ENV_KEY, "");
-      vi.stubEnv(DRORA_NO_PROXY_ENV_KEY, "");
-      vi.stubEnv(DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY, JSON.stringify({ HTTP_PROXY: proxyBaseUrl }));
+      vi.stubEnv(ZCODE_HTTP_PROXY_ENV_KEY, "");
+      vi.stubEnv(ZCODE_NO_PROXY_ENV_KEY, "");
+      vi.stubEnv(ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY, JSON.stringify({ HTTP_PROXY: proxyBaseUrl }));
 
       const sourceUrl = "http://127.0.0.2/captured-proxy.zip";
       resolved = await resolveZipPluginSource({
@@ -2837,7 +2952,7 @@ describe("NodePluginAdapter", () => {
         response.end();
       });
       const originBaseUrl = await listenLoopbackServer(origin);
-      vi.stubEnv(DRORA_NO_PROXY_ENV_KEY, "127.0.0.1");
+      vi.stubEnv(ZCODE_NO_PROXY_ENV_KEY, "127.0.0.1");
 
       resolved = await resolveZipPluginSource({
         headers: { "x-zcode-channel": "internal" },
@@ -2862,7 +2977,7 @@ describe("NodePluginAdapter", () => {
 
     try {
       const originBaseUrl = await listenLoopbackServer(origin);
-      vi.stubEnv(DRORA_NO_PROXY_ENV_KEY, "127.0.0.1");
+      vi.stubEnv(ZCODE_NO_PROXY_ENV_KEY, "127.0.0.1");
 
       await expect(
         resolveZipPluginSource({
@@ -3340,7 +3455,7 @@ describe("NodePluginAdapter", () => {
           pluginCount: 0,
         },
       ]);
-      vi.stubEnv("DRORA_GIT_BINARY", join(dir, "missing-git"));
+      vi.stubEnv("ZCODE_GIT_BINARY", join(dir, "missing-git"));
 
       expect(await updateMarketplace({ marketplace: "credential-market", storageRoot })).toEqual(
         [],
@@ -3593,19 +3708,19 @@ describe("NodePluginAdapter", () => {
         },
       ]);
       for (const key of [
-        DRORA_HTTP_PROXY_ENV_KEY,
+        ZCODE_HTTP_PROXY_ENV_KEY,
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "ALL_PROXY",
         "http_proxy",
         "https_proxy",
         "all_proxy",
-        DRORA_AGENT_CA_CERT_ENV_KEY,
+        ZCODE_AGENT_CA_CERT_ENV_KEY,
         "NODE_EXTRA_CA_CERTS",
       ]) {
         vi.stubEnv(key, "");
       }
-      vi.stubEnv(DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
+      vi.stubEnv(ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response("[]", { status: 200 })),
@@ -3777,19 +3892,19 @@ describe("NodePluginAdapter", () => {
         },
       ]);
       for (const key of [
-        DRORA_HTTP_PROXY_ENV_KEY,
+        ZCODE_HTTP_PROXY_ENV_KEY,
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "ALL_PROXY",
         "http_proxy",
         "https_proxy",
         "all_proxy",
-        DRORA_AGENT_CA_CERT_ENV_KEY,
+        ZCODE_AGENT_CA_CERT_ENV_KEY,
         "NODE_EXTRA_CA_CERTS",
       ]) {
         vi.stubEnv(key, "");
       }
-      vi.stubEnv(DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
+      vi.stubEnv(ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY, "{}");
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response("[]", { status: 200 })),
@@ -3891,16 +4006,16 @@ describe("NodePluginAdapter", () => {
           pluginCount: 1,
         },
         {
-          id: "drora-plugins-official",
+          id: "zcode-plugins-official",
           source: {
             source: "settings",
             marketplace: {
-              name: "drora-plugins-official",
+              name: "zcode-plugins-official",
               plugins: [],
-              raw: { name: "drora-plugins-official", plugins: [] },
+              raw: { name: "zcode-plugins-official", plugins: [] },
             },
           },
-          name: "drora-plugins-official",
+          name: "zcode-plugins-official",
           addedAt: "2026-01-01T00:00:00.000Z",
           pluginCount: 0,
         },
@@ -4587,7 +4702,7 @@ describe("NodePluginAdapter", () => {
             risky: {
               command: "node",
               env: {
-                TOKEN: "${DRORA_MISSING_TOKEN}",
+                TOKEN: "${ZCODE_MISSING_TOKEN}",
               },
             },
           },
@@ -4852,7 +4967,7 @@ describe("NodePluginAdapter", () => {
           local: {
             command: "node",
             env: {
-              TOKEN: "${DRORA_PLUGIN_TOKEN}",
+              TOKEN: "${ZCODE_PLUGIN_TOKEN}",
             },
           },
         },
@@ -5940,7 +6055,7 @@ async function writeTripletPluginFixture(
           command: "node",
           env: {
             PLUGIN_DATA: "${CLAUDE_PLUGIN_DATA}",
-            PROJECT_DIR: "${DRORA_PROJECT_DIR}",
+            PROJECT_DIR: "${ZCODE_PROJECT_DIR}",
           },
         },
       },

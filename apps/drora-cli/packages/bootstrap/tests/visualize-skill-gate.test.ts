@@ -17,7 +17,7 @@ import type { DroraProtocolAgentServerContext } from "../src/drora-protocol/serv
 import { createWorkspaceDroraApp } from "../src/drora-protocol/workspace-model-runtime.js";
 import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.js";
 
-const VISUALIZE_PLUGIN_ID = "visualize@drora-plugins-official";
+const VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
 const VISUALIZE_SKILL = "visualize:visualize";
 const logger = {
   debug() {},
@@ -34,7 +34,7 @@ describe("visualize protocol-only skill discovery", () => {
     root = await mkdtemp(join(tmpdir(), "drora-visualize-gate-"));
     vi.stubEnv("HOME", root);
     vi.stubEnv("USERPROFILE", root);
-    env = { DRORA_STORAGE_DIR: join(root, "storage") };
+    env = { ZCODE_STORAGE_DIR: join(root, "storage") };
   });
 
   afterEach(async () => {
@@ -204,7 +204,7 @@ describe("visualize protocol-only skill discovery", () => {
     let app: DroraApp | undefined;
     try {
       app = await createRegistryBackedTestApp({
-        env: { ...env, DRORA_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") },
+        env: { ...env, ZCODE_GEN_UI_OUTPUT_ROOT: join(root, "visualizations") },
         includeVisualize: true,
         userConfigPath: configPath,
         sessionStore,

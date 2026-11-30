@@ -75,7 +75,7 @@ function resolveCommitId() {
       .toString()
       .trim();
   } catch {
-    return process.env.DRORA_COMMIT ?? "unknown";
+    return process.env.ZCODE_COMMIT ?? "unknown";
   }
 }
 
@@ -107,8 +107,7 @@ export function readBuildMetadata() {
     return {
       ...metadata,
       minCompatibleVersion:
-        typeof metadata.minCompatibleVersion === "string" &&
-        metadata.minCompatibleVersion.length > 0
+        typeof metadata.minCompatibleVersion === "string" && metadata.minCompatibleVersion.length > 0
           ? normalizeVersion(metadata.minCompatibleVersion)
           : normalizeVersion(metadata.appVersion),
     };

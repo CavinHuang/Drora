@@ -15,7 +15,7 @@ import { DatabaseSync } from "node:sqlite";
  * 1. tasks-index 投影（含 tombstone，清空过任务列表的存量用户不失去资格）；
  * 2. agent 会话库——只查**可确定性镜像**的定位结果（评审三轮 CR-01：不复制 CLI
  *    解析规则，无法确定按"未知"跳过）：
- *    - env DRORA_SESSION_DB_PATH / DRORA_SESSION_DB（双别名并存时按 env 键序取
+ *    - env ZCODE_SESSION_DB_PATH / ZCODE_SESSION_DB（双别名并存时按 env 键序取
  *      后者，与 CLI env adapter 的赋值顺序一致）；
  *    - ~/.drora/cli/config.json 的 storage.sessionDbPath（CLI createConfig 默认
  *      位置在 home，不随 App dataBaseDir 迁移）；
@@ -56,7 +56,7 @@ function resolveMirroredSessionDbPath(path: string, home: string): string | null
 function pickEnvSessionDbPath(env: NodeJS.ProcessEnv): string | undefined {
   let picked: string | undefined;
   for (const [key, value] of Object.entries(env)) {
-    if ((key === "DRORA_SESSION_DB_PATH" || key === "DRORA_SESSION_DB") && value !== undefined) {
+    if ((key === "ZCODE_SESSION_DB_PATH" || key === "ZCODE_SESSION_DB") && value !== undefined) {
       picked = value;
     }
   }

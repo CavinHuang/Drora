@@ -87,7 +87,7 @@
 | retention 状态机 | 瞬态事件在所属 turn 进行中 retain；`TurnStarted(T+1)` 后 `T` 桶淘汰；`T+1` 未结束前 `T+1` 桶保留；非瞬态永不淘汰；rewind 不触发淘汰 |
 | store：seq 单调 | 淘汰后 `getLatestSequenceNumber` 不回退；`append` 返回的 seq 严格递增 |
 | store：读路径 | `getEvents/getEventsAfter` 返回非瞬态 ∪ 窗口内瞬态，按 seq 排序；`deleteSession` 后 `getStats` 归零 |
-| store：性能 | append 10^5 次线性（防回到 O(n²)），用现有 `DRORA_PERF_REPRO=1` 门控写法 |
+| store：性能 | append 10^5 次线性（防回到 O(n²)），用现有 `ZCODE_PERF_REPRO=1` 门控写法 |
 | Port 合同测试 | `describeSessionEventStoreContract(factory)` 同时跑 unbounded 与 turn-window 两种模式，保证接口语义一致 |
 
 ### bootstrap 集成（现有 + 新增）
@@ -103,7 +103,7 @@
 
 ### 内存回归（新增）
 
-`bootstrap/tests/session-event-store-retention.perf.test.ts`：`DRORA_PERF_REPRO=1` 门控，`--expose-gc`，跑 N 个 turn × M 个 delta，断言 `getStats().events ≤ 非瞬态数 + 2 个 turn 的瞬态数`，且 `heapUsed` 增量有界；同一脚本在 unbounded 模式下作为对照输出。
+`bootstrap/tests/session-event-store-retention.perf.test.ts`：`ZCODE_PERF_REPRO=1` 门控，`--expose-gc`，跑 N 个 turn × M 个 delta，断言 `getStats().events ≤ 非瞬态数 + 2 个 turn 的瞬态数`，且 `heapUsed` 增量有界；同一脚本在 unbounded 模式下作为对照输出。
 
 ### 手工 / E2E
 

@@ -11,14 +11,14 @@ https://cdn-zcode.z.ai/zcode/official-plugin/assets/<plugin-name>/icon.png
 例外：部分官方插件的图标随客户端打包，不走 CDN——`packages/ui/src/lib/pluginIconSource.ts` 的
 `OFFICIAL_PLUGIN_ICON_BY_ID` 按完整 stable ID 命中 `packages/ui/src/assets/plugin-icons/<name>.png`
 （目前是插件创建器、PDF、文档、演示文稿、电子表格、图片搜索、设计、Visualize）。内置「设计」插件
-（`design@drora-plugins-official`）没有 `listing.icon`、CDN 上也没有 `design/icon.png`，只靠这里的本地资源（2026-11-06）。
+（`design@zcode-plugins-official`）没有 `listing.icon`、CDN 上也没有 `design/icon.png`，只靠这里的本地资源（2026-11-06）。
 
-Visualize（`visualize@drora-plugins-official`）使用本地 `visualize.png`：蓝青色圆角柱形与上升曲线，图片自带不透明浅蓝背景，外层圆角仍由共用容器裁切。
+Visualize（`visualize@zcode-plugins-official`）使用本地 `visualize.png`：蓝青色圆角柱形与上升曲线，图片自带不透明浅蓝背景，外层圆角仍由共用容器裁切。
 商店列表、详情和其他共用图标入口按完整官方身份使用同一资源；个人来源的同名插件不匹配。
 保持现有图标尺寸与容器，深浅主题均保留原图颜色，不反相。验收在 390px / 1200px、
 Zai Light / Zai Dark 下检查图片加载、详情图标及小尺寸识别度。
 
-`computer-use` 复用已发布的 `assets/drora-cua/icon.png`。插件标识从 `drora-cua`
+`computer-use` 复用已发布的 `assets/zcode-cua/icon.png`。插件标识从 `drora-cua`
 改为 `computer-use` 后，CDN 资源目录仍保留原名；不能随插件标识拼接出尚未发布的
 `computer-use/icon.png`（会返回 404）。图标路径与插件标识可以独立维护。
 

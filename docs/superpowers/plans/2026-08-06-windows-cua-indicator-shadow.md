@@ -174,7 +174,7 @@ git commit -m "fix(cua): render natural Windows indicator shadow"
 停止当前 `@drora/desktop dev:local-cli` 进程树，然后用以下环境变量启动隐藏 dev 进程：
 
 ```powershell
-$env:DRORA_CUA_DEV_ROOT = "C:\Users\dev\drora-cua"
+$env:ZCODE_CUA_DEV_ROOT = "C:\Users\dev\drora-cua"
 pnpm --filter @drora/desktop dev:local-cli
 ```
 

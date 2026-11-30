@@ -1,5 +1,7 @@
 # Obsidian Vault 阶段二：真抽离 Spec（本体零 vault 实现）
 
+> **2026-11-29 裁定（分歧台账 80）**：本文件 §6 为插件开的宿主平台扩展**全部撤销**——g9 双向动作桥、g4 只读上下文键、g1 app 级常驻服务、g3 工具级 deferred 声明、g7 原生模块随包，以及插件 hooks 的打包态入口与卸载保留数据；§1-C6 保留的旧会话兼容面（`evidenceRefs`／`evidenceReceiptId`）与对话里的知识引用渲染一并撤销，旧数据由迁移 `9003_strip_legacy_knowledge_evidence` 清键。插件仍是 Drora 的内置插件（登记保留），面板侧对缺失的宿主动作显式降级。下文涉及这些扩展的段落保留为设计记录，不再描述现行实现。
+
 来源：用户终裁（2026-11-11）推翻阶段一「宿主实现保留」模型：「我们的要求是把 Obsidian
 vault 的实现，抽离成 drora 的 ui 插件，而不是耦合在 drora 的本体」。本文件是阶段二的
 单一事实源；`specs/obsidian-vault-plugin-extraction.md`（阶段一）降级为**中间态**：
@@ -119,7 +121,7 @@ React 组件**（i18n/主题/交互按插件页面能力重设计）：
   Proposal、vault 门面（obsidian-vault 迁入件）。vault-config/vault-focus 读写不变
   （本就在插件数据目录）。
 - **数据目录**：`knowledge-index.sqlite`（v1-v6 全表）、向量存储、bge 模型全部落
-  `<~/.drora>/cli/data/obsidian@drora-plugins-official/`（插件数据目录，DRORA_PLUGIN_DATA
+  `<~/.drora>/cli/data/obsidian@zcode-plugins-official/`（插件数据目录，ZCODE_PLUGIN_DATA
   env 既有注入）；index_lease/fencing 随迁（进程内持有，g8 §6）。
 - **并发模型（评审 2 轮 H2 修正）**：**DB 级 index_lease/fencing 原样保留**——代码
   随 C1 物理迁移零成本，继续按 knowledge.md §5b.3/A05（两真实进程 writer 竞争→旧
@@ -198,6 +200,23 @@ React 组件**（i18n/主题/交互按插件页面能力重设计）：
   不变 → 索引/向量/账本零损失零重建。旧路径留空壳不删（用户手工清理，spec 不自动
   删本体数据根目录）。两 spec 矛盾已消解：模型路径以 `localEmbeddingPort.ts:26-28`
   数据根口径为准，随本迁移一并进插件目录。
+- **MCP 连接归属（v4.0.0 S4）**：stdio 客户端可能先创建一次性进程执行 `server/discover`。探测只发布能力，迁移由收到首个工具或资料业务请求的正式进程启动，每进程只启动一次。该进程在迁移期间返回 `migrating`，搬完后用同一份进程内事实返回 `ok/plugin` 与 `migration.phase=completed`。并发正式进程仍由已有文件锁仲裁。
+
+```mermaid
+sequenceDiagram
+    participant C as MCP 客户端
+    participant P as 探测进程
+    participant S as 正式进程
+    participant D as 迁移文件锁与知识库
+    C->>P: server/discover
+    P-->>C: 发布能力
+    C->>S: 首次工具或资料请求
+    S->>D: 取得迁移锁并搬迁旧库
+    S-->>C: 迁移期间返回 migrating
+    D-->>S: 完成，保留迁移结果
+    S-->>C: 后续状态返回 ok/plugin 和 completed
+```
+
 - **迁移门**：插件 server 工具面在迁移未完成时返回结构化 `migrating` 状态；P8 验收
   「升级后首启自动搬迁、零手工、数据计数一致」。
 
@@ -291,7 +310,7 @@ knowledge-mcp-mapping.md`（含 onRunUpdated 订阅/轮询裁定与 g9 四动作
   关闭（与 K-JEV-8 凭据缺失同语义）。本体侧原件行为不变；插件 Jev userConfig 静态化
   接线归后续批次。5 个 Jev vitest 随迁后全绿（均注入 fake，不依赖缺省路径）。
 - **manifest 0.4.0 + appService 生效**：`.zcode-plugin/plugin.json` +mcpServers.
-  knowledge（stdio，`${DRORA_PLUGIN_ROOT}/dist/mcp/server.js`）；官方定义 0.3.0→
+  knowledge（stdio，`${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js`）；官方定义 0.3.0→
   0.4.0，P1 的 `appService:{server:"knowledge"}` 声明自此实际生效。ui.surfaces 现状
   （app 级宿主面板）不动——webview session 形态是 P5、hostPanelId 拆除是 P7（C4）。
 - **g7 打包面**：obsidian-plugin 新增依赖 `onnxruntime-node`/`onnxruntime-common`
@@ -586,7 +605,7 @@ knowledge-mcp-mapping.md`（含 onRunUpdated 订阅/轮询裁定与 g9 四动作
 | B5 vault_neighbors core handler+反向协议                             | **改造**                                 | 能力逻辑随 C1 迁插件 server，工具形态改 MCP（§4）                                                                                                                                                   |
 | B6 N1-N4 能力逻辑                                                    | **改造**                                 | 逻辑随服务进程；UI 段在 webview 重建（N2/N3/N4 写入仍走 L1/门面 CAS/L2 分级，语义不变）                                                                                                             |
 | B7 清单对账                                                          | **改造**                                 | P8 按 C10 重对账                                                                                                                                                                                    |
-| D1a 宿主能力独立开关（缺省开）                                       | **保留**                                 | 语义映射为「插件 hooks 缺省关 + server/面板随 appService/ui.surfaces 在场」；用户可关                                                                                                               |
+| D1a 宿主能力独立开关（缺省开）                                       | **退役（2026-11-29，分歧台账 76 R1）**  | 语义映射为「插件 hooks 缺省关 + server/面板随 appService/ui.surfaces 在场」；用户可关                                                                                                               |
 | D2 Jev 留模型能力域                                                  | **被终裁推翻→改造**                      | decision/ 随 C1 迁插件；档案热刷新/设置页表单不再适用，配置走 userConfig（等价损失 §11-D8）                                                                                                         |
 | D3 证据 gate 留 CLI 主管道                                           | **被终裁推翻→拆除**                      | gate 数据面（本体 DB）消失；语义随迁插件工具内复验（§4.2，收窄如实记录）                                                                                                                            |
 | D4 会话引用面留主程序                                                | **被终裁推翻→拆分（评审 2 轮 H3 修正）** | C5b 生产端拆除随面板走；**C5a 渲染端保留本体**（通用 chat 面消费 receipt 投影，非 vault 实现——「webview 内等价重建」对 chat 消费宿结构性不成立，撤销原表述）；citation 打开经 g9 双向 openWith 路由 |
@@ -612,7 +631,7 @@ spec）延续且升级（插件数据目录现含知识库，D6）。
   `vault_neighbors`（snake，实码 `contracts/src/tools/vault-neighbors.ts:111`）、
   `vaultSearch`、`vaultNeighbors`、`obsidian-vault`、`obsidianVault`、
   `IObsidianVaultService`、`vaultConfig`（实码 `obsidian-vault/config.ts:9`）、
-  `vault-config`、`obsidian@drora-plugins-official`（实码
+  `vault-config`、`obsidian@zcode-plugins-official`（实码
   `obsidianVaultService.ts:44`）、`knowledge-index`、`KNOWLEDGE_INDEX_DB_FILE_NAME`、
   `bge-small-zh`、`knowledgeJev`、`decision-jev`、`knowledge/neighbors`、
   `knowledge/search`（协议键）。
@@ -680,3 +699,7 @@ receipts 数/审核账本行数与迁移前一致）→ vaultId/sourceEpoch 不�
 与 `specs/obsidian-knowledge.md`（行为契约）继续有效，其中 §1b（装配归属变更）标注
 被本文件 §1 清除清单取代。冲突裁决：实现归属与物理位置以本文件为准，行为语义以
 两份行为 spec 为准。
+
+### 12.1 补记：Highspeed 强制入队补写 conversationQuotes（2026-11-29，分歧台账 76 R17）
+
+`apps/drora-cli/packages/bootstrap/src/drora-protocol-v4/commands/handlers/session-flow.ts` 在 Highspeed 模型强制入队（不直跑）的路径上给排队条目补写 `conversationQuotes`（提交 398785a4f 引入），让排队条目保留证据引文链；官方自 v3.15.1 起该路径不写。这是有意分歧，回归用例见该处理器同目录的 v4-native-queue 测试。

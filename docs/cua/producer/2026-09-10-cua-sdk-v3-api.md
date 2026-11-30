@@ -544,7 +544,7 @@ function bindTarget(t: number | Vec2, ctx: TargetSession): ResolvedTarget;
 ```
 Worker（模型代码）
   globalThis.cua / App                     ← 重写：scripts/computer-use-client.mjs
-       │  bridge.call(method, input)        ← 不变（Symbol drora.node-repl.computer-use-bridge）
+       │  bridge.call(method, input)        ← 不变（Symbol zcode.node-repl.computer-use-bridge）
        ▼
 shared host：CuaRuntimePool                 ← 不变
   └─ ComputerUseRuntime.execute({toolName, arguments, context})
@@ -745,7 +745,7 @@ surface 精确断言：
 ### 7.6 bootstrap 模板
 
 ```js
-const root = process.env.DRORA_CUA_PLUGIN_ROOT ?? process.env.DRORA_PLUGIN_ROOT
+const root = process.env.ZCODE_CUA_PLUGIN_ROOT ?? process.env.ZCODE_PLUGIN_ROOT
   ?? process.env.CLAUDE_PLUGIN_ROOT;
 const { join } = await import("node:path");
 const { pathToFileURL } = await import("node:url");
@@ -779,7 +779,7 @@ await app.getAXState();
 
 S0a 可以立即开工，不依赖任何模型面决定。S0b 先做能让后续改动面小一半。
 S0c 必须在 S1 之前，因为 `paste` 依赖它。
-灰度开关 `DRORA_CUA_SDK_SURFACE=v1|v3`（默认 v1，观察期后翻 v3）。
+灰度开关 `ZCODE_CUA_SDK_SURFACE=v1|v3`（默认 v1，观察期后翻 v3）。
 
 ---
 
@@ -794,7 +794,7 @@ S0c 必须在 S1 之前，因为 `paste` 依赖它。
 | S0c 回滚会一起回滚 `paste` | S1 起的 `paste` 测试在 `paste` 方法缺失时跳过而非失败（§7.3） |
 | 原生 `paste` 三平台各写一份，工作量与回归面比 host 侧组合大 | 换来的是少两个 broker 原语 + 修掉还原竞态（§6.6）；S0c 只做 `text`，`md`/`html` 推到 S5 |
 | `getAXState()` 返回 string 使「发现元素」多一个 round trip | `app.elements()` 兜底；S4 已结论为提升为文档化成员（§4.2） |
-| `possibly_sent` 从文本提示变 throw，Electron/Chromium 可能高频抛错 | S1 先只**统计**（照旧 resolve + 打点频率），确认基线后再翻；保留 `DRORA_CUA_POSSIBLY_SENT=throw\|warn` |
+| `possibly_sent` 从文本提示变 throw，Electron/Chromium 可能高频抛错 | S1 先只**统计**（照旧 resolve + 打点频率），确认基线后再翻；保留 `ZCODE_CUA_POSSIBLY_SENT=throw\|warn` |
 | 放开 delta 后模型复用旧索引 | delta 也签发新 `stateId`；索引由 SDK 用当前 `stateId` 解析；stale 一律 fail-closed（比今天更严） |
 | 自动 emit 与宿主 structured sink 双写导致重复输出 | 沿用现有 `hostProjectionResult` / `imageAuthorityResult` 边界；`format-model-facing-budget.test.ts` 扩一条重复检测 |
 | 绑定不跨 cell 被误解为「状态丢了」 | 文档明写「每 cell 重新 `getApp`，UI 状态与 stateId 由 host 保留」；reattach 只输出一行 |

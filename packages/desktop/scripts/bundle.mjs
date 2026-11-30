@@ -43,7 +43,7 @@ const runtimeModuleLookupRoots = [
 const pnpmCommand = "pnpm";
 const DEFAULT_TARGET_OS = "mac";
 const DEFAULT_TARGET_ARCH = "arm64";
-const desktopDistDir = process.env.DRORA_DESKTOP_DIST_DIR || "dist";
+const desktopDistDir = process.env.ZCODE_DESKTOP_DIST_DIR || "dist";
 const desktopDistRoot = resolve(desktopRoot, desktopDistDir);
 const desktopProductIdentity = resolveDesktopProductIdentity(process.env);
 
@@ -158,7 +158,7 @@ export function resolveElectronMirror(env = process.env) {
 
 export function createElectronRuntimeMirrorEnv(mirror) {
   return {
-    DRORA_ELECTRON_RUNTIME_MIRROR: mirror,
+    ZCODE_ELECTRON_RUNTIME_MIRROR: mirror,
     // @electron/get 的 Electron runtime 环境变量是全局读取的。
     // 如果传给 electron-builder 主进程，会覆盖 dmg-builder 等 generic artifact 的 mirrorOptions。
     ELECTRON_MIRROR: "",
@@ -217,8 +217,8 @@ export function createElectronBuilderBinariesMirrorEnv(mirror) {
 
 export function createBundleProcessEnvs({ os, arch, electronMirror, electronBuilderMirror }) {
   const commonEnv = {
-    DRORA_TARGET_OS: os,
-    DRORA_TARGET_ARCH: arch,
+    ZCODE_TARGET_OS: os,
+    ZCODE_TARGET_ARCH: arch,
     ...createElectronRuntimeMirrorEnv(electronMirror),
   };
   const clearedElectronBuilderEnv = createElectronBuilderBinariesMirrorEnv("");
@@ -302,8 +302,8 @@ function printHelp() {
   -h, --help                   查看帮助
 
 环境变量:
-  DRORA_TARGET_OS              与 --os 等价
-  DRORA_TARGET_ARCH            与 --arch 等价
+  ZCODE_TARGET_OS              与 --os 等价
+  ZCODE_TARGET_ARCH            与 --arch 等价
 `);
 }
 
@@ -325,10 +325,10 @@ function normalizeArch(rawArch) {
 
 function parseArgs(argv) {
   const options = {
-    os: process.env.DRORA_TARGET_OS ?? null,
-    arch: process.env.DRORA_TARGET_ARCH ?? null,
-    skipPrepare: process.env.DRORA_SKIP_PREPARE === "1",
-    skipBuild: process.env.DRORA_SKIP_BUILD === "1",
+    os: process.env.ZCODE_TARGET_OS ?? null,
+    arch: process.env.ZCODE_TARGET_ARCH ?? null,
+    skipPrepare: process.env.ZCODE_SKIP_PREPARE === "1",
+    skipBuild: process.env.ZCODE_SKIP_BUILD === "1",
     dryRun: false,
     positionals: [],
   };

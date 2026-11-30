@@ -51,8 +51,8 @@ function createHarness(
 
 const BASE_REQUEST = {
   mcpKey: "image-search",
-  pluginId: "drora-tools@drora-plugins-official",
-  targetOrigin: "https://mcp.drora.example",
+  pluginId: "drora-tools@zcode-plugins-official",
+  targetOrigin: "https://mcp.zcode.example",
 };
 
 describe("official mcp auth headers port", () => {
@@ -101,8 +101,8 @@ describe("official mcp auth headers port", () => {
       droraProtocolMethods.interactionRequestOfficialMcpAuthHeaders,
       expect.objectContaining({
         mcpKey: "image-search",
-        pluginId: "drora-tools@drora-plugins-official",
-        targetOrigin: "https://mcp.drora.example",
+        pluginId: "drora-tools@zcode-plugins-official",
+        targetOrigin: "https://mcp.zcode.example",
       }),
       expect.anything(),
       expect.anything(),

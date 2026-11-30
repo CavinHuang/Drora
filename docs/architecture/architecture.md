@@ -29,7 +29,7 @@ remote topology、Root props 或 conversation 数据流；当前事实请读
 同样已经失效的内容包括：
 
 - `Root` 通过 `credentialStore` / `onConnectRemote` props 直接装配平台能力；
-- UI 使用 `window.drora` 或 service concrete singleton；
+- UI 使用 `window.zcode` 或 service concrete singleton；
 - credential 可以经 platform bridge 直接暴露给 renderer；
 - task list、conversation rows、queue、stop/fork availability 由 renderer store 统一拥有；
 - remote workspace 可以只按 `workspacePath` 识别。

@@ -266,7 +266,7 @@ Expected: PASS.
 
 ```ts
 type WorkbenchSessionDragPayload = {
-  kind: "drora/session";
+  kind: "zcode/session";
   sessionId: string;
   workspacePath: string;
   workspaceIdentity?: string;

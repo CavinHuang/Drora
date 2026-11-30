@@ -23,7 +23,7 @@ export function resolvePlatformBinaryName(binaryName: string, platform: string):
   return platform === "win32" ? `${binaryName}.exe` : binaryName;
 }
 
-export const DRORA_AGENT_RUNTIME: DroraAgentRuntimeDescriptor = {
+export const ZCODE_AGENT_RUNTIME: DroraAgentRuntimeDescriptor = {
   binaryKind: "native-binary",
   binaryEnvVar: "GLM_BINARY_PATH",
   bundledResourceDir: "glm",
@@ -32,7 +32,7 @@ export const DRORA_AGENT_RUNTIME: DroraAgentRuntimeDescriptor = {
   nativeConfigDir: ".drora/cli",
   nativeConfigFileName: "config.json",
   missingBinaryMessage:
-    "[Drora Agent] glm binary 未找到，请设置 DRORA_AGENT_WORKDIR、GLM_BINARY_PATH 或先准备 GLM 运行时资源",
+    "[Drora Agent] glm binary 未找到，请设置 ZCODE_AGENT_WORKDIR、GLM_BINARY_PATH 或先准备 GLM 运行时资源",
   resolveEntrySegments: (platform) => [resolvePlatformBinaryName("drora-agent", platform)],
   nodeBundleEntryFile: "drora.cjs",
   resolveNodeBundleSegments() {
@@ -41,5 +41,5 @@ export const DRORA_AGENT_RUNTIME: DroraAgentRuntimeDescriptor = {
 };
 
 export function getDroraAgentRuntime(): DroraAgentRuntimeDescriptor {
-  return DRORA_AGENT_RUNTIME;
+  return ZCODE_AGENT_RUNTIME;
 }

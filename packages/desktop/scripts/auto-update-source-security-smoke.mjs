@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { build } from "esbuild";
 import { _electron } from "playwright-core";
 
@@ -14,10 +13,6 @@ const toPosixSpecifier = (p) => p.split("\\").join("/");
 
 const desktopDir = resolve(import.meta.dirname, "..");
 const repoRoot = resolve(desktopDir, "../..");
-// 直读 workspace 内 package.json（根 node_modules 不链接 @drora/shared，createRequire 走不通）。
-const sharedExports = JSON.parse(
-  readFileSync(resolve(repoRoot, "packages/shared/package.json"), "utf8"),
-).exports;
 const require = createRequire(resolve(desktopDir, "package.json"));
 const useAppImageUpdater = process.argv.includes("--appimage");
 const useNsisUpdater = process.argv.includes("--nsis");
@@ -54,12 +49,12 @@ import pkg from 'electron-updater';
 import { initAutoUpdater } from './src/main/autoUpdater.ts';
 import { setSecuritySmokeOrigin } from 'security-smoke-origin';
 import { extractDeepLinkUrlFromArgs } from './src/main/desktopDeepLinkUrl.ts';
-const scenario = JSON.parse(process.env.DRORA_SECURITY_SCENARIO);
-const root = process.env.DRORA_SECURITY_ROOT;
+const scenario = JSON.parse(process.env.ZCODE_SECURITY_SCENARIO);
+const root = process.env.ZCODE_SECURITY_ROOT;
 app.setPath('userData', root);
 Object.defineProperty(app, 'isPackaged', { value: scenario.packaged });
-process.env.DRORA_AUTO_UPDATE_DEV = '1';
-process.env.DRORA_AUTO_UPDATE_DEV_VERSION = '3.17.0';
+process.env.ZCODE_AUTO_UPDATE_DEV = '1';
+process.env.ZCODE_AUTO_UPDATE_DEV_VERSION = '3.17.0';
 const { autoUpdater } = pkg;
 // 普通 Linux Electron 没有 APPIMAGE，打包态模拟不会经过产品的开发态激活逻辑。
 // 只激活隔离夹具的更新器，保留 scenario.packaged 作为更新源安全边界的被测输入。
@@ -87,7 +82,7 @@ async function listen(label) {
   const argv = ['app'];
   const env = {};
   if (scenario.input === 'argv') argv.push('--drora-update-feed-url=' + override.url);
-  if (scenario.input === 'env') env.DRORA_UPDATE_FEED_URL = override.url;
+  if (scenario.input === 'env') env.ZCODE_UPDATE_FEED_URL = override.url;
   if (scenario.input === 'deep-link') argv.push('--', 'zcode://x', '--drora-update-feed-url=' + override.url);
   // D5：本仓无 startup-config feed 覆盖机制（上游该函数随 manifest 链属删除面）。
   const updateFeedSource = null;
@@ -185,13 +180,6 @@ async function listen(label) {
   platform: "node",
   format: "cjs",
   external: ["electron", "electron-updater", "semver"],
-  // 修复原因（win32 + 子路径双缺陷）：上游用 alias 把 @drora/shared 指到 index.ts——
-  // ① alias 值是 Windows 反斜杠路径时 esbuild 说明符解析失败；② esbuild 的 alias 会对
-  // 子路径做前缀拼接（@drora/shared/credential-security → index.ts/credential-security），
-  // 本仓 autoUpdater 依赖图经 services 引入多个 @drora/shared/<sub> 子路径（POSIX CI 同样
-  // 会失败）。改为插件内显式解析：主入口映射 index.ts 并保留官方 origin 覆盖语义，
-  // 子路径按 src/<sub>.ts → src/<sub>/index.ts 顺序落位。
-  // v3.18.2 上游同步删除了 alias 行（与本仓插件显式解析方案收敛一致），注释保留载因。
   plugins: [
     {
       name: "security-smoke-official-origin",
@@ -212,20 +200,9 @@ async function listen(label) {
           contents:
             "export * from " +
             JSON.stringify(toPosixSpecifier(resolve(repoRoot, "packages/shared/src/index.ts"))) +
-            '; export { origin as DEFAULT_DRORA_ENDPOINT_ORIGIN } from "security-smoke-origin";',
+            '; export { origin as DEFAULT_ZCODE_ENDPOINT_ORIGIN } from "security-smoke-origin";',
           resolveDir: desktopDir,
         }));
-        api.onResolve({ filter: /^@drora\/shared\// }, (args) => {
-          const sub = args.path.slice("@drora/shared/".length);
-          // 子路径入口以 packages/shared/package.json exports 为单一出处（credential-security
-          // 等目录入口是 module.ts/contract.ts，不一定是 index.ts）。
-          const mapped = sharedExports[`./${sub}`];
-          assert.ok(mapped, `@drora/shared/${sub} 不在 shared exports 映射内`);
-          return { path: toPosixSpecifier(resolve(repoRoot, "packages/shared", mapped)) };
-        });
-        // @napi-rs/keyring 的平台子包带 .node 二进制，无法进 bundle；smoke 在真实
-        // Electron + packages/desktop/node_modules 下运行，运行时按 external 解析。
-        api.onResolve({ filter: /^@napi-rs\/keyring/ }, (args) => ({ path: args.path, external: true }));
       },
     },
     ...(useAppImageUpdater || useNsisUpdater
@@ -262,28 +239,6 @@ async function listen(label) {
         }));
       },
     },
-    {
-      // 修复原因（cjs 打包 × 本仓依赖图）：services/shared 侧 13 处 createRequire(import.meta.url)
-      // 在 format=cjs 下 import.meta 被 esbuild 置空，模块加载即抛 ERR_INVALID_ARG_VALUE
-      // （上游依赖图不含这些模块所以没暴露）。重写为 cjs 全局 __filename——require 解析
-      // 基准变为 bundle 文件所在目录，对这些模块只用于裸说明符解析（原生模块等），语义等价。
-      name: "security-smoke-cjs-import-meta",
-      setup(api) {
-        api.onLoad({ filter: /\.[cm]?tsx?$/ }, async (args) => {
-          if (!/[\\/]packages[\\/]/.test(args.path)) return undefined;
-          const source = await readFile(args.path, "utf8");
-          if (!source.includes("import.meta.")) return undefined;
-          const loader = args.path.endsWith(".tsx") ? "tsx" : "ts";
-          return {
-            contents: source
-              .replaceAll("import.meta.url", "__filename")
-              .replaceAll("import.meta.dirname", "__dirname"),
-            loader,
-            resolveDir: dirname(args.path),
-          };
-        });
-      },
-    },
   ],
 });
 
@@ -293,8 +248,8 @@ for (const scenario of cases) {
   await mkdir(root);
   const env = {
     ...process.env,
-    DRORA_SECURITY_SCENARIO: JSON.stringify(scenario),
-    DRORA_SECURITY_ROOT: root,
+    ZCODE_SECURITY_SCENARIO: JSON.stringify(scenario),
+    ZCODE_SECURITY_ROOT: root,
     NODE_PATH: resolve(repoRoot, "node_modules"),
   };
   delete env.ELECTRON_RUN_AS_NODE;

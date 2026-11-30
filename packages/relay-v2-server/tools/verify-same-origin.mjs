@@ -47,11 +47,12 @@ const OFFICIAL_ORIGIN = "https://zcode.z.ai";
 /** 官方域 redirect 推导的完整字面量（好构建中不应出现；判别式与 verify-v4-build.mjs:35 一致） */
 const OFFICIAL_REDIRECT = `${OFFICIAL_ORIGIN}/remote/v4`;
 /**
- * 坏构建（漏设 DRORA_ENDPOINT_ORIGIN）时 define 解析出的内联 env 对象条目形状
- * （与 verify-v4-build.mjs:42-43 同款：只认「名字后紧跟引号值」，源码回退链不受影响）
+ * 坏构建（漏设 ZCODE_ENDPOINT_ORIGIN）时 define 解析出的内联 env 对象条目形状
+ * （与 verify-v4-build.mjs 同款：只认「名字后紧跟引号值」，源码回退链不受影响）。
+ * 2026-11-29 随台账 77 的键名回官方同步（分歧台账 78 续二），修复依据见 verify-v4-build.mjs 头注。
  */
 const OFFICIAL_BAKE_SHAPE =
-  /VITE_DRORA_(?:BASE_URL|ENDPOINT_ORIGIN)[`"']https:\/\/zcode\.z\.ai[`"']/;
+  /VITE_ZCODE_(?:BASE_URL|ENDPOINT_ORIGIN)[`"']https:\/\/zcode\.z\.ai[`"']/;
 
 const withTimeout = (promise, ms, label) =>
   Promise.race([
@@ -337,8 +338,8 @@ async function ensureWebDist(repoRoot, webRoot) {
     cwd: repoRoot,
     env: {
       ...process.env,
-      VITE_DRORA_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
-      DRORA_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
+      VITE_ZCODE_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
+      ZCODE_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -474,7 +475,7 @@ async function main() {
     const bodies = await Promise.all(assets.map(async (path) => readFile(path, "utf8")));
     assert(
       bodies.some((body) => body.includes(SELF_HOSTED_ORIGIN)),
-      `产物未烘焙自建域 ${SELF_HOSTED_ORIGIN}——检查构建是否漏设 DRORA_ENDPOINT_ORIGIN（spec §8.2 实测注记）`,
+      `产物未烘焙自建域 ${SELF_HOSTED_ORIGIN}——检查构建是否漏设 ZCODE_ENDPOINT_ORIGIN（spec §8.2 实测注记）`,
     );
     const officialRedirectHit = assets.findIndex((_, index) =>
       bodies[index].includes(OFFICIAL_REDIRECT),
@@ -486,7 +487,7 @@ async function main() {
     const bakeShapeHit = assets.findIndex((_, index) => OFFICIAL_BAKE_SHAPE.test(bodies[index]));
     assert(
       bakeShapeHit < 0,
-      `${assets[bakeShapeHit]} 的内联 env 仍是官方域（VITE_DRORA_BASE_URL/ENDPOINT_ORIGIN → ${OFFICIAL_ORIGIN}）`,
+      `${assets[bakeShapeHit]} 的内联 env 仍是官方域（VITE_ZCODE_BASE_URL/ENDPOINT_ORIGIN → ${OFFICIAL_ORIGIN}）`,
     );
     out(`[9/9] ⑤ 产物烘焙非官方域通过（扫描 ${assets.length} 个文本资产）`);
     out("同源链路验证通过：页面/资产 200 + 无凭据 401 + healthz 五字段 + 非官方域烘焙");

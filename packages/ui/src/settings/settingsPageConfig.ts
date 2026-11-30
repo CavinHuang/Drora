@@ -24,12 +24,11 @@ import {
   HardDrive,
   Keyboard,
   FileSearch,
-  Mic,
   RefreshCw,
   User,
 } from "lucide-react";
 // 包内运行时导入用相对路径（tsconfig 约定）：tsx 按进程 CWD 发现 tsconfig，从仓库根
-// 跑 node --test 时 @/ 别名不可解析（全量门禁失败修复）。
+// 跑 node --test 时 packages/ui/tsconfig.json 的 @/ 别名不可解析，node --test 全量门禁因此挂掉。
 import { isSettingsSectionEnabled, type SettingsSectionId } from "../lib/settingsNavigation.js";
 import type { Theme } from "@/useTheme.js";
 
@@ -162,14 +161,6 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "settings.browser.title",
     groupId: "basics",
   },
-  // 原型导航顺序：浏览器之后才是远程设备；电脑控制继续紧随其后并受灰度门禁。
-  {
-    id: "remoteDevices",
-    icon: HardDrive,
-    titleId: "settings.remoteDevicesTitle",
-    contentTitleId: "settings.remoteDevicesTitle",
-    groupId: "basics",
-  },
   // 电脑控制紧跟「浏览器」：两者都是给 Agent 用的本机操控入口，
   // 放在基础设置里让用户在同一处理解「控制浏览器 / 控制整台电脑」的关系。
   {
@@ -178,15 +169,15 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     titleId: "settings.computerUse.title",
     groupId: "basics",
   },
-  // 语音（听写/播报）紧跟「电脑控制」：同属输入/输出能力配置，收在基础设置。
-  // specs/voice-agent-integration.md §6.1；入口/播报默认关，隐私披露确认门见 §6.2。
+  // 远程设备放在电脑控制下方，保持浏览器与电脑控制两个本机操控入口相邻。
   {
-    id: "voice",
-    icon: Mic,
-    titleId: "settings.voice.title",
+    id: "remoteDevices",
+    icon: HardDrive,
+    titleId: "settings.remoteDevicesTitle",
+    contentTitleId: "settings.remoteDevicesTitle",
     groupId: "basics",
   },
-  // 键盘快捷键紧跟「电脑控制」：同属本机操控/效率配置，收纳在基础设置尾部。
+  // 键盘快捷键收纳在基础设置尾部，位于远程设备之后。
   {
     id: "shortcuts",
     icon: Keyboard,

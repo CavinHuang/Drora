@@ -109,7 +109,7 @@
 | --- | --- | --- | --- | --- |
 | A1 | low | low未复核 | 引擎判别字面量（"webSpeech"\|"remote"、"system"\|"cloud"）未进 shared/contracts 常量区，5 处 wire/schema 位点独立书写且无两侧互检 parity；新增引擎（additive 路径）需手工同步 5 处，漏一处即 schema 间静默分叉。当前无运行时破损，属未来扩展风险。**定级说明（修订轮）**：按 AGENTS.md「契约键单一出处」红线衡量（wire 协议字段字面量多点独立书写），此属红线违例模式，不构成豁免；记 low 仅反映「运行时无破损 + 修复机械（收敛常量区 + parity 扩展）」，已列 P2 修复批次 | input-intent.ts:50、validationAppSettings.ts:534/:675（voiceAsrEngine 两 schema）、:540/:680（voiceTtsEngine 两 schema）、protocol.ts:303/:307；`packages/shared/src/contracts/contract.test.ts` 只单向钉（:125 拒 "whisper"、:91 缺省值 voiceAsrEngine="webSpeech"）；对照 VOICE_SETTINGS_KEYS 已有 parity 单测（同文件 :69-93，实跑 13/13） |
 | A2 | low | low未复核 | 两个新测试 id 裸字面量未登记 shared test-ids.ts，与同组件直接先例（CUA 入口 TID_V4_COMPOSER_CUA_ENTRY 走共享常量）及本批 TID_VOICE_ANN_STOP 自身做法不一致；E2E 以字符串重复耦合，任一侧改名 E2E 静默失效 | V4ComposerVoiceEntry.tsx:146 硬编码 "v4-composer-voice-entry"、VoiceSection.tsx:140 硬编码 "voice-entry-toggle"；E2E voice-composer-entry.test.ts:39/:48/:72/:86/:92/:106 裸字面量 |
-| A3 | low | low未复核 | 已提交单测内遗留 3 处调试用 console.error（DEBUG 字样、无断言作用），污染测试输出；与 C5 同源（同一问题两维度各自立项，修复一次即可）。生产代码零 console、零 window.drora（grep 核实） | useVoiceAnnouncement.wiring.test.ts:249/:414/:424 |
+| A3 | low | low未复核 | 已提交单测内遗留 3 处调试用 console.error（DEBUG 字样、无断言作用），污染测试输出；与 C5 同源（同一问题两维度各自立项，修复一次即可）。生产代码零 console、零 window.zcode（grep 核实） | useVoiceAnnouncement.wiring.test.ts:249/:414/:424 |
 
 ### 4.3 代码标准维度（1 medium / 5 low）
 

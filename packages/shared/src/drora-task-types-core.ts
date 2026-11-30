@@ -146,43 +146,18 @@ export interface DroraTaskGoalChangedPatch {
 }
 // ---- Drora task 模式 ----
 
-/** 兼容旧扩展类型名：v3.15 的存储/协议模式域以官方 DroraTaskMode 为准。 */
-export type DroraCanonicalTaskMode = DroraTaskMode;
-
-/** legacy permissionMode 词（default/acceptEdits/dontAsk/bypassPermissions）是
- * 原版桌面投影 uYa（zcode.cjs @14452100）的合法输入域——本地持久化的旧任务/
- * automation 数据可能携带；消费侧（sessionModeOptions/toDroraMode）负责归一到
- * wire 面 canonical 四档，本类型只承诺“能进来的词”。
- */
 export type DroraTaskMode =
+  | "default"
   | "yolo"
   | "guarded"
   | "plan"
   | "edit"
-  | "auto"
-  | "autoEdit"
-  | "build"
-  | "default"
   | "acceptEdits"
+  | "auto"
   | "dontAsk"
-  | "bypassPermissions";
-
-/** legacy 词 → canonical 归一（原版 uYa 投影语义：dontAsk|bypassPermissions→yolo、
- * default|acceptEdits|auto|autoEdit→build；其余透传）。canonical 值原样返回。 */
-export function normalizeDroraTaskMode(mode: DroraTaskMode): DroraCanonicalTaskMode {
-  switch (mode) {
-    case "dontAsk":
-    case "bypassPermissions":
-      return "yolo";
-    case "default":
-    case "acceptEdits":
-    case "auto":
-    case "autoEdit":
-      return "build";
-    default:
-      return mode;
-  }
-}
+  | "bypassPermissions"
+  | "autoEdit"
+  | "build";
 
 export type DroraOffPeakRunType = "init" | "resume";
 
@@ -339,7 +314,7 @@ export interface DroraTaskMeta {
   workspacePurpose?: import("./workspacePurpose.js").WorkspacePurpose;
   createdAt: number;
   updatedAt: number;
-  mode: DroraCanonicalTaskMode;
+  mode: DroraTaskMode;
   model?: string;
   /**
    * task 级推理强度。
@@ -650,6 +625,8 @@ export interface DroraToolCallUpdate {
   input?: unknown;
   content?: unknown;
   error?: string;
+  /** 工具终态的错误码（CLI ErrorPayload.code ?? type）；只用于 telemetry 归一，不展示。 */
+  errorCode?: string;
   /** agent ToolCallUpdate 原始 payload，调试协议字段时以此为准 */
   raw: unknown;
   pluginMetadata?: { pluginId: string; component: "mcp" };
@@ -944,7 +921,7 @@ export interface DroraSessionInfoUpdate {
    */
   apiRetry?: DroraApiRetryStatus | null;
   /**
-   * drora-cli 通过兼容 session_info_update._meta.drora.target 投影的 /goal 状态补丁。
+   * drora-cli 通过兼容 session_info_update._meta.zcode.target 投影的 /goal 状态补丁。
    * `undefined` 表示本次没有 target 变化；`target: null` 表示清空。
    */
   target?: DroraTaskGoalChangedPatch;

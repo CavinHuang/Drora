@@ -16,6 +16,7 @@ import {
   buildWorkspaceHookBundleSnapshot,
   createWorkspaceHookSourceInput,
   readWorkspaceHookProjectSources,
+  readWorkspaceHookScriptStates,
   resolveWorkspaceHookRuntimeRoot,
   workspaceHooksConfigSchema,
   type WorkspaceHookBundleSnapshotData,
@@ -47,7 +48,7 @@ const trustIdentityFs: WorkspaceHookTrustIdentityFs = {
 };
 
 const SETTINGS_FILE = "settings.json";
-const DRORA_CONFIG_FILE = "config.json";
+const ZCODE_CONFIG_FILE = "config.json";
 const HOOK_EVENTS: readonly HookEvent[] = [
   "SessionStart",
   "UserPromptSubmit",
@@ -79,7 +80,7 @@ function getRootDir(source: SettingsDirectorySource, workspacePath?: string): st
 function getConfigPath(source: SettingsDirectorySource, workspacePath?: string): string {
   return join(
     getRootDir(source, workspacePath),
-    source === "drora" ? DRORA_CONFIG_FILE : SETTINGS_FILE,
+    source === "drora" ? ZCODE_CONFIG_FILE : SETTINGS_FILE,
   );
 }
 
@@ -275,6 +276,8 @@ async function loadHooksImpl(
     workspacePath,
     sources: projectSources,
     runtimeRoot,
+    // 与 Runtime 同一入口脚本绑定（D24），Settings 展示的 digest 才能与 Agent 的 Trust 判定一致。
+    scriptStates: await readWorkspaceHookScriptStates({ workspacePath, sources: projectSources }),
   });
   const persistentTrust = await readPersistentWorkspaceHookTrustDigests(trustIdentity, logger);
   const persistentTrustedDigests = persistentTrust.digests;

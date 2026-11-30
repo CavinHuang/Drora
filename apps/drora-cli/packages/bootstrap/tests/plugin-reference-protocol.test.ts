@@ -141,8 +141,8 @@ describe("plugins/referenceCatalog protocol", () => {
 
   it("serves the live workspace catalog when no sessionId is provided (draft picker)", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-plugin-reference-workspace-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "cli");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "cli");
     try {
       const result = await getPluginReferenceCatalog({} as DroraProtocolAgentServerContext, {
         workspace: { workspacePath: root, workspaceKey: root },
@@ -154,10 +154,10 @@ describe("plugins/referenceCatalog protocol", () => {
         expect(entry.pluginId).toBe(`${entry.name}@${entry.marketplace}`);
       }
       const droraGuide = result.plugins.find(
-        (entry) => entry.pluginId === "drora-guide@drora-plugins-official",
+        (entry) => entry.pluginId === "drora-guide@zcode-plugins-official",
       );
       expect(droraGuide?.icon).toBe(
-        "https://cdn-zcode.z.ai/zcode/official-plugin/assets/drora-guide/icon.png",
+        "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png",
       );
       // 内置 seed listing 的本地化显示名沿 display-only 通道进入 catalog，
       // 供 Picker 中文搜索/展示（插件 @ 引用中文搜索）。
@@ -184,8 +184,8 @@ describe("plugins/referenceCatalog protocol", () => {
         enriched.plugins.find((x) => x.pluginId === droraGuide?.pluginId)?.descriptionI18n,
       ).toEqual(droraGuide?.descriptionI18n);
     } finally {
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });

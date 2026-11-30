@@ -36,30 +36,6 @@ export { useTestActions } from "./test-actions.js";
 export type { TestActions } from "./test-actions.js";
 export { StoreProvider, useDroraStore } from "./store/StoreProvider.js";
 export type { DroraState } from "./store/index.js";
-
-// R3 移动壳（docs/web-remote-control/web-remote-control-architecture.md。
-export {
-  MobileLoadingCard,
-  MobileConnectionStatusCard,
-  MobileFailureCard,
-  MOBILE_FAILURE_CARD_TONES,
-  mobileFailureCodeFromWire,
-  MobileHomeShell,
-  MobileTaskShell,
-} from "./mobile/index.js";
-export type {
-  MobileConnectionPhase,
-  MobileFailureCardTone,
-  MobileFailureCode,
-  MobileLoadingCardProps,
-  MobileConnectionStatusCardProps,
-  MobileFailureCardProps,
-  MobileHomeShellProps,
-  MobileHomeShellTask,
-  MobileHomeShellWorkspace,
-  MobileHomeConnectionState,
-  MobileTaskShellProps,
-} from "./mobile/index.js";
 export {
   bindRemoteWorkspacePath,
   getRemoteWorkspaceSession,

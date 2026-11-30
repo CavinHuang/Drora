@@ -1,5 +1,5 @@
 // 远控展示适配层：复用 v4 实时消息列表，不在 UI 包里持有 relay 或会话状态。
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { GitChangeSourceId, GitRepositorySummary, Locale } from "@drora/shared";
 import type {
   CommandAck,
@@ -13,13 +13,11 @@ import type { ModelSelectionView } from "@drora/services";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { DroraIntlProvider } from "@/i18n/IntlProvider.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings.js";
-import { ConversationStatusPanel } from "@/v4/ConversationStatusPanel.js";
+import { ComposerStatusRow, ConversationStatusPanel } from "@/v4/ConversationStatusPanel.js";
 import { ConversationTimeline } from "@/v4/ConversationTimeline.js";
 import { TeamConversationSummary } from "@/team/index.js";
 import { useRemoteTeamHistoryConnection } from "@/hooks/useRemoteTeamHistoryConnection.js";
-import { buildConversationStatusPanelModel } from "@/v4/conversationStatusPanelModel.js";
 import type { ConversationRowRenderContext } from "@/v4/conversationRowContext.js";
-import type { ChatViewSummaryPanelVariant } from "@/v4/legacyChatViewTypes.js";
 import { PluginReferenceIconProvider } from "@/v4/pluginReferenceIconContext.js";
 import type { AssistantFeedbackHandler } from "@/v4/ConversationRowView.js";
 
@@ -104,29 +102,11 @@ export function RemoteConversationTimeline({
     workspaceIdentity,
     sessionId: sessionKey,
   });
-  const [statusPanelVariant, setStatusPanelVariant] = useState<ChatViewSummaryPanelVariant | null>(
-    null,
-  );
-  const statusModel = useMemo(
-    () =>
-      buildConversationStatusPanelModel({
-        workspacePath,
-        gitSummary,
-        gitDirtyFileCount,
-        gitWorktreeChangeSummary,
-        goal: statusSnapshot?.goal ?? null,
-        plan: statusSnapshot?.plan ?? null,
-        backgroundWorks: statusSnapshot?.backgroundWorks ?? [],
-        runningSubagents: statusSnapshot?.subagents?.running ?? [],
-      }),
-    [workspacePath, gitSummary, gitDirtyFileCount, gitWorktreeChangeSummary, statusSnapshot],
-  );
-  const statusPanelLayout =
-    !statusModel.hasContent || statusPanelVariant === "mini"
-      ? "none"
-      : statusPanelVariant === "panel"
-        ? "inline"
-        : "auto";
+  // 修复原因（上游 v4.0.0 适配）：上游把状态面板改成输入框上方的胶囊行，删掉了
+  // layoutMode / summaryPanelVariantOverride / onVariantChange 与 ConversationTimeline 的
+  // summaryPanelLayout，摘要变体状态随之作废；胶囊只在有内容时渲染，不再需要先用
+  // buildConversationStatusPanelModel().hasContent 判空。本远端回放组件照上游
+  // SessionPane 的只读形态，把状态胶囊包进 ComposerStatusRow（同一输入框一次只开一个详情）。
   const rowContext = useMemo<ConversationRowRenderContext>(
     () => ({
       workspacePath,
@@ -158,35 +138,34 @@ export function RemoteConversationTimeline({
       <TooltipProvider delayDuration={0}>
         <PluginReferenceIconProvider value={null}>
           <div className="@container/conversation relative flex min-h-0 flex-1 flex-col">
-            <ConversationStatusPanel
-              workspacePath={workspacePath}
-              workspaceIdentity={workspaceIdentity}
-              gitSummary={gitSummary}
-              gitDirtyFileCount={gitDirtyFileCount}
-              gitWorktreeChangeSummary={gitWorktreeChangeSummary}
-              onRefreshGit={onRefreshGit}
-              onOpenGitReview={onOpenGitReview}
-              goal={statusSnapshot?.goal ?? null}
-              plan={statusSnapshot?.plan ?? null}
-              backgroundWorks={statusSnapshot?.backgroundWorks ?? []}
-              runningSubagents={statusSnapshot?.subagents?.running ?? []}
-              // §21 A4（2026-10-24，specs/agents-team.md）：手机远控状态面此前漏传 team
-              // prop——team 分区整体缺席（连 hasContent 一起消失），与 §19 契约 6B 登记的
-              // 「不可点事实行」退化形态不符。数据面就绪（RemoteStatusSnapshot 的 Pick 含
-              // "team"）；不传 onOpenTeamPanel（手机远端 timeline 无 shell 导航端口），
-              // 即得不可点退化事实行——模型层既有过滤照常（TEAM_LIVE_STATUSES 只收在途）。
-              team={statusSnapshot?.team ?? null}
-              layoutMode={statusPanelLayout}
-              summaryPanelVariantOverride={statusPanelVariant}
-              onVariantChange={setStatusPanelVariant}
-              onPauseGoal={
-                statusSnapshot?.availability?.pauseGoal.allowed ? onPauseGoal : undefined
-              }
-              onResumeGoal={
-                statusSnapshot?.availability?.resumeGoal.allowed ? onResumeGoal : undefined
-              }
-              onCancelBackgroundWork={onCancelBackgroundWork}
-            />
+            <ComposerStatusRow key={sessionKey}>
+              <ConversationStatusPanel
+                workspacePath={workspacePath}
+                workspaceIdentity={workspaceIdentity}
+                gitSummary={gitSummary}
+                gitDirtyFileCount={gitDirtyFileCount}
+                gitWorktreeChangeSummary={gitWorktreeChangeSummary}
+                onRefreshGit={onRefreshGit}
+                onOpenGitReview={onOpenGitReview}
+                goal={statusSnapshot?.goal ?? null}
+                plan={statusSnapshot?.plan ?? null}
+                backgroundWorks={statusSnapshot?.backgroundWorks ?? []}
+                runningSubagents={statusSnapshot?.subagents?.running ?? []}
+                // §21 A4（2026-10-24，specs/agents-team.md）：手机远控状态面此前漏传 team
+                // prop——team 分区整体缺席，与 §19 契约 6B 登记的「不可点事实行」退化形态
+                // 不符。数据面就绪（RemoteStatusSnapshot 的 Pick 含 "team"）；不传
+                // onOpenTeamPanel（手机远端 timeline 无 shell 导航端口），即得不可点退化
+                // 事实行——模型层既有过滤照常（TEAM_LIVE_STATUSES 只收在途）。
+                team={statusSnapshot?.team ?? null}
+                onPauseGoal={
+                  statusSnapshot?.availability?.pauseGoal.allowed ? onPauseGoal : undefined
+                }
+                onResumeGoal={
+                  statusSnapshot?.availability?.resumeGoal.allowed ? onResumeGoal : undefined
+                }
+                onCancelBackgroundWork={onCancelBackgroundWork}
+              />
+            </ComposerStatusRow>
             <ConversationTimeline
               footerSlot={
                 statusSnapshot?.team ? (
@@ -203,7 +182,6 @@ export function RemoteConversationTimeline({
               sessionKey={sessionKey}
               rowContext={rowContext}
               sessionPhase={sessionPhase}
-              summaryPanelLayout={statusPanelLayout}
               headerSlot={headerSlot}
               bottomDock={bottomDock}
               onFeedbackChange={onFeedbackChange}

@@ -4,14 +4,15 @@ import { cp } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, join, win32 } from "node:path";
 import { homedir } from "node:os";
+import { readAssignedCredentialsFile } from "@drora/shared/credential-security";
 import {
   DATA_BASE_DIR_FORBIDDEN_WINDOWS_INSTALL_DIR_ERROR_CODE,
-  DRORA_AGENT_RUNTIME,
+  ZCODE_AGENT_RUNTIME,
 } from "@drora/shared";
 
 let _dataBaseDir: string | null = null;
-export const DRORA_WINDOWS_APP_INSTALL_DIR_ENV = "DRORA_WINDOWS_APP_INSTALL_DIR";
-const envDataBaseDir = process.env.DRORA_DATA_BASE_DIR?.trim() || null;
+export const ZCODE_WINDOWS_APP_INSTALL_DIR_ENV = "ZCODE_WINDOWS_APP_INSTALL_DIR";
+const envDataBaseDir = process.env.ZCODE_DATA_BASE_DIR?.trim() || null;
 const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
 
 export interface DataBaseDirTargetValidationOptions {
@@ -33,7 +34,7 @@ export function setDataBaseDir(dir: string | null): void {
   _dataBaseDir = dir?.trim() || null;
 }
 
-/** Get the current base directory. Priority: setDataBaseDir() > env DRORA_DATA_BASE_DIR > homedir(). */
+/** Get the current base directory. Priority: setDataBaseDir() > env ZCODE_DATA_BASE_DIR > homedir(). */
 export function getDataBaseDir(): string {
   if (_dataBaseDir) return _dataBaseDir;
   if (envDataBaseDir) return envDataBaseDir;
@@ -58,10 +59,19 @@ export function getAppConfigDir(): string {
 }
 
 /**
+ * 本进程读写的凭据文件，所有凭据读写方的唯一解析入口。
+ * 进程装配的 ZCODE_CREDENTIALS_FILE 优先（只有使用自有凭据库的 Source Server Core 设置，
+ * 其 Agent 继承）；否则为 {appConfigDir}/credentials.json。调用时读取，不在模块加载时缓存。
+ */
+export function getCredentialsFilePath(): string {
+  return readAssignedCredentialsFile(process.env) ?? join(getAppConfigDir(), "credentials.json");
+}
+
+/**
  * Agent 侧用户级默认指令（个性化）文件的 home 解析。
  * 必须与 CLI adapter（apps/drora-cli/packages/adapters/src/context/index.ts 的
  * resolveUserHomeDir）保持完全一致：只认 HOME/USERPROFILE。不能改用
- * DRORA_DATA_BASE_DIR（CLI 读该文件时忽略它）或 DRORA_DESKTOP_HOME_DIR
+ * ZCODE_DATA_BASE_DIR（CLI 读该文件时忽略它）或 ZCODE_DESKTOP_HOME_DIR
  * （agent 子进程不认），否则 App 写的文件和 Agent 读的文件会分叉。
  */
 export function resolveAgentUserInstructionsHomeDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -132,7 +142,7 @@ function collectWindowsForbiddenAppInstallDirs(
   const localAppData = readEnvValue(env, "LOCALAPPDATA");
   const candidates = [
     options.appInstallDir,
-    readEnvValue(env, DRORA_WINDOWS_APP_INSTALL_DIR_ENV),
+    readEnvValue(env, ZCODE_WINDOWS_APP_INSTALL_DIR_ENV),
     programFiles ? win32.join(programFiles, "Drora") : null,
     programFilesX86 ? win32.join(programFilesX86, "Drora") : null,
     programW6432 ? win32.join(programW6432, "Drora") : null,
@@ -249,8 +259,8 @@ export function getLegacyDeletedTaskSessionSnapshotPath(
  * 避免同机不同工作区配置漂移。
  */
 export function getProviderWorkspaceConfigDir(): string {
-  return DRORA_AGENT_RUNTIME.nativeConfigDir
-    ? join(getDataBaseDir(), DRORA_AGENT_RUNTIME.nativeConfigDir)
+  return ZCODE_AGENT_RUNTIME.nativeConfigDir
+    ? join(getDataBaseDir(), ZCODE_AGENT_RUNTIME.nativeConfigDir)
     : join(getDataBaseDir(), ".drora", "cli");
 }
 

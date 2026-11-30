@@ -76,7 +76,7 @@ export function serializeResponse(response) {
   return `${JSON.stringify(response)}
 `;
 }
-export async function dispatchRequest(backend, request) {
+export async function dispatchRequest(backend, request, callId = String(request.id)) {
   if (!isBrokerMethod(request.method)) {
     return errorResponse(
       request.id,
@@ -93,12 +93,15 @@ export async function dispatchRequest(backend, request) {
     );
   }
   try {
-    // 还原自发行 bundle（官方 0.6.5 win32 entry :20486）：请求进 windows 操作域
-    //（params.windows_operation_context 存在时才建 scope，callId 取请求 id）；
-    // 收尾由 runWindowsOperationRequest 把 scope 内 evidence/maintained 附回结果。
-    // 非 win32 或无 context 时原样执行（mac 官方形态整链休眠）。
+    // 还原自发行 bundle（官方 3.17.2/4.0.0 SEA brokerProtocol.js @85210813）：请求进
+    // windows 操作域（params.windows_operation_context 存在时才建 scope）；callId 由
+    // brokerServer 传入 `<连接 identity.connectionId|unclaimed>:<request.id>`（@85241941），
+    // 缺省退化为请求 id；收尾由 runWindowsOperationRequest 把 scope 内 evidence/maintained
+    // 附回结果。非 win32 或无 context 时原样执行（mac 官方形态整链休眠）。
+    // 修复还原错位（2026-11-26）：旧稿无 callId 形参、恒传 String(request.id)，丢了
+    // 连接维度——win32 上同一连接的跨请求操作关联键与官方不同。
     const result = await runWindowsOperationRequest(
-      String(request.id),
+      callId,
       request.method,
       request.params,
       async () => handler(request.params),

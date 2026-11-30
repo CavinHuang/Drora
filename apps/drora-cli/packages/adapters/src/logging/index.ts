@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import type { LogContext, LogEntry, Logger, LoggerFactory, LogRedactor } from "@drora/contracts";
 import { LogLevel, LogLevelName } from "@drora/contracts";
 import {
-  DRORA_RUNTIME_ENV_KEY,
+  ZCODE_RUNTIME_ENV_KEY,
   normalizeDroraRuntimeEnv,
   createLocalTtftLogQueue,
 } from "@drora/shared";
@@ -200,11 +200,11 @@ export class NodeFileLogger implements Logger {
 export function createNodeLoggerFactory(options: NodeLoggerFactoryOptions = {}): NodeLoggerFactory {
   let currentLevel = options.minLevel ?? getDefaultMinLevel(options.env);
   let retentionCleanupScheduled = false;
-  const logDir = options.logDir ?? options.env?.DRORA_LOG_DIR ?? getDefaultLogDir();
+  const logDir = options.logDir ?? options.env?.ZCODE_LOG_DIR ?? getDefaultLogDir();
   const consoleStream =
     typeof options.console === "object"
       ? options.console.stream
-      : options.console === true || options.env?.DRORA_LOG_CONSOLE === "1"
+      : options.console === true || options.env?.ZCODE_LOG_CONSOLE === "1"
         ? process.stderr
         : undefined;
   const redactor = options.redactor ?? new DefaultLogRedactor();
@@ -258,7 +258,7 @@ function getDefaultMinLevel(env: NodeJS.ProcessEnv | undefined): LogLevel {
 }
 
 function isDevelopmentMode(env: NodeJS.ProcessEnv): boolean {
-  const runtimeEnv = normalizeDroraRuntimeEnv(env[DRORA_RUNTIME_ENV_KEY]);
+  const runtimeEnv = normalizeDroraRuntimeEnv(env[ZCODE_RUNTIME_ENV_KEY]);
   if (runtimeEnv === "development") return true;
   if (runtimeEnv === "production" || runtimeEnv === "test") return false;
 

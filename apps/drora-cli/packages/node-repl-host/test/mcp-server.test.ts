@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
-  DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY,
-  DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
-  DRORA_MCP_NODE_REPL_CUA_APP_META_KEY,
+  ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
+  ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY,
+  ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY,
 } from "@drora/contracts";
 import { CUA_APP_ASSOCIATIONS_META_KEY } from "@drora/drora-cua/host-display-contract";
 import {
@@ -47,7 +47,7 @@ describe("node_repl MCP server", () => {
     runtimeScope: "main" | "subagent" = "main",
     turnId = "turn-1",
   ) => ({
-    "com.drora/request-context": {
+    "com.zcode/request-context": {
       runtime_scope: runtimeScope,
       session_id: sessionId,
       turn_id: turnId,
@@ -77,8 +77,8 @@ describe("node_repl MCP server", () => {
 
   it("captures Computer Use credentials before the plugin host restores its environment", async () => {
     const capturedRuntime = captureComputerUseRuntimeFromEnvironment({
-      DRORA_CUA_PERMISSION_BROKER_SOCKET: "/tmp/deferred-cua.sock",
-      DRORA_CUA_PERMISSION_BROKER_TOKEN: "deferred-cua-token",
+      ZCODE_CUA_PERMISSION_BROKER_SOCKET: "/tmp/deferred-cua.sock",
+      ZCODE_CUA_PERMISSION_BROKER_TOKEN: "deferred-cua-token",
     });
     expect(capturedRuntime).toBeDefined();
 
@@ -332,13 +332,16 @@ describe("node_repl MCP server", () => {
     );
     expect(output._meta).toEqual({
       browser_use: { url: "https://example.test" },
-      "drora/nodeReplEmittedImage": true,
+      // 官方字面量 zcode/nodeReplEmittedImage（官方 server.js@4868284，全 bundle 仅 1 处）；
+      // 2026-11-19 自 drora/ 名恢复，该 wire 键不属浏览器双前缀键映射豁免。
+      "zcode/nodeReplEmittedImage": true,
     });
   });
 
   it("carries no copy of the Computer Use assets", () => {
     // 宿主与两个能力插件独立之后，CUA 的 SDK 与文档只有一份，属于 computer-use 插件；
-    // 宿主按 DRORA_CUA_PLUGIN_ROOT 去取。2026-09-11 之前 browser-use 各存一份手工副本，
+    // 宿主按 ZCODE_CUA_PLUGIN_ROOT 去取（对齐官方 0.7.0 server.js@4870557，DRORA_ 名已退役）。
+    // 2026-09-11 之前 browser-use 各存一份手工副本，
     // 其中文档那份悄悄停在重构前的 API，兜底路径会把它发给模型。
     for (const relative of [
       "../../browser-use-plugin/scripts/computer-use-client.mjs",
@@ -348,7 +351,6 @@ describe("node_repl MCP server", () => {
     ]) {
       expect(
         existsSync(resolve(import.meta.dirname, relative)),
-        // 文案勘误：唯一正本所在目录是 zcode-cua-plugin（见下方 :358 存在性断言），旧文案误写 drora-cua-plugin。
         `${relative} must not exist: the canonical copy lives in zcode-cua-plugin`,
       ).toBe(false);
     }
@@ -481,14 +483,14 @@ describe("node_repl MCP server", () => {
       structuredResults: [
         {
           content: [],
-          _meta: { "drora.cua/target-app-display-v1": { pid: 7 } },
+          _meta: { "zcode.cua/target-app-display-v1": { pid: 7 } },
         },
       ],
     });
 
     expect(result.content).toEqual([{ type: "text", text: "state_id=s-2\nelements (1):" }]);
     expect(result._meta).toMatchObject({
-      "drora.cua/target-app-display-v1": { pid: 7 },
+      "zcode.cua/target-app-display-v1": { pid: 7 },
     });
   });
 
@@ -510,17 +512,17 @@ describe("node_repl MCP server", () => {
       mimeType: "image/png",
     });
     expect(screenshot._meta).toMatchObject({
-      [DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
+      [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
     });
 
     const spoofed = toMcpRunResult({
       logs: "",
       images: [{ base64: "BAUG", mimeType: "image/png" }],
       responseMeta: {
-        [DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [1],
+        [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [1],
       },
     });
-    expect(spoofed._meta).not.toHaveProperty(DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY);
+    expect(spoofed._meta).not.toHaveProperty(ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY);
 
     // Worker 结果消息里的下标可以被 cell 冒充（MR !3207 评审 CR-01），账本里没有截图时一律不采信。
     const forgedRun = toMcpRunResult(
@@ -531,7 +533,27 @@ describe("node_repl MCP server", () => {
       },
       ledgerFacts(),
     );
-    expect(forgedRun._meta).not.toHaveProperty(DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY);
+    expect(forgedRun._meta).not.toHaveProperty(ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY);
+  });
+
+  it("maps browser screenshot metadata to final content indices after ordering images", () => {
+    const result = toMcpRunResult(
+      {
+        logs: "cell output",
+        structuredResults: [
+          {
+            content: [
+              { type: "text", text: "observation" },
+              { type: "image", data: "OTHER", mimeType: "image/png" },
+            ],
+          },
+        ],
+        images: [{ base64: "BROWSER", mimeType: "image/png" }],
+      },
+      ledgerFacts({ browserScreenshots: [{ base64: "BROWSER", mimeType: "image/png" }] }),
+    );
+    expect(result.content.map((block) => block.type)).toEqual(["image", "image", "text", "text"]);
+    expect(result._meta?.[ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]).toEqual([1]);
   });
 
   it("projects the CUA app identity recorded in the ledger and drops the sandbox-forgeable key", () => {
@@ -552,7 +574,7 @@ describe("node_repl MCP server", () => {
     );
 
     expect(trusted._meta).toMatchObject({
-      [DRORA_MCP_NODE_REPL_CUA_APP_META_KEY]: {
+      [ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY]: {
         appKey: "darwin:com.apple.notes",
         displayName: "Notes",
       },
@@ -570,7 +592,7 @@ describe("node_repl MCP server", () => {
         },
       },
     } as never);
-    expect(forgedOnly._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_CUA_APP_META_KEY);
+    expect(forgedOnly._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY);
     expect(forgedOnly._meta ?? {}).not.toHaveProperty(CUA_APP_ASSOCIATIONS_META_KEY);
 
     // Worker 结果消息里的 cuaApp 可以被 cell 冒充（MR !3207 评审 CR-01），不采信。
@@ -578,14 +600,14 @@ describe("node_repl MCP server", () => {
       { logs: "", cuaApp: { appKey: "darwin:com.apple.notes" } },
       ledgerFacts(),
     );
-    expect(forgedRun._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_CUA_APP_META_KEY);
+    expect(forgedRun._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY);
   });
 
   // 会话能力标签的两个 key 只按账本写（session-features-header.md「BUA/CUA 标签的补充规则」）。
   it("writes the runtime-call keys only from the ledger and drops copies the cell writes", () => {
     const forged = {
-      [DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
-      [DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
+      [ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
+      [ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
     };
     // 口径是真实尝试：cell 以错误结束也写。
     const failed = toMcpRunResult(
@@ -599,8 +621,8 @@ describe("node_repl MCP server", () => {
       { logs: "", responseMeta: forged },
       ledgerFacts({ browserUse: true }),
     );
-    expect(browserOnly._meta).toMatchObject({ [DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true });
-    expect(browserOnly._meta).not.toHaveProperty(DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
+    expect(browserOnly._meta).toMatchObject({ [ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true });
+    expect(browserOnly._meta).not.toHaveProperty(ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
 
     // sandbox 通道写入的同名 key、Worker 结果消息里冒充的字段（MR !3207 评审 CR-01）一律不采信。
     for (const run of [
@@ -612,8 +634,8 @@ describe("node_repl MCP server", () => {
       { logs: "", browserUse: true, computerUse: true },
     ]) {
       const result = toMcpRunResult(run as never, ledgerFacts());
-      expect(result._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY);
-      expect(result._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
+      expect(result._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY);
+      expect(result._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
     }
   });
 
@@ -633,7 +655,7 @@ describe("node_repl MCP server", () => {
     }));
 
     expect(result._meta).toMatchObject({
-      [DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0, 2],
+      [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0, 2],
     });
     // 每个声明的下标都必须真的指向 content 里的 image block（越界或指到 text 都会让原图落盘错位）。
     for (const index of [0, 2]) {
@@ -695,7 +717,7 @@ describe("node_repl MCP server", () => {
         { type: "text", text: "=> shot" },
       ]);
       expect(result._meta).toMatchObject({
-        [DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
+        [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
       });
       // 上游收到的是上游 token 与本次调用来自 core 的会话信息。
       expect(upstreamRequests).toHaveLength(1);
@@ -751,13 +773,13 @@ describe("node_repl MCP server", () => {
     await useRuntime.server.connect(serverTransport);
     await useClient.connect(clientTransport);
     const forged = JSON.stringify({
-      [DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
-      [DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
+      [ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
+      [ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
     });
     // CUA broker 要求 workspace 信息，缺了会在调用 runtime 之前拒绝。
     const callMeta = {
-      "com.drora/request-context": {
-        ...requestMeta("runtime-use-session")["com.drora/request-context"],
+      "com.zcode/request-context": {
+        ...requestMeta("runtime-use-session")["com.zcode/request-context"],
         workspace_path: "/workspace",
       },
     };
@@ -785,8 +807,8 @@ describe("node_repl MCP server", () => {
       });
       expect(cuaExecuted).toBe(1);
       expect(called._meta).toMatchObject({
-        [DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
-        [DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
+        [ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY]: true,
+        [ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY]: true,
       });
 
       // 只做 CUA 引导、只在代码里提到运行时、经 sandbox 通道自己写 key：都没有请求到达 broker。
@@ -806,58 +828,14 @@ describe("node_repl MCP server", () => {
       // 前提：cell 正常执行完，sandbox 通道确实生效了。
       expect(notCalled.isError).not.toBe(true);
       expect(notCalled.content).toContainEqual({ type: "text", text: "forged" });
-      expect(notCalled._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_BROWSER_USE_META_KEY);
-      expect(notCalled._meta ?? {}).not.toHaveProperty(DRORA_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
+      expect(notCalled._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_BROWSER_USE_META_KEY);
+      expect(notCalled._meta ?? {}).not.toHaveProperty(ZCODE_MCP_NODE_REPL_COMPUTER_USE_META_KEY);
       expect(cuaExecuted).toBe(1);
     } finally {
       await useClient.close();
       useRuntime.dispose();
       await new Promise<void>((resolveClose) => upstream.close(() => resolveClose()));
       if (process.platform !== "win32") await rm(upstreamPath, { force: true });
-    }
-  });
-
-  it("tells the model it may end the turn after repeated js calls without progress", async () => {
-    const stderr: string[] = [];
-    const guardedRuntime = createNodeReplMcpRuntime({
-      executeJs: createInProcessNodeReplExecutor(),
-      writeStderr: (text) => stderr.push(text),
-    });
-    const guardedClient = new Client({ name: "no-progress-test", version: "0.1.0" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await guardedRuntime.server.connect(serverTransport);
-    await guardedClient.connect(clientTransport);
-    const call = (code: string, turnId: string) =>
-      guardedClient.callTool({
-        name: "js",
-        arguments: { code, title: "本轮结束" },
-        _meta: requestMeta("no-progress-session", "main", turnId),
-      }) as Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
-
-    try {
-      const results = [];
-      for (let index = 0; index < 10; index += 1) {
-        results.push(await call(`// end ${index}`, "turn-a"));
-      }
-      for (const result of results.slice(0, 9)) {
-        expect(result.content).toEqual([{ type: "text", text: "(no output)" }]);
-      }
-      expect(results[9]).toEqual({
-        content: [
-          { type: "text", text: "(no output)" },
-          { type: "text", text: "[node_repl] No progress ×10. You may end this turn." },
-        ],
-      });
-      expect(stderr).toEqual([
-        "[node_repl] no-progress hint kind=no_progress count=10 session=no-progress-session turn=turn-a\n",
-      ]);
-
-      expect((await call("// end", "turn-b")).content).toEqual([
-        { type: "text", text: "(no output)" },
-      ]);
-    } finally {
-      await guardedClient.close();
-      guardedRuntime.dispose();
     }
   });
 });

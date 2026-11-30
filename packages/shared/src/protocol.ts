@@ -286,6 +286,10 @@ export interface AppSettings {
   httpProxyNoProxy?: string;
   /** 自定义 PEM 根证书路径；下次启动 app/agent 时用于 renderer 校验与 agent NODE_EXTRA_CA_CERTS。 */
   httpProxyCaCertPath?: string;
+  /** 本机预装工具的自动准备偏好；由预装工具进程写入。 */
+  preinstalledToolsAutoInstall?: boolean;
+  /** Agent 禁用预装版本的工具；缺省全部开启，仅由本机预装进程写入。 */
+  preinstalledToolsAgentDisabled?: string[];
   /**
    * 内置浏览器忽略 HTTPS 证书校验错误（自签名、过期、域名不匹配等），用于访问内网测试站点。
    * 只影响内置浏览器出口，不影响 Drora 自身对后端与模型 API 的请求。默认关闭，重启后生效。
@@ -293,28 +297,6 @@ export interface AppSettings {
   embeddedBrowserAllowInsecureCertificates?: boolean;
   /** 文件树单击本地 .html 文件时在内置浏览器打开（默认 false：沿用源码预览）。右键「打开」始终是源码预览。 */
   fileTreeHtmlClickOpensBrowser?: boolean;
-  /**
-   * 语音九键 wire 面（specs/voice-agent-integration.md §6.1，全部 optional：
-   * undefined 走 validationAppSettings default——入口默认隐藏、播报默认关、
-   * 隐私披露未确认）。键名与 contracts/voice.ts VOICE_SETTINGS_KEYS 一一对应。
-   */
-  voiceComposerEntryHidden?: boolean;
-  voiceAnnouncementEnabled?: boolean;
-  voiceAnnouncementVoice?: string;
-  voiceAnnouncementRate?: number;
-  voiceDictationLang?: string;
-  /** 播报语言（spec §9.7.5；空串 = 自动 = UI locale）。 */
-  voiceAnnouncementLang?: string;
-  /** persona 显示键（spec §9.7.8；设置面显示派生单处消费，运行时零读路径）。 */
-  voicePersonaId?: string;
-  voiceToolBriefEnabled?: boolean;
-  voicePrivacyDisclosureAcknowledged?: boolean;
-  /** 长按听写持键（spec §5.5.1；枚举单一出处 contracts/voice.ts，undefined 走 default "off"）。 */
-  voiceDictationHoldKey?: import("./contracts/voice.js").VoiceDictationHoldKey;
-  /** 混合流式预览（spec §5.5.2；undefined 走 default true）。 */
-  voiceDictationHybridPreview?: boolean;
-  /** §5.6 系统级听写总开关（undefined 走 default false；键名对应 VOICE_SETTINGS_KEYS.globalDictationEnabled）。 */
-  voiceGlobalDictationEnabled?: boolean;
   /** 人类用户主动打开 Browser tab 时的一次性显示偏好；Agent Browser Use 不读写。 */
   embeddedBrowserViewportPreference?: EmbeddedBrowserViewportPreference;
   /**
@@ -398,6 +380,10 @@ export interface AppSettings {
   nativeSearchEnhancementsEnabled?: boolean;
   /** 新建或冷恢复时读取；已有 Runtime 保持原策略。 */
   toolSearchMode?: AppToolSearchMode;
+  /** token 预算提醒；新建或冷恢复时读取，已有 Runtime 保持原值。默认关闭。 */
+  totalTokensReminderEnabled?: boolean;
+  /** Agent 是否总在后台运行；新建或冷恢复时读取，已有 Runtime 保持原值。默认开启。 */
+  agentAlwaysBackgroundEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */
   memoryEnabled?: boolean;
   /**
@@ -406,7 +392,10 @@ export interface AppSettings {
    * cold materialization 冻结，warm Runtime 不重读；UI 文案必须说明「用于新建或真正
    * 重新加载的会话」，不得显示「当前会话已关闭」。
    */
-  [PERSONA_RUNTIME_PREFERENCE_ENABLED]?: boolean;  onboardingOccupation?:
+  [PERSONA_RUNTIME_PREFERENCE_ENABLED]?: boolean;
+  /** Agent 回复语言（自由文本，未设置时跟随对话语言）；只由 Main 写入，见 docs/i18n/agent-reply-language.md。 */
+  replyLanguage?: string;
+  onboardingOccupation?:
     | "office"
     | "developer"
     | "independent"
@@ -486,7 +475,7 @@ export interface AppSettings {
     workspaceIdentity?: string;
     initialTaskId?: string;
   };
-  /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 DRORA_BASE_URL env 管理。 */
+  /** 设置页里的临时 endpoint override；正式/测试默认 base url 由 ZCODE_BASE_URL env 管理。 */
   droraEndpointOrigin?: string;
   /**
    * 远控「官方/自建 Relay」切换（specs/relay-v2-server.md §8.7）：仅覆盖远控三 URL 面
@@ -494,4 +483,4 @@ export interface AppSettings {
    * 与 droraEndpointOrigin 的 test-only 门禁有意不同。
    */
   webRemoteControlRelayOrigin?: string;
-}
+}

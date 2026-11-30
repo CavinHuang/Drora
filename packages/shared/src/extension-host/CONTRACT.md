@@ -2,7 +2,7 @@
 
 设计见 `docs/plugins/extension-host.md`。本模块是扩展进程、Window Host、Renderer 三方共用的唯一定义，只含 schema、类型与纯函数。
 
-- 清单校验分两步：先只读 `engines.drora`（不兼容判 `incompatible`，不再看其余字段），再严格校验整个 `extension`（未知字段判 `invalid`，带字段路径）。
+- 清单校验分两步：先只读 `engines.zcode`（不兼容判 `incompatible`，不再看其余字段），再严格校验整个 `extension`（未知字段判 `invalid`，带字段路径）。
 - 入口条目在清单顶层 `slots`（`manifestSlots.ts`），条目用 `target` 指向打开对象，`target` 只能有 `view`、`command`、`surface`、`tool` 中的一个键。未知插槽 id 忽略并记诊断；条目内的未知字段、超出上限、target 不被插槽接受、引用的视图或命令不可用，都只让该条目不可用（带字段路径）。
 - `EXTENSION_SLOTS` 是插槽 id 的唯一定义，每个插槽声明它接受的 target 种类与每插件上限；插槽自己的条目字段写在 `itemFields`（`file.viewer` 的 `fileExtensions`），清单校验把它并进严格对象，别的插槽写了它按未知字段处理。P2c 起有五个插槽：`composer.status`、`sidePane.launcher`、`nav.primary`、`file.viewer`、`composer.mention`。插槽可以声明 `commandResult`：command target 返回值的 schema（`composer.mention` 用 `droraPluginMentionItemsSchema`，与 CLI 共用）。静态表的 `file.viewer` 条目带小写去重后的 `fileExtensions`。
 - 静态表（`staticTable.ts`）：唯一 owner 是 Window Host。`resolvePluginManifest` 把一个插件的 plugin.json 校验成静态表的一项（清单状态、可用条目、命令、视图、`main`、激活事件、问题与诊断）和扩展声明（只给合法、兼容的 extension；不含设置值，设置经能力 `settings.*` 读）。静态表带 `rev`，整份替换。

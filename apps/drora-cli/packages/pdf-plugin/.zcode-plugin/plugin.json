@@ -1,6 +1,6 @@
 {
   "name": "pdf",
-  "version": "0.2.3",
+  "version": "0.2.11",
   "description": "PDF production skills and a PDF viewer panel, published as an official Drora plugin.",
   "description_i18n": {
     "en": "PDF production skills: typeset and render reports, resumes, posters, and covers to PDF. View PDFs in a side panel: reference passages in chat, and the agent can read, search, point at and capture pages.",
@@ -11,15 +11,14 @@
   },
   "license": "Apache-2.0",
   "skills": "skills",
-  "agents": "agents",
   "mcpServers": {
     "pdf": {
       "type": "stdio",
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/server.mjs"],
-      "cwd": "${DRORA_PROJECT_DIR}",
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
       "env": {
-        "DRORA_WORKSPACE_ROOT": "${DRORA_PROJECT_DIR}"
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
       },
       "isolation": "workspace"
     }

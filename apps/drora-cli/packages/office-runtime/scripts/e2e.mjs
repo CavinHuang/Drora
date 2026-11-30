@@ -46,7 +46,7 @@ await client.connect(
     command: process.execPath,
     args: [join(plugin, "dist/server.mjs")],
     cwd: workspace,
-    env: { PATH: process.env.PATH ?? "", DRORA_WORKSPACE_ROOT: workspace },
+    env: { PATH: process.env.PATH ?? "", ZCODE_WORKSPACE_ROOT: workspace },
     stderr: "inherit",
   }),
 );
@@ -79,7 +79,7 @@ const rpc = async (method, args) => {
 };
 const params = new URLSearchParams(location.search);
 const context = { theme: params.get('theme') || 'light', locale: params.get('locale') || 'en-US', displayMode: params.get('mode') || 'fullscreen' };
-const bridge = new AppBridge(null, {name:'office-e2e',version:'1'}, {serverTools:{},serverResources:{},message:{text:{}},updateModelContext:{text:{}},openLinks:{},experimental:{"drora/surface":{id:"panel",stateKey:params.get("tab")||"first"}}}, {hostContext:context});
+const bridge = new AppBridge(null, {name:'office-e2e',version:'1'}, {serverTools:{},serverResources:{},message:{text:{}},updateModelContext:{text:{}},openLinks:{},experimental:{"zcode/surface":{id:"panel",stateKey:params.get("tab")||"first"}}}, {hostContext:context});
 window.__messages = []; window.__context = null; window.__links = []; window.__initializations = 0;
 bridge.oncalltool = (args) => rpc('callTool', args);
 bridge.onreadresource = (args) => rpc('readResource', args);

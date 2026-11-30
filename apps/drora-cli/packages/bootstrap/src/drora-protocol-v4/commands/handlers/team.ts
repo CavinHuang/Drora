@@ -21,7 +21,7 @@ import type {
   CommandResult,
 } from "@drora/shared/drora-protocol-v4";
 import type { TeamMutationResult, TeamSendResult } from "@drora/contracts";
-import type { TeamHub } from "@drora/core";
+import type { TeamHub } from "@drora/core/team";
 import {
   getInstalledTeamHub,
   getInstalledTeamHistoryReader,

@@ -60,7 +60,7 @@ interface TrustedConnectionContext {
 | Web remote / relay WebSocket          | `web-remote-replayable` | `replayable` |
 
 `drora-server /ws` 对所有普通连接固定使用 replayable；即使调用方携带旧的
-`x-drora-rpc-client-mode` header，也不能把连接升格为 continuous。桌面
+`x-zcode-rpc-client-mode` header，也不能把连接升格为 continuous。桌面
 server-remote 的 Node host 必须先向受现有 server auth middleware 保护的
 `POST /api/rpc-host-capability` 申请短期、一次性随机 capability，再把它放入
 Node-only header 连接专用 `/ws/host`。服务端消费 capability 后才建立 continuous

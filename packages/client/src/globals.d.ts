@@ -64,7 +64,7 @@ import type {
 } from "@drora/shared";
 
 /**
- * window.drora 类型定义 —— 仅包含需要 main 进程参与的平台操作
+ * window.zcode 类型定义 —— 仅包含需要 main 进程参与的平台操作
  *
  * 凭据管理已迁移到 ICredentialService（通过 RPC），不再经过此接口。
  */
@@ -81,7 +81,7 @@ declare global {
       disposeSandbox(sandboxId: string, initId?: number): Promise<void>;
       consumeUserGesture(sandboxId: string): Promise<boolean>;
     };
-    drora: {
+    zcode: {
       connectRemote(
         options: RemoteTarget,
         requestId?: string,
@@ -271,15 +271,6 @@ declare global {
       onTaskNotificationClick(handler: (taskId: string) => void): () => void;
       /** 注册宠物点击打开任务的回调（仅桌面宠物链路），返回 disposer */
       onDesktopPetOpenTask?(handler: (target: DesktopPetTarget) => void): () => void;
-      /** 注册手机 workspace-reconnect-request 的窗口重连委托，返回 disposer */
-      onWebRemoteControlReconnectWorkspace(
-        callback: (request: { requestId: string; workspaceKey: string }) => Promise<{
-          requestId: string;
-          workspaceKey: string;
-          success: boolean;
-          error?: string;
-        }>,
-      ): () => void;
       /** 打开外部 URL */
       openExternal(url: string): void;
       /** 查询当前语言下是否存在可用的用户社群入口 */
@@ -333,38 +324,6 @@ declare global {
       }>;
       /** 截取当前窗口，用于错误反馈携带现场画面 */
       captureWindowScreenshot?(): Promise<WindowScreenshotResult | null>;
-      /** 语音厂商出站代理（specs/model-capabilities.md §15.8；desktop main net.fetch，不受 CORS） */
-      voiceVendorProxyFetch(
-        payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-      ): Promise<import("@drora/shared").VoiceVendorProxyFetchResponse>;
-      /** §16 真流式播报：发起流式代理，分片经 onVoiceVendorProxyStreamChunk 推送 */
-      voiceVendorProxyStreamStart(
-        payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-      ): Promise<{ streamId: string }>;
-      /** §16 真流式播报：订阅 main 推送的分片帧（返回退订函数） */
-      onVoiceVendorProxyStreamChunk(
-        callback: (frame: import("@drora/shared").VoiceVendorProxyStreamChunkFrame) => void,
-      ): () => void;
-      /** §16 真流式播报：取消进行中的流 */
-      voiceVendorProxyStreamAbort(
-        payload: import("@drora/shared").VoiceVendorProxyStreamAbortRequest,
-      ): Promise<void>;
-      /** §9.6.10 豆包流式 ASR：发起会话 */
-      voiceAsrStreamStart(
-        payload: import("@drora/shared").VoiceAsrStreamStartRequest,
-      ): Promise<{ streamId: string }>;
-      /** §9.6.10 豆包流式 ASR：上行 PCM 分片 */
-      voiceAsrStreamSendAudio(chunk: import("@drora/shared").VoiceAsrStreamAudioChunk): void;
-      /** §9.6.10 豆包流式 ASR：订阅下行转写帧 */
-      onVoiceAsrStreamTranscript(
-        callback: (frame: import("@drora/shared").VoiceAsrStreamTranscriptFrame) => void,
-      ): () => void;
-      /** §9.6.10 豆包流式 ASR：订阅会话状态 */
-      onVoiceAsrStreamState(
-        callback: (frame: import("@drora/shared").VoiceAsrStreamStateFrame) => void,
-      ): () => void;
-      /** §9.6.10 豆包流式 ASR：中止会话 */
-      voiceAsrStreamAbort(payload: { streamId: string }): Promise<void>;
       browserViewAttachGuest?(payload: {
         key: string;
         webContentsId: number;
@@ -449,6 +408,8 @@ declare global {
       executeDesktopCommand(command: DesktopCommandId): Promise<void>;
       /** 同步应用菜单语言 */
       setApplicationLocale(locale: Locale): Promise<void>;
+      /** 保存 Agent 回复语言（空串清除） */
+      setReplyLanguage(language: string): Promise<void>;
       /** 读取宿主系统语言 */
       getSystemLocale?(): Promise<Locale>;
       /** 同步标题栏亮暗色 */

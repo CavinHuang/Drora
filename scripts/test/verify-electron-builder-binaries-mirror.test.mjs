@@ -260,7 +260,7 @@ test("未显式配置 mirror 时按内网 deps 推导默认地址", () => {
   );
   assert.equal(
     resolveVerifyMirror({
-      DRORA_DEPS_BASE_URL: "https://deps.example.test/drora/deps",
+      ZCODE_DEPS_BASE_URL: "https://deps.example.test/drora/deps",
     }),
     "https://deps.example.test/drora/deps/electron-builder-binaries/",
   );

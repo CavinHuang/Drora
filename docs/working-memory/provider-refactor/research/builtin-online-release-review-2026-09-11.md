@@ -16,7 +16,7 @@
 {
   "data": {
     "configs": {
-      "builtin_provider_config_json": "https://cdn-zcode.z.ai/drora/config/drora-builtin.json"
+      "builtin_provider_config_json": "https://cdn-zcode.z.ai/zcode/config/zcode-builtin.json"
     }
   }
 }

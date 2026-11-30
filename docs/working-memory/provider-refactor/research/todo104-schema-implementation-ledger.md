@@ -187,7 +187,7 @@ Pro 隔离副本核对 Built-in/Facade hash 后同步 Registry 与 I13 spec，�
 - 新增纯数据 Model schema；完整字段单点定义、逐层派生稀疏 nullish schema。Model 构造输入、JSON类型及 Registry 完整类型由 schema 推导；行为类继续负责不可变 overlay/freeze，不把 IO 或运行时逻辑放入 schema。完整性检查仅翻译 schema 的问题协议，不维护另一份字段表。
 - 每个嵌套字段/对象逐项缺省与null测试：稀疏存储合法，但 Registry 不完整；同一值经 parse/class/JSON 保持一致。测试发现 literal 缺失的Zod错误码不同，已在公共问题翻译中保留原required-field-missing分类。
 - Provider + ProviderNode 25文件361测试通过；CLI模型创建、运行时选择、bootstrap恢复三个文件22测试通过（附加runner文件自身8通过，不混入这三个文件的计数）。root typecheck通过；lint43既有warning/0error。
-- 附加CLI runner-options测试54条中46失败：测试工厂把不完整partial强转为ResolvedAiSdkModel、缺properties，实际实现直接读supportsNativeWebSearch；另两条仍假设已删除DRORA_PLAN_OPENAI_BASE_URL导出/按baseURL识别Start。相关测试、实现与本批HEAD无差异，失败现场未经过新schema；记录为已有过时测试，未通过增加执行层兜底绕过严格配置合同。未声称该文件已绿，也未运行旧App验证。
+- 附加CLI runner-options测试54条中46失败：测试工厂把不完整partial强转为ResolvedAiSdkModel、缺properties，实际实现直接读supportsNativeWebSearch；另两条仍假设已删除ZCODE_PLAN_OPENAI_BASE_URL导出/按baseURL识别Start。相关测试、实现与本批HEAD无差异，失败现场未经过新schema；记录为已有过时测试，未通过增加执行层兜底绕过严格配置合同。未声称该文件已绿，也未运行旧App验证。
 - 本批不改持久化名字或发布格式，不创建临时格式兼容；仍保留旧type、input_format等名字，待B2最终全链路一次改名。Provider/rule的单一schema、最终分组、手动完整配置及B3/B4/B5未完成。
 - 证据：`/tmp/todo104-b2a-{red,all-tests,typecheck-final,lint-final,architecture,cli-tests}.log`。
 

@@ -246,16 +246,16 @@ describe("persona runtime turn capture", () => {
     for (const request of requests) {
       expect(sentinelCount(request.messages)).toBe(1);
     }
-    // 记录投影（ModelRequest 事件）：二次渲染同样包含一次贡献，且不含自动 Continue 提示。
+    // 记录投影（ModelRequest 事件）：各次与 provider 实际投影一致，Continue 只随续跑请求。
     const events = await eventStore.getEvents(sessionId);
     const modelRequestEvents = events.filter(
       (event) => event.type === SessionEventType.ModelRequest,
     );
     expect(modelRequestEvents).toHaveLength(2);
-    for (const event of modelRequestEvents) {
+    for (const [index, event] of modelRequestEvents.entries()) {
       const recorded = (event.payload as { messages: { content: unknown }[] }).messages;
       expect(sentinelCount(recorded)).toBe(1);
-      expect(requestText(recorded)).not.toContain(OUTPUT_TOKEN_CONTINUE_PROMPT);
+      expect(requestText(recorded).includes(OUTPUT_TOKEN_CONTINUE_PROMPT)).toBe(index === 1);
     }
   });
 

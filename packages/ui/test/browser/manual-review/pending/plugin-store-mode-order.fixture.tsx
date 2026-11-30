@@ -23,7 +23,7 @@ const broadcast: IBroadcastService = {
 const store = createDroraStore(broadcast);
 store.getState().setInterfaceMode("coding");
 store.getState().setTheme(params.get("theme") === "light" ? "light" : "dark");
-const official = "drora-plugins-official";
+const official = "zcode-plugins-official";
 function item(name: string, category: string, marketplace = official): StorePluginItem {
   return {
     id: `${name}@${marketplace}`,

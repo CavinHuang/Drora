@@ -14,6 +14,11 @@ export declare class CuaHelperError extends Error {
   constructor(message?: string, options?: { code?: string });
 }
 
+// G19：BrokerAuthRejectedError 由 ./broker.js:5-22 实际转出（实现
+// broker/client.js:39 class 值导出），此前缺声明使 TS 消费方经 "./broker"
+// 子路径 import 无类型；签名对齐 tsc 产物 broker/client.d.ts:17。
+export declare class BrokerAuthRejectedError extends Error {}
+
 export declare function isCuaHelperError(value: unknown): value is CuaHelperError;
 
 export declare const notAuthorized: (message?: string, details?: unknown) => BrokerError;
@@ -37,6 +42,19 @@ export interface CallBrokerMethodArgs {
 
 export declare function callBrokerMethod<T = unknown>(args: CallBrokerMethodArgs): Promise<T>;
 
+// G19：delay/brokerExchange 由 ./broker.js:5-22 实际转出（实现 broker/client.js:51/:54），
+// 此前缺声明；签名对齐 tsc 产物 broker/client.d.ts:26/:27-35。
+export interface BrokerExchangeArgs {
+  socketPath: string;
+  method: string;
+  params?: unknown;
+  timeoutMs?: number;
+  authenticateParams?: Record<string, unknown>;
+}
+
+export declare function delay(ms: number): Promise<void>;
+export declare function brokerExchange(args: BrokerExchangeArgs): Promise<unknown>;
+
 export interface ProbeHelperHealthOptions {
   timeoutMs?: number;
   pollIntervalMs?: number;
@@ -55,6 +73,13 @@ export interface SocketPathOptions {
 
 export declare function mintBrokerSocketPath(options?: SocketPathOptions): string;
 export declare function resolveBrokerSocketPath(options?: SocketPathOptions): string;
+
+// G19：以下 3 名由 ./broker.js:23-29 实际转出（实现 broker/socket-path.js:24/:52/:69，
+// node import @drora/drora-cua/broker 实测 31 键含全部 6 个漏声明名），此前缺声明；
+// 签名对齐 tsc 产物 broker/socket-path.d.ts:7/:15/:16。
+export declare function pruneStaleBrokerSockets(dir: string): void;
+export declare function brokerRuntimeDir(env?: Record<string, string | undefined>): string;
+export declare function isWindowsNamedPipePath(path: string): boolean;
 
 export interface BrokerRequest {
   id?: string | null;

@@ -37,27 +37,27 @@ CLI 市场目录 ─────────────────────
   胶囊、长描述、「MCP 服务器」「技能」等组件分区、「信息」区（开发者/类别/版本/网站/
   隐私政策/服务条款）。
 
-公开与社区分段共同使用官方市场 `drora-plugins-official`（内置插件 + CDN zip 插件，目录源
+公开与社区分段共同使用官方市场 `zcode-plugins-official`（内置插件 + CDN zip 插件，目录源
 `https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json`），按发布条目 `publisherType` 区分维护归属；个人分段承载其余一切
 个人来源（claude-plugins-official、用户自加市场、inline）。
 
 ### 官方市场单一身份与合并合同
 
-`drora-plugins-official` 是 Drora 官方市场唯一 id。内置插件和 CDN 插件不是两个市场，
+`zcode-plugins-official` 是 Drora 官方市场唯一 id。内置插件和 CDN 插件不是两个市场，
 而是同一市场的两个目录分片；不得再注册、展示或生成 `drora-plugins` 市场及
 `<name>@drora-plugins` 插件 id。
 
 ```text
 应用内置目录分片 ─┐
-                  ├─ 按 name 合并（CDN 优先）─> drora-plugins-official/marketplace.json
-CDN 目录分片 ─────┘                    └─ 所有插件 id: <name>@drora-plugins-official
+                  ├─ 按 name 合并（CDN 优先）─> zcode-plugins-official/marketplace.json
+CDN 目录分片 ─────┘                    └─ 所有插件 id: <name>@zcode-plugins-official
 ```
 
 边界决策（2026-07-15 用户确认）：
 
 | 边界     | 决策                                                      | 剪枝 / 非目标                                  |
 | -------- | --------------------------------------------------------- | ---------------------------------------------- |
-| 市场身份 | 内置与 CDN 统一使用 `drora-plugins-official`              | 不保留 `drora-plugins` alias，不迁移旧测试数据 |
+| 市场身份 | 内置与 CDN 统一使用 `zcode-plugins-official`              | 不保留 `drora-plugins` alias，不迁移旧测试数据 |
 | 刷新语义 | 刷新官方市场只替换 CDN 分片，再与当前应用内置分片重新合并 | CDN 刷新不得删除或改写内置插件缓存             |
 | 同名冲突 | CDN 市场条目优先，忽略内置分片中的同名目录条目            | 仅改变合并目录选择，不删除或改写应用内置缓存   |
 | 更新来源 | 内置分片随应用版本更新；CDN 分片由市场刷新更新            | 不把内置插件二进制改成 CDN 热更新              |
@@ -69,15 +69,15 @@ CDN 目录分片 ─────┘                    └─ 所有插件 id: <
 | ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------ | ----------------------- |
 | 内置目录分片           | 当前应用 bundle / SEA assets                                     | 官方市场目录下的内置分片快照                           | seed 单测、cache marker |
 | CDN 目录分片           | 官方 CDN manifest                                                | 官方市场目录下的 CDN 分片快照                          | refresh 单测、网络响应  |
-| 合并目录               | 上述两个分片按 name 合并                                         | `marketplaces/drora-plugins-official/marketplace.json` | overview / install 单测 |
-| 市场 source 与刷新时间 | `known_marketplaces.json` 中唯一的 `drora-plugins-official` 记录 | UI marketplace summary                                 | 协议结果、设置页        |
+| 合并目录               | 上述两个分片按 name 合并                                         | `marketplaces/zcode-plugins-official/marketplace.json` | overview / install 单测 |
+| 市场 source 与刷新时间 | `known_marketplaces.json` 中唯一的 `zcode-plugins-official` 记录 | UI marketplace summary                                 | 协议结果、设置页        |
 
 接受的回归 case：
 
 | Case                      | Setup                        | Action                  | Assertions                                           | Evidence                |
 | ------------------------- | ---------------------------- | ----------------------- | ---------------------------------------------------- | ----------------------- |
 | `official-merge-initial`  | 新 storage，仅应用内置分片   | 打开插件页              | 单一官方市场；内置插件可见；source 指向 CDN          | manifest + overview     |
-| `official-merge-refresh`  | 已有内置分片，CDN 返回新插件 | 刷新官方市场            | 新插件使用 `@drora-plugins-official`；内置插件仍存在 | manifest + protocol     |
+| `official-merge-refresh`  | 已有内置分片，CDN 返回新插件 | 刷新官方市场            | 新插件使用 `@zcode-plugins-official`；内置插件仍存在 | manifest + protocol     |
 | `official-merge-conflict` | CDN 含与内置同名条目         | 刷新官方市场            | 保留 CDN 条目并忽略内置同名目录条目                  | manifest + adapter test |
 | `official-merge-reseed`   | 已缓存 CDN 分片              | 重启/重新 seed 内置插件 | CDN 条目仍存在；合并目录按新内置分片重建             | filesystem test         |
 
@@ -149,7 +149,7 @@ flowchart TD
 
 - 标题与操作组同一行：左侧标题，右侧操作组；窄宽度时换行。全部按钮使用 `secondary`，纯图标按钮 `icon-lg`，文字按钮 `lg`。顺序如下：
   - **刷新**（Manual Refresh）：触发 `plugins/marketplace/update(null)`（全部市场），复用现有 loading 态；不受自动刷新节流限制。
-  - **目录自动刷新**（Catalog Auto-Refresh）：进入商店页后只刷新 `drora-plugins-official`，
+  - **目录自动刷新**（Catalog Auto-Refresh）：进入商店页后只刷新 `zcode-plugins-official`，
     判据为 `now - max(lastUpdated, lastAttemptAt) >= 10 分钟`。`lastUpdated` 来自 Host 用户级
     目录持久化；`lastAttemptAt` 是 Renderer 模块内的尝试时间，发起时占位，跨页面重新挂载保留，
     进程重启清零。窗口内的失败、在途请求不因重进页面重复发起；成功的手动刷新会更新持久时间。
@@ -158,7 +158,7 @@ flowchart TD
     桌面与 Web 共用此 UI 和服务，不改变 user inventory、workspaceIdentity 或请求路由。
   - **齿轮**：进入**市场源管理**——现有 marketplace source 管理能力换位置（列出已有源：
     更新/校验/删除/诊断）。「添加」不放这里。
-    市场源行按以下规则排序：`drora-plugins-official`、`claude-plugins-official` 固定置顶；
+    市场源行按以下规则排序：`zcode-plugins-official`、`claude-plugins-official` 固定置顶；
     其余自定义源按 `lastUpdated` 倒序排列；缺少 `lastUpdated` 的自定义源沉底；同一时间按本地化
     展示名称稳定排序。
   - **添加**：下拉菜单，包含创建插件和添加市场源，收编现有 AddMarketplacePopover 的
@@ -344,6 +344,7 @@ existing catalog after upgrade
 | `heroImage`                              | 条目 | `string`（https URL 或包内相对路径）   | 详情 hero 横幅                          |
 | `examplePrompts` / `examplePrompts_i18n` | 条目 | `string[]` / `Record<locale,string[]>` | hero 区提示词胶囊                       |
 | `requiresPaidPlan`                       | 条目 | `boolean`（仅 `true` 生效）            | 卡片/详情标题右侧编程套餐杏色徽标       |
+| `regions`                                | 条目 | `("cn" \| "global")[]`                 | 按登录区域定向展示（见下节）            |
 
 已有可用字段继续透传：`category`、`author{name,url?}`、`description_i18n`、`keywords`。
 
@@ -363,6 +364,63 @@ existing catalog after upgrade
   不得复用。其余 icon/hero 作为打包资源随应用分发（seed 生成 marketplace.json 时写入可解析
   的本地路径）。仅接受 https 与受控本地资源两种来源，其余 scheme 一律丢弃。
 - i18n 取值规则统一：`x_i18n[locale] ?? x`。
+
+### 按登录区域定向展示（2026-11-17）
+
+市场目录条目可以声明只给国内或只给海外用户看。商店按当前登录入口只显示对应插件。
+
+字段与缺省：
+
+- 条目字段 `regions?: ("cn" | "global")[]`。`cn` 是国内，`global` 是海外。
+- CLI 读目录时只保留 `cn`、`global` 两个值，并去重。未知值忽略，不报错：以后加新值时，
+  旧客户端不会因为一个值读不懂而整页解析失败。
+- 字段缺省、不是数组、过滤后为空：listing 不写 `regions`，表示所有区域都可见。
+- 只要条目带了 `regions` 就过滤，不区分官方市场、社区或个人市场。
+- 合成清单（没有 `plugin.json` 时用目录条目生成）时剔除 `regions`，与其他目录层字段相同。
+
+登录区域口径（`resolvePluginLoginRegion`，`packages/ui/src/settings/pluginStoreListing.ts`）：
+
+区域有三态：已知区域（`cn` / `global`）、确认未登录（`none`）、未知（`unknown`）。
+
+| `useOAuth()` 的状态                                                       | 区域      | 商店浏览列表                     |
+| ------------------------------------------------------------------------- | --------- | -------------------------------- |
+| `loadingProviders` 为真（首次读取或重新读取中）                           | `unknown` | 隐藏带 `regions` 的条目          |
+| `activeProviderReadFailed` 为真（读取 `activeProvider` 或渠道列表失败）   | `unknown` | 隐藏带 `regions` 的条目          |
+| 读取成功，`activeProvider` 是 `zai`（海外入口）                           | `global`  | 只显示未标注与含 `global` 的条目 |
+| 读取成功，`activeProvider` 是 `zai_cn`（国内入口）或 `bigmodel`（旧渠道） | `cn`      | 只显示未标注与含 `cn` 的条目     |
+| 读取成功，`activeProvider` 是 `null`（确认未登录）或其他渠道              | `none`    | 不过滤，全部显示                 |
+
+- 为什么要有 `unknown`：`activeProvider` 初值是 `null`，读回前与读取失败时也是 `null`。早期实现把这三种
+  `null` 都当成未登录，于是首屏和读取失败时定向插件会闪出，营销跳转也可能在这段时间打开被隐藏插件的详情。
+  现在只有读取成功且为 `null` 才算确认未登录。
+- 未知时，未标注插件照常显示，已安装插件照常显示，只隐藏带 `regions` 的未安装条目。
+- 重新读取（例如商店常驻时换号触发 `refreshProviders`）期间 `loadingProviders` 再次为真，也按未知处理，
+  读完再按新区域显示。下一次读取开始时清掉失败标记，读取成功后恢复正常过滤。
+- 营销跳转（`marketingNavigation`）在登录信息读取中时不判定，读取结束后按过滤后的列表定位或报
+  `marketing_plugin_unavailable`。读取失败不等待：直接按过滤后的列表处理（定向插件已隐藏，报不可用；
+  未标注插件照常打开），避免跳转一直挂到超时。
+
+```text
+credentials(oauth:active_provider) ─ oauthService.getActiveProvider ─ useOAuth()
+        ▲                                   activeProvider / loadingProviders / activeProviderReadFailed
+  登录 / 退出 / 换号                                              │ 派生，不另存
+        │                                                         ▼
+  store.user / oauthSuccessSeq 变化            resolvePluginLoginRegion → cn | global | none | unknown
+        └─→ 商店页调用 refreshProviders                           │
+                                                                  ▼
+                               商店浏览列表 = buildStoreItems ∩ isPluginVisibleForLoginRegion
+                               营销跳转：读取中等待，读取结束（含失败）后按过滤后的列表处理
+```
+
+- 区域只从 `useOAuth` 的读取状态派生，是唯一数据源，不另外缓存。商店页订阅
+  `store.user` 的身份与 `oauthSuccessSeq`，变化时重新读取 `activeProvider`；不用超时或轮询。
+- 过滤范围：商店浏览的全部列表（公开/社区/个人分段、Featured、分类区块、UI 能力专区、搜索），
+  以及商店页内的详情与营销跳转定位。被隐藏的插件在商店里等同于不存在。
+- 已安装的插件不受影响：条目已安装（`installed` 为真或有运行时信息 `info`）时，浏览列表照常显示；
+  「管理已安装」视图不过滤，仍能看到、启停、配置、更新和卸载。
+- 不限制安装与运行，只影响展示。会话里的插件推荐卡片、Side Pane 的界面推荐使用各自的推荐配置，
+  不在本节范围内。
+- 不处理旧版客户端：旧客户端不认识 `regions`，按原样全部显示。市场仓库的发布与校验不在本节范围。
 
 ### Wire 类型传播
 
@@ -422,6 +480,7 @@ sequenceDiagram
 | `homepage` / `privacyPolicy` / `termsOfService` | —                                                        | 对应信息行省略（试 manifest 回退后仍无才省略）            |
 | `author`                                        | —                                                        | 开发者行：listing → manifest → 省略                       |
 | `requiresPaidPlan`（缺失或非 `true`）           | 卡片标题右侧无编程套餐徽标                               | 详情标题右侧无编程套餐徽标                                |
+| `regions`（缺失、非数组或无可识别值）           | 所有登录区域都显示                                       | 同左                                                      |
 | `featured` 空/缺失                              | 公开分段无 Featured 大区，直接分类区块                   | —                                                         |
 | 图片加载失败                                    | 与缺失同（头像兜底），不出现裂图                         | 同左；hero 加载失败整区按无图处理                         |
 | describe 失败/超时                              | —                                                        | 组件区回退 componentTypes 标签 + 诚实提示（沿用 V1 规则） |
@@ -474,6 +533,7 @@ sequenceDiagram
 - [ ] 顶栏：刷新触发全市场 update；齿轮打开市场源管理（更新/校验/删除）；「添加」菜单包含创建插件和添加市场，github/git/URL/本地路径与拖放沿用原能力。
 - [ ] 目录自动刷新：进入商店页自动刷新官方市场且只刷官方市场；10 分钟内重进不再刷新；刷新失败或在飞时重进不重复发起；手动刷新不受节流影响（PLM-LC-018/019）。
 - [ ] 已卸载内置插件出现在公开分段并可恢复安装。
+- [ ] 按登录区域定向展示：`zai` 登录看不到仅 `cn` 插件；`zai_cn`/`bigmodel` 登录看不到仅 `global` 插件；未标注插件与未登录时全部显示；登录信息读取中或读取失败时只隐藏带 `regions` 的插件；已安装插件不受影响（PLM-REGION-001，`plugins/marketplace/plugin-store-login-region.test.ts`）。
 - [ ] 目录自动刷新：只刷新过期的 Drora 官方目录；十分钟内重进、失败后重进不重复发起；手动刷新绕过节流（PLM-LC-018/019）。
 
 详情页：
@@ -509,7 +569,7 @@ Agent 保留 `source: missing` / `packageStatus: missing` 的记录作为 User/W
 
 ### 文档插件默认排序（2026-09-17）
 
-官方完整 ID `pdf`、`presentations`、`spreadsheets`、`documents`（均来自 `drora-plugins-official`）
+官方完整 ID `pdf`、`presentations`、`spreadsheets`、`documents`（均来自 `zcode-plugins-official`）
 按 PDF → PPT → Excel → Word 排在管理页预置分组前四位。缺少的插件跳过，停用不影响排序，个人来源同名插件不置顶；2026-10-11 已移除市场已安装图标条。
 公开分类及复用其排序的引用选择器，在同一分类内默认按上述顺序优先；服务端显式分类/插件排序仍优先，其余规则保持。
 桌面/手机、中英文及深浅主题使用相同顺序。排序仅改变展示，不改安装、启停、配置或原数组。

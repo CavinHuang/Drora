@@ -196,7 +196,9 @@ contract?: { objective, acceptance[], inScope?, outOfScope?, verify? } }`。
   消息只传轻量引用与结论（Cognition/MetaGPT 实证：抑制级联幻觉与上下文碎片化）；
   team 专属产物区 `.drora/team-artifacts/{teamId}/` **v1 不落盘**——
   `TEAM_ARTIFACTS_DIR` 仅承载引用约定、artifactRefs 引用成员侧既有产物
-  （2026-10-24 裁决登记，§21 B20）。
+  （2026-10-24 裁决登记，§21 B20）。目录名保持本仓自己的 `.drora`（2026-11-29 用户裁定
+  「所有 Drora 应用的数据都应该进 .drora 目录」，分歧台账 79：项目内数据目录本来就是 `.drora/`，
+  本仓自有功能的目录将来落盘时同在 `.drora/` 下）。
 - 默认调度纪律：顺序优先、只读任务才并行（后派者能读先完成者产物）。
 
 ### 2.4 成员生命周期（定死：终态 + 复活路线，不新造 idle 钩子）
@@ -481,7 +483,7 @@ presentation 区分 teammate 消息，加值的偏斜面已澄清（该枚举不
    重放同一过滤。反 laundering 价值：工具面收窄的裁决权在部署方不在模型。v1 可先
    不做（profile tools 治理已覆盖基本需求）。
 
-## 9. subagent_child 行为门验证清单（19 处，零改动验证）
+## 9. subagent_child 行为门验证清单（23 处，零改动验证）
 
 2026-10-16 实测：`grep -rn 'subagent_child' core/bootstrap/services src（非测试）| grep '===|!=='`
 共 **22 处**（core/bootstrap 19 + services sessionKind 3）。
@@ -519,12 +521,17 @@ droraAgentService.ts 会话归属守卫、task-facts/repairSubagentTaskIndex.ts 
 清点漏登，本轮补录——teammate 同为 subagent_child，精简提醒自动适用，继承语义一致；
 ② `runtime-tools.ts` 新增 `includePluginDiscovery` 门（:85，subagent_child 不注册插件
 发现工具）——与同文件 automation/offPeak「子会话不暴露」同款语义，teammate 按继承原则
-自动继承。分布：
+自动继承。
+
+**2026-11-27 再冻结（v4.0.0 S4）**：19 → **23 处**。`runtime-tools.ts` 新增前台子会话同步标记和未注册内置工具的子会话提示。`methods/mcp.ts` 新增主会话 MCP 等待提示和等待工具锁存的两处守卫。Teammate 仍使用 `subagent_child`，仅前台启动时获得同步标记，继承子会话提示，并且不使用主会话专属的 MCP 等待提示或锁存。
+
+分布：
 
 | 文件                                                                                                                         | 处数 | 继承效果（taskType=subagent_child ⇒ 自动获得）                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | core/src/runtime/helpers/runtime-reminders.ts(:289)                                                                          | 1    | 模式提醒精简形态（askUserQuestionAvailable 按工具表推导）；战役前漏登、2026-11-14 补录                                                        |
-| core/src/runtime/helpers/runtime-tools.ts（:56/:67/:72/:85/:214/:228/:269）                                                  | 7    | RespondToCoordinator 注册门、automation/offPeak/pluginDiscovery 不注册（:85 为 v3.18.0 新增）、subagentBackgroundBashMaxMs 适用、runtimeScope="subagent"、isSubagentChildRuntime 标记 |
+| core/src/runtime/helpers/runtime-tools.ts | 9 | 子会话工具注册与限制、后台 Bash 上限、runtimeScope、子会话标记、前台同步标记与未注册内置工具提示 |
+| core/src/runtime/methods/mcp.ts | 2 | 子会话不使用主会话的 MCP 等待提示或等待工具锁存 |
 | core/src/runtime/methods/background-notifications.ts                                                                         | 2    | 通知封印按子会话现状                                                                                                                           |
 | bootstrap/src/drora-protocol/server-operations.ts                                                                            | 1    | 子会话下钻/查询包含 teammate；v3.17.1 起另两处收敛进 isReadonlyAgentSessionKind（见上）                                                       |
 | bootstrap/src/app/subagent-observation.ts（:51/:95）                                                                         | 2    | 子代理观察面适用                                                                                                                               |
@@ -1363,7 +1370,7 @@ spec 先行面随批更新：§2.6 补 halted 中断/resume 唤醒语义（缺�
   probe 不到 ACK。修复：sendTeamCommand 统一补记（与 SessionPane 同口径
   type/status/reasonCode/at），登记于本节。
 - 运行证据：2026-10-21 `desktop-e2e-20261021-081600-613`（1/1 通过，replay 模式，
-  DRORA_E2E_MANUAL_REVIEW=1）——staged 自动开侧板、Approve 前零成员请求（M2）、
+  ZCODE_E2E_MANUAL_REVIEW=1）——staged 自动开侧板、Approve 前零成员请求（M2）、
   approveTeamPlan ACK accepted、成员欢迎请求 + 自动派发复活请求相继到达（缺口2
   E2E 化）、审批后 staged 编辑器退场。automation 保持 manual-review/pending，
   转正待人工复核（e2e:promote --reviewed）。夹具纪律：逐条 maxMatches=1
@@ -1911,6 +1918,12 @@ TeamSpawn——工具因同一灰度门未装配而缺席——随即用 AskUser
     为主机自装配的覆盖缝，不在此门内。
 - 关：discoverSkills 结果剔除 bundled source 的 agents-team；loadSkill(agents-team)
   以「Skill not found」稳定失败。开：行为逐字节不变。
+- **实时目录面同门（2026-11-27，v4.0.0 上游合并的独立复核发现）**：上游 v4.0.0 把运行时端口
+  换成实时目录端口（`CatalogSkillPort`，在 `SkillPort` 之上多一个可选的 `currentCatalog()`：
+  只读内存快照），`core/src/runtime/methods/context.ts` 的会话技能清单读的是 `currentCatalog`
+  而不是 `discoverSkills`。门关时 `currentCatalog()` 必须同样剔除 bundled source 的
+  agents-team——只包 discoverSkills 与 loadSkill 时，模型会话的技能清单仍会列出说明书，
+  「说明书在、工具不在」的缝会重新打开。端口没有 `currentCatalog` 时保持原行为。
 - 只按 `source === "bundled"` 且名字匹配剔除——用户/项目/插件同名技能不误伤
   （照 visualize-skill-gate 纪律）。
 - 原则依据：bundled-skills.ts 头注「教模型使用这些工具的技能必须同样不可移除」的
@@ -2393,6 +2406,14 @@ name_redirect（:1382）、mailbox_persist_failed（enqueueMail persist 抛错�
   onOpenTeamPanel 时行退化为不可点事实行——手机远控 timeline 2026-10-24 起补传
   team（§21 A4 修复 M-2「整体缺席」失准：此前该宿主连 hasContent 一起不出 team
   分区，补传后才是本行登记的不可点退化形态）。hasContent 计入 team。
+- **形态变更（2026-11-28，v4.0.0 合并）**：上游 v4.0.0 把 `ConversationStatusPanel` 改成
+  输入框上方的胶囊行（`ComposerStatusRow` + `StatusCapsule`）。team 分区相应改为
+  `TeamStatusCapsule` 并入同一胶囊行、排在上游胶囊之后：胶囊标签＝队名或通用标题，次级
+  文案＝working 数或 completed/total。上一条登记的行内容（队名、状态词、成员/任务计数、
+  blocked 计数）、`status-panel-team-*` 测试 ID、行点击打开 team 侧栏、§10 增补的一键
+  停止/恢复及其二次确认与失败出显全部不变，只是收在胶囊浮层内呈现（停止/恢复失败时经
+  共享展开身份重新展开 team 胶囊）。手机远控的 `RemoteConversationTimeline` 同形；模型层
+  契约不变。
 - 有意取舍（登记，不做）：
   - **composer 徽标 team 直达不做**：胶囊计数吃 backgroundWorks/subagentCount 词表，
     team 非后台工作类；扩词表把「实时活动」语义搅混。状态面板分区已交付感知面，徽标

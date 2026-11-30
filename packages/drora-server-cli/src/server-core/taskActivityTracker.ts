@@ -5,7 +5,7 @@ import type {
   DroraAgentRuntimeLifecycleEvent,
   DroraAgentWorkspaceTarget,
 } from "@drora/services";
-import type { ConversationTelemetryFact } from "@drora/shared/drora-protocol-v4";
+import type { ConversationTelemetryInput } from "@drora/shared/drora-protocol-v4";
 
 export interface TaskActivityTracker extends IDisposable {
   readonly onDidChangeRunningTaskCount: Event<number>;
@@ -55,7 +55,7 @@ export function createTaskActivityTracker(
     publishCount();
   };
 
-  const acceptFact = (key: string, fact: ConversationTelemetryFact): void => {
+  const acceptFact = (key: string, fact: ConversationTelemetryInput): void => {
     const workspace = workspaces.get(key);
     if (!workspace) return;
     if (fact.kind === "turn.started") {

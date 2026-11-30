@@ -20,7 +20,7 @@ const KEYS = [
   "oauth:bigmodel:refresh_token",
   "oauth:bigmodel:user_info",
   "oauth:linked_bigmodel",
-  "drorajwttoken",
+  "zcodejwttoken",
 ];
 const empty = Object.fromEntries(KEYS.map((key) => [key, null]));
 const primary = {
@@ -34,7 +34,7 @@ const primary = {
     customerId: "e2e-linked-customer",
     accessToken: "e2e-linked-business",
   }),
-  drorajwttoken: "e2e-primary-jwt",
+  zcodejwttoken: "e2e-primary-jwt",
 };
 class Runtime {
   child: ChildProcessWithoutNullStreams;
@@ -46,7 +46,7 @@ class Runtime {
       process.execPath,
       [require.resolve("tsx/cli"), resolve("test/e2e/fixtures/oauth-provisioning/runtime.ts")],
       {
-        env: { ...process.env, HOME: home, DRORA_DATA_BASE_DIR: home, DRORA_ENV: "test" },
+        env: { ...process.env, HOME: home, ZCODE_DATA_BASE_DIR: home, ZCODE_ENV: "test" },
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
@@ -131,7 +131,7 @@ describe("OAuth provisioning runtime", () => {
       values: {
         ...primary,
         "oauth:session_revision": "e2e-before",
-        drorajwttoken: "e2e-before-primary",
+        zcodejwttoken: "e2e-before-primary",
       },
     });
     const before = await target.call("read", { keys: KEYS });
@@ -154,7 +154,7 @@ describe("OAuth provisioning runtime", () => {
     expect(await target.call("read", { keys: KEYS })).toEqual({
       ...primary,
       "oauth:session_revision": "e2e-concurrent-revision",
-      drorajwttoken: "e2e-concurrent-primary",
+      zcodejwttoken: "e2e-concurrent-primary",
     });
   });
   it("旧 v2 不继承目标关联和 revision，手工 Key 保留", async function () {
@@ -168,7 +168,7 @@ describe("OAuth provisioning runtime", () => {
         key: "oauth:bigmodel:user_info",
         value: JSON.stringify({ id: "e2e-legacy", username: "legacy" }),
       },
-      { scope: "oauth-session", key: "drorajwttoken", value: "e2e-legacy-primary" },
+      { scope: "oauth-session", key: "zcodejwttoken", value: "e2e-legacy-primary" },
     ];
     const result = await target.call("apply", {
       envelope: { ...sourceEnvelope, schemaVersion: 2, credentials },

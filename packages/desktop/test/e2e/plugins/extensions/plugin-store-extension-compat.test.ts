@@ -87,6 +87,30 @@ async function readExtensionNotice(pluginId: string) {
   }, pluginId);
 }
 
+/**
+ * 等顶栏刷新真正结束。刷新 = updateMarketplace(null)，按顺序重拉全部市场，商店只在整个操作结束后才重载列表；
+ * 测试机外网很慢时，默认的公网插件市场要等满 30 秒才中止（adapters/plugins/marketplace.ts 的
+ * CLAUDE_MARKETPLACE_REFRESH_TIMEOUT_MS）。CLI 概览在本地市场更新后就已变化，
+ * 若直接用 30 秒等角标，等待窗口会与这 30 秒几乎重合（运行时日志：刷新返回晚于等待超时约 100ms）。
+ * 刷新中按钮是 disabled 的，以它作为可观察的结束信号，再等角标渲染。
+ */
+async function waitForStoreRefreshSettled(): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      browser.execute(() => {
+        const button = document.querySelector<HTMLButtonElement>(
+          '[data-testid="plugin-store-refresh"]',
+        );
+        return button !== null && !button.disabled;
+      }),
+    {
+      timeout: 120000,
+      interval: 200,
+      timeoutMsg: "the store refresh button should be enabled again after the refresh finishes",
+    },
+  );
+}
+
 async function backToStoreList(): Promise<void> {
   await clickPluginControl("plugin-store-detail-back");
   await waitForPluginControl("plugin-store-list");
@@ -102,7 +126,7 @@ async function bumpCatalog(market: string): Promise<void> {
     if (entry.name !== INSTALLED_NAME && entry.name !== PLAIN_NAME) continue;
     entry.version = "2.0.0";
     if (entry.name === INSTALLED_NAME) {
-      entry.extensionSummary = { engines: { drora: "^99.0.0" }, grants: [] };
+      entry.extensionSummary = { engines: { zcode: "^99.0.0" }, grants: [] };
     }
     const manifestPath = join(
       market,
@@ -113,7 +137,7 @@ async function bumpCatalog(market: string): Promise<void> {
     );
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
     manifest.version = "2.0.0";
-    if (entry.name === INSTALLED_NAME) manifest.extension = { engines: { drora: "^99.0.0" } };
+    if (entry.name === INSTALLED_NAME) manifest.extension = { engines: { zcode: "^99.0.0" } };
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   await writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`);
@@ -145,7 +169,7 @@ async function captureStoreViews(label: "zh-CN-zai-light" | "en-US-zai-dark"): P
 
 describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件", () => {
   after(async () => {
-    const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR;
+    const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR;
     if (artifactDir) {
       await writeFile(
         join(artifactDir, "plm-ext-store-evidence.json"),
@@ -174,11 +198,11 @@ describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件
     // services 读到 CLI 的能力位后才要扩展摘要（§4.3）；没有扩展的插件不带，componentTypes 透传 extension。
     const initial = await getPluginOverview();
     expect(findAvailable(initial, OK)?.listing?.extensionSummary).toEqual({
-      engines: { drora: "^1.4.0" },
+      engines: { zcode: "^1.4.0" },
       grants: ["sessions.fullAccess", "notifications"],
     });
     expect(findAvailable(initial, OK)?.componentTypes).toContain("extension");
-    expect(findAvailable(initial, FUTURE)?.listing?.extensionSummary?.engines.drora).toBe(
+    expect(findAvailable(initial, FUTURE)?.listing?.extensionSummary?.engines.zcode).toBe(
       "^99.0.0",
     );
     expect(findAvailable(initial, PLAIN)?.listing?.extensionSummary).toBeUndefined();
@@ -276,12 +300,13 @@ describe("PLM-EXT-STORE 商店按插件 API 版本挡住不兼容的扩展插件
     await waitUntilPluginOverview(
       (overview) =>
         findInstalled(overview, INSTALLED)?.updateStatus === "update-available" &&
-        findInstalled(overview, INSTALLED)?.listing?.extensionSummary?.engines.drora ===
+        findInstalled(overview, INSTALLED)?.listing?.extensionSummary?.engines.zcode ===
           "^99.0.0" &&
         findInstalled(overview, PLAIN)?.updateStatus === "update-available",
       "both installed plugins should report a newer catalog version",
       60000,
     );
+    await waitForStoreRefreshSettled();
     // App 显示前按兼容过滤：plain 有「可更新」，installed 没有角标、没有更新按钮。
     await waitForPluginControl("plugin-store-update-badge", { pluginId: PLAIN }, 30000);
     expect(await hasPluginControl("plugin-store-card-update", { pluginId: PLAIN })).toBe(true);

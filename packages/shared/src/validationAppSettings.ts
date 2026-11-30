@@ -1,6 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- AppSettings schema 聚合历史迁移、默认值和 patch 校验，拆分会削弱设置迁移的单一入口。 */
 import { z } from "zod";
-import { VOICE_DICTATION_HOLD_KEYS } from "./contracts/voice.js";
 import {
   desktopPetCharacterIdSchema,
   desktopPetSizeSchema,
@@ -16,7 +15,7 @@ import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./
 import { REMOTE_ASSET_INSTALL_MODES } from "./remoteAssetInstallMode.js";
 import { isKnownRemoteResourcePackageId } from "./remoteResourcePackages.js";
 import { wslUserSchema } from "./wslUserValidation.js";
-import { DRORA_ENABLED_AGENT_PROVIDERS } from "./drora-agent-policy.js";
+import { ZCODE_ENABLED_AGENT_PROVIDERS } from "./drora-agent-policy.js";
 import { DYNAMIC_WORKFLOW_MODES } from "./dynamic-workflow-feature.js";
 import { normalizeDroraEndpointOrigin } from "./droraEndpoint.js";
 import {
@@ -53,6 +52,9 @@ const nonEmptyStringSchema = z.string().trim().min(1);
 
 export const localeSchema = z.enum(SUPPORTED_LOCALES);
 export const localePreferenceSchema = z.enum(["system", ...SUPPORTED_LOCALES]);
+/** Agent 回复语言：用户自由输入的语言名，见 docs/i18n/agent-reply-language.md。 */
+export const REPLY_LANGUAGE_MAX_LENGTH = 256;
+export const replyLanguageSchema = z.string().trim().min(1).max(REPLY_LANGUAGE_MAX_LENGTH);
 const droraInteractionBehaviorSchema = z.enum(["queue", "guide"]);
 // launch.md「The user's choice」：读文件时未知取值（降级后读到新版本写的值）按「跟随」处理，
 // 不能让一个偏好字段把整份设置读坏。
@@ -79,7 +81,7 @@ export const integratedTerminalShellSelectionSchema = z.discriminatedUnion("mode
 const enabledBuiltinAgentCliProvidersSchema = z
   // 兼容旧 settings：历史列表可能残留三方 CLI provider，解析后统一归一为 Drora Agent。
   .array(z.enum(["claude", "opencode", "gemini", "codex", "glm"]))
-  .transform(() => [...DRORA_ENABLED_AGENT_PROVIDERS]);
+  .transform(() => [...ZCODE_ENABLED_AGENT_PROVIDERS]);
 const providerFamilyDomainSchema = z.enum(["zai", "bigmodel"]);
 
 export const postUpdateReleaseNotesPayloadSchema = z.object({
@@ -375,7 +377,7 @@ function migrateLegacyBuiltinAgentCliProviders(value: unknown): unknown {
   // 这里在 schema 入口统一归一到 Drora Agent，让核心 provider 状态只有一个事实源。
   return {
     ...raw,
-    enabledBuiltinAgentCliProviders: [...DRORA_ENABLED_AGENT_PROVIDERS],
+    enabledBuiltinAgentCliProviders: [...ZCODE_ENABLED_AGENT_PROVIDERS],
   };
 }
 
@@ -550,6 +552,8 @@ const appSettingsObjectSchema = z.object({
   httpProxy: nonEmptyStringSchema.optional(),
   httpProxyNoProxy: nonEmptyStringSchema.optional(),
   httpProxyCaCertPath: nonEmptyStringSchema.optional(),
+  preinstalledToolsAutoInstall: z.boolean().optional(),
+  preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().default(false),
   fileTreeHtmlClickOpensBrowser: z.boolean().default(false),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.default(
@@ -558,29 +562,6 @@ const appSettingsObjectSchema = z.object({
   // 输入框电脑操作入口改为默认不展示，设置项保留、默认关闭。
   // default 只对缺省字段生效，显式存过 false 的用户仍保持展示。
   computerUseComposerEntryHidden: z.boolean().default(true),
-  // 语音九键（specs/voice-agent-integration.md §6.1，EG-3；键名与 contracts/voice.ts
-  // VOICE_SETTINGS_KEYS 一一对应，由 contracts/contract.test.ts parity 单测钉住）。
-  // 入口默认隐藏（!== false 判定照 CUA 哲学：新用户不闪按钮、不后台白跑权限查询）；
-  // 播报默认关；隐私披露未确认前两个语音开启入口都被 FD-5 确认门拦住。
-  voiceComposerEntryHidden: z.boolean().default(true),
-  voiceAnnouncementEnabled: z.boolean().default(false),
-  voiceAnnouncementVoice: z.string().default(""),
-  voiceAnnouncementRate: z.number().min(0.5).max(2).default(1),
-  voiceDictationLang: z.string().default(""),
-  // §9.7.5：播报语言；空串 = 自动 = UI locale（现状语义为缺省，显式值优先）。
-  voiceAnnouncementLang: z.string().default(""),
-  // §9.7.8：persona 显示键；空串 = 未选（显示「自定义」派生档）。
-  voicePersonaId: z.string().default(""),
-  voiceToolBriefEnabled: z.boolean().default(false),
-  voicePrivacyDisclosureAcknowledged: z.boolean().default(false),
-  // §5.5.1 长按听写持键（specs/voice-agent-integration.md §6.1 行 10；枚举单一出处）。
-  voiceDictationHoldKey: z.enum(VOICE_DICTATION_HOLD_KEYS).default("off"),
-  // §5.5.2 混合流式预览（§6.1 行 11）。
-  voiceDictationHybridPreview: z.boolean().default(true),
-  // §5.6 系统级听写总开关（specs/voice-agent-integration.md §5.6，22038fc10 批一已入
-  // VOICE_SETTINGS_KEYS）：默认关。补齐 parity 缺腿——契约键先落而 schema 未跟曾致
-  // contract.test parity 红（基线已知失败），此字段为该不变式的补齐面。
-  voiceGlobalDictationEnabled: z.boolean().default(false),
   taskAutoArchiveEnabled: z.boolean().default(false),
   taskAutoArchiveResetVersion: z.literal(1).default(1),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).default(30),
@@ -615,7 +596,7 @@ const appSettingsObjectSchema = z.object({
   modelIoFullRetentionEnabled: z.boolean().default(false),
   dynamicWorkflowMode: dynamicWorkflowModeSettingSchema,
   enabledBuiltinAgentCliProviders: enabledBuiltinAgentCliProvidersSchema.default([
-    ...DRORA_ENABLED_AGENT_PROVIDERS,
+    ...ZCODE_ENABLED_AGENT_PROVIDERS,
   ]),
   startPlanRecommendationDismissed: z.boolean().default(false),
   providerFamilyConnectionSelections: providerFamilyConnectionSelectionSettingsSchema.default({}),
@@ -624,12 +605,16 @@ const appSettingsObjectSchema = z.object({
   providerFamilyDomainMigrated: z.boolean().default(false),
   nativeSearchEnhancementsEnabled: z.boolean().default(true),
   toolSearchMode: appToolSearchModeSchema.default(DEFAULT_APP_TOOL_SEARCH_MODE),
+  totalTokensReminderEnabled: z.boolean().default(false),
+  agentAlwaysBackgroundEnabled: z.boolean().default(true),
   onboardingOccupation: appSettingsOccupationSchema.nullish(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().default(false),
   // Persona 执行许可 E（specs/drora-persona-system.md §5）：原 Settings 保存，默认 false；
   // 只在 Runtime 新建/cold materialization 冻结，warm 不重读。键引用 contracts 常量单一出处。
   [PERSONA_RUNTIME_PREFERENCE_ENABLED]: z.boolean().default(false),
+  // 手改出的非法值（空串、超长）按未设置处理，不能让这一项把整份设置读坏。
+  replyLanguage: replyLanguageSchema.optional().catch(undefined),
   lastWorkspaceSession: z.array(appWorkspaceSessionEntrySchema).default([]),
   lastActiveWorkspace: appWorkspaceSessionEntrySchema.nullable().optional(),
   remoteConversationWorkspaceBySourceServerId: z
@@ -694,24 +679,12 @@ export const appSettingsPatchSchema = z.object({
   httpProxy: nonEmptyStringSchema.optional(),
   httpProxyNoProxy: nonEmptyStringSchema.optional(),
   httpProxyCaCertPath: nonEmptyStringSchema.optional(),
+  preinstalledToolsAutoInstall: z.boolean().optional(),
+  preinstalledToolsAgentDisabled: z.array(z.string().min(1)).optional(),
   embeddedBrowserAllowInsecureCertificates: z.boolean().optional(),
   fileTreeHtmlClickOpensBrowser: z.boolean().optional(),
   embeddedBrowserViewportPreference: embeddedBrowserViewportPreferenceSchema.optional(),
   computerUseComposerEntryHidden: z.boolean().optional(),
-  // 语音九键 update 面（全部 optional：patch 语义）；§6.1 / contracts/voice.ts parity。
-  voiceComposerEntryHidden: z.boolean().optional(),
-  voiceAnnouncementEnabled: z.boolean().optional(),
-  voiceAnnouncementVoice: z.string().optional(),
-  voiceAnnouncementRate: z.number().min(0.5).max(2).optional(),
-  voiceDictationLang: z.string().optional(),
-  voiceAnnouncementLang: z.string().optional(),
-  voicePersonaId: z.string().optional(),
-  voiceToolBriefEnabled: z.boolean().optional(),
-  voicePrivacyDisclosureAcknowledged: z.boolean().optional(),
-  voiceDictationHoldKey: z.enum(VOICE_DICTATION_HOLD_KEYS).optional(),
-  voiceDictationHybridPreview: z.boolean().optional(),
-  // §5.6 系统级听写总开关：patch 面（见上方完整 schema 同名注释）。
-  voiceGlobalDictationEnabled: z.boolean().optional(),
   taskAutoArchiveEnabled: z.boolean().optional(),
   taskAutoArchiveOlderThanDays: z.number().int().positive().max(365).optional(),
   closeToTrayOnWindows: z.boolean().optional(),
@@ -745,6 +718,8 @@ export const appSettingsPatchSchema = z.object({
   providerFamilyDomainMigrated: z.boolean().optional(),
   nativeSearchEnhancementsEnabled: z.boolean().optional(),
   toolSearchMode: appToolSearchModeSchema.optional(),
+  totalTokensReminderEnabled: z.boolean().optional(),
+  agentAlwaysBackgroundEnabled: z.boolean().optional(),
   onboardingOccupation: z
     .enum([
       "office",
@@ -767,6 +742,7 @@ export const appSettingsPatchSchema = z.object({
   memoryEnabled: z.boolean().optional(),
   // Persona 执行许可 E 的更新补丁（全可选；默认 false 在完整 schema 拥有）。
   [PERSONA_RUNTIME_PREFERENCE_ENABLED]: z.boolean().optional(),
+  replyLanguage: replyLanguageSchema.optional(),
   lastWorkspaceSession: z.array(appWorkspaceSessionEntrySchema).optional(),
   lastActiveWorkspace: appWorkspaceSessionEntrySchema.nullable().optional(),
   remoteConversationWorkspaceBySourceServerId: z
@@ -794,10 +770,4 @@ export const appSettingsPatchSchema = z.object({
   webRemoteControlLastEnabledContext: webRemoteControlLastEnabledContextSchema.optional(),
   droraEndpointOrigin: droraEndpointOriginSchema.optional(),
   webRemoteControlRelayOrigin: webRemoteControlRelayOriginSchema.optional(),
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C11，D8 建议先行）：
-  // 「Jev 出站决策」系列 AppSettings 字段已在更早批次随模型能力档案域翻转删除，
-  // 此处仅存悬挂注释——现随 knowledge 栈本体清除一并移除。旧配置值处置：
-  // 已由 model-capabilities 一次性迁移（migratedFromLegacySettings）迁入档案的用户
-  // 不受影响；P7 后 Jev 配置面归插件 userConfig（终裁后的补批接线），未迁移残留
-  // 值按 D8 注记丢弃（schema strip 物理清除）。
 });

@@ -26,9 +26,9 @@
     "knowledge": {
       "command": "node",
       "args": [
-        "${DRORA_PLUGIN_ROOT}/dist/mcp/server.js"
+        "${ZCODE_PLUGIN_ROOT}/dist/mcp/server.js"
       ],
-      "cwd": "${DRORA_PROJECT_DIR}",
+      "cwd": "${ZCODE_PROJECT_DIR}",
       "alwaysLoad": true
     }
   },
@@ -40,7 +40,7 @@
             "type": "process",
             "command": "node",
             "args": [
-              "${DRORA_PLUGIN_ROOT}/dist/hooks/session-start.mjs"
+              "${ZCODE_PLUGIN_ROOT}/dist/hooks/session-start.mjs"
             ],
             "timeoutMs": 10000,
             "statusMessage": "注入 Obsidian Vault 上下文"
@@ -56,7 +56,7 @@
             "type": "process",
             "command": "node",
             "args": [
-              "${DRORA_PLUGIN_ROOT}/dist/hooks/permission-request.mjs"
+              "${ZCODE_PLUGIN_ROOT}/dist/hooks/permission-request.mjs"
             ],
             "timeoutMs": 10000,
             "statusMessage": "校验 Obsidian Vault 写授权"
@@ -71,7 +71,7 @@
             "type": "process",
             "command": "node",
             "args": [
-              "${DRORA_PLUGIN_ROOT}/dist/hooks/user-prompt-submit.mjs"
+              "${ZCODE_PLUGIN_ROOT}/dist/hooks/user-prompt-submit.mjs"
             ],
             "timeoutMs": 10000,
             "statusMessage": "注入 Obsidian Vault 焦点上下文"

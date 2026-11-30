@@ -44,7 +44,7 @@ it("registers restricted Gen UI provenance with synchronous, escaped initial sta
     expect(input?.csp?.frameDomains).toEqual([]);
     expect(input?.html).not.toContain("<script>evil()");
     expect(input!.html.indexOf("drora-gen-ui-initial-state")).toBeLessThan(
-      input!.html.indexOf("__DRORA_GEN_UI_RUNTIME__"),
+      input!.html.indexOf("__ZCODE_GEN_UI_RUNTIME__"),
     );
     await expect(
       service.prepareSandbox({

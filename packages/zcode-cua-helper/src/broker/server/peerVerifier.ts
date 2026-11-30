@@ -6,7 +6,9 @@
 // presentation 角色门复核；false=拒连。uid 门 → dev 逃生 → audit_token 签名门 →
 // 父进程签名门，全部 fail-closed。旧血统（3.11.2 形态）的 launcher 祖先链布尔版
 // 一并退役——官方 3.14.3 起 peer 校验即签名门模型，launcher 归责只保留在
-// presentation 资格（isPresentationPeerEligible 的世系回溯）里。
+// presentation 资格（isPresentationPeerEligible 的世系回溯，官方在 helperVerifier.js）里。
+// 模块边界与官方一致（peerVerifier.js @85655250 只有 createPeerVerifier / formatError /
+// isLauncherTrustedZCode 三件；presentation 资格三件 2026-11-26 归位到 helperVerifier.ts）。
 
 export function createPeerVerifier(options) {
   return (socket) => {
@@ -96,53 +98,6 @@ export function createPeerVerifier(options) {
 }
 function formatError(error51) {
   return error51 instanceof Error ? error51.message : String(error51);
-}
-
-// —— presentation 角色资格（官方 SEA @ 85326144-85326600 逐字）——
-// 资格三路：identifier 白名单（宿主主进程 bundle id 族）＞ 双 dev 逃生并开 ＞
-// launcher 世系回溯（PRESENTATION_LINEAGE_MAX_DEPTH=8 防
-// 环/深链）。verdict.identifier 依赖 addon 的 peerCodeSigningSummary——
-// 缺导出时 verdict 无 identifier，自动落到世系回溯路。
-// 白名单/安全字符集/开发态判定单一出处：helperVerifier.ts / helperRuntimeTrustPolicy.ts。
-import {
-  DEFAULT_CUA_LAUNCHER_BUNDLE_IDS,
-} from "./helperVerifier.js";
-import { isCuaLocalDevelopmentRuntime } from "./helperRuntimeTrustPolicy.js";
-
-var SAFE_CODESIGN_TOKEN = /^[A-Za-z0-9._*-]+$/u;
-export var PRESENTATION_LINEAGE_MAX_DEPTH = 8;
-
-export function resolveCuaPresentationPeerIdentifiers(env = process.env) {
-  const override = isCuaLocalDevelopmentRuntime(env)
-    ? env.ZCODE_CUA_LAUNCHER_BUNDLE_ID?.trim()
-    : void 0;
-  const ids = [...DEFAULT_CUA_LAUNCHER_BUNDLE_IDS];
-  if (override && SAFE_CODESIGN_TOKEN.test(override) && !ids.includes(override))
-    ids.push(override);
-  return ids;
-}
-
-export function isPresentationPeerEligible(options) {
-  const { verdict, allowedIdentifiers, unsignedLauncherLocalDev, launcherPid } = options;
-  const sameUidExternalPeerLocalDev = options.sameUidExternalPeerLocalDev === true;
-  if (typeof verdict.identifier === "string" && allowedIdentifiers.includes(verdict.identifier)) {
-    return true;
-  }
-  if (unsignedLauncherLocalDev && sameUidExternalPeerLocalDev) return true;
-  if (launcherPid === null) return false;
-  if (verdict.pid === launcherPid || verdict.parentPid === launcherPid) return true;
-  const resolve = options.resolveResponsibleOrParentPid;
-  if (!resolve) return false;
-  const seen = new Set([verdict.pid]);
-  let current = verdict.pid;
-  for (let depth = 0; depth < PRESENTATION_LINEAGE_MAX_DEPTH; depth += 1) {
-    const parent = resolve(current);
-    if (parent === null || parent <= 1 || seen.has(parent)) return false;
-    if (parent === launcherPid) return true;
-    seen.add(parent);
-    current = parent;
-  }
-  return false;
 }
 
 export function isLauncherTrustedZCode(gate) {

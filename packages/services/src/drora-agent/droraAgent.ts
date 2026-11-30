@@ -2,6 +2,8 @@ import type {
   V4SessionDeletionParams,
   V4SessionDeletionExecuteParams,
   V4SessionDeletionPreview,
+  V4SessionDeletionPreviewBatchParams,
+  V4SessionDeletionPreviewBatchResult,
   V4SessionDeletionResult,
 } from "@drora/shared/drora-protocol-v4";
 import type { PluginUiToolResultNotification } from "@drora/shared/mcp-apps";
@@ -91,7 +93,7 @@ import type {
   DroraPluginsDescribeResult,
   DroraPluginsValidateResult,
   DroraPluginsSetEnabledResult,
-  DroraPluginsSetHostComponentsEnabledResult,
+  DroraPluginsWorkspaceTrustResult,
   DroraPluginsCancelOperationResult,
   DroraPluginOperationProgressNotification,
   DroraProviderRuntimeHeadersRequestParams,
@@ -126,7 +128,7 @@ import type {
   CommandKey,
   CommandsQueryResult,
   ConversationTopicWireCandidate,
-  ConversationTelemetryFact,
+  ConversationTelemetryInput,
   CuaPermissionObservation,
   ConversationRowTarget,
   HelloMessage,
@@ -200,7 +202,7 @@ import type {
   DroraAgentRemovePluginMarketplaceParams,
   DroraAgentRestoreBuiltinPluginParams,
   DroraAgentSetPluginEnabledParams,
-  DroraAgentSetHostComponentsEnabledParams,
+  DroraAgentSetWorkspacePluginTrustParams,
   DroraAgentSetAutomationEnabledParams,
   DroraAgentUninstallPluginParams,
   DroraAgentUpdatePluginMarketplaceParams,
@@ -256,7 +258,7 @@ export interface DroraAgentWorkspaceRuntimeIdentity {
   workspaceKey: string;
 }
 
-export const DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE = "DRORA_AGENT_RUNTIME_UNAVAILABLE";
+export const ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE = "ZCODE_AGENT_RUNTIME_UNAVAILABLE";
 
 export type DroraAgentRuntimePolicy = "start-if-needed" | "existing-only";
 
@@ -742,6 +744,10 @@ export interface IDroraAgentService {
   ): Promise<DroraSessionSubagentsResult>;
   getAppUsageStats(params: DroraAgentAppUsageParams): Promise<AppUsageSnapshot>;
   previewSessionDeletion?(params: V4SessionDeletionParams): Promise<V4SessionDeletionPreview>;
+  /** 批量预检：按 workspace 分组，每组整批一次 CLI 扫描；结果按 items 顺序逐项返回。 */
+  previewSessionDeletions?(
+    params: V4SessionDeletionPreviewBatchParams,
+  ): Promise<V4SessionDeletionPreviewBatchResult>;
   executeSessionDeletion?(params: V4SessionDeletionExecuteParams): Promise<V4SessionDeletionResult>;
   /** 项目数据删除前的测量：只读，用本机已有 runtime 或管理面进程，不为某个项目拉起 Agent。 */
   measureSessionData?(params: V4SessionDataParams): Promise<V4SessionDataMeasureResult>;
@@ -969,9 +975,9 @@ export interface IDroraAgentService {
   validatePlugin(params: DroraAgentValidatePluginParams): Promise<DroraPluginsValidateResult>;
   describePlugin(params: DroraAgentDescribePluginParams): Promise<DroraPluginsDescribeResult>;
   setPluginEnabled(params: DroraAgentSetPluginEnabledParams): Promise<DroraPluginsSetEnabledResult>;
-  setHostComponentsEnabled(
-    params: DroraAgentSetHostComponentsEnabledParams,
-  ): Promise<DroraPluginsSetHostComponentsEnabledResult>;
+  setWorkspacePluginTrust(
+    params: DroraAgentSetWorkspacePluginTrustParams,
+  ): Promise<DroraPluginsWorkspaceTrustResult>;
   // ---- 定时任务(automation)管理 ----
   listAutomations(params: DroraAgentWorkspaceTarget): Promise<DroraAutomation[]>;
   listAllAutomations(): Promise<DroraAutomation[]>;
@@ -1172,7 +1178,7 @@ export interface IDroraAgentService {
   ): Event<import("@drora/shared").LocalTtftFacts>;
   onDynamicConversationTelemetryFact(
     params: DroraAgentWorkspaceTarget,
-  ): Event<ConversationTelemetryFact>;
+  ): Event<ConversationTelemetryInput>;
   /**
    * context 组成（apps/drora-cli/docs/design/v2/model/context-composition.md §3.6）。
    * existing-only：工作区没有运行中的 CLI、会话不在内存、旧 CLI（method-not-found）都返回 null，不启动 CLI。

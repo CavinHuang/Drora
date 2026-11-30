@@ -29,7 +29,6 @@ import { estimateTokens } from "../src/context/utils.js";
 import { writeHandler } from "../src/tool/handlers/write.js";
 import { editHandler } from "../src/tool/handlers/edit.js";
 import { applyPatchHandler } from "../src/tool/handlers/apply-patch.js";
-// 修复：S2 合并把读取状态键构造改名 createReadFileStatePathKey，测试随之更新。
 import { createReadFileStatePathKey } from "../src/tool/read-file-state.js";
 import type { ReadFileStateMap, ToolExecutionContext } from "../src/tool/types.js";
 

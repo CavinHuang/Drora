@@ -32,9 +32,9 @@ import {
   formatLogPrefix,
   serverRemoteInfoOutputSchema,
   SERVER_REMOTE_PROTOCOL_VERSION,
-  DRORA_RPC_HOST_CAPABILITY_HEADER,
-  DRORA_COMPATIBILITY_MANIFEST,
-  DRORA_VERSION,
+  ZCODE_RPC_HOST_CAPABILITY_HEADER,
+  ZCODE_COMPATIBILITY_MANIFEST,
+  ZCODE_VERSION,
   type BotProvider,
   type ServerRemoteInfo,
   type ServerRemoteWorkspaceInfo,
@@ -162,7 +162,7 @@ function readTrimmedEnv(name: string): string | undefined {
 
 export function resolveHttpServerId(options: HttpServerOptions = {}): string {
   return (
-    options.serverId?.trim() || readTrimmedEnv("DRORA_SERVER_ID") || hostname() || "drora-server"
+    options.serverId?.trim() || readTrimmedEnv("ZCODE_SERVER_ID") || hostname() || "drora-server"
   );
 }
 
@@ -170,7 +170,7 @@ function resolveServerWorkspaces(options: HttpServerOptions): ServerRemoteWorksp
   if (options.workspaces) {
     return options.workspaces;
   }
-  const workspacePath = readTrimmedEnv("DRORA_SERVER_WORKSPACE") || process.cwd();
+  const workspacePath = readTrimmedEnv("ZCODE_SERVER_WORKSPACE") || process.cwd();
   return [
     {
       path: workspacePath,
@@ -182,14 +182,14 @@ function resolveServerWorkspaces(options: HttpServerOptions): ServerRemoteWorksp
 function createServerInfo(options: HttpServerOptions): ServerRemoteInfo {
   return serverRemoteInfoOutputSchema.parse({
     serverId: resolveHttpServerId(options),
-    ...(options.name?.trim() || readTrimmedEnv("DRORA_SERVER_NAME")
-      ? { name: options.name?.trim() || readTrimmedEnv("DRORA_SERVER_NAME") }
+    ...(options.name?.trim() || readTrimmedEnv("ZCODE_SERVER_NAME")
+      ? { name: options.name?.trim() || readTrimmedEnv("ZCODE_SERVER_NAME") }
       : {}),
-    version: DRORA_VERSION,
+    version: ZCODE_VERSION,
     protocolVersion: SERVER_REMOTE_PROTOCOL_VERSION,
-    authRequired: options.authRequired ?? Boolean(readTrimmedEnv("DRORA_SERVER_TOKEN")),
+    authRequired: options.authRequired ?? Boolean(readTrimmedEnv("ZCODE_SERVER_TOKEN")),
     workspaces: resolveServerWorkspaces(options),
-    compatibility: DRORA_COMPATIBILITY_MANIFEST,
+    compatibility: ZCODE_COMPATIBILITY_MANIFEST,
     migration: { failedPathCount: options.migrationFailedPathCount ?? 0 },
     identity: { osUser: resolveServerOsUser(), hostname: hostname() },
     capabilities: {
@@ -394,7 +394,7 @@ export function createHttpServer(
     },
   }));
   app.use("/ws/host", async (c, next) => {
-    const capability = c.req.header(DRORA_RPC_HOST_CAPABILITY_HEADER);
+    const capability = c.req.header(ZCODE_RPC_HOST_CAPABILITY_HEADER);
     if (!hostCapabilities.consume(capability)) {
       return c.json({ error: "Invalid or expired host capability" }, 401);
     }

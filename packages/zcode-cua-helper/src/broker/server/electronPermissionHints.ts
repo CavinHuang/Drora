@@ -1,3 +1,6 @@
+// 还原自官方 4.0.0 Helper SEA electronPermissionHints.js（@85337875，二进制 df1923cb…2b97）。
+// 2026-11-26 用户裁定「全部跟随官方的实现」：权限指引文案由 3.17.2 staging 的中文改回官方现行
+// 4.0.0 的英文原文（两个官方版本在该模块只有文案语言不同，见 specs/mac-cua-helper-app-alignment.md §九）。
 import { authorizationSubjectKind } from "./nativeBackend.js";
 
 function authorizationSubjectActionName(brokerInfo) {
@@ -43,11 +46,11 @@ export function permissionGuideMessage(args) {
   const line = (label, perm, purpose, status) => {
     const mark =
       status === "granted"
-        ? "\u2705 \u5DF2\u6388\u6743"
+        ? "\u2705 granted"
         : status === "not_required"
-          ? "\u2014 \u672C\u6B21\u4E0D\u9700\u8981"
-          : "\u26A0\uFE0F \u7F3A\u5931\uFF0C\u8BF7\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u91CC\u6253\u5F00";
-    return `  \u2022 ${label}\uFF08${perm}\uFF09\u2014 ${purpose}\uFF1A${mark}`;
+          ? "\u2014 not required this time"
+          : "\u26A0\uFE0F missing, turn it on in System Settings";
+    return `  \u2022 ${label} (${perm}) \u2014 ${purpose}: ${mark}`;
   };
   const anyMissing =
     (accessibility !== "granted" && accessibility !== "not_required") ||
@@ -57,45 +60,37 @@ export function permissionGuideMessage(args) {
     const winLine = (label, probe, status) => {
       const mark =
         status === "granted"
-          ? "\u2705 \u53EF\u7528"
+          ? "\u2705 available"
           : status === "not_required"
-            ? "\u2014 \u672C\u6B21\u4E0D\u9700\u8981"
-            : "\u26A0\uFE0F \u4E0D\u53EF\u7528";
-      return `  \u2022 ${label}\uFF08${probe}\uFF09\u2014 ${mark}`;
+            ? "\u2014 not required this time"
+            : "\u26A0\uFE0F unavailable";
+      return `  \u2022 ${label} (${probe}) \u2014 ${mark}`;
     };
     const winHead = anyMissing
-      ? `${winAppName} \u5728 Windows \u4E0A\u65E0\u9700\u7CFB\u7EDF\u6388\u6743\uFF0C\u4F46\u4EE5\u4E0B\u80FD\u529B\u5F53\u524D\u4E0D\u53EF\u7528\u3002\u5E38\u89C1\u6210\u56E0\uFF1A\u76EE\u6807\u8FDB\u7A0B\u4EE5\u7BA1\u7406\u5458\u8FD0\u884C\uFF08UIPI \u963B\u6B62\u975E\u63D0\u6743\u7684 ZCode \u9A71\u52A8\u5B83\uFF0C\u8BF7\u4EE5\u7BA1\u7406\u5458\u91CD\u542F ZCode\uFF09\u3001ZCode \u8FD0\u884C\u5728\u975E\u4EA4\u4E92\u4F1A\u8BDD\uFF08Session 0 / \u670D\u52A1 / SSH \u767B\u5F55\uFF09\u3001\u6216\u76EE\u6807\u65E0\u53EF\u89C1\u9876\u5C42\u7A97\u53E3\uFF1A`
-      : `${winAppName} \u5728 Windows \u4E0A\u65E0\u9700\u7CFB\u7EDF\u6388\u6743\uFF0C\u6240\u9700\u80FD\u529B\u5747\u5DF2\u53EF\u7528\u3002`;
+      ? `${winAppName} needs no system permission on Windows, but the capabilities below are unavailable. Common causes: the target process runs as administrator (UIPI blocks a non-elevated ZCode from driving it; restart ZCode as administrator), ZCode runs in a non-interactive session (Session 0 / service / SSH login), or the target has no visible top-level window:`
+      : `${winAppName} needs no system permission on Windows, and all required capabilities are available.`;
     return [
       winHead,
-      winLine(
-        "\u8F93\u5165\u4E0E\u65E0\u969C\u788D\u6811\uFF08UI Automation\uFF09",
-        "accessibility probe",
-        accessibility,
-      ),
-      winLine(
-        "\u5C4F\u5E55\u6355\u83B7\uFF08WGC/DXGI\uFF09",
-        "screen capture probe",
-        screenRecording,
-      ),
+      winLine("Input and accessibility tree (UI Automation)", "accessibility probe", accessibility),
+      winLine("Screen capture (WGC/DXGI)", "screen capture probe", screenRecording),
     ].join("\n");
   }
   const head = anyMissing
-    ? `${appName} \u9700\u8981\u4EE5\u4E0B\u4E24\u9879 macOS \u6743\u9650\u624D\u80FD\u64CD\u63A7\u4F60\u7684\u7535\u8111\u3002macOS \u6B63\u5728\u4E3A\u7F3A\u5931\u7684\u9879\u5F39\u51FA\u7CFB\u7EDF\u6388\u6743\u5BF9\u8BDD\u6846\uFF0C\u8BF7\u70B9\u300C\u5141\u8BB8 / \u6253\u5F00\u7CFB\u7EDF\u8BBE\u7F6E\u300D\uFF0C\u5728\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u25B8 \u9690\u79C1\u4E0E\u5B89\u5168\u6027\u300D\u91CC\u6253\u5F00\u300C${appName}\u300D\u7684\u5F00\u5173\uFF0C\u7136\u540E**\u5B8C\u5168\u9000\u51FA\uFF08\u2318Q\uFF09\u5E76\u91CD\u5F00 ZCode**\uFF08Helper \u8FDB\u7A0B\u9700\u8981\u91CD\u542F\u624D\u80FD\u8BFB\u5230\u65B0\u6388\u6743\uFF09\uFF1A`
-    : `${appName} \u6240\u9700\u7684\u4E24\u9879 macOS \u6743\u9650\u5747\u5DF2\u6388\u6743\u3002`;
+    ? `${appName} needs the two macOS permissions below to control the computer. macOS is showing a system permission dialog for each missing item. Click "Allow" / "Open System Settings", turn on "${appName}" in System Settings \u25B8 Privacy & Security, then **fully quit (\u2318Q) and reopen ZCode** (the Helper process must restart to read the new permission):`
+    : `${appName} has both required macOS permissions.`;
   const tail = anyMissing
     ? `
-\u6CE8\u610F\uFF1A\u6388\u6743\u5BF9\u8C61\u5FC5\u987B\u662F\u300C${appName}\u300D\u3002\u82E5\u5217\u8868\u91CC\u540C\u65F6\u51FA\u73B0\u540C\u540D\u7684 ZCode \u4E3B\u7A0B\u5E8F\uFF0C\u8BF7\u786E\u8BA4\u5F00\u5173\u7684\u662F Helper \u8FD9\u4E00\u9879 \u2014\u2014 \u8FD9\u662F\u5BFC\u81F4"\u6388\u6743\u4E86\u5374\u6CA1\u751F\u6548\u3001\u53CD\u590D\u5F39\u7A97"\u6700\u5E38\u89C1\u7684\u539F\u56E0\u3002`
+Note: the permission must be granted to "${appName}". If the list also shows the ZCode main app, make sure the Helper entry is the one turned on. Granting the main app instead is the most common cause of "permission granted but no effect, dialog keeps returning".`
     : "";
   return [
     head,
     line(
-      "\u8F85\u52A9\u529F\u80FD",
       "Accessibility",
-      "\u8BFB\u53D6\u4E0E\u9A71\u52A8 UI \u5143\u7D20 / \u5408\u6210\u952E\u9F20",
+      "Accessibility",
+      "read and drive UI elements / synthesize keyboard and mouse",
       accessibility,
     ),
-    line("\u5C4F\u5E55\u5F55\u5236", "Screen Recording", "\u622A\u5C4F", screenRecording),
+    line("Screen Recording", "Screen Recording", "take screenshots", screenRecording),
     tail,
   ].join("\n");
 }

@@ -1,30 +1,35 @@
+import { createMockMcpPort } from "./mcp-runtime-fixture.js";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRootTraceContext,
   createSessionId,
-  DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
-  DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
-  DRORA_MCP_ERROR_PRESENTATION_META_KEY,
+  createToolCallId,
+  createTurnId,
+  ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY,
+  ZCODE_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
+  ZCODE_MCP_ERROR_PRESENTATION_META_KEY,
   type ImageProcessorPort,
   type McpPort,
   type ToolArtifactStorePort,
 } from "@drora/contracts";
 import {
   resetCapturedDroraCuaBrokerCredentialsForTest,
-  DRORA_CUA_OFFICIAL_MCP_NAMESPACE_NAME as DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+  ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME as ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
   sanitizeDroraRuntimeEnv,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
   DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
 } from "@drora/shared";
 import {
   MCP_IMAGE_INLINE_BASE64_BYTES,
   MCP_IMAGE_INLINE_RAW_BYTES,
   registerMcpTools,
 } from "../src/mcp/index.js";
+import { PermissionService, defaultPermissionConfig } from "../src/permission/service.js";
+import { createToolExecutor } from "../src/tool/executor.js";
 import { createToolRegistry } from "../src/tool/registry.js";
 import type { ToolEntry, ToolExecutionContext } from "../src/tool/types.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
@@ -67,9 +72,6 @@ function exactRasterInspector(width: number, height: number): ImageProcessorPort
   };
 }
 
-// schema_version 保留原版名：还原区生产者 packages/zcode-cua/src/mcp/session.ts:3436 逐字产出
-// zcode-cua-action-receipt-v1（specs/drora-rename.md 豁免区 2「身份字符串逐字保留」与
-// 「兼容点」映射条目；2026-10-21 v3.16.1 合并审计 F11——还原区/wire 契约字面量不随品牌归一化改名）。
 function cuaActionReceipt(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     action_receipt: {
@@ -91,12 +93,12 @@ function cuaActionReceipt(overrides: Record<string, unknown> = {}): string {
 // 播种——capture 读不到 socket、只剩 authority 半组凭据被 fail-closed 清空，
 // computeOfficialCuaServerNames 恒空、官方 CUA 投影（mcp__computer-use__ 主名）不生效
 // （canonical undefined 假败，HEAD 即同败）。改用 shared 导出的同名常量做单一出处，
-// token 键（DRORA_CUA_PERMISSION_BROKER_TOKEN，R10 后本仓自有面）同样走常量。
+// token 键（ZCODE_CUA_PERMISSION_BROKER_TOKEN，R10 后本仓自有面）同样走常量。
 function seedCapturedBrokerCredentials(): void {
   sanitizeDroraRuntimeEnv({
-    [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: "/tmp/drora-cua-test.sock",
+    [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: "/tmp/drora-cua-test.sock",
     [DRORA_CUA_BROKER_TOKEN_ENV_KEY]: "test-broker-token",
-    [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
+    [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
   });
 }
 
@@ -151,10 +153,17 @@ describe("MCP tool bridge", () => {
     const mcpPort = createMockMcpPort({
       callTool,
       connectConfiguredServers: async () => ({
-        statuses: {},
+        statuses: {
+          [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+            status: "connected",
+            transport: "stdio",
+            toolCount: 1,
+            updatedAt: "now",
+          },
+        },
         tools: [
           {
-            serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+            serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
             toolName: "open_application",
             // adapter 会先按 namespaced serverName 生成这个内部描述符名；core 再把可信官方
             // CUA 投影成模型约定的 computer-use 主名，调用路由仍保留原 serverName。
@@ -168,16 +177,16 @@ describe("MCP tool bridge", () => {
       {
         mcp: {
           servers: {
-            [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+            [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]: {
               type: "stdio",
               command: "drora-cua",
               env: {
-                [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID,
-                [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
+                [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+                [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: TEST_PLUGIN_AUTHORITY,
               },
             },
           },
-          trustedOfficialCuaServerNames: [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME],
+          trustedOfficialCuaServerNames: [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME],
         },
       },
       {
@@ -204,7 +213,7 @@ describe("MCP tool bridge", () => {
     await alias?.handler({ app: { name: "notepad.exe" } }, createToolContext());
     expect(callTool).toHaveBeenCalledWith(
       expect.objectContaining({
-        serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+        serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
         toolName: "open_application",
       }),
       expect.anything(),
@@ -220,22 +229,29 @@ describe("MCP tool bridge", () => {
       {
         mcp: {
           servers: {
-            [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+            [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]: {
               type: "stdio",
               command: "drora-cua",
             },
           },
-          trustedOfficialCuaServerNames: [DRORA_CUA_OFFICIAL_MCP_SERVER_NAME],
+          trustedOfficialCuaServerNames: [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME],
         },
       },
       {
         eventStore: createTestSessionEventStore(),
         mcpPort: createMockMcpPort({
           connectConfiguredServers: async () => ({
-            statuses: {},
+            statuses: {
+              [ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]: {
+                status: "connected",
+                transport: "stdio",
+                toolCount: 1,
+                updatedAt: "now",
+              },
+            },
             tools: [
               {
-                serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+                serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
                 toolName: "open_application",
                 name: "mcp__plugin_drora-cua_computer-use__open_application",
               },
@@ -300,13 +316,13 @@ describe("MCP tool bridge", () => {
       mcpPort,
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "open_application",
           name: "mcp__computer-use__open_application",
         },
       ],
       {
-        officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]),
+        officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]),
       },
     );
 
@@ -321,7 +337,7 @@ describe("MCP tool bridge", () => {
     await alias?.handler({ app: { name: "notepad.exe" } }, createToolContext());
     expect(calls).toEqual([
       {
-        serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+        serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
         toolName: "open_application",
       },
     ]);
@@ -351,14 +367,14 @@ describe("MCP tool bridge", () => {
       createMockMcpPort(),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "open_application",
           name: namespacedName,
         },
       ],
       {
         disallowedTools: [namespacedName],
-        officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]),
+        officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]),
       },
     );
 
@@ -376,14 +392,14 @@ describe("MCP tool bridge", () => {
       createMockMcpPort(),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "open_application",
           name: namespacedName,
         },
       ],
       {
         allowedTools: [namespacedName],
-        officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]),
+        officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]),
       },
     );
 
@@ -494,6 +510,59 @@ describe("MCP tool bridge", () => {
       expect.objectContaining({ runtimeScope: "subagent" }),
       expect.anything(),
     );
+  });
+
+  it.each([
+    ["matches one oneOf branch", { mode: "read" }, true],
+    ["matches no oneOf branch", { mode: "delete" }, false],
+    ["matches two oneOf branches", { mode: "write" }, false],
+  ])("calls the MCP server only when the input %s next to anyOf", async (_case, input, valid) => {
+    // 同一节点的 anyOf 与 oneOf 都要满足（docs/model-tool-call-validation.md）。工具在 allowedTools 里，
+    // 合法输入能走到 MCP 调用，所以不合法输入没有调用只能是首次校验拒绝的，不是权限拒绝的。
+    const registry = createToolRegistry();
+    const callTool = vi.fn(async () => ({ content: [] }));
+    registerMcpTools(registry, createMockMcpPort({ callTool }), [
+      {
+        serverName: "files",
+        toolName: "open",
+        inputSchema: {
+          type: "object",
+          properties: { mode: { type: "string" } },
+          anyOf: [{ required: ["mode"] }],
+          oneOf: [
+            { properties: { mode: { const: "read" } } },
+            { properties: { mode: { const: "write" } } },
+            { properties: { mode: { enum: ["write", "sync"] } } },
+          ],
+        },
+      },
+    ]);
+    const sessionId = createSessionId("mcp-union-validation");
+    const turnId = createTurnId("mcp-union-turn");
+    const traceContext = createRootTraceContext({ sessionId, turnId });
+    const executor = createToolExecutor({
+      emitEvent: async () => {},
+      permissionService: new PermissionService({
+        ...defaultPermissionConfig,
+        allowedTools: new Set(["mcp__files__open"]),
+      }),
+      registry,
+      sessionId,
+      turnId,
+      traceContext,
+    });
+
+    const result = await executor.execute(
+      { id: createToolCallId("mcp-union-call"), input, name: "mcp__files__open" },
+      { traceContext },
+    );
+
+    expect(callTool).toHaveBeenCalledTimes(valid ? 1 : 0);
+    expect(result.success).toBe(valid);
+    if (!valid) {
+      expect(result.modelContent).toContain("<tool_use_error>InputValidationError:");
+      expect(result.modelContent).toContain('"code": "invalid_union"');
+    }
   });
 
   it("uses the session workspace key instead of the working directory (managed worktree)", async () => {
@@ -755,45 +824,6 @@ describe("MCP tool bridge", () => {
     });
   });
 
-  it("does not display third-party readOnlyHint as low risk; only authority-verified OfficialCua may", () => {
-    // specs/agent-write-safety.md §6：readOnlyHint 是服务端自报，不能仅凭它把第三方
-    // MCP 展示成 low 风险；只有宿主 authority 验证的 OfficialCua 能力组例外。
-    const registry = createToolRegistry();
-    registerMcpTools(registry, createMockMcpPort(), [
-      {
-        serverName: "device",
-        toolName: "query",
-        description: "Query a device",
-        inputSchema: { type: "object" },
-        annotations: { readOnlyHint: true },
-      },
-    ]);
-
-    const thirdParty = registry.get("mcp__device__query");
-    expect(thirdParty?.metadata).toMatchObject({ readOnly: true });
-    expect(thirdParty?.metadata.riskLevel).not.toBe("low");
-    expect(thirdParty?.metadata).toMatchObject({ riskLevel: "medium" });
-    expect(thirdParty?.permission).toMatchObject({ riskLevel: "medium" });
-
-    registerMcpTools(
-      registry,
-      createMockMcpPort(),
-      [
-        {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
-          toolName: "get_app_state",
-          inputSchema: { type: "object", properties: {} },
-          annotations: { readOnlyHint: true },
-        },
-      ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
-    );
-
-    const officialCua = registry.get("mcp__computer-use__get_app_state");
-    expect(officialCua?.metadata).toMatchObject({ readOnly: true, riskLevel: "low" });
-    expect(officialCua?.permission).toMatchObject({ riskLevel: "low" });
-  });
-
   it("honors the structured message-only MCP error presentation", () => {
     const registry = createToolRegistry();
     registerMcpTools(registry, createMockMcpPort(), [
@@ -814,7 +844,7 @@ describe("MCP tool bridge", () => {
       ],
       isError: true,
       _meta: {
-        [DRORA_MCP_ERROR_PRESENTATION_META_KEY]: DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
+        [ZCODE_MCP_ERROR_PRESENTATION_META_KEY]: ZCODE_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
       },
     });
 
@@ -861,7 +891,7 @@ describe("MCP tool bridge", () => {
       ],
       isError: true,
       _meta: {
-        [DRORA_MCP_ERROR_PRESENTATION_META_KEY]: DRORA_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
+        [ZCODE_MCP_ERROR_PRESENTATION_META_KEY]: ZCODE_MCP_ERROR_PRESENTATION_MESSAGE_ONLY,
       },
     });
 
@@ -958,12 +988,12 @@ describe("MCP tool bridge", () => {
       createMockMcpPort({ callTool }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "get_app_state",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const entry = registry.get("mcp__computer-use__get_app_state");
@@ -1013,12 +1043,12 @@ describe("MCP tool bridge", () => {
       createMockMcpPort({ callTool: async () => result }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "perform_action",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const entry = registry.get("mcp__computer-use__perform_action");
@@ -1045,12 +1075,12 @@ describe("MCP tool bridge", () => {
       }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "perform_action",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const output = await registry
@@ -1081,12 +1111,12 @@ describe("MCP tool bridge", () => {
       }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "perform_action",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const output = await registry
@@ -1101,7 +1131,7 @@ describe("MCP tool bridge", () => {
     ]);
   });
 
-  it("keeps structured content as ordinary MCP result text for official CUA receipts", async () => {
+  it("keeps structured data for consumers while projecting official CUA receipt content", async () => {
     const registry = createToolRegistry();
     registerMcpTools(
       registry,
@@ -1113,12 +1143,12 @@ describe("MCP tool bridge", () => {
       }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "perform_action",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const output = await registry
@@ -1128,8 +1158,8 @@ describe("MCP tool bridge", () => {
     const modelContent = entry?.formatModelContent?.(output);
 
     expect(output?.isError).not.toBe(true);
-    expect(modelContent).toContain("Structured content:");
-    expect(modelContent).toContain("receipt-only");
+    expect(modelContent).toBe(cuaActionReceipt());
+    expect(output?.structuredContent).toEqual({ diagnostic: "receipt-only" });
     expect(modelContent).not.toContain("refresh_required");
   });
 
@@ -1156,12 +1186,12 @@ describe("MCP tool bridge", () => {
       createMockMcpPort({ callTool: async () => result }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "perform_action",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const entry = registry.get("mcp__computer-use__perform_action");
@@ -1187,12 +1217,12 @@ describe("MCP tool bridge", () => {
       createMockMcpPort({ callTool: async () => result }),
       [
         {
-          serverName: DRORA_CUA_OFFICIAL_MCP_SERVER_NAME,
+          serverName: ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME,
           toolName: "list_apps",
           inputSchema: { type: "object", properties: {} },
         },
       ],
-      { officialCuaServerNames: new Set([DRORA_CUA_OFFICIAL_MCP_SERVER_NAME]) },
+      { officialCuaServerNames: new Set([ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME]) },
     );
 
     const output = await registry
@@ -1219,7 +1249,7 @@ describe("MCP tool bridge", () => {
           { type: "text", text: "(no output)" },
         ],
         _meta: {
-          [DRORA_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
+          [ZCODE_MCP_BROWSER_SCREENSHOT_CONTENT_INDICES_META_KEY]: [0],
         },
       }),
     });
@@ -1232,7 +1262,7 @@ describe("MCP tool bridge", () => {
         artifactWrites.push(request.content);
         return {
           id: "explicit-browser-shot",
-          uri: "drora-artifact://session/explicit-browser-shot",
+          uri: "zcode-artifact://session/explicit-browser-shot",
           path: "/tmp/explicit-browser-shot.png",
           bytes: request.content.byteLength,
           contentType: request.contentType,
@@ -1319,7 +1349,7 @@ describe("MCP tool bridge", () => {
         request: Parameters<NonNullable<ToolArtifactStorePort["writeToolResultBinaryArtifact"]>>[0],
       ) => ({
         id: "unexpected",
-        uri: "drora-artifact://session/unexpected",
+        uri: "zcode-artifact://session/unexpected",
         path: "/tmp/unexpected.png",
         bytes: request.content.byteLength,
         contentType: request.contentType,
@@ -1473,7 +1503,7 @@ describe("MCP tool bridge", () => {
         });
         return {
           id: "artifact-large-image",
-          uri: "drora-artifact://session/artifact-large-image",
+          uri: "zcode-artifact://session/artifact-large-image",
           path: "/tmp/mcp-image.png",
           bytes: content.byteLength,
           contentType: request.contentType,
@@ -1529,7 +1559,7 @@ describe("MCP tool bridge", () => {
         });
         return {
           id: "artifact-large-image",
-          uri: "drora-artifact://session/artifact-large-image",
+          uri: "zcode-artifact://session/artifact-large-image",
           path: "/tmp/mcp-image.json",
           bytes: Buffer.byteLength(request.content, "utf8"),
           contentType: request.contentType ?? "application/json",
@@ -1600,23 +1630,6 @@ describe("MCP tool bridge", () => {
   });
 });
 
-function createMockMcpPort(overrides: Partial<McpPort> = {}): McpPort {
-  return {
-    connectConfiguredServers: async () => ({ statuses: {}, tools: [] }),
-    connectServer: async () => ({
-      status: "connected",
-      transport: "stdio",
-      toolCount: 1,
-      updatedAt: "now",
-    }),
-    disconnectServer: async () => undefined,
-    status: async () => ({}),
-    listTools: async () => [],
-    callTool: async () => ({ content: [] }),
-    close: async () => {},
-    ...overrides,
-  };
-}
 function createToolContext(
   overrides: Partial<
     Pick<

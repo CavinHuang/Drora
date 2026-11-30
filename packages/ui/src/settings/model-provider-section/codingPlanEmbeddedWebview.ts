@@ -1,13 +1,13 @@
 import {
   BIGMODEL_PROVIDER_ID,
   BUILTIN_MODEL_PROVIDER_IDS,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   isTrustedCodingPlanWebviewOrigin,
   isZaiCodingPlanProviderId,
   normalizeDroraEndpointOrigin,
   type DroraEnv,
   type OAuthProviderId,
-  DRORA_ENV,
+  ZCODE_ENV,
   ZAI_PROVIDER_ID,
 } from "@drora/shared";
 import type { CodingPlanWebviewLocale } from "@drora/shared";
@@ -63,7 +63,7 @@ export interface ResolveCodingPlanEmbeddedOriginOptions {
 export const CODING_PLAN_WEBVIEW_OVERRIDE_ENV_KEY = "VITE_CODING_PLAN_WEBVIEW_ORIGIN";
 const CODING_PLAN_WEBVIEW_CREDENTIAL_LOCAL_STORAGE_KEYS = [
   "oauth:zai:access_token",
-  "drorajwttoken",
+  "zcodejwttoken",
   "oauth:bigmodel:access_token",
   "oauth:zai_cn:access_token",
   "oauth:active_provider",
@@ -84,7 +84,7 @@ export function resolveCodingPlanEmbeddedOrigin({
   endpointOrigin,
   e2eStoreBridgeEnabled,
   overrideOrigin,
-  droraEnv = DRORA_ENV,
+  droraEnv = ZCODE_ENV,
 }: ResolveCodingPlanEmbeddedOriginOptions): string {
   const normalizedOverride = overrideOrigin?.trim();
   if (
@@ -93,14 +93,14 @@ export function resolveCodingPlanEmbeddedOrigin({
   ) {
     return normalizeDroraEndpointOrigin(normalizedOverride);
   }
-  // Bug 原因：本地开发默认注入 DRORA_ENV=production，不能仅凭 Vite DEV 就打开未启动的官网本地页。
+  // Bug 原因：本地开发默认注入 ZCODE_ENV=production，不能仅凭 Vite DEV 就打开未启动的官网本地页。
   if (dev && droraEnv === "test") {
     return "http://localhost:3000";
   }
   const normalizedEndpointOrigin = normalizeDroraEndpointOrigin(endpointOrigin);
   return isTrustedCodingPlanWebviewOrigin(normalizedEndpointOrigin, { e2eStoreBridgeEnabled })
     ? normalizedEndpointOrigin
-    : DEFAULT_DRORA_ENDPOINT_ORIGIN;
+    : DEFAULT_ZCODE_ENDPOINT_ORIGIN;
 }
 
 export function buildCodingPlanEmbeddedWebviewUrl({
@@ -196,16 +196,16 @@ export function createCodingPlanAuthInjectionScript({
     provider === "zai"
       ? {
           "oauth:zai:access_token": credentials.zaiAccessToken?.trim() || null,
-          drorajwttoken: credentials.droraJwtToken?.trim() || null,
+          zcodejwttoken: credentials.droraJwtToken?.trim() || null,
           "oauth:bigmodel:access_token": null,
         }
       : {
           "oauth:zai:access_token": null,
-          // drorajwttoken 是 drora-plan 域通用凭证（BigModel OAuth callback 同样落盘），
+          // zcodejwttoken 是 zcode-plan 域通用凭证（BigModel OAuth callback 同样落盘），
           // 官网用它查 billing/balance 判定 Start Plan 是否使用中；BigModel 分支缺失注入
           // 会导致官网 Start Plan 卡因查不到权益而误显示「已过期」。业务接口仍走
           // oauth:bigmodel:access_token，互不污染。
-          drorajwttoken: credentials.droraJwtToken?.trim() || null,
+          zcodejwttoken: credentials.droraJwtToken?.trim() || null,
           "oauth:bigmodel:access_token": credentials.bigmodelAccessToken?.trim() || null,
         };
   values["oauth:active_provider"] = loginProvider ?? null;
@@ -337,9 +337,9 @@ export function createCodingPlanLangInjectionScript(locale: CodingPlanWebviewLoc
 }
 
 export function getCodingPlanCredentialKeys(provider: CodingPlanWebsiteProvider): string[] {
-  // drorajwttoken 对两个 provider 都加载：它是 drora-plan 域通用凭证，
+  // zcodejwttoken 对两个 provider 都加载：它是 zcode-plan 域通用凭证，
   // BigModel OAuth callback 同样落盘（见 resolveBigModelStartPlanDroraJwt）。
   return provider === "zai"
-    ? [`oauth:${ZAI_PROVIDER_ID}:access_token`, "drorajwttoken"]
-    : [`oauth:${BIGMODEL_PROVIDER_ID}:access_token`, "drorajwttoken"];
+    ? [`oauth:${ZAI_PROVIDER_ID}:access_token`, "zcodejwttoken"]
+    : [`oauth:${BIGMODEL_PROVIDER_ID}:access_token`, "zcodejwttoken"];
 }

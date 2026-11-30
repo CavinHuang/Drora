@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- 桌面窗口 chrome、webview 安全策略和 popup 路由共享同一 BrowserWindow 生命周期上下文。 */
 import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, shell } from "electron";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type {
   ContextMenuParams,
   DownloadItem,
@@ -74,7 +75,7 @@ function isCodingPlanEmbeddedWebviewSrc(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -101,7 +102,7 @@ function isCodingPlanWebviewUrl(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -120,7 +121,7 @@ function isCodingPlanPaymentCallbackUrl(src: string | undefined): boolean {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     if (
       !isTrustedCodingPlanWebviewOrigin(url.origin, {
-        e2eStoreBridgeEnabled: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+        e2eStoreBridgeEnabled: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
       })
     ) {
       return false;
@@ -173,7 +174,7 @@ function buildDesktopWindowVisualOptions() {
   };
 }
 
-export function applyAppIcon(icon: string | Electron.NativeImage) {
+export function applyAppIcon(iconPath: string) {
   if (process.platform !== "darwin" || app.dock == null) {
     return;
   }
@@ -181,8 +182,7 @@ export function applyAppIcon(icon: string | Electron.NativeImage) {
   // TypeScript 不会因为 process.platform === "darwin" 自动收窄 app.dock。
   // app.dock 的类型在定义上仍然可能是 undefined，直接调用会持续报 ts(18048)。
   // 这里把平台判断和空值判断合并，既符合运行时语义，也让类型系统明确知道 Dock 一定存在。
-  // 官方同款：dev 构建传入已叠加 DEV 角标的 NativeImage（desktopDevBadge），打包态传路径。
-  const dockIcon = typeof icon === "string" ? nativeImage.createFromPath(icon) : icon;
+  const dockIcon = nativeImage.createFromPath(iconPath);
   if (!dockIcon.isEmpty()) {
     app.dock.setIcon(dockIcon);
   }
@@ -289,6 +289,36 @@ function isAllowedEmbeddedBrowserUrl(url: string): boolean {
 function isAllowedEmbeddedBrowserNewWindowUrl(url: string): boolean {
   try {
     return ALLOWED_EMBEDDED_BROWSER_NEW_WINDOW_PROTOCOLS.has(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+// 挂载 window.zcode preload 的窗口（主窗口、更新状态窗口）顶层导航只能停留在应用自身的渲染入口。
+// Mermaid SVG 的 <a xlink:href> 不经过应用链接组件，点击即在窗口内顶层导航，因此在主进程导航边界统一拦截。
+// 子 frame 不注入 preload（未开启 nodeIntegrationInSubFrames），不在此范围内。
+export function guardWindowNavigation(
+  webContents: WebContents,
+  logger: { warn: (...args: unknown[]) => void },
+): void {
+  webContents.on("will-navigate", (event, url) => {
+    if (isAppOriginMainWindowUrl(url)) return;
+    event.preventDefault();
+    logger.warn("[desktop-window] blocked window top-level navigation");
+  });
+}
+
+// 主窗口顶层导航只能停留在应用自身的渲染入口。判定条件与 desktopHostProcess 的 loadWindow 保持一致：
+// 生产包忽略继承的 ELECTRON_RENDERER_URL，避免开发地址被当作可信来源。
+function isAppOriginMainWindowUrl(url: string): boolean {
+  try {
+    const target = new URL(url);
+    if (!app.isPackaged && process.env["ELECTRON_RENDERER_URL"]) {
+      return target.origin === new URL(process.env["ELECTRON_RENDERER_URL"]).origin;
+    }
+    // 目录前缀带尾部 "/"，避免同名前缀的兄弟目录被误判为应用目录。
+    const rendererPrefix = `${pathToFileURL(join(import.meta.dirname, "../renderer")).href}/`;
+    return target.href.startsWith(rendererPrefix);
   } catch {
     return false;
   }
@@ -481,7 +511,7 @@ function attachEmbeddedBrowserWindowOpenHandler(options: {
       if (
         isTrustedRewardsUrl(url, {
           dev: !app.isPackaged,
-          e2e: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+          e2e: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
         })
       )
         return;
@@ -650,6 +680,10 @@ export function createBrowserWindow(options: {
     return { action: "deny" };
   });
 
+  // ZP-20261105-19 / ZP-20261110-03：挂载了 window.zcode preload 的窗口，导航到远程页面后
+  // 该页面会获得全部特权 IPC。远程链接只记录日志、不自动外开：守卫只负责拦截，链接如何打开由 UI 层决定。
+  guardWindowNavigation(win.webContents, options.logger);
+
   // 缩放命令原本只改当前运行窗口，没有在重启后恢复。
   // 创建窗口时由 main 进程先应用 setting.json 中的桌面缩放档位，同时覆盖 Chromium 可能残留的 per-host zoom。
   win.webContents.setZoomFactor(initialDesktopZoomFactor);
@@ -730,7 +764,7 @@ export function createBrowserWindow(options: {
       : embeddedBrowserJavaScriptDialogPreloadPath;
     const isRewardsWebview = isTrustedRewardsUrl(targetUrl, {
       dev: !app.isPackaged,
-      e2e: process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1",
+      e2e: process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1",
     });
     if (isRewardsWebview) {
       webPreferences.preload = join(import.meta.dirname, "../preload/rewardsWebview.cjs");

@@ -24,13 +24,13 @@
 运行方式：
 
 ```bash
-DRORA_E2E_MANUAL_REVIEW=1 pnpm --filter @drora/desktop test:e2e
+ZCODE_E2E_MANUAL_REVIEW=1 pnpm --filter @drora/desktop test:e2e
 ```
 
 指定单条：
 
 ```bash
-DRORA_E2E_MANUAL_REVIEW=1 pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/conversation-session/manual-review/pending/<case>.test.ts'
+ZCODE_E2E_MANUAL_REVIEW=1 pnpm --filter @drora/desktop test:e2e -- --spec './test/e2e/conversation-session/manual-review/pending/<case>.test.ts'
 ```
 
 已有 case-local fixture 的 pending spec 可以在转正前执行合同检查：

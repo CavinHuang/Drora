@@ -6,6 +6,11 @@
 agent 工具注册表在 `src/mcp/agent-tools.ts`（P4，54 工具 = 52 服务面 + 2 agent 面）。
 验收锚点行号以 HEAD `bf872a6c0`（P3 迁移起点）为准；迁入后对应 `src/server/` 同名文件。
 
+> **2026-11-29 裁定（分歧台账 80）**：宿主侧的 g9 双向动作桥与 g4 只读上下文键已撤销。
+> 下文提到的 `drora/openConversationHandoff`、`drora/openDirectoryPicker`、`drora/navigate`、
+> `drora/openWith` 与 `drora/hostActions` 不再存在：面板的会话交接与目录选择降级为不可用，
+> 对话里也不再有点击引用跳到面板的路由。相关行保留作设计记录。
+
 ## 裁定记录（随清单交付，均为建议值先行、待用户终裁）
 
 1. **onRunUpdated 订阅 vs 轮询**：首选**资源订阅**——SDK 原生
@@ -38,7 +43,7 @@ agent 工具注册表在 `src/mcp/agent-tools.ts`（P4，54 工具 = 52 服务�
 | getSummary | `vault_get_summary` | 读 |
 | listCandidates | `vault_list_candidates` | 读 + offset/limit 分页 |
 | selectManagedVault | `vault_select_managed_vault` | 写 |
-| configureVault | `vault_configure` | 写；根路径来自 g9 `drora/openDirectoryPicker` |
+| configureVault | `vault_configure` | 写；根路径由用户提供（台账 80 后面板不再有目录选择） |
 | authorizeCandidate | `vault_authorize_candidate` | 写 |
 | setAgentWritesEnabled | `vault_set_agent_writes_enabled` | 写（翻转失效旧批准，L1 语义不变） |
 | listFiles | `vault_list_files` | 读 + offset/limit 分页 |
@@ -171,7 +176,7 @@ agent 工具注册表在 `src/mcp/agent-tools.ts`（P4，54 工具 = 52 服务�
   新建/改名/删除、N2 一键插入 wikilink、N3 确认插入、审核 approve/apply/reject、
   configureVault 写入、startReconcile/requestRebuild——各处降级提示，不放死按钮。
 - **草稿**：视图/打开笔记/检索草稿/树展开态经 `ui/set-widget-state` 落宿主内存
-  （回收重建时 `hostContext["drora/widgetState"]` 下发恢复）；「自持久化到插件 server」
+  （回收重建时 `hostContext["zcode/widgetState"]` 下发恢复）；「自持久化到插件 server」
   形态（工具调用续活跃，§2）随写操作面补批。
 - **i18n**：页面自带 zh-CN/en 资源（`src/ui/i18n.ts`，语义对照本体 vault.* 文案）；本体
   342 键×2 的迁移对账归 P7/P8（双轨期旧面板仍引用）。

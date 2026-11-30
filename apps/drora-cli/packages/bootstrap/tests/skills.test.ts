@@ -66,7 +66,7 @@ describe("inspectDroraSkill", () => {
 
     try {
       const outcome = await listDroraSkills({
-        env: { DRORA_STORAGE_DIR: join(dir, "storage") },
+        env: { ZCODE_STORAGE_DIR: join(dir, "storage") },
         skipUserConfig: true,
         workingDirectory: dir,
       });
@@ -87,7 +87,7 @@ describe("inspectDroraSkill", () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-bootstrap-document-skills-"));
 
     try {
-      const env = { DRORA_STORAGE_DIR: join(dir, "storage") };
+      const env = { ZCODE_STORAGE_DIR: join(dir, "storage") };
       const outcome = await listDroraSkills({
         env,
         skipUserConfig: true,

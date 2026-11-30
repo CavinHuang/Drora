@@ -138,7 +138,9 @@ sequenceDiagram
 
 先完成旧同步 model/style 冻结与 slash 分流，再在首个合格主请求前 capture；slash compact/rewind 不额外读库。成功结果含 coreRevision、policyEpoch、compilerVersion、内容摘要和编译后正文；这些是内存观测事实，不新增公共会话帧字段。
 
-重复渲染每次从 canonical 基础附加一次；不得修改借用数组/content，不得把注入副本回灌 messageHistory、prepared.entries、requestEntries。sourceEntries、latestRealUserMessageIndex、loadedToolCallIds 与真实来源保持对应；人格不是用户输入或新缓存锚点。实际 provider body、ToolSearch tools、媒体预算、token 估算和 recordableProjection 一起验证。
+重复渲染每次从 canonical 基础附加一次；不得修改借用数组/content，不得把注入副本回灌 messageHistory、prepared.entries、requestEntries。sourceEntries、latestRealUserMessageIndex、loadedToolCallIds 与真实来源保持对应；人格不是用户输入或新缓存锚点。实际 provider body、ToolSearch tools、媒体预算、token 估算和模型请求记录一起验证。
+
+v4.0.0 S4 起，`ModelRequest` 记录沿用实际 provider 请求投影。输出上限恢复时，上游的合成 Continue 进入续跑请求和对应记录；首个请求及其记录不含该提示。两次请求与记录仍各含一份同轮冻结贡献，Persona 正文不回灌 canonical 历史。
 
 捕获首次结果锁定整轮：applied 或 omitted；重试、工具续跑、输出 token continuation 与同轮 compact 后主请求沿用。省略后迟到结果丢弃，不在同轮突然出现另一个身份。stop/AbortSignal 传播原取消路径，不能将 cancelled 当 omitted 继续请求。
 
@@ -320,6 +322,7 @@ G1=统一字段/owner/许可合同；G2=用途与诊断边界；G3=执行/恢复
 - **呈现**：U/L 两态按钮改为开关（Switch），当前值仍以 learningOverview 为权威、读取失败按「当前生效值未知」降级禁用；预算/计数、来源状态、争议、抑制展示全部保留。预览、应用情况查询、只读导出、恢复产品默认收进「高级」折叠区默认收起；整块「保存/放弃修改」移除，改单字段回退（↺ 仅脏字段可见）；「恢复产品默认」确认对话框保留。
 - **测试合同**：usePersonaCoreEditor/usePersonaPreferences 即时保存行为（select 即存、文本去抖与失焦 flush、卸载 flush、分歧暂停、未初始化不自动提交）；UI 测试更新（无保存按钮断言、单字段回退、高级折叠四个子区、U/L 开关形态）；i18n zh-CN/en-US 同步。
 - **预设应用可观测性补强（2026-11-02 深夜追加，用户 GUI 手验触发）**：用户实测预设应用失败但失败码被丢弃（applyCore 失败分支不落日志、UI 只有通用文案、全天 savePreference=0 无法定位）。修正＝`PersonaPresetApplyResult` 增加 `failedCoreCode`（applyCore 失败码透传）、非 applied 结果全量落渲染日志、UI failed 文案携带 `{code}`（`presets.result.failedWithCode`）；`apply_persona_preset` 补登记遥测目录（第十五批遗漏，此前静默降级 noop）。根因已定位并实测闭环（2026-11-02 深夜）：**Host/CLI 进程为当日 08:48 启动，早于第十五批（20:01）将 selfDescriptionMax 300→1000 的构建；进程内 require 缓存持有旧 300 上限，大肥鱼预设 selfDescription 396 code point 被旧校验拒为 `validation_failed`**。两个佐证教训：①host 侧 `[rpc:call] OK` 日志是传输层结果，业务 `{ok:false,code}` 不体现在该行——读日志勿把 OK 当业务成功；②盘上 dist 重建不会热替换长驻进程已加载的模块，改契约常量后必须重启 dev 才生效。可观测性修正立竿见影：重试一次即从新文案拿到 `validation_failed`。重启 dev 后全链路实测通过（预设应用含四键覆盖、身份下拉/文本即时保存、表达区即存/失焦、U/L 开关与级联确认、高级折叠区），SQLite 行级复核一致。
+- **预览区布局裁定（2026-11-15，用户 GUI 手验触发）**：高级区的「预览」行由左右双栏（`SettingsRow controlLayout="wide"`，预览正文被压进右侧 280px 列成窄竖条）改为默认上下结构——标签与免责声明在上、预览正文全宽置下。仅呈现层改动，`settings-persona-preview` testid、内容来源与零模型请求合同不变。
 
 | 问题            | 本版处理                                                 |
 | --------------- | -------------------------------------------------------- |

@@ -549,7 +549,7 @@ V4 草稿首发只需要判断当前是否至少存在一个可选择模型。�
 
 普通 CLI bundle 在 `drora.cjs` 旁携带仓库的 `config/provider/official.json`。SEA 构建把同一物理文件声明为 asset，启动时读取 asset 内容并按 SHA-256 物化到 `.drora/v2/runtime-assets/provider/`；文件名包含完整内容哈希，因此新版本不会原地改写正在被其他进程读取的 Official 文件。两种打包方式最终都只向 `@drora/provider-node` 注入文件路径。
 
-Personal Config 默认指向当前数据根下的 `.drora/v2/provider-config.json`，与 Desktop 使用同一 Environment 文件。`DRORA_DATA_BASE_DIR` 继续决定数据根；Desktop Worker、测试和远端部署显式注入的 Official / Personal 路径优先，不会被 CLI 默认值覆盖。Doctor、登录和插件管理等不创建 Core 的命令不准备 Provider asset。
+Personal Config 默认指向当前数据根下的 `.drora/v2/provider-config.json`，与 Desktop 使用同一 Environment 文件。`ZCODE_DATA_BASE_DIR` 继续决定数据根；Desktop Worker、测试和远端部署显式注入的 Official / Personal 路径优先，不会被 CLI 默认值覆盖。Doctor、登录和插件管理等不创建 Core 的命令不准备 Provider asset。
 
 这个切片只完成事实源的物理装配。Standalone App 的默认 Model、`/model` 列表和 Session Selection 仍读取旧 Runtime Config；新 Registry 尚未收录的 Provider 仍由 M2.5 的 workspace compatibility source 执行。下一切片需要完成旧 CLI Personal Provider 的一次性差异导入，并把 Standalone 的模型查看与选择改为 Registry View，随后才能删除这条旧事实读取。
 
@@ -1957,7 +1957,7 @@ accessId + OAuth Credential Port + ApiClient
         v
 Team Plan Request Key Resolver
 ├─ 校验选中的 organization / project
-├─ 查找或创建 drora-team-api-key
+├─ 查找或创建 zcode-team-api-key
 ├─ 复制 Secret
 └─ 返回本次请求使用的 Key
 ```
@@ -3801,7 +3801,7 @@ Bootstrap、Adapters 与 Prompt Trajectory 针对性测试共 86 条通过，三
 继续沿旧 CLI Config 的消费链审计后，确认正式 App Runtime 已经只从 Process Registry、Session
 Selection 和显式 Turn Overlay 取得模型，但通用 `RuntimeConfig`、`ConfigPort` 和 Config 来源元数据
 仍保存 `model`、`modelCatalog` 与 `hasModel`。这些字段已经没有正式执行消费者，却会让后续代码误以为
-旧 CLI 文件或 `DRORA_MODEL` 仍是可用的稳态事实源。
+旧 CLI 文件或 `ZCODE_MODEL` 仍是可用的稳态事实源。
 
 本轮先增加失败测试，固定旧文件和环境变量模型字段不能进入 `createConfig().config`，随后删除
 `RuntimeConfig` 与 ConfigPort 中的模型字段、四个 Model Config Key 和来源 `hasModel` 元数据。
@@ -3840,7 +3840,7 @@ Importer 41 条、CLI Registry 生命周期 2 条、CWD 与输出格式 18 条�
 
 第 240 项已经让正式 `RuntimeConfig` 与 `ConfigPort` 退出模型事实，但 `RuntimeConfigPatch` 仍保留
 deprecated 的 `model` / `modelCatalog`，通用环境变量解析器和 Config Merger 也继续构造、合并这些
-字段。它们虽然会在后续边界被丢弃，却仍把 `DRORA_MODEL`、`DRORA_BASE_URL` 和旧文件 Schema 表现成
+字段。它们虽然会在后续边界被丢弃，却仍把 `ZCODE_MODEL`、`ZCODE_BASE_URL` 和旧文件 Schema 表现成
 有效的普通运行配置入口。
 
 本轮先修改测试，要求旧模型环境变量被通用 Config 忽略，并要求旧文件的模型兼容语义由专用迁移
@@ -3989,7 +3989,7 @@ MCP 鉴权与远端路由行为。
 
 Server Core 正式构建通过 tsup 嵌入 Official Provider Config；运行时集成测试则用 `tsx` 直接启动源码，
 没有编译期常量，Core 会在发送 ready 前退出。Core 现在接受显式的
-`DRORA_OFFICIAL_PROVIDER_CONFIG_FILE` 作为源码运行、开发和测试入口；未显式提供时，正式 bundle 仍
+`ZCODE_OFFICIAL_PROVIDER_CONFIG_FILE` 作为源码运行、开发和测试入口；未显式提供时，正式 bundle 仍
 物化自身嵌入的 Official Config。两条路径都指向同一种版本化 Official 文档，没有回退旧 Provider Store
 或新增第二事实来源。
 
@@ -4476,8 +4476,8 @@ Adapters Config 与环境配置定向回归 63 条、Adapters typecheck 通过�
 
 ## 286. 固定旧 Runtime Model Config 的剩余边界
 
-上线前最后一轮类型审计确认，旧模型环境变量已经不会进入普通 Runtime Config：`DRORA_MODEL` 与
-`DRORA_BASE_URL` 没有运行时消费者，`DRORA_API_KEY` 的剩余读取只服务旧 CLI Provider 的一次性导入。
+上线前最后一轮类型审计确认，旧模型环境变量已经不会进入普通 Runtime Config：`ZCODE_MODEL` 与
+`ZCODE_BASE_URL` 没有运行时消费者，`ZCODE_API_KEY` 的剩余读取只服务旧 CLI Provider 的一次性导入。
 正常 Provider 执行仍以 Official、Personal 与 Account Config 聚合后的进程 Registry 为唯一事实源。
 
 `RuntimeModelConfig` 的剩余生产引用分为两组：Adapters 中的旧 CLI 文件解析，以及 M4 尚未重构的

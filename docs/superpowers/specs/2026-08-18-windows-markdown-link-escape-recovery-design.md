@@ -19,7 +19,7 @@ C:\Users\dev\.drora\workspace\default\screenshot.png   518252 bytes
 实际请求的是
 
 ```text
-C:/Users/dev.drora/workspace/default/screenshot.png
+C:/Users/dev.zcode/workspace/default/screenshot.png
 ```
 
 `\.drora` 变成了 `.drora` —— 少了一个反斜杠。
@@ -33,7 +33,7 @@ CommonMark 规定链接目标里的反斜杠转义**只对 ASCII 标点生效**�
 源码   [screenshot.png](C:\Users\dev\.drora\workspace\default\screenshot.png)
                           ↑U    ↑z   ↑.      ↑w        ↑d       ↑s
                           留    留   吃掉    留        留       留
-mdast  url = C:\Users\dev.drora\workspace\default\screenshot.png
+mdast  url = C:\Users\dev.zcode\workspace\default\screenshot.png
 ```
 
 实测（`remark-parse`）确认：只有 `\.` 这一处塌掉，其余反斜杠全部存活。

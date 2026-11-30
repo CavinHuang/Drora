@@ -11,9 +11,6 @@ export interface BashRuleEvaluationInput {
 }
 
 export function evaluateBashRules(input: BashRuleEvaluationInput): boolean {
-  // 2026-11-14 用户裁定：整工具 allow（allowedTools 面）×P0 与上游语义冲突时以上游为
-  // 基准——恢复上游 v3.18.0 的「无 ruleContent 整工具规则恒短路」；S03 洞 3「仅 safe
-  // 命令短路」守卫废弃（specs/agent-write-safety.md 裁定注记、specs/drora-divergence-ledger.md 台账 33）。
   if (input.rules.some((rule) => !rule.ruleContent)) return true;
   if (
     input.exactCommands.some((command) => command.length > 0) &&

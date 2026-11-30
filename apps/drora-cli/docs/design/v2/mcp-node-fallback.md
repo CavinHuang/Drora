@@ -33,8 +33,8 @@ Desktop host (Electron utilityProcess)
  └─ agent: <Electron> drora.cjs app-server        (ELECTRON_RUN_AS_NODE=1)
      └─ MCP stdio spawn (MCP SDK → cross-spawn; resolves PATH + PATHEXT from the child env)
          env.PATH = <user PATH> <delimiter> <cliStorageRoot>/node-fallback/v1
-         env.DRORA_NODE_FALLBACK_EXEC_PATH = <Electron executable>
-         env.DRORA_NODE_FALLBACK_NPM_ROOT  = <bundled npm package root>
+         env.ZCODE_NODE_FALLBACK_EXEC_PATH = <Electron executable>
+         env.ZCODE_NODE_FALLBACK_NPM_ROOT  = <bundled npm package root>
 
          "node server.js" ─ user node on PATH? ── yes → user node
                                                └─ no  → shim node → <Electron> server.js
@@ -99,10 +99,10 @@ users do not configure them.
 
 | Variable                        | Value                                                      | Used by            | Missing        |
 | ------------------------------- | ---------------------------------------------------------- | ------------------ | -------------- |
-| `DRORA_NODE_FALLBACK_EXEC_PATH` | Absolute path of the agent's `process.execPath` (Electron) | all shims          | shim exits 127 |
-| `DRORA_NODE_FALLBACK_NPM_ROOT`  | Absolute path of the bundled npm package root              | `npm`, `npx` shims | shim exits 127 |
+| `ZCODE_NODE_FALLBACK_EXEC_PATH` | Absolute path of the agent's `process.execPath` (Electron) | all shims          | shim exits 127 |
+| `ZCODE_NODE_FALLBACK_NPM_ROOT`  | Absolute path of the bundled npm package root              | `npm`, `npx` shims | shim exits 127 |
 
-`DRORA_NODE_FALLBACK_NPM_ROOT` is omitted when no bundled npm is found.
+`ZCODE_NODE_FALLBACK_NPM_ROOT` is omitted when no bundled npm is found.
 
 Merge order for the stdio child env:
 
@@ -142,6 +142,38 @@ On POSIX only the exact key `PATH` is used.
 - The desktop dev chain runs `apps/drora-cli/packages/cli/dist/drora.cjs`, which has no staged npm.
   There the `node` shim works and the `npm`/`npx` shims exit 127 with the missing-variable message.
 
+## Windows npm Child Windows
+
+The MCP SDK hides its direct child on Windows. That option does not apply recursively. When
+fallback npx runs on Electron Node, npm's `@npmcli/run-script` starts another `cmd` without a
+window-hiding option. This chain can create a visible blank console while the MCP server connects
+successfully.
+
+```text
+MCP SDK (windowsHide)
+ └─ outer cmd → fallback npx.cmd → Electron Node + npx-cli.js
+                                  └─ npm run-script (windowsHide) → inner cmd → package bin
+```
+
+- npm staging patches `node_modules/@npmcli/run-script/lib/make-spawn-args.js` in the verified,
+  extracted temporary package, before replacing the staged npm directory. The cached registry
+  archive keeps its original bytes and sha512.
+- The patched spawn options set `windowsHide` only when `process.platform === 'win32'` and
+  `process.versions.electron` is defined. `ELECTRON_RUN_AS_NODE` alone is not a runtime identity:
+  a system Node child can inherit it.
+- The policy covers run-script children of this bundled npm, including npx package execution and
+  install lifecycle scripts. It preserves command, args, cwd, env, stdio and shell behavior.
+- System npm files are unchanged. User command priority and server PATH overrides stay unchanged.
+  There is no global spawn interception or recursive policy for arbitrary MCP descendants.
+- Staging requires exactly one known spawn-options block. Missing or repeated blocks fail before
+  deleting the old staged directory. npm upgrades must review the patch against the actual archive;
+  staging must not silently omit it. Repeated staging produces the same patched file.
+- The modified file carries a Drora change comment. npm and dependency license files stay intact.
+  Shim content is unchanged, so the `v1` layout remains valid.
+- Visible-window acceptance uses window owner PIDs and the MCP process tree. A background `cmd` or
+  `conhost` process is not itself a failure. This patch does not promise to hide consoles that a
+  third-party MCP server explicitly creates through its own launch logic.
+
 ## Observability
 
 - `info` `mcp.node_fallback.ready` once per provider: `binDir`, `hasNpm`.
@@ -178,3 +210,11 @@ On POSIX only the exact key `PATH` is used.
 - Bootstrap unit: npm root lookup order, validity check, and no provider outside Electron.
 - Desktop script unit: npm staging verifies the sha512, reuses a valid cache, replaces a corrupt
   cache, copies the package without `docs/`/`man/`, and fails when the npm entry files are missing.
+  Executing the staged spawn-options module verifies Windows Electron hiding, ordinary Node and
+  POSIX exclusions, and unchanged command/args/cwd/env/stdio/shell. Missing or repeated patch
+  anchors fail without replacing existing staged files. Re-staging leaves the cache unchanged.
+- Windows runtime acceptance: use the actual bundled npm on Electron Node with offline package
+  bins; check stdin/stdout/stderr and nonzero exit propagation. In a packaged App with an isolated
+  profile, connect fallback npx MCP servers, list tools, inspect visible windows and their owner
+  process chains, and verify connection-close cleanup. Keep the system Node path as a control.
+  Runtime results do not imply validation on other Windows versions or untested package scripts.

@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-Gen UI 中的普通 `<a href="https://example.com/subscribe">` 可直接跳转；需要脚本控制时，提供 `window.drora.openExternal({ href })`，返回 `Promise<void>`。两个入口复用同一条宿主链路，不增加其他页面 API。
+Gen UI 中的普通 `<a href="https://example.com/subscribe">` 可直接跳转；需要脚本控制时，提供 `window.zcode.openExternal({ href })`，返回 `Promise<void>`。两个入口复用同一条宿主链路，不增加其他页面 API。
 
 ```mermaid
 sequenceDiagram

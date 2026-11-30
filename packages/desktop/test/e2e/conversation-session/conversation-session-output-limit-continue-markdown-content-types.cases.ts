@@ -213,8 +213,8 @@ export const MARKDOWN_CONTINUE_CASES: readonly MarkdownContinueCaseDefinition[] 
   {
     id: "drora-file-citation",
     partial: `::drora-file-citation{path="${FIXTURE_DIR_RELATIVE}/cita`,
-    continuation: 'tion.txt" purpose="output"}\n\nDRORA_FILE_CITATION_DONE',
-    finalAnchor: "DRORA_FILE_CITATION_DONE",
+    continuation: 'tion.txt" purpose="output"}\n\nZCODE_FILE_CITATION_DONE',
+    finalAnchor: "ZCODE_FILE_CITATION_DONE",
   },
 ];
 

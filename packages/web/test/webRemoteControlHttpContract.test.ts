@@ -148,7 +148,7 @@ describe("official HTTP mobile connection contract", () => {
       );
     };
     const credentials = new Map([
-      ["drorajwttoken", "test-jwt"],
+      ["zcodejwttoken", "test-jwt"],
       ["oauth:active_provider", "zai"],
       ["oauth:zai:access_token", "access"],
       ["oauth:zai:user_info", JSON.stringify({ user_id: "user", name: "Test" })],
@@ -208,7 +208,7 @@ describe("official HTTP mobile connection contract", () => {
     // 自定义路由避开 /remote/v4 的托管 relay ws 适配（Drora 部署分歧），
     // 让 transport 按端点解析连到本测试的 V2 relay。
     vi.stubEnv("BASE_URL", "/remote-contract/");
-    vi.stubEnv("VITE_DRORA_ENDPOINT_ORIGIN", relay.httpUrl);
+    vi.stubEnv("VITE_ZCODE_ENDPOINT_ORIGIN", relay.httpUrl);
 
     const terminalTokenCalls = () =>
       relay.httpCalls.filter(

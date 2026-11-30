@@ -17,7 +17,10 @@ import { isV4TurnCompleted } from "#e2e/helpers/v4-turn-completion";
 
 const NODE_REPL_TOOL = "mcp__node_repl__js";
 const NODE_REPL_SERVER = "node_repl";
-const NODE_REPL_PROCESS_TITLE = "drora-node-repl-mcp";
+// 成对同步：与 node-repl-host server.ts 的 NODE_REPL_MCP_PROCESS_TITLE 保持同一字面量
+// （官方插件包 node-repl-host 0.7.0 dist/mcp/server.js @4870336 恢复为 zcode-node-repl-mcp），
+// 只改一侧会导致本测试按标题匹配 node_repl 进程时得到空列表而假败。
+const NODE_REPL_PROCESS_TITLE = "zcode-node-repl-mcp";
 
 // 修复原因：Windows 不会把 process.title 写回 WMI 命令行，Node REPL 子进程在那里只表现为
 // `__drora-plugin-host` 加载 node-repl-host 的 dist/mcp/server.js；只按标题匹配会得到空列表。
@@ -300,9 +303,9 @@ async function readMcpLogContexts(): Promise<McpLogContext[]> {
 }
 
 async function resolveMcpLogDirs(): Promise<string[]> {
-  const explicit = process.env.DRORA_LOG_DIR?.trim();
+  const explicit = process.env.ZCODE_LOG_DIR?.trim();
   if (explicit) return [explicit];
-  const artifactDir = process.env.DRORA_E2E_ARTIFACT_DIR?.trim();
+  const artifactDir = process.env.ZCODE_E2E_ARTIFACT_DIR?.trim();
   if (artifactDir) {
     const runtimeLogDir = join(artifactDir, "runtime-logs");
     const workers = await readdir(runtimeLogDir, { withFileTypes: true }).catch(() => []);

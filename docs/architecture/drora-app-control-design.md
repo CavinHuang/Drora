@@ -226,7 +226,7 @@ view=messages ─▶ Host 转发 CLI 的 session/messages
 
 - `session/messages` 的 `direction=forward`（只服务会话控制的 `ReadSession`）在 record 缺失时从会话库读，不恢复 runtime、不认领 owner、不标已读、不改 CLI 事实。会话不存在或已软删除时返回 `sessionUnavailable`。
 - 冷读的 active 分支只按 `session.revert` 投影：没有活跃 runtime 就没有内存 rewind 事件，与独立 CLI 的冷读口径一致（`cli-session-control` 的 `readVisibleMessages`）。可见性过滤仍用 `active-transcript` 的同一判据。
-- 冷读不回填历史图片的 data URL，保留 `drora-artifact://` 引用。`ReadSession` 两侧都只取 text part，回填只会放大结果（0.4 已记录一页超过 32 KiB 被转成文件引用的现场）。
+- 冷读不回填历史图片的 data URL，保留 `zcode-artifact://` 引用。`ReadSession` 两侧都只取 text part，回填只会放大结果（0.4 已记录一页超过 32 KiB 被转成文件引用的现场）。
 - `direction=backward`（桌面分页历史）保持原行为，仍要求活跃 record，不扩大其他消费者的读取面。
 - 可观测性与错误面分开处理。原先真实原因只进 `logger.debug`，生产构建不落盘，调用方和排查者都看不到；但协议响应会进模型上下文，不能直接透传底层异常文本（可能含本地路径、远端地址或 provider 内部细节，且文案不稳定、无法分类）。因此：
   - 反向 RPC 的响应只回稳定文案与错误码：`SessionControlError` 用它自己的 code 与文案，其余一律 `unavailable` + `App control failed`。
@@ -292,7 +292,7 @@ view=messages ─▶ Host 转发 CLI 的 session/messages
 | `create_session`                  | 文件写入卡                                   | 命中 `(?:^\|_)(?:edit\|…\|create\|save\|…)(?:_\|$)`              |
 | 其余 8 个                         | 兜底卡，名字首字母被大写成 `Send_to_session` | 未命中任何规则                                                   |
 
-根因在 `packages/ui/src/lib/toolIdentity.ts` 的 `resolveLegacyKindFamily`：它为历史会话的 `kind` 字段保留了一组按**下划线边界**匹配的前缀启发式。新工具名不在 `DRORA_KNOWN_TOOL_NAMES` 里，identity 解析走到这一层，`read_` / `list_` / `create_` / `open_` 被当成文件和搜索动作。兜底卡的首字母大写则来自 `renderers/fallback.tsx`。
+根因在 `packages/ui/src/lib/toolIdentity.ts` 的 `resolveLegacyKindFamily`：它为历史会话的 `kind` 字段保留了一组按**下划线边界**匹配的前缀启发式。新工具名不在 `ZCODE_KNOWN_TOOL_NAMES` 里，identity 解析走到这一层，`read_` / `list_` / `create_` / `open_` 被当成文件和搜索动作。兜底卡的首字母大写则来自 `renderers/fallback.tsx`。
 
 规则：
 

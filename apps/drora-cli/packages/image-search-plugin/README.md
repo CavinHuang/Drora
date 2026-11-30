@@ -11,7 +11,7 @@ illustrations and reference images while producing documents, slides, posters, o
 
 ## Requirements
 
-- A Drora session signed in to an account that can reach `${DRORA_BASE_URL}`; the server uses
+- A Drora session signed in to an account that can reach `${ZCODE_BASE_URL}`; the server uses
   official Drora JWT authentication, so no manual token or API key is needed.
 - Network access to the Drora API endpoint.
 - Start a new Drora session after installing or updating the plugin.

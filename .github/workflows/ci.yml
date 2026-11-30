@@ -51,30 +51,6 @@ jobs:
         # 自建 relay 服务端(specs/relay-v2-server.md)的 L0 契约套件+差异测试:
         # 真实 loopback 服务器+真实定时器,fileParallelism=false 串行执行(约 15s)。
         run: pnpm --filter @drora/relay-v2-server test
-      - name: Obsidian knowledge UI and evidence transport regression
-        # EC-2（e2e-a-2，2026-10-18 终审）修复：rootJwtInvalidBroadcastGate
-        # （ui-auth JWT 广播门控回归）此前不在任何 CI 通道，追加进本清单；
-        # knowledgeReviewView.test.tsx 是 .tsx——v3.17.1 合并（S5，UP05372）
-        # 随上游删除 packages/ui/vitest.config.ts 后，--dir packages/ui 的本地
-        # 执行通道不复存在（根配置的相对 include 会以错误 root 解析）。
-        # 现按 D01 三工程结构把它显式登记进 scripts/drora-test-files.json
-        # （drora 工程，--project 选择），并改根级调用（完成度审查 2026-11-01
-        # 发现该测试曾全通道失执行——CI 与本地同现 No test files found）。
-        # B7 对账（specs/obsidian-vault-plugin-extraction.md §10）修复死条目：
-        # ① conversationSelectionReference / oauthCachedSessionRestore——上游 v3.17.2
-        #   合并（b3e44cb2a）已删除这两个测试文件，filter 为死条目（vitest 在其余
-        #   filter 有匹配时对未匹配项静默忽略，CI 不红但测试也从不执行）；
-        # ② knowledgeAskModel / knowledgeEvidenceVerification——实测为 node:test 面
-        #   （文件头 import test from "node:test"），vitest 无法执行 node:test 注册的
-        #   suite（同 spec 注 1 分流机制），在本 vitest 行属静默 no-op，本地实测本行
-        #   13/17 文件执行、这两个无任何测试结果——移入下方 node --test 步骤真实执行。
-        # P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C10）：C5b
-        # 生产端/面板模型测试（handoff/sources/navigation/transaction/quoteReveal/
-        # review*/insights*/connections*/askModel 等）随实现拆除；保留 C5a 渲染/投影/
-        # 失败语义端（citation markdown/turn citations/message 渲染/open 事件总线/
-        # openFeedback/sendFailure）+ 既有 rootJwtInvalidBroadcastGate。
-        run: |
-          pnpm exec vitest run packages/ui/test/knowledgeTurnCitations.test.ts packages/ui/test/knowledgeCitationMarkdown.test.ts packages/ui/test/messageResponseKnowledgeCitation.test.ts packages/ui/test/messageCitationOpenIntegration.test.ts packages/ui/test/knowledgeCitationOpenFeedback.test.ts packages/ui/test/knowledgeEvidenceSendFailure.test.ts packages/ui/test/rootJwtInvalidBroadcastGate.test.ts
       - name: Obsidian source-to-receipt integration and CLI admission gate
         # The bootstrap handler imports @drora/contracts/dist at runtime. Run that
         # wiring suite in cli-build after its dependency closure has been built.
@@ -130,6 +106,12 @@ jobs:
           apps/drora-cli/packages/obsidian-plugin/test/vaultUiResources.test.ts
       - name: Gen UI asset checkout integrity (autocrlf)
         run: node --test scripts/test/gen-ui-asset-checkout.test.mjs
+      - name: Website runtime smoke tool regression
+        # specs/website.md「Runtime smoke」：官网部署前运行时冒烟（check-website --out）
+        # 所用模块的回归，起真实无头 Chrome（runner 预装 Google Chrome，经
+        # packages/desktop 声明的 playwright-core 驱动）。node:test 面文件，vitest
+        # 工程不收录，按既有约定在本清单显式登记。
+        run: node --test scripts/test/website-runtime-smoke.test.mjs
       - name: Architecture boundaries (changed)
         run: pnpm architecture:check -- --changed
       # fmt 基线未定(上游从未统一格式化,2900+ 文件差异),进入 CI 只会产生
@@ -154,6 +136,12 @@ jobs:
         run: |
           pnpm --filter @drora/drora-cua-helper-runtime typecheck
           pnpm --filter @drora/drora-cua-helper-runtime build
+      - name: Helper in-process engine library regression
+        # specs/cua-helper-in-process-engine.md §5：库入口的装配顺序、import 无副作用、
+        # 与 SDK 公开形状的契约钉形、对官方 4.0.0 片段的还原校验。node:test 面
+        # （保留集入口 *.node-test.mjs），按既有约定在本工作流显式登记；还原校验需要
+        # 官方 bundle，runner 上没有时该条 skip 并写明原因，其余用例真实执行。
+        run: node --test packages/zcode-cua-helper/test/in-process.node-test.mjs
       - name: Upload helper bundle
         uses: actions/upload-artifact@v4
         with:
@@ -191,21 +179,6 @@ jobs:
           pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
           done
         shell: bash
-      - name: Obsidian evidence provenance (built CLI dependency closure)
-        # P7 本体清除（spec §1-C6/C8）：evidence-session-wiring（admission 复验 gate 接线）
-        # 随 CLI gate 拆除；保留 knowledge-user-input-provenance（投影/冷恢复消费端，
-        # 已改写为 P7 语义：新账本不持久化 refs、旧账本条目仍可投影、伪造形状 fail-closed）。
-        run: node --import tsx --test apps/drora-cli/packages/bootstrap/test/knowledge-user-input-provenance.test.mjs
-      - name: S03 write-safety permission regressions
-        run: >-
-          node --import tsx --test
-          apps/drora-cli/packages/core/test/permission-p0-executor.test.ts
-          apps/drora-cli/packages/core/test/write-tier-policy.test.ts
-          apps/drora-cli/packages/core/test/permission-service-write-tier.test.ts
-          apps/drora-cli/packages/core/test/permission-suggestions.test.ts
-          apps/drora-cli/packages/core/test/memory-file-permission.test.ts
-          apps/drora-cli/packages/core/test/bash-command-rule-evaluator.test.ts
-          apps/drora-cli/packages/core/test/conversation-quotes.test.ts
       # EC-2（e2e-a-2 / 阻塞项①，2026-10-18 终审）修复：core/tests vitest 目录此前
       # 不在任何工作流执行集内（ci.yml 只跑 core/test 的 7 个 node--test 文件），
       # cli-p0-5 改动 ToolCallStarted readOnly 省键契约时既有测试变红却被静默合入。
@@ -216,9 +189,6 @@ jobs:
         run: pnpm --dir apps/drora-cli/packages/core exec vitest run tests/tool-call-started-capability.test.ts tests/mcp-tool-bridge.test.ts
       - name: Obsidian plugin behavior tests (hook authorization semantics + stdin/stdout E2E)
         run: pnpm --dir apps/drora-cli/packages/obsidian-plugin run test
-      - name: Official plugin hook runtime tests (manifest rewrite + hook host runner)
-        # 上游迁移后 bootstrap:test 已改为 Vitest 全套；此专项继续执行原有 hook 原生入口。
-        run: node --import tsx apps/drora-cli/packages/bootstrap/test/official-plugin-hook-runtime.test.mjs
       - name: CLI deep smoke (app-server handshake / subcommands / agent tools)
         run: node scripts/ci/cli-app-server-smoke.mjs apps/drora-cli/packages/cli/dist/drora.cjs
       - name: Upload CLI bundle
@@ -238,7 +208,7 @@ jobs:
     env:
       # 桌面构建不消费 mock-cdn 跨平台 remote 资产(远端部署/WSL 链路专用),
       # 跳过以免在 CI 网络下下载 node tarball 挂死(release 链路同款配置)
-      DRORA_SKIP_REMOTE_ASSETS: "1"
+      ZCODE_SKIP_REMOTE_ASSETS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -289,8 +259,11 @@ jobs:
           retention-days: 7
 
   macos-helper:
-    name: macOS helper .app build chain (macos-14)
-    runs-on: macos-14
+    # 2026-11-28：GitHub 已不再给本仓库分配 macos-14 runner（作业一启动即被取消，注释为
+    # "The configuration 'macos-14-arm64-us-default' is not supported"），改用与 Desktop bundles
+    # 的 macOS 矩阵项相同的 macos-latest；本作业没有绑定 macOS 14 特有的工具或缓存键。
+    name: macOS helper .app build chain (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

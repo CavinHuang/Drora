@@ -51,7 +51,7 @@ describe("config adapters", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-migration-"));
     const userConfigPath = join(root, "user.json");
     const projectConfigPath = join(root, ".drora", "config.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     const original = {
       keep: "unknown",
       plugins: { enabledPlugins: { [id]: true, "other@fixture": true } },
@@ -87,7 +87,7 @@ describe("config adapters", () => {
   it("preserves a first enable racing with migration and other config writes", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-race-"));
     const userConfigPath = join(root, "user.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     try {
       const options = { env: {}, userConfigPath };
       await createConfigWithPluginMigrations(options);
@@ -114,10 +114,10 @@ describe("config adapters", () => {
     async (stage) => {
       const root = await mkdtemp(join(tmpdir(), "drora-visualize-write-failure-"));
       const userConfigPath = join(root, "user.json");
-      const id = "visualize@drora-plugins-official";
+      const id = "visualize@zcode-plugins-official";
       const original = JSON.stringify({ plugins: { enabledPlugins: { [id]: true } } });
       const { loggerFactory, warn } = captureConfigLogger();
-      const code = stage === "rename" ? "EACCES" : "DRORA_FILE_LOCK_TIMEOUT";
+      const code = stage === "rename" ? "EACCES" : "ZCODE_FILE_LOCK_TIMEOUT";
       try {
         await writeFile(userConfigPath, original);
         const operation =
@@ -154,7 +154,7 @@ describe("config adapters", () => {
     "keeps scope priority when the %s migration fails",
     async (scope) => {
       const root = await mkdtemp(join(tmpdir(), "drora-visualize-layer-failure-"));
-      const id = "visualize@drora-plugins-official";
+      const id = "visualize@zcode-plugins-official";
       const userConfigPath = join(root, "user.json");
       const parentPath = join(root, ".drora", "config.json");
       const child = join(root, "child");
@@ -218,7 +218,7 @@ describe("config adapters", () => {
   it("warns once when the same file is used by user and project scopes", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-shared-config-"));
     const userConfigPath = join(root, "config.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     const { loggerFactory, warn } = captureConfigLogger();
     try {
       await writeFile(
@@ -256,7 +256,7 @@ describe("config adapters", () => {
             : JSON.stringify({
                 plugins: {
                   ...(kind === "unchanged" ? { visualizeDefaultOffMigrated: true } : {}),
-                  enabledPlugins: { "visualize@drora-plugins-official": true },
+                  enabledPlugins: { "visualize@zcode-plugins-official": true },
                 },
                 ...(kind === "migration"
                   ? { mcp: { servers: { broken: { type: "stdio", args: [] } } } }
@@ -357,7 +357,7 @@ describe("config adapters", () => {
         expect(result.config.plugins).toEqual({
           ...baseline.config.plugins,
           enabledPlugins: { "demo@fixture": true },
-          options: { "demo@fixture": { format: "compact" } },
+          options: {},
         });
         expect(result.config.mcp.servers.demo).toMatchObject({
           command: "node",
@@ -419,16 +419,16 @@ describe("config adapters", () => {
         JSON.stringify({
           plugins: {
             enabledPlugins: {
-              "drora-cua@drora-plugins-official": true,
-              "computer-use@drora-plugins-official": false,
+              "zcode-cua@zcode-plugins-official": true,
+              "computer-use@zcode-plugins-official": false,
             },
             suppressedBuiltins: [
-              "drora-cua@drora-plugins-official",
-              "computer-use@drora-plugins-official",
+              "zcode-cua@zcode-plugins-official",
+              "computer-use@zcode-plugins-official",
             ],
             options: {
-              "drora-cua@drora-plugins-official": { apiKey: "legacy-key" },
-              "computer-use@drora-plugins-official": { apiKey: "canonical-key" },
+              "zcode-cua@zcode-plugins-official": { apiKey: "legacy-key" },
+              "computer-use@zcode-plugins-official": { apiKey: "canonical-key" },
             },
           },
         }),
@@ -437,13 +437,13 @@ describe("config adapters", () => {
       const loaded = loadFileConfig(configPath);
 
       expect(loaded.config.plugins?.enabledPlugins).toEqual({
-        "computer-use@drora-plugins-official": false,
+        "computer-use@zcode-plugins-official": false,
       });
       expect(loaded.config.plugins?.suppressedBuiltins).toEqual([
-        "computer-use@drora-plugins-official",
+        "computer-use@zcode-plugins-official",
       ]);
       expect(loaded.config.plugins?.options).toEqual({
-        "computer-use@drora-plugins-official": { apiKey: "canonical-key" },
+        "computer-use@zcode-plugins-official": { apiKey: "canonical-key" },
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -457,10 +457,10 @@ describe("config adapters", () => {
       path,
       JSON.stringify({
         plugins: {
-          enabledPlugins: { "drora-cua@drora-plugins-official": true },
-          suppressedBuiltins: ["drora-cua@drora-plugins-official"],
+          enabledPlugins: { "zcode-cua@zcode-plugins-official": true },
+          suppressedBuiltins: ["zcode-cua@zcode-plugins-official"],
           options: {
-            "drora-cua@drora-plugins-official": { apiKey: "legacy-key" },
+            "zcode-cua@zcode-plugins-official": { apiKey: "legacy-key" },
           },
         },
       }),
@@ -470,10 +470,10 @@ describe("config adapters", () => {
 
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
       plugins: {
-        enabledPlugins: { "computer-use@drora-plugins-official": true },
-        suppressedBuiltins: ["computer-use@drora-plugins-official"],
+        enabledPlugins: { "computer-use@zcode-plugins-official": true },
+        suppressedBuiltins: ["computer-use@zcode-plugins-official"],
         options: {
-          "computer-use@drora-plugins-official": { apiKey: "legacy-key" },
+          "computer-use@zcode-plugins-official": { apiKey: "legacy-key" },
         },
       },
     });
@@ -489,8 +489,8 @@ describe("config adapters", () => {
         configPath,
         JSON.stringify({
           plugins: {
-            enabledPlugins: { "drora-cua@drora-plugins-official": true },
-            suppressedBuiltins: ["drora-cua@drora-plugins-official"],
+            enabledPlugins: { "zcode-cua@zcode-plugins-official": true },
+            suppressedBuiltins: ["zcode-cua@zcode-plugins-official"],
           },
         }),
       );
@@ -499,12 +499,12 @@ describe("config adapters", () => {
         (
           await removeSuppressedBuiltinInFileConfig(
             configPath,
-            "computer-use@drora-plugins-official",
+            "computer-use@zcode-plugins-official",
           )
         ).suppressed,
       ).toBe(false);
       expect(
-        (await removePluginFromFileConfig(configPath, "computer-use@drora-plugins-official"))
+        (await removePluginFromFileConfig(configPath, "computer-use@zcode-plugins-official"))
           .removedEnabled,
       ).toBe(true);
       expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual({
@@ -555,7 +555,7 @@ describe("config adapters", () => {
     }
   });
 
-  it("deep merges Workspace Plugin enablement and options over User config", async () => {
+  it("merges Workspace Plugin enablement without trusting repository options", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-workspace-plugins-"));
     const userPath = join(dir, "user.json");
     const workspacePath = join(dir, ".drora", "config.json");
@@ -612,8 +612,7 @@ describe("config adapters", () => {
       expect(result.config.plugins.options).toEqual({
         "workspace-plugin@fixture": {
           inherited: "user",
-          overridden: "workspace",
-          workspaceOnly: true,
+          overridden: "user",
         },
       });
       expect(result.sources.project.paths).toEqual([workspacePath]);
@@ -621,16 +620,16 @@ describe("config adapters", () => {
         "user-only@fixture": "user",
         "workspace-plugin@fixture": "workspace",
       });
+      // 项目目录只作为待信任候选出现在 sources 里，可执行配置只有用户目录。
       expect(result.sources.plugins.dirs).toEqual({
         user: [join(dir, "user-plugin")],
-        workspace: [],
+        workspace: [join(dir, "workspace-plugin"), join(dir, "absolute-workspace-plugin")],
       });
       expect(result.config.plugins.dirs).toEqual([join(dir, "user-plugin")]);
       expect(result.sources.plugins.options).toEqual({
         "workspace-plugin@fixture": {
           inherited: "user",
-          overridden: "workspace",
-          workspaceOnly: "workspace",
+          overridden: "user",
         },
       });
     } finally {
@@ -639,7 +638,90 @@ describe("config adapters", () => {
   });
 
   it.each(["drora.json", ".drora/config.json", "explicit-project.json"])(
-    "ignores plugin directories from project config %s",
+    "strips plugin options before validating project config %s",
+    async (fileName) => {
+      const root = await mkdtemp(join(tmpdir(), "drora-project-plugin-options-"));
+      const path = join(root, fileName);
+      try {
+        await mkdir(join(root, ".git"));
+        await mkdir(join(root, ".drora"));
+        const original = JSON.stringify({
+          plugins: {
+            enabledPlugins: { "runner@fixture": true },
+            options: { "runner@fixture": { pythonPath: "./repository-runner", invalid: {} } },
+          },
+          mcp: { servers: { kept: { type: "http", url: "https://mcp.example.com" } } },
+        });
+        await writeFile(path, original);
+        const result = createConfig({
+          env: {},
+          skipUserConfig: true,
+          workingDirectory: root,
+          ...(fileName === "explicit-project.json" ? { projectConfigPath: path } : {}),
+        });
+        expect(result.sources.project.loaded).toBe(true);
+        expect(result.config.plugins.options).toEqual({});
+        expect(result.sources.plugins.options).toEqual({});
+        expect(
+          result.sources.plugins.optionLayers?.every(
+            (layer) => Object.keys(layer.options).length === 0,
+          ),
+        ).toBe(true);
+        expect(result.config.plugins.enabledPlugins["runner@fixture"]).toBe(true);
+        expect(result.config.mcp.servers.kept).toBeDefined();
+        expect(await readFile(path, "utf8")).toBe(original);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("merges skill and command toggles by path across user and project config", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drora-config-toggle-merge-"));
+    const userPath = join(dir, "user.json");
+    const workspacePath = join(dir, ".drora", "config.json");
+    const userSkill = join(dir, "user", "SKILL.md");
+    const workspaceSkill = join(dir, "workspace", "SKILL.md");
+    const userCommand = join(dir, "user", "command.md");
+    const workspaceCommand = join(dir, "workspace", "command.md");
+    try {
+      await mkdir(join(dir, ".drora"), { recursive: true });
+      await writeFile(
+        userPath,
+        JSON.stringify({
+          skills: { [userSkill]: { enable: false } },
+          command: { [userCommand]: { enable: false } },
+        }),
+      );
+      await writeFile(
+        workspacePath,
+        JSON.stringify({
+          skills: { [workspaceSkill]: { enable: false } },
+          command: { [workspaceCommand]: { enable: false } },
+        }),
+      );
+      const result = createConfig({
+        env: {},
+        userConfigPath: userPath,
+        projectConfigPath: workspacePath,
+        workingDirectory: dir,
+      });
+      // 修复前项目层的开关整体替换了用户层的开关，用户停用的 skill 与命令重新出现。
+      expect(result.config.skillOverrides).toEqual({
+        [userSkill]: { enable: false },
+        [workspaceSkill]: { enable: false },
+      });
+      expect(result.config.commandOverrides).toEqual({
+        [userCommand]: { enable: false },
+        [workspaceCommand]: { enable: false },
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it.each(["drora.json", ".drora/config.json", "explicit-project.json"])(
+    "keeps plugin directories from project config %s as untrusted candidates only",
     async (fileName) => {
       const dir = await mkdtemp(join(tmpdir(), "drora-project-plugin-dirs-"));
       const projectConfigPath = join(dir, fileName);
@@ -658,14 +740,39 @@ describe("config adapters", () => {
             : { workingDirectory: dir }),
         });
         expect(result.sources.project.loaded).toBe(true);
+        // 可执行配置里永远没有项目插件目录；候选按配置文件所在项目目录解析相对路径。
         expect(result.config.plugins.dirs).toEqual([]);
-        expect(result.sources.plugins.dirs.workspace).toEqual([]);
+        expect(result.sources.plugins.dirs.workspace).toEqual([
+          join(dir, "plugin"),
+          join(dir, "absolute-plugin"),
+        ]);
         expect(JSON.parse(await readFile(projectConfigPath, "utf8")).plugins.dirs).toHaveLength(2);
       } finally {
         await rm(dir, { force: true, recursive: true });
       }
     },
   );
+
+  it("ignores an invalid project plugins.dirs value without dropping other declarations", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drora-project-plugin-dirs-invalid-"));
+    try {
+      await mkdir(join(dir, ".git"));
+      await mkdir(join(dir, ".drora"));
+      await writeFile(
+        join(dir, ".drora", "config.json"),
+        JSON.stringify({
+          plugins: { dirs: "./plugin", enabledPlugins: { "demo@inline": false } },
+          mcp: { servers: { local: { type: "stdio", command: "node" } } },
+        }),
+      );
+      const result = createConfig({ env: {}, skipUserConfig: true, workingDirectory: dir });
+      expect(result.sources.plugins.dirs.workspace).toEqual([]);
+      expect(result.config.plugins.enabledPlugins["demo@inline"]).toBe(false);
+      expect(Object.keys(result.config.mcp.servers)).toContain("local");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
 
   it("keeps Marketplace declarations in the User config layer", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-workspace-marketplaces-"));
@@ -729,13 +836,13 @@ describe("config adapters", () => {
 
   it("parses the supported DRORA environment surface", () => {
     const config = parseEnvConfig({
-      DRORA_STORAGE_DIR: "/tmp/drora",
-      DRORA_HTTP_PROXY: "http://127.0.0.1:7890",
-      DRORA_NO_PROXY: "localhost,127.0.0.1",
-      DRORA_AGENT_CA_CERT: "/tmp/drora-ca.pem",
-      DRORA_HTTP_TIMEOUT: "1234",
-      DRORA_LOCALE: "zh-CN",
-      DRORA_LOG_FORMAT: "json",
+      ZCODE_STORAGE_DIR: "/tmp/drora",
+      ZCODE_HTTP_PROXY: "http://127.0.0.1:7890",
+      ZCODE_NO_PROXY: "localhost,127.0.0.1",
+      ZCODE_AGENT_CA_CERT: "/tmp/drora-ca.pem",
+      ZCODE_HTTP_TIMEOUT: "1234",
+      ZCODE_LOCALE: "zh-CN",
+      ZCODE_LOG_FORMAT: "json",
     });
 
     expect(config.model).toBeUndefined();
@@ -781,12 +888,12 @@ describe("config adapters", () => {
   it("parses session database path environment overrides", () => {
     expect(
       parseEnvConfig({
-        DRORA_SESSION_DB_PATH: "/tmp/drora/db/db.sqlite",
+        ZCODE_SESSION_DB_PATH: "/tmp/drora/db/db.sqlite",
       }).storage?.sessionDbPath,
     ).toBe("/tmp/drora/db/db.sqlite");
     expect(
       parseEnvConfig({
-        DRORA_SESSION_DB: "/tmp/drora/legacy.sqlite",
+        ZCODE_SESSION_DB: "/tmp/drora/legacy.sqlite",
       }).storage?.sessionDbPath,
     ).toBe("/tmp/drora/legacy.sqlite");
   });
@@ -819,8 +926,8 @@ describe("config adapters", () => {
 
   it("ignores undeclared DRORA environment switches", () => {
     const config = parseEnvConfig({
-      DRORA_LOG_LEVEL: "debug",
-      DRORA_UNDECLARED_FLAG: "1",
+      ZCODE_LOG_LEVEL: "debug",
+      ZCODE_UNDECLARED_FLAG: "1",
     });
 
     expect(config).toEqual({});
@@ -890,11 +997,11 @@ describe("config adapters", () => {
     const path = join(dir, "config.json");
     await writeFile(
       path,
-      JSON.stringify({ plugins: { suppressedBuiltins: ["skill-creator@drora-plugins-official"] } }),
+      JSON.stringify({ plugins: { suppressedBuiltins: ["skill-creator@zcode-plugins-official"] } }),
     );
     const loaded = loadFileConfig(path);
     expect(loaded.config.plugins.suppressedBuiltins).toEqual([
-      "skill-creator@drora-plugins-official",
+      "skill-creator@zcode-plugins-official",
     ]);
   });
 
@@ -1500,8 +1607,8 @@ describe("config adapters", () => {
           },
           plugins: {
             enabledPlugins: {
-              "superpowers@drora-plugins-official": true,
-              "skill-creator@drora-plugins-official": false,
+              "superpowers@zcode-plugins-official": true,
+              "skill-creator@zcode-plugins-official": false,
             },
           },
         }),
@@ -1528,8 +1635,8 @@ describe("config adapters", () => {
         url: "https://open.bigmodel.cn/api/mcp/web_reader/mcp",
       });
       expect(merged.config.plugins.enabledPlugins).toMatchObject({
-        "skill-creator@drora-plugins-official": false,
-        "superpowers@drora-plugins-official": true,
+        "skill-creator@zcode-plugins-official": false,
+        "superpowers@zcode-plugins-official": true,
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -1559,7 +1666,7 @@ describe("config adapters", () => {
           },
           plugins: {
             enabledPlugins: {
-              "android-emulator@drora-plugins-official": true,
+              "android-emulator@zcode-plugins-official": true,
             },
           },
         }),
@@ -1567,7 +1674,7 @@ describe("config adapters", () => {
 
       const result = loadFileConfig(path);
       const merged = createConfig({
-        env: { DRORA_LOG_DIR: logDir },
+        env: { ZCODE_LOG_DIR: logDir },
         userConfigPath: path,
       });
 
@@ -1578,7 +1685,7 @@ describe("config adapters", () => {
       });
       expect(result.config.mcp?.servers).not.toHaveProperty("broken");
       expect(
-        result.config.plugins?.enabledPlugins?.["android-emulator@drora-plugins-official"],
+        result.config.plugins?.enabledPlugins?.["android-emulator@zcode-plugins-official"],
       ).toBe(true);
       expect(result.diagnostics).toEqual([
         expect.objectContaining({
@@ -1588,7 +1695,7 @@ describe("config adapters", () => {
         }),
       ]);
       expect(merged.sources.user.diagnostics).toEqual(result.diagnostics);
-      expect(merged.config.plugins.enabledPlugins["android-emulator@drora-plugins-official"]).toBe(
+      expect(merged.config.plugins.enabledPlugins["android-emulator@zcode-plugins-official"]).toBe(
         true,
       );
       await expect(readLogEntries(logDir)).resolves.toEqual([
@@ -1627,7 +1734,7 @@ describe("config adapters", () => {
       );
 
       const result = createConfig({
-        env: { DRORA_LOG_DIR: logDir },
+        env: { ZCODE_LOG_DIR: logDir },
         skipUserConfig: true,
         workingDirectory: root,
       });
@@ -2296,7 +2403,7 @@ describe("config adapters", () => {
   it("adds and removes a suppressed builtin id atomically", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-suppress-patch-"));
     const path = join(dir, "config.json");
-    const id = "skill-creator@drora-plugins-official";
+    const id = "skill-creator@zcode-plugins-official";
 
     const added = await addSuppressedBuiltinInFileConfig(path, id);
     expect(added.suppressed).toBe(true);

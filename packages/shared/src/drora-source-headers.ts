@@ -1,8 +1,8 @@
-import { DEFAULT_DRORA_ENDPOINT_ORIGIN } from "./droraEndpoint.js";
+import { DEFAULT_ZCODE_ENDPOINT_ORIGIN } from "./droraEndpoint.js";
 
-export const DRORA_SOURCE_HEADERS = {
+export const ZCODE_SOURCE_HEADERS = {
   "User-Agent": "Drora/unknown",
-  "HTTP-Referer": DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  "HTTP-Referer": DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   "X-Title": "Z Code@electron",
 } as const;
 
@@ -36,17 +36,17 @@ export function buildDroraSourceHeadersFromContext(
   const clientTimezone = normalizeDroraSourceHeaderValue(options.clientTimezone) ?? "unknown";
   const deviceMid = normalizeDroraSourceHeaderValue(options.deviceMid);
   const endpointOrigin =
-    normalizeDroraSourceHeaderValue(options.endpointOrigin) ?? DEFAULT_DRORA_ENDPOINT_ORIGIN;
+    normalizeDroraSourceHeaderValue(options.endpointOrigin) ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN;
   const osVersion = normalizeDroraSourceHeaderValue(options.osVersion);
   const platform = normalizeDroraSourceHeaderValue(options.platform);
   const releaseChannel = normalizeDroraSourceHeaderValue(options.releaseChannel);
   const sourceTitle = normalizeDroraSourceHeaderValue(options.sourceTitle) ?? "electron";
 
   return {
-    ...DRORA_SOURCE_HEADERS,
+    ...ZCODE_SOURCE_HEADERS,
     "HTTP-Referer": endpointOrigin,
     "User-Agent": `Drora/${appVersion ?? "unknown"}`,
-    ...(appVersion ? { "X-Zcode-App-Version": appVersion } : {}),
+    ...(appVersion ? { "X-ZCode-App-Version": appVersion } : {}),
     "X-Title": `Z Code@${sourceTitle}`,
     ...(platform && arch ? { "X-Platform": `${platform}-${arch}` } : {}),
     ...(releaseChannel ? { "X-Release-Channel": releaseChannel } : {}),

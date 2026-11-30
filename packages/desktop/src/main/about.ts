@@ -6,10 +6,10 @@ import {
   DEFAULT_LOCALE,
   toZhOrEnLocale,
   type Locale,
-  DRORA_BUILD_TIME,
-  DRORA_COMMIT,
-  DRORA_ENV,
-  DRORA_VERSION,
+  ZCODE_BUILD_TIME,
+  ZCODE_COMMIT,
+  ZCODE_ENV,
+  ZCODE_VERSION,
 } from "@drora/shared";
 import { createCustomAboutDialogHtml } from "./aboutWindow.js";
 
@@ -152,10 +152,10 @@ export function createAboutSnapshot(options: AboutSnapshotOptions = {}): AboutSn
   };
 
   return {
-    appVersion: normalizeValue(options.appVersion ?? buildMetadata?.appVersion ?? DRORA_VERSION),
-    buildCommitId: normalizeValue(buildMetadata?.buildCommitId ?? DRORA_COMMIT),
-    buildTime: normalizeValue(buildMetadata?.buildTime ?? DRORA_BUILD_TIME),
-    environment: normalizeValue(options.environment ?? DRORA_ENV),
+    appVersion: normalizeValue(options.appVersion ?? buildMetadata?.appVersion ?? ZCODE_VERSION),
+    buildCommitId: normalizeValue(buildMetadata?.buildCommitId ?? ZCODE_COMMIT),
+    buildTime: normalizeValue(buildMetadata?.buildTime ?? ZCODE_BUILD_TIME),
+    environment: normalizeValue(options.environment ?? ZCODE_ENV),
     electronVersion: normalizeValue(runtimeVersions.electron),
     electronBuilderVersion: resolveElectronBuilderVersion(buildMetadata),
     chromiumVersion: normalizeValue(runtimeVersions.chrome),

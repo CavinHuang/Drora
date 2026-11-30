@@ -5,7 +5,7 @@ import {
   createHelpAppConfigReader,
   resolveOptionalDroraAuthorization,
   type DroraJwtTokenResolver,
-  DRORA_ENV,
+  ZCODE_ENV,
 } from "@drora/shared";
 
 export function createDesktopHelpConfigReader(options: {
@@ -37,7 +37,7 @@ export function createDesktopHelpConfigReader(options: {
           deviceMid: options.deviceMid,
           platform: process.platform,
           arch: process.arch,
-          releaseChannel: DRORA_ENV,
+          releaseChannel: ZCODE_ENV,
           sourceTitle: "electron",
         }),
       },

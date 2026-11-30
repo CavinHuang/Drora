@@ -24,7 +24,7 @@ import {
   formatModelPickerValue as formatSharedModelSelection,
   resolveDroraVisibleSessionTitle,
   textFromDroraMessageParts,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   droraBackgroundTaskNotificationFailureText,
   droraBackgroundTaskNotificationToolUpdateStatus,
   appendDroraStreamingToolInputDelta,
@@ -85,7 +85,6 @@ import {
   type DroraUserInputRequestParams,
   type DroraUserInputResponse,
   droraContextUsageBreakdownSchema,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import { errorAttributionSchema } from "@drora/shared/drora-protocol-v4";
 import { logger } from "@/logger.js";
@@ -101,7 +100,7 @@ const STREAMING_TOOL_INPUT_INFO_LOG_LINE_BUCKET = 50;
 const streamingToolInputProjectionLogBuckets = new Map<string, number>();
 const COMPACTION_PROJECTION_DIAG_LIMIT = 200;
 const compactionProjectionDiagSignatures = new Set<string>();
-const DRORA_AGENT_MODE_OPTIONS = getSharedAgentAvailableModes();
+const ZCODE_AGENT_MODE_OPTIONS = getSharedAgentAvailableModes();
 
 export interface DroraSessionEventProjectionState extends DroraToolProjectionMemory {
   activePromptInputIdBySession?: Map<string, InputId>;
@@ -795,10 +794,10 @@ export function droraSessionSnapshotToTaskMeta(snapshot: DroraSessionStateSnapsh
     workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
     createdAt: snapshot.session.createdAt,
     updatedAt: snapshot.session.updatedAt,
-    mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+    mode: fromDroraMode(snapshot.session.mode),
     model: formatModelPickerValue(resolveTaskMetaModelSelectionFromSnapshot(snapshot)),
     thoughtLevel: snapshot.settings.thoughtLevel.current,
-    provider: DRORA_AGENT_PROVIDER,
+    provider: ZCODE_AGENT_PROVIDER,
     status: deriveDroraTaskStatusFromSessionSnapshot(snapshot),
     lastError: snapshot.projection.lastError
       ? {
@@ -2468,9 +2467,12 @@ function isPreviousBackgroundAgentLaunchAcknowledgement(content: string): boolea
   );
 }
 
+/** CLI 后台 Agent 启动回执的开头（core `agent.ts` 的 formatAgentOutputForModel）；Agent 卡片也按它识别后台启动。 */
+export const BACKGROUND_AGENT_LAUNCH_RECEIPT_PREFIX = "Async agent launched successfully.";
+
 function isCurrentBackgroundAgentLaunchAcknowledgement(content: string): boolean {
   return (
-    content.startsWith("Async agent launched successfully.") &&
+    content.startsWith(BACKGROUND_AGENT_LAUNCH_RECEIPT_PREFIX) &&
     content.includes("agentId:") &&
     content.includes("The agent is working in the background.") &&
     content.includes("notified automatically when it completes")
@@ -3126,7 +3128,7 @@ function apiRetryFromSessionInfoPayload(
     return runtimeRetry;
   }
 
-  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).drora).apiRetry);
+  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).zcode).apiRetry);
   if (metaRetry !== undefined) {
     return metaRetry;
   }
@@ -3334,7 +3336,7 @@ function fromDroraMode(mode: DroraSessionMode): DroraTaskMode {
 }
 
 function getDroraAgentModeSelectOptions(): NonNullable<DroraConfigOption["options"]> {
-  return DRORA_AGENT_MODE_OPTIONS.map((mode) => ({
+  return ZCODE_AGENT_MODE_OPTIONS.map((mode) => ({
     value: mode.id,
     name: mode.name,
     description: mode.description,
@@ -3342,7 +3344,7 @@ function getDroraAgentModeSelectOptions(): NonNullable<DroraConfigOption["option
 }
 
 function getDroraAgentAvailableModes(): DroraTaskModeInfo[] {
-  return DRORA_AGENT_MODE_OPTIONS.map((mode) => ({ ...mode }));
+  return ZCODE_AGENT_MODE_OPTIONS.map((mode) => ({ ...mode }));
 }
 
 function fromDroraGoal(goal: unknown): DroraTaskGoal {

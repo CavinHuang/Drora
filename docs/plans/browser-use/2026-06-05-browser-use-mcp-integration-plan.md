@@ -2,7 +2,7 @@
 
 > **状态：历史规划，未实现。** 本文拟议的 `automationSurface` / `browser_use` 模块在当前分支不存在，
 > 不可据此判断现行浏览器自动化能力。当前产品 CUA 权限边界见
-> [Drora CUA Permission Broker](../../cua-permission-broker/drora-cua-permission-broker.md)。
+> [Drora CUA Permission Broker](../../cua-permission-broker/zcode-cua-permission-broker.md)。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -19,7 +19,7 @@
 1. `browser_use` 是内置 session-injected MCP，但必须有开关：
    - `AppSettings.automationSurface.browserUse.enabled` 控制是否给新建/恢复的 Drora session 注入内置 MCP。
    - `AppSettings.automationSurface.browserUse.autoOpenOnToolCall` 控制 tool call 是否自动把对应 view 展示到 side pane。
-   - 初始 rollout 默认 `enabled=false`、`autoOpenOnToolCall=true`；开发/测试可用 `DRORA_BROWSER_USE_MCP=1` 强制开启，用 `DRORA_BROWSER_USE_MCP=0` 强制关闭。
+   - 初始 rollout 默认 `enabled=false`、`autoOpenOnToolCall=true`；开发/测试可用 `ZCODE_BROWSER_USE_MCP=1` 强制开启，用 `ZCODE_BROWSER_USE_MCP=0` 强制关闭。
    - 关闭时不启动 MCP HTTP server、不创建 automation instance、不暴露 `browser_use` tool。
 
 2. 跨 session 管理必须通用化：
@@ -128,7 +128,7 @@
 - Modify: `packages/desktop/src/main/index.ts`
   - 创建 automation surface runtime 并注入 host process / IPC handlers。
 - Modify: `packages/desktop/src/preload/index.ts`
-  - 暴露 `window.drora.automationSurface.*` 给 renderer。
+  - 暴露 `window.zcode.automationSurface.*` 给 renderer。
 - Modify: `packages/desktop/src/renderer/src/main.tsx`
   - `desktopPlatform` 实现 automation surface API。
 
@@ -624,14 +624,14 @@ describe("automation surface feature policy", () => {
   it("lets env force-enable browser_use for dev and tests", () => {
     expect(resolveAutomationSurfaceFeaturePolicy({
       settings: {},
-      env: { DRORA_BROWSER_USE_MCP: "1" },
+      env: { ZCODE_BROWSER_USE_MCP: "1" },
     }).browserUse.enabled).toBe(true);
   });
 
   it("lets env force-disable browser_use", () => {
     expect(resolveAutomationSurfaceFeaturePolicy({
       settings: { automationSurface: { browserUse: { enabled: true } } },
-      env: { DRORA_BROWSER_USE_MCP: "0" },
+      env: { ZCODE_BROWSER_USE_MCP: "0" },
     }).browserUse.enabled).toBe(false);
   });
 });
@@ -657,7 +657,7 @@ export function resolveAutomationSurfaceFeaturePolicy(input: {
   env: Record<string, string | undefined>;
   platformSupported?: boolean;
 }): AutomationSurfaceFeaturePolicy {
-  const forced = input.env.DRORA_BROWSER_USE_MCP;
+  const forced = input.env.ZCODE_BROWSER_USE_MCP;
   const browserUse = input.settings.automationSurface?.browserUse;
   const platformSupported = input.platformSupported ?? true;
 
@@ -1073,7 +1073,7 @@ Create `BrowserAutomationPane.tsx` by extracting reusable parts from `EmbeddedBr
 
 - [ ] **Step 5: Wire platform preload/web fallback**
 
-Expose `window.drora.automationSurface` in desktop preload and map through `desktopPlatform`.
+Expose `window.zcode.automationSurface` in desktop preload and map through `desktopPlatform`.
 
 In `packages/web/src/main.tsx`, return unsupported:
 
@@ -1319,7 +1319,7 @@ git commit -m "feat: add browser use permissions and settings"
 
 Scenario:
 
-1. enable `DRORA_BROWSER_USE_MCP=1`
+1. enable `ZCODE_BROWSER_USE_MCP=1`
 2. start desktop app
 3. create a Drora session
 4. assert injected MCP server exists in protocol request

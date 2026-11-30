@@ -1,5 +1,7 @@
 # Server 型远程工作区（客户端链）Spec
 
+> **2026-11-29 裁定（分歧台账 76 R2）**：本规格定义的 fork 期客户端链**退役**。官方 v4.0.0 已把端点解析、服务端自描述、host capability 申请与 WebSocket 连接内聚到 `packages/desktop/src/host/serverRemoteConnection.ts`（与本仓逐字节相同），本仓的 `packages/shared/src/server-remote.ts` 解析器与 `packages/services/src/server-remote/` 客户端链按名消费为 0。落地：shared 解析器回官方（删 `resolveServerRemoteEndpoints`），删 services 的 `./server-remote` 出口、`ws` 依赖与 `packages/services/test/server-remote.node-test.mjs`。下文「协议与端点解析」「客户端连接链」两节与对应验收场景保留为历史设计记录；shared 的 server-info / host-capability schema 仍在，由官方链路使用。
+
 对齐官方原版第 46 轮 C 项：Drora 桌面端作为客户端，连接一个已经独立运行的
 Drora Server（`packages/server` 的 HTTP/WS 服务），复用其上的 Agent 运行时，
 不在本机做任何 asset 部署。服务端端点（`/api/server-info`、`/api/rpc-host-capability`、

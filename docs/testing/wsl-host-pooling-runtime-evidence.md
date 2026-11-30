@@ -9,8 +9,8 @@
 - App 版本：`3.4.0`
 - Electron：`41.0.3`
 - remote 资源：内网 CDN `http://intranet.example.invalid:12345/drora/@electron/release/v3.4.0/`
-- 启动变量：`DRORA_DEV_REMOTE_ASSET_USE_CDN=1`，并用
-  `DRORA_REMOTE_ASSET_CDN_BASE_URL` 指向上述内网根。
+- 启动变量：`ZCODE_DEV_REMOTE_ASSET_USE_CDN=1`，并用
+  `ZCODE_REMOTE_ASSET_CDN_BASE_URL` 指向上述内网根。
 
 本次验证使用当前分支重新构建的 `packages/desktop/out`，renderer 的 Chromium 参数包含
 `--app-path="E:\GitProject\drora\drora\packages\desktop"`。没有使用已安装的旧版 Drora。
@@ -37,7 +37,7 @@ WSL backend 和 stdio lifecycle。
 桌面端从当前分支启动，通过开发态固定端口 `9229` 的 CDP 调用 preload bridge：
 
 ```js
-window.drora.connectRemote(
+window.zcode.connectRemote(
   { kind: "wsl", distro: "Ubuntu" },
   requestId,
   { workspacePath, workspaceIdentity },

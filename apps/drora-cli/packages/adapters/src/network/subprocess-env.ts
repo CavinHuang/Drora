@@ -1,8 +1,8 @@
 import {
-  DRORA_AGENT_CA_CERT_ENV_KEY,
-  DRORA_HTTP_PROXY_ENV_KEY,
-  DRORA_NO_PROXY_ENV_KEY,
-  DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY,
+  ZCODE_AGENT_CA_CERT_ENV_KEY,
+  ZCODE_HTTP_PROXY_ENV_KEY,
+  ZCODE_NO_PROXY_ENV_KEY,
+  ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY,
   readDroraToolEnvPassthroughEnv,
 } from "@drora/shared";
 
@@ -36,8 +36,8 @@ const CA_SOURCE_KEYS = [
   "GIT_SSL_CAINFO",
 ] as const;
 const CA_TARGET_KEYS = CA_SOURCE_KEYS;
-const EXPLICIT_CA_SOURCE_KEYS = [DRORA_AGENT_CA_CERT_ENV_KEY] as const;
-const EXPLICIT_NO_PROXY_SOURCE_KEYS = [DRORA_NO_PROXY_ENV_KEY] as const;
+const EXPLICIT_CA_SOURCE_KEYS = [ZCODE_AGENT_CA_CERT_ENV_KEY] as const;
+const EXPLICIT_NO_PROXY_SOURCE_KEYS = [ZCODE_NO_PROXY_ENV_KEY] as const;
 
 export function applyNetworkEgressEnv(
   env: Record<string, string>,
@@ -47,7 +47,7 @@ export function applyNetworkEgressEnv(
   const sourceEnv = options.sourceEnv ?? {};
   const network = options.network ?? {};
 
-  deleteEnvKey(env, DRORA_TOOL_ENV_PASSTHROUGH_ENV_KEY, platform);
+  deleteEnvKey(env, ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY, platform);
   if (options.toolEnvPassthrough !== false) {
     applyToolEnvPassthroughEnv(env, sourceEnv, platform);
   }
@@ -81,7 +81,7 @@ function applyProxyEnv(
   }
 
   const droraProxy = normalizeProxyValue(
-    getFirstEnvValue(sourceEnv, [DRORA_HTTP_PROXY_ENV_KEY], platform),
+    getFirstEnvValue(sourceEnv, [ZCODE_HTTP_PROXY_ENV_KEY], platform),
   );
   if (droraProxy) {
     setEnvKeyGroup(env, ALL_PROXY_KEYS, droraProxy, platform);

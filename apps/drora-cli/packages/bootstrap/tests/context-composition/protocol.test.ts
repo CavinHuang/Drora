@@ -23,13 +23,14 @@ import {
   createRegistryBackedTestApp,
   createTestProviderRegistry,
 } from "../helpers/registry-backed-test-app.js";
+import { answerReplyLanguageRequest } from "../helpers/fake-host-requests.js";
 
 const MODEL = { providerId: "zai", modelId: "glm-4.6", options: { reasoningLevel: "low" } };
 
 async function bootServer(root: string) {
   const store = await createSqliteSessionStore({ dbPath: join(root, "sessions.db") });
   const apps: DroraApp[] = [];
-  const env = { DRORA_DATA_BASE_DIR: join(root, "data"), HOME: root };
+  const env = { ZCODE_DATA_BASE_DIR: join(root, "data"), HOME: root };
   const providerRegistry = createTestProviderRegistry([MODEL]);
   const notifications: ContextCompositionChangedEvent[] = [];
   const server = new DroraProtocolAgentServer({
@@ -67,6 +68,7 @@ async function bootServer(root: string) {
     },
   });
   server.setNotificationSink((message) => {
+    if (answerReplyLanguageRequest(server, message)) return;
     if (
       "method" in message &&
       message.method === V4_NOTIFICATIONS.conversationContextCompositionChanged

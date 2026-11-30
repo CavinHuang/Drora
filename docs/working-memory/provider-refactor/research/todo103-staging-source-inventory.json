@@ -5073,7 +5073,7 @@
       "verificationStatus": "partial"
     },
     {
-      "path": "apps/drora-cli/packages/drora-cua-plugin/upstream.json",
+      "path": "apps/drora-cli/packages/zcode-cua-plugin/upstream.json",
       "netChange": "M",
       "oursChanged": false,
       "explicitConflict": false,

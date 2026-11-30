@@ -32,7 +32,10 @@ var PermissionBrokerClient = class {
   authenticateParams;
   peerChecker;
   maxFrameBytes;
-  nowMs;
+  // P2-16：退役我方多余的 nowMs 字段与构造赋值——官方 0.6.5 PermissionBrokerClient
+  // 字段表无 nowMs、构造体止于 authenticateParams（切段
+  // upstream/zcode-cua-0.6.5.index.js:37498-37530）；时钟注入仅官方保留在
+  // PermissionBrokerRefreshGate（切段 :38100/:38117）。
   cancelSignal;
   onPresentation;
   _nextId = 0;
@@ -50,7 +53,6 @@ var PermissionBrokerClient = class {
     this.authenticateParams = options.authenticateParams && Object.keys(options.authenticateParams).length > 0 ? { ...options.authenticateParams } : null;
     this.peerChecker = options.peerChecker ?? defaultPeerCredentialChecker();
     this.maxFrameBytes = options.maxFrameBytes ?? MAX_FRAME_BYTES;
-    this.nowMs = options.nowMs ?? Date.now;
     this.cancelSignal = options.cancelSignal;
     this.onPresentation = options.onPresentation;
   }
@@ -697,6 +699,7 @@ async function callWithWarmupRetry(client, method, params, options) {
   const sleep = options.sleep ?? defaultSleep;
   const invoke = options.callOnce ?? ((c, m, p) => c.call(m, p));
   let refreshObserved = options.refreshObserved === true;
+  let launchInFlight = false;
   let currentClient = client;
   let attempt = 0;
   while (true) {
@@ -723,6 +726,10 @@ async function callWithWarmupRetry(client, method, params, options) {
       if (monotonic() >= options.absoluteDeadlineMs) {
         throw exc;
       }
+      if (options.onUnavailable !== void 0) {
+        const launched = await options.onUnavailable();
+        launchInFlight = launchInFlight || launched === true;
+      }
       if (options.refreshCheck !== void 0) {
         const observed = await options.refreshCheck(
           options.absoluteDeadlineMs,
@@ -730,7 +737,7 @@ async function callWithWarmupRetry(client, method, params, options) {
         );
         refreshObserved = refreshObserved || observed;
       }
-      const stopAt = refreshObserved ? options.absoluteDeadlineMs : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
+      const stopAt = refreshObserved || launchInFlight ? options.absoluteDeadlineMs : Math.min(options.absoluteDeadlineMs, options.retryDeadlineMs);
       if (monotonic() >= stopAt) {
         throw exc;
       }
@@ -994,7 +1001,10 @@ function parsePipToolRequestContext(value) {
   const sessionId = typeof record2.session_id === "string" ? record2.session_id.trim() : "";
   const turnId = typeof record2.turn_id === "string" ? record2.turn_id.trim() : "";
   const valid = (identifier) => identifier.length > 0 && identifier.length <= 255 && !identifier.includes("\0");
-  return valid(sessionId) && valid(turnId) ? { sessionId, turnId } : null;
+  if (!valid(sessionId) || !valid(turnId)) return null;
+  const rawTitle = typeof record2.title === "string" ? record2.title.trim() : "";
+  const actionTitle = rawTitle.slice(0, 120);
+  return { sessionId, turnId, ...actionTitle ? { actionTitle } : {} };
 }
 function runWithPipToolRequestContext(value, operation) {
   const context = parsePipToolRequestContext(value);
@@ -1024,8 +1034,16 @@ var BrokerClient = class {
   // attempt. Observing a marker invalidates the cached claim (see below).
   refreshCheck;
   refreshGate;
+  // 官方 dist:121686-121687：懒启动兜底与 operation hooks 均经构造注入（此前还原稿
+  // 注释声明四键但只存两键，2026-11-18 补齐——runtime 装配依赖这两个成员）。
+  ensureBrokerAvailable;
+  operationHooks;
+  // 官方 dist:115473-115487：ensureBrokerForRetry 的 5s 冷却水位。
+  ensureBrokerCooldownUntil = 0;
   constructor(options) {
     this.socketPath = options.socketPath;
+    this.ensureBrokerAvailable = options.ensureBrokerAvailable;
+    this.operationHooks = options.operationHooks;
     const markerPath = options.refreshMarkerPath?.trim();
     if (markerPath) {
       const gate = new PermissionBrokerRefreshGate(markerPath);
@@ -1124,7 +1142,21 @@ var BrokerClient = class {
    */
   async call(method, params, opts) {
     await this.claim();
-    return this.invoke(method, params, opts);
+    const session = this.operationHooks?.();
+    const context = process.platform === "win32" ? session?.windowsOperationContext(params, opts.kind === "action") : void 0;
+    const result = await this.invoke(
+      method,
+      context ? { ...params, windows_operation_context: context } : params,
+      opts
+    );
+    session?.acceptWindowsOperationResult(context, result);
+    if (result && typeof result === "object" && ("windows_operation_evidence" in result || "windows_operation_associations" in result)) {
+      const publicResult = { ...result };
+      delete publicResult.windows_operation_evidence;
+      delete publicResult.windows_operation_associations;
+      return publicResult;
+    }
+    return result;
   }
   async invoke(method, params, opts) {
     const timeoutMs = opts.timeoutMs ?? (opts.kind === "read" ? 5e3 : 3e4);
@@ -1158,9 +1190,24 @@ var BrokerClient = class {
       // path was configured (callWithWarmupRetry then skips the fence).
       refreshCheck: this.refreshCheck,
       refreshObserved,
+      // 官方 dist:115449-115450（M2 懒启动接线）：socket 不可用时经冷却地拉起 Helper；
+      // 冷却期内返回 true 让重试环延窗。undefined 时 callWithWarmupRetry 只重试。
+      onUnavailable: this.ensureBrokerAvailable ? () => this.ensureBrokerForRetry() : void 0,
       cancelSignal
     });
     return result;
+  }
+  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+  async ensureBrokerForRetry() {
+    if (!this.ensureBrokerAvailable) return false;
+    const now = Date.now();
+    if (now < this.ensureBrokerCooldownUntil) return true;
+    this.ensureBrokerCooldownUntil = now + 5e3;
+    try {
+      await this.ensureBrokerAvailable();
+    } catch {
+    }
+    return true;
   }
   /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */
   async resolveTargetAppDisplay(appRef2) {
@@ -1168,17 +1215,16 @@ var BrokerClient = class {
   }
 };
 async function callBroker(deps, method, params, opts) {
-  if (method === "capture_app") {
-    const context = currentPipToolRequestContext();
-    if (context) {
-      params = {
-        ...params,
-        pip_session_context: {
-          session_id: context.sessionId,
-          turn_id: context.turnId
-        }
-      };
-    }
+  const context = currentPipToolRequestContext();
+  if (context) {
+    params = {
+      ...params,
+      pip_session_context: {
+        session_id: context.sessionId,
+        ...context.turnId ? { turn_id: context.turnId } : {},
+        ...context.actionTitle ? { action_title: context.actionTitle } : {}
+      }
+    };
   }
   const appRef2 = readAppRef(params.app_ref);
   const displayLookup = method !== "application_info" && appRef2 ? startTargetAppDisplayLookup(deps, appRef2) : void 0;
@@ -1267,16 +1313,12 @@ async function recordBrokerResultTargetApp(deps, method, value) {
     recordBrokerTargetApp(value);
     return;
   }
-  if (method !== "capture_app" && method !== "open_application" && method !== "activate_application")
+  if (method !== "capture_app" && method !== "activate_application")
     return;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return;
   const record2 = value;
   const evidence = record2.app ?? record2.resolved_app_ref ?? value;
   recordBrokerTargetApp(evidence);
-  if (method !== "open_application" || !deps.broker.resolveTargetAppDisplay) return;
-  const app = typeof evidence === "object" && evidence !== null && !Array.isArray(evidence) ? evidence : void 0;
-  if (typeof app?.pid !== "number") return;
-  await startTargetAppDisplayLookup(deps, { pid: app.pid });
 }
 async function callBrokerControl(deps, method, params, opts) {
   if (opts.kind !== "action") {

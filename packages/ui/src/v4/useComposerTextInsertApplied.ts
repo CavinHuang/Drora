@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useDroraSessionStore } from "@/store/droraSessionStore.js";
 
 /**
- * composerTextInsertRequest 的应用结果监听（§9.9.2-H4 多槽形态，2026-10-26）。
+ * composerTextInsertRequest 的应用结果监听（多槽形态）。
  *
  * 判定以**槽态**为准（不再比较全局 composerTextInsertVersion）——requestId 全局唯一
  * 且逐槽写入，任何**其他槽**的新请求 bump 全局 version 都不代表本请求被取代：
@@ -11,10 +11,10 @@ import { useDroraSessionStore } from "@/store/droraSessionStore.js";
  *   Zustand 订阅同步触发，本监听在 clear set 上即 settle，不会观察到「清除后新写入」
  *   复合态；promise 创建与首跑 inspect 之间的同步间隙内不可能完成消费+新写入——
  *   消费依赖 effect/re-render 异步任务）；
- * - ③ 槽内是更晚 requestId（同槽 replace 替换或 append 合并）→ superseded。
+ * - ③ 槽内是更晚 requestId（同槽 replace 替换）→ superseded。
  *
- * 旧谓词「superseded = version > requestId」在多槽下会把跨槽 bump 交错（如语音 final
- * 注入他会话槽）误判为 superseded，令插件推荐流 finishMutation 误弹 Failed popover
+ * 旧谓词「superseded = version > requestId」在多槽下会把跨槽 bump 交错（如定向预填
+ * 写入他会话槽）误判为 superseded，令插件推荐流 finishMutation 误弹 Failed popover
  * —— 全局 version 仅作 requestId 发号来源，不参与判定。
  *
  * @param slotKey 发送方写入的槽键（`targetSessionId ?? ""`，与 requestComposerTextInsert

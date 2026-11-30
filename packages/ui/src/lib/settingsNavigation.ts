@@ -30,7 +30,6 @@ export type SettingsSectionId =
   | "hooks"
   | "workspaceFileSearch"
   | "computerUse"
-  | "voice"
   | "automations"
   | "shortcuts";
 
@@ -46,9 +45,7 @@ const SETTINGS_SECTION_INTENT_KEY = "drora-settings-section-intent",
 const SETTINGS_SOURCE_SERVER_ID_INTENT_KEY = "drora-settings-source-server-id-intent";
 const SETTINGS_SOURCE_SERVER_DETAILS_INTENT_KEY = "drora-settings-source-server-details-intent";
 const SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY = "drora-settings-model-provider-id-intent";
-const SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY =
-  "drora-settings-model-capability-purpose-intent";
-const SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY = "drora-settings-model-provider-add-intent";
+const SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY = "drora-settings-hook-workspace-path-intent";
 const SETTINGS_SECTION_INTENT_EVENT = "drora:settings-section-intent",
   SETTINGS_LAST_SECTION_STORAGE_KEY = "drora-settings-last-section";
 const HIDDEN_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
@@ -69,25 +66,14 @@ export interface SettingsSectionIntentEventDetail {
   pluginScopeKey?: string;
   usageTab?: SettingsUsageTabTarget;
   modelProviderId?: string;
-  /** 模型能力条目深链（specs/model-capabilities.md §12 F-5）：直达五条目之一。 */
-  modelCapabilityPurpose?: string;
-  /** §13：直达供应商「添加」流程（能力条目空态引导跳转）。 */
-  modelProviderAdd?: boolean;
   sourceServerId?: string;
   sourceServerDetails?: boolean;
+  /** 受管 worktree 任务「去审核」时的会话 cwd，钩子设置页按它发现声明（D23）。 */
+  hookWorkspacePath?: string;
 }
 
-/**
- * 模型设置页深链目标：供应商（providerId）或模型能力条目（capabilityPurpose）
- * 二选一。capabilityPurpose 取值 = shared 的 ModelCapabilityPurpose（"asr" 等，
- * P7 后语音/图像三条目，specs/obsidian-vault-phase2-true-extraction.md §1-C11），
- * 由 ModelProviderSection 校验后拼 `capability:` 导航节点 key。
- */
 export interface SettingsModelProviderTarget {
-  providerId?: string;
-  capabilityPurpose?: string;
-  /** §13：直达供应商「添加」流程（模板选择器弹开）。 */
-  addProvider?: boolean;
+  providerId: string;
 }
 
 function isSettingsSectionId(value: string): value is SettingsSectionId {
@@ -115,7 +101,6 @@ function isSettingsSectionId(value: string): value is SettingsSectionId {
     value === "hooks" ||
     value === "workspaceFileSearch" ||
     value === "computerUse" ||
-    value === "voice" ||
     value === "automations" ||
     value === "shortcuts"
   );
@@ -259,16 +244,17 @@ export function setPendingSettingsSectionIntent(
     pluginOrigin?: SettingsPluginNavigationOrigin;
     pluginScopeKey?: string;
     modelProviderId?: string;
-    modelCapabilityPurpose?: string;
-    modelProviderAdd?: boolean;
     sourceServerId?: string;
     sourceServerDetails?: boolean;
     usageTab?: SettingsUsageTabTarget;
+    hookWorkspacePath?: string;
   } = {},
 ): void {
   if (typeof window === "undefined") {
     return;
   }
+  const hookWorkspacePath =
+    section === "hooks" ? options.hookWorkspacePath?.trim() || undefined : undefined;
 
   try {
     window.sessionStorage.setItem(SETTINGS_SECTION_INTENT_KEY, section);
@@ -313,19 +299,10 @@ export function setPendingSettingsSectionIntent(
     } else {
       window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
     }
-    const normalizedCapabilityPurpose = options.modelCapabilityPurpose?.trim();
-    if (normalizedCapabilityPurpose) {
-      window.sessionStorage.setItem(
-        SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY,
-        normalizedCapabilityPurpose,
-      );
+    if (hookWorkspacePath) {
+      window.sessionStorage.setItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY, hookWorkspacePath);
     } else {
-      window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
-    }
-    if (options.modelProviderAdd) {
-      window.sessionStorage.setItem(SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY, "true");
-    } else {
-      window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY);
+      window.sessionStorage.removeItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY);
     }
   } catch {
     // 忽略浏览器存储异常，不影响主流程。
@@ -342,8 +319,7 @@ export function setPendingSettingsSectionIntent(
         pluginScopeKey: options.pluginScopeKey?.trim() || undefined,
         usageTab: options.usageTab,
         modelProviderId: options.modelProviderId,
-        modelCapabilityPurpose: options.modelCapabilityPurpose?.trim() || undefined,
-        modelProviderAdd: options.modelProviderAdd === true,
+        hookWorkspacePath,
         ...(section === "remoteDevices" && options.sourceServerId?.trim()
           ? {
               sourceServerId: options.sourceServerId.trim(),
@@ -366,11 +342,10 @@ function clearPendingSettingsSectionIntent(): void {
     window.sessionStorage.removeItem(SETTINGS_SOURCE_SERVER_DETAILS_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_USAGE_TAB_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_TAB_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_ORIGIN_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_SCOPE_KEY_INTENT_KEY);
+    window.sessionStorage.removeItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY);
   } catch {
     // 忽略浏览器存储异常，不影响主流程。
   }
@@ -443,6 +418,27 @@ export function consumePendingSettingsPluginScopeKey(): string | undefined {
   }
 }
 
+/** 与 scopeKey 相同：挂载时读取，挂载完成后再清理，兼容 Strict Mode 双执行 initializer。 */
+export function consumePendingSettingsHookWorkspacePath(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    return (
+      window.sessionStorage.getItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY)?.trim() || undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+export function clearPendingSettingsHookWorkspacePath(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY);
+  } catch {
+    // 忽略浏览器存储异常，不影响主流程。
+  }
+}
+
 export function clearPendingSettingsPluginScopeKey(): void {
   if (typeof window === "undefined") return;
   try {
@@ -487,22 +483,7 @@ export function consumePendingSettingsModelProviderTarget():
 
   try {
     const providerId = window.sessionStorage.getItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    const capabilityPurpose = window.sessionStorage.getItem(
-      SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY,
-    );
     window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
-    // capability/add 深链优先：jevOff 横幅、能力空态按钮等运行时入口要直达
-    // 「模型能力→知识评分」条目或供应商新建流程，与供应商深链互斥（同一时刻
-    // 只锚定一个目标，避免两个键残留互相覆盖）。
-    if (capabilityPurpose?.trim()) {
-      return { capabilityPurpose: capabilityPurpose.trim() };
-    }
-    const addIntent = window.sessionStorage.getItem(SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ADD_INTENT_KEY);
-    if (addIntent === "true") {
-      return { addProvider: true };
-    }
     if (!providerId?.trim()) {
       return undefined;
     }

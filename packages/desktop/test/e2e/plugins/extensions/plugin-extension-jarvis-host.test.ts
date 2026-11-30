@@ -186,7 +186,7 @@ async function waitForNavBadge(
 }
 
 /**
- * 在视图页面里调视图工具（页面经 window.drora 调，与插件页面相同的路径）。
+ * 在视图页面里调视图工具（页面经 window.zcode 调，与插件页面相同的路径）。
  * wait 为 false 时不等结果：grants.request 要等对话框关闭才返回。
  */
 async function callViewTool(
@@ -195,7 +195,7 @@ async function callViewTool(
   args: unknown,
   wait = true,
 ): Promise<void> {
-  const call = `window.drora.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`;
+  const call = `window.zcode.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)})`;
   await evaluateInViewPage(sandboxId, wait ? `${call}.then(() => true)` : `(void ${call}, true)`);
 }
 
@@ -393,7 +393,7 @@ async function readPermissionActions(pluginId: string): Promise<string[]> {
 describe("PLM-EXT-JARVISHOST Jarvis 要的宿主能力", () => {
   after(async () => {
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR ?? process.cwd(), "plm-ext-jarvishost-evidence.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR ?? process.cwd(), "plm-ext-jarvishost-evidence.json"),
       JSON.stringify(evidence, null, 2),
     ).catch(() => undefined);
     await restoreMainNotificationProbe();

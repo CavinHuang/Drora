@@ -734,7 +734,7 @@ git commit -m "feat(windows): implement WGC visual capture"
 
 **Interfaces:**
 
-- Env gate: `DRORA_CUA_WINDOWS_SCREEN_CAPTURE_LIVE=1`.
+- Env gate: `ZCODE_CUA_WINDOWS_SCREEN_CAPTURE_LIVE=1`.
 - Fixture writes only PID/HWND/bounds to a caller-created private temp file and exits on a private close signal.
 - Smoke controls only its two fixture processes.
 
@@ -803,9 +803,9 @@ Expected: PASS; without opt-in no GUI process starts.
 - [ ] **Step 7: Attempt live smoke**
 
 ```powershell
-$env:DRORA_CUA_WINDOWS_SCREEN_CAPTURE_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_SCREEN_CAPTURE_LIVE='1'
 pnpm smoke:windows:screen-capture
-Remove-Item Env:DRORA_CUA_WINDOWS_SCREEN_CAPTURE_LIVE
+Remove-Item Env:ZCODE_CUA_WINDOWS_SCREEN_CAPTURE_LIVE
 ```
 
 Expected on ordinary unlocked desktop: exit 0 and every fixed acceptance boolean true. On LockApp/noninteractive desktop: exit 2 before Helper/fixture startup; record as environment-blocked, not passed.
@@ -897,7 +897,7 @@ Use the existing source-helper environment and execute:
 
 ```powershell
 pnpm exec vitest run packages/services/test/cuaPermissionBroker.server.win32.test.ts packages/services/test/cuaPermissionBrokerNodeHelper.test.ts packages/services/test/cuaPermissionBroker.platformAxSource.test.ts packages/services/test/cuaPermissionBroker.electronBackend.test.ts
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 pnpm typecheck
 pnpm lint
 pnpm test:unit:affected
@@ -910,9 +910,9 @@ Expected: focused/plugin/typecheck/lint exit 0. Record `test:unit:affected` exac
 On an ordinary unlocked desktop:
 
 ```powershell
-$env:DRORA_CUA_WINDOWS_SCREEN_CAPTURE_LIVE='1'
-$env:DRORA_CUA_WINDOWS_POINTER_LIVE='1'
-$env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_SCREEN_CAPTURE_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_POINTER_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE='1'
 pnpm smoke:windows:screen-capture
 pnpm smoke:windows:pointer
 pnpm smoke:windows:clipboard
@@ -991,7 +991,7 @@ children it spawned, and print only booleans/counts/fixed status codes.
 
 Lock:
 
-- explicit `DRORA_CUA_WINDOWS_TOOL_SURFACE_LIVE=1` before any child spawn;
+- explicit `ZCODE_CUA_WINDOWS_TOOL_SURFACE_LIVE=1` before any child spawn;
 - simulated locked-desktop exit `2` before any child spawn;
 - fixed total/per-operation deadlines;
 - private fixture paths and owned-child cleanup;
@@ -1035,9 +1035,9 @@ MCP invocation set plus the two companion tool names do not equal the canonical
 - [x] **Step 4: Run live acceptance and companion smokes**
 
 ```powershell
-$env:DRORA_CUA_WINDOWS_TOOL_SURFACE_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_TOOL_SURFACE_LIVE='1'
 pnpm smoke:windows:tool-surface
-Remove-Item Env:DRORA_CUA_WINDOWS_TOOL_SURFACE_LIVE
+Remove-Item Env:ZCODE_CUA_WINDOWS_TOOL_SURFACE_LIVE
 ```
 
 Then rerun screen capture, pointer and clipboard live smokes with their existing

@@ -15,7 +15,7 @@
  *   重新 loadVaultConfig（hooks 同式只读），任何一侧的重新授权对另一侧立即
  *   生效，不存在第二事实源；
  * - pluginDataDir 由 storageRoot 推导（见 resolveObsidianPluginDataDir），与
- *   runtime 给插件 hooks 注入的 DRORA_PLUGIN_DATA 是同一路径。
+ *   runtime 给插件 hooks 注入的 ZCODE_PLUGIN_DATA 是同一路径。
  */
 import { lstat } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
@@ -50,14 +50,14 @@ import type {
 } from "./obsidianVault.js";
 
 /** 官方插件 id；dataPath 目录用 sanitizePluginId(=保留 @ . _ -) 后与 id 相同。 */
-const OBSIDIAN_PLUGIN_ID = "obsidian@drora-plugins-official";
+const OBSIDIAN_PLUGIN_ID = "obsidian@zcode-plugins-official";
 
 /**
  * 与 apps/drora-cli getCliStorageRoot / getPluginDataDir 同式的本地推导
  * （services 不反向依赖 CLI 包，公式以注释锁定来源）：
  * cliStorageRoot = <~/.drora>/cli（basename 已是 cli 时原样返回）；
  * pluginDataDir  = <cliStorageRoot>/data/<sanitizePluginId(pluginId)>。
- * 插件 hooks 侧的 DRORA_PLUGIN_DATA env 注入的就是这同一个目录。
+ * 插件 hooks 侧的 ZCODE_PLUGIN_DATA env 注入的就是这同一个目录。
  */
 export function resolveObsidianPluginDataDir(): string {
   const storageRoot = getDroraDataRootDir();

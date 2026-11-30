@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { CommandAgentSource } from "./command-types.js";
 import type { DroraProvider } from "./drora-task-types-core.js";
 
-export const DRORA_AGENT_PROVIDER = "glm" satisfies DroraProvider;
-export const DRORA_AGENT_PROVIDER_LABEL = "Drora Agent";
-export const DRORA_COMMAND_AGENT_SOURCE = "droraAgent" satisfies CommandAgentSource;
+export const ZCODE_AGENT_PROVIDER = "glm" satisfies DroraProvider;
+export const ZCODE_AGENT_PROVIDER_LABEL = "Drora Agent";
+export const ZCODE_COMMAND_AGENT_SOURCE = "droraAgent" satisfies CommandAgentSource;
 
 /**
  * 解析持久化/relay 数据时的 provider 归一 schema：
@@ -13,36 +13,36 @@ export const DRORA_COMMAND_AGENT_SOURCE = "droraAgent" satisfies CommandAgentSou
  */
 export const legacyDroraProviderSchema = z
   .enum(["claude", "opencode", "gemini", "codex", "glm"])
-  .transform((): typeof DRORA_AGENT_PROVIDER => DRORA_AGENT_PROVIDER);
+  .transform((): typeof ZCODE_AGENT_PROVIDER => ZCODE_AGENT_PROVIDER);
 
-export const DRORA_ENABLED_AGENT_PROVIDERS = [
-  DRORA_AGENT_PROVIDER,
+export const ZCODE_ENABLED_AGENT_PROVIDERS = [
+  ZCODE_AGENT_PROVIDER,
 ] as const satisfies readonly DroraProvider[];
 
-export const DRORA_COMMAND_AGENT_SOURCES = [
-  DRORA_COMMAND_AGENT_SOURCE,
+export const ZCODE_COMMAND_AGENT_SOURCES = [
+  ZCODE_COMMAND_AGENT_SOURCE,
 ] as const satisfies readonly CommandAgentSource[];
 
 export function normalizeAgentProviderToDroraAgent(
   _provider?: DroraProvider | null,
 ): DroraProvider {
-  return DRORA_AGENT_PROVIDER;
+  return ZCODE_AGENT_PROVIDER;
 }
 
 export function normalizeAgentProvidersToDroraAgent(
   _providers?: ReadonlyArray<DroraProvider> | null,
 ): DroraProvider[] {
-  return [...DRORA_ENABLED_AGENT_PROVIDERS];
+  return [...ZCODE_ENABLED_AGENT_PROVIDERS];
 }
 
 export function normalizeCommandAgentSourceToDroraAgent(
   _agentSource?: CommandAgentSource | null,
 ): CommandAgentSource {
-  return DRORA_COMMAND_AGENT_SOURCE;
+  return ZCODE_COMMAND_AGENT_SOURCE;
 }
 
 export function isDroraAgentProvider(
   provider: DroraProvider | null | undefined,
-): provider is typeof DRORA_AGENT_PROVIDER {
-  return provider === DRORA_AGENT_PROVIDER;
+): provider is typeof ZCODE_AGENT_PROVIDER {
+  return provider === ZCODE_AGENT_PROVIDER;
 }

@@ -57,9 +57,9 @@ try {
       cwd: () => settings.workspace,
       env: {
         ...process.env,
-        DRORA_ENV: "test",
-        DRORA_STORAGE_DIR: settings.storageRoot,
-        DRORA_MODEL_TELEMETRY_ENABLED: "false",
+        ZCODE_ENV: "test",
+        ZCODE_STORAGE_DIR: settings.storageRoot,
+        ZCODE_MODEL_TELEMETRY_ENABLED: "false",
       },
       skipUserConfig: true,
       loadDotenv: () => ({ keys: [], loaded: false }),

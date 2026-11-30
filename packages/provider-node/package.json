@@ -16,6 +16,7 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@types/node": "^25.5.0",
     "@drora/model-option-map": "workspace:*",
     "typescript": "^6.0.2"
   }

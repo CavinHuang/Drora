@@ -3,11 +3,10 @@ import {
   RespondToCoordinatorOutputSchema,
   MCP_TOOL_DISPLAY_MAX_DESCRIPTION_CHARS,
   MCP_TOOL_DISPLAY_MAX_NAME_CHARS,
-  GENERATE_IMAGE_TOOL_NAME,
   CUA_TARGET_APP_DISPLAY_META_KEY,
   cuaTargetAppDisplaySchema,
   nodeReplCuaAppDisplaySchema,
-  DRORA_MCP_NODE_REPL_CUA_APP_META_KEY,
+  ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY,
   SEND_MESSAGE_TOOL_NAME,
   SendMessageOutputSchema,
   TASK_OUTPUT_DISPLAY_MAX_OUTPUT_CHARS,
@@ -418,7 +417,7 @@ function safeJson(value: unknown): string {
 /**
  * 读取宿主写入的 CUA 目标应用身份。
  *
- * 只认 `drora/nodeReplCuaApp`：producer 自己的 `drora.cua/app-associations-v1` 也可能出现在
+ * 只认 `zcode/nodeReplCuaApp`：producer 自己的 `zcode.cua/app-associations-v1` 也可能出现在
  * `_meta` 里，但那个键经模型可写的 `nodeRepl.setResponseMeta` /
  * `nodeRepl.emitStructuredResult` 同样能到达，宿主已在 toMcpRunResult 里把它删掉。这里不做
  * 第二次兜底解析，避免把已经判定为不可信的来源重新接回展示面。
@@ -426,7 +425,7 @@ function safeJson(value: unknown): string {
 function readNodeReplCuaApp(output: Record<string, unknown>): NodeReplCuaAppDisplay | undefined {
   const meta = isRecord(output._meta) ? output._meta : undefined;
   const parsed = nodeReplCuaAppDisplaySchema.safeParse(
-    meta?.[DRORA_MCP_NODE_REPL_CUA_APP_META_KEY],
+    meta?.[ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY],
   );
   return parsed.success ? parsed.data : undefined;
 }
@@ -435,16 +434,7 @@ function createNodeReplDisplay(
   toolName: string,
   output: unknown,
 ): ToolResultDisplayPayload | undefined {
-  // generate_image（specs/model-capabilities.md §6）：≤200KiB 时 output.images 携带
-  // base64 载荷走同一 node_repl_images 展示（复用既有 UI 渲染面）；handler 侧已保证
-  // 只有 ≤200KiB 才带 images，这里的预算判定仍是边界（超限截断记 truncated）。
-  if (
-    toolName !== "js" &&
-    toolName !== "mcp__node_repl__js" &&
-    toolName !== GENERATE_IMAGE_TOOL_NAME
-  ) {
-    return undefined;
-  }
+  if (toolName !== "js" && toolName !== "mcp__node_repl__js") return undefined;
   if (!isRecord(output)) return undefined;
 
   const candidates = [

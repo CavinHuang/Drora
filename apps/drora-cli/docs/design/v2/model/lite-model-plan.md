@@ -20,7 +20,7 @@ Drora 第一版模型调度只需要两个能力级别：
 
 - 不做大型 model catalog。
 - 不做自动 main/lite 分类器。
-- 不新增 `DRORA_MODEL_LITE` 环境变量。后续如确需环境变量，必须先补充用途、优先级、错误行为和测试覆盖。
+- 不新增 `ZCODE_MODEL_LITE` 环境变量。后续如确需环境变量，必须先补充用途、优先级、错误行为和测试覆盖。
 - 不把 provider 兼容性分支散落到 core runtime。
 
 ## 配置契约

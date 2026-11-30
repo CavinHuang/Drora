@@ -13,7 +13,7 @@ export const WEB_REMOTE_CONTROL_FIXTURE_CREDENTIALS = {
     username: "Drora E2E",
     displayName: "Drora E2E",
   }),
-  drorajwttoken: "mock-token",
+  zcodejwttoken: "mock-token",
 };
 
 /** 单窗口真实 OAuth owner → RPC → renderer → Main 回归，只替换外部 relay。 */
@@ -29,6 +29,8 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
   regionalDesktop?: boolean;
 }): Promise<() => Promise<void>> {
   let linkedProfileEnabled = false;
+  // 用例经 /__e2e/client-configs 追加的公开配置（如草稿模型迁移规则），只合并进 client/configs。
+  let extraClientConfigs: Record<string, unknown> = {};
   const relay = await createFakeRelayV2({
     users: {
       "mock-token": "drora-e2e-user",
@@ -36,6 +38,13 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
       ...options.additionalRelayUsers,
     },
     onHttp: (call) => {
+      if (call.path === "/__e2e/client-configs" && call.method === "POST") {
+        const configs = (call.body as { configs?: unknown } | undefined)?.configs;
+        if (!configs || typeof configs !== "object" || Array.isArray(configs))
+          return { status: 400, body: { code: 400, msg: "configs must be an object" } };
+        extraClientConfigs = configs as Record<string, unknown>;
+        return { status: 200, body: { ok: true } };
+      }
       if (call.path === "/__e2e/linked-profile") {
         linkedProfileEnabled = true;
         return { status: 200, body: { ok: true } };
@@ -98,26 +107,30 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
         status: 200,
         body: {
           code: 0,
-          data: { configs: {}, builtinModels: [], config_version: "session-events" },
+          data: {
+            configs: call.path === "/api/v1/client/configs" ? { ...extraClientConfigs } : {},
+            builtinModels: [],
+            config_version: "session-events",
+          },
         },
       };
     },
   });
   const envPatch = {
     // 账号后台请求也必须走 loopback；合成凭据发到默认业务 API 会触发401并提前登出。
-    ...(options.webUrl ? { VITE_DRORA_E2E_STORE_BRIDGE: "1" } : {}),
+    ...(options.webUrl ? { VITE_ZCODE_E2E_STORE_BRIDGE: "1" } : {}),
     ZAI_BUSINESS_BASE_URL: relay.httpUrl,
     // Bug 原因：Highspeed 等团队套餐用例也复用此手机夹具，团队 mock 已接管 BigModel 业务 API；
     // 无条件改指 relay 会让团队入口校验收到 503，模型菜单没有团队行。两者都是本地 loopback。
     ...(process.env[CODING_PLAN_TEAM_MOCK_BASE_URL_ENV]
       ? {}
       : { BIGMODEL_API_BASE_URL: relay.httpUrl }),
-    DRORA_E2E_REMOTE_AUTH_GATE_URL: relay.httpUrl,
-    DRORA_BASE_URL: relay.httpUrl,
-    DRORA_ENDPOINT_ORIGIN: relay.httpUrl,
-    DRORA_TEST_BASE_URL: relay.httpUrl,
-    DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL: relay.wsUrl,
-    DRORA_WEB_REMOTE_CONTROL_URL: options.webUrl ?? `${relay.httpUrl}/remote/v4`,
+    ZCODE_E2E_REMOTE_AUTH_GATE_URL: relay.httpUrl,
+    ZCODE_BASE_URL: relay.httpUrl,
+    ZCODE_ENDPOINT_ORIGIN: relay.httpUrl,
+    ZCODE_TEST_BASE_URL: relay.httpUrl,
+    ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL: relay.wsUrl,
+    ZCODE_WEB_REMOTE_CONTROL_URL: options.webUrl ?? `${relay.httpUrl}/remote/v4`,
   };
   const previous = Object.fromEntries(Object.keys(envPatch).map((key) => [key, process.env[key]]));
   Object.assign(process.env, envPatch);
@@ -156,7 +169,7 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
         }
         if (!origin) return;
         // 独立夹具可能避开已占用端口，手机配对必须使用 Vite 实际监听的端口。
-        process.env.DRORA_WEB_REMOTE_CONTROL_URL = new URL(
+        process.env.ZCODE_WEB_REMOTE_CONTROL_URL = new URL(
           new URL(options.webUrl!).pathname,
           origin,
         ).href;
@@ -176,7 +189,7 @@ export async function prepareWebRemoteControlSessionEventsFixture(options: {
           customerId: "associated-customer",
           accessToken: "linked-before",
         }),
-        drorajwttoken: "mock-token",
+        zcodejwttoken: "mock-token",
       }
     : WEB_REMOTE_CONTROL_FIXTURE_CREDENTIALS;
   await writeFile(options.credentialsFile, JSON.stringify(desktopCredentials), { mode: 0o600 });

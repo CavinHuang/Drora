@@ -7,15 +7,15 @@ import {
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
   resolveDroraBuiltinCachePaths,
   resolveDroraBuiltinClientPlatform,
-  DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
-  DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
   type DroraBuiltinRefreshEvent,
 } from "@drora/provider-node";
-import { resolveRuntimeDroraEndpointOrigin, DRORA_VERSION } from "@drora/shared";
+import { resolveRuntimeDroraEndpointOrigin, ZCODE_VERSION } from "@drora/shared";
 import type { CliEnv } from "./env.js";
 
-export const SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY = "drora-provider/drora-builtin.json";
+export const SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY = "drora-provider/drora-builtin.json";
 
 export function createCliProviderRefreshReporter(
   stderr: Pick<NodeJS.WriteStream, "write"> = process.stderr,
@@ -55,13 +55,13 @@ export async function prepareCliProviderRuntimeEnv(
 ): Promise<Record<string, string>> {
   if (!requiresProviderRuntime(options.argv)) return {};
 
-  const explicitDroraBuiltin = options.env[DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]?.trim();
-  const explicitPersonal = options.env[DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]?.trim();
-  const dataBaseDir = options.dataBaseDir ?? options.env.DRORA_DATA_BASE_DIR?.trim() ?? homedir();
+  const explicitDroraBuiltin = options.env[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]?.trim();
+  const explicitPersonal = options.env[ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]?.trim();
+  const dataBaseDir = options.dataBaseDir ?? options.env.ZCODE_DATA_BASE_DIR?.trim() ?? homedir();
   if (explicitDroraBuiltin && explicitPersonal) {
     return {
-      [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: explicitDroraBuiltin,
-      [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: explicitPersonal,
+      [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: explicitDroraBuiltin,
+      [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: explicitPersonal,
     };
   }
 
@@ -74,7 +74,7 @@ export async function prepareCliProviderRuntimeEnv(
     }));
   const personalFilePath =
     explicitPersonal ?? join(dataBaseDir, ".drora", "v2", PERSONAL_PROVIDER_CONFIG_FILE_NAME);
-  const appVersion = options.appVersion ?? DRORA_VERSION;
+  const appVersion = options.appVersion ?? ZCODE_VERSION;
   const platform = options.platform ?? resolveDroraBuiltinClientPlatform();
   const droraEndpointOrigin = resolveRuntimeDroraEndpointOrigin(options.env);
   const cachePaths = resolveDroraBuiltinCachePaths({
@@ -96,9 +96,9 @@ export async function prepareCliProviderRuntimeEnv(
   }
 
   return {
-    [DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: cachePaths.activeFilePath,
-    [DRORA_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]: droraBuiltinFilePath,
-    [DRORA_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
+    [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: cachePaths.activeFilePath,
+    [ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]: droraBuiltinFilePath,
+    [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: personalFilePath,
   };
 }
 
@@ -135,7 +135,7 @@ async function resolveBundledDroraBuiltinProviderConfig(input: {
   readonly sea: SeaProviderConfigAssets | undefined;
 }): Promise<string> {
   if (input.sea?.isSea()) {
-    const content = input.sea.getAsset(SEA_DRORA_BUILTIN_PROVIDER_CONFIG_ASSET_KEY, "utf8");
+    const content = input.sea.getAsset(SEA_ZCODE_BUILTIN_PROVIDER_CONFIG_ASSET_KEY, "utf8");
     return materializeDroraBuiltinProviderConfig({
       environmentConfigRoot: join(input.dataBaseDir, ".drora", "v2"),
       content,

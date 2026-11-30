@@ -88,7 +88,7 @@ renderer 进程
   T6 = Date.now()  (Root: isStartupRenderBlocked true→false)
     └─ 在 T6 处统一算 7 段 → reportUiLaunchStages(...)
        → uiPerfArmsTelemetry 单例 reporter.reportArmsCustomEvent × 7
-       → window.drora.reportArmsCustomEvent → IPC → armsRum.sendCustom
+       → window.zcode.reportArmsCustomEvent → IPC → armsRum.sendCustom
 ```
 
 公共维度（app_version / arms_env / device_mid / platform / renderer_id）由 main handler 统一补齐，UI 侧不重复填。

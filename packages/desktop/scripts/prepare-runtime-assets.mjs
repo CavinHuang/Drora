@@ -18,7 +18,7 @@ const nativeSearchReleasePlan = resolveNativeSearchReleasePlan({
 // Windows Chrome 导入入口未启用，默认构建继续编译 helper 会增加 CI 时间和发布签名面。
 // 保留显式开关，后续恢复入口时仍可复用既有原生实现和供应链校验。
 const shouldPrepareWindowsBrowserImportHelper =
-  target.os === "win32" && process.env.DRORA_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
+  target.os === "win32" && process.env.ZCODE_ENABLE_WINDOWS_BROWSER_IMPORT === "1";
 // CUA 权限浮窗的吸附数据源。仅 macOS；缺 swiftc 时脚本内部自行降级为跳过（浮窗 fail-open
 // 到屏幕底部，仍可用），所以无条件挂在 darwin 上不会让构建变脆。
 const shouldPrepareMacosWindowBounds = target.os === "darwin";
@@ -33,9 +33,9 @@ const localRuntimeScripts = [
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
   ...(nativeSearchReleasePlan.enabled ? ["prepare:native-search"] : []),
   ...(shouldPrepareWindowsBrowserImportHelper ? ["prepare:browser-import-helper"] : []),
+  // 预装工具的 Windows 入口都由这个 shim 提供；缺失时入口无法写入。
+  ...(target.os === "win32" ? ["prepare:preinstalled-entry-shim"] : []),
   ...(shouldPrepareMacosWindowBounds ? ["prepare:macos-window-bounds"] : []),
-  // §5.6 系统级听写全局触发 key-tap（与 window-bounds 同为 darwin Swift helper）。
-  ...(shouldPrepareMacosWindowBounds ? ["prepare:macos-key-tap"] : []),
 ];
 
 function runTimedPnpmScript(scriptName) {

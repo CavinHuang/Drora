@@ -158,10 +158,10 @@ async function discoverFakeOfficialPlugin(): Promise<{
     JSON.stringify({
       mcpServers: {
         [MCP_KEY]: {
-          auth: { provider: "jwt_token", type: "drora_official" },
+          auth: { provider: "jwt_token", type: "zcode_official" },
           timeoutMs: 30_000,
           type: "http",
-          url: "${DRORA_FAKE_OFFICIAL_MCP_URL}",
+          url: "${ZCODE_FAKE_OFFICIAL_MCP_URL}",
         },
       },
     }),
@@ -171,7 +171,7 @@ async function discoverFakeOfficialPlugin(): Promise<{
     storageRoot: join(tempDir, "plugins"),
   }).discoverPlugins({
     config: { dirs: [pluginRoot], enabled: true, enabledPlugins: {}, options: {} },
-    env: { DRORA_FAKE_OFFICIAL_MCP_URL: `${origin}/mcp` },
+    env: { ZCODE_FAKE_OFFICIAL_MCP_URL: `${origin}/mcp` },
     storageRoot: join(tempDir, "plugins"),
     workingDirectory: tempDir,
   });
@@ -496,7 +496,7 @@ describe("official mcp end-to-end over a fake plugin and fake HTTP MCP", () => {
       expect(result.isError).toBe(true);
       const expected = emittedRequestIds.find((entry) => entry.rpcMethod === "tools/call");
       expect(expected?.requestId).toBeTruthy();
-      expect(result._meta?.["drora/officialMcpServerRequestId"]).toBe(expected?.requestId);
+      expect(result._meta?.["zcode/officialMcpServerRequestId"]).toBe(expected?.requestId);
 
       // 生产日志级别是 Info，所以这条必须是 warn，不能只有 debug。
       const failure = logs.find((entry) => entry.context?.["event"] === "mcp.tool.call");
@@ -530,13 +530,13 @@ describe("official mcp end-to-end over a fake plugin and fake HTTP MCP", () => {
         toolName: TOOL_NAME,
         trace: { spanId: "span-ok", traceId: "trace-session-1" },
       });
-      expect(ok._meta?.["drora/officialMcpServerRequestId"]).toBeUndefined();
+      expect(ok._meta?.["zcode/officialMcpServerRequestId"]).toBeUndefined();
 
       // 无 span 可关联时宁缺不猜：绝不把"最近一次响应"的 id 贴上来。
       toolCallReturnsInBandError = true;
       const failed = await adapter.callTool({ serverName: runtimeName, toolName: TOOL_NAME });
       expect(failed.isError).toBe(true);
-      expect(failed._meta?.["drora/officialMcpServerRequestId"]).toBeUndefined();
+      expect(failed._meta?.["zcode/officialMcpServerRequestId"]).toBeUndefined();
     } finally {
       await adapter.close();
     }

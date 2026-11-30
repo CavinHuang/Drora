@@ -2,7 +2,7 @@ import { createServiceLogger } from "@drora/services/node";
 import { createHash } from "node:crypto";
 import { collectMobilePushEvents, type MobilePushEvent } from "@drora/shared/web-remote-relay";
 import type { IDisposable } from "@drora/rpc";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE, type IDroraAgentService } from "@drora/services";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE, type IDroraAgentService } from "@drora/services";
 import {
   PROTOCOL_V4_LIMITS,
   sessionsIndexTopic,
@@ -38,7 +38,7 @@ function isRuntimeUnavailableError(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
-    (error as { code?: unknown }).code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE
+    (error as { code?: unknown }).code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE
   );
 }
 

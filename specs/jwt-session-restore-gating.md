@@ -1,12 +1,17 @@
 # JWT 失效广播门控与会话恢复（ui-auth-1 修复决策记录）
 
+> **已退役（2026-11-30，分歧台账 86）**：用户裁定「JWT 会话恢复门控 完全按照 zcode 的实现」。
+> 本规格登记的三态门控（`useRootOAuthEffects.ts` 的门控主逻辑、`oauthCachedSessionRestore.ts` 的判定函数、`Root.tsx` 的两个传参、
+> 回归测试与 CI 步骤）已全部撤销，相关文件回到官方原文。官方的广播处理一律调用 `requestOAuthReauthentication`，按「当前没有 active provider」
+> 决定是否过期提示，不看 renderer 的登录态投影，也不区分会话恢复窗口。下文只作历史记录。
+
 > 2026-10-18 补记（终审发现 conv-3/ui-auth-1：「JWT 广播门控修复无 spec 条款」）：
 > 本文件按 AGENTS.md「行为改动先更新 spec」补录该修复的行为契约与决策依据，
 > 行为本身在 PR #23 已落地并有测试锁定，本补记不改变任何实现。
 
 ## 0. 背景与缺陷
 
-全局 JWT-invalid 广播（契约键 `DRORA_JWT_INVALID_BROADCAST_CHANNEL`，单一出处
+全局 JWT-invalid 广播（契约键 `ZCODE_JWT_INVALID_BROADCAST_CHANNEL`，单一出处
 `packages/shared/src/oauth.ts:153`）由任意后台 provider 请求在 token 失效时发出。
 ui-auth-1 修复前的两难：
 
@@ -40,7 +45,7 @@ ui-auth-1 修复前的两难：
 
 ```mermaid
 flowchart TD
-  A["广播源：任意 provider 请求<br/>token 失效"] -->|"DRORA_JWT_INVALID_BROADCAST_CHANNEL"| B{"门控判定<br/>(useRootOAuthEffects)"}
+  A["广播源：任意 provider 请求<br/>token 失效"] -->|"ZCODE_JWT_INVALID_BROADCAST_CHANNEL"| B{"门控判定<br/>(useRootOAuthEffects)"}
   C["OAuth 会话恢复（异步后台）<br/>isRestoringOAuthSession"] --> B
   B -->|"已登录"| D["过期弹窗 → 确认后写一次性<br/>重启标记 → RelaunchApp/reload"]
   B -->|"已登出且恢复已落定"| E["忽略（info 日志）<br/>离线 Vault 不被劫持"]

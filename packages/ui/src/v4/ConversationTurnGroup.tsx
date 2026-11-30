@@ -11,11 +11,9 @@ import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import {
   Fragment,
   memo,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -57,13 +55,6 @@ import {
   type OffPeakCreateTaskSummary,
 } from "@/ToolCallBlocks/renderers/offpeak-create.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
-import { toast as droraToast } from "@/components/ui/toast.js";
-import { requestKnowledgeCitationOpen } from "@/lib/conversationSelectionReference.js";
-// ui-cite-a-2 修复（2026-10-18 终审）：下方 E2E 诊断投影的 hasManifest 原先手写
-// manifest 表头字面量，违反契约键单一出处——表头漂移时诊断判定会静默失效。
-// P7 后唯一出处随消费端迁至 knowledgeTurnCitations（C5b 生产端已拆除）。
-import { KNOWLEDGE_SOURCE_MANIFEST_HEADER } from "@/v4/knowledgeTurnCitations.js";
-import { createKnowledgeCitationOpenFeedbackController } from "@/v4/knowledgeCitationOpenFeedback.js";
 import { HighspeedShareDialog } from "@/highspeed/HighspeedShareNoticeCard.js";
 import { isHighspeedShareEligible } from "@/highspeed/highspeedShare.js";
 import {
@@ -120,8 +111,6 @@ import type {
 } from "@/v4/conversationTurnRenderUnits.js";
 import { formatConversationWorkDuration } from "@/v4/conversationWorkDuration.js";
 import { ConversationTurnRow, resolveAssistantCopyText } from "@/v4/ConversationTurnRow.js";
-import { KnowledgeAnswerSources } from "@/v4/KnowledgeAnswerSources.js";
-import { readKnowledgeTurnCitations } from "@/v4/knowledgeTurnCitations.js";
 import { ConversationHookDetailsAction } from "@/v4/ConversationHookDetailsAction.js";
 import { toolCallRowToLegacyNode } from "@/v4/toolCallRowAdapter.js";
 
@@ -145,8 +134,6 @@ interface ConversationTurnGroupProps {
   onRetry?: (target: ConversationRowTarget) => void;
   onFeedbackChange?: AssistantFeedbackHandler;
   onEdit?: UserInputEditHandler;
-  /** 会话首轮：顶部留白由 Timeline 的状态胶囊 inset 提供，本轮不再留顶部 padding。 */
-  topClearedByTimeline?: boolean;
 }
 
 interface CronAutomationTurnCard {
@@ -315,83 +302,91 @@ function ConversationAssistantWorkContent({
     rowIds: group.items.map((item) => item.row.rowId),
     key: group.items.length < 2 ? group.items[0]!.key : undefined,
   }));
-  // history 外壳不能在这层投影前创建：当 CUA 消费原 message
-  // 或运行中 shell 被延迟分类时，会留下 pt-5 和空的 gap-4 容器。只有确认
-  // 内层存在可渲染项后才创建 CollapsibleContent，让外壳与内容一起消失。
-  if (items.length === 0) {
-    return null;
-  }
-
-  const renderItem = (item: ConversationAssistantWorkRenderItem) =>
-    item.kind === "row" ? (
-      <ConversationTurnRow
-        key={item.key}
-        row={item.row}
-        context={context}
-        hideAssistantActions={item.row.kind === "assistantText"}
-        assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
-      />
-    ) : (
-      <ConversationAgentToolCallRow key={item.key} item={item} context={context} />
+  // 身份对账会在 render 中安排同轮重渲染；展示派生必须复用，否则每个流式更新
+  // 都会两次遍历历史组、构造统计与子项。key 和展开状态仍由原身份对账/分组持有。
+  const content = useMemo(() => {
+    const renderItem = (item: ConversationAssistantWorkRenderItem) =>
+      item.kind === "row" ? (
+        <ConversationTurnRow
+          key={item.key}
+          row={item.row}
+          context={context}
+          hideAssistantActions={item.row.kind === "assistantText"}
+          assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
+        />
+      ) : (
+        <ConversationAgentToolCallRow key={item.key} item={item} context={context} />
+      );
+    return (
+      <div className="flex flex-col gap-1" data-conversation-work-items>
+        {groups.map((group, index) => {
+          if (group.items.length < 2) return renderItem(group.items[0]!);
+          const last = group.items.at(-1)!;
+          const active = getActiveAssistantSummaryItem(group.items);
+          const current = active ?? last;
+          const iconItem = getAssistantSummaryIconItem(group.items);
+          // 文案与组头共用结构闭合条件，不能以子工具是否运行判断完成。
+          const completed = !(
+            summaryBoundary.taskRunning && summaryBoundary.tailRowId === last.row.rowId
+          );
+          const statistics = formatAssistantSummaryStatistics(
+            group.items,
+            intl,
+            context.workspacePath,
+            completed,
+          );
+          const changes = getAssistantSummaryChangeFiles(group.items, context.workspacePath);
+          return (
+            <ConsecutiveSummaryGroup
+              key={groupKeys[index]}
+              statistics={statistics}
+              collapsedStatistics={
+                changes ? (
+                  <CollapsedChangeSummary
+                    files={changes.files}
+                    label={
+                      changes.files.length === 1 && changes.unresolved === 0
+                        ? intl.formatMessage({
+                            id: completed
+                              ? "chat.summaryGroup.change.completed.label"
+                              : "chat.summaryGroup.change.label",
+                          })
+                        : statistics
+                    }
+                    basePath={context.workspacePath}
+                    onOpenFile={
+                      context.onOpenCodeViewer
+                        ? (file) => context.onOpenCodeViewer?.(buildEditCodeViewerSource(file))
+                        : undefined
+                    }
+                  />
+                ) : undefined
+              }
+              lastRowId={last.row.rowId}
+              hasActiveItem={active !== undefined}
+              contentKey={current.key}
+              refreshVersion={current.row}
+              statisticsIcon={iconItem ? renderItem(iconItem) : undefined}
+              summary={renderItem(current)}
+            >
+              {group.items.map(renderItem)}
+            </ConsecutiveSummaryGroup>
+          );
+        })}
+      </div>
     );
-  const content = (
-    <div className="flex flex-col gap-1" data-conversation-work-items>
-      {groups.map((group, index) => {
-        if (group.items.length < 2) return renderItem(group.items[0]!);
-        const last = group.items.at(-1)!;
-        const active = getActiveAssistantSummaryItem(group.items);
-        const current = active ?? last;
-        const iconItem = getAssistantSummaryIconItem(group.items);
-        // 文案与组头共用结构闭合条件，不能以子工具是否运行判断完成。
-        const completed = !(
-          summaryBoundary.taskRunning && summaryBoundary.tailRowId === last.row.rowId
-        );
-        const statistics = formatAssistantSummaryStatistics(
-          group.items,
-          intl,
-          context.workspacePath,
-          completed,
-        );
-        const changes = getAssistantSummaryChangeFiles(group.items, context.workspacePath);
-        return (
-          <ConsecutiveSummaryGroup
-            key={groupKeys[index]}
-            statistics={statistics}
-            collapsedStatistics={
-              changes ? (
-                <CollapsedChangeSummary
-                  files={changes.files}
-                  label={
-                    changes.files.length === 1 && changes.unresolved === 0
-                      ? intl.formatMessage({
-                          id: completed
-                            ? "chat.summaryGroup.change.completed.label"
-                            : "chat.summaryGroup.change.label",
-                        })
-                      : statistics
-                  }
-                  basePath={context.workspacePath}
-                  onOpenFile={
-                    context.onOpenCodeViewer
-                      ? (file) => context.onOpenCodeViewer?.(buildEditCodeViewerSource(file))
-                      : undefined
-                  }
-                />
-              ) : undefined
-            }
-            lastRowId={last.row.rowId}
-            hasActiveItem={active !== undefined}
-            contentKey={current.key}
-            refreshVersion={current.row}
-            statisticsIcon={iconItem ? renderItem(iconItem) : undefined}
-            summary={renderItem(current)}
-          >
-            {group.items.map(renderItem)}
-          </ConsecutiveSummaryGroup>
-        );
-      })}
-    </div>
-  );
+  }, [
+    groups,
+    groupKeys,
+    context,
+    assistantCodeCommentProjectionEnabled,
+    intl,
+    summaryBoundary.taskRunning,
+    summaryBoundary.tailRowId,
+  ]);
+
+  // 没有可见工作项时不挂载 history 外壳，避免留下 pt-5 和空 gap。
+  if (items.length === 0) return null;
 
   if (!historyContainer) {
     return content;
@@ -1240,7 +1235,6 @@ function ConversationTurnGroupImpl({
   onRetry,
   onFeedbackChange,
   onEdit,
-  topClearedByTimeline = false,
 }: ConversationTurnGroupProps) {
   const isOfficeMode = useIsOfficeMode();
   const { intl } = useDroraIntl();
@@ -1314,99 +1308,16 @@ function ConversationTurnGroupImpl({
     () => unit.assistantWorkRows.find((row) => row.kind === "reasoning")?.rowId,
     [unit.assistantWorkRows],
   );
-  const latestAssistantTextRow = unit.latestAssistantTextRow;
-  const turnCitations = useMemo(
-    () =>
-      !unit.timelineOnly &&
-      !unit.isRunning &&
-      latestAssistantTextRow?.state === "complete" &&
-      context.sessionId &&
-      context.workspaceKey
-        ? readKnowledgeTurnCitations(
-            unit.turnId,
-            unit.visibleUserInputs,
-            unit.header?.sourceCommandId,
-          )
-        : [],
-    [
-      context.sessionId,
-      context.workspaceKey,
-      latestAssistantTextRow?.state,
-      unit.header?.sourceCommandId,
-      unit.isRunning,
-      unit.timelineOnly,
-      unit.turnId,
-      unit.visibleUserInputs,
-    ],
-  );
-  const inlineCitationIndices = useMemo(
-    () => turnCitations.map((source) => source.index),
-    [turnCitations],
-  );
-  const inlineCitationScopeKey = useMemo(
-    () =>
-      JSON.stringify([
-        context.sessionId,
-        context.workspaceKey,
-        unit.turnId,
-        ...turnCitations.map((source) => source.receiptId),
-      ]),
-    [context.sessionId, context.workspaceKey, unit.turnId, turnCitations],
-  );
-  // The transport deduplicates requests, but each additional click previously
-  // attached another error toast. Suppress duplicate feedback and notifications
-  // from a turn that has since been unmounted or replaced.
-  const citationFeedbackRef = useRef(
-    createKnowledgeCitationOpenFeedbackController(requestKnowledgeCitationOpen),
-  );
-  useEffect(() => {
-    const controller = citationFeedbackRef.current;
-    controller.setScope(inlineCitationScopeKey);
-    return () => controller.setScope(null);
-  }, [inlineCitationScopeKey]);
-  const onOpenKnowledgeCitation = useCallback(
-    (index: number): void => {
-      const source = turnCitations.find((citation) => citation.index === index);
-      if (!source || !context.sessionId || !context.workspaceKey) return;
-      citationFeedbackRef.current.open(
-        {
-          targetSessionId: context.sessionId,
-          workspaceKey: context.workspaceKey,
-          receiptId: source.receiptId,
-        },
-        inlineCitationScopeKey,
-        (reason) => {
-          droraToast(intl.formatMessage({ id: `chat.selections.evidenceOpen.${reason}` }), {
-            variant: "warning",
-          });
-        },
-      );
-    },
-    [context.sessionId, context.workspaceKey, inlineCitationScopeKey, intl, turnCitations],
-  );
   const assistantRowContext = useMemo<ConversationRowRenderContext>(
     () => ({
       ...context,
       ...(firstReasoningRowId !== undefined
         ? { messageStreamFirstReasoningRowId: firstReasoningRowId }
         : {}),
-      ...(turnCitations.length > 0
-        ? {
-            knowledgeCitationIndices: inlineCitationIndices,
-            knowledgeCitationScopeKey: inlineCitationScopeKey,
-            onOpenKnowledgeCitation,
-          }
-        : {}),
     }),
-    [
-      context,
-      firstReasoningRowId,
-      inlineCitationIndices,
-      inlineCitationScopeKey,
-      onOpenKnowledgeCitation,
-      turnCitations.length,
-    ],
+    [context, firstReasoningRowId],
   );
+  const latestAssistantTextRow = unit.latestAssistantTextRow;
   const assistantPreviewPptxAutoOpenTarget = context.assistantPreviewPptxAutoOpenTarget;
   const codeCommentCardsEnabled = useAssistantCodeCommentFeatureEnabled();
   const assistantCodeCommentProjectionEnabled =
@@ -1421,8 +1332,7 @@ function ConversationTurnGroupImpl({
   // 判据用 latestAssistantTextRow.state 而不是 unit.isRunning：回合可能还在跑
   // （模型说完一段正在调工具），但最新文本行已经终态，那时 copyText 仍须可用。
   const assistantTextTerminal =
-    latestAssistantTextRow?.state === "complete" ||
-    latestAssistantTextRow?.state === "interrupted";
+    latestAssistantTextRow?.state === "complete" || latestAssistantTextRow?.state === "interrupted";
   const assistantRawCopyText = useMemo(
     () => (assistantTextTerminal ? resolveAssistantCopyText(unit) : undefined),
     [
@@ -1566,6 +1476,7 @@ function ConversationTurnGroupImpl({
   //
   // Bug 根因：`pt-14` 是给用户气泡留的呼吸，判据却一直是「有没有轮」而不是「有没有气泡」；
   // 没有气泡时这 56px 叠上一轮的 pb-5，在行上方堆出约 76px 空白（设置轮总落在对话中段，最显眼）。
+  // 状态入口迁至输入框后，Timeline 不再提供顶部避让；首轮用户气泡也必须保留 pt-14。
   const startsWithoutUserBubble =
     startsWithWorkflowNotificationCard || unit.workflowLaunch !== undefined;
 
@@ -1587,34 +1498,10 @@ function ConversationTurnGroupImpl({
       <section
         data-turn-id={unit.turnId}
         data-turn-key={unit.key}
-        // Drora 知识来源守卫（E2E 诊断面）：仅在 store bridge 打开时输出轮级知识诊断快照，
-        // 不参与渲染；与上游 summaryGroup 边界 Provider 共存。
-        data-e2e-knowledge-diagnostics={
-          import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE === "1"
-            ? JSON.stringify({
-                running: unit.isRunning,
-                timelineOnly: unit.timelineOnly,
-                assistantState: latestAssistantTextRow?.state ?? "none",
-                turnCitationCount: turnCitations.length,
-                headerSourceCommand: Boolean(unit.header?.sourceCommandId),
-                users: unit.visibleUserInputs.map((row) => ({
-                  turnMatches: row.turnId === unit.turnId,
-                  origin: row.origin,
-                  hasSourceCommand: Boolean(row.sourceCommandId),
-                  headerMatches:
-                    !unit.header?.sourceCommandId ||
-                    row.sourceCommandId === unit.header.sourceCommandId,
-                  receiptCount: row.evidenceRefs?.length ?? 0,
-                  quoteCount: row.conversationQuotes?.length ?? 0,
-                  hasManifest: row.text.includes(KNOWLEDGE_SOURCE_MANIFEST_HEADER),
-                })),
-              })
-            : undefined
-        }
         data-highspeed-gradient={showHighspeedAnimatedGradient ? "true" : undefined}
         className={cn(
           "relative mx-auto flex w-full flex-col gap-5 px-4 @md/conversation:px-6 pb-5",
-          startsWithoutUserBubble || topClearedByTimeline ? "pt-0" : "pt-14",
+          startsWithoutUserBubble ? "pt-0" : "pt-14",
           showHighspeedAnimatedGradient && "highspeed-animated-gradient-text",
         )}
       >
@@ -1717,16 +1604,6 @@ function ConversationTurnGroupImpl({
                 assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
               />
             ) : null}
-            {/* Drora 知识来源守卫：轮尾披露本轮引用来源，排在操作栏之前（上游 summaryGroup
-                重构后的轮尾块序列内，位置语义与合并前一致）。 */}
-            {canRenderAssistantActions && context.sessionId && context.workspaceKey ? (
-              <KnowledgeAnswerSources
-                citations={turnCitations}
-                assistantText={assistantCopyText ?? ""}
-                sessionId={context.sessionId}
-                workspaceKey={context.workspaceKey}
-              />
-            ) : null}
             {canRenderAssistantActions && latestAssistantTextRow ? (
               // 文件 summary 是整轮完成后的聚合结果；轮尾工具栏如果跟着
               // assistant text 内联渲染，会插到 summary 前面，读起来像 summary 不是本轮收尾。
@@ -1744,6 +1621,7 @@ function ConversationTurnGroupImpl({
                 hookInvocations={unit.hookInvocations}
                 turnId={unit.turnId}
                 sourceCommandIds={deliverySourceCommandIds}
+                sourceMessageId={unit.header?.sourceCommandId}
                 className={cn(
                   "flex items-center gap-1",
                   context.compactForRemoteControl

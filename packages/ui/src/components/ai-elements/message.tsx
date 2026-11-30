@@ -13,12 +13,7 @@ import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
-import {
-  createUuid,
-  type EditorInfo,
-  type FileStat,
-  type OpenInEditorOptions,
-} from "@drora/shared";
+import type { EditorInfo, FileStat, OpenInEditorOptions } from "@drora/shared";
 import type { UIMessage } from "ai";
 import {
   ChevronLeftIcon,
@@ -55,11 +50,6 @@ import { defaultRehypePlugins, defaultRemarkPlugins, Streamdown } from "streamdo
 import type { Pluggable, PluggableList } from "unified";
 import { CodeBlock, CodeBlockHeader } from "@/components/ai-elements/code-block.js";
 import {
-  knowledgeCitationRemarkPlugin,
-  knowledgeCitationScopeDefinition,
-  resolveBoundKnowledgeCitation,
-} from "@/lib/knowledgeCitationMarkdown.js";
-import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -88,7 +78,7 @@ import {
 } from "@/components/ai-elements/markdown-image.js";
 import { STREAMDOWN_CONTROLS } from "@/components/ai-elements/streamdown-controls.js";
 import { resolveMessageLinkOpenTarget } from "@/embeddedBrowserHelpers.js";
-import type { CodeViewerSource } from "@/lib/codeViewer.js";
+import { buildFileLinkLineFocus, type CodeViewerSource } from "@/lib/codeViewer.js";
 import { persistLastSelectedEditorId } from "@/lib/editorPreference.js";
 import {
   FileDisplayIcon,
@@ -99,8 +89,10 @@ import {
   normalizeWorkspaceRelativeFilePath,
   parseMarkdownFileLinkTarget,
   resolveMarkdownFileLink,
+  type MarkdownFileLinkLineRange,
 } from "@/lib/markdownFileLink.js";
 import { stripBalancedAssistantPathQuotes } from "@/lib/assistantPathQuotes.js";
+import { normalizeMarkdownCjkBareUrls } from "@/lib/markdownCjkBareUrl.js";
 import { getPathLeaf } from "@/lib/path.js";
 import { getWorkspaceFileRelativePath } from "@/workspace-file-tree/model.js";
 import { resolveWorkspaceEditorSelection } from "@/lib/workspaceEditorSelection.js";
@@ -407,12 +399,6 @@ export type MessageResponseProps = {
   onOpenExternalUrl?: (url: string) => void;
   /** 仅 Assistant 正文开启：把完整 drora-file-citation 投影为现有文件链接。 */
   renderDroraFileCitations?: boolean;
-  /** Only the canonical Receipt-backed indices of this completed product turn. */
-  knowledgeCitationIndices?: readonly number[];
-  /** Stable session + turn + Receipt identity. Required to remount a cached renderer. */
-  knowledgeCitationScopeKey?: string;
-  /** Navigate via host Receipt revalidation; never infer a path from model text. */
-  onOpenKnowledgeCitation?: (index: number) => void;
 };
 
 export interface MessageFileLinkTarget {
@@ -424,6 +410,11 @@ export interface MessageFileLinkTarget {
   workspacePath?: string;
   workspaceIdentity?: string;
   workspaceRemoteSessionId?: string;
+  /**
+   * 链接里的行号段（`a.ts:42`、`a.ts#L30-L35`、`a.ts:30-35,40-42`）；打开预览时定位并高亮。
+   * 原样保留解析结果，校验与截断在打开预览时做（docs/ui/preview-pane.md「带行号的文件链接」）。
+   */
+  lineRanges?: readonly MarkdownFileLinkLineRange[];
 }
 
 // @streamdown/math 默认不解析 `$...$` 行内公式，导致客户消息里块级 `$$...$$`
@@ -794,15 +785,24 @@ function formatMarkdownFileLinkTargetHref(href: string): string {
           /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(parsedTarget.path)
         ? parsedTarget.path
         : `./${parsedTarget.path}`;
-  if (parsedTarget.lineNumber === null) {
+  if (parsedTarget.lineRanges.length === 0) {
     return path;
   }
 
-  if (parsedTarget.columnNumber === null) {
-    return `${path}:${parsedTarget.lineNumber}`;
+  if (parsedTarget.columnNumber !== null) {
+    return `${path}:${parsedTarget.lineNumber}:${parsedTarget.columnNumber}`;
   }
 
-  return `${path}:${parsedTarget.lineNumber}:${parsedTarget.columnNumber}`;
+  // 区间与多段统一改写成冒号写法（`#L30-L35` → `:30-35`）；只写起始行会在这里丢掉结束行和其余段。
+  return `${path}:${formatMarkdownFileLinkLineRanges(parsedTarget.lineRanges)}`;
+}
+
+function formatMarkdownFileLinkLineRanges(lineRanges: readonly MarkdownFileLinkLineRange[]) {
+  return lineRanges
+    .map(({ startLine, endLine }) =>
+      startLine === endLine ? `${startLine}` : `${startLine}-${endLine}`,
+    )
+    .join(",");
 }
 
 function shouldRewriteMarkdownFileLinkHref(href: string): boolean {
@@ -1467,6 +1467,7 @@ export function buildMessageFileLinkTarget(input: {
   href: string;
   label: string;
   path: string;
+  lineRanges?: readonly MarkdownFileLinkLineRange[];
   workspacePath?: string;
   workspaceIdentity?: string;
   workspaceRemoteSessionId?: string;
@@ -1486,6 +1487,9 @@ export function buildMessageFileLinkTarget(input: {
     workspacePath: input.workspacePath,
     workspaceIdentity: input.workspaceIdentity,
     workspaceRemoteSessionId: input.workspaceRemoteSessionId,
+    // Bugfix：resolveMarkdownFileLink 已解析出行号，但这里曾只保留 path，
+    // 打开预览时行号丢失、总停在第 1 行。保留全部行号段交给打开预览的入口去定位。
+    lineRanges: input.lineRanges?.length ? input.lineRanges : undefined,
   };
 }
 
@@ -1934,9 +1938,6 @@ export const messageResponsePropsAreEqual = (
   nextProps.sessionId === prevProps.sessionId &&
   nextProps.readAttachment === prevProps.readAttachment &&
   nextProps.renderDroraFileCitations === prevProps.renderDroraFileCitations &&
-  nextProps.knowledgeCitationIndices === prevProps.knowledgeCitationIndices &&
-  nextProps.knowledgeCitationScopeKey === prevProps.knowledgeCitationScopeKey &&
-  nextProps.onOpenKnowledgeCitation === prevProps.onOpenKnowledgeCitation &&
   nextProps.theme === prevProps.theme &&
   nextProps.codePreviewSettings === prevProps.codePreviewSettings &&
   nextProps.onOpenCodeViewer === prevProps.onOpenCodeViewer &&
@@ -1952,9 +1953,6 @@ export const MessageResponse = memo(
     onOpenFileLink,
     onOpenExternalUrl,
     renderDroraFileCitations = false,
-    knowledgeCitationIndices,
-    knowledgeCitationScopeKey,
-    onOpenKnowledgeCitation,
     workspacePath,
     workspaceHomePath,
     workspaceIdentity,
@@ -1979,7 +1977,9 @@ export const MessageResponse = memo(
       () =>
         rewriteMarkdownArtifactImageSources(
           normalizeMessageSingleDollarMath(
-            normalizeConsecutiveMarkdownImageBlocks(projectedCitationMarkdown),
+            normalizeMarkdownCjkBareUrls(
+              normalizeConsecutiveMarkdownImageBlocks(projectedCitationMarkdown),
+            ),
           ),
         ),
       [projectedCitationMarkdown],
@@ -2007,23 +2007,6 @@ export const MessageResponse = memo(
       () => (renderStreaming ? [...messageRehypePlugins, revealPlugin] : messageRehypePlugins),
       [renderStreaming, revealPlugin],
     );
-    // Drora 知识来源守卫：Streamdown drops mdast custom hProperties, so mint a capability *after*
-    // model output and tie it to the rendered turn/scope.
-    const knowledgeCitationNonce = useMemo(() => createUuid(), [knowledgeCitationScopeKey]);
-    const knowledgeCitationSourceDefinition = useMemo(
-      () =>
-        !renderStreaming && onOpenKnowledgeCitation && knowledgeCitationIndices?.length
-          ? knowledgeCitationScopeDefinition(knowledgeCitationNonce, knowledgeCitationIndices)
-          : "",
-      [knowledgeCitationIndices, knowledgeCitationNonce, onOpenKnowledgeCitation, renderStreaming],
-    );
-    const scopedMarkdown = useMemo(
-      () =>
-        knowledgeCitationSourceDefinition
-          ? `${targetMarkdown}\n\n${knowledgeCitationSourceDefinition}\n`
-          : targetMarkdown,
-      [targetMarkdown, knowledgeCitationSourceDefinition],
-    );
     const messageRemarkPlugins = useMemo<PluggableList>(
       () => [
         // 显式传 remarkPlugins 会覆盖 Streamdown 默认插件；
@@ -2035,19 +2018,8 @@ export const MessageResponse = memo(
         ...(renderDroraFileCitations && workspacePath
           ? [createDroraFileCitationRemarkPlugin(workspacePath, workspaceHomePath)]
           : []),
-        ...(onOpenKnowledgeCitation && knowledgeCitationIndices?.length && !renderStreaming
-          ? [knowledgeCitationRemarkPlugin]
-          : []),
       ],
-      [
-        knowledgeCitationIndices,
-        knowledgeCitationNonce,
-        onOpenKnowledgeCitation,
-        renderDroraFileCitations,
-        renderStreaming,
-        workspaceHomePath,
-        workspacePath,
-      ],
+      [renderDroraFileCitations, workspaceHomePath, workspacePath],
     );
     const responseClassName = cn(
       "size-full text-ui-base leading-[1.75] tracking-wide [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
@@ -2058,15 +2030,8 @@ export const MessageResponse = memo(
       () =>
         renderStreaming
           ? `streaming:${streamdownMode}`
-          : `${streamdownMode}:${renderDroraFileCitations ? "citations" : "plain"}:${knowledgeCitationIndices?.join(",") ?? ""}:${knowledgeCitationNonce}:${hashMarkdownCacheKey(targetMarkdown)}`,
-      [
-        renderStreaming,
-        renderDroraFileCitations,
-        knowledgeCitationIndices,
-        knowledgeCitationNonce,
-        streamdownMode,
-        targetMarkdown,
-      ],
+          : `${streamdownMode}:${renderDroraFileCitations ? "citations" : "plain"}:${hashMarkdownCacheKey(targetMarkdown)}`,
+      [renderStreaming, renderDroraFileCitations, streamdownMode, targetMarkdown],
     );
     const boundaryScope = useMemo<MessageResponseBoundaryScope>(
       () => ({
@@ -2101,9 +2066,7 @@ export const MessageResponse = memo(
           workspaceIdentity,
           workspaceRemoteSessionId,
           wrapLongLines,
-        }) +
-        (forceCodeWrap ? ":wrap-locked" : "") +
-        `:knowledge:${onOpenKnowledgeCitation ? (knowledgeCitationIndices?.join(",") ?? "") : ""}:${knowledgeCitationScopeKey ?? ""}:${knowledgeCitationNonce}`
+        }) + (forceCodeWrap ? ":wrap-locked" : "")
       );
     }, [
       codeBlockTheme,
@@ -2111,10 +2074,6 @@ export const MessageResponse = memo(
       wrapLongLines,
       forceCodeWrap,
       renderDroraFileCitations,
-      knowledgeCitationIndices,
-      knowledgeCitationScopeKey,
-      knowledgeCitationNonce,
-      onOpenKnowledgeCitation,
       readAttachment,
       sessionId,
       workspaceHomePath,
@@ -2132,28 +2091,6 @@ export const MessageResponse = memo(
         }: ComponentProps<"a"> & { node?: unknown }) => {
           const resolvedHref =
             typeof href === "string" ? stripBalancedAssistantPathQuotes(href) : "";
-          const knowledgeIndex = resolveBoundKnowledgeCitation(
-            resolvedHref,
-            knowledgeCitationNonce,
-            knowledgeCitationIndices ?? [],
-          );
-          if (
-            knowledgeIndex !== null &&
-            !renderStreaming &&
-            onOpenKnowledgeCitation &&
-            extractLinkLabelText(children) === `[${knowledgeIndex}]`
-          ) {
-            return (
-              <button
-                type="button"
-                className={cn(messageLinkClassName, linkClassName, "cursor-pointer")}
-                data-testid={`knowledge-inline-citation-${knowledgeIndex}`}
-                onClick={() => onOpenKnowledgeCitation(knowledgeIndex)}
-              >
-                {children}
-              </button>
-            );
-          }
           const fileLink = resolveMarkdownFileLink(workspacePath, resolvedHref, {
             homePath: workspaceHomePath,
           });
@@ -2165,6 +2102,7 @@ export const MessageResponse = memo(
             const fileLinkTarget = buildMessageFileLinkTarget({
               href: resolvedHref,
               path: fileLink.path,
+              lineRanges: fileLink.lineRanges,
               label: labelText,
               workspacePath,
               workspaceIdentity,
@@ -2188,6 +2126,7 @@ export const MessageResponse = memo(
                     type: "file",
                     title: getPathLeaf(fileLink.path),
                     path: fileLink.path,
+                    ...buildFileLinkLineFocus(fileLink.lineRanges),
                     workspacePath,
                     workspaceIdentity,
                     workspaceRemoteSessionId,
@@ -2319,9 +2258,6 @@ export const MessageResponse = memo(
         onOpenFileLink,
         onOpenCodeViewer,
         onOpenExternalUrl,
-        onOpenKnowledgeCitation,
-        knowledgeCitationIndices,
-        knowledgeCitationNonce,
         readAttachment,
         renderStreaming,
         sessionId,
@@ -2375,7 +2311,7 @@ export const MessageResponse = memo(
           animated={false}
           isAnimating={false}
         >
-          {scopedMarkdown}
+          {targetMarkdown}
         </Streamdown>
       </MessageResponseMarkdownBoundary>
     );

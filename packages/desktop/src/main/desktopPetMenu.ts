@@ -25,7 +25,12 @@ export async function showDesktopPetMenu(options: {
     void operation().catch(options.warn);
   };
   const entries = [
-    ...DESKTOP_PET_BUILTINS.map((item) => ({ id: item.id, label: zh ? item.nameZh : item.nameEn })),
+    // 内置视频包条目（dayu，wire 值见 C.builtinVideoPackWireId）仅在打包资产真实可达时
+    // 透出：条目可见而 load 不可达会静默回落 Violet，radio 却显示选中
+    // （specs/desktop-pet-video-packs.md：unavailable selections fall back to Violet）。
+    ...DESKTOP_PET_BUILTINS.filter(
+      (item) => item.kind !== C.kind.video || library.bundledVideoPackAvailable === true,
+    ).map((item) => ({ id: item.id, label: zh ? item.nameZh : item.nameEn })),
     ...library.pets.map((item) => ({ id: item.id, label: item.displayName })),
   ];
   Menu.buildFromTemplate([

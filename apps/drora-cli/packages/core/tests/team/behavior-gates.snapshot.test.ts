@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 /**
  * PR-0.3：subagent_child 行为门零改动回归的冻结清单（specs/agents-team.md §9）。
  *
- * 口径：非测试源码中 `(=== | !==) "subagent_child"` 严格相等判定，共 17 处（2026-11-01 S3 再清点）
+ * 口径：非测试源码中 `(=== | !==) "subagent_child"` 严格相等判定，共 23 处（2026-11-27 v4.0.0 S4 再清点）
  * （2026-10-16 实测 22 处：core/bootstrap 19 + services sessionKind 3；
  * 2026-10-20 S2 v3.16.1 上游合并 +1：server-operations.ts 会话归属守卫；
  * 2026-10-31 S2 v3.17.1：server-operations/v4-bridge 字面量门收敛进 shared
@@ -40,7 +40,8 @@ const FROZEN_GATES: Readonly<Record<string, number>> = {
   //   发现工具）——与同文件 automation/offPeak「子会话不暴露」同款语义，teammate
   //   （taskType=subagent_child）按 §9 继承原则自动继承，逐点复核通过。
   "apps/drora-cli/packages/core/src/runtime/helpers/runtime-reminders.ts": 1,
-  "apps/drora-cli/packages/core/src/runtime/helpers/runtime-tools.ts": 7,
+  "apps/drora-cli/packages/core/src/runtime/helpers/runtime-tools.ts": 9,
+  "apps/drora-cli/packages/core/src/runtime/methods/mcp.ts": 2,
   "apps/drora-cli/packages/core/src/runtime/methods/background-notifications.ts": 2,
   "apps/drora-cli/packages/core/src/runtime/methods/model-request-session-type.ts": 1,
   "apps/drora-cli/packages/core/src/runtime/methods/turn-model-step-usage.ts": 1,
@@ -71,7 +72,9 @@ export const GATE_INHERITANCE_NOTES: Readonly<Record<string, string>> = {
   "apps/drora-cli/packages/core/src/runtime/helpers/runtime-reminders.ts":
     "子会话模式提醒精简形态（askUserQuestionAvailable 按工具表推导），teammate 同为 subagent_child 自动适用",
   "apps/drora-cli/packages/core/src/runtime/helpers/runtime-tools.ts":
-    "RespondToCoordinator 注册门 / automation、offPeak、pluginDiscovery 不注册（v3.18.0 新增同款门）/ 后台 bash 上限 / runtimeScope=subagent / isSubagentChildRuntime 标记",
+    "RespondToCoordinator 注册门 / automation、offPeak、pluginDiscovery 不注册（v3.18.0 新增同款门）/ 后台 bash 上限 / runtimeScope=subagent / isSubagentChildRuntime 标记 / 前台同步标记 / 未注册内置工具提示",
+  "apps/drora-cli/packages/core/src/runtime/methods/mcp.ts":
+    "子会话不使用主会话的 MCP 等待提示或等待工具锁存",
   "apps/drora-cli/packages/core/src/runtime/helpers/tool-allowlist.ts":
     "RespondToCoordinator 经 allowlist 补回",
   "apps/drora-cli/packages/bootstrap/src/drora-protocol/v4-bridge.ts":
@@ -122,7 +125,7 @@ function groupByPath(gates: readonly GateLine[]): Map<string, number> {
 }
 
 describe("subagent_child behavior gates frozen census", () => {
-  it("keeps the 19-gate census exactly as frozen in specs/agents-team.md §9", async () => {
+  it("keeps the 23-gate census exactly as frozen in specs/agents-team.md §9", async () => {
     const current = groupByPath(await collectCurrentGates());
 
     const missing = Object.keys(FROZEN_GATES).filter((path) => !current.has(path));
@@ -137,7 +140,7 @@ describe("subagent_child behavior gates frozen census", () => {
 缺失文件（门被移除？）: ${JSON.stringify(missing)}
 新增文件（新门——按 spec §9 继承原则确认 teammate 自动继承后，把文件与计数加入 FROZEN_GATES）: ${JSON.stringify(added)}
 计数漂移: ${JSON.stringify(drifted)}`,
-    ).toEqual({ missing: [], added: [], drifted: [], total: 19 });
+    ).toEqual({ missing: [], added: [], drifted: [], total: 23 });
   });
 
   it("notes cover the load-bearing gates referenced by the design", () => {

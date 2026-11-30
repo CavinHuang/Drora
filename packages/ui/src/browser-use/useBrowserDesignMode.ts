@@ -37,7 +37,7 @@ import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js"
 import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
 
-const DESIGN_PLUGIN_ID = "design@drora-plugins-official";
+const DESIGN_PLUGIN_ID = "design@zcode-plugins-official";
 
 // 设计工具的状态 owner（docs/browser-use/2026-11-03-browser-design-mode-spec.md）：每个浏览器 tab 一份。
 // 选中集合以页面运行时上报的为准（宿主只镜像）；选中的元素作为网页元素引用进输入框；

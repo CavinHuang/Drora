@@ -101,14 +101,14 @@ async function copyDirectoryIfPresent(
   return names.map((name) => name.replace(/-plugin$/u, ""));
 }
 
-const PLUGIN_ROOT_PLACEHOLDER_PREFIX = "${DRORA_PLUGIN_ROOT}/";
+const PLUGIN_ROOT_PLACEHOLDER_PREFIX = "${ZCODE_PLUGIN_ROOT}/";
 
 /**
  * Bug 原因：legacy prepare-prebuilds.mjs 曾显式构建并断言 android-emulator / ios-simulator /
  * browser-use 的 `dist/mcp/server.js`；切到 stageRelease 后只剩整目录复制，而插件 dist 被
  * gitignore，干净 CI 工作区会把只有 plugin.json 与 skills、却没有 MCP 入口的插件静默打进
  * archive，远端启用插件后 MCP server 启动时才报找不到文件。这里以 plugin.json 声明为事实源做
- * fail-closed 校验：manifest 缺失，或 mcpServers 的 command/args 引用的 `${DRORA_PLUGIN_ROOT}/...`
+ * fail-closed 校验：manifest 缺失，或 mcpServers 的 command/args 引用的 `${ZCODE_PLUGIN_ROOT}/...`
  * 文件不在 staged 目录里，staging 直接失败，而不是产出残缺 archive。
  */
 async function assertOfficialPluginRuntime(stagedDir: string, name: string): Promise<void> {

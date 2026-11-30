@@ -613,11 +613,15 @@ export function Tae(e) {
 
 export function S$(e) {
   let t = new Qu(e.socketPath, {
+      // 还原错误修复（R10 token 模型退役）：authenticateParams 恒为 {role:"presentation"}，
+      // 无 token 通道。官方证据：官方桌面宿主 out/host/index.js（官方 app.asar 提取，
+      // 2,436,953 字节）字节偏移 @952535 `function z7(e){let t=new aw(e.socketPath,
+      // {authenticateParams:{role:"presentation"},timeoutMs:e.timeoutMs??3e3,
+      // peerChecker:e.peerChecker}),…`——官方 0.6.5 无 presentationToken 选项；
+      // 第十五轮 token 模式在 S$ 的透传（第十九轮接入，presentationToken→token
+      // 字段）属我方扩展，随 R10 认证模型换代移除（services 消费端已同步退役）。
       authenticateParams: {
         role: "presentation",
-        // 第十五轮 token 模式：presentation token 经 --presentation-token-file
-        // 配进 helper broker，PiP 客户端 authenticate 必须携带同一 token。
-        ...(e.presentationToken ? { token: e.presentationToken } : {}),
       },
       timeoutMs: e.timeoutMs ?? 3e3,
       peerChecker: e.peerChecker,

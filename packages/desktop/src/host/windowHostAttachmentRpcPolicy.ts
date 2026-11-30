@@ -55,6 +55,9 @@ const WEB_REMOTE_REPLAYABLE_ALLOWED_CHANNELS = new Set<string>([
   ServiceChannels.UsageStats,
   ServiceChannels.CodingPlanSubscription,
   ServiceChannels.ClientScenes,
+  // 手机此前被白名单挡住，插件推荐、草稿模型迁移规则都读不到公开配置。
+  // 服务只返回裁剪后的公开字段，JWT 留在桌面 Host 注入，手机不接触凭据。
+  ServiceChannels.ClientConfig,
   ServiceChannels.Skills,
   // 手机端没有同步 UI，只在 UI 层隐藏不足以阻止写入：导入方法在 RPC 层仍可调用。
   // 因此 SkillSync、PluginSync 及后续新增的同步通道一律不进手机 allowlist。
@@ -171,6 +174,13 @@ export function exposeWindowHostAttachmentServices(params: {
     resolveAttachmentOverrides(params.services, params.clientMode, params.overrides),
     {
       ...resolveWindowHostServiceExposurePolicy(params.clientMode),
+      // 修复原因（台账 11 回归，2026-11-15）：v3.17.2 合并按上游形态重构本调用时丢弃了
+      // officialChannelAliases 转发，web-remote-replayable 附着不再注册 zcode-* 官方别名，
+      // 官方托管手机页按 zcode-agent/zcode-task/zcode-session 的调用全部 Unknown channel，
+      // 客户端侧表现为 Channel name 'zcode-agent' timed out。恢复 v3.16.1 语义：别名开关
+      // 与白名单同时生效（collection 先按白名单过滤再挂别名）。上游无此参数（其通道名原生
+      // zcode-*），本转发是纯 Drora 差异资产，后续同步必须保留。
+      ...(params.officialChannelAliases ? { officialChannelAliases: true as const } : {}),
       // 只有本机桌面 MessagePort 具备恢复权限；远端、手机和未知 scope 均默认拒绝。
       ...(params.clientMode === "desktop-continuous" && params.attachmentScope?.kind === "local"
         ? { credentialStoreRecovery: "local-desktop" as const }

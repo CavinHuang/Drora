@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createNodePluginAdapter } from "../src/plugins/index.js";
 
 const PLUGIN_NAME = "always-load-plugin";
-const OFFICIAL_AUTH = { type: "drora_official", provider: "jwt_token" };
+const OFFICIAL_AUTH = { type: "zcode_official", provider: "jwt_token" };
 const TRANSPORTS = {
   stdio: { type: "stdio", command: "node" },
   http: { type: "http", url: "https://mcp.example.test/mcp" },

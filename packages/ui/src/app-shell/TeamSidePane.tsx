@@ -3,7 +3,7 @@ import { ArrowLeftIcon, UserXIcon, UsersIcon } from "lucide-react";
 import type { MessageFileLinkTarget } from "@/components/ai-elements/message.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import type { CodeViewerSource } from "@/lib/codeViewer.js";
-import type { TeamSidePaneTab } from "@/lib/workspaceSidePane.js";
+import type { TeamSidePaneTab } from "@/team/sidePaneTabTypes.js";
 import {
   buildTeamReviseComposerPrefill,
   haltTeam,
@@ -22,7 +22,7 @@ import {
   type TeamPanelMemberView,
   TEAM_REVISE_PREFILL_PROMPT_KEY,
 } from "@/team/index.js";
-import type { TeamMemberSidePaneTab } from "@/lib/workspaceSidePane.js";
+import type { TeamMemberSidePaneTab } from "@/team/sidePaneTabTypes.js";
 import type { PaneWorkspaceScope } from "@/v4/paneLayoutStore.js";
 import { useConversationProjection } from "@/v4/useConversationProjection.js";
 import { useV4Conversation, V4PaneConversationProvider } from "@/v4/V4ConversationContext.js";

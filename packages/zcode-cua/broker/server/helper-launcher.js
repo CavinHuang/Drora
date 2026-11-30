@@ -23,6 +23,11 @@ export var uz = 4096, pz = 4277009102, fz = 4277009103, mz = 3405691582, jC = 34
     ["16777228:0", "arm64"],
     ["16777228:1", "arm64v8"],
     ["16777228:2", "arm64e"],
+    // macOS 27 系统二进制新增的切片；otool 显示为 E.X1，lipo -archs 报 arm64e.x1。
+    // 还原修复：我方还原稿漏落该条，arm64e.x1 切片会被渲染成 unknown(...)，
+    // 供给安装校验的 arch 名与官方不符。官方证据：upstream/zcode-cua-0.6.5.index.js:7094-7095
+    // （官方 app.asar @≈318271150 与 arm64e/arm64_32 同段并存）。
+    ["16777228:12", "arm64e.x1"],
     ["33554444:1", "arm64_32"],
 ]);
 export function gz(e, t) {
@@ -36,8 +41,12 @@ export function Ore(e) {
     let t = e.readUInt32BE(0), n = e.readUInt32LE(0), r = t === mz || t === jC;
     if (r || n === mz || n === jC) {
         let c = r ? t : n, d = (g) => (r ? e.readUInt32BE(g) : e.readUInt32LE(g)), l = d(4), p = c === jC ? 32 : 20, u = 8 + l * p;
+        // 还原修复：fat 头长度不足的拒绝文案误写为 "relative header"，官方为 "fat header"；
+        // 其余参数（切片数、所需字节与实有字节的计算）与官方一致，仅纠正用词。
+        // 官方证据：upstream/zcode-cua-0.6.5.index.js:7034
+        // （`not a Mach-O file: fat header declares ${count} slices (needs ${needed} bytes, have ${header.length})`）。
         if (u > e.length)
-            throw new Error(`not a Mach-O file: relative header declares ${l} slices (needs ${u} bytes, have ${e.length})`);
+            throw new Error(`not a Mach-O file: fat header declares ${l} slices (needs ${u} bytes, have ${e.length})`);
         let f = [];
         for (let g = 0; g < l; g += 1) {
             let v = 8 + g * p;
@@ -143,8 +152,10 @@ export function Tz(e, t) {
     if (!vh(e, t))
         throw new CuaHelperError("termination_failed", "Refusing to publish an unsafe Computer Use Helper broker launch cancellation sentinel");
     try {
+        // 还原修复：哨兵落盘内容官方为单换行 `canceled\n`，还原稿误写成 `canceled\n\n`，
+        // 落盘字节与官方不一致。官方证据：官方 app.asar @318275029
+        // kMe(t.cancelFilePath,`canceled\n`,{encoding:"utf8",mode:384,flag:"wx"})（\n 为单个换行字节）。
         Lre(t.cancelFilePath, `canceled
-
 `, {
             encoding: "utf8",
             mode: 384,
@@ -372,9 +383,11 @@ export async function ooe(e) {
 }
 export function ioe(e, t) {
     let n = t instanceof Error ? t.message : String(t), r = `Failed to launch ${e} via LaunchServices (open): ${n}`;
+    // 还原修复：LaunchServices 超时文案中 `${r}` 与后句之间官方为单换行，还原稿误写成两个换行，
+    // 用户可见错误文案与官方不一致。官方证据：官方 app.asar @318280435 ZMe（formatLaunchServicesErrorMessage）
+    // 原文 `return HMe(t,n)?`${r}\nLaunchServices timed out after ${tb}ms while dispa…`（\n 为单个换行字节）。
     return soe(t, n)
         ? `${r}
-
 LaunchServices timed out after ${CUA_DEV_TIMEOUT_MS}ms while dispatching ZCode Computer Use. This usually means macOS is still verifying the helper, Gatekeeper blocked first launch, the installed bundle still carries a quarantine attribute, or a stale running Helper instance prevented fresh broker arguments from being delivered. Ask the user to open ZCode's CUA readiness panel, reveal the helper, repair the helper install, or fully quit ZCode and retry; diagnostic command: xattr -dr com.apple.quarantine ${JSON.stringify(e)}`
         : r;
 }

@@ -1,13 +1,18 @@
-import { normalizeDroraOfficialMarketplace } from "./drora-marketplace-compat.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { PluginDiagnostic, PluginManifest, PluginStoreListing } from "@drora/contracts";
-import { isOfficialMarketplaceId, DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import type {
+  PluginDiagnostic,
+  PluginManifest,
+  PluginStoreListing,
+  PluginStoreRegion,
+} from "@drora/contracts";
+import { isOfficialMarketplaceId, ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 import { DEFAULT_PLUGIN_MARKETPLACES, sanitizeDroraRuntimeEnv } from "@drora/shared";
+import { migrateLegacyOfficialMarketplaceStorage } from "./legacy-official-marketplace.js";
 import { loadPluginMcpServerDefinitions, resolvePluginMcpServers } from "./mcp.js";
 import {
   appendPluginSourceCleanupError,
@@ -60,7 +65,7 @@ const MARKETPLACE_JSON_MAX_REDIRECTS = 5;
 const MARKETPLACE_JSON_TIMEOUT_MS = 180_000;
 const claudeIconMigrationAttempts = new Set<string>();
 const CLAUDE_MARKETPLACE_FILE = join(".claude-plugin", "marketplace.json");
-const DRORA_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
+const ZCODE_MANIFEST_PATH = join(".zcode-plugin", "plugin.json");
 const CLAUDE_MANIFEST_PATH = join(".claude-plugin", "plugin.json");
 const CODEX_MANIFEST_PATH = join(".codex-plugin", "plugin.json");
 const DEFAULT_VERSION = "0.0.0";
@@ -347,6 +352,9 @@ export function loadKnownMarketplacesSync(storageRoot: string): KnownMarketplace
 export async function ensureDefaultPluginMarketplaces(
   storageRoot: string,
 ): Promise<KnownMarketplaceRecord[]> {
+  // 分歧台账 91（specs/plugin-marketplaces.md §16）：官方市场 id 回官方名之前落盘的目录与记录先迁过来，
+  // 否则下面的「补缺失的默认市场」会再追加一条官方 id 的记录，与改名期的旧记录并存。
+  await migrateLegacyOfficialMarketplaceStorage(storageRoot);
   const known = loadKnownMarketplacesSync(storageRoot);
   const existingIds = new Set(known.map((record) => record.id));
   const now = new Date().toISOString();
@@ -372,12 +380,19 @@ export async function ensureDefaultPluginMarketplaces(
 
 export async function ensureMarketplaceManifestAvailable(input: {
   marketplace: string;
+  pluginName?: string;
   signal?: AbortSignal;
   storageRoot: string;
 }): Promise<KnownMarketplaceRecord | null> {
   throwIfPluginOperationAborted(input.signal);
   await ensureDefaultPluginMarketplaces(input.storageRoot);
-  if (loadMarketplaceManifestSync(input.storageRoot, input.marketplace)) {
+  const manifest = loadMarketplaceManifestSync(input.storageRoot, input.marketplace);
+  // 内置分片也会生成目录文件；安装前须确认目标条目存在，否则按已登记来源补齐目录。
+  if (
+    manifest &&
+    (input.pluginName === undefined ||
+      manifest.plugins.some((entry) => entry.name === input.pluginName))
+  ) {
     return (
       loadKnownMarketplacesSync(input.storageRoot).find(
         (record) => record.id === input.marketplace,
@@ -430,7 +445,6 @@ export async function addMarketplace(input: {
       signal: operationSignal,
     });
     throwIfPluginOperationAborted(operationSignal);
-    loaded.manifest = normalizeDroraOfficialMarketplace(loaded.manifest, input.trustedId);
     if (isOfficialMarketplaceId(loaded.manifest.name) && loaded.manifest.name !== input.trustedId) {
       throw new Error(
         `Cannot add a marketplace named "${loaded.manifest.name}": that id is reserved for the official marketplace.`,
@@ -442,11 +456,11 @@ export async function addMarketplace(input: {
       );
     }
     if (
-      input.trustedId === DRORA_OFFICIAL_PLUGIN_MARKETPLACE &&
-      loaded.manifest.name !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE
+      input.trustedId === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE &&
+      loaded.manifest.name !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE
     ) {
       throw new Error(
-        `Official marketplace source must provide ${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}, received ${loaded.manifest.name}`,
+        `Official marketplace source must provide ${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}, received ${loaded.manifest.name}`,
       );
     }
     const iconSources = iconSourcesPromise ? await iconSourcesPromise : new Map<string, string>();
@@ -456,7 +470,7 @@ export async function addMarketplace(input: {
         : loaded.manifest.raw;
     const enrichedManifest = parseRequiredMarketplaceManifest(enrichedRaw);
     const persistedManifest =
-      loaded.manifest.name === DRORA_OFFICIAL_PLUGIN_MARKETPLACE
+      loaded.manifest.name === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE
         ? parseRequiredMarketplaceManifest(
             await writeCdnOfficialMarketplacePartition({
               manifest: loaded.manifest.raw,
@@ -474,7 +488,7 @@ export async function addMarketplace(input: {
         persistedManifest.raw,
         operationSignal,
       );
-    } else if (loaded.manifest.name !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE) {
+    } else if (loaded.manifest.name !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) {
       marketplaceActivation = await stageMarketplaceManifest(
         input.storageRoot,
         loaded.manifest.name,
@@ -779,24 +793,26 @@ export function listInstalledPluginRecords(storageRoot: string): InstalledPlugin
   return loadInstalledPluginsSync(storageRoot).plugins;
 }
 
+/** 安装记录对应的插件根目录：记录没有 installPath 时按缓存目录规则推出。启动与实时清单共用。 */
+export function installedPluginPath(storageRoot: string, record: InstalledPluginRecord): string {
+  return (
+    record.installPath ||
+    getPluginCacheDir(storageRoot, record.marketplace, record.name, record.version)
+  );
+}
+
 export function resolveInstalledPluginRoot(
   storageRoot: string,
   record: InstalledPluginRecord,
 ): string {
-  const root =
-    record.installPath ||
-    getPluginCacheDir(storageRoot, record.marketplace, record.name, record.version);
-  return recoverAtomicTargetSync(root);
+  return recoverAtomicTargetSync(installedPluginPath(storageRoot, record));
 }
 
 export async function resolveInstalledPluginRootAsync(
   storageRoot: string,
   record: InstalledPluginRecord,
 ): Promise<string> {
-  const root =
-    record.installPath ||
-    getPluginCacheDir(storageRoot, record.marketplace, record.name, record.version);
-  return resolveAtomicReadPath(root);
+  return resolveAtomicReadPath(installedPluginPath(storageRoot, record));
 }
 
 export async function installMarketplacePlugin(input: {
@@ -809,6 +825,7 @@ export async function installMarketplacePlugin(input: {
 }): Promise<MarketplaceInstallResult> {
   await ensureMarketplaceManifestAvailable({
     marketplace: input.marketplace,
+    pluginName: input.name,
     signal: input.signal,
     storageRoot: input.storageRoot,
   });
@@ -1727,6 +1744,7 @@ function createManifestFromMarketplaceEntry(
   delete raw.examplePrompts;
   delete raw.examplePrompts_i18n;
   delete raw.requiresPaidPlan;
+  delete raw.regions;
   // 扩展摘要也是目录层的信息（docs/plugins/plugin-publishing.md §4.2），不是清单的 extension 键。
   delete raw.extensionSummary;
   return {
@@ -1923,7 +1941,7 @@ async function execGitCommand(args: string[], signal?: AbortSignal): Promise<voi
   try {
     // 显式二进制覆盖既支持非标准 Git 安装位置，也让跨进程 E2E 能把 Git 指向不存在的
     // 绝对路径，真实证明 Archive 主链路不依赖开发机上偶然存在的 Git。
-    const gitBinary = process.env.DRORA_GIT_BINARY?.trim() || "git";
+    const gitBinary = process.env.ZCODE_GIT_BINARY?.trim() || "git";
     await execFileAsync(gitBinary, args, {
       env: buildMarketplaceGitEnv(),
       killSignal: "SIGTERM",
@@ -2122,7 +2140,7 @@ function defaultMarketplaceSourceFromString(source: string): MarketplaceSource {
   return { source: "url", url: trimmed };
 }
 
-function normalizeInstalledPluginsState(value: unknown): InstalledPluginsState {
+export function normalizeInstalledPluginsState(value: unknown): InstalledPluginsState {
   if (!isRecord(value)) return { version: 1, plugins: [] };
   const rawPlugins = value.plugins;
   if (isRecord(rawPlugins)) {
@@ -2328,17 +2346,32 @@ export function parseEntryStoreListing(
   // 付费套餐提示只认显式布尔 true；字符串 "true"、1 等歧义写法一律按无需套餐处理，
   // 避免目录写错就给免费插件挂上付费提示。
   if (entry.requiresPaidPlan === true) listing.requiresPaidPlan = true;
+  const regions = readStoreRegions(entry.regions);
+  if (regions) listing.regions = regions;
   return Object.keys(listing).length > 0 ? listing : undefined;
+}
+
+const STORE_REGIONS: readonly PluginStoreRegion[] = ["cn", "global"];
+
+/**
+ * 读目录条目的可见区域：只保留认识的 `cn` / `global` 并去重。
+ * 未知值直接忽略、不报错：协议 schema 是 strict 的，将来目录加新区域值时，
+ * 透传未知值会让 App 整页解析失败。缺省、非数组或过滤后为空都返回 undefined，表示全部区域可见。
+ */
+function readStoreRegions(value: unknown): PluginStoreRegion[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const regions = STORE_REGIONS.filter((region) => value.includes(region));
+  return regions.length > 0 ? regions : undefined;
 }
 
 /** 目录条目的扩展摘要（docs/plugins/plugin-publishing.md §4.2）。CLI 只透传，不判断兼容。 */
 export interface PluginExtensionSummary {
-  engines: { drora: string };
+  engines: { zcode: string };
   grants: string[];
 }
 
 /**
- * 从目录条目读扩展摘要：只认 engines.drora 是非空字符串的条目，grants 只留字符串，其余键丢掉。
+ * 从目录条目读扩展摘要：只认 engines.zcode 是非空字符串的条目，grants 只留字符串，其余键丢掉。
  * 协议字段是 strict 的，丢掉未知键才不会让 App 解析失败。范围格式不检查，由 App 判断。
  */
 export function parseEntryExtensionSummary(
@@ -2346,12 +2379,12 @@ export function parseEntryExtensionSummary(
 ): PluginExtensionSummary | undefined {
   const summary = entry.extensionSummary;
   if (!isRecord(summary) || !isRecord(summary.engines)) return undefined;
-  const range = summary.engines.drora;
+  const range = summary.engines.zcode;
   if (typeof range !== "string" || range.trim().length === 0) return undefined;
   const grants = Array.isArray(summary.grants)
     ? summary.grants.filter((grant): grant is string => typeof grant === "string")
     : [];
-  return { engines: { drora: range }, grants };
+  return { engines: { zcode: range }, grants };
 }
 
 /** author 字段兼容 string 与 {name,url}（plugin.json 与目录条目共用此规则）。 */
@@ -2393,7 +2426,7 @@ function findMarketplaceManifestPath(rootPath: string, explicitPath?: string): s
 }
 
 function findPluginManifestPath(rootPath: string): string | null {
-  for (const candidate of [DRORA_MANIFEST_PATH, CLAUDE_MANIFEST_PATH, CODEX_MANIFEST_PATH]) {
+  for (const candidate of [ZCODE_MANIFEST_PATH, CLAUDE_MANIFEST_PATH, CODEX_MANIFEST_PATH]) {
     const path = join(rootPath, candidate);
     if (fileExists(path)) return path;
   }
@@ -2968,8 +3001,6 @@ function tryParseUrl(input: string): URL | null {
   }
 }
 
-/** 旧调用入口仅作为别名，图标缓存由官方实现唯一管理。 */
-export const enrichCachedClaudePluginMarketplaceIcons = enrichCachedClaudeMarketplaceIcons;
 export async function listInstalledPluginRecordsAsync(
   storageRoot: string,
 ): Promise<InstalledPluginRecord[]> {

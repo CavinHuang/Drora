@@ -1,12 +1,19 @@
-import type { Locale } from "@drora/shared";
+import { DESKTOP_PET_CONTRACT, type Locale } from "@drora/shared";
 
 /** Static isolated documents. Artwork and task text arrive over their typed IPC ports. */
 export function desktopPetOverlayContent(locale: Locale, tray = false): string {
   const zh = locale.startsWith("zh");
   const lang = zh ? "zh" : "en";
+  // media-src 仅放行桌面宠视频剪辑协议（specs/desktop-pet-video-packs.md）；scheme 字面量
+  // 收口到 DESKTOP_PET_CONTRACT.scheme（契约键单一出处；2026-11-17 契约收口，审计项 F2）：
+  // 此前此处
+  // 手写 "drora-pet:"，是全仓唯一未引契约常量的生产消费点，协议改名时会与协议侧
+  // （desktopPetVideoProtocol.ts 的 ${C.scheme}://）撕裂。default-src 'none' 与其余
+  // 既有指令保持不变。
+  const mediaSources = `${DESKTOP_PET_CONTRACT.scheme}:`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; media-src ${mediaSources}">
 <style>
 :root{color-scheme:light dark;--ui-font-size:14px;--text-ui-base:var(--ui-font-size);--text-ui-caption:calc(var(--ui-font-size) - 1px);--color-popover:#fff;--color-foreground:#171717;--color-foreground-subtle:#666;--color-border:#ddd;--color-menu-hover:#f2f2f2;--color-warning:#e07b00;--color-destructive:#e03131;--color-success:#1e8a3e}
 @media(prefers-color-scheme:dark){:root{--color-popover:#2b2b2b;--color-foreground:#eee;--color-foreground-subtle:#aaa;--color-border:#444;--color-menu-hover:#383838;--color-warning:#ff8a30;--color-destructive:#ff5c5c;--color-success:#46bf72}}

@@ -11,7 +11,7 @@
 Accessibility + Screen Recording——开发迭代时每轮都要手动授权，严重拖慢速度。
 
 **解决**（drora 仓 `scripts/ensure-cua-helper-dev-identity.mjs`）：一次性创建自签
-证书 `drora-cua-helper-dev` 存入 login keychain，此后所有 dev Helper 用它签名 →
+证书 `zcode-cua-helper-dev` 存入 login keychain，此后所有 dev Helper 用它签名 →
 designated requirement 锚定证书公钥（稳定）而非 CDHash → **TCC 授权跨 rebuild 持久**。
 
 **标准流程**（新机器 / 首次）：
@@ -36,9 +36,9 @@ cd <drora 仓> && node scripts/ensure-cua-helper-dev-identity.mjs
 **防护**（同步固化）：
 
 - build 脚本在稳定 dev identity 签名失败时默认**拒绝产出** adhoc dev build（提示
-  改用一次性修复命令）；确要临时 adhoc 时显式设 `DRORA_CUA_HELPER_ALLOW_ADHOC=1`
+  改用一次性修复命令）；确要临时 adhoc 时显式设 `ZCODE_CUA_HELPER_ALLOW_ADHOC=1`
   （脚本会同步打印 TCC 授权将不保的警告）。
-- `DRORA_CUA_ADDON_PATH=<producer>/build/Release/ax_native.node` 允许 producer
+- `ZCODE_CUA_ADDON_PATH=<producer>/build/Release/ax_native.node` 允许 producer
   worktree 的 freshly-built addon 直接进 helper 包——否则 build 静默使用 consumer
   `node_modules` 里的**旧 addon**（按 pinned commit 编译），producer native 修复
   根本没进包，白烧一轮 TCC 授权才能发现（2026-08-16 实际踩坑）。

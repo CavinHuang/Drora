@@ -21,7 +21,10 @@ export function roleToKind(role) {
 // —— helper host（macOS 产品 host）——
 export { CuaHelperHost, FW as isScreenCaptureProbeSuccess } from "./helper-host.js";
 // —— 产品级 helper host / resolver / 生命周期 ——
-export { JW as createProductCuaHelperHost, QW as createCuaProductMcpServerResolver, Vh as CuaProductHelperWorkspaceRegistry, Jh as CuaHelperLifecycleManager, Vu as waitForCuaHelperStartup, zi as markCuaProductHelperAgentEnvUnavailable, Rr as hasCuaProductHelperAgentEnvUnavailable, XW as clearCuaProductHelperAgentEnvUnavailable, } from "./product-helper-host.js";
+export { JW as createProductCuaHelperHost, QW as createCuaProductMcpServerResolver, 
+// CuaProductHelperWorkspaceRegistry（Vh）已退役：官方 0.6.3/0.6.5/3.18.2 均无该类、
+// 本仓零消费者，用户终裁按死面退役，证据与时间线见 specs/drora-divergence-ledger.md。
+Jh as CuaHelperLifecycleManager, Vu as waitForCuaHelperStartup, zi as markCuaProductHelperAgentEnvUnavailable, Rr as hasCuaProductHelperAgentEnvUnavailable, XW as clearCuaProductHelperAgentEnvUnavailable, } from "./product-helper-host.js";
 // —— agent MCP server 识别 / 权限 broker 配置注入 ——
 export { ga as isPotentialZCodeCuaAgentMcpServer, sz as injectPermissionBrokerConfig, cz as injectPermissionBrokerAgentMcpServers, ZC as isAuthorizedOfficialZCodeCuaPluginServer, dz as omitUnbrokeredZCodeCuaAgentMcpServers, } from "./permission-broker-config.js";
 export { n$ as isOfficialCuaPluginEnabledForWorkspace } from "./permission-broker-client.js";

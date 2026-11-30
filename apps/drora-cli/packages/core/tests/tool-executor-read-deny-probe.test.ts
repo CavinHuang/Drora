@@ -199,8 +199,10 @@ describe("compaction restore under a Read deny rule written as a relative path",
         "content" in entry ? String(entry.content) : JSON.stringify(entry),
       );
 
-      expect(texts).toHaveLength(1);
-      expect(texts[0]).toContain("export const plain = 1;");
+      // 一个文件两条：调用说明一条，结果一条。
+      expect(texts).toHaveLength(2);
+      expect(texts[0]).toContain(`${workspace}/plain.ts`);
+      expect(texts[1]).toContain("export const plain = 1;");
       expect(texts.join("\n")).not.toContain("TOKEN=1");
       // win32 适配（2026-11-14，v3.18.0 S4 段门复跑归因）：恢复读态的 path 是 resolve 后
       // 的绝对路径（win32 为盘符前缀 + 反斜杠形态，resolve 会给 /tmp 夹具补当前盘符），

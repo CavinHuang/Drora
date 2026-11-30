@@ -22,6 +22,7 @@ import "@drora/ui/styles.css";
 import { connectViaMessagePort, createMessagePortServiceConnection } from "@drora/client";
 import {
   InternalChannels,
+  DesktopCommandIds,
   databaseStartupStateSchema,
   type DatabaseStartupControl,
   parseLaunchMarks,
@@ -45,7 +46,7 @@ import {
 } from "./remoteWorkspaceServicePortBridge.js";
 
 type DesktopRendererImportMetaEnv = {
-  VITE_DRORA_E2E_STORE_BRIDGE?: string;
+  VITE_ZCODE_E2E_STORE_BRIDGE?: string;
 };
 
 startPerformanceTimelineCleanup();
@@ -57,18 +58,18 @@ const launchMarks: LaunchMarks | null = parseLaunchMarks(
 );
 (
   window as Window & {
-    __DRORA_RENDERER_START__?: number;
-    __DRORA_LAUNCH_MARKS__?: LaunchMarks | null;
+    __ZCODE_RENDERER_START__?: number;
+    __ZCODE_LAUNCH_MARKS__?: LaunchMarks | null;
   }
-).__DRORA_RENDERER_START__ = rendererStartedAt;
-(window as Window & { __DRORA_LAUNCH_MARKS__?: LaunchMarks | null }).__DRORA_LAUNCH_MARKS__ =
+).__ZCODE_RENDERER_START__ = rendererStartedAt;
+(window as Window & { __ZCODE_LAUNCH_MARKS__?: LaunchMarks | null }).__ZCODE_LAUNCH_MARKS__ =
   launchMarks;
 registerE2EStoreBridgesIfEnabled();
 
 function registerE2EStoreBridgesIfEnabled() {
   const env = ((import.meta as ImportMeta & { env?: DesktopRendererImportMetaEnv }).env ??
     {}) as DesktopRendererImportMetaEnv;
-  if (env.VITE_DRORA_E2E_STORE_BRIDGE !== "1") {
+  if (env.VITE_ZCODE_E2E_STORE_BRIDGE !== "1") {
     return;
   }
 
@@ -118,9 +119,9 @@ document.documentElement.classList.toggle("platform-linux-desktop", isLinuxDeskt
 const isLocalDevelopmentRuntime =
   (
     globalThis as typeof globalThis & {
-      __DRORA_LOCAL_DEVELOPMENT_RUNTIME__?: boolean;
+      __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__?: boolean;
     }
-  ).__DRORA_LOCAL_DEVELOPMENT_RUNTIME__ === true;
+  ).__ZCODE_LOCAL_DEVELOPMENT_RUNTIME__ === true;
 
 function readBooleanFlag(name: string, defaultValue: boolean): boolean {
   const value = new URLSearchParams(window.location.search).get(name);
@@ -147,6 +148,8 @@ const pendingRemoteWorkspaceServicePorts: RemoteWorkspaceServicePortRegistration
 const remoteSessionAttachmentIds = new WeakMap<object, string>();
 
 const desktopPlatform = createDesktopPlatform({ isLocalDevelopmentRuntime });
+const restartAfterCrash = () =>
+  desktopPlatform.executeDesktopCommand(DesktopCommandIds.RestartAfterCrash);
 initializeDesktopLocalTtft(desktopPlatform);
 initializeDesktopUserActionTrace({
   platform: desktopPlatform,
@@ -170,7 +173,12 @@ const sendStartupControl = (control: DatabaseStartupControl) =>
   window.postMessage({ type: InternalChannels.DatabaseStartupControl, control }, "*");
 function renderDatabaseStartup(): void {
   appRoot?.render(
-    <AppErrorBoundary isDesktop isMacDesktop={isMacDesktop} isWindowsDesktop={isWindowsDesktop}>
+    <AppErrorBoundary
+      isDesktop
+      isMacDesktop={isMacDesktop}
+      isWindowsDesktop={isWindowsDesktop}
+      onRestart={restartAfterCrash}
+    >
       <DroraIntlProvider
         initialLocale={initialLocaleFlag ? initialLocale : undefined}
         resolveSystemLocale={desktopPlatform.getSystemLocale}
@@ -238,8 +246,6 @@ function registerRemoteWorkspaceServicePort(params: RemoteWorkspaceServicePortRe
     ...(params.workspaceIdentity ? { workspaceIdentity: params.workspaceIdentity } : {}),
     ...(params.workspacePurpose ? { workspacePurpose: params.workspacePurpose } : {}),
     target: params.target,
-    // server 形态连接的 server-info 随端口元数据透出（第四十九轮），目录步骤消费。
-    ...(params.serverInfo ? { serverInfo: params.serverInfo } : {}),
     services,
     dispose: (reason?: Error) =>
       remoteConnection.dispose(reason ?? createRemoteWorkspaceDisconnectedError()),
@@ -273,7 +279,7 @@ function flushPendingRemoteWorkspaceServicePorts(): void {
 function StartupReadyNotifier() {
   useEffect(() => {
     // T5:React 首次 commit。供启动分阶段耗时计算 react_commit 段。
-    (window as Window & { __DRORA_REACT_COMMIT_AT__?: number }).__DRORA_REACT_COMMIT_AT__ =
+    (window as Window & { __ZCODE_REACT_COMMIT_AT__?: number }).__ZCODE_REACT_COMMIT_AT__ =
       Date.now();
     // HTML 启动壳的弹出动画结束时，React 首屏可能还没 commit，直接移除壳会露出空白。
     // 这里在 React commit 后通知 index.html，再由启动壳统一判断动画和 React ready 两个条件后退场。
@@ -338,9 +344,6 @@ function initializeBusinessRoot(port: MessagePort): void {
   const services = connectViaMessagePort(port, {
     sourceServerManagementService: true,
     deviceSyncStateService: true,
-    // 模型能力档案仅桌面本地 Host 注册（specs/model-capabilities.md §4）：base 连接
-    // 显式开启，模型设置页五条目与语音引擎档才能经 RPC 读写档案。
-    modelCapabilitiesService: true,
     managedWorktreeService: true,
     // 扩展门面只在桌面本机 Host 注册（docs/plugins/extension-host.md）。
     extensionsService: true,
@@ -359,7 +362,12 @@ function initializeBusinessRoot(port: MessagePort): void {
   setReactErrorArmsReporter(desktopPlatform);
 
   appRoot?.render(
-    <AppErrorBoundary isDesktop isMacDesktop={isMacDesktop} isWindowsDesktop={isWindowsDesktop}>
+    <AppErrorBoundary
+      isDesktop
+      isMacDesktop={isMacDesktop}
+      isWindowsDesktop={isWindowsDesktop}
+      onRestart={restartAfterCrash}
+    >
       <DroraIntlProvider
         settingService={settingService}
         broadcastService={services.broadcastService}
@@ -394,7 +402,12 @@ if (windowKind !== "update-status") {
 
 if (windowKind === "update-status") {
   createRoot(document.getElementById("root")!).render(
-    <AppErrorBoundary isDesktop isMacDesktop={isMacDesktop} isWindowsDesktop={isWindowsDesktop}>
+    <AppErrorBoundary
+      isDesktop
+      isMacDesktop={isMacDesktop}
+      isWindowsDesktop={isWindowsDesktop}
+      onRestart={restartAfterCrash}
+    >
       <StartupReadyNotifier />
       <UpdateStatusWindowRoot
         platform={desktopPlatform}

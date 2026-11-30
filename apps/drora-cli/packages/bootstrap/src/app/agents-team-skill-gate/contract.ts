@@ -43,10 +43,19 @@ export function gateAgentsTeamSkillPort<T extends SkillPort>(port: T, enabled: b
   if (enabled) {
     return port;
   }
+  // 实时目录端口（上游 v4.0.0 的 CatalogSkillPort）多一个可选的 currentCatalog()：会话技能清单
+  // （core/src/runtime/methods/context.ts）读它而不读 discoverSkills。修复原因（2026-11-27 v4.0.0
+  // 合并的独立复核）：此前只包 discoverSkills 与 loadSkill，对象展开把 currentCatalog 原样带过，
+  // 门关时模型会话的技能清单仍列出 bundled agents-team——「说明书在、工具不在」。依据
+  // specs/agents-team.md §17 契约 1「实时目录面同门」。
+  const currentCatalog = port.currentCatalog?.bind(port);
   return {
     ...port,
     discoverSkills: async (request, options) =>
       filterAgentsTeamSkillOutcome(await port.discoverSkills(request, options), enabled),
+    ...(currentCatalog
+      ? { currentCatalog: () => filterAgentsTeamSkillOutcome(currentCatalog(), enabled) }
+      : {}),
     loadSkill: async (request, options) => {
       const loaded = await port.loadSkill(request, options);
       if (loaded.metadata.source === "bundled" && loaded.metadata.name === AGENTS_TEAM_SKILL_NAME) {

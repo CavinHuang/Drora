@@ -1,8 +1,8 @@
 import {
   DISABLED_RENDERER_ACTION_TRACE_CONFIG,
   RENDERER_ACTION_TRACE_SERVICE_NAME,
-  DRORA_ENV,
-  DRORA_VERSION,
+  ZCODE_ENV,
+  ZCODE_VERSION,
   type IPlatformService,
   type RendererActionTraceConfigV1,
 } from "@drora/shared";
@@ -24,8 +24,8 @@ export function initializeDesktopUserActionTrace(options: {
     config: DISABLED_RENDERER_ACTION_TRACE_CONFIG,
     resource: {
       serviceName: RENDERER_ACTION_TRACE_SERVICE_NAME,
-      serviceVersion: DRORA_VERSION || "unknown",
-      deploymentEnvironment: options.isLocalDevelopmentRuntime ? "development" : DRORA_ENV,
+      serviceVersion: ZCODE_VERSION || "unknown",
+      deploymentEnvironment: options.isLocalDevelopmentRuntime ? "development" : ZCODE_ENV,
       rendererInstanceId,
     },
     sendBatch: (batch) => sendBatch(batch),

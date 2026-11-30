@@ -619,7 +619,7 @@ window.DRORA_I18N = {
       "doc.mcp.sub.plugins": "Plugin marketplace",
       "doc.mcp.plugins1": "Plugins extend Drora's capabilities. One plugin can bundle skills, commands, subagents, MCP servers and more, so a team can distill reusable tooling into a unified extension package and enable it in the same workbench with one click.",
       "doc.mcp.plugins2":
-        "The store splits into two segments, public and personal: public is the official drora-plugins-official marketplace (built-in plugins plus CDN-distributed ones); personal aggregates marketplace sources you registered yourself (GitHub repos, Git URLs, plain URLs, local directories), added, refreshed and removed in the sources panel.",
+        "The store splits into two segments, public and personal: public is the official zcode-plugins-official marketplace (built-in plugins plus CDN-distributed ones); personal aggregates marketplace sources you registered yourself (GitHub repos, Git URLs, plain URLs, local directories), added, refreshed and removed in the sources panel.",
       "doc.mcp.plugins3":
         "The manage-installed view holds the per-plugin controls: enable / disable, check for updates, and uninstall.",
       "doc.mcp.pluginsWarn":
@@ -2756,7 +2756,7 @@ window.DRORA_I18N = {
       "doc.hooks.disc.li3.e": "; the compatibility variables ",
       "doc.hooks.disc.li3.f": " and ",
       "doc.hooks.disc.li3.g": " are injected as well.",
-      "doc.hooks.disc.li4": "Plugin path variables in commands and arguments are replaced before execution. Write long-lived data to DRORA_PLUGIN_DATA, never back into the installation directory.",
+      "doc.hooks.disc.li4": "Plugin path variables in commands and arguments are replaced before execution. Write long-lived data to ZCODE_PLUGIN_DATA, never back into the installation directory.",
       "doc.hooks.disc.li5": "Plugin hooks are read-only in the settings page; they enable and disable with the plugin itself.",
       "doc.hooks.settings.s1": "Open “Settings → Hooks”.",
       "doc.hooks.settings.s2": "Pick the user or workspace scope, then add the event, execution type, matcher, command / arguments, timeout, async and status message.",

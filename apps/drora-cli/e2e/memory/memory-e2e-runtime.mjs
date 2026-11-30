@@ -299,8 +299,8 @@ async function runCloseCancellationScenario({ closeBarrier, modules, paths, prov
 function createApp(input) {
   const env = {
     ...process.env,
-    DRORA_ENV: "test",
-    DRORA_STORAGE_DIR: input.storageRoot,
+    ZCODE_ENV: "test",
+    ZCODE_STORAGE_DIR: input.storageRoot,
   };
   const target = {
     apiKey: "memory-e2e-key",

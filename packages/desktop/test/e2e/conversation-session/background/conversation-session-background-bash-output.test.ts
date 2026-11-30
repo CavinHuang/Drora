@@ -2,7 +2,6 @@ import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs
 import { join } from "node:path";
 import { clearAppData, DEFAULT_WORKSPACE } from "#e2e/helpers/desktop-app";
 import { resolveE2ERuntimePath } from "#e2e/helpers/e2e-runtime-paths";
-import { ensureToolCrossProductFullAccessMode } from "#e2e/helpers/conversation-session-tool-cross-product";
 import { countUpstreamRequests } from "#e2e/helpers/conversation-session-network";
 import {
   getV4PaneSnapshot,
@@ -164,7 +163,7 @@ async function expectTaskProcessResources(pid: number, running: boolean) {
     if (running) {
       await $('[data-testid="resource-manager-group-task"]').scrollIntoView({ block: "center" });
       await browser.saveScreenshot(
-        join(process.env.DRORA_E2E_ARTIFACT_DIR!, "task-process-memory.png"),
+        join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "task-process-memory.png"),
       );
     }
   } finally {
@@ -174,7 +173,7 @@ async function expectTaskProcessResources(pid: number, running: boolean) {
 }
 
 async function readAgentLogs() {
-  const logDir = process.env.DRORA_LOG_DIR!;
+  const logDir = process.env.ZCODE_LOG_DIR!;
   const files = (await readdir(logDir)).filter((file) => file.endsWith(".jsonl"));
   return (await Promise.all(files.map((file) => readFile(join(logDir, file), "utf8")))).join("\n");
 }
@@ -259,7 +258,7 @@ describe("后台 Bash 实时输出详情", () => {
       await contains(`${name}_THIRD_no_newline`);
       if (name === "EXPLICIT")
         await browser.saveScreenshot(
-          join(process.env.DRORA_E2E_ARTIFACT_DIR!, "background-bash-live.png"),
+          join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "background-bash-live.png"),
         );
       expect(await alive(name!)).toBe(true);
       expect(await details().getAttribute("data-status")).toBe("running");
@@ -272,7 +271,7 @@ describe("后台 Bash 实时输出详情", () => {
       expect(await details().$('[data-testid="background-bash-running"]').isExisting()).toBe(false);
       await expectStatusBarAlignment();
       if (name === "EXPLICIT") {
-        const logDir = process.env.DRORA_E2E_RUNTIME_LOG_DIR;
+        const logDir = process.env.ZCODE_E2E_RUNTIME_LOG_DIR;
         expect(logDir).toBeTruthy();
         const files = (await readdir(logDir!)).filter((file) => file.endsWith(".log"));
         const logs = (
@@ -406,7 +405,7 @@ describe("后台 Bash 实时输出详情", () => {
       }),
     ).toBe(true);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "background-bash-paused.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "background-bash-paused.png"),
     );
     expect(await viewport.getAttribute("data-scroll-mask")).toBe("bottom");
     const frozen = await text();
@@ -466,23 +465,29 @@ describe("后台 Bash 实时输出详情", () => {
         async () =>
           browser.execute(() => {
             const pane = document.querySelector('[role="tabpanel"][data-state="active"]');
-            const button = pane?.querySelector<HTMLButtonElement>(
-              '[data-testid="background-bash-open"]',
+            // 浮层通过 Portal 展示；先从当前子会话触发，再在浮层内打开输出。
+            const button = document.querySelector<HTMLButtonElement>(
+              '[data-status-capsule-content="activity"] [data-testid="background-bash-open"]',
             );
             if (button) {
               button.click();
               return true;
             }
-            const expand = pane?.querySelector<HTMLButtonElement>(
-              '[data-status-section-trigger="terminal"]',
+            const trigger = pane?.querySelector<HTMLButtonElement>(
+              '[data-status-capsule="activity"]',
             );
-            if (expand?.getAttribute("aria-expanded") === "false") expand.click();
+            if (trigger?.dataset.state !== "open") trigger?.click();
             return false;
           }),
         { timeout: 15000, timeoutMsg: "子会话没有显示后台 Bash 入口" },
       );
     await openChildOutput();
     await details().waitForDisplayed();
+    // 子页 forceMount 隐藏时不会卸载；导航必须主动关闭 Portal，避免浮层跳到左上角。
+    await browser.waitUntil(
+      async () => !(await $('[data-status-capsule-content="activity"]').isDisplayed()),
+      { timeout: 5000, timeoutMsg: "后台输出已打开，但子会话 Activity 浮层仍残留" },
+    );
     await contains("CHILD_STDERR_中文");
     const workId = await details().getAttribute("data-work-id");
     const outputTabId = await $(
@@ -508,7 +513,7 @@ describe("后台 Bash 实时输出详情", () => {
     });
     expect(await alive("CHILD")).toBe(true);
     await browser.saveScreenshot(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "background-bash-child-released.png"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "background-bash-child-released.png"),
     );
     // Agent 摘要在已折叠的执行历史中；先展开历史，再从真实摘要入口重新订阅 child。
     const history = await $(
@@ -536,7 +541,7 @@ describe("后台 Bash 实时输出详情", () => {
     expect(await alive("CHILD")).toBe(true);
     expect(await countUpstreamRequests({ includes: ["E2E_BGV_CHILD_WORK:"] })).toBe(requests);
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "background-bash-cold-resume.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "background-bash-cold-resume.json"),
       JSON.stringify(
         {
           childSessionId,

@@ -85,7 +85,7 @@ Ubuntu 24.04 + password SSH
 | identity 与 path 不混用                 | 隔离/key 使用 `workspaceIdentity?.trim() \|\| workspacePath`；file/git/terminal cwd 使用 `workspacePath` |
 | 远端执行、本地 app-global               | file/git/terminal/Agent 来自远端；setting/credential/provider 来自本地并显式同步                         |
 | desktop continuous 不扩散 replayable    | P0 不建立手机 attachment，不断言 replayable gap/snapshot                                                 |
-| secret 不持久化、不进证据               | password 只来自 `DRORA_E2E_SSH_PASSWORD`；tab、settings、fixture、capture、日志和失败文本均不包含密码    |
+| secret 不持久化、不进证据               | password 只来自 `ZCODE_E2E_SSH_PASSWORD`；tab、settings、fixture、capture、日志和失败文本均不包含密码    |
 
 2026-08-19 用户确认 SSH cancel/retry 的状态剪枝：只接受“最后一个 SSH pending waiter 取消”作为新增
 底层 abort 语义；共享 waiter、online SSH cache 继续使用现有契约用例；WSL、Docker、Server 保持原 transport
@@ -94,12 +94,12 @@ Ubuntu 24.04 + password SSH
 
 ## Fixture 与运行约束
 
-- 必需环境变量：`DRORA_E2E_SSH_HOST`、`DRORA_E2E_SSH_PORT`、`DRORA_E2E_SSH_USERNAME`、`DRORA_E2E_SSH_PASSWORD`。
-- 默认 formal 全量发现只有在 `DRORA_E2E_SSH_HOST`、`DRORA_E2E_SSH_USERNAME`、
-  `DRORA_E2E_SSH_PASSWORD` 均存在时才纳入真实 SSH spec；端口继续允许默认 22。缺少凭据
+- 必需环境变量：`ZCODE_E2E_SSH_HOST`、`ZCODE_E2E_SSH_PORT`、`ZCODE_E2E_SSH_USERNAME`、`ZCODE_E2E_SSH_PASSWORD`。
+- 默认 formal 全量发现只有在 `ZCODE_E2E_SSH_HOST`、`ZCODE_E2E_SSH_USERNAME`、
+  `ZCODE_E2E_SSH_PASSWORD` 均存在时才纳入真实 SSH spec；端口继续允许默认 22。缺少凭据
   时默认套件应排除这些环境型 case，不能把“环境未配置”统计成产品失败。显式定向运行 SSH
   spec 仍保持 fail-closed，并报告缺少的变量，方便环境维护者验证配置。
-- workspace 路径使用 `DRORA_E2E_SSH_WORKSPACE_PATHS`；conversation 默认 `/root,/home`，开发基础能力使用 case-local `/root/.drora-e2e/ssh-p0-*`。
+- workspace 路径使用 `ZCODE_E2E_SSH_WORKSPACE_PATHS`；conversation 默认 `/root,/home`，开发基础能力使用 case-local `/root/.drora-e2e/ssh-p0-*`。
 - provider case 使用 case-local OpenAI-compatible replay fixture；reverse tunnel 只传递测试 provider 流量，产品 SSH 连接仍通过真实 UI 建立。
 - 远端 fixture 必须带本次 run 唯一前缀并在 `finally` 清理。断线 case 只能终止由当前窗口连接启动的 `drora-server`，禁止修改 `sshd`、系统网络或其它用户进程。
 - 所有 spec 先放在 `manual-review/pending`，未经人工审阅不晋升 formal。
@@ -152,6 +152,7 @@ SSH 项目用例遵循[当前三屏向导](../architecture/remote-device-connect
 - 只处理用例授权的安装及身份确认；持续运行说明为非阻断提示，不作为确认等待，失败和其它确认应明确报告。
 - `browser.execute` 的参数显式序列化传入，不能引用 Node 模块常量。
 - helper 超时报告最后一次 UI 观测，不能把超时前创建的空字符串当作诊断。
+- 连接中和自动升级期间以当前 SSH 向导的 `data-remote-connection-status="connecting"` 为准继续等待；`ssh-error` 面板会复用于升级进度，节点可见不代表终态失败。升级完成后仍须验证目录入口，升级失败则立即保留原始错误。
 - 切换到 lifecycle 自定义模型后必须显式选择思考档位（`disabled`）；产品不为新模型补默认档位，未选时发送键保持禁用。
 - 测试编排不修改业务连接、命令重放、desktop continuous 或 mobile replayable 语义。
 
@@ -185,3 +186,13 @@ SSH 项目用例遵循[当前三屏向导](../architecture/remote-device-connect
 认证失败；目录仍可读取。仅改为正确密码后，安装、目录选择、项目打开和稳定 Source 绑定
 必须成功；完整用户名不改写，旧地址入口不重复保留，Host 数量不变。候选 spec：`conversation-session/remote/connection/manual-review/pending/conversation-session-ssh-remote-colon-username.test.ts`。
 与既有连接 P0、双 workspace 任务 P0 同批验证，分别证明普通连接与会话隔离未回归。
+
+## 远端草稿回放预算
+
+远端草稿预热用例串行覆盖 SSH 首装、桌面冷恢复、手机恢复和本地首发。WDIO 外层预算须与用例已声明的 20 分钟一致；`this.timeout` 不能改变 adapter 预先建立的计时器。该预算只影响整条用例，连接、发送和恢复的状态断言及各步等待上限保持不变。
+
+复用远端服务器可能已有同名项目，项目名可带重名后缀。草稿导航须按本轮 workspace identity 定位，并读取项目行的实际显示名核对 Composer；不能把目录 basename 当作项目身份。手机路径继续使用项目 ID。
+
+## CI 远端安装包缓存
+
+CI 持久化的同版本 release 只有在文件齐全且构建回执匹配 `CI_COMMIT_SHA` 时才能复用。缺少回执或提交不同必须重新生成，避免修复打包代码后仍回放旧安装包。开始生成前作废旧回执，全部产物就绪后才记录本次提交；失败或中断不得留下可复用的回执。本机 Docker runner 继续使用其源码指纹管理缓存。是否准备、准备范围与 agent 复用见 [conversation E2E CI「SSH remote assets 自动准备」](conversation-session-automatic-e2e-ci.md#ssh-remote-assets-自动准备)。

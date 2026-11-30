@@ -52,8 +52,8 @@ it("compiles real UAC calls when the plugin directory follows the custom include
         `-DNSIS_INCLUDE_DIR=${join(nsisDir, "Include")}`,
         `-DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${join(builderDir, "templates/nsis/include")}`,
         `-DNSIS_PLUGIN_DIR=${join(pluginsDir, "x86-unicode")}`,
-        `-DDRORA_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
-        `-DDRORA_INSTALLER_PROCESS_HELPER=${import.meta.filename}`,
+        `-DZCODE_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
+        `-DZCODE_INSTALLER_PROCESS_HELPER=${import.meta.filename}`,
         `-DFIXTURE_EXE=${import.meta.filename}`,
         `-DOUTPUT_FILE=${output}`,
         `-DDEFAULT_LOG_PATH=${join(temp, "default.log")}`,
@@ -78,8 +78,8 @@ it("compiles real UAC calls when the plugin directory follows the custom include
           `-DNSIS_INCLUDE_DIR=${join(nsisDir, "Include")}`,
           `-DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${join(builderDir, "templates/nsis/include")}`,
           `-DNSIS_PLUGIN_DIR=${join(pluginsDir, "x86-unicode")}`,
-          `-DDRORA_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
-          `-DDRORA_INSTALLER_PROCESS_HELPER=${import.meta.filename}`,
+          `-DZCODE_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
+          `-DZCODE_INSTALLER_PROCESS_HELPER=${import.meta.filename}`,
           `-DFIXTURE_EXE=${import.meta.filename}`,
           `-DOUTPUT_FILE=${recoveryOutput}`,
           "-DRECOVERY_TEST",
@@ -103,7 +103,7 @@ it("compiles real UAC calls when the plugin directory follows the custom include
       `-DNSIS_INCLUDE_DIR=${join(nsisDir, "Include")}`,
       `-DELECTRON_BUILDER_NSIS_INCLUDE_DIR=${join(builderDir, "templates/nsis/include")}`,
       `-DNSIS_PLUGIN_DIR=${join(pluginsDir, "x86-unicode")}`,
-      `-DDRORA_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
+      `-DZCODE_INSTALLER_NSH=${join(desktopDir, "build/installer.nsh")}`,
       `-DFIXTURE_EXE=${import.meta.filename}`,
       `-DOUTPUT_FILE=${join(temp, "official-define.exe")}`,
       "-DRECOVERY_TEST",
@@ -113,7 +113,7 @@ it("compiles real UAC calls when the plugin directory follows the custom include
     await mkdir(generatedDir, { recursive: true });
     await writeFile(
       generatedDefine,
-      `!define DRORA_INSTALLER_PROCESS_HELPER "${import.meta.filename.replaceAll("$", "$$")}"\n`,
+      `!define ZCODE_INSTALLER_PROCESS_HELPER "${import.meta.filename.replaceAll("$", "$$")}"\n`,
       "utf8",
     );
     try {
@@ -128,7 +128,7 @@ it("compiles real UAC calls when the plugin directory follows the custom include
         execFileAsync(compiler, officialDefineArgs, {
           env: { ...process.env, ...makeNsis.env },
         }),
-      ).rejects.toThrow(/DRORA_INSTALLER_PROCESS_HELPER or generated define/);
+      ).rejects.toThrow(/ZCODE_INSTALLER_PROCESS_HELPER or generated define/);
     } finally {
       await rm(generatedDir, { recursive: true, force: true });
     }

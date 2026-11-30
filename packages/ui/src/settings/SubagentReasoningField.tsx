@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleHelp, LoaderCircle } from "lucide-react";
-import { DRORA_AGENT_PROVIDER, type DroraConfigOption } from "@drora/shared";
+import { ZCODE_AGENT_PROVIDER, type DroraConfigOption } from "@drora/shared";
 import { ThoughtLevelCycleControl } from "@/chat-input-toolbar/ThoughtLevelCycleControl.js";
 import type { useDroraIntl } from "@/i18n/IntlProvider.js";
 
@@ -66,7 +66,7 @@ export function SubagentReasoningField({
     <ThoughtLevelCycleControl
       intl={intl}
       option={state.option}
-      provider={DRORA_AGENT_PROVIDER}
+      provider={ZCODE_AGENT_PROVIDER}
       onCurrentValueCommit={onValueCommit}
       showInvalidCurrentValue
       disabled={!interactive}

@@ -155,9 +155,9 @@ Generated pages use the Gen UI interface injected by the host:
 
 | Interface                                                       | Purpose                                                                                                                                   |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `window.drora.widgetState`                                      | Read saved page state; the initial value may be `null`                                                                                    |
-| `window.drora.setWidgetState({ modelContent, privateContent })` | Replace the entire JSON state snapshot, up to 16 KiB combined; only `modelContent` enters the next model context                          |
-| `window.drora.sendFollowUpMessage({ prompt, title })`           | Send a follow-up; `title` is optional. Confirmation is required without a valid user gesture, and stale or read-only sessions cannot send |
+| `window.zcode.widgetState`                                      | Read saved page state; the initial value may be `null`                                                                                    |
+| `window.zcode.setWidgetState({ modelContent, privateContent })` | Replace the entire JSON state snapshot, up to 16 KiB combined; only `modelContent` enters the next model context                          |
+| `window.zcode.sendFollowUpMessage({ prompt, title })`           | Send a follow-up; `title` is optional. Confirmation is required without a valid user gesture, and stale or read-only sessions cannot send |
 | `drora:set_globals`                                             | Listen for state or theme updates and read the new values from the event's `detail.globals`                                               |
 
 The desktop host supplies the Agent with a dedicated output directory for the current session. Generated HTML is saved there and loaded by the host, outside the project workspace; page state is isolated by workspace and session. The host injects the page bridge, so authors do not create another MCP Apps connection. Gen UI pages do not expose `callTool`, MCP resource reads, Node, or arbitrary file access. Use a UI Plugin when operations need a plugin server.
@@ -171,7 +171,7 @@ The desktop host supplies the Agent with a dedicated output directory for the cu
 | Page capabilities | Gen UI state, follow-up, and Tweak interfaces                                                  | MCP Apps APIs plus plugin MCP tools and resources, within host support              |
 | Data ownership    | The host manages generated files and session page state                                        | The plugin server manages application files or databases; the page manages its view |
 
-The Excalidraw screenshots above show a **UI Plugin**. Use **Gen UI** for a page with adjustable parameters generated around the current question. Develop a UI Plugin to distribute a reusable tool with server operations and document management. Both may expose `window.drora`, but their methods and state structures differ and are not interchangeable. See [Development and Debugging](#development-and-debugging) and the [Page API Reference](#page-api-reference) for UI Plugin details.
+The Excalidraw screenshots above show a **UI Plugin**. Use **Gen UI** for a page with adjustable parameters generated around the current question. Develop a UI Plugin to distribute a reusable tool with server operations and document management. Both may expose `window.zcode`, but their methods and state structures differ and are not interchangeable. See [Development and Debugging](#development-and-debugging) and the [Page API Reference](#page-api-reference) for UI Plugin details.
 
 Implementation and page examples: [Gen UI contract](packages/ui/src/gen-ui/CONTRACT.md), [page API examples](apps/drora-cli/packages/visualize-plugin/skills/visualize/references/api.md), and [Tweak guide](apps/drora-cli/packages/visualize-plugin/skills/visualize/tweak.md). The desktop integration entry is `node packages/desktop/scripts/gen-ui-e2e.mjs`.
 
@@ -191,8 +191,8 @@ Implementation and page examples: [Gen UI contract](packages/ui/src/gen-ui/CONTR
 
 | Repository                                                        | Branch           | What to change                                                                 | Where to run or find it                                                   |
 | ----------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [zai-org/Drora](https://github.com/zai-org/ZCode)                 | `feat/ui-plugin` | Host protocol, side panels and inline views, sandbox, approvals, and lifecycle | `pnpm dev:desktop`                                                        |
-| [zai-org/drora-plugins](https://github.com/zai-org/drora-plugins) | `feat/ui-plugin` | Plugin manifests, MCP servers, pages, application data, and resource packaging | Sources in `ui-plugins/<name>`; installable artifacts in `plugins/<name>` |
+| [zai-org/ZCode](https://github.com/zai-org/ZCode)                 | `feat/ui-plugin` | Host protocol, side panels and inline views, sandbox, approvals, and lifecycle | `pnpm dev:desktop`                                                        |
+| [zai-org/zcode-plugins](https://github.com/zai-org/zcode-plugins) | `feat/ui-plugin` | Plugin manifests, MCP servers, pages, application data, and resource packaging | Sources in `ui-plugins/<name>`; installable artifacts in `plugins/<name>` |
 
 The development and debugging steps in this guide target the `feat/ui-plugin` branch in each repository. **This branch is not yet available in the public Drora repository.** Once it is ready, check it out from the repository above to test plugins with the host.
 
@@ -201,14 +201,14 @@ The shell examples below target macOS / Linux. Replace both paths with your own 
 ### First Run: Install Only the Plugins You Want to Test
 
 ```sh
-DRORA_REPO=/path/to/drora
+ZCODE_REPO=/path/to/drora
 PLUGINS_REPO=/path/to/drora-plugins
 
 # Optional isolated development profile; use the same value for the CLI and desktop.
-export DRORA_DATA_BASE_DIR="$HOME/.drora-ui-plugin-dev"
+export ZCODE_DATA_BASE_DIR="$HOME/.drora-ui-plugin-dev"
 
 # Initialize the main repository once; skip if already done.
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 pnpm bootstrap
 
 # Build plugins and generate the local catalogue; this does not register or install them.
@@ -217,7 +217,7 @@ pnpm install --frozen-lockfile
 pnpm build
 
 # Use the freshly built CLI to install into the same development profile.
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins marketplace add "$PLUGINS_REPO/dist/local-marketplace" --scope user
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins install excalidraw@drora-plugins-local --scope user
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins enable excalidraw@drora-plugins-local --scope user
@@ -234,7 +234,7 @@ If you are using an existing desktop client, build the plugin repository and ins
 ```sh
 cd "$PLUGINS_REPO"
 pnpm build
-cd "$DRORA_REPO"
+cd "$ZCODE_REPO"
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins marketplace update drora-plugins-local
 node apps/drora-cli/packages/cli/dist/drora.cjs plugins install excalidraw@drora-plugins-local --scope user
 ```
@@ -258,8 +258,8 @@ If you already use another local source name, preserve that identity with `pnpm 
 Run `pnpm build` before testing pages. Browser tests require Chrome, or Chromium selected through `CHROME_PATH`. Excalidraw browser screenshots default to `excalidraw-e2e` under the system temporary directory; set `EXCALIDRAW_E2E_ARTIFACTS` to choose an output path.
 
 ```sh
-cd "$DRORA_REPO"
-DRORA_SHOWCASE_SERVER="$PLUGINS_REPO/plugins/showcase/dist/server.mjs" \
+cd "$ZCODE_REPO"
+ZCODE_SHOWCASE_SERVER="$PLUGINS_REPO/plugins/showcase/dist/server.mjs" \
   node packages/desktop/scripts/mcp-apps-host-e2e.mjs --showcase-only
 ```
 
@@ -273,7 +273,7 @@ The desktop fixture uses a temporary profile and a local model fixture, and prin
 | The source is registered but no panel appears           | Check installation and enabled status in `plugins list --json`, confirm this is a local desktop workspace, and verify that `ui.surfaces` references the correct `mcpServers` key and `ui://` URI |
 | Code changes still show the old page                    | Run root `pnpm build`, refresh the same source, reinstall the target plugin, and check for an old application instance or session                                                                |
 | The panel opens but resources fail                      | Check the installed `dist`, bundled fonts/scripts/WASM, run `test:artifacts` to detect workspace dependencies, and check CSP and resource size limits                                            |
-| The handshake runs twice or the initial canvas is empty | Check for two App instances or mixed use of the official App and `window.drora`; install handlers before connecting and retain the initial result                                                |
+| The handshake runs twice or the initial canvas is empty | Check for two App instances or mixed use of the official App and `window.zcode`; install handlers before connecting and retain the initial result                                                |
 | Referencing content does not immediately send a message | `updateModelContext` adds context for the next turn; use `sendMessage` to send a message. Check the plugin context in the composer                                                               |
 | Sampling is unavailable or parameters are rejected      | Check the host's `sampling` capability, whether the current task accepts the operation, and whether the parameters belong to the supported subset below                                          |
 | Renaming produces two installations                     | A changed plugin ID creates a separate installation. Handle the old installation as needed while preserving its data; do not directly delete its data directory                                  |
@@ -306,11 +306,11 @@ Use the ordinary plugin installation directory and marketplace entry. Source pac
     "app": {
       "type": "stdio",
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/server.mjs"],
-      "cwd": "${DRORA_PROJECT_DIR}",
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
       "env": {
-        "DRORA_WORKSPACE_ROOT": "${DRORA_PROJECT_DIR}",
-        "DRORA_PLUGIN_DATA": "${DRORA_PLUGIN_DATA}"
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}",
+        "ZCODE_PLUGIN_DATA": "${ZCODE_PLUGIN_DATA}"
       }
     }
   },
@@ -330,7 +330,7 @@ Use the ordinary plugin installation directory and marketplace entry. Source pac
 
 The server must register the `ui://my-panel/editor.html` resource and return it as `text/html;profile=mcp-app`. To use this panel for a tool result, set `_meta.ui.resourceUri` and `_meta.ui.surface: "editor"` on the tool definition. `_meta.ui.visibility: ["model", "app"]` allows both model and App calls; use `["app"]` for App-only tools. `ui.surfaces` is optional: tool metadata can still provide an inline page without it.
 
-Locate plugin files with `${DRORA_PLUGIN_ROOT}`, perform workspace file operations under `${DRORA_PROJECT_DIR}`, and store persistent data under `${DRORA_PLUGIN_DATA}`. Define user configuration through manifest `userConfig`, then reference it in the server configuration with `${user_config.<key>}`. Pages perform file operations through the server; they do not access the main application's source or Node APIs directly.
+Locate plugin files with `${ZCODE_PLUGIN_ROOT}`, perform workspace file operations under `${ZCODE_PROJECT_DIR}`, and store persistent data under `${ZCODE_PLUGIN_DATA}`. Define user configuration through manifest `userConfig`, then reference it in the server configuration with `${user_config.<key>}`. Pages perform file operations through the server; they do not access the main application's source or Node APIs directly.
 
 ## Page API Reference
 
@@ -340,7 +340,7 @@ The current host implementation and pinned SDK types define the supported behavi
 
 | API / event                                                     | Purpose                                                              | Drora behavior and usage notes                                                                                                                        |
 | --------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new App(info, capabilities, options)`, `connect()`             | Create the page connection and complete the handshake                | Create one App per live page; do not also access `window.drora`, which can trigger another connection                                                 |
+| `new App(info, capabilities, options)`, `connect()`             | Create the page connection and complete the handshake                | Create one App per live page; do not also access `window.zcode`, which can trigger another connection                                                 |
 | `getHostVersion()`, `getHostCapabilities()`, `getHostContext()` | Read host information, capabilities, theme, locale, and display mode | Use after connecting; do not infer capabilities from the host version alone                                                                           |
 | `ontoolinput`, `ontoolresult`, `ontoolcancelled`                | Receive complete input, results, and cancellation                    | Retain the initial result for UIs that load later so they do not miss the notification                                                                |
 | `onhostcontextchanged`                                          | Respond to theme, locale, size, or mode changes                      | Update presentation without repeating application operations                                                                                          |
@@ -368,14 +368,14 @@ The `app.request()` calls below use the official App's low-level interface. Vali
 
 | Interface / field             | Request or declaration                                                                            | Scope                                                                                                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session view state            | `ui/set-widget-state`, parameters `{ widgetState }`, result `EmptyResultSchema`                   | Check `experimental["drora/widgetState"]` first; the initial value comes from the same key in hostContext. Stored in host memory only; can restore views within the session, with no guarantee across application restarts |
+| Session view state            | `ui/set-widget-state`, parameters `{ widgetState }`, result `EmptyResultSchema`                   | Check `experimental["zcode/widgetState"]` first; the initial value comes from the same key in hostContext. Stored in host memory only; can restore views within the session, with no guarantee across application restarts |
 | Resource template list        | `resources/templates/list`, result `ListResourceTemplatesResultSchema`                            | Lists the current server's MCP templates; do not assume the App has a `listServerResourceTemplates()` helper                                                                                                               |
-| Resource subscriptions        | `resources/subscribe` / `resources/unsubscribe`, parameters `{ uri }`, result `EmptyResultSchema` | Check `experimental["drora/resourceSubscribe"]` first; the server must also support subscriptions                                                                                                                          |
+| Resource subscriptions        | `resources/subscribe` / `resources/unsubscribe`, parameters `{ uri }`, result `EmptyResultSchema` | Check `experimental["zcode/resourceSubscribe"]` first; the server must also support subscriptions                                                                                                                          |
 | Resource change notifications | `notifications/resources/updated` / `notifications/resources/list_changed`                        | Register handlers with `setNotificationHandler()` first; reread the resource when its URI is reported                                                                                                                      |
-| Current side panel            | `app.getHostCapabilities()?.experimental?.["drora/surface"]` returns `{ id }`                     | Keep manifest `ui.surfaces[].id` aligned with tool `_meta.ui.surface`                                                                                                                                                      |
-| CSP relaxation                | `unsafeEval` and `wasmUnsafeEval` in resource `_meta["drora/csp"]`                                | Check the support flags returned by `experimental["drora/csp"]`; this does not grant file or network permissions                                                                                                           |
+| Current side panel            | `app.getHostCapabilities()?.experimental?.["zcode/surface"]` returns `{ id }`                     | Keep manifest `ui.surfaces[].id` aligned with tool `_meta.ui.surface`                                                                                                                                                      |
+| CSP relaxation                | `unsafeEval` and `wasmUnsafeEval` in resource `_meta["zcode/csp"]`                                | Check the support flags returned by `experimental["zcode/csp"]`; this does not grant file or network permissions                                                                                                           |
 
-### Existing `window.drora` Pages
+### Existing `window.zcode` Pages
 
 Existing compatibility pages can continue using these aliases. Prefer the official App for new pages, and use only one of the two connection approaches.
 
@@ -417,7 +417,7 @@ await app.connect();
 applyTheme();
 
 async function saveViewState(state: unknown) {
-  if (!app.getHostCapabilities()?.experimental?.["drora/widgetState"]) return;
+  if (!app.getHostCapabilities()?.experimental?.["zcode/widgetState"]) return;
   await app.request(
     { method: "ui/set-widget-state", params: { widgetState: state } },
     EmptyResultSchema,
@@ -426,6 +426,8 @@ async function saveViewState(state: unknown) {
 ```
 
 The page HTML must provide the `<pre>` element used in the example. Real components should consume any `latestResult` already received when they mount. This code only handles communication; document saving still goes through the plugin server.
+
+The desktop app serves the page with `data-theme` already set on `<html>` (the current app theme, `light` or `dark`). Write theme styles against `data-theme` so the first frame before the handshake uses the right theme and a dark-themed app does not flash a light frame; after the handshake, `hostContext.theme` remains the source of truth. See [first-frame theme for plugin UI](docs/plugins/plugin-ui-initial-theme.md).
 
 ## Platform, Data, and Capability Boundaries
 

@@ -7,7 +7,7 @@ import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
  */
 import {
   buildNativeSupplierKey,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   type DroraApiRetryStatus,
   type ModelSelectionGhostReason,
   type ModelSelectionResolution,
@@ -131,12 +131,6 @@ export interface ComposerTextInsertRequest {
   text: string;
   mention?: ComposerMentionPrefill;
   /**
-   * mode="append"（语音听写，specs/voice-agent-integration.md §2.4）：正文为空直接写入；
-   * 正文非空且尾字符非空白先补一个空格再追加——确定性规则避免中英混排粘连，
-   * 不覆盖用户已编辑内容。生产方 Phase 1 仅语音。
-   */
-  mode?: "replace" | "prepend-if-missing" | "append";
-  /**
    * 插入目标会话（缺口9 消费门，2026-10-21）：缺席/null = 草稿 composer（既有语义，
    * 建议 prompt / 插件 mention 等既有生产方不变）；指定 sessionId = 该会话的 composer
    * 消费（SessionPane 按 `(targetSessionId ?? null) === (sessionId ?? null)` 匹配）。
@@ -201,13 +195,12 @@ export interface WorkspaceDroraUIState {
     | null;
   composerTextInsertVersion: number;
   /**
-   * composer 正文插入通道的多槽形态（specs/voice-agent-integration.md §9.9.2-H4，
-   * 2026-10-26）：槽键 = `targetSessionId ?? ""`（空串 = 草稿 composer 槽，既有非语音
-   * 生产方语义原地保留）。旧单槽 latest-wins 下，失焦 pane 的语音 final 留槽期间会被
-   * 任何后续插入（他会话 final、草稿 mention 预填）覆盖即丢；多槽后各会话槽独立，
-   * 消费门（SessionPane 按 sessionId 匹配）不变。同槽连续 mode="append" 在写入点
-   * 合并为单请求（§2.4 确定性空格规则先行应用）；非 append 叠加维持槽内 latest-wins。
-   * composerTextInsertVersion 保持全局单调递增（requestId 唯一性来源、消费幂等键）。
+   * composer 正文插入通道的多槽形态：槽键 = `targetSessionId ?? ""`（空串 = 草稿
+   * composer 槽，既有生产方语义原地保留）。旧单槽 latest-wins 下，失焦 pane 的定向
+   * 预填留槽期间会被任何后续插入（他会话预填、草稿 mention 预填）覆盖即丢；多槽后
+   * 各会话槽独立，消费门（SessionPane 按 sessionId 匹配）不变；同槽叠加维持
+   * latest-wins。composerTextInsertVersion 保持全局单调递增（requestId 唯一性来源、
+   * 消费幂等键）。
    */
   composerTextInsertRequests: Record<string, ComposerTextInsertRequest>;
   timelineBottomRequestVersion: number;
@@ -281,7 +274,7 @@ export interface DroraSessionStoreState {
     text: string,
     workspaceIdentity?: string,
     mention?: ComposerMentionPrefill,
-    mode?: "replace" | "prepend-if-missing" | "append",
+    mode?: "replace" | "prepend-if-missing",
     /** 插入目标会话（缺席 = 草稿；语义见 ComposerTextInsertRequest.targetSessionId）。 */
     targetSessionId?: string | null,
   ) => number;
@@ -546,7 +539,7 @@ export const DEFAULT_WORKSPACE_INIT_STATE: WorkspaceInitState = {
   attempts: 0,
 };
 
-export const FALLBACK_PROVIDER: DroraProvider = DRORA_AGENT_PROVIDER;
+export const FALLBACK_PROVIDER: DroraProvider = ZCODE_AGENT_PROVIDER;
 
 export const DEFAULT_TASK_UI_STATE: TaskUiState = {
   permissionRequest: null,

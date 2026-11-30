@@ -7,9 +7,9 @@ import { createConfig, parseEnvConfig } from "../src/config/index.js";
 describe("env model config", () => {
   it("ignores legacy model environment variables", () => {
     const config = parseEnvConfig({
-      DRORA_API_KEY: "secret",
-      DRORA_BASE_URL: "https://api.example.test/anthropic",
-      DRORA_MODEL: "glm-5.1",
+      ZCODE_API_KEY: "secret",
+      ZCODE_BASE_URL: "https://api.example.test/anthropic",
+      ZCODE_MODEL: "glm-5.1",
     });
 
     expect(config).not.toHaveProperty("model");
@@ -45,8 +45,8 @@ describe("env model config", () => {
 
       const result = createConfig({
         env: {
-          DRORA_BASE_URL: "https://api.env.example/anthropic",
-          DRORA_MODEL: "env-model",
+          ZCODE_BASE_URL: "https://api.env.example/anthropic",
+          ZCODE_MODEL: "env-model",
         },
         userConfigPath: path,
       });

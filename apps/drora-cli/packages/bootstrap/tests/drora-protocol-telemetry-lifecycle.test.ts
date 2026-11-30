@@ -16,6 +16,7 @@ const telemetryMocks = vi.hoisted(() => ({
   closeMcp: vi.fn(async () => {}),
   emitMcpOnStart: false,
   emitToolOnAppCreate: false,
+  appOptions: [] as Array<{ mcpStartupPolicy?: string }>,
   disposeProcessProviderRegistryRuntime: vi.fn(),
   disposeProviderRegistryRuntime: vi.fn(),
   prepareModelTelemetryEnv: vi.fn(async (env: Record<string, string | undefined>) => env),
@@ -151,6 +152,7 @@ vi.mock("../src/app/create-app.js", async (importOriginal) => {
     ...original,
     async createDroraApp(options: Parameters<typeof original.createDroraApp>[0]) {
       telemetryMocks.createdApp(options);
+      telemetryMocks.appOptions.push(options ?? {});
       if (telemetryMocks.emitToolOnAppCreate)
         options.onToolExecResource?.({
           platform: "linux",
@@ -186,6 +188,7 @@ describe("Drora Protocol telemetry lifecycle", () => {
     telemetryMocks.preparationOwners = [];
     telemetryMocks.discoveryOwners = [];
     telemetryMocks.preparationOptions = [];
+    telemetryMocks.appOptions = [];
   });
 
   it("does not enable the plugin startup budget or emit a degraded notification", async () => {
@@ -300,6 +303,15 @@ describe("Drora Protocol telemetry lifecycle", () => {
     ]);
   });
 
+  it("桌面协议入口按交互会话请求 background MCP 启动", async () => {
+    // 复用回调测试的短路：App 装配处抛错，避免真实装配，只看入口传入的选项。
+    telemetryMocks.emitToolOnAppCreate = true;
+    await runProtocolAgent(undefined, [], true);
+    expect(telemetryMocks.appOptions.map((options) => options.mcpStartupPolicy)).toEqual([
+      "background",
+    ]);
+  });
+
   it("Protocol 关闭时释放完整 Process Provider Registry Runtime owner", async () => {
     await runProtocolAgent(undefined);
 
@@ -328,11 +340,11 @@ async function runProtocolAgent(
     else input.end();
     await runDroraProtocolAgent({
       env: {
-        DRORA_LOG_DIR: join(root, "log"),
-        DRORA_SESSION_DB_PATH: join(root, "session.sqlite"),
-        DRORA_STORAGE_DIR: root,
+        ZCODE_LOG_DIR: join(root, "log"),
+        ZCODE_SESSION_DB_PATH: join(root, "session.sqlite"),
+        ZCODE_STORAGE_DIR: root,
         ...providerEnv,
-        ...(runtimeSurface ? { DRORA_TELEMETRY_RUNTIME_SURFACE: runtimeSurface } : {}),
+        ...(runtimeSurface ? { ZCODE_TELEMETRY_RUNTIME_SURFACE: runtimeSurface } : {}),
       },
       input,
       output: new Writable({

@@ -6,7 +6,7 @@ import {
   REWARDS_PARTITION,
   resolveRewardsOrigin,
   toZhOrEnLocale,
-  DRORA_ENV,
+  ZCODE_ENV,
   type RewardsContext,
 } from "@drora/shared";
 import { useServices } from "@/hooks/useServices.js";
@@ -41,12 +41,12 @@ export function RewardsWebview({ onClose }: { onClose: () => void }) {
     ? "zai-dark"
     : "zai-light";
   const env = import.meta.env;
-  const policy = { dev: env.DEV, e2e: env.VITE_DRORA_E2E_STORE_BRIDGE === "1" };
+  const policy = { dev: env.DEV, e2e: env.VITE_ZCODE_E2E_STORE_BRIDGE === "1" };
   const [url] = useState(() =>
     buildRewardsUrl(
       resolveRewardsOrigin({
         ...policy,
-        env: DRORA_ENV,
+        env: ZCODE_ENV,
         override:
           typeof env.VITE_REWARDS_WEBVIEW_ORIGIN === "string"
             ? env.VITE_REWARDS_WEBVIEW_ORIGIN

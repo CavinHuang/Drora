@@ -17,7 +17,6 @@ import { readBackgroundBashOutputFromOwner } from "./background-work-owner.js";
 import {
   isConversationRealUserTurnStarter,
   parseRemoteWorkspaceIdentity,
-  KNOWLEDGE_EVIDENCE_GUARDS,
   type DroraSessionContextUsage,
   type DroraWorkspaceRef,
 } from "@drora/shared";
@@ -275,8 +274,6 @@ interface InputCommandForAdmission {
   fallbackReasonCode?: string;
   highspeed?: ConversationInputIntent["highspeed"];
   provenance?: ConversationInputIntent["provenance"];
-  /** W03：sendText payload 的 opaque evidence 引用，随 durable 账本与 queue item 存活。 */
-  evidenceRefs?: ConversationInputIntent["evidenceRefs"];
 }
 
 type ResolveAdmissionRowTarget = (
@@ -352,7 +349,6 @@ export function resolveInputCommandForAdmission(
       inputOrigin?: "desktop" | "mobile";
       conversationQuotes?: import("@drora/contracts").TurnInputIntentMetadata["conversationQuotes"];
       botGroupSource?: ConversationInputIntent["botGroupSource"];
-      evidenceRefs?: ConversationInputIntent["evidenceRefs"];
     };
     return {
       kind: envelope.type,
@@ -365,7 +361,6 @@ export function resolveInputCommandForAdmission(
       ...(payload.inputOrigin ? { inputOrigin: payload.inputOrigin } : {}),
       ...(payload.conversationQuotes ? { conversationQuotes: payload.conversationQuotes } : {}),
       ...(payload.botGroupSource ? { botGroupSource: payload.botGroupSource } : {}),
-      ...(payload.evidenceRefs ? { evidenceRefs: payload.evidenceRefs } : {}),
     };
   }
   if (envelope.type === "compact") {
@@ -815,10 +810,6 @@ export function createConversationV4Gateway(
     // 同一登记表实例：broker（旧目录）注册反向请求 deferred，
     // v4 resolveInteraction handler 经此投递应答（v4 原生基础设施，非过渡钩子）。
     interactions: context.v4Interactions,
-    // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6/C8）：
-    // knowledgeEvidenceVerifier（生产 gate）已随 CLI gate 拆除；不再注入。
-    // 携带 evidenceRefs 的旧持久化条目由 evidence-admission 的 D9 legacy 探测器
-    // fail-closed 拒绝（legacy_evidence_unverifiable），普通输入不受影响。
     logger: {
       info: (message, fields) => context.logger?.info(message, fields),
       warn: (message, fields) => context.logger?.warn(message, fields),
@@ -880,7 +871,7 @@ export function createConversationV4Gateway(
       const routingMode = context.v4Gateway?.getInputRoutingMode(sessionId) ?? null;
       // 这是执行前账本的“预计投递边界”；TurnSteerQueued 会用实际 delivery/回退原因
       // 幂等更新同一记录。startNow 不能伪装成 queue，否则重启 discarded 的诊断事实失真。
-      const rawRequestedDelivery =
+      const requestedDelivery =
         input.requestedDelivery ??
         (kind === "compact" && routingMode !== null && routingMode !== "startNow"
           ? "queue"
@@ -889,18 +880,12 @@ export function createConversationV4Gateway(
             : routingMode === "guide" && kind === "sendText"
               ? "guide"
               : "startNow");
-      // W03 §5.3：证据输入禁用 guide/steer（无执行时复验点）——账本与 handler 的
-      // resolveEvidenceSafeDelivery 保持同一裁决，否则账本会记录一个不会发生的投递。
-      const evidenceGuarded = (input.evidenceRefs?.length ?? 0) > 0;
-      const evidenceGuideFallback = evidenceGuarded && rawRequestedDelivery === "guide";
-      const requestedDelivery = evidenceGuideFallback ? "queue" : rawRequestedDelivery;
       const attachmentRefs = input.attachments;
-      const fallbackReasonCode = evidenceGuideFallback
-        ? KNOWLEDGE_EVIDENCE_GUARDS.guideForbidden
-        : (input.fallbackReasonCode ??
-          (requestedDelivery === "guide" && attachmentRefs.length > 0
-            ? "guide.attachmentsUnsupported"
-            : undefined));
+      const fallbackReasonCode =
+        input.fallbackReasonCode ??
+        (requestedDelivery === "guide" && attachmentRefs.length > 0
+          ? "guide.attachmentsUnsupported"
+          : undefined);
       const admittedDelivery =
         input.admittedDelivery ??
         (fallbackReasonCode
@@ -920,7 +905,6 @@ export function createConversationV4Gateway(
         ...(input.genUiContext !== undefined ? { genUiContext: input.genUiContext } : {}),
         attachments: attachmentRefs,
         ...(input.sharedContextRefs ? { sharedContextRefs: input.sharedContextRefs } : {}),
-        ...(input.evidenceRefs ? { evidenceRefs: input.evidenceRefs } : {}),
         delivery: {
           requested: requestedDelivery,
           admitted: admittedDelivery,
@@ -960,9 +944,6 @@ export function createConversationV4Gateway(
               : {}),
             ...(conversationInputIntent.sharedContextRefs
               ? { sharedContextRefs: conversationInputIntent.sharedContextRefs }
-              : {}),
-            ...(conversationInputIntent.evidenceRefs
-              ? { evidenceRefs: conversationInputIntent.evidenceRefs }
               : {}),
           },
           conversationInputIntent,
@@ -1604,6 +1585,7 @@ export function createConversationV4Gateway(
         ...(session.lastOutcome ? { lastOutcome: session.lastOutcome } : {}),
         sessionEnded: true,
         hasBackgroundWork: false,
+        hasCompactWork: false,
         lastActivityAt: session.time?.updated ?? 0,
         createdAt: session.time?.created ?? 0,
       });
@@ -1845,6 +1827,8 @@ export function createConversationV4Gateway(
         method: V4_NOTIFICATIONS.conversationTelemetryFact,
         params: fact,
       }),
+    emitTurnAdmissionTelemetry: (fact) =>
+      context.notify({ method: V4_NOTIFICATIONS.turnAdmissionTelemetry, params: fact }),
     emitModelRequestMetrics: (fact) =>
       context.notify({ method: V4_NOTIFICATIONS.modelRequestMetrics, params: fact }),
     emitPluginUiToolResult: (result) =>
@@ -2154,6 +2138,8 @@ export function createConversationV4Gateway(
           events: merged.events,
           synthesized: true,
           sourceEventSeq: 0,
+          // 持久历史首帧尚未启动 runtime，也未读取完整 journal；不能把未读取误报为 0。
+          workflowActivityHistory: null,
           ...(source.sharedContextImport
             ? { sharedContextImport: source.sharedContextImport }
             : {}),
@@ -2172,6 +2158,20 @@ export function createConversationV4Gateway(
       // workflow run 的冷回放：journal 回放出的进度
       // 事件前置到内存事件之前——cold merge 已把该类型归为 memory-only 权威（保序进 supplements），
       // 投影经同一个 reducer 归约，`workflowRuns` 因此在重启前后一致。
+      // 在回放和 live buffer 补回前读取完整轻量摘要；每 run 水位防止覆盖更新的内存事实。
+      const workflowActivityHistory =
+        context.sessions.get(sessionId) === record
+          ? await record.app.getWorkflowActivityHistory?.().catch((error) => {
+              // 摘要不是会话正文依赖；读取失败保留 transcript 和 live buffer。
+              context.logger?.warn("v4 hydrate activity history read failed", {
+                event: "drora_protocol.v4.hydrate_activity_history_failed",
+                module: "bootstrap.drora_protocol",
+                sessionId,
+                error: error instanceof Error ? error.message : String(error),
+              });
+              return null;
+            })
+          : undefined;
       const replayed = await replayDynamicWorkflowRunEvents(context, sessionId, record, liveEvents);
       const events = replayed.length === 0 ? liveEvents : [...replayed, ...liveEvents];
       const store = context.deps.sessionStore;
@@ -2258,11 +2258,15 @@ export function createConversationV4Gateway(
       // transcript 可恢复 Agent row，却不能证明 child session 已经落库。
       // 这里在 gateway 的 raw-event buffer 补回前生成校验种子，既排除旧幽灵引用，
       // 又避免异步查询覆盖 seed 之后新到达的 live spawn/stop。
-      const subagents = await listSessionSubagents(
-        context,
-        { sessionId, endedLimit: 1 },
-        persistedMessages,
-      );
+      const subagents = await listSessionSubagents(context, { sessionId }, persistedMessages, true);
+      log?.debug("v4 hydrate seeded persisted subagent outcomes", {
+        sessionId,
+        ended: subagents.ended.items.map(({ childSessionId, status, endedAt }) => ({
+          childSessionId,
+          status,
+          endedAt,
+        })),
+      });
       return {
         events: merged.events,
         // 与合成事件共用本次查询结果；不在后续回填阶段重新读取另一份容量。
@@ -2270,10 +2274,16 @@ export function createConversationV4Gateway(
         // gateway 旧字段名仍叫 synthesized；这里表示投影已由 durable
         // transcript 重物化，需替换 ingest 抢先建的 cold publisher。
         synthesized: merged.usedDurableTranscript,
+        ...(workflowActivityHistory !== undefined ? { workflowActivityHistory } : {}),
         subagentsSeed: {
           revision: subagents.revision,
           childSessionIds: subagents.childSessionIds,
+          parentMessageIdsByChildId: subagents.parentMessageIdsByChildId,
           running: subagents.running,
+          // lost 没有已确认的执行终态，不将它当作完成摘要。
+          ended: subagents.ended.items.flatMap((item) =>
+            item.status === "lost" ? [] : [{ ...item, status: item.status }],
+          ),
         },
         ...(source.sharedContextImport ? { sharedContextImport: source.sharedContextImport } : {}),
         sourceEventSeq,

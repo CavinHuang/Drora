@@ -8,7 +8,7 @@
 // pnpm 安装布局优先（与官方 dev 仓库一致），不可解析时回退到 zcode-cua-plugin
 // 入库的 node_modules 基线（当前为 win32-x64 natives；darwin/linux 目标需 desktop
 // 安装 sharp 或基线含对应 @img 包，缺失即 fail-closed 报错）。
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 function resolveVirtualStoreRoots(packageRoot) {
@@ -250,6 +250,10 @@ export function resolvePackagedSharpDir({
   return resolve(resourcesDir, "glm", pluginRelativePath, "node_modules", "sharp");
 }
 
+/**
+ * Resolve the absolute path of the staged per-platform native binary
+ * (e.g. `@img/sharp-darwin-arm64`) so tests/afterPack can assert its presence.
+ */
 export function resolvePackagedSharpNativeDir({
   resourcesDir,
   targetPlatform,

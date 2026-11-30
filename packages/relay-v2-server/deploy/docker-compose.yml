@@ -9,9 +9,9 @@
 #    NPM_REGISTRY 切镜像源,见 Dockerfile 头注释),无需宿主先建 dist。
 #    构建镜像需要网络拉取 node/caddy 基础镜像。
 # 2. 构建并填充手机页面静态资源(spec §8.2/§8.3)。注意 spec §8.2 实测注记:vite define 链
-#    消费无 VITE_ 前缀的 DRORA_ENDPOINT_ORIGIN,两个键必须同时设置,否则 OAuth redirect
+#    消费无 VITE_ 前缀的 ZCODE_ENDPOINT_ORIGIN,两个键必须同时设置,否则 OAuth redirect
 #    会静默烘焙官方域;产物校验:pnpm --filter @drora/relay-v2-server run verify:v4-build
-#      VITE_DRORA_ENDPOINT_ORIGIN=https://自建域 DRORA_ENDPOINT_ORIGIN=https://自建域 \
+#      VITE_ZCODE_ENDPOINT_ORIGIN=https://自建域 ZCODE_ENDPOINT_ORIGIN=https://自建域 \
 #        pnpm build:web-remote-control:v4
 #      cp -R packages/web/dist/. deploy/web-remote-control/  # 挂载点 ./web-remote-control
 # 3. 在 deploy/ 下准备 .env(全部可省略,默认值=spec §9),至少复核:

@@ -10,6 +10,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { spawnCancellableStep, startStepExecution } from "./e2e-step-process.mjs";
 import { normalizeE2EDesktopBuildEnv } from "./ensure-e2e-desktop-build.mjs";
+import { PREINSTALLED_ENTRY_SHIM_PROCESS_TIMEOUT_MS } from "./build-windows-preinstalled-entry-shim.mjs";
 import { isFormalSpecAdmittedByEnvironment } from "./e2e-formal-spec-selection.mjs";
 
 const RUNNER_SHARD_ARG_PREFIX = "--shards=";
@@ -38,7 +39,7 @@ function splitRunnerArgs(args) {
 }
 
 function isTargetedRun(args, env) {
-  const requestedSpec = env.DRORA_E2E_SPEC?.trim();
+  const requestedSpec = env.ZCODE_E2E_SPEC?.trim();
   return (
     Boolean(requestedSpec) ||
     args.some(
@@ -52,8 +53,8 @@ function isTargetedRun(args, env) {
 
 function isManualReviewRun(args, env) {
   return (
-    env.DRORA_E2E_MANUAL_REVIEW?.trim() === "1" ||
-    args.concat(env.DRORA_E2E_SPEC ?? "").some((arg) => arg.includes("/manual-review/"))
+    env.ZCODE_E2E_MANUAL_REVIEW?.trim() === "1" ||
+    args.concat(env.ZCODE_E2E_SPEC ?? "").some((arg) => arg.includes("/manual-review/"))
   );
 }
 
@@ -77,9 +78,9 @@ export function resolveWindowsE2EShardTotal({
     return explicitShardTotal;
   }
 
-  const envShardTotal = env.DRORA_E2E_SHARD_TOTAL?.trim();
+  const envShardTotal = env.ZCODE_E2E_SHARD_TOTAL?.trim();
   if (envShardTotal) {
-    return readPositiveInteger(envShardTotal, "DRORA_E2E_SHARD_TOTAL");
+    return readPositiveInteger(envShardTotal, "ZCODE_E2E_SHARD_TOTAL");
   }
 
   // 修复原因：按机器资源自动启用多 shard 会让无参数命令产生隐式并发，既不便于
@@ -160,15 +161,15 @@ export function createWindowsE2ERunId({ timestamp, processId, entropy }) {
 
 function createBuildEnv(env) {
   const { NODE_OPTIONS: _nodeOptions, ...buildEnv } = env;
-  // 修复原因：从 Drora 客户端 shell 运行时，构建会继承 DRORA_ENV=production / DRORA_BASE_URL，
+  // 修复原因：从 Drora 客户端 shell 运行时，构建会继承 ZCODE_ENV=production / ZCODE_BASE_URL，
   // 把它们固化进 agent 与桌面包，导致 E2E 打生产域、fixture endpoint 失效。
   return normalizeE2EDesktopBuildEnv({
     ...buildEnv,
     PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
-    VITE_DRORA_E2E_STORE_BRIDGE: "1",
+    VITE_ZCODE_E2E_STORE_BRIDGE: "1",
     // Windows full E2E 反复执行时复用 Turbo 内容缓存；冷缓存仍按依赖图构建，
     // targeted/non-Windows 路径不会经过父 runner 的 sharded build env。
-    DRORA_DESKTOP_AGENT_BUILD_MODE: env.DRORA_DESKTOP_AGENT_BUILD_MODE ?? "turbo",
+    ZCODE_DESKTOP_AGENT_BUILD_MODE: env.ZCODE_DESKTOP_AGENT_BUILD_MODE ?? "turbo",
   });
 }
 
@@ -188,16 +189,16 @@ export function createWindowsE2EShardPlan({
   // 修复原因：只有 ISO 毫秒的自动 ID 会让同毫秒启动的 runner 共享 HOME/artifact/network。
   // 显式 ID 保持原语义；自动 ID 同时加入 PID 和随机熵，测试可注入固定值稳定验证。
   const runId =
-    env.DRORA_E2E_RUN_ID?.trim() ||
+    env.ZCODE_E2E_RUN_ID?.trim() ||
     createWindowsE2ERunId({
       entropy: runIdEntropy ?? randomBytes(8).toString("hex"),
       processId,
       timestamp: runIdTimestamp,
     });
   const artifactRoot = resolve(
-    env.DRORA_E2E_ARTIFACT_DIR?.trim() || join(desktopDir, ".e2e-artifacts", runId),
+    env.ZCODE_E2E_ARTIFACT_DIR?.trim() || join(desktopDir, ".e2e-artifacts", runId),
   );
-  const explicitHomeRoot = env.DRORA_E2E_HOME_DIR?.trim();
+  const explicitHomeRoot = env.ZCODE_E2E_HOME_DIR?.trim();
   // 修复原因：单 shard runner 也可能并发启动；默认 HOME 若固定为 `.e2e-home`，
   // 不同 runId 会互相清理进程和状态。显式 HOME 保持调用方语义，默认 HOME 才追加 runId。
   const homeRoot = resolve(explicitHomeRoot || join(desktopDir, `.e2e-home-${runId}`));
@@ -209,26 +210,46 @@ export function createWindowsE2EShardPlan({
     !wdioArgs.some((arg) => arg === "--exclude" || arg.startsWith("--exclude="));
   const buildEnv = createBuildEnv(env);
 
-  const buildSteps = sharded
-    ? [
-        {
-          id: "build-desktop",
-          kind: "build",
-          command: process.execPath,
-          args: [join(desktopDir, "scripts/ensure-e2e-desktop-build.mjs")],
-          cwd: repoRoot,
-          env: buildEnv,
-        },
-        {
-          id: "build-agent",
-          kind: "build",
-          command: process.execPath,
-          args: [join(repoRoot, "scripts/build-desktop-agent-cli.mjs")],
-          cwd: repoRoot,
-          env: buildEnv,
-        },
-      ]
-    : [];
+  const buildSteps = [
+    ...(platform === "win32"
+      ? [
+          {
+            id: "prepare-windows-entry-shim",
+            kind: "build",
+            command: process.execPath,
+            args: [
+              join(desktopDir, "scripts/build-windows-preinstalled-entry-shim.mjs"),
+              "--ensure",
+            ],
+            cwd: repoRoot,
+            env: buildEnv,
+            timeoutMs: PREINSTALLED_ENTRY_SHIM_PROCESS_TIMEOUT_MS,
+            killProcessTree: true,
+            killSignal: "SIGKILL",
+          },
+        ]
+      : []),
+    ...(sharded
+      ? [
+          {
+            id: "build-desktop",
+            kind: "build",
+            command: process.execPath,
+            args: [join(desktopDir, "scripts/ensure-e2e-desktop-build.mjs")],
+            cwd: repoRoot,
+            env: buildEnv,
+          },
+          {
+            id: "build-agent",
+            kind: "build",
+            command: process.execPath,
+            args: [join(repoRoot, "scripts/build-desktop-agent-cli.mjs")],
+            cwd: repoRoot,
+            env: buildEnv,
+          },
+        ]
+      : []),
+  ];
 
   const children = Array.from({ length: shardTotal }, (_, offset) => {
     const shardIndex = offset + 1;
@@ -248,22 +269,22 @@ export function createWindowsE2EShardPlan({
         : join(desktopDir, `.e2e-home-${runId}`);
     const childEnv = {
       ...env,
-      DRORA_E2E_HOME_DIR: childHomeDir,
-      DRORA_E2E_RUN_ID: childRunId,
-      DRORA_E2E_ARTIFACT_DIR: artifactDir,
-      DRORA_E2E_NETWORK_CAPTURE_DIR: sharded
+      ZCODE_E2E_HOME_DIR: childHomeDir,
+      ZCODE_E2E_RUN_ID: childRunId,
+      ZCODE_E2E_ARTIFACT_DIR: artifactDir,
+      ZCODE_E2E_NETWORK_CAPTURE_DIR: sharded
         ? join(artifactDir, "network-capture")
         : resolve(
-            env.DRORA_E2E_NETWORK_CAPTURE_DIR?.trim() || join(artifactDir, "network-capture"),
+            env.ZCODE_E2E_NETWORK_CAPTURE_DIR?.trim() || join(artifactDir, "network-capture"),
           ),
       ...(sharded
         ? {
-            DRORA_E2E_SKIP_BUILD: "1",
-            DRORA_E2E_SKIP_AGENT_BUILD: "1",
+            ZCODE_E2E_SKIP_BUILD: "1",
+            ZCODE_E2E_SKIP_AGENT_BUILD: "1",
           }
         : {}),
       ...(useWeightedSpecBuckets
-        ? { DRORA_E2E_SPEC: weightedSpecBuckets[offset].specs.join(",") }
+        ? { ZCODE_E2E_SPEC: weightedSpecBuckets[offset].specs.join(",") }
         : {}),
     };
 

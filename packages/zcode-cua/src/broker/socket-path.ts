@@ -101,6 +101,10 @@ export function resolveBrokerSocketPath(
 export const BROKER_SOCKET_ENV_NAME = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
 export const BROKER_UNAVAILABLE_ENV_NAME = "ZCODE_CUA_PERMISSION_BROKER_UNAVAILABLE";
 
+/** 进程内 broker 的固定 socket 标识（对齐上游 0.6.6，官方 dist/broker/socketPath.js 同值）；
+ *  S4 的 node-repl-host server.ts 静态导入，经根 broker-socket-path.js 公共出口再导出。 */
+export const IN_PROCESS_BROKER_SOCKET = "in-process";
+
 // —— 草稿混淆名别名（server 模块尚未完成语义化，保持原导入可解析） ——
 export {
   mintBrokerSocketPath as Uu,

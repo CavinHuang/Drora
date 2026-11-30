@@ -19,9 +19,11 @@ export function yh(e = process.env) {
     let t = e[pre]?.trim().toLowerCase();
     return t === "1" || t === "true" || t === "on";
 }
-// 修复原因（2026-11-10 第二轮 R7.2）：钉扎 buildId 停在 3.14.3 线（官方 3.17.2 out/host
-// Mx="pipeline-326130-a2d1ba73" @~729600；本仓 0.6.5 切段 :6943 同钉 326130，同仓新旧并存）。
-export var WC = "pipeline-326130-a2d1ba73";
+// 0.6.6 对齐（2026-11-21，官方 3.19.1 node-repl-host dist/mcp/server.js 引擎切段）：
+// 官方 ZCODE_CUA_HELPER_BUILD_ID 钉扎由 "pipeline-326130-a2d1ba73"（3.17.2/0.6.5 切段
+// :6943 同钉）改为 "pipeline-346289-60f20117"。历史注记（2026-11-10 R7.2）：326130 曾是
+// 3.14.3 线钉扎，0.6.5 沿用；0.6.6 随引擎晋升换代到 346289 线。
+export var WC = "pipeline-346289-60f20117";
 export var yre = 3e4, YU = 12e4, ws = new Map();
 export function wre(e) {
     return Bu(e);

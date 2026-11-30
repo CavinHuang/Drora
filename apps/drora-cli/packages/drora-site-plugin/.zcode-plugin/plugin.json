@@ -16,9 +16,9 @@
     "sites": {
       "type": "stdio",
       "command": "node",
-      "args": ["${DRORA_PLUGIN_ROOT}/dist/server.mjs"],
+      "args": ["${ZCODE_PLUGIN_ROOT}/dist/server.mjs"],
       "auth": {
-        "type": "drora_official",
+        "type": "zcode_official",
         "provider": "jwt_token"
       }
     }

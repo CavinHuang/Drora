@@ -9,8 +9,8 @@ import type {
   PluginManifest,
   PluginOptionValues,
 } from "@drora/contracts";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
-import { DRORA_PLUGIN_ID_ENV_KEY } from "@drora/shared";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_PLUGIN_ID_ENV_KEY } from "@drora/shared";
 import type { LoadedPlugin } from "./types.js";
 import {
   isNotFoundError,
@@ -29,9 +29,14 @@ export async function loadPluginMcpServerDefinitions(input: {
   diagnostics: PluginDiagnostic[];
   loaded: LoadedPlugin;
 }): Promise<Record<string, unknown>> {
-  const fromFile = await loadMcpServersFromFile(join(input.loaded.rootPath, ".mcp.json"), input);
-  const fromManifest = await loadMcpServersFromSpec(input.loaded.manifest.mcpServers, input);
-  return { ...fromFile, ...fromManifest };
+  const servers: Record<string, unknown> = {};
+  // 按声明顺序串行读取，后声明的同名 server 覆盖先声明的。
+  for (const source of pluginMcpSources(input))
+    Object.assign(
+      servers,
+      typeof source === "string" ? await loadMcpServersFromFile(source, input) : source,
+    );
+  return servers;
 }
 
 export function resolvePluginMcpServers(input: {
@@ -74,14 +79,25 @@ function toNamespacedServerName(loaded: LoadedPlugin, serverName: string): strin
   return `plugin:${loaded.manifest.name}:${serverName}`;
 }
 
-async function loadMcpServersFromSpec(
+/** 插件发现与 MCP 配置加载共用声明顺序和路径校验，读取方式由调用方决定。 */
+export function pluginMcpSources(input: {
+  diagnostics: PluginDiagnostic[];
+  loaded: LoadedPlugin;
+}): Array<string | Record<string, unknown>> {
+  return [
+    join(input.loaded.rootPath, ".mcp.json"),
+    ...mcpSourcesFromSpec(input.loaded.manifest.mcpServers, input),
+  ];
+}
+
+function mcpSourcesFromSpec(
   spec: unknown,
   input: {
     diagnostics: PluginDiagnostic[];
     loaded: LoadedPlugin;
   },
-): Promise<Record<string, unknown>> {
-  if (spec === undefined) return {};
+): Array<string | Record<string, unknown>> {
+  if (spec === undefined) return [];
   if (typeof spec === "string") {
     const path = resolveInside(input.loaded.rootPath, spec);
     if (!path) {
@@ -92,16 +108,14 @@ async function loadMcpServersFromSpec(
         pluginId: input.loaded.id,
         severity: "error",
       });
-      return {};
+      return [];
     }
-    return await loadMcpServersFromFile(path, input);
+    return [path];
   }
   if (Array.isArray(spec)) {
-    const servers: Record<string, unknown> = {};
-    for (const item of spec) Object.assign(servers, await loadMcpServersFromSpec(item, input));
-    return servers;
+    return spec.flatMap((item) => mcpSourcesFromSpec(item, input));
   }
-  return normalizeMcpServersShape(spec, input);
+  return [normalizeMcpServersShape(spec, input)];
 }
 
 async function loadMcpServersFromFile(
@@ -132,7 +146,7 @@ async function loadMcpServersFromFile(
   }
 }
 
-function normalizeMcpServersShape(
+export function normalizeMcpServersShape(
   value: unknown,
   input: {
     diagnostics: PluginDiagnostic[];
@@ -197,7 +211,7 @@ function resolveMcpServerConfig(
   if (!SUPPORTED_MCP_TYPES.has(type)) throw new Error(`Unsupported MCP transport: ${type}`);
   // 修复原因：各 transport 分别重建配置曾漏传 alwaysLoad，导致插件常驻工具被延迟。
   // 通用字段只在此解析；source 按 marketplace 归类，兼容 source 为 cache 的官方 CDN 插件。
-  const official = context.loaded.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE;
+  const official = context.loaded.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE;
   const baseConfig: McpServerConfigBase = {
     alwaysLoad: typeof server.alwaysLoad === "boolean" ? server.alwaysLoad : undefined,
     enabled: typeof server.enabled === "boolean" ? server.enabled : undefined,
@@ -209,13 +223,9 @@ function resolveMcpServerConfig(
         : undefined,
     timeoutMs: typeof server.timeoutMs === "number" ? server.timeoutMs : undefined,
     source: { kind: official ? "builtin" : "plugin" },
-    // g3（specs/obsidian-vault-phase2-true-extraction.md §4/§6/§10-P2）：manifest 工具级
-    // `tools.<toolName>.deferred: true` 声明。形不合规则禁用整台 server（与其他无效配置
-    // 同处置），不静默丢弃——静默会让插件作者以为 deferred 已生效而工具面仍常驻。
-    tools: normalizeManifestToolDeclarations(server.tools, identity.mcpKey),
   };
 
-  // drora_official 允许 http 与 stdio，sse 出现即禁用该 MCP，不静默忽略——静默会让配置作者以为鉴权已生效。
+  // zcode_official 允许 http 与 stdio，sse 出现即禁用该 MCP，不静默忽略——静默会让配置作者以为鉴权已生效。
   //
   // stdio 之所以能放开：请求由插件进程自己发出，身份头随每条出站协议消息的 _meta 下发
   // （见 adapters/src/mcp/index.ts）。sse 没有对应通道，继续拒绝。
@@ -237,9 +247,9 @@ function resolveMcpServerConfig(
     const env = resolveStringRecord(
       {
         CLAUDE_PROJECT_DIR: context.workingDirectory,
-        DRORA_PLUGIN_DATA: context.dataPath,
-        DRORA_PLUGIN_ROOT: context.loaded.rootPath,
-        DRORA_PROJECT_DIR: context.workingDirectory,
+        ZCODE_PLUGIN_DATA: context.dataPath,
+        ZCODE_PLUGIN_ROOT: context.loaded.rootPath,
+        ZCODE_PROJECT_DIR: context.workingDirectory,
         CLAUDE_PLUGIN_DATA: context.dataPath,
         CLAUDE_PLUGIN_ROOT: context.loaded.rootPath,
         ...(isRecord(server.env) ? server.env : {}),
@@ -250,7 +260,7 @@ function resolveMcpServerConfig(
     // 插件 manifest 可自定义 env，但插件身份必须由 resolver 权威写入（loaded.id 来自本地 plugin
     // registry，不是可序列化配置），不能让第三方伪造 official drora-cua 身份后获得只应定向注入给
     // 内置插件的 broker 凭据。manifest env spread 之后覆写，确保 user/manifest 无法覆盖。
-    env[DRORA_PLUGIN_ID_ENV_KEY] = context.loaded.id;
+    env[ZCODE_PLUGIN_ID_ENV_KEY] = context.loaded.id;
     return {
       ...baseConfig,
       type: "stdio",
@@ -386,42 +396,6 @@ function inferMcpType(server: Record<string, unknown>): string {
   return typeof server.command === "string" ? "stdio" : "http";
 }
 
-/**
- * g3：manifest `mcpServers.<server>.tools` 的严格归一化。条目键是 tools/list 的原始
- * tool 名（非 namespaced 名）；每条只接受 `{ deferred?: boolean }`，出现未知形态即抛错
- * 禁用整台 server（fail-closed，与 sse+auth 无效组合同处置），不静默忽略字段——
- * 拼错的声明静默失效会让「deferred 已收敛」变成假象（spec §4 deferred 语义的对偶面）。
- */
-function normalizeManifestToolDeclarations(
-  value: unknown,
-  mcpKey: string,
-): Record<string, { deferred?: boolean }> | undefined {
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) {
-    throw new Error(`MCP server ${mcpKey}: tools declarations must be an object`);
-  }
-  const result: Record<string, { deferred?: boolean }> = {};
-  for (const [toolName, declaration] of Object.entries(value)) {
-    if (!isRecord(declaration)) {
-      throw new Error(`MCP server ${mcpKey}: tools.${toolName} declaration must be an object`);
-    }
-    const deferred = declaration.deferred;
-    if (deferred !== undefined && typeof deferred !== "boolean") {
-      throw new Error(
-        `MCP server ${mcpKey}: tools.${toolName}.deferred must be a boolean, got ${typeof deferred}`,
-      );
-    }
-    // 未知键拒绝：工具级声明面保持最小（只收 deferred），防止悄悄演化出第二配置位。
-    for (const key of Object.keys(declaration)) {
-      if (key !== "deferred") {
-        throw new Error(`MCP server ${mcpKey}: tools.${toolName} has unsupported key "${key}"`);
-      }
-    }
-    result[toolName] = deferred === undefined ? {} : { deferred };
-  }
-  return result;
-}
-
 function requireString(value: unknown, message: string): string {
   if (typeof value === "string" && value.length > 0) return value;
   throw new Error(message);
@@ -447,22 +421,21 @@ function resolveTemplate(
   return value.replace(TEMPLATE_PATTERN, (match, name: string) => {
     switch (name) {
       case "CLAUDE_PLUGIN_ROOT":
-      case "DRORA_PLUGIN_ROOT":
+      case "ZCODE_PLUGIN_ROOT":
         return context.loaded.rootPath;
       case "CLAUDE_PLUGIN_DATA":
-      case "DRORA_PLUGIN_DATA":
+      case "ZCODE_PLUGIN_DATA":
         return context.dataPath;
       case "CLAUDE_PROJECT_DIR":
-      case "DRORA_PROJECT_DIR":
+      case "ZCODE_PROJECT_DIR":
         return context.workingDirectory;
       case "CLAUDE_CODE_SESSION_ID":
       case "CLAUDE_SESSION_ID":
-      case "DRORA_SESSION_ID":
+      case "ZCODE_SESSION_ID":
         throw new PluginVariableError(
           `Plugin variable requires a runtime session context: ${name}`,
         );
       case "CLAUDE_SKILL_DIR":
-      case "DRORA_SKILL_DIR":
       case "ZCODE_SKILL_DIR":
         throw new PluginVariableError(`Plugin variable requires a skill context: ${name}`);
       default:
@@ -485,7 +458,7 @@ function resolveTemplate(
       }
       return String(configValue);
     }
-    if (name.startsWith("DRORA_")) {
+    if (name.startsWith("ZCODE_")) {
       const envValue = context.env[name];
       if (envValue === undefined)
         throw new PluginVariableError(`Missing environment variable: ${name}`);

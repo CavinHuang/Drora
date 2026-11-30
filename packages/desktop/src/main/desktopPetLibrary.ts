@@ -4,12 +4,22 @@ import { randomUUID } from "node:crypto";
 import {
   DESKTOP_PET_CONTRACT as C,
   desktopPetManifestSchema,
+  desktopPetManifestKind,
   desktopPetCharacterIdSchema,
   type DesktopPetLibraryEntry,
   type DesktopPetLibraryResult,
+  type DesktopPetManifest,
 } from "@drora/shared";
 import { validatePetImage } from "./desktopPetImage.js";
 import { desktopPetBuiltinPacks } from "./desktopPetBuiltinPacks.js";
+import {
+  copyDesktopPetVideoPackFiles,
+  desktopPetVideoBuiltinPackWireId,
+  resolveDesktopPetBuiltinVideoPackRoot,
+  validateDesktopPetVideoPack,
+  type DesktopPetVideoPackEntryExtras,
+  type DesktopPetVideoPackPayload,
+} from "../desktop-pet-video/desktopPetVideoProtocol.js";
 
 function isInside(root: string, path: string): boolean {
   const child = relative(root, path);
@@ -33,14 +43,52 @@ async function boundedRead(path: string, limit: number) {
 }
 
 interface LoadedPet {
-  entry: DesktopPetLibraryEntry;
+  entry: DesktopPetLibraryEntry & Partial<DesktopPetVideoPackEntryExtras>;
   directory: string | null;
   bytes: Buffer;
   extension: string;
   image: string;
+  /** kind=video 分支：剪辑只登记相对路径，字节经 drora-pet:// 协议懒加载，永不进 IPC。 */
+  video?: DesktopPetVideoPackPayload;
 }
 
 type PetImageDecoder = (bytes: Buffer) => Promise<{ width: number; height: number }>;
+
+/** kind=video 包的校验路径：EBML 有界预检 + 大小/数量上限，坏包抛错由上层跳过上报。 */
+async function readVideoPack(
+  directory: string,
+  manifest: DesktopPetManifest,
+  folder: string,
+  manifestUpdatedAt: number,
+): Promise<LoadedPet> {
+  const descriptor = await validateDesktopPetVideoPack({
+    directory,
+    manifest,
+    manifestUpdatedAt,
+  });
+  const payload: DesktopPetVideoPackPayload = {
+    clips: descriptor.clips,
+    contentRect: descriptor.contentRect,
+    videoWidth: descriptor.videoWidth,
+    videoHeight: descriptor.videoHeight,
+  };
+  return {
+    directory,
+    bytes: Buffer.alloc(0),
+    image: "",
+    extension: "webm",
+    entry: {
+      id: C.customPrefix + folder,
+      displayName: (manifest.displayName ?? manifest.id ?? folder).slice(0, 160),
+      description: manifest.description?.slice(0, 1000) ?? null,
+      spriteVersionNumber: 1,
+      updatedAt: descriptor.updatedAt,
+      kind: C.kind.video,
+      videoStates: descriptor.providedStates,
+    },
+    video: payload,
+  };
+}
 
 async function readPack(
   root: string,
@@ -50,14 +98,17 @@ async function readPack(
 ): Promise<LoadedPet> {
   const directory = await containedPath(root, folder);
   const manifestPath = await containedPath(directory, manifestName);
+  const manifestStat = await stat(manifestPath);
   const manifest = desktopPetManifestSchema.parse(
     JSON.parse((await boundedRead(manifestPath, 64 * 1024)).toString("utf8")),
   );
+  if (desktopPetManifestKind(manifest) === C.kind.video)
+    return readVideoPack(directory, manifest, folder, manifestStat.mtimeMs);
   const imagePath = await containedPath(directory, manifest.spritesheetPath);
   const bytes = await boundedRead(imagePath, C.maxImageBytes);
   const { version, image, extension } = validatePetImage(bytes, manifest.spriteVersionNumber);
   await validateDecodedImage(bytes, version, decode);
-  const [manifestStat, imageStat] = await Promise.all([stat(manifestPath), stat(imagePath)]);
+  const imageStat = await stat(imagePath);
   return {
     directory,
     bytes,
@@ -81,9 +132,17 @@ async function validateDecodedImage(bytes: Buffer, version: 1 | 2, decode: PetIm
 }
 
 /** Single filesystem owner. Mutations are serialized by the native library command port. */
-export function createDesktopPetLibrary(dataRoot: string, decodeImage: PetImageDecoder) {
+export function createDesktopPetLibrary(
+  dataRoot: string,
+  decodeImage: PetImageDecoder,
+  options?: { builtinVideoPacksRoot?: string | null },
+) {
   const petsRoot = join(dataRoot, C.directory);
   const legacyRoot = join(dataRoot, C.legacyDirectory);
+  // 内置视频包（dayu）根目录：默认解析 app resources（未显式传参时）；不存在则优雅回退不可用。
+  const builtinVideoPacksRoot = resolveDesktopPetBuiltinVideoPackRoot(
+    options?.builtinVideoPacksRoot,
+  );
   let generation = 0;
   const scanRoot = async (root: string, manifest: string, errors: string[]) => {
     const entries = await readdir(root, { withFileTypes: true }).catch(
@@ -113,7 +172,24 @@ export function createDesktopPetLibrary(dataRoot: string, decodeImage: PetImageD
       directoryPath: petsRoot,
       pets: [...unique.values()].sort((a, b) => b.updatedAt - a.updatedAt),
       errors,
+      // 内置视频包（dayu）可达性：根目录解析非空且随包 pet.json 实际存在。选择 UI 据
+      // 此隐藏 BUILTINS 的视频条目——条目可见而 load 不可达会静默回落 Violet，radio
+      // 却显示选中（specs/desktop-pet-video-packs.md：unavailable selections fall back）。
+      bundledVideoPackAvailable: await isBundledVideoPackAvailable(),
     };
+  };
+  /** 内置 dayu 包是否真实可读（排除 flag 关闭或开发态资产未打包时为 false）。 */
+  const isBundledVideoPackAvailable = async (): Promise<boolean> => {
+    if (!builtinVideoPacksRoot) return false;
+    const manifestPath = join(
+      builtinVideoPacksRoot,
+      desktopPetVideoBuiltinPackWireId.slice(C.customPrefix.length),
+      C.manifest,
+    );
+    return await stat(manifestPath).then(
+      () => true,
+      () => false,
+    );
   };
   const load = async (id: string): Promise<LoadedPet | null> => {
     if (!desktopPetCharacterIdSchema.safeParse(id).success) return null;
@@ -145,6 +221,15 @@ export function createDesktopPetLibrary(dataRoot: string, decodeImage: PetImageD
       try {
         return await readPack(legacyRoot, folder, C.legacyManifest, decodeImage);
       } catch {
+        // 内置视频包（specs/desktop-pet-video-packs.md）：资产在 app resources，由打包
+        // 阶段投放；目录尚不存在（如开发态未打包）时按「不可用」优雅返回 null，不崩。
+        if (id === desktopPetVideoBuiltinPackWireId && builtinVideoPacksRoot) {
+          try {
+            return await readPack(builtinVideoPacksRoot, folder, C.manifest, decodeImage);
+          } catch {
+            return null;
+          }
+        }
         return null;
       }
     }
@@ -165,21 +250,28 @@ export function createDesktopPetLibrary(dataRoot: string, decodeImage: PetImageD
     const temporary = join(root, `.import-${randomUUID()}`);
     await mkdir(temporary);
     try {
-      const imageName = `spritesheet.${pet.extension}`;
-      await writeFile(join(temporary, imageName), pet.bytes);
-      await writeFile(
-        join(temporary, C.manifest),
-        JSON.stringify(
-          {
-            displayName: pet.entry.displayName,
-            description: pet.entry.description,
-            spriteVersionNumber: pet.entry.spriteVersionNumber,
-            spritesheetPath: imageName,
-          },
-          null,
-          2,
-        ),
-      );
+      if (pet.video) {
+        // 视频包按目录原样迁移（清单、剪辑与署名文件保持 verbatim，specs/desktop-pet-video-packs.md）；
+        // 校验已在 readPack 完成，这里逐文件有界拷贝，不把剪辑字节聚合进内存。
+        if (!pet.directory) throw new Error("Video pack has no source directory to copy");
+        await copyDesktopPetVideoPackFiles(pet.directory, temporary);
+      } else {
+        const imageName = `spritesheet.${pet.extension}`;
+        await writeFile(join(temporary, imageName), pet.bytes);
+        await writeFile(
+          join(temporary, C.manifest),
+          JSON.stringify(
+            {
+              displayName: pet.entry.displayName,
+              description: pet.entry.description,
+              spriteVersionNumber: pet.entry.spriteVersionNumber,
+              spritesheetPath: imageName,
+            },
+            null,
+            2,
+          ),
+        );
+      }
       await rename(temporary, join(root, folder));
     } catch (error) {
       await rm(temporary, { recursive: true, force: true });
@@ -290,7 +382,13 @@ export function createDesktopPetLibrary(dataRoot: string, decodeImage: PetImageD
     },
     async prepareUpgrade(id: string) {
       const pet = await load(id);
-      if (!pet?.directory || !id.startsWith(C.customPrefix) || pet.entry.spriteVersionNumber !== 1)
+      // v1→v2 升级只适用于精灵图集；视频包没有对应概念（spec：does not apply to video packs）。
+      if (
+        !pet?.directory ||
+        !id.startsWith(C.customPrefix) ||
+        pet.entry.spriteVersionNumber !== 1 ||
+        pet.video
+      )
         throw new Error("Only an available custom v1 pet can be upgraded");
       return { id: pet.entry.id, directoryPath: pet.directory };
     },

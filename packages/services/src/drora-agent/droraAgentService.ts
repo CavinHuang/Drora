@@ -1,6 +1,9 @@
 import {
+  V4_SESSION_DELETION_PREVIEW_BATCH_MAX,
   v4SessionDeletionPreviewSchema,
+  v4SessionDeletionPreviewBatchResultSchema,
   v4SessionDeletionResultSchema,
+  type V4SessionDeletionPreviewBatchItem,
 } from "@drora/shared/drora-protocol-v4";
 import { sessionLifecycleSnapshotSchema, type SessionLifecycleSnapshot } from "@drora/shared";
 import { credentialCipherRequestSchema } from "@drora/shared";
@@ -13,15 +16,18 @@ import {
   isNetworkFailure,
 } from "#src/providers/api/networkErrorClassifier.js";
 import {
-  DRORA_PROVIDER_CONFIG_NETWORK_ERROR,
+  isProjectTokenTransportFailureCode,
+  ZCODE_PROVIDER_CONFIG_NETWORK_ERROR,
+  ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
   droraProviderRuntimeHeadersErrorCode,
 } from "@drora/shared";
 import { RemoteConversationTelemetry } from "#src/conversation-telemetry/remoteConversationTelemetry.js";
+import { toAgentPluginDiscoveryTelemetry } from "#src/plugins/pluginManagementService.js";
 import {
   remoteConversationTelemetryEventSchema,
   type RemoteConversationTelemetryEvent,
 } from "@drora/shared/conversation-telemetry";
-import { resolveWorkspaceTelemetryDetail } from "@drora/shared";
+import { resolveWorkspaceTelemetryDetail, type RendererTelemetryEventPayload } from "@drora/shared";
 import { isAuxiliarySessionKind } from "@drora/shared";
 import { createAppControlReverseRpc } from "#src/app-control/index.js";
 import type { AppControlService } from "#src/app-control/contract.js";
@@ -52,22 +58,6 @@ import {
   requestVerificationInteractionAvailable,
 } from "@drora/shared";
 import { droraMcpUiSamplingResultSchema } from "@drora/shared";
-import {
-  droraPersonaGetApplicationParamsSchema,
-  droraPersonaGetApplicationResultSchema,
-  droraPersonaGetCoreResultSchema,
-  droraPersonaGetLearningOverviewResultSchema,
-  droraPersonaGetOverviewResultSchema,
-  droraPersonaInitializeResultSchema,
-  droraPersonaAllowLearningResultSchema,
-  droraPersonaForgetPreferenceResultSchema,
-  droraPersonaListPreferencesResultSchema,
-  droraPersonaPrepareExportResultSchema,
-  droraPersonaPreviewResultSchema,
-  droraPersonaSavePreferenceResultSchema,
-  droraPersonaSetPolicyResultSchema,
-  droraPersonaUpdateCoreResultSchema,
-} from "@drora/shared";
 import { MCP_APPS_SAMPLING_TRANSPORT_TIMEOUT_MS } from "@drora/shared/mcp-apps";
 import {
   channelReplyRequestSchema,
@@ -81,11 +71,10 @@ import {
   type LocalTtftFacts,
 } from "@drora/shared";
 /* oxlint-disable eslint(max-lines) -- Drora Protocol transport、通知 wiring 和 app-facing session 方法必须共享同一个 client/emitter 上下文。 */
-import {
-  attachPersonaEnabledForCapability,
-  ensureIndependentPlanSupport,
-} from "./independentPlanSupport.js";
+import { ensureIndependentPlanSupport } from "./independentPlanSupport.js";
+import { attachPersonaEnabledForCapability } from "./personaControlSupport.js";
 import { isRemoteInputPredictionEnabled } from "./inputPredictionSwitch.js";
+import { createPersonaControlProxies } from "./personaControlProxies.js";
 import { randomUUID } from "node:crypto";
 import { createTopicResourceBridge } from "./topicResourceBridge.js";
 import { uploadTopicResourceToClient } from "./topicResourceUpload.js";
@@ -109,18 +98,19 @@ import type { OffPeakClientConfig } from "#src/coding-plan-subscription/codingPl
 import {
   subagentRuntimeConfigSchema,
   droraSubagentsReadRuntimeConfigParamsSchema,
+  droraSessionReadReplyLanguageParamsSchema,
   type SubagentRuntimeConfig,
-  DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   formatLogPrefix,
   resolveWorkspaceKey,
   type TraceId,
-  DRORA_AGENT_PROVIDER,
-  DRORA_AGENT_PROVIDER_NOT_READY_CODE,
-  DRORA_AGENT_PROVIDER_NOT_READY_REASON,
-  DRORA_MODEL_REASONING_SEPARATOR,
+  ZCODE_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER_NOT_READY_CODE,
+  ZCODE_AGENT_PROVIDER_NOT_READY_REASON,
+  ZCODE_MODEL_REASONING_SEPARATOR,
   isRemoteWorkspaceIdentity,
-  DRORA_PROTOCOL_NAME,
-  DRORA_PROTOCOL_VERSION,
+  ZCODE_PROTOCOL_NAME,
+  ZCODE_PROTOCOL_VERSION,
   droraMcpListResultSchema,
   droraWorkspaceMcpTrustResultSchema,
   droraPermissionRequestParamsSchema,
@@ -157,7 +147,7 @@ import {
   droraPluginOperationProgressNotificationSchema,
   droraPluginsRestoreBuiltinResultSchema,
   droraPluginsSetEnabledResultSchema,
-  droraPluginsSetHostComponentsEnabledResultSchema,
+  droraPluginsWorkspaceTrustResultSchema,
   droraPluginsCancelOperationResultSchema,
   droraPluginsUninstallResultSchema,
   droraPluginsValidateResultSchema,
@@ -181,7 +171,6 @@ import {
   summarizeOfficialMcpIdentityHeaders,
   droraProtocolEmptyResultSchema,
   droraProtocolMethods,
-  droraModelCapabilityGenerateImageParamsSchema,
   droraProtocolNotifications,
   droraMcpTelemetryEventSchema,
   droraMcpResourceSamplesSchema,
@@ -221,6 +210,7 @@ import {
   applyDynamicWorkflowUserMode,
   createDynamicWorkflowClientConfig,
   DEFAULT_DYNAMIC_WORKFLOW_MODE,
+  DYNAMIC_WORKFLOW_MODE_ON_FETCH_FAILURE,
   isDynamicWorkflowModeEnabled,
   normalizeDynamicWorkflowMode,
   type AgentLaneResourceSample,
@@ -231,7 +221,6 @@ import {
   type DroraPluginOperationProgressNotification,
   type DroraTaskMode,
 } from "@drora/shared";
-import type { ImageGenerationResult } from "#src/model-capabilities/node.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import { createOfficialMcpIssuanceAudit } from "#src/official-mcp/officialMcpIssuanceAudit.js";
 import type {
@@ -239,15 +228,10 @@ import type {
   IAccountRequestAuthService,
 } from "#src/model-provider/accountRequestAuthService.js";
 import {
-  isStartPlanAccountAccess,
-  mergeStartPlanCaptchaHeaders,
-  type StartPlanCaptchaResolver,
-} from "#src/model-provider/startPlanCaptchaHeaders.js";
-import {
   mergeAutomationMutationToolDenylist,
   mergeOffPeakMutationToolDenylist,
 } from "#src/drora-agent/automationToolPolicy.js";
-import { DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
+import { ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE } from "./droraAgent.js";
 import { createContextCompositionClient } from "#src/drora-agent/contextCompositionClient.js";
 import {
   createPluginHostQueriesClient,
@@ -305,7 +289,7 @@ import type {
   DroraAgentSetModeParams,
   DroraAgentSetModelParams,
   DroraAgentSetPluginEnabledParams,
-  DroraAgentSetHostComponentsEnabledParams,
+  DroraAgentSetWorkspacePluginTrustParams,
   DroraAgentSetThoughtLevelParams,
   DroraAgentPluginReferenceCatalogParams,
   DroraAgentSkillReferenceCatalogParams,
@@ -389,6 +373,7 @@ import {
   parseWorkspaceConfigTopic,
   conversationTopicWireCandidateSchema,
   conversationTelemetryFactSchema,
+  turnAdmissionTelemetrySchema,
   cuaPermissionObservationSchema,
   sessionsIndexTopic,
   sessionsIndexReconcileResultSchema,
@@ -433,11 +418,11 @@ import {
   workspaceConfigTopic,
   workspaceConfigTopicWireCandidateSchema,
   utf8JsonByteLength,
-  DRORA_ATTACHMENT_FAULT_CODES,
+  ZCODE_ATTACHMENT_FAULT_CODES,
   DroraAttachmentFaultError,
   type CommandAck,
   type ConversationTopicWireCandidate,
-  type ConversationTelemetryFact,
+  type ConversationTelemetryInput,
   type SessionsIndexTopicWireCandidate,
   type WorkspaceConfigTopicWireCandidate,
   type CommandEnvelope,
@@ -488,8 +473,6 @@ const MCP_STATUS_LANE_IDLE_TIMEOUT_MS = 5 * 60_000;
 // 官方 Claude marketplace 首次接入需要 clone/copy GitHub 仓库，30s 默认协议超时会杀掉健康 agent。
 // 插件市场管理属于低频网络 I/O 操作，单独放宽超时，不影响普通会话消息的实时失败边界。
 const PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS = 5 * 60_000;
-/** Persona 管理请求超时：管理域 store 预算 5s（合同 §2），30s 覆盖控制进程冷启动。 */
-const PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS = 30_000;
 /** 资源管理器每秒刷新；子进程映射是纯内存请求，超时就当本轮无映射，不能拖慢采样节拍。 */
 const CHILD_PROCESSES_REQUEST_TIMEOUT_MS = 800;
 const PLUGIN_OPERATION_CANCEL_REQUEST_TIMEOUT_MS = 5_000;
@@ -973,7 +956,7 @@ function formatModelSelectionForLog(ref: ModelSelection | undefined): string | n
 
   const base = `${ref.providerId}/${ref.modelId}`;
   const reasoningLevel = ref.options?.reasoningLevel;
-  return reasoningLevel ? `${base}${DRORA_MODEL_REASONING_SEPARATOR}${reasoningLevel}` : base;
+  return reasoningLevel ? `${base}${ZCODE_MODEL_REASONING_SEPARATOR}${reasoningLevel}` : base;
 }
 
 function sessionEventKey(params: DroraAgentSessionTarget): string {
@@ -1102,14 +1085,14 @@ function sessionNotResidentError(sessionId: string): Error {
 }
 
 function createRuntimeUnavailableError(params: DroraAgentWorkspaceTarget): Error & {
-  code: typeof DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+  code: typeof ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   workspaceKey: string;
 } {
   const error = new Error("Drora Agent runtime is not running.") as Error & {
-    code: typeof DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+    code: typeof ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
     workspaceKey: string;
   };
-  error.code = DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE;
+  error.code = ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE;
   error.workspaceKey = resolveWorkspaceKey(params);
   return error;
 }
@@ -1172,23 +1155,9 @@ interface CreateDroraAgentServiceBaseOptions extends Omit<
 > {
   /** 仅供 MCP 状态探测进程使用，不能把空闲回收传给 chat。 */
   mcpStatusIdleTimeoutMs?: number;
-  // P7 本体清除（spec §1-C7）：knowledgeQuerySource thunk option 随本体 knowledge 栈
-  // 拆除（agent 侧检索走插件 knowledge MCP server，本体无反向分发通道）。
-  /**
-   * agent 内置文生图入口（specs/model-capabilities.md §6）：返回 null = 本 host 无
-   * 画图服务（未注入档案服务/远程降级），modelCapability/generateImage 分发回 -32601，
-   * CLI 翻译为固定不可用文案。
-   */
-  imageGenerationSource?: () => {
-    generate(request: { prompt: string; size?: string }): Promise<ImageGenerationResult>;
-  } | null;
+  /** Desktop Host 注入：Agent 插件推荐事实在此单点转成插件业务埋点。 */
+  reportPluginTelemetryEvent?: (event: RendererTelemetryEventPayload) => void;
   accountProviderConfigSource?: ProviderSource<AccountProviderConfigSnapshot>;
-  /**
-   * Start Plan 人机验证凭证采集（阿里云 WAF 3007 的解法，见 specs/start-plan-captcha-verification.md）。
-   * 桌面本地装配经 parentPort 桥调 main 隐藏窗口；远端 authority / web server 不注入，
-   * Start Plan 请求保持无验证头的现状行为（WAF 3007 透出）。
-   */
-  startPlanCaptchaResolver?: StartPlanCaptchaResolver;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   modelSelectionReadinessSource?: ModelSelectionReadinessSource;
@@ -1197,6 +1166,11 @@ interface CreateDroraAgentServiceBaseOptions extends Omit<
     workspacePath: string;
     workspaceIdentity?: string;
   }) => Promise<SubagentRuntimeConfig>;
+  /**
+   * Agent 回复语言（同步、只读内存，null 为未设置），应答 CLI 的 session/readReplyLanguage。
+   * 只有 Desktop Host 注入（值由 Main 持有并推送）；未注入的 Host（远端、Web）回答 null。
+   */
+  resolveReplyLanguage?: () => string | null;
   sessionRuntimePreferencesAuthority?: "local" | "external";
   prepareProjectExecution?: (
     projectId: string,
@@ -1543,13 +1517,17 @@ export function createDroraAgentService(
   }>();
   const conversationFrameEmitters = new Map<string, Emitter<ConversationTopicWireCandidate>>();
   const localTtftFactsEmitter = new Emitter<{ workspaceKey: string; facts: LocalTtftFacts }>();
-  const conversationTelemetryFactEmitters = new Map<string, Emitter<ConversationTelemetryFact>>();
+  const conversationTelemetryFactEmitters = new Map<string, Emitter<ConversationTelemetryInput>>();
   const contextComposition = createContextCompositionClient({
+    onModelRequestMetrics: (workspace, fact) => {
+      if (!collectRemoteConversationFact(workspace, fact))
+        getConversationTelemetryFactEmitter(workspace).fire(fact);
+    },
     getExistingClient: (target) => getReadOnlyClient(target, "existing-only"),
     isRuntimeUnavailableError: (error) =>
       error instanceof Error &&
       "code" in error &&
-      error.code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+      error.code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
     resolveWorkspaceKey,
     logger,
   });
@@ -1562,7 +1540,7 @@ export function createDroraAgentService(
   const remoteConversationTelemetry = new Map<string, RemoteConversationTelemetry>();
   function collectRemoteConversationFact(
     workspace: DroraAgentWorkspaceTarget,
-    fact: ConversationTelemetryFact,
+    fact: ConversationTelemetryInput,
   ): boolean {
     const key = resolveWorkspaceKey(workspace);
     let collector = remoteConversationTelemetry.get(key);
@@ -1704,6 +1682,7 @@ export function createDroraAgentService(
   }
 
   const clientDisposables = new WeakMap<DroraProtocolClient, IDisposable[]>();
+  const runtimePreferencesV2Clients = new WeakSet<DroraProtocolClient>();
   const pendingPermissions = new Map<string, PendingPermissionRequest>();
   const pendingUserInputs = new Map<string, PendingPermissionRequest>();
   // 内存诊断计数器：只读各 per-session 镜像表的 size。
@@ -1827,45 +1806,6 @@ export function createDroraAgentService(
     });
   }
 
-  /**
-   * Start Plan 模型请求需附带一次性人机验证凭证，否则阿里云 WAF 以 3007
-   * "captcha verify failed" 拒绝（认证本身已通过）。采集失败必须降级而不是让请求失败：
-   * 返回 null 时按修复前行为回包（无验证头），3007 会照常透出给用户。
-   */
-  async function resolveStartPlanCaptchaMaterial(
-    request: DroraProviderRuntimeHeadersRequestParams,
-  ): Promise<{ captchaVerifyParam: string; captchaRegion?: string } | null> {
-    const resolver = options?.startPlanCaptchaResolver;
-    if (!resolver || !isStartPlanAccountAccess(request.accountAccess)) {
-      return null;
-    }
-    try {
-      const material = await resolver.resolve({
-        providerId: request.providerId,
-        requestId: request.requestId,
-        accountAccess: request.accountAccess,
-      });
-      if (!material?.captchaVerifyParam?.trim()) {
-        logger.warn(undefined, "Start Plan captcha 采集返回空凭证，按无验证头降级", {
-          providerId: request.providerId,
-          requestId: request.requestId,
-        });
-        return null;
-      }
-      return {
-        captchaVerifyParam: material.captchaVerifyParam.trim(),
-        ...(material.captchaRegion?.trim() ? { captchaRegion: material.captchaRegion.trim() } : {}),
-      };
-    } catch (error) {
-      logger.warn(undefined, "Start Plan captcha 采集失败，按无验证头降级", {
-        providerId: request.providerId,
-        requestId: request.requestId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
-  }
-
   async function respondAccountRequestAuthWithoutInteraction(params: {
     key: string;
     pending: PendingProviderRuntimeHeadersRequest;
@@ -1878,40 +1818,42 @@ export function createDroraAgentService(
       if (!requestAuth) {
         throw new Error("Account request auth resolver returned no material");
       }
-      const captcha = await resolveStartPlanCaptchaMaterial(params.pending.request);
-      if (pendingProviderRuntimeHeaders.get(params.key) !== params.pending) return;
       await params.pending.client.respond(params.pending.protocolRequestId, {
         headersApplied: true,
-        requestAuth: {
-          ...requestAuth,
-          ...(captcha
-            ? {
-                headers: mergeStartPlanCaptchaHeaders(requestAuth.headers, captcha),
-              }
-            : {}),
-        },
+        requestAuth,
       });
       logger.info(undefined, "Drora provider runtime headers 已应用", {
         modelId: params.pending.request.modelSelection.modelId,
         providerId: params.pending.request.providerId,
         requestId: params.pending.request.requestId,
         sessionId: params.pending.request.sessionId,
-        captchaAttached: captcha !== null,
         workspaceKey: resolveWorkspaceKey(params.pending.request.workspace),
       });
     } catch (error) {
       if (pendingProviderRuntimeHeaders.get(params.key) !== params.pending) return;
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.warn(undefined, "Drora provider runtime headers 应用失败", {
         modelId: params.pending.request.modelSelection.modelId,
         providerId: params.pending.request.providerId,
         requestId: params.pending.request.requestId,
         sessionId: params.pending.request.sessionId,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
         workspaceKey: resolveWorkspaceKey(params.pending.request.workspace),
       });
+      // Bug 原因（ZCT-2122890271808978944 等）：冷缓存换证遇到断网/超时，原先与其它失败一样回
+      // headersApplied:false，Agent 视为不可重试，整轮在首次模型尝试前结束。换证客户端只抛固定码
+      // （见 ProjectAccessTokenClient），这里仅把这两个传输故障码改用结构化 RPC 错误码，
+      // 交给 Agent 的 network_error 预算；其它失败码和应答形态保持不变。
+      if (isProjectTokenTransportFailureCode(errorMessage)) {
+        await params.pending.client.respondError(params.pending.protocolRequestId, {
+          code: ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
+          message: errorMessage,
+        });
+        return;
+      }
       await params.pending.client.respond(params.pending.protocolRequestId, {
         headersApplied: false,
-        errorMessage: error instanceof Error ? error.message : String(error),
+        errorMessage,
       });
     } finally {
       if (pendingProviderRuntimeHeaders.get(params.key) === params.pending) {
@@ -1996,7 +1938,7 @@ export function createDroraAgentService(
       });
       if (configFailureCode === droraProviderRuntimeHeadersErrorCode.configNetwork) {
         await pending.client.respondError(pending.protocolRequestId, {
-          code: DRORA_PROVIDER_CONFIG_NETWORK_ERROR,
+          code: ZCODE_PROVIDER_CONFIG_NETWORK_ERROR,
           message: errorMessage,
         });
         return;
@@ -2033,7 +1975,7 @@ export function createDroraAgentService(
       requestId,
       scope: pending.request.scope,
       sessionId: pending.request.sessionId,
-      timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+      timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
       workspaceKey: pending.workspaceKey,
     });
     void pending.client
@@ -2041,7 +1983,7 @@ export function createDroraAgentService(
         code: -32022,
         message: "Session runtime preferences request timed out",
         data: {
-          timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+          timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
         },
       })
       .catch((error: unknown) => {
@@ -2305,7 +2247,7 @@ export function createDroraAgentService(
     const key = resolveWorkspaceKey(workspace);
     const existing = conversationTelemetryFactEmitters.get(key);
     if (existing) return existing;
-    const created = new Emitter<ConversationTelemetryFact>();
+    const created = new Emitter<ConversationTelemetryInput>();
     conversationTelemetryFactEmitters.set(key, created);
     return created;
   }
@@ -2715,6 +2657,10 @@ export function createDroraAgentService(
       },
       appControl,
       client.onNotification((message) => {
+        if (message.method === droraProtocolNotifications.runtimePreferencesV2) {
+          runtimePreferencesV2Clients.add(client);
+          return;
+        }
         const routed = routeClientMessage(client, message.params);
         const data = message.params as {
           sessionId?: unknown;
@@ -2881,10 +2827,27 @@ export function createDroraAgentService(
             });
           return;
         }
+        if (message.method === V4_NOTIFICATIONS.turnAdmissionTelemetry) {
+          const parsed = turnAdmissionTelemetrySchema.safeParse(message.params);
+          if (parsed.success) {
+            if (!collectRemoteConversationFact(workspace, parsed.data))
+              getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
+          } else logger.debug(undefined, "丢弃无效会话接纳遥测通知");
+          return;
+        }
         if (contextComposition.handleNotification(workspace, message)) return;
         if (message.method === V4_NOTIFICATIONS.conversationTelemetryFact) {
           const parsed = conversationTelemetryFactSchema.safeParse(message.params);
-          if (parsed.success) {
+          if (parsed.success && parsed.data.kind === "plugin.discovery") {
+            // 插件推荐事实只在 Host 上报一次，不进 renderer / 远控引擎，避免多窗口或手机重复计数。
+            try {
+              options?.reportPluginTelemetryEvent?.(
+                toAgentPluginDiscoveryTelemetry(parsed.data, workspace),
+              );
+            } catch {
+              /* 观测端故障与会话主链路隔离。 */
+            }
+          } else if (parsed.success) {
             // 远控事实由执行服务独占，避免桌面同时打开该会话时重复计 step。
             if (!collectRemoteConversationFact(workspace, parsed.data))
               getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
@@ -3025,6 +2988,24 @@ export function createDroraAgentService(
           // 该私有能力属于已建立的 stdio 进程连接，不转发至 UI，也不记录载荷。
           void executeCredentialCipherRequest(options.credentialCipherProvider, parsed.data)
             .then((reply) => client.respond(request.id, reply))
+            .catch(() => {});
+          return;
+        }
+        // 回复语言是 Host 级的值，不按 workspace 路由；放在守卫之后，服务多个 workspace 的
+        // CLI 会被误拒。从内存同步应答，不做 IO（docs/i18n/agent-reply-language.md）。
+        if (request.method === droraProtocolMethods.sessionReadReplyLanguage) {
+          if (!droraSessionReadReplyLanguageParamsSchema.safeParse(request.params).success) {
+            void client
+              .respondError(request.id, {
+                code: -32602,
+                message: "Invalid reply language request",
+              })
+              .catch(() => {});
+            return;
+          }
+          // 注入的值已在 Host 收消息时按 replyLanguageSchema 校验，这里不再重复。
+          void client
+            .respond(request.id, { language: options?.resolveReplyLanguage?.() ?? null })
             .catch(() => {});
           return;
         }
@@ -3181,10 +3162,6 @@ export function createDroraAgentService(
                     memoryEnabled: false,
                   },
                 );
-                // 执行许可 E 的附加门（合同 §4.1）：只有当前 CLI 连接宣告
-                // personaControlV1 才保留 personaEnabled；旧 CLI 的 strict schema
-                // 收到未知键会解析失败，必须原地剥掉。能力缓存按连接实例保存。
-                preferences = await attachPersonaEnabledForCapability(client, preferences);
                 if (
                   parsed.data.scope === "runtime-materialization" &&
                   options?.resolveSessionDirectories
@@ -3210,7 +3187,10 @@ export function createDroraAgentService(
               }
               // 响应发送失败表示 transport 已关闭，不能再把它当成设置读取失败
               // 并尝试发送第二个 error response。
-              await client.respond(request.id, preferences);
+              await client.respond(
+                request.id,
+                await prepareRuntimePreferencesResponse(client, preferences),
+              );
             })().catch(reportResponseFailure);
             return;
           }
@@ -3227,7 +3207,7 @@ export function createDroraAgentService(
             workspace,
             timeout: setTimeout(
               () => expireSessionRuntimePreferencesRequest(requestId),
-              DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+              ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
             ),
             workspaceKey: resolveWorkspaceKey(workspace),
           });
@@ -3772,52 +3752,6 @@ export function createDroraAgentService(
           return;
         }
 
-        // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6/C7）：
-        // knowledge/search 与 knowledge/neighbors 反向分发（knowledgeQuerySource thunk
-        // 解引用进程内 knowledge query 服务）随本体 knowledge 栈拆除——agent 侧 vault
-        // 检索改由插件 knowledge MCP server 提供（mcp__plugin_obsidian_knowledge__*
-        // 工具面），本体协议不再携带这两个方法键（shared schema 同批删除）。
-
-        // agent 内置文生图（specs/model-capabilities.md §6）：分发到进程内模型能力档案
-        // 画图服务（出站与凭据解密全部留在 host，凭据零出 host）。无画图服务的 host
-        // 回 -32601（与旧 host method-not-found 同码，CLI 端口统一翻译为不可用文案）；
-        // 入参校验失败 -32602；服务异常 -32603 透传消息。业务失败是结构化 ok:false
-        // 结果（照 testJevConnection 风格），不占错误通道。
-        if (request.method === droraProtocolMethods.modelCapabilityGenerateImage) {
-          const parsed = droraModelCapabilityGenerateImageParamsSchema.safeParse(
-            request.params ?? {},
-          );
-          if (!parsed.success) {
-            void client.respondError(request.id, {
-              code: -32602,
-              message: "Invalid image generation params",
-              data: parsed.error.flatten(),
-            });
-            return;
-          }
-          void (async () => {
-            try {
-              const imageGeneration = options?.imageGenerationSource?.();
-              if (!imageGeneration) {
-                await client.respondError(request.id, {
-                  code: -32601,
-                  message:
-                    "Image generation is unavailable on this host (no model capabilities service).",
-                });
-                return;
-              }
-              const result = await imageGeneration.generate(parsed.data);
-              await client.respond(request.id, result);
-            } catch (error) {
-              await client.respondError(request.id, {
-                code: -32603,
-                message: error instanceof Error ? error.message : String(error),
-              });
-            }
-          })();
-          return;
-        }
-
         if (request.method === droraProtocolMethods.automationList) {
           const parsed = droraAutomationListParamsSchema.safeParse(request.params ?? {});
           if (!parsed.success) {
@@ -3998,10 +3932,10 @@ export function createDroraAgentService(
     snapshot?: DroraAgentProviderReadinessSnapshot;
     workspace: DroraAgentWorkspaceTarget;
   }): Error & {
-    code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
     data: {
       providerCount: number;
-      reason: typeof DRORA_AGENT_PROVIDER_NOT_READY_REASON;
+      reason: typeof ZCODE_AGENT_PROVIDER_NOT_READY_REASON;
       revision: string | null;
       workspaceKey: string;
       workspacePath: string;
@@ -4009,19 +3943,19 @@ export function createDroraAgentService(
   } {
     const workspaceKey = resolveWorkspaceKey(params.workspace);
     const error = new Error("当前没有可用的模型供应商和模型，请先登录或配置 API Key。") as Error & {
-      code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+      code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
       data: {
         providerCount: number;
-        reason: typeof DRORA_AGENT_PROVIDER_NOT_READY_REASON;
+        reason: typeof ZCODE_AGENT_PROVIDER_NOT_READY_REASON;
         revision: string | null;
         workspaceKey: string;
         workspacePath: string;
       };
     };
-    error.code = DRORA_AGENT_PROVIDER_NOT_READY_CODE;
+    error.code = ZCODE_AGENT_PROVIDER_NOT_READY_CODE;
     error.data = {
       providerCount: params.snapshot?.providerCount ?? 0,
-      reason: DRORA_AGENT_PROVIDER_NOT_READY_REASON,
+      reason: ZCODE_AGENT_PROVIDER_NOT_READY_REASON,
       revision: params.snapshot?.revision ?? null,
       workspaceKey,
       workspacePath: params.workspace.workspacePath,
@@ -4031,10 +3965,10 @@ export function createDroraAgentService(
 
   function isProviderNotReadyError(
     error: unknown,
-  ): error is Error & { code: typeof DRORA_AGENT_PROVIDER_NOT_READY_CODE } {
+  ): error is Error & { code: typeof ZCODE_AGENT_PROVIDER_NOT_READY_CODE } {
     return (
       error instanceof Error &&
-      (error as { code?: unknown }).code === DRORA_AGENT_PROVIDER_NOT_READY_CODE
+      (error as { code?: unknown }).code === ZCODE_AGENT_PROVIDER_NOT_READY_CODE
     );
   }
 
@@ -4072,6 +4006,21 @@ export function createDroraAgentService(
       workspacePath: params.workspacePath,
     });
     return false;
+  }
+
+  async function prepareRuntimePreferencesResponse(
+    client: DroraProtocolClient,
+    preferences: DroraSessionRuntimePreferencesResult,
+  ) {
+    await attachPersonaEnabledForCapability(client, preferences);
+    if (runtimePreferencesV2Clients.has(client)) return preferences;
+    // 旧 CLI 的严格 schema 会拒绝两个新增键，即使它们只是 Host 解析时填入的缺省值。
+    const {
+      totalTokensReminderEnabled: _totalTokensReminderEnabled,
+      agentAlwaysBackgroundEnabled: _agentAlwaysBackgroundEnabled,
+      ...legacyPreferences
+    } = preferences;
+    return legacyPreferences;
   }
 
   async function resolveSessionDirectories(
@@ -4420,6 +4369,15 @@ export function createDroraAgentService(
     );
   }
 
+  /** 归档永久删除的 CLI 载体：本机优先已有 runtime，没有就用管理面进程；远端只用已有连接。 */
+  async function sessionDeletionClient(
+    workspace: DroraAgentWorkspaceTarget,
+  ): Promise<DroraProtocolClient> {
+    return isLocalActiveWorkspaceClient(workspace)
+      ? await getReadOnlyClient(workspace, "existing-only").catch(() => getPluginManagementClient())
+      : await getReadOnlyClient(workspace, "existing-only");
+  }
+
   async function resolveGlobalSavedWorkflowCarrier(): Promise<{
     client: DroraProtocolClient;
     workspace: DroraWorkspaceRef;
@@ -4542,7 +4500,8 @@ export function createDroraAgentService(
    * 服务端「提供」（docs/dynamic-workflow/launch.md「Gray release」）：Host 读取一次并在本进程内固定。
    * 三点理由：
    *   1. 判定落在 client 就绪路径上，不能每次建会话都等远端——3.12.2 已因此回归过一次；
-   *   2. 读取失败 fail-closed 且不再重试，避免离线时每条 create 都赔上一次请求超时；
+   *   2. 读取失败按需加载（DYNAMIC_WORKFLOW_MODE_ON_FETCH_FAILURE = onDemand）闩住且不再重试，
+   *      避免离线时每条 create 都赔上一次请求超时；代价是离线启动的 Host 到重启前都是 onDemand；
    *   3. 服务端翻转灰度按设计在下一个 Host 进程生效（provider 侧另有 1h 快照与 forceRefresh）。
    * 与 Off-Peak 不同：远程 workspace 同样可用，所以这里不看 workspaceIdentity / remoteSessionId。
    */
@@ -4553,10 +4512,13 @@ export function createDroraAgentService(
       try {
         return await resolve();
       } catch (error) {
-        logger.warn(undefined, "动态工作流灰度读取失败，按关闭处理", {
+        // 读取抛错说明不了服务端意图，与 provider 的请求失败同一裁决：按需加载提供。
+        // 过去返回 undefined 再在 gate 回落 disabled，离线启动的 Host 会关掉工作流入口和工具；
+        // 不用 alwaysOn 是因为它让每个新会话首轮就注册十个工作流工具，太占上下文。
+        logger.warn(undefined, "动态工作流灰度读取失败，按需加载处理", {
           errorMessage: error instanceof Error ? error.message : String(error),
         });
-        return undefined;
+        return createDynamicWorkflowClientConfig(DYNAMIC_WORKFLOW_MODE_ON_FETCH_FAILURE, "default");
       }
     })();
     return dynamicWorkflowOffer;
@@ -4582,8 +4544,8 @@ export function createDroraAgentService(
    * "策略说开、create 说关"的裂口；选择不闩，改设置后下一次建会话立刻拿到新值。
    * `onDemand` 原样送到 CLI：它决定十个工具是首请求就注册还是等首次 `/workflow`。
    *
-   * 用户选择永远生效（launch.md「The user's choice」）：提供读取失败或拿不到值时按默认 disabled
-   * 处理，再套用户选择——过去这里直接返回 disabled，离线启动的 Host 会连用户明确打开的功能一起关掉。
+   * 用户选择永远生效（launch.md「The user's choice」）：提供读取失败时按 onDemand（见
+   * resolveDynamicWorkflowOffer），resolver 没给值时按缺省 disabled，再套用户选择。
    * 没装配 resolver 的 Host 不接这个功能，选择不生效。
    */
   async function resolveDynamicWorkflowGate(): Promise<DynamicWorkflowMode> {
@@ -4744,8 +4706,8 @@ export function createDroraAgentService(
         return {
           available: true,
           workspaceKey,
-          protocolName: DRORA_PROTOCOL_NAME,
-          protocolVersion: DRORA_PROTOCOL_VERSION,
+          protocolName: ZCODE_PROTOCOL_NAME,
+          protocolVersion: ZCODE_PROTOCOL_VERSION,
           transportKind: client.transportKind === "websocket" ? "websocket" : "stdio",
         };
       } catch (error) {
@@ -4765,10 +4727,10 @@ export function createDroraAgentService(
         return {
           available: false,
           workspaceKey,
-          protocolName: DRORA_PROTOCOL_NAME,
-          protocolVersion: DRORA_PROTOCOL_VERSION,
+          protocolName: ZCODE_PROTOCOL_NAME,
+          protocolVersion: ZCODE_PROTOCOL_VERSION,
           reason: error instanceof Error ? error.message : String(error),
-          ...(providerNotReady ? { reasonCode: DRORA_AGENT_PROVIDER_NOT_READY_REASON } : {}),
+          ...(providerNotReady ? { reasonCode: ZCODE_AGENT_PROVIDER_NOT_READY_REASON } : {}),
         };
       }
     },
@@ -5079,23 +5041,83 @@ export function createDroraAgentService(
     },
 
     async previewSessionDeletion(params) {
-      const client = isLocalActiveWorkspaceClient(params.workspace)
-        ? await getReadOnlyClient(params.workspace, "existing-only").catch(() =>
-            getPluginManagementClient(),
-          )
-        : await getReadOnlyClient(params.workspace, "existing-only");
+      const client = await sessionDeletionClient(params.workspace);
       return client.request(
         V4_METHODS.sessionDeletionPreview,
         params,
         v4SessionDeletionPreviewSchema,
       );
     },
+    async previewSessionDeletions(params) {
+      // 修复原因：逐项预检让 CLI 每项各扫一遍全表（N×13 次同步扫描）。按实际 CLI client 分组，
+      // 同一 client 整批一次扫描；某组失败只把该组各项记为错误，不影响其他组。
+      const results: V4SessionDeletionPreviewBatchItem[] = [];
+      const clients = new Map<string, Promise<DroraProtocolClient>>();
+      const groups = new Map<DroraProtocolClient, number[]>();
+      for (const [index, item] of params.items.entries()) {
+        const key = JSON.stringify([
+          item.workspace.workspacePath,
+          item.workspace.workspaceIdentity ?? "",
+        ]);
+        let client = clients.get(key);
+        if (!client) {
+          client = sessionDeletionClient(item.workspace);
+          clients.set(key, client);
+        }
+        try {
+          const resolved = await client;
+          groups.set(resolved, [...(groups.get(resolved) ?? []), index]);
+        } catch (error) {
+          results[index] = { error: { code: sessionDeletionErrorCode(error) } };
+        }
+      }
+      for (const [client, group] of groups)
+        for (let start = 0; start < group.length; start += V4_SESSION_DELETION_PREVIEW_BATCH_MAX) {
+          const indexes = group.slice(start, start + V4_SESSION_DELETION_PREVIEW_BATCH_MAX);
+          const items = indexes.map((index) => params.items[index]!);
+          let batch: V4SessionDeletionPreviewBatchItem[];
+          try {
+            batch = await client
+              .request(
+                V4_METHODS.sessionDeletionPreviewBatch,
+                { items },
+                v4SessionDeletionPreviewBatchResultSchema,
+              )
+              .then((result) => result.results)
+              .catch(async (error: unknown) => {
+                // 旧 CLI 不认识批量方法时逐项回退，结果语义不变。
+                if (!isProtocolMethodNotFoundError(error)) throw error;
+                const fallback: V4SessionDeletionPreviewBatchItem[] = [];
+                for (const item of items)
+                  fallback.push(
+                    await client
+                      .request(
+                        V4_METHODS.sessionDeletionPreview,
+                        item,
+                        v4SessionDeletionPreviewSchema,
+                      )
+                      .then(
+                        (preview) => ({ preview }),
+                        (itemError: unknown) => ({
+                          error: { code: sessionDeletionErrorCode(itemError) },
+                        }),
+                      ),
+                  );
+                return fallback;
+              });
+            if (batch.length !== items.length) throw new Error("session-data.unavailable");
+          } catch (error) {
+            const code = sessionDeletionErrorCode(error);
+            batch = items.map(() => ({ error: { code } }));
+          }
+          indexes.forEach((index, position) => {
+            results[index] = batch[position]!;
+          });
+        }
+      return { results };
+    },
     async executeSessionDeletion(params) {
-      const client = isLocalActiveWorkspaceClient(params.workspace)
-        ? await getReadOnlyClient(params.workspace, "existing-only").catch(() =>
-            getPluginManagementClient(),
-          )
-        : await getReadOnlyClient(params.workspace, "existing-only");
+      const client = await sessionDeletionClient(params.workspace);
       return client.request(
         V4_METHODS.sessionDeletionExecute,
         params,
@@ -5869,7 +5891,7 @@ export function createDroraAgentService(
           }
           return {
             pid: runtime.pid,
-            provider: DRORA_AGENT_PROVIDER,
+            provider: ZCODE_AGENT_PROVIDER,
             workspacePath: runtime.workspacePath,
             ...(runtime.lane ? { lane: runtime.lane } : {}),
             children,
@@ -5895,188 +5917,7 @@ export function createDroraAgentService(
       );
     },
 
-    // ── Persona P0 无会话管理代理（spec §10、合同 §3/§4.1）──
-    // 走本机 CLI 控制连接（getPersonaControlClient），控制域由 CLI 服务绑定；
-    // P0/P1 不对手机/远端开放（UI 经 hello.capabilities.personaControlV1 判断）。
-
-    async getPersonaOverview() {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaGetOverview,
-        {},
-        droraPersonaGetOverviewResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async initializePersona(params: { mutationId: string }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaInitialize,
-        { mutationId: params.mutationId },
-        droraPersonaInitializeResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async getPersonaCore() {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaGetCore,
-        {},
-        droraPersonaGetCoreResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async updatePersonaCore(params: {
-      expectedRevision: number;
-      patch: Record<string, unknown>;
-      mutationId: string;
-    }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaUpdateCore,
-        params,
-        droraPersonaUpdateCoreResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async resetPersonaCore(params: { expectedRevision: number; mutationId: string }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaResetCore,
-        params,
-        droraPersonaUpdateCoreResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async previewPersona(params: { draft: Record<string, unknown>; situationId?: string }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaPreview,
-        params,
-        droraPersonaPreviewResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    // ── P1a 使用策略/交流默认/导出（合同 §1.2/§3/§4.2/§7）：同一控制连接代理，只透传 ──
-    // P1b：setPersonalPolicy 透传 autoLearn patch（缺省不发明键）；allowLearningForKey 与
-    // getPersonaLearningOverview 是合同 §3 的学习管理方法，同一无会话控制端口。
-
-    async setPersonalPolicy(params: {
-      expectedPolicyRevision: number;
-      usePreferences: boolean;
-      autoLearn?: boolean;
-      mutationId: string;
-    }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaSetPolicy,
-        {
-          expectedPolicyRevision: params.expectedPolicyRevision,
-          usePreferences: params.usePreferences,
-          // P1b patch 语义：缺省＝保持当前 autoLearn（wire strict 拒未知字段，可选键缺席即不发明）。
-          ...(params.autoLearn === undefined ? {} : { autoLearn: params.autoLearn }),
-          mutationId: params.mutationId,
-        },
-        droraPersonaSetPolicyResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async savePreference(params: {
-      key: string;
-      value: string;
-      expectedRevision: number;
-      mutationId: string;
-    }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaSavePreference,
-        params,
-        droraPersonaSavePreferenceResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async forgetPreference(params: { key: string; expectedRevision: number; mutationId: string }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaForgetPreference,
-        params,
-        droraPersonaForgetPreferenceResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async listPreferences() {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaListPreferences,
-        {},
-        droraPersonaListPreferencesResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async preparePersonaExport() {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaPrepareExport,
-        {},
-        droraPersonaPrepareExportResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    // ── P1b 有限学习管理（合同 §3 allowLearningForKey＋读侧概览；spec §5/§8/§10）──
-
-    async allowLearningForKey(params: {
-      key: string;
-      expectedGeneration: number;
-      mutationId: string;
-    }) {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaAllowLearningForKey,
-        params,
-        droraPersonaAllowLearningResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    async getPersonaLearningOverview() {
-      const client = await getPersonaControlClient();
-      return client.request(
-        droraProtocolMethods.personaGetLearningOverview,
-        {},
-        droraPersonaGetLearningOverviewResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
-    // 独立应用状态查询（合同 §3）：随目标会话所在 CLI 连接代理，走会话级 read-only
-    // 通道；重启后的会话由 CLI 如实回答 not_available，本层不补造历史。查询是观察者：
-    // 用 existing-only（对齐 getWorkspaceRuntimeIdentity 先例），不为已死 CLI 拉起新进程
-    // ——新进程必然 not_available，付出完整启动代价（偏好/Off-Peak/工作流同步）只为得到
-    // 「未应用」无意义；无运行时按 runtime-unavailable 如实报错。
-    async getPersonaApplication(params: DroraAgentSessionTarget & { turnId: string }) {
-      const client = await getReadOnlyClient(params, "existing-only");
-      return client.request(
-        droraProtocolMethods.personaGetApplication,
-        droraPersonaGetApplicationParamsSchema.parse({
-          sessionId: params.sessionId,
-          turnId: params.turnId,
-        }),
-        droraPersonaGetApplicationResultSchema,
-        { timeoutMs: PERSONA_MANAGEMENT_REQUEST_TIMEOUT_MS },
-      );
-    },
-
+    ...createPersonaControlProxies({ getPersonaControlClient, getReadOnlyClient }),
     async addPluginMarketplace(params: DroraAgentAddPluginMarketplaceParams) {
       const client = await getPluginManagementClient();
       return client.request(
@@ -6265,17 +6106,17 @@ export function createDroraAgentService(
       );
     },
 
-    async setHostComponentsEnabled(params: DroraAgentSetHostComponentsEnabledParams) {
-      // 宿主能力独立开关（§3 D1a，B1）：与 setPluginEnabled 同链路（插件管理 client →
-      // RPC plugins/setHostComponentsEnabled → CLI file-config 原子写 user 级配置）。
+    async setWorkspacePluginTrust(params: DroraAgentSetWorkspacePluginTrustParams) {
       const client = await getPluginManagementClient();
       return client.request(
-        droraProtocolMethods.pluginsSetHostComponentsEnabled,
+        droraProtocolMethods.pluginsWorkspaceTrust,
         {
           workspace: buildWorkspaceRef(params),
-          enabled: params.enabled,
+          pluginRoot: params.pluginRoot,
+          declarationDigest: params.declarationDigest,
+          trusted: params.trusted,
         },
-        droraPluginsSetHostComponentsEnabledResultSchema,
+        droraPluginsWorkspaceTrustResultSchema,
         { timeoutMs: PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS },
       );
     },
@@ -6813,13 +6654,11 @@ export function createDroraAgentService(
         });
         return;
       }
-      // 执行许可 E 的附加门同样约束 external authority 路径（合同 §4.1「新 Host 只有确认
-      // CLI 能力后才在既有 session/requestRuntimePreferences 的响应中附加可选 personaEnabled」）：
-      // 偏好无论来自哪个 authority，对未确认 personaControlV1 能力的 CLI 连接都必须原地剥键，
-      // 否则旧 CLI 的 strict schema 收到未知键会解析失败。能力缓存按连接实例保存。
-      preferences = await attachPersonaEnabledForCapability(pending.client, preferences);
       // 发送失败表示 transport 已关闭，不能误判为偏好校验失败并发送第二个响应。
-      await pending.client.respond(pending.protocolRequestId, preferences);
+      await pending.client.respond(
+        pending.protocolRequestId,
+        await prepareRuntimePreferencesResponse(pending.client, preferences),
+      );
       logger.info(undefined, "运行时偏好响应已回传 Agent", responseContext);
     },
 
@@ -7581,7 +7420,7 @@ export function createDroraAgentService(
     async conversationAttachmentReadV4(params: DroraAgentConversationAttachmentReadParams) {
       if (!readTrustedDroraAgentV4Connection(params)) {
         throw new DroraAttachmentFaultError(
-          DRORA_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted,
+          ZCODE_ATTACHMENT_FAULT_CODES.shareReadConnectionUntrusted,
         );
       }
       const wireParams = v4ConversationAttachmentReadParamsSchema.parse({
@@ -7604,7 +7443,7 @@ export function createDroraAgentService(
     async conversationAttachmentStatV4(params: DroraAgentConversationAttachmentStatParams) {
       if (!readTrustedDroraAgentV4Connection(params)) {
         throw new DroraAttachmentFaultError(
-          DRORA_ATTACHMENT_FAULT_CODES.shareStatConnectionUntrusted,
+          ZCODE_ATTACHMENT_FAULT_CODES.shareStatConnectionUntrusted,
         );
       }
       const wireParams = v4ConversationAttachmentStatParamsSchema.parse({
@@ -7847,7 +7686,7 @@ export function createDroraAgentService(
         if (
           error instanceof Error &&
           "code" in error &&
-          error.code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE
+          error.code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE
         ) {
           return { kind: "unavailable", workId: params.workId };
         }
@@ -8274,4 +8113,10 @@ function sessionTargetOf(
     ...(workspace.workspaceIdentity ? { workspaceIdentity: workspace.workspaceIdentity } : {}),
     sessionId,
   };
+}
+
+/** JSON-RPC method-not-found：旧 CLI 不认识新方法。 */
+/** 批量预检的单项错误码：取错误消息（如 session-data.identity-mismatch），读不到时记为不可用。 */
+function sessionDeletionErrorCode(error: unknown): string {
+  return (error instanceof Error && error.message) || "session-data.unavailable";
 }

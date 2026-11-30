@@ -11,7 +11,6 @@ import {
   removePluginEnabledFromFileConfig,
   removePluginFromFileConfig,
   removeSuppressedBuiltinInFileConfig,
-  updateHostComponentsInFileConfig,
   updatePluginEnabledInFileConfig,
   type ConfigResult,
 } from "@drora/adapters/config";
@@ -54,10 +53,10 @@ import type {
   PluginStoreListing,
   PluginPort,
 } from "@drora/contracts";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@drora/contracts";
 import {
   DEFAULT_PLUGIN_MARKETPLACES,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
   isDroraCuaInternalFeatureEnabled,
 } from "@drora/shared";
 import {
@@ -68,10 +67,10 @@ import {
   DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
   OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME,
   OFFICIAL_PLUGIN_DEFINITIONS,
-  resolveOfficialPluginUninstallKeepData,
 } from "./app/official-plugin-definitions.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "./app/paths.js";
 import { type PluginStorageLock, withPluginStorageLock } from "./lib/plugin-storage-lock.js";
+import { resolveWorkspacePluginDiscovery } from "./workspace-plugin-trust/index.js";
 import {
   removeStoredPluginSecrets,
   resolvePluginSecretsPath,
@@ -224,12 +223,7 @@ export interface UninstallDroraMarketplacePluginOptions extends ResolveDroraPlug
   pluginName?: string;
   marketplace?: string;
   removeCache?: boolean;
-  /**
-   * 保留 data/<plugin-id> 用户数据目录（`drora plugins uninstall --keep-data`）。
-   * 未显式传时回落官方定义级 uninstallKeepData 默认（§6 D6-a：obsidian 等
-   * vault-config.json 所在数据目录随插件 id 推导的插件声明 true，重装零损失）；
-   * 显式传值优先于定义级默认，未声明定义维持全局「删数据目录」语义不变。
-   */
+  /** 保留 data/<plugin-id> 用户数据目录（`drora plugins uninstall --keep-data`）。 */
   keepData?: boolean;
 }
 
@@ -294,7 +288,7 @@ function countVisibleMarketplacePlugins(
   plugins: readonly { name: string }[] | undefined,
 ): number | undefined {
   if (!plugins) return undefined;
-  if (marketplaceId !== DRORA_OFFICIAL_PLUGIN_MARKETPLACE) return plugins.length;
+  if (marketplaceId !== ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) return plugins.length;
   return plugins.filter((entry) => entry.name !== OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME).length;
 }
 
@@ -334,6 +328,13 @@ export async function resolveDroraPlugins(
         officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
         storageRoot: pluginStorageRoot,
         workingDirectory,
+        workspacePlugins: await resolveWorkspacePluginDiscovery({
+          configResult,
+          env: options.env,
+          logger: options.logger,
+          workingDirectory,
+          workspaceIdentity: options.workspaceIdentity,
+        }),
       },
       { signal: options.pluginPreparation?.signal },
     );
@@ -355,23 +356,6 @@ export async function resolveDroraPluginConfigWithSecrets(
 ): Promise<ConfigResult> {
   const { configResult, pluginSecretsPath } = await resolvePluginContext(options);
   return (await withPluginSecrets(configResult, pluginSecretsPath)).configResult;
-}
-
-/**
- * 原版 Vwt 的等价入口：overview / reference catalog 读路径触发对已缓存 claude 市场的
- * 每进程一次 icon 修补。fire-and-forget——读路径不等网络，修补写入经 storage lock 串行，
- * 结果供后续请求使用；见 specs/plugin-marketplaces.md。
- * v3.18.0 合并适配：上游把 resolvePluginContext 异步化（getDroraPluginsOverview 重写），
- * 本入口保持同步签名与 fire-and-forget 语义，改为 then 链消费异步上下文。
- */
-export function enrichCachedClaudePluginMarketplaceIcons(
-  options: ResolveDroraPluginsOptions = {},
-): void {
-  void resolvePluginContext(options).then(({ pluginStorageRoot }) => {
-    void enrichCachedClaudeMarketplaceIcons(pluginStorageRoot, (operation: () => Promise<void>) =>
-      withPluginStorageLock(pluginStorageRoot, operation),
-    );
-  });
 }
 
 export async function getDroraPluginsOverview(
@@ -408,7 +392,7 @@ export async function getDroraPluginsOverview(
   const installedIds = new Set(installed.map((record) => record.id));
 
   // 每个市场的 manifest 只读一次：同时取 entries（目录条目）与 featured（策展名单）。
-  // drora-plugins-official 的内置与 CDN 分片已在 adapter 层合并为唯一 canonical manifest。
+  // zcode-plugins-official 的内置与 CDN 分片已在 adapter 层合并为唯一 canonical manifest。
   const catalogs: Array<{
     summary: DroraMarketplaceSummaryData;
     entries: PluginMarketplaceEntry[];
@@ -460,7 +444,7 @@ export async function getDroraPluginsOverview(
   const suppressed = new Set(configResult.config.plugins.suppressedBuiltins);
   const restorableBuiltins: DroraAvailablePluginData[] = OFFICIAL_PLUGIN_DEFINITIONS.filter(
     (def) =>
-      suppressed.has(`${def.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`) &&
+      suppressed.has(`${def.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`) &&
       // computer-use 的恢复入口需要 internal 特性开启（与 restoreBuiltinPluginCore 同口径）。
       (def.name !== "computer-use" || isDroraCuaInternalFeatureEnabled(options.env ?? process.env)),
   ).map((def) => {
@@ -468,9 +452,9 @@ export async function getDroraPluginsOverview(
       ? parseEntryStoreListing({ name: def.name, ...def.listing })
       : undefined;
     return {
-      id: `${def.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+      id: `${def.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
       name: def.name,
-      marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+      marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
       version: def.version,
       installed: false,
       // Bugfix：可恢复条目只带 listing 时丢了 "ui"，卸载后的文档插件从「UI 插件」掉进分类分组。
@@ -559,7 +543,7 @@ function loadPluginListingsById(storageRoot: string): Record<string, PluginStore
     if (!definition.listing) continue;
     const listing = parseEntryStoreListing({ name: definition.name, ...definition.listing });
     if (listing) {
-      listings.set(`${definition.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`, listing);
+      listings.set(`${definition.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`, listing);
     }
   }
 
@@ -608,42 +592,6 @@ async function setDroraPluginEnabledLocked(
       enabled: patch.enabled,
     },
   };
-}
-
-export interface SetDroraHostComponentsEnabledOptions extends ResolveDroraPluginsOptions {
-  enabled: boolean;
-}
-
-export interface SetDroraHostComponentsEnabledResult {
-  enabled: boolean;
-  path: string;
-}
-
-/**
- * 宿主能力开关落盘（specs/obsidian-vault-plugin-extraction.md §3 D1a，B1）：
- * `plugins.hostComponents` 的唯一写路径（renderer 设置页 → RPC plugins/setHostComponentsEnabled
- * → 本函数 → file-config 原子写），与 setDroraPluginEnabled 同链路（同 config 装载、同
- * resolvePluginConfigPath 的 user 级路径、同 temp+rename 原子写）。重启生效，无热切换
- * （§4.2 事件顺序）；无插件粒度寻址，不做 discover。
- */
-export async function setDroraHostComponentsEnabled(
-  options: SetDroraHostComponentsEnabledOptions,
-): Promise<SetDroraHostComponentsEnabledResult> {
-  const workingDirectory = resolve(options.workingDirectory ?? process.cwd());
-  const configResult =
-    options.configResult ??
-    createConfig({
-      env: options.env,
-      projectConfigPath: options.projectConfigPath,
-      workingDirectory,
-      skipUserConfig: options.skipUserConfig,
-      userConfigPath: options.userConfigPath,
-    });
-  const patch = await updateHostComponentsInFileConfig(
-    resolvePluginConfigPath(options, configResult, workingDirectory),
-    options.enabled,
-  );
-  return { enabled: patch.enabled, path: patch.path };
 }
 
 export const addDroraPluginMarketplace = pluginMutation(addDroraPluginMarketplaceLocked);
@@ -835,7 +783,7 @@ async function installDroraMarketplacePluginLocked(
     options.marketplace,
   )?.plugins.find((entry) => entry.name === options.pluginName);
   const isSuppressedBundledOfficial =
-    options.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE &&
+    options.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE &&
     configResult.config.plugins.suppressedBuiltins.includes(pluginId) &&
     (bundledEntry?.source === "filesystem" || bundledEntry?.source === "sea");
   if (isSuppressedBundledOfficial) {
@@ -915,7 +863,7 @@ async function installDroraMarketplacePluginLocked(
       ],
     };
   }
-  if (options.marketplace === DRORA_OFFICIAL_PLUGIN_MARKETPLACE) {
+  if (options.marketplace === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE) {
     // 官方 marketplace 复用内置插件的 id 空间。若同名 CDN 插件重新安装，
     // 清掉历史内置 suppression，否则 Runtime 仍会把已拥有的安装误判为 suppressed。
     for (const record of installed.installed) {
@@ -950,7 +898,7 @@ export const uninstallDroraMarketplacePlugin = pluginMutation(
       await resolvePluginContext(options);
     const pluginId = resolvePluginIdForMutation(options);
 
-    // 官方 CDN marketplace 与内置插件共享 drora-plugins-official id 空间，且其缓存
+    // 官方 CDN marketplace 与内置插件共享 zcode-plugins-official id 空间，且其缓存
     // 也位于 official cache 下。若先看 runtime source="official"，会把已有
     // installed_plugins.json 记录的 CDN 插件误判成内置插件，只写 suppression 却不删安装记录，
     // 导致 UI 永远保持 installed、无法重装。持久化安装记录是 marketplace 所有权的权威证据，
@@ -963,10 +911,7 @@ export const uninstallDroraMarketplacePlugin = pluginMutation(
         pluginId,
         // 卸载语义即彻底清除：除非调用方显式传 removeCache=false，否则连缓存与 data 目录一起删。
         removeCache: options.removeCache ?? true,
-        // keepData 解析（阶段二 §11-D6 升级为强制）：obsidian 声明 uninstallKeepData=true
-        // ——数据目录现含知识库（索引库/向量/审核账本）+ 嵌入模型，rm 即全库丢失，
-        // 显式 keepData:false 也不生效；未声明插件维持「显式参数优先，缺省 false（删）」。
-        keepData: resolveOfficialPluginUninstallKeepData(pluginId, options.keepData),
+        keepData: options.keepData,
         storageRoot: pluginStorageRoot,
       });
       if (!removed) return null;
@@ -997,10 +942,7 @@ export const uninstallDroraMarketplacePlugin = pluginMutation(
       await removePluginFromFileConfig(configResult.sources.user.path, pluginId);
       await removeStoredPluginSecrets(pluginSecretsPath, pluginId, "all");
       // 不删除官方 cache：它与 Marketplace Catalog 同属详情/恢复所需的只读资产。
-      // keepData 合成口径与 installedRecord 分支一致（阶段二 §11-D6 强制语义）：
-      // obsidian 声明 true → 数据目录无条件留存（知识库+模型全在，恢复零损失），
-      // 显式 keepData:false 不生效；未声明定义维持「显式参数优先，缺省删」现状。
-      if (!resolveOfficialPluginUninstallKeepData(pluginId, options.keepData)) {
+      if (options.keepData !== true) {
         await rm(getPluginDataDir(pluginStorageRoot, pluginId), { force: true, recursive: true });
       }
       const now = new Date().toISOString();
@@ -1092,14 +1034,14 @@ function applySparsePaths(
  * 因此核心不能再次获取 promise-chain lock；公开入口再负责提供锁保护。
  */
 async function restoreBuiltinPluginCore(options: RestoreBuiltinPluginOptions): Promise<void> {
-  const droraCuaPluginId = DRORA_CUA_OFFICIAL_PLUGIN_ID;
+  const droraCuaPluginId = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
   if (
     options.pluginId === droraCuaPluginId &&
     !isDroraCuaInternalFeatureEnabled(options.env ?? process.env)
   ) {
     // overview 虽然隐藏了恢复入口，但协议调用仍可绕过 UI 写用户配置。
     // 功能开关关闭时在写盘前失败，确保用户配置与插件缓存都保持零痕迹。
-    throw new Error("computer-use built-in plugin requires DRORA_CUA_PRODUCT_HELPER to be enabled");
+    throw new Error("computer-use built-in plugin requires ZCODE_CUA_PRODUCT_HELPER to be enabled");
   }
   const { configResult, pluginStorageRoot } = await resolvePluginContext(options);
   // 准备取消或失败时不能先改变配置；seed 不按抑制态过滤，成功后再提交恢复。
@@ -1454,11 +1396,6 @@ function toInstalledPluginData(
     installedAt: record.installedAt,
     componentTypes: loaded ? inferComponentTypesFromMetadata(loaded) : undefined,
     ...(loaded ? { hookDetails: loaded.hookDetails } : {}),
-    // §11-D6：声明卸载数据保留的插件（obsidian）把事实投影到已装摘要，卸载确认
-    // UI 据此明示「数据目录将保留」——提示与行为不允许各说各话。
-    ...(resolveOfficialPluginUninstallKeepData(record.id)
-      ? { uninstallKeepData: true }
-      : {}),
   };
 }
 

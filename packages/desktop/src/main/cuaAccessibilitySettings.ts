@@ -20,7 +20,6 @@ import type {
   PrepareCuaHelperPermissionDragResult,
 } from "@drora/shared";
 import { createDesktopCuaHelperInstaller } from "./desktopCuaHelperInstaller.js";
-import type { BrokerLogger } from "@drora/drora-cua/broker/server";
 
 export const MACOS_ACCESSIBILITY_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
@@ -205,20 +204,17 @@ async function verifyHelperPermissionIdentityUnchanged(
   return fingerprint;
 }
 
-// 冻结还原包（R3）的 CuaHelperInstallerOptions.logger 已随上游 v3.18.2 桩 d.ts
-// 对齐收紧为导出的 BrokerLogger（traceId 首参契约）；此处适配器把设置页 logger
-// 降级映射到该形状，本地不再复制类型定义（契约单一出处）。
+type CuaHelperInstallerLogger = NonNullable<CuaHelperInstallerOptions["logger"]>;
+
 function toInstallerLogger(
   logger: OpenCuaAccessibilitySettingsOptions["logger"],
-): BrokerLogger | undefined {
+): CuaHelperInstallerLogger | undefined {
   if (!logger) return undefined;
   return {
-    debug: (_traceId: string | undefined, ...args: unknown[]) => logger.debug?.(...args),
-    info: (_traceId: string | undefined, ...args: unknown[]) =>
-      (logger.info ?? logger.warn)(...args),
-    warn: (_traceId: string | undefined, ...args: unknown[]) => logger.warn(...args),
-    error: (_traceId: string | undefined, ...args: unknown[]) =>
-      (logger.error ?? logger.warn)(...args),
+    debug: (_traceId, ...args) => logger.debug?.(...args),
+    info: (_traceId, ...args) => (logger.info ?? logger.warn)(...args),
+    warn: (_traceId, ...args) => logger.warn(...args),
+    error: (_traceId, ...args) => (logger.error ?? logger.warn)(...args),
   };
 }
 
@@ -528,7 +524,7 @@ export async function openCuaPermissionOnboarding(
     // 必须 fail-closed，绝不回退到“路径存在即用”的未验证 Helper —— 否则会引导用户把 Accessibility /
     // Screen Recording 授权给旧版本 / 坏签名 / 错误 Team / 被替换的 bundle，破坏“Helper 是独立且受
     // TeamIdentifier pinning 的授权主体”这一核心边界。dev 场景由 installer 内部的
-    // DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL 承接：通过 dev 校验时 ensureInstalled 会正常返回本地 app，
+    // ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL 承接：通过 dev 校验时 ensureInstalled 会正常返回本地 app，
     // 根本不会进到这个 catch；只有真正校验失败才会到这里。
     return {
       success: false,

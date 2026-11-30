@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-// oxlint-disable-file -- 桌面打包编排脚本（多阶段 staging 堆叠超 max-lines）
 // 桌面打包态的 agent 运行时资产：把 agent 的 JS bundle（drora.cjs）放进 bundled-agents/<platform>/glm，
 // 由 app 内置的 Electron Node runtime（ELECTRON_RUN_AS_NODE）执行，替代以前随包内置的独立 Node 二进制。
 //
@@ -14,7 +13,7 @@
 
 // 修复原因：bootstrap 清理旧插件 dist 时使用 rmSync，漏导入会在构建前抛出 ReferenceError。
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
-import { access, cp, mkdir, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -43,9 +42,13 @@ const pnpmRunEnv = {
   PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false",
 };
 const BROWSER_USE_PLUGIN_PACKAGE_NAME = "@drora/browser-use-plugin";
+// CUA 包名取豁免区包清单的真实 name（apps/drora-cli/packages/zcode-cua-plugin/package.json，
+// 与上游同名）；下方 CUA 条目 requiresRuntime:false，这个名字只进日志、不进 --filter 构建。
+const NODE_REPL_HOST_PACKAGE_NAME = "@drora/node-repl-host";
+const CUA_PLUGIN_PACKAGE_NAME = "@zcode/zcode-cua-plugin";
 
 // 平台目录命名：darwin/win32/linux + x64/arm64，
-// 支持 DRORA_TARGET_OS / DRORA_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
+// 支持 ZCODE_TARGET_OS / ZCODE_TARGET_ARCH 覆盖（交叉打包时由 CI 注入）。
 function normalizePlatform(raw) {
   switch (raw) {
     case "mac":
@@ -78,15 +81,15 @@ function normalizeArch(raw) {
   }
 }
 
-const platform = normalizePlatform(process.env.DRORA_TARGET_OS || "") || process.platform;
-const arch = normalizeArch(process.env.DRORA_TARGET_ARCH || "") || process.arch;
+const platform = normalizePlatform(process.env.ZCODE_TARGET_OS || "") || process.platform;
+const arch = normalizeArch(process.env.ZCODE_TARGET_ARCH || "") || process.arch;
 const platformKey = `${platform}-${arch}`;
 
 const glmDir = resolve(desktopRoot, "bundled-agents", platformKey, "glm");
 // drora.cjs / .node-bundle-meta.json 的落点由 stage-agent-bundle.mjs 自己解析（同源）。
 // node_repl 宿主抽成独立包
 // @drora/node-repl-host 之后，browser-use 不再产出 dist/mcp/server.js，CUA 资产
-// （docs/computer-use.md、scripts/computer-use-client.mjs）也已归 @drora/drora-cua-plugin。
+// （docs/computer-use.md、scripts/computer-use-client.mjs）也已归 @zcode/zcode-cua-plugin。
 // 这份清单当时漏改，打包准备阶段照旧去 browser-use 要那三个文件，直接 missing runtime 挂掉。
 // dev 链路走的是 scripts/build-desktop-agent-cli.mjs 的 requiredDevPluginRuntimeBuilds（那份改对了），
 // 两份平行清单各自维护，所以 dev 测不出来 —— 权威归属见 bootstrap/official-plugin-definitions.ts。
@@ -103,6 +106,16 @@ const browserUseRequiredRuntimePaths = [
 ];
 // 文档插件（documents / pdf / presentations / spreadsheets）的查看面板由共享包
 // @drora/office-runtime 构建进各插件 dist/；插件包自身没有 TypeScript 源码。
+const officeInvocationPaths = [
+  "scripts/drora_libreoffice.py",
+  "scripts/libreoffice-profile/user/registrymodifications.xcu",
+  "scripts/libreoffice-profile/user/basic/script.xlc",
+  "scripts/libreoffice-profile/user/basic/dialog.xlc",
+  "scripts/libreoffice-profile/user/basic/Standard/script.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/dialog.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/Drora.xba",
+];
+
 const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dist/ui/panel.html"];
 const officialPluginPackages = [
   {
@@ -145,9 +158,9 @@ const officialPluginPackages = [
     requiresRuntime: true,
     requiredRuntimePaths: officeViewerRuntimePaths,
     requiredSeedPaths: [
-      "agents/visual-judge.md",
       "skills/docx/SKILL.md",
       "skills/docx-viewer/SKILL.md",
+      ...officeInvocationPaths,
     ],
     runtimeBuildScript: "../office-runtime/scripts/build.mjs",
     stagedPath: "packages/documents-plugin",
@@ -165,9 +178,9 @@ const officialPluginPackages = [
     requiresRuntime: true,
     requiredRuntimePaths: officeViewerRuntimePaths,
     requiredSeedPaths: [
-      "agents/visual-judge.md",
       "skills/pdf/SKILL.md",
       "skills/pdf-viewer/SKILL.md",
+      ...officeInvocationPaths,
     ],
     runtimeBuildScript: "../office-runtime/scripts/build.mjs",
     stagedPath: "packages/pdf-plugin",
@@ -178,9 +191,9 @@ const officialPluginPackages = [
     requiresRuntime: true,
     requiredRuntimePaths: officeViewerRuntimePaths,
     requiredSeedPaths: [
-      "agents/visual-judge.md",
       "skills/pptx/SKILL.md",
       "skills/pptx-viewer/SKILL.md",
+      ...officeInvocationPaths,
     ],
     runtimeBuildScript: "../office-runtime/scripts/build.mjs",
     stagedPath: "packages/presentations-plugin",
@@ -191,9 +204,9 @@ const officialPluginPackages = [
     requiresRuntime: true,
     requiredRuntimePaths: officeViewerRuntimePaths,
     requiredSeedPaths: [
-      "agents/visual-judge.md",
       "skills/xlsx/SKILL.md",
       "skills/xlsx-viewer/SKILL.md",
+      ...officeInvocationPaths,
     ],
     runtimeBuildScript: "../office-runtime/scripts/build.mjs",
     stagedPath: "packages/spreadsheets-plugin",
@@ -253,9 +266,10 @@ const officialPluginPackages = [
     relativePath: "apps/drora-cli/packages/obsidian-plugin",
     requiresRuntime: true,
     // hook 运行时与 skill 正文是同一发布单元，缺任一项打包期即报错。
-    // P3（specs/obsidian-vault-phase2-true-extraction.md §10-P3）：0.4.0 起另有 knowledge
-    // MCP server bundle（dist/mcp/server.js，appService 常驻 + 会话级 MCP 共同入口），
-    // runtime 聚合进 scripts/build-runtime.mjs（hooks + mcp 一次产出）。
+    // 另有 knowledge MCP server bundle（dist/mcp/server.js，会话级 MCP 入口），
+    // runtime 聚合进 scripts/build-runtime.mjs（hooks + mcp 一次产出）。插件的 onnxruntime-node
+    // 不随包发行（分歧台账 80）：不登记 runtimeTopLevelPaths / stagedNativeRuntimes，
+    // node_modules 整目录按默认规则不入包，安装包里本地语义嵌入降级为不可用。
     runtimeBuildScript: "scripts/build-runtime.mjs",
     requiredRuntimePaths: [
       "dist/hooks/session-start.mjs",
@@ -275,9 +289,6 @@ const officialPluginPackages = [
       // P3：knowledge server 入口缺失会 seed 出商店可见但工具面无法启动的残缺插件。
       "dist/mcp/server.js",
     ],
-    // P3（g7）：onnxruntime 确定性子树按目标平台重产（bin/napi-v6 只保留目标平台），
-    // 见下方 stageOnnxruntimeIntoBundledAgents；与 browser-use sharp 同纪律。
-    stagedNativeRuntimes: ["onnxruntime"],
     stagedPath: "packages/obsidian-plugin",
   },
   {
@@ -345,7 +356,7 @@ const officialPluginPackages = [
   // drora-site-plugin），使 buildOfficialPluginRuntimes 对 node-repl-host 断言一个
   // 永不产出的 dist/server.mjs，prepare:agent-bundle 必然失败。整条删除。)
   {
-    packageName: "@drora/drora-cua-plugin",
+    packageName: "@zcode/zcode-cua-plugin",
     relativePath: "apps/drora-cli/packages/zcode-cua-plugin",
     requiresRuntime: false,
     // 与原版 0.6.3 发行物对齐（bootstrap/official-plugin-definitions.ts 同步声明）：
@@ -372,17 +383,24 @@ const officialPluginPackages = [
     requiresRuntime: false,
     requiredSeedPaths: [
       "skills/design/SKILL.md",
+      "skills/design/references/app.md",
       "skills/design/references/catalog.md",
       "skills/design/references/check.md",
       "skills/design/references/create.md",
+      "skills/design/references/deck.md",
       "skills/design/references/design-system.md",
+      "skills/design/references/image.md",
       "skills/design/references/interact.md",
-      "skills/design/references/output.md",
+      "skills/design/references/motion.md",
+      "skills/design/references/page.md",
       "skills/design/references/redesign.md",
       "skills/design/scripts/adapt-canvas.mjs",
+      "skills/design/scripts/audit-page.js",
+      "skills/design/scripts/audit.mjs",
       "skills/design/scripts/design-lint.mjs",
       "skills/design/scripts/design-tokens.mjs",
       "skills/design/scripts/import-design-system.mjs",
+      "skills/design/scripts/probe.js",
       "hooks/hooks.json",
       "hooks/run-hook.cmd",
       "hooks/design-rules",
@@ -390,10 +408,11 @@ const officialPluginPackages = [
     requiredRuntimePaths: [],
     stagedPath: "packages/design-plugin",
   },
+  // superpowers 已从内置插件下线，改走 UI 推荐区按需安装；这里不再 stage 它的资源。
 ];
 // 随 CLI 内置的技能包（不是插件）：bootstrap 的 resolveBundledSkillRoots 沿官方插件同款候选目录
 // 在 drora.cjs 旁找 packages/bundled-skills 并原地读取。漏 stage 它，桌面包的 /workflow 会展开成
-// 「先加载 dynamic-workflows 技能」而技能文件不存在，因此必须随 Agent 一起打包。
+// 「先加载 dynamic-workflows 技能」而技能不存在——这正是把它从可卸载的 drora-guide 插件搬出来要修的事故形态。
 const bundledSkillPack = {
   relativePath: "apps/drora-cli/packages/bundled-skills",
   requiredPaths: [
@@ -402,9 +421,7 @@ const bundledSkillPack = {
     "skills/dynamic-workflows/examples.md",
   ],
   stagedPath: "packages/bundled-skills",
-  // 官方 3.14.3 发行物在 bundled-skills 根带 README（分发链三形态说明）；
-  // skills 之外的这份文档也随包 staging，保持文件集对齐。
-  topLevelPaths: ["skills", "README.md"],
+  topLevelPaths: ["README.md", "skills"],
 };
 const includedOfficialPluginTopLevelPaths = new Set([
   ".mcp.json",
@@ -429,12 +446,11 @@ const excludedOfficialPluginAssetNames = new Set([
   "node_modules",
 ]);
 
-function shouldCopyOfficialPluginAsset(sourcePath, allowSeedNodeModules = false) {
+function shouldCopyOfficialPluginAsset(sourcePath) {
   const name = basename(sourcePath);
-  if (name === "node_modules" && allowSeedNodeModules) return true;
   return !excludedOfficialPluginAssetNames.has(name) && !name.endsWith(".pyc");
 }
-const isBootstrapWithRemote = process.env.DRORA_BOOTSTRAP_WITH_REMOTE === "1";
+const isBootstrapWithRemote = process.env.ZCODE_BOOTSTRAP_WITH_REMOTE === "1";
 
 function buildCliBundle() {
   console.log("[prepare:agent-bundle] building drora-cli app-server bundle ...");
@@ -510,56 +526,6 @@ async function stageBundle() {
   await stageAgentBundle({ repoRoot, platformKey });
 }
 
-// P3（g7，specs/obsidian-vault-phase2-true-extraction.md §3/§6-g7）：obsidian 插件随包
-// 携带 onnxruntime-node 确定性子树（本地语义嵌入的 N-API 运行时）。npm 包解包后
-// bin/napi-v6/ 含全部三平台二进制（darwin 85M + linux 68M + win32 133M），整目录复制
-// 会把跨平台基线带进目标包——与 sharp 的「按目标平台重产」同纪律（入库 win32 基线
-// 混入 darwin 包的事故先例见 stageOfficialPlugins 注释），binding.js 按
-// bin/napi-v6/<platform>/<arch>/onnxruntime_binding.node 解析（dist/binding.js:11），
-// 修剪维度是平台 + 架构双层。onnxruntime-common 是 binding 的运行时 require
-// （dist/index.js:20），两棵子树必须同版随行。
-function stageOnnxruntimeIntoBundledAgents({ pluginPackageRoot, glmDir, targetPlatform }) {
-  if (!pluginPackageRoot || !glmDir || !targetPlatform?.os || !targetPlatform?.arch) {
-    throw new Error(
-      "[prepare:agent-bundle] stageOnnxruntimeIntoBundledAgents: pluginPackageRoot, glmDir and targetPlatform are required",
-    );
-  }
-  const targetRoot = resolve(glmDir, "node_modules");
-  for (const name of ["onnxruntime-node", "onnxruntime-common"]) {
-    const sourceDir = resolve(pluginPackageRoot, "node_modules", name);
-    if (!existsSync(sourceDir)) {
-      throw new Error(
-        `[prepare:agent-bundle] missing ${name} under ${pluginPackageRoot}/node_modules; run pnpm install in apps/drora-cli first`,
-      );
-    }
-    const destination = resolve(targetRoot, name);
-    rmSync(destination, { recursive: true, force: true });
-    // 源是 pnpm symlink（→ .pnpm store）；cpSync 默认不解引用会把链接本身复制成
-    // symlinkSync（staged 目录即成死链，EEXIST 即此形态）。先 realpath 解析到真实包
-    // 目录再拷内容，与 sharp stager 的 resolvePackage 同语义。
-    cpSync(realpathSync(sourceDir), destination, { recursive: true });
-  }
-  const binRoot = resolve(targetRoot, "onnxruntime-node", "bin", "napi-v6");
-  if (!existsSync(binRoot)) {
-    throw new Error(`[prepare:agent-bundle] missing onnxruntime bin dir: ${binRoot}`);
-  }
-  for (const platformEntry of readdirSync(binRoot)) {
-    if (platformEntry !== targetPlatform.os) {
-      rmSync(resolve(binRoot, platformEntry), { recursive: true, force: true });
-      continue;
-    }
-    // 目标平台目录内再按架构修剪（如 win32 同时带 arm64/x64）。
-    for (const archEntry of readdirSync(resolve(binRoot, platformEntry), { withFileTypes: true })) {
-      if (archEntry.isDirectory() && archEntry.name !== targetPlatform.arch) {
-        rmSync(resolve(binRoot, platformEntry, archEntry.name), { recursive: true, force: true });
-      }
-    }
-  }
-  console.log(
-    `[prepare:agent-bundle] staged onnxruntime into ${targetRoot} (${targetPlatform.os}-${targetPlatform.arch})`,
-  );
-}
-
 function stageOfficialPlugins() {
   for (const plugin of officialPluginPackages) {
     const sourceRoot = resolve(repoRoot, plugin.relativePath);
@@ -609,15 +575,6 @@ function stageOfficialPlugins() {
           targetPlatform,
         });
       }
-      if (plugin.stagedNativeRuntimes.includes("onnxruntime")) {
-        // P3（g7）：onnxruntime 确定性子树按目标平台重产，源=插件包自身 node_modules
-        // （1.30.0 与 onnxruntime-common 钉死同版，见 obsidian-plugin package.json）。
-        stageOnnxruntimeIntoBundledAgents({
-          pluginPackageRoot: sourceRoot,
-          glmDir: targetRoot,
-          targetPlatform,
-        });
-      }
     }
     for (const relativePath of plugin.requiredSeedPaths ?? []) {
       const stagedAssetPath = resolve(targetRoot, ...relativePath.split("/"));
@@ -631,34 +588,25 @@ function stageOfficialPlugins() {
   }
 }
 
-// Electron 生产包只带 resources/glm/drora.cjs 时，app-server 进程的
-// __dirname 附近没有官方插件目录，启动时 seed 找不到 source，用户侧不会自动得到内置插件。
-// 这里把官方插件按 bootstrap 的 rootCandidates 期望放到 glm/packages/*-plugin，
-// 让 Electron Node 运行 drora.cjs 时复用同一套 filesystem seed 逻辑。
-// browser-use runtime 的声明生成依赖 @drora/core/dist。CI 干净检出没有该产物，
-// 必须先构建 CLI 依赖，再构建官方插件；开发机残留的 dist 曾掩盖这个顺序问题。
-buildCliBundle();
-buildOfficialPluginRuntimes();
-stageBundle();
-stageOfficialPlugins();
-await stageBundledSkillPack();
-await stageBundledNpmRuntime();
-await stageCuaHelperRuntime();
-
-async function stageBundledSkillPack() {
+function stageBundledSkillPack() {
   const sourceRoot = resolve(repoRoot, bundledSkillPack.relativePath);
   const targetRoot = resolve(glmDir, bundledSkillPack.stagedPath);
-  await mkdir(targetRoot, { recursive: true });
+  mkdirSync(targetRoot, { recursive: true });
   for (const entryName of bundledSkillPack.topLevelPaths) {
     const sourcePath = resolve(sourceRoot, entryName);
-    await cp(sourcePath, resolve(targetRoot, entryName), {
+    if (!existsSync(sourcePath)) continue;
+    cpSync(sourcePath, resolve(targetRoot, entryName), {
       recursive: true,
       filter: shouldCopyOfficialPluginAsset,
     });
   }
   for (const relativePath of bundledSkillPack.requiredPaths) {
     const stagedAssetPath = resolve(targetRoot, ...relativePath.split("/"));
-    await access(stagedAssetPath);
+    if (!existsSync(stagedAssetPath)) {
+      throw new Error(
+        `[prepare:agent-bundle] missing staged bundled skill asset: ${stagedAssetPath}`,
+      );
+    }
   }
   console.log(`[prepare:agent-bundle] staged bundled skill pack ${bundledSkillPack.stagedPath}`);
 }
@@ -730,8 +678,8 @@ async function stageCuaHelperRuntime() {
   }
   // 两条独立写入链曾先拷真实 Helper、再从无产物契约的 SDK 重建并失败；统一 staging owner。
   const sourceRoot = await resolveWindowsCuaHelperSourceRoot({
-    runtimePackageDir: process.env.DRORA_CUA_HELPER_RUNTIME_PACKAGE_DIR,
-    devRoot: process.env.DRORA_CUA_DEV_ROOT,
+    runtimePackageDir: process.env.ZCODE_CUA_HELPER_RUNTIME_PACKAGE_DIR,
+    devRoot: process.env.ZCODE_CUA_DEV_ROOT,
     servicesPackageRoot: resolve(repoRoot, "packages/services"),
   });
   const desktopPackage = JSON.parse(await readFile(resolve(desktopRoot, "package.json"), "utf8"));
@@ -758,8 +706,9 @@ await stageBundle();
 stageOfficialPlugins();
 stageBundledSkillPack();
 await stageBundledNpmRuntime();
+await stageCuaHelperRuntime();
 // stageKoffiForCuaPlugin() 陈旧调用已删（W4 2026-11-11）：该函数在 3.17.2 CLI 拆
 // 独立 workspace 合并后已不存在（定义消失、调用残留——ReferenceError 即断链）；
 // koffi staging 现由 stageOfficialPlugins 内 stagedNativeRuntimes 循环承载
-// （zcode-cua-plugin 声明 ["sharp","koffi"]，:516 stageKoffiIntoBundledAgents）。
+// （zcode-cua-plugin 声明 ["sharp","koffi"]，见 stageOfficialPlugins 内的 stagedNativeRuntimes 循环）。
 stageSharpForNodeReplPlugin();

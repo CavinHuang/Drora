@@ -1,21 +1,13 @@
 #!/usr/bin/env node
-// 按 U2 转换树重生成 scripts/architecture/upstream-snapshot.json（specs/upstream-v3.17.1-migration.md D07；
-// 机制沿用 v3.16.1 S6 的 R5 白名单，见 specs/upstream-v3.16.1-migration.md「段执行补记」）。
-//
-// 已核实的既有语义（对 69daa438c 现行快照逐条验证：18221/18223 blob 与该提交树一致）：
-//   files = 转换树路径集 ∩ 本仓 index，值取本仓 index 的 `mode blob`（冻结集成态，含冲突裁决
-//   与 fmt 后内容，不是上游原始字节）；上一代快照中仍在 index 且未改动的非上游路径原样结转。
-//   introduced = files ∩ 首次新增晚于 architecture-policy.yaml newFilesEnforcedSince 的路径。
-// 之后对这些路径的任何编辑都会使 blob 失配、退出准入并回到 unmanaged-new-file 约束。
-//
-// 用法: node scripts/upstream/regenerate-architecture-snapshot.mjs [--upstream <sha>] [--tree <commit>] [--write]
-//   --upstream 默认 a60ba6a7（U2，specs/upstream-v3.17.1-migration.md §2 固定）。
-//   --tree 用指定提交树代替当前 index（用于复现旧快照做机制验证）。
-//   不加 --write 只打印差异摘要（D07：官方文件快照与本仓 introduced 差异分别审计）。
+// 重生成上游准入快照。files 冻结集成树的 mode/blob，仍匹配的旧条目结转。
+// historicalFiles 另冻结仍与官方历史条目或旧准入精确匹配的内容。
+// 用法: node scripts/upstream/regenerate-architecture-snapshot.mjs [--upstream <sha>]
+//       [--segment-base <集成基线>] [--previous-ref <段前提交>] [--tree <commit>] [--write]
+// --tree 省略时使用 index，--write 省略时只报告。
 
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { transformContent, mapRelPath, zoneOf } from "./transform-upstream-tree.mjs";
@@ -27,7 +19,15 @@ const arg = (n) => {
   const i = process.argv.indexOf(`--${n}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
-const UPSTREAM = arg("upstream") ?? "a60ba6a7e5a06742270ca605f5d2cc2766afa7e1";
+const UPSTREAM = arg("upstream") ?? "v4.0.0";
+const SEGMENT_BASE = arg("segment-base");
+if (process.argv.includes("--segment-base") && (!SEGMENT_BASE || SEGMENT_BASE.startsWith("--"))) {
+  throw new Error("--segment-base 缺少集成基线提交");
+}
+const PREVIOUS_REF = arg("previous-ref") ?? "HEAD";
+if (PREVIOUS_REF.startsWith("--") || process.argv.at(-1) === "--previous-ref") {
+  throw new Error("--previous-ref 缺少段前提交");
+}
 const TREE = arg("tree");
 const WRITE = process.argv.includes("--write");
 const SNAPSHOT_PATH = "scripts/architecture/upstream-snapshot.json";
@@ -106,17 +106,19 @@ for (const record of lsTree.stdout.split("\0")) {
   const rel = record.slice(record.indexOf("\t") + 1);
   const [mode, type, oid] = info.split(" ");
   // transformTree 只走 readdirSync 的 isFile；symlink/gitlink 不进转换树，保持一致跳过。
-  if (type !== "blob") continue;
+  if (type !== "blob" || mode === "120000") continue;
   upstreamEntries.push({ mode, oid, rel });
 }
 
 const converted = new Map(); // mappedPath -> { contentSha }
 const needsRead = [];
+const upstreamByPath = new Map();
 for (const entry of upstreamEntries) {
   const zone = zoneOf(entry.rel);
   const binaryExt = BINARY_EXT.has(path.extname(entry.rel).toLowerCase());
   const mapped = zone === "cua-limited" ? entry.rel : mapRelPath(entry.rel);
   if (converted.has(mapped)) throw new Error(`转换路径冲突: ${mapped}`);
+  upstreamByPath.set(entry.rel, { ...entry, mapped });
   if (zone === "verbatim" || binaryExt) converted.set(mapped, { contentSha: entry.oid });
   else {
     converted.set(mapped, {});
@@ -135,7 +137,7 @@ child.stdout.on("data", (c) => {
 child.stderr.on("data", (c) => {
   stderrText += c.toString("utf8");
 });
-const feed = `${needsRead.map((e) => e.oid).join("\n")}\n`;
+const feed = needsRead.map((entry) => `${entry.oid}\n`).join("");
 child.stdin.write(feed);
 child.stdin.end();
 await new Promise((resolve, reject) => {
@@ -209,9 +211,20 @@ if (TREE) {
 }
 
 // 3) files = 转换树路径 ∩ 本仓清单（本仓 blob）+ 上一代快照未改动条目结转
-const previous = JSON.parse(await readFile(path.join(cwd, SNAPSHOT_PATH), "utf8"));
+// apply 可能已将工作树中的快照写成冲突稿，必须从已提交的段前版本结转。
+const { stdout: previousCommit } = await execFileAsync(
+  "git",
+  ["rev-parse", "--verify", "--end-of-options", `${PREVIOUS_REF}^{commit}`],
+  { cwd },
+);
+const { stdout: previousJson } = await execFileAsync(
+  "git",
+  ["show", `${previousCommit.trim()}:${SNAPSHOT_PATH}`],
+  { cwd, maxBuffer: 64 * 1024 * 1024 },
+);
+const previous = JSON.parse(previousJson);
 const prevFiles = new Map(Object.entries(previous.files));
-const files = {};
+const files = Object.create(null);
 const carryOver = [];
 for (const [file, entry] of indexEntries) {
   if (converted.has(file)) files[file] = entry;
@@ -221,22 +234,27 @@ for (const [file, entry] of indexEntries) {
   }
 }
 
-// 4) introduced = 上一代 introduced 的保留面 ∪ 本轮段提交新增面（对 69daa438c 现行快照反推核实：
-//    旧 introduced 1655/1700 的首增提交全部是 v3.16.1 段提交 S1–S6，不是「近期新增的全集」；
-//    段外自研提交新增的路径不得经本白名单洗白——D07）。S6/S7 提交尚未产生且经核实工作区无
-//    packages/apps 新增源文件，不影响 unmanaged-new-file 候选集。
-const SEGMENT_COMMITS = [
-  "2b7cbad62", // S1 根配置与共享协议
-  "bff94f4bd", // S2 CLI 与运行时
-  "821b68f5b", // S3 服务、存储与远端
-  "1376aa9a2", // S4 桌面
-  "40f36cc09", // S5 UI、Web 与手机
-];
+// 4) 以集成段实际起点与终点计算净新增，避免钉死上一轮提交或纳入段外自研路径。
 const segAdded = new Set();
-for (const commit of SEGMENT_COMMITS) {
+if (SEGMENT_BASE) {
+  const { stdout: resolved } = await execFileAsync(
+    "git",
+    ["rev-parse", "--verify", "--end-of-options", `${SEGMENT_BASE}^{commit}`],
+    { cwd },
+  );
   const { stdout } = await execFileAsync(
     "git",
-    ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--diff-filter=A", commit],
+    [
+      "diff",
+      ...(TREE ? [] : ["--cached"]),
+      "--no-renames",
+      "--name-only",
+      "-z",
+      "--diff-filter=A",
+      resolved.trim(),
+      ...(TREE ? [TREE] : []),
+      "--",
+    ],
     { cwd, maxBuffer: 256 * 1024 * 1024 },
   );
   for (const file of stdout.split("\0")) if (file) segAdded.add(file);
@@ -245,6 +263,30 @@ const prevIntroduced = new Set(previous.introduced);
 const introduced = Object.keys(files)
   .filter((file) => prevIntroduced.has(file) || segAdded.has(file))
   .sort();
+
+// 官方的历史表独立于 files，能覆盖 introduced 之外的候选。只为已冻结且仍
+// 精确匹配的内容迁移资格，避免把集成冲突裁决或本地修改写成官方历史文件。
+let officialSnapshot = {};
+if (upstreamByPath.has(SNAPSHOT_PATH)) {
+  const { stdout } = await execFileAsync("git", ["show", `${UPSTREAM}:${SNAPSHOT_PATH}`], {
+    cwd,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  officialSnapshot = JSON.parse(stdout);
+}
+const historical = new Map();
+for (const [file, entry] of Object.entries(previous.historicalFiles ?? {})) {
+  if (indexEntries.get(file) === entry) historical.set(file, entry);
+}
+for (const [file, original] of Object.entries(officialSnapshot.historicalFiles ?? {})) {
+  const entry = upstreamByPath.get(file);
+  if (!entry || original !== `${entry.mode} ${entry.oid}`) continue;
+  const translated = `${entry.mode} ${converted.get(entry.mapped).contentSha}`;
+  if (indexEntries.get(entry.mapped) === translated) historical.set(entry.mapped, translated);
+}
+const historicalFiles = Object.fromEntries(
+  [...historical.keys()].sort().map((file) => [file, historical.get(file)]),
+);
 
 // 5) D07 差异审计摘要：官方快照路径增删、introduced 增删、内容与转换树分叉的路径（仅报告）
 const upstreamPathsAdded = [...converted.keys()].filter((f) => files[f] && !prevFiles.has(f));
@@ -260,11 +302,14 @@ const divergent = Object.keys(files).filter(
 const summary = {
   upstream: UPSTREAM,
   index: TREE ?? "index",
+  segmentBase: SEGMENT_BASE ?? null,
+  previousRef: previousCommit.trim(),
   upstreamFiles: upstreamEntries.length,
   convertedPaths: converted.size,
   indexFiles: indexEntries.size,
   filesEntries: Object.keys(files).length,
   introducedEntries: introduced.length,
+  historicalFilesEntries: historical.size,
   previous: { files: prevFiles.size, introduced: previous.introduced.length },
   diff: {
     upstreamPathsAdded: upstreamPathsAdded.length,
@@ -291,7 +336,7 @@ if (WRITE) {
       .sort()
       .map((k) => [k, files[k]]),
   );
-  const payload = { version: 1, files: sortedFiles, historicalFiles: {}, introduced };
+  const payload = { version: 1, files: sortedFiles, historicalFiles, introduced };
   await writeFile(path.join(cwd, SNAPSHOT_PATH), `${JSON.stringify(payload, null, 2)}\n`);
   console.log(`written: ${SNAPSHOT_PATH}`);
 }

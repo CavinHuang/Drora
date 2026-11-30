@@ -97,9 +97,9 @@ function intParam(params: URLSearchParams, key: string, defaultValue: number, ma
   return Math.min(value, max);
 }
 
-/** dist/ui/panel.html 的落点：DRORA_PLUGIN_ROOT env（宿主注入）优先，缺省按 bundle 自身位置推导。 */
+/** dist/ui/panel.html 的落点：ZCODE_PLUGIN_ROOT env（宿主注入）优先，缺省按 bundle 自身位置推导。 */
 function resolvePanelPath(): string {
-  const root = process.env.DRORA_PLUGIN_ROOT?.trim();
+  const root = process.env.ZCODE_PLUGIN_ROOT?.trim();
   if (root) return join(root, "dist", "ui", "panel.html");
   // dist/mcp/server.js → dist/ui/panel.html（bundle 保持 esm，import.meta.dirname 可用）。
   return join(import.meta.dirname, "..", "ui", "panel.html");

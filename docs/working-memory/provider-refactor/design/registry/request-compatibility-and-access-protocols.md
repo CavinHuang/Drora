@@ -192,7 +192,7 @@ Off-Peak 的排队、Ticket 和失效重试属于访问该产品服务的执行�
 
 所有模型请求在 Adapter 的 per-request 层发送 `x-zcode-session-type`，值域为 `main`、`subagent`、
 `side_chat`、`other`。它表示宿主会话类型；标题、Memory 与工具内部请求继承宿主，调用用途通过
-`x-drora-query-source` 独立表达。连接测试等工作区独立请求归为 `other`。
+`x-zcode-query-source` 独立表达。连接测试等工作区独立请求归为 `other`。
 
 该 Header 是请求级来源归因，不是 Provider/Model 静态能力，也不是鉴权材料：
 

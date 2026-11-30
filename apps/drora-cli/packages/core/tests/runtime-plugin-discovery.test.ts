@@ -22,7 +22,7 @@ describe("runtime plugin discovery wiring", () => {
             confirm = resolve;
           });
           return {
-            pluginId: "mail@drora-plugins-official",
+            pluginId: "mail@zcode-plugins-official",
             status: "skipped",
             message: "User skipped",
           };
@@ -55,7 +55,7 @@ describe("runtime plugin discovery wiring", () => {
                       input:
                         requests.length === 1
                           ? { query: "mail" }
-                          : { pluginId: "mail@drora-plugins-official", reason: "Read mail" },
+                          : { pluginId: "mail@zcode-plugins-official", reason: "Read mail" },
                     },
                   ],
                 };

@@ -40,7 +40,6 @@ import type { RemoteConnectionLogEntry } from "@/hooks/useRemoteConnectionLogs.j
 import type { Theme } from "@/useTheme.js";
 import type {
   ChatSearchResultHighlightRequest,
-  ChatViewSummaryPanelVariant,
   ConversationFindMatchState,
 } from "@/v4/legacyChatViewTypes.js";
 import type { ComposerMentionPrefill } from "@/store/droraSessionStoreTypes.js";
@@ -213,11 +212,6 @@ export interface GitChangeSummary {
   removed: number;
 }
 
-/**
- * 工作区主视图路由值。阶段一的 `vault` 宿主面板成员已随 P7 本体清除拆除
- * （specs/obsidian-vault-phase2-true-extraction.md §1-C4）：插件面板回归侧栏沙箱
- * 链路（ui.surfaces session 级），主视图路由不再有自研旁路成员。
- */
 export type WorkspaceMainView = "chat" | "automations" | "plugin-store";
 
 export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackService"> {
@@ -266,8 +260,6 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   isSidePaneOpen: boolean;
   /** Side Pane 完整视图控制器（仅桌面；spec：docs/ui/side-pane-full-view.md）。 */
   sidePaneFullView?: SidePaneFullViewController;
-  summaryPanelVariantOverride: ChatViewSummaryPanelVariant | null;
-  onSummaryPanelVariantOverrideChange: (variant: ChatViewSummaryPanelVariant | null) => void;
   sidePaneState: WorkspaceSidePaneState | null;
   recentClosedSidePaneTabs: RecentClosedSidePaneTab[];
   shellPanelIds: string[];
@@ -354,6 +346,7 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   handleOpenDeveloperTools: () => void;
   handleOpenFileManager: (target?: FileManagerTarget) => void;
   handleNavigateFileManager: (tabId: string, source: CodeViewerSource) => void;
+  handleCodeViewerFocusRequestApplied: (tabId: string, requestId: string) => void;
   handleOpenPluginMarket: () => void;
   handleOpenTerminalTab: () => void;
   handleToggleGit: () => void;
@@ -374,10 +367,10 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   handleOpenPlanDetail: (request: OpenScopedPlanDetailSideTabRequest) => void;
   handleOpenWorkflowRun: (request: OpenScopedWorkflowRunSideTabRequest) => void;
   handleOpenTeamMemberSidePane?: (
-    request: import("@/lib/workspaceSidePane.js").OpenScopedTeamMemberSideTabRequest,
+    request: import("@/team/sidePaneTabTypes.js").OpenScopedTeamMemberSideTabRequest,
   ) => void;
   handleOpenTeamSidePane?: (
-    request: import("@/lib/workspaceSidePane.js").OpenScopedTeamSideTabRequest,
+    request: import("@/team/sidePaneTabTypes.js").OpenScopedTeamSideTabRequest,
   ) => void;
   handleOpenWorkflowRunDirectory: (
     request: import("@/lib/workspaceSidePane.js").OpenScopedWorkflowRunDirectorySideTabRequest,

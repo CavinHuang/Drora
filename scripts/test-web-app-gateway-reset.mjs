@@ -26,10 +26,7 @@ try {
   await mkdir(dataDir, { recursive: true });
   await mkdir(workspaceDir, { recursive: true });
   await mkdir(webDistDir, { recursive: true });
-  await writeFile(
-    join(webDistDir, "index.html"),
-    "<!doctype html><html><body>Drora test</body></html>\n",
-  );
+  await writeFile(join(webDistDir, "index.html"), "<!doctype html><html><body>Drora test</body></html>\n");
   await writeFile(agentEntry, "module.exports = {};\n");
   await writeFile(
     injectResetEntry,
@@ -45,7 +42,7 @@ try {
     backendEntry,
     `import { createServer } from "node:http";
 
-const startDelayMs = Number(process.env.DRORA_TEST_BACKEND_START_DELAY_MS || 0);
+const startDelayMs = Number(process.env.ZCODE_TEST_BACKEND_START_DELAY_MS || 0);
 
 setTimeout(() => {
   const server = createServer((req, res) => {
@@ -77,14 +74,14 @@ setTimeout(() => {
       ...process.env,
       NODE_OPTIONS: appendNodeImport(process.env.NODE_OPTIONS, injectResetEntry),
       PORT: String(publicPort),
-      DRORA_BACKEND_PORT: String(backendPort),
-      DRORA_DATA_BASE_DIR: dataDir,
-      DRORA_SERVER_ENTRY: backendEntry,
-      DRORA_AGENT_ENTRY: agentEntry,
-      DRORA_SERVER_WORKSPACE: workspaceDir,
-      DRORA_STORAGE_DIR: join(dataDir, ".drora"),
-      DRORA_TEST_BACKEND_START_DELAY_MS: "1000",
-      DRORA_WEB_DIST_DIR: webDistDir,
+      ZCODE_BACKEND_PORT: String(backendPort),
+      ZCODE_DATA_BASE_DIR: dataDir,
+      ZCODE_SERVER_ENTRY: backendEntry,
+      ZCODE_AGENT_ENTRY: agentEntry,
+      ZCODE_SERVER_WORKSPACE: workspaceDir,
+      ZCODE_STORAGE_DIR: join(dataDir, ".drora"),
+      ZCODE_TEST_BACKEND_START_DELAY_MS: "1000",
+      ZCODE_WEB_DIST_DIR: webDistDir,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -203,9 +200,7 @@ async function waitForHealthzStatus(port, expectedStatus, timeoutMs) {
 async function assertHealthzStatus(port, expectedStatus) {
   const result = await requestHealthz(port);
   if (result.statusCode !== expectedStatus) {
-    throw new Error(
-      `healthz returned ${result.statusCode}, expected ${expectedStatus}: ${result.body}`,
-    );
+    throw new Error(`healthz returned ${result.statusCode}, expected ${expectedStatus}: ${result.body}`);
   }
   if (expectedStatus === 200 && !result.body.includes('"ok":true')) {
     throw new Error(`unexpected healthz body: ${result.body}`);

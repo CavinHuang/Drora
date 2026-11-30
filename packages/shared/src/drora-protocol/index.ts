@@ -63,15 +63,9 @@ import { PROTOCOL_V4_LIMITS } from "../drora-protocol-v4/core.js";
 // Persona P0 契约键单一出处（AGENTS.md）：能力位/偏好键/方法 wire 名引用 contracts 常量，
 // 不在本文件另写字面量（合同 §4.1）。P1a 的受控四键与受控值集合同样引用单一出处。
 import {
-  PERSONA_ERROR_CODES,
-  PERSONA_EXPORT_FORMAT,
-  PERSONA_EXPORT_FORMAT_VERSION,
-  PERSONA_LEARNING_BUDGET,
-  PERSONA_PREFERENCE_KEYS,
   PERSONA_PROTOCOL_CAPABILITY_CONTROL_V1,
   PERSONA_PROTOCOL_METHODS,
   PERSONA_RUNTIME_PREFERENCE_ENABLED,
-  type PersonaErrorCode,
 } from "../contracts/persona.js";
 
 export const droraTopicResourceReadParamsSchema = z
@@ -107,7 +101,10 @@ import {
 import { browserClientModeSchema, browserCommandSchema } from "../browser-use/commands.js";
 import { browserCommandResultSchema } from "../browser-use/result.js";
 import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
-import { integratedTerminalShellSelectionSchema } from "../validationAppSettings.js";
+import {
+  integratedTerminalShellSelectionSchema,
+  replyLanguageSchema,
+} from "../validationAppSettings.js";
 import { droraTaskModeSchema } from "../drora-task-mode-schema.js";
 import {
   OFFICIAL_AUTH_CONSUMER_KINDS,
@@ -152,10 +149,10 @@ export {
   type SessionsIndexReconcileResult,
 } from "../drora-protocol-v4/sessions-index.js";
 
-export const DRORA_PROTOCOL_NAME = "Drora Protocol" as const;
-export const DRORA_PROTOCOL_VERSION = 1 as const;
+export const ZCODE_PROTOCOL_NAME = "Drora Protocol" as const;
+export const ZCODE_PROTOCOL_VERSION = 1 as const;
 // V4 wire 与 legacy 主协议并存；禁止为了 V4 physical framing 改写 legacy 版本。
-export const DRORA_PROTOCOL_V4_WIRE_VERSION = 3 as const;
+export const ZCODE_PROTOCOL_V4_WIRE_VERSION = 3 as const;
 export const droraRuntimeCapabilitiesSchema = z.object({
   highspeedCardOwner: z.boolean().optional(),
   pluginDiscoveryUi: z.boolean().optional(),
@@ -529,6 +526,8 @@ export type DroraProtocolMessage = z.infer<typeof droraProtocolMessageSchema>;
 export const droraProtocolNotifications = {
   pluginStartupDegraded: "startup/pluginsDegraded",
   storageStartup: "startup/storageState",
+  /** CLI 声明本连接可接收总量提醒与后台运行偏好，先于偏好请求发送。 */
+  runtimePreferencesV2: "runtime/preferences-v2",
   providerRuntimeHeadersCancelled: "interaction/providerRuntimeHeadersCancelled",
   mcpTelemetry: "process/mcpTelemetry",
   mcpResourceSamples: "process/mcpResourceSamples",
@@ -651,7 +650,7 @@ export const droraMcpTelemetryEventSchema = z.discriminatedUnion("kind", [
 export type DroraMcpTelemetryEvent = z.infer<typeof droraMcpTelemetryEventSchema>;
 
 /** MCP 每五分钟只探测一次，周期由生产者与设备总量过期判据共用。 */
-export const DRORA_MCP_RESOURCE_SAMPLE_INTERVAL_MS = 5 * 60_000;
+export const ZCODE_MCP_RESOURCE_SAMPLE_INTERVAL_MS = 5 * 60_000;
 
 export const droraMcpResourceSampleSchema = z
   .object({
@@ -1483,8 +1482,8 @@ export const droraSessionStateSnapshotSchema = z
   .object({
     protocol: z
       .object({
-        name: z.literal(DRORA_PROTOCOL_NAME),
-        version: z.literal(DRORA_PROTOCOL_VERSION),
+        name: z.literal(ZCODE_PROTOCOL_NAME),
+        version: z.literal(ZCODE_PROTOCOL_VERSION),
       })
       .strict(),
     session: droraSessionInfoSchema,
@@ -1634,6 +1633,10 @@ export const droraSessionTitleUpdatedEventPayloadSchema = z
   .strict();
 export const droraTurnStartedEventPayloadSchema = z
   .object({
+    // Bugfix（2026-11-17）：8172e49580~148827e6dc 之间的 CLI 会把首条归因原样发到旧 turn.started，
+    // 漏声明时 strict 校验丢弃整条事件（Bot 串轮、运行中会话摘要读取 ZodError）。当前 CLI 已在
+    // mapper 移除该字段；这里只为兼容旧发送方，App 不使用它（docs/drora-protocol.md「兼容回合开始事件」）。
+    isFirstMessage: z.boolean().optional(),
     // CLI 的高精度执行时间可含小数；漏声明会使 strict 校验丢弃整条开始事件，Bot 因此无法清空上一轮回复。
     executionStartedAt: z.number().nonnegative().optional(),
     // Bugfix：CLI TurnStartedPayloadBase 新增的统计来源、工作流启动元数据与尾注下标漏声明时，
@@ -2188,7 +2191,17 @@ export const droraSubagentsReadRuntimeConfigParamsSchema = z
   .object({ sessionId: nonEmptyString, workspace: droraWorkspaceRefSchema.optional() })
   .strict();
 
-export const DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS = 15_000;
+// session/readReplyLanguage：CLI 收集输入附件时读取 Agent 回复语言设置（docs/i18n/agent-reply-language.md）。
+// Host 从内存同步应答；没有设置或不支持该设置的 Host（远端、Web）回答 null。值是 Host 级的，不带 workspace。
+export const ZCODE_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS = 2_000;
+export const droraSessionReadReplyLanguageParamsSchema = z
+  .object({ sessionId: nonEmptyString })
+  .strict();
+export const droraSessionReadReplyLanguageResultSchema = z
+  .object({ language: replyLanguageSchema.nullable() })
+  .strict();
+
+export const ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS = 15_000;
 
 export const droraSessionRequestRuntimePreferencesParamsSchema = z
   .object({
@@ -2203,7 +2216,7 @@ export type DroraSessionRequestRuntimePreferencesParams = z.infer<
   typeof droraSessionRequestRuntimePreferencesParamsSchema
 >;
 
-export const DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY = "preflight-v1" as const;
+export const DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY = "preflight-v1" as const;
 
 // 3.12.2：legacy 仅为旧协议接收兼容；Runtime 一律归一为上面的共享默认策略。
 export const droraModelContextBudgetStrategySchema = z.enum(["legacy", "preflight-v1"]);
@@ -2214,6 +2227,11 @@ export const droraSessionRuntimePreferencesResultSchema = z
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     nativeSearchEnhancementsEnabled: z.boolean(),
     toolSearchMode: appToolSearchModeSchema.default("off"),
+    // Host 只向声明 runtimePreferencesV2 的连接发送以下两个字段。
+    // 旧 Host 缺席即关闭；CLI 只在创建或冷恢复 runtime 时读取。
+    totalTokensReminderEnabled: z.boolean().default(false),
+    // Agent 是否总在后台运行；旧 Host 缺席即按产品缺省开启。CLI 只在创建或冷恢复 runtime 时读取。
+    agentAlwaysBackgroundEnabled: z.boolean().default(true),
     subagentRuntimeConfigEnabled: z.boolean().optional(),
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),
@@ -2225,7 +2243,7 @@ export const droraSessionRuntimePreferencesResultSchema = z
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。
     modelContextBudgetStrategy: droraModelContextBudgetStrategySchema.default(
-      DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+      DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     ),
   })
   .strict();
@@ -2558,6 +2576,8 @@ export const droraWorkspaceHookTrustGrantReasonCodeSchema = z.enum([
   "workspace_hooks_policy_requires_pretrust",
   "workspace_hooks_trust_store_corrupt",
   "workspace_hooks_config_unreadable",
+  // 入口脚本不存在或无法读取，没有可审核的内容（docs/specs/workspace-hook-trust.md D24）。
+  "workspace_hook_script_unavailable",
 ]);
 export type DroraWorkspaceHookTrustGrantReasonCode = z.infer<
   typeof droraWorkspaceHookTrustGrantReasonCodeSchema
@@ -2970,7 +2990,12 @@ export type DroraProviderRuntimeHeadersCancelled = z.infer<
 >;
 
 // 标准 JSON-RPC error 保留旧版 schema 兼容，不向严格校验的 response 增加字段。
-export const DRORA_PROVIDER_CONFIG_NETWORK_ERROR = -32032;
+export const ZCODE_PROVIDER_CONFIG_NETWORK_ERROR = -32032;
+/**
+ * 无交互账号鉴权换证最终失败为 project_token_network_error / project_token_timeout 时 Host 的应答码；
+ * Agent 据此把本次尝试并入模型 network_error 重试预算。其余换证失败仍以 headersApplied:false 应答。
+ */
+export const ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR = -32033;
 
 export const droraProviderRuntimeHeadersErrorCode = {
   configNetwork: "request_verification_config_network",
@@ -3129,11 +3154,7 @@ export const droraPluginComponentGroupSchema = z
   .strict();
 export type DroraPluginComponentGroup = z.infer<typeof droraPluginComponentGroupSchema>;
 
-// 插件 UI 面板入口唯一形态（P7 本体清除，specs/obsidian-vault-phase2-true-extraction.md
-// §1-C4）：session = 会话级沙箱面板（server+resourceUri）。阶段一 app 宿主面板形态
-// （hostPanelId）已废除——解析侧（adapters ui-surfaces.ts）拒绝该形态，wire 投影不再
-// 携带 hostPanelId 分支（旧投影方升级后按 schema 解析失败走既有投影降级路径）。
-const droraPluginUiSurfaceSessionSchema = z
+export const droraPluginUiSurfaceSchema = z
   .object({
     pluginId: nonEmptyString,
     pluginName: nonEmptyString,
@@ -3146,8 +3167,21 @@ const droraPluginUiSurfaceSessionSchema = z
     availability: z.literal("session"),
   })
   .strict();
-export const droraPluginUiSurfaceSchema = droraPluginUiSurfaceSessionSchema;
 export type DroraPluginUiSurface = z.infer<typeof droraPluginUiSurfaceSchema>;
+
+/**
+ * 项目 `plugins.dirs` 声明的目录插件的信任状态（docs/plugins/workspace-plugin-dir-trust.md）。
+ * pending 时插件强制停用；trusted 表示本机用户域记录命中当前声明摘要。
+ */
+export const droraPluginWorkspaceTrustSchema = z
+  .object({
+    state: z.enum(["pending", "trusted"]),
+    // 插件根相对工作区目录的路径（`/` 分隔），也是信任命令的定位键。
+    pluginRoot: nonEmptyString,
+    declarationDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+  })
+  .strict();
+export type DroraPluginWorkspaceTrust = z.infer<typeof droraPluginWorkspaceTrustSchema>;
 
 export const droraPluginInfoSchema = z
   .object({
@@ -3174,7 +3208,7 @@ export const droraPluginInfoSchema = z
     mcpServerNames: z.array(z.string()),
     hookDetails: z.array(droraPluginHookDetailSchema).optional(),
     rootPath: z.string(),
-    // 插件的持久数据目录（CLI 的 PluginMetadata.dataPath，与 ${DRORA_PLUGIN_DATA} 同值）。
+    // 插件的持久数据目录（CLI 的 PluginMetadata.dataPath，与 ${ZCODE_PLUGIN_DATA} 同值）。
     // 扩展的 ctx.extension.dataPath 只取它，App 不自己拼路径；旧 CLI 不报告时缺省。
     dataPath: z.string().optional(),
     userConfig: z.record(z.string(), droraPluginUserConfigOptionSchema).optional(),
@@ -3184,6 +3218,7 @@ export const droraPluginInfoSchema = z
     rootSource: droraPluginScopeSchema.optional(),
     enabledSource: droraPluginScopeSchema.optional(),
     optionSources: z.record(z.string(), droraPluginScopeSchema).optional(),
+    workspaceTrust: droraPluginWorkspaceTrustSchema.optional(),
   })
   .strict();
 export type DroraPluginInfo = z.infer<typeof droraPluginInfoSchema>;
@@ -3462,13 +3497,13 @@ export const droraWorkflowsDeleteResultSchema = z.union([
 ]);
 export type DroraWorkflowsDeleteResult = z.infer<typeof droraWorkflowsDeleteResultSchema>;
 
-export const DRORA_WORKFLOWS_RUNS_MAX_LIMIT = 50;
+export const ZCODE_WORKFLOWS_RUNS_MAX_LIMIT = 50;
 export const droraWorkflowsRunsParamsSchema = z
   .object({
     workspace: droraWorkspaceRefSchema,
     /** 只要这个名字的 run（`dwf_run.name` 字面等值）；缺省即本项目全部 run。 */
     name: nonEmptyString.optional(),
-    limit: z.number().int().min(1).max(DRORA_WORKFLOWS_RUNS_MAX_LIMIT),
+    limit: z.number().int().min(1).max(ZCODE_WORKFLOWS_RUNS_MAX_LIMIT),
     // 缺省 `project`：只查 `dwf_run.cwd === workspacePath` 的 run。`global` 时**不**按 cwd 过滤，
     // 跨所有项目取该名字的运行历史（全局工作流在任何项目里跑，历史因此跨 cwd）；结果行带 `cwd`
     // 供 GUI 标项目。`workspace` 语义同 list（全局档只当载体）。
@@ -3643,14 +3678,14 @@ export const droraWorkflowsForRunCandidateSchema = z
   .strict();
 export type DroraWorkflowsForRunCandidate = z.infer<typeof droraWorkflowsForRunCandidateSchema>;
 /** 候选上界：一次 run 在一段对话里被存过的次数远小于它。 */
-export const DRORA_WORKFLOWS_FOR_RUN_MAX_CANDIDATES = 8;
+export const ZCODE_WORKFLOWS_FOR_RUN_MAX_CANDIDATES = 8;
 export const droraWorkflowsForRunParamsSchema = z
   .object({
     workspace: droraWorkspaceRefSchema,
     runId: nonEmptyString,
     candidates: z
       .array(droraWorkflowsForRunCandidateSchema)
-      .max(DRORA_WORKFLOWS_FOR_RUN_MAX_CANDIDATES)
+      .max(ZCODE_WORKFLOWS_FOR_RUN_MAX_CANDIDATES)
       .optional(),
   })
   .strict();
@@ -3726,22 +3761,26 @@ export const droraPluginsSetEnabledResultSchema = z
   })
   .strict();
 export type DroraPluginsSetEnabledResult = z.infer<typeof droraPluginsSetEnabledResultSchema>;
-// 宿主能力开关（§3 D1a）：重启生效、无热切换（§4.2 事件顺序），不涉及插件粒度寻址，
-// 故无 pluginId/scope——全局单开关，user 级配置原子写。
-export const droraPluginsSetHostComponentsEnabledParamsSchema = z
+
+/** 信任或撤销一个项目目录插件；只写目标 Host 的用户域记录，对新会话生效。 */
+export const droraPluginsWorkspaceTrustParamsSchema = z
   .object({
     workspace: droraWorkspaceRefSchema,
-    enabled: z.boolean(),
+    pluginRoot: nonEmptyString,
+    declarationDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+    trusted: z.boolean(),
   })
   .strict();
-export type DroraPluginsSetHostComponentsEnabledParams = z.infer<
-  typeof droraPluginsSetHostComponentsEnabledParamsSchema
->;
-export const droraPluginsSetHostComponentsEnabledResultSchema = z
-  .object({ enabled: z.boolean() })
+export const droraPluginsWorkspaceTrustResultSchema = z
+  .object({
+    accepted: z.boolean(),
+    reasonCode: z
+      .enum(["workspace_plugin_declaration_changed", "workspace_plugin_trust_unavailable"])
+      .optional(),
+  })
   .strict();
-export type DroraPluginsSetHostComponentsEnabledResult = z.infer<
-  typeof droraPluginsSetHostComponentsEnabledResultSchema
+export type DroraPluginsWorkspaceTrustResult = z.infer<
+  typeof droraPluginsWorkspaceTrustResultSchema
 >;
 
 /**
@@ -3751,7 +3790,7 @@ export type DroraPluginsSetHostComponentsEnabledResult = z.infer<
  */
 export const droraPluginExtensionSummarySchema = z
   .object({
-    engines: z.object({ drora: z.string().min(1) }).strict(),
+    engines: z.object({ zcode: z.string().min(1) }).strict(),
     grants: z.array(z.string()),
   })
   .strict();
@@ -3760,6 +3799,10 @@ export type DroraPluginExtensionSummary = z.infer<typeof droraPluginExtensionSum
 // 商店信息（Store Listing）：目录条目携带的展示性元数据（显示名/icon/分类/作者/链接/hero/
 // 示例提示词），全部可选，UI 缺失时按降级矩阵处理（字母头像/隐藏区块/省略信息行）。
 // i18n 采用 `<字段>I18n` map，locale 解析复用 shared 的 plugin-display-name helper。
+/** 插件商店定向展示的区域：`cn` 国内登录入口，`global` 海外登录入口。 */
+export const droraPluginStoreRegionSchema = z.enum(["cn", "global"]);
+export type DroraPluginStoreRegion = z.infer<typeof droraPluginStoreRegionSchema>;
+
 export const droraPluginStoreListingSchema = z
   .object({
     displayName: z.string().optional(),
@@ -3787,6 +3830,11 @@ export const droraPluginStoreListingSchema = z
      * 已装插件的 listing 来自目录最新版条目，所以这里是最新版的摘要。
      */
     extensionSummary: droraPluginExtensionSummarySchema.optional(),
+    /**
+     * 目录条目声明的可见区域：`cn` 国内、`global` 海外；缺省表示所有区域可见。
+     * CLI 只透传这两个值（未知值在 CLI 读目录时丢弃），UI 按当前登录区域过滤商店浏览列表。
+     */
+    regions: z.array(droraPluginStoreRegionSchema).optional(),
   })
   .strict();
 export type DroraPluginStoreListing = z.infer<typeof droraPluginStoreListingSchema>;
@@ -3872,10 +3920,6 @@ export const droraInstalledPluginSummarySchema = z
     updateStatus: z.enum(["none", "update-available", "version-changed"]).optional(),
     latestVersion: z.string().optional(),
     listing: droraPluginStoreListingSchema.optional(),
-    // 卸载数据保留声明（阶段二 specs/obsidian-vault-phase2-true-extraction.md §11-D6）：
-    // true = 该插件数据目录卸载时强制保留（obsidian：目录含知识库+模型）——卸载确认
-    // UI 据此明示「数据将保留」，避免用户误以为删除或误以为保留提示失实。optional 兼容旧 payload。
-    uninstallKeepData: z.boolean().optional(),
   })
   .strict();
 export type DroraInstalledPluginSummary = z.infer<typeof droraInstalledPluginSummarySchema>;
@@ -4353,493 +4397,6 @@ export const droraOffPeakListResultSchema = z
   .strict();
 export type DroraOffPeakListProtocolResult = z.infer<typeof droraOffPeakListResultSchema>;
 
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6 双轨下线）：
-// knowledge/search 与 knowledge/neighbors 两段 agent 检索协议（CLI VaultSearch/
-// vault_neighbors 工具 → bootstrap 协议端口 → host droraAgentService 反向分发）随
-// 本体链路拆除——检索改由插件 knowledge MCP server 提供（stdio 直连），本体协议
-// 不再携带这两个方法键与 schema（schema 契约副本由插件包自携带）。
-
-// ---- Model Capability（图像生成）agent 工具协议----
-// agent 内置文生图入口（specs/model-capabilities.md §6）：CLI generate_image 工具 →
-// bootstrap 协议端口 → host droraAgentService 分发 → 进程内模型能力档案画图服务。
-// 出站、凭据解密全部留在 host（凭据零出 host）；失败以结构化 ok:false 返回
-// （照 testJevConnection 风格不抛业务错），CLI 侧把配置类失败翻译为 ConfigurationError。
-export const droraModelCapabilityGenerateImageParamsSchema = z
-  .object({
-    // 图像描述（1-4000，与 CLI 工具 Input 同口径）。
-    prompt: nonEmptyString.max(4000),
-    // 尺寸自由字符串（各家取值集不同，不做枚举强校验）。
-    size: z.string().min(1).max(64).optional(),
-  })
-  .strict();
-export type DroraModelCapabilityGenerateImageProtocolParams = z.infer<
-  typeof droraModelCapabilityGenerateImageParamsSchema
->;
-
-export const droraModelCapabilityGenerateImageErrorKindSchema = z.enum([
-  "disabled",
-  "not_configured",
-  "auth_failed",
-  "rate_limited",
-  "endpoint_error",
-  "bad_response",
-  "payload_too_large",
-  "network",
-]);
-export type DroraModelCapabilityGenerateImageErrorKind = z.infer<
-  typeof droraModelCapabilityGenerateImageErrorKindSchema
->;
-
-export const droraModelCapabilityGenerateImageResultSchema = z.discriminatedUnion("ok", [
-  z
-    .object({
-      ok: z.literal(true),
-      // base64 图片载荷（host 侧已保证 ≤8MiB，防 stdio 大帧风险，spec §6.3/OQ-5）。
-      imageBase64: z.string().min(1),
-      contentType: z.string().regex(/^image\/[a-z0-9.+-]+$/iu),
-      bytes: z.number().int().positive(),
-    })
-    .strict(),
-  z
-    .object({
-      ok: z.literal(false),
-      errorKind: droraModelCapabilityGenerateImageErrorKindSchema,
-      // 可直接转述的失败文案；配置类失败含「模型设置页 → 图像生成配置」指引。
-      message: z.string().min(1),
-    })
-    .strict(),
-]);
-export type DroraModelCapabilityGenerateImageProtocolResult = z.infer<
-  typeof droraModelCapabilityGenerateImageResultSchema
->;
-
-// ── Persona P0 管理方法（spec §4/§10、合同 §3/§4.1；wire 名单一出处 contracts/persona.ts）──
-// 无会话管理：方法在 CLI 协议 server 注册，经 Host 的 CLI 控制连接代理；不 session/create、
-// 不生成占位会话；控制域由服务绑定，params 不接受任意文件路径/dataRoot。未知字段拒绝（strict）。
-// 管理结果统一 PersonaManagementResult 信封（ok/value | ok/code），code 取 contracts
-// PERSONA_ERROR_CODES 封闭枚举；capture 的正常 omitted reason 不走管理错误通道。
-
-const personaErrorCodeSchema = z.enum(
-  Object.values(PERSONA_ERROR_CODES) as [PersonaErrorCode, ...PersonaErrorCode[]],
-);
-
-function personaManagementResultSchema<Value extends z.ZodType>(value: Value) {
-  return z.union([
-    z.object({ ok: z.literal(true), value }).strict(),
-    z.object({ ok: z.literal(false), code: personaErrorCodeSchema }).strict(),
-  ]);
-}
-
-const personaEditableCoreSchema = z
-  .object({
-    displayName: z.string(),
-    selfDescription: z.string(),
-    warmth: z.enum(["restrained", "balanced", "warm"]),
-    directness: z.enum(["gentle", "balanced", "direct"]),
-    humor: z.enum(["off", "light"]),
-  })
-  .strict();
-
-const personaOverviewSchema = z.union([
-  z
-    .object({
-      state: z.literal("initialized"),
-      personaId: z.string().min(1),
-      schemaVersion: z.number().int().nonnegative(),
-      coreRevision: z.number().int().nonnegative(),
-      templateVersion: z.number().int().nonnegative(),
-      compilerVersion: z.number().int().nonnegative(),
-    })
-    .strict(),
-  z.object({ state: z.literal("uninitialized") }).strict(),
-]);
-
-const personaCoreSnapshotSchema = z.union([
-  z
-    .object({
-      state: z.literal("current"),
-      coreRevision: z.number().int().nonnegative(),
-      core: personaEditableCoreSchema,
-      template: z
-        .object({
-          templateVersion: z.number().int().nonnegative(),
-          compilerVersion: z.number().int().nonnegative(),
-          identityStatement: z.string(),
-          principles: z.array(z.string()),
-          capabilityHonesty: z.string(),
-          relationshipBoundary: z.string(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      state: z.literal("built_in_preview"),
-      core: personaEditableCoreSchema,
-      template: z
-        .object({
-          templateVersion: z.number().int().nonnegative(),
-          compilerVersion: z.number().int().nonnegative(),
-          identityStatement: z.string(),
-          principles: z.array(z.string()),
-          capabilityHonesty: z.string(),
-          relationshipBoundary: z.string(),
-        })
-        .strict(),
-    })
-    .strict(),
-]);
-
-const personaCoreMutationResultSchema = z.union([
-  z.object({ status: z.literal("saved"), coreRevision: z.number().int().nonnegative() }).strict(),
-  z.object({ status: z.literal("unchanged") }).strict(),
-]);
-
-const personaInitializeResultSchema = z.intersection(
-  personaOverviewSchema,
-  z.object({ status: z.enum(["created", "unchanged"]) }).strict(),
-);
-
-const personaPreviewResultSchema = z
-  .object({
-    text: z.string(),
-    templateVersion: z.number().int().nonnegative(),
-    compilerVersion: z.number().int().nonnegative(),
-  })
-  .strict();
-
-export const droraPersonaGetOverviewParamsSchema = z.object({}).strict();
-export const droraPersonaGetOverviewResultSchema =
-  personaManagementResultSchema(personaOverviewSchema);
-export type DroraPersonaOverviewResult = z.infer<typeof droraPersonaGetOverviewResultSchema>;
-
-export const droraPersonaInitializeParamsSchema = z.object({ mutationId: nonEmptyString }).strict();
-export const droraPersonaInitializeResultSchema = personaManagementResultSchema(
-  personaInitializeResultSchema,
-);
-export type DroraPersonaInitializeResult = z.infer<typeof droraPersonaInitializeResultSchema>;
-
-export const droraPersonaGetCoreParamsSchema = z.object({}).strict();
-export const droraPersonaGetCoreResultSchema =
-  personaManagementResultSchema(personaCoreSnapshotSchema);
-export type DroraPersonaCoreResult = z.infer<typeof droraPersonaGetCoreResultSchema>;
-
-export const droraPersonaUpdateCoreParamsSchema = z
-  .object({
-    expectedRevision: z.number().int().nonnegative(),
-    patch: personaEditableCoreSchema.partial(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaUpdateCoreResultSchema = personaManagementResultSchema(
-  personaCoreMutationResultSchema,
-);
-export type DroraPersonaCoreMutationResult = z.infer<typeof droraPersonaUpdateCoreResultSchema>;
-
-export const droraPersonaResetCoreParamsSchema = z
-  .object({
-    expectedRevision: z.number().int().nonnegative(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaResetCoreResultSchema = droraPersonaUpdateCoreResultSchema;
-
-export const droraPersonaPreviewParamsSchema = z
-  .object({
-    draft: personaEditableCoreSchema,
-    situationId: nonEmptyString.optional(),
-  })
-  .strict();
-export const droraPersonaPreviewResultSchema = personaManagementResultSchema(
-  personaPreviewResultSchema,
-);
-export type DroraPersonaPreviewResult = z.infer<typeof droraPersonaPreviewResultSchema>;
-
-// 独立应用状态查询（合同 §3 getPersonaApplication）：sessionId+turnId 寻址当前 Runtime；
-// 重启后无内存记录即 not_available，不伪造冷历史。Host 代理走该会话的 CLI 连接。
-export const droraPersonaGetApplicationParamsSchema = z
-  .object({ sessionId: nonEmptyString, turnId: nonEmptyString })
-  .strict();
-export const droraPersonaGetApplicationResultSchema = z
-  .object({
-    status: z.enum(["applied", "omitted", "not_available"]),
-    turnId: nonEmptyString.optional(),
-    reason: z.string().max(256).optional(),
-  })
-  .strict();
-export type DroraPersonaGetApplicationParams = z.infer<
-  typeof droraPersonaGetApplicationParamsSchema
->;
-export type DroraPersonaGetApplicationResult = z.infer<
-  typeof droraPersonaGetApplicationResultSchema
->;
-
-// ── P1a 使用策略/交流默认/导出（合同 §1.2/§2/§3/§4.2/§7；spec §5/§8/§9）──
-// 受控四键与枚举值引用 shared contracts 单一出处；未知 key/value 由服务层 validation_failed
-// 拒绝。忘记是逻辑撤销屏障（generation++），无 unchanged 终态；导出无资料返回 uninitialized
-// 且不为导出初始化默认身份。
-
-const personaPreferenceKeySchema = z.enum([
-  PERSONA_PREFERENCE_KEYS.replyLanguage,
-  PERSONA_PREFERENCE_KEYS.explanationDetail,
-  PERSONA_PREFERENCE_KEYS.preferredAddress,
-  PERSONA_PREFERENCE_KEYS.collaborationStyle,
-]);
-
-export const droraPersonaSetPolicyParamsSchema = z
-  .object({
-    expectedPolicyRevision: z.number().int().nonnegative(),
-    usePreferences: z.boolean(),
-    // P1b（合同 §3「usePreferences/autoLearn/预算 patch」）：L patch，缺省＝保持当前值。
-    // 关 U 的级联（同事务关 L、撤租约、清候选/负载）由存储侧执行，与本字段取值无关。
-    autoLearn: z.boolean().optional(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaSetPolicyResultSchema = personaManagementResultSchema(
-  z.union([
-    z
-      .object({
-        status: z.literal("saved"),
-        policyRevision: z.number().int().nonnegative(),
-        policyEpoch: z.number().int().nonnegative(),
-      })
-      .strict(),
-    z.object({ status: z.literal("unchanged") }).strict(),
-  ]),
-);
-export type DroraPersonaSetPolicyResult = z.infer<typeof droraPersonaSetPolicyResultSchema>;
-
-export const droraPersonaSavePreferenceParamsSchema = z
-  .object({
-    key: personaPreferenceKeySchema,
-    value: z.string().max(512),
-    expectedRevision: z.number().int().nonnegative(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaSavePreferenceResultSchema = personaManagementResultSchema(
-  z.union([
-    z
-      .object({
-        status: z.literal("saved"),
-        revision: z.number().int().nonnegative(),
-        keyGeneration: z.number().int().nonnegative(),
-      })
-      .strict(),
-    z.object({ status: z.literal("unchanged") }).strict(),
-  ]),
-);
-export type DroraPersonaSavePreferenceResult = z.infer<
-  typeof droraPersonaSavePreferenceResultSchema
->;
-
-export const droraPersonaForgetPreferenceParamsSchema = z
-  .object({
-    key: personaPreferenceKeySchema,
-    expectedRevision: z.number().int().nonnegative(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaForgetPreferenceResultSchema = personaManagementResultSchema(
-  z
-    .object({
-      status: z.literal("forgotten"),
-      revision: z.number().int().nonnegative(),
-      keyGeneration: z.number().int().nonnegative(),
-    })
-    .strict(),
-);
-export type DroraPersonaForgetPreferenceResult = z.infer<
-  typeof droraPersonaForgetPreferenceResultSchema
->;
-
-export const droraPersonaListPreferencesParamsSchema = z.object({}).strict();
-export const droraPersonaListPreferencesResultSchema = personaManagementResultSchema(
-  z
-    .object({
-      preferences: z
-        .array(
-          z
-            .object({
-              key: personaPreferenceKeySchema,
-              // active 槽为当前值；forgotten 槽为空串（应用可访问正文已清）。
-              value: z.string(),
-              revision: z.number().int().nonnegative(),
-              keyGeneration: z.number().int().nonnegative(),
-              // P1b（合同 §1.2）：自动提取＝extraction/inferred。旧 CLI 不带新字段时
-              // 缺省回 settings/explicit（可选字段，不做 .default 注入以保持 wire 纯净）。
-              provenanceKind: z.enum(["settings", "extraction"]),
-              epistemicStatus: z.enum(["explicit", "inferred"]),
-              pinned: z.boolean(),
-              // P1b 争议/抑制/候选关联（合同 §6）。disputed/autoSuppressed 解析后必填
-              // （z.default）：P1a 时代的直通 fixture/旧 CLI 不带这两个键，按「无争议/
-              // 未抑制」缺省解析；新 CLI（personaControlV1 双端同版发货）恒发。缺省值
-              // 只是对旧 wire 载荷的解析 accommodation，不是跨版本语义承诺。
-              disputed: z.boolean().default(false),
-              autoSuppressed: z.boolean().default(false),
-              pendingCandidate: z
-                .object({
-                  proposedValue: z.string(),
-                  evidenceId: nonEmptyString,
-                  expectedGeneration: z.number().int().nonnegative(),
-                  createdAt: z.number().int().nonnegative(),
-                })
-                .strict()
-                .optional(),
-              updatedAt: z.number().int().nonnegative(),
-              status: z.enum(["active", "forgotten"]),
-            })
-            .strict(),
-        )
-        .max(16),
-    })
-    .strict(),
-);
-export type DroraPersonaListPreferencesResult = z.infer<
-  typeof droraPersonaListPreferencesResultSchema
->;
-
-export const droraPersonaPrepareExportParamsSchema = z.object({}).strict();
-export const droraPersonaPrepareExportResultSchema = personaManagementResultSchema(
-  z
-    .object({
-      format: z.literal(PERSONA_EXPORT_FORMAT),
-      formatVersion: z.literal(PERSONA_EXPORT_FORMAT_VERSION),
-      capturedAt: nonEmptyString,
-      coreRevision: z.number().int().nonnegative(),
-      policyRevision: z.number().int().nonnegative(),
-      core: personaEditableCoreSchema,
-      templateVersion: z.number().int().nonnegative(),
-      compilerVersion: z.number().int().nonnegative(),
-      preferences: z
-        .array(
-          z
-            .object({
-              key: personaPreferenceKeySchema,
-              value: z.string(),
-              revision: z.number().int().nonnegative(),
-              provenanceKind: z.literal("settings"),
-              epistemicStatus: z.literal("explicit"),
-            })
-            .strict(),
-        )
-        .max(16),
-      omittedCounts: z
-        .object({ inferredOmittedUnverifiable: z.number().int().nonnegative() })
-        .strict(),
-      limitations: z.array(z.string()),
-    })
-    .strict(),
-);
-export type DroraPersonaPrepareExportResult = z.infer<typeof droraPersonaPrepareExportResultSchema>;
-
-// ── P1b 有限学习管理（合同 §3 allowLearningForKey 与 P1b 读侧概览；spec §5/§8）──
-// allowLearningForKey：解除该键抑制并 generation++（合同 §4.2「只接受之后的新机会」）；
-// CAS 前置是该键当前 generation（槽缺席按 0）。争议不由它解决——保存/忘记才是争议解决路径。
-// getPersonaLearningOverview：来源/预算/工作概览读侧；行形状与 adapters 仓储只读方法
-// （readSnapshot.policy / readLearningBudgetUsage / readInferredSlotSources）逐键对齐，
-// 计数与 bootstrap 学习消费者 PersonaLearningCounters 逐键对齐（P1a 教训：wire strict 与
-// 仓储行形状冲突只能在协议分发测试里暴露）。上界引用 shared PERSONA_LEARNING_BUDGET。
-
-export const droraPersonaAllowLearningParamsSchema = z
-  .object({
-    key: personaPreferenceKeySchema,
-    expectedGeneration: z.number().int().nonnegative(),
-    mutationId: nonEmptyString,
-  })
-  .strict();
-export const droraPersonaAllowLearningResultSchema = personaManagementResultSchema(
-  z.union([
-    z
-      .object({
-        status: z.literal("saved"),
-        revision: z.number().int().nonnegative(),
-        keyGeneration: z.number().int().nonnegative(),
-      })
-      .strict(),
-    z.object({ status: z.literal("unchanged") }).strict(),
-  ]),
-);
-export type DroraPersonaAllowLearningResult = z.infer<typeof droraPersonaAllowLearningResultSchema>;
-
-export const droraPersonaGetLearningOverviewParamsSchema = z.object({}).strict();
-export const droraPersonaGetLearningOverviewResultSchema = personaManagementResultSchema(
-  z.union([
-    z
-      .object({
-        state: z.literal("initialized"),
-        policy: z
-          .object({
-            usePreferences: z.boolean(),
-            autoLearn: z.boolean(),
-            policyRevision: z.number().int().nonnegative(),
-            policyEpoch: z.number().int().nonnegative(),
-            learningGeneration: z.number().int().nonnegative(),
-          })
-          .strict(),
-        // UTC 日预算台账（adapters readLearningBudgetUsage 行）；上界常量由 UI 从
-        // shared PERSONA_LEARNING_BUDGET 取，不在 wire 重复。
-        budget: z
-          .object({
-            day: nonEmptyString,
-            attemptsUsed: z
-              .number()
-              .int()
-              .nonnegative()
-              .max(PERSONA_LEARNING_BUDGET.dailyModelAttemptsMax),
-            inputTokensUsed: z
-              .number()
-              .int()
-              .nonnegative()
-              .max(PERSONA_LEARNING_BUDGET.dailyInputTokensMax),
-            outputTokensUsed: z
-              .number()
-              .int()
-              .nonnegative()
-              .max(PERSONA_LEARNING_BUDGET.dailyOutputTokensMax),
-          })
-          .strict(),
-        // inferred 槽合并来源定位（无正文；每键 ≤mergedSourcesMaxPerKey、全表 ≤键数×上界）。
-        sources: z
-          .array(
-            z
-              .object({
-                key: personaPreferenceKeySchema,
-                evidenceId: nonEmptyString,
-                workspaceKey: nonEmptyString,
-                sessionId: nonEmptyString,
-              })
-              .strict(),
-          )
-          .max(
-            Object.keys(PERSONA_PREFERENCE_KEYS).length *
-              PERSONA_LEARNING_BUDGET.mergedSourcesMaxPerKey,
-          ),
-        // 本 CLI 进程学习消费者计数（固定类别；跨进程不聚合，UI 不得当全局事实展示）。
-        counters: z
-          .object({
-            received: z.number().int().nonnegative(),
-            droppedQueueFull: z.number().int().nonnegative(),
-            acceptAccepted: z.number().int().nonnegative(),
-            acceptAlreadyAccepted: z.number().int().nonnegative(),
-            acceptSkipped: z.record(z.string(), z.number().int().nonnegative()),
-            workApplied: z.number().int().nonnegative(),
-            workNoChange: z.number().int().nonnegative(),
-            workRejected: z.number().int().nonnegative(),
-            workRetryWait: z.number().int().nonnegative(),
-            workConflicts: z.number().int().nonnegative(),
-            orchestrationErrors: z.number().int().nonnegative(),
-          })
-          .strict(),
-      })
-      .strict(),
-    z.object({ state: z.literal("uninitialized") }).strict(),
-  ]),
-);
-export type DroraPersonaGetLearningOverviewResult = z.infer<
-  typeof droraPersonaGetLearningOverviewResultSchema
->;
 // Session 运行实例生命周期；不同于 session/stop（停止生成）。
 export const sessionLifecycleParamsSchema = z.object({ sessionId: z.string().min(1) }).strict();
 export const sessionLifecycleActivationParamsSchema = sessionLifecycleParamsSchema.extend({
@@ -4902,6 +4459,7 @@ export const droraProtocolMethods = {
   sessionSubagents: "session/subagents",
   sessionRequestRuntimePreferences: "session/requestRuntimePreferences",
   subagentsReadRuntimeConfig: "subagents/readRuntimeConfig",
+  sessionReadReplyLanguage: "session/readReplyLanguage",
   sessionRead: "session/read",
   sessionMessages: "session/messages",
   sessionEvents: "session/events",
@@ -4988,10 +4546,7 @@ export const droraProtocolMethods = {
   workflowsForRun: "workflows/forRun",
   pluginsResolveSuggestedReference: "plugins/resolveSuggestedReference",
   pluginsSetEnabled: "plugins/setEnabled",
-  // 宿主能力独立开关（specs/obsidian-vault-plugin-extraction.md §3 D1a，B1）：唯一写方
-  // renderer 插件设置页经 IPluginManagementService.setHostComponentsEnabled 走本方法，
-  // CLI 侧 file-config 原子写 plugins.hostComponents（键名单一出处见 contracts/pluginEnablement.ts）。
-  pluginsSetHostComponentsEnabled: "plugins/setHostComponentsEnabled",
+  pluginsWorkspaceTrust: "plugins/workspaceTrust",
   pluginsOverview: "plugins/overview",
   pluginsMarketplaceAdd: "plugins/marketplace/add",
   pluginsMarketplaceRemove: "plugins/marketplace/remove",
@@ -5038,10 +4593,6 @@ export const droraProtocolMethods = {
   // browser-use 反向请求由 agent 发起，host 转给 main 中的 CDP executor。
   interactionBrowserList: "interaction/browserList",
   interactionBrowserExecute: "interaction/browserExecute",
-  // agent 内置文生图（generate_image 工具，specs/model-capabilities.md §6）：CLI→host，
-  // host 分发到进程内模型能力档案画图服务（凭据零出 host）；无画图服务的 host -32601，
-  // CLI 翻译为固定不可用文案。
-  modelCapabilityGenerateImage: "modelCapability/generateImage",
   // Persona P0 无会话管理（spec §4/§10、合同 §3/§4.1）：Host 经 CLI 控制连接代理，
   // 不 session/create、不生成占位会话；wire 名单一出处 contracts/persona.ts。
   personaGetOverview: PERSONA_PROTOCOL_METHODS.getOverview,

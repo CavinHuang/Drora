@@ -17,7 +17,7 @@ import {
   CUA_PACKAGED_MANIFEST_PACKAGE_NAME,
 } from "@drora/shared/cua-runtime-artifact-identity";
 
-const DEV_ROOT_ENV = "DRORA_CUA_DEV_ROOT";
+const DEV_ROOT_ENV = "ZCODE_CUA_DEV_ROOT";
 // 第四十四轮修复：拆分 dev/product 两套期望——改名清扫把两者统一成 @drora/drora-cua 后，
 // 与随包/随仓实体的真实包名全部脱配（产品校验对上游 manifest 必拒、dev 校验无任何包可满足）：
 // - dev root 是随仓的 Windows 运行时包（packages/zcode-cua-helper/runtime/cua-helper，
@@ -504,7 +504,7 @@ function samePhysicalPath(expected: string, actual: string): boolean {
  * junction/subst 布局均属此类。规格只要求「根目录自身不能是 symlink/junction」与
  * artifact realpath 物理包含在根内（docs/cua/windows-product-runtime.md「源码准入和
  * staging 不能只检查词法路径」段、docs/cua/windows-source-development.md
- * 「DRORA_CUA_DEV_ROOT 必须直接指向物理 source root」段），不要求祖先无链接。
+ * 「ZCODE_CUA_DEV_ROOT 必须直接指向物理 source root」段），不要求祖先无链接。
  * 改为只校验最后一段未被链接改写：父目录两侧 realpath 规范化后必须是同一物理目录、
  * basename 必须一致。根目录自身是 symlink 已由调用方 lstat 拒绝；若根在 lstat 与
  * realpath 之间被替换为指向别处的 symlink（TOCTOU），rootRealPath 的父目录将不再是

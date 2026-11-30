@@ -12,7 +12,7 @@
 
 ## 入口路由：`.xlsx` 优先分流到内置查看面板
 
-`.xlsx` 在可用环境中不再进入 Preview Pane，改由内置 `spreadsheets@drora-plugins-official`
+`.xlsx` 在可用环境中不再进入 Preview Pane，改由内置 `spreadsheets@zcode-plugins-official`
 插件的查看面板打开（`docs/plugins/2026-10-15-office-viewer-builtin-panels-spec.md` §9）；
 `.xlsm` / `.xls` 与所有回退路径继续使用本文的 Preview Pane 渲染。
 
@@ -54,7 +54,7 @@ URL 原样交给主 renderer 的 DOM 导航或脚本执行路径。
 - PDF 预览当前强制 `renderAnnotationLayer={false}`，因此链接注解不会进入主 renderer DOM；若未来启用 annotation layer，必须先在 PDF 挂载点接入同一链接净化与受控外链回调，不能仅依赖 pdf.js 默认导航行为。
 - 当前第三方 Office renderer 没有统一的 relationship 拦截接口，因此 DOM 门禁是强制收口；后续若 parser 暴露 Target hook，应复用同一白名单前置拒绝。
 - 未来若 renderer 需要保留文档内链接交互，应放入无 preload、无 Node、禁止导航/弹窗的 sandbox iframe；主 renderer 不得直接承载第三方文档脚本。
-- 外链打开必须走受控回调；不能把不可信 `href` 直接传给 `window.drora` 或 `shell.openExternal`。
+- 外链打开必须走受控回调；不能把不可信 `href` 直接传给 `window.zcode` 或 `shell.openExternal`。
 
 ### 内置预览的已知注入与外链绕过修复
 

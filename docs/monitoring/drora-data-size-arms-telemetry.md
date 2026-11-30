@@ -121,7 +121,7 @@ process 同步遍历；上限只作为 Worker 的资源保护，不能伪装成�
 | Field            | Value                                                                    |
 | ---------------- | ------------------------------------------------------------------------ |
 | Developer intent | 低干扰、低频上报本地 Drora 数据目录占用                                  |
-| Capability       | `capability.drora-data-size-telemetry` / `capability.data-observability` |
+| Capability       | `capability.zcode-data-size-telemetry` / `capability.data-observability` |
 | Change layer     | `commit-effect` + `persistence`                                          |
 | Operating mode   | planning                                                                 |
 | Primary seeds    | `getDroraDataRootDir`、目录扫描 Worker、空闲调度器、ARMS reporter        |
@@ -189,7 +189,7 @@ process 同步遍历；上限只作为 Worker 的资源保护，不能伪装成�
 
 - 现有图只有通用 `capability.data-observability`，缺少本地数据目录大小、Worker owner、
   低干扰调度与 remote/mobile 隔离关系。
-- 本实现新增 `capability.drora-data-size-telemetry` 节点、spec/code seeds 与上述不变量。
+- 本实现新增 `capability.zcode-data-size-telemetry` 节点、spec/code seeds 与上述不变量。
 
 ### Unresolved Questions
 

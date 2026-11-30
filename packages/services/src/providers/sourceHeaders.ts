@@ -4,13 +4,13 @@ import { join } from "node:path";
 import {
   buildDroraSourceHeadersFromContext,
   normalizeDroraSourceHeaderValue,
-  DRORA_ENV,
-  DRORA_SOURCE_HEADERS,
-  DRORA_VERSION,
+  ZCODE_ENV,
+  ZCODE_SOURCE_HEADERS,
+  ZCODE_VERSION,
 } from "@drora/shared";
 import { getAppConfigDir } from "../paths.js";
 
-export { DRORA_SOURCE_HEADERS };
+export { ZCODE_SOURCE_HEADERS };
 
 interface DroraSourceHeaderOptions {
   appVersion?: string;
@@ -67,8 +67,8 @@ export function buildDroraSourceHeaders(
 ): Record<string, string> {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
-  const appVersion = normalizePrintableHeaderValue(options.appVersion ?? DRORA_VERSION);
-  const releaseChannel = normalizePrintableHeaderValue(options.releaseChannel ?? DRORA_ENV);
+  const appVersion = normalizePrintableHeaderValue(options.appVersion ?? ZCODE_VERSION);
+  const releaseChannel = normalizePrintableHeaderValue(options.releaseChannel ?? ZCODE_ENV);
   const clientLanguage =
     normalizePrintableHeaderValue(options.clientLanguage) ?? resolveClientLanguage();
   const clientTimezone =

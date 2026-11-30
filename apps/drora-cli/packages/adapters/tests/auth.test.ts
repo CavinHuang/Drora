@@ -6,16 +6,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HttpClientPort, HttpClientRequest, HttpClientResponse } from "@drora/contracts";
 import {
   CliOAuthError,
-  SHARED_DRORA_CREDENTIAL_KEYS,
+  SHARED_ZCODE_CREDENTIAL_KEYS,
   createBigmodelOAuthClient,
   createCliOAuthClient,
   createCodingPlanApiKeyResolver,
   createSharedDroraCredentialStore,
   loadSharedDroraCredential,
+  resolveSharedDroraCredentialsPath,
 } from "../src/auth/index.js";
 
 const TEST_ENV = {
-  DRORA_CREDENTIAL_SECRET: "test-secret",
+  ZCODE_CREDENTIAL_SECRET: "test-secret",
 };
 
 afterEach(() => {
@@ -77,8 +78,8 @@ describe("shared Drora credentials", () => {
       await store.saveZaiLoginCredentials(login);
       const expected = await store.loadOAuthSessionSnapshot();
       await store.saveZaiLoginCredentials(login);
-      expect(await store.updateMany({ drorajwttoken: null }, { expected })).toBe(false);
-      expect(await store.load("drorajwttoken")).toBe("same-jwt");
+      expect(await store.updateMany({ zcodejwttoken: null }, { expected })).toBe(false);
+      expect(await store.load("zcodejwttoken")).toBe("same-jwt");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -90,7 +91,7 @@ describe("shared Drora credentials", () => {
     try {
       await store.saveMany({
         "oauth:active_provider": "bigmodel",
-        drorajwttoken: "valid-jwt",
+        zcodejwttoken: "valid-jwt",
         "oauth:bigmodel:access_token": "valid-token",
       });
       const raw = JSON.parse(await readFile(store.filePath, "utf8"));
@@ -110,25 +111,25 @@ describe("shared Drora credentials", () => {
     try {
       await store.saveMany({
         "oauth:active_provider": "zai",
-        drorajwttoken: "old",
+        zcodejwttoken: "old",
         "oauth:zai:user_info": "same-user",
       });
       const expected = await store.loadMany([
         "oauth:active_provider",
-        "drorajwttoken",
+        "zcodejwttoken",
         "oauth:zai:user_info",
         "oauth:zai:refresh_token",
       ]);
-      await store.save("drorajwttoken", "new");
+      await store.save("zcodejwttoken", "new");
       expect(
         await store.updateMany(
-          { "oauth:active_provider": null, drorajwttoken: null, "oauth:zai:user_info": null },
+          { "oauth:active_provider": null, zcodejwttoken: null, "oauth:zai:user_info": null },
           { expected },
         ),
       ).toBe(false);
       expect(await store.loadMany(Object.keys(expected))).toEqual({
         ...expected,
-        drorajwttoken: "new",
+        zcodejwttoken: "new",
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -164,12 +165,12 @@ describe("shared Drora credentials", () => {
     try {
       await store.saveMany({
         "oauth:active_provider": "bigmodel",
-        drorajwttoken: "bigmodel-jwt",
+        zcodejwttoken: "bigmodel-jwt",
         "oauth:zai:access_token": "old-zai",
       });
       await store.clearZaiLoginCredentials();
       expect(await store.load("oauth:active_provider")).toBe("bigmodel");
-      expect(await store.load("drorajwttoken")).toBe("bigmodel-jwt");
+      expect(await store.load("zcodejwttoken")).toBe("bigmodel-jwt");
       expect(await store.load("oauth:zai:access_token")).toBeNull();
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -197,14 +198,14 @@ describe("shared Drora credentials", () => {
 
       const raw = JSON.parse(await readFile(store.filePath, "utf-8")) as Record<string, string>;
       expect(store.filePath).toBe(join(dir, ".drora", "v2", "credentials.json"));
-      expect(raw[SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]?.startsWith("enc:v2:")).toBe(true);
-      expect(await store.load(SHARED_DRORA_CREDENTIAL_KEYS.activeProvider)).toBe("zai");
-      expect(await store.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
+      expect(raw[SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]?.startsWith("enc:v2:")).toBe(true);
+      expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.activeProvider)).toBe("zai");
+      expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBe(
         "zai-access-token",
       );
-      expect(await store.load(SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken)).toBe("drora-jwt-token");
+      expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken)).toBe("drora-jwt-token");
       expect(
-        await loadSharedDroraCredential(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken, {
+        await loadSharedDroraCredential(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken, {
           baseDir: dir,
           env: TEST_ENV,
         }),
@@ -224,7 +225,7 @@ describe("shared Drora credentials", () => {
       await writeFile(
         credentialsPath,
         JSON.stringify({
-          [SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken]: "legacy-token",
+          [SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken]: "legacy-token",
         }),
       );
 
@@ -233,7 +234,7 @@ describe("shared Drora credentials", () => {
         env: TEST_ENV,
       });
 
-      expect(await store.load(SHARED_DRORA_CREDENTIAL_KEYS.zaiAccessToken)).toBe("legacy-token");
+      expect(await store.load(SHARED_ZCODE_CREDENTIAL_KEYS.zaiAccessToken)).toBe("legacy-token");
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -383,6 +384,70 @@ describe("shared Drora credentials", () => {
   });
 });
 
+// ZCT-2120452663971209216：同机 Desktop 把共享库固定为系统库来源时，Source Server Core
+// 改用自有凭据库，并通过 ZCODE_CREDENTIALS_FILE 让其拉起的 Agent 读写同一文件。
+describe("shared Drora credentials path", () => {
+  const credentialsFileEnv = "ZCODE_CREDENTIALS_FILE";
+
+  it("uses the host-assigned credentials file before the data base dir", () => {
+    const assigned = join(tmpdir(), "drora-server-root", "credentials", "credentials.json");
+    expect(
+      resolveSharedDroraCredentialsPath({
+        env: { [credentialsFileEnv]: assigned, ZCODE_DATA_BASE_DIR: join(tmpdir(), "other") },
+      }),
+    ).toBe(assigned);
+  });
+
+  it("keeps explicit caller paths ahead of the host-assigned file", () => {
+    const assigned = join(tmpdir(), "assigned", "credentials.json");
+    const baseDir = join(tmpdir(), "explicit-base");
+    const filePath = join(tmpdir(), "explicit", "credentials.json");
+    const env = { [credentialsFileEnv]: assigned };
+    expect(resolveSharedDroraCredentialsPath({ baseDir, env })).toBe(
+      join(baseDir, ".drora", "v2", "credentials.json"),
+    );
+    expect(resolveSharedDroraCredentialsPath({ baseDir, env, filePath })).toBe(filePath);
+  });
+
+  it("treats an empty host-assigned file as unset", () => {
+    const dataBaseDir = join(tmpdir(), "drora-data-base");
+    expect(
+      resolveSharedDroraCredentialsPath({
+        env: { [credentialsFileEnv]: "  ", ZCODE_DATA_BASE_DIR: dataBaseDir },
+      }),
+    ).toBe(join(dataBaseDir, ".drora", "v2", "credentials.json"));
+  });
+
+  it("rejects a relative host-assigned file instead of resolving it against cwd", () => {
+    const env = { [credentialsFileEnv]: join("relative", "credentials.json") };
+    expect(() => resolveSharedDroraCredentialsPath({ env })).toThrow(credentialsFileEnv);
+    expect(() => createSharedDroraCredentialStore({ env })).toThrow(credentialsFileEnv);
+  });
+
+  it("reads and writes only the host-assigned file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "drora-auth-assigned-file-"));
+    const assigned = join(dir, "server", "credentials", "credentials.json");
+    const dataBaseDir = join(dir, "home");
+    const env = { ...TEST_ENV, [credentialsFileEnv]: assigned, ZCODE_DATA_BASE_DIR: dataBaseDir };
+    try {
+      await mkdir(join(dir, "server", "credentials"), { recursive: true });
+      const store = createSharedDroraCredentialStore({ env });
+      expect(store.filePath).toBe(assigned);
+      await store.save("zcodejwttoken", "server-owned-token");
+
+      expect(await createSharedDroraCredentialStore({ env }).load("zcodejwttoken")).toBe(
+        "server-owned-token",
+      );
+      expect(JSON.parse(await readFile(assigned, "utf-8"))).toHaveProperty("zcodejwttoken");
+      await expect(
+        stat(join(dataBaseDir, ".drora", "v2", "credentials.json")),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
 async function runConcurrentCredentialWorkers(
   filePath: string,
   processCount: number,
@@ -458,6 +523,7 @@ describe("CLI OAuth client", () => {
           poll_token: "poll-token",
           authorize_url: "https://chat.z.ai/oauth/authorize?state=state",
           expires_at: 1735000000,
+          server_time: 1734999700,
           poll_interval_sec: 2,
         },
       }),
@@ -485,6 +551,8 @@ describe("CLI OAuth client", () => {
     });
 
     const init = await client.init({ pollToken: "poll-token" });
+    // server_time 原样透出，登录入口用它与 expires_at 计算与本机时钟无关的剩余寿命。
+    expect(init).toMatchObject({ expires_at: 1735000000, server_time: 1734999700 });
     const poll = await client.poll({
       flowId: init.flow_id,
       pollToken: "poll-token",
@@ -546,7 +614,7 @@ describe("Coding Plan API key resolver", () => {
         jsonResponse({ code: 200, data: [] }),
         jsonResponse({
           code: 200,
-          data: { apiKey: "key", name: "drora-api-key" },
+          data: { apiKey: "key", name: "zcode-api-key" },
         }),
         jsonResponse({
           code: 200,
@@ -569,14 +637,14 @@ describe("Coding Plan API key resolver", () => {
       expect(issuance.url).toMatch(/\/api_keys\/key\/access_tokens$/);
       expect(issuance.method).toBe("POST");
       expect(JSON.parse(new TextDecoder().decode(issuance.body))).toMatchObject({
-        clientType: "drora",
+        clientType: "zcode",
       });
       const create = httpClient.requests.find(
         (request) => request.method === "POST" && request.url.endsWith("/api_keys"),
       );
       expect(create).toBeDefined();
       expect(JSON.parse(new TextDecoder().decode(create!.body))).toEqual({
-        name: "drora-api-key",
+        name: "zcode-api-key",
         usageScene: 1,
       });
     },
@@ -599,7 +667,7 @@ describe("Coding Plan API key resolver", () => {
           ],
         },
       }),
-      jsonResponse({ code: 200, data: [{ apiKey: "key", name: "drora-api-key" }] }),
+      jsonResponse({ code: 200, data: [{ apiKey: "key", name: "zcode-api-key" }] }),
       jsonResponse({
         code: 200,
         data: {
@@ -637,7 +705,7 @@ describe("Coding Plan API key resolver", () => {
         code: 200,
         data: {
           apiKey: "zai-api-key",
-          name: "drora-api-key",
+          name: "zcode-api-key",
         },
       }),
       jsonResponse({
@@ -674,7 +742,7 @@ describe("Coding Plan API key resolver", () => {
         data: [
           {
             apiKey: "bigmodel-api-key",
-            name: "drora-api-key",
+            name: "zcode-api-key",
           },
         ],
       }),
@@ -704,8 +772,8 @@ describe("Coding Plan API key resolver", () => {
     });
   });
 
-  it("uses bigmodel.cn for BigModel API key resolution when DRORA_ENV=test", async () => {
-    vi.stubEnv("DRORA_ENV", "test");
+  it("uses bigmodel.cn for BigModel API key resolution when ZCODE_ENV=test", async () => {
+    vi.stubEnv("ZCODE_ENV", "test");
     const httpClient = new FakeHttpClient([
       customerInfoResponse(),
       jsonResponse({
@@ -713,7 +781,7 @@ describe("Coding Plan API key resolver", () => {
         data: [
           {
             apiKey: "bigmodel-api-key",
-            name: "drora-api-key",
+            name: "zcode-api-key",
           },
         ],
       }),
@@ -762,7 +830,6 @@ describe("BigModel OAuth client", () => {
     const tokenSet = await client.exchangeCode({ code: "auth-code" });
 
     expect(authorizeUrl).toContain("https://bigmodel.cn/login?");
-    // appId 是 bigmodel 服务端注册值（specs/drora-rename.md 规则 0 改名豁免），期望 zcode 而非 drora。
     expect(authorizeUrl).toContain("appId=zcode");
     expect(authorizeUrl).toContain("state=state-1");
     expect(tokenSet).toEqual({
@@ -774,8 +841,8 @@ describe("BigModel OAuth client", () => {
     );
   });
 
-  it("uses bigmodel.cn for authorize URL when DRORA_ENV=test", () => {
-    vi.stubEnv("DRORA_ENV", "test");
+  it("uses bigmodel.cn for authorize URL when ZCODE_ENV=test", () => {
+    vi.stubEnv("ZCODE_ENV", "test");
     const httpClient = new FakeHttpClient([]);
     const client = createBigmodelOAuthClient({
       appSecret: "test-secret",
@@ -790,8 +857,8 @@ describe("BigModel OAuth client", () => {
     expect(authorizeUrl).toContain("https://bigmodel.cn/login?");
   });
 
-  it("uses bigmodel.cn for token exchange when DRORA_ENV=test", async () => {
-    vi.stubEnv("DRORA_ENV", "test");
+  it("uses bigmodel.cn for token exchange when ZCODE_ENV=test", async () => {
+    vi.stubEnv("ZCODE_ENV", "test");
     const httpClient = new FakeHttpClient([
       jsonResponse({
         data: {

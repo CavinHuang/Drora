@@ -6,13 +6,8 @@ import {
   automationSessionCreateTelemetrySchema,
   sessionCreateTelemetrySchema,
 } from "./sessionCreateTelemetry.js";
-import { serverRemoteInfoSchema } from "./server-remote.js";
 /* eslint-disable max-lines -- 运行时 schema 当前集中在共享包入口，外部 relay payload 校验加入后先保持单一导出面。 */
 import { z } from "zod";
-import {
-  SESSION_TEAM_ACTIVITY_KEY,
-  sessionTeamActivitySchema,
-} from "./drora-protocol-v4/sessions-index-team-activity.js";
 
 export const CREDENTIAL_PLAINTEXT_MAX_BYTES = 1_048_576;
 // UTF-8 明文经过 Base64 后会膨胀；保留 IV、tag、版本和指纹的固定开销。
@@ -63,7 +58,7 @@ import { networkCaptureControlSchema, networkCaptureBatchSchema } from "./networ
 import { browserCommandSchema } from "./browser-use/commands.js";
 import { browserCommandResultSchema } from "./browser-use/result.js";
 import { modelSelectionSchema } from "./model-selection.js";
-import { localeSchema } from "./validationAppSettings.js";
+import { localeSchema, replyLanguageSchema } from "./validationAppSettings.js";
 import { droraProcessDiagnosticSchema } from "./process-diagnostic.js";
 import { PROCESS_RESOURCE_CLI_LANES } from "./processResourceTelemetry.js";
 import {
@@ -113,6 +108,7 @@ export {
   appSettingsSchema,
   localeSchema,
   postUpdateReleaseNotesPayloadSchema,
+  REPLY_LANGUAGE_MAX_LENGTH,
 } from "./validationAppSettings.js";
 export { isValidWslUser, WSL_USER_MAX_LENGTH, wslUserSchema } from "./wslUserValidation.js";
 export { droraTaskModeSchema } from "./drora-task-mode-schema.js";
@@ -167,30 +163,6 @@ export const webRemoteControlReconnectWorkspaceResultSchema = z.union([
     error: z.string(),
   }),
 ]);
-
-
-export const webRemoteControlTaskTargetSchema = z.object({
-  taskId: nonEmptyStringSchema,
-  title: z.string(),
-  workspacePath: nonEmptyStringSchema,
-  workspaceIdentity: nonEmptyStringSchema.optional(),
-  remoteSessionId: nonEmptyStringSchema.optional(),
-  workspaceLabel: nonEmptyStringSchema,
-  workspaceKind: z.enum(["local", "remote"]),
-  createdAt: z.number().finite(),
-  updatedAt: z.number().finite(),
-  provider: droraProviderSchema.optional(),
-  unreadAt: z.number().finite().optional(),
-  displayStatus: z.enum(["idle", "running", "completed", "error"]).optional(),
-  hasBackgroundWork: z.boolean().optional(),
-  workflowActivity: sessionWorkflowActivitySchema.optional(),
-  [SESSION_TEAM_ACTIVITY_KEY]: sessionTeamActivitySchema.optional(),
-  pinned: z.boolean().optional(),
-  archived: z.boolean().optional(),
-});
-
-export const webRemoteControlTaskTargetsSchema = z.array(webRemoteControlTaskTargetSchema);
-
 
 export const webRemoteControlFailureReasonSchema = z.enum([
   "session-not-found",
@@ -664,7 +636,7 @@ export const remoteTargetSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const helloMessageSchema = z.object({
-  type: z.literal("drora-hello"),
+  type: z.literal("zcode-hello"),
   version: z.string(),
   platform: z.string(),
   arch: z.string(),
@@ -672,7 +644,7 @@ export const helloMessageSchema = z.object({
 });
 
 export const helloAckMessageSchema = z.object({
-  type: z.literal("drora-hello-ack"),
+  type: z.literal("zcode-hello-ack"),
   version: z.string(),
   clientId: nonEmptyStringSchema,
 });
@@ -761,6 +733,8 @@ export const hostInitLocalMessageSchema = z.object({
   remoteAssets: remoteAssetDirsSchema.optional(),
   /** spawn 时刻 Main 的实时界面语言；后续变化由 application-locale-changed 推送。 */
   locale: localeSchema.optional(),
+  /** spawn 时刻 Main 持有的 Agent 回复语言（null 为未设置）；后续变化由 reply-language-changed 推送。 */
+  replyLanguage: replyLanguageSchema.nullable().optional(),
   droraBuiltinProviderConfigFilePath: nonEmptyStringSchema,
   runtimeProcessEnvPatch: z
     .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string())
@@ -778,9 +752,6 @@ export const windowHostRemoteWorkspaceDescriptorSchema = z
     workspaceIdentity: nonEmptyStringSchema.optional(),
     workspacePurpose: z.enum(["project", "conversation"]).optional(),
     generation: z.number().int().positive(),
-    // 第四十九轮：server 形态连接成功时透出 server-info 自描述，供 renderer 目录
-    // 步骤展示 serverInfo.workspaces 快捷选择列表；其余远程形态不带该字段。
-    serverInfo: serverRemoteInfoSchema.optional(),
   })
   .strict();
 export type WindowHostRemoteWorkspaceDescriptor = z.infer<
@@ -1021,20 +992,6 @@ export const hostBrowserExecuteResultMessageSchema = z.object({
   result: browserCommandResultSchema,
 });
 
-
-// main → host：Start Plan 人机验证凭证采集结果（隐藏窗口 SDK 执行完回传，按 requestId 关联）。
-export const hostCaptchaSolveResultMessageSchema = z
-  .object({
-    type: z.literal("captcha-solve-result"),
-    requestId: nonEmptyStringSchema,
-    ok: z.boolean(),
-    captchaVerifyParam: z.string().min(1).optional(),
-    captchaRegion: z.string().optional(),
-    errorCode: z.string().optional(),
-    errorMessage: z.string().optional(),
-  })
-  .strict();
-
 export const hostCredentialCipherResultMessageSchema = credentialCipherReplySchema
   .extend({
     type: z.literal("credential-cipher-result"),
@@ -1133,6 +1090,13 @@ export const hostApplicationLocaleChangedMessageSchema = z
   })
   .strict();
 
+export const hostReplyLanguageChangedMessageSchema = z
+  .object({
+    type: z.literal("reply-language-changed"),
+    replyLanguage: replyLanguageSchema.nullable(),
+  })
+  .strict();
+
 export const hostProviderProvisioningExecuteMessageSchema = z
   .object({
     type: z.literal("provider-provisioning-execute"),
@@ -1214,31 +1178,9 @@ export type HostResourceUsageSnapshotRequestMessage = z.infer<
   typeof hostResourceUsageSnapshotRequestMessageSchema
 >;
 
-
-// host → main：请求 main 隐藏窗口采集一次阿里云 Start Plan 人机验证凭证。
-export const hostCaptchaSolveRequestResponseSchema = z
-  .object({
-    type: z.literal("captcha-solve-request"),
-    requestId: nonEmptyStringSchema,
-    captcha: z
-      .object({
-        enabled: z.boolean(),
-        region: nonEmptyStringSchema,
-        prefix: nonEmptyStringSchema,
-        sceneId: nonEmptyStringSchema,
-      })
-      .strict(),
-    language: z.enum(["cn", "en"]),
-  })
-  .strict();
-
-// 判别联合成员必须唯一：同一 union 重复成员会让 Zod 在首次 parse 时抛
-// Duplicate discriminator value，main/host 收到任意消息即未捕获异常（2026-10-11
-// 修复：captcha 结果/请求成员曾各重复登记一次）。
 export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostPrepareProjectWorkspaceMessageSchema,
   z.object({ type: z.literal("network-capture"), control: networkCaptureControlSchema }).strict(),
-  hostCaptchaSolveResultMessageSchema,
   z
     .object({ type: z.literal("database-startup-control"), control: databaseStartupControlSchema })
     .strict(),
@@ -1276,6 +1218,7 @@ export const hostIncomingMessageSchema = z.discriminatedUnion("type", [
   hostPluginSandboxRegisterResultMessageSchema,
   hostCuaPipFocusChangedMessageSchema,
   hostApplicationLocaleChangedMessageSchema,
+  hostReplyLanguageChangedMessageSchema,
   hostProviderProvisioningExecuteMessageSchema,
   hostProviderProvisioningLaneResultMessageSchema,
 ]);
@@ -1557,7 +1500,9 @@ export const hostPluginTelemetryResponseSchema = z
   .object({
     type: z.literal("plugin-telemetry"),
     event: rendererTelemetryEventPayloadSchema.refine((event) =>
-      ["plugin_lifecycle", "plugin_usage", "plugin_runtime_error"].includes(event.elementName),
+      ["plugin_lifecycle", "plugin_discovery", "plugin_usage", "plugin_runtime_error"].includes(
+        event.elementName,
+      ),
     ),
   })
   .strict();
@@ -1892,11 +1837,9 @@ export type HostResourceUsageSnapshotResultResponse = z.infer<
   typeof hostResourceUsageSnapshotResultResponseSchema
 >;
 
-// 同上：union 成员唯一性不变量（captcha 请求成员曾重复，已去重）。
 export const hostResponseMessageSchema = z.discriminatedUnion("type", [
   hostProjectWorkspacePreparedResponseSchema,
   z.object({ type: z.literal("network-capture-batch"), batch: networkCaptureBatchSchema }).strict(),
-  hostCaptchaSolveRequestResponseSchema,
   z
     .object({ type: z.literal("database-startup-state"), state: databaseStartupStateSchema })
     .strict(),

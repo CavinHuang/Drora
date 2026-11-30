@@ -292,7 +292,7 @@ main 只要把 spawn 逻辑稍微抽一下，允许“**不要把 port 发给 re
 
 ## 4.3 `packages/desktop/src/preload`
 
-扩展 `window.drora` bridge：
+扩展 `window.zcode` bridge：
 
 - `startWebRemoteControl(context)`
 - `stopWebRemoteControl()`
@@ -667,7 +667,7 @@ relay 自己维护结构化前缀，例如：
 2. 启动 web
    - `pnpm dev:web`
 3. 启动 desktop，并指向 relay
-   - `DRORA_WEB_REMOTE_CONTROL_RELAY_URL=http://localhost:8787 pnpm dev:desktop`
+   - `ZCODE_WEB_REMOTE_CONTROL_RELAY_URL=http://localhost:8787 pnpm dev:desktop`
 
 联调时还需要补一项环境约定：
 

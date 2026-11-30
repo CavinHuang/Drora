@@ -24,9 +24,6 @@ export function buildPersistedConversationInputIntent(
   return {
     ...(intent.inputOrigin ? { inputOrigin: intent.inputOrigin } : {}),
     ...(intent.conversationQuotes ? { conversationQuotes: intent.conversationQuotes } : {}),
-    // P7 本体清除（spec §1-C6）：evidenceRefs 持久化写入删除——新 intent 不再携带
-    // 证据引用（生产端写入路径全删）；旧持久化账本中的 refs 条目仍可被 schema 解析
-    // （wire 字段 deprecated 保留），并在冷恢复提升边界由 legacy 探测器拒绝。
     ...(intent.botGroupSource ? { botGroupSource: intent.botGroupSource } : {}),
     sourceCommandId: intent.sourceCommandId,
     queueItemId: intent.queueItemId,
@@ -100,4 +97,21 @@ export function backgroundBatchTelemetryAttributes(
           ? origin
           : "unknown",
   };
+}
+
+/** 接纳账本是唯一来源；运行轮数会因重开/回退改变，不能当作消息序号。 */
+export async function readFirstMessageAttribution(
+  store: SessionStorePort | undefined,
+  sessionID: SessionId,
+  inputId: string | undefined,
+  turnNumber: number,
+): Promise<boolean | undefined> {
+  if (!store?.getSessionInputById || !inputId) return undefined;
+  // 只按主键读当前接纳记录，避免每条消息扫描、解码整段会话输入。
+  const input = await store.getSessionInputById(inputId);
+  if (!input || input.sessionID !== sessionID) return undefined;
+  if (input.admittedSequence > 0) return false;
+  // 旧会话可能只有新版本的接纳记录；不能把迁移后的第一条误报为会话首条。
+  // 持久接纳序号与运行 turnNumber 均从 0 开始，后者仅用于排除已有旧历史。
+  return input.admittedSequence === 0 && turnNumber === 0 ? true : undefined;
 }

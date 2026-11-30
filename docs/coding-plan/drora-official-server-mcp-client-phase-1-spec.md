@@ -14,7 +14,7 @@
 
 本阶段交付以下能力：
 
-1. Plugin 的单个 HTTP MCP 可以声明 `drora_official`；
+1. Plugin 的单个 HTTP MCP 可以声明 `zcode_official`；
 2. `jwt_token` provider 使用当前 Drora 用户 JWT 作为 Bearer Token；仅在 Registry 存在有效
    Coding Plan Provider 且 MaaS JWT 可用时附加 `X-Bigmodel-Authorization`，并按对应
    `wireScope` 附加 `Bigmodel-Target-Type` 及 Team 的 organization/project（完整头集合与
@@ -34,10 +34,10 @@ MCP 身份；运行时仍使用现有命名空间 `plugin:<pluginName>:<mcpKey>`
 | 当前事实 | 代码位置 | 本阶段结论 |
 | --- | --- | --- |
 | MCP runtime config 已支持 `stdio`、`http`、`sse`，HTTP 当前只有 `headers` / `oauth` | `apps/drora-cli/packages/contracts/src/interfaces/mcp.port.ts` | 只扩展 HTTP config 的官方鉴权声明，不新增新的 MCP transport |
-| Plugin loader 会把 `.mcp.json` 的 MCP key 投影为 `plugin:<pluginName>:<mcpKey>`，但当前会丢弃未知 `auth` 字段 | `apps/drora-cli/packages/adapters/src/plugins/mcp.ts` | 在 Plugin 解析边界严格解析 `drora_official`，同时保留宿主生成的 provenance |
+| Plugin loader 会把 `.mcp.json` 的 MCP key 投影为 `plugin:<pluginName>:<mcpKey>`，但当前会丢弃未知 `auth` 字段 | `apps/drora-cli/packages/adapters/src/plugins/mcp.ts` | 在 Plugin 解析边界严格解析 `zcode_official`，同时保留宿主生成的 provenance |
 | Streamable HTTP transport 通过 `createMcpTransportFetch(...)` 发请求，静态 header 进入 `requestInit` | `apps/drora-cli/packages/adapters/src/mcp/index.ts`、`network.ts` | 敏感身份头必须由动态 fetch wrapper 注入，不能写回 config 或长期放在 `requestInit` |
-| **`http`/`sse` MCP 在没有 `oauth` 字段且静态 `headers` 无 `authorization` 时，默认被赋予 `{type:"authorization_code"}`**，进而创建 OAuth session、起 localhost 回调 server 并把 `authProvider` 交给 transport | `adapters/src/mcp/index.ts` 的 `resolveAuthorizationCodeOAuthConfig` / `hasAuthorizationHeader`；transport 构造见同文件 HTTP 分支 | `drora_official` 必须显式退出该默认路径（§6.3）。本方案禁止静态 `authorization` 且不配 `oauth`，若不显式关闭，官方 MCP 必然落入隐式 OAuth |
-| SDK 在有 `authProvider` 时把 401/403 转成 OAuth 重授权流程，并经 `onAuthorizationRequired` 把 authorizationUrl 写入 MCP record status | `@modelcontextprotocol/sdk` client `streamableHttp` 的 401/403 分支；`adapters/src/mcp/oauth.ts` 的 `redirectToAuthorization`；`adapters/src/mcp/index.ts` 的 `createAuthorizationCodeOAuthOptions` | 与"无 UI 自动鉴权"目标冲突。`drora_official` 需自有 401/403 语义（§6.3），不得触发授权 URL 或浏览器 |
+| **`http`/`sse` MCP 在没有 `oauth` 字段且静态 `headers` 无 `authorization` 时，默认被赋予 `{type:"authorization_code"}`**，进而创建 OAuth session、起 localhost 回调 server 并把 `authProvider` 交给 transport | `adapters/src/mcp/index.ts` 的 `resolveAuthorizationCodeOAuthConfig` / `hasAuthorizationHeader`；transport 构造见同文件 HTTP 分支 | `zcode_official` 必须显式退出该默认路径（§6.3）。本方案禁止静态 `authorization` 且不配 `oauth`，若不显式关闭，官方 MCP 必然落入隐式 OAuth |
+| SDK 在有 `authProvider` 时把 401/403 转成 OAuth 重授权流程，并经 `onAuthorizationRequired` 把 authorizationUrl 写入 MCP record status | `@modelcontextprotocol/sdk` client `streamableHttp` 的 401/403 分支；`adapters/src/mcp/oauth.ts` 的 `redirectToAuthorization`；`adapters/src/mcp/index.ts` 的 `createAuthorizationCodeOAuthOptions` | 与"无 UI 自动鉴权"目标冲突。`zcode_official` 需自有 401/403 语义（§6.3），不得触发授权 URL 或浏览器 |
 | SDK 组装请求头时 `requestInit.headers` 优先级高于 `authProvider` 写入的 `Authorization`，且能覆盖 `mcp-session-id` / `mcp-protocol-version` | SDK client `streamableHttp` 的 `_commonHeaders()` | 保留头黑名单需覆盖协议头，且身份头注入必须发生在最后一棒的 fetch wrapper（§6.3） |
 | 当前选中 Coding Plan 的 JWT、API Key、Team organization/project 已能被解析成同一份凭证快照 | `packages/services/src/session/offPeakRuntimeModel.ts` | **作为逻辑参考，不复用、不修改**（§6.1.1）。官方 MCP 另写一套等价实现，避免与 Off-Peak 耦合 |
 | 官方 Plugin 的内置身份、版本及打包根由 Bootstrap 清单管理 | `apps/drora-cli/packages/bootstrap/src/app/official-plugin-definitions.ts` | 该清单**不参与**官方 MCP 授权（§5.1 已移除映射表）；Plugin 声明的 URL 仍不被信任，但校验依据是运行时解析的 Drora API origin |
@@ -58,7 +58,7 @@ MCP 身份；运行时仍使用现有命名空间 `plugin:<pluginName>:<mcpKey>`
 
 ### 3.2 范围外
 
-- `stdio`、`sse` MCP 的 `drora_official`；
+- `stdio`、`sse` MCP 的 `zcode_official`；
 - **Start Plan 用户的工具调用权益**。官方 Server MCP 的工具调用仍是 Coding Plan 专属权益；
   Start Plan 只有 Drora JWT、没有可用的 Coding Plan Provider。API Key 模式或 Registry 缺少有效
   Coding Plan Provider 时也走同一 identity-only 语义：连接/发现请求只携带 Drora JWT，不携带 MaaS
@@ -81,9 +81,9 @@ MCP 身份；运行时仍使用现有命名空间 `plugin:<pluginName>:<mcpKey>`
   "mcpServers": {
     "fake-official-search": {
       "type": "http",
-      "url": "${DRORA_FAKE_OFFICIAL_MCP_URL}",
+      "url": "${ZCODE_FAKE_OFFICIAL_MCP_URL}",
       "auth": {
-        "type": "drora_official",
+        "type": "zcode_official",
         "provider": "jwt_token"
       },
       "timeoutMs": 30000
@@ -99,7 +99,7 @@ MCP 身份；运行时仍使用现有命名空间 `plugin:<pluginName>:<mcpKey>`
 | `mcpServers.fake-official-search` | Plugin 内 MCP key；仅作凭证解析与日志的归属标识（不参与授权，§5.1），不再重复声明 `serverId` |
 | `type: "http"` | 使用现有 Streamable HTTP MCP client |
 | `url` | MCP endpoint；可以继续使用现有 Plugin 模板解析，但解析结果必须再做 Origin 校验 |
-| `auth.type` | 精确值 `drora_official`（区分大小写）；不接受 `drora-official_auth`、`drora-official`、`drora_official_auth` 等别名或大小写变体，避免配置语义分叉 |
+| `auth.type` | 精确值 `zcode_official`（区分大小写）；不接受 `drora-official_auth`、`drora-official`、`zcode_official_auth` 等别名或大小写变体，避免配置语义分叉 |
 | `auth.provider` | 第一阶段只允许 `jwt_token`；后续若增加短期 Token，应新增 provider，而不是改变该值的既有语义 |
 | `timeoutMs` | 复用现有 MCP 协议请求超时 |
 
@@ -110,7 +110,7 @@ MCP 可以使用不同 URL 或鉴权方式；Plugin 级声明会错误扩大凭�
 
 ```ts
 export interface DroraOfficialMcpAuthConfig {
-  type: "drora_official";
+  type: "zcode_official";
   provider: "jwt_token";
 }
 
@@ -127,11 +127,11 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
 
 - `auth` 只允许出现在 `type: "http"`；stdio/sse 出现时 Plugin loader 报
   `plugin_mcp_server_disabled` 并禁用该 MCP；
-  **已被第二阶段修订**：stdio 现在也可声明 `drora_official`，身份头改经 `tools/call` 的 `_meta`
+  **已被第二阶段修订**：stdio 现在也可声明 `zcode_official`，身份头改经 `tools/call` 的 `_meta`
   下发，见 `drora-official-server-mcp-stdio-meta-phase-2-spec.md`。`sse` 仍拒；
-- 第一阶段不允许同一个 MCP 同时配置 `oauth` 与 `drora_official`；两者同时出现时 Plugin loader 报
+- 第一阶段不允许同一个 MCP 同时配置 `oauth` 与 `zcode_official`；两者同时出现时 Plugin loader 报
   `plugin_mcp_server_disabled` 并禁用该 MCP，不做优先级裁决；
-- `drora_official` 命中时必须**显式关闭**该 MCP 的隐式 OAuth 兜底：`authProvider` 传 `undefined`，
+- `zcode_official` 命中时必须**显式关闭**该 MCP 的隐式 OAuth 兜底：`authProvider` 传 `undefined`，
   不创建 OAuth session、不起 localhost 回调 server。仅"不写 `oauth` 字段"不足以达到该效果，
   原因见 §2 的既有默认行为与 §6.3；
 - 官方身份不是由 `auth` 字符串单独证明。Plugin loader 仍会生成不可由 `.mcp.json` 控制的运行时
@@ -155,7 +155,7 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
 ```
 
 **为什么不再要求 pluginId 来自官方 marketplace（2026-08 决策变更）**：该检查曾作为第二道
-控制存在（要求 pluginId 以 `@drora-plugins-official` 结尾）。移除原因有两条：
+控制存在（要求 pluginId 以 `@zcode-plugins-official` 结尾）。移除原因有两条：
 
 1. **它让官方插件在发布前无法自测。** 本地安装的插件 id 是 `official-tools@inline`
    （`plugins.dirs`）或 `official-tools@<本地 marketplace>`，永远拿不到官方后缀。而 dev
@@ -195,7 +195,7 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
 残留风险有五处，均已知并接受：
 
 1. **任何插件都能声明官方鉴权**（移除 marketplace 检查后新增的风险）。第三方插件只要
-   `auth.type = drora_official` 且 url 指向 Drora API origin，就能让客户端为它注入身份头。
+   `auth.type = zcode_official` 且 url 指向 Drora API origin，就能让客户端为它注入身份头。
    凭证只流向真实 Drora 后端，**不构成外泄**，但构成滥用：以用户身份消耗额度、触发有副作用
    的官方接口。缓解依赖服务端——官方 MCP 端点走 `requireAuth` + `WithCodingPlan`，服务端对
    每次调用仍做权益与配额校验；
@@ -206,7 +206,7 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
    host 代发请求、凭证永不出 host，属更大的设计改动，不在本阶段。因此当前设计的定位是
    **防御纵深**（防 agent 侧 bug、防未走 wrapper 的新代码），不是防已被攻破的 agent。
    顺带纠正一处曾经写错的推论（SG-03）：targetOrigin 校验**挡不住"知道该 origin 的请求方"**
-   ——agent 经 `DRORA_BASE_URL` 就知道它，插件也能在配置里写出它。它的作用只是把凭证的
+   ——agent 经 `ZCODE_BASE_URL` 就知道它，插件也能在配置里写出它。它的作用只是把凭证的
    **流向**钉死在 Drora origin；
 4. **没有用户可见的授权确认**。插件声明官方鉴权、宿主发放身份头，全程用户无感。补一次性确认
    是收紧方向（见 `isOfficialMcpOriginTrusted` 末段），属产品决策，未做；
@@ -225,7 +225,7 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
 Plugin MCP 配置
       |
       v
-auth 是否精确为 drora_official/jwt_token? -- 否 --> 普通 MCP 路径
+auth 是否精确为 zcode_official/jwt_token? -- 否 --> 普通 MCP 路径
       | 是
       v
 URL.origin 是否 === 运行时 Drora API origin 且为 HTTPS? -- 否 --> fail closed
@@ -243,7 +243,7 @@ stdio 形态的判定输入不同（没有 URL 可供校验，targetOrigin 由�
 
 - 正式判定只允许 `https:`，并拒绝 URL 中的 username/password；
 - 单元/集成测试通过依赖注入增加 `http://127.0.0.1:<ephemeral-port>`，本地自测通过
-  `DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 显式登记 loopback origin；两者都不得放开非 loopback；
+  `ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 显式登记 loopback origin；两者都不得放开非 loopback；
 - authenticated fetch 使用 `redirect: "manual"`。第一阶段遇到 3xx 直接失败，避免 Bearer Token
   被跨 Origin redirect 带走；正式 endpoint 应配置为 canonical URL；
 - Plugin 的静态 `headers` 不得包含（大小写不敏感）任一保留头：`authorization`、
@@ -268,7 +268,7 @@ stdio 形态的判定输入不同（没有 URL 可供校验，targetOrigin 由�
     HTTP 层是成功，上面那条非 2xx warn 覆盖不到；而响应头只有 fetch wrapper 看得见（它之上
     是 MCP SDK，只交出 JSON-RPC 结果）。因此 wrapper 通过回调把 id 上报给 adapter，adapter
     按 **span** 关联回本次 `tools/call`：写一条 `mcp.tool.call` 的 warn，并在结果的 `_meta`
-    上附 `drora/officialMcpServerRequestId`（成功路径不附，避免每次调用都塞排障字段）。
+    上附 `zcode/officialMcpServerRequestId`（成功路径不附，避免每次调用都塞排障字段）。
   - 关联键必须是 span 而非 traceId：traceId 覆盖整个顶层 session，同一 session 的多次调用
     共用它，用它关联会串号。取不到 span（`initialize` / `tools/list` 没有 `_meta`，或调用方
     未传 trace）时**不填**该字段，绝不用"最近一次响应"兜底——那会把上一次调用的 id 贴到这次
@@ -351,15 +351,15 @@ Off-Peak 现有实现中的四处特性，新实现需**照抄语义但自行编
    不发送该头。若后续要支持 ZAI Team 的精确 wire scope，在官方 MCP 侧单独放开即可，不需要同步改
    Off-Peak；
 3. **防竞态的凭证一致性检查必须保留，且需覆盖所有 identity-only 路径**：每轮先读取由
-   `providerFamilyDomain`、选中连接指纹、`oauth:active_provider`、`drorajwttoken` 组成的身份快照；
+   `providerFamilyDomain`、选中连接指纹、`oauth:active_provider`、`zcodejwttoken` 组成的身份快照；
    在返回仅身份凭证或完整 Coding Plan 凭证前再读取一次。任一字段前后不一致即整轮重来，两轮
    仍不稳定则返回 `official_auth_unavailable`。完整凭证路径还必须把当前 family 的 MaaS JWT 纳入
    同一轮一致性检查。这样既能挡住跨 family 混搭，也能挡住同 family 的 token 轮换；JWT 原文只在
    内存比较，不进日志、不进错误信息；
-4. **mock 凭证不得默认开启**：Off-Peak 的 `resolveOffPeakCredentials` 在 `DRORA_OFFPEAK_MOCK=1`
+4. **mock 凭证不得默认开启**：Off-Peak 的 `resolveOffPeakCredentials` 在 `ZCODE_OFFPEAK_MOCK=1`
    且未显式传 `allowMockCredentials: false` 时返回占位 JWT/Key。新实现**不应引入该 mock 分支**；
    官方 MCP 没有对应的 mock 网关，测试通过依赖注入替换 credential 来源即可。若确需保留开关，
-   必须默认关闭且使用独立环境变量，不复用 `DRORA_OFFPEAK_MOCK`。
+   必须默认关闭且使用独立环境变量，不复用 `ZCODE_OFFPEAK_MOCK`。
 
 Start Plan 的套餐限制**在新实现中显式编码**（而非靠继承 Off-Peak）：选中连接为 Start Plan 时
 返回 `official_auth_plan_required`，但仍允许连接/发现请求发送仅身份的 Drora JWT。不要沿用
@@ -402,9 +402,9 @@ MaaS JWT 缺失把已登录请求降级成匿名。identity-only snapshot 的 `p
 `mcpKey` / `targetOrigin` / workspace 分桶——凭证是 host 级全局状态（§7.1），同一时刻不同 Plugin、
 不同 MCP、不同 workspace 的请求本就应拿到同一份凭证。按维度分桶只会削弱去重效果，不提升隔离性。
 
-### 6.3 与 OAuth 隔离，以及 `drora_official` 自有的鉴权失败语义
+### 6.3 与 OAuth 隔离，以及 `zcode_official` 自有的鉴权失败语义
 
-`drora_official` 与 MCP OAuth 是两条互斥的鉴权路径。官方鉴权失败是**用户身份/套餐问题**，
+`zcode_official` 与 MCP OAuth 是两条互斥的鉴权路径。官方鉴权失败是**用户身份/套餐问题**，
 只能由 Drora 自身的登录与 Coding Plan 选择解决，不可能由目标 MCP 的 OAuth 授权解决；把 401
 交给 OAuth 会把"请重新登录 Drora"错误地呈现成"请授权这个 MCP"。
 
@@ -416,7 +416,7 @@ MaaS JWT 缺失把已登录请求降级成匿名。identity-only snapshot 的 `p
 
 ```text
 resolveAuthorizationCodeOAuthConfig(config):
-  if auth?.type === "drora_official" -> return undefined   # 新增，位于所有既有分支之前
+  if auth?.type === "zcode_official" -> return undefined   # 新增，位于所有既有分支之前
   ...既有分支保持不变
 ```
 
@@ -425,7 +425,7 @@ resolveAuthorizationCodeOAuthConfig(config):
 - `authProvider` 必须为 `undefined`；不得创建 OAuth session，不得起 localhost 回调 server；
 - 不得写入 `authorization` 字段到 MCP record status，不得调用 `onAuthorizationRequired`，
   不得调用 `openAuthorizationUrl`；
-- 普通 MCP、显式 `oauth` MCP 的既有默认行为完全不变——本条短路只对 `drora_official` 生效。
+- 普通 MCP、显式 `oauth` MCP 的既有默认行为完全不变——本条短路只对 `zcode_official` 生效。
 
 #### 6.3.2 身份头注入必须是最后一棒且为覆盖语义
 
@@ -439,7 +439,7 @@ resolveAuthorizationCodeOAuthConfig(config):
 
 #### 6.3.3 失败分类与响应处理
 
-`drora_official` 的 MCP 请求按下表处理；凭证缺失时不得回退 OAuth、不得读环境变量猜凭证：
+`zcode_official` 的 MCP 请求按下表处理；凭证缺失时不得回退 OAuth、不得读环境变量猜凭证：
 
 > 本表适用于 `type:"http"`。stdio 形态的失败语义**有意不同**（下发 `{ok:false, reason}` 而不是
 > 置 failed，因为拿不到头的插件不会去打官方端点，不存在匿名请求），见
@@ -465,7 +465,7 @@ resolveAuthorizationCodeOAuthConfig(config):
 
 - 重新解析身份头并重试，**上限一次**，无条件（不比较凭证是否变化）；
 - 重试仍 401 → 置 failed，分类 `official_auth_rejected`；重试次数硬上限为 1，不存在自旋可能；
-- 该重试只针对 `drora_official`，不改变普通 MCP 与 OAuth MCP 的既有 401 行为。
+- 该重试只针对 `zcode_official`，不改变普通 MCP 与 OAuth MCP 的既有 401 行为。
 
 之所以无条件重试、不做"凭证变了才重试"的判定：身份头是每请求现解析的（§6.2），401 时凭证在毫秒
 前才取得，能靠重试自愈的只有"请求发出后凭证恰好被刷新"这一窄竞态。为它引入跨进程的凭证变更
@@ -478,7 +478,7 @@ resolveAuthorizationCodeOAuthConfig(config):
 
 #### 6.3.4 第一阶段不启用 GET SSE 流
 
-`drora_official` MCP **不开启** SDK 的 GET `text/event-stream` 服务端推流。
+`zcode_official` MCP **不开启** SDK 的 GET `text/event-stream` 服务端推流。
 
 原因：该流的请求头在开流瞬间一次性算好，之后连接长期挂着，没有"下一次请求"可供重新注入。
 若启用，§11 的"切换登录身份或 Coding Plan connection 后不复用旧 header"对这条流无法成立，
@@ -556,7 +556,7 @@ interface OfficialMcpAuthHeadersPort {
   adapter 校验，远端 runtime 只要发这个 RPC 就能取到本地 JWT 与 Coding Plan key；agent 侧
   wrapper 被改坏或被绕过时也没有兜底。等于让被审查方自己当审查者。
 
-  注意 dev 开关 `DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 必须**同时**对 host 生效
+  注意 dev 开关 `ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 必须**同时**对 host 生效
   （`node.ts` 装配时传入 `env`），否则本地自测会被 host 单方面拒绝。
 
 职责分离：
@@ -564,7 +564,7 @@ interface OfficialMcpAuthHeadersPort {
 1. Plugin loader：严格解析 `auth`，附加宿主生成的 official provenance；
 2. Bootstrap：从 `OFFICIAL_PLUGIN_DEFINITIONS` 构造可信 Origin registry，并注入 MCP adapter；
 3. MCP adapter：在动态 fetch 中先校验 provenance/Origin，再调用 `OfficialMcpAuthHeadersPort`；
-4. MCP adapter：`drora_official` 命中时短路 OAuth 配置解析，`authProvider` 传 `undefined`，并按
+4. MCP adapter：`zcode_official` 命中时短路 OAuth 配置解析，`authProvider` 传 `undefined`，并按
    §6.3.3 自行分类 401/403/3xx；
 5. host/service：解析当前身份与 Coding Plan 凭证并返回条件化 header（独立实现、无 mock 分支，见
    §6.1.1）；
@@ -591,9 +591,9 @@ interaction/requestOfficialMcpAuthHeaders
     "workspacePath": "/repo",
     "workspaceIdentity": "optional-remote-identity"
   },
-  "pluginId": "drora-tools@drora-plugins-official",
+  "pluginId": "drora-tools@zcode-plugins-official",
   "mcpKey": "image-search",
-  "targetOrigin": "https://mcp.drora.example"
+  "targetOrigin": "https://mcp.zcode.example"
 }
 ```
 
@@ -705,18 +705,18 @@ Origin。fake HTTP MCP server 监听 `127.0.0.1` 随机端口，避免固定端�
 | OMCP-010 | 同 Plugin 两个 MCP、不同 key/origin | 分别连接 | 各自按映射授权，不共享或串用 identity | Bootstrap integration |
 | OMCP-011 | desktop-attached remote workspace identity（与 local 同 `workspacePath`、不同 `workspaceIdentity`） | 请求 auth | 响应只回到发起请求的那个 Agent client 与其 request id；同路径 local client 零调用；交错请求不串台 | Services protocol unit |
 | OMCP-012 | MCP connection pool 被多个 session 复用 | 并发请求 | 每个 HTTP 请求使用当时解析的 credential snapshot，不把首个 session 的 secret 固化进 config | Adapter pool unit |
-| OMCP-013 | official fixture + `drora_official`，无 `oauth` 字段、无静态 `authorization` | 建立连接 | `authProvider` 为 `undefined`；未创建 OAuth session；未监听任何 localhost 回调端口 | Adapter unit |
+| OMCP-013 | official fixture + `zcode_official`，无 `oauth` 字段、无静态 `authorization` | 建立连接 | `authProvider` 为 `undefined`；未创建 OAuth session；未监听任何 localhost 回调端口 | Adapter unit |
 | OMCP-014 | 同上，fake server 对所有请求返回 401 | initialize | 分类 `official_auth_rejected` 且 status 为 failed；`onAuthorizationRequired` / `openAuthorizationUrl` 零调用；record status 无 `authorization` 字段；未打开浏览器 | Adapter HTTP integration |
 | OMCP-015 | 同上，fake server 返回 403 | initialize | 分类 `official_auth_forbidden`；请求次数恰为 1（不重试） | Adapter HTTP integration |
 | OMCP-016 | 首次 401，重解析后第二次 200 | initialize | 恰重试 1 次并最终成功；第二次请求携带重解析的凭证 | Adapter HTTP integration |
 | OMCP-017 | 持续 401 | initialize | 恰重试 1 次后置 failed；请求次数恰为 2，不再继续 | Adapter HTTP integration |
-| OMCP-018 | `drora_official` 与 `oauth` 同时配置 | 解析 Plugin | `plugin_mcp_server_disabled` 并禁用，不做优先级裁决 | Plugin unit |
+| OMCP-018 | `zcode_official` 与 `oauth` 同时配置 | 解析 Plugin | `plugin_mcp_server_disabled` 并禁用，不做优先级裁决 | Plugin unit |
 | OMCP-019 | 普通 HTTP MCP（无 `auth`、无 `oauth`、无静态 `authorization`） | 建立连接 | 仍得到既有 authorization_code 兜底行为，回归不受官方短路影响 | Adapter unit |
 | OMCP-020 | 静态 `headers` 覆盖 `bigmodel-target-type` 或 `mcp-session-id` | 解析 | MCP 被禁用并产生明确 diagnostic | Plugin unit |
 | OMCP-021 | 个人 / BigModel Team / ZAI Team 三种 credential kind | 发 MCP 请求 | wire scope 分别为 `PERSONAL` / `TEAM` / `null`；仅 `TEAM` 时 organization/project 成对出现 | Services unit |
 | OMCP-022 | 身份头注入前 header 已存在 `Authorization` | 发 MCP 请求 | 最终请求恰有一个 `Authorization`，值为当前 JWT（覆盖而非 append） | Adapter unit |
 | OMCP-023 | 已登录，但选中连接为 Start Plan | 建立连接 | 仅发送 Drora JWT，不发送 MaaS JWT；记录服务端返回的登录/套餐错误分类 | Services + Adapter unit |
-| OMCP-024 | `DRORA_OFFPEAK_MOCK=1` | 发 MCP 请求 | 官方 MCP 不受该变量影响（新实现无此分支），不发送任何占位凭证 | Services unit |
+| OMCP-024 | `ZCODE_OFFPEAK_MOCK=1` | 发 MCP 请求 | 官方 MCP 不受该变量影响（新实现无此分支），不发送任何占位凭证 | Services unit |
 | OMCP-025 | 官方 MCP 全量用例执行前后 | 运行 Off-Peak 既有测试套件 | Off-Peak 行为零变化，测试全绿（验证 §6.1.1 的隔离） | Services regression |
 | OMCP-026 | 并发发起 N 个 MCP 请求 | 并发 | 底层凭证解析恰执行 1 次（in-flight 去重生效）；N 个请求拿到同一份 header | Services unit |
 | OMCP-027 | 一次解析 settle 后再发请求 | 顺序两次 | 第二次重新完整解析（无时间维度缓存）；切换 Coding Plan connection 后第二次拿到新 header | Services unit |
@@ -733,7 +733,7 @@ unit/integration tests。
 | --- | --- | --- |
 | 配置合同 | `contracts/interfaces/mcp.port.ts`、Plugin MCP parser | `auth` 必须从文件配置进入 runtime，且只允许 HTTP |
 | 请求出口 | `adapters/src/mcp/index.ts`、`network.ts` | 所有 Streamable HTTP MCP 请求必须在唯一出口动态注入并校验 redirect |
-| OAuth 隔离 | `adapters/src/mcp/index.ts` 的 `resolveAuthorizationCodeOAuthConfig`、`createAuthorizationCodeOAuthOptions`、`adapters/src/mcp/oauth.ts` | `drora_official` 必须短路隐式 authorization_code 兜底并自行处理 401/403；同时不得影响普通 MCP 的既有兜底行为 |
+| OAuth 隔离 | `adapters/src/mcp/index.ts` 的 `resolveAuthorizationCodeOAuthConfig`、`createAuthorizationCodeOAuthOptions`、`adapters/src/mcp/oauth.ts` | `zcode_official` 必须短路隐式 authorization_code 兜底并自行处理 401/403；同时不得影响普通 MCP 的既有兜底行为 |
 | 官方身份 | `bootstrap/official-plugin-definitions.ts`、Plugin discovery | Origin 映射和 bundled official provenance 是授权前提 |
 | 身份权威 | 新增 official MCP credential resolver（如 `services/official-mcp/`）、services 装配 | JWT、Plan key、Team context 必须来自同一当前 snapshot；独立于 Off-Peak 实现（§6.1.1） |
 | Off-Peak 隔离 | `services/session/offPeakRuntimeModel.ts` 及其调用方 | 本阶段**只读参考**，不得修改导出、签名或行为；Off-Peak 既有测试必须全绿 |
@@ -760,7 +760,7 @@ unit/integration tests。
 
 ### 9.4 建议的 feature graph delta
 
-后续进入实现时，可新增 `capability.drora-official-server-mcp-auth`，关联：
+后续进入实现时，可新增 `capability.zcode-official-server-mcp-auth`，关联：
 
 ```text
 official Plugin definition
@@ -789,14 +789,14 @@ official Plugin definition
 ## 11. 验收标准
 
 - 官方 Plugin 的 HTTP MCP 能通过 `.mcp.json` 的 per-MCP `auth` 声明启用
-  `drora_official/jwt_token`；
+  `zcode_official/jwt_token`；
 - 正确官方 identity 但错误 Origin、正确 Origin 但第三方 Plugin、复制 auth 字段、跨 Origin redirect
   四种情况都不会发出任何敏感 header；
 - MCP `initialize`、`tools/list`、`tools/call` 均携带当前 Drora JWT（`Authorization`）；仅在
   Registry 存在有效 Coding Plan Provider 且当前 family 的 MaaS JWT 可用时携带
   `X-Bigmodel-Authorization`，并仅在存在对应 `wireScope` 时携带 `Bigmodel-Target-Type`。
   `TEAM` wire scope 时 organization/project 必须成对出现；
-- `drora_official` MCP 不创建 OAuth session、不占用 localhost 回调端口，`authProvider` 为
+- `zcode_official` MCP 不创建 OAuth session、不占用 localhost 回调端口，`authProvider` 为
   `undefined`；后端 401/403 时按 §6.3.3 分类为 failed，`onAuthorizationRequired` /
   `openAuthorizationUrl` 零调用，record status 不含 `authorization` 字段；
 - 401 最多重试一次，持续 401 时请求次数恰为 2 且不再继续；
@@ -806,7 +806,7 @@ official Plugin definition
 - 切换登录身份或 Coding Plan connection 后，后续请求不复用旧 header；
 - fake Plugin 只存在于测试 fixture，不进入正式 bundled assets；
 - 普通 MCP、OAuth MCP、stdio MCP 和现有 proxy/CA 行为回归通过，隐式 authorization_code 兜底对
-  非 `drora_official` 的 MCP 保持不变；
+  非 `zcode_official` 的 MCP 保持不变；
 - 无任何 `packages/ui` 改动；
 - `pnpm typecheck`、`pnpm lint` 通过。
 
@@ -942,7 +942,7 @@ fake server 收到 `initialize` / `tools/list` 并携带完整身份头，GET �
 
 - `scripts/dev-official-mcp-server.mjs`——loopback fake MCP，打印每个请求的鉴权头
   （JWT 与 Coding Plan key 脱敏，`Bigmodel-Target-Type` / organization / project 原样显示）；
-- `DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`——本地 dev 开关，**只**接受 http loopback
+- `ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`——本地 dev 开关，**只**接受 http loopback
   （`normalizeTrustedOrigin` 的 `"loopback"` 模式会拒绝 https 与非 loopback 主机，
   避免一个环境变量就把真实 JWT 导向远端）。不设置时行为与实现前完全一致。
 
@@ -954,7 +954,7 @@ fake server 收到 `initialize` / `tools/list` 并携带完整身份头，GET �
 - 经 `dirs` 加载的 plugin marketplace 固定为 `inline`，故 pluginId 形如
   `dev-official-mcp@inline`。该后缀**不影响授权**（§5.1 移除了 marketplace 检查），
   本地自测能否通过只取决于 Origin：https 端点需等于当前 Drora API origin，
-  http loopback 需列入 `DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`；
+  http loopback 需列入 `ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS`；
 - MCP 连接在 session 建立时一次性发起，失败后停留在 failed 不自动重连；必须**先起 fake server
   再启动 desktop**。desktop 的 MCP 状态展示存在刷新滞后（重启后才与 agent 实际状态一致），
   属既有行为，不在本阶段范围（§9.3 不改 `packages/ui`）。
@@ -1028,7 +1028,7 @@ Plugin 列表同理：`pluginManagementStore.initialize` 按 workspace 在 `useE
 
 一个**不需要服务端**的 fail-closed 场景（验证"拒绝时不泄露凭证"，比服务端故障更重要）：
 
-- `official_mcp_origin_untrusted`：不设 `DRORA_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 启动，同样零请求。
+- `official_mcp_origin_untrusted`：不设 `ZCODE_OFFICIAL_MCP_DEV_TRUSTED_ORIGINS` 启动，同样零请求。
 
 统一判读：`grep '"officialAuthKind"' ~/.drora/cli/log/drora-<日期>.jsonl`。
 注意连接时故障需重启 desktop 才会重连（§13.2.1 的刷新盲区），tool-call 时故障不需要。

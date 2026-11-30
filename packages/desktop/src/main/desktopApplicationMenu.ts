@@ -5,8 +5,8 @@ import {
   getDesktopMenuMessage,
   isValidShortcutBinding,
   resolveLocaleFromLanguageTag,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
   type DesktopCommandId,
   type Locale,
 } from "@drora/shared";
@@ -18,12 +18,12 @@ import {
   clampDesktopZoomLevel,
 } from "./desktopZoom.js";
 import {
-  HELP_TOGGLE_DRORA_STDIO_TAP_MENU_ID,
+  HELP_TOGGLE_ZCODE_STDIO_TAP_MENU_ID,
   HELP_TOGGLE_DEV_TOOLS_MENU_ID,
 } from "./desktopCommandHandlers.js";
 
-export const HELP_DRORA_ENDPOINT_PRODUCTION_MENU_ID = "help.drora-endpoint.production";
-export const HELP_DRORA_ENDPOINT_TEST_MENU_ID = "help.drora-endpoint.test";
+export const HELP_ZCODE_ENDPOINT_PRODUCTION_MENU_ID = "help.zcode-endpoint.production";
+export const HELP_ZCODE_ENDPOINT_TEST_MENU_ID = "help.zcode-endpoint.test";
 
 export function getDesktopMenuLabel(
   locale: Locale,
@@ -42,7 +42,7 @@ export function resolveSystemApplicationLocale(): Locale {
 
 export function updateDroraStdioTapDevMenuState() {
   const menu = Menu.getApplicationMenu();
-  const item = menu?.getMenuItemById(HELP_TOGGLE_DRORA_STDIO_TAP_MENU_ID);
+  const item = menu?.getMenuItemById(HELP_TOGGLE_ZCODE_STDIO_TAP_MENU_ID);
   if (!item) {
     return;
   }
@@ -121,7 +121,7 @@ function buildApplicationMenuTemplate(options: {
                 click: () => void options.executeDesktopCommand(DesktopCommandIds.ShowAbout),
               },
               // 更新入口跟随产品身份：Preview 禁用更新器，生产后端的 Preview 也不例外。
-              ...(DRORA_PRODUCT_FLAVOR === "production"
+              ...(ZCODE_PRODUCT_FLAVOR === "production"
                 ? [
                     {
                       id: CHECK_FOR_UPDATE_MENU_ID,
@@ -262,7 +262,7 @@ function buildApplicationMenuTemplate(options: {
                 label: getLabel(desktopMenuMessageIds.helpAbout),
                 click: () => void options.executeDesktopCommand(DesktopCommandIds.ShowAbout),
               },
-              ...(DRORA_PRODUCT_FLAVOR === "production"
+              ...(ZCODE_PRODUCT_FLAVOR === "production"
                 ? [
                     {
                       id: CHECK_FOR_UPDATE_MENU_ID,
@@ -283,7 +283,7 @@ function buildApplicationMenuTemplate(options: {
         ...(isLocalDevelopmentRuntime && stdioTapState.visible
           ? [
               {
-                id: HELP_TOGGLE_DRORA_STDIO_TAP_MENU_ID,
+                id: HELP_TOGGLE_ZCODE_STDIO_TAP_MENU_ID,
                 label: getLabel(desktopMenuMessageIds.helpToggleDroraStdioTap),
                 type: "checkbox" as const,
                 checked: stdioTapState.enabled,
@@ -293,13 +293,13 @@ function buildApplicationMenuTemplate(options: {
               { type: "separator" as const },
             ]
           : []),
-        ...(DRORA_ENV === "test"
+        ...(ZCODE_ENV === "test"
           ? [
               {
                 label: getLabel(desktopMenuMessageIds.helpDroraEndpoint),
                 submenu: [
                   {
-                    id: HELP_DRORA_ENDPOINT_PRODUCTION_MENU_ID,
+                    id: HELP_ZCODE_ENDPOINT_PRODUCTION_MENU_ID,
                     label: getLabel(desktopMenuMessageIds.helpDroraEndpointProduction),
                     type: "radio" as const,
                     checked: (options.droraEndpointSelection ?? "production") === "production",
@@ -309,7 +309,7 @@ function buildApplicationMenuTemplate(options: {
                       ),
                   },
                   {
-                    id: HELP_DRORA_ENDPOINT_TEST_MENU_ID,
+                    id: HELP_ZCODE_ENDPOINT_TEST_MENU_ID,
                     label: getLabel(desktopMenuMessageIds.helpDroraEndpointTest),
                     type: "radio" as const,
                     checked: options.droraEndpointSelection === "test",

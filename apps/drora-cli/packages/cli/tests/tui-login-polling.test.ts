@@ -7,7 +7,7 @@ import type { HttpClientPort, HttpClientResponse, SessionEvent } from "@drora/co
 import {
   createCliOAuthClient,
   createSharedDroraCredentialStore,
-  SHARED_DRORA_CREDENTIAL_KEYS as keys,
+  SHARED_ZCODE_CREDENTIAL_KEYS as keys,
 } from "@drora/adapters/auth";
 import { NodePersonalProviderConfigRepository } from "@drora/provider-node";
 import {
@@ -71,13 +71,13 @@ async function fixture(t: TestContext, providerId: "zai" | "bigmodel" = "bigmode
   await personal.update((current) => current);
   personal.dispose();
   const env = {
-    DRORA_DATA_BASE_DIR: dir,
-    DRORA_CREDENTIAL_SECRET: "test-encryption-key",
-    DRORA_BUILTIN_PROVIDER_CONFIG_FILE: resolve(
+    ZCODE_DATA_BASE_DIR: dir,
+    ZCODE_CREDENTIAL_SECRET: "test-encryption-key",
+    ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: resolve(
       import.meta.dirname,
       "../../../../../config/provider/drora-builtin.json",
     ),
-    DRORA_PERSONAL_PROVIDER_CONFIG_FILE: personalFile,
+    ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: personalFile,
   };
   const store = createSharedDroraCredentialStore({ env });
   let now = 1_000_000;
@@ -394,20 +394,6 @@ test(
       useThread: false,
     });
     const root = createRoot(terminal.renderer);
-    let disposed = false;
-    const disposeTerminal = () => {
-      if (disposed) return;
-      disposed = true;
-      root.unmount();
-      terminal.renderer.destroy();
-      if (previous === undefined) delete environment.IS_REACT_ACT_ENVIRONMENT;
-      else environment.IS_REACT_ACT_ENVIRONMENT = previous;
-    };
-    // 超时也必须释放渲染循环；只靠 finally 会卡在未完成的 highlighting barrier。
-    t.after(() => {
-      authorize();
-      disposeTerminal();
-    });
     let loginCompletion: ReturnType<typeof handler> | undefined;
     const seenEvents: SessionEvent[] = [];
     const options: TuiOptions = {
@@ -479,7 +465,10 @@ test(
         authorize();
         await loginCompletion;
       });
-      await React.act(disposeTerminal);
+      await React.act(() => root.unmount());
+      terminal.renderer.destroy();
+      if (previous === undefined) delete environment.IS_REACT_ACT_ENVIRONMENT;
+      else environment.IS_REACT_ACT_ENVIRONMENT = previous;
     }
   },
 );

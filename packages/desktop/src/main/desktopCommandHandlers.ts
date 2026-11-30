@@ -3,18 +3,18 @@ import { getPluginSandboxHost } from "./pluginSandbox/index.js";
 import { readDroraStdioTapDevState, setDroraStdioTapDevEnabled } from "@drora/services/node";
 import {
   buildDroraEndpointUrls,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DesktopCommandIds,
   REWARDS_PARTITION,
-  TEST_DRORA_ENDPOINT_ORIGIN,
+  TEST_ZCODE_ENDPOINT_ORIGIN,
   getCommunityUrlFromConfigs,
   getFeedbackUrlFromConfig,
   normalizeDroraEndpointOrigin,
   PlatformChannels,
   resolveHelpAppConfig,
   resolveDroraEndpointOrigin,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
   type AppSettings,
   type DesktopCommandId,
   type Locale,
@@ -40,10 +40,107 @@ import { exportLogs } from "./exportLogs.js";
 import { openResourceManager } from "./resourceManagerWindow.js";
 
 export const HELP_TOGGLE_DEV_TOOLS_MENU_ID = "help.toggle-dev-tools";
-export const HELP_TOGGLE_DRORA_STDIO_TAP_MENU_ID = "help.toggle-drora-stdio-tap";
-const DRORA_ENDPOINT_PROMPT_WIDTH = 460;
-const DRORA_ENDPOINT_PROMPT_HEIGHT = 210;
+export const HELP_TOGGLE_ZCODE_STDIO_TAP_MENU_ID = "help.toggle-drora-stdio-tap";
+const ZCODE_ENDPOINT_PROMPT_WIDTH = 460;
+const ZCODE_ENDPOINT_PROMPT_HEIGHT = 210;
 const CODING_PLAN_WEBVIEW_PARTITION = "persist:drora-coding-plan";
+
+let crashRestartRequested = false;
+let crashRecoveryDialogOpen = false;
+
+const CRASH_RECOVERY_MESSAGES: Record<
+  Locale,
+  { message: string; detail: string; restart: string; later: string }
+> = {
+  "zh-CN": {
+    message: "应用界面已崩溃",
+    detail: "可以重启 Drora 继续使用。所有应用窗口将关闭，未保存的内容可能丢失。",
+    restart: "重启应用",
+    later: "稍后",
+  },
+  "en-US": {
+    message: "The app window has crashed",
+    detail: "Restart Drora to continue. All app windows will close. Unsaved changes may be lost.",
+    restart: "Restart app",
+    later: "Later",
+  },
+  "ja-JP": {
+    message: "アプリ画面がクラッシュしました",
+    detail:
+      "Drora を再起動して続行できます。すべてのアプリウィンドウが閉じ、未保存の内容が失われる場合があります。",
+    restart: "アプリを再起動",
+    later: "後で",
+  },
+  "ru-RU": {
+    message: "Окно приложения аварийно завершило работу",
+    detail:
+      "Перезапустите Drora, чтобы продолжить. Все окна приложения будут закрыты. Несохранённые изменения могут быть потеряны.",
+    restart: "Перезапустить приложение",
+    later: "Позже",
+  },
+  "ko-KR": {
+    message: "앱 화면이 비정상 종료되었습니다",
+    detail:
+      "Drora를 다시 시작하여 계속할 수 있습니다. 모든 앱 창이 닫히며 저장하지 않은 내용이 손실될 수 있습니다.",
+    restart: "앱 다시 시작",
+    later: "나중에",
+  },
+};
+
+export function restartAppAfterCrash(logger: { info: (...args: unknown[]) => void }) {
+  if (crashRestartRequested) return;
+  crashRestartRequested = true;
+  try {
+    logger.info("[crash-recovery] restarting application");
+    // 崩溃后 renderer 或 Host 可能无法完成退出屏障；用户选择紧急重启时直接退出，
+    // 不再走普通 quit 的确认和清理等待，否则重启按钮仍可能卡住。
+    app.relaunch();
+    app.exit(0);
+  } catch (error) {
+    crashRestartRequested = false;
+    throw error;
+  }
+}
+
+export async function showRendererCrashDialog(options: {
+  window: BrowserWindow;
+  locale: Locale;
+  isQuitting: () => boolean;
+  logger: { info: (...args: unknown[]) => void; error: (...args: unknown[]) => void };
+}): Promise<void> {
+  const { window: win, logger } = options;
+  if (crashRecoveryDialogOpen || crashRestartRequested || win.isDestroyed() || options.isQuitting())
+    return;
+  crashRecoveryDialogOpen = true;
+  try {
+    const messages = CRASH_RECOVERY_MESSAGES[options.locale];
+    if (win.isMinimized()) win.restore();
+    win.show();
+    const result = await dialog.showMessageBox(win, {
+      type: "error",
+      title: "Drora",
+      message: messages.message,
+      detail: messages.detail,
+      buttons: [messages.restart, messages.later],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    // 弹窗等待期间用户可能已关窗、刷新或退出；旧响应不能再重启一个已恢复的实例。
+    if (
+      result.response === 0 &&
+      !win.isDestroyed() &&
+      win.webContents.isCrashed() &&
+      !options.isQuitting()
+    ) {
+      restartAppAfterCrash(logger);
+    }
+  } catch (error) {
+    logger.error("[crash-recovery] recovery dialog failed:", error);
+  } finally {
+    crashRecoveryDialogOpen = false;
+  }
+}
 
 function resolveTargetWindow(senderWindow?: BrowserWindow | null) {
   if (senderWindow && !senderWindow.isDestroyed()) {
@@ -82,6 +179,7 @@ function showMessageBoxWithOptionalParent(
 }
 async function clearAllDataAndRelaunch(options: {
   credentialsDir: string;
+  beforeClearAllData: () => Promise<void>;
   logger: {
     info: (...args: unknown[]) => void;
     error: (...args: unknown[]) => void;
@@ -101,6 +199,8 @@ async function clearAllDataAndRelaunch(options: {
     return;
   }
 
+  // 旧入口直接 exit 会跳过预装进程收尾；先停掉写入方，再清除 v2，避免退出时晚写。
+  await options.beforeClearAllData();
   await getPluginSandboxHost()?.clearBrowserData();
   const { rm } = await import("node:fs/promises");
   try {
@@ -357,8 +457,8 @@ function showDroraEndpointPromptWindow(options: {
   return new Promise((resolve) => {
     let settled = false;
     const promptWindow = new BrowserWindow({
-      width: DRORA_ENDPOINT_PROMPT_WIDTH,
-      height: DRORA_ENDPOINT_PROMPT_HEIGHT,
+      width: ZCODE_ENDPOINT_PROMPT_WIDTH,
+      height: ZCODE_ENDPOINT_PROMPT_HEIGHT,
       parent: options.parentWindow,
       modal: Boolean(options.parentWindow),
       resizable: false,
@@ -413,7 +513,7 @@ async function setDroraEndpointOverride(options: {
   onDroraEndpointChanged: () => Promise<void> | void;
   logger: { warn: (...args: unknown[]) => void };
 }) {
-  if (DRORA_ENV === "production") {
+  if (ZCODE_ENV === "production") {
     return;
   }
   const normalized = options.value ? normalizeDroraEndpointOrigin(options.value) : undefined;
@@ -451,7 +551,7 @@ function toggleDroraStdioTapDevProxy(options: {
 
 function resolveChangelogUrl(
   locale: Locale,
-  endpointOrigin = DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ): string {
   // 帮助菜单里的外链以前只有固定英文地址，切到中文界面后仍会落到英文 changelog。
   // 这里统一收口到主进程按当前应用语言分流，避免菜单模板里手写分支后续再出现多处不一致。
@@ -461,7 +561,7 @@ function resolveChangelogUrl(
 
 export async function openChangelog(
   locale: Locale,
-  endpointOrigin = DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  endpointOrigin = DEFAULT_ZCODE_ENDPOINT_ORIGIN,
 ) {
   await shell.openExternal(resolveChangelogUrl(locale, endpointOrigin));
 }
@@ -472,7 +572,7 @@ async function resolveCurrentDroraEndpointOrigin(settingService: {
 }): Promise<string> {
   const settings = await settingService.get();
   return resolveDroraEndpointOrigin({
-    env: DRORA_ENV,
+    env: ZCODE_ENV,
     envBaseOrigin: settingService.envBaseOrigin,
     overrideOrigin: settings.droraEndpointOrigin,
   });
@@ -491,6 +591,7 @@ export async function executeDesktopCommand(options: {
   onDesktopZoomChanged?: (zoomLevel: number) => Promise<void> | void;
   onDroraEndpointChanged: () => Promise<void> | void;
   onRelaunchApp: () => Promise<void>;
+  beforeClearAllData: () => Promise<void>;
   settingService: {
     get(): Promise<Pick<AppSettings, "droraEndpointOrigin" | "desktopZoomLevel">>;
     update(
@@ -596,7 +697,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.CheckForUpdates:
       // 按产品身份而不是后端环境放行：生产后端的 Preview 同样没有更新器。
-      if (DRORA_PRODUCT_FLAVOR === "production") {
+      if (ZCODE_PRODUCT_FLAVOR === "production") {
         checkForUpdateMenuClick(targetWindow);
       } else {
         options.logger.info("[auto-update] Preview 已禁用手动更新检查");
@@ -604,6 +705,9 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.RelaunchApp:
       await options.onRelaunchApp();
+      return;
+    case DesktopCommandIds.RestartAfterCrash:
+      restartAppAfterCrash(options.logger);
       return;
     case DesktopCommandIds.OpenFeedback:
       await openFeedback(options.logger, targetWindow, options.fetchHelpConfig);
@@ -635,7 +739,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointProduction:
       await setDroraEndpointOverride({
-        value: DEFAULT_DRORA_ENDPOINT_ORIGIN,
+        value: DEFAULT_ZCODE_ENDPOINT_ORIGIN,
         settingService: options.settingService,
         onDroraEndpointChanged: options.onDroraEndpointChanged,
         logger: options.logger,
@@ -643,7 +747,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointTest:
       await setDroraEndpointOverride({
-        value: TEST_DRORA_ENDPOINT_ORIGIN,
+        value: TEST_ZCODE_ENDPOINT_ORIGIN,
         settingService: options.settingService,
         onDroraEndpointChanged: options.onDroraEndpointChanged,
         logger: options.logger,
@@ -651,7 +755,7 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetDroraEndpointCustom: {
       const current =
-        (await options.settingService.get()).droraEndpointOrigin ?? DEFAULT_DRORA_ENDPOINT_ORIGIN;
+        (await options.settingService.get()).droraEndpointOrigin ?? DEFAULT_ZCODE_ENDPOINT_ORIGIN;
       const value = await promptCustomDroraEndpoint(targetWindow, current);
       if (!value) {
         return;
@@ -685,6 +789,7 @@ export async function executeDesktopCommand(options: {
       await clearCodingPlanWebviewStorage({ logger: options.logger });
       await clearAllDataAndRelaunch({
         credentialsDir: options.credentialsDir,
+        beforeClearAllData: options.beforeClearAllData,
         logger: options.logger,
       });
       return;

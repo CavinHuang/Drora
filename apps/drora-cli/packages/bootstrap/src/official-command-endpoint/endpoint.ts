@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import {
-  DRORA_OFFICIAL_ENDPOINT_ENV_KEY,
-  DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_ENV_KEY,
+  ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY,
 } from "@drora/shared";
 import type {
   ExecutionPort,
@@ -146,10 +146,10 @@ export function createOfficialCommandEndpoint(
     }
     for (const [name, value] of Object.entries(auth.headers)) headers.set(name, value);
     // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：上游 wire 面的身份头是冻结的
-    // 「X-Zcode-App-Version」（packages/shared/src/drora-source-headers.ts:49 同名、
+    // 「X-ZCode-App-Version」（packages/shared/src/drora-source-headers.ts:49 同名、
     // rename 规则 0 豁免区），此处此前写的是 Drora 化名——drora-server 侧从不识别，
     // 端点测试（official-command-endpoint :202，HEAD 即同败）如实拦下。对齐 wire 名。
-    if (options.appVersion) headers.set("X-Zcode-App-Version", options.appVersion);
+    if (options.appVersion) headers.set("X-ZCode-App-Version", options.appVersion);
 
     const method = (req.method ?? "GET").toUpperCase();
     const hasBody = method !== "GET" && method !== "HEAD";
@@ -207,8 +207,8 @@ export function createOfficialCommandEndpoint(
         sessionByToken.set(token, sessionId);
       }
       return {
-        [DRORA_OFFICIAL_ENDPOINT_ENV_KEY]: address,
-        [DRORA_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]: token,
+        [ZCODE_OFFICIAL_ENDPOINT_ENV_KEY]: address,
+        [ZCODE_OFFICIAL_ENDPOINT_TOKEN_ENV_KEY]: token,
       };
     },
     async close() {
@@ -299,6 +299,8 @@ export function withOfficialCommandEnv(
   }
   if (port.cancelBackgroundTask)
     wrapped.cancelBackgroundTask = port.cancelBackgroundTask.bind(port);
+  if (port.resolveAdbExecutable)
+    wrapped.resolveAdbExecutable = port.resolveAdbExecutable.bind(port);
   if (port.close) wrapped.close = port.close.bind(port);
   // 修复原因：Bash 后台生命周期与后台等待者不在 ExecutionPort 契约内，core 按方法是否存在探测。
   // 之前包装层只转发契约方法，Desktop 注入端点 env 后 run_in_background 的 Bash 全部报

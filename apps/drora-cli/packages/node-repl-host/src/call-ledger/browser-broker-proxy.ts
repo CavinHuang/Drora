@@ -43,9 +43,15 @@ export function createNodeReplBrowserBrokerProxy(input: {
   logger?: Logger;
   platform?: NodeJS.Platform | string;
 }): NodeReplBrowserBrokerProxy {
+  // 官方证据：ZCode 官方插件包 node-repl-host 0.7.0 dist/mcp/server.js @4838729
+  // （// src/call-ledger/browser-broker-proxy.ts 段 createNodeReplBrowserBrokerProxy）整条三元
+  // 为 win32 `\\\\.\\pipe\\zcode-node-repl-browser-${randomUUID3()}` : join13(tmpdir2(),
+  // `znrb-${randomUUID3()}.sock`)，两字面量全 bundle 各仅 1 处。此前 win32 分支被单方改名为
+  // drora- 而 unix 分支 znrb- 一直保留官方字面（半改状态），2026-11-19 恢复官方前缀使整条三元
+  // 回归官方原文；管道名经 env 注入传递、仓内无该前缀测试断言（rg 复核），恢复无破坏面。
   const socketPath =
     input.platform === "win32"
-      ? `\\\\.\\pipe\\drora-node-repl-browser-${randomUUID()}`
+      ? `\\\\.\\pipe\\zcode-node-repl-browser-${randomUUID()}`
       : join(tmpdir(), `znrb-${randomUUID()}.sock`);
   const server = createServer((socket) => {
     void handleSocket(socket, input).catch((error) => {

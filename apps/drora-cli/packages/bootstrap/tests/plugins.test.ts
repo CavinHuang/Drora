@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConfig } from "@drora/adapters/config";
 import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS } from "@drora/shared";
-import { DRORA_PLUGIN_HOST_COMMAND } from "@drora/contracts";
+import { ZCODE_PLUGIN_HOST_COMMAND } from "@drora/contracts";
 import type { Logger, PluginDiscoverRequest } from "@drora/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { resolveStartupPlugins } from "../src/app/startup-marks.js";
@@ -44,12 +44,12 @@ import {
 } from "../src/plugins.js";
 import { StartupTimer } from "../src/startup-logging.js";
 
-const IOS_SIMULATOR_PLUGIN_ID = "ios-simulator@drora-plugins-official";
+const IOS_SIMULATOR_PLUGIN_ID = "ios-simulator@zcode-plugins-official";
 
 it("Settings 默认启用集合与 CLI 的官方插件声明一致", () => {
   expect([...DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS].sort()).toEqual(
     OFFICIAL_PLUGIN_DEFINITIONS.filter((definition) => definition.defaultEnabled)
-      .map((definition) => `${definition.name}@drora-plugins-official`)
+      .map((definition) => `${definition.name}@zcode-plugins-official`)
       .sort(),
   );
 });
@@ -61,7 +61,7 @@ it("computer-use 默认不启用（电脑控制需用户在设置页显式开启
   const cua = OFFICIAL_PLUGIN_DEFINITIONS.find((definition) => definition.name === "computer-use");
   expect(cua).toBeDefined();
   expect(cua?.defaultEnabled ?? false).toBe(false);
-  expect(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has("computer-use@drora-plugins-official")).toBe(
+  expect(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has("computer-use@zcode-plugins-official")).toBe(
     false,
   );
 });
@@ -69,16 +69,16 @@ it("design 默认关闭，等待用户安装或启用", () => {
   const design = OFFICIAL_PLUGIN_DEFINITIONS.find((definition) => definition.name === "design");
   expect(design).toBeDefined();
   expect(design?.defaultEnabled ?? false).toBe(false);
-  expect(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has("design@drora-plugins-official")).toBe(false);
+  expect(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has("design@zcode-plugins-official")).toBe(false);
 });
 
-const ANDROID_EMULATOR_PLUGIN_ID = "android-emulator@drora-plugins-official";
+const ANDROID_EMULATOR_PLUGIN_ID = "android-emulator@zcode-plugins-official";
 const IOS_SIMULATOR_MCP_ID = "plugin:ios-simulator:ios-simulator";
 const ANDROID_EMULATOR_MCP_ID = "plugin:android-emulator:android-emulator";
-const BROWSER_USE_PLUGIN_ID = "browser-use@drora-plugins-official";
-const DOCUMENTS_PLUGIN_ID = "documents@drora-plugins-official";
-const RESTORE_LEGACY_SESSIONS_PLUGIN_ID = "restore-legacy-sessions@drora-plugins-official";
-const SKILL_CREATOR_PLUGIN_ID = "skill-creator@drora-plugins-official";
+const BROWSER_USE_PLUGIN_ID = "browser-use@zcode-plugins-official";
+const DOCUMENTS_PLUGIN_ID = "documents@zcode-plugins-official";
+const RESTORE_LEGACY_SESSIONS_PLUGIN_ID = "restore-legacy-sessions@zcode-plugins-official";
+const SKILL_CREATOR_PLUGIN_ID = "skill-creator@zcode-plugins-official";
 
 function createNoopStartupTimer(): StartupTimer {
   const noop = () => {};
@@ -93,25 +93,25 @@ function createNoopStartupTimer(): StartupTimer {
 }
 const OFFICIAL_PLUGIN_CACHE_PATH = join(
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
   "ios-simulator",
   "0.1.0",
 );
 const OFFICIAL_ANDROID_PLUGIN_CACHE_PATH = join(
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
   "android-emulator",
-  "0.1.1",
+  "0.1.3",
 );
 const OFFICIAL_RESTORE_LEGACY_SESSIONS_PLUGIN_CACHE_PATH = join(
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
   "restore-legacy-sessions",
   "0.1.0",
 );
 const OFFICIAL_SKILL_CREATOR_PLUGIN_CACHE_PATH = join(
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
   "skill-creator",
   "0.1.0",
 );
@@ -257,8 +257,51 @@ describe("Drora plugins", () => {
         package: plugin.version,
       });
       for (const requiredSeedPath of plugin.requiredSeedPaths ?? []) {
-        expect(existsSync(join(packageRoot, ...requiredSeedPath.split("/"))), `${plugin.name}: ${requiredSeedPath}`).toBe(true);
+        expect(existsSync(join(packageRoot, ...requiredSeedPath.split("/")))).toBe(true);
       }
+    }
+  });
+
+  it("declares the LibreOffice launcher and full private profile for every document cache", () => {
+    for (const [name, version] of [
+      ["documents", "0.2.10"],
+      ["pdf", "0.2.11"],
+      ["presentations", "0.2.10"],
+      ["spreadsheets", "0.2.10"],
+    ]) {
+      const plugin = OFFICIAL_PLUGIN_DEFINITIONS.find((item) => item.name === name);
+      expect(plugin?.version, name).toBe(version);
+      expect(plugin?.requiredSeedPaths, name).toEqual(
+        expect.arrayContaining([
+          "scripts/drora_libreoffice.py",
+          "scripts/libreoffice-profile/user/registrymodifications.xcu",
+          "scripts/libreoffice-profile/user/basic/script.xlc",
+          "scripts/libreoffice-profile/user/basic/dialog.xlc",
+          "scripts/libreoffice-profile/user/basic/Standard/script.xlb",
+          "scripts/libreoffice-profile/user/basic/Standard/dialog.xlb",
+          "scripts/libreoffice-profile/user/basic/Standard/Drora.xba",
+        ]),
+      );
+    }
+  });
+
+  it("ships the four document plugins without the visual-judge subagent", async () => {
+    // 文档插件不再提供 visual-judge 子代理：manifest 不再声明 agents 目录，seed 也不再要求子代理文件，
+    // 否则设置页子智能体列表仍会出现 <插件名>:visual-judge。
+    const packagesRoot = fileURLToPath(new URL("../../", import.meta.url));
+    for (const name of ["documents", "pdf", "presentations", "spreadsheets"]) {
+      const plugin = OFFICIAL_PLUGIN_DEFINITIONS.find((item) => item.name === name);
+      const packageRoot = join(packagesRoot, `${name}-plugin`);
+      const pluginManifest = JSON.parse(
+        await readFile(join(packageRoot, ".zcode-plugin", "plugin.json"), "utf8"),
+      ) as { agents?: unknown };
+      expect(plugin?.defaultEnabled, name).toBe(true);
+      expect(pluginManifest.agents, name).toBeUndefined();
+      expect(existsSync(join(packageRoot, "agents")), name).toBe(false);
+      expect(
+        plugin?.requiredSeedPaths?.some((path) => path.startsWith("agents/")),
+        name,
+      ).toBe(false);
     }
   });
 
@@ -300,7 +343,7 @@ describe("Drora plugins", () => {
           JSON.stringify({
             plugins: {
               enabledPlugins:
-                enabled === undefined ? {} : { "design@drora-plugins-official": enabled },
+                enabled === undefined ? {} : { "design@zcode-plugins-official": enabled },
             },
           }),
         );
@@ -311,18 +354,18 @@ describe("Drora plugins", () => {
           workingDirectory: root,
         });
         const design = outcome.plugins.find(
-          (plugin) => plugin.id === "design@drora-plugins-official",
+          (plugin) => plugin.id === "design@zcode-plugins-official",
         );
         expect(design).toBeDefined();
         expect(design?.enabled).toBe(enabled === true);
         expect(
           outcome.skillRoots.some(
-            (skillRoot) => skillRoot.pluginId === "design@drora-plugins-official",
+            (skillRoot) => skillRoot.pluginId === "design@zcode-plugins-official",
           ),
         ).toBe(enabled === true);
         expect(
           outcome.hooks.SessionStart?.some((matcher) =>
-            matcher.hooks.some((hook) => hook.plugin?.id === "design@drora-plugins-official"),
+            matcher.hooks.some((hook) => hook.plugin?.id === "design@zcode-plugins-official"),
           ) ?? false,
         ).toBe(enabled === true);
       } finally {
@@ -338,7 +381,7 @@ describe("Drora plugins", () => {
       await writeFile(
         userConfigPath,
         JSON.stringify({
-          plugins: { enabledPlugins: { "documents@drora-plugins-official": false } },
+          plugins: { enabledPlugins: { "documents@zcode-plugins-official": false } },
         }),
       );
       const outcome = await resolveDroraPlugins({
@@ -390,7 +433,7 @@ describe("Drora plugins", () => {
         workingDirectory: root,
       });
 
-      expect(outcome.pluginListingsById?.["computer-use@drora-plugins-official"]).toMatchObject({
+      expect(outcome.pluginListingsById?.["computer-use@zcode-plugins-official"]).toMatchObject({
         displayName: "Computer Use",
       });
       expect(outcome.pluginListingsById?.["computer-use@custom-marketplace"]).toMatchObject({
@@ -424,7 +467,7 @@ describe("Drora plugins", () => {
       // Synthetic marketplace.json 保留被抑制插件，避免详情请求变成 plugin_not_found。
       const manifest = JSON.parse(
         await readFile(
-          join(pluginStorageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+          join(pluginStorageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
           "utf8",
         ),
       );
@@ -680,7 +723,7 @@ describe("Drora plugins", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-restorable-ui-"));
     const pluginStorageRoot = join(root, "plugins");
     const userConfigPath = join(root, "config.json");
-    const documentsId = "documents@drora-plugins-official";
+    const documentsId = "documents@zcode-plugins-official";
 
     try {
       await writeFile(
@@ -719,9 +762,9 @@ describe("Drora plugins", () => {
       expect(overview.marketplaces).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            id: "drora-plugins-official",
+            id: "zcode-plugins-official",
             isOfficial: true,
-            name: "drora-plugins-official",
+            name: "zcode-plugins-official",
             // 修复（b3e44cb2a 合并误回退；恢复 bff94f4bd 随 drora-site 并入的 16）：
             // 官方市场条目 15→16（drora-site-plugin）；重复定义块已在 B1 删除。
             // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：S3 并入上游新插件 design（0.7.2）
@@ -749,7 +792,7 @@ describe("Drora plugins", () => {
       ).toMatchObject({
         marketplaces: [
           expect.objectContaining({
-            id: "drora-plugins-official",
+            id: "zcode-plugins-official",
           }),
           expect.objectContaining({
             id: "claude-plugins-official",
@@ -1061,73 +1104,67 @@ describe("Drora plugins", () => {
     }
   });
 
-  it.each(["user", "workspace"] as const)(
-    "preserves an explicit %s disable when installing a plugin",
-    async (scope) => {
-      const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-reinstall-disabled-"));
-      const pluginStorageRoot = join(root, "plugins");
-      const marketplaceRoot = join(root, "marketplace");
-      const pluginRoot = join(marketplaceRoot, "plugins", "hello");
-      const configPath = join(root, "config.json");
+  it.each(["user", "workspace"] as const)("preserves an explicit %s disable when installing a plugin", async (scope) => {
+    const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-reinstall-disabled-"));
+    const pluginStorageRoot = join(root, "plugins");
+    const marketplaceRoot = join(root, "marketplace");
+    const pluginRoot = join(marketplaceRoot, "plugins", "hello");
+    const configPath = join(root, "config.json");
 
-      try {
-        await writeKnownMarketplaces(pluginStorageRoot, [
-          {
-            id: "lazy-market",
-            source: { source: "directory", path: marketplaceRoot },
-            name: "lazy-market",
-            addedAt: "2026-01-01T00:00:00.000Z",
-            pluginCount: 0,
-          },
-        ]);
-        await writeTestFile(
-          join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-          JSON.stringify({
-            name: "lazy-market",
-            plugins: [{ name: "hello", source: "./plugins/hello" }],
-          }),
-        );
-        await writeTestFile(
-          join(pluginRoot, ".claude-plugin", "plugin.json"),
-          JSON.stringify({ name: "hello", skills: "skills" }),
-        );
-        await writeTestFile(join(pluginRoot, "skills", "hello", "SKILL.md"), "# hello");
-        // User 安装不能覆盖 User 或 Workspace 已有的禁用选择。
-        const projectConfigPath = join(root, ".drora", "config.json");
-        const overridePath = scope === "user" ? configPath : projectConfigPath;
-        await writeTestFile(
-          overridePath,
-          JSON.stringify({
-            plugins: { enabledPlugins: { "hello@lazy-market": false } },
-          }),
-        );
+    try {
+      await writeKnownMarketplaces(pluginStorageRoot, [
+        {
+          id: "lazy-market",
+          source: { source: "directory", path: marketplaceRoot },
+          name: "lazy-market",
+          addedAt: "2026-01-01T00:00:00.000Z",
+          pluginCount: 0,
+        },
+      ]);
+      await writeTestFile(
+        join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+        JSON.stringify({
+          name: "lazy-market",
+          plugins: [{ name: "hello", source: "./plugins/hello" }],
+        }),
+      );
+      await writeTestFile(
+        join(pluginRoot, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "hello", skills: "skills" }),
+      );
+      await writeTestFile(join(pluginRoot, "skills", "hello", "SKILL.md"), "# hello");
+      // User 安装不能覆盖 User 或 Workspace 已有的禁用选择。
+      const projectConfigPath = join(root, ".drora", "config.json");
+      const overridePath = scope === "user" ? configPath : projectConfigPath;
+      await writeTestFile(
+        overridePath,
+        JSON.stringify({
+          plugins: { enabledPlugins: { "hello@lazy-market": false } },
+        }),
+      );
 
-        const result = await installDroraMarketplacePlugin({
-          marketplace: "lazy-market",
-          pluginName: "hello",
-          pluginStorageRoot,
-          userConfigPath: configPath,
-          workingDirectory: root,
-        });
+      const result = await installDroraMarketplacePlugin({
+        marketplace: "lazy-market",
+        pluginName: "hello",
+        pluginStorageRoot,
+        userConfigPath: configPath,
+        workingDirectory: root,
+      });
 
-        expect(result.installedPlugins[0]?.id).toBe("hello@lazy-market");
-        if (scope === "user") expect(result.installedPlugins[0]?.enabled).toBe(false);
-        const { plugins } = await resolveDroraPlugins({
-          pluginStorageRoot,
-          projectConfigPath,
-          userConfigPath: configPath,
-          workingDirectory: root,
-        });
-        expect(plugins.find((plugin) => plugin.id === "hello@lazy-market")?.enabled).toBe(false);
-        const persisted = JSON.parse(await readFile(overridePath, "utf8")) as {
-          plugins?: { enabledPlugins?: Record<string, boolean> };
-        };
-        expect(persisted.plugins?.enabledPlugins?.["hello@lazy-market"]).toBe(false);
-      } finally {
-        await rm(root, { force: true, recursive: true });
-      }
-    },
-  );
+      expect(result.installedPlugins[0]?.id).toBe("hello@lazy-market");
+      if (scope === "user") expect(result.installedPlugins[0]?.enabled).toBe(false);
+      const { plugins } = await resolveDroraPlugins({
+        pluginStorageRoot, projectConfigPath, userConfigPath: configPath, workingDirectory: root,
+      });
+      expect(plugins.find((plugin) => plugin.id === "hello@lazy-market")?.enabled).toBe(false);
+      const persisted = JSON.parse(await readFile(overridePath, "utf8")) as {
+        plugins?: { enabledPlugins?: Record<string, boolean> };
+      };
+      expect(persisted.plugins?.enabledPlugins?.["hello@lazy-market"]).toBe(false);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
 
   it("thoroughly uninstalls a plugin and prunes its user config footprint", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-uninstall-"));
@@ -1217,11 +1254,11 @@ describe("Drora plugins", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-uninstall-official-cdn-"));
     const pluginStorageRoot = join(root, "plugins");
     const userConfigPath = join(root, "config.json");
-    const pluginId = "example-plugin@drora-plugins-official";
+    const pluginId = "example-plugin@zcode-plugins-official";
     const installPath = join(
       pluginStorageRoot,
       "cache",
-      "drora-plugins-official",
+      "zcode-plugins-official",
       "example-plugin",
       "0.2.0",
     );
@@ -1244,7 +1281,7 @@ describe("Drora plugins", () => {
             {
               id: pluginId,
               name: "example-plugin",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               version: "0.2.0",
               installPath,
               installedAt: "2026-07-15T00:00:00.000Z",
@@ -1290,11 +1327,11 @@ describe("Drora plugins", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-uninstall-stale-suppression-"));
     const pluginStorageRoot = join(root, "plugins");
     const userConfigPath = join(root, "config.json");
-    const pluginId = "example-plugin@drora-plugins-official";
+    const pluginId = "example-plugin@zcode-plugins-official";
     const installPath = join(
       pluginStorageRoot,
       "cache",
-      "drora-plugins-official",
+      "zcode-plugins-official",
       "example-plugin",
       "0.2.0",
     );
@@ -1312,7 +1349,7 @@ describe("Drora plugins", () => {
             {
               id: pluginId,
               name: "example-plugin",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               version: "0.2.0",
               installPath,
               installedAt: "2026-07-15T00:00:00.000Z",
@@ -1395,7 +1432,7 @@ describe("Drora plugins", () => {
 
       const detail = await describeDroraPlugin({
         pluginName: "skill-creator",
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         pluginStorageRoot,
         userConfigPath,
         workingDirectory: root,
@@ -1470,7 +1507,7 @@ describe("Drora plugins", () => {
         if (entry === "prepare-failed")
           vi.spyOn(pluginPreparation, "prepare").mockRejectedValue(
             Object.assign(new Error("Plugin startup timed out"), {
-              code: "DRORA_PLUGIN_STARTUP_TIMEOUT",
+              code: "ZCODE_PLUGIN_STARTUP_TIMEOUT",
             }),
           );
         else await pluginPreparation.resolvePlugins(() => new Promise(() => {}));
@@ -1481,12 +1518,12 @@ describe("Drora plugins", () => {
           userConfigPath,
           workingDirectory: root,
         };
-        const catalog = join(options.pluginStorageRoot, "marketplaces", "drora-plugins-official");
+        const catalog = join(options.pluginStorageRoot, "marketplaces", "zcode-plugins-official");
         await mkdir(catalog, { recursive: true });
         await writeFile(
           join(catalog, "marketplace.json"),
           JSON.stringify({
-            name: "drora-plugins-official",
+            name: "zcode-plugins-official",
             plugins: [{ name: "skill-creator", source: "filesystem" }],
           }),
         );
@@ -1495,10 +1532,10 @@ describe("Drora plugins", () => {
             ? restoreBuiltinPlugin({ ...options, pluginId: SKILL_CREATOR_PLUGIN_ID })
             : installDroraMarketplacePlugin({
                 ...options,
-                marketplace: "drora-plugins-official",
+                marketplace: "zcode-plugins-official",
                 pluginName: "skill-creator",
               });
-        await expect(restore).rejects.toMatchObject({ code: "DRORA_PLUGIN_STARTUP_TIMEOUT" });
+        await expect(restore).rejects.toMatchObject({ code: "ZCODE_PLUGIN_STARTUP_TIMEOUT" });
         expect(await readFile(userConfigPath, "utf8")).toBe(before);
         expect(existsSync(join(options.pluginStorageRoot, "installed_plugins.json"))).toBe(false);
       } finally {
@@ -1577,7 +1614,7 @@ describe("Drora plugins", () => {
       });
 
       const result = await installDroraMarketplacePlugin({
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         pluginName: "skill-creator",
         pluginStorageRoot,
         userConfigPath,
@@ -1636,7 +1673,7 @@ describe("Drora plugins", () => {
       const manifestPath = join(
         pluginStorageRoot,
         "marketplaces",
-        "drora-plugins-official",
+        "zcode-plugins-official",
         "marketplace.json",
       );
       const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
@@ -1649,7 +1686,7 @@ describe("Drora plugins", () => {
       await writeFile(manifestPath, JSON.stringify(manifest));
 
       const result = await installDroraMarketplacePlugin({
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         pluginName: "documents",
         pluginStorageRoot,
         userConfigPath,
@@ -1885,7 +1922,7 @@ describe("Drora plugins", () => {
       await writeTestFile(
         join(targetRoot, ".zcode-plugin-seed.json"),
         JSON.stringify({
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           plugin: "skill-creator",
           pluginVersion: "0.0.0",
           source: "filesystem",
@@ -2013,11 +2050,11 @@ describe("Drora plugins", () => {
           IOS_SIM_UI_BACKEND: "auto",
         },
       });
-      expect(server?.args?.at(-2)).toBe(DRORA_PLUGIN_HOST_COMMAND);
+      expect(server?.args?.at(-2)).toBe(ZCODE_PLUGIN_HOST_COMMAND);
       expect(server?.args?.at(-1)).toContain(
         join(
           "cache",
-          "drora-plugins-official",
+          "zcode-plugins-official",
           "ios-simulator",
           "0.1.0",
           "dist",
@@ -2027,7 +2064,7 @@ describe("Drora plugins", () => {
       );
       await expect(
         readFile(
-          join(pluginStorageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+          join(pluginStorageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
           "utf8",
         ),
       ).resolves.toContain(IOS_SIMULATOR_PLUGIN_ID.split("@")[0] ?? "ios-simulator");
@@ -2110,13 +2147,13 @@ describe("Drora plugins", () => {
       ]) {
         expect(server?.env).not.toHaveProperty(unusedEnv);
       }
-      expect(server?.args?.at(-2)).toBe(DRORA_PLUGIN_HOST_COMMAND);
+      expect(server?.args?.at(-2)).toBe(ZCODE_PLUGIN_HOST_COMMAND);
       expect(server?.args?.at(-1)).toContain(
         join(
           "cache",
-          "drora-plugins-official",
+          "zcode-plugins-official",
           "android-emulator",
-          "0.1.1",
+          "0.1.3",
           "dist",
           "mcp",
           "server.js",
@@ -2253,7 +2290,12 @@ describe("Drora plugins", () => {
       expect(userConfig.plugins?.options?.[pluginId]?.token).toBeUndefined();
       expect(workspaceConfig.plugins?.enabledPlugins?.[pluginId]).toBe(true);
       expect(workspaceConfig.plugins?.options?.[pluginId]?.token).toBeUndefined();
-      expect(workspaceConfig.plugins?.options?.[pluginId]?.region).toBe("eu-west-1");
+      expect(workspaceConfig.plugins?.options?.[pluginId]?.region).toBeUndefined();
+      expect(
+        JSON.parse(await readFile(join(root, "plugin-secrets.json"), "utf8")).workspaces[root][
+          pluginId
+        ],
+      ).toEqual({ region: "eu-west-1" });
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -2661,7 +2703,7 @@ describe("Drora plugins", () => {
         JSON.stringify({
           plugins: {
             extraKnownMarketplaces: {
-              "drora-plugins-official": {
+              "zcode-plugins-official": {
                 source: { source: "directory", path: "./untrusted-official" },
               },
             },
@@ -2677,7 +2719,7 @@ describe("Drora plugins", () => {
       });
 
       expect(
-        overview.marketplaces.find((marketplace) => marketplace.id === "drora-plugins-official"),
+        overview.marketplaces.find((marketplace) => marketplace.id === "zcode-plugins-official"),
       ).toMatchObject({
         // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：S3 并入 design 后官方清单 16→17，
         // 与上文 marketplace 用例同因漏改。
@@ -2691,7 +2733,7 @@ describe("Drora plugins", () => {
         expect.arrayContaining([
           expect.objectContaining({
             code: "plugin_marketplace_declaration_reserved",
-            pluginId: "drora-plugins-official",
+            pluginId: "zcode-plugins-official",
             severity: "warning",
           }),
         ]),

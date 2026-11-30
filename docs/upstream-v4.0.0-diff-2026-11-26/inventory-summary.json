@@ -1,0 +1,29 @@
+{
+ "base": "fec975905",
+ "theirs": "a4b444514",
+ "ours": "e11a32ef4a6ee7cc336d0cabaf3507aaaad0928e",
+ "total": 2309,
+ "byStatus": {
+  "M": 1404,
+  "A": 790,
+  "D": 115
+ },
+ "byBucket": {
+  "FAST-FORWARD": 1154,
+  "NEW-TEXT": 788,
+  "THREE-WAY": 249,
+  "DEL-FOLLOW": 113,
+  "DEL-KEEP": 2,
+  "NEW-CUA-LIMITED": 2,
+  "MOD-ABSENT": 1
+ },
+ "mechanical": 2055,
+ "manual": 254,
+ "threeWayLayers": {
+  "hard_both_gt_100": 119,
+  "mid_diverge_le_100": 65,
+  "mid_upstream_le_20": 19,
+  "easy_diverge_le_10_upstream_le_50": 30,
+  "other": 16
+ }
+}

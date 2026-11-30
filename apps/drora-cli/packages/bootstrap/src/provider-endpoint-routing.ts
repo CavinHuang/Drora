@@ -1,7 +1,7 @@
 import { createConfig, type ConfigResult } from "@drora/adapters/config";
 import {
   createSharedDroraCredentialStore,
-  SHARED_DRORA_CREDENTIAL_KEYS,
+  SHARED_ZCODE_CREDENTIAL_KEYS,
   type SharedDroraCredentialStore,
 } from "@drora/adapters/auth";
 import { createNodeHttpClientAdapter } from "@drora/adapters/http";
@@ -72,7 +72,7 @@ export function resolveProcessProviderEndpointRoutingPort(
     logger: options.logger.child({
       module: "adapters.model.provider_endpoint_routing",
     }),
-    readDroraJwt: () => credentialStore.load(SHARED_DRORA_CREDENTIAL_KEYS.droraJwtToken),
+    readDroraJwt: () => credentialStore.load(SHARED_ZCODE_CREDENTIAL_KEYS.droraJwtToken),
     sourceHeaders: () =>
       createProviderEndpointRoutingSourceHeaders({
         appVersion: options.appVersion,

@@ -1,5 +1,9 @@
 # Obsidian Vault 能力插件化剥离 Spec（2026-11-11 立项；**阶段一=中间态**）
 
+> **2026-11-29 裁定（分歧台账 80）**：§4 的宿主面与 D6-a 起源的卸载数据保留**全部撤销**——§4.2 的 `hostServices` 归属声明、阶段二追加的 g1 `appService` 常驻服务声明、§6 D6-a 的 `uninstallKeepData`。清单与后果见阶段二规格顶部注记与台账 80。
+
+> **2026-11-29 裁定（分歧台账 76 R1）**：D1a「宿主能力独立开关」（`plugins.hostComponents`）**退役**——消费它的注册门已随阶段二 P7 拆除，renderer 零调用、配置键零读取；写链（shared 协议、services 接口与 RPC 转发、bootstrap 协议处理器、adapters file-config 写）与契约字段删除。下文涉及 D1a / `hostComponents` 的段落（§3 两层启用位、B7 的「唯一写方」与「零命中」实测）保留为历史设计记录，不再描述现行行为。
+
 > **2026-11-11 用户终裁【阶段二：真抽离】**：推翻本文件「宿主实现保留」模型，裁定
 > 完全抽离——VaultView UI 用插件 webview 形态重建 + 知识检索栈做成插件自带宿主服务
 > 进程 + 数据全部进插件数据目录 + **本体零 vault 实现**。本文件降级为**中间态**：
@@ -55,7 +59,7 @@ vault-config.json/vault-focus.json 正在该目录内，且 UI 侧 `IPluginsServ
 
 ## 1. 形态裁定：扩展现有 `apps/drora-cli/packages/obsidian-plugin`
 
-不新建插件包。依据：插件数据目录 `<~/.drora>/cli/data/obsidian@drora-plugins-official/`
+不新建插件包。依据：插件数据目录 `<~/.drora>/cli/data/obsidian@zcode-plugins-official/`
 已经是 vault-config.json / vault-focus.json 的事实源位置
 （`obsidianVaultService.ts:44-58` 同式推导），扩展现有包使数据归属天然成立、
 零迁移；且 seed/打包/CI 链（`bundled-plugins.ts:39-53`、
@@ -355,7 +359,7 @@ N1 Smart Lookup = ask 视图第五意图 `lookup`（仅检索，检索即终点�
 
 | 数据                                                                     | 位置                                                                                                                                                                                                                                                                                                    | 接管方式                                                                                                                                                 |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| vault-config.json / vault-focus.json                                     | `<~/.drora>/cli/data/obsidian@drora-plugins-official/`（插件数据目录）                                                                                                                                                                                                                                  | **零迁移**：位置本就按插件 id 推导，宿主服务继续读写同一路径；插件 0.2→0.3 升级无 schema 变更                                                            |
+| vault-config.json / vault-focus.json                                     | `<~/.drora>/cli/data/obsidian@zcode-plugins-official/`（插件数据目录）                                                                                                                                                                                                                                  | **零迁移**：位置本就按插件 id 推导，宿主服务继续读写同一路径；插件 0.2→0.3 升级无 schema 变更                                                            |
 | knowledge-index.sqlite（含 v2 receipts/v3 审核账本/v5 向量/v6 owner 表） | `<数据根>/.drora/knowledge/knowledge-index.sqlite`                                                                                                                                                                                                                                                      | **零迁移、路径不动**：宿主实现原路径接管；vaultId/指纹/sourceEpoch 链不变（指纹未变不清缓存），禁用→重启用数据保留（插件数据目录与数据根都不随禁用清除） |
 | 本地语义模型                                                             | `<数据根>/.drora/knowledge/models/bge-small-zh-v1.5/`（`localEmbeddingPort.ts:26-28` `resolveKnowledgeModelRoot` 实现口径；obsidian-knowledge.md §5b.9 原 `<pluginDataDir>/knowledge/models/` 表述与代码不符，终读评审已改齐——模型在 host 数据根，**不在插件数据目录**，任何 D6 方案含 c 均不会删模型） | 零迁移，同上                                                                                                                                             |
 | CLI gate 只读连接                                                        | resolveKnowledgeDatabasePathForGate 指向同一物理文件                                                                                                                                                                                                                                                    | 不变                                                                                                                                                     |
@@ -378,7 +382,7 @@ keepData 参数（services/plugins.ts:36-42）——vault-config.json/vault-focu
   「恢复」后 vault-config 原样（configuredAt 不变 → 指纹/sourceEpoch 不变 → 索引、
   向量、receipts、审核账本零损失）。
 - b 配置迁出插件数据目录（如 host 数据根）：需给 hooks 提供新的配置发现机制
-  （现仅经 DRORA_PLUGIN_DATA env），改动面大，不推荐。
+  （现仅经 ZCODE_PLUGIN_DATA env），改动面大，不推荐。
 - c 接受默认 rm：卸载删配置 = 解除 vault 集成（笔记与知识库仍不删，§5.8）；恢复后
   需重新授权，同根重配 vaultId 相同但 configuredAt 新 → 指纹变 → sourceEpoch+1
   重建索引缓存（可重建缓存；v2/v3 账本表不清但 receipts 因 sourceEpoch 失效）——

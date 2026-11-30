@@ -94,7 +94,7 @@ test("reuses unchanged tools when another tool changes", async () => {
       sea: firstFixture.sea,
       storageRoot,
     });
-    const firstBfsStat = await stat(assertPath(first.DRORA_BFS_BINARY));
+    const firstBfsStat = await stat(assertPath(first.ZCODE_BFS_BINARY));
 
     const second = await ensureSeaRuntimeTools({
       arch: "arm64",
@@ -102,11 +102,11 @@ test("reuses unchanged tools when another tool changes", async () => {
       sea: secondFixture.sea,
       storageRoot,
     });
-    const secondBfsStat = await stat(assertPath(second.DRORA_BFS_BINARY));
+    const secondBfsStat = await stat(assertPath(second.ZCODE_BFS_BINARY));
 
-    assert.equal(second.DRORA_BFS_BINARY, first.DRORA_BFS_BINARY);
+    assert.equal(second.ZCODE_BFS_BINARY, first.ZCODE_BFS_BINARY);
     assert.equal(secondBfsStat.ino, firstBfsStat.ino);
-    assert.notEqual(second.DRORA_UGREP_BINARY, first.DRORA_UGREP_BINARY);
+    assert.notEqual(second.ZCODE_UGREP_BINARY, first.ZCODE_UGREP_BINARY);
   } finally {
     await rm(storageRoot, { force: true, recursive: true });
   }
@@ -127,10 +127,10 @@ test("repairs caches with invalid size, hash, marker, or executable mode", async
 
   try {
     const first = await ensureSeaRuntimeTools(options);
-    await chmod(assertPath(first.DRORA_BFS_BINARY), 0o644);
-    await writeFile(assertPath(first.DRORA_RG_BINARY), "short");
+    await chmod(assertPath(first.ZCODE_BFS_BINARY), 0o644);
+    await writeFile(assertPath(first.ZCODE_RG_BINARY), "short");
     await writeFile(
-      join(assertPath(first.DRORA_UGREP_BINARY), "..", ".drora-runtime-tool.json"),
+      join(assertPath(first.ZCODE_UGREP_BINARY), "..", ".drora-runtime-tool.json"),
       "{}",
     );
 
@@ -139,16 +139,16 @@ test("repairs caches with invalid size, hash, marker, or executable mode", async
     // 同上：win32 宿主观察不到执行位，"执行位修复"面在 win32 上不可测（chmod 0o644 与
     // 0o755 在 win32 stat 上同为 0o666），只保留 unix 宿主的断言。
     if (process.platform !== "win32") {
-      assert.notEqual((await stat(assertPath(repaired.DRORA_BFS_BINARY))).mode & 0o111, 0);
+    assert.notEqual((await stat(assertPath(repaired.ZCODE_BFS_BINARY))).mode & 0o111, 0);
     }
     for (const tool of fixture.tools) {
       assert.deepEqual(await readFile(assertPath(repaired[envVarFor(tool.id)])), tool.bytes);
     }
 
-    await writeFile(assertPath(repaired.DRORA_RG_BINARY), "corrupt");
+    await writeFile(assertPath(repaired.ZCODE_RG_BINARY), "corrupt");
     const hashRepaired = await ensureSeaRuntimeTools(options);
     assert.deepEqual(
-      await readFile(assertPath(hashRepaired.DRORA_RG_BINARY)),
+      await readFile(assertPath(hashRepaired.ZCODE_RG_BINARY)),
       Buffer.from("ripgrep"),
     );
   } finally {
@@ -196,15 +196,15 @@ test("preserves explicit runtime tool overrides", async () => {
   try {
     const runtimeEnv = await ensureSeaRuntimeTools({
       arch: "arm64",
-      env: { DRORA_BFS_BINARY: "/custom/bfs" },
+      env: { ZCODE_BFS_BINARY: "/custom/bfs" },
       platform: "darwin",
       sea: fixture.sea,
       storageRoot,
     });
 
-    assert.equal(runtimeEnv.DRORA_BFS_BINARY, undefined);
-    assert.ok(runtimeEnv.DRORA_RG_BINARY);
-    assert.ok(runtimeEnv.DRORA_UGREP_BINARY);
+    assert.equal(runtimeEnv.ZCODE_BFS_BINARY, undefined);
+    assert.ok(runtimeEnv.ZCODE_RG_BINARY);
+    assert.ok(runtimeEnv.ZCODE_UGREP_BINARY);
   } finally {
     await rm(storageRoot, { force: true, recursive: true });
   }
@@ -238,10 +238,10 @@ test("extracts Windows SEA tools using the win target and executable name", asyn
       storageRoot,
     });
 
-    assert.match(assertPath(runtimeEnv.DRORA_RG_BINARY), /runtime_tools[/\\]win-x64[/\\]ripgrep/u);
-    assert.equal(assertPath(runtimeEnv.DRORA_RG_BINARY).endsWith("rg.exe"), true);
-    assert.match(assertPath(runtimeEnv.DRORA_UGREP_BINARY), /runtime_tools[/\\]win-x64[/\\]ugrep/u);
-    assert.equal(assertPath(runtimeEnv.DRORA_UGREP_BINARY).endsWith("ugrep.exe"), true);
+    assert.match(assertPath(runtimeEnv.ZCODE_RG_BINARY), /runtime_tools[/\\]win-x64[/\\]ripgrep/u);
+    assert.equal(assertPath(runtimeEnv.ZCODE_RG_BINARY).endsWith("rg.exe"), true);
+    assert.match(assertPath(runtimeEnv.ZCODE_UGREP_BINARY), /runtime_tools[/\\]win-x64[/\\]ugrep/u);
+    assert.equal(assertPath(runtimeEnv.ZCODE_UGREP_BINARY).endsWith("ugrep.exe"), true);
   } finally {
     await rm(storageRoot, { force: true, recursive: true });
   }
@@ -337,11 +337,11 @@ function createSeaFixture(input: { target: string; tools: ToolFixture[] }): {
 function envVarFor(toolId: ToolFixture["id"]): string {
   switch (toolId) {
     case "bfs":
-      return "DRORA_BFS_BINARY";
+      return "ZCODE_BFS_BINARY";
     case "ripgrep":
-      return "DRORA_RG_BINARY";
+      return "ZCODE_RG_BINARY";
     case "ugrep":
-      return "DRORA_UGREP_BINARY";
+      return "ZCODE_UGREP_BINARY";
   }
 }
 

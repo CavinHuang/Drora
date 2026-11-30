@@ -521,7 +521,7 @@ it("awaits native clipboard read/write and advertises the complete pair", async 
       writeClipboardText,
     },
     brokerInfo: {
-      bundle_id: "dev.drora.cua.helper",
+      bundle_id: "dev.zcode.cua.helper",
       display_name: "Drora Computer Use",
       permission_mode: "product",
       version: "0.0.0-test",
@@ -1181,7 +1181,7 @@ Expected: FAIL because the smoke script does not exist.
 Base lifecycle, random pipe/token, ready verification and clean shutdown on `windows-pointer-live-smoke.mjs`, but use this exact summary surface:
 
 ```js
-const OPT_IN_ENV = "DRORA_CUA_WINDOWS_CLIPBOARD_LIVE";
+const OPT_IN_ENV = "ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE";
 const summary = {
   platform: process.platform,
   helperReady: false,
@@ -1267,7 +1267,7 @@ Add to `package.json`:
 
 ```powershell
 cd C:\Users\dev\drora-cua
-Remove-Item Env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE -ErrorAction SilentlyContinue
+Remove-Item Env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE -ErrorAction SilentlyContinue
 pnpm exec vitest run test/windows-clipboard-live-smoke.test.ts
 pnpm smoke:windows:clipboard
 ```
@@ -1281,9 +1281,9 @@ Warn the user immediately before this step that pure-text replacement drops any 
 ```powershell
 cd C:\Users\dev\drora-cua
 pnpm build
-$env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE='1'
 pnpm smoke:windows:clipboard
-Remove-Item Env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE
+Remove-Item Env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE
 ```
 
 Expected JSON booleans: every field except `platform` is `true`; exit 0; original pure text is restored and re-read exactly. If any field is false, stop feature completion, preserve a redacted failure-stage record, and do not claim live acceptance.
@@ -1331,9 +1331,9 @@ Add source build and live verification:
 cd C:\Users\dev\drora-cua
 pnpm rebuild:native
 pnpm build
-$env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE='1'
+$env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE='1'
 pnpm smoke:windows:clipboard
-Remove-Item Env:DRORA_CUA_WINDOWS_CLIPBOARD_LIVE
+Remove-Item Env:ZCODE_CUA_WINDOWS_CLIPBOARD_LIVE
 ```
 
 Record these boundaries:
@@ -1410,11 +1410,11 @@ Expected: exit 0. Record exact passed、skipped 和待处理数量 from this run
 
 ```powershell
 cd C:\Users\dev\drora
-$env:DRORA_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
+$env:ZCODE_CUA_DEV_ROOT='C:\Users\dev\drora-cua'
 pnpm exec vitest run packages/services/test/windowsCuaDevHelper.integration.test.ts
 pnpm exec vitest run packages/services/test/cua
-pnpm --filter @drora/drora-cua-plugin test
-Remove-Item Env:DRORA_CUA_DEV_ROOT
+pnpm --filter @zcode/zcode-cua-plugin test
+Remove-Item Env:ZCODE_CUA_DEV_ROOT
 pnpm typecheck
 pnpm lint
 ```

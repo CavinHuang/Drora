@@ -1,6 +1,7 @@
 import { restartIntoWorkspacePreservingProfile } from "#e2e/helpers/model-provider-restart-runtime";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { isE2EHomeDirName } from "#e2e/helpers/e2e-runtime-paths";
 import { DatabaseSync } from "node:sqlite";
 import { DEFAULT_WORKSPACE, waitForWorkspaceApp } from "#e2e/helpers/desktop-app";
 import { startDraftFromProject } from "#e2e/helpers/project-sidebar";
@@ -21,18 +22,18 @@ describe("Command Center 重名任务选中", () => {
       ).__droraTabStoreE2E?.getState(),
     }));
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "command-center-state.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "command-center-state.json"),
       JSON.stringify(state, null, 2),
     );
   });
 
   before(async () => {
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 45_000);
-    const home = process.env.DRORA_E2E_HOME_DIR;
+    const home = process.env.ZCODE_E2E_HOME_DIR;
     // 同时接受统一 runner 与旧手工入口的隔离 HOME，禁止写入日常用户目录。
     if (
       !home ||
-      ![".e2e-home-", "drora-command-center-"].some((prefix) => basename(home).startsWith(prefix))
+      !(isE2EHomeDirName(basename(home)) || basename(home).startsWith("drora-command-center-"))
     ) {
       throw new Error("需要隔离 E2E HOME");
     }
@@ -134,7 +135,7 @@ describe("Command Center 重名任务选中", () => {
       await browser.keys("Escape");
     }
     await writeFile(
-      join(process.env.DRORA_E2E_ARTIFACT_DIR!, "command-center-selection.json"),
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "command-center-selection.json"),
       JSON.stringify(evidence, null, 2),
     );
   });

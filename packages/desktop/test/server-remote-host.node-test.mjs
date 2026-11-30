@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { IClientConfigService, IConversationShareService } from "@drora/services";
 import { WebSocketServer } from "ws";
 import {
-  DRORA_RPC_HOST_CAPABILITY_HEADER,
+  ZCODE_RPC_HOST_CAPABILITY_HEADER,
   SERVER_REMOTE_PROTOCOL_VERSION,
   windowHostRemoteWorkspaceDescriptorSchema,
 } from "@drora/shared";
@@ -59,7 +59,7 @@ async function startMockServer({ onHostUpgrade } = {}) {
   wss.on("connection", (socket, request) => {
     observedUpgrades.push({
       authorization: request.headers.authorization,
-      capability: request.headers[DRORA_RPC_HOST_CAPABILITY_HEADER],
+      capability: request.headers[ZCODE_RPC_HOST_CAPABILITY_HEADER],
     });
     socket.on("close", (code, reason) => serverClosed.push({ code, reason: reason?.toString() }));
     onHostUpgrade?.(socket);
@@ -108,32 +108,26 @@ test("connectServerRemote: open 后组装 RPC 代理并透传 serverInfo，upgra
   }
 });
 
-test("windowRemoteConnectionRegistry: server handle 的 serverInfo 随 descriptor 透出并通过协议校验", async () => {
-  const serverInfo = {
-    ...SERVER_INFO_PAYLOAD,
-    workspaces: [{ path: "/srv/project", label: "project" }],
-  };
+test("windowRemoteConnectionRegistry: descriptor 不携带 serverInfo 并通过协议校验", async () => {
+  // serverInfo 透出链已随官方形态移除（分歧台账 75「第四十九轮」一项；本用例原先断言透出，2026-11-29 改写）：
+  // registry 不再把 handle.serverInfo 写进 descriptor，连接结果按官方的 hostRemoteWorkspaceConnectedResponseSchema 校验。
   const registry = createWindowRemoteConnectionRegistry({
-    connect: async () => ({
-      services: {},
-      serverInfo,
-      dispose() {},
-    }),
+    connect: async () => ({ services: {}, dispose() {} }),
     createId: () => "remote-session-1",
   });
   const descriptor = await registry.connect({
-    requestId: "req-server-info",
+    requestId: "req-server-kind",
     target: { kind: "server", url: "https://studio.example.com:3030" },
     remoteAssets: {},
     signal: new AbortController().signal,
   });
-  assert.equal(descriptor.serverInfo, serverInfo, "descriptor 应原样携带 handle.serverInfo");
+  assert.equal("serverInfo" in descriptor, false, "descriptor 不应携带 serverInfo");
   // descriptor 会走 hostRemoteWorkspaceConnectedResponseSchema 的 strict 校验：
-  // 带 serverInfo 的形态必须整体通过，否则 main 会把连接成功当协议错误丢弃。
+  // 形态不合法时 main 会把连接成功当协议错误丢弃。
   const parsed = windowHostRemoteWorkspaceDescriptorSchema.safeParse(descriptor);
   assert.ok(parsed.success, `descriptor 应通过协议校验: ${parsed.error?.message}`);
 
-  // 非 server 形态（无 serverInfo）同样保持兼容。
+  // 非 server 形态同样保持兼容。
   const plainRegistry = createWindowRemoteConnectionRegistry({
     connect: async () => ({ services: {}, dispose() {} }),
     createId: () => "remote-session-2",

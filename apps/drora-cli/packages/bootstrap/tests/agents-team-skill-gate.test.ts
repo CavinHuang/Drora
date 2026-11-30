@@ -128,6 +128,26 @@ describe("gateAgentsTeamSkillPort", () => {
     await gated.loadSkill({ name: "dynamic-workflows", workingDirectory: "/w" });
     expect(loads).toEqual([AGENTS_TEAM_SKILL_NAME, "dynamic-workflows"]);
   });
+
+  it("门关：带 currentCatalog 的实时目录端口（上游 v4.0.0 的 CatalogSkillPort）同样剔除 bundled agents-team", () => {
+    // 会话技能清单（core runtime/methods/context.ts）读的是 currentCatalog 而不是 discoverSkills。
+    // 回归背景（2026-11-27 v4.0.0 合并的独立复核）：门此前只包 discoverSkills 与 loadSkill，
+    // 对象展开把未过滤的 currentCatalog 原样带过，门关时模型会话的技能清单仍列出说明书。
+    const { port } = fakePort((name) => bundledSkill(name));
+    const catalogPort: SkillPort & { currentCatalog(): SkillLoadOutcome } = {
+      ...port,
+      currentCatalog: () => OUTCOME,
+    };
+    const gated = gateAgentsTeamSkillPort(catalogPort, false);
+    expect(gated.currentCatalog().skills.map((skill) => `${skill.source}:${skill.name}`)).toEqual([
+      "bundled:dynamic-workflows",
+      `agents:${AGENTS_TEAM_SKILL_NAME}`,
+    ]);
+    // 门开：原样返回同一个端口对象，零包装。
+    expect(gateAgentsTeamSkillPort(catalogPort, true)).toBe(catalogPort);
+    // 没有 currentCatalog 的端口：不凭空造出这个成员。
+    expect("currentCatalog" in gateAgentsTeamSkillPort(port, false)).toBe(false);
+  });
 });
 
 /**

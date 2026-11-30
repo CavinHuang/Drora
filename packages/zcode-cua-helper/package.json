@@ -4,18 +4,27 @@
   "private": true,
   "type": "module",
   "main": "dist/windows-helper.js",
+  "exports": {
+    ".": "./dist/windows-helper.js",
+    "./broker/in-process": {
+      "types": "./dist/broker/in-process/index.d.ts",
+      "import": "./dist/broker/in-process/index.js"
+    }
+  },
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs",
+    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs && node --test test/in-process.node-test.mjs && node test/native-link-integrity.mjs",
     "clean": "node ../../scripts/clean-dist.mjs",
     "build:darwin-app": "node build-cua-helper-app.mjs",
     "probe:native": "node tools/probe-ax-native.mjs",
     "check:native-interface": "node tools/check-ax-native-interface.mjs",
+    "check:native-link": "node tools/check-native-link-integrity.mjs",
     "check:parity": "node tools/parity-check.mjs",
     "verify:mac": "node tools/verify-mac-alignment.mjs"
   },
   "dependencies": {
+    "@drora/drora-cua": "workspace:*",
     "zod": "4.6.5"
   },
   "devDependencies": {

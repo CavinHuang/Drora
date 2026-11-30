@@ -45,7 +45,7 @@ UI locale ──立即──> Main.currentApplicationLocale（实时 owner）
     由 `getClientLanguage` 传入 `currentApplicationLocale`；拿不到时不带该头，不猜系统语言。
   - Main 的帮助配置、`client/configs` 灰度：`getClientLanguage` 即 `currentApplicationLocale`。
 - Agent（`apps/drora-cli`）的模型请求与 provider endpoint routing 配置 GET：本地 Host 在 spawn Agent 时
-  把 `resolveClientLanguage()` 写入 `DRORA_CLIENT_LANGUAGE`，Agent 优先读它、缺省回落 `Intl`
+  把 `resolveClientLanguage()` 写入 `ZCODE_CLIENT_LANGUAGE`，Agent 优先读它、缺省回落 `Intl`
   （规则见 `apps/drora-cli/docs/design/v2/model/README.md`）。只在 spawn 时读取，切换界面语言后
   下一次启动的 Agent 进程生效。以前 Agent 取进程 `Intl`，Dock 启动时固定 `en-US`。
 - 远端 `drora-server`（SSH/WSL/Docker）不注入，保持原有 `Intl` 行为；远端同步另行设计。

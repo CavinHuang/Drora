@@ -141,12 +141,12 @@ Drora app-server `session/new` 至少记录：
 
 ## 环境变量
 
-所有自有环境变量使用 `DRORA_` 前缀：
+所有自有环境变量使用 `ZCODE_` 前缀：
 
-- `DRORA_LOG_DIR`：覆盖默认日志目录。
-- `DRORA_LOG_CONSOLE`：为 `1` 时同时向 stderr 写诊断日志。
+- `ZCODE_LOG_DIR`：覆盖默认日志目录。
+- `ZCODE_LOG_CONSOLE`：为 `1` 时同时向 stderr 写诊断日志。
 
-日志级别不通过环境变量配置。调用方可以显式传入 logger `minLevel` 或通过 logger factory 的运行时接口调整级别；未显式传入时，开发环境默认 `debug`，以便本地 debug app 能看到 `context.built` 和 `context_usage_snapshot`；普通运行默认 `info`。开发环境由 `DRORA_RUNTIME_ENV=development` 或本地源码/tsx CLI 入口识别；`DRORA_RUNTIME_ENV=production` 和 `DRORA_RUNTIME_ENV=test` 明确使用普通默认值。`NODE_ENV` 不参与 Drora 运行时判定，避免用户 shell 或包管理器变量影响 agent 行为。`DRORA_LOG_LEVEL` 不属于受支持的环境变量 surface，设置后必须被忽略。
+日志级别不通过环境变量配置。调用方可以显式传入 logger `minLevel` 或通过 logger factory 的运行时接口调整级别；未显式传入时，开发环境默认 `debug`，以便本地 debug app 能看到 `context.built` 和 `context_usage_snapshot`；普通运行默认 `info`。开发环境由 `ZCODE_RUNTIME_ENV=development` 或本地源码/tsx CLI 入口识别；`ZCODE_RUNTIME_ENV=production` 和 `ZCODE_RUNTIME_ENV=test` 明确使用普通默认值。`NODE_ENV` 不参与 Drora 运行时判定，避免用户 shell 或包管理器变量影响 agent 行为。`ZCODE_LOG_LEVEL` 不属于受支持的环境变量 surface，设置后必须被忽略。
 
 默认日志目录通过跨平台目录解析获得，初版可使用 `{home}/.drora/cli/log`。默认日志文件名为 `drora-YYYY-MM-DD.jsonl`，其中日期使用本机本地日历日，而不是 UTC 日期；否则北京时间等正时区在本地凌晨启动时会把日志写入前一天的文件，导致排查启动耗时时误判为日志缺失。
 
@@ -158,7 +158,7 @@ Drora app-server `session/new` 至少记录：
 
 清理边界按文件名里的本地日期判断，不依赖 mtime。以本地日期 `2026-05-08` 为例，保留 `2026-05-02` 至 `2026-05-08` 的日志，删除 `2026-05-01` 及更早的匹配日志。不存在的日志目录、并发删除、权限错误或单文件删除失败都不得影响 agent 主流程；失败只写结构化 warn，并包含目录、文件名、retentionDays、cutoffDate 和安全错误摘要。
 
-该能力不新增环境变量。未来如果要开放保留天数或延迟配置，必须先在本 spec 定义配置层级、优先级、错误行为和测试覆盖；能用配置文件、CLI 参数或 session 配置表达的能力，优先不要做成 `DRORA_` 环境变量。
+该能力不新增环境变量。未来如果要开放保留天数或延迟配置，必须先在本 spec 定义配置层级、优先级、错误行为和测试覆盖；能用配置文件、CLI 参数或 session 配置表达的能力，优先不要做成 `ZCODE_` 环境变量。
 
 ## 默认日志载荷边界
 
@@ -197,3 +197,14 @@ Drora app-server `session/new` 至少记录：
 - Drora app-server `session/new` 日志覆盖 validate/config/create app/register/notify commands/total 阶段，每条阶段日志包含非负 `durationMs` 和同一个 `traceId/sessionId`。
 - 日志文件名使用本地日历日，`2026-05-05 02:46 +0800` 必须写入 `drora-2026-05-05.jsonl`，不能因为 UTC 仍是 `2026-05-04` 而落到前一天文件。
 - 启动完成后调度日志保留清理，默认延迟 60 秒，最多保留最近 7 个本地日历日的 `drora-YYYY-MM-DD.jsonl`，且清理失败不影响 CLI/TUI/Drora app-server 主流程。
+
+## Message 首响归属事实
+
+TurnStarted 可附带 `isFirstMessage`：从当前 `queueItemId`（无 intent 时用 inputId）
+对应的持久 session_input 读取，接纳序号从 0 开始，取消或出队不重置。首条接纳且
+运行 turnNumber 为 0 才确认为首条；旧会话缺乏完整接纳历史时省略，不影响执行。
+V4 保持原有 turn.started 字段集合，另发独立 turn.admission 通知携带该标识和
+原始 intent.admittedDelivery 映射；guide 保留未知 sendMode。模型请求 usage 复用
+model.request.metrics，保留缺失/0 与 cacheTokens 回退，不改 usage.delta 的 strict 格式。
+消费端与六个 completion 属性的完整语义见
+[会话遥测规格](../../../../../docs/monitoring/conversation-telemetry-v4.md#message-首响归属2026-11-10)。

@@ -110,7 +110,7 @@
       });
     }
     state = storedState;
-    globalThis.drora.widgetState = state;
+    globalThis.zcode.widgetState = state;
     globalThis.dispatchEvent(
       new CustomEvent("drora:set_globals", {
         detail: { globals: { widgetState: state } },
@@ -132,8 +132,8 @@
   const syncTheme = () => {
     const theme = mediaQuery.matches ? "dark" : "light";
     root.dataset.theme = theme;
-    globalThis.drora = {
-      ...globalThis.drora,
+    globalThis.zcode = {
+      ...globalThis.zcode,
       openExternal,
       sendFollowUpMessage,
       setWidgetState,
@@ -146,7 +146,7 @@
     };
     globalThis.dispatchEvent(
       new CustomEvent("drora:set_globals", {
-        detail: { globals: globalThis.drora },
+        detail: { globals: globalThis.zcode },
       }),
     );
   };

@@ -18,6 +18,7 @@ import { createTestModelProperties } from "./test-model-format.js";
 import { AiSdkModelAdapterError } from "../src/model/errors.js";
 import { resolveModelStreamIdleTimeoutMs } from "../src/model/stream-idle-timeout.js";
 import {
+  markUnparsedToolInput,
   ModelErrorCode,
   ModelFailureReason,
   WEBSEARCH_PROVIDER_NATIVE_SPEC,
@@ -961,7 +962,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: modelIODebugRegistry(),
       runtime,
     });
@@ -1043,7 +1044,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
     });
@@ -1102,7 +1103,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       logger: capturingLogger(logs),
       registry: registry(),
       runtime,
@@ -1192,7 +1193,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: modelIODebugRegistry(),
       runtime,
     });
@@ -1283,7 +1284,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
     });
@@ -1362,7 +1363,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
     });
@@ -1430,7 +1431,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
     });
@@ -1487,7 +1488,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: registry(),
       runtime,
     });
@@ -1566,7 +1567,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
     });
@@ -1660,7 +1661,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: registry(),
       runtime,
     });
@@ -1737,7 +1738,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: registry(),
       runtime,
     });
@@ -1770,7 +1771,7 @@ describe("AiSdkModelAdapter", () => {
   });
 
   it("caps production model-io session files at 3 and evicts the oldest", async () => {
-    // 生产态(DRORA_RUNTIME_ENV=production)写 rollout,需限量;这里用显式 debugDir 验证淘汰逻辑。
+    // 生产态(ZCODE_RUNTIME_ENV=production)写 rollout,需限量;这里用显式 debugDir 验证淘汰逻辑。
     // 每个 session 一个文件,顺序写 5 个 session 后应只剩最新的 3 个。
     const debugDir = await mkdtemp(join(tmpdir(), "drora-model-io-rollout-"));
     const runtime: AiSdkModelRuntime = {
@@ -1803,7 +1804,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: registry(),
       runtime,
     });
@@ -1871,7 +1872,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       modelIoFullRetentionEnabled: true,
       registry: registry(),
       runtime,
@@ -1921,7 +1922,7 @@ describe("AiSdkModelAdapter", () => {
     }
   });
 
-  it("does not record model-io in test env (DRORA_RUNTIME_ENV=test)", async () => {
+  it("does not record model-io in test env (ZCODE_RUNTIME_ENV=test)", async () => {
     // 安全网:测试态不应产生磁盘副作用。
     const debugDir = await mkdtemp(join(tmpdir(), "drora-model-io-testenv-"));
     const runtime: AiSdkModelRuntime = {
@@ -1944,7 +1945,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "test" },
+      env: { ZCODE_RUNTIME_ENV: "test" },
       registry: registry(),
       runtime,
     });
@@ -2151,7 +2152,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: providerRegistry("anthropic"),
       retry: { baseDelayMs: 0, jitter: false, maxAttempts: 1, maxDelayMs: 0 },
       runtime,
@@ -2667,7 +2668,7 @@ describe("AiSdkModelAdapter", () => {
     });
   });
 
-  it("uses DRORA_MODEL_RETRY env defaults for retry budget and delay", async () => {
+  it("uses ZCODE_MODEL_RETRY env defaults for retry budget and delay", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
@@ -2693,10 +2694,10 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       env: {
-        DRORA_MODEL_RETRY_BACKOFF_FACTOR: "3",
-        DRORA_MODEL_RETRY_BASE_DELAY_MS: "7",
-        DRORA_MODEL_RETRY_MAX_DELAY_MS: "20",
-        DRORA_MODEL_RETRY_MAX_RETRIES: "2",
+        ZCODE_MODEL_RETRY_BACKOFF_FACTOR: "3",
+        ZCODE_MODEL_RETRY_BASE_DELAY_MS: "7",
+        ZCODE_MODEL_RETRY_MAX_DELAY_MS: "20",
+        ZCODE_MODEL_RETRY_MAX_RETRIES: "2",
       },
       registry: registry(),
       retry: { jitter: false },
@@ -2729,7 +2730,7 @@ describe("AiSdkModelAdapter", () => {
     });
   });
 
-  it("lets explicit retry options override DRORA_MODEL_RETRY env defaults", async () => {
+  it("lets explicit retry options override ZCODE_MODEL_RETRY env defaults", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
@@ -2755,8 +2756,8 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       env: {
-        DRORA_MODEL_RETRY_BASE_DELAY_MS: "100",
-        DRORA_MODEL_RETRY_MAX_RETRIES: "9",
+        ZCODE_MODEL_RETRY_BASE_DELAY_MS: "100",
+        ZCODE_MODEL_RETRY_MAX_RETRIES: "9",
       },
       registry: registry(),
       retry: { baseDelayMs: 0, jitter: false, maxAttempts: 2, maxDelayMs: 0 },
@@ -2779,7 +2780,7 @@ describe("AiSdkModelAdapter", () => {
     expect(events[2]).toMatchObject({ delayMs: 0, maxAttempts: 2 });
   });
 
-  it("ignores invalid DRORA_MODEL_RETRY env values", async () => {
+  it("ignores invalid ZCODE_MODEL_RETRY env values", async () => {
     const events: ModelNetworkStatusEvent[] = [];
     let attempts = 0;
     const runtime: AiSdkModelRuntime = {
@@ -2806,10 +2807,10 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       env: {
-        DRORA_MODEL_RETRY_BACKOFF_FACTOR: "0",
-        DRORA_MODEL_RETRY_BASE_DELAY_MS: "-1",
-        DRORA_MODEL_RETRY_MAX_DELAY_MS: "nope",
-        DRORA_MODEL_RETRY_MAX_RETRIES: "-5",
+        ZCODE_MODEL_RETRY_BACKOFF_FACTOR: "0",
+        ZCODE_MODEL_RETRY_BASE_DELAY_MS: "-1",
+        ZCODE_MODEL_RETRY_MAX_DELAY_MS: "nope",
+        ZCODE_MODEL_RETRY_MAX_RETRIES: "-5",
       },
       registry: registry(),
       retry: { jitter: false },
@@ -3710,7 +3711,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "production" },
+      env: { ZCODE_RUNTIME_ENV: "production" },
       registry: providerRegistry("anthropic"),
       retry: { baseDelayMs: 0, jitter: false, maxAttempts: 1, maxDelayMs: 0 },
       runtime,
@@ -5080,7 +5081,8 @@ describe("AiSdkModelAdapter", () => {
       type: "tool_call",
       toolCall: {
         id: "call_malformed_ask",
-        input: {},
+        // adapter 对无法解析的 JSON 返回带标记的 {}（序列化后仍是 {}），executor 据此报解析错误。
+        input: markUnparsedToolInput(malformedInput),
         name: "AskUserQuestion",
       },
     });
@@ -5092,7 +5094,7 @@ describe("AiSdkModelAdapter", () => {
         context: expect.objectContaining({
           inputLength: 884,
           parseErrorType: "SyntaxError",
-          recovery: "empty_object",
+          recovery: "unparsed_marker",
           source: "streamText",
           status: "failed",
           toolName: "AskUserQuestion",
@@ -5253,7 +5255,7 @@ describe("AiSdkModelAdapter", () => {
       };
       const adapter = new AiSdkModelAdapter({
         debugDir,
-        env: { DRORA_RUNTIME_ENV: "development" },
+        env: { ZCODE_RUNTIME_ENV: "development" },
         logger: capturingLogger(logs),
         registry: registry(),
         runtime,
@@ -6530,7 +6532,8 @@ describe("AiSdkModelAdapter", () => {
       type: "tool_call",
       toolCall: {
         id: "call_malformed_compact",
-        input: {},
+        // adapter 对无法解析的 JSON 返回带标记的 {}（序列化后仍是 {}），executor 据此报解析错误。
+        input: markUnparsedToolInput("not-json"),
         name: "Read",
       },
     });
@@ -6678,7 +6681,8 @@ describe("AiSdkModelAdapter", () => {
         type: "tool_call",
         toolCall: {
           id: "call_direct_bad_input",
-          input: {},
+          // adapter 对无法解析的 JSON 返回带标记的 {}（序列化后仍是 {}），executor 据此报解析错误。
+          input: markUnparsedToolInput("not-json"),
           name: "Read",
           providerExecuted: undefined,
         },
@@ -7086,7 +7090,7 @@ describe("AiSdkModelAdapter", () => {
     };
     const adapter = new AiSdkModelAdapter({
       debugDir,
-      env: { DRORA_RUNTIME_ENV: "development" },
+      env: { ZCODE_RUNTIME_ENV: "development" },
       registry: registry(),
       runtime,
       streamIdleTimeoutMs: 60_000,

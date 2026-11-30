@@ -43,7 +43,7 @@ cd packages/relay-v2-server/deploy
 # 1) 手机页静态(Caddy 挂载点;OAuth 烘焙需双 env,见 spec §8.2 实测注记)
 #    自有 OAuth 应用(spec §8.5):VITE_ZAI_OAUTH_CLIENT_ID=client_你的值 \
 #    VITE_BIGMODEL_OAUTH_APP_ID=你的appId 一并带入构建
-VITE_DRORA_ENDPOINT_ORIGIN=https://自建域 DRORA_ENDPOINT_ORIGIN=https://自建域 \
+VITE_ZCODE_ENDPOINT_ORIGIN=https://自建域 ZCODE_ENDPOINT_ORIGIN=https://自建域 \
   pnpm build:web-remote-control:v4
 cp -R ../../packages/web/dist/. web-remote-control/
 # 2) .env:SITE_ADDRESS=真实域名 + JWT 配置(多用户必须 introspect/jwks)

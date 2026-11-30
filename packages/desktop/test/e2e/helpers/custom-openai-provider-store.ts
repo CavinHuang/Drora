@@ -23,7 +23,7 @@ import { getUpstreamApiKey } from "./upstream-provider.js";
 const E2E_APP_DATA_PATHS = getE2EAppDataPaths();
 const PERSONAL_CONFIG_FILE = E2E_APP_DATA_PATHS.configFile;
 const E2E_PROVIDER_RUNTIME_FILE = resolve(
-  process.env.DRORA_E2E_NETWORK_CAPTURE_DIR?.trim() ||
+  process.env.ZCODE_E2E_NETWORK_CAPTURE_DIR?.trim() ||
     resolve(E2E_APP_DATA_PATHS.homeDir, "..", ".e2e-network-capture"),
   "upstream-runtime.json",
 );
@@ -98,11 +98,14 @@ export async function seedCustomAnthropicMessagesProvider({
   modelId,
   providerId,
   providerName,
+  supportsMidConversationSystem = false,
 }: {
   baseURL: string;
   modelId: string;
   providerId: string;
   providerName: string;
+  /** 让 CLI 按 MCS 投影提醒（role: system 消息）；默认与其他夹具一样不支持。 */
+  supportsMidConversationSystem?: boolean;
 }): Promise<E2EModelProviderSnapshot> {
   const providerConfig = new ProviderConfig({
     group: "standard-personal",
@@ -121,7 +124,11 @@ export async function seedCustomAnthropicMessagesProvider({
     await repository.update((current) => ({
       ...current,
       providers: current.providers.setRule({ providerId, providerName, config: providerConfig }),
-      models: current.models.setExact(providerId, modelId, createE2EModelConfig(["text"])),
+      models: current.models.setExact(
+        providerId,
+        modelId,
+        createE2EModelConfig(["text"], undefined, supportsMidConversationSystem),
+      ),
     }));
   } finally {
     repository.dispose();
@@ -174,6 +181,7 @@ export async function resolveSeededReplayBaseUrl() {
 function createE2EModelConfig(
   inputModalities: readonly E2EProviderModality[] | null | undefined,
   reasoningLevel?: SeedCustomOpenAIProviderOptions["reasoningLevel"],
+  supportsMidConversationSystem = false,
 ): ModelConfig {
   const inputs = new Set(inputModalities ?? ["text"]);
   return new ModelConfig({
@@ -196,7 +204,7 @@ function createE2EModelConfig(
       supportsToolCall: true,
       supportsJsonSchemaOutput: false,
       supportsNativeWebSearch: false,
-      supportsMidConversationSystem: false,
+      supportsMidConversationSystem,
     }),
     optionSpecs: new ModelOptionSpecsConfig({
       // 专项需要完整声明待验证档位与 wire；默认夹具仍保持无思考参数。

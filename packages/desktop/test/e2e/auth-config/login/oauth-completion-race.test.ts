@@ -52,10 +52,10 @@ describe("OAuth 双路径完成竞态", () => {
       { timeout: 60_000 },
     );
     await browser.keys("Escape");
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     await fetch(`${baseUrl}/__e2e/disable-poll`, { method: "POST" });
     const before = await readCredentials();
-    const logDir = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+    const logDir = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
     if (!logDir) throw new Error("缺少 E2E 日志目录");
     const readCompletions = async () => {
       const logs = await Promise.all(
@@ -103,14 +103,14 @@ describe("OAuth 双路径完成竞态", () => {
     const authState = (values: Record<string, string>) =>
       Object.fromEntries(
         Object.entries(values).filter(
-          ([key]) => key.startsWith("oauth:") || key === "drorajwttoken",
+          ([key]) => key.startsWith("oauth:") || key === "zcodejwttoken",
         ),
       );
     expect(authState(await readCredentials())).toEqual(authState(before));
   });
 
   it("区域切换选择实际登录渠道，中国区仅改写官网中转地址", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     const openExternal = await browser.electron.mock("shell", "openExternal");
     await openExternal.mockClear();
     await openExternal.mockResolvedValue(undefined);
@@ -190,7 +190,7 @@ describe("OAuth 双路径完成竞态", () => {
   });
 
   it("本地期限先清除 flow 后进入可重试失败态，重新登录后继续等待", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     const openExternal = await browser.electron.mock("shell", "openExternal");
     await openExternal.mockClear();
     await openExternal.mockResolvedValue(undefined);
@@ -200,7 +200,7 @@ describe("OAuth 双路径完成竞态", () => {
     const authState = (values: Record<string, string>) =>
       Object.fromEntries(
         Object.entries(values).filter(
-          ([key]) => key.startsWith("oauth:") || key === "drorajwttoken",
+          ([key]) => key.startsWith("oauth:") || key === "zcodejwttoken",
         ),
       );
     await waitForTestIdByDom(TID_OAUTH_LOGIN_BUTTON);
@@ -229,7 +229,7 @@ describe("OAuth 双路径完成竞态", () => {
 
   it("AUTH-07: 浏览器唤起兑换失败后使用已到达的 polling 结果，保留归因", async function () {
     this.timeout(120_000);
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL;
     if (!baseUrl) throw new Error("缺少 OAuth race HTTP fixture");
     const openExternal = await browser.electron.mock("shell", "openExternal");
     await openExternal.mockClear();
@@ -346,7 +346,7 @@ describe("OAuth 双路径完成竞态", () => {
     await waitForTestIdByDom(TID_OAUTH_LOGIN_BUTTON);
     await fetch(`${baseUrl}/__e2e/complete-token`, { method: "POST" });
     // 等待真实 RPC 回调完成后再发起下一次登录，避免新登录掩盖取消的 UI 结果。
-    const logDir = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+    const logDir = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
     if (!logDir) throw new Error("缺少 E2E 日志目录");
     await browser.waitUntil(
       async () => {
@@ -449,15 +449,15 @@ describe("OAuth 双路径完成竞态", () => {
     for (const snapshot of credentialSnapshots) {
       if (!snapshot["oauth:zai:access_token"]) continue;
       expect(snapshot["oauth:active_provider"]).toBe("zai");
-      expect(snapshot["drorajwttoken"]).toBe("e2e-race-jwt");
+      expect(snapshot["zcodejwttoken"]).toBe("e2e-race-jwt");
       expect(snapshot["oauth:zai:user_info"]).toBeTruthy();
       expect(snapshot["oauth:bigmodel:access_token"]).toBeUndefined();
     }
   });
 
   it("先到兑换慢成功不被后到轮询快失败取消", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
-    const logDir = await browser.electron.execute(() => process.env.DRORA_E2E_RUNTIME_LOG_DIR);
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
+    const logDir = await browser.electron.execute(() => process.env.ZCODE_E2E_RUNTIME_LOG_DIR);
     if (!logDir) throw new Error("缺少 E2E 日志目录");
     const failureCount = async () => {
       const logs = await Promise.all(
@@ -523,11 +523,11 @@ describe("OAuth 双路径完成竞态", () => {
       }
     });
     expect(results).toEqual(["session", "duplicate"]);
-    expect((await readCredentials())["drorajwttoken"]).toBe("cancelled-jwt");
+    expect((await readCredentials())["zcodejwttoken"]).toBe("cancelled-jwt");
   });
 
   it("旧 flow 本地期限过期后，新 flow 由回调完成，后续查询不按旧期限报过期", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     await fetch(`${baseUrl}/__e2e/short-expiry?enabled=true`, { method: "POST" });
     try {
       // 真实 Renderer→Host RPC 固定顺序：首个查询挂起到期限之后，Host 定时器先清除旧 flow。
@@ -593,13 +593,20 @@ describe("OAuth 双路径完成竞态", () => {
       });
     }
   });
+  // 系统时间不参与过期判断：剩余寿命按 init 响应的 expires_at − server_time 计算，之后由单调时钟计时。
+  const clockShiftOffsetMs = {
+    backward: -172800000,
+    forward: 172800000,
+    "fast-clock": 394000,
+  } as const;
   for (const [mode, title] of [
     ["backward", "系统时间回拨后继续轮询"],
-    ["forward", "系统时间前跳后仍拒绝过期流程"],
-    ["expired-init", "已过期的初始化响应仍拒绝启动"],
+    ["forward", "系统时间前跳后继续轮询，以服务端结果完成"],
+    ["fast-clock", "本机时钟比服务端快 394 秒仍能完成登录"],
+    ["expired-init", "按服务端时钟已过期的初始化响应仍拒绝启动"],
   ] as const) {
     it(title, async () => {
-      const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+      const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
       const originalHandle = await browser.getWindowHandle();
       const credentialsFile = getE2EAppDataPaths().credentialsFile;
       const originalCredentials = await readFile(credentialsFile, "utf8");
@@ -617,7 +624,7 @@ describe("OAuth 双路径完成竞态", () => {
         await writeFile(credentialsFile, "{}", "utf8");
         await openFaultInjectedHostWindow(
           fileURLToPath(new URL("../../helpers/oauth-polling-clock-faults.cjs", import.meta.url)),
-          { DRORA_E2E_OAUTH_CLOCK_CASE: clockCaseId },
+          { ZCODE_E2E_OAUTH_CLOCK_CASE: clockCaseId },
         );
         await browser.waitUntil(
           async () => {
@@ -657,19 +664,19 @@ describe("OAuth 双路径完成竞态", () => {
             (event) => event.kind === "clock-shift" && event.id === clockCaseId,
           );
           expect(shifts).toHaveLength(1);
-          expect(shifts[0]?.offset).toBe(mode === "backward" ? -172800000 : 172800000);
+          expect(shifts[0]?.offset).toBe(clockShiftOffsetMs[mode]);
         }
-        if (mode === "backward") {
+        if (mode !== "expired-init") {
           await browser.waitUntil(
             async () => {
               // 单入口已使用全球区渠道；验证主会话完成，不能继续等待旧 BigModel 专属槽位。
               const credentials = await readCredentials();
               return (
-                credentials["drorajwttoken"] === "e2e-clock-jwt" &&
+                credentials["zcodejwttoken"] === "e2e-clock-jwt" &&
                 credentials["oauth:active_provider"] === "zai"
               );
             },
-            { timeout: 15000, timeoutMsg: "回拨系统时间后未继续 polling 并完成登录" },
+            { timeout: 15000, timeoutMsg: `${title}：未继续 polling 并完成登录` },
           );
           const status = (await (await fetch(`${baseUrl}/__e2e/status`)).json()) as {
             pollRequests: number;
@@ -681,14 +688,12 @@ describe("OAuth 双路径完成竞态", () => {
           const status = (await (await fetch(`${baseUrl}/__e2e/status`)).json()) as {
             pollRequests: number;
           };
-          expect(status.pollRequests).toBe(mode === "expired-init" ? 0 : 1);
-          if (mode === "expired-init") {
-            expect(
-              (await readHostBoundary()).filter(
-                (event) => event.kind === "clock-shift" && event.id === clockCaseId,
-              ),
-            ).toHaveLength(0);
-          }
+          expect(status.pollRequests).toBe(0);
+          expect(
+            (await readHostBoundary()).filter(
+              (event) => event.kind === "clock-shift" && event.id === clockCaseId,
+            ),
+          ).toHaveLength(0);
         }
       } finally {
         // 开窗可能在返回 ID 前失败，按初始窗口集合收口；取证和单项清理失败不能阻断后续恢复。
@@ -724,7 +729,7 @@ describe("OAuth 双路径完成竞态", () => {
         await attempt(() => openExternal.mockRestore());
         await attempt(() =>
           writeFile(
-            join(process.env.DRORA_E2E_ARTIFACT_DIR!, `oauth-clock-${mode}.json`),
+            join(process.env.ZCODE_E2E_ARTIFACT_DIR!, `oauth-clock-${mode}.json`),
             JSON.stringify({ status, cleanupErrors: cleanupErrors.map(String) }),
           ),
         );
@@ -733,7 +738,7 @@ describe("OAuth 双路径完成竞态", () => {
     });
   }
   it("中国区保存一个主体及关联 BigModel，不使用全球区业务换证", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     const before = await (await fetch(`${baseUrl}/__e2e/status`)).json();
     await fetch(`${baseUrl}/__e2e/cn-ready?ready=false`, { method: "POST" });
     const callback = await browser.execute(async (id) => {
@@ -824,7 +829,7 @@ describe("OAuth 双路径完成竞态", () => {
     ).toBe("authenticated");
     const recovered = await readCredentials();
     expect(recovered["oauth:linked_bigmodel"]).toBeUndefined();
-    expect(recovered["drorajwttoken"]).toBe(credentials["drorajwttoken"]);
+    expect(recovered["zcodejwttoken"]).toBe(credentials["zcodejwttoken"]);
     const cancelledCallback = await browser.execute(async () => {
       const service = (window as any).__cnOAuth;
       await service.startOAuthWithPolling("zai_cn");
@@ -846,7 +851,7 @@ describe("OAuth 双路径完成竞态", () => {
     });
   });
   it("补关联只更新同一主体，缺失/失败保留旧状态，退出丢弃在途结果", async () => {
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     await fetch(`${baseUrl}/__e2e/profile-mode?mode=linked`, { method: "POST" });
     const projected = await browser.execute(async (id) => {
       const element = document.querySelector(`[data-testid="${id}"]`)!;
@@ -927,7 +932,7 @@ describe("OAuth 双路径完成竞态", () => {
 describe("Global 主体恢复边界", () => {
   it("Global显式恢复只补展示，不把上游sub写成Drora主ID", async function () {
     this.timeout(90_000);
-    const baseUrl = process.env.DRORA_E2E_OAUTH_RACE_URL!;
+    const baseUrl = process.env.ZCODE_E2E_OAUTH_RACE_URL!;
     await fetch(`${baseUrl}/__e2e/global-subject-probe?enabled=true`, { method: "POST" });
     const file = getE2EAppDataPaths().credentialsFile;
     await writeFile(
@@ -936,7 +941,7 @@ describe("Global 主体恢复边界", () => {
         "oauth:active_provider": "zai",
         "oauth:session_revision": "global-subject-original",
         "oauth:zai:access_token": "global-business-token",
-        drorajwttoken: "global-primary-token",
+        zcodejwttoken: "global-primary-token",
         "oauth:zai:user_info": JSON.stringify({
           user_id: "canonical-global-user",
           name: "Original Global Display",
@@ -994,7 +999,7 @@ async function readCredentials(): Promise<Record<string, string>> {
   >;
   const cipher = createSystemCredentialCipher({
     filePath: getE2EAppDataPaths().credentialsFile,
-    env: { DRORA_CREDENTIAL_SECRET: "oauth-completion-race-fixture" },
+    env: { ZCODE_CREDENTIAL_SECRET: "oauth-completion-race-fixture" },
   });
   return Object.fromEntries(
     await Promise.all(

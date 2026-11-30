@@ -232,7 +232,7 @@ Window Host ──静态表───► Renderer    插槽条目、命令、视�
 
 | 字段                   | 必填 | 规则                                                                                           |
 | ---------------------- | ---- | ---------------------------------------------------------------------------------------------- |
-| `engines.drora`        | 是   | 扩展 API 版本范围。只支持 `^x.y.z` 与精确版本；主版本必须与宿主的 `EXTENSION_API_VERSION` 一致 |
+| `engines.zcode`        | 是   | 扩展 API 版本范围。只支持 `^x.y.z` 与精确版本；主版本必须与宿主的 `EXTENSION_API_VERSION` 一致 |
 | `main`                 | 否   | 相对插件根目录，不能用 `../` 跳出。没有时只有静态声明                                          |
 | `activationEvents`     | 否   | `onAvailable`、`onCommand:<id>`、`onView:<id>`；后两种由清单自动推导                           |
 | `contributes.commands` | 否   | `{ id, title }`                                                                                |
@@ -244,7 +244,7 @@ Window Host ──静态表───► Renderer    插槽条目、命令、视�
 - `title` 是字符串，或按语言的映射。
 - `icon` 是 Lucide 图标名。壳层只渲染白名单里的图标，其余显示通用插件图标。
 - **校验在 Window Host**（§16.1），都用 `extension-host-protocol` 的 zod schema。`extension` 键分两步：
-  1. 只读 `engines.drora`。缺失或格式错误判 `invalid`；版本不兼容判 `incompatible`，不再看其余字段。新版本插件装在旧宿主上，得到的是「版本不兼容」，不是「清单非法」。
+  1. 只读 `engines.zcode`。缺失或格式错误判 `invalid`；版本不兼容判 `incompatible`，不再看其余字段。新版本插件装在旧宿主上，得到的是「版本不兼容」，不是「清单非法」。
   2. 版本兼容后，按严格对象校验整个 `extension`。未知字段判 `invalid`，并给出字段路径。
 - 两种状态都只影响扩展，不影响插件的其他组件。引用这个扩展的视图、命令的插槽条目不可用（§16.2）。
 
@@ -522,7 +522,7 @@ Renderer                Window Host                 扩展进程
   - 同一视图在一个窗格只开一个标签。
 - **`views.open`**：Window Host 经 `IExtensionViewsService` 的事件请 Renderer 打开，Renderer 打开后回执。作用域是会话时，在显示该会话的窗格打开；不在屏幕上时，在焦点窗格打开。
 - **实例生命周期**：标签页组件挂载时创建实例，卸载时关闭。扩展进程换代（`gen` 变化）后旧实例全部失效，标签页按新代际重建。
-- **页面 API**：页面经现有的 MCP App 页面层（`window.drora`）读写，与 MCP App 页面一致。页面不能直接调用 `ctx`。
+- **页面 API**：页面经现有的 MCP App 页面层（`window.zcode`）读写，与 MCP App 页面一致。页面不能直接调用 `ctx`。
 
 实现（2b）：
 
@@ -530,7 +530,7 @@ Renderer                Window Host                 扩展进程
 - **实例**：Renderer 的标签页挂载时调 `IExtensionViewsService.prepareView({ viewId, scope, ownerWebContentsId })`。Window Host 生成实例 id，调扩展进程 `openView`（必要时按 `onView` 激活），扩展进程建 server 与进程内 Client、读 `ui://<pluginId>/<viewId>` 返回原始 contents；Window Host 用 MCP App 的同一套 HTML 挑选与限额（`pickHtmlResource`）取 HTML 与资源 `_meta`，再登记沙箱。返回 `{ instanceId, gen, sandbox }`。
 - **请求与通知**：页面的 `tools/list`、`tools/call`、`resources/list`、`resources/templates/list`、`resources/read`、`resources/subscribe`、`resources/unsubscribe`（`EXTENSION_VIEW_REQUEST_METHODS`，表外拒绝）经 `viewRequest` 按实例 id 转给该实例的 Client。server 的 `resources/updated`、`resources/list_changed`、`tools/list_changed` 经 `onDynamicViewNotifications({ instanceId })` 回页面。订阅在请求层记账，两种写法共用：`view.notify(uri)` 只在该实例订阅了 uri 时发出，Renderer 侧也只把 `resources/updated` 投给订阅了它的页面。
 - **取消**：不为单个请求设计取消方法。关闭实例（`closeView`）时 Client 关闭，在途请求随之失败。
-- **凭证与沙箱**：Window Host 签发实例凭证 `{ runtimeId: "extension-host:<gen>", generation: gen, appIdentity: sha256(["extension-view", pluginId]), token: 实例 id }`，登记 `contentKind: "extension"`，带 `pluginId`，不带 `sessionId` 与 `serverName`，也不能声明原生权限（camera 等）。`scopeId` 为 `extension-view:<实例 id>`。沙箱注入的 `window.drora` 兼容层与 MCP App 相同。
+- **凭证与沙箱**：Window Host 签发实例凭证 `{ runtimeId: "extension-host:<gen>", generation: gen, appIdentity: sha256(["extension-view", pluginId]), token: 实例 id }`，登记 `contentKind: "extension"`，带 `pluginId`，不带 `sessionId` 与 `serverName`，也不能声明原生权限（camera 等）。`scopeId` 为 `extension-view:<实例 id>`。沙箱注入的 `window.zcode` 兼容层与 MCP App 相同。
 - **SDK**：扩展进程用 `@modelcontextprotocol/client` 的 `Client` 与 `InMemoryTransport`，写法一用 `@modelcontextprotocol/server` 的低层 `Server`。Client 的读与列表一律不走 SDK 缓存（`cacheMode: "bypass"`），页面每次读到最新值。SDK 内联进扩展进程产物，不依赖安装包的 node_modules 布局。
 - **作用域**：产品只有一个侧栏。实例作用域跟随侧栏当前目标：焦点窗格的会话（草稿为预热会话），没有会话时为工作区。目标换到别的会话或别的工作区时，标签页按新作用域重建实例；草稿发送首条消息时会话 id 不变，实例保留。
   - 草稿首发交接期间窗格的会话不消失（§16.11 修复），标签页按目标直接派生作用域，不需要「沿用上一个会话」。
@@ -661,7 +661,7 @@ interface GenerationMetrics {
 - Main 推给 Window Host 的状态：`starting`（正在启动：读网络设置、fork，还未就绪）、`running`、`restarting`（退避中）、`stopped`（预算耗尽）。
 - **崩溃预算**：5 分钟内最多自动重启 3 次，退避 1s、2s、4s；第 4 次崩溃时停止，不再自动重启。上限从退避表的长度推出，两者只有一个来源。
 - **存活探测**：Main 每 5 秒经 parentPort 发一次探测。连续 3 次（15 秒）没有回应，判为卡死：杀掉进程，计入崩溃预算。探测由扩展进程的事件循环回应，所以一个扩展写了死循环也能发现。所有构建行为相同（P1 不支持给扩展进程挂断点调试）。
-- **环境变量白名单**：扩展进程不继承 Window Host 的环境（里面有遥测凭据与 OAuth 配置，`main/desktopRuntimeEnv.ts:160-172`）。只传：`PATH`、`HOME`、`USERPROFILE`、`TMPDIR`、`TEMP`、`TMP`、`LANG`、`LC_ALL`、`LC_CTYPE`、`SystemRoot`、`windir`、`APPDATA`、`LOCALAPPDATA`、`NODE_ENV`，以及 `DRORA_PROCESS_LABEL=extension-host`。白名单在监管器里一处定义。代理、No Proxy 与 `NODE_EXTRA_CA_CERTS` 不在白名单里，只由设置页注入（见下一条）。
+- **环境变量白名单**：扩展进程不继承 Window Host 的环境（里面有遥测凭据与 OAuth 配置，`main/desktopRuntimeEnv.ts:160-172`）。只传：`PATH`、`HOME`、`USERPROFILE`、`TMPDIR`、`TEMP`、`TMP`、`LANG`、`LC_ALL`、`LC_CTYPE`、`SystemRoot`、`windir`、`APPDATA`、`LOCALAPPDATA`、`NODE_ENV`，以及 `ZCODE_PROCESS_LABEL=extension-host`。白名单在监管器里一处定义。代理、No Proxy 与 `NODE_EXTRA_CA_CERTS` 不在白名单里，只由设置页注入（见下一条）。
   - 事实：系统在子进程启动时还会注入少量键，不来自 Window Host 的环境，也不含凭据。macOS 上实测为 `MACH_PORT_RENDEZVOUS_PEER_VALDATION`（Chromium 子进程启动器）与 `__CF_USER_TEXT_ENCODING`（CoreFoundation）。白名单约束的是 Main 传给扩展进程的环境，不清理这些系统键。
 - **网络跟随设置页**（P4 H3，§18.1）：监管器每次启动扩展进程前，经 Main 的设置服务读一次设置页的 HTTP 代理、No Proxy 与自定义证书（与 Window Host 读的是同一个 `~/.drora/v2/setting.json`）。翻译方式与 CLI 给工具子进程的相同（`apps/drora-cli/packages/adapters/src/network/subprocess-env.ts`）：
   - 代理：裸 `host:port` 补 `http://`，写 `HTTP_PROXY`、`HTTPS_PROXY` 与两个小写形式。No Proxy：按逗号拆开、去掉空项，写 `NO_PROXY`、`no_proxy`。证书路径写 `NODE_EXTRA_CA_CERTS`。
@@ -682,7 +682,7 @@ interface GenerationMetrics {
 ### 12.2 单个扩展
 
 - **激活是事务**：`activate` 期间的注册先缓存，成功返回后一起生效。抛错或超过 10 秒，全部丢弃，扩展进入 `failed`，本次扩展进程内不再激活。原因写进快照，启动页可见（§6）。
-- 状态：`resolved` → `activating` → `active`；或 `failed`、`invalid`（清单不合法）、`incompatible`（`engines.drora` 不兼容）。
+- 状态：`resolved` → `activating` → `active`；或 `failed`、`invalid`（清单不合法）、`incompatible`（`engines.zcode` 不兼容）。
 - 激活时机：
   - `onAvailable`：扩展在本扩展进程里第一次出现在插件清单中时激活。App 启动、运行中安装或启用、计划重启或重新加载之后，都满足这一条。
   - `onCommand`：首次执行命令时激活。
@@ -1520,7 +1520,7 @@ Window Host 会话镜像 ──► onDidChangeInteractions ──► 插件     
   - 插件被禁用：静态表里没有这个视图，标签显示「不可用」，实例释放（与其他扩展视图相同）；标签照样跟着切换工作区，直到用户关掉。
   - 标签页的 `data-extension-view-scope` 为 `app`。E2E：打开 app 视图，切换焦点会话、切换工作区再切回，实例 id 都不变。
 - **H6 `ctx.extension.dataPath`**：
-  - 路径只有一个定义：CLI 发现插件时算出的 `PluginMetadata.dataPath`（`<CLI 插件存储根>/data/<净化后的插件 id>`，与 MCP server 的 `${DRORA_PLUGIN_DATA}` 同一个值）。CLI 的 `plugins/list` 每项多一个可选字段 `dataPath`（CLI 规格见 [插件兼容 · Storage Layout](../../apps/drora-cli/docs/design/v2/plugin-compat.md#storage-layout)）；App 不自己拼路径。
+  - 路径只有一个定义：CLI 发现插件时算出的 `PluginMetadata.dataPath`（`<CLI 插件存储根>/data/<净化后的插件 id>`，与 MCP server 的 `${ZCODE_PLUGIN_DATA}` 同一个值）。CLI 的 `plugins/list` 每项多一个可选字段 `dataPath`（CLI 规格见 [插件兼容 · Storage Layout](../../apps/drora-cli/docs/design/v2/plugin-compat.md#storage-layout)）；App 不自己拼路径。
   - Window Host 读静态表时把它放进扩展声明（`extensionDeclarationSchema.dataPath`，只给扩展进程，不进推给 Renderer 的静态表）。
   - 扩展进程在调 `activate` 前 `mkdir -p` 这个目录，所以扩展拿到时目录已存在。声明里没有 `dataPath`（`plugins/list` 来自不报告它的旧 CLI）时激活失败，原因写明；建目录失败同样激活失败，日志只记错误码。
   - 插件卸载后由 CLI 按现有规则删除 `data` 目录（Storage Layout）；扩展进程不删。

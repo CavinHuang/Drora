@@ -37,7 +37,7 @@
 ```
 UI 调用 reportXxx(...)
   → uiPerfArmsTelemetry 单例 reporter.reportArmsCustomEvent({name, group, value, properties})
-  → window.drora.reportArmsCustomEvent (packages/desktop/src/renderer/src/main.tsx:147)
+  → window.zcode.reportArmsCustomEvent (packages/desktop/src/renderer/src/main.tsx:147)
   → IPC PlatformChannels.ReportArmsCustomEvent
   → packages/desktop/src/main/desktopMainIpcRemote.ts:119 handler
      自动补公共维度：event_name / app_version / arms_env / device_mid / platform / renderer_id / metric_value

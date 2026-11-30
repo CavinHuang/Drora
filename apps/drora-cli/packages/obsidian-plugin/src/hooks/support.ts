@@ -15,5 +15,5 @@ export async function readHookStdinJson(): Promise<Record<string, unknown> | nul
 }
 
 export function pluginDataDirFromEnv(): string | undefined {
-  return process.env.DRORA_PLUGIN_DATA ?? process.env.OBSIDIAN_PLUGIN_DATA;
+  return process.env.ZCODE_PLUGIN_DATA ?? process.env.OBSIDIAN_PLUGIN_DATA;
 }

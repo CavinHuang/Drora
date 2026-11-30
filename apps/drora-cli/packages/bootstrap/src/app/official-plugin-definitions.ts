@@ -1,4 +1,4 @@
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
 // schema 一致：displayName_i18n / examplePrompts_i18n 等），解析复用 adapter 的
@@ -19,8 +19,8 @@ export interface OfficialPluginListingSeed {
 }
 
 export const OFFICIAL_BROWSER_USE_PLUGIN_NAME = "browser-use";
-export const OFFICIAL_BROWSER_USE_PLUGIN_ID = `${OFFICIAL_BROWSER_USE_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
-export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_BROWSER_USE_PLUGIN_ID = `${OFFICIAL_BROWSER_USE_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 /**
  * node_repl 宿主。它不是面向用户的插件：没有 skill、没有 listing、不进市场，唯一职责是
  * 携带 `dist/mcp/server.js` 这个 Browser Use 与 Computer Use 共用的运行时产物。
@@ -31,40 +31,10 @@ export const OFFICIAL_VISUALIZE_PLUGIN_ID = `visualize@${DRORA_OFFICIAL_PLUGIN_M
  * 各自只贡献自己的领域资产，谁启用都能拿到同一个宿主。
  */
 export const OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME = "node-repl-host";
-export const OFFICIAL_NODE_REPL_HOST_PLUGIN_ID = `${OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
+export const OFFICIAL_NODE_REPL_HOST_PLUGIN_ID = `${OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 export const OFFICIAL_CUA_PLUGIN_NAME = "computer-use";
-export const OFFICIAL_CUA_PLUGIN_ID = `${OFFICIAL_CUA_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
-/**
- * 官方 obsidian 插件 id（B4 注册门消费）：obsidian 宿主能力（VaultSearch 工具面等）的
- * 三态合成按插件 id 判抑制（specs/obsidian-vault-plugin-extraction.md §3/§4.4）。
- * 与 bootstrap knowledge-evidence/vault-config-reader.ts 的 OBSIDIAN_PLUGIN_ID、
- * services obsidianVaultService/hostComponentsPresence 的本地常量同值（各侧依赖方向
- * 约束不允许互相 import，值的一致性由各自注释锁定；本处是 bootstrap app 域的引用点）。
- */
-export const OFFICIAL_OBSIDIAN_PLUGIN_NAME = "obsidian";
-export const OFFICIAL_OBSIDIAN_PLUGIN_ID = `${OFFICIAL_OBSIDIAN_PLUGIN_NAME}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`;
-
-/**
- * app 级常驻服务声明（g1，specs/obsidian-vault-phase2-true-extraction.md §3/§6/§10-P1）。
- * 生命周期语义：宿主启动即拉起、独立于 session lease、崩溃重启（带退避）、宿主退出收割。
- * singleton 是**优化声明而非正确性前提**——强制作用域为宿主进程级（同一 host 进程内每
- * pluginId 至多一实例）；跨进程多实例（多窗口/多 Host）是仓库受支持场景，写竞争防护由
- * DB 级 index_lease/fencing 承担（§3/g8），不得进程内化。
- */
-export interface OfficialPluginAppServiceDeclaration {
-  /** manifest mcpServers 的原始 server 键（seed 重写前的 declared key，如 knowledge）。 */
-  server: string;
-}
-
+export const OFFICIAL_CUA_PLUGIN_ID = `${OFFICIAL_CUA_PLUGIN_NAME}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`;
 export interface OfficialPluginDefinition {
-  /**
-   * app 级常驻服务声明（specs/obsidian-vault-phase2-true-extraction.md §6 g1，P1 新增键）：
-   * 宿主启动即拉起、独立于 session lease、崩溃重启、宿主退出收割；语义与 singleton 作用域
-   * 见 {@link OfficialPluginAppServiceDeclaration}。仅官方插件可声明；manifest 尚无
-   * 所指 server 条目时启动链惰性跳过（P3 落地 knowledge server 清单前 obsidian 即按此
-   * 惰性生效，声明先行不报错）。
-   */
-  appService?: OfficialPluginAppServiceDeclaration;
   /**
    * 卸载（抑制）后的可恢复条目没有运行时信息，商店只能靠这里判断是否归入「UI 插件」。
    * 插件包 manifest 声明 ui.surfaces 时必须同时声明 "ui"，由 bootstrap 测试校验一致。
@@ -81,13 +51,6 @@ export interface OfficialPluginDefinition {
    */
   hostMcpServerNames?: readonly string[];
   /**
-   * 宿主实现归属声明（specs/obsidian-vault-plugin-extraction.md §4.2，B1 新增键）：
-   * 由 host/CLI 进程内实现、归属该官方插件名的宿主服务（如 obsidian 的
-   * obsidian-vault/knowledge-* 四服务）。语义同 hostMcpServerNames——仅官方插件可
-   * 声明，用于商店/设置页归属展示与装配条件化（B3 消费），不改变运行时 identity。
-   */
-  hostServices?: readonly string[];
-  /**
    * 构建产物内嵌每次构建不同、但不改版本号的值时，指向构建脚本写出的身份文件。
    * seed 把文件内容记入 marker，内容变化按版本变化处理。
    */
@@ -98,15 +61,6 @@ export interface OfficialPluginDefinition {
   rootCandidates: readonly string[];
   /** Extra top-level paths intentionally staged as plugin runtime assets. */
   runtimeTopLevelPaths?: readonly string[];
-  /**
-   * 定义级卸载数据保留声明（specs/obsidian-vault-plugin-extraction.md §6 D6-a 起源；
-   * 阶段二 specs/obsidian-vault-phase2-true-extraction.md §11-D6 升级为**强制**）：
-   * true = 卸载链路**无条件**保留插件数据目录（显式 keepData:false 也不生效）——
-   * obsidian 插件数据目录现含知识库（P6 搬迁后的索引库/向量/审核账本）+ 嵌入模型，
-   * rm 即全库丢失；「恢复」必须零损失。未声明的其他插件维持全局「!==true 即删」
-   * 语义，显式参数仍优先（细粒度声明，不动全局 keepData 语义）。
-   */
-  uninstallKeepData?: boolean;
   version: string;
 }
 
@@ -117,6 +71,16 @@ export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"
 const NODE_REPL_HOST_BUILD_IDENTITY_PATH = "dist/build-identity.json";
 
 /** 文档插件（documents / pdf / presentations / spreadsheets）查看面板的构建产物。 */
+export const OFFICIAL_OFFICE_INVOCATION_PATHS = [
+  "scripts/drora_libreoffice.py",
+  "scripts/libreoffice-profile/user/registrymodifications.xcu",
+  "scripts/libreoffice-profile/user/basic/script.xlc",
+  "scripts/libreoffice-profile/user/basic/dialog.xlc",
+  "scripts/libreoffice-profile/user/basic/Standard/script.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/dialog.xlb",
+  "scripts/libreoffice-profile/user/basic/Standard/Drora.xba",
+] as const;
+
 export const OFFICIAL_OFFICE_VIEWER_RUNTIME_PATHS = [
   "dist/server.mjs",
   "dist/ui/assets.json",
@@ -136,11 +100,9 @@ export const OFFICIAL_BROWSER_USE_REQUIRED_SEED_PATHS = [
 ] as const;
 
 export const OFFICIAL_CUA_REQUIRED_SEED_PATHS = [
-  // 官方 manifest 声明了 skills；漏校验正文会让 filesystem/SEA 缓存静默丢失电脑控制指导。
-  // 与官方 requiredSeedPaths 和 Desktop staging 保持一致，冻结 0.6.3 SDK 也包含此 Skill。
-  "skills/computer-use/SKILL.md",
   "docs/computer-use.md",
   "scripts/computer-use-client.mjs",
+  "skills/computer-use/SKILL.md",
   "package.json",
   // sharp/koffi/semver 等 seed 级 native 依赖仍随插件发行（宿主 bundle externalize
   // sharp 后按插件自身 node_modules 解析），缺失时 SDK 首次调用即 MODULE_NOT_FOUND。
@@ -151,26 +113,33 @@ export const OFFICIAL_CUA_REQUIRED_SEED_PATHS = [
 // 残缺插件而没有任何诊断。0.3.0 起 `/workflow` 与 dynamic-workflows 技能不再随本插件发布
 // （命令编进 CLI，技能进 packages/bundled-skills，见 docs/dynamic-workflow/authoring.md），
 // 这里钉住的是配置指南技能正文。
-export const OFFICIAL_DRORA_GUIDE_REQUIRED_SEED_PATHS = [
+export const OFFICIAL_ZCODE_GUIDE_REQUIRED_SEED_PATHS = [
   "skills/drora-configuration-guide/SKILL.md",
 ] as const;
 
 // design 是纯内容型插件（技能 + 设计资源 + SessionStart hook，无 MCP），技能正文按需读取 references/
 // 与 scripts/；hook 只注入一句指针，正文缺失时 hook 静默退出，会话里就再也触发不到技能。
-// 所以这里钉住入口、7 份规则文件、三个随包脚本和 hook，seed 缺任一项都拒绝生成残缺缓存。
+// 所以这里钉住入口、11 份规则文件、7 个随包脚本和 hook，seed 缺任一项都拒绝生成残缺缓存。
 export const OFFICIAL_DESIGN_REQUIRED_SEED_PATHS = [
   "skills/design/SKILL.md",
+  "skills/design/references/app.md",
   "skills/design/references/catalog.md",
   "skills/design/references/check.md",
   "skills/design/references/create.md",
+  "skills/design/references/deck.md",
   "skills/design/references/design-system.md",
+  "skills/design/references/image.md",
   "skills/design/references/interact.md",
-  "skills/design/references/output.md",
+  "skills/design/references/motion.md",
+  "skills/design/references/page.md",
   "skills/design/references/redesign.md",
   "skills/design/scripts/adapt-canvas.mjs",
+  "skills/design/scripts/audit-page.js",
+  "skills/design/scripts/audit.mjs",
   "skills/design/scripts/design-lint.mjs",
   "skills/design/scripts/design-tokens.mjs",
   "skills/design/scripts/import-design-system.mjs",
+  "skills/design/scripts/probe.js",
   "hooks/hooks.json",
   "hooks/run-hook.cmd",
   "hooks/design-rules",
@@ -240,7 +209,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../node-repl-host",
       "../../../node-repl-host",
     ],
-    version: "0.7.0",
+    version: "0.7.1",
   },
   {
     listing: {
@@ -260,7 +229,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../android-emulator-plugin",
       "../../../android-emulator-plugin",
     ],
-    version: "0.1.1",
+    version: "0.1.3",
   },
   {
     // manifest 只声明 browser-use skill；宿主 node_repl MCP 独立注入，package 另外携带其 server/client
@@ -298,16 +267,17 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     // 插件 package/manifest 升版时遗漏官方 seed 版本，会继续加载旧缓存目录。
     // package、manifest、definition 三处版本应保持一致，避免发布内容和安装版本再次分叉。
-    version: "0.5.1",
+    version: "0.5.2",
   },
   ...(
     [
       // 版本按插件各自升，换新缓存目录：pdf 0.2.1 起面板带中日韩字体回退；0.2.1（pdf 0.2.2）起
       // server 由工作区内各 session 共享，旧缓存的 server 不区分 session，不能沿用。
-      ["documents", "docx", "Documents", "Word文档", "0.2.2"],
-      ["pdf", "pdf", "PDF", "PDF", "0.2.3"],
-      ["presentations", "pptx", "Presentations", "演示文档", "0.2.2"],
-      ["spreadsheets", "xlsx", "Spreadsheets", "电子表格", "0.2.2"],
+      // 0.2.10（pdf 0.2.11）起不再提供 visual-judge 子代理，换新缓存目录让老用户也不再加载旧 agents/。
+      ["documents", "docx", "Documents", "Word文档", "0.2.10"],
+      ["pdf", "pdf", "PDF", "PDF", "0.2.11"],
+      ["presentations", "pptx", "Presentations", "演示文档", "0.2.10"],
+      ["spreadsheets", "xlsx", "Spreadsheets", "电子表格", "0.2.10"],
     ] as const
   ).map(
     ([name, skill, displayName, chineseName, version]): OfficialPluginDefinition => ({
@@ -326,10 +296,10 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       // 0.2.0 起文档插件同时提供查看面板：MCP server 与面板资源由 office-runtime 构建进 dist/，
       // 缺任一项都会 seed 出能看到面板入口却无法启动的残缺插件。
       requiredSeedPaths: [
-        "agents/visual-judge.md",
         `skills/${skill}/SKILL.md`,
         `skills/${skill}-viewer/SKILL.md`,
         ...OFFICIAL_OFFICE_VIEWER_RUNTIME_PATHS,
+        ...OFFICIAL_OFFICE_INVOCATION_PATHS,
       ],
       rootCandidates: [
         `packages/${name}-plugin`,
@@ -381,55 +351,15 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     version: "0.1.0",
   },
   {
-    // Obsidian Vault 能力（Proma 式原生访问）：SessionStart 注入 Vault 上下文 +
-    // PermissionRequest 授权 Vault 内原生写入；无 MCP server。hooks 属可执行副作用，
-    // 按「defaultEnabled 仅限内容型插件」的约定不默认启用，由用户在商店显式开启。
-    //
-    // 0.3.0（specs/obsidian-vault-plugin-extraction.md §1/§4，剥离战役 B2）：
-    // - componentTypes 加 "ui" + manifest ui.surfaces 声明 app 级宿主面板 VaultView
-    //   （四视图，实现留 renderer 注册表，hostPanelId="vault" 命中 shared 白名单）；
-    // - hostServices 归属四服务（obsidian-vault / knowledge-index/query/review），
-    //   实现物理位置不变（host 进程内），仅商店/设置页归属展示与 B3 装配条件化消费；
-    // - uninstallKeepData=true（§6 D6-a 裁定，阶段二 §11-D6 升级为强制）：卸载保留
-    //   插件数据目录——P6 搬迁后该目录除 vault-config/vault-focus 外还含知识库
-    //   （索引库/向量/审核账本）+ 嵌入模型，rm 即全库丢失；重装「恢复」零损失；
-    // - 不声明 defaultEnabled——hooks 缺省启用维持 false（D1b，现状与约定均不变；
-    //   DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS 机械对照单测不动）。
-    // P1（specs/obsidian-vault-phase2-true-extraction.md §3/§10-P1）：追加 app 级常驻
-    // 知识服务生命周期声明（宿主启动拉起/宿主进程级 singleton/崩溃重启/退出收割，g1）。
-    // server 键 "knowledge" 对应 P3 落地的 manifest mcpServers.knowledge（§3 形态）；
-    // P3 之前清单无 mcpServers，启动链按声明缺 server 条目惰性跳过（不报错不拉起），
-    // P3 清单落地后本声明即刻生效。
-    //
-    // P3（§10-P3，manifest 0.3.0→0.4.0）：
-    // - knowledge 栈 + obsidian-vault 门面物理迁入插件包（C1/C2，逐文件 HEAD 对照），
-    //   本条 appService 声明自此实际生效（knowledge server 随宿主常驻拉起）；
-    // - runtimeTopLevelPaths 登记 onnxruntime-node 确定性子树（g7，browser-use sharp
-    //   同款纪律）：dist/binding.js 运行时 require onnxruntime-common（同版本钉死），
-    //   两棵子树缺任一棵都会在首次本地嵌入时 MODULE_NOT_FOUND；adm-zip/global-agent
-    //   仅其 postinstall 装期脚本使用，不进运行时闭包，不登记。模型文件（~24MB）不进
-    //   seed（首用下载落插件数据目录，§5b.9 语义原样）。desktop 打包态按目标平台重产
-    //   子树（bin/napi-v6 只保留目标平台），见 prepare-agent-node-bundle 的 stagedNativeRuntimes。
-    // P4（§4/§10-P4，manifest 0.4.0 就地补键——分支内未发版，不另起版本号）：
-    // - mcpServers.knowledge 追加 `alwaysLoad: true`（D15 建议值先行）：agent 工具
-    //   vault_search/vault_neighbors（C8 契约随迁 + evidence 工具内复验）随 server
-    //   常驻每会话 context 首发；deferred 收敛时在 manifest 加工具级
-    //   `tools.<name>.deferred: true`（P2 g3 机制）即可，无需改定义。
-    //   常驻占用差异已在 §9 已知差异⑧如实记录，不静默。
-    // P5（§2/§10-P5，manifest 0.4.0 分支内继续演进）：
-    // - ui.surfaces 从 `availability:"app"+hostPanelId` 切到 `availability:"session"+
-    //   server:"knowledge"+resourceUri:"ui://obsidian/panel.html"`（Vault webview 面板，
-    //   React 单文件内联 + ui://obsidian/data/* 只读资源面；上面 0.3.0 的 app 级宿主
-    //   面板形态自此失去声明来源，本体 hostPanel 机制死面由 P7 随 C4 拆除）；
-    // - requiredSeedPaths 增 dist/ui/panel.html（面板产物锚点）。
-    appService: { server: "knowledge" },
+    // Obsidian Vault 能力（本仓内置插件，实现全部在插件包内）：hooks（SessionStart 注入
+    // Vault 上下文、PermissionRequest 校验 Vault 内写入、UserPromptSubmit 注入焦点上下文）、
+    // knowledge MCP server（index/search/review）与 session 级沙箱面板。hooks 属可执行
+    // 副作用，按「defaultEnabled 仅限内容型插件」的约定不默认启用，由用户在商店显式开启；
+    // 不声明 defaultEnabled（DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS 的机械对照单测不受影响）。
+    // 宿主不再为它开任何平台扩展（分歧台账 80）：hooks 按清单里的 `node` 命令原样运行，
+    // 安装包里 PATH 上没有 node 时不运行；onnxruntime-node 不随桌面包发行，安装包里本地
+    // 语义嵌入降级为不可用（词法检索照常）。
     componentTypes: ["ui"],
-    hostServices: [
-      "obsidian-vault",
-      "knowledge-index",
-      "knowledge-query",
-      "knowledge-review",
-    ],
     listing: {
       author: ZAI_AUTHOR,
       category: "productivity",
@@ -446,15 +376,12 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "dist/hooks/permission-request.mjs",
       "dist/hooks/user-prompt-submit.mjs",
       "skills/obsidian/SKILL.md",
-      // 0.3.0 新增知识检索能力使用指南（VaultSearch 工具面 + 面板引导）；
-      // 漏校验正文会 seed 出 agent 拿不到新能力指导的残缺插件。
       "skills/obsidian-knowledge/SKILL.md",
       "package.json",
-      // P3：knowledge server 入口是常驻 appService 与会话级 MCP 的共同产物锚点，
-      // 缺失会 seed 出商店可见但工具面/面板都无法启动的残缺插件。
+      // knowledge server 入口（会话级 MCP 的产物锚点）：缺失会 seed 出工具面与面板
+      // 都无法启动的残缺插件。
       "dist/mcp/server.js",
-      // P5（§2/§10-P5）：session 级沙箱面板页面（manifest ui.surfaces[].resourceUri
-      // 指向 ui://obsidian/panel.html）；缺失会 seed 出面板入口存在但页面打不开的残缺插件。
+      // session 级沙箱面板页面（manifest ui.surfaces[].resourceUri 指向它）：缺失则面板打不开。
       "dist/ui/panel.html",
     ],
     rootCandidates: [
@@ -463,12 +390,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../obsidian-plugin",
       "../../../obsidian-plugin",
     ],
-    // P3（g7）：onnxruntime 确定性子树随插件发行（本地语义嵌入的 N-API 运行时）。
-    runtimeTopLevelPaths: [
-      "node_modules/onnxruntime-node",
-      "node_modules/onnxruntime-common",
-    ],
-    uninstallKeepData: true,
     version: "0.4.0",
   },
   {
@@ -550,7 +471,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Drora Guide",
       displayName_i18n: { "zh-CN": "Drora 使用指南" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/drora-guide/icon.png`,
+      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
         "zh-CN": "提供 Drora 配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
@@ -563,7 +484,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       },
     },
     name: "drora-guide",
-    requiredSeedPaths: OFFICIAL_DRORA_GUIDE_REQUIRED_SEED_PATHS,
+    requiredSeedPaths: OFFICIAL_ZCODE_GUIDE_REQUIRED_SEED_PATHS,
     rootCandidates: [
       "packages/drora-guide-plugin",
       "../drora-guide-plugin",
@@ -597,11 +518,11 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../design-plugin",
       "../../../design-plugin",
     ],
-    version: "0.7.2",
+    version: "0.8.0",
   },
   {
     // 产品决策：电脑控制回退为默认关闭，需用户在设置页显式开启。
-    // 因此这里不声明 defaultEnabled——computer-use 携带 SDK 客户端与系统 Helper 依赖，
+    // 因此这里不声明 defaultEnabled——computer-use 携带 MCP server 与系统 Helper 依赖，
     // 默认开启意味着每个新用户首启即注入整套工具集并拉起 Helper。
     // 「defaultEnabled 仅限内容型插件」的旧约定随之恢复完整。
     // 判定式是 enabledPlugins[id] ?? defaultEnabled：曾在设置页手动开过的用户已落盘
@@ -637,14 +558,19 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     runtimeTopLevelPaths: ["node_modules"],
     // 这里的 version 追踪上游 drora-cua runtime 版本，使插件 UI 展示、缓存路径、
     // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
-    // 0.6.5（2026-11-09 R4.1 解冻）：wrapper 与 manifest 已随 0.6.5 切段同步 bump，
-    // 冻结条件（插件资产与 0.6.5 对齐）已满足；版本一致性仍由
+    // 0.6.6（2026-11-21 原子晋升，批次 B4）：官方 App 3.19.1 引擎 0.6.5→0.6.6，
+    // 差分定谳为小增量（get_app_state 紧凑元数据副本进 content、错误/拒绝面
+    // structuredContent 镜像、buildId 钉扎 346289 等 7 处，详见
+    // packages/zcode-cua/upstream/zcode-cua-0.6.6.index.js 头注），功能增量已
+    // 全部对齐进引擎还原稿，wrapper 两点已由 B3 先行对齐 0.6.6；五点版本链
+    // （引擎 package.json/wrapper×2/definitions；producer plugin manifest 本仓
+    // 无此文件=官方仓布局专属）就此收口。版本一致性仍由
     // check-version-coherence.mjs --check 门禁锁定。
-    version: "0.6.5",
+    version: "0.6.6",
   },
   {
     // Drora Sites（技术方案 4）：Skill 指导 Agent 把项目改造并打包成 runner 可直接运行的产物包，
-    // 再用 scripts/drora-site.mjs（CLI）上传发布；commands/ 是 /site-* 斜杠命令。
+    // 再用 skills/site-deploy/scripts/drora-site.mjs（CLI，随 skill 目录分发）上传发布；commands/ 是 /site-* 斜杠命令。
     // 0.4.0 起自带 Sites 面板（UI plugin）：MCP server 与面板页面构建进 dist/，只给面板用，模型看不到
     // （docs/site/sites-panel.md）。默认开启，用户不必先去设置里打开就能让 Agent 部署站点。
     componentTypes: ["ui"],
@@ -660,7 +586,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       },
       examplePrompts: ["Deploy this project as a website"],
       examplePrompts_i18n: { "zh-CN": ["把这个项目部署成网站"] },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/drora-site/icon.png`,
+      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-site/icon.png`,
     },
     rootCandidates: [
       "packages/drora-site-plugin",
@@ -670,9 +596,9 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     requiredSeedPaths: [
       "commands/site-deploy.md",
-      "scripts/drora-site.mjs",
-      "scripts/stage.mjs",
-      "scripts/errors.mjs",
+      "skills/site-deploy/scripts/drora-site.mjs",
+      "skills/site-deploy/scripts/stage.mjs",
+      "skills/site-deploy/scripts/errors.mjs",
       "skills/site-deploy/SKILL.md",
       "skills/site-deploy/templates/static.sh",
       "skills/site-deploy/templates/static-server.mjs",
@@ -682,12 +608,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "dist/server.mjs",
       "dist/ui/panel.html",
     ],
-    // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：合并落入了上游 zcode-site-plugin
-    // 0.5.1 的 package/manifest，但 definition 侧停留在上游同样滞后的 0.5.0——这正是本
-    // 条目上方注释警示的「升版遗漏官方 seed 版本会继续加载旧缓存目录」形态（上游
-    // v3.18.0 树自带 def=0.5.0 与 package=0.5.1 的漂移，本仓三处一致门
-    // plugins.test「keeps every bundled plugin package, manifest, and seed version
-    // aligned」如实拦下）。def 版本对齐实际包版本 0.5.1；上游下版修 def 后无需回退。
+    // 与 package/manifest 和 SEA 的 0.5.1 对齐，避免继续使用旧版本缓存身份。
     version: "0.5.1",
   },
 ];
@@ -698,53 +619,9 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
 // 都必须把这个集合传给 discoverNodePlugins, 否则 defaultEnabled 不生效。
 export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   OFFICIAL_PLUGIN_DEFINITIONS.filter((definition) => definition.defaultEnabled).map(
-    (definition) => `${definition.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}`,
+    (definition) => `${definition.name}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE}`,
   ),
 );
-
-export function resolveOfficialPluginHostMcpServerNames(pluginId: string): string[] {
-  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-  );
-  return definition?.hostMcpServerNames ? [...definition.hostMcpServerNames] : [];
-}
-
-/** 宿主服务归属反查（§4.2 hostServices 键，与 hostMcpServerNames 同一查找口径）。 */
-export function resolveOfficialPluginHostServices(pluginId: string): string[] {
-  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-  );
-  return definition?.hostServices ? [...definition.hostServices] : [];
-}
-
-/**
- * app 级常驻服务声明反查（§6 g1，P1；与 hostServices 同一查找口径），未声明即 undefined。
- * 消费方是 bootstrap official-plugin-app-service 启动链。
- */
-export function resolveOfficialPluginAppService(
-  pluginId: string,
-): OfficialPluginAppServiceDeclaration | undefined {
-  const definition = OFFICIAL_PLUGIN_DEFINITIONS.find(
-    (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-  );
-  return definition?.appService;
-}
-
-/**
- * 定义级卸载数据保留解析（§6 D6-a 起源；阶段二 §11-D6 升级为强制）：声明 true 的
- * 插件（obsidian——数据目录含知识库+模型，rm 即全库丢失）**无条件保留**，显式
- * keepData:false 不生效；未声明插件回落「显式参数优先，缺省 false（删）」的全局语义。
- */
-export function resolveOfficialPluginUninstallKeepData(
-  pluginId: string,
-  explicit?: boolean,
-): boolean {
-  const forced =
-    OFFICIAL_PLUGIN_DEFINITIONS.find(
-      (candidate) => `${candidate.name}@${DRORA_OFFICIAL_PLUGIN_MARKETPLACE}` === pluginId,
-    )?.uninstallKeepData ?? false;
-  return forced || explicit === true;
-}
 
 /**
  * 官方插件由 host CLI 注入的 MCP（如 browser-use 的 `node_repl`）server name 不带 `plugin:` 前缀，

@@ -15,6 +15,7 @@ export function resolveDesktopProductionCleanPaths(cwd) {
   return [
     resolve(cwd, "out/main"),
     resolve(cwd, "out/host"),
+    resolve(cwd, "out/preinstalled-tools"),
     resolve(cwd, "out/preload"),
     resolve(cwd, "out/renderer"),
     // scheduler 也要清：tsup 打包态与 tsc 声明态产物会互相覆盖，陈旧 chunk 跨
@@ -30,8 +31,8 @@ export function resolveDesktopProductionCleanPaths(cwd) {
 }
 
 export async function cleanDesktopProductionOutput({ cwd }) {
-  if (process.env.DRORA_E2E_KEEP_BUILD_CACHE === "1") {
-    console.log("[build] DRORA_E2E_KEEP_BUILD_CACHE=1, skipping clean");
+  if (process.env.ZCODE_E2E_KEEP_BUILD_CACHE === "1") {
+    console.log("[build] ZCODE_E2E_KEEP_BUILD_CACHE=1, skipping clean");
     return;
   }
   // 生产构建之前如果已有开发态/旧生产态 out，tsup 不会主动删除过期 chunk。

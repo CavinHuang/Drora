@@ -43,9 +43,9 @@ function loadEnvFiles(): Record<string, string> {
     }
   }
   // 真实环境变量优先级最高
-  if (process.env.DRORA_ENV) vars.DRORA_ENV = process.env.DRORA_ENV;
-  if (process.env.DRORA_BASE_URL) vars.DRORA_BASE_URL = process.env.DRORA_BASE_URL;
-  if (process.env.VITE_DRORA_BASE_URL) vars.VITE_DRORA_BASE_URL = process.env.VITE_DRORA_BASE_URL;
+  if (process.env.ZCODE_ENV) vars.ZCODE_ENV = process.env.ZCODE_ENV;
+  if (process.env.ZCODE_BASE_URL) vars.ZCODE_BASE_URL = process.env.ZCODE_BASE_URL;
+  if (process.env.VITE_ZCODE_BASE_URL) vars.VITE_ZCODE_BASE_URL = process.env.VITE_ZCODE_BASE_URL;
   // OAuth origin/client_id 由 host runtime 读取；这里保留覆盖入口，方便开发构建时观察统一 env 来源。
   if (process.env.ZAI_OAUTH_CLIENT_ID) vars.ZAI_OAUTH_CLIENT_ID = process.env.ZAI_OAUTH_CLIENT_ID;
   if (process.env.ZAI_OAUTH_ORIGIN) vars.ZAI_OAUTH_ORIGIN = process.env.ZAI_OAUTH_ORIGIN;
@@ -68,9 +68,9 @@ function loadEnvFiles(): Record<string, string> {
 
 const env = loadEnvFiles();
 const { environment: droraEnv } = await loadBuiltinProviderConfig();
-// 安装包身份与后端环境分轴：DRORA_PREVIEW_IDENTITY=1 让生产后端的构建仍以 Drora Preview 身份打包运行。
-const droraProductFlavor = resolveDesktopProductFlavor({ ...process.env, DRORA_ENV: droraEnv });
-console.log(`[tsup] DRORA_ENV=${droraEnv} DRORA_PRODUCT_FLAVOR=${droraProductFlavor}`);
+// 安装包身份与后端环境分轴：ZCODE_PREVIEW_IDENTITY=1 让生产后端的构建仍以 Drora Preview 身份打包运行。
+const droraProductFlavor = resolveDesktopProductFlavor({ ...process.env, ZCODE_ENV: droraEnv });
+console.log(`[tsup] ZCODE_ENV=${droraEnv} ZCODE_PRODUCT_FLAVOR=${droraProductFlavor}`);
 
 function parseCsvEnv(value: string | undefined): string[] {
   return (value ?? "")
@@ -108,10 +108,10 @@ export function resolveBuildRemoteCdnReleaseRoots(runtimeEnv: Record<string, str
 export function resolveBuildPackagedAgentTelemetryEnv(
   runtimeEnv: Record<string, string | undefined>,
 ): Record<string, string> {
-  const endpoint = runtimeEnv.DRORA_PACKAGED_AGENT_OTEL_ENDPOINT?.trim();
-  const headers = runtimeEnv.DRORA_PACKAGED_AGENT_OTEL_HEADERS?.trim();
+  const endpoint = runtimeEnv.ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT?.trim();
+  const headers = runtimeEnv.ZCODE_PACKAGED_AGENT_OTEL_HEADERS?.trim();
   const serviceName =
-    runtimeEnv.DRORA_PACKAGED_AGENT_OTEL_SERVICE_NAME?.trim() || "drora-cli-agent";
+    runtimeEnv.ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME?.trim() || "drora-cli-agent";
 
   if (!endpoint && !headers) {
     if (
@@ -124,37 +124,37 @@ export function resolveBuildPackagedAgentTelemetryEnv(
   }
   if (!endpoint || !headers) {
     throw new Error(
-      "DRORA_PACKAGED_AGENT_OTEL_ENDPOINT and DRORA_PACKAGED_AGENT_OTEL_HEADERS must be configured together",
+      "ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT and ZCODE_PACKAGED_AGENT_OTEL_HEADERS must be configured together",
     );
   }
   if (endpoint.length > 2_048) {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_ENDPOINT exceeds 2048 characters");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT exceeds 2048 characters");
   }
   if (headers.length > 8_192 || /[\r\n]/u.test(headers)) {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_HEADERS is invalid");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_HEADERS is invalid");
   }
   if (!/^[A-Za-z0-9._:-]{1,128}$/u.test(serviceName)) {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_SERVICE_NAME is invalid");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_SERVICE_NAME is invalid");
   }
 
   let parsedEndpoint: URL;
   try {
     parsedEndpoint = new URL(endpoint);
   } catch {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_ENDPOINT must be a valid HTTP(S) URL");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT must be a valid HTTP(S) URL");
   }
   if (
     !["http:", "https:"].includes(parsedEndpoint.protocol) ||
     parsedEndpoint.username ||
     parsedEndpoint.password
   ) {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_ENDPOINT must be a valid HTTP(S) URL");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT must be a valid HTTP(S) URL");
   }
   if (
-    resolveDroraEnv(runtimeEnv.DRORA_ENV) === "production" &&
+    resolveDroraEnv(runtimeEnv.ZCODE_ENV) === "production" &&
     parsedEndpoint.protocol !== "https:"
   ) {
-    throw new Error("DRORA_PACKAGED_AGENT_OTEL_ENDPOINT must use HTTPS in production");
+    throw new Error("ZCODE_PACKAGED_AGENT_OTEL_ENDPOINT must use HTTPS in production");
   }
 
   return {
@@ -163,7 +163,7 @@ export function resolveBuildPackagedAgentTelemetryEnv(
     OTEL_SERVICE_NAME: serviceName,
     // 只有打进正式 Desktop 安装包的 Agent 才能由构建链可信判定为 packaged；
     // source/development_bundle 不在运行时猜测，未显式注入时保持 unknown。
-    DRORA_TELEMETRY_RUNTIME_DISTRIBUTION: "packaged",
+    ZCODE_TELEMETRY_RUNTIME_DISTRIBUTION: "packaged",
   };
 }
 
@@ -171,7 +171,7 @@ export function resolveDesktopTsupBundleSecurityOptions(
   runtimeEnv: Record<string, string | undefined> = process.env,
 ) {
   const isProduction = runtimeEnv.NODE_ENV === "production";
-  const isE2ECoverageBuild = runtimeEnv.DRORA_E2E_COVERAGE === "1";
+  const isE2ECoverageBuild = runtimeEnv.ZCODE_E2E_COVERAGE === "1";
   return {
     // 发布包的 main/host/preload 之前没有随 NODE_ENV=production 压缩，
     // 产物保留大量源码注释与格式化换行，增加逆向和内部实现暴露风险。
@@ -197,29 +197,36 @@ export function applyDesktopTsupEsbuildSecurityOptions(options: DesktopTsupEsbui
 
 const desktopTsupBundleSecurityOptions = resolveDesktopTsupBundleSecurityOptions();
 
+export function resolvePreinstalledToolsTestBuild(
+  env: Record<string, string | undefined>,
+): boolean {
+  return env.VITE_ZCODE_E2E_STORE_BRIDGE === "1";
+}
+
 function createSharedDefines() {
   return {
+    __ZCODE_PREINSTALL_TEST_BUILD__: JSON.stringify(resolvePreinstalledToolsTestBuild(process.env)),
     // 第二轮 R7.1：还原 CUA 信任门的编译期折叠常量（官方 out/host 同款折叠）。
     // zcode-cua 豁免区 trust-policy 读 __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__，此前只有
     // Helper SEA（build-cua-helper-app.mjs）折叠、host bundle 缺 define 回退 NODE_ENV
     // 判定，生产折叠语义缺失；生产构建折叠 false=非 dev（与官方产品 bundle 一致）。
     __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__: JSON.stringify(process.env.NODE_ENV !== "production"),
-    __DRORA_VERSION__: JSON.stringify(buildMetadata.appVersion),
-    __DRORA_MIN_COMPATIBLE_VERSION__: JSON.stringify(buildMetadata.minCompatibleVersion),
-    __DRORA_COMMIT__: JSON.stringify(buildMetadata.buildCommitId),
-    __DRORA_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
-    __DRORA_ENV__: JSON.stringify(droraEnv),
-    __DRORA_PRODUCT_FLAVOR__: JSON.stringify(droraProductFlavor),
+    __ZCODE_VERSION__: JSON.stringify(buildMetadata.appVersion),
+    __ZCODE_MIN_COMPATIBLE_VERSION__: JSON.stringify(buildMetadata.minCompatibleVersion),
+    __ZCODE_COMMIT__: JSON.stringify(buildMetadata.buildCommitId),
+    __ZCODE_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
+    __ZCODE_ENV__: JSON.stringify(droraEnv),
+    __ZCODE_PRODUCT_FLAVOR__: JSON.stringify(droraProductFlavor),
     ...buildTimeConfigDefines,
     // Computer Use Helper build identity — helperInstaller 读它决定下载哪个 Helper bundle。
     // 缺失时 installer 抛 "Packaged Drora is missing its embedded Computer Use Helper build identity"。
-    // CI 构建时通过 DRORA_CUA_HELPER_BUILD_ID env 注入；dev 为空串走兜底（dev helper 不走下载）。
-    __DRORA_CUA_HELPER_BUILD_ID__: JSON.stringify(
-      process.env.DRORA_CUA_HELPER_BUILD_ID?.trim() ?? "",
+    // CI 构建时通过 ZCODE_CUA_HELPER_BUILD_ID env 注入；dev 为空串走兜底（dev helper 不走下载）。
+    __ZCODE_CUA_HELPER_BUILD_ID__: JSON.stringify(
+      process.env.ZCODE_CUA_HELPER_BUILD_ID?.trim() ?? "",
     ),
     // Bugfix: remote runtime CDN 根之前硬编码在 main bundle 里，OSS/CDN 切换必须改代码。
     // 这里改成构建期从 CI 的 CDN_DOMAIN/OSS_PATH_PREFIX 注入；没有配置时保留旧默认。
-    __DRORA_REMOTE_CDN_RELEASE_ROOTS__: JSON.stringify(resolveBuildRemoteCdnReleaseRoots(env)),
+    __ZCODE_REMOTE_CDN_RELEASE_ROOTS__: JSON.stringify(resolveBuildRemoteCdnReleaseRoots(env)),
   };
 }
 
@@ -228,15 +235,13 @@ function createMainDefines() {
     ...createSharedDefines(),
     // 正式安装包无法继承 GitLab Runner 或开发终端环境。这里只把 CI 提供的低权限写入配置
     // 编译进 Desktop Main，再由既有 Main -> Host -> Agent 安全边界定向传递。
-    __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__: JSON.stringify(
+    __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__: JSON.stringify(
       resolveBuildPackagedAgentTelemetryEnv(process.env),
     ),
   };
 }
 
 const desktopNodeRuntimeExternals = [
-  // 本机语义模型二进制按运行平台加载，禁止内联平台专属 .node 资源。
-  "onnxruntime-node",
   // WebP 宠物图集完整解码复用生产依赖；libvips 平台二进制必须通过原包解析。
   "sharp",
   "electron",
@@ -267,6 +272,7 @@ export default defineConfig([
     name: "main",
     entry: {
       "main/index": "src/main/index.ts",
+      "preinstalled-tools/process": "src/preinstalled-tools/process.ts",
       "main/browserWebmRecorder": "src/main/browserView/electronBrowserWebmRecorder.ts",
       "main/droraDataSizeWorker": "src/main/droraDataSizeWorker.ts",
       // 资源管理器「存储」tab 的扫描 Worker：main 持有 StorageService，遍历放独立线程，供 new Worker(new URL()) 解析。
@@ -320,8 +326,6 @@ export default defineConfig([
       "preload/cuaPermissionPanel": "src/preload/cuaPermissionPanel.ts",
       "preload/pluginSandbox": "src/preload/pluginSandbox/index.ts",
       "preload/desktopPet": "src/preload/desktopPet.ts",
-      // §5.5 流式听写悬浮指示窗：最小桥（Transcript/State 订阅 + stop/show/hide 事件）。
-      "preload/voice-transcript-preload": "src/preload/voice-transcript-preload.ts",
     },
     outDir: "out",
     format: "cjs",
@@ -340,7 +344,7 @@ export default defineConfig([
     ...desktopTsupBundleSecurityOptions,
   },
   {
-    // 插件 iframe 内的 window.drora / window.openai 别名脚本（官方 ext-apps `App` 上的薄封装）：IIFE、浏览器平台，
+    // 插件 iframe 内的 window.zcode / window.openai 别名脚本（官方 ext-apps `App` 上的薄封装）：IIFE、浏览器平台，
     // 由 drora-sandbox:// protocol handler 同源服务。
     name: "plugin-sandbox-alias",
     loader: { ".css": "text" },

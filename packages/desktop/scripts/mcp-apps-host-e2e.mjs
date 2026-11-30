@@ -23,19 +23,11 @@ const output = options.outputDir
 await mkdir(output, { recursive: true });
 process.stdout.write(`[mcp-apps-host-e2e] artifacts: ${output}\n`);
 const fixture = join(desktop, "scripts/mcp-apps-host-fixture");
-const showcaseServer = process.env.DRORA_SHOWCASE_SERVER;
-// P5（specs/obsidian-vault-phase2-true-extraction.md §10-P5 沙箱页面 e2e）：
-// 真实 knowledge server（obsidian-plugin dist/mcp/server.js）+ 真实构建面板。
-const obsidianServer = process.env.DRORA_OBSIDIAN_SERVER;
-if (process.argv.includes("--obsidian-only")) {
-  if (!obsidianServer)
-    throw new Error("Set DRORA_OBSIDIAN_SERVER to the built obsidian-plugin dist/mcp/server.js");
-  await access(obsidianServer);
-}
+const showcaseServer = process.env.ZCODE_SHOWCASE_SERVER;
 if (process.argv.includes("--showcase-only")) {
   if (!showcaseServer)
     throw new Error(
-      "Set DRORA_SHOWCASE_SERVER to the built Showcase dist/server.mjs from drora-plugins",
+      "Set ZCODE_SHOWCASE_SERVER to the built Showcase dist/server.mjs from drora-plugins",
     );
   await access(showcaseServer);
 }
@@ -146,7 +138,6 @@ await Promise.all([
   bundle(join(fixture, "main.ts"), "main.cjs", "node"),
   bundle(join(fixture, "chain-main.ts"), "chain-main.cjs", "node"),
   bundle(join(fixture, "showcase-main.ts"), "showcase-main.cjs", "node"),
-  bundle(join(fixture, "obsidian-main.ts"), "obsidian-main.cjs", "node"),
   bundle(join(desktop, "src/renderer/src/plugin-sandbox/alias.ts"), "plugin-sandbox-alias.js"),
   bundle(join(fixture, "sampling-main.ts"), "sampling-main.cjs", "node"),
   bundle(join(fixture, "managed-empty-main.ts"), "managed-empty-main.cjs", "node"),
@@ -200,9 +191,9 @@ for (const mode of modes) {
   await new Promise((accept, reject) => {
     const env = { ...process.env };
     if (process.argv.includes("--photocraft-background-only")) {
-      if (!env.DRORA_PHOTOCRAFT_SERVER)
-        throw new Error("Set DRORA_PHOTOCRAFT_SERVER to the built PhotoCraft dist/server.mjs");
-      env.DRORA_PHOTOCRAFT_ONLY = "1";
+      if (!env.ZCODE_PHOTOCRAFT_SERVER)
+        throw new Error("Set ZCODE_PHOTOCRAFT_SERVER to the built PhotoCraft dist/server.mjs");
+      env.ZCODE_PHOTOCRAFT_ONLY = "1";
     }
     delete env.ELECTRON_RUN_AS_NODE;
     const launch = resolveMcpAppsHostLaunch(
@@ -216,16 +207,14 @@ for (const mode of modes) {
         mode === "managed" ||
         mode === "rows" ||
         mode === "sampling" ||
-        mode === "showcase" ||
-        mode === "obsidian"
+        mode === "showcase"
           ? [
               join(output, `${mode}-main.cjs`),
               output,
               join(output, `${mode}-profile`),
               process.execPath,
               join(root, "apps/drora-cli/packages/cli/dist/drora.cjs"),
-              // P5：obsidian 模式的第 5 参是 knowledge server 脚本（DRORA_OBSIDIAN_SERVER）。
-              mode === "obsidian" ? (obsidianServer ?? "") : (showcaseServer ?? ""),
+              showcaseServer ?? "",
             ]
           : mode === "managed-empty"
             ? [join(output, "managed-empty-main.cjs"), output, join(output, "managed-profile")]
@@ -245,13 +234,9 @@ for (const mode of modes) {
         child.kill("SIGKILL");
         reject(new Error(`Electron fixture timed out (${mode})`));
       },
-      // P5 obsidian：真实 knowledge server 冷索引（FTS 建库 + lookup 轮询）放宽到 8 分钟；
-      // P8（spec §10-P8 E2E 重写）追加 R1/R2/R3/R7/G28 等价场景（含 receipt 三态链）后
-      // 上调到 12 分钟。managed 180s 为上游 v3.18.0 新增（真实冷恢复整组耗时上限）。
-      mode === "obsidian"
-        ? 720_000
-        : mode === "background"
-          ? process.env.DRORA_PHOTOCRAFT_SERVER
+      // managed 180s 为上游 v3.18.0 新增（真实冷恢复整组耗时上限）。
+      mode === "background"
+        ? process.env.ZCODE_PHOTOCRAFT_SERVER
             ? 300_000
             : 180_000
           : mode === "managed"

@@ -54,8 +54,8 @@ export function createAllE2ECoverageRunPlan({
     ],
     env: {
       ...env,
-      DRORA_E2E_COVERAGE: "1",
-      DRORA_E2E_MANUAL_REVIEW: "1",
+      ZCODE_E2E_COVERAGE: "1",
+      ZCODE_E2E_MANUAL_REVIEW: "1",
     },
     notes: upstreamReady
       ? []

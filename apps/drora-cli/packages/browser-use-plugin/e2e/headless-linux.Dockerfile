@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --filter @drora/browser-use-plugin...
 RUN pnpm --dir apps/drora-cli --filter @drora/browser-use-plugin... build
 
 ENV DISPLAY=""
-ENV DRORA_HEADLESS_BROWSER_E2E_EXECUTABLE=/usr/bin/chromium
-ENV DRORA_HEADLESS_BROWSER_E2E_REQUIRED=1
+ENV ZCODE_HEADLESS_BROWSER_E2E_EXECUTABLE=/usr/bin/chromium
+ENV ZCODE_HEADLESS_BROWSER_E2E_REQUIRED=1
 
 CMD ["pnpm", "--dir", "apps/drora-cli", "--filter", "@drora/browser-use-plugin", "exec", "vitest", "run", "test/headless-browser.e2e.test.ts"]

@@ -129,7 +129,7 @@ export const vaultTools: ToolSpec[] = [
   {
     name: "vault_configure",
     description:
-      "显式授权一个根目录并写共享配置（根必须真实存在；根目录选择经宿主 drora/openDirectoryPicker 取路径后调用；锚点 IObsidianVaultService.configureVault）。",
+      "显式授权一个根目录并写共享配置（根必须真实存在；根目录路径由用户提供；锚点 IObsidianVaultService.configureVault）。",
     schema: vaultConfigureInputSchema,
     needsDataPlane: true,
     handler: async (args, context) => {

@@ -4,7 +4,7 @@
 // ＝ win CUA 复活，三断同修实证。
 //
 // 链路（镜像切段 ensureWindowsHelperForked 的真实组装）：
-//   1. recipe：root=runtime/cua-helper（DRORA_CUA_DEV_ROOT 同源契约：package.json
+//   1. recipe：root=runtime/cua-helper（ZCODE_CUA_DEV_ROOT 同源契约：package.json
 //      droraCuaRuntime 指认 entry+addon），command=ELECTRON 宿主 + ELECTRON_RUN_AS_NODE=1；
 //   2. argv 契约（官方 :34053-34090）：entry --socket \\.\pipe\<name> --parent-pid <pid>；
 //   3. 等控制协议（zcode-cua-windows-dev/v1）stdout 行 transport_ready → ready；

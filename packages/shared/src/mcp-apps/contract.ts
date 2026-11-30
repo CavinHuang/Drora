@@ -24,7 +24,7 @@ export function buildMcpAppsClientCapabilities(): {
 }
 
 /** 宿主 hostInfo.name；hostInfo.version 只供页面 feature detect，与应用版本无关。 */
-export const MCP_APPS_HOST_NAME = "drora";
+export const MCP_APPS_HOST_NAME = "zcode";
 export const MCP_APPS_HOST_VERSION = "1";
 /** `ui/initialize` 握手超时（端口到达起算）与卸载前 `ui/resource-teardown` 的等待上限。 */
 export const MCP_APPS_HANDSHAKE_TIMEOUT_MS = 15_000;
@@ -125,12 +125,12 @@ export const MCP_APPS_RESOURCE_URI_MAX_CHARS = 2048;
 /**
  * `display.ui.structuredContent` / `widgetMeta` / `content` 的持久化上限（JSON 文本的 UTF-8 字节）。
  * 超限不截断字符串（半截 JSON 没有意义）：字段整个省略，`truncated: true` 且 `truncatedBytes` 记被丢弃的字节数；
- * 页面侧 `toolOutput` 为 null、`toolResponseMetadata["drora/truncated"] = { bytes }`，可用 tools/call 重取。
+ * 页面侧 `toolOutput` 为 null、`toolResponseMetadata["zcode/truncated"] = { bytes }`，可用 tools/call 重取。
  */
 export const MCP_APPS_STRUCTURED_CONTENT_MAX_BYTES = 64 * 1024;
 export const MCP_APPS_WIDGET_META_MAX_BYTES = 16 * 1024;
 export const MCP_APPS_CONTENT_MAX_BYTES = 32 * 1024;
-export const MCP_APPS_TRUNCATED_META_KEY = "drora/truncated";
+export const MCP_APPS_TRUNCATED_META_KEY = "zcode/truncated";
 /** host 侧接受的 `ui://` HTML 上限与 mimeType 白名单（规范只认带 profile 的；无 profile 的 text/html 是有意的宽松超集）。 */
 // 官方 pdf-server 示例的单文件页面（内联 pdf.js）就有 4.3 MB，4 MiB 会把它拒掉；放到 16 MiB。
 export const MCP_APPS_HTML_MAX_BYTES = 16 * 1024 * 1024;
@@ -151,20 +151,20 @@ export {
  * `hostCapabilities.experimental` 里 Drora 扩展的键。官方 SDK 的 zod 会剥掉标准位之外的未知能力键，
  * 扩展一律放 experimental（规范预留位），页面按键 feature detect。
  */
-export const MCP_APPS_WIDGET_STATE_EXPERIMENTAL_KEY = "drora/widgetState";
-export const MCP_APPS_RESOURCE_SUBSCRIBE_EXPERIMENTAL_KEY = "drora/resourceSubscribe";
-export const MCP_APPS_SURFACE_EXPERIMENTAL_KEY = "drora/surface";
+export const MCP_APPS_WIDGET_STATE_EXPERIMENTAL_KEY = "zcode/widgetState";
+export const MCP_APPS_RESOURCE_SUBSCRIBE_EXPERIMENTAL_KEY = "zcode/resourceSubscribe";
+export const MCP_APPS_SURFACE_EXPERIMENTAL_KEY = "zcode/surface";
 /**
  * 宿主允许插件文档内部创建子 frame（srcdoc / about:blank 预览、声明的 frameDomains）而不把它当作页面重载撤销实例。
  * 旧宿主会在子 frame 导航时停止页面；需要嵌套预览的插件据此键降级，而不是创建 frame 后被释放。
  */
-export const MCP_APPS_NESTED_FRAMES_EXPERIMENTAL_KEY = "drora/nestedFrames";
+export const MCP_APPS_NESTED_FRAMES_EXPERIMENTAL_KEY = "zcode/nestedFrames";
 /**
  * Drora 扩展方法 `ui/set-widget-state { widgetState }`（MCP Apps 无 widgetState）：页面把界面状态交给宿主
- * renderer 内存保存（不持久化，会话内重挂载可恢复）；初值经 hostContext 的 `drora/widgetState` 键随握手下发。
+ * renderer 内存保存（不持久化，会话内重挂载可恢复）；初值经 hostContext 的 `zcode/widgetState` 键随握手下发。
  */
 export const MCP_APPS_SET_WIDGET_STATE_METHOD = "ui/set-widget-state";
-export const MCP_APPS_WIDGET_STATE_CONTEXT_KEY = "drora/widgetState";
+export const MCP_APPS_WIDGET_STATE_CONTEXT_KEY = "zcode/widgetState";
 
 /** 宿主 renderer ↔ relay shell 之间唯一一条 MessageChannel 的名字；上面跑原始 JSON-RPC（官方 AppBridge / App）。 */
 export const PLUGIN_SANDBOX_PORT_NAME = "plugin-sandbox-rpc";

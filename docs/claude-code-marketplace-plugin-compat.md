@@ -52,7 +52,7 @@ Drora 需要最大努力兼容 Claude Code Marketplace 插件，但不能把 Cla
 
 `marketplace` 和 `source` 是两条不同的轴，不能混用：
 
-- `marketplace` 表示插件身份所属的市场，例如 `drora-plugins-official`、
+- `marketplace` 表示插件身份所属的市场，例如 `zcode-plugins-official`、
   `claude-plugins-official`、`inline` 或自定义 marketplace id。
 - `source` 表示当前本地加载位置/来源，例如 `official`、`inline`、`cache`。
 
@@ -91,7 +91,7 @@ marketplace id，例如 `claude-plugins-official`。
 `cache` 是可替换安装产物，`data` 是插件持久数据。卸载插件时默认移除安装
 产物，不删除 `data`；只有显式 purge 才删除 `data`。
 
-Drora 自己的 `drora-plugins-official` 是唯一官方市场：随安装包 seed 的内置目录分片与
+Drora 自己的 `zcode-plugins-official` 是唯一官方市场：随安装包 seed 的内置目录分片与
 官方 CDN source 下发的目录分片按插件名合并为同一个 marketplace manifest，冲突时
 CDN 市场条目优先。Claude 官方 `claude-plugins-official` 只内置 marketplace source，
 第一次展示、安装或校验时按需刷新 catalog；刷新失败必须返回诊断并保留插件管理页可用，
@@ -109,7 +109,7 @@ CDN 市场条目优先。Claude 官方 `claude-plugins-official` 只内置 marke
 - 设置页首次加载、市场详情、校验等会懒加载 Claude catalog 的路径同样受 30 秒预算保护；
   已有本地 manifest 时继续离线读取，不为概览读取强制联网。
 - 所有 marketplace catalog、Claude 图标和 GitHub Archive 的 HTTP 请求必须经过统一的
-  Web HTTP egress adapter，遵守 `DRORA_HTTP_PROXY` / `DRORA_NO_PROXY`，并在 Agent 封存
+  Web HTTP egress adapter，遵守 `ZCODE_HTTP_PROXY` / `ZCODE_NO_PROXY`，并在 Agent 封存
   用户 shell 后回退使用捕获的系统代理；禁止这些路径直接调用未配置代理的原生 `fetch`。
 - 该预算只约束 Claude **marketplace catalog**。用户实际安装的第三方插件源仍按其自身
   source 类型执行，不把 catalog 超时误当作插件安装超时。

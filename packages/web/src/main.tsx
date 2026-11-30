@@ -45,7 +45,6 @@ import { WebCallbackPage } from "./auth/WebCallbackPage.js";
 import { WebLoginPage } from "./auth/WebLoginPage.js";
 import { createWebAuthService } from "./auth/webAuthService.js";
 import { WEB_ZAI_OAUTH_CONFIG, resolveWebAuthDevReturnTo } from "./auth/webZaiOAuthConfig.js";
-import { parseOAuthState, resolveSafeAppReturnTo } from "./auth/oauthStateCodec.js";
 import {
   ConversationShareLandingLoader,
   ConversationShareLandingStatus,
@@ -228,7 +227,6 @@ function resolveWebThemePreference(defaultTheme: Theme = WEB_REMOTE_CONTROL_DEFA
   document.documentElement.classList.toggle("theme-zai-dark", appliedTheme === "zai-dark");
 }
 
-
 const root = createRoot(document.getElementById("root")!);
 const webAuthService = createWebAuthService();
 let isPageUnloading = false;
@@ -297,10 +295,8 @@ function isWebOAuthCallback(params: URLSearchParams): boolean {
 
 function renderWebAuthCallbackPage(): void {
   document.title = "Drora - Web Remote Control Sign In";
-  const callbackState = parseOAuthState(
-    new URLSearchParams(window.location.search).get("state") ?? "",
-  );
-  const safeRetryTarget = resolveSafeAppReturnTo(callbackState?.app_return_to);
+  // 区域登录的 state 来自服务端，回跳地址只记在 pending 里；必须在 handleCallback 取出前读取。
+  const safeRetryTarget = webAuthService.resolveCallbackReturnTo(window.location.href);
   root.render(
     <WebCallbackPage
       authService={webAuthService}
@@ -334,7 +330,7 @@ async function renderConversationSharePage(): Promise<void> {
   }
 
   const endpointOrigin =
-    import.meta.env.VITE_DRORA_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim().replace(/\/+$/u, "") || window.location.origin;
   const mockMode =
     import.meta.env.DEV && import.meta.env.VITE_CONVERSATION_SHARE_PREVIEW_MOCK === "true";
   // Share 加载失败不能只有通用 network 文案：需要区分 mock、endpoint 配置或跨域 fetch。
@@ -633,7 +629,6 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
         "fileService.applyWorkspaceFileSearchIgnoreTransform",
       ),
       writeWorkspaceFileSearchIgnore: unsupported("fileService.writeWorkspaceFileSearchIgnore"),
-
       readDesignSourceFile: unsupported("fileService.readDesignSourceFile"),
       writeDesignSourceFile: unsupported("fileService.writeDesignSourceFile"),
     },
@@ -745,6 +740,7 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
         pluginStoreOrder: null,
         zsrcUrl: null,
         uiPluginRecommendations: [],
+        draftModelMigration: null,
       }),
     }),
     // 手机 Web 未连接 shared-host attachment 时禁止直连 scenes HTTP；返回空配置保持首页可用。
@@ -821,15 +817,15 @@ export function createHomeOnlyWebRemoteControlServices(): RootServices {
 }
 
 function resolveExternalRelayWsUrl(): string {
-  // Drora 部署适配：优先托管 relay 解析，其次 VITE_DRORA_* 环境覆盖，最后回落当前 origin。
+  // Drora 部署适配：优先托管 relay 解析，其次 VITE_ZCODE_* 环境覆盖，最后回落当前 origin。
   const hostedUrl = resolveHostedRemoteRelayUrl(window.location);
   if (hostedUrl) return hostedUrl;
   const endpointOrigin =
-    import.meta.env.VITE_DRORA_BASE_URL?.trim() ||
-    import.meta.env.VITE_DRORA_ENDPOINT_ORIGIN?.trim();
+    import.meta.env.VITE_ZCODE_BASE_URL?.trim() ||
+    import.meta.env.VITE_ZCODE_ENDPOINT_ORIGIN?.trim();
   return resolveWebRemoteControlRelayWsUrl({
     endpointOrigin,
-    overrideUrl: import.meta.env.VITE_DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL,
+    overrideUrl: import.meta.env.VITE_ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL,
   });
 }
 

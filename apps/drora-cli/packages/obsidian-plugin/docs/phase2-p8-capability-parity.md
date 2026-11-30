@@ -5,6 +5,10 @@
 等价基准 = git HEAD `bf872a6c0`（阶段一起点，本体实现形态）。
 执行日期 2026-11-12；全部命令走 pinned pnpm（`.zcode/toolchain-bin/pnpm`）真实执行。
 
+> **2026-11-29 裁定（分歧台账 80）**：本文记录的宿主侧依赖——appService 常驻启动、g9 面板动作桥、
+> onnxruntime 随包、卸载保留数据、对话里的引用渲染——已在宿主侧全部撤销。本文保留作当时的验收记录，
+> 其中涉及这些依赖的场景不再是现行行为。
+
 ## 1. 逐节复跑结果（obsidian-knowledge.md 验收映射 × HEAD 基准）
 
 | spec 节            | HEAD 基准形态                                        | 阶段二形态复跑（命令与结果）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 结论 |
@@ -84,7 +88,7 @@ hostContext 跟随（en 文案断言与 zh 并列收录）。
 ## 5. 基线失败如实记录（非 obsidian 阶段二引入，均已归属）
 
 - bootstrap 包 vitest 6 用例失败：official-command-endpoint（**HEAD 证据**：
-  `endpoint.ts:141` 已是 `X-Drora-App-Version` 而测试期望 `x-zcode-app-version`——
+  `endpoint.ts:141` 已是 `X-ZCode-App-Version` 而测试期望 `x-zcode-app-version`——
   HEAD bf872a6c0 改名战役漏改测试，工作区无 diff）；protocol-slash-commands
   （`vi is not defined`，测试文件自身缺 import）；persona-protocol / session-facade /
   workflow-fault-matrix（时序类）。六个文件零工作区改动，与 obsidian 战役无交集。

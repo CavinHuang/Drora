@@ -5,9 +5,9 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { rootCertificates } from "node:tls";
 import {
-  DRORA_AGENT_CA_CERT_ENV_KEY,
-  DRORA_HTTP_PROXY_ENV_KEY,
-  DRORA_NO_PROXY_ENV_KEY,
+  ZCODE_AGENT_CA_CERT_ENV_KEY,
+  ZCODE_HTTP_PROXY_ENV_KEY,
+  ZCODE_NO_PROXY_ENV_KEY,
 } from "@drora/shared";
 import { Proxy } from "http-mitm-proxy";
 import type { IContext } from "http-mitm-proxy";
@@ -30,7 +30,7 @@ export const DEFAULT_E2E_NETWORK_CAPTURE_NO_PROXY = [
   "zcode.z.ai",
   // Plugin 商店原始图标 CDN 不需要进入模型请求抓包；直连也避免 Electron MITM 证书导致图片回退。
   "cdn-zcode.z.ai",
-  "cdn.drora-ai.com",
+  "cdn.zcode-ai.com",
 ].join(",");
 export interface E2ENetworkCaptureRecord {
   completedAt?: string;
@@ -726,9 +726,9 @@ function buildProxyEnv(
     SSL_CERT_FILE: caBundlePath,
     // Bugfix: agent provider fetch 会过滤标准 HTTP_PROXY/HTTPS_PROXY，只认
     // Drora 显式网络出口配置；否则真实模型请求会直连上游，capture artifact 为空。
-    [DRORA_AGENT_CA_CERT_ENV_KEY]: caCertPath,
-    [DRORA_HTTP_PROXY_ENV_KEY]: proxyUrl,
-    [DRORA_NO_PROXY_ENV_KEY]: noProxy,
+    [ZCODE_AGENT_CA_CERT_ENV_KEY]: caCertPath,
+    [ZCODE_HTTP_PROXY_ENV_KEY]: proxyUrl,
+    [ZCODE_NO_PROXY_ENV_KEY]: noProxy,
   };
 }
 

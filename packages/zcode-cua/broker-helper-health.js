@@ -1,1 +1,1 @@
-export { callBrokerMethod, probeHelperHealth } from "./broker/index.js";
+export { callBrokerMethod, probeHelperHealth } from "./broker.js";

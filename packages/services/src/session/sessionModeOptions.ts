@@ -1,8 +1,5 @@
 import type { DroraConfigOption, DroraProvider, DroraTaskMode } from "@drora/shared";
 
-// 原版 bundle（chunk-NKOHJ4QI.js @618632 附近）canonical 集合为 10 值——含 legacy
-// permissionMode 词（default/acceptEdits/dontAsk/bypassPermissions）。本地持久化的
-// 旧数据可能携带这些词，按原版逐值恢复（批 3 审查 P3-1）。
 const CANONICAL_SESSION_MODES = new Set<DroraTaskMode>([
   "default",
   "yolo",
@@ -15,10 +12,6 @@ const CANONICAL_SESSION_MODES = new Set<DroraTaskMode>([
   "bypassPermissions",
   "autoEdit",
   "build",
-  "default",
-  "acceptEdits",
-  "dontAsk",
-  "bypassPermissions",
 ]);
 
 function readTrimmedString(value: unknown): string | undefined {

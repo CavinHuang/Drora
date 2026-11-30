@@ -270,7 +270,7 @@ git commit -m "fix(remote): await WSL server process shutdown"
 
 **Interfaces:**
 - Produces: `RemoteAgentOwnerRegistry` with `registerAgent`, `unregisterAgent`, `reapDeadOwners`, and `dispose`.
-- Consumes: `DRORA_REMOTE_OWNER_ID`, `DRORA_REMOTE_OWNER_KIND`, and an owner registry root under `$HOME/.drora/server/owners`.
+- Consumes: `ZCODE_REMOTE_OWNER_ID`, `ZCODE_REMOTE_OWNER_KIND`, and an owner registry root under `$HOME/.drora/server/owners`.
 
 - [ ] **Step 1: Write failing registry tests**
 

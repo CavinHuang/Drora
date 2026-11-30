@@ -80,8 +80,8 @@ export class E2EFailureArtifactCollector {
   constructor(options: E2EFailureArtifactCollectorOptions) {
     this.artifactDir = resolve(options.artifactDir);
     this.browser = options.browser;
-    this.enabled = options.enabled ?? process.env.DRORA_E2E_FAILURE_ARTIFACTS === "1";
-    this.workerId = sanitizeFilePart(options.workerId ?? process.env.DRORA_E2E_WORKER_ID ?? "main");
+    this.enabled = options.enabled ?? process.env.ZCODE_E2E_FAILURE_ARTIFACTS === "1";
+    this.workerId = sanitizeFilePart(options.workerId ?? process.env.ZCODE_E2E_WORKER_ID ?? "main");
   }
 
   async start(test: E2EFailureArtifactTest): Promise<void> {
@@ -116,25 +116,25 @@ export class E2EFailureArtifactCollector {
       activeCapture.recorder = await startElectronWindowRecording({
         browser: this.browser,
         captureTimeoutMs: readTimeoutEnv(
-          "DRORA_E2E_FAILURE_VIDEO_CAPTURE_TIMEOUT_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_CAPTURE_TIMEOUT_MS",
           DEFAULT_FAILURE_VIDEO_CAPTURE_TIMEOUT_MS,
         ),
         encodeTimeoutMs: readTimeoutEnv(
-          "DRORA_E2E_FAILURE_VIDEO_ENCODE_TIMEOUT_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_ENCODE_TIMEOUT_MS",
           DEFAULT_FAILURE_VIDEO_ENCODE_TIMEOUT_MS,
         ),
         frameDir: join(caseDir, "frames"),
         frameIntervalMs: readDurationEnv(
-          "DRORA_E2E_FAILURE_VIDEO_FRAME_INTERVAL_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_FRAME_INTERVAL_MS",
           DEFAULT_FAILURE_VIDEO_FRAME_INTERVAL_MS,
         ),
         outputPath: join(caseDir, "video.webm"),
         preRollDurationMs: readDurationEnv(
-          "DRORA_E2E_FAILURE_VIDEO_PRE_ROLL_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_PRE_ROLL_MS",
           DEFAULT_FAILURE_VIDEO_PRE_ROLL_MS,
         ),
         stopTimeoutMs: readTimeoutEnv(
-          "DRORA_E2E_FAILURE_VIDEO_STOP_TIMEOUT_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_STOP_TIMEOUT_MS",
           DEFAULT_FAILURE_VIDEO_STOP_TIMEOUT_MS,
         ),
       });
@@ -162,7 +162,8 @@ export class E2EFailureArtifactCollector {
       return undefined;
     }
 
-    if (result.passed) {
+    // 跳过的 case 没有失败可查；按失败保留会留下空视频和 passed=false 的 case.json。
+    if (result.passed || result.status === "skipped" || result.status === "pending") {
       await activeCapture.recorder?.discard().catch(() => undefined);
       await rm(activeCapture.caseDir, { force: true, recursive: true });
       return undefined;
@@ -173,7 +174,7 @@ export class E2EFailureArtifactCollector {
     try {
       const recordingResult = await activeCapture.recorder?.stop({
         tailDurationMs: readDurationEnv(
-          "DRORA_E2E_FAILURE_VIDEO_TAIL_MS",
+          "ZCODE_E2E_FAILURE_VIDEO_TAIL_MS",
           DEFAULT_FAILURE_VIDEO_TAIL_MS,
         ),
       });

@@ -11,16 +11,16 @@ import {
 } from "@drora/services/node";
 import { readBundledHelperBuildIdentity } from "./desktopCuaHelperBuildIdentity.js";
 import {
-  DRORA_APP_VERSION_ENV,
-  DRORA_BUILD_COMMIT_ID_ENV,
-  DRORA_AGENT_RUNTIME,
-  DRORA_COMMIT,
+  ZCODE_APP_VERSION_ENV,
+  ZCODE_BUILD_COMMIT_ID_ENV,
+  ZCODE_AGENT_RUNTIME,
+  ZCODE_COMMIT,
   DRORA_AGENTS_TEAM_ENV,
-  DRORA_DYNAMIC_WORKFLOW_MODE_ENV,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
-  DRORA_RUNTIME_ENV_KEY,
-  DRORA_VERSION,
+  ZCODE_DYNAMIC_WORKFLOW_MODE_ENV,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
+  ZCODE_RUNTIME_ENV_KEY,
+  ZCODE_VERSION,
   buildDroraToolEnvPassthroughEnv,
   resolveRuntimeDroraEndpointOrigin,
   resolveZaiBusinessBaseUrl,
@@ -36,8 +36,8 @@ import { resolvePlatformKeyForPackagedApp } from "../../scripts/target-platform.
 import {
   getAppConfigDir,
   getDataBaseDir,
-  DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV,
-  DRORA_WINDOWS_APP_INSTALL_DIR_ENV,
+  ZCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV,
+  ZCODE_WINDOWS_APP_INSTALL_DIR_ENV,
 } from "@drora/services/node";
 import {
   resolveRemoteCdnBaseUrls as resolveOrderedRemoteCdnBaseUrls,
@@ -45,16 +45,19 @@ import {
 } from "./remoteCdn.js";
 import { getElectronAppPath, isElectronAppPackaged } from "./desktopElectronApp.js";
 
-declare const __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
+// 修复原因（2026-11-29，分歧台账 78 续二）：注入方 tsup.config.ts 的 createMainDefines 自台账 77 起只定义
+// 官方名 __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__，这里此前仍读 __DRORA_ 名——typeof 恒为 undefined，
+// 打包态给 agent 的遥测环境静默退回进程环境；declare const 让 typecheck 发现不了。两侧同名才是契约。
+declare const __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__: Readonly<Record<string, string>> | undefined;
 
 const isLocalDevelopmentRuntime = !isElectronAppPackaged();
 export const desktopRuntimeEnv: DroraRuntimeEnv = isLocalDevelopmentRuntime
   ? "development"
   : "production";
-// 身份看编译期 flavor 而不是 DRORA_ENV：DRORA_PREVIEW_IDENTITY=1 的生产后端构建同样是 Preview，
+// 身份看编译期 flavor 而不是 ZCODE_ENV：ZCODE_PREVIEW_IDENTITY=1 的生产后端构建同样是 Preview，
 // 需要独立的应用名、Electron 数据目录和 Helper 安装子目录才能与正式版并排运行。
 export const isPreviewPackagedRuntime =
-  !isLocalDevelopmentRuntime && DRORA_PRODUCT_FLAVOR === "preview";
+  !isLocalDevelopmentRuntime && ZCODE_PRODUCT_FLAVOR === "preview";
 
 function readRuntimeEnvOverride(name: string): string | undefined {
   return process.env[name]?.trim() || undefined;
@@ -69,22 +72,22 @@ function isTruthyRuntimeEnvOverride(name: string): boolean {
 // 触发 Electron 单实例锁后只激活已有窗口，Chromedriver 无法接管测试进程。
 // 这里允许测试显式隔离运行时身份，正常桌面/远控路径保持原来的默认值。
 export const runtimeApplicationName =
-  readRuntimeEnvOverride("DRORA_DESKTOP_APPLICATION_NAME") ??
+  readRuntimeEnvOverride("ZCODE_DESKTOP_APPLICATION_NAME") ??
   (isLocalDevelopmentRuntime ? "Drora Dev" : isPreviewPackagedRuntime ? "Drora Preview" : "Drora");
 // Electron 的 app.getPath("home") 不一定跟随测试进程里的 HOME 覆盖。
 // e2e 默认工作区依赖 home 路径，因此提供显式覆盖，避免测试写到开发者真实 ~/DroraProject。
-export const runtimeHomePath = readRuntimeEnvOverride("DRORA_DESKTOP_HOME_DIR");
+export const runtimeHomePath = readRuntimeEnvOverride("ZCODE_DESKTOP_HOME_DIR");
 // Chromedriver 管理 Electron 时会注入临时 userData；e2e 默认路径模式下导入期不能提前读取 appData。
 export const shouldUseElectronDefaultUserDataPath = isTruthyRuntimeEnvOverride(
-  "DRORA_DESKTOP_USE_ELECTRON_DEFAULT_USER_DATA",
+  "ZCODE_DESKTOP_USE_ELECTRON_DEFAULT_USER_DATA",
 );
 export const runtimeUserDataPath =
-  readRuntimeEnvOverride("DRORA_DESKTOP_USER_DATA_DIR") ??
+  readRuntimeEnvOverride("ZCODE_DESKTOP_USER_DATA_DIR") ??
   (shouldUseElectronDefaultUserDataPath
     ? undefined
     : join(getElectronAppPath("appData"), runtimeApplicationName));
 export const runtimeSessionDataPath =
-  readRuntimeEnvOverride("DRORA_DESKTOP_SESSION_DATA_DIR") ??
+  readRuntimeEnvOverride("ZCODE_DESKTOP_SESSION_DATA_DIR") ??
   (runtimeUserDataPath ? join(runtimeUserDataPath, "session") : undefined);
 // Chromedriver 会注入临时 --user-data-dir，并在该目录等待 DevToolsActivePort。
 // e2e 如果再用 app.setPath 覆盖 userData/sessionData，端口文件会被写到另一个目录，
@@ -171,7 +174,7 @@ function resolveWorkspaceRootForEnvFiles(): string | null {
  * 注入）与 desktopCuaHelperInstaller（设置页安装流）共用，勿在调用点各自展开。
  */
 export function resolveDroraHome(env: NodeJS.ProcessEnv = process.env): string {
-  return env.DRORA_HOME?.trim() || join(homedir(), ".drora");
+  return env.ZCODE_HOME?.trim() || join(homedir(), ".drora");
 }
 
 export function loadHostProcessEnvFromLocalFiles(): Record<string, string> {
@@ -224,9 +227,9 @@ export function loadHostProcessEnvFromLocalFiles(): Record<string, string> {
 export function resolvePackagedAgentTelemetryEnv(
   compiledEnv:
     | Readonly<Record<string, string>>
-    | undefined = typeof __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__ === "undefined"
+    | undefined = typeof __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__ === "undefined"
     ? undefined
-    : __DRORA_PACKAGED_AGENT_TELEMETRY_ENV__,
+    : __ZCODE_PACKAGED_AGENT_TELEMETRY_ENV__,
 ): Record<string, string> {
   if (!compiledEnv) {
     return {};
@@ -239,7 +242,7 @@ export function resolvePackagedAgentTelemetryEnv(
     OTEL_EXPORTER_OTLP_ENDPOINT: compiledEnv.OTEL_EXPORTER_OTLP_ENDPOINT,
     OTEL_EXPORTER_OTLP_HEADERS: compiledEnv.OTEL_EXPORTER_OTLP_HEADERS,
     OTEL_SERVICE_NAME: compiledEnv.OTEL_SERVICE_NAME,
-    DRORA_TELEMETRY_RUNTIME_DISTRIBUTION: compiledEnv.DRORA_TELEMETRY_RUNTIME_DISTRIBUTION,
+    ZCODE_TELEMETRY_RUNTIME_DISTRIBUTION: compiledEnv.ZCODE_TELEMETRY_RUNTIME_DISTRIBUTION,
   });
 }
 
@@ -249,7 +252,7 @@ function resolveDevelopmentMockCdnDir(): string {
 
 function resolveAvailableDevelopmentMockCdnDir(): string | undefined {
   const mockCdnDir = resolveDevelopmentMockCdnDir();
-  const releaseDir = join(mockCdnDir, "releases", DRORA_VERSION);
+  const releaseDir = join(mockCdnDir, "releases", ZCODE_VERSION);
   // 开发态 mock-cdn 是可选离线缓存。当前版本目录不存在时继续传 mockCdnDir，
   // 会让 WSL/SSH 重连先命中一个必然缺失的本地路径，遮蔽已有的 CDN/cache fallback。
   return existsSync(releaseDir) ? mockCdnDir : undefined;
@@ -265,19 +268,19 @@ function isTruthyEnvFlag(value: string | undefined): boolean {
 }
 
 function shouldUseRemoteCdnInDevelopment(localEnv: LocalRuntimeEnv = {}): boolean {
-  return isTruthyEnvFlag(resolveEnvValue("DRORA_DEV_REMOTE_ASSET_USE_CDN", localEnv));
+  return isTruthyEnvFlag(resolveEnvValue("ZCODE_DEV_REMOTE_ASSET_USE_CDN", localEnv));
 }
 
 function resolveRemoteCdnBaseUrls(
   options: ResolveRemoteCdnOptions = {},
   localEnv: LocalRuntimeEnv = {},
 ): string[] {
-  const raw = resolveEnvValue("DRORA_REMOTE_ASSET_CDN_BASE_URL", localEnv);
+  const raw = resolveEnvValue("ZCODE_REMOTE_ASSET_CDN_BASE_URL", localEnv);
   return resolveOrderedRemoteCdnBaseUrls({
     ...options,
-    env: DRORA_ENV,
+    env: ZCODE_ENV,
     overrideBaseUrl: raw,
-    version: DRORA_VERSION,
+    version: ZCODE_VERSION,
   });
 }
 
@@ -289,14 +292,14 @@ export function resolveDroraEndpointEnvBaseOrigin(
   localEnv: LocalRuntimeEnv = {},
 ): string | undefined {
   const scopedEnvName =
-    DRORA_ENV === "production" ? "DRORA_PRODUCTION_BASE_URL" : "DRORA_TEST_BASE_URL";
+    ZCODE_ENV === "production" ? "ZCODE_PRODUCTION_BASE_URL" : "ZCODE_TEST_BASE_URL";
   // Bugfix: main 进程临时验证更新服务时不会重新写 .env，命令行传入的 endpoint 必须优先于本地文件。
   return (
-    process.env["DRORA_BASE_URL"]?.trim() ||
-    process.env["DRORA_ENDPOINT_ORIGIN"]?.trim() ||
+    process.env["ZCODE_BASE_URL"]?.trim() ||
+    process.env["ZCODE_ENDPOINT_ORIGIN"]?.trim() ||
     process.env[scopedEnvName]?.trim() ||
-    localEnv.DRORA_BASE_URL?.trim() ||
-    localEnv.DRORA_ENDPOINT_ORIGIN?.trim() ||
+    localEnv.ZCODE_BASE_URL?.trim() ||
+    localEnv.ZCODE_ENDPOINT_ORIGIN?.trim() ||
     localEnv[scopedEnvName]?.trim() ||
     undefined
   );
@@ -315,12 +318,12 @@ function readDefinedProcessEnv(): Record<string, string> {
 function applySelectedDroraEnvLinks(env: Record<string, string>): Record<string, string> {
   const endpointEnv = {
     ...env,
-    DRORA_ENV,
+    ZCODE_ENV,
   };
 
   return {
     ...env,
-    DRORA_BASE_URL: env.DRORA_BASE_URL ?? resolveRuntimeDroraEndpointOrigin(endpointEnv),
+    ZCODE_BASE_URL: env.ZCODE_BASE_URL ?? resolveRuntimeDroraEndpointOrigin(endpointEnv),
     ZAI_OAUTH_ORIGIN: env.ZAI_OAUTH_ORIGIN ?? resolveZaiOAuthOrigin(endpointEnv),
     ZAI_BUSINESS_BASE_URL: env.ZAI_BUSINESS_BASE_URL ?? resolveZaiBusinessBaseUrl(endpointEnv),
     ZAI_OAUTH_CLIENT_ID: env.ZAI_OAUTH_CLIENT_ID ?? resolveZaiOAuthClientId(endpointEnv),
@@ -332,7 +335,7 @@ function resolveHostProcessNodeEnv(): DroraRuntimeEnv {
 }
 
 function resolveRemoteAssetCacheDir(localEnv: LocalRuntimeEnv = {}): string {
-  const overrideCacheDir = resolveEnvValue("DRORA_REMOTE_ASSET_CACHE_DIR", localEnv);
+  const overrideCacheDir = resolveEnvValue("ZCODE_REMOTE_ASSET_CACHE_DIR", localEnv);
   if (overrideCacheDir) {
     // 开发态需要复用正式版 remote cache 验证下载判断，但不能整体切换 Electron userData。
     // 因此只允许覆盖 remote assets cache 目录，避免污染登录态、窗口状态等其它开发数据。
@@ -366,7 +369,7 @@ export function resolveRemoteAssetDirs(
   const developmentMockCdnDir = resolveAvailableDevelopmentMockCdnDir();
   return {
     ...(developmentMockCdnDir ? { mockCdnDir: developmentMockCdnDir } : {}),
-    // Bug 原因：DRORA_ENV 表示测试/生产产品环境，dev:desktop 也可能取 production；
+    // Bug 原因：ZCODE_ENV 表示测试/生产产品环境，dev:desktop 也可能取 production；
     // 同版本开发制品刷新必须由未打包 Electron 这一运行形态显式授权。
     sourceServerArtifactPolicy: "development-content-addressed",
     remoteCdnBaseUrl,
@@ -376,7 +379,7 @@ export function resolveRemoteAssetDirs(
 }
 
 function resolveBundledDroraAgentBinaryPath(): string | undefined {
-  const runtime = DRORA_AGENT_RUNTIME;
+  const runtime = ZCODE_AGENT_RUNTIME;
   const entrySegments = runtime.resolveEntrySegments(process.platform);
   const platformKey = resolvePlatformKeyForPackagedApp();
   const candidates = [
@@ -432,6 +435,39 @@ function resolveBundledRuntimeToolBinaryPath(
     ),
   ].filter((candidate): candidate is string => Boolean(candidate));
 
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+/** 预装工具的 Windows 入口 shim；其他平台没有。规格见 docs/preinstalled-tools/windows-entry-shim.md。 */
+export function resolvePreinstalledEntryShimPath(): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  const shimName = "drora-preinstalled-entry-shim.exe";
+  const platformKey = resolvePlatformKeyForPackagedApp();
+  // 根因：桌面 E2E 从 .e2e-cache/<run>/app 运行 Main，只按 import.meta.dirname 推算找不到 shim，
+  // 预装进程因此写不了入口。与 Agent 二进制相同，开发态再按 cwd 查找 bundled-tools。
+  const candidates = [
+    isElectronAppPackaged()
+      ? join(process.resourcesPath, "preinstalled-entry-shim", shimName)
+      : null,
+    // E2E 的运行目录携带独立副本，必须先于 cwd 共享缓存，避免后续构建改写读取源。
+    join(
+      import.meta.dirname,
+      "../../bundled-tools",
+      platformKey,
+      "preinstalled-entry-shim",
+      shimName,
+    ),
+    join(process.cwd(), "bundled-tools", platformKey, "preinstalled-entry-shim", shimName),
+    join(
+      process.cwd(),
+      "packages",
+      "desktop",
+      "bundled-tools",
+      platformKey,
+      "preinstalled-entry-shim",
+      shimName,
+    ),
+  ].filter((candidate): candidate is string => Boolean(candidate));
   return candidates.find((candidate) => existsSync(candidate));
 }
 
@@ -513,10 +549,10 @@ export function resolveDynamicWorkflowModeHostEnv(options: {
 }): Record<string, string> {
   if (!options.isPackaged) {
     const mode = normalizeDynamicWorkflowMode(options.inheritedValue);
-    return mode ? { [DRORA_DYNAMIC_WORKFLOW_MODE_ENV]: mode } : {};
+    return mode ? { [ZCODE_DYNAMIC_WORKFLOW_MODE_ENV]: mode } : {};
   }
   if (options.isPreview) {
-    return { [DRORA_DYNAMIC_WORKFLOW_MODE_ENV]: "alwaysOn" };
+    return { [ZCODE_DYNAMIC_WORKFLOW_MODE_ENV]: "alwaysOn" };
   }
   return {};
 }
@@ -530,7 +566,7 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     glmBinaryPath,
   );
   const resolvedLarkCliBinaryPath = resolveHostProcessBinaryEnv(
-    "DRORA_LARK_CLI_BINARY",
+    "ZCODE_LARK_CLI_BINARY",
     hostProcessLocalEnv,
     larkCliBinaryPath,
   );
@@ -549,9 +585,9 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
           // (1|true|on, case-insensitive). Accepting only the literal "1" silently
           // ignored `true`/`on` set by scripts following the documented dev flow.
           ["1", "true", "on"].includes(
-              rawInheritedEnv.DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL?.trim().toLowerCase() ?? "",
+              rawInheritedEnv.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL?.trim().toLowerCase() ?? "",
             )
-          ? rawInheritedEnv.DRORA_CUA_BUNDLED_HELPER_APP_PATH?.trim() ||
+          ? rawInheritedEnv.ZCODE_CUA_BUNDLED_HELPER_APP_PATH?.trim() ||
             join(resolveDroraHome(rawInheritedEnv), "computer-use", "dev", DEV_HELPER_APP_NAME)
           : undefined;
   const windowsAppInstallDir = resolveWindowsAppInstallDirForDataBaseDirGuard();
@@ -559,12 +595,12 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
   // Desktop 身份由 host 从凭据仓库和本机状态读取后可信注入；外部环境只能配置 OTLP 连接，
   // 不能伪造 uid/device/runtime surface 或绕过本地 identity state 的隔离边界。
   for (const key of [
-    "DRORA_TELEMETRY_USER_ID",
-    "DRORA_TELEMETRY_USER_ID_HASH",
-    "DRORA_TELEMETRY_USER_SUBJECT_ID",
-    "DRORA_TELEMETRY_IDENTITY_STATE",
-    "DRORA_TELEMETRY_DEVICE_MID",
-    "DRORA_TELEMETRY_RUNTIME_SURFACE",
+    "ZCODE_TELEMETRY_USER_ID",
+    "ZCODE_TELEMETRY_USER_ID_HASH",
+    "ZCODE_TELEMETRY_USER_SUBJECT_ID",
+    "ZCODE_TELEMETRY_IDENTITY_STATE",
+    "ZCODE_TELEMETRY_DEVICE_MID",
+    "ZCODE_TELEMETRY_RUNTIME_SURFACE",
   ]) {
     delete agentTelemetryEnv[key];
   }
@@ -576,16 +612,16 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
   // Otherwise a developer shell/launchctl variable can make the signed app
   // reject its verified bundled Helper and route onboarding to a stale dev app.
   if (packagedDesktop) {
-    delete inheritedEnv.DRORA_CUA_HELPER_ALLOW_UNSIGNED_LOCAL;
+    delete inheritedEnv.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL;
   }
   const dynamicWorkflowModeHostEnv = resolveDynamicWorkflowModeHostEnv({
-    inheritedValue: rawInheritedEnv[DRORA_DYNAMIC_WORKFLOW_MODE_ENV],
+    inheritedValue: rawInheritedEnv[ZCODE_DYNAMIC_WORKFLOW_MODE_ENV],
     isPackaged: packagedDesktop,
     isPreview: isPreviewPackagedRuntime,
   });
   // 三层里有两层不写这个键，空对象无法覆盖 inheritedEnv，所以先无条件删掉继承值再按决策 spread 回去。
   // 少了这一行，production 包和 dev 的非法取值都会原样穿透到 Host。
-  delete inheritedEnv[DRORA_DYNAMIC_WORKFLOW_MODE_ENV];
+  delete inheritedEnv[ZCODE_DYNAMIC_WORKFLOW_MODE_ENV];
 
   return {
     ...inheritedEnv,
@@ -593,33 +629,46 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
     // 后续只在启动 Agent 时短暂注入，不会进入 Bash/MCP/tool env。
     ...agentTelemetryEnv,
     // Drora 运行时不再使用 NODE_ENV；它会被用户 shell、包管理器和测试框架复用。
-    // 这里显式下发 DRORA_RUNTIME_ENV，并在继承环境里清掉 NODE_ENV，避免 host/agent/Bash 被污染。
-    [DRORA_RUNTIME_ENV_KEY]: resolveHostProcessNodeEnv(),
-    // 第二轮 R7.1：还原 CUA 信任门键同步下发。官方 main 的 buildHostProcessEnv 末段注入
-    // [ZCODE_RUNTIME_ENV]:"production"（out/main/index.js offset 48548 区，官方 host Mr()
-    // @736190 消费），而还原消费方（zcode-cua trust-policy / helper trust-policy）读
-    // ZCODE_ 名——此前只注 DRORA_ 名导致生产态信任门恒判 dev（install-variant 落 dev
-    // 第二根、安装器两道 fail-closed 门被跳过、dev env 覆盖通道被打开）。桥接键双轨
-    // 有意分歧见台账；值与 DRORA_RUNTIME_ENV 同源同刻。
-    ZCODE_RUNTIME_ENV: resolveHostProcessNodeEnv(),
+    // 这里显式下发 ZCODE_RUNTIME_ENV，并在继承环境里清掉 NODE_ENV，避免 host/agent/Bash 被污染。
+    // Drora 运行时不再使用 NODE_ENV；它会被用户 shell、包管理器和测试框架复用。
+    // 这里显式下发 ZCODE_RUNTIME_ENV，并在继承环境里清掉 NODE_ENV，避免 host/agent/Bash 被污染。
+    // 2026-11-29 起只下发官方键名：此前为 CUA 冻结切段另设的 DRORA_ 桥接键随规则 2 退役一并取消，
+    // 切段与还原消费方读的都是 ZCODE_ 名（分歧台账 77）。
+    [ZCODE_RUNTIME_ENV_KEY]: resolveHostProcessNodeEnv(),
     // 显式注入编译期产品身份，保证主进程与 host 的身份语义一致；地址独立解析。
     // inheritedEnv 从 .env 通用变量补齐 Drora/ZAI 链接，未覆盖时统一使用线上默认值。
-    DRORA_ENV,
+    ZCODE_ENV,
     // Preview 与生产版共享任务、配置和凭据，但不同版本的 Helper 不能互相覆盖或触发降级保护。
-    // 只隔离 computer-use 下的运行组件，不改写 DRORA_HOME / DRORA_DATA_BASE_DIR 业务数据根。
-    ...(isPreviewPackagedRuntime ? { DRORA_CUA_HELPER_INSTALL_VARIANT: "preview" } : {}),
+    // 只隔离 computer-use 下的运行组件，不改写 ZCODE_HOME / ZCODE_DATA_BASE_DIR 业务数据根。
+    ...(isPreviewPackagedRuntime ? { ZCODE_CUA_HELPER_INSTALL_VARIANT: "preview" } : {}),
     // Dynamic Workflow 灰度的本地覆盖：Main 决策后写入，production 包为空对象（继承值已在上面删除）。
     ...dynamicWorkflowModeHostEnv,
     // 模型请求默认 header 由 agent 进程构造，过去只继承 shell env 导致桌面启动时拿不到 app 版本。
     // 这里从 main 进程显式下发，agent 子进程继承 host env 后即可稳定写入请求 header。
-    [DRORA_APP_VERSION_ENV]: DRORA_VERSION,
+    [ZCODE_APP_VERSION_ENV]: ZCODE_VERSION,
     // Telemetry 的构建身份必须来自 Desktop 编译期元数据，不能让 Agent 在运行时读取
     // 工作树或根据安装路径猜测；否则同一产品版本的不同修复包无法在 ARMS 中区分。
-    [DRORA_BUILD_COMMIT_ID_ENV]: DRORA_COMMIT,
-    ...(dataBaseDir !== homedir() ? { DRORA_DATA_BASE_DIR: dataBaseDir } : {}),
-    ...(windowsAppInstallDir ? { [DRORA_WINDOWS_APP_INSTALL_DIR_ENV]: windowsAppInstallDir } : {}),
+    [ZCODE_BUILD_COMMIT_ID_ENV]: ZCODE_COMMIT,
+    ...(dataBaseDir !== homedir() ? { ZCODE_DATA_BASE_DIR: dataBaseDir } : {}),
+    ...(windowsAppInstallDir ? { [ZCODE_WINDOWS_APP_INSTALL_DIR_ENV]: windowsAppInstallDir } : {}),
     ...(bundledCuaHelperAppPath
-      ? { [DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV]: bundledCuaHelperAppPath }
+      ? {
+          [ZCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV]: bundledCuaHelperAppPath,
+          // 修复原因（2026-11-17，dev CUA 全断终局）：本函数是 host env 的显式键清单，
+          // 此前未透传 ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL——host 进程内 Nh(env) 的
+          // Ps() 判定恒 false，期望 bundle id 回落 stable（dev.drora.cua-helper），而
+          // dev-desktop 变体安装的 Helper 是 dev.drora.cua-helper.dev → managed host
+          // live 复核 mismatch → terminateHelperPid("unexpected bundle id") 在监听后
+          // ~0.7s SIGTERM（三份 1052B exit log 同签名）→ host 永久 unhealthy，所有
+          // CUA 调用在拨号前被 "starting up" 短路。安装链在 main 进程（env 完整）按
+          // dev 变体装好，host 侧却按 stable 复核——两进程 env 不一致是撕裂根源。
+          // bundled path 仅 darwin dev 存在，透传条件与之同域（发行打包不进本分支）。
+          ...(["1", "true", "on"].includes(
+            rawInheritedEnv.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL?.trim().toLowerCase() ?? "",
+          )
+            ? { ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL: "1" }
+            : {}),
+        }
       : {}),
     // 第五十五轮：随包 Helper 构建身份随 host env 下发（spec §六：main 是唯一读取点；
     // host 侧安装器此前回落 WC 常量，与自建 drora-* buildId 失配导致首次安装校验必败）。
@@ -634,6 +683,6 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
       };
     })(),
     ...(resolvedGlmBinaryPath ? { GLM_BINARY_PATH: resolvedGlmBinaryPath } : {}),
-    ...(resolvedLarkCliBinaryPath ? { DRORA_LARK_CLI_BINARY: resolvedLarkCliBinaryPath } : {}),
+    ...(resolvedLarkCliBinaryPath ? { ZCODE_LARK_CLI_BINARY: resolvedLarkCliBinaryPath } : {}),
   };
 }

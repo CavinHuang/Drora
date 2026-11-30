@@ -1,0 +1,74 @@
+{
+ "tree": "out/upstream-v4/run/base-transformed",
+ "ours": "e11a32ef4a6ee7cc336d0cabaf3507aaaad0928e",
+ "upstreamTreeFiles": 18680,
+ "oursFiles": 26316,
+ "universe": 26323,
+ "SAME": 17520,
+ "DIFF": 1153,
+ "UPSTREAM-ONLY": 7,
+ "DRORA-ONLY": 7643,
+ "equivalenceRate": "66.56%",
+ "DIFFByAreaTop": [
+  [
+   "apps/drora-cli",
+   263
+  ],
+  [
+   "packages/ui",
+   261
+  ],
+  [
+   "packages/desktop",
+   172
+  ],
+  [
+   ".agents/skills",
+   126
+  ],
+  [
+   "packages/services",
+   69
+  ],
+  [
+   "packages/shared",
+   48
+  ],
+  [
+   "docs/superpowers",
+   20
+  ],
+  [
+   "packages/zcode-cua",
+   17
+  ],
+  [
+   "packages/drora-server-cli",
+   12
+  ],
+  [
+   "apps/dev-docs",
+   11
+  ],
+  [
+   "public/logo",
+   11
+  ],
+  [
+   "packages/e2e-report",
+   8
+  ],
+  [
+   "packages/stream-animate",
+   7
+  ],
+  [
+   "packages/web",
+   7
+  ],
+  [
+   "docs/desktop",
+   6
+  ]
+ ]
+}

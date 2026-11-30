@@ -12,14 +12,14 @@ Sites 面板是官方插件 `drora-site` 自带的 UI plugin（MCP Apps），用
 
 | 部分       | 位置                                                                       | 说明                                                                                                                                    |
 | ---------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP server | `apps/drora-cli/packages/drora-site-plugin/src/server` → `dist/server.mjs` | stdio，配置 `auth: {type: "drora_official", provider: "jwt_token"}`                                                                     |
+| MCP server | `apps/drora-cli/packages/drora-site-plugin/src/server` → `dist/server.mjs` | stdio，配置 `auth: {type: "zcode_official", provider: "jwt_token"}`                                                                     |
 | 面板页面   | `src/ui` → `dist/ui/panel.html`                                            | 资源 `ui://drora-site/panel.html`，官方 `@modelcontextprotocol/ext-apps` + React、lucide-react，脚本内联进页面；视觉照 Sites 面板原型   |
 | 清单       | `.zcode-plugin/plugin.json`                                                | `mcpServers.sites`；`ui.surfaces: [{id: "sites", server: "sites", resourceUri: "ui://drora-site/panel.html", availability: "session"}]` |
 | 构建       | `scripts/build.mjs`（esbuild）                                             | 不复用 office-runtime 的构建脚本，只复用它收集第三方许可的 `licenses.mjs`                                                               |
 | 登记       | `official-plugin-definitions.ts` 与三份打包清单                            | `componentTypes: ["ui"]`，`requiredSeedPaths` 带两个 dist 产物；桌面包、SEA、dev 的运行时构建登记，做法同 documents                     |
 
 - **模型不可见**：工具全部声明 `_meta.ui.visibility: ["app"]`，不进入模型的工具列表；模型没有读 MCP 资源的工具；server 不返回 `instructions`。
-- **身份**：宿主在发给 server 的每条消息的 `_meta["com.drora/official-mcp-auth"]` 里附 `{ok: true, headers}` 或 `{ok: false, reason}`，`resources/read` 和 `tools/call` 都带。server 用它请求 drora-server，不缓存、不落盘、不写日志；没有身份头时不发请求。请求 origin 用 `resolveRuntimeDroraEndpointOrigin(process.env)`，与宿主校验官方 MCP 目标同一口径；`X-Drora-App-Version` 取桌面端注入的 `DRORA_APP_VERSION`；网络出口经 `http.setGlobalProxyFromEnv()` 读宿主给的代理变量。
+- **身份**：宿主在发给 server 的每条消息的 `_meta["com.zcode/official-mcp-auth"]` 里附 `{ok: true, headers}` 或 `{ok: false, reason}`，`resources/read` 和 `tools/call` 都带。server 用它请求 drora-server，不缓存、不落盘、不写日志；没有身份头时不发请求。请求 origin 用 `resolveRuntimeDroraEndpointOrigin(process.env)`，与宿主校验官方 MCP 目标同一口径；`X-ZCode-App-Version` 取桌面端注入的 `ZCODE_APP_VERSION`；网络出口经 `http.setGlobalProxyFromEnv()` 读宿主给的代理变量。
 - **套餐**：MCP 路径不支持「套餐可选」。没有 Coding Plan 连接的用户拿到只含 Drora JWT 的身份头，可以正常使用；选中的 Coding Plan 连接已过期或类型不符时拿到 `official_auth_plan_required`，面板显示对应状态页。CLI 走命令端点的套餐可选模式，不受影响。
 
 ## 资源与工具
@@ -54,7 +54,7 @@ Sites 面板是官方插件 `drora-site` 自带的 UI plugin（MCP Apps），用
 
 ## 打开与生命周期
 
-- 面板只能手动打开，部署后不自动打开详情。入口有两个：侧栏「打开标签页」的内置入口「部署」（宿主写死插件 `drora-site@drora-plugins-official`，排在「辅助对话」前，见 `animatedSidePanePanelModel.ts`；不需要配 `uiPluginRecommendations`，配了会在「应用插件」里重复出现）；以及插件市场的「打开 UI」。草稿会话和远端工作区没有入口。中文界面名称为「部署」，英文为「Sites」。
+- 面板只能手动打开，部署后不自动打开详情。入口有两个：侧栏「打开标签页」的内置入口「部署」（宿主写死插件 `drora-site@zcode-plugins-official`，排在「辅助对话」前，见 `animatedSidePanePanelModel.ts`；不需要配 `uiPluginRecommendations`，配了会在「应用插件」里重复出现）；以及插件市场的「打开 UI」。草稿会话和远端工作区没有入口。中文界面名称为「部署」，英文为「Sites」。
 - 只在 Drora Desktop 的本地工作区可用。远程工作区（SSH / WSL / Docker）、Web 和手机打开时，宿主提示不支持；这些场景只用 CLI 部署。
 - 面板实例按 workspace / session 隔离。当前页面和选中站点经 `ui/set-widget-state` 保存，切换会话后恢复，应用重启后回到列表。
 - 主题和语言读 `hostContext.theme`、`hostContext.locale`，变化时只重绘，不重新请求数据。

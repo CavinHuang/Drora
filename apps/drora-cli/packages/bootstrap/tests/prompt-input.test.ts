@@ -6,7 +6,7 @@ describe("projectInputHistoryAttachments", () => {
     expect(
       projectInputHistoryAttachments([
         {
-          content: "drora-artifact://session/image",
+          content: "zcode-artifact://session/image",
           path: "[image #1]",
           type: "image",
         },
@@ -27,7 +27,7 @@ describe("projectInputHistoryAttachments", () => {
       ]),
     ).toEqual([
       {
-        content: "drora-artifact://session/image",
+        content: "zcode-artifact://session/image",
         path: "[image #1]",
         type: "image",
       },

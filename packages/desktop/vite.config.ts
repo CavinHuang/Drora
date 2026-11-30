@@ -167,32 +167,32 @@ function createReactScanDevPlugin(): Plugin {
 }
 
 export default defineConfig(({ command, mode }) => {
-  // `.env*` 只提供链接常量；当前产品环境由启动脚本或 CI 注入 DRORA_ENV。
+  // `.env*` 只提供链接常量；当前产品环境由启动脚本或 CI 注入 ZCODE_ENV。
   const env = loadEnv(mode, "../..", "");
   const repoRoot = resolve(__dirname, "../..");
-  const droraEnv = resolveDroraEnv(env.DRORA_ENV);
+  const droraEnv = resolveDroraEnv(env.ZCODE_ENV);
   // 安装包身份与后端环境分轴；renderer 用它决定是否展示更新入口。
   const droraProductFlavor = resolveDesktopProductFlavor({
     ...process.env,
     ...env,
-    DRORA_ENV: droraEnv,
+    ZCODE_ENV: droraEnv,
   });
   const e2eCoverageEnabled =
-    env.DRORA_E2E_COVERAGE === "1" || process.env.DRORA_E2E_COVERAGE === "1";
+    env.ZCODE_E2E_COVERAGE === "1" || process.env.ZCODE_E2E_COVERAGE === "1";
   const e2eStoreBridgeEnabled =
-    env.VITE_DRORA_E2E_STORE_BRIDGE === "1" || process.env.VITE_DRORA_E2E_STORE_BRIDGE === "1";
+    env.VITE_ZCODE_E2E_STORE_BRIDGE === "1" || process.env.VITE_ZCODE_E2E_STORE_BRIDGE === "1";
   const droraEndpointOrigin = resolveDroraEndpointOrigin({
     env: droraEnv,
     envBaseOrigin:
-      env.DRORA_BASE_URL ??
-      env.DRORA_ENDPOINT_ORIGIN ??
-      (droraEnv === "production" ? env.DRORA_PRODUCTION_BASE_URL : env.DRORA_TEST_BASE_URL),
+      env.ZCODE_BASE_URL ??
+      env.ZCODE_ENDPOINT_ORIGIN ??
+      (droraEnv === "production" ? env.ZCODE_PRODUCTION_BASE_URL : env.ZCODE_TEST_BASE_URL),
   });
   const codingPlanWebviewOrigin =
     env.VITE_CODING_PLAN_WEBVIEW_ORIGIN ?? process.env.VITE_CODING_PLAN_WEBVIEW_ORIGIN ?? "";
   const plugins = [
-    // 仅开发服务器装配，所有 build 都不注入；后端 DRORA_ENV 不决定是否开启开发工具。
-    ...(command === "serve" && mode !== "production" && env.DRORA_REACT_SCAN !== "0"
+    // 仅开发服务器装配，所有 build 都不注入；后端 ZCODE_ENV 不决定是否开启开发工具。
+    ...(command === "serve" && mode !== "production" && env.ZCODE_REACT_SCAN !== "0"
       ? [createReactScanDevPlugin()]
       : []),
     ...(e2eCoverageEnabled ? [createE2EUIRendererCoveragePlugin(repoRoot)] : []),
@@ -221,23 +221,23 @@ export default defineConfig(({ command, mode }) => {
     },
     server: { port: 5174, strictPort: true },
     define: {
-      __DRORA_VERSION__: JSON.stringify(buildMetadata.appVersion),
-      __DRORA_MIN_COMPATIBLE_VERSION__: JSON.stringify(buildMetadata.minCompatibleVersion),
-      __DRORA_COMMIT__: JSON.stringify(buildMetadata.buildCommitId),
-      __DRORA_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
-      __DRORA_ENV__: JSON.stringify(droraEnv),
-      __DRORA_PRODUCT_FLAVOR__: JSON.stringify(droraProductFlavor),
+      __ZCODE_VERSION__: JSON.stringify(buildMetadata.appVersion),
+      __ZCODE_MIN_COMPATIBLE_VERSION__: JSON.stringify(buildMetadata.minCompatibleVersion),
+      __ZCODE_COMMIT__: JSON.stringify(buildMetadata.buildCommitId),
+      __ZCODE_BUILD_TIME__: JSON.stringify(buildMetadata.buildTime),
+      __ZCODE_ENV__: JSON.stringify(droraEnv),
+      __ZCODE_PRODUCT_FLAVOR__: JSON.stringify(droraProductFlavor),
       ...buildTimeConfigDefines,
-      __DRORA_LOCAL_DEVELOPMENT_RUNTIME__: JSON.stringify(mode !== "production"),
-      "import.meta.env.VITE_DRORA_BASE_URL": JSON.stringify(droraEndpointOrigin),
-      // 兼容旧 renderer 读取名；新代码统一读 VITE_DRORA_BASE_URL。
-      "import.meta.env.VITE_DRORA_ENDPOINT_ORIGIN": JSON.stringify(droraEndpointOrigin),
+      __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__: JSON.stringify(mode !== "production"),
+      "import.meta.env.VITE_ZCODE_BASE_URL": JSON.stringify(droraEndpointOrigin),
+      // 兼容旧 renderer 读取名；新代码统一读 VITE_ZCODE_BASE_URL。
+      "import.meta.env.VITE_ZCODE_ENDPOINT_ORIGIN": JSON.stringify(droraEndpointOrigin),
       "import.meta.env.VITE_CODING_PLAN_WEBVIEW_ORIGIN": JSON.stringify(codingPlanWebviewOrigin),
       "import.meta.env.VITE_REWARDS_WEBVIEW_ORIGIN": JSON.stringify(
         env.VITE_REWARDS_WEBVIEW_ORIGIN ?? process.env.VITE_REWARDS_WEBVIEW_ORIGIN ?? "",
       ),
-      // Bugfix: E2E store bridge 只能由 WDIO 专用变量打开，避免把 DRORA_ENV=test 产品环境误当成测试运行态。
-      "import.meta.env.VITE_DRORA_E2E_STORE_BRIDGE": JSON.stringify(
+      // Bugfix: E2E store bridge 只能由 WDIO 专用变量打开，避免把 ZCODE_ENV=test 产品环境误当成测试运行态。
+      "import.meta.env.VITE_ZCODE_E2E_STORE_BRIDGE": JSON.stringify(
         e2eStoreBridgeEnabled ? "1" : "",
       ),
     },
@@ -263,7 +263,6 @@ export default defineConfig(({ command, mode }) => {
           index: resolve(__dirname, "src/renderer/index.html"),
           "resource-manager": resolve(__dirname, "src/renderer/resource-manager.html"),
           "cua-permission-panel": resolve(__dirname, "src/renderer/cua-permission-panel.html"),
-          "voice-transcript": resolve(__dirname, "src/renderer/voice-transcript.html"),
           // 插件 UI 沙箱的受信 shell，经 drora-sandbox:// 提供
           "plugin-sandbox": resolve(__dirname, "src/renderer/plugin-sandbox.html"),
         },

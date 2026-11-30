@@ -3,7 +3,7 @@ import { droraProtocolMethods, droraRuntimeCapabilitiesSchema } from "@drora/sha
 import {
   attachPersonaEnabledForCapability,
   supportsPersonaControlV1,
-} from "../src/drora-agent/independentPlanSupport.js";
+} from "../src/drora-agent/personaControlSupport.js";
 
 // Persona 切片 C 的 Host 侧能力门验收（合同 §4.1、PM15/33）：
 // - 能力缓存按 CLI 连接实例保存（WeakMap），重连产生新实例即重查；不按 workspacePath 全局缓存；

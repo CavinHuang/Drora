@@ -15,10 +15,10 @@ const DEFAULT_RETRY_BASE_DELAY_MS = 2_000;
 const DEFAULT_RETRY_BACKOFF_FACTOR = 2;
 const DEFAULT_RETRY_MAX_DELAY_MS = 60_000;
 
-const ENV_MODEL_RETRY_MAX_RETRIES = "DRORA_MODEL_RETRY_MAX_RETRIES";
-const ENV_MODEL_RETRY_BASE_DELAY_MS = "DRORA_MODEL_RETRY_BASE_DELAY_MS";
-const ENV_MODEL_RETRY_BACKOFF_FACTOR = "DRORA_MODEL_RETRY_BACKOFF_FACTOR";
-const ENV_MODEL_RETRY_MAX_DELAY_MS = "DRORA_MODEL_RETRY_MAX_DELAY_MS";
+const ENV_MODEL_RETRY_MAX_RETRIES = "ZCODE_MODEL_RETRY_MAX_RETRIES";
+const ENV_MODEL_RETRY_BASE_DELAY_MS = "ZCODE_MODEL_RETRY_BASE_DELAY_MS";
+const ENV_MODEL_RETRY_BACKOFF_FACTOR = "ZCODE_MODEL_RETRY_BACKOFF_FACTOR";
+const ENV_MODEL_RETRY_MAX_DELAY_MS = "ZCODE_MODEL_RETRY_MAX_DELAY_MS";
 
 const DEFAULT_RETRY_OPTIONS: ResolvedAiSdkModelRetryOptions = {
   backoffFactor: DEFAULT_RETRY_BACKOFF_FACTOR,
@@ -28,6 +28,21 @@ const DEFAULT_RETRY_OPTIONS: ResolvedAiSdkModelRetryOptions = {
   maxAttempts: DEFAULT_MAX_RETRIES + 1,
   maxDelayMs: DEFAULT_RETRY_MAX_DELAY_MS,
 };
+
+/** 外部给定的等待（Retry-After、准入冷却）之上追加的正向抖动：最多等待的 20%，且不超过 5 秒。 */
+const RETRY_WAIT_JITTER_RATIO = 0.2;
+const RETRY_WAIT_JITTER_MAX_MS = 5_000;
+
+/**
+ * 一段外部给定的等待（provider 的 Retry-After、准入端口报告的冷却）最多往后加多少抖动。
+ *
+ * 同一时刻被限流的一批请求拿到的是同一个等待：不加抖动会在同一毫秒一起醒来、再一起撞上限流。
+ * runner 与治理器共用这一档：治理器据此认出「按冷却等、再加了抖动」的重试，不让抖动反过来推远冷却。
+ */
+export function retryWaitJitterSpreadMs(waitMs: number): number {
+  if (!Number.isFinite(waitMs) || waitMs <= 0) return 0;
+  return Math.min(waitMs * RETRY_WAIT_JITTER_RATIO, RETRY_WAIT_JITTER_MAX_MS);
+}
 
 export function resolveAiSdkModelRetryOptions(
   options: AiSdkModelRetryOptions | undefined,

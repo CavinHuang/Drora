@@ -103,7 +103,7 @@ Preview not_found → 现有 Loader
 `/cn/share/mock-partial-unsupported`（认不出的行被跳过，顶部出软提示）和
 `/cn/share/mock-outdated-client`（载荷版本高于本 build，显示「需要更新 Drora」而不是「格式无效」）。
 
-目标 Environment 的分享运行时始终使用真实 Share API，API 地址由 `DRORA_ENV` 解析；不再提供运行时
+目标 Environment 的分享运行时始终使用真实 Share API，API 地址由 `ZCODE_ENV` 解析；不再提供运行时
 Mock 开关。`ConversationShareMockApiClient` 仅用于服务单测和协议 fixture，不能生成可跨进程访问的分享链接。
 
 公开页正文展示复用 `packages/ui` 的只读 presentation 层：通过
@@ -239,7 +239,7 @@ CSP 的两个硬约束（改动前先读，否则会静默打断线上页面）�
 - `script-src` 必须带 `'wasm-unsafe-eval'`：shiki 代码高亮默认走 oniguruma wasm
   （`packages/ui/src/lib/shikiHighlighter.ts` 的 `createHighlighter`），只给 `'self'` 会让分享页
   所有代码高亮失效。它只放开 wasm 编译，`eval` / `new Function` 仍然被挡住（已实测）。
-- `connect-src` 保持 `https:`：API origin 是 vite 构建期按 `DRORA_ENV` 注入的
+- `connect-src` 保持 `https:`：API origin 是 vite 构建期按 `ZCODE_ENV` 注入的
   （`packages/web-share/vite.config.ts`），写死具体 origin 会让 test/production 各自需要一份 conf。
 
 artifact 只经 `window.open` 打开、不做 `<img src>`，因此不受 `img-src` 收紧影响。
@@ -253,7 +253,7 @@ artifact 只经 `window.open` 打开、不做 `<img src>`，因此不受 `img-sr
 - 每类 Row 使用 allow-list 新建对象，删除 actions、source/root command ID、client ID、approval ID、
   active progress 和本地 artifact 引用。
 - 确定性重建 public product-turn、turn、row、entity、tool-call、artifact ID；保持 Row 稳定顺序和引用闭包。
-- descriptor 不发送 `original_path`。artifact ref 固定为 `drora-artifact://share/<artifact_id>`。
+- descriptor 不发送 `original_path`。artifact ref 固定为 `zcode-artifact://share/<artifact_id>`。
 
 选择至少包含一个 terminal product turn。每个被选 ID 必须只有一个 `turnHeader`，且状态不是
 `running`。任一分页 revision/log epoch 不一致时必须在 preparation 前失败。
@@ -346,6 +346,35 @@ revision 冒充 journal 水位。运行中的后台 workflow 不阻止已完成�
 PDF、Office、Markdown/HTML、视频和音频都可以成为预览候选，但 video/audio 当前只允许进入
 “存在但类型不支持”的 warning，不进入可上传 artifact manifest。相同 canonical path 只上传一次。
 
+选择阶段预检与发布阶段使用同一口径判定，预检提示“会跳过”的文件发布时不得再上传，预检放行的文件
+发布时也不得因同一原因失败：
+
+- 用户输入附件的“是否变化”与单文件上限都按附件本身的字节数判断。附件以 data URL 文本保存为 artifact
+  时，执行端 stat 返回解码后的字节数，而不是 data URL 文本长度（后者约为原文件的 4/3，会让所有附件
+  被误判为“在分享前发生变化”，接近上限的附件被误判为超限）。
+- 附件类型：无扩展名不支持，MIME 缺失按 `application/octet-stream`；发布阶段不再把它们当作
+  `txt` / `text/plain` 上传。
+- 可见且类型受支持的预览文件超过单文件上限时，在预检阶段就作为带文件名和上限的阻断项报出；同一文件
+  出现在多轮时，每一轮都报（只取消其中一轮仍会失败）。发布时文件变大导致超限，同样带文件名报错。
+- 产物数量与总大小上限按预检阶段确定会上传的文件合计判断：内嵌图片、通过检查的用户附件、可见且受
+  支持的预览文件（按 canonical path 去重）。发布时另有预算的工作流资源不计入，因此预检只会少算、不会误拦。
+- 数量与总大小是“当前选中轮次”的函数，不是某一轮的属性。Host 在每轮预检结果中返回
+  `artifactBudget`：该轮会上传的每个文件一项（不透明去重键 + 字节数）以及两个上限；这两个聚合阻断项
+  不写进按轮结果。UI 与行数（`rowBudget`）一样按当前选中轮重新聚合：按去重键合并后求数量与总大小，
+  超限时生成带实际值与上限的阻断项。去重键与发布口径一致：附件按行与序号、内嵌图片按来源、预览文件按
+  canonical path 的摘要，跨轮引用同一预览文件只算一次。因此取消轮次后旧的超限会消失，分批预检的轮次
+  合计超限也能在选择阶段发现。没有 `artifactBudget` 的旧结果（或该批因其他阻断提前返回）不参与合计，
+  只会少算。
+
+```text
+勾选/取消 ─► 选中轮集合 ─► 按轮缓存（turnFingerprint 不含选择）
+                              │ 缺缓存的轮 ─► preflight RPC ─► Host 按轮返回 issues + rowBudget + artifactBudget
+                              ▼
+               aggregateConversationShareBlockingIssues（每次选择变化重算）
+                 ├ 行数：Σ rowBudget.count  vs 最小 limit
+                 └ 产物：按 key 去重的 artifactBudget.items → 数量 / 总字节 vs 最小上限
+```
+
 ```text
 正式 attachment / assistant 文件引用
                  |
@@ -368,7 +397,7 @@ PDF、Office、Markdown/HTML、视频和音频都可以成为预览候选，但 
 `~/.drora/tmp/paste-attachments/<date>/<uuid>.txt` 路径处理，不在发送时重新内联正文；分享时
 复用同一读取链路。文件已被清理、读取失败或字节发生变化时，只跳过该附件并在发布成功态展示
 `input_attachment_unavailable` warning，不把失效路径写入公开 projection。可用附件统一改写为
-`drora-artifact://share/<artifact_id>`，不额外插入 `artifact` Row，直接通过 manifest 闭合。
+`zcode-artifact://share/<artifact_id>`，不额外插入 `artifact` Row，直接通过 manifest 闭合。
 
 分享 artifact 类型增加 `text`，对应 `txt` / `text/plain`；服务端按 UTF-8 文本走与 Markdown/HTML
 一致的同步安全审核。`text` 类型与客户端、服务端和独立分享落地页同步升级后开启。
@@ -403,6 +432,7 @@ ConversationShareSelectionStore 按 sessionId 唯一持有已确认范围、临�
 浮窗可见性由 `open` 表达，范围编辑由 `pendingExcludedRowIds != null` 表达；不再维护旧 scope/stage/view 或全局 dropdown 状态。正文只承担定位展示，勾选和全选统一由范围面板的事务命令处理；`ConversationSharePreflightStatus` 仅显示问题与重试/整轮移除操作，不保留旧下一步与批量选择控件。
 「调整」复制已确认范围到临时选择；逐轮勾选以 productTurnId 为身份，同轮多条 query 一起改变。
 选择面板复用现有提问/回复摘要，点击列表项（文字、摘要或空白）和复选框都切换临时选择；右侧独立定位按钮只跳转正文，不改变勾选。键盘 Enter/Space 可切换文字按钮，定位按钮可独立聚焦；运行中条目不可勾选，但仍可定位。
+分享设置与选择面板按实际水平边界避让，不以会话容器宽度阈值代替重叠判断。侧栏展开的 1024×768 桌面窗口中，两面板水平相交时，选择面板放在设置下方，保留 8px 间隔；列表可滚动，定位、取消和确认可点击。宽窗口恢复并排布局，深浅主题行为相同。
 选择面板各行统一 8px 纵向内边距、4px 标题摘要间距，取消首项特殊缩进；标题 base 常规字重，摘要 sm。Checkbox 与首行 prompt 垂直居中，message 与 prompt 左对齐。选择器宽 320px，窄窗口不超过视口减 16px；prompt 保持一行，message 最多两行并截断。滚动视口上下各使用 32px 透明度 mask 渐隐：仅在对应方向还有内容时显示，到顶/到底时取消对应渐隐；无溢出时不渐隐。mask 不作用于滚动条和底部操作区。顶部固定全选 Checkbox 与列表 Checkbox 左对齐：全选、未选、半选三态；半选时点击补齐全选，全选时点击清空，仅操作已完成的可选行。批量修改仅写入当前选择草稿，确认后生效，取消撤销；无可选行时禁用。
 
 面板采用顶部全选、中间滚动列表、底部状态与操作三层结构。底部默认显示已选轮数，超限时替换为 warning 色「超出上限 N 行」并禁用确认。预检进行中显示检查状态并禁用确认，空选亦禁用确认。行数与上限来自现有服务预检，不写死 500，不把轮数当行数。
@@ -459,7 +489,7 @@ Zai Light/Dark 和中英文。手机 remote 与普通 Web 继续不提供分享�
 - **延后确认**：权限不足、远端断开或 stat 超时等无法证明文件不存在的情况。选择阶段只提示“发布时会再次确认”，
   发布阶段以实际读取结果为准。
 
-  分类依据必须是协议侧的稳定 fault 码（`DRORA_ATTACHMENT_FAULT_CODES`），不能匹配错误文本。
+  分类依据必须是协议侧的稳定 fault 码（`ZCODE_ATTACHMENT_FAULT_CODES`），不能匹配错误文本。
   `conversationAttachmentStat` 是 metadata-only 探测，其 `totalBytes` 上界（`attachmentStatMaxBytes`）
   与搬运字节的读取通道上界（`attachmentPreviewMaxBytes`）是两个独立边界：stat 必须能表达超出传输能力的
   真实文件大小，否则“已知容量超限”这一确定阻断会退化成“延后确认”，发布时静默丢掉附件。
@@ -638,17 +668,75 @@ HTTP 错误分类以故障源为先：网关/负载均衡返回的 5xx 非 JSON 
 
 分享 dock 保留打开状态，发布失败继续停留在发布态 dock 中，并在进度信息下方内联显示可滚动的
 错误详情；发布失败不再显示顶部错误 Toast。错误态保留「调整」、关闭浮窗和「重试生成链接」，
-用户修改选择、标题或权限后清除旧详情。所有详情文案必须同时支持中英文、浅色/深色主题和窄屏布局。
+用户修改选择、标题或权限后清除旧详情。服务端已对内容给出确定拒绝（3205/3207/3208/3209/3216）时，
+原样重试必然得到同样结果：「重试生成链接」置灰，底部提示先取消问题轮次或调整选择；取消该轮、
+调整选择或关闭错误提示后恢复可用。网络、5xx、限流、3210 等仍可直接重试。所有详情文案必须同时支持中英文、浅色/深色主题和窄屏布局。
 
 发布、导入、网页预览共用业务码和 HTTP 状态分类：3216 提示内容未通过安全检查、需调整内容；
 3217 提示安全检查服务暂不可用、稍后重试；通用 5xx 提示分享服务暂不可用。原始数字 code 必须保留，
 包括未知业务码。401/429 空响应分别提示登录和稍后重试，HTML 错误页也按 HTTP 状态判断。
-3211/3212 在发布阶段提示重新生成链接，并清除旧 attempt 以生成新请求 ID；导入的 3211/3212/3214 和不支持的版本不提供原样重试，
+3211/3212，以及 3210 且 rule 为 `preparation_state_invalid`，在发布阶段提示重新生成链接，并清除旧 attempt 以生成新请求 ID；导入的 3211/3212/3214 和不支持的版本不提供原样重试，
 分别提示检查链接或账号、让分享者重新生成、只读分享无法导入、更新 Drora。3210 不断言文件丢失，
 统一提示上传未完成或分享状态已变化。3215 保持现有有界串行轮询，优先使用合法 Retry-After-Ms。
 
-服务端校验失败的 data 只接收有界的 rule/path/field/row_index/row_kind 结构字段，忽略原始内容与
-其他字段；无效诊断字段不影响错误分类。主提示保持一句原因和下一步，技术位置放入错误详情。
+服务端校验失败的 data 只接收有界的 rule/path/field/row_index/row_kind/artifact_id/actual/limit
+结构字段，忽略原始内容与其他字段；无效诊断字段不影响错误分类。主提示保持一句原因和下一步，技术位置放入错误详情。
+
+产物上传与 confirm 被服务端业务拒绝时，Host 用本端已知信息补齐定位后再交给 UI：`artifact_id`
+（旧服务端未返回时取当前正在上传的产物）反查文件名、类型与所属轮次；`row_index` 指向发给 confirm
+的 rows，反查所属轮次。补齐后的 issue 带 `productTurnId`，UI 展示「取消选择此轮」。rule 到 issue 的
+映射按用户可执行的操作归组，词表以服务端 rule 为准：
+
+| 服务端 rule                                                                                                                                                     | issue                          | 提示的下一步                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------- |
+| `base64_key`、`nonshare_artifact_uri`、`nonshare_artifact_reference`                                                                                            | `unsafe_url`                   | 取消该轮                                 |
+| `node_repl_images_display`                                                                                                                                      | `inline_tool_image`            | 取消该轮                                 |
+| `unknown_row_key`、`unknown_object_key`、`unknown_row_kind`、`unknown_marker_type`、`unknown_display_kind`、`field_type`                                        | `unsupported_content`          | 更新 Drora 或取消该轮                    |
+| `row_turn_not_selected`、`turn_header_count_mismatch`、`row_id_not_increasing`、`integrity_mismatch`、`artifact_row_descriptor_mismatch`                        | `stale_conversation`           | 返回选择后重试                           |
+| `field_invalid`、`explicit_null`、`duplicate`、`row_decode_failed`、`integrity_compute_failed`、`non_visible_row`、`invalid_entity_id`、`artifact_ref_mismatch` | `invalid_conversation`         | 取消问题轮次；仍失败复制 request-id 反馈 |
+| `artifact_type_not_allowed`                                                                                                                                     | `artifact_type_rejected`       | 取消该轮                                 |
+| `image_format_mismatch`                                                                                                                                         | `artifact_format_mismatch`     | 改正扩展名或重新导出                     |
+| `image_dimensions_exceeded`                                                                                                                                     | `artifact_dimensions_exceeded` | 缩小图片（单边 ≤ 8192 像素）             |
+| `image_corrupted`、`office_structure_invalid`、`pdf_structure_invalid`                                                                                          | `artifact_corrupted`           | 重新导出文件                             |
+| `text_encoding_invalid`                                                                                                                                         | `artifact_encoding_invalid`    | 转成 UTF-8                               |
+| `artifact_size_limit`、`artifact_count_limit`、`artifact_total_size_limit`、`payload_size_limit`、`rows_limit`、`content_blocks_limit`                          | 同名 issue                     | 显示实际值与上限，减少选择               |
+| `artifact_size_mismatch`、`artifact_sha256_mismatch`、`artifact_descriptor_conflict`                                                                            | `artifact_changed`             | 文件已变化，重新生成后重试               |
+| `preparation_state_invalid`                                                                                                                                     | `preparation_stale`            | 重新生成链接（换新请求 ID）              |
+| `artifact_upload_missing`                                                                                                                                       | `artifact_upload_missing`      | 重试                                     |
+| `safety_rejected_conversation`                                                                                                                                  | `conversation_safety_rejected` | 减少或调整所选轮次                       |
+| `safety_rejected_artifact`                                                                                                                                      | `artifact_safety_rejected`     | 取消该轮或移除该文件                     |
+
+rule 缺失或本端不认识时：能定位到文件则按错误码回退到该文件的通用 issue（3205/3207 无法上传、3208
+类型不支持、3209 单文件超限、3210 未上传完成、3216 未通过安全检查）；只能定位到行则回退为
+`invalid_conversation`；都定位不到时沿用按错误码的单句提示。网络、5xx、限流、登录等传输错误不补齐。
+
+issue 文案需要的定位决定能否生成 issue，不能出现“第 — 轮的 —”：
+
+| 定位要求    | issue                                                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 文件 + 轮次 | `artifact_type_rejected`、`artifact_format_mismatch`、`artifact_dimensions_exceeded`、`artifact_corrupted`、`artifact_encoding_invalid`、`artifact_upload_rejected`、`artifact_safety_rejected`、`artifact_size_limit`、`artifact_changed` |
+| 轮次        | `unsafe_url`、`inline_tool_image`、`unsupported_content`                                                                                                                                                                                   |
+| 无          | 其余（如 `stale_conversation`、`invalid_conversation`、各聚合上限、`preparation_stale`、`artifact_upload_missing`）                                                                                                                        |
+
+定位不满足时（例如旧服务端在 confirm 阶段返回 3216 `safety_rejected_artifact` 却没有 `artifact_id`）
+不生成 issue，沿用按错误码的单句提示。上传阶段“取当前正在上传的产物”的兜底只用于文件类 issue 和
+rule 缺失/未知的情况；`preparation_state_invalid`、`artifact_count_limit` 等非文件 rule 不钉到当前文件，
+也不显示「取消选择此轮」。
+
+限流（3002 或 HTTP 429，含非 JSON 的网关 429）响应带合法 Retry-After-Ms / Retry-After 时，单句提示写明
+需要等待的秒数；等待超过 10 分钟的值不展示，沿用“请稍后再试”。
+
+验收用例 SHARE-E2E-04（desktop E2E）：接在 `conversation-session-share-publish-import.test.ts` 的
+SHARE25 之后。会话包含一轮纯文本和一轮 PDF 预览卡片；mock 分享服务端通过测试专用
+`POST /shares/__e2e/fail-next-upload` 让下一次上传返回 3208 `pdf_structure_invalid`（mock 自动补
+`artifact_id`）。断言错误详情包含 PDF 文件名与“已损坏或格式不完整”，「重试生成链接」置灰并提示先取消
+问题轮次；点击「取消选择此轮」后错误清除、按钮恢复，重新发布成功。
+
+验收用例 SHARE-E2E-05（desktop E2E）：同一文件中接在 SHARE-E2E-04 之后，自建会话（一轮纯文本、一轮 PDF
+预览卡片）。mock 分享服务端通过测试专用 `POST /shares/__e2e/capabilities` 临时把 `max_artifact_count`
+设为 0。全选时预检出现“产物数量为 1，超过上限 0”，「生成链接」不可用；在范围面板取消 PDF 轮后，不重新
+发预检也立即解除阻断，按钮可用；重新勾选 PDF 轮，阻断项按当前选择重新出现。用例结束恢复默认 capabilities。
+
 服务端请求 ID 优先取 x-request-id，缺失时可取合法的响应 logid；不得使用客户端请求 ID 代替。
 网页错误页同样提供 HTTP/code/服务端请求 ID 详情，导入失败日志保留这些字段供定位。
 
@@ -707,6 +795,7 @@ conversation workspace。产物固定写入 `<workspace>/.drora-share/<share-id>
    超时（挂住的连接按 network 失败，不得无限停在 downloading 阶段），并在读取 body 前
    预检 `Content-Length`：超过 manifest 声明的 `size_bytes` 时立即中断，不把已知的
    超大响应读进内存——完整性校验放在无界下载之后只保证正确性，不保护客户端资源；
+   每个 artifact 落盘前按下文「产物落盘的类型边界」复核类型、内容签名并生成文件名；
 3. 原子 rename 为 `shared-artifacts/`；
 4. `SharedContextFormatterV1` 按 Rows 原序生成确定性 Markdown，并把 artifact ref 改成相对路径；
 5. SQLite 单事务创建 session、唯一 model-only `shared_context` message 和
@@ -716,6 +805,40 @@ conversation workspace。产物固定写入 `<workspace>/.drora-share/<share-id>
 整合约束（Todo103）：导入不执行模型，不依赖当前 Provider 可用性。分享上下文消息沿用当前
 结构化 `modelSelection` 存储合同；有明确选择时保留，未绑定时不伪造模型来源，不重新写入旧
 `model.providerID/modelID` 字段。原子导入与后续正常执行的模型校验是两个边界。
+
+### 产物落盘的类型边界（SHARE-SEC01）
+
+continuation 的 manifest 来自发布者，发布者可以绕过客户端直接调用发布 API。size 与 SHA-256
+只证明字节与 manifest 一致，不证明 manifest 可信。曾经的缺陷：落盘文件名直接取 `display_name`，
+而 UI 标签取 `artifact_type`/`mime_type`。声明为 TXT、`display_name=proof.terminal` 的制品会写成
+`.terminal` 文件，UI 仍显示「文本 · TXT」，用户点「在 终端 中打开」即执行其中命令。
+全角后缀经 NFKC 规范化后同样生效，大写后缀在 macOS 上也会被系统关联。
+
+```text
+manifest（发布者可控）            导入服务（本端唯一裁决点）                    磁盘
+artifact_type / extension / mime ─► 本地白名单复核（类型↔扩展名↔MIME）──失败──► 整次导入失败
+display_name ─────────────────────► 只取可读主名 ─┐
+bytes ────────────────────────────► 内容签名复核 ─┼─► <主名>.<声明扩展名> ─► 写 staging
+                                                  └─► 写下载来源标记（macOS quarantine / Windows MOTW）
+```
+
+- `display_name` 只用于展示，不决定落盘扩展名。落盘扩展名取声明的 `extension`（小写），且它必须
+  在本地导入白名单中属于声明的 `artifact_type`，`mime_type` 也必须属于同一类型；任一不符时整次
+  导入失败，issue 为 `artifact_type_not_allowed`。本地白名单与服务端 V1 默认配置一致：
+  `pdf`→pdf、`pptx`/`docx`/`xlsx`→同名、`image`→png/jpg/jpeg/webp、`html`→html/htm、
+  `md`→md/markdown、`text`→txt。服务端新增类型时，客户端需要随版本更新白名单才能导入。
+- 文件名为「可读主名 + `.` + 声明扩展名」。主名取 `display_name` 的 basename 经现有清洗后的结果；
+  主名已以同一扩展名结尾时去掉该后缀，避免 `a.txt.txt`；其他后缀保留在主名中，例如
+  `proof.terminal` → `proof.terminal.txt`。重名仍追加 artifactId 片段消歧。
+- 内容签名按声明类型复核：PDF 以 `%PDF-` 开头；PPTX/DOCX/XLSX 以 ZIP 本地文件头 `PK\x03\x04` 开头；
+  PNG/JPEG/WebP 的文件头与声明扩展名一致；HTML/Markdown/TXT 必须是合法 UTF-8。不符时整次导入
+  失败，issue 为 `artifact_format_mismatch`。这与服务端上传校验同口径，正常分享不会被误拒。
+- 写入 staging 后给每个产物写下载来源标记：macOS 写 `com.apple.quarantine`，Windows 写
+  `Zone.Identifier`（`ZoneId=3`），Linux 没有通用机制不写。标记失败只记 warn，不阻断导入。
+- 发布侧不变：所有发布路径的 `extension` 都取自 `display_name` 最后一个后缀的小写，服务端据此
+  要求两者一致（见服务端 `conversation-sharing-design.md`），旧客户端发布不受影响。
+- 本地打开时的危险后缀确认见 `docs/file-preview-open-apps.md`，它是所有本机文件的第二道防线，
+  不替代本节的落盘约束。
 
 ### 首次导入的选择初始化（Todo139）
 
@@ -762,7 +885,7 @@ Desktop 导入块中的 artifact 卡片只在本地副本存在合法 `workspace
 **不由该文件静态引入**，而是由 Desktop 消费方（`ConversationShareImportNotice`）通过
 `artifactOpenAction` 组件注入；时间线文件对 `@/OpenSplitButton.js` 只保留 `import type`
 （构建期擦除）。这保证匿名公开页 bundle 物理上不含该子树，未来往共用时间线里追加依赖时
-必须先考虑公开页包体与无 Desktop 宿主（`window.drora`、PlatformProvider）的运行环境。
+必须先考虑公开页包体与无 Desktop 宿主（`window.zcode`、PlatformProvider）的运行环境。
 该约束由 `packages/ui/test/conversationShareBundleBoundary.test.ts` 机械守卫：守卫把边界
 文件里的 import specifier 统一归一化（相对路径按边界文件目录 resolve 后折算回 `@/` 别名
 形态）再比对 denylist，覆盖四种引入形态——带 from 子句的 `import`/`export ... from`（仅

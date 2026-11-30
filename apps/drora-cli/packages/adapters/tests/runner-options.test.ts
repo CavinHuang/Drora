@@ -17,7 +17,7 @@ describe("shouldIncludeStreamResponseBody", () => {
     vi.resetModules();
   });
 
-  it("enables responseBody capture for drora-plan openai-compatible providers", () => {
+  it("enables responseBody capture for zcode-plan openai-compatible providers", () => {
     expect(
       shouldIncludeStreamResponseBody(
         resolved({
@@ -302,7 +302,7 @@ describe("createStreamTextOptions", () => {
     },
   );
 
-  it("passes experimental_include.responseBody for drora-plan streams", () => {
+  it("passes experimental_include.responseBody for zcode-plan streams", () => {
     const options = createStreamTextOptions({
       includeModelIO: false,
       request: {
@@ -580,8 +580,8 @@ describe("createStreamTextOptions", () => {
   );
 });
 
-describe("x-drora-session-features attribution header", () => {
-  const SESSION_FEATURES_HEADER = "x-drora-session-features";
+describe("x-zcode-session-features attribution header", () => {
+  const SESSION_FEATURES_HEADER = "x-zcode-session-features";
 
   function optionsWith(
     createOptions: typeof createGenerateTextOptions | typeof createStreamTextOptions,
@@ -642,16 +642,16 @@ describe("x-drora-session-features attribution header", () => {
   it.each([createGenerateTextOptions, createStreamTextOptions])(
     "%s 剔除 provider 静态同名 header（不区分大小写）",
     (createOptions) => {
-      const headers = { "X-Drora-Session-Features": "spoofed", "x-static-marker": "kept" };
+      const headers = { "X-ZCode-Session-Features": "spoofed", "x-static-marker": "kept" };
       const withFeatures = optionsWith(createOptions, { features: ["workflow_cmd"], headers });
       expect(withFeatures.headers).toMatchObject({
         [SESSION_FEATURES_HEADER]: "workflow_cmd",
         "x-static-marker": "kept",
       });
-      expect(withFeatures.headers).not.toHaveProperty("X-Drora-Session-Features");
+      expect(withFeatures.headers).not.toHaveProperty("X-ZCode-Session-Features");
 
       const withoutFeatures = optionsWith(createOptions, { headers });
-      expect(withoutFeatures.headers).not.toHaveProperty("X-Drora-Session-Features");
+      expect(withoutFeatures.headers).not.toHaveProperty("X-ZCode-Session-Features");
       expect(withoutFeatures.headers).not.toHaveProperty(SESSION_FEATURES_HEADER);
     },
   );

@@ -16,7 +16,6 @@ export {
   type AccountRequestAuthMaterial,
   type AccountRequestAuthResolver,
 } from "./model-provider/accountRequestAuthService.js";
-export type { StartPlanCaptchaResolver } from "./model-provider/startPlanCaptchaHeaders.js";
 export { IProviderProvisioningTargetService } from "./model-provider/providerProvisioning.js";
 export {
   collectServiceMemoryDiagnostics,
@@ -61,18 +60,6 @@ export { IMediaPreviewService } from "./media-preview/mediaPreview.js";
 export { ICloudContentService } from "#src/cloud-content/cloudContent.js";
 export { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 export type { MediaPreviewPreparation } from "./media-preview/mediaPreview.js";
-
-// OutputStyle service — IOutputStyleService is both a type (interface) and value (descriptor).
-// 第 48 轮：Claude Code 兼容的输出风格（~/.claude/output-styles + settings.json）。
-export { IOutputStyleService } from "./output-style/outputStyle.js";
-export type { OutputStyle, OutputStyleConfig } from "@drora/shared";
-
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：Obsidian Vault
-// 面板与 Knowledge 三服务的全部导出（descriptors + 纯类型）随本体原件拆除——插件
-// 包（obsidian-plugin/src/server）持有唯一实现与类型面。
-// 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）— descriptor + 纯类型，
-// 实现工厂只在 node 侧（modelCapabilitiesService.ts）。
-export { IModelCapabilitiesService } from "./model-capabilities/index.js";
 
 // Git service — IGitService is both a type (interface) and value (descriptor)
 export { IGitService } from "./git/git.js";
@@ -134,7 +121,10 @@ export type {
 } from "./session/droraTaskService.js";
 export type { DroraTaskListItem } from "./session/droraTaskListTypes.js";
 
-export { IWindowControllerService } from "./window-controller/windowController.js";
+export {
+  IWindowControllerService,
+  isArchivedTaskDeletionBatchUnsupported,
+} from "./window-controller/windowController.js";
 export {
   IWindowProjectService,
   IWindowRemoteProjectService,
@@ -147,6 +137,7 @@ export {
   type WebRemoteProjectTask,
 } from "#src/window-project-directory/index.js";
 export type {
+  ProjectDisplayOrderKey,
   WindowHostControllerFrame,
   WindowHostControllerMutation,
   WindowHostControllerTaskListItem,
@@ -159,13 +150,13 @@ export type {
 export {
   IDroraAgentService,
   type DroraAgentLocalRuntimeChildProcesses,
-  DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+  ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
 } from "./drora-agent/droraAgent.js";
 export {
   isDroraAgentModelSelectionBasisUnsupportedError,
   DroraAgentModelSelectionBasisUnsupportedError,
   isDroraAgentMcpStatusModeUnsupportedError,
-  DRORA_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE,
+  ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE,
   DroraAgentMcpStatusModeUnsupportedError,
 } from "./drora-agent/droraAgentErrors.js";
 export {
@@ -247,7 +238,7 @@ export {
 export type { ProjectMemoryFileSummary, ProjectMemoryWorkspaceSummary } from "./memory/memory.js";
 
 // OutputStyle service — IOutputStyleService is both a type (interface) and value (descriptor).
-
+export { IOutputStyleService } from "./output-style/outputStyle.js";
 export type { SessionRealtimePort } from "./session/sessionRealtimePort.js";
 
 // FileWatcher service — IFileWatcherService is both a type (interface) and value (descriptor)

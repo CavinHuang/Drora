@@ -49,17 +49,6 @@ export function decideBashCwdPolicy(input: BashCwdPolicyInput): BashCwdPolicyDec
       containing.workspaceRoot,
       containing.resolvedCwd,
     );
-    // 修复：写回必须沿用 workspace root 自身的分隔符写法（注释所述「root 的写法」）。
-    // Windows 平台 api 的 join 会把 POSIX 风格的 root（"/repo"）改写成 "\repo\subdir"，
-    // 令 cwd 写回形态随平台漂移；root 含反斜杠时才用平台 join，否则按正斜杠拼接。
-    if (input.workspaceRoot.includes("\\")) {
-      return {
-        nextWorkingDirectory:
-          relativePath === ""
-            ? input.workspaceRoot
-            : boundary.pathApi.join(input.workspaceRoot, relativePath),
-      };
-    }
     return {
       nextWorkingDirectory:
         relativePath === ""

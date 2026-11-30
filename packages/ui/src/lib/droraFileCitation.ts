@@ -55,9 +55,9 @@ const PREVIEW_EXTENSION_TO_KIND: Readonly<Record<string, DroraFileCitationPrevie
   ".webm": "video",
   ".weba": "audio",
 };
-const DRORA_FILE_CITATION_DIRECTIVE_NAME = "drora-file-citation";
-const DRORA_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH = ":drora".length;
-const DRORA_FILE_CITATION_SYNTAX = {
+const ZCODE_FILE_CITATION_DIRECTIVE_NAME = "drora-file-citation";
+const ZCODE_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH = ":drora".length;
+const ZCODE_FILE_CITATION_SYNTAX = {
   allowSingleColon: true,
   allowSmartQuotes: true,
   allowTripleColon: true,
@@ -66,8 +66,8 @@ const DRORA_FILE_CITATION_SYNTAX = {
 export function extractDroraFileCitationDirectives(content: string): DroraFileCitationDirective[] {
   return extractAssistantDirectives(
     content,
-    DRORA_FILE_CITATION_DIRECTIVE_NAME,
-    DRORA_FILE_CITATION_SYNTAX,
+    ZCODE_FILE_CITATION_DIRECTIVE_NAME,
+    ZCODE_FILE_CITATION_SYNTAX,
   ).map((directive) => ({
     start: directive.start,
     end: directive.end,
@@ -109,19 +109,19 @@ export function projectDroraFileCitations(
   const protectedRanges = findMarkdownCodeRanges(content);
   const unclosedStart = findUnclosedAssistantDirectiveStart(
     content,
-    DRORA_FILE_CITATION_DIRECTIVE_NAME,
+    ZCODE_FILE_CITATION_DIRECTIVE_NAME,
     protectedRanges,
-    DRORA_FILE_CITATION_SYNTAX,
+    ZCODE_FILE_CITATION_SYNTAX,
   );
   if (unclosedStart === null) {
     const prefixStart = findAssistantDirectivePrefixStart(
       content,
-      ["code-comment", DRORA_FILE_CITATION_DIRECTIVE_NAME],
+      ["code-comment", ZCODE_FILE_CITATION_DIRECTIVE_NAME],
       protectedRanges,
       {
-        minimumSingleColonPrefixLength: DRORA_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH,
-        singleColonDirectiveNames: [DRORA_FILE_CITATION_DIRECTIVE_NAME],
-        tripleColonDirectiveNames: [DRORA_FILE_CITATION_DIRECTIVE_NAME],
+        minimumSingleColonPrefixLength: ZCODE_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH,
+        singleColonDirectiveNames: [ZCODE_FILE_CITATION_DIRECTIVE_NAME],
+        tripleColonDirectiveNames: [ZCODE_FILE_CITATION_DIRECTIVE_NAME],
       },
     );
     return prefixStart === null

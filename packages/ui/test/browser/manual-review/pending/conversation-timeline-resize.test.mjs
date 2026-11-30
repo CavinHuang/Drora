@@ -1,3 +1,4 @@
+import { registerNavigatorHitCases } from "./conversation-navigator-hit.cases.mjs";
 import { registerMarkdownTableMotionCases } from "./markdown-table-motion.cases.mjs";
 // SRM10：真实 React timeline、消息组件和 TanStack virtualizer；会话数据由确定性 fixture 提供。
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
 const entry =
   "/packages/ui/test/browser/manual-review/pending/conversation-timeline-resize.fixture.tsx";
 const artifacts =
-  process.env.DRORA_E2E_ARTIFACT_DIR ||
+  process.env.ZCODE_E2E_ARTIFACT_DIR ||
   join(root, "packages/desktop/.e2e-artifacts/conversation-timeline-resize");
 let server, browser, origin;
 before(async () => {
@@ -527,11 +528,11 @@ for (const mobile of [false, true])
           );
         });
         await page.goto(
-          `${origin}fixture?mobile=${mobile}&theme=${theme}&heavy=${process.env.DRORA_RESIZE_HEAVY_TOOLS === "1"}`,
+          `${origin}fixture?mobile=${mobile}&theme=${theme}&heavy=${process.env.ZCODE_RESIZE_HEAVY_TOOLS === "1"}`,
         );
         const timeline = page.getByTestId("v4-timeline");
         await timeline.waitFor();
-        if (process.env.DRORA_RESIZE_HEAVY_TOOLS === "1") {
+        if (process.env.ZCODE_RESIZE_HEAVY_TOOLS === "1") {
           await page.getByRole("button", { name: "Tools", exact: true }).click();
           await page.waitForFunction(
             () =>
@@ -755,3 +756,5 @@ for (const mobile of [false, true])
       });
 
 registerMarkdownTableMotionCases(() => ({ browser, origin, artifacts }));
+
+registerNavigatorHitCases(() => ({ browser, origin, artifacts }));

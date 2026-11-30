@@ -67,7 +67,10 @@ export interface KnowledgeMcpServerHandle {
   attachRunEvents(): void;
 }
 
-export function createKnowledgeMcpServer(context: ToolContext): KnowledgeMcpServerHandle {
+export function createKnowledgeMcpServer(
+  context: ToolContext,
+  startMigration?: () => void,
+): KnowledgeMcpServerHandle {
   const server = new Server(
     { name: "knowledge", version: KNOWLEDGE_SERVER_VERSION },
     {
@@ -80,15 +83,18 @@ export function createKnowledgeMcpServer(context: ToolContext): KnowledgeMcpServ
     },
   );
 
-  server.setRequestHandler("tools/list", async () => ({
-    tools: SERVER_TOOLS.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      // zod v4 toJSONSchema 产 draft-7 对象 schema；SDK 的窄类型在此处收敛（io 合法性
-      // 由 SDK 侧校验，转换失败会在构造期抛出而非静默）。
-      inputSchema: toolInputSchema(tool.schema) as { type: "object"; [key: string]: unknown },
-    })),
-  }));
+  server.setRequestHandler("tools/list", async () => {
+    startMigration?.();
+    return {
+      tools: SERVER_TOOLS.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        // zod v4 toJSONSchema 产 draft-7 对象 schema；SDK 的窄类型在此处收敛（io 合法性
+        // 由 SDK 侧校验，转换失败会在构造期抛出而非静默）。
+        inputSchema: toolInputSchema(tool.schema) as { type: "object"; [key: string]: unknown },
+      })),
+    };
+  });
 
   server.setRequestHandler("tools/call", async (request) => {
     const name = request.params.name;
@@ -105,6 +111,7 @@ export function createKnowledgeMcpServer(context: ToolContext): KnowledgeMcpServ
         : {};
     try {
       const parsed = tool.schema.parse(rawArgs);
+      startMigration?.();
       const result = await tool.handler(parsed as Record<string, unknown>, context);
       return { content: [{ type: "text" as const, text: JSON.stringify(result ?? null) }] };
     } catch (error) {
@@ -148,6 +155,7 @@ export function createKnowledgeMcpServer(context: ToolContext): KnowledgeMcpServ
   }));
 
   server.setRequestHandler("resources/read", async (request) => {
+    startMigration?.();
     const uri = request.params.uri;
     // P5 UI 资源面先行分发：panel 本体不依赖数据面（conflict 态页面要能打开呈现冲突），
     // 数据端点在 readUiResource 内自行封套 conflict；返回 null 落回既有 run 资源分支。
@@ -181,6 +189,7 @@ export function createKnowledgeMcpServer(context: ToolContext): KnowledgeMcpServ
     if (typeof uri !== "string" || !uri.startsWith(RUN_RESOURCE_PREFIX)) {
       throw new Error(`unknown resource: ${String(uri)}`);
     }
+    startMigration?.();
     subscriptions.add(uri);
     return {};
   });
@@ -296,11 +305,12 @@ export async function main(): Promise<void> {
     migration: plan.mode === "legacy" ? { phase: "running" } : null,
   };
   let mcp: KnowledgeMcpServerHandle | undefined;
-  const handle = serveStdio(() => {
-    mcp = createKnowledgeMcpServer(context);
-    return mcp.server;
-  }, { legacy: "reject" });
-  if (plan.mode === "legacy") {
+  let migrationStarted = false;
+  const startMigration = () => {
+    // v4 使用的 MCP stdio 客户端会在一次性进程执行 server/discover。只有实际业务处理器
+    // 才启动搬迁，使接收业务请求的进程同时持有搬迁完成状态。
+    if (plan.mode !== "legacy" || migrationStarted) return;
+    migrationStarted = true;
     void runStartupMigration(context, () => mcp?.attachRunEvents()).catch((error) => {
       // 搬迁编排自身的意外错误：回退为 failed 语义（legacy 数据面继续服务），不让
       // uncaughtException 路径杀掉常驻进程。
@@ -315,7 +325,11 @@ export async function main(): Promise<void> {
         // 装配失败保持数据面拒绝（fail-closed）。
       }
     });
-  }
+  };
+  const handle = serveStdio(() => {
+    mcp = createKnowledgeMcpServer(context, startMigration);
+    return mcp.server;
+  }, { legacy: "reject" });
   let shutdownStarted = false;
   const shutdown = (exitCode: number = 0) => {
     if (shutdownStarted) return;

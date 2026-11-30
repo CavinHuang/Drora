@@ -10,7 +10,15 @@ import {
 import { createDesktopPetPlayer } from "./desktopPetPlayer.js";
 import { attachPetPointer } from "./desktopPetPointer.js";
 import { createDesktopPetTray } from "./desktopPetTray.js";
-import { desktopPetPersonaExpression } from "../drora-extensions/desktopPet.js";
+// 修复依据（2026-11-25 真机实证）：此前从主进程扩展入口 ../drora-extensions/desktopPet.js
+// 取本函数。该入口 import 了 electron 的 app/BrowserWindow、@drora/services/node 与 main 侧
+// 窗口/库，打包后预加载产物顶层留下 require("@drora/services/node")——沙箱化 preload 只能
+// 加载 electron 的少量接口，脚本一加载即抛 module not found，动画/命中/拖拽逻辑全部未注册
+// （自 2026-10-31 起精灵与视频宠物窗口因此都不可用）。改为直接依赖函数真正所在的纯函数
+// 模块（只依赖 @drora/shared）。依赖边界由 desktopPetPreloadBoundary.test.ts 钉住。
+import { desktopPetPersonaExpression } from "../drora-extensions/desktopPetPersonaExpression.js";
+import { isDesktopPetVideoConfiguration } from "../desktop-pet-video/desktopPetPlayerVideo.js";
+import { videoPetFrameSize } from "../desktop-pet-video/desktopPetVideoGeometry.js";
 
 let current: DesktopPetPresentation = { mode: "idle", activeCount: 0, attentionCount: 0 };
 let apply = () => {};
@@ -77,9 +85,27 @@ window.addEventListener("DOMContentLoaded", () => {
     const parsed = desktopPetConfigurationSchema.safeParse(raw);
     if (!parsed.success) return;
     const value = parsed.data;
-    pet.style.width = `${value.width}px`;
-    pet.style.height = `${value.height}px`;
+    // 「帧盒」几何（specs/desktop-pet-video-packs.md 几何节，与 desktopPetWindow 的
+    // tray/拖拽锚点模型对齐）：视频模式 #pet 承载整帧（videoPetFrameSize），body 原点
+    // 自然落在窗口 8px 边距 + contentRect×scale；旧实现把 #pet 设为 body 尺寸并让帧
+    // 反向偏移，帧左/上会被窗口裁掉且 Main 锚点指向空白。精灵模式帧即 body，尺寸不变。
+    const video = isDesktopPetVideoConfiguration(value) ? value : null;
+    const size = video
+      ? videoPetFrameSize({
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+          contentRect: video.contentRect,
+          bodyWidth: video.width,
+        })
+      : { width: value.width, height: value.height };
+    pet.style.width = `${size.width}px`;
+    pet.style.height = `${size.height}px`;
     badge.dataset.corner = value.badgeCorner;
+    // 视频动画包（specs/desktop-pet-video-packs.md）与精灵共用一条 configure 通道：
+    // 状态选择由播放器内同一表达式驱动，视频分支在 desktopPetPlayerVideo.ts 双缓冲
+    // 渲染（incoming 可播放后才切换，避免闪帧）。idle 锚点解码/尺寸校验失败与图集
+    // 损坏同语义（configure 抛错 → ready=error + 关闭命中），过期代际的迟到失败由
+    // generation token 静默丢弃。
     void player
       .configure(value)
       .then((applied) => {

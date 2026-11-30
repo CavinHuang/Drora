@@ -424,7 +424,7 @@ Trace 在 ARMS 应用监控/调用链分析中查询，不是在 RUM 体验看�
 
 ```text
 serviceName : drora-cli-agent
-and resources.drora.telemetry.schema_version : 5
+and resources.zcode.telemetry.schema_version : 5
 ```
 
 常用查询：
@@ -435,27 +435,27 @@ spanName : agent_turn
 
 # 失败的物理模型请求
 spanName : model_attempt
-and attributes.drora.model_attempt.outcome : failed
+and attributes.zcode.model_attempt.outcome : failed
 
 # 某个 Turn 的关键节点
-attributes.drora.execution.turn_id : <turn-id>
+attributes.zcode.execution.turn_id : <turn-id>
 
 # 某个安装实例的模型请求
 spanName : model_attempt
-and resources.drora.device.installation_id : <installation-id>
+and resources.zcode.device.installation_id : <installation-id>
 
 # 某个逻辑调用的全部 Retry Attempt
-attributes.drora.execution.logical_call_id : <logical-call-id>
+attributes.zcode.execution.logical_call_id : <logical-call-id>
 ```
 
 错误查询使用：
 
-- HTTP 429/500：`attributes.drora.model_attempt.http_status_code`；
-- Provider 原始错误码：`attributes.drora.model_attempt.provider_error_code`；
+- HTTP 429/500：`attributes.zcode.model_attempt.http_status_code`；
+- Provider 原始错误码：`attributes.zcode.model_attempt.provider_error_code`；
 - Provider 原始错误信息（已脱敏）：
-  `attributes.drora.model_attempt.provider_error_message`；
+  `attributes.zcode.model_attempt.provider_error_message`；
 - 终止 Attempt 的 Error（通常是 Transport/SDK 异常）：
-  `attributes.drora.model_attempt.error_message`；
+  `attributes.zcode.model_attempt.error_message`；
 - 请求地址：`provider_origin` 与 `provider_route`，不使用原始 URL。
 
 准确成功率、QPS、Token 和 P95/P99 优先使用 OTLP Metric；Trace 用于定位具体执行样本。完整

@@ -63,7 +63,7 @@ describe("project Memory foreground permission", () => {
     expect(apply({ file_path: `${MEMORY_ROOT}/.git-notes/fact.md` }).decision).toBe("allow");
   });
 
-  it("preserves explicit ask/deny and Drora plan write protection while overriding generic policy", () => {
+  it("preserves explicit ask/deny while overriding only generic and plan policy", () => {
     expect(
       apply({ file_path: `${MEMORY_ROOT}/fact.md` }, { decision: askDecision("rule.project.ask") }),
     ).toMatchObject({ decision: "ask", ruleId: "rule.project.ask" });
@@ -78,7 +78,7 @@ describe("project Memory foreground permission", () => {
         { file_path: `${MEMORY_ROOT}/fact.md` },
         { decision: denyDecision("mode.plan.nonReadOnly") },
       ),
-    ).toMatchObject({ decision: "deny", ruleId: "mode.plan.nonReadOnly" });
+    ).toMatchObject({ decision: "allow", ruleId: "memory.file.markdown" });
   });
 
   it("applies the same file permission to a custom user root outside the workspace", () => {

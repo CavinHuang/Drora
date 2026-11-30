@@ -12,7 +12,7 @@ import { build } from "esbuild";
 // 常量做单一出处（台账 32③ mcp-tool-bridge 同款先例）；本测试以 tsx 运行，可直接
 // 解析 shared 的 TS 导出。
 import {
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
   DRORA_CUA_BROKER_TOKEN_ENV_KEY,
 } from "@drora/shared";
 import {
@@ -43,13 +43,17 @@ for (const minify of [false, true]) {
     try {
       await writeFile(
         serverPath,
-        `const socketVisibleAtImport = process.env[${JSON.stringify(DRORA_CUA_BROKER_SOCKET_ENV_KEY)}] !== undefined;
+        // socket 键用 @drora/shared 导出常量播种（台账 36：取上游测试时不得退回 DRORA_ 字面量）。
+        `const socketVisibleAtImport = process.env[${JSON.stringify(ZCODE_CUA_BROKER_SOCKET_ENV_KEY)}] !== undefined;
+const processTitleAtImport = process.title;
 export async function main() {
   process.stdout.write(JSON.stringify({
+    processTitleAtImport,
+    processTitle: process.title,
     args: process.argv.slice(2),
     nodeEnvRemoved: process.env.NODE_ENV === undefined,
     socketVisibleAtImport,
-    socketVisibleAtMain: process.env[${JSON.stringify(DRORA_CUA_BROKER_SOCKET_ENV_KEY)}] !== undefined,
+    socketVisibleAtMain: process.env[${JSON.stringify(ZCODE_CUA_BROKER_SOCKET_ENV_KEY)}] !== undefined,
     tokenVisibleAtMain: process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}] !== undefined,
   }));
 }`,
@@ -87,10 +91,15 @@ export async function main() {
       const { stdout, stderr } = await execFileAsync(
         process.execPath,
         [outfile, "__drora-plugin-host", serverPath, "--prompt", "plugin argument"],
-        { env: { ...process.env, NODE_ENV: "untrusted" }, timeout: processTimeoutMs },
+        {
+          env: { ...process.env, NODE_ENV: "untrusted", ZCODE_PLUGIN_ID: "" },
+          timeout: processTimeoutMs,
+        },
       );
       assert.equal(stderr, "");
       assert.deepEqual(JSON.parse(stdout), {
+        processTitleAtImport: "drora-mcp",
+        processTitle: "drora-mcp",
         args: ["--prompt", "plugin argument"],
         nodeEnvRemoved: true,
         socketVisibleAtImport: false,
@@ -98,17 +107,36 @@ export async function main() {
         tokenVisibleAtMain: false,
       });
 
+      for (const [pluginId, expectedTitle] of [
+        ["documents@zcode-plugins-official", "drora-mcp-documents"],
+        [" Drora-Site@example-marketplace ", "drora-mcp-drora-site"],
+        ["invalid/name@example-marketplace", "drora-mcp"],
+      ]) {
+        const named = await execFileAsync(
+          process.execPath,
+          [outfile, "__drora-plugin-host", serverPath],
+          {
+            env: { ...process.env, ZCODE_PLUGIN_ID: pluginId },
+            timeout: processTimeoutMs,
+          },
+        );
+        assert.equal(named.stderr, "");
+        const payload = JSON.parse(named.stdout);
+        assert.equal(payload.processTitleAtImport, expectedTitle);
+        assert.equal(payload.processTitle, expectedTitle);
+      }
+
       const brokerSocket = join(directory, "broker.sock");
       const authorizedEnv = {
         ...process.env,
         NODE_ENV: "untrusted",
-        DRORA_PLUGIN_ID: "computer-use@drora-plugins-official",
-        [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: brokerSocket,
+        ZCODE_PLUGIN_ID: "computer-use@zcode-plugins-official",
+        [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: brokerSocket,
         [DRORA_CUA_BROKER_TOKEN_ENV_KEY]: "test-scoped-token",
-        DRORA_CUA_PLUGIN_AUTHORITY: "test-official-authority",
+        ZCODE_CUA_PLUGIN_AUTHORITY: "test-official-authority",
         // broker 已改身份模式（Helper 按对端代码签名裁决连接），凭据组只剩 socket +
         // pluginAuthority；captured 凭据只允许启动 shared node_repl 宿主，由这个标记声明。
-        DRORA_CUA_NODE_REPL_HOST: "1",
+        ZCODE_CUA_NODE_REPL_HOST: "1",
       };
       const authorized = await execFileAsync(
         process.execPath,
@@ -117,20 +145,22 @@ export async function main() {
       );
       assert.equal(authorized.stderr, "");
       assert.deepEqual(JSON.parse(authorized.stdout), {
+        processTitleAtImport: "drora-mcp-computer-use",
+        processTitle: "drora-mcp-computer-use",
         args: ["--permission-broker-socket", brokerSocket],
         nodeEnvRemoved: true,
         // socket 被 sanitize 收进 capture，插件模块求值时读不到；只有 plugin host 在
         // 确认是可信 node_repl 宿主后才恢复到 env，供 broker bridge 读取。
         socketVisibleAtImport: false,
         socketVisibleAtMain: true,
-        // 冻结 SDK 需要 scoped token，仅可信宿主运行期间可见。
-        tokenVisibleAtMain: true,
+        // token 已从凭据组删除，宿主不再恢复它。
+        tokenVisibleAtMain: false,
       });
 
       // 非 node_repl 宿主必须在插件 import 前被拒绝，不能因入口提前分流绕过产品鉴权。
       // 旧契约比对 argv 上的 socket 值，身份模式下改为要求宿主标记；拦截时机的要求不变。
       await writeFile(serverPath, 'throw new Error("UNAUTHORIZED_PLUGIN_IMPORTED");');
-      const { DRORA_CUA_NODE_REPL_HOST: _hostMarker, ...unauthorizedEnv } = authorizedEnv;
+      const { ZCODE_CUA_NODE_REPL_HOST: _hostMarker, ...unauthorizedEnv } = authorizedEnv;
       await assert.rejects(
         execFileAsync(
           process.execPath,

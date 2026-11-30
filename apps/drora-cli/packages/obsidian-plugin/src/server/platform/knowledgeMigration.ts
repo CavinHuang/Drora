@@ -182,7 +182,7 @@ interface MoveOutcome {
 }
 
 /**
- * 单文件搬迁：rename 优先；EXDEV（DRORA_PLUGIN_DATA 跨设备注入）回退 copy + 字节数
+ * 单文件搬迁：rename 优先；EXDEV（ZCODE_PLUGIN_DATA 跨设备注入）回退 copy + 字节数
  * 校验 + unlink（校验不过不删原件，按失败回退处理）。目标已存在（上次中断的半程
  * 残留）→ 覆盖（rm 后 rename），保证重跑幂等。
  */

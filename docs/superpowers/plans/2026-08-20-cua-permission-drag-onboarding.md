@@ -622,13 +622,13 @@ const CUA_HELPER_DRAG_ICON_DATA_URL =
 `renderer/src/desktopPlatform.ts` 追加：
 
 ```ts
-    prepareCuaHelperPermissionDrag: window.drora.prepareCuaHelperPermissionDrag
+    prepareCuaHelperPermissionDrag: window.zcode.prepareCuaHelperPermissionDrag
       ? () =>
-          window.drora.prepareCuaHelperPermissionDrag?.() ??
+          window.zcode.prepareCuaHelperPermissionDrag?.() ??
           Promise.resolve({ success: false, error: "not_supported" })
       : undefined,
-    startCuaHelperPermissionDrag: window.drora.startCuaHelperPermissionDrag
-      ? () => window.drora.startCuaHelperPermissionDrag?.()
+    startCuaHelperPermissionDrag: window.zcode.startCuaHelperPermissionDrag
+      ? () => window.zcode.startCuaHelperPermissionDrag?.()
       : undefined,
 ```
 
@@ -972,7 +972,7 @@ Expected: 无输出（零条目 = 模拟全新用户）
 - [ ] **Step 2: 起 dev**
 
 ```bash
-nohup env DRORA_CUA_DEV_MODE=1 ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" \
+nohup env ZCODE_CUA_DEV_MODE=1 ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" \
   pnpm run dev:desktop > /tmp/drora-desktop-dev.log 2>&1 < /dev/null & disown
 ```
 就绪判据：`grep -a "cua helper ready at" /tmp/drora-desktop-dev.log`。**不要**用 harness 的 background 启动 dev（任务被清理会把整条 dev 链带走）；失败只认 `ELIFECYCLE` / `exited with code [1-9]`。

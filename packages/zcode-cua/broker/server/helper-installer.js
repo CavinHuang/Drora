@@ -1,5 +1,5 @@
 // oxlint-disable-file
-// 发行 bundle 还原稿：结构忠实于原编译产物，待语义化拆分。
+// 发行 bundle 还原稿（结构级）：结构忠实于原编译产物，待语义化拆分。
 import { HELPER_INSTALL_VARIANT_ENV } from "./region-constants.js";
 // oxlint-disable-file -- 还原草稿：仅供继续手工重建参考，不参与编译
 import { z } from "zod";
@@ -507,7 +507,14 @@ export function Gie(e) {
     let t = e?.trim();
     if (!t)
         return null;
-    if (!/^[A-Za-z0-9][A-Za-z0-9.z-]{0,127}$/u.test(t))
+    // 修复原因（G4，字符类还原错误）：官方字符类含下划线，本稿误还原为字面字母 z，
+    // 导致含下划线的 buildId（dev 态 ZCODE_CUA_HELPER_BUILD_ID 覆盖或桌面注入的
+    // embeddedBuildId）被误拒为 install_failed，与下方拒绝文案"underscores"自相矛盾。
+    // 官方证据：upstream/zcode-cua-0.6.5.index.js:8136
+    // `/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u`；官方 host（/Applications/ZCode.app
+    // 3.18.2 app.asar out/host/index.js 字节偏移 888239）WDe（normalizeHelperBuildId）
+    // 同为 `[A-Za-z0-9._-]`。
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(t))
         throw new CuaHelperError("install_failed", "ZCODE_CUA_HELPER_BUILD_ID must use 1-128 ASCII letters, digits, dots, underscores, or hyphens");
     return t;
 }
@@ -583,6 +590,30 @@ export function Qie(e) {
         return wW;
     let n = Number(t);
     return Number.isFinite(n) && n > 0 ? n : wW;
+}
+// 修复原因（2026-11-18 G5 还原缺口补齐）：官方 helperInstaller 模块导出面含
+// compareHelperVersions 纯函数（split /[.+-]/、parseInt 失败填 0、逐段数值比较），
+// 我方还原稿漏落。官方证据：upstream/zcode-cua-0.6.5.index.js:7545（导出映射
+// compareHelperVersions: () => compareHelperVersions）与 :8236-8250（本函数定义）；
+// 官方 node-repl-host dist/mcp/server.js（bundled-agents/darwin-arm64/glm 冻结资产）
+// 字节 3251203/3251232（导出映射键与值引用）+3276315（定义），函数体与切段逐字一致。
+// 官方全文件仅此三处出现、无任何调用点，属死导出面差异：补还原只为模块导出面逐项
+// 对齐，无行为影响。
+export function compareHelperVersions(a, b) {
+    const parse32 = (v) => v.trim().split(/[.+-]/u).map((part) => {
+        const n = Number.parseInt(part, 10);
+        return Number.isFinite(n) ? n : 0;
+    });
+    const pa = parse32(a);
+    const pb = parse32(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i += 1) {
+        const da = pa[i] ?? 0;
+        const db = pb[i] ?? 0;
+        if (da !== db)
+            return da > db ? 1 : -1;
+    }
+    return 0;
 }
 export function qh(e) {
     try {

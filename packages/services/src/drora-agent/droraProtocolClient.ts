@@ -59,7 +59,7 @@ interface DroraProtocolClientRequestOptions {
   timeoutMs?: number;
 }
 
-export const DEFAULT_DRORA_PROTOCOL_REQUEST_TIMEOUT_MS = 3 * 60_000;
+export const DEFAULT_ZCODE_PROTOCOL_REQUEST_TIMEOUT_MS = 3 * 60_000;
 
 class DroraProtocolClientError extends Error {
   constructor(
@@ -189,7 +189,7 @@ export class DroraProtocolClient implements IDisposable {
     options?: DroraProtocolClientOptions,
   ) {
     this.storageStartup = new DroraStorageStartupGate(options?.requireStorageStartup ?? false);
-    this.requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_DRORA_PROTOCOL_REQUEST_TIMEOUT_MS;
+    this.requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_ZCODE_PROTOCOL_REQUEST_TIMEOUT_MS;
     this.disposables.push(
       transport.onMessage((message) => this.handleMessage(message)),
       transport.onClose((event) => {

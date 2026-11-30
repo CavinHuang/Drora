@@ -94,12 +94,12 @@ Coding Plan 权益的抽取，因此**必须按账号 Family 拆分**，不跨 F
 
 **站点能力规则必须同步新增。** `modelConfigRules.providerSiteRules` 按 `baseUrl` 匹配，
 新端点没有规则就会静默落回 `modelRules` 的保守默认值。加速端点必须与 Coding Plan
-站点（`api.z.ai` / `open.bigmodel.cn` / `drora-plan`）逐项对齐，因此新增两条规则：
+站点（`api.z.ai` / `open.bigmodel.cn` / `zcode-plan`）逐项对齐，因此新增两条规则：
 
 | 匹配                                                | 属性                                                                     | 与哪个站点对齐                                                   |
 | --------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `https://drora\.z\.ai/api/v1/highspeed/anthropic/?` | `inputFormat.supportsImage/supportsVideo = true`                         | 同 `drora-plan`                                                  |
-| 同上 + `apiTypeMatch: anthropic-messages`           | `supportsMidConversationSystem = true`、`supportsNativeWebSearch = true` | 同 `drora-plan`，**不同于 `off-peak`**（Todo140 只关闭闲时搜索） |
+| `https://zcode\.z\.ai/api/v1/highspeed/anthropic/?` | `inputFormat.supportsImage/supportsVideo = true`                         | 同 `zcode-plan`                                                  |
+| 同上 + `apiTypeMatch: anthropic-messages`           | `supportsMidConversationSystem = true`、`supportsNativeWebSearch = true` | 同 `zcode-plan`，**不同于 `off-peak`**（Todo140 只关闭闲时搜索） |
 
 理由是能力事实必须在同一会话内稳定，而不是随本轮是否加速抖动：
 
@@ -119,13 +119,13 @@ web search，只需把这一条属性改 `false`，不影响其余迁移面。
 
 **测试环境发布包必须同步派生。** 生产文件 `config/provider/drora-builtin.json` 是唯一编辑源，
 `config/provider/drora-builtin.test.json` 由 `pnpm provider:config:sync-test` 机械派生
-（`DRORA_ENV` 选择实际加载哪个）。派生脚本按端点白名单改写 `zhipu-account` 的 `baseUrl`
+（`ZCODE_ENV` 选择实际加载哪个）。派生脚本按端点白名单改写 `zhipu-account` 的 `baseUrl`
 并复制站点规则，因此新增加速端点必须同时登记测试孪生端点，否则 `pnpm provider:config:check-test`
 直接抛 `Unknown account Provider endpoint`，加速卡在测试环境也拿不到 Provider：
 
 | 位置                                                                            | 内容                                                                                                                                               |
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/sync-test-builtin-provider-config.mjs` 的 `accountEndpoints`           | `https://zcode.z.ai/api/v1/highspeed/anthropic` → `https://zcode.z.ai/api/v1/highspeed/anthropic`                                                  |
+| `scripts/sync-test-builtin-provider-config.mjs` 的 `accountEndpoints`           | `https://zcode.z.ai/api/v1/highspeed/anthropic` → `https://zcode.z.ai/api/v1/highspeed/anthropic`                                          |
 | `scripts/test/sync-test-builtin-provider-config.test.mjs` 的 `pairs` 与数量断言 | 该测试独立维护一份端点表，用于校验脚本的白名单没被改错；新增内置账号 Provider 后 `providerRules` 数量与派生站点规则副本数（当前 10 / 9）要一起更新 |
 
 ### 3.3 单轮执行材料

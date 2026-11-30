@@ -31,7 +31,7 @@ function agentsWithCategory(
 function formatAgentName(agent: string, intl: ReturnType<typeof useDroraIntl>["intl"]): string {
   switch (agent) {
     case "drora":
-      return intl.formatMessage({ id: "settingsSync.agent.drora" });
+      return intl.formatMessage({ id: "settingsSync.agent.zcode" });
     case "claudeCode":
       return intl.formatMessage({ id: "settingsSync.agent.claudeCode" });
     case "codexCli":

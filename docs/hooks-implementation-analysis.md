@@ -132,12 +132,12 @@ Claude 兼容输入投影集中在 `configured-runner-input.ts`，避免不同�
 
 子进程注入（节选）：
 
-- `DRORA_SESSION_ID` / `CLAUDE_SESSION_ID` / `CLAUDE_CODE_SESSION_ID`
-- `DRORA_PROJECT_DIR` / `CLAUDE_PROJECT_DIR`
-- 插件：`DRORA_PLUGIN_ROOT`、`DRORA_PLUGIN_DATA`、`DRORA_PLUGIN_ID`、`DRORA_PLUGIN_NAME`
+- `ZCODE_SESSION_ID` / `CLAUDE_SESSION_ID` / `CLAUDE_CODE_SESSION_ID`
+- `ZCODE_PROJECT_DIR` / `CLAUDE_PROJECT_DIR`
+- 插件：`ZCODE_PLUGIN_ROOT`、`ZCODE_PLUGIN_DATA`、`ZCODE_PLUGIN_ID`、`ZCODE_PLUGIN_NAME`
 - 兼容：`CLAUDE_PLUGIN_ROOT`、`CLAUDE_PLUGIN_DATA`
 
-命令字符串支持 `${DRORA_PLUGIN_ROOT}` 等模板替换；`${CLAUDE_SKILL_DIR}` / `${DRORA_SKILL_DIR}` 无 skill 上下文时会显式报错。
+命令字符串支持 `${ZCODE_PLUGIN_ROOT}` 等模板替换；`${CLAUDE_SKILL_DIR}` / `${ZCODE_SKILL_DIR}` 无 skill 上下文时会显式报错。
 
 ### 5.4 决策聚合
 
@@ -227,7 +227,7 @@ Lifecycle additional context 以 `hook_context` attachment 注入 message histor
 
 ### 8.3 内部特例
 
-`AgentRuntime` 在启用 session mailbox 时会额外注册内存 hook（`createSessionMailboxHookRegistrations`），属于内部机制，非用户配置 hook。
+`AgentRuntime` 在启用 session mailbox 时会额外注册内存 hook（`createSessionMailboxHookRegistrations`），属于内部机制，非用户配置 hook。它注册 `UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure` 和 `Stop`；两个工具后事件都把邮件作为 guide 排队，所以错误结果之后也投递（`apps/drora-cli/docs/design/v2/hooks.md`「失败的定义」）。
 
 ---
 

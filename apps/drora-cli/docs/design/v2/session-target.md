@@ -13,7 +13,7 @@ Add a session-local long-running goal that lets the user or model persist one ob
 
 ## User Model
 
-A goal belongs to the current session. A session has zero or one current goal. Setting a new goal replaces the current slot and creates a new stored `targetId` version. Clearing the goal removes the slot. DB table names, event names, and Drora app-server `_meta.drora.target` remain target-shaped compatibility surfaces; user-facing commands and model-visible tools use goal naming.
+A goal belongs to the current session. A session has zero or one current goal. Setting a new goal replaces the current slot and creates a new stored `targetId` version. Clearing the goal removes the slot. DB table names, event names, and Drora app-server `_meta.zcode.target` remain target-shaped compatibility surfaces; user-facing commands and model-visible tools use goal naming.
 
 The TUI command surface is:
 
@@ -30,7 +30,7 @@ The headless prompt surface is:
 - `drora --target "<objective>" --resume <sessionId>` and `drora --target "<objective>" --continue` apply the same command semantics to the resumed session.
 - `--target` does not combine with `--prompt`; mixed usage is rejected at the CLI boundary so headless goal intent stays unambiguous.
 - If a goal already exists, headless mode requires an explicit `--target-replace`; otherwise the CLI returns a local error and does not submit a model turn.
-- `--target` is a compatibility CLI flag only. It does not introduce a new `DRORA_*` environment variable or change the session goal storage contract.
+- `--target` is a compatibility CLI flag only. It does not introduce a new `ZCODE_*` environment variable or change the session goal storage contract.
 
 Plain prompts do not implicitly create goals. The user must use `/goal` or explicitly ask the model to create one. If the model creates a goal during a normal prompt, the runtime may continue it after the current turn completes.
 
@@ -109,7 +109,7 @@ Mutation sources are:
 
 `set` covers both first creation and replacement. `cleared` sets `target` to `null` and includes `previousTarget` when one existed. `usage_accounted` is emitted only when accounting applies to the same `targetId` that started the turn. Completion verifier passes emit a `status_updated` event from `runtime` when the goal becomes `complete`. `summary_updated` is emitted after the asynchronous title sidecar writes `summaryTitle`; it does not reset completion verifier state.
 
-Drora app-server projects `target_changed` as a standard `session_info_update` with private legacy `_meta.drora.target`. TUI may render a transient line, but the durable business state remains in core/session events and `SessionProjection.target` until a future protocol migration.
+Drora app-server projects `target_changed` as a standard `session_info_update` with private legacy `_meta.zcode.target`. TUI may render a transient line, but the durable business state remains in core/session events and `SessionProjection.target` until a future protocol migration.
 
 ## Storage
 
@@ -266,7 +266,7 @@ calls retain their own existing policy.
 - Store can set, read, update status, update summary title, reject stale summary title writes, replace with a new `targetId`, and clear goals.
 - Tool registry exposes `GoalRead` only; create/update completion tools are not registered.
 - Goal prompts escape user-provided objectives before embedding them in system-reminder XML and explicitly say that plans, todos, checklists, proxy signals, and elapsed effort are not completion evidence by themselves. The verifier prompt also requires unfinished todos to be completed before the goal can pass.
-- Successful goal mutations emit `target_changed`; projection updates `SessionProjection.target`; Drora app-server forwards the event through `_meta.drora.target`.
+- Successful goal mutations emit `target_changed`; projection updates `SessionProjection.target`; Drora app-server forwards the event through `_meta.zcode.target`.
 - Runtime verifies post-turn goal completion through a separate no-tool model request; tests cover verifier pass, verifier fail continuation, disabled verifier, and prompt/query source projection.
 - Verifier malformed JSON is treated as pass so an unparseable verifier response cannot leave an otherwise finished goal active without a continuation condition.
 - Resume injects goal state into model history.

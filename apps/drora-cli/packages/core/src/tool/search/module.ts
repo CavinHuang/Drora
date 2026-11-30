@@ -13,5 +13,8 @@ export const toolDiscoveryModule = {
     "../handlers/tool-search.ts",
     "../handlers/deferred-tool-call.ts",
     "../../../../contracts/src/tools/tool-search.ts",
+    "../handlers/wait-for-mcp-servers.ts",
+    "../../../../contracts/src/tools/wait-for-mcp-servers.ts",
+    "../../agent/tool-search-hydration.ts",
   ],
 } as const;

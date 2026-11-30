@@ -1,7 +1,6 @@
+import { ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV } from "@drora/shared/preinstalled-tools";
+
 // Drora 自研扩展（webhook / CUA agent env）的节点侧装配导出。
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：knowledgeHost /
-// hostComponentsPresence（obsidian 宿主能力短路读取器）已随 knowledge/obsidian-vault
-// 四服务的本体装配拆除——插件自带 server 后本体无宿主能力可短路。
 export { resolveDroraWebhookSecret } from "./drora-extensions/webhookSecret.js";
 import { buildCuaProductHelperAgentEnv } from "./drora-extensions/cuaAgentEnvironment.js";
 export { buildCuaProductHelperAgentEnv } from "./drora-extensions/cuaAgentEnvironment.js";
@@ -65,12 +64,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { prependPathEntries } from "#src/runtime-tools/runtimeToolResolver.js";
 import {
   createNodeProviderRuntimePathEnv,
   NodeModelSelectionConfigRepository,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
 } from "@drora/provider-node";
-import { getAppConfigDir as resolveAppConfigDir } from "./paths.js";
+import { getAppConfigDir as resolveAppConfigDir, getCredentialsFilePath } from "./paths.js";
 import {
   createSystemCredentialCipher,
   createServerCredentialCipher,
@@ -88,12 +88,12 @@ import {
   type DynamicWorkflowMode,
   type ProviderProvisioningSourceTrigger,
   toBearerAuthorization,
-  DRORA_CLIENT_LANGUAGE_ENV,
+  ZCODE_CLIENT_LANGUAGE_ENV,
 } from "@drora/shared";
 
 export {
   materializeDroraBuiltinProviderConfig,
-  DRORA_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
+  ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
 } from "@drora/provider-node";
 import { randomUUID } from "node:crypto";
 import { getAppConfigDir as getContentAppConfigDir } from "#src/paths.js";
@@ -141,8 +141,8 @@ export {
   parseFsFaultRulesFromEnvValue,
   resetProcessFsFaultInjectorForTests,
   setFsFaultInjectorForTests,
-  DRORA_E2E_FS_FAULTS_ALLOW_ENV,
-  DRORA_E2E_FS_FAULTS_ENV,
+  ZCODE_E2E_FS_FAULTS_ALLOW_ENV,
+  ZCODE_E2E_FS_FAULTS_ENV,
 } from "./fs/fsFaultInjection.js";
 export type {
   FsFaultCheckInput,
@@ -164,6 +164,7 @@ export {
   getDroraDataRootDir,
   getConversationWorkspaceDir,
   getAppConfigDir,
+  getCredentialsFilePath,
   getExportLogStageDir,
   getExportLogDir,
   getFeedbackRootDir,
@@ -172,7 +173,7 @@ export {
   getGitCheckpointIndexRootDir,
   copyDataDirectory,
   validateDataBaseDirTarget,
-  DRORA_WINDOWS_APP_INSTALL_DIR_ENV,
+  ZCODE_WINDOWS_APP_INSTALL_DIR_ENV,
 } from "./paths.js";
 export { createGitService } from "./git/gitService.js";
 export { GitCommitMessageGenerator } from "./git/gitCommitMessageGenerator.js";
@@ -243,21 +244,6 @@ export type {
   AccountProviderCredentialStoreOptions,
 } from "./model-provider/accountProviderCredentialStore.js";
 export { importLegacyPersonalProviderConfig } from "./model-provider/legacyPersonalProviderConfigImporter.js";
-export type { StartPlanCaptchaResolver } from "./model-provider/startPlanCaptchaHeaders.js";
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：knowledge/
-// obsidian-vault 全部 re-export（四服务、决策层、Jev 装配、本地语义端口、离线评测）
-// 随本体原件删除移除——插件包（obsidian-plugin/src/server）持有唯一实现。
-// 模型能力档案（specs/model-capabilities.md §4 唯一所有者；desktop 本地 Host 注入）。
-import { IModelCapabilitiesService } from "./model-capabilities/index.js";
-import { createImageGenerationService } from "./model-capabilities/node.js";
-export { IModelCapabilitiesService } from "./model-capabilities/index.js";
-export { createModelCapabilitiesService } from "./model-capabilities/node.js";
-export type { ModelCapabilitiesServiceDependencies } from "./model-capabilities/node.js";
-export { createImageGenerationService } from "./model-capabilities/node.js";
-export type {
-  ImageGenerationResult,
-  ImageGenerationServiceDependencies,
-} from "./model-capabilities/node.js";
 export {
   createAccountProviderConfigSource,
   createAccountProviderConnectionResolver,
@@ -291,7 +277,6 @@ export type {
 export {
   createProviderProvisioningSource,
   listProviderProvisioningCredentialKeys,
-  resolveCredentialFilePath,
   type ProviderProvisioningSource,
   type ProviderProvisioningSourceOptions,
 } from "./model-provider/providerProvisioningSource.js";
@@ -332,8 +317,7 @@ export { createUsageStatsService } from "./usage-stats/usageStatsService.js";
 // Storage：service 与 adapters 工厂；desktop host 负责组装（Worker runner 在 desktop 包内）
 export { createStorageService } from "./storage/app/storageService.js";
 // 组装方与工厂在同一入口取类型，避免 desktop main 为服务接口再引 browser 入口。
-// StorageRootSpec 一并再导出（上游 3.16.1 的 Worker 协议口径，消费方从 services 入口取类型）。
-export type { IStorageService, StorageRootSpec } from "./storage/contract.js";
+export type { IStorageService } from "./storage/contract.js";
 export type {
   FsCleanerPort as StorageFsCleanerPort,
   RootsResolverPort as StorageRootsResolverPort,
@@ -510,7 +494,6 @@ import {
 } from "./drora-agent/droraAgentService.js";
 import type { PluginUserOptionsReader } from "./drora-agent/pluginHostQueriesClient.js";
 import type { DroraAgentCommandResolver } from "./drora-agent/droraAgentProcessManager.js";
-import type { StartPlanCaptchaResolver } from "#src/model-provider/startPlanCaptchaHeaders.js";
 import { buildAgentTelemetrySpawnEnv } from "./drora-agent/agentTelemetryEnv.js";
 import { resolveDroraAgentPresentationSurface } from "./drora-agent/droraAgentPresentationSurface.js";
 import { createDroraTaskServiceAdapter } from "./drora-agent/droraTaskServiceAdapter.js";
@@ -566,7 +549,6 @@ import {
   createProviderProvisioningSource,
   listProviderProvisioningCredentialKeys,
   PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS,
-  resolveCredentialFilePath,
   type ProviderProvisioningSource,
 } from "./model-provider/providerProvisioningSource.js";
 import { createProviderProvisioningTarget } from "./model-provider/providerProvisioningTarget.js";
@@ -698,8 +680,8 @@ import {
 import { HELPER_APP_NAME } from "@drora/drora-cua/broker/helperConstants";
 import { resolveBrokerSocketPath } from "@drora/drora-cua/broker/socketPath";
 import {
-  DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
-  DRORA_JWT_INVALID_BROADCAST_CHANNEL,
+  DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
+  ZCODE_JWT_INVALID_BROADCAST_CHANNEL,
   formatLogPrefix,
   isCredentialDecryptError,
   isBuiltinOAuthProvider,
@@ -717,18 +699,16 @@ import {
   isDroraCuaMcpCommand,
   isDroraCuaMcpPackageArg,
   isDroraCuaInternalFeatureEnabled,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
   type DroraAutomation,
   type DroraAutomationRun,
   getCapturedDroraAgentTelemetryEnv,
-  DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
+  ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV,
   ZAI_PROVIDER_ID,
   droraAccountAccessSchema,
   droraProviderAccountAccessSchema,
-  DRORA_VERSION,
-  DRORA_ENV,
+  ZCODE_VERSION,
+  ZCODE_ENV,
   buildRuntimeDroraApiUrl,
 } from "@drora/shared";
 
@@ -1092,8 +1072,6 @@ export function createWindowsCuaHelperHost(options: {
     get pluginAuthority() {
       return host?.pluginAuthority ?? null;
     },
-    // R10 认证模型换代：token/presentationToken getter 随 token 模型退役移除
-    //（官方 0.6.5 全线零 token；authenticate=身份声明+peer 资格门）。
     async start() {
       return withActiveHost((activeHost) => activeHost.start());
     },
@@ -1231,8 +1209,7 @@ export function createDefaultCuaProductHelper(
   };
 }
 
-export const DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV = "DRORA_CUA_BUNDLED_HELPER_APP_PATH";
-// —— CUA 冻结切段桥接键（ZCODE_ 名 = 0.6.5 切段消费面；DRORA_ 名 = 我方内部面，双轨并存）——
+// —— CUA 冻结切段桥接键（2026-11-29 起只有官方 ZCODE_ 名：此前我方内部面的 DRORA_ 名随规则 2 退役取消）——
 // 切段的 env 键保 ZCODE 名是 P3 有意决策（切段段头注释），桥接一律走注入侧 env 路由，
 // 先例 = 第二十八轮方案 A（desktopHostProcess 经 ZCODE_HOME 把 Drora 数据根路由进豁免区，
 // 零改动冻结资产）。键的注入方与消费方引用同一常量，禁止字符串散写
@@ -1254,7 +1231,7 @@ export const ZCODE_CUA_HELPER_INSTALL_VARIANT_ENV = "ZCODE_CUA_HELPER_INSTALL_VA
 // dev-desktop=dev），否则切段把 Helper 装到第二根。
 export const ZCODE_CUA_WIN_HELPER_RECIPE_ENV = "ZCODE_CUA_WIN_HELPER_RECIPE";
 // 消费方：切段 ensureWindowsHelperForked（win32 懒启动 fork，要求字段
-// command/entryPath/root/addonPath/commandEnv/hostPid）——桥接 DRORA_CUA_WIN_HELPER_RECIPE
+// command/entryPath/root/addonPath/commandEnv/hostPid）——桥接 ZCODE_CUA_WIN_HELPER_RECIPE
 // 的同一 JSON 值（resolveStableCuaWinRecipe 产出 + hostPid），纯接线、不改 win32 行为实现。
 
 // 第五十五轮：host 托管路径安装器的 buildId 期望此前回落 WC 常量（官方线
@@ -1314,7 +1291,7 @@ export function readEmbeddedCuaHelperBuildIdentityFromEnv(env: NodeJS.ProcessEnv
 export function resolveBundledCuaHelperAppPath(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const injectedPath = env[DRORA_CUA_BUNDLED_HELPER_APP_PATH_ENV]?.trim();
+  const injectedPath = env[ZCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV]?.trim();
   if (injectedPath) {
     return injectedPath;
   }
@@ -1341,13 +1318,13 @@ export function resolveDroraCuaHelperLazyLaunchAppPath(
 }
 
 // 切段 install-variant 期望与我方安装根同位：显式 preview（main 在 preview 打包态注入
-// DRORA_CUA_HELPER_INSTALL_VARIANT）透传；dev runtime 判 dev-desktop（dev/ 子根）；
+// ZCODE_CUA_HELPER_INSTALL_VARIANT）透传；dev runtime 判 dev-desktop（dev/ 子根）；
 // 缺省 stable（computer-use 根）——与切段缺省序（dev→dev-desktop、ZCODE_ENV=test→preview、
 // stable）对齐，防切段把 Helper 装进第二根（取值面见切段 :6913 常量区四值集合）。
 export function resolveZcodeCuaHelperInstallVariantForBridge(
   env: NodeJS.ProcessEnv = process.env,
 ): "stable" | "preview" | "dev-desktop" | "standalone" {
-  const explicit = env.DRORA_CUA_HELPER_INSTALL_VARIANT?.trim();
+  const explicit = env.ZCODE_CUA_HELPER_INSTALL_VARIANT?.trim();
   if (
     explicit === "stable" ||
     explicit === "preview" ||
@@ -1396,11 +1373,11 @@ export async function buildZcodeCuaLazyLaunchBridgeEnv(
     // 切段 candidates 兜底臂（bundled 值缺席时）按 ZCODE_HOME||~/.zcode 找官方名
     // Helper——同机装有官方 ZCode 即跨产品拉起。桥接层兜底注入 Drora 数据根
     // （desktop 态 host env 已有同名值，不覆盖：仅缺省补）。取值式与
-    // drora-helper-locations 的 helperEnvironment 同源（DRORA_HOME → 数据根/.drora）。
+    // drora-helper-locations 的 helperEnvironment 同源（ZCODE_HOME → 数据根/.drora）。
     if (!options.env.ZCODE_HOME?.trim()) {
       bridge.ZCODE_HOME =
-        options.env.DRORA_HOME?.trim() ||
-        join(options.env.DRORA_DATA_BASE_DIR?.trim() || homedir(), ".drora");
+        options.env.ZCODE_HOME?.trim() ||
+        join(options.env.ZCODE_DATA_BASE_DIR?.trim() || homedir(), ".drora");
     }
     return bridge;
   }
@@ -1487,6 +1464,8 @@ export function createLocalServices(options: {
   hostApiNetworkTransport?: HostApiNetworkTransport;
   /** Desktop Host 注入 Main 推送的实时界面语言，供 Drora endpoint 的 X-Client-Language；远端 server 不注入。 */
   resolveClientLanguage?: () => string | undefined;
+  /** Desktop Host 注入 Main 推送的 Agent 回复语言（null 为未设置）；远端与 Web 不注入，CLI 读到 null。 */
+  resolveReplyLanguage?: () => string | null;
   /** Desktop Host 请求 Main 登记 Agent 已授权的精确本地视频路径。 */
   authorizeLocalMediaPreviewPath?: (path: string) => Promise<string>;
   /**
@@ -1532,6 +1511,8 @@ export function createLocalServices(options: {
   droraAgentCommandResolver?: DroraAgentCommandResolver;
   /** Desktop Main 提前异步采集的本机 runtime 环境；Local Host 注入后不再同步启动 login shell。 */
   runtimeProcessEnvPatch?: Record<string, string>;
+  /** 仅桌面 Local Host 有本机发布目标时注入；安装前路径固定，仅定位程序，不下发给远端或 Web。 */
+  preinstalledToolsBinDir?: string;
   /** 本地桌面上次 workspace 缺失时，仅用于 Agent 子进程 spawn.cwd 兜底。 */
   droraAgentSpawnFallbackCwd?: string;
   /** desktop-attached remote server 从 Desktop Host 收到的一次性 Agent 网络配置。 */
@@ -1570,12 +1551,6 @@ export function createLocalServices(options: {
    * docs/plugins/extension-host.md §17.2）。它不注册进 ServiceCollection，也不在任何 RPC 频道上。
    */
   onAppControlServiceCreated?: (handle: AppControlServiceHandle) => void;
-  /**
-   * Start Plan 人机验证采集桥（host→main 隐藏窗口跑阿里云 SDK）；desktop host 注入。
-   * 缺省（web/server/远端 authority）时 Start Plan 请求保持无验证头的现状行为。
-   * 见 specs/start-plan-captcha-verification.md。
-   */
-  startPlanCaptchaResolver?: StartPlanCaptchaResolver;
   /** browser-use 执行桥（host→main WebContentsView+CDP）；desktop host 注入，缺省则 browser 不可用。 */
   browserControlExecutor?: {
     list(input: {
@@ -1606,16 +1581,6 @@ export function createLocalServices(options: {
   };
   /** Windows desktop-local Host 的 CUA turn 状态投影；其它 authority 会在装配层拒绝。 */
   cuaOperationStateReporter?: CuaOperationStateReporter;
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：
-  // knowledgeJevConfigSource / knowledgeAutoIndex / knowledgeEmbeddingPort /
-  // knowledgeSemanticSource 四个装配 option 随 knowledge 栈本体拆除（插件 server
-  // 持有唯一实现，本体 host 不再构造知识服务）。
-  /**
-   * 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）：desktop 本地
-   * Host 在异步初始化段构造注入（一次性旧键迁移在首次 get 执行）；未注入的
-   * host（server/stdio/远程）不注册——RPC 面缺席即 UI 不可达，fail-closed。
-   */
-  modelCapabilitiesService?: IModelCapabilitiesService;
 }): ServiceCollection {
   const isDesktopAttachedRemote = options?.serviceAuthorityMode === "desktop-attached-remote";
   // host / remote server 以前直接沿用当前进程环境启动后续服务。
@@ -1626,7 +1591,7 @@ export function createLocalServices(options: {
   initializeRuntimeProcessEnv(options?.runtimeProcessEnvPatch);
 
   const desktopContextPromptEnabledRaw =
-    process.env[DRORA_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]?.trim();
+    process.env[ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV]?.trim();
   const desktopContextPromptEnabled =
     desktopContextPromptEnabledRaw === "1"
       ? true
@@ -1655,7 +1620,7 @@ export function createLocalServices(options: {
   const provisioningOAuthKeys = new Set<string>(PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS);
   const credentialCipherProvider =
     options.credentialCipherProvider ??
-    createSystemCredentialCipher({ filePath: join(resolveAppConfigDir(), "credentials.json") });
+    createSystemCredentialCipher({ filePath: getCredentialsFilePath() });
   const credentialService = createCredentialService({
     cipherProvider: credentialCipherProvider,
     onDidMutate: ({ keys, operation }) => {
@@ -1882,21 +1847,22 @@ export function createLocalServices(options: {
     droraBuiltinEnvironment: {
       environmentConfigRoot: resolveAppConfigDir(),
       platform: clientConfigPlatform,
-      appVersion: DRORA_VERSION,
+      appVersion: ZCODE_VERSION,
       resolveEndpointOrigin: resolveCurrentDroraEndpointOrigin,
       onRefreshResult: (event) => {
         if (event.result === "updated")
           providerConfigLog.info(undefined, "Drora Built-in CDN 配置已更新", event);
         else providerConfigLog.debug(undefined, "Drora Built-in 刷新检查", event);
       },
-      fetchRelease: (endpointOrigin, signal) =>
+      fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
         fetchDroraBuiltinRemoteRelease({
           apiClient,
-          resolveDroraJwtToken: () => credentialService.load("drorajwttoken"),
+          resolveDroraJwtToken: () => credentialService.load("zcodejwttoken"),
           endpointOrigin,
           signal,
-          appVersion: DRORA_VERSION,
+          appVersion: ZCODE_VERSION,
           platform: clientConfigPlatform,
+          reuseUrl,
         }),
     },
     onDroraBuiltinRefreshError: (error) => {
@@ -1952,7 +1918,7 @@ export function createLocalServices(options: {
     cipherProvider: credentialCipherProvider,
     personalRepository: providerConfigRuntime.personalRepository,
     settingService,
-    credentialFilePath: resolveCredentialFilePath(resolveAppConfigDir()),
+    credentialFilePath: getCredentialsFilePath(),
     personalConfigFilePath: join(resolveAppConfigDir(), PERSONAL_PROVIDER_CONFIG_FILE_NAME),
   });
   const providerProvisioningDisposers = [
@@ -2099,8 +2065,8 @@ export function createLocalServices(options: {
   // service 创建完成后再赋值。Helper recovery 始终不能回收 Agent。
   let hasActiveTurnRef: (() => boolean) | undefined;
   const isCuaEnabledForContext = (context?: CuaProductMcpServerResolverContext): boolean =>
-    // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时（DRORA_CUA_DEV_MODE=1 或
-    // DRORA_CUA_PRODUCT_HELPER=1）即视为启用，不依赖 config.json 显式 enable——main 的 bootstrap
+    // 保留 main 原有 gate 行为（避免回归）：dev/internal 特性开启时（ZCODE_CUA_DEV_MODE=1 或
+    // ZCODE_CUA_PRODUCT_HELPER=1）即视为启用，不依赖 config.json 显式 enable——main 的 bootstrap
     // 用 isDroraCuaInternalFeatureEnabled 门控 bundled plugin，与 feat 的 workspace enablement 不同。
     // 生产路径（dev mode off）回落到官方插件 workspace enablement 判定（与 feat 一致）。
     isDroraCuaInternalFeatureEnabled(process.env) ||
@@ -2206,7 +2172,7 @@ export function createLocalServices(options: {
   // 行为等价性（别误读成安全加固）：上游是 `COMPILED_LOCAL_DEVELOPMENT_RUNTIME &&
   // ZCODE_RUNTIME_ENV!=="production"`。第二轮 R7.1 起两翼已补齐：①编译期常量——desktop
   // host bundle 的 tsup define 已折叠 __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__（Helper SEA 侧
-  // 原有），生产构建折叠 false；②env 键——desktopRuntimeEnv 已随 DRORA_RUNTIME_ENV 同源
+  // 原有），生产构建折叠 false；②env 键——desktopRuntimeEnv 已随 ZCODE_RUNTIME_ENV 同源
   // 下发 ZCODE_RUNTIME_ENV（官方 out/main offset 48548 区同款），此前只注 DRORA_ 名导致
   // 还原消费方关门不成立的缺口已闭。
 
@@ -2327,8 +2293,6 @@ export function createLocalServices(options: {
           socketPath: host.socketPath,
         };
       }
-          // token 模式：PiP 客户端以 role=presentation authenticate
-          // R10：presentationToken 注入退役（官方 0.6.5 presentation 走 authenticate role+peer 资格门）。
       // 懒启动：无托管 host 时探测稳定 socket 上自启动的 Helper（probe-only，不拉起）。
       const stable = await probeStableCuaHelperSocket();
       return stable ? { socketPath: stable } : undefined;
@@ -2395,7 +2359,7 @@ export function createLocalServices(options: {
             idle: true,
           } satisfies { available: false; reason: string; idle: true };
         }
-        // standalone Helper 查权限真值；token 模式下携带发射时铸造的 token。
+        // standalone Helper 上直接查权限真值（身份模式，无 token）。
         try {
           const { callBrokerMethod } = await import("@drora/drora-cua/broker/helperHealth");
           const report = await callBrokerMethod<{
@@ -2659,53 +2623,6 @@ export function createLocalServices(options: {
     hostId: options?.projectStorageHostId ?? "local",
     workspaceIdentity: undefined,
   });
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C7）：宿主能力
-  // 在场合成（vaultHostComponentsPresent）与 knowledge/obsidian 四服务的构造级条件
-  // 化分支随本体装配拆除——插件自带 server 后本体 host 无该装配面。
-  // agent 内置文生图（specs/model-capabilities.md §6/§13）：档案服务在场才提供画图源
-  // （未注入 = 本 host 无档案面，协议分发回 -32601 结构化不可用）。服务无状态，
-  // thunk 惰性构造与 knowledgeQuerySource 同款。§13 连接解析经 providerRuntime 的
-  // settings facade 公开入口读供应商卡（baseUrl+apiKey 单点在 provider_config）。
-  const modelCapabilitiesServiceOption = options?.modelCapabilitiesService;
-  const resolveProviderConnection = async (providerRef: string) => {
-    const view = await providerRuntime.providerSettings.getView();
-    const provider = view.providers.find((candidate) => candidate.providerId === providerRef);
-    if (!provider) return null;
-    const baseUrl = provider.effectiveConfig?.api?.baseUrl?.trim();
-    const access = provider.effectiveConfig?.access;
-    const apiKey = access?.type === "api-key" ? access.apiKey?.trim() : undefined;
-    if (!baseUrl || !apiKey) return null;
-    return { baseUrl, apiKey };
-  };
-  const createCapabilityProviderCard = async (input: {
-    name: string;
-    baseUrl: string;
-    apiKey: string;
-  }) => {
-    // §13 迁移建卡：官方 createPersonalProvider（custom 形态）+ overlay 写连接信息。
-    const created = await providerRuntime.providerSettings.createPersonalProvider({
-      providerName: input.name,
-    });
-    await providerRuntime.providerSettings.savePersonalProviderOverlay(created.providerId, {
-      group: "custom",
-      access: { type: "api-key", apiKey: input.apiKey },
-      api: { type: "openai-chat-completions", baseUrl: input.baseUrl },
-    } as unknown as Parameters<
-      typeof providerRuntime.providerSettings.savePersonalProviderOverlay
-    >[1]);
-    return created.providerId;
-  };
-  const agentImageGenerationSource = modelCapabilitiesServiceOption
-    ? () =>
-        createImageGenerationService({
-          modelCapabilities: modelCapabilitiesServiceOption,
-          resolveProviderConnection,
-        })
-    : undefined;
-  // §13 late-bind：providerRuntime 就绪后回填建卡器；档案服务的 §13 迁移在首次
-  // get()（knowledge 装配/协议请求，均晚于本行）才执行，时序安全。
-  modelCapabilitiesServiceOption?.attachProviderCardCreator?.(createCapabilityProviderCard);
-
   let appControlService: AppControlService | undefined;
   // 受管 worktree 的删除租约：worktree 服务取得，Agent 服务与终端服务据此拒绝新操作（§8.3）。
   // 租约只在本 Host 内生效，前提是一台机器只有一个本地 Host：应用持有单实例锁，主窗口只经
@@ -2714,6 +2631,7 @@ export function createLocalServices(options: {
   const worktreeRemovalGate = createWorktreeRemovalGate();
   const droraAgentService = createDroraAgentService({
     credentialCipherProvider,
+    reportPluginTelemetryEvent: options?.reportPluginTelemetryEvent,
     runSessionOperation: (target, operation) =>
       worktreeRemovalGate.runSessionOperation(
         target.sessionId,
@@ -2769,13 +2687,6 @@ export function createLocalServices(options: {
       codingPlanSubscriptionService.getDynamicWorkflowClientConfig(),
     ...(resolveDynamicWorkflowUserMode ? { resolveDynamicWorkflowUserMode } : {}),
     forwardDynamicWorkflowUserMode: options?.forwardDynamicWorkflowUserMode,
-    // P7 本体清除（spec §1-C7）：knowledgeQuerySource thunk 随 knowledge 栈拆除——
-    // agent 侧 vault 检索改由插件 knowledge MCP server 提供（工具面
-    // mcp__plugin_obsidian_knowledge__*），本体 host 不再有反向分发通道。
-    // agent 内置文生图（specs/model-capabilities.md §6）：档案服务在场即接线；
-    // 出站、凭据解密全部留在本 host 进程，CLI 只收图片字节。
-    ...(agentImageGenerationSource ? { imageGenerationSource: agentImageGenerationSource } : {}),
-
     commandResolver: options?.droraAgentCommandResolver,
     presentationSurface: resolveDroraAgentPresentationSurface({
       runtimeSurface: options?.agentTelemetry?.runtimeSurface,
@@ -2837,8 +2748,6 @@ export function createLocalServices(options: {
         throw new Error("Topic resource authorization is unavailable");
       return bots.validateTopicResource({ ...request, signal });
     },
-    // Start Plan 人机验证：host→main 隐藏窗口采集一次性凭证，附加进 runtime headers。
-    startPlanCaptchaResolver: options?.startPlanCaptchaResolver,
     // 官方 Server MCP 身份头：host 是唯一身份权威，Agent 经反向请求索取。
     // Provider 存在性读取正式 Model Selection View；不恢复旧 Provider Snapshot。
     officialMcpAuthHeadersResolver: createOfficialMcpAuthHeadersResolver({
@@ -2935,13 +2844,13 @@ export function createLocalServices(options: {
         }
         cuaProductHelperEnv = {
           [BROKER_SOCKET_ENV]: lazySocketPath,
-          [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
+          [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
           // R10：token 注入退役（官方 0.6.5 authenticate=身份声明，零 token）。
         };
         // R1.2 发现链桥接的注入在下方分支外统一执行（托管/懒启动两态都要）；
         // 本分支保留懒 socket/authority/token 与 win32 recipe 失败的显式不可用语义。
         if (process.platform === "win32") {
-          // 第二轮 R7.5：DRORA_CUA_WIN_HELPER_RECIPE 为死键（0.6.3/0.6.5 切段均只读
+          // 第二轮 R7.5：ZCODE_CUA_WIN_HELPER_RECIPE 为死键（0.6.3/0.6.5 切段均只读
           // ZCODE_ 名，DRORA_ 名全仓零消费者），移除注入；切段消费面由下方桥接的
           // ZCODE_CUA_WIN_HELPER_RECIPE 承担（resolveStableCuaWinRecipe 有缓存，不双解析）。
           const recipe = await resolveStableCuaWinRecipe();
@@ -2959,7 +2868,7 @@ export function createLocalServices(options: {
       // （host 侧 drora-helper-locations 的 DRORA_CUA_→ZCODE_CUA_ 映射族），双轨并存。
       // 托管态（helper 在）也注入：托管 broker 常驻时切段懒启动不触发，但 broker 意外
       // 不可用时切段兜底发现链要能命中我方 Helper（否则回落名字匹配候选静默）。
-      // 切段对 DRORA_CUA_WIN_HELPER_RECIPE（DRORA_ 名）零消费——R7.5 已移除该死键，
+      // 切段对 ZCODE_CUA_WIN_HELPER_RECIPE（DRORA_ 名）零消费——R7.5 已移除该死键，
       // ZCODE_ 名接管切段消费面。
       if (cuaPluginEnabled && (process.platform === "darwin" || process.platform === "win32")) {
         const lazyLaunchBridgeEnv = await buildZcodeCuaLazyLaunchBridgeEnv({ env: process.env });
@@ -2992,6 +2901,11 @@ export function createLocalServices(options: {
       // 先拿到尚不存在的 provider_config.json 并发布短暂空 Registry。
       await providerConfigRuntime.start();
       return {
+        [ZCODE_PREINSTALLED_TOOLS_AVAILABLE_ENV]:
+          !isDesktopAttachedRemote && options.preinstalledToolsBinDir ? "1" : undefined,
+        ...(!isDesktopAttachedRemote && options.preinstalledToolsBinDir
+          ? { PATH: prependPathEntries(process.env.PATH ?? "", [options.preinstalledToolsBinDir]) }
+          : {}),
         ...buildAgentRuntimeEnv({
           httpProxy: agentNetwork.httpProxy,
           noProxy: agentNetwork.noProxy,
@@ -3027,6 +2941,8 @@ export function createLocalServices(options: {
           readSubagentRuntimeConfig: subagentsService.readRuntimeConfig,
         }
       : {}),
+    // 只有 Desktop Host 注入回复语言；远端与 Web 不注入，CLI 读到 null 后按对话语言回复。
+    resolveReplyLanguage: options?.resolveReplyLanguage,
     ...(isDesktopAttachedRemote
       ? { sessionRuntimePreferencesAuthority: "external" as const }
       : {
@@ -3034,12 +2950,14 @@ export function createLocalServices(options: {
           resolveSessionRuntimePreferences: async (scope) => {
             // 预算已统一，不能把可选远端配置作为本地/手机 shared-host 建会话的前置条件。
             const settings = await settingService.get();
-            const modelContextBudgetStrategy = DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY;
+            const modelContextBudgetStrategy = DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY;
             return {
               askUserQuestionAutoResolutionEnabled:
                 settings.askUserQuestionAutoResolutionEnabled !== false,
               nativeSearchEnhancementsEnabled: settings.nativeSearchEnhancementsEnabled !== false,
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
+              totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
+              agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,
               memoryEnabled: settings.memoryEnabled === true,
               // Persona 执行许可 E（spec §5）：值为原 Settings 保存的用户选择。是否随本次
               // 响应下发由 droraAgentService 的能力附加门裁决（personaControlV1 确认后保留，
@@ -3066,6 +2984,11 @@ export function createLocalServices(options: {
   const droraTaskIndexSyncer = createDroraTaskIndexSyncer({
     agentService: droraAgentService,
     taskIndexRepo,
+    // v4 命令只返回准入回执，退出保护必须消费权威会话状态而不是 RPC 在途数。
+    reportActiveSessionCount: options?.taskRuntimeReporter?.onActiveSessionCountChanged
+      ? (runningTaskCount) =>
+          options.taskRuntimeReporter?.onActiveSessionCountChanged?.({ runningTaskCount })
+      : undefined,
   });
   // 自动归档只由这里的定时扫描触发（启动首轮 + 每小时 + 设置变更补扫）；readTree 与任务点击
   // 都不再执行 archiveInactive。判据仍排除 syncer 观察到的非终态会话，不为扫描启动 CLI。
@@ -3272,7 +3195,7 @@ export function createLocalServices(options: {
         // 401 分类后可能已完成新登录；只有队列内真正清理的旧会话才广播过期。
         if (invalidated) {
           void broadcastService.send({
-            channel: DRORA_JWT_INVALID_BROADCAST_CHANNEL,
+            channel: ZCODE_JWT_INVALID_BROADCAST_CHANNEL,
             payload: {},
           });
         }
@@ -3353,20 +3276,17 @@ export function createLocalServices(options: {
   // services 集合建好后在 return 前统一登记进 sharedSqliteRepos 侧表
   const sqliteReposToClose: Array<{ close(): void }> = [];
   const marketingAssets = createMarketingAssetRegistry({
-    allowLoopback: DRORA_ENV === "test" || process.env.NODE_ENV === "development",
+    allowLoopback: ZCODE_ENV === "test" || process.env.NODE_ENV === "development",
   });
-  // P7 本体清除（spec §1-C7）：knowledge 栈构造（createKnowledgeServices）随本体原件
-  // 拆除——SQLite 索引库、index_lease、autoIndex 定时器与 dispose 关闭链接线全部由
-  // 插件 knowledge server（obsidian-plugin/src/server/knowledge）持有。
   const services = new ServiceCollection()
     .register(
       IMarketingTouchService,
       createMarketingTouchService({
         apiClient,
-        getToken: () => credentialService.load("drorajwttoken"),
+        getToken: () => credentialService.load("zcodejwttoken"),
         getDeviceMid: () => options?.agentTelemetry?.getDeviceMid?.(),
         baseUrl: buildRuntimeDroraApiUrl(process.env, "/"),
-        appVersion: DRORA_VERSION,
+        appVersion: ZCODE_VERSION,
         onSnapshot: (snapshot) => marketingAssets.accept(snapshot),
       }),
     )
@@ -3374,7 +3294,7 @@ export function createLocalServices(options: {
       IVoiceInputService,
       createVoiceInputService({
         apiClient,
-        getToken: () => credentialService.load("drorajwttoken"),
+        getToken: () => credentialService.load("zcodejwttoken"),
         resolveOrigin: resolveCurrentDroraEndpointOrigin,
         createSocket: (url) => hostApiNetworkTransport.createWebSocket(url),
       }),
@@ -3461,10 +3381,10 @@ export function createLocalServices(options: {
       IClientConfigService,
       createClientConfigService({
         apiClient,
-        resolveDroraJwtToken: () => credentialService.load("drorajwttoken"),
+        resolveDroraJwtToken: () => credentialService.load("zcodejwttoken"),
         resolveRequestContext: async () => ({
           endpointOrigin: await resolveCurrentDroraEndpointOrigin(),
-          appVersion: DRORA_VERSION,
+          appVersion: ZCODE_VERSION,
           platform: `${process.platform}-${process.arch}`,
         }),
       }),
@@ -3557,7 +3477,7 @@ export function createLocalServices(options: {
       IHighspeedCardService,
       (() => {
         const origin = resolveRuntimeDroraEndpointOrigin(process.env);
-        const rawMockScenario = process.env.DRORA_HIGHSPEED_MOCK_SCENARIO;
+        const rawMockScenario = process.env.ZCODE_HIGHSPEED_MOCK_SCENARIO;
         const mockScenarios = new Set<HighspeedMockScenario>([
           "hit-fast",
           "miss",
@@ -3690,8 +3610,6 @@ export function createLocalServices(options: {
       }),
     )
     .register(IMemoryService, createMemoryService())
-    // 第 48 轮：Claude Code 兼容的输出风格服务。官方 createLocalServices 注册链里
-    // .register 使用本地实例——output style 是本机 ~/.claude 的状态。
     .register(IOutputStyleService, createOutputStyleService())
     .register(ISettingsSyncService, createSettingsSyncService({ settingService }))
     .register(
@@ -3704,14 +3622,6 @@ export function createLocalServices(options: {
       }),
     )
     .register(IPromptAttachmentTransferService, createLocalPromptAttachmentTransferService());
-
-  // 模型能力档案服务（specs/model-capabilities.md §4）：desktop 本地 Host 构造注入
-  // （同一实例供 RPC 面使用，避免双所有者）；未注入不注册。P7 后 knowledge 装配已
-  // 随本体清除拆除，档案服务只服务 asr/tts/image-generation 能力面。
-  if (options?.modelCapabilitiesService) {
-    services.register(IModelCapabilitiesService, options.modelCapabilitiesService);
-  }
-
 
   // 即使初始配置关闭也必须登记 lifecycle disposer：terminal fence 需要早于任意延迟 setting/acquire
   // 恢复，不能把"当前还没有 Helper"误当成"不需要生命周期所有者"。dispose 时串行 stop host。
@@ -3762,7 +3672,7 @@ export function createLocalServices(options: {
         personalConfigFilePath: join(resolveAppConfigDir(), PERSONAL_PROVIDER_CONFIG_FILE_NAME),
         stateFilePath: join(resolveAppConfigDir(), "runtime", "provider", "provisioning.json"),
         listProvisioningCredentialKeys: () =>
-          listProviderProvisioningCredentialKeys(resolveCredentialFilePath(resolveAppConfigDir())),
+          listProviderProvisioningCredentialKeys(getCredentialsFilePath()),
       }),
     );
   }
@@ -3825,7 +3735,7 @@ export function createTelemetryAuthorizationLoader(
       const readUserId = async () =>
         readTelemetryOAuthUserId(await credentialService.load(`oauth:${provider}:user_info`));
       if ((await readUserId()) !== userId) return null;
-      const jwt = await credentialService.load("drorajwttoken");
+      const jwt = await credentialService.load("zcodejwttoken");
       // 退出/切账号可能发生在异步读取期间；禁止将旧身份的 token 附到其他账号事件上。
       if (
         (await credentialService.load("oauth:active_provider"))?.trim() !== provider ||
@@ -4001,9 +3911,7 @@ export async function createServerHostServices(options: {
   // 无桌面环境不能等到首次登录或 Provisioning 才发现系统库缺失。
   const credentialCipherProvider =
     options.credentialCipherProvider ??
-    (await createServerCredentialCipher({
-      filePath: join(resolveAppConfigDir(), "credentials.json"),
-    }));
+    (await createServerCredentialCipher({ filePath: getCredentialsFilePath() }));
   const projectStorageHostId = remoteHostIdFromWorkspaceIdentity(
     buildServerRemoteWorkspaceIdentity({ serverId: options.sourceServerId, workspacePath: "/" }),
   );
@@ -4054,5 +3962,5 @@ export { localRuntimeNetworkCapture } from "./drora-agent/localRuntimeNetworkCap
 /** 只下发可打印 ASCII 的界面语言；缺失时不写该键，Agent 回落自身 Intl。 */
 function buildAgentClientLanguageEnv(locale: string | undefined): Record<string, string> {
   const value = locale?.trim();
-  return value && /^[\x20-\x7e]+$/.test(value) ? { [DRORA_CLIENT_LANGUAGE_ENV]: value } : {};
+  return value && /^[\x20-\x7e]+$/.test(value) ? { [ZCODE_CLIENT_LANGUAGE_ENV]: value } : {};
 }

@@ -11,7 +11,7 @@ import {
 import { droraProtocolErrorCodes } from "@drora/shared";
 import type { ServiceLogger } from "#src/logger/serviceLogger.js";
 import {
-  DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE,
+  ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE,
   type IDroraAgentService,
 } from "#src/drora-agent/droraAgent.js";
 
@@ -54,7 +54,7 @@ function toolErrorCode(error: unknown): string {
     const code = (error as { code?: unknown }).code;
     if (
       code === droraProtocolErrorCodes.sessionUnavailable ||
-      code === DRORA_AGENT_RUNTIME_UNAVAILABLE_CODE
+      code === ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE
     ) {
       return MENTION_ITEMS_ERROR_CODES.sessionUnavailable;
     }

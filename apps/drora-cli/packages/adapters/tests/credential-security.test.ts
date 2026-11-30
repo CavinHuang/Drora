@@ -47,9 +47,9 @@ describe("system credential security", () => {
       const secret = " historical-file-secret-0123456789 \n";
       const path = explicit ? fixture.file + ".key" : join(fixture.file, "..", "credential-secret");
       await writeFile(path, secret, { mode: 0o600 });
-      const old = createLegacyCredentialCipher({ DRORA_CREDENTIAL_SECRET: secret });
+      const old = createLegacyCredentialCipher({ ZCODE_CREDENTIAL_SECRET: secret });
       await writeFile(fixture.file, JSON.stringify({ token: old.encrypt("old-file-identity") }));
-      const env = explicit ? { DRORA_CREDENTIAL_SECRET_FILE: path } : {};
+      const env = explicit ? { ZCODE_CREDENTIAL_SECRET_FILE: path } : {};
       const cipher = await createLegacyServerCredentialCipher({ filePath: fixture.file, env });
       const candidate = createSharedDroraCredentialStore({ filePath: fixture.file, cipher });
       expect(await candidate.load("token")).toBe("old-file-identity");
@@ -66,7 +66,7 @@ describe("system credential security", () => {
       await expect(
         createLegacyServerCredentialCipher({
           filePath: fixture.file,
-          env: { DRORA_CREDENTIAL_SECRET: secret, DRORA_CREDENTIAL_SECRET_FILE: path },
+          env: { ZCODE_CREDENTIAL_SECRET: secret, ZCODE_CREDENTIAL_SECRET_FILE: path },
         }),
       ).rejects.toHaveProperty("code", "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
     },
@@ -158,7 +158,7 @@ describe("system credential security", () => {
   it("prepares one private remote key concurrently and migrates fallback v1 without losing identity", async () => {
     const fixture = await setup();
     const legacy = createLegacyCredentialCipher({});
-    const original = { drorajwttoken: "old-token", "oauth:session_revision": "old-revision" };
+    const original = { zcodejwttoken: "old-token", "oauth:session_revision": "old-revision" };
     await writeFile(
       fixture.file,
       JSON.stringify(
@@ -194,7 +194,7 @@ describe("system credential security", () => {
       filePath: fixture.file,
       cipher: await createServerCredentialCipher({ ...options, keyStore }),
     });
-    expect(await reopened.load("drorajwttoken")).toBe(original.drorajwttoken);
+    expect(await reopened.load("zcodejwttoken")).toBe(original.zcodejwttoken);
     expect(await readdir(join(fixture.file, ".."))).toEqual(
       expect.arrayContaining(["credentials.json", "credential-secret"]),
     );
@@ -211,8 +211,8 @@ describe("system credential security", () => {
     expect(await readFile(secretPath, "utf8")).toBe("existing-key-bytes\n");
     await rm(secretPath);
     for (const env of [
-      { DRORA_CREDENTIAL_SECRET: "explicit" },
-      { DRORA_CREDENTIAL_SECRET_FILE: secretPath },
+      { ZCODE_CREDENTIAL_SECRET: "explicit" },
+      { ZCODE_CREDENTIAL_SECRET_FILE: secretPath },
     ]) {
       await prepareServerCredentialStorage({ ...options, env });
       await expect(stat(secretPath)).rejects.toHaveProperty("code", "ENOENT");
@@ -275,7 +275,7 @@ describe("system credential security", () => {
     await expect(
       createServerCredentialCipher({
         filePath: fixture.file,
-        env: { DRORA_CREDENTIAL_SECRET_FILE: fixture.file + ".missing" },
+        env: { ZCODE_CREDENTIAL_SECRET_FILE: fixture.file + ".missing" },
         keyStore,
       }),
     ).rejects.toHaveProperty("code", "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
@@ -291,10 +291,10 @@ describe("system credential security", () => {
       for (const source of ["desktop", "cli"]) {
         const fixture = await setup();
         const old = createLegacyCredentialCipher({
-          DRORA_CREDENTIAL_SECRET: source === "cli" ? secret.trim() : secret,
+          ZCODE_CREDENTIAL_SECRET: source === "cli" ? secret.trim() : secret,
         });
         await writeFile(fixture.file, JSON.stringify({ token: old.encrypt("legacy-value") }));
-        const env = { DRORA_CREDENTIAL_SECRET: secret };
+        const env = { ZCODE_CREDENTIAL_SECRET: secret };
         const store = createSharedDroraCredentialStore({ filePath: fixture.file, env });
         expect(await store.load("token"), `${source}/${secret.length}`).toBe("legacy-value");
         expect(JSON.parse(await readFile(fixture.file, "utf8")).token).toMatch(/^enc:v2:env:/);
@@ -308,7 +308,7 @@ describe("system credential security", () => {
     const fixture = await setup();
     const secretPath = fixture.file + ".secret";
     await writeFile(secretPath, "a".repeat(32) + "\n", { mode: 0o600 });
-    const env = { DRORA_CREDENTIAL_SECRET_FILE: secretPath };
+    const env = { ZCODE_CREDENTIAL_SECRET_FILE: secretPath };
     const cipher = createSystemCredentialCipher({ filePath: fixture.file, env });
     await cipher.initialize();
     const store = createSharedDroraCredentialStore({ filePath: fixture.file, cipher });
@@ -325,8 +325,8 @@ describe("system credential security", () => {
     const fixture = await setup();
     const secretPath = fixture.file + ".secret";
     for (const env of [
-      { DRORA_CREDENTIAL_SECRET_FILE: secretPath },
-      { DRORA_CREDENTIAL_SECRET_FILE: secretPath, DRORA_CREDENTIAL_SECRET: "another" },
+      { ZCODE_CREDENTIAL_SECRET_FILE: secretPath },
+      { ZCODE_CREDENTIAL_SECRET_FILE: secretPath, ZCODE_CREDENTIAL_SECRET: "another" },
     ]) {
       await expect(
         createSystemCredentialCipher({ filePath: fixture.file, env }).initialize(),
@@ -336,7 +336,7 @@ describe("system credential security", () => {
     await expect(
       createSystemCredentialCipher({
         filePath: fixture.file,
-        env: { DRORA_CREDENTIAL_SECRET_FILE: secretPath },
+        env: { ZCODE_CREDENTIAL_SECRET_FILE: secretPath },
       }).initialize(),
     ).rejects.toHaveProperty("code", "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE");
   });
@@ -381,7 +381,7 @@ describe("system credential security", () => {
     expect(fixture.writes()).toBe(1);
     await expect(reopened.decrypt("enc:v9:broken")).rejects.toHaveProperty(
       "code",
-      "DRORA_CREDENTIAL_DECRYPT_FAILED",
+      "ZCODE_CREDENTIAL_DECRYPT_FAILED",
     );
   });
   it("preserves records when the system key store is locked and does not treat it as a logout", async () => {
@@ -395,7 +395,7 @@ describe("system credential security", () => {
       },
     };
     const cipher = createSystemCredentialCipher({ filePath: fixture.file, env: {}, keyStore });
-    const raw = { drorajwttoken: "legacy-token" };
+    const raw = { zcodejwttoken: "legacy-token" };
     await writeFile(fixture.file, JSON.stringify(raw));
     await expect(migrateCredentialRecord(raw, cipher)).rejects.toHaveProperty(
       "code",
@@ -423,7 +423,7 @@ describe("system credential security", () => {
       `${JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: `${process.pid}-foreign` })}\n`,
     );
     const cipher = createSystemCredentialCipher({ filePath: fixture.file, env: {}, keyStore });
-    await expect(cipher.encrypt("token")).rejects.toHaveProperty("code", "DRORA_FILE_LOCK_TIMEOUT");
+    await expect(cipher.encrypt("token")).rejects.toHaveProperty("code", "ZCODE_FILE_LOCK_TIMEOUT");
     expect(reads).toBe(0);
     await rm(lock, { recursive: true });
     const encrypted = await cipher.encrypt("token");
@@ -433,30 +433,30 @@ describe("system credential security", () => {
   }, 20_000);
   it("migrates old values, preserves an unrelated broken legacy field, and retains atomic session CAS", async () => {
     const fixture = await setup();
-    const legacy = createLegacyCredentialCipher({ DRORA_CREDENTIAL_SECRET: "migration-test" });
+    const legacy = createLegacyCredentialCipher({ ZCODE_CREDENTIAL_SECRET: "migration-test" });
     const cipher = createSystemCredentialCipher({
       filePath: fixture.file,
-      env: { DRORA_CREDENTIAL_SECRET: "migration-test" },
+      env: { ZCODE_CREDENTIAL_SECRET: "migration-test" },
       keyStore: fixture.keyStore,
     });
     await writeFile(
       fixture.file,
       JSON.stringify({
-        drorajwttoken: legacy.encrypt("old-token"),
+        zcodejwttoken: legacy.encrypt("old-token"),
         "oauth:active_provider": "zai",
         unused: "enc:v1:broken",
       }),
     );
     const store = createSharedDroraCredentialStore({ filePath: fixture.file, cipher });
-    const snapshot = await store.loadMany(["drorajwttoken", "oauth:active_provider"]);
-    expect(snapshot.drorajwttoken).toBe("old-token");
+    const snapshot = await store.loadMany(["zcodejwttoken", "oauth:active_provider"]);
+    expect(snapshot.zcodejwttoken).toBe("old-token");
     const disk = JSON.parse(await readFile(fixture.file, "utf8"));
-    expect(disk.drorajwttoken).toMatch(/^enc:v2:env:/);
+    expect(disk.zcodejwttoken).toMatch(/^enc:v2:env:/);
     expect(disk.unused).toBe("enc:v1:broken");
     if (process.platform !== "win32") expect((await stat(fixture.file)).mode & 0o777).toBe(0o600);
-    await store.save("drorajwttoken", "new-token");
-    expect(await store.updateMany({ drorajwttoken: null }, { expected: snapshot })).toBe(false);
-    expect(await store.load("drorajwttoken")).toBe("new-token");
+    await store.save("zcodejwttoken", "new-token");
+    expect(await store.updateMany({ zcodejwttoken: null }, { expected: snapshot })).toBe(false);
+    expect(await store.load("zcodejwttoken")).toBe("new-token");
   });
   it("refuses new writes after the system key was lost", async () => {
     const fixture = await setup();
@@ -466,7 +466,7 @@ describe("system credential security", () => {
       keyStore: fixture.keyStore,
     });
     const token = await first.encrypt("old");
-    await writeFile(fixture.file, JSON.stringify({ drorajwttoken: token }));
+    await writeFile(fixture.file, JSON.stringify({ zcodejwttoken: token }));
     fixture.forget();
     const next = createSystemCredentialCipher({
       filePath: fixture.file,
@@ -478,11 +478,11 @@ describe("system credential security", () => {
       "CREDENTIAL_SECURE_STORAGE_UNAVAILABLE",
     );
     expect(fixture.writes()).toBe(1);
-    expect(JSON.parse(await readFile(fixture.file, "utf8")).drorajwttoken).toBe(token);
+    expect(JSON.parse(await readFile(fixture.file, "utf8")).zcodejwttoken).toBe(token);
   });
   it("rejects authentication-tag tampering and reads an empty legacy value", async () => {
     const fixture = await setup();
-    const env = { DRORA_CREDENTIAL_SECRET: "empty-legacy-test" };
+    const env = { ZCODE_CREDENTIAL_SECRET: "empty-legacy-test" };
     const legacy = createLegacyCredentialCipher(env);
     const cipher = createSystemCredentialCipher({ filePath: fixture.file, env });
     expect(await cipher.decrypt(legacy.encrypt(""))).toBe("");
@@ -494,14 +494,14 @@ describe("system credential security", () => {
       encrypted.slice(offset + 1);
     await expect(cipher.decrypt(tampered)).rejects.toHaveProperty(
       "code",
-      "DRORA_CREDENTIAL_DECRYPT_FAILED",
+      "ZCODE_CREDENTIAL_DECRYPT_FAILED",
     );
   });
   it("does not partially migrate when an existing v2 credential belongs to another key source", async () => {
     const fixture = await setup();
     const configured = createSystemCredentialCipher({
       filePath: fixture.file,
-      env: { DRORA_CREDENTIAL_SECRET: "old-managed-key" },
+      env: { ZCODE_CREDENTIAL_SECRET: "old-managed-key" },
     });
     const record = { existing: await configured.encrypt("preserve"), legacy: "legacy-value" };
     await writeFile(fixture.file, JSON.stringify(record));
@@ -586,7 +586,7 @@ describe("system credential key sharing for a copied data root", () => {
     const sourceKeys = countingKeyStore();
     const targetKeys = countingKeyStore(Buffer.alloc(32, 9).toString("base64url"));
     const env: Record<string, string> =
-      kind === "managed" ? { DRORA_CREDENTIAL_SECRET: "managed-secret-for-copy-test" } : {};
+      kind === "managed" ? { ZCODE_CREDENTIAL_SECRET: "managed-secret-for-copy-test" } : {};
     const sourceCipher = createSystemCredentialCipher({
       filePath: source.file,
       env,

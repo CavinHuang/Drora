@@ -41,6 +41,7 @@ import {
   createRegistryBackedTestApp,
   createTestProviderRegistry,
 } from "./helpers/registry-backed-test-app.js";
+import { answerReplyLanguageRequest } from "./helpers/fake-host-requests.js";
 
 const execFileAsync = promisify(execFile);
 const BUCKET = "3f2a";
@@ -141,7 +142,7 @@ async function fixture(root: string) {
 async function bootServer(dbPath: string, dataBaseDir: string) {
   const store = await createSqliteSessionStore({ dbPath });
   const apps: Array<{ app: DroraApp; options: Omit<DroraAppOptions, "providerRegistry"> }> = [];
-  const env = { DRORA_DATA_BASE_DIR: dataBaseDir };
+  const env = { ZCODE_DATA_BASE_DIR: dataBaseDir };
   const providerRegistry = createTestProviderRegistry([MODEL]);
   const server = new DroraProtocolAgentServer({
     cwd: process.cwd(),
@@ -174,6 +175,7 @@ async function bootServer(dbPath: string, dataBaseDir: string) {
     },
   });
   server.setNotificationSink((message) => {
+    if (answerReplyLanguageRequest(server, message)) return;
     if (!("id" in message)) return;
     if (message.method === droraProtocolMethods.sessionRequestRuntimePreferences) {
       void server.handleMessage({

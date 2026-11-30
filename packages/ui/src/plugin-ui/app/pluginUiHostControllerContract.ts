@@ -128,12 +128,6 @@ export interface PluginUiHostController {
   /** 宿主工具被停止 → ui/notifications/tool-cancelled。 */
   notifyToolCancelled(): void;
   /**
-   * g9 宿主→面板方向（specs/obsidian-vault-phase2-true-extraction.md §6/§8）：发送
-   * `drora/openWith { payload }` 通知（C5a citation 打开路由）。未握手时暂存，`initialized`
-   * 后补发一次；页面须在启动期注册 onOpenWith 才能收到（错过由页面拉取自身状态兜底）。
-   */
-  notifyOpenWith(payload: unknown): void;
-  /**
    * 宿主代表面板调用其 server 的工具一次（以面板实例的归属，经 mcp/uiCallTool）。
    * 结果只返回给调用方，不自动投给页面；需要展示时由调用方转 notifyToolResult。
    * 面板尚未 prepared / attached 前调用会抛错或结果不可达，调用方自行排序。

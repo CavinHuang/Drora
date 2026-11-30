@@ -58,13 +58,15 @@ import {
   type TurnId,
   type UsageStorePort,
   type WorkspaceId,
+  WINDOWS_CMD_SHELL_DISPLAY_NAME,
 } from "@drora/contracts";
 import {
   subagentRuntimeConfigSchema,
-  DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
-  DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+  DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
+  ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
   droraProtocolErrorCodes,
   droraProtocolMethods,
+  droraProtocolNotifications,
   droraSessionCancelBackgroundTaskParamsSchema,
   droraSessionCompactParamsSchema,
   droraSessionCloseParamsSchema,
@@ -86,33 +88,6 @@ import {
   droraSessionStopParamsSchema,
   droraSessionSubscribeParamsSchema,
   droraSessionSubagentsParamsSchema,
-  droraPersonaGetApplicationParamsSchema,
-  droraPersonaGetApplicationResultSchema,
-  droraPersonaGetCoreParamsSchema,
-  droraPersonaGetCoreResultSchema,
-  droraPersonaGetLearningOverviewParamsSchema,
-  droraPersonaGetLearningOverviewResultSchema,
-  droraPersonaGetOverviewParamsSchema,
-  droraPersonaGetOverviewResultSchema,
-  droraPersonaInitializeParamsSchema,
-  droraPersonaInitializeResultSchema,
-  droraPersonaListPreferencesParamsSchema,
-  droraPersonaListPreferencesResultSchema,
-  droraPersonaAllowLearningParamsSchema,
-  droraPersonaAllowLearningResultSchema,
-  droraPersonaForgetPreferenceParamsSchema,
-  droraPersonaForgetPreferenceResultSchema,
-  droraPersonaPrepareExportParamsSchema,
-  droraPersonaPrepareExportResultSchema,
-  droraPersonaPreviewParamsSchema,
-  droraPersonaPreviewResultSchema,
-  droraPersonaResetCoreParamsSchema,
-  droraPersonaSavePreferenceParamsSchema,
-  droraPersonaSavePreferenceResultSchema,
-  droraPersonaSetPolicyParamsSchema,
-  droraPersonaSetPolicyResultSchema,
-  droraPersonaUpdateCoreParamsSchema,
-  droraPersonaUpdateCoreResultSchema,
   droraTaskTokenUsageParamsSchema,
   droraUsageStatsParamsSchema,
   droraWorkspaceGenerateTextParamsSchema,
@@ -145,7 +120,6 @@ import {
   resolveSessionContextUsage,
   shouldExposeSessionEventToProtocol,
 } from "./mapper.js";
-import { mapMessageWithParts } from "./message-mapper.js";
 import { optionalModelSelectionFromString } from "./model-mapper.js";
 import { resolveResumeWorkspaceRef } from "./workspace.js";
 import {
@@ -164,7 +138,6 @@ import { createWorkspaceDroraApp } from "./workspace-model-runtime.js";
 import { buildAppUsageSnapshot, resolveTzOffsetMs } from "./usage-stats-builder.js";
 import { createProtocolInteractionBroker } from "./interaction-broker.js";
 import { createProtocolAutomationPort } from "./automation-port.js";
-import { createProtocolImageGenerationPort } from "./generate-image-port.js";
 import { createAppSessionControlBinding } from "../session-control/index.js";
 import { createProtocolOffPeakPort } from "./offpeak-port.js";
 import { createProtocolTopicResourcePort } from "./topic-resource-port.js";
@@ -179,6 +152,7 @@ import {
 import { createConfig, resolvePath } from "@drora/adapters/config";
 import {
   collectSubagentChildSessionIds,
+  collectSubagentParentMessageIds,
   loadPreviousRuntimeRunMetadata,
   paginateEndedSubagents,
   projectSessionSubagents,
@@ -235,6 +209,8 @@ interface SessionStartupPreferences {
   modelContextBudgetStrategy: DroraModelContextBudgetStrategy;
   nativeSearchEnhancementsEnabled: boolean;
   toolSearchMode: AppToolSearchMode;
+  totalTokensReminderEnabled: boolean;
+  agentAlwaysBackgroundEnabled: boolean;
   resolveInitialBashShellSelection: () => Promise<ExecutionShellSelection | undefined>;
 }
 
@@ -410,7 +386,7 @@ function readProtocolStreamingParentToolUseId(
     return direct;
   }
   const meta = asRecord(payload._meta);
-  const drora = asRecord(meta.drora);
+  const drora = asRecord(meta.zcode);
   const claudeCode = asRecord(meta.claudeCode);
   return (
     stringValue(meta.parentToolUseId) ??
@@ -1631,11 +1607,7 @@ export async function activateSessionRuntime(
   // Agents Team 初始目录失效接缝（resume 侧，specs/agents-team.md §11）：同新建路径，
   // 重拉目录要求 record 已在册（live session 快路径）。上游 v3.17.1 把 sessions.set
   // 下沉进 createRecord，materializeSessionRecord 返回时 record 已在册。
-  notifyAgentsTeamConfigInvalidated(
-    context,
-    workspace.workspaceKey,
-    String(record.app.sessionId),
-  );
+  notifyAgentsTeamConfigInvalidated(context, workspace.workspaceKey, String(record.app.sessionId));
   const resumeResult = await runSessionModelConfigMutation(record.app, async () => {
     const result = options.reusePersistedMessages
       ? await record.app.resume({ persistedMessages })
@@ -1738,12 +1710,6 @@ function resolveLegacyRemoteSessionWorkspace(
   session: SessionInfo,
 ) {
   const directory = session.path ?? session.directory;
-  // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：fork/继承链路的 SessionInfo 可能
-  // path 与 directory 双缺——下方「session.directory === directory」在两者同为
-  // undefined 时恒真，把 undefined 传进 parseRemoteWorkspaceIdentity 直接
-  // TypeError（Cannot read 'startsWith' of undefined）。无目录的会话不存在
-  // 「遗留远端目录会话」语义，按 null 收口（识别失败回落既有路径，不炸激活链）。
-  if (directory === undefined) return null;
   return !session.workspaceID && session.directory === directory
     ? resolveLegacyRemoteWorkspace(context, directory)
     : null;
@@ -1813,15 +1779,10 @@ export async function isLocalSessionDirectoryInWorkspace(
 
 async function isSameSessionWorkspacePath(
   context: DroraProtocolAgentServerContext,
-  storedPath: string | undefined,
+  storedPath: string,
   workspace: DroraWorkspaceRef,
   projectID?: string,
 ): Promise<boolean> {
-  // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：调用方的 path 取
-  // legacy?.workspacePath ?? (current.path || current.directory)，fork/继承链路的
-  // SessionInfo 可能双缺（undefined）——isAbsolute(undefined) 直接 TypeError，炸掉
-  // 会话激活预检（persona fork 继承用例两段同因）。无存储路径无从比对，按 false 收口。
-  if (storedPath === undefined) return false;
   if (
     storedPath === workspace.workspacePath ||
     (isAbsolute(storedPath) &&
@@ -1977,12 +1938,14 @@ export async function listSessionSubagents(
   context: DroraProtocolAgentServerContext,
   rawParams: unknown,
   persistedMessages?: MessageWithParts[],
+  includeAllEnded = false,
 ) {
   const params = parseParams(droraSessionSubagentsParamsSchema, rawParams ?? {});
   const store = context.deps.sessionStore;
   const liveParent = context.sessions.get(params.sessionId);
   if (!store) {
     return {
+      parentMessageIdsByChildId: undefined as Record<string, string[]> | undefined,
       revision: liveParent?.stateRevision ?? 0,
       childSessionIds: [],
       running: [],
@@ -2078,13 +2041,22 @@ export async function listSessionSubagents(
     limit: params.endedLimit,
   });
   return {
+    ...(includeAllEnded
+      ? {
+          parentMessageIdsByChildId: collectSubagentParentMessageIds(
+            parentSession,
+            messages,
+            parentEvents,
+          ),
+        }
+      : {}),
     revision: projection.revision,
     childSessionIds: persistedChildren.map((entry) => entry.childSessionId),
     running: projection.running,
     ended: {
       total: projection.ended.length,
-      items: ended.items,
-      ...(ended.nextCursor ? { nextCursor: ended.nextCursor } : {}),
+      items: includeAllEnded ? projection.ended : ended.items,
+      ...(!includeAllEnded && ended.nextCursor ? { nextCursor: ended.nextCursor } : {}),
     },
   };
 }
@@ -2153,11 +2125,12 @@ export async function readSession(context: DroraProtocolAgentServerContext, rawP
   });
   record.deliveryKind = params.deliveryKind ?? record.deliveryKind;
   const result = await snapshot(context, record, undefined, {
+    contentProfile: params.contentProfile,
     messageLimit: params.messageLimit,
     modelAvailability: "current",
   });
   // task index resync 只需标题/搜索文本/可见性/状态，完整历史单行可达 ~15MB 会打满 host stdio；
-  // 先按 full 构建再裁剪大载荷，保证 index 派生字段与 full 同源一致。
+  // 读取时已裁掉不参与派生的正文；保留 input/metadata 完成待办等计算后，再执行最终协议裁剪。
   return params.contentProfile === "index" ? elideSessionSnapshotForIndex(result) : result;
 }
 
@@ -2221,7 +2194,7 @@ export async function readMessages(context: DroraProtocolAgentServerContext, raw
     params.direction === "forward"
       ? messages.slice(0, params.limit)
       : limitMessages(messages, params.limit);
-  // 冷读没有 runtime 可回填历史图片的 data URL，保留 drora-artifact:// 引用（hydrate 失败即保留原值）。
+  // 冷读没有 runtime 可回填历史图片的 data URL，保留 zcode-artifact:// 引用（hydrate 失败即保留原值）。
   // ReadSession 两侧都只取 text part，回填只会放大结果（见规格 0.4 的 32 KiB 现场）。
   return {
     // 原先直接返回 Core 的 id/sessionID/messageID，真实客户端严格 wire schema 因此拒绝整页历史。
@@ -3670,7 +3643,7 @@ function integratedTerminalShellToExecutionSelection(
   }
   return {
     display: {
-      name: selection.dialect === "git-bash" ? "Git Bash" : "CMD",
+      name: selection.dialect === "git-bash" ? "Git Bash" : WINDOWS_CMD_SHELL_DISPLAY_NAME,
     },
     dialect: selection.dialect,
     id: selection.id,
@@ -3680,16 +3653,18 @@ function integratedTerminalShellToExecutionSelection(
   };
 }
 
-function resolveProtocolBashShellSelection(
+async function resolveProtocolBashShellSelection(
   context: DroraProtocolAgentServerContext,
   selection: IntegratedTerminalShellSelection | undefined,
-): ExecutionShellSelection {
+): Promise<ExecutionShellSelection> {
   const configuredSelection = integratedTerminalShellToExecutionSelection(selection);
-  return resolveEffectiveBashShellSelection({
-    env: context.deps.env ?? process.env,
-    override: configuredSelection,
-    platform: context.deps.platform ?? process.platform,
-  }).selection;
+  return (
+    await resolveEffectiveBashShellSelection({
+      env: context.deps.env ?? process.env,
+      override: configuredSelection,
+      platform: context.deps.platform ?? process.platform,
+    })
+  ).selection;
 }
 
 async function requestSessionRuntimePreferences(
@@ -3712,6 +3687,8 @@ async function requestSessionRuntimePreferences(
     traceId,
   });
   try {
+    // 同一有序连接先声明应答能力。旧 Host 忽略通知，仍能处理未改形的请求。
+    context.notify({ method: droraProtocolNotifications.runtimePreferencesV2 });
     const result = await context.requestClient(
       droraProtocolMethods.sessionRequestRuntimePreferences,
       {
@@ -3722,7 +3699,7 @@ async function requestSessionRuntimePreferences(
       },
       droraSessionRuntimePreferencesResultSchema,
       {
-        timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+        timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
         ...(trace ? { trace } : {}),
       },
     );
@@ -3766,9 +3743,12 @@ async function requestSessionRuntimePreferences(
       return {
         askUserQuestionAutoResolutionEnabled: true,
         memoryEnabled: false,
-        modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+        modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
         nativeSearchEnhancementsEnabled: true,
         toolSearchMode: "off",
+        totalTokensReminderEnabled: false,
+        // 旧 Host 不知道这个开关，按产品缺省开启。
+        agentAlwaysBackgroundEnabled: true,
       };
     }
     throw error;
@@ -3791,9 +3771,11 @@ async function resolveSessionStartupPreferences(
       // 执行许可 E 随普通 fork 继承父 Runtime 的冻结值（spec §5），不重读 Host 设置。
       personaEnabled: source.parent.personaEnabled,
       subagentRuntimeConfigEnabled: source.parent.subagentRuntimeConfigEnabled,
-      modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+      modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
       nativeSearchEnhancementsEnabled: source.parent.nativeSearchEnhancementsEnabled,
       toolSearchMode: source.parent.toolSearchMode,
+      totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
+      agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
       resolveInitialBashShellSelection: async () => inheritedShellSelection,
     };
   }
@@ -3818,9 +3800,11 @@ async function resolveSessionStartupPreferences(
     // 执行许可 E（spec §5）：仅新 Host 在确认 CLI 能力后附加；缺失按 false。
     // 该值随本次 Runtime 新建/cold materialization 冻结，warm 不重读。
     personaEnabled: runtimePreferences.personaEnabled === true,
-    modelContextBudgetStrategy: DEFAULT_DRORA_MODEL_CONTEXT_BUDGET_STRATEGY,
+    modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     nativeSearchEnhancementsEnabled: runtimePreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: runtimePreferences.toolSearchMode,
+    totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
+    agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
     resolveInitialBashShellSelection: async () => {
       const executionPreferences = await requestSessionRuntimePreferences(
         context,
@@ -3944,6 +3928,9 @@ async function createRecord(
       toolDisallowlist: resolveSessionToolDenylist(params, workspace),
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
+      totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
+      // Agent 是否总在后台运行（07-subagent.md「Drora 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
+      subagents: { alwaysBackground: startupPreferences.agentAlwaysBackgroundEnabled },
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
       // 执行许可 E（spec §5）随 runtimeConfig 在新建/cold materialization 冻结；create-app
       // 据此绑定 E 感知的 capture 端口，warm Runtime 不重读。
@@ -3987,13 +3974,6 @@ async function createRecord(
       : {}),
     automationPort: createProtocolAutomationPort(context, () => ownSessionRecord),
     topicResourcePort: createProtocolTopicResourcePort(context),
-    // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8 双轨下线）：
-    // vaultSearchPort 注入（drora-protocol 反向请求）随旧工具面拆除——检索走插件
-    // knowledge MCP server。
-    // agent 内置文生图（specs/model-capabilities.md §6.2）：端口恒注入、不做 include 门：
-    // 可用性由错误语义统一表达——旧 host -32601 翻译为 ConfigurationError，
-    // 档案未启用/未配置由 host 返回结构化失败。
-    imageGenerationPort: createProtocolImageGenerationPort(context),
     // 能力归属每条输入，不归属创建/恢复 record 的第一个连接。延迟目录初始化，旧端及 headless 不读插件存储。
     ...(!isReadonlyAgentSessionKind(taskType)
       ? {
@@ -4033,7 +4013,7 @@ async function createRecord(
               subagentRuntimeConfigSchema,
               {
                 signal,
-                timeoutMs: DRORA_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+                timeoutMs: ZCODE_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
                 trace: { traceId: traceContext.traceId },
               },
             );
@@ -4075,6 +4055,8 @@ async function createRecord(
     modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
     nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
     toolSearchMode: startupPreferences.toolSearchMode,
+    totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
+    agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,
     ...(parentSessionId ? { parentSessionId } : {}),
     persistence: "persistence" in params ? (params.persistence ?? "immediate") : "immediate",
     protocolEventSequences: new Map(),
@@ -4177,6 +4159,7 @@ async function snapshot(
   record: DroraProtocolSessionRecord,
   knownSession?: SessionInfo | null,
   options: {
+    contentProfile?: "full" | "index";
     messageLimit?: number;
     modelAvailability?: "all" | "current";
   } = {},
@@ -4189,6 +4172,7 @@ async function snapshotWithDiagnostics(
   record: DroraProtocolSessionRecord,
   knownSession?: SessionInfo | null,
   options: {
+    contentProfile?: "full" | "index";
     messageLimit?: number;
     modelAvailability?: "all" | "current";
   } = {},
@@ -4229,7 +4213,9 @@ async function snapshotWithDiagnostics(
     measureSnapshotPhase("eventSeq", () =>
       getProtocolEventSeq(context, record, record.deliveryKind),
     ),
-    measureSnapshotPhase("persistedMessages", () => readSessionMessages(context, record)),
+    measureSnapshotPhase("persistedMessages", () =>
+      readSessionMessages(context, record, options.contentProfile),
+    ),
     knownSession === undefined
       ? measureSnapshotPhase("persistedSession", () =>
           getPersistedSession(context, record.app.sessionId),
@@ -4454,10 +4440,12 @@ function limitMessages<T>(messages: T[], limit?: number): T[] {
 async function readSessionMessages(
   context: DroraProtocolAgentServerContext,
   record: DroraProtocolSessionRecord,
+  contentProfile?: "full" | "index",
 ) {
   if (!context.deps.sessionStore) return [];
   return await context.deps.sessionStore.messages({
     sessionID: record.app.sessionId as SessionId,
+    ...(contentProfile ? { contentProfile } : {}),
   });
 }
 
@@ -4575,166 +4563,4 @@ function emitStateUpdated(
     workspace: record.workspace,
   };
   context.notify({ method: "state.updated", params: notification });
-}
-
-// ── Persona P0 无会话管理（spec §4/§10、合同 §3/§4.1）──
-// 控制域由服务绑定：管理方法经 deps.personaControl（进程组合层注入的独立端口）访问
-// 本 CLI 可信资料域，不接受客户端任意文件路径/dataRoot，也不 session/create、不生成
-// 占位会话；上下文会话表只被 getPersonaApplication 只读寻址（当前 Runtime 的内存事实）。
-
-export async function getPersonaOverviewOp(context: DroraProtocolAgentServerContext) {
-  parseParams(droraPersonaGetOverviewParamsSchema, {});
-  return droraPersonaGetOverviewResultSchema.parse(await requirePersonaControl(context).getPersonaOverview());
-}
-
-export async function initializePersonaOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaInitializeParamsSchema, params);
-  return droraPersonaInitializeResultSchema.parse(
-    await requirePersonaControl(context).initializePersona(input),
-  );
-}
-
-export async function getPersonaCoreOp(context: DroraProtocolAgentServerContext, params: unknown) {
-  parseParams(droraPersonaGetCoreParamsSchema, params);
-  return droraPersonaGetCoreResultSchema.parse(await requirePersonaControl(context).getPersonaCore());
-}
-
-export async function updatePersonaCoreOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaUpdateCoreParamsSchema, params);
-  return droraPersonaUpdateCoreResultSchema.parse(
-    await requirePersonaControl(context).updatePersonaCore(input),
-  );
-}
-
-export async function resetPersonaCoreOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaResetCoreParamsSchema, params);
-  return droraPersonaUpdateCoreResultSchema.parse(
-    await requirePersonaControl(context).resetPersonaCore(input),
-  );
-}
-
-export async function previewPersonaOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaPreviewParamsSchema, params);
-  return droraPersonaPreviewResultSchema.parse(
-    await requirePersonaControl(context).previewPersona(input),
-  );
-}
-
-// ── P1a 使用策略/交流默认/导出（合同 §1.2/§3/§4.2/§7）：与核心管理同走
-// deps.personaControl 端口；错误码语义由服务层给出，wire 层 strict schema 只做形状校验。
-
-export async function setPersonalPolicyOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaSetPolicyParamsSchema, params);
-  return droraPersonaSetPolicyResultSchema.parse(
-    await requirePersonaControl(context).setPersonalPolicy(input),
-  );
-}
-
-export async function savePreferenceOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaSavePreferenceParamsSchema, params);
-  return droraPersonaSavePreferenceResultSchema.parse(
-    await requirePersonaControl(context).savePreference(input),
-  );
-}
-
-export async function forgetPreferenceOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaForgetPreferenceParamsSchema, params);
-  return droraPersonaForgetPreferenceResultSchema.parse(
-    await requirePersonaControl(context).forgetPreference(input),
-  );
-}
-
-export async function listPreferencesOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  parseParams(droraPersonaListPreferencesParamsSchema, params);
-  const result = await requirePersonaControl(context).listPreferences();
-  return droraPersonaListPreferencesResultSchema.parse(
-    result.ok ? { ok: true, value: { preferences: result.value } } : result,
-  );
-}
-
-export async function preparePersonaExportOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  parseParams(droraPersonaPrepareExportParamsSchema, params);
-  return droraPersonaPrepareExportResultSchema.parse(
-    await requirePersonaControl(context).preparePersonaExport(),
-  );
-}
-
-// ── P1b 有限学习管理（合同 §3 allowLearningForKey＋读侧概览；spec §5/§8/§10）：
-// 与 P1a 管理同走 deps.personaControl 端口；strict schema 与仓储行/服务组合结果逐键对齐。
-
-export async function allowLearningForKeyOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaAllowLearningParamsSchema, params);
-  return droraPersonaAllowLearningResultSchema.parse(
-    await requirePersonaControl(context).allowLearningForKey(input),
-  );
-}
-
-export async function getPersonaLearningOverviewOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  parseParams(droraPersonaGetLearningOverviewParamsSchema, params);
-  return droraPersonaGetLearningOverviewResultSchema.parse(
-    await requirePersonaControl(context).getPersonaLearningOverview(),
-  );
-}
-
-/** 控制端口缺席（未装配）是 fail-closed 的 unsupported，不是存储故障（合同 §3）。 */
-function requirePersonaControl(context: DroraProtocolAgentServerContext) {
-  const personaControl = context.deps.personaControl;
-  if (!personaControl) {
-    throw new ProtocolRequestError(-32601, "persona control is not registered on this server");
-  }
-  return personaControl;
-}
-
-/**
- * 独立应用状态查询（合同 §3）：sessionId 寻址本进程驻留 Runtime，turnId 匹配最近
- * 结算记录才回答 applied/omitted；会话不存在、Runtime 无记录或 turnId 不匹配一律
- * not_available（不伪造冷历史）。不往旧 snapshot/delta/index 加字段。
- */
-export async function getPersonaApplicationOp(
-  context: DroraProtocolAgentServerContext,
-  params: unknown,
-) {
-  const input = parseParams(droraPersonaGetApplicationParamsSchema, params);
-  const record = context.sessions.get(input.sessionId);
-  const runtime = record?.app.runtime;
-  const status =
-    typeof runtime?.getPersonaTurnApplication === "function"
-      ? runtime.getPersonaTurnApplication({ turnId: input.turnId })
-      : undefined;
-  return droraPersonaGetApplicationResultSchema.parse(
-    status ?? { status: "not_available" as const },
-  );
 }

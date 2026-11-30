@@ -1,5 +1,6 @@
 import type {
   McpPort,
+  McpConfigurationSnapshot,
   McpServerConfig,
   McpServerStatus,
   McpStdioServerConfig,
@@ -8,22 +9,22 @@ import {
   getCapturedDroraCuaBrokerCredentials,
   isDroraCuaMcpCommand,
   isDroraCuaMcpPackageArg,
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
-  DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
 } from "@drora/shared";
 
-export { DRORA_CUA_BROKER_SOCKET_ENV_KEY as DRORA_CUA_BROKER_SOCKET_ENV } from "@drora/shared";
+export { ZCODE_CUA_BROKER_SOCKET_ENV_KEY as ZCODE_CUA_BROKER_SOCKET_ENV } from "@drora/shared";
 // 保留环境变量名供旧诊断脚本读取；迁移后的配置路径不会据此启动独立 CUA MCP。
-export const DRORA_CUA_BROKER_UNAVAILABLE_ENV = "DRORA_CUA_PERMISSION_BROKER_UNAVAILABLE";
+export const ZCODE_CUA_BROKER_UNAVAILABLE_ENV = "ZCODE_CUA_PERMISSION_BROKER_UNAVAILABLE";
 // CLI 入口会先清理 broker 凭据；shared node_repl 的可信配置随后从进程内捕获快照恢复它们。
 function resolveDroraCuaBrokerSocket(): string | undefined {
   // captured 优先；运行时残留的 stale socket 不能覆盖可信快照。
   return (
     getCapturedDroraCuaBrokerCredentials().socket ||
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY]?.trim()
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY]?.trim()
   );
 }
 
@@ -32,7 +33,7 @@ function resolveDroraCuaBrokerToken(): string | undefined {
 }
 
 const NODE_REPL_SERVER_NAME = "node_repl";
-const REFRESH_MARKER_ENV = "DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER";
+const REFRESH_MARKER_ENV = "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER";
 
 /**
  * Derive official CUA provenance from the in-memory plugin registry rather than
@@ -50,8 +51,8 @@ export function resolveTrustedOfficialCuaServerNames(
         ([name, config]) =>
           configuredServers[name] === config &&
           config.type === "stdio" &&
-          config.env?.[DRORA_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() ===
-            DRORA_CUA_OFFICIAL_PLUGIN_ID,
+          config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() ===
+            ZCODE_CUA_OFFICIAL_PLUGIN_ID,
       )
       .map(([name]) => name),
   );
@@ -100,6 +101,7 @@ export function omitMcpServers(
   return injectDroraCuaBrokerMcpServers(
     kept,
     resolveDroraCuaBrokerSocket(),
+    resolveDroraCuaBrokerToken(),
     trustedOfficialCuaServerNames,
   );
 }
@@ -107,9 +109,11 @@ export function omitMcpServers(
 export function injectDroraCuaBrokerMcpServers(
   servers: Record<string, McpServerConfig>,
   socketPath: string | undefined,
+  token: string | undefined = undefined,
   trustedOfficialCuaServerNames: ReadonlySet<string> = new Set(),
 ): Record<string, McpServerConfig> {
   const normalizedSocketPath = socketPath?.trim();
+  const normalizedToken = token?.trim();
 
   let changed = false;
   const next: Record<string, McpServerConfig> = {};
@@ -129,6 +133,7 @@ export function injectDroraCuaBrokerMcpServers(
     const injected = injectCuaCredentialsIntoNodeRepl(
       config,
       normalizedSocketPath,
+      normalizedToken,
     );
     next[name] = injected;
     changed ||= injected !== config;
@@ -140,22 +145,38 @@ export function injectDroraCuaBrokerMcpServers(
 function injectCuaCredentialsIntoNodeRepl(
   config: McpServerConfig,
   socketPath: string,
+  token: string | undefined,
 ): McpServerConfig {
   if (config.type !== "stdio") return config;
   const captured = getCapturedDroraCuaBrokerCredentials();
   const pluginAuthority = captured.pluginAuthority;
-  // CLI runtime env 会在 bootstrap 前被清理。marker 必须和 socket/token 一样取自私有凭据快照，
-  // 否则 SDK 迁移后 broker 虽然存活，权限刷新仍会静默停止。
-  const refreshMarker = captured.refreshMarker || process.env[REFRESH_MARKER_ENV]?.trim();
+  // 有意分歧登记（2026-11-18 审查勘误）：官方 HEc 盖章 REFRESH_MARKER 实为**条件注入**
+  // （zcode.cjs 偏移 14488046：captured.refreshMarker||env 存在才注，CLI 全程零派生；
+  // `${socket}.permission-refresh.json` 的 Hy 派生只在 host 侧产品 mint lane——此前
+  // 注释引用报告 S11 把 host 侧 Hy 误归到 CLI HEc）。我方选择恒注入按稳定 socket 派生：
+  // 行为终态与官方标准流一致（marker 写方 XU 锚 Helper live socket=托管 mint 路径，
+  // 稳定路径上永不出文件→refreshGate 恒不设；官方 CLI 无 marker 时 gate 同样不设），
+  // 但形态上有别于官方条件注入，故记为有意分歧而非官方形态。报告 S11 已同批勘误。
+  // 修复原因（差异清单④）：此前仅在 captured.refreshMarker 或 env 存在时才条件注入，而我方
+  // 两个 spawn lane（cuaAgentEnvironment 托管 lane 与 node.ts 懒 lane）从不生产该键 → 恒缺，
+  // TCC 权限刷新窗口内客户端不知等待/作废认领，只会撞 ECONNREFUSED 走错误的懒重拉路径。
+  // 派生值与 host 侧发布方同锚：helper-host 保传输重启时 publishCuaBrokerRefreshMarker
+  // 写在 `${liveSocketPath}.permission-refresh.json`（zcode-cua refresh-marker.ts Bu），
+  // agent env 的 socket 与 Helper 监听 socket 同为稳定路径后两侧一致。
+  // captured/env 残留值仍优先（正常场景与派生值相同；防御快照来自显式注入的场景）。
+  const refreshMarker =
+    captured.refreshMarker ||
+    process.env[REFRESH_MARKER_ENV]?.trim() ||
+    `${socketPath}.permission-refresh.json`;
   return {
     ...config,
     env: {
       ...config.env,
-      [DRORA_CUA_BROKER_SOCKET_ENV_KEY]: socketPath,
-      ...(refreshMarker ? { [REFRESH_MARKER_ENV]: refreshMarker } : {}),
-      ...(pluginAuthority ? { [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: pluginAuthority } : {}),
-      [DRORA_CUA_NODE_REPL_HOST_ENV_KEY]: "1",
-      [DRORA_PLUGIN_ID_ENV_KEY]: DRORA_CUA_OFFICIAL_PLUGIN_ID,
+      [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: socketPath,
+      [REFRESH_MARKER_ENV]: refreshMarker,
+      ...(pluginAuthority ? { [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: pluginAuthority } : {}),
+      [ZCODE_CUA_NODE_REPL_HOST_ENV_KEY]: "1",
+      [ZCODE_PLUGIN_ID_ENV_KEY]: ZCODE_CUA_OFFICIAL_PLUGIN_ID,
     },
   };
 }
@@ -171,7 +192,7 @@ function isDroraCuaStdioServer(
   // 上面的 name/command/args 三条都匹配不到。_plugin id 由 adapters resolver 权威写入 env
   // （manifest/user env 不可覆盖），用它识别 official plugin server。
   if (
-    config.env?.[DRORA_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() === DRORA_CUA_OFFICIAL_PLUGIN_ID
+    config.env?.[ZCODE_PLUGIN_ID_ENV_KEY]?.trim().toLowerCase() === ZCODE_CUA_OFFICIAL_PLUGIN_ID
   ) {
     return true;
   }
@@ -195,4 +216,40 @@ function getConfiguredServerStatus(
 ): McpServerStatus["status"] {
   if (config.enabled === false) return "disabled";
   return untrustedServerNames.has(name) ? "untrusted" : "disconnected";
+}
+
+function getConfiguredServerError(
+  name: string,
+  config: McpServerConfig,
+  untrustedServerNames: ReadonlySet<string>,
+): string | undefined {
+  if (config.enabled === false || !untrustedServerNames.has(name)) return undefined;
+  return "Project MCP server requires explicit connection before use.";
+}
+
+/** 用户覆盖插件，宿主身份最后合并；首次加载和热更新共用。 */
+export function resolveEffectiveMcpConfiguration(input: {
+  enabled: boolean;
+  servers: Record<string, McpServerConfig>;
+  pluginServers?: Record<string, McpServerConfig>;
+  explicit?: Partial<McpConfigurationSnapshot>;
+  builtInServers?: Record<string, McpServerConfig>;
+  computerUse?: boolean;
+}): { configuredServers: Record<string, McpServerConfig>; mcp: McpConfigurationSnapshot } {
+  const configured = {
+    ...input.pluginServers,
+    ...(input.explicit?.servers ?? input.servers),
+    ...input.builtInServers,
+  };
+  const trusted = resolveTrustedOfficialCuaServerNames(configured, input.pluginServers ?? {});
+  const bridgeNames = new Set(trusted);
+  if (input.computerUse && configured.node_repl) bridgeNames.add("node_repl");
+  return {
+    configuredServers: configured,
+    mcp: {
+      enabled: input.explicit?.enabled ?? input.enabled,
+      servers: omitMcpServers(configured, new Set(), bridgeNames),
+      trustedOfficialCuaServerNames: [...trusted],
+    },
+  };
 }

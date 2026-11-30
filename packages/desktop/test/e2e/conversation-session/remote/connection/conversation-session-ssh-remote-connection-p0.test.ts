@@ -63,15 +63,15 @@ describe(`${CASE_MARKER}: SSH password 连接 P0`, () => {
     await browser.execute(() => {
       const state = window as Window & {
         __connectionLogs?: Array<{ message: string; level: string }>;
-        drora?: {
+        zcode?: {
           onRemoteConnectionLog: (
             callback: (entry: { message: string; level: string }) => void,
           ) => () => void;
         };
       };
       state.__connectionLogs = [];
-      if (!state.drora) throw new Error("Missing desktop platform");
-      state.drora.onRemoteConnectionLog((entry) =>
+      if (!state.zcode) throw new Error("Missing desktop platform");
+      state.zcode.onRemoteConnectionLog((entry) =>
         state.__connectionLogs!.push({ message: entry.message, level: entry.level }),
       );
     });

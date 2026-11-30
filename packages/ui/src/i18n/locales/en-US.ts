@@ -1,8 +1,93 @@
 import { requestSecurityMessagesEnUS } from "@/request-security-edition/messages.js";
 import { teamMessagesEn } from "@/i18n/teamMessages.js";
+import { droraMessagesEn } from "@/i18n/droraMessagesEn.js";
 /** English translations */
 const enUS: Record<string, string> = {
   ...teamMessagesEn,
+  "preinstalledTools.purpose.python":
+    "Runs document plugin scripts and provides spreadsheet, Word, and PDF libraries",
+  "preinstalledTools.purpose.qpdf": "Splits, merges, encrypts, and repairs PDF files",
+  "preinstalledTools.purpose.pandoc": "Reads the contents of Word documents",
+  "preinstalledTools.purpose.poppler": "Converts PDF pages to images and extracts text",
+  "preinstalledTools.phase.queued": "Waiting for other tools to finish preparing…",
+  "preinstalledTools.update": "Update",
+  "preinstalledTools.status.update-available": "Update available",
+  "preinstalledTools.currentInfo": "Currently using version {current}.",
+  "preinstalledTools.updateInfo":
+    "Currently using version {current}. Version {version} requires about {download} MB to download and {installed} GB to install.",
+  "preinstalledTools.delete": "Delete",
+  "preinstalledTools.deleteTitle": "Delete {name}?",
+  "preinstalledTools.deleteDescription": "This will free about {size} GB of disk space.",
+  "preinstalledTools.deleteNotice.python":
+    "Python packages added by the Agent will also be deleted.",
+  "preinstalledTools.deleteAutoNotice":
+    "With automatic preinstall enabled, Drora will download it again the next time it starts.",
+  "preinstalledTools.deleteCancel": "Cancel",
+  "preinstalledTools.deletionBlocked": "{name} is being used by the Agent. Please try again later.",
+  "resourceManager.storage.category.preinstalledTools": "Preinstalled tools",
+  "resourceManager.storage.categoryDescription.preinstalledTools":
+    "Managed document tools. Delete them from Help → Preinstalled tools.",
+  "preinstalledTools.autoInstall": "Automatic preinstall",
+  "preinstalledTools.entryOutOfSync":
+    "Your setting is saved but has not taken effect. Please retry.",
+  "preinstalledTools.agentEnabled": "Agent uses preinstalled version",
+  "preinstalledTools.agentEnabledDescription":
+    "Turn this off to let the Agent use {name} already installed on this computer.",
+  "preinstalledTools.autoInstallDescription":
+    "Prepare tools in the background when Drora starts. Turning this off stops future automatic downloads. Installed tools remain available.",
+  "preinstalledTools.remoteNotice":
+    "A remote workspace is open. This dialog manages this computer and does not install tools on the remote device.",
+  "preinstalledTools.download": "Download",
+  "preinstalledTools.cancel": "Cancel download",
+  "preinstalledTools.retry": "Retry",
+  "preinstalledTools.commandFailed": "The operation could not be completed. Please retry.",
+  "preinstalledTools.title": "Preinstalled tools",
+  "preinstalledTools.description": "These tools are installed on this computer for document tasks.",
+  "preinstalledTools.purpose.libreoffice":
+    "For document to PDF conversion, presentation conversion, and spreadsheet formula recalculation",
+  "preinstalledTools.loading": "Loading…",
+  "preinstalledTools.loadFailed":
+    "Preinstalled tools could not start. Restart Drora and try again. If the problem continues, report it via Help → Export logs.",
+  "preinstalledTools.unavailable": "This version does not provide this tool yet.",
+  "preinstalledTools.readyInfo": "Version {version} · {size} GB used",
+  "preinstalledTools.downloadInfo": "Downloading {loaded} / {total} MB",
+  "preinstalledTools.sizeInfo":
+    "About {download} MB to download; {installed} GB after installation",
+  "preinstalledTools.status.not-installed": "Not installed",
+  "preinstalledTools.status.preparing": "Preparing",
+  "preinstalledTools.status.ready": "Ready",
+  "preinstalledTools.status.failed": "Preparation failed",
+  "preinstalledTools.phase.verifying": "Verifying files…",
+  "preinstalledTools.phase.extracting": "Extracting…",
+  "preinstalledTools.phase.checking": "Checking whether the tool can run…",
+  "preinstalledTools.error.network":
+    "Cannot connect to the download server. Check your network or proxy settings.",
+  "preinstalledTools.error.interrupted": "Download interrupted. Please retry.",
+  "preinstalledTools.error.disk-space":
+    "Not enough disk space. About {size} GB of free space is required.",
+  "preinstalledTools.error.checksum": "The downloaded file is corrupted. Please retry.",
+  "preinstalledTools.error.extract": "Extraction failed. Please retry.",
+  "preinstalledTools.error.runtime":
+    "The tool cannot run on this computer. Report the issue via Help → Export logs.",
+  "preinstalledTools.error.unsupported": "This system is not supported yet.",
+  "chat.capsule.todo.running": "In progress",
+  "chat.capsule.todo.completed": "Completed",
+  "chat.capsule.todo.pending": "Pending",
+  "chat.capsule.files": "{count} files changed",
+  "chat.capsule.activity.completed": "Completed",
+  "chat.capsule.activity.stopped": "Stopped",
+  "chat.capsule.activity.failed": "Failed",
+  "chat.capsule.activity.running": "Active",
+  "chat.capsule.activityLabel": "Activity",
+  "chat.capsule.staged": "Staged",
+  "chat.capsule.unstaged": "Unstaged",
+  "chat.capsule.fileChanged": "Changed",
+  "chat.capsule.goal.failed": "Failed",
+  "chat.capsule.goal.verified": "Completed",
+  "chat.capsule.goal.verifying": "Verifying",
+  "chat.capsule.goal.paused": "Paused",
+  "chat.capsule.goal.notSatisfied": "Not achieved",
+
   "plugin.discovery.installAndEnable": "Install and enable in this workspace",
   "plugin.discovery.enableInWorkspace": "Enable in this workspace",
   "plugin.discovery.workspaceInstall":
@@ -1046,6 +1131,8 @@ const enUS: Record<string, string> = {
   "conversationShare.error.limitExceeded":
     "The selected conversation or its files exceed the sharing limit. Select fewer conversations.",
   "conversationShare.error.rateLimited": "Too many share attempts. Wait a moment, then try again.",
+  "conversationShare.error.rateLimitedWait":
+    "Too many share attempts. Try again in {seconds} seconds.",
   "conversationShare.error.invalidContractHttp":
     "The share service returned HTTP {status}. Retry, and provide the error details if the problem persists.",
   "conversationShare.error.invalidContract":
@@ -1059,7 +1146,7 @@ const enUS: Record<string, string> = {
   "conversationShare.error.invalidSelection":
     "The selected conversation changed. Reopen the share panel and select it again.",
   "conversationShare.error.invalidConversation":
-    "The selected conversation cannot be published. Review the specific issues and retry.",
+    "The selected conversation cannot be published. Deselect the most recent turns and retry. If it still fails, copy the request ID from the error details and report it.",
   "conversationShare.error.runningTurn":
     "A selected turn is still running. Deselect it and wait for it to finish before sharing.",
   "conversationShare.error.streamingRow":
@@ -1162,6 +1249,32 @@ const enUS: Record<string, string> = {
     "The share service returned an unreadable response. Try again later.",
   "conversationShare.issue.unknown":
     "Sharing failed; the cause could not be determined. Retry, and provide the error details if it persists.",
+  "conversationShare.issue.unsupportedContent":
+    "Some content in turn {turnOrdinal} is in a format the share service does not support. Update Drora, or deselect the turn and share again.",
+  "conversationShare.issue.artifactTypeRejected":
+    "{artifactDisplayName} ({artifactType}) in turn {turnOrdinal} cannot be shared. Deselect the turn and try again.",
+  "conversationShare.issue.artifactFormatMismatch":
+    "The extension of {artifactDisplayName} in turn {turnOrdinal} does not match its actual format. Fix the extension or export the file again, or deselect the turn.",
+  "conversationShare.issue.artifactDimensionsExceeded":
+    "{artifactDisplayName} in turn {turnOrdinal} is too large (max 8192 pixels per side). Resize it and try again, or deselect the turn.",
+  "conversationShare.issue.artifactCorrupted":
+    "{artifactDisplayName} in turn {turnOrdinal} is damaged or incomplete. Export it again and retry, or deselect the turn.",
+  "conversationShare.issue.artifactEncodingInvalid":
+    "{artifactDisplayName} in turn {turnOrdinal} is not UTF-8 encoded. Convert it and try again, or deselect the turn.",
+  "conversationShare.issue.artifactUploadRejected":
+    "{artifactDisplayName} in turn {turnOrdinal} cannot be uploaded. Deselect the turn and try again. If it still fails, copy the request ID from the error details and report it.",
+  "conversationShare.issue.artifactUploadMissing":
+    "{artifactDisplayName} was not fully uploaded. Try again.",
+  "conversationShare.issue.artifactUploadMissingAny":
+    "Some files were not fully uploaded. Try again.",
+  "conversationShare.issue.contentBlocksLimit":
+    "The selection contains {actual} content blocks, above the limit of {limit}. Select fewer turns.",
+  "conversationShare.issue.preparationStale":
+    "This share attempt is no longer valid. Generate the link again.",
+  "conversationShare.issue.conversationSafetyRejected":
+    "The conversation text did not pass the safety check. Select fewer turns or adjust the selection, then try again.",
+  "conversationShare.issue.artifactSafetyRejected":
+    "{artifactDisplayName} in turn {turnOrdinal} did not pass the safety check. Deselect the turn or remove the file, then try again.",
   "conversationShare.issue.details": "Error details",
   "conversationShare.issue.requestIdLabel": "Server request ID",
   "conversationShare.issue.requestId": "Server request ID: {requestId}",
@@ -1203,6 +1316,8 @@ const enUS: Record<string, string> = {
   "conversationShare.publish.footerMeta": "Share {selected} conversation turn(s), {access}",
   "conversationShare.publish.failedFooter":
     "Your selection is preserved. Review the error and retry.",
+  "conversationShare.publish.failedFooterNeedsChange":
+    "Deselect the turns with issues or change the selection to generate the link again.",
   "conversationShare.partial.selectAll": "Select all",
   "conversationShare.partial.selectionCount": "{selected}/{total}",
   "conversationShare.partial.cancel": "Cancel",
@@ -2097,9 +2212,6 @@ const enUS: Record<string, string> = {
   "subagentDirectory.status.failed": "Failed",
   "subagentDirectory.status.cancelled": "Cancelled",
   "subagentDirectory.status.lost": "Lost",
-  "chat.statusPanel.endedAgents": "Ended",
-  "chat.statusPanel.endedWorkflows": "Ended workflows",
-  "chat.statusPanel.workflowsLive": "{count} running",
   "workflowDirectory.title": "Workflow runs",
   "workflowDirectory.running": "Running",
   "workflowDirectory.runningEmpty": "No workflows are running",
@@ -2123,6 +2235,7 @@ const enUS: Record<string, string> = {
   "chat.selections.commentAdd": "Add comment",
   "chat.selections.commentDeleted": "Annotation deleted",
   "chat.selections.commentUndo": "Undo",
+  "chat.selections.sentTitle": "Sent with your message",
   "chat.selections.listHeader": "{count} annotations will be sent with your next message",
   "chat.selections.listHint": "Numbers match the reply",
   "chat.selections.removeAll": "Remove all annotations",
@@ -2793,6 +2906,8 @@ const enUS: Record<string, string> = {
     "The page error was caught, so the app does not need to fall back to a blank screen. Try again first, and refresh the app if the issue keeps happening.",
   "appError.retry": "Try again",
   "appError.reload": "Reload app",
+  "appError.restart": "Restart app",
+  "appError.restartHint": "Restarting closes all app windows. Unsaved changes may be lost.",
   "appError.hint": "Diagnostic details have been recorded to help investigation.",
   "appError.details": "View component stack",
   "appError.unknown": "Unknown error",
@@ -3776,6 +3891,7 @@ const enUS: Record<string, string> = {
   "settings.shortcuts.command.switchTheme": "Toggle Light/Dark Theme",
   "settings.shortcuts.command.toggleSidePane": "Toggle Side Pane",
   "settings.shortcuts.command.toggleSidePaneFullView": "Enter or Exit Full View",
+  "settings.shortcuts.command.toggleVoiceInput": "Start or Stop Voice Input",
   "settings.shortcuts.command.toggleTerminal": "Toggle Terminal",
   "settings.shortcuts.command.previousConversation": "Previous Task",
   "settings.shortcuts.command.nextConversation": "Next Task",
@@ -3830,6 +3946,19 @@ const enUS: Record<string, string> = {
   "settings.nativeSearchEnhancements": "Enhanced Find and Grep",
   "settings.nativeSearchEnhancementsDescription":
     "Use enhanced Find and Grep in new sessions and sessions restored after an app restart. Active sessions keep their current setting; Find remains unchanged on Windows.",
+  "settings.totalTokensReminder": "Token budget reminder",
+  "settings.totalTokensReminderDescription":
+    "Give the model a fixed token budget and the amount left each turn, in new sessions and sessions restored after an app restart. It is only a reminder and does not limit usage. Active sessions keep their current setting.",
+  "settings.agentAlwaysBackground": "Always run subagents in the background",
+  "settings.agentAlwaysBackgroundDescription":
+    "Subagents always start in the background and their results arrive in a later turn, so you can keep working while they run. Turn this off to let the model choose: subagents then run in the foreground unless it asks for the background. Applies to new sessions and sessions restored after an app restart; active sessions keep their current setting.",
+  "settings.replyLanguage": "Reply language",
+  "settings.replyLanguageDescription":
+    "The agent replies in this language. Leave empty to follow the conversation language.",
+  "settings.replyLanguagePlaceholder": "For example: English, 简体中文, 日本語",
+  "settings.replyLanguageSaveError": "Could not save the reply language",
+  "settings.replyLanguageLocalOnly":
+    "The reply language can only be set on the local desktop. Open Settings → Behavior and tools in the desktop app.",
   "settings.memory": "Memory",
   "settings.personalization.title": "Custom Instructions",
   "settings.personalization.description":
@@ -5745,6 +5874,8 @@ const enUS: Record<string, string> = {
     "Open this plugin in an available session of the current project.",
   "settings.plugins.store.ui.unavailable":
     "No plugin UI is available in this project. Check whether the plugin is enabled.",
+  "settings.plugins.store.ui.disabledInWorkspace":
+    "This plugin is disabled in this project. Enable it for this project in Manage plugins, then open it.",
   "settings.plugins.store.ui.chooseSurface": "Choose a plugin interface",
   "settings.plugins.store.ui.preview": "Enlarge preview",
   "settings.plugins.store.ui.capability":
@@ -5870,6 +6001,14 @@ const enUS: Record<string, string> = {
   "settings.plugins.updateAll.aborted":
     "Update all stopped because the plugin scope changed; updated {count} plugin(s)",
   "settings.plugins.list.updateAvailable": "Update",
+  "settings.plugins.workspaceTrust.pending": "Pending trust",
+  "settings.plugins.workspaceTrust.pendingHint":
+    "This plugin comes from the project configuration and does not load until you trust it. After that, new sessions run its hooks, MCP servers, skills, commands, and agents.",
+  "settings.plugins.workspaceTrust.trust": "Trust",
+  "settings.plugins.workspaceTrust.trusted": "Trusted {plugin}. It loads in new sessions.",
+  "settings.plugins.workspaceTrust.changed":
+    "The declarations of {plugin} changed. Review them and trust it again.",
+  "settings.plugins.workspaceTrust.failed": "Could not trust {plugin}",
   "settings.plugins.list.versionChanged": "Changed",
   "settings.plugins.restore": "Restore",
   "settings.plugins.restorableBuiltins.title": "Restore built-in plugins",
@@ -6060,7 +6199,10 @@ const enUS: Record<string, string> = {
   "settings.hooks.review.trust": "Trust",
   "settings.hooks.review.notice":
     "Hooks can run outside of the sandbox so we ask you to review any recently installed or modified hooks",
+  "settings.hooks.review.worktreeNotice":
+    "Trust applies to the source repository {path} and its worktrees",
   "settings.hooks.review.unavailable": "This connection cannot trust this Hook.",
+  "settings.hooks.review.scriptUnavailable": "Script missing or unreadable",
   "settings.hooks.review.reason.review_superseded": "Review was updated — please confirm again",
   "settings.hooks.review.reason.snapshot_mismatch": "Hook configuration changed — review required",
   "settings.hooks.review.reason.bundle_changed": "Hook configuration changed — review required",
@@ -6147,7 +6289,7 @@ const enUS: Record<string, string> = {
   "settingsSync.action.importSelected": "Import selected",
   "settingsSync.action.importing": "Importing...",
   "settingsSync.action.finish": "Start using Drora",
-  "settingsSync.agent.drora": "Drora Agent",
+  "settingsSync.agent.zcode": "Drora Agent",
   "settingsSync.agent.claudeCode": "Claude Code",
   "settingsSync.agent.codexCli": "Codex CLI",
   "settingsSync.agent.openCode": "OpenCode",
@@ -6354,7 +6496,7 @@ const enUS: Record<string, string> = {
   "chat.message.forking": "Forking...",
   "chat.message.fork.unavailable": "Fork after task finishes",
   "chat.message.fork.unsupported": "The current agent does not support forking yet",
-  "chat.message.fork.failed": "Could not fork session: {error}",
+  "chat.message.fork.failed": "Could not fork session. Please try again later.",
   "chat.message.fork.derivedFrom": "Forked from conversation",
   "chat.message.fork.derivedFromMissing": "Forked from an older conversation (tracking info lost)",
   "chat.message.fork.parentMissing": "Source conversation no longer exists",
@@ -6574,59 +6716,19 @@ const enUS: Record<string, string> = {
   "chat.target.status.paused": "Paused",
   "chat.target.status.budget_limited": "Budget limited",
   "chat.target.status.complete": "Done",
-  "chat.target.pause": "Pause goal",
-  "chat.target.resume": "Resume goal",
+  "chat.target.elapsed": "Elapsed {duration}",
+  "chat.target.pause": "Pause",
+  "chat.target.resume": "Resume",
   "chat.target.clear": "Clear goal",
-  "chat.summaryPanel.title": "Status",
   "chat.summaryPanel.duration.hours": "h",
   "chat.summaryPanel.duration.minutes": "m",
   "chat.summaryPanel.duration.seconds": "s",
-  "chat.summaryPanel.showMini": "Collapse to capsule",
-  "chat.summaryPanel.showPanel": "Expand status",
-  "chat.summaryPanel.displayMode": "Status panel display mode",
-  "chat.summaryPanel.displayModeAuto": "Auto expand",
-  "chat.summaryPanel.displayModeExpanded": "Always expanded",
-  "chat.summaryPanel.displayModeCollapsed": "Always collapsed",
-  "chat.summaryPanel.runningBackgroundTasks": "Running background tasks",
-  "chat.summaryPanel.runningBackgroundTasksMiniValue": "{count} background",
-  "chat.summaryPanel.runningBackgroundTasksMiniValuePlural": "{count} background",
   "chat.summaryPanel.stopRunningBackgroundTask": "Stop running background task",
   "chat.summaryPanel.stopRunningSubagent": "Stop running agent",
   "chat.summaryPanel.stopSubagentFailed": "Could not stop the agent. Try again.",
   "chat.summaryPanel.openRunningSubagentSession": "Open subagent session",
-  "chat.composer.backgroundWorks.tooltipTerminal": "Open running terminals",
-  "chat.composer.backgroundWorks.tooltipAgent": "Open running agents",
-  "chat.composer.backgroundWorks.tooltipWorkflow": "Open running workflows",
-  "chat.composer.backgroundWorks.tooltipWorkflowDetails": "Open workflow details",
-  "chat.composer.backgroundWorks.tooltipMixed": "Open running terminals and agents",
-  "chat.composer.backgroundWorks.ariaLabel":
-    "Open running background tasks: {bashCount} Bash, {workflowCount} workflow, {subagentCount} Subagent, {count} total",
   "chat.summaryPanel.goalIterationValue": "Iteration {count}",
-  "chat.summaryPanel.todoGoalIterationGroup": "Iteration {count}",
-  "chat.summaryPanel.todoSessionGroup": "Session",
-  "chat.statusPanel.environment": "Git tools",
-  "chat.statusPanel.changes": "Changes",
-  "chat.statusPanel.branch": "Branch",
-  "chat.statusPanel.commitPush": "Commit / Push",
-  "chat.statusPanel.clean": "Clean",
-  "chat.statusPanel.goal": "Goal",
-  "chat.statusPanel.sessionPlans": "Plans",
-  "chat.statusPanel.planFallback": "Plan",
-  "chat.statusPanel.openPlan": "Open plan: {title}",
-  "chat.statusPanel.todo": "Progress",
-  "chat.statusPanel.todoCompletedExpanded": "Hide {count} completed",
-  "chat.statusPanel.todoCompletedFold": "{count} completed",
-  "chat.statusPanel.todoEarlierFold": "{count} earlier",
-  "chat.statusPanel.todoLaterFold": "{count} later",
-  "chat.statusPanel.todoWaitingExpanded": "Hide {count} waiting",
-  "chat.statusPanel.todoWaitingFold": "{count} waiting",
-  "chat.statusPanel.terminals": "Terminals",
-  "chat.statusPanel.agents": "Agents",
-  "chat.statusPanel.workflows": "Workflows",
-  "chat.statusPanel.runningStatusValue": "{count} in background",
-  "chat.statusPanel.runningStatusValuePlural": "{count} in background",
-  "chat.statusPanel.runningAgentsValue": "{count} running",
-  "chat.statusPanel.runningAgentsValuePlural": "{count} running",
+  "chat.statusPanel.viewAllChanges": "View all changes",
   "chat.statusPanel.runningStop": "Stop",
   "chat.toolbar.connection.switchFailed": "Could not switch connection. Select again to retry.",
   "chat.toolbar.combined.provider": "Provider",
@@ -6641,6 +6743,7 @@ const enUS: Record<string, string> = {
   "chat.agentSwitch.success": "Switched to {provider}",
   "chat.agentSwitch.failed": "Could not switch agent",
   "chat.toolbar.model.manageModels": "Manage models",
+  "chat.toolbar.model.clearSearch": "Clear search",
   "chat.toolbar.model.searchPlaceholder": "Search models...",
   "chat.toolbar.model.empty": "No models found",
   "chat.toolbar.modelSwitch.stage.settingModel": "Switching model...",
@@ -6654,6 +6757,7 @@ const enUS: Record<string, string> = {
   "chat.toolbar.modelSwitch.lockedByRunningTask.short": "busy",
   "chat.goal.runningBlocked": "Set a goal after the current task finishes.",
   "chat.goal.planModeBlocked": "Goal is unavailable in Plan mode. Switch modes to continue.",
+  "chat.slash.app.plan.label": "Plan mode",
   "chat.slash.app.plan.description": "Enable Plan mode",
   "chat.compact.runningBlocked": "Compact context after the current task finishes.",
   "chat.compact.queued": "Compaction queued and will run in order.",
@@ -7981,9 +8085,9 @@ const enUS: Record<string, string> = {
     "Current image attachments are too large. Remove or compress images and try again.",
   "drora.error.MEDIA_BUDGET_CURRENT_VIDEO_TOO_LARGE":
     "Current video attachments are too large. Remove or compress videos and try again.",
-  "drora.error.DRORA_RUNTIME_MODEL_UNAVAILABLE":
+  "drora.error.ZCODE_RUNTIME_MODEL_UNAVAILABLE":
     "The current model is no longer available. Select an available model from the current model list to continue.",
-  "drora.error.DRORA_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
+  "drora.error.ZCODE_BIGMODEL_TEAM_PLAN_MEMBER_REQUIRED":
     "The current model is unavailable. Check whether the current account has been added to the project member list.",
   "drora.error.CLAUDE_UNKNOWN_COMMAND":
     "Claude Code does not recognize {command}. Check the command name, or switch to an Agent/skill that supports it and try again.",
@@ -8545,6 +8649,7 @@ const enUS: Record<string, string> = {
   "automations.runNowQueued": "Triggered — starting soon",
   "automations.runNowAlreadyRunning": "A run is already in progress",
   "automations.runNowFailed": "Could not trigger run",
+  "automations.runNowHostMismatch": "This task belongs to a different device and can't run here",
   "automations.error.create": "Could not create the task. Try again.",
   "automations.error.createLimit":
     "You can keep up to {limit} scheduled tasks, including paused, completed, and failed tasks. Delete one before creating another.",
@@ -9087,673 +9192,7 @@ const enUS: Record<string, string> = {
   "voiceInput.error.audio_limit_exceeded":
     "The recording reached the maximum length. The recognized text was kept.",
   "voiceInput.error.failed": "Speech recognition failed. Try again.",
-  // ===== Drora 自研键（v3.18.0 合并保留块：上游无这些键，specs/upstream-v3.18.0-migration.md §4 S6；
-  //   键集与顺序取自合并前 HEAD，勿手工增删——上游合并时按本块整体对账）=====
-  "chat.composer.addTeam": "Build team",
-  "chat.knowledgeTurn.disclaimer":
-    "Bound to receipts submitted with this turn; each click revalidates the source. Model citations are not fact-checking.",
-  "chat.knowledgeTurn.gaps":
-    "{missing} of {total} answer prose blocks lack a known source number. Review manually; this is not a factual accuracy verdict.",
-  "chat.knowledgeTurn.mentioned": "Mentioned",
-  "chat.knowledgeTurn.sources": "Sources for this answer",
-  "chat.knowledgeTurn.unknown":
-    "The answer cites unknown source numbers: {numbers}. Check the original notes.",
-  "chat.permission.generateImageNotice":
-    "This sends an outbound request to the image-generation endpoint you configured in Settings → Model capabilities, which may incur costs.",
-  "chat.selections.evidenceOpen.failed":
-    "Citation verification failed. Check the Vault connection and retry.",
-  "chat.selections.evidenceOpen.forbidden":
-    "The session or Vault has changed. Opening this citation was denied.",
-  "chat.selections.evidenceOpen.missing": "The source note no longer exists.",
-  "chat.selections.evidenceOpen.stale": "The note has changed. Search again for a fresh citation.",
-  "chat.selections.evidenceOpen.unavailable":
-    "Open VaultView for this session to access the Obsidian source.",
-  "chat.selections.evidenceOpen.vaultClosed":
-    "The Vault panel is turned off. Re-enable it in plugin settings and restart.",
-  "chat.selections.evidenceRecheckOnSend": "Evidence receipt · rechecked on send",
-  "chat.selections.evidenceSend.forbidden":
-    "Source authorization for this session or Vault changed. Reauthorize and prepare the source again.",
-  "chat.selections.evidenceSend.missing":
-    "The trusted note was deleted, so the message was not sent. Restore the note or select another valid source.",
-  "chat.selections.evidenceSend.stale":
-    "The trusted note changed, so the message was not sent. Recheck and attach a fresh source from Knowledge Search.",
-  "chat.selections.evidenceSend.unavailable":
-    "The trusted source could not be verified, so the message was not sent. Check your Obsidian connection and retry.",
-  "chat.selections.evidenceSend.unknown":
-    "The trusted evidence receipt is invalid. Prepare the source again before sending.",
-  "chat.selections.evidenceSourceMismatch":
-    "The source list no longer matches your trusted references. Restore the sources or prepare the question again from Knowledge Search.",
-  "chat.selections.openVerifiedSource": "Verify and open source",
-  "chat.statusPanel.team": "Team",
-  "chat.statusPanel.teamBlocked": "{count} blocked",
-  "chat.statusPanel.teamRowWords": "members {working}/{members} · tasks {completed}/{total}",
-  "chat.statusPanel.teamWorking": "{count} working",
-  "chat.toolCall.generateImage.generating": "Generating image",
-  "chat.toolCall.generateImage.resultImage": "Generated image",
-  "chat.toolCall.kind.generateImage": "Image generation",
-  // drora.error.modelSuspiciousEmpty：上游 v3.18.0 的 requestSecurityMessagesEnUS 已导出该键，
-  // 尾部 spread 会覆盖此处置写的同键——直接交给 spread 提供，避免 TS2783 重复键。
-  "remote.serverWorkspacesTitle": "Server workspaces",
-  "settings.agentsTeamEnabled": "Agents Team (experimental)",
-  "settings.agentsTeamEnabledDescription":
-    "Enable /team multi-agent collaboration and the team panel (off by default). The gate is snapshotted when an agent process is created: new sessions inside already-open windows stay disabled — restart the app or open a new window; an explicit CLI agentsTeam.enabled value still takes precedence.",
-  "settings.desktopPet": "Desktop pet",
-  "settings.desktopPet.compatibility":
-    "Every pet uses the Codex format. Import pet.json (v1/v2), legacy avatar.json or a spritesheet directly; v2 adds 16-direction pointer following. Built-ins also export as standard pet packs.",
-  "settings.desktopPet.create": "Create pet",
-  "settings.desktopPet.delete": "Delete",
-  "settings.desktopPet.error":
-    "Pet operation failed. Check the artwork format, dimensions and file permissions, then retry.",
-  "settings.desktopPet.export": "Export",
-  "settings.desktopPet.folder": "Open folder",
-  "settings.desktopPet.guide": "Creation guide",
-  "settings.desktopPet.importImage": "Import spritesheet",
-  "settings.desktopPet.importPack": "Import pet folder",
-  "settings.desktopPet.invalid":
-    "{count} pet folders could not be loaded. Check their manifests and spritesheets.",
-  "settings.desktopPet.refresh": "Refresh",
-  "settings.desktopPet.reset": "Reset",
-  "settings.desktopPet.size": "Pet size",
-  "settings.desktopPet.unavailable": "Pet unavailable",
-  "settings.desktopPet.upgrade": "Upgrade to v2",
-  "settings.desktopPetCharacter": "Pet character",
-  "settings.desktopPetCharacterDescription":
-    "Choose a built-in character or a Codex-compatible custom pet.",
-  "settings.desktopPetDescription":
-    "Follow task activity on the desktop. Click to view tasks, drag to move, or right-click for options.",
-  "settings.drora.advanced.hint": "Preview · Application · Export · Restore defaults",
-  "settings.drora.advanced.title": "Advanced",
-  "settings.drora.application.applied": "Applied",
-  "settings.drora.application.noWorkspace":
-    "Open a local workspace to check session application status.",
-  "settings.drora.application.notApplied": "Not applied (no available execution record)",
-  "settings.drora.application.omittedReasonCompileFailed":
-    "Stored persona failed to compile (this turn used the built-in product persona)",
-  "settings.drora.application.omittedReasonPermission": "Execution permission not granted",
-  "settings.drora.application.omittedReasonUninitialized": "Persona not initialized",
-  "settings.drora.application.omittedReasonUnknown": "Unknown reason",
-  "settings.drora.application.omittedWithReason": "Omitted: {reason}",
-  "settings.drora.application.query": "Check",
-  "settings.drora.application.queryFailed": "Query failed: {message}",
-  "settings.drora.application.savedVersion":
-    "Saved version: revision {revision} (template v{template})",
-  "settings.drora.application.savedVersionHint":
-    "Saving only updates the material; sessions apply it when a new turn is captured. Turns already frozen stay unchanged.",
-  "settings.drora.application.sessionPlaceholder": "Session ID",
-  "settings.drora.application.title": "Application status",
-  "settings.drora.application.turnDescription":
-    "Check whether the specified session and turn applied the Drora persona while executing. Execution records exist only at runtime and show as not applied after a restart.",
-  "settings.drora.application.turnPlaceholder": "Turn ID",
-  "settings.drora.application.turnTitle": "Application status of a specific session/turn",
-  "settings.drora.application.uninitialized":
-    "Not initialized yet; sessions use the built-in product persona while executing.",
-  "settings.drora.divergence.description":
-    "The saved version is revision {latest}; your draft is based on revision {base}. Keep editing the draft, or discard it and load the latest.",
-  "settings.drora.divergence.discardDraft": "Discard draft and load latest",
-  "settings.drora.divergence.draftValue": "Draft",
-  "settings.drora.divergence.keepDraft": "Keep draft and continue editing",
-  "settings.drora.divergence.savedValue": "Saved",
-  "settings.drora.divergence.title": "The service has a newer version",
-  "settings.drora.execution.description":
-    "Applies to new or truly reloaded sessions. Sessions already open keep the permission they were started with and are not changed by this switch.",
-  "settings.drora.execution.label": "Enable Drora persona in sessions",
-  "settings.drora.execution.privacy":
-    "When enabled, Drora's personalized content is sent to the currently selected model and may be retained with the original diagnostics.",
-  "settings.drora.export.action": "Export JSON",
-  "settings.drora.export.canceled": "Canceled; no file was saved.",
-  "settings.drora.export.code": "Export failed ({code}).",
-  "settings.drora.export.description":
-    "Creates a read-only JSON snapshot (current core, communication defaults, format version and omission counts) without chat transcripts, learning evidence or credentials; saved through the system save dialog, 256 KiB max. Importing is not supported.",
-  "settings.drora.export.failed": "Saving the file failed: {message}",
-  "settings.drora.export.failedPlain": "Saving the file failed.",
-  "settings.drora.export.noData":
-    "No data yet: the persona is not initialized, so no export was created. Exporting never initializes the persona.",
-  "settings.drora.export.pending": "Exporting…",
-  "settings.drora.export.saved": "Saved.",
-  "settings.drora.export.savedPath": "Saved: {path}",
-  "settings.drora.export.title": "Export persona",
-  "settings.drora.export.unsupported": "This platform cannot save files, so export is unavailable.",
-  "settings.drora.forget.confirmDescription":
-    "This is a logical undo: it clears the app-accessible saved value and candidates for this key. It does not delete chat history, project memory, or diagnostics, and it is not a media-level erase; turns already frozen stay unchanged.",
-  "settings.drora.forget.confirmTitle": 'Forget "{key}"?',
-  "settings.drora.identity.cancel": "Discard changes",
-  "settings.drora.identity.counter": "{count}/{max}",
-  "settings.drora.identity.description":
-    "Name, self-description and three expression options, saved automatically: selects commit on change, text commits on blur. Identity, principles and boundaries come from the product template and can be reviewed under Advanced; free-form prompt editing is not available.",
-  "settings.drora.identity.directness": "Directness",
-  "settings.drora.identity.directness.balanced": "Balanced",
-  "settings.drora.identity.directness.direct": "Direct",
-  "settings.drora.identity.directness.gentle": "Gentle",
-  "settings.drora.identity.directnessDescription":
-    "How directly conclusions and disagreements are stated.",
-  "settings.drora.identity.displayName": "Name",
-  "settings.drora.identity.displayNameDescription":
-    "The name Drora uses for itself in conversations.",
-  "settings.drora.identity.humor": "Humor",
-  "settings.drora.identity.humor.light": "Light",
-  "settings.drora.identity.humor.off": "Off",
-  "settings.drora.identity.humorDescription": "How much light-hearted expression is allowed.",
-  "settings.drora.identity.initialize": "Initialize persona",
-  "settings.drora.identity.initializeHint":
-    "Custom fields can be saved after initialization. Opening this page alone neither initializes nor enables execution.",
-  "settings.drora.identity.initializing": "Initializing…",
-  "settings.drora.identity.resetDefaults": "Restore product defaults",
-  "settings.drora.identity.resetting": "Restoring…",
-  "settings.drora.identity.save": "Save",
-  "settings.drora.identity.savedRevision": "Saved version: revision {revision}",
-  "settings.drora.identity.saving": "Saving…",
-  "settings.drora.identity.selfDescription": "Self description",
-  "settings.drora.identity.selfDescriptionDescription":
-    "Used as material, not instructions: describe how you want Drora to position itself. Leave empty to use the template's self positioning.",
-  "settings.drora.identity.title": "Who Drora is",
-  "settings.drora.identity.uninitialized":
-    "Not initialized yet; the built-in product persona is in use",
-  "settings.drora.identity.warmth": "Warmth",
-  "settings.drora.identity.warmth.balanced": "Balanced",
-  "settings.drora.identity.warmth.restrained": "Restrained",
-  "settings.drora.identity.warmth.warm": "Warm",
-  "settings.drora.identity.warmthDescription": "How close the conversation feels.",
-  "settings.drora.learning.budget":
-    "Today's learning budget (UTC): {attempts}/{attemptsMax} model attempts · input {input}/{inputMax} · output {output}/{outputMax} tokens",
-  "settings.drora.learning.counters":
-    "Learning activity in this process: received {received} · dropped (queue full) {dropped} · applied {applied} · no change {noChange} · rejected {rejected}",
-  "settings.drora.learning.description":
-    "When on, Drora gets bounded learning opportunities from ordinary successful turns and only infers the four communication defaults above. It creates no experiences or memory pages and never changes the core identity, tool permissions, or execution scope. Learning has a daily budget cap; turning it off stops new intake and submission and revokes unfinished learning work.",
-  "settings.drora.learning.disable": "Turn off",
-  "settings.drora.learning.disabling": "Turning off…",
-  "settings.drora.learning.enable": "Turn on",
-  "settings.drora.learning.enabling": "Turning on…",
-  "settings.drora.learning.sourcesCount": "Merged sources: {count}",
-  "settings.drora.learning.title": "Automatic learning",
-  "settings.drora.loading": "Loading Drora persona…",
-  "settings.drora.notice.code": "Operation failed ({code}).",
-  "settings.drora.notice.conflict":
-    "Save conflict: the service already has a newer version. Your draft was kept; compare and choose to keep or discard it.",
-  "settings.drora.notice.initialized": "Persona initialized.",
-  "settings.drora.notice.outcomeUnknown":
-    "Save outcome is unknown (outcome_unknown): the result was not confirmed. Saving again reuses the same mutation id for an idempotent replay instead of writing twice; edit the content first if you want to abandon it.",
-  "settings.drora.notice.rpc": "Operation failed: {message}",
-  "settings.drora.notice.saved":
-    "Saved. Takes effect on the next new turn; turns already in progress are not rewritten.",
-  "settings.drora.notice.unchanged": "Content unchanged; no new revision was created.",
-  "settings.drora.notice.uninitialized":
-    "The persona is not initialized yet. Initialize it before saving.",
-  "settings.drora.policy.cascade.action": "Turn off usage permission",
-  "settings.drora.policy.cascade.description":
-    "Turning off the usage permission also turns off automatic learning in the same transaction: new learning intake and submission stop immediately, all learning leases are revoked, and uncommitted learning candidates and workloads are cleared. Explicitly saved communication defaults are kept; turns already frozen stay unchanged. Turning the permission back on does not restore automatic learning.",
-  "settings.drora.policy.cascade.title": "Turn off usage permission?",
-  "settings.drora.policy.description":
-    "Communication defaults are only injected into new turns while this permission is on. A switch takes effect on the next new turn; turns already frozen stay unchanged. The current value is read from the service; changes made in other windows appear after a refresh.",
-  "settings.drora.policy.disable": "Turn off",
-  "settings.drora.policy.disabling": "Turning off…",
-  "settings.drora.policy.enable": "Turn on",
-  "settings.drora.policy.enabling": "Turning on…",
-  "settings.drora.policy.notice.conflict":
-    "The usage permission was changed in another window: the revision has been re-read; click again to apply your choice.",
-  "settings.drora.policy.notice.saved":
-    "Submitted. The switch takes effect on the next new turn; turns already frozen stay unchanged.",
-  "settings.drora.policy.notice.unchanged":
-    "The service already has this state; no new revision was created.",
-  "settings.drora.policy.notice.uninitialized":
-    "The persona is not initialized yet. Initialize it before changing the usage permission.",
-  "settings.drora.policy.state.off": "Currently off (read from the service)",
-  "settings.drora.policy.state.on": "Currently on (read from the service)",
-  "settings.drora.policy.state.savedOff": "Submitted in this session: off (applies to new turns)",
-  "settings.drora.policy.state.savedOn": "Submitted in this session: on (applies to new turns)",
-  "settings.drora.policy.state.unchangedOff":
-    "The service is already off (this submission had no content change)",
-  "settings.drora.policy.state.unchangedOn":
-    "The service is already on (this submission had no content change)",
-  "settings.drora.policy.state.unknown":
-    "Current effective value unknown (read failed; the service is authoritative)",
-  "settings.drora.policy.title": "Preference injection",
-  "settings.drora.preferences.allowLearning": "Allow learning",
-  "settings.drora.preferences.allowing": "Allowing…",
-  "settings.drora.preferences.collaborationStyle": "Collaboration style",
-  "settings.drora.preferences.collaborationStyle.direct_answer": "Answer first",
-  "settings.drora.preferences.collaborationStyle.explain_tradeoffs": "Explain trade-offs",
-  "settings.drora.preferences.collaborationStyle.step_by_step": "Step by step",
-  "settings.drora.preferences.collaborationStyleDescription": "How answers are organized.",
-  "settings.drora.preferences.currentValue": "Current value: {value}",
-  "settings.drora.preferences.description":
-    "Four communication defaults saved automatically: selects commit on change, the address commits on blur; forgetting stays explicit. They take effect on the next new turn, and turns already frozen stay unchanged. The concrete request at hand always takes precedence over these defaults.",
-  "settings.drora.preferences.disputedBadge":
-    "Conflicting inferred values; injection paused for this key",
-  "settings.drora.preferences.disputedHint":
-    'Resolve the conflict via "Save" or "Forget": both clear the dispute and advance the revision; the automatic value itself is not kept.',
-  "settings.drora.preferences.epistemic.explicit": "Explicit",
-  "settings.drora.preferences.epistemic.inferred": "Inferred",
-  "settings.drora.preferences.explanationDetail": "Explanation detail",
-  "settings.drora.preferences.explanationDetail.balanced": "Balanced",
-  "settings.drora.preferences.explanationDetail.concise": "Concise",
-  "settings.drora.preferences.explanationDetail.detailed": "Detailed",
-  "settings.drora.preferences.explanationDetailDescription": "How detailed explanations are.",
-  "settings.drora.preferences.forget": "Forget",
-  "settings.drora.preferences.forgetting": "Forgetting…",
-  "settings.drora.preferences.forgottenValue": "Forgotten (can be set again)",
-  "settings.drora.preferences.loadFailed": "Failed to load communication defaults ({code}).",
-  "settings.drora.preferences.notSet": "Not set",
-  "settings.drora.preferences.notice.forgotten":
-    "Preference forgotten (a logical undo). Only later turns are affected; turns already frozen, chat history and project memory stay unchanged.",
-  "settings.drora.preferences.pendingCandidate":
-    "One suggestion awaits confirmation: {value} (resolve via Save or Forget; automatic content is only kept after your confirmation)",
-  "settings.drora.preferences.preferredAddress": "Preferred address",
-  "settings.drora.preferences.preferredAddressDescription":
-    "How Drora addresses you; 1–40 characters (Unicode code points).",
-  "settings.drora.preferences.preferredAddressInvalid":
-    "The address cannot be empty. Use Forget to clear it.",
-  "settings.drora.preferences.preferredAddressPlaceholder": "Not set",
-  "settings.drora.preferences.provenance.extraction": "Source: automatic extraction",
-  "settings.drora.preferences.provenance.settings": "Source: saved in settings",
-  "settings.drora.preferences.replyLanguage": "Reply language",
-  "settings.drora.preferences.replyLanguage.en-US": "English",
-  "settings.drora.preferences.replyLanguage.follow_user": "Follow the user's message",
-  "settings.drora.preferences.replyLanguage.zh-CN": "中文",
-  "settings.drora.preferences.replyLanguageDescription": "The language Drora replies in.",
-  "settings.drora.preferences.save": "Save",
-  "settings.drora.preferences.saving": "Saving…",
-  "settings.drora.preferences.suppressedBadge": "Automatic learning suppressed for this key",
-  "settings.drora.preferences.title": "How it talks",
-  "settings.drora.preferences.uninitializedHint":
-    "The persona is not initialized yet; initialize it before saving or forgetting communication defaults, or changing the usage permission.",
-  "settings.drora.presets.active": "Active",
-  "settings.drora.presets.confirmAction": "Switch",
-  "settings.drora.presets.confirmDescription":
-    "This replaces the five persona core fields with “{name}” and explicitly overwrites all four communication preferences (auto-learning stops for overwritten keys; change them below anytime).",
-  "settings.drora.presets.confirmTitle": "Switch persona preset",
-  "settings.drora.presets.description":
-    "Six built-in persona starting points, one click to switch; keep customizing below after applying",
-  "settings.drora.presets.overwriteHint":
-    "Applying overwrites the persona core and the four communication preferences; takes effect on the next turn (no restart needed).",
-  "settings.drora.presets.result.applied": "Applied “{name}”; effective on the next turn.",
-  "settings.drora.presets.result.failed":
-    "Apply failed: please retry later; unfinished steps are safe to retry.",
-  "settings.drora.presets.result.failedWithCode":
-    "Apply failed ({code}). Please retry later; unfinished steps are safe to retry.",
-  "settings.drora.presets.result.partial":
-    "Partially applied: persona core updated; failed preference keys: {keys} (retry below)",
-  "settings.drora.presets.title": "Persona presets",
-  "settings.drora.preview.disclaimer":
-    "Deterministic compilation of the local template; no model requests. The preview is not a guarantee of actual output.",
-  "settings.drora.preview.empty": "Generating preview…",
-  "settings.drora.preview.failed": "Preview failed ({code}).",
-  "settings.drora.preview.title": "Preview",
-  "settings.drora.refresh": "Reload",
-  "settings.drora.reset.confirmAction": "Restore defaults",
-  "settings.drora.reset.confirmDescription":
-    "The five fields will be reset to the product defaults and a new revision is created. This does not change the execution permission, communication defaults or other settings.",
-  "settings.drora.reset.confirmTitle": "Restore product defaults?",
-  "settings.drora.reset.description":
-    "Resets the five identity fields to the product defaults and creates a new revision. This does not change the execution permission, communication defaults or other settings.",
-  "settings.drora.reset.title": "Restore product defaults",
-  "settings.drora.retry": "Retry",
-  "settings.drora.revert": "Revert to the saved value",
-  "settings.drora.title": "Drora Persona",
-  "settings.drora.unavailable": "Persona management is not supported on this connection.",
-  "settings.modelCapabilities.groupTitle": "Model capabilities",
-  "settings.modelCapability.apiKey.configured": "Configured",
-  "settings.modelCapability.apiKey.notConfigured": "Not configured",
-  "settings.modelCapability.apiKey.placeholder": "Enter API Key",
-  "settings.modelCapability.apiKey.save": "Save",
-  "settings.modelCapability.apiKey.saveFailed": "Failed to save API Key",
-  "settings.modelCapability.apiKey.saved": "API Key saved",
-  "settings.modelCapability.apiKey.titleSuffix": " API Key",
-  "settings.modelCapability.apiKey.toggleVisibility": "Toggle API Key visibility",
-  "settings.modelCapability.asr.apiKey.description":
-    "Stored encrypted; effective on the next dictation. Clearing and saving removes the key.",
-  "settings.modelCapability.asr.apiKey.title": "Speech recognition API key",
-  "settings.modelCapability.asr.baseUrl.placeholder": "e.g. https://api.siliconflow.cn/v1",
-  "settings.modelCapability.asr.baseUrl.title": "Vendor API base URL",
-  "settings.modelCapability.asr.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.asr.engine.description":
-    "Cloud engine is used only when its endpoint config is complete; otherwise dictation falls back to the built-in engine.",
-  "settings.modelCapability.asr.engine.label": "Speech recognition engine",
-  "settings.modelCapability.asr.engine.official": "Official service (sign-in required)",
-  "settings.modelCapability.asr.engine.remote": "Cloud engine",
-  "settings.modelCapability.asr.engine.webSpeech": "Built-in (Web Speech)",
-  "settings.modelCapability.asr.model.placeholder": "e.g. FunAudioLLM/SenseVoiceSmall",
-  "settings.modelCapability.asr.model.title": "ASR model",
-  "settings.modelCapability.baseUrl.insecureWarning":
-    "Plain HTTP to a remote address is blocked; use https or a loopback address.",
-  "settings.modelCapability.baseUrl.unparseableWarning":
-    "This is not a parseable URL; check the endpoint address.",
-  "settings.modelCapability.detail.asr.title": "Speech recognition",
-  "settings.modelCapability.detail.imageGeneration.title": "Image generation",
-  "settings.modelCapability.detail.tts.title": "Speech synthesis",
-  "settings.modelCapability.imageGeneration.apiKey.description":
-    "Stored encrypted; credentials never leave the host process.",
-  "settings.modelCapability.imageGeneration.apiKey.title": "Image generation API key",
-  "settings.modelCapability.imageGeneration.baseUrl.placeholder":
-    "e.g. https://open.bigmodel.cn/api/paas/v4",
-  "settings.modelCapability.imageGeneration.baseUrl.title": "Endpoint base URL",
-  "settings.modelCapability.imageGeneration.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.imageGeneration.enabled.description":
-    "Enables the built-in generate_image tool for agents. Effective on the next tool call; incomplete config fails closed.",
-  "settings.modelCapability.imageGeneration.enabled.label": "Image generation",
-  "settings.modelCapability.imageGeneration.model.placeholder": "e.g. cogview-4-flash / dall-e-3",
-  "settings.modelCapability.imageGeneration.model.title": "Model",
-  "settings.modelCapability.imageGeneration.provider.description":
-    "Image generation connection (Base URL and API Key) comes from the selected provider card, managed under Settings → Model providers.",
-  "settings.modelCapability.imageGeneration.provider.title": "Provider",
-  "settings.modelCapability.knowledgeServiceUnavailable": "Knowledge services unavailable",
-  "settings.modelCapability.loadFailed": "Failed to load model capabilities",
-  "settings.modelCapability.nav.asr": "Speech recognition",
-  "settings.modelCapability.nav.embedding": "Semantic embedding",
-  "settings.modelCapability.nav.imageGeneration": "Image generation",
-  "settings.modelCapability.nav.tts": "Speech synthesis",
-  "settings.modelCapability.provider.createFirst": "Create an API Key provider card",
-  "settings.modelCapability.provider.incomplete":
-    "{name} (missing API key / Base URL; selected card cannot send requests)",
-  "settings.modelCapability.provider.unselected": "No provider selected",
-  "settings.modelCapability.saveFailed": "Save failed. Please try again.",
-  "settings.modelCapability.saved": "Saved",
-  "settings.modelCapability.tts.apiKey.description":
-    "Stored encrypted; effective on the next announcement. Clearing and saving removes the key.",
-  "settings.modelCapability.tts.apiKey.title": "Speech synthesis API key",
-  "settings.modelCapability.tts.baseUrl.placeholder": "e.g. https://api.siliconflow.cn/v1",
-  "settings.modelCapability.tts.baseUrl.title": "Vendor API base URL",
-  "settings.modelCapability.tts.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.tts.engine.cloud": "Cloud engine",
-  "settings.modelCapability.tts.engine.description":
-    "Cloud engine is used only when its endpoint config is complete; otherwise announcements use system speech.",
-  "settings.modelCapability.tts.engine.label": "Announcement engine",
-  "settings.modelCapability.tts.engine.system": "System speech",
-  "settings.modelCapability.tts.model.placeholder": "e.g. fnlp/MOSS-TTSD-v0.5",
-  "settings.modelCapability.tts.model.title": "Announcement model",
-  "settings.modelCapability.tts.preview.action": "Preview",
-  "settings.modelCapability.tts.preview.description":
-    "Synthesizes a fixed sentence with the current configuration and plays it; failures show the specific reason.",
-  "settings.modelCapability.tts.preview.failed": "Preview failed: {message}",
-  "settings.modelCapability.tts.preview.loading": "Synthesizing…",
-  "settings.modelCapability.tts.preview.ok": "Preview playback started",
-  "settings.modelCapability.tts.voice.placeholder": "Vendor voice id (empty = vendor default)",
-  "settings.modelCapability.tts.voice.title": "Cloud engine voice",
-  "settings.modelCapability.tts.voice.volcano.description":
-    "Volcano synthesizes per voice (voice_type): pick a built-in voice; a manually entered voice id is preserved.",
-  "settings.modelCapability.tts.voice.volcano.placeholder": "Pick a voice (required)",
-  "settings.modelCapability.tts.voice.volcano.title": "Voice",
-  "settings.modelCapability.unavailable":
-    "Model capabilities are managed by the local desktop host and unavailable in this context.",
-  "settings.modelCapability.vendor.apiKey.label": "API Key",
-  "settings.modelCapability.vendor.connected": "connected",
-  "settings.modelCapability.vendor.createFailed":
-    "Failed to create the voice provider card. Try again later.",
-  "settings.modelCapability.vendor.credentialHint.custom":
-    "The API key of the selected provider card; saving empty deletes it.",
-  "settings.modelCapability.vendor.credentialHint.elevenlabs":
-    "ElevenLabs API key; enter a Voice ID from the console Voice Library (official default voice IDs are being retired).",
-  "settings.modelCapability.vendor.credentialHint.groq":
-    "Groq API key (starts with gsk_); TTS is English/Arabic only, ASR Whisper is multilingual.",
-  "settings.modelCapability.vendor.credentialHint.openai": "OpenAI API key (starts with sk-).",
-  "settings.modelCapability.vendor.credentialHint.siliconflow":
-    "SiliconFlow API key (starts with sk-), shared with chat models.",
-  "settings.modelCapability.vendor.credentialHint.volcano":
-    "Volcano Engine: new speech console (console.volcengine.com/speech/new) takes a single API key (outbound via the desktop proxy in-app).",
-  "settings.modelCapability.vendor.credentialHint.volcano.asr":
-    "Streaming ASR: enable “Streaming Speech Recognition” in the Volcano speech console; use a single API key (same console as TTS — one key works for both); default model volc.seedasr.sauc.duration.",
-  "settings.modelCapability.vendor.customGroup": "Custom endpoints",
-  "settings.modelCapability.vendor.description":
-    "Pick a built-in voice provider or a custom endpoint card; the API key is stored once on the selected provider card and reusable by other capabilities.",
-  "settings.modelCapability.vendor.keepCurrentGroup": "Kept current value",
-  "settings.modelCapability.vendor.needsKey": "no API key",
-  "settings.modelCapability.vendor.optionState": "{name} ({state})",
-  "settings.modelCapability.vendor.title": "Voice provider",
-  "settings.plugins.uninstall.confirmDescriptionKeepData":
-    "This removes the plugin along with its cache and saved configuration; its data directory (including the knowledge index and embedding models) is kept and resumes after reinstalling. This cannot be undone.",
-  "settings.voice.title": "Voice",
-  "sidePane.team": "Team",
-  "team.board.completed": "Completed",
-  "team.board.inProgress": "In progress",
-  "team.board.pending": "Pending",
-  "team.commandFailure.nameRedirect": "The member was renamed; retry with the new name",
-  "team.commandFailure.persistFailed": "Mailbox persistence failed; the message was not delivered",
-  "team.commandFailure.targetRetired":
-    "The target member was removed; the message cannot be delivered",
-  "team.commandFailure.teamHalted": "The team is halted; resume it before delivering messages",
-  "team.history.kind.final_report_delivered": "Final report delivered to the lead session",
-  "team.history.kind.final_report_dispatched": "Final report dispatched to the manager",
-  "team.history.kind.message_dropped": "Message dropped (sender no longer on the team)",
-  "team.member.state.removed": "Removed",
-  "team.member.state.spawning": "Starting",
-  "team.member.state.terminal": "Idle",
-  "team.member.state.working": "Working",
-  "team.memberPane.back": "Back to team",
-  "team.memberPane.inputPending": "Message sending is not wired up yet; coming soon",
-  "team.memberPane.inputPlaceholder": "Message {name} (delivered via the lead's team mailbox)",
-  "team.memberPane.inputReady": "Press Enter to send; delivered via the lead's team mailbox",
-  "team.memberPane.memberAbsent.body":
-    "{name} is no longer on the team roster and has no transcript to review.",
-  "team.memberPane.memberAbsent.title": "Member session not found",
-  "team.memberPane.notStarted.body":
-    "{name}'s session has not appeared yet; the transcript will attach automatically once it does.",
-  "team.memberPane.notStarted.title": "Member has not started",
-  "team.memberPane.send": "Send",
-  "team.memberPane.sendFailed.fallback":
-    "The request was rejected (unknown reason). Your input is kept — try again later",
-  "team.memberPane.sendFailed.line": "Message not delivered: {reason}",
-  "team.memberPane.sendFailed.transport":
-    "The connection is unavailable and the message was not sent. Your input is kept — resend once reconnected",
-  "team.memberPane.teamAbsent.body":
-    "This conversation has no team projection, so the member session cannot be located.",
-  "team.memberPane.teamAbsent.title": "Team projection unavailable",
-  "team.panel.action.halt": "Stop team",
-  "team.panel.action.resume": "Resume team",
-  "team.panel.action.stop": "Remove member",
-  "team.panel.aria": "Agents Team {teamId}",
-  "team.panel.commandFailure.fallback": "The action did not complete (unknown reason). Try again",
-  "team.panel.commandFailure.line": '"{action}" did not complete: {reason}',
-  "team.panel.commandFailure.transport":
-    "The command could not be sent: the connection is unavailable. Reconnect and try again",
-  "team.panel.empty.body":
-    "This conversation has no team projection. Assemble one with /team and its status will show up here.",
-  "team.panel.empty.title": "No team yet",
-  "team.panel.escalationBody":
-    "The team hit a situation that needs a human decision and is paused: resume it with a reason, or halt the team.",
-  "team.panel.escalationTitle": "The team escalated and needs you",
-  "team.panel.halt": "Halt team",
-  "team.panel.haltConfirmBody":
-    "This cancels the lead's current turn, interrupts every member and freezes task scheduling; the team is not deleted and can be resumed explicitly afterwards.",
-  "team.panel.haltConfirmLabel": "Confirm halt",
-  "team.panel.haltConfirmTitle": "Halt this team?",
-  "team.panel.haltHint":
-    "Interrupts all members and freezes scheduling; the team is kept and can be resumed with a reason",
-  "team.panel.leadAssignee": "lead",
-  "team.panel.mailboxNoSummary": "(no summary)",
-  "team.panel.mailboxTitle": "Recent team messages",
-  "team.panel.memberMessage": "Message {name}",
-  "team.panel.memberOpen": "Open {name}'s session",
-  "team.panel.memberProgress": "{members} members · {done}/{total} tasks",
-  "team.panel.membersAria": "Team members",
-  "team.panel.permission": "Permission {mode}",
-  "team.panel.resume": "Resume team",
-  "team.panel.resumeHint":
-    "The team is halted; scheduling continues only after an explicit resume with a reason.",
-  "team.panel.resumeReasonLabel": "Resume reason (required)",
-  "team.panel.resumeReasonPlaceholder":
-    "Why resume now? The reason is recorded in the team journal",
-  "team.panel.stagedReadonlyFeedback": "(revision requested)",
-  "team.panel.stagedReadonlySummary":
-    "Team plan draft: {members} members / {tasks} tasks, awaiting approval",
-  "team.panel.taskAttempt": "attempt {attempt}",
-  "team.permission.mode.auto": "Auto",
-  "team.permission.mode.build": "Ask before changes",
-  "team.permission.mode.edit": "Edit automatically",
-  "team.permission.mode.guarded": "Autonomous",
-  "team.permission.mode.yolo": "Full access",
-  "team.revise.prefillPrompt": "What would you like to adjust?",
-  "team.stagedDock.title": "Team plan pending approval",
-  "team.stagedEditor.abandon": "Abandon",
-  "team.stagedEditor.abandonConfirmBody":
-    "The draft will be archived and cannot be recovered, and the model will not rebuild it automatically; forming a team again requires a new /team.",
-  "team.stagedEditor.abandonConfirmLabel": "Confirm abandon",
-  "team.stagedEditor.abandonConfirmTitle": "Abandon this team draft?",
-  "team.stagedEditor.approve": "Allow",
-  "team.stagedEditor.approveDescription": "Just this once",
-  "team.stagedEditor.approveSession": "Always allow for this session",
-  "team.stagedEditor.approveSessionDescription": "Launching teams won't ask again this session",
-  "team.stagedEditor.assigneeNone": "Unassigned",
-  "team.stagedEditor.awaitingFeedback":
-    "Revision requested: describe the adjustments in the conversation and the model will update this draft",
-  "team.stagedEditor.confirm": "Confirm",
-  "team.stagedEditor.dependsOnLabel": "Depends on",
-  "team.stagedEditor.dependsOnNone": "No dependencies",
-  "team.stagedEditor.dependsOnSeparator": ", ",
-  "team.stagedEditor.failure.draftInvalid":
-    "Draft validation failed: fix member names, task ids, or dependencies and retry",
-  "team.stagedEditor.failure.fallback":
-    "The action did not complete (unknown reason). Try again, or check the team status in the conversation",
-  "team.stagedEditor.failure.hubUnavailable":
-    "The team runtime is not ready: it may be disabled or restarting. Try again shortly",
-  "team.stagedEditor.failure.line": "{action} failed: {reason}",
-  "team.stagedEditor.failure.memberSpawnFailed":
-    "Spawning members failed: the draft is intact with zero members. Fix the cause and approve again",
-  "team.stagedEditor.failure.teamLeadOnly":
-    "This action can only be run in the session that planned the team",
-  "team.stagedEditor.failure.teamNotPresent":
-    "The draft is gone: it may already be approved or abandoned. Refresh and try again",
-  "team.stagedEditor.failure.transport":
-    "The command could not be sent: the connection is unavailable. Reconnect and try again",
-  "team.stagedEditor.membersHeading": "Members",
-  "team.stagedEditor.noteLabel": "Revision notes (optional)",
-  "team.stagedEditor.notePlaceholder": "Describe how this team should change…",
-  "team.stagedEditor.noteSuppressedHint":
-    "Revision notes can't be attached here: state the direction in the conversation",
-  "team.stagedEditor.optionsAria": "Approval actions",
-  "team.stagedEditor.pendingAbandon": "Archiving…",
-  "team.stagedEditor.pendingApprove": "Starting members…",
-  "team.stagedEditor.pendingApproveSession": "Allowing and launching members…",
-  "team.stagedEditor.pendingRevise": "Sending…",
-  "team.stagedEditor.question": "Launch this team?",
-  "team.stagedEditor.rename": "Rename",
-  "team.stagedEditor.revise": "Suggest changes",
-  "team.stagedEditor.roleNone": "No role",
-  "team.stagedEditor.routingLabel": "Routing",
-  "team.stagedEditor.routingNone": "No routing",
-  "team.stagedEditor.stagedSummary": "{members} members · {tasks} tasks",
-  "team.stagedEditor.tasksHeading": "Tasks",
-  "team.stagedEditor.title": "Team plan draft",
-  "team.status.active": "Active",
-  "team.status.archived": "Archived",
-  "team.status.cancelled": "Cancelled",
-  "team.status.completed": "Completed",
-  "team.status.escalated": "Needs attention",
-  "team.status.halted": "Halted",
-  "team.status.idle": "Idle",
-  "team.status.staged": "Pending approval",
-  "team.tab.statusDot": "Team status: {status}",
-  "team.task.status.cancelled": "cancelled",
-  "team.task.status.failed": "failed",
-  "team.ui.managerBadge": "Manager",
-  "voice.ann.indicator": "Announcing",
-  "voice.ann.indicatorAria": "Voice announcement in progress",
-  "voice.ann.permission.truncated": " (content truncated, see the card)",
-  "voice.ann.stop.aria": "Stop announcement",
-  "voice.brief.prefix": "Running {tool} {target}",
-  "voice.brief.truncated": " (target truncated)",
-  "voice.dictation.draftSessionName": "Draft",
-  "voice.dictation.error.aborted": "Dictation ended.",
-  "voice.dictation.error.device":
-    "Cannot access the microphone device. Check the device connection.",
-  "voice.dictation.error.network":
-    "Speech service unavailable (the system engine may be limited in desktop builds). Inserted text was kept; switch to a cloud ASR engine in Settings → Model Capabilities → Speech Recognition.",
-  "voice.dictation.error.permission":
-    "Microphone permission was denied. Allow it in system settings and try again.",
-  "voice.dictation.preview.clear": "Clear",
-  "voice.dictation.preview.hint": "Listening…",
-  "voice.dictation.recordingIndicatorAria": "Recording voice, target session: {session}",
-  "voice.dictation.requestingMic": "Waiting for microphone permission…",
-  "voice.dictation.requestingMicTimeout":
-    "Timed out waiting for microphone permission and stopped. Allow the microphone in system settings and try again.",
-  "voice.dictation.restoreLast": "Restore last transcription",
-  "voice.dictation.sessionGone": "The session was closed and dictation stopped.",
-  "voice.dictation.status.recording":
-    "Listening · Click again to stop (hold to talk, release to stop)",
-  "voice.dictation.stop": "Stop dictation",
-  "voice.entry.mic.start.aria": "Start voice dictation",
-  "voice.entry.mic.stop.aria": "Stop voice dictation",
-  "voice.entry.mic.tooltip":
-    "Voice dictation: click to start, click again or press Esc to stop; text lands in the composer for review before sending",
-  "voice.settings.announcement.enable.description":
-    "Read the assistant answer aloud when a turn completes; announcement follows the focused session.",
-  "voice.settings.announcement.enable.label": "Turn-end announcement",
-  "voice.settings.announcement.lang.auto": "Follow interface language",
-  "voice.settings.announcement.lang.description":
-    "Applies to the system speech engine only; the cloud engine detects the language automatically.",
-  "voice.settings.announcement.lang.en": "English (US)",
-  "voice.settings.announcement.lang.label": "Announcement language",
-  "voice.settings.announcement.lang.zh": "中文（普通话）",
-  "voice.settings.announcement.outputDisclosure":
-    "Announcements play through the system default output device; unplugging Bluetooth or muting the system may route audio to speakers. Press the stop button on the announcement indicator to mute immediately.",
-  "voice.settings.announcement.rate.invalidWarning":
-    "Rate must be between 0.5 and 2; the last saved value was restored.",
-  "voice.settings.announcement.rate.label": "Announcement rate",
-  "voice.settings.announcement.voice.default": "System default",
-  "voice.settings.announcement.voice.label": "Announcement voice",
-  "voice.settings.announcement.voice.loading": "Loading system voices…",
-  "voice.settings.announcement.voice.preview": "Preview",
-  "voice.settings.announcement.voice.previewText":
-    "Hello, this is a preview of the current announcement voice and rate.",
-  "voice.settings.description":
-    "Dictation turns speech into composer text (review before sending); announcement reads assistant answers aloud. Both are off by default. Speech engine and vendor endpoints moved to Model Settings → Model capabilities.",
-  "voice.settings.dictation.entry.description":
-    "When off, the dictation entry is hidden and microphone permission is never requested.",
-  "voice.settings.dictation.entry.label": "Show microphone button in the composer",
-  "voice.settings.dictation.holdKey.description":
-    "Tap once to start, tap again to finish (hands-free); or hold to talk and release to finish (works alongside the mic button). The right Meta key is recommended (⌘ on macOS / Win on Windows, works out of the box); for Fn, set System Settings → Keyboard → “Press 🌐 key to” to “Do Nothing” first.",
-  "voice.settings.dictation.holdKey.fn": "Fn (🌐)",
-  "voice.settings.dictation.holdKey.label": "Hold-to-talk key",
-  "voice.settings.dictation.holdKey.off": "Off",
-  "voice.settings.dictation.holdKey.rightAlt": "Right ⌥",
-  "voice.settings.dictation.holdKey.rightMeta": "Right Meta (recommended)",
-  "voice.settings.dictation.holdKey.rightMeta.mac": "Right ⌘ (recommended)",
-  "voice.settings.dictation.holdKey.rightMeta.win": "Right Win (recommended)",
-  "voice.settings.dictation.hybridPreview.description":
-    "While holding with a cloud ASR engine, show live preview via system speech recognition; the final text written on release comes from the cloud engine.",
-  "voice.settings.dictation.hybridPreview.label": "Live transcription preview",
-  "voice.settings.dictation.lang.auto": "Follow interface language",
-  "voice.settings.dictation.lang.en": "English (US)",
-  "voice.settings.dictation.lang.label": "Dictation language",
-  "voice.settings.dictation.lang.zh": "中文（普通话）",
-  "voice.settings.persona.custom": "Custom",
-  "voice.settings.persona.description":
-    "Choosing a persona applies the announcement voice, cloud voice, rate, and language in one shot; changing any of them manually switches this back to “Custom”.",
-  "voice.settings.persona.label": "Announcement persona",
-  "voice.settings.persona.preset.brisk": "Brisk",
-  "voice.settings.persona.preset.composed": "Composed",
-  "voice.settings.persona.preset.narration": "Narration",
-  "voice.settings.persona.preset.standard": "Standard",
-  "voice.settings.privacy.acknowledge": "I have read and understood this",
-  "voice.settings.privacy.asr":
-    "Speech recognition engine & data flow: Dictation uses your browser/system built-in speech recognition (Web Speech API) by default. Audio and transcripts are processed by that engine's cloud service; Drora stores no audio itself. If another engine is added, its data handler will be disclosed here.",
-  "voice.settings.privacy.mic":
-    "Microphone boundaries: The microphone turns on only after you press the mic button, a recording indicator stays visible while recording, and Esc or a second press stops it immediately. Drora has no background listening or always-on mode; transcripts and audio are never written to logs.",
-  "voice.settings.privacy.persistence":
-    "Persistence of dictated text: Once you send it, dictated text is treated exactly like typed text — it is stored in the session transcript, can be exported or shared with the session, and is not auto-deleted. Dictation may contain credentials or paths; please review it in the composer before sending.",
-  "voice.settings.privacy.title": "Voice privacy notice",
-  "voice.settings.title": "Voice",
-  "voice.settings.toolBrief.enable.description":
-    'Spoken hints about the tool currently running (e.g. "Editing foo.ts") between announcements.',
-  "voice.settings.toolBrief.enable.label": "Tool briefs",
-  "voice.source.fromVoice": "From voice",
-  "webRemoteControl.qr.renderFailed": "Failed to render QR code",
-  "webRemoteControl.relay.description":
-    "Connects through the official cloud relay — your phone does not need to be on the same network. Phone page hosted by z.ai.",
-  "webRemoteControl.relaySource.applied": "Relay source switched. Reconnecting.",
-  "webRemoteControl.relaySource.apply": "Save and reconnect",
-  "webRemoteControl.relaySource.applyFailed": "Failed to switch relay source: {error}",
-  "webRemoteControl.relaySource.custom": "Self-hosted",
-  "webRemoteControl.relaySource.customDescription":
-    "Point to your self-hosted relay origin. Only affects the mobile remote control connection.",
-  "webRemoteControl.relaySource.official": "Official",
-  "webRemoteControl.relaySource.officialDescription":
-    "Use the official relay service. No extra configuration needed.",
-  "webRemoteControl.relaySource.originInvalid":
-    "Invalid origin. Use a full URL starting with http(s)://.",
-  "webRemoteControl.relaySource.originPlaceholder": "https://relay.example.com",
-  "webRemoteControl.relaySource.originRequired": "Enter your self-hosted relay origin.",
-  "webRemoteControl.relaySource.title": "Relay service",
-  "webRemoteControl.transport.lan": "LAN",
-  "webRemoteControl.transport.relay": "Cloud relay",
+  ...droraMessagesEn,
   ...requestSecurityMessagesEnUS,
 };
 

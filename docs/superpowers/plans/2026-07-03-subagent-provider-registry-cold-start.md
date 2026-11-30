@@ -114,7 +114,7 @@ The title fixture may warn that its matcher has no E2E marker. That warning is a
 Run:
 
 ```bash
-DRORA_DESKTOP_AGENT_BUILD_MODE=pnpm \
+ZCODE_DESKTOP_AGENT_BUILD_MODE=pnpm \
 E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json,packages/desktop/test/e2e/fixtures/upstream/conversation-session/conversation-session-subagent-provider-registry-cold-start.json \
 pnpm --filter @drora/desktop exec wdio run wdio.conf.ts --spec './test/e2e/conversation-session/subagents/conversation-session-subagent-provider-registry-cold-start.test.ts'
 ```
@@ -828,7 +828,7 @@ Expected: PASS with the known title fixture warning.
 Run:
 
 ```bash
-DRORA_DESKTOP_AGENT_BUILD_MODE=pnpm \
+ZCODE_DESKTOP_AGENT_BUILD_MODE=pnpm \
 E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json,packages/desktop/test/e2e/fixtures/upstream/conversation-session/conversation-session-subagent-provider-registry-cold-start.json \
 pnpm --filter @drora/desktop exec wdio run wdio.conf.ts --spec './test/e2e/conversation-session/subagents/conversation-session-subagent-provider-registry-cold-start.test.ts'
 ```

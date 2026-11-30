@@ -203,9 +203,9 @@ import {
 import { OFFICIAL_PLUGIN_DEFINITIONS } from "../src/app/official-plugin-definitions.js";
 import { resolveDroraPlugins } from "../src/plugins.js";
 
-const OFFICIAL_CACHE_ROOT = join("cache", "drora-plugins-official");
-const BROWSER_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "browser-use", "0.5.1");
-const ANDROID_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "android-emulator", "0.1.1");
+const OFFICIAL_CACHE_ROOT = join("cache", "zcode-plugins-official");
+const BROWSER_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "browser-use", "0.5.2");
+const ANDROID_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "android-emulator", "0.1.3");
 const SKILL_CREATOR_CACHE_SUFFIX = join(OFFICIAL_CACHE_ROOT, "skill-creator", "0.1.0");
 const ANDROID_MANIFEST_SUFFIX = join(ANDROID_CACHE_SUFFIX, ".zcode-plugin", "plugin.json");
 const CUA_DEFINITION = OFFICIAL_PLUGIN_DEFINITIONS.find(({ name }) => name === "computer-use");
@@ -254,7 +254,7 @@ describe("bundled official plugin cache resilience", () => {
       path,
       sha256: createHash("sha256").update(text).digest("hex"),
     }));
-    const prefix = "drora-official-plugins/drora-plugins-official/skill-creator/0.1.0/";
+    const prefix = "drora-official-plugins/zcode-plugins-official/skill-creator/0.1.0/";
     const getBuiltinModule = process.getBuiltinModule.bind(process);
     const builtin = vi.spyOn(process, "getBuiltinModule").mockImplementation((id) => {
       if (id !== "node:sea") return getBuiltinModule(id);
@@ -265,7 +265,7 @@ describe("bundled official plugin cache resilience", () => {
             version: 1,
             plugins: [
               {
-                marketplace: "drora-plugins-official",
+                marketplace: "zcode-plugins-official",
                 name: "skill-creator",
                 version: "0.1.0",
                 files,
@@ -282,7 +282,7 @@ describe("bundled official plugin cache resilience", () => {
     try {
       const prepared = resolveOfficialPluginRoots({ storageRoot, logger: createLogger() });
       if (corrupt)
-        await expect(prepared).rejects.toMatchObject({ code: "DRORA_PLUGIN_SOURCES_CHANGED" });
+        await expect(prepared).rejects.toMatchObject({ code: "ZCODE_PLUGIN_SOURCES_CHANGED" });
       else await prepared;
       const marker = join(storageRoot, SKILL_CREATOR_CACHE_SUFFIX, ".zcode-plugin-seed.json");
       expect(existsSync(marker)).toBe(!corrupt);
@@ -579,7 +579,7 @@ describe("bundled official plugin cache resilience", () => {
     await createVersionedSource(storageRoot);
     faults.omitSeedManifest = true;
     await expect(resolveOfficialPluginRoots({ storageRoot })).rejects.toMatchObject({
-      code: "DRORA_PLUGIN_SOURCES_CHANGED",
+      code: "ZCODE_PLUGIN_SOURCES_CHANGED",
     });
     expect(
       existsSync(join(storageRoot, SKILL_CREATOR_CACHE_SUFFIX, ".zcode-plugin-seed.json")),
@@ -685,7 +685,7 @@ describe("bundled official plugin cache resilience", () => {
     faults.afterSeedLock = () => preparation.invalidate();
     try {
       await expect(resolveOfficialPluginRoots({ storageRoot, preparation })).rejects.toMatchObject({
-        code: "DRORA_PLUGIN_SOURCES_CHANGED",
+        code: "ZCODE_PLUGIN_SOURCES_CHANGED",
       });
       faults.afterSeedLock = undefined;
       await expect(resolveOfficialPluginRoots({ storageRoot, preparation })).resolves.toEqual([]);
@@ -712,7 +712,7 @@ describe("bundled official plugin cache resilience", () => {
         degraded: true,
         errorCode: "EPERM",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -737,7 +737,7 @@ describe("bundled official plugin cache resilience", () => {
       expect.objectContaining({
         degraded: true,
         errorCode: "EPERM",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -766,7 +766,7 @@ describe("bundled official plugin cache resilience", () => {
       expect.objectContaining({
         errorCode: "EPERM",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -816,7 +816,7 @@ describe("bundled official plugin cache resilience", () => {
     await mkdir(join(incompletePluginRoot, ".zcode-plugin"), { recursive: true });
     await writeFile(
       join(incompletePluginRoot, ".zcode-plugin", "plugin.json"),
-      JSON.stringify({ name: "browser-use", version: "0.5.1" }),
+      JSON.stringify({ name: "browser-use", version: "0.5.2" }),
     );
     process.argv[1] = join(entrypointRoot, "drora.cjs");
     const logger = createLogger();
@@ -834,7 +834,7 @@ describe("bundled official plugin cache resilience", () => {
     expect(existsSync(join(storageRoot, SKILL_CREATOR_CACHE_SUFFIX))).toBe(true);
     const marketplace = JSON.parse(
       await readFile(
-        join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
         "utf8",
       ),
     ) as { plugins: Array<{ name: string }> };
@@ -843,12 +843,12 @@ describe("bundled official plugin cache resilience", () => {
       "Official plugin cache operation degraded",
       expect.objectContaining({
         degraded: true,
-        errorCode: "DRORA_PLUGIN_SEED_INCOMPLETE",
+        errorCode: "ZCODE_PLUGIN_SEED_INCOMPLETE",
         // browser-use 不再携带 node_repl 宿主产物（那是 node-repl-host 的），
         // 它自己必需的运行时资产是 browser-client。
         missingSeedPaths: expect.arrayContaining(["scripts/browser-client.mjs"]),
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -861,7 +861,7 @@ describe("bundled official plugin cache resilience", () => {
     await mkdir(join(incompletePluginRoot, ".zcode-plugin"), { recursive: true });
     await writeFile(
       join(incompletePluginRoot, ".zcode-plugin", "plugin.json"),
-      JSON.stringify({ name: "browser-use", version: "0.5.1" }),
+      JSON.stringify({ name: "browser-use", version: "0.5.2" }),
     );
     process.argv[1] = join(entrypointRoot, "drora.cjs");
     const logger = createLogger();
@@ -882,7 +882,7 @@ describe("bundled official plugin cache resilience", () => {
     // 其余 defaultEnabled 插件与会话引导不受影响。
     expect(existsSync(join(storageRoot, BROWSER_CACHE_SUFFIX))).toBe(false);
     expect(
-      outcome.plugins.find((plugin) => plugin.id === "browser-use@drora-plugins-official"),
+      outcome.plugins.find((plugin) => plugin.id === "browser-use@zcode-plugins-official"),
     ).toBeUndefined();
     const rootNotFound = outcome.diagnostics.filter(
       (diagnostic) => diagnostic.code === "plugin_root_not_found",
@@ -894,15 +894,15 @@ describe("bundled official plugin cache resilience", () => {
       }),
     ]);
     const documentSkills = outcome.plugins.find(
-      (plugin) => plugin.id === "documents@drora-plugins-official",
+      (plugin) => plugin.id === "documents@zcode-plugins-official",
     );
     expect(documentSkills?.enabled).toBe(true);
     expect(logger.warn).toHaveBeenCalledWith(
       "Official plugin cache operation degraded",
       expect.objectContaining({
-        errorCode: "DRORA_PLUGIN_SEED_INCOMPLETE",
+        errorCode: "ZCODE_PLUGIN_SEED_INCOMPLETE",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -936,9 +936,9 @@ describe("bundled official plugin cache resilience", () => {
       "Official plugin cache operation degraded",
       expect.objectContaining({
         degraded: true,
-        errorCode: "DRORA_PLUGIN_SEED_LOCK_TIMEOUT",
+        errorCode: "ZCODE_PLUGIN_SEED_LOCK_TIMEOUT",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -993,16 +993,16 @@ describe("bundled official plugin cache resilience", () => {
     expect(logger.warn).toHaveBeenCalledWith(
       "Official plugin cache operation degraded",
       expect.objectContaining({
-        errorCode: "DRORA_PLUGIN_SEED_LOCK_TIMEOUT",
+        errorCode: "ZCODE_PLUGIN_SEED_LOCK_TIMEOUT",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
     // 锁只保护 seed 写入，不保护读取：等锁超时不能让一份完整的当前缓存从 discovery 消失。
     // 该不变量依赖 bundled marketplace 分片在 seeding 循环之前写入且不按 seed 成败过滤；
     // 若未来把分片写入挪到循环之后，这条断言会失败。
     const browserPlugin = outcome.plugins.find(
-      (plugin) => plugin.id === "browser-use@drora-plugins-official",
+      (plugin) => plugin.id === "browser-use@zcode-plugins-official",
     );
     expect(browserPlugin?.rootPath).toBe(currentRoot);
     expect(browserPlugin?.enabled).toBe(true);
@@ -1079,7 +1079,7 @@ describe("bundled official plugin cache resilience", () => {
     expect(siblings.filter((entry) => entry.includes(".tmp-"))).toEqual([]);
     expect(logger.warn).not.toHaveBeenCalledWith(
       "Official plugin cache operation degraded",
-      expect.objectContaining({ pluginId: "browser-use@drora-plugins-official" }),
+      expect.objectContaining({ pluginId: "browser-use@zcode-plugins-official" }),
     );
   });
 
@@ -1106,7 +1106,7 @@ describe("bundled official plugin cache resilience", () => {
         degraded: true,
         errorCode: "EXDEV",
         operation: "seed_plugin",
-        pluginId: "browser-use@drora-plugins-official",
+        pluginId: "browser-use@zcode-plugins-official",
       }),
     );
   });
@@ -1192,7 +1192,7 @@ describe("bundled official plugin cache resilience", () => {
       expect.objectContaining({
         degraded: true,
         operation: "seed_plugin",
-        pluginId: "android-emulator@drora-plugins-official",
+        pluginId: "android-emulator@zcode-plugins-official",
       }),
     );
   });
@@ -1215,7 +1215,7 @@ describe("bundled official plugin cache resilience", () => {
         degraded: true,
         errorCode: "ENOENT",
         operation: "seed_plugin",
-        pluginId: "android-emulator@drora-plugins-official",
+        pluginId: "android-emulator@zcode-plugins-official",
       }),
     );
   });
@@ -1231,14 +1231,14 @@ describe("bundled official plugin cache resilience", () => {
         await resolveOfficialPluginRoots({
           logger,
           storageRoot,
-          suppressedBuiltins: new Set(["skill-creator@drora-plugins-official"]),
+          suppressedBuiltins: new Set(["skill-creator@zcode-plugins-official"]),
         }))(),
     ).resolves.not.toBeInstanceOf(Error);
 
     expect(existsSync(join(storageRoot, SKILL_CREATOR_CACHE_SUFFIX))).toBe(true);
     const marketplace = JSON.parse(
       await readFile(
-        join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
         "utf8",
       ),
     ) as { plugins: Array<{ name: string }> };

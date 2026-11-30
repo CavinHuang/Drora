@@ -60,7 +60,7 @@ ErrorBoundary 都用它，不再各写 `startsWith("zh")`。
   `resolvePersistedUiLocale` / `resolvePersistedUiLocalePreference` 把新字段合并回内存的
   `locale` / `localePreference`；新字段只有在“降级后等于旧字段”时才采信，否则以旧字段为准
   （旧字段被手改或被只认旧字段的写入者改过）。内存 `AppSettings` 不含新字段，`locale` 始终是真实语言，
-  所以 X-Client-Language、`DRORA_CLIENT_LANGUAGE`、遥测、Host 兜底等消费方不感知这层转换。
+  所以 X-Client-Language、`ZCODE_CLIENT_LANGUAGE`、遥测、Host 兜底等消费方不感知这层转换。
 - 直读原始 JSON 的地方也必须新字段优先：Main 冷启动同步读取（`desktopApplicationLocaleBootstrap.ts`）
   用 `resolvePersistedUiLocale`；其它读设置的地方都经 `settingService` / `appSettingsSchema`。
 - 旧版本 schema 的顶层 `z.object` 默认 strip（无 `.strict()` / `.passthrough()`），读到新字段不报错，
@@ -82,5 +82,6 @@ ErrorBoundary 都用它，不再各写 `startsWith("zh")`。
 
 ## 已知限制
 
-- Agent（`apps/drora-cli`）发出的模型请求仍用 Agent 进程的 `Intl` 语言，需要 App→Agent 传递界面语言（待定方案）。
+- 界面语言不决定 Agent（`apps/drora-cli`）的回复语言。回复语言是「行为与工具」里单独的设置，留空时模型按对话语言回复，
+  见 [Agent 回复语言](agent-reply-language.md)。Agent 请求头的语言见上文 X-Client-Language。
 - 降级到旧版本后界面语言显示为中/英降级值；旧版本写盘会丢弃 `uiLocale`，再升级时需要重新选择日/俄/韩语（见上文降级兼容）。

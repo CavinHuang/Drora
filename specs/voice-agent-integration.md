@@ -1,5 +1,7 @@
 # Drora 语音 Agent 接入 Spec
 
+> **2026-11-29 裁定（分歧台账 83）：本规格退役。** 用户裁定「语音 去除我们自己的实现，包括供应商和我们自己的实现注入等逻辑，全部清除，只使用官方的实现」。本文登记的全部自研面——供应商适配器与模型能力档案里的 `asr`／`tts`、轮尾播报、长按 Fn 与系统级听写、听写指示窗、语音契约与九个设置键、各处接线——已删除；本仓只保留官方 v4.0.0 自带的语音输入（`packages/ui/src/voice-input/`、`packages/services/src/voice-input/`、`packages/desktop/src/main/microphone-access/`），相关文件回到官方原文。下文保留为设计记录，不再描述现行行为。
+
 - 日期：2026-10-22
 - 状态：已立项、定稿。本文件是语音接入决策记录的冻结权威，**冻结范围 = 除正文标注「建议，待拍板」的条目与 §10 open/keptOpen 条目之外的全部决策**；`docs/voice-agent-integration-design-2026-10-22.md`（下称「设计报告」）保留为论证基础，其 §1.1 决策总表与 §1.2 不做清单自本文件起视为冻结，冲突处以本文件为准。
 - 输入材料：设计报告（含附录 A 评审落实对照、附录 B 核验记录）+ 2026-10-22 待决点清单（14 项 extraGaps + 17 项 items）+ 2026-10-22 定稿评审（3 项矛盾消解、4 项补充缺口、1 项行号纠错；裁决记 FD-1~FD-7，见附录 A）。逐条裁决见附录 A。
@@ -1519,6 +1521,8 @@ sequenceDiagram
 2. **官方 wdio E2E 17 例保持绿**（`packages/desktop/test/e2e/ui-shell/composer/composer-voice-input.test.ts`）：互斥门条件设计为「自研入口可见时才隐藏官方按钮」，测试环境默认 `voiceComposerEntryHidden=true`（§6.1 开关 1 默认值）→ 自研入口不可见 → 官方按钮照常渲染 → 17 例语义不变。
 3. 自研入口承载双引擎：engine=official 时点击自研 mic 按钮走桥接链（官方服务端 ASR），转写仍按 §5.1 写入规则注入 composer 正文（不进官方链路的 setVoiceText 语音文字节点——两写入路径互斥由「单入口」构造性保证）。
 
+**v4.0.0 合并增补（2026-11-28）**：上游 v4.0.0 新增官方语音快捷键（`useVoiceInputShortcut`，`ConversationComposer.tsx`）。互斥门相应扩为「自研入口可见时，官方按钮不渲染**且官方快捷键不注册**」——两处共用同一谓词 `resolveOfficialVoiceButtonVisible`（`packages/ui/src/voice/voiceComposerEntryState.ts`，经 `useVoiceEntrySupport` 汇聚），不建第二判定源；否则按钮已让位而同一热键仍能唤起官方语音，单入口不成立。17 例 E2E 的兼容论证不变（测试环境自研入口不可见 → 官方按钮与快捷键照常）。
+
 ### 11.2 架构
 
 **第 4 引擎 = official（桥接适配器）**：
@@ -1672,3 +1676,7 @@ sequenceDiagram
 10. OpenAI transcriptions 端点事实（`POST /v1/audio/transcriptions`：Bearer + multipart file/model，model ∈ {whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe}，language/prompt/response_format 参数，webm 在支持格式列表）：developers.openai.com「Create Transcription」API reference 与 Speech-to-Text 指南，经 WebSearch 结果摘要核验（未直接抓取原页）。
 11. SiliconFlow 双端点事实（transcriptions：Bearer + multipart file/model，model ∈ {FunAudioLLM/SenseVoiceSmall, TeleAI/TeleSpeechASR}，响应 `{"text"}`，≤50MB/≤1h；speech：Bearer + JSON model/input/voice/response_format/speed(0.25–4)/gain/stream，响应二进制音频，样本模型 fnlp/MOSS-TTSD-v0.5、CosyVoice2-0.5B 页签）：docs.siliconflow.cn 官方 API 文档两页，经 webReader 全文抓取核验；**transcriptions 支持的容器格式列表未在抓取内容中出现**，MediaRecorder webm/opus 可用性列 TV-8 spike。
 12. 调研报告引用（`docs/voice-agent-research-2026-10-22.md`，本仓文件）：§6.6 事件协议收敛、§7.2 Chat Completions 整段音频「适合异步整段」、§4.2 GLM-4-Voice 停更 2024-12 + 商用登记（HF 协议）、§4.5 许可红线（SenseVoiceSmall 自定义 model-license、CosyVoice2-0.5B Apache-2.0 存疑、CosyVoice 3.0 未核）、§6.2 MiniMax 无公开 S2S 协议文档仅 T2A、§1.3 中文栈自托管路线。调研报告对「各厂商 OpenAI 兼容 /v1/audio/* 端点覆盖面」未核验——本附录 8-11 为本轮补核，覆盖面仍以各家文档为准。
+
+## 附录 E：启动期麦克风授权探针登记（2026-11-29，分歧台账 76 R14）
+
+`packages/desktop/src/main/index.ts` 在启动期用 `systemPreferences` 探测麦克风 TCC 授权状态（提交 916071069 引入），用于排障与授权兜底；没有这项登记时它会被当成无出处的偏离回退给官方。与官方 v4.0.0 按需触发的 microphone-access 模块职责并存：官方模块负责用时申请，本探针负责启动时把真实授权状态提前暴露给语音链路。它含用户可见行为（启动期可能弹系统授权框）。状态所有者仍是 macOS 的 TCC；本探针只读，不申请授权。

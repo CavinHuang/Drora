@@ -24,7 +24,7 @@ Model
 
 通用 `RuntimeConfigPatch` 也已经退出旧模型字段。旧 CLI 文件中的 `provider`、`model` 和
 `modelCatalog` 只由显式命名的迁移投影读取；普通文件配置、环境变量配置与 Config Merger 不再生成、
-合并或公开模型事实。旧 `DRORA_MODEL` / `DRORA_BASE_URL` 因而不会形成一条隐藏的运行配置路径。
+合并或公开模型事实。旧 `ZCODE_MODEL` / `ZCODE_BASE_URL` 因而不会形成一条隐藏的运行配置路径。
 
 普通 CLI 文件的运行配置 Schema 也不再声明 `provider`、`model`、`modelCatalog` 或 `small_model`。
 这些字段即使残留或格式错误，也不会让同文件中的 MCP、权限、网络等正式配置整体加载失败；只有
@@ -238,7 +238,7 @@ Protocol Entry 使用相同的必填 Registry 依赖。Bootstrap Session Persist
 `TurnExecutionModelSource` 内部转换，不再进入公共 Adapter Factory。
 
 通用 `RuntimeConfig` 与 `ConfigPort` 随后删除了 `model`、`modelCatalog` 及对应 Config Key。
-旧文件和 `DRORA_MODEL` 的兼容解析目前仍保留为带弃用标记的迁移输入，但 Config Factory 不会再把
+旧文件和 `ZCODE_MODEL` 的兼容解析目前仍保留为带弃用标记的迁移输入，但 Config Factory 不会再把
 这些字段投影到运行配置；`hasModel` 来源元数据也已删除。正式 App 初始化只能从 Process Registry
 和显式 Session/Submission Selection 取得模型。
 
@@ -355,8 +355,8 @@ M2 的正式 Entry 和内部 Harness 已经具备单一事实源和强制 Regist
 上线前的最后一轮类型审计进一步固定了旧 `RuntimeModelConfig` 的允许位置：它只能服务旧 CLI 文件的
 一次性导入，以及 M4 尚未重构的 execution-scoped Turn Overlay。跨包结构测试枚举这些文件，普通
 Session、Registry、Settings、Selection 与 ModelFactory 一旦重新引用该类型会直接失败。旧
-`DRORA_MODEL`、`DRORA_BASE_URL` 与 `DRORA_API_KEY` 也不会进入普通 Runtime Config；其中
-`DRORA_API_KEY` 的剩余读取仅属于旧 CLI Provider 的一次性导入。
+`ZCODE_MODEL`、`ZCODE_BASE_URL` 与 `ZCODE_API_KEY` 也不会进入普通 Runtime Config；其中
+`ZCODE_API_KEY` 的剩余读取仅属于旧 CLI Provider 的一次性导入。
 
 Execution-scoped Turn Overlay 与进程 Registry 出现相同 `providerId/modelId` 时，本次 Turn 的 Overlay
 拥有执行优先级。ModelFactory、Session Facade 的模型元数据以及 transient 模型切换必须共同遵守这一

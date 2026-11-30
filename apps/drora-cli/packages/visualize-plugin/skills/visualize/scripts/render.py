@@ -106,7 +106,7 @@ def _render_document(fragment: str, title: str) -> str:
 html>body{{padding:0}}</style>
 </head>
 <body>
-<script type="application/json" id="drora-visualization-widget-state">__DRORA_VISUALIZATION_WIDGET_STATE__</script>
+<script type="application/json" id="drora-visualization-widget-state">__ZCODE_VISUALIZATION_WIDGET_STATE__</script>
 <script>{host_bridge}</script>
 {inner_html}
 </body>
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             if references_host_api:
                 print(
-                    "warning: the source references window.drora; verify APIs beyond "
+                    "warning: the source references window.zcode; verify APIs beyond "
                     "widgetState/setWidgetState before hosting",
                     file=sys.stderr,
                 )

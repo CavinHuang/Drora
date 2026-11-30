@@ -19,7 +19,7 @@ const OFFICIAL_PLUGIN_CACHE_SEGMENTS = [
   "cli",
   "plugins",
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
 ] as const;
 const SEED_TIMEOUT_MS = 180_000;
 
@@ -39,8 +39,8 @@ export async function prepareOfficialPluginCacheTemplate(input: {
       ...process.env,
       HOME: input.templateHome,
       USERPROFILE: input.templateHome,
-      DRORA_DATA_BASE_DIR: input.templateHome,
-      DRORA_DESKTOP_HOME_DIR: input.templateHome,
+      ZCODE_DATA_BASE_DIR: input.templateHome,
+      ZCODE_DESKTOP_HOME_DIR: input.templateHome,
     },
     timeout: SEED_TIMEOUT_MS,
     windowsHide: true,

@@ -10,9 +10,13 @@
 //   node tools/verify-v4-build.mjs
 //
 // env 关键事实（v2.2 实测，spec §8.2 已登记）：web 包 vite.config 的 define 经
-// resolveRuntimeDroraEndpointOrigin 解析 `import.meta.env.VITE_DRORA_ENDPOINT_ORIGIN`，
-// 消费的是**无 VITE_ 前缀的 DRORA_ENDPOINT_ORIGIN**——只设 VITE_ 变量时产物仍会烘焙官方
+// resolveRuntimeDroraEndpointOrigin 解析 `import.meta.env.VITE_ZCODE_ENDPOINT_ORIGIN`，
+// 消费的是**无 VITE_ 前缀的 ZCODE_ENDPOINT_ORIGIN**——只设 VITE_ 变量时产物仍会烘焙官方
 // 默认域（OAuth redirect 静默指回 zcode.z.ai）。因此本工具同时注入两个键并做反例校验。
+// 修复原因（2026-11-29，分歧台账 78 续二）：台账 77 起环境变量键保持官方名，web 包只读
+// ZCODE_*；本工具此前仍注入 DRORA_ 名并按 VITE_DRORA_ 形状判坏构建——注入的键无人读，
+// 自建域永远不会被烘焙，判别式也匹配不到新名字。修复依据：packages/shared/src/droraEndpoint.ts
+// resolveRuntimeDroraEndpointOrigin 的读取键，与 webZaiOAuthConfig.ts 的回退链字面量。
 //
 // vite 解析：优先 packages/web/node_modules/.bin/vite，退回仓库根 node_modules/.bin/vite
 // （pnpm 提升）；都不存在时报错退出（先 pnpm install）。
@@ -34,13 +38,13 @@ const OFFICIAL_ORIGIN = "https://zcode.z.ai";
 /** 官方域 redirect 推导的完整字面量（好构建中不应出现；源码内也无此硬编码，见 spec §8.2） */
 const OFFICIAL_REDIRECT = `${OFFICIAL_ORIGIN}/remote/v4`;
 /**
- * 坏构建（漏设 DRORA_ENDPOINT_ORIGIN）时 define 解析出的内联 env 对象条目形状（实测样本：
- * `VITE_DRORA_BASE_URL:`https://zcode.z.ai``）。只认「名字后紧跟引号值」的条目形态——
- * 源码里的回退链 `VITE_DRORA_ENDPOINT_ORIGIN?.trim()||`https://zcode.z.ai``（DEFAULT 常量
+ * 坏构建（漏设 ZCODE_ENDPOINT_ORIGIN）时 define 解析出的内联 env 对象条目形状（实测样本：
+ * `VITE_ZCODE_BASE_URL:`https://zcode.z.ai``）。只认「名字后紧跟引号值」的条目形态——
+ * 源码里的回退链 `VITE_ZCODE_ENDPOINT_ORIGIN?.trim()||`https://zcode.z.ai``（DEFAULT 常量
  * 无论好坏构建都在产物里）名字与值之间有 `?.trim()||`，不会被误报。
  */
 const OFFICIAL_BAKE_SHAPE =
-  /VITE_DRORA_(?:BASE_URL|ENDPOINT_ORIGIN)[`"']https:\/\/zcode\.z\.ai[`"']/;
+  /VITE_ZCODE_(?:BASE_URL|ENDPOINT_ORIGIN)[`"']https:\/\/zcode\.z\.ai[`"']/;
 
 const withTimeout = (promise, ms, label) =>
   Promise.race([
@@ -100,9 +104,9 @@ async function main() {
     cwd: webRoot,
     env: {
       ...process.env,
-      VITE_DRORA_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
+      VITE_ZCODE_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
       // vite define 链实际消费的键（无 VITE_ 前缀）——漏设它产物会烘焙官方域，见头注
-      DRORA_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
+      ZCODE_ENDPOINT_ORIGIN: SELF_HOSTED_ORIGIN,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -141,7 +145,7 @@ async function main() {
   // 正向判别（实测在好/坏构建间翻转）：自建域被烘焙进产物 → redirect 推导取自建域
   assert(
     bodies.some((body) => body.includes(SELF_HOSTED_ORIGIN)),
-    `产物未烘焙自建域 ${SELF_HOSTED_ORIGIN}——检查是否漏设 DRORA_ENDPOINT_ORIGIN（spec §8.2 实测注记）`,
+    `产物未烘焙自建域 ${SELF_HOSTED_ORIGIN}——检查是否漏设 ZCODE_ENDPOINT_ORIGIN（spec §8.2 实测注记）`,
   );
   // 反例：官方域 redirect 推导不得出现（完整字面量或内联 env 对象形状）
   const officialHit = assets.findIndex((_, index) => bodies[index].includes(OFFICIAL_REDIRECT));
@@ -149,7 +153,7 @@ async function main() {
   const bakeShapeHit = assets.findIndex((_, index) => OFFICIAL_BAKE_SHAPE.test(bodies[index]));
   assert(
     bakeShapeHit < 0,
-    `${assets[bakeShapeHit]} 的内联 env 仍是官方域（VITE_DRORA_BASE_URL/ENDPOINT_ORIGIN → zcode.z.ai）`,
+    `${assets[bakeShapeHit]} 的内联 env 仍是官方域（VITE_ZCODE_BASE_URL/ENDPOINT_ORIGIN → zcode.z.ai）`,
   );
   out(
     `[3/3] 校验通过：base=/remote/v4/ 前缀生效；${SELF_HOSTED_ORIGIN} 已烘焙；无官方域 redirect 痕迹`,

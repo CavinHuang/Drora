@@ -235,10 +235,10 @@ WSL 有两种访问方式：
 与 SSH 完全相同：
 ```bash
 # SSH
-ssh user@host "DRORA_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
+ssh user@host "ZCODE_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
 
 # WSL
-wsl.exe --exec bash -c "DRORA_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
+wsl.exe --exec bash -c "ZCODE_SERVER_RUNTIME_ROOT=~/.drora/server ~/.drora/server/node ..."
 ```
 
 ### 4. 检测可用 WSL 分发版

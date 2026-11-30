@@ -1,23 +1,45 @@
 // Drora 还原 CUA 的 spawn 适配；独立持有每个 Helper 的启动/撤销状态。
+import { randomBytes } from "node:crypto";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 import {
   BROKER_SOCKET_ENV,
-  BROKER_UNAVAILABLE_ENV,
   clearCuaProductHelperAgentEnvUnavailable,
   hasCuaProductHelperAgentEnvUnavailable,
   isCuaHelperError,
   markCuaProductHelperAgentEnvUnavailable,
+  resolveBrokerSocketPath,
   waitForCuaHelperStartup,
   type CuaHelperHost,
   type CuaHelperTransportHandle,
 } from "#src/cua-permission-broker/index.js";
-import { DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY, DRORA_CUA_BROKER_TOKEN_ENV_KEY } from "@drora/shared";
+import { getStableCuaPipeName } from "#src/cua-permission-broker/stableCuaTransport.js";
+import { ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY, DRORA_CUA_BROKER_TOKEN_ENV_KEY } from "@drora/shared";
 
 const CUA_PRODUCT_HELPER_AGENT_ENV_RETRY_MS = 30_000;
 
 const CUA_HELPER_HEALTH_TIMEOUT_MS = 30_000;
 
 const CUA_PRODUCT_HELPER_SPAWN_READY_DEADLINE_MS = 1_000;
+
+/**
+ * 官方稳定 lane 的 agent env（报告 S08 + C2 判定，docs/cua-official-flow-report.md:251/:503-505）：
+ * 官方 resolveSpawnEnv 在 CUA 启用（darwin/win32）时无条件注入
+ * `ZCODE_CUA_PERMISSION_BROKER_SOCKET=resolveBrokerSocketPath()`（host env 覆盖或默认
+ * `<runtimeDir>/broker.sock`；win32=host 进程内 memoize 管道 getStableCuaPipeName，即
+ * 官方 dm()/QA()）+ `ZCODE_CUA_PLUGIN_AUTHORITY=randomBytes(16).hex`（每 spawn 新铸），
+ * 不以托管 Helper 健康为门；host 管理的 mint 随机路径仅供产品 resolver（uMe）lane
+ * 与权限刷新 lane 使用。托管 Helper 死亡后 agent 内 SDK（runtime ensureBrokerAvailable）
+ * 在同一条稳定 socket 上懒复活，不再落到随 Helper 一起死掉的 mint 路径上
+ * （差异清单②③修复）。BROKER_UNAVAILABLE 键的官方写方仅 win32 recipe 解析失败
+ * 分支（C1 判定 :497-499，位于 node.ts 懒 lane），本文件不再写该键。
+ */
+function stableCuaAgentEnv(): Record<string, string> {
+  return {
+    [BROKER_SOCKET_ENV]:
+      process.platform === "win32" ? getStableCuaPipeName() : resolveBrokerSocketPath(),
+    [ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY]: randomBytes(16).toString("hex"),
+  };
+}
 
 const cuaProductHelperAgentEnvRetryAt = new WeakMap<Pick<CuaHelperHost, "start">, number>();
 
@@ -80,7 +102,9 @@ export async function buildCuaProductHelperAgentEnv(
   if (hasCuaProductHelperAgentEnvUnavailable(host)) {
     // marker 可能已过时：权限授予或后台冷启动完成后，Helper 已恢复，但内置插件尚未加载，
     // 没有新的 resolver 调用来清理 marker。历史上这会让第二次打开应用仍显示 0 tools。
-    // 只做一次有界短探针：健康时清 marker 并下发当前 live tuple，否则立即 fail-closed。
+    // 只做一次有界短探针：健康时清 marker（恢复产品 resolver lane 的 admission）。
+    // agent env 本身不依赖 marker——官方稳定 lane 不以托管 Helper 健康为门
+    // （见 stableCuaAgentEnv 注释），两侧互不阻塞。
     // 此处和 reconcileRecoveredHelper 都只收敛后续 spawn 的 admission，不回收已有 Agent。
     if (host.running && host.checkHealth) {
       try {
@@ -91,141 +115,108 @@ export async function buildCuaProductHelperAgentEnv(
       }
     }
     if (hasCuaProductHelperAgentEnvUnavailable(host)) {
-      return {
-        [BROKER_UNAVAILABLE_ENV]:
-          "broker_unavailable: recovered Helper credentials are waiting for a future spawn",
-      };
+      // 官方同场景（托管 Helper 恢复在途）仍注入稳定 socket，由 agent 内 SDK 懒复活
+      // （差异清单③：fail-closed 到 BROKER_UNAVAILABLE 键曾让冷启动窗口 spawn 的
+      // agent 全程 CUA 不可用直到下一次 spawn）。
+      return stableCuaAgentEnv();
     }
   }
   const retryAt = cuaProductHelperAgentEnvRetryAt.get(host);
   // 非阻塞设计（用户硬约束）：spawn 绝不卡在冷启动上。warm helper（host.running）走快速
   // checkHealth（1s 上限，健康 helper 毫秒级返回；只有病态 helper 才吃满，可接受）；cold helper
-  // 已有安全预留时立即返回，否则走有界 1s deadline race，超时且无预留才 fail-closed 到
-  // BROKER_UNAVAILABLE，后台共享 startup 继续收敛。resolver 会在后续 request boundary
-  // 只收敛后续 spawn admission，再开放 broker tuple；
+  // 已有安全预留时立即返回，否则走有界 1s deadline race。resolver 会在后续 request boundary
+  // 收敛后续 spawn admission；agent env 恒为稳定 socket（官方 S08 无健康门），托管 Helper
+  // 未就绪时由 agent 内 SDK 在稳定 socket 上懒复活，冷启动窗口 spawn 的 agent 不再全程不可用。
   // 绝不从后台 completion 异步打断首个 session，也绝不让 spawn 等 10s。
   //
-  // fail-closed 理由：CLI 全局配置里存在 drora-cua 时，返回空 env 会让 agent 按原始
-  // 无 broker 凭据启动 MCP 子进程会绕过已获授权的 Helper broker，让 Python
-  // MCP 成为实际 TCC 执行主体。broker 未就绪时必须返回 BROKER_UNAVAILABLE，绝不返回空 env。
+  // confused-deputy 防线保持：agent env 恒带 broker socket 凭据（稳定路径 + 每 spawn
+  // authority），CLI 捕获后按可信链盖章——CLI 全局配置里存在 drora-cua 时，agent 不会按
+  // 原始无 broker 凭据启动 MCP 子进程绕过 Helper broker（Python MCP 成为 TCC 执行主体的
+  // 路径仍被关死）；此前 fail-closed 到 BROKER_UNAVAILABLE（无 socket）反而不是官方形态
+  // （官方键写面仅 win32 recipe 失败分支，C1）。
   try {
     if (host.running && host.checkHealth) {
-      // start() intentionally returns an existing handle without probing. Never spawn a new agent
-      // with a dead Helper's stale tuple; the session resolver owns on-demand Helper restart,
-      // while this lower-level spawn path fails closed until that recovery completes.
+      // start() intentionally returns an existing handle without probing. The health probe here
+      // only heals the product-resolver admission state; the agent env no longer carries the
+      // host tuple (official stable lane), so a stale tuple can no longer leak into spawns.
       await host.checkHealth(1000);
       // A successful resolver rotation may have recovered the same host while an earlier spawn
       // failure left a retry marker. Healthy live credentials always supersede stale backoff.
       cuaProductHelperAgentEnvRetryAt.delete(host);
       if (hasCuaProductHelperAgentEnvUnavailable(host)) {
-        return {
-          [BROKER_UNAVAILABLE_ENV]:
-            "broker_unavailable: recovered Helper credentials are waiting for a future spawn",
-        };
+        return stableCuaAgentEnv();
       }
     } else if (retryAt && Date.now() < retryAt) {
-      return {
-        [BROKER_UNAVAILABLE_ENV]: "broker_unavailable: helper startup retry is deferred",
-      };
+      // 退避窗口只收敛托管 Helper 的重复拉起；agent env 仍按官方形态注入稳定 socket。
+      return stableCuaAgentEnv();
     }
     const startup = host.start();
     trackCuaProductHelperStartup(host, startup);
     if (host.waitForTransport) {
       // Windows named pipes cannot reserve/rename a final socket. The Helper sends
-      // transport_ready once the pipe is bound; use that tuple while full health
-      // (native/UIA initialization) continues in the shared startup promise.
-      const transport = await waitForCuaHelperStartup(
+      // transport_ready once the pipe is bound; the bounded wait below still drives
+      // the shared startup (native/UIA initialization) and admission bookkeeping.
+      await waitForCuaHelperStartup(
         host.waitForTransport(CUA_PRODUCT_HELPER_SPAWN_READY_DEADLINE_MS),
         CUA_PRODUCT_HELPER_SPAWN_READY_DEADLINE_MS,
       );
       if (hasCuaProductHelperAgentEnvUnavailable(host)) {
-        return {
-          [BROKER_UNAVAILABLE_ENV]:
-            "broker_unavailable: recovered Helper credentials are waiting for a future spawn",
-        };
+        return stableCuaAgentEnv();
       }
       cuaProductHelperTransportSpawns.add(host);
       cuaProductHelperAgentEnvRetryAt.delete(host);
-      return {
-        [BROKER_SOCKET_ENV]: transport.socketPath,
-        [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: transport.pluginAuthority,
-        // 第十五轮 token 模式：host 发射时铸造、handle 携带；无 token（旧 Helper）省键。
-        // R10 认证模型换代：broker token env 注入退役（官方 0.6.5 producer/consumer 零 token）。
-      };
+      // agent env 不再透传 transport tuple：官方稳定 lane 在 win32 注入 host 进程内
+      // memoize 的稳定管道 getStableCuaPipeName()（与托管 Helper 监听管同名，实测
+      // resolveSpawnEnv [fl]=QA()，差异清单②）；token 注入面已随 R10 退役。
+      return stableCuaAgentEnv();
     }
-    // 原来只在 1s 超时后读取预留 tuple，Host 已安全占住 socket 时也会白等。
-    // 复用原准入条件提前返回；完整 startup 的失败仍由上面的 tracker 收敛。
+    // 预留 tuple 只用于准入记账（reservedSpawns 让共享 startup 最终失败时能标记
+    // resolver lane 的 unavailable）；agent env 恒为稳定 socket（差异清单②），
+    // 不再透传 reserved.socketPath（随 Helper 死亡的 mint 路径）。
     const reserved = host.reservedTransport;
     if (reserved && !hasCuaProductHelperAgentEnvUnavailable(host)) {
       cuaProductHelperReservedSpawns.add(host);
       cuaProductHelperAgentEnvRetryAt.delete(host);
-      // 第十五轮恢复 token 模式（原版 mac 发射链）：helper 以 --token-file 启动，
-      // 客户端必须 authenticate。host 无 token（旧 Helper/非 darwin）时省键、语义不变。
-      return {
-        [BROKER_SOCKET_ENV]: reserved.socketPath,
-        [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: reserved.pluginAuthority,
-        // R10 认证模型换代：broker token env 注入退役（官方 0.6.5 producer/consumer 零 token）。
-      };
+      return stableCuaAgentEnv();
     }
-    // 有界 deadline race：cold launch 没在 1s 内 ready 且无预留才 fail-closed。waitForCuaHelperStartup
+    // 有界 deadline race：cold launch 没在 1s 内 ready 时走 catch 收敛记账。waitForCuaHelperStartup
     // 超时抛 caller_timeout（被下面 catch 当作"后台仍在跑"，不额外设 retryAt）。
-    const handle = await waitForCuaHelperStartup(
-      startup,
-      CUA_PRODUCT_HELPER_SPAWN_READY_DEADLINE_MS,
-    );
+    await waitForCuaHelperStartup(startup, CUA_PRODUCT_HELPER_SPAWN_READY_DEADLINE_MS);
     // Another concurrent spawn may have timed out while this caller was waiting on the shared
-    // startup. Never expose the recovered tuple while the resolver still has a pending admission marker.
+    // startup. The admission marker only gates the product resolver lane now; the agent env
+    // stays on the official stable socket in every state.
     if (hasCuaProductHelperAgentEnvUnavailable(host)) {
-      return {
-        [BROKER_UNAVAILABLE_ENV]:
-          "broker_unavailable: recovered Helper credentials are waiting for a future spawn",
-      };
+      return stableCuaAgentEnv();
     }
     cuaProductHelperAgentEnvRetryAt.delete(host);
-    return {
-      [BROKER_SOCKET_ENV]: handle.socketPath,
-      [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: handle.pluginAuthority,
-      // R10 认证模型换代：broker token env 注入退役（官方 0.6.5 producer/consumer 零 token）。
-    };
+    return stableCuaAgentEnv();
   } catch (error) {
     // caller_timeout 仅表示共享的 30s startup 仍在后台运行；trackCuaProductHelperStartup 会在其
     // 真正失败时建立 backoff。这里提前退避会让已经 ready 的 Helper 仍被后续 Agent 错误禁用。
     const isCallerTimeout = isCuaHelperError(error) && error.code === "caller_timeout";
     if (isCallerTimeout) {
-      // 冷启动 rendezvous：Helper 还在起，但 host 已经占住 final socket 并预留了 tuple。
-      // 此时下发的凭据是**可用**的——final 上是 host 占位，未验签的 Helper 绑在 .pending
-      // 上够不到它；client 连上占位会被立刻 destroy 并按 broker_unavailable 退避重试，
-      // Helper 验证通过后 host 原子 rename 让渡，重试自然落到真 Helper 上。
-      //
-      // 这条分支存在的意义：Helper 未 ready 时只拒绝本次 Agent 的 CUA MCP admission；
-      // Helper ready 后仍只影响后续 Agent spawn，不能通过 lifecycle 操作连带冲掉已有会话。
+      // 冷启动 rendezvous 记账：Helper 还在起，host 已占住 final socket 并预留 tuple。
+      // agent env 已不依赖该 tuple（官方稳定 lane）；此处 reservedSpawns 只保证共享
+      // startup 最终失败时能标记 resolver lane 的 unavailable（不回收已有 Agent）。
       const reserved = host.reservedTransport;
       if (reserved && !hasCuaProductHelperAgentEnvUnavailable(host)) {
-        // 上面的 unavailable marker 检查优先：未完成 admission 收敛时不放出 tuple。
         cuaProductHelperReservedSpawns.add(host);
         cuaProductHelperAgentEnvRetryAt.delete(host);
-        return {
-          [BROKER_SOCKET_ENV]: reserved.socketPath,
-          [DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY]: reserved.pluginAuthority,
-          // R10 认证模型换代：broker token env 注入退役（官方 0.6.5 producer/consumer 零 token）。
-        };
+        return stableCuaAgentEnv();
       }
     }
+    // 以下记账只收敛产品 resolver lane 的 admission（uMe 链 stamping）；agent env 恒为
+    // 稳定 socket——官方同场景仍注入并由 agent 内 SDK 懒复活（差异清单③），冷启动窗口
+    // spawn 的 agent 不再全程 CUA 不可用。
     markCuaProductHelperAgentEnvUnavailable(host);
     if (!isCallerTimeout) {
       cuaProductHelperAgentEnvRetryAt.set(host, Date.now() + CUA_PRODUCT_HELPER_AGENT_ENV_RETRY_MS);
     }
     logger.warn(
       undefined,
-      `Computer Use Helper broker_unavailable; disabling workspace drora-cua MCP server for this agent spawn (${cuaHelperStartErrorDetail(error)})`,
+      `Computer Use Helper startup did not complete for this agent spawn; product MCP admission stays gated while the agent keeps the stable broker socket env for SDK lazy revival (${cuaHelperStartErrorDetail(error)})`,
     );
-    return {
-      [BROKER_UNAVAILABLE_ENV]: isCallerTimeout
-        ? // 冷启动仍在后台跑——"warming up"，reconcileRecoveredHelper 会在 helper ready 后
-          // 只清理后续 spawn marker。
-          "broker_unavailable: helper broker warming up"
-        : `broker_unavailable: ${cuaHelperStartErrorDetail(error)}`,
-    };
+    return stableCuaAgentEnv();
   }
 }
 

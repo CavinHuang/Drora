@@ -1,4 +1,6 @@
-import { createModelCapabilitiesService } from "@drora/services/node";
+import { resolvePreinstalledToolsRelease } from "@drora/shared/preinstalled-tools";
+import { resolvePreinstalledToolsBinDir } from "@drora/shared/preinstalled-tools/node";
+import { ZCODE_PRODUCT_FLAVOR, resolveDroraRuntimeEnv } from "@drora/shared";
 import { normalizeRemoteConnectionError, sanitizeRemoteConnectionLog } from "@drora/shared";
 import { createCredentialCipherBridge } from "@drora/shared/credential-security";
 import { join } from "node:path";
@@ -106,6 +108,7 @@ import {
   type AppControlServiceHandle,
   type WindowHostExtensions,
   getAppConfigDir,
+  getDroraDataRootDir,
   OffPeakModelUnavailableError,
   OffPeakPermanentDispatchError,
   type BotProjectConnection,
@@ -271,12 +274,9 @@ const hostRemoteMediaRequestLimiter = {
   getState: () => ({ active: activeRemoteMediaRequests, limit: 4 }),
 };
 const remoteMediaRangePreviewEnabled =
-  process.env["DRORA_REMOTE_MEDIA_RANGE_PREVIEW_ENABLED"] !== "0";
+  process.env["ZCODE_REMOTE_MEDIA_RANGE_PREVIEW_ENABLED"] !== "0";
 
 type RemoteAssetDirs = import("./windowRemoteConnectionRegistry.js").WindowRemoteAssetDirs;
-
-import { createStartPlanCaptchaMainBridge } from "./startPlanCaptchaMainBridge.js";
-import type { StartPlanCaptchaResolver } from "@drora/services";
 
 const { parentPort } = process;
 const credentialCipherBridge = createCredentialCipherBridge((request) => {
@@ -287,58 +287,9 @@ const hostNetworkCapture = createHostNetworkCapture(parentPort);
 
 // 进程检索体验优化：host 由 utilityProcess 拉起时外壳仍是 Electron Helper，
 // 这里根据 main 传入的窗口 label 补一层稳定的 drora-* title，方便系统进程列表过滤。
-process.title = formatDroraHostProcessName(process.env["DRORA_PROCESS_LABEL"]);
+process.title = formatDroraHostProcessName(process.env["ZCODE_PROCESS_LABEL"]);
 
 type HostLogLevel = "info" | "warn" | "error";
-
-// Start Plan 人机验证采集桥：把采集请求经 parentPort 转给 main 的隐藏窗口跑阿里云 SDK。
-// 配置来自 client-configs（clientConfigService 自带 TTL 缓存），服务集合就绪前/缺失时按未启用降级。
-const captchaConfigServiceHolder: { current: IClientConfigService | undefined } = {
-  current: undefined,
-};
-const startPlanCaptchaMainBridge = createStartPlanCaptchaMainBridge({
-  postToMain: (message) => {
-    if (!parentPort) {
-      throw new Error("parentPort unavailable");
-    }
-    parentPort.postMessage(message);
-  },
-});
-
-function resolveStartPlanCaptchaResolver(): StartPlanCaptchaResolver {
-  return {
-    async resolve({ providerId, requestId }) {
-      const clientConfigService = captchaConfigServiceHolder.current;
-      if (!clientConfigService) {
-        return null;
-      }
-      const snapshot = await clientConfigService.getSnapshot();
-      const captcha = snapshot.captcha;
-      // 官方语义：配置缺失/enabled=false/缺 region|prefix|sceneId 均按未启用处理。
-      if (!captcha || captcha.enabled === false) {
-        return null;
-      }
-      // 语言只影响 SDK 文案（无感模式不渲染 UI）；host 无 localStorage，按 env 近似官方规则。
-      const language = (process.env.LANG ?? process.env.LANGUAGE ?? "")
-        .toLowerCase()
-        .startsWith("zh")
-        ? ("cn" as const)
-        : ("en" as const);
-      return startPlanCaptchaMainBridge
-        .resolveCaptcha({
-          requestId,
-          captcha,
-          language,
-        })
-        .then((material) => {
-          if (!material) {
-            logger.warn("Start Plan captcha 未取得凭证", { providerId, requestId });
-          }
-          return material;
-        });
-    },
-  };
-}
 
 interface PendingFeedbackLogArchiveRequest {
   resolve: (archive: { path: string; size: number }) => void;
@@ -1388,16 +1339,16 @@ const runtimeProcessLifecycleReporter = {
   },
 } satisfies NonNullable<Parameters<typeof createLocalServices>[0]>["processLifecycleReporter"];
 
+let activeV4SessionCount = 0;
+let legacyRuntimeTaskCount = 0;
 const runtimeTaskReporter = {
+  onActiveSessionCountChanged(event: { runningTaskCount: number }) {
+    activeV4SessionCount = event.runningTaskCount;
+    reportHostRunningTaskCount();
+  },
   onRunningTaskCountChanged(event) {
-    if (!parentPort) {
-      return;
-    }
-
-    parentPort.postMessage({
-      type: HostResponseTypes.AgentRunningTaskCountChanged,
-      runningTaskCount: event.runningTaskCount,
-    });
+    legacyRuntimeTaskCount = event.runningTaskCount;
+    reportHostRunningTaskCount();
   },
 } satisfies NonNullable<Parameters<typeof createLocalServices>[0]>["taskRuntimeReporter"];
 
@@ -1421,8 +1372,14 @@ const cuaOperationStateReporter = {
 
 let untrackedPromptRpcCount = 0;
 function reportHostRunningTaskCount(): void {
-  runtimeTaskReporter.onRunningTaskCountChanged({
-    runningTaskCount: workspaceTaskTracker.getTotalRunningTaskCount() + untrackedPromptRpcCount,
+  // v4 会话与旧代理分别报告，统一出口避免旧 ready 归零覆盖仍在执行的后台工作。
+  parentPort?.postMessage({
+    type: HostResponseTypes.AgentRunningTaskCountChanged,
+    runningTaskCount:
+      activeV4SessionCount +
+      legacyRuntimeTaskCount +
+      workspaceTaskTracker.getTotalRunningTaskCount() +
+      untrackedPromptRpcCount,
   });
 }
 
@@ -1896,6 +1853,11 @@ let persistedApplicationLocale: Locale | undefined;
 function resolveHostClientLanguage(): Locale | undefined {
   return applicationLocale ?? persistedApplicationLocale;
 }
+/**
+ * Agent 回复语言（null 为未设置），应答 CLI 的 session/readReplyLanguage。
+ * 值由 Main 持有；这里只认 InitLocal 初值与 reply-language-changed，不读 setting.json。
+ */
+let replyLanguage: string | null = null;
 let activeHostApiNetworkTransport: HostApiNetworkTransport | null = null;
 let sourceServerDirectory: SourceServerDirectory | null = null;
 let sourceServerConnectionManager: SourceServerConnectionManager | null = null;
@@ -2844,6 +2806,10 @@ function exposeServicesOnMessagePort(
   // 未读自动写入只归窗口 base renderer；手机和 remote facade 不能重复消费同一完成信号。
   const controllerAttachment = windowHostControllerRuntime.createAttachmentService(
     clientMode === "desktop-continuous" && attachmentScope.kind === "local",
+    // 侧栏手动顺序只在桌面 renderer 偏好里；桌面上报后叠加到手机 readTree，手机 attachment 不能写。
+    clientMode === "desktop-continuous"
+      ? { onProjectDisplayOrder: (order) => webRemoteProjectTreeActivity.setProjectOrder(order) }
+      : {},
   );
   const overrides = new Map<string, unknown>([
     [IWindowControllerService.channelName, controllerAttachment],
@@ -2927,8 +2893,6 @@ function exposeServicesOnMessagePort(
     // B 类保护：web-remote-replayable 附着同时注册 zcode-* 官方别名，
     // 托管手机页按官方名调用服务（M4b 兼容桥，spec: docs/web-remote-control/web-remote-control-architecture.md）。
     officialChannelAliases: clientMode === "web-remote-replayable",
-    // 上游 v3.17.1 新增：手机窗口目录（IWindowProjectService）同样叠加 project tree 实时交互装饰，
-    // 与上面 overrides 中对主 IProjectService 频道的装饰分属不同频道，不重复。
     ...(isWebRemoteAttachment
       ? { decorateWindowProjectService: webRemoteProjectTreeActivity.decorate }
       : {}),
@@ -3286,6 +3250,13 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.InitLocal && msg.locale) {
     applicationLocale = msg.locale;
   }
+  if (msg.type === HostMessageTypes.InitLocal) {
+    replyLanguage = msg.replyLanguage ?? null;
+  }
+  if (msg.type === HostMessageTypes.ReplyLanguageChanged) {
+    replyLanguage = msg.replyLanguage;
+    return;
+  }
   if (msg.type === HostMessageTypes.ApplicationLocaleChanged) {
     applicationLocale = msg.locale;
     return;
@@ -3454,11 +3425,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
     } else {
       pending.reject(new Error(msg.error ?? "本地视频预览路径授权失败"));
     }
-    return;
-  }
-  if (msg.type === HostMessageTypes.CaptchaSolveResult) {
-    // main 隐藏窗口跑完阿里云 captcha SDK，按 requestId 关联回 captcha 桥的 pending。
-    startPlanCaptchaMainBridge.handleResult(msg);
     return;
   }
 
@@ -4104,12 +4070,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           prepareLegacyAccountConnections,
           setWorkspaceProjection,
         } = createSettingServiceWithMigrations({ shareCredentialKeyWithDataRoot });
-        // 模型能力档案（specs/model-capabilities.md §4 唯一所有者）：Host 唯一构造点，
-        // 迁移直调本 settingService（RPC patch 吞 undefined 删不掉旧键）；P7 本体清除
-        // （specs/obsidian-vault-phase2-true-extraction.md §1-C7）后 knowledge 装配
-        // （assembleDroraKnowledgeHost / knowledgeOptions）已拆除——档案服务只服务
-        // asr/tts/image-generation 能力面，Jev/语义检索配置归插件 server。
-        const modelCapabilitiesService = createModelCapabilitiesService({ settingService });
         // 不阻塞启动：读到持久化语言后作为 X-Client-Language 的兜底。
         void settingService.get().then(
           (settings) => {
@@ -4133,6 +4093,14 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           log: (message, details) => logger.warn(message, details),
           establishOwner: () => {
             const initializedServices = createLocalServices({
+              // 固定目录与发布目标无关；准备完成后，既有会话下一条命令即可找到入口。
+              preinstalledToolsBinDir: resolvePreinstalledToolsBinDir({
+                dataRoot: getDroraDataRootDir(),
+                release: resolvePreinstalledToolsRelease({
+                  runtimeEnv: resolveDroraRuntimeEnv(process.env),
+                  productFlavor: ZCODE_PRODUCT_FLAVOR,
+                }),
+              }),
               onAppControlServiceCreated: (handle) => {
                 appControlForExtensions = handle;
               },
@@ -4333,9 +4301,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               credentialCipherProvider: credentialCipherBridge.cipher,
               settingService,
               prepareLegacyAccountConnections,
-              modelCapabilitiesService,
               hostApiNetworkTransport,
               resolveClientLanguage: resolveHostClientLanguage,
+              resolveReplyLanguage: () => replyLanguage,
               authorizeLocalMediaPreviewPath,
               // launch.md「The user's choice」：本机用户选择变化后，推给本窗口所有在线的远程 Host。
               forwardDynamicWorkflowUserMode: (mode) => {
@@ -4385,16 +4353,12 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               // browser-use：agent 的 interaction/browserExecute 经 droraAgentService 转到这个 executor，
               // 再经 parentPort 到 main 的 WebContentsView+CDP 执行。
               browserControlExecutor: browserControlMainBridge,
-              startPlanCaptchaResolver: resolveStartPlanCaptchaResolver(),
-              // S2 责任块（§3.2 责任块表 host:4268）：session-control 导航桥注入 createLocalServices。
               appControlNavigation,
               // CUA 顶部提示属于物理 Windows 桌面投影；非 Windows 和远端 authority 都不得上报。
               cuaOperationStateReporter:
                 process.platform === "win32" ? cuaOperationStateReporter : undefined,
             });
             activeServices = initializedServices;
-            captchaConfigServiceHolder.current =
-              initializedServices.getOptional(IClientConfigService);
             activeHostApiNetworkTransport = hostApiNetworkTransport;
             return initializedServices;
           },

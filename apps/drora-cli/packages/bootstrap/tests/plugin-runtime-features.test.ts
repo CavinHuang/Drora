@@ -31,7 +31,7 @@ function outcome(plugins: PluginMetadata[]): Pick<PluginLoadOutcome, "plugins"> 
 describe("resolvePluginRuntimeFeatures", () => {
   it("enables browser-use without exposing the legacy core node_repl tools", () => {
     expect(
-      resolvePluginRuntimeFeatures(outcome([plugin("browser-use@drora-plugins-official", true)])),
+      resolvePluginRuntimeFeatures(outcome([plugin("browser-use@zcode-plugins-official", true)])),
     ).toEqual({
       browserUse: true,
       browserDocumentationRoot: "/tmp/plugin/docs",
@@ -41,18 +41,20 @@ describe("resolvePluginRuntimeFeatures", () => {
   it("exposes only the stateless modern node_repl runtime, served from the host root", () => {
     const enabledServers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@drora-plugins-official", true, "/tmp/host"),
-        plugin("browser-use@drora-plugins-official", true),
+        plugin("node-repl-host@zcode-plugins-official", true, "/tmp/host"),
+        plugin("browser-use@zcode-plugins-official", true),
       ]),
       workingDirectory: "/workspace",
     });
     expect(enabledServers.node_repl).toMatchObject({
       command: process.execPath,
       cwd: "/workspace",
-      env: { ELECTRON_RUN_AS_NODE: "1", DRORA_PLUGIN_ROOT: "/tmp/plugin" },
+      env: { ELECTRON_RUN_AS_NODE: "1", ZCODE_PLUGIN_ROOT: "/tmp/plugin" },
       timeoutMs: 600_000,
       isolation: "workspace",
       protocolVersion: "2026-07-28",
+      // 内建来源决定进程意外退出后由 adapter 自动重启（docs/mcp-stateless-node-repl.md）。
+      source: { kind: "builtin" },
       type: "stdio",
     });
     // 产物来自宿主自己的 root，不再来自 browser-use 的 root。
@@ -68,7 +70,7 @@ describe("resolvePluginRuntimeFeatures", () => {
     // 宿主缺失只能安全地不注册：没有宿主可跑，绝不回退到某个插件包里的旧产物。
     expect(
       resolveBuiltInNodeReplMcpServers({
-        pluginOutcome: outcome([plugin("browser-use@drora-plugins-official", true)]),
+        pluginOutcome: outcome([plugin("browser-use@zcode-plugins-official", true)]),
         workingDirectory: "/workspace",
       }),
     ).toEqual({});
@@ -79,24 +81,24 @@ describe("resolvePluginRuntimeFeatures", () => {
     // 即便 CUA 启用也拿不到宿主。三个包独立后两个能力对称。
     const servers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@drora-plugins-official", true, "/tmp/host"),
-        plugin("computer-use@drora-plugins-official", true, "/tmp/cua-plugin"),
+        plugin("node-repl-host@zcode-plugins-official", true, "/tmp/host"),
+        plugin("computer-use@zcode-plugins-official", true, "/tmp/cua-plugin"),
       ]),
       workingDirectory: "/workspace",
     });
     expect(servers.node_repl).toMatchObject({
-      env: { DRORA_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+      env: { ZCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
       type: "stdio",
     });
     // browser-use 不在时不注入它的 root，宿主据此知道浏览器那半边不可用。
     expect(
-      servers.node_repl?.type === "stdio" ? servers.node_repl.env?.DRORA_PLUGIN_ROOT : undefined,
+      servers.node_repl?.type === "stdio" ? servers.node_repl.env?.ZCODE_PLUGIN_ROOT : undefined,
     ).toBeUndefined();
   });
 
   it("enables the CUA SDK without registering core node_repl tools", () => {
     expect(
-      resolvePluginRuntimeFeatures(outcome([plugin("computer-use@drora-plugins-official", true)])),
+      resolvePluginRuntimeFeatures(outcome([plugin("computer-use@zcode-plugins-official", true)])),
     ).toEqual({ computerUse: true });
   });
 
@@ -109,8 +111,8 @@ describe("resolvePluginRuntimeFeatures", () => {
     expect(
       resolveBuiltInNodeReplMcpServers({
         pluginOutcome: outcome([
-          plugin("node-repl-host@drora-plugins-official", true, "/tmp/host"),
-          plugin("browser-use@drora-plugins-official", false),
+          plugin("node-repl-host@zcode-plugins-official", true, "/tmp/host"),
+          plugin("browser-use@zcode-plugins-official", false),
         ]),
         workingDirectory: "/workspace",
       }),
@@ -120,20 +122,20 @@ describe("resolvePluginRuntimeFeatures", () => {
   it("keeps the shared host and CUA runtime roots separate", () => {
     const servers = resolveBuiltInNodeReplMcpServers({
       pluginOutcome: outcome([
-        plugin("node-repl-host@drora-plugins-official", true, "/tmp/host"),
-        plugin("browser-use@drora-plugins-official", false, "/tmp/browser-plugin"),
-        plugin("computer-use@drora-plugins-official", true, "/tmp/cua-plugin"),
+        plugin("node-repl-host@zcode-plugins-official", true, "/tmp/host"),
+        plugin("browser-use@zcode-plugins-official", false, "/tmp/browser-plugin"),
+        plugin("computer-use@zcode-plugins-official", true, "/tmp/cua-plugin"),
       ]),
       workingDirectory: "/workspace",
     });
 
     // browser-use 已停用：只注入 CUA 的 root，两个领域各自独立。
     expect(servers.node_repl).toMatchObject({
-      env: { DRORA_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
+      env: { ZCODE_CUA_PLUGIN_ROOT: "/tmp/cua-plugin" },
       type: "stdio",
     });
     expect(
-      servers.node_repl?.type === "stdio" ? servers.node_repl.env?.DRORA_PLUGIN_ROOT : undefined,
+      servers.node_repl?.type === "stdio" ? servers.node_repl.env?.ZCODE_PLUGIN_ROOT : undefined,
     ).toBeUndefined();
   });
 
@@ -148,17 +150,10 @@ describe("resolvePluginRuntimeFeatures", () => {
 
   it("keeps browser-use disabled for disabled or non-official plugins", () => {
     expect(
-      resolvePluginRuntimeFeatures(outcome([plugin("browser-use@drora-plugins-official", false)])),
+      resolvePluginRuntimeFeatures(outcome([plugin("browser-use@zcode-plugins-official", false)])),
     ).toEqual({});
-    expect(resolvePluginRuntimeFeatures(outcome([plugin("browser@third-party", true)]))).toEqual({});
+    expect(resolvePluginRuntimeFeatures(outcome([plugin("browser@third-party", true)]))).toEqual(
+      {},
+    );
   });
-
-  // ---------------------------------------------------------------------------
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C8）：
-  // B4 的 obsidianHostComponents 三态合成下发随 VaultSearch 注册门拆除——CLI 内建
-  // vault 工具面下线后该 runtime feature 无消费方；三态合成语义（hooks/宿主能力
-  // 两位互不读取、卸载抑制双失效）仍由 shared pluginEnablement 契约测试锁定
-  // （bootstrap/tests/plugin-ui-surfaces.test.ts 第二 describe）。
-  // ---------------------------------------------------------------------------
 });
-

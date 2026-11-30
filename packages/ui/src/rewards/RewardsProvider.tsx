@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { buildRewardsUrl, resolveRewardsOrigin, DRORA_ENV } from "@drora/shared";
+import { buildRewardsUrl, resolveRewardsOrigin, ZCODE_ENV } from "@drora/shared";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { useDroraStore } from "@/store/StoreProvider.js";
@@ -17,7 +17,13 @@ import { logger } from "@/logger.js";
 
 const RewardsContext = createContext<(() => Promise<void>) | null>(null);
 export const useOpenRewards = () => useContext(RewardsContext);
-export function RewardsProvider({ children, desktop }: { children: ReactNode; desktop: boolean }) {
+export function RewardsProvider({
+  children,
+  desktop,
+}: {
+  children: ReactNode;
+  desktop: boolean;
+}) {
   const [opened, setOpened] = useState(false);
   const platform = usePlatform();
   const { locale } = useDroraIntl();
@@ -32,7 +38,7 @@ export function RewardsProvider({ children, desktop }: { children: ReactNode; de
     else
       await platform.openExternal(
         buildRewardsUrl(
-          resolveRewardsOrigin({ env: DRORA_ENV }),
+          resolveRewardsOrigin({ env: ZCODE_ENV }),
           locale,
           resolveTheme(theme) === "dark" ? "zai-dark" : "zai-light",
         ),

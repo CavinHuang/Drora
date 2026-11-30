@@ -2,6 +2,11 @@
 // 桌面随包 node-repl-host 0.6.0 的 esbuild bundle，段边界 [3643401, 4982704)，自包含、
 // 仅依赖 node:* 内建）。按"发行物原样"原则整段入库（同 packages/zcode-cua-helper/runtime
 // 的 helper 二进制先例），供 node-repl-host 构建经 esbuild alias "@drora/drora-cua" 打包，
+// 2026-11-29 修订（分歧台账 77「对齐收窄」）：撤销本段雕出时对 env 键做的品牌规范化（ZCODE_→DRORA_），
+// 恢复官方字节。证据：原版 node-repl-host 0.7.0 的 dist/mcp/server.js（5,079,446 字节）@3066949
+// ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER、@3068520 ZCODE_CUA_PERMISSION_BROKER_SOCKET、
+// @4189364 process.env.ZCODE_CUA_PLUGIN_ROOT、@4189641 process.env.ZCODE_PLUGIN_ROOT。键名等长，
+// 段长不变。ALLOW_HOST_SHARP 一处的双读（DRORA_ 名已无生产方）保持原样，见台账。
 // 恢复原版宿主内嵌的 producer 工具层（14 工具 → 42 项 broker 协议方法、会话注册表、
 // CUA_NOT_READY 信封、possibly_sent 收据、app-associations 元数据）。
 // 改名仅限 env 键读写对齐（ZCODE_→DRORA_，读侧 shared/adapters 已全用 DRORA 名）与
@@ -7519,7 +7524,7 @@ var ZCODE_CUA_DEV_MODE_ENV_KEY;
 var init_cua_env = __esm({
   "src/broker/shared/cua-env.ts"() {
     "use strict";
-    ZCODE_CUA_BROKER_REFRESH_MARKER_ENV_KEY = "DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER";
+    ZCODE_CUA_BROKER_REFRESH_MARKER_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER";
     ZCODE_CUA_DEV_MODE_ENV_KEY = "ZCODE_CUA_DEV_MODE";
   },
 });
@@ -7565,7 +7570,7 @@ var STALE_SOCKET_MAX_AGE_MS;
 var init_socketPath = __esm({
   "src/broker/socketPath.ts"() {
     "use strict";
-    BROKER_SOCKET_ENV = "DRORA_CUA_PERMISSION_BROKER_SOCKET";
+    BROKER_SOCKET_ENV = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
     BROKER_SOCKET_FILENAME = "broker.sock";
     WINDOWS_NAMED_PIPE_PREFIX = "\\\\.\\pipe\\zcode-cua-helper-";
     STALE_SOCKET_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
@@ -32863,16 +32868,16 @@ function loadSharp() {
   if (!sharpPromise) {
     try {
       const requireBases = [
-        process.env.DRORA_CUA_PLUGIN_ROOT
-          ? join(process.env.DRORA_CUA_PLUGIN_ROOT, "package.json")
+        process.env.ZCODE_CUA_PLUGIN_ROOT
+          ? join(process.env.ZCODE_CUA_PLUGIN_ROOT, "package.json")
           : void 0,
         process.env.ZCODE_CUA_PLUGIN_ROOT
           ? join(process.env.ZCODE_CUA_PLUGIN_ROOT, "package.json")
           : void 0,
         typeof import.meta.url === "string" && import.meta.url ? import.meta.url : void 0,
         typeof __filename === "string" && __filename ? __filename : void 0,
-        process.env.DRORA_PLUGIN_ROOT
-          ? join(process.env.DRORA_PLUGIN_ROOT, "package.json")
+        process.env.ZCODE_PLUGIN_ROOT
+          ? join(process.env.ZCODE_PLUGIN_ROOT, "package.json")
           : void 0,
         process.env.ZCODE_PLUGIN_ROOT
           ? join(process.env.ZCODE_PLUGIN_ROOT, "package.json")

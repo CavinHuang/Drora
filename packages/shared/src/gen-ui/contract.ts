@@ -6,9 +6,9 @@ export const GEN_UI_STATE_MAX_BYTES = 16 * 1024;
 export const GEN_UI_STATE_MAX_ENTRIES = 100;
 export const GEN_UI_CONTEXT_MAX_BYTES = 64 * 1024;
 export const GEN_UI_GLOBALS_EVENT = "drora:set_globals";
-export const GEN_UI_STATE_CONTEXT_KEY = "drora/genUiState";
-export const GEN_UI_TWEAK_CONTEXT_KEY = "drora/genUiTweaks";
-export const GEN_UI_STYLE_CONTEXT_KEY = "drora/genUiStyles";
+export const GEN_UI_STATE_CONTEXT_KEY = "zcode/genUiState";
+export const GEN_UI_TWEAK_CONTEXT_KEY = "zcode/genUiTweaks";
+export const GEN_UI_STYLE_CONTEXT_KEY = "zcode/genUiStyles";
 export const genUiStyleVariablesSchema = z.record(
   z.string().regex(/^--gen-ui-[a-z-]+$/),
   z.string(),

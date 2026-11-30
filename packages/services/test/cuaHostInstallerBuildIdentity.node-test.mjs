@@ -47,6 +47,9 @@ test("readEmbeddedCuaHelperBuildIdentityFromEnv 解析并裁剪", () => {
   assert.deepEqual(readEmbeddedCuaHelperBuildIdentityFromEnv({}), {});
 });
 
+// 变体判定看 env.ZCODE_RUNTIME_ENV（切段 isCuaLocalDevelopmentRuntime：编译期标志按进程 NODE_ENV 在模块加载时取值，
+// 运行期只认 ZCODE_RUNTIME_ENV=production）。宿主产品路径本来下发这个键（desktopRuntimeEnv 的 buildHostProcessEnv），
+// 用例显式带上，结果不再取决于跑测试的进程环境（2026-11-29，台账 77 恢复官方键名后在干净环境里暴露）。
 runIfStaged("注入随包真实 buildId → 安装校验通过", async () => {
   const home = mkdtempSync(join(tmpdir(), "cua-host-bid-"));
   try {
@@ -54,6 +57,7 @@ runIfStaged("注入随包真实 buildId → 安装校验通过", async () => {
       env: {
         ...process.env,
         NODE_ENV: "production",
+        ZCODE_RUNTIME_ENV: "production",
         ZCODE_HOME: home,
         DRORA_CUA_HELPER_ADHOC_DISTRIBUTION: "1",
       },
@@ -77,7 +81,7 @@ runIfStaged("身份回落 WC 常量与自建 buildId 失配 → fail-closed（�
     // 模拟修复前形态：不注入 embeddedBuildId（期望回落 WC 官方 pipeline id），
     // 对一个 buildId=drora-* 的 bundled Helper 必然失配。
     const installer = createCanonicalCuaHelperInstaller({
-      env: { ...process.env, NODE_ENV: "production", ZCODE_HOME: home },
+      env: { ...process.env, NODE_ENV: "production", ZCODE_RUNTIME_ENV: "production", ZCODE_HOME: home },
       bundledAppPath: stagedHelperApp,
       embeddedBuildId: "drora-0.0.1",
     });

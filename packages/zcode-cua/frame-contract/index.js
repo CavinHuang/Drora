@@ -7,12 +7,18 @@ export const OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION = "official_cua_frame_v
 /** 被拒结果的 _meta 标注键（原版 rln；曾误用 INTEGRITY 键，同 48 轮键名还原错误模式）。 */
 export const OFFICIAL_CUA_FRAME_REJECTIONS_META_KEY = "zcode.cua/frame-integrity-rejections-v1";
 export const OFFICIAL_CUA_IMAGE_INLINE_BASE64_BYTES = 200 * 1024;
+// G20（2026-11-19）：修复还原错误——官方 frame-contract/constants.js 具名导出
+// OFFICIAL_CUA_IMAGE_MAX_PIXELS（node-repl-host 0.7.0 dist/mcp/server.js 字节偏移
+// 4861735：`var OFFICIAL_CUA_IMAGE_MAX_PIXELS = 16 * 1024 * 1024;`，browser-use
+// 0.4.2 同名常量并直接用于 `width * height > OFFICIAL_CUA_IMAGE_MAX_PIXELS` 像素
+// 上限判定），还原稿曾把它降为私有常量 MAX_RASTER_PIXELS（同值 16777216）导致
+// 官方家族名在导出面缺席。现以官方名具名导出并供下方像素校验直接引用，值不变。
+export const OFFICIAL_CUA_IMAGE_MAX_PIXELS = 16 * 1024 * 1024;
 /** 单次 result 允许的 image block 数上限（官方 CUA 每个结果只允许一张最终 raster）。 */
 const MAX_IMAGE_REFS_PER_TEXT = 1024;
 const MAX_TEXT_SCAN_LENGTH = 263168;
 const MAX_JSON_CANDIDATES = 2048;
 const MAX_IMAGE_DIMENSION = 4096;
-const MAX_RASTER_PIXELS = 16777216;
 const MAX_INLINE_BASE64_BYTES = 200 * 1024;
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 function isRecord(value) {
@@ -33,7 +39,11 @@ function parseFrameImageRefTextLocal(text) {
         return undefined;
     }
     const ref = parsed.image_ref;
-    if (Object.keys(ref).sort().join(", ") === "actionable, frame_id, height, width" &&
+    if (
+    // 还原修正（2026-11-19）：分隔符与字段串按官方 vendored frame-contract 原文
+    // join(",")+紧凑串（server.js dist/frame-contract/constants.js 段），曾误还原为
+    // join(", ")+带空格串。
+    Object.keys(ref).sort().join(",") === "actionable,frame_id,height,width" &&
         typeof ref.frame_id === "string" &&
         ref.frame_id.length > 0 &&
         Number.isInteger(ref.width) &&
@@ -103,7 +113,7 @@ function parseOfficialCuaImageRefValue(value) {
     if (Object.keys(value).length !== 1 || !isRecord(value.image_ref))
         return null;
     const ref = value.image_ref;
-    if (Object.keys(ref).sort().join(", ") !== "actionable, frame_id, height, width" ||
+    if (Object.keys(ref).sort().join(",") !== "actionable,frame_id,height,width" ||
         typeof ref.frame_id !== "string" ||
         ref.frame_id.length === 0 ||
         !Number.isInteger(ref.width) ||
@@ -112,7 +122,7 @@ function parseOfficialCuaImageRefValue(value) {
         !Number.isInteger(ref.height) ||
         ref.height <= 0 ||
         ref.height > MAX_IMAGE_DIMENSION ||
-        ref.width * ref.height > MAX_RASTER_PIXELS ||
+        ref.width * ref.height > OFFICIAL_CUA_IMAGE_MAX_PIXELS ||
         ref.actionable !== true) {
         return null;
     }
@@ -504,7 +514,7 @@ function validateProducerFrameIntegrity(result, parsedReferences) {
     if (!isRecord(meta)) {
         return "producer frame integrity metadata is missing";
     }
-    if (Object.keys(meta).sort().join(", ") !== "frame_id, height, media_type, sha256, version, width") {
+    if (Object.keys(meta).sort().join(",") !== "frame_id,height,media_type,sha256,version,width") {
         return "producer frame integrity metadata has unsupported fields";
     }
     const dataBase64 = typeof imageBlock.data === "string" ? imageBlock.data : undefined;

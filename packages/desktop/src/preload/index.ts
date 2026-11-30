@@ -1,3 +1,9 @@
+import {
+  preinstalledToolsStateSchema,
+  preinstalledToolsCommandSchema,
+  type PreinstalledToolsCommand,
+  type PreinstalledToolsState,
+} from "@drora/shared/preinstalled-tools";
 import { installPluginSandboxHostBridge } from "./pluginSandbox/hostBridge.js";
 // 并集：DESKTOP_PET_CONTRACT 为本仓桌面宠物域；扩展通知与导航桥 import 为上游 v3.18.0 新面
 // （S3 扩展宿主 + S2 责任块 preload:746-754）。
@@ -40,7 +46,7 @@ function parseDeviceIdFromArgs(): string {
 }
 
 // 在 contextBridge 建立之前就暴露同步值，让 renderer 在 React 渲染前就能读到
-contextBridge.exposeInMainWorld("__DRORA_DEVICE_ID__", parseDeviceIdFromArgs());
+contextBridge.exposeInMainWorld("__ZCODE_DEVICE_ID__", parseDeviceIdFromArgs());
 
 import type {
   AppSettings,
@@ -282,7 +288,25 @@ window.addEventListener("DOMContentLoaded", updateRendererProcessTitle, {
  * 凭据管理已迁移到 host process 的 ICredentialService，
  * 通过 MessagePort RPC 访问，不再经过此 bridge。
  */
-contextBridge.exposeInMainWorld("drora", {
+contextBridge.exposeInMainWorld("zcode", {
+  executePreinstalledToolsCommand: async (command: PreinstalledToolsCommand): Promise<void> => {
+    await ipcRenderer.invoke(
+      PlatformChannels.ExecutePreinstalledToolsCommand,
+      preinstalledToolsCommandSchema.parse(command),
+    );
+  },
+  getPreinstalledToolsState: async (): Promise<PreinstalledToolsState> =>
+    preinstalledToolsStateSchema.parse(
+      await ipcRenderer.invoke(PlatformChannels.GetPreinstalledToolsState),
+    ),
+  onPreinstalledToolsState: (callback: (state: PreinstalledToolsState) => void): (() => void) => {
+    const handler = (_event: unknown, value: unknown) => {
+      const parsed = preinstalledToolsStateSchema.safeParse(value);
+      if (parsed.success) callback(parsed.data);
+    };
+    ipcRenderer.on(PlatformChannels.PreinstalledToolsState, handler);
+    return () => ipcRenderer.removeListener(PlatformChannels.PreinstalledToolsState, handler);
+  },
   connectRemote: (
     options: RemoteTarget,
     requestId?: string,
@@ -891,58 +915,6 @@ contextBridge.exposeInMainWorld("drora", {
   }> => ipcRenderer.invoke(PlatformChannels.ExportLogs),
   /** 截取当前窗口，用于错误反馈携带现场画面 */
   captureWindowScreenshot: () => ipcRenderer.invoke(PlatformChannels.CaptureWindowScreenshot),
-  /** 语音厂商出站代理（specs/model-capabilities.md §15.8）：main net.fetch 不受 CORS */
-  voiceVendorProxyFetch: (
-    payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-  ): Promise<import("@drora/shared").VoiceVendorProxyFetchResponse> =>
-    ipcRenderer.invoke(PlatformChannels.VoiceVendorProxyFetch, payload),
-  /** §16 真流式播报：发起流式代理（返回 streamId，分片经 onVoiceVendorProxyStreamChunk 推送） */
-  voiceVendorProxyStreamStart: (
-    payload: import("@drora/shared").VoiceVendorProxyFetchRequest,
-  ): Promise<{ streamId: string }> =>
-    ipcRenderer.invoke(PlatformChannels.VoiceVendorProxyStreamStart, payload),
-  /** §16 真流式播报：订阅 main 推送的分片帧（返回退订函数） */
-  onVoiceVendorProxyStreamChunk: (
-    callback: (frame: import("@drora/shared").VoiceVendorProxyStreamChunkFrame) => void,
-  ): (() => void) => {
-    const handler = (_event: unknown, frame: import("@drora/shared").VoiceVendorProxyStreamChunkFrame) =>
-      callback(frame);
-    ipcRenderer.on(PlatformChannels.VoiceVendorProxyStreamChunk, handler);
-    return () => ipcRenderer.removeListener(PlatformChannels.VoiceVendorProxyStreamChunk, handler);
-  },
-  /** §16 真流式播报：取消进行中的流（main abort + 摘 GC 表） */
-  voiceVendorProxyStreamAbort: (
-    payload: import("@drora/shared").VoiceVendorProxyStreamAbortRequest,
-  ): Promise<void> => ipcRenderer.invoke(PlatformChannels.VoiceVendorProxyStreamAbort, payload),
-  /** §9.6.10 豆包流式 ASR：发起会话（返回 streamId；转写经 onVoiceAsrStreamTranscript 推送） */
-  voiceAsrStreamStart: (
-    payload: import("@drora/shared").VoiceAsrStreamStartRequest,
-  ): Promise<{ streamId: string }> => ipcRenderer.invoke(PlatformChannels.VoiceAsrStreamStart, payload),
-  /** §9.6.10 豆包流式 ASR：上行 PCM 分片（send 通道，fire-and-forget） */
-  voiceAsrStreamSendAudio: (chunk: import("@drora/shared").VoiceAsrStreamAudioChunk): void => {
-    ipcRenderer.send(PlatformChannels.VoiceAsrStreamAudio, chunk);
-  },
-  /** §9.6.10 豆包流式 ASR：订阅下行转写帧 */
-  onVoiceAsrStreamTranscript: (
-    callback: (frame: import("@drora/shared").VoiceAsrStreamTranscriptFrame) => void,
-  ): (() => void) => {
-    const handler = (_event: unknown, frame: import("@drora/shared").VoiceAsrStreamTranscriptFrame) =>
-      callback(frame);
-    ipcRenderer.on(PlatformChannels.VoiceAsrStreamTranscript, handler);
-    return () => ipcRenderer.removeListener(PlatformChannels.VoiceAsrStreamTranscript, handler);
-  },
-  /** §9.6.10 豆包流式 ASR：订阅会话状态（ended/error） */
-  onVoiceAsrStreamState: (
-    callback: (frame: import("@drora/shared").VoiceAsrStreamStateFrame) => void,
-  ): (() => void) => {
-    const handler = (_event: unknown, frame: import("@drora/shared").VoiceAsrStreamStateFrame) =>
-      callback(frame);
-    ipcRenderer.on(PlatformChannels.VoiceAsrStreamState, handler);
-    return () => ipcRenderer.removeListener(PlatformChannels.VoiceAsrStreamState, handler);
-  },
-  /** §9.6.10 豆包流式 ASR：中止会话 */
-  voiceAsrStreamAbort: (payload: { streamId: string }): Promise<void> =>
-    ipcRenderer.invoke(PlatformChannels.VoiceAsrStreamAbort, payload),
   // CDP-on-guest pivot：`<webview>` guest dom-ready 后上报 webContentsId 给 main attach。
   browserViewLoadUrl: (payload: { webContentsId: number; url: string }): Promise<void> =>
     ipcRenderer.invoke(PlatformChannels.BrowserViewLoadUrl, payload),
@@ -1082,6 +1054,9 @@ contextBridge.exposeInMainWorld("drora", {
   /** 同步应用菜单语言 */
   setApplicationLocale: (locale: Locale) =>
     ipcRenderer.invoke(PlatformChannels.SetApplicationLocale, locale),
+  /** 保存 Agent 回复语言（空串清除） */
+  setReplyLanguage: (language: string): Promise<void> =>
+    ipcRenderer.invoke(PlatformChannels.SetReplyLanguage, language),
   /** 读取宿主系统语言 */
   getSystemLocale: (): Promise<Locale> => ipcRenderer.invoke(PlatformChannels.GetSystemLocale),
   /** 同步标题栏亮暗色 */

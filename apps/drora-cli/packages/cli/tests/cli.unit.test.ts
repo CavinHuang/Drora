@@ -8,20 +8,20 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { DRORA_OFFICIAL_PLUGIN_MARKETPLACE, DRORA_PLUGIN_HOST_COMMAND } from "@drora/contracts";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, ZCODE_PLUGIN_HOST_COMMAND } from "@drora/contracts";
 import {
-  DRORA_CUA_OFFICIAL_PLUGIN_ID,
+  ZCODE_CUA_OFFICIAL_PLUGIN_ID,
   // CUA broker socket 的 wire 键是还原区冻结的 ZCODE_ 前缀值（@drora/shared runtimeEnv.ts
-  // 导出的 DRORA_CUA_BROKER_SOCKET_ENV_KEY）；测试此前播种/探测 DRORA_ 前缀字面量，
+  // 导出的 ZCODE_CUA_BROKER_SOCKET_ENV_KEY）；测试此前播种/探测 DRORA_ 前缀字面量，
   // capture/restore 链读不到 socket —— 守卫不触发、token 无法恢复（且 DRORA_ 名不在
   // sanitize 清单里会直接泄漏进子进程 env，identity-mode 用例因此"假绿"）。改用导出
   // 常量做单一出处（台账 32③ mcp-tool-bridge 同款先例）；token 键值未冻结，同样走常量。
-  DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+  ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
   DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-  DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
-  DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-  DRORA_PLUGIN_ID_ENV_KEY,
-  DRORA_RUNTIME_ENV_KEY,
+  ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
+  ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+  ZCODE_PLUGIN_ID_ENV_KEY,
+  ZCODE_RUNTIME_ENV_KEY,
   readDroraToolEnvPassthroughEnv,
   resetCapturedDroraCuaBrokerCredentialsForTest,
   sanitizeDroraRuntimeEnvInPlace,
@@ -193,7 +193,7 @@ test("prepares a sanitized CLI runtime env with Drora-owned runtime keys", () =>
     NODE_ENV: "development",
     HTTP_PROXY: "http://ambient-proxy:8080",
     NODE_EXTRA_CA_CERTS: "/tmp/ambient-ca.pem",
-    DRORA_HTTP_PROXY: "http://drora-proxy:8080",
+    ZCODE_HTTP_PROXY: "http://drora-proxy:8080",
     no_proxy: ".example.test",
     npm_config_proxy: "http://npm-proxy:8080",
   };
@@ -201,8 +201,8 @@ test("prepares a sanitized CLI runtime env with Drora-owned runtime keys", () =>
   const env = prepareCliRuntimeEnv(sourceEnv, ["/usr/bin/node", "/workspace/bin/drora.js"]);
   const toolEnv = readDroraToolEnvPassthroughEnv(env);
 
-  assert.equal(env.DRORA_RUNTIME_ENV, "production");
-  assert.equal(env.DRORA_HTTP_PROXY, "http://drora-proxy:8080");
+  assert.equal(env.ZCODE_RUNTIME_ENV, "production");
+  assert.equal(env.ZCODE_HTTP_PROXY, "http://drora-proxy:8080");
   assert.deepEqual(toolEnv, {
     HTTP_PROXY: "http://ambient-proxy:8080",
     NODE_EXTRA_CA_CERTS: "/tmp/ambient-ca.pem",
@@ -220,24 +220,24 @@ test("prepares a sanitized CLI runtime env with Drora-owned runtime keys", () =>
 test("prepares beta CLI runtime env with beta storage root", () => {
   const env = prepareCliRuntimeEnv(
     {
-      DRORA_BETA: "1",
+      ZCODE_BETA: "1",
     },
     ["/usr/bin/node", "/workspace/bin/drora.js"],
   );
 
-  assert.equal(env.DRORA_STORAGE_DIR, join(homedir(), ".drora-beta"));
+  assert.equal(env.ZCODE_STORAGE_DIR, join(homedir(), ".drora-beta"));
 });
 
 test("preserves explicit storage root when beta mode is enabled", () => {
   const env = prepareCliRuntimeEnv(
     {
-      DRORA_BETA: "1",
-      DRORA_STORAGE_DIR: "/tmp/custom-drora-home",
+      ZCODE_BETA: "1",
+      ZCODE_STORAGE_DIR: "/tmp/custom-drora-home",
     },
     ["/usr/bin/node", "/workspace/bin/drora.js"],
   );
 
-  assert.equal(env.DRORA_STORAGE_DIR, "/tmp/custom-drora-home");
+  assert.equal(env.ZCODE_STORAGE_DIR, "/tmp/custom-drora-home");
 });
 
 test("opens the TUI by default", async () => {
@@ -291,7 +291,7 @@ test("passes developer mode, version, and workspace git branch into the TUI", as
     ...createPromptDeps(),
     cwd: () => workspaceDirectory,
     env: {
-      DRORA_RUNTIME_ENV: "development",
+      ZCODE_RUNTIME_ENV: "development",
     },
     resolveWorkspaceGitBranch: async (options) => {
       assert.equal(options.workspaceDirectory, workspaceDirectory);
@@ -438,6 +438,33 @@ test("enables session title generation for TUI sessions", async () => {
   });
 
   assert.equal(exitCode, 0);
+});
+
+test("TUI requests background MCP startup while --prompt keeps the blocking default", async () => {
+  const policies: Record<string, unknown[]> = { prompt: [], tui: [] };
+  const depsFor = (target: unknown[]): RunDependencies => ({
+    ...createPromptDeps(),
+    createDroraApp: (options) => {
+      target.push(options?.mcpStartupPolicy);
+      return (createPromptDeps().createDroraApp as (input: unknown) => unknown)(options) as never;
+    },
+  });
+
+  assert.equal(
+    await run(createContext(["tui"]), {
+      ...depsFor(policies.tui!),
+      runTui: async (options) => {
+        await loadTuiStartup(options);
+        return 0;
+      },
+    }),
+    0,
+  );
+  assert.equal(await run(createContext(["--prompt", "hello"]), depsFor(policies.prompt!)), 0);
+
+  assert.ok(policies.tui!.length > 0, "the TUI creates its first app at startup");
+  for (const policy of policies.tui!) assert.equal(policy, "background");
+  assert.deepEqual(policies.prompt, [undefined]);
 });
 
 test("passes --disallowedTools into TUI runtime config", async () => {
@@ -3041,11 +3068,11 @@ test("command center opens a plugin toggle picker", async () => {
           plugins: [
             {
               commandRootCount: 1,
-              dataPath: "/tmp/drora/plugins/data/ios-simulator@drora-plugins-official",
+              dataPath: "/tmp/drora/plugins/data/ios-simulator@zcode-plugins-official",
               enabled: false,
-              id: "ios-simulator@drora-plugins-official",
+              id: "ios-simulator@zcode-plugins-official",
               manifestPath: "/plugins/ios/.zcode-plugin/plugin.json",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               mcpServerNames: ["ios-simulator"],
               name: "ios-simulator",
               rootPath: "/plugins/ios",
@@ -3082,7 +3109,7 @@ test("command center opens a plugin toggle picker", async () => {
   assert.equal(result.selection?.items[0]?.primary, "○ Ios Simulator");
   assert.equal(
     result.selection?.items[0]?.command,
-    "/plugins enable ios-simulator@drora-plugins-official",
+    "/plugins enable ios-simulator@zcode-plugins-official",
   );
 });
 
@@ -3095,7 +3122,7 @@ test("command center resolves plugin labels from listings by stable plugin id", 
           diagnostics: [],
           mcpServers: {},
           pluginListingsById: {
-            "computer-use@drora-plugins-official": {
+            "computer-use@zcode-plugins-official": {
               displayName: "Computer Use",
               displayNameI18n: { "zh-CN": "电脑控制" },
             },
@@ -3107,11 +3134,11 @@ test("command center resolves plugin labels from listings by stable plugin id", 
           plugins: [
             {
               commandRootCount: 0,
-              dataPath: "/tmp/drora/plugins/data/computer-use@drora-plugins-official",
+              dataPath: "/tmp/drora/plugins/data/computer-use@zcode-plugins-official",
               enabled: true,
-              id: "computer-use@drora-plugins-official",
+              id: "computer-use@zcode-plugins-official",
               manifestPath: "/plugins/cua/.zcode-plugin/plugin.json",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               mcpServerNames: [],
               name: "computer-use",
               rootPath: "/plugins/cua",
@@ -3167,7 +3194,7 @@ test("command center resolves plugin labels from listings by stable plugin id", 
 
   const items = result.selection?.items ?? [];
   assert.equal(
-    items.find((item) => item.id === "computer-use@drora-plugins-official")?.primary,
+    items.find((item) => item.id === "computer-use@zcode-plugins-official")?.primary,
     "✓ 电脑控制",
   );
   assert.equal(
@@ -3192,11 +3219,11 @@ test("command center toggles plugins and refreshes the picker", async () => {
           plugins: [
             {
               commandRootCount: 1,
-              dataPath: "/tmp/drora/plugins/data/ios-simulator@drora-plugins-official",
+              dataPath: "/tmp/drora/plugins/data/ios-simulator@zcode-plugins-official",
               enabled,
-              id: "ios-simulator@drora-plugins-official",
+              id: "ios-simulator@zcode-plugins-official",
               manifestPath: "/plugins/ios/.zcode-plugin/plugin.json",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               mcpServerNames: ["ios-simulator"],
               name: "ios-simulator",
               rootPath: "/plugins/ios",
@@ -3210,18 +3237,18 @@ test("command center toggles plugins and refreshes the picker", async () => {
         }),
         sessionId: "sess_active",
         setPluginEnabled: async (plugin, nextEnabled) => {
-          assert.equal(plugin, "ios-simulator@drora-plugins-official");
+          assert.equal(plugin, "ios-simulator@zcode-plugins-official");
           enabled = nextEnabled;
           return {
             enabled,
             path: "/home/test/.drora/cli/config.json",
             plugin: {
               commandRootCount: 1,
-              dataPath: "/tmp/drora/plugins/data/ios-simulator@drora-plugins-official",
+              dataPath: "/tmp/drora/plugins/data/ios-simulator@zcode-plugins-official",
               enabled,
-              id: "ios-simulator@drora-plugins-official",
+              id: "ios-simulator@zcode-plugins-official",
               manifestPath: "/plugins/ios/.zcode-plugin/plugin.json",
-              marketplace: "drora-plugins-official",
+              marketplace: "zcode-plugins-official",
               mcpServerNames: ["ios-simulator"],
               name: "ios-simulator",
               rootPath: "/plugins/ios",
@@ -3240,16 +3267,16 @@ test("command center toggles plugins and refreshes the picker", async () => {
     },
   });
 
-  const result = await submitPrompt("/plugins enable ios-simulator@drora-plugins-official", {
+  const result = await submitPrompt("/plugins enable ios-simulator@zcode-plugins-official", {
     abortSignal: new AbortController().signal,
   });
 
   assert.equal(enabled, true);
-  assert.match(result.response, /Enabled plugin ios-simulator@drora-plugins-official/);
+  assert.match(result.response, /Enabled plugin ios-simulator@zcode-plugins-official/);
   assert.equal(result.selection?.items[0]?.primary, "✓ Ios Simulator");
   assert.equal(
     result.selection?.items[0]?.command,
-    "/plugins disable ios-simulator@drora-plugins-official",
+    "/plugins disable ios-simulator@zcode-plugins-official",
   );
 });
 
@@ -4082,6 +4109,8 @@ test("prints help with help flag", async () => {
   assert.match(ctx.stdout.output(), /With no command, drora opens the full-screen TUI\./);
   assert.match(ctx.stdout.output(), /Commands:/);
   assert.match(ctx.stdout.output(), /--force-mcs/);
+  assert.match(ctx.stdout.output(), /--total-tokens-reminder <on\|off>/);
+  assert.match(ctx.stdout.output(), /--agent-always-background <on\|off>/);
   assert.match(ctx.stdout.output(), /--surface <surface>/);
   assert.match(ctx.stdout.output(), /--resume <sessionId>/);
   assert.match(ctx.stdout.output(), /sessionId \(sess_\.\.\.\)/);
@@ -4169,20 +4198,20 @@ test("official plugin host runs a seeded official plugin server main", async () 
   const pluginRoot = join(
     root,
     "cache",
-    DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+    ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
     "ios-simulator",
     "0.1.0",
   );
   const serverPath = join(pluginRoot, "dist", "mcp", "server.js");
   const outputPath = join(root, "host-output.json");
-  const originalOutputEnv = process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT;
+  const originalOutputEnv = process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT;
 
   try {
     await mkdir(join(pluginRoot, "dist", "mcp"), { recursive: true });
     await writeFile(
       join(pluginRoot, ".zcode-plugin-seed.json"),
       JSON.stringify({
-        marketplace: DRORA_OFFICIAL_PLUGIN_MARKETPLACE,
+        marketplace: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE,
         plugin: "ios-simulator",
         pluginVersion: "0.1.0",
         version: 1,
@@ -4193,13 +4222,13 @@ test("official plugin host runs a seeded official plugin server main", async () 
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({ argv: process.argv }));
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({ argv: process.argv }));
 }
 `,
     );
 
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    const ctx = createContext([DRORA_PLUGIN_HOST_COMMAND, serverPath]);
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    const ctx = createContext([ZCODE_PLUGIN_HOST_COMMAND, serverPath]);
     const exitCode = await run(ctx);
 
     assert.equal(exitCode, 0);
@@ -4210,9 +4239,9 @@ export async function main() {
     assert.equal(payload.argv[1], serverPath);
   } finally {
     if (originalOutputEnv === undefined) {
-      delete process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT;
+      delete process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT;
     } else {
-      process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = originalOutputEnv;
+      process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = originalOutputEnv;
     }
     await rm(root, { force: true, recursive: true });
   }
@@ -4223,12 +4252,12 @@ test("retired argv-based CUA host fails closed without the shared node_repl mark
   const serverPath = join(root, "server.js");
   const outputPath = join(root, "host-output.json");
   const keys = [
-    DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+    ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
     DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-    "DRORA_PLUGIN_HOST_TEST_OUTPUT",
-    DRORA_PLUGIN_ID_ENV_KEY,
-    DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-    DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
+    "ZCODE_PLUGIN_HOST_TEST_OUTPUT",
+    ZCODE_PLUGIN_ID_ENV_KEY,
+    ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+    ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
   ] as const;
   const originalEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
@@ -4238,22 +4267,22 @@ test("retired argv-based CUA host fails closed without the shared node_repl mark
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
     token: process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}],
   }));
 }
 `,
     );
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    process.env[DRORA_PLUGIN_ID_ENV_KEY] = DRORA_CUA_OFFICIAL_PLUGIN_ID;
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    process.env[ZCODE_PLUGIN_ID_ENV_KEY] = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
     process.env[DRORA_CUA_BROKER_TOKEN_ENV_KEY] = "scoped-secret-token";
-    process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
+    process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
     resetCapturedDroraCuaBrokerCredentialsForTest();
     sanitizeDroraRuntimeEnvInPlace(process.env);
-    assert.equal(process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY], undefined);
+    assert.equal(process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY], undefined);
 
-    const ctx = createContext([DRORA_PLUGIN_HOST_COMMAND, serverPath]);
+    const ctx = createContext([ZCODE_PLUGIN_HOST_COMMAND, serverPath]);
     const exitCode = await runPluginHostCommand(ctx, [
       serverPath,
       "--permission-broker-socket",
@@ -4282,12 +4311,12 @@ test("shared node_repl host restores the captured CUA broker credentials", async
   const serverPath = join(root, "server.js");
   const outputPath = join(root, "host-output.json");
   const keys = [
-    DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+    ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
     DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-    "DRORA_PLUGIN_HOST_TEST_OUTPUT",
-    DRORA_PLUGIN_ID_ENV_KEY,
-    DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-    DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
+    "ZCODE_PLUGIN_HOST_TEST_OUTPUT",
+    ZCODE_PLUGIN_ID_ENV_KEY,
+    ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+    ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
   ] as const;
   const originalEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
@@ -4297,34 +4326,36 @@ test("shared node_repl host restores the captured CUA broker credentials", async
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
-    socket: process.env[${JSON.stringify(DRORA_CUA_BROKER_SOCKET_ENV_KEY)}],
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
+    socket: process.env[${JSON.stringify(ZCODE_CUA_BROKER_SOCKET_ENV_KEY)}],
     token: process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}],
   }));
 }
 `,
     );
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    process.env[DRORA_PLUGIN_ID_ENV_KEY] = DRORA_CUA_OFFICIAL_PLUGIN_ID;
-    process.env[DRORA_CUA_NODE_REPL_HOST_ENV_KEY] = "1";
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    process.env[ZCODE_PLUGIN_ID_ENV_KEY] = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
+    process.env[ZCODE_CUA_NODE_REPL_HOST_ENV_KEY] = "1";
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
     process.env[DRORA_CUA_BROKER_TOKEN_ENV_KEY] = "scoped-secret-token";
-    process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
+    process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
     resetCapturedDroraCuaBrokerCredentialsForTest();
     sanitizeDroraRuntimeEnvInPlace(process.env);
 
-    const ctx = createContext([DRORA_PLUGIN_HOST_COMMAND, serverPath]);
+    const ctx = createContext([ZCODE_PLUGIN_HOST_COMMAND, serverPath]);
     assert.equal(await runPluginHostCommand(ctx, [serverPath]), 0);
-    // 冻结 CUA 客户端仍需 token 鉴权；只向可信宿主临时恢复，普通子进程及父进程均剔除。
+    // identity 模式：恢复给宿主的只有 socket（配 authority），没有口令。环境里那个遗留
+    // token 是历史键，sanitize 会连它一起剔除，因此宿主根本看不到它 —— 否则旧版 Helper
+    // （认 bearer token 的那些）就能被同 agent 内的其它子进程直接驱动。
     // 逐字段断言：JSON.stringify 会把值为 undefined 的键整个省掉，深比较对不上。
     const hostEnv = JSON.parse(await readFile(outputPath, "utf8")) as {
       socket?: string;
       token?: string;
     };
     assert.equal(hostEnv.socket, "/tmp/cua-broker.sock");
-    assert.equal(hostEnv.token, "scoped-secret-token");
+    assert.equal(hostEnv.token, undefined);
     // 宿主只在运行期间短暂恢复，跑完父进程 env 必须回到已剔除状态。
-    assert.equal(process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY], undefined);
+    assert.equal(process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY], undefined);
     assert.equal(process.env[DRORA_CUA_BROKER_TOKEN_ENV_KEY], undefined);
   } finally {
     resetCapturedDroraCuaBrokerCredentialsForTest();
@@ -4344,12 +4375,12 @@ test("shared node_repl host launches with identity-mode credentials (socket + au
   const serverPath = join(root, "server.js");
   const outputPath = join(root, "host-output.json");
   const keys = [
-    DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+    ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
     DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-    "DRORA_PLUGIN_HOST_TEST_OUTPUT",
-    DRORA_PLUGIN_ID_ENV_KEY,
-    DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-    DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
+    "ZCODE_PLUGIN_HOST_TEST_OUTPUT",
+    ZCODE_PLUGIN_ID_ENV_KEY,
+    ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+    ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
   ] as const;
   const originalEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
@@ -4359,23 +4390,23 @@ test("shared node_repl host launches with identity-mode credentials (socket + au
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
-    socket: process.env[${JSON.stringify(DRORA_CUA_BROKER_SOCKET_ENV_KEY)}],
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({
+    socket: process.env[${JSON.stringify(ZCODE_CUA_BROKER_SOCKET_ENV_KEY)}],
     token: process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}] ?? null,
   }));
 }
 `,
     );
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    process.env[DRORA_PLUGIN_ID_ENV_KEY] = DRORA_CUA_OFFICIAL_PLUGIN_ID;
-    process.env[DRORA_CUA_NODE_REPL_HOST_ENV_KEY] = "1";
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    process.env[ZCODE_PLUGIN_ID_ENV_KEY] = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
+    process.env[ZCODE_CUA_NODE_REPL_HOST_ENV_KEY] = "1";
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
     delete process.env[DRORA_CUA_BROKER_TOKEN_ENV_KEY];
-    process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
+    process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "official-authority";
     resetCapturedDroraCuaBrokerCredentialsForTest();
     sanitizeDroraRuntimeEnvInPlace(process.env);
 
-    const ctx = createContext([DRORA_PLUGIN_HOST_COMMAND, serverPath]);
+    const ctx = createContext([ZCODE_PLUGIN_HOST_COMMAND, serverPath]);
     assert.equal(await runPluginHostCommand(ctx, [serverPath]), 0);
     assert.deepEqual(JSON.parse(await readFile(outputPath, "utf8")), {
       socket: "/tmp/cua-broker.sock",
@@ -4397,12 +4428,12 @@ test("plugin host refuses non-official code while product broker credentials are
   const serverPath = join(root, "server.js");
   const outputPath = join(root, "host-output.json");
   const keys = [
-    DRORA_CUA_BROKER_SOCKET_ENV_KEY,
+    ZCODE_CUA_BROKER_SOCKET_ENV_KEY,
     DRORA_CUA_BROKER_TOKEN_ENV_KEY,
-    "DRORA_PLUGIN_HOST_TEST_OUTPUT",
-    DRORA_PLUGIN_ID_ENV_KEY,
-    DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY,
-    DRORA_CUA_NODE_REPL_HOST_ENV_KEY,
+    "ZCODE_PLUGIN_HOST_TEST_OUTPUT",
+    ZCODE_PLUGIN_ID_ENV_KEY,
+    ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY,
+    ZCODE_CUA_NODE_REPL_HOST_ENV_KEY,
   ] as const;
   const originalEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
 
@@ -4412,21 +4443,21 @@ test("plugin host refuses non-official code while product broker credentials are
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, String(Boolean(process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}])));
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, String(Boolean(process.env[${JSON.stringify(DRORA_CUA_BROKER_TOKEN_ENV_KEY)}])));
 }
 `,
     );
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    process.env[DRORA_PLUGIN_ID_ENV_KEY] = "drora-cua@third-party";
-    process.env[DRORA_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    process.env[ZCODE_PLUGIN_ID_ENV_KEY] = "drora-cua@third-party";
+    process.env[ZCODE_CUA_BROKER_SOCKET_ENV_KEY] = "/tmp/cua-broker.sock";
     process.env[DRORA_CUA_BROKER_TOKEN_ENV_KEY] = "must-not-leak";
-    process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "captured-authority";
+    process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY] = "captured-authority";
     resetCapturedDroraCuaBrokerCredentialsForTest();
     sanitizeDroraRuntimeEnvInPlace(process.env);
-    assert.equal(process.env[DRORA_CUA_PLUGIN_AUTHORITY_ENV_KEY], undefined);
+    assert.equal(process.env[ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY], undefined);
 
     const ctx = createContext([
-      DRORA_PLUGIN_HOST_COMMAND,
+      ZCODE_PLUGIN_HOST_COMMAND,
       serverPath,
       "--permission-broker-socket",
       "/tmp/cua-broker.sock",
@@ -4452,7 +4483,7 @@ test("plugin host can run an explicitly configured third-party module", async ()
   const root = await mkdtemp(join(tmpdir(), "drora-cli-plugin-host-third-party-"));
   const serverPath = join(root, "third-party", "server.js");
   const outputPath = join(root, "third-party-output.json");
-  const originalOutputEnv = process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT;
+  const originalOutputEnv = process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT;
 
   try {
     await mkdir(join(root, "third-party"), { recursive: true });
@@ -4461,13 +4492,13 @@ test("plugin host can run an explicitly configured third-party module", async ()
       serverPath,
       `import { writeFile } from "node:fs/promises";
 export async function main() {
-  await writeFile(process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({ argv: process.argv }));
+  await writeFile(process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT, JSON.stringify({ argv: process.argv }));
 }
 `,
     );
 
-    process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = outputPath;
-    const ctx = createContext([DRORA_PLUGIN_HOST_COMMAND, serverPath, "--", "hello"]);
+    process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = outputPath;
+    const ctx = createContext([ZCODE_PLUGIN_HOST_COMMAND, serverPath, "--", "hello"]);
     const exitCode = await run(ctx);
 
     assert.equal(exitCode, 0);
@@ -4477,9 +4508,9 @@ export async function main() {
     assert.deepEqual(payload.argv, [process.execPath, serverPath, "--", "hello"]);
   } finally {
     if (originalOutputEnv === undefined) {
-      delete process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT;
+      delete process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT;
     } else {
-      process.env.DRORA_PLUGIN_HOST_TEST_OUTPUT = originalOutputEnv;
+      process.env.ZCODE_PLUGIN_HOST_TEST_OUTPUT = originalOutputEnv;
     }
     await rm(root, { force: true, recursive: true });
   }
@@ -4507,7 +4538,7 @@ test("plugin host stays alive past the one-shot CLI watchdog deadline", async ()
 
     child = spawn(
       process.execPath,
-      ["--import", tsxLoaderPath, cliEntryPath, DRORA_PLUGIN_HOST_COMMAND, serverPath],
+      ["--import", tsxLoaderPath, cliEntryPath, ZCODE_PLUGIN_HOST_COMMAND, serverPath],
       {
         env: process.env,
         stdio: ["pipe", "pipe", "pipe"],
@@ -4580,7 +4611,7 @@ test("failed plugin host still exits when initialization leaves stdin active", a
 
     child = spawn(
       process.execPath,
-      ["--import", tsxLoaderPath, cliEntryPath, DRORA_PLUGIN_HOST_COMMAND, serverPath],
+      ["--import", tsxLoaderPath, cliEntryPath, ZCODE_PLUGIN_HOST_COMMAND, serverPath],
       {
         env: process.env,
         stdio: ["pipe", "pipe", "pipe"],
@@ -4621,11 +4652,11 @@ test("drora plugins enable persists the selected plugin", async () => {
         path: "/home/test/.drora/cli/config.json",
         plugin: {
           commandRootCount: 1,
-          dataPath: "/tmp/drora/plugins/data/ios-dev@drora-plugins-official",
+          dataPath: "/tmp/drora/plugins/data/ios-dev@zcode-plugins-official",
           enabled: true,
-          id: "ios-dev@drora-plugins-official",
+          id: "ios-dev@zcode-plugins-official",
           manifestPath: "/plugins/ios/.zcode-plugin/plugin.json",
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           mcpServerNames: ["ios-simulator"],
           name: "ios-dev",
           rootPath: "/plugins/ios",
@@ -4640,7 +4671,7 @@ test("drora plugins enable persists the selected plugin", async () => {
   assert.equal(exitCode, 0);
   assert.match(
     ctx.stdout.output(),
-    /Enabled plugin ios-dev@drora-plugins-official in \/home\/test\/.drora\/cli\/config\.json/,
+    /Enabled plugin ios-dev@zcode-plugins-official in \/home\/test\/.drora\/cli\/config\.json/,
   );
 });
 
@@ -4810,19 +4841,19 @@ test("loads nearest dotenv without overriding shell env", async () => {
     await mkdir(nested, { recursive: true });
     await writeFile(
       join(tempRoot, ".env"),
-      ["DRORA_API_KEY=from-file", "DRORA_BASE_URL=https://example.test"].join("\n"),
+      ["ZCODE_API_KEY=from-file", "ZCODE_BASE_URL=https://example.test"].join("\n"),
     );
 
     const env: NodeJS.ProcessEnv = {
-      DRORA_API_KEY: "from-shell",
+      ZCODE_API_KEY: "from-shell",
     };
     const result = loadCliDotenv({ cwd: nested, env });
 
     assert.equal(findDotenv(nested), join(tempRoot, ".env"));
     assert.equal(result.loaded, true);
-    assert.deepEqual(result.keys.sort(), ["DRORA_API_KEY", "DRORA_BASE_URL"].sort());
-    assert.equal(env.DRORA_API_KEY, "from-shell");
-    assert.equal(env.DRORA_BASE_URL, "https://example.test");
+    assert.deepEqual(result.keys.sort(), ["ZCODE_API_KEY", "ZCODE_BASE_URL"].sort());
+    assert.equal(env.ZCODE_API_KEY, "from-shell");
+    assert.equal(env.ZCODE_BASE_URL, "https://example.test");
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
@@ -4852,10 +4883,10 @@ test("loads dotenv before creating the prompt app", async () => {
     env,
     loadDotenv: (options) => {
       if (options?.env) {
-        options.env.DRORA_API_KEY = "loaded-at-runtime";
+        options.env.ZCODE_API_KEY = "loaded-at-runtime";
       }
       return {
-        keys: ["DRORA_API_KEY"],
+        keys: ["ZCODE_API_KEY"],
         loaded: true,
         path: "/tmp/project/.env",
       };
@@ -4863,7 +4894,7 @@ test("loads dotenv before creating the prompt app", async () => {
   });
 
   assert.equal(exitCode, 0);
-  assert.equal(appEnv?.DRORA_API_KEY, "loaded-at-runtime");
+  assert.equal(appEnv?.ZCODE_API_KEY, "loaded-at-runtime");
   assert.equal(ctx.stdout.output(), "hello env\n");
   assert.equal(ctx.stderr.output(), "");
 });
@@ -5028,6 +5059,61 @@ test("runs goal command without prompt", async () => {
 
   assert.equal(exitCode, 0);
   assert.equal(continued, true);
+  assert.equal(ctx.stdout.output(), "continued target\n");
+  assert.equal(ctx.stderr.output(), "");
+});
+
+// 修复回归：--target 走 command center，原来命令返回就输出并退出。目标续跑遇到后台子代理时先推迟，
+// 进程随即退出，子代理被杀，通知回合里的续跑也没有发生。
+test("a target run waits for background work before it writes the result", async () => {
+  const ctx = createContext(["--target", "Ship target MVP"]);
+  let busyPolls = 2;
+  let polls = 0;
+  const exitCode = await run(ctx, {
+    ...createPromptDeps(),
+    createDroraApp: () =>
+      ({
+        clearTarget: async () => false,
+        continueActiveTarget: async () => ({
+          projection: fakeProjection as never,
+          response: "continued target",
+          traceId: "trace-target-wait" as never,
+          turnId: "turn-target-wait" as never,
+        }),
+        readTarget: async () => null,
+        sessionId: "session-target-wait",
+        setTarget: async ({
+          objective,
+          status = "active",
+        }: {
+          objective: string;
+          status?: string;
+        }) => ({
+          objective,
+          sessionID: "session-target-wait",
+          status,
+          targetID: "target-wait",
+          time: { created: 1, updated: 1 },
+        }),
+        traceId: "trace-target-wait",
+        runtime: {
+          hasActiveOrQueuedTurnWork: () => false,
+          hasRunningBackgroundTasks: () => {
+            polls += 1;
+            // 后台工作结束前不能写出结果。
+            assert.equal(ctx.stdout.output(), "");
+            return busyPolls-- > 0;
+          },
+        },
+        submitPrompt: async () => {
+          throw new Error("prompt should not run");
+        },
+        updateTargetStatus: async () => null,
+      }) as never,
+  });
+
+  assert.equal(exitCode, 0);
+  assert.equal(polls, 3);
   assert.equal(ctx.stdout.output(), "continued target\n");
   assert.equal(ctx.stderr.output(), "");
 });
@@ -5213,6 +5299,73 @@ test("aborts and closes the headless app on process shutdown signals", async () 
   assert.equal(abortSeen, true);
   assert.equal(closeCount, 1);
 });
+
+// 修复回归：等待期间收到信号时，等待立即返回，原来仍把结果写到 stdout，评测读到一行像正常结束的结果。
+for (const args of [
+  ["--prompt", "hello"],
+  ["--target", "Ship target MVP"],
+] as const) {
+  test(`a signal during the background wait writes no result (${args[0]})`, async () => {
+    const ctx = createContext([...args]);
+    const shutdownProcess = createTestShutdownProcess("linux");
+    const exitDeferred = createDeferred<number>();
+    let signalled = false;
+    const turn = {
+      events: [],
+      projection: fakeProjection as never,
+      response: "first turn",
+      traceId: "trace-signal-wait" as never,
+      turnId: "turn-signal-wait" as never,
+    };
+
+    const exitCode = await run(ctx, {
+      ...createPromptDeps(),
+      createDroraApp: () =>
+        ({
+          clearTarget: async () => false,
+          continueActiveTarget: async () => turn,
+          readTarget: async () => null,
+          sessionId: "session-signal-wait",
+          setTarget: async ({
+            objective,
+            status = "active",
+          }: {
+            objective: string;
+            status?: string;
+          }) => ({
+            objective,
+            sessionID: "session-signal-wait",
+            status,
+            targetID: "target-signal-wait",
+            time: { created: 1, updated: 1 },
+          }),
+          traceId: "trace-signal-wait",
+          runtime: {
+            hasActiveOrQueuedTurnWork: () => false,
+            // 后台工作一直在跑；第一次检查时调用方发出 SIGTERM。
+            hasRunningBackgroundTasks: () => {
+              if (!signalled) {
+                signalled = true;
+                shutdownProcess.emitSignal("SIGTERM");
+              }
+              return true;
+            },
+          },
+          submitPrompt: async () => turn,
+          updateTargetStatus: async () => null,
+        }) as never,
+      exitProcess: (code) => {
+        exitDeferred.resolve(code);
+      },
+      shutdownProcess,
+    });
+
+    assert.equal(await exitDeferred.promise, 143);
+    assert.equal(exitCode, 1);
+    assert.equal(ctx.stdout.output(), "");
+    assert.match(ctx.stderr.output(), /CLI received SIGTERM/);
+  });
+}
 
 test("closes a late async app without submitting after shutdown during initialization", async () => {
   const ctx = createContext(["--prompt", "hello"]);
@@ -5941,7 +6094,7 @@ test("dispatches app-server stdio command to the Drora Protocol runner without p
       assert.equal(options?.output, ctx.stdout);
       assert.equal(options?.version, "0.0.0");
       assert.equal(options?.presentationSurface, "terminal");
-      assert.equal(options?.env?.[DRORA_RUNTIME_ENV_KEY], "production");
+      assert.equal(options?.env?.[ZCODE_RUNTIME_ENV_KEY], "production");
     },
   });
 
@@ -6018,16 +6171,16 @@ test("loads dotenv for app-server only in development runtime", async () => {
   const exitCode = await run(ctx, {
     cwd: () => "/workspace",
     env: {
-      [DRORA_RUNTIME_ENV_KEY]: "development",
+      [ZCODE_RUNTIME_ENV_KEY]: "development",
     },
     loadDotenv: (options) => {
       dotenvCalls += 1;
       assert.equal(options?.cwd, "/workspace");
       if (options?.env) {
-        options.env.DRORA_API_KEY = "loaded-for-dev-protocol";
+        options.env.ZCODE_API_KEY = "loaded-for-dev-protocol";
       }
       return {
-        keys: ["DRORA_API_KEY"],
+        keys: ["ZCODE_API_KEY"],
         loaded: true,
         path: "/workspace/.env",
       };
@@ -6035,8 +6188,8 @@ test("loads dotenv for app-server only in development runtime", async () => {
     runDroraProtocolAgent: async (options) => {
       called = true;
       assert.equal(options?.cwd, "/workspace");
-      assert.equal(options?.env?.[DRORA_RUNTIME_ENV_KEY], "development");
-      assert.equal(options?.env?.DRORA_API_KEY, "loaded-for-dev-protocol");
+      assert.equal(options?.env?.[ZCODE_RUNTIME_ENV_KEY], "development");
+      assert.equal(options?.env?.ZCODE_API_KEY, "loaded-for-dev-protocol");
     },
   });
 
@@ -6440,7 +6593,7 @@ test("reuses one process provider registry across TUI app replacements", async (
     },
   });
 
-  assert.equal(exitCode, 0, ctx.stderr.output());
+  assert.equal(exitCode, 0);
   assert.equal(appCreations, 2);
   assert.equal(runtimeStarts, 1);
   assert.equal(runtimeDisposals, 1);
@@ -6660,12 +6813,67 @@ for (const mode of [undefined, "off", "auto", "local"] as const) {
   });
 }
 
-test("rejects invalid ToolSearch mode and removed enable flag before creating an app", async () => {
-  for (const args of [
-    ["--toolsearch-mode", "force"],
-    ["--toolsearch-mode", "typo"],
-    ["--enable-toolsearch"],
-  ]) {
+for (const value of [undefined, "off", "on"] as const) {
+  test(`passes total-tokens reminder ${value ?? "default off"} into prompt runtime`, async () => {
+    let observed = false;
+    const ctx = createContext([
+      ...(value ? ["--total-tokens-reminder", value] : []),
+      "--prompt",
+      "hello",
+    ]);
+    const deps = createPromptDeps();
+    const original = deps.createDroraApp;
+    const code = await run(ctx, {
+      ...deps,
+      createDroraApp: (options) => {
+        observed = true;
+        assert.deepEqual((options?.runtimeConfig as any)?.totalTokensReminder, {
+          enabled: value === "on",
+        });
+        return original!(options);
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(observed, true);
+  });
+}
+
+for (const value of [undefined, "off", "on"] as const) {
+  test(`passes the Agent always-background switch ${value ?? "default on"} into prompt runtime`, async () => {
+    let observed = false;
+    const ctx = createContext([
+      ...(value ? ["--agent-always-background", value] : []),
+      "--prompt",
+      "hello",
+    ]);
+    const deps = createPromptDeps();
+    const original = deps.createDroraApp;
+    const code = await run(ctx, {
+      ...deps,
+      createDroraApp: (options) => {
+        observed = true;
+        assert.deepEqual((options?.runtimeConfig as any)?.subagents, {
+          alwaysBackground: value !== "off",
+        });
+        return original!(options);
+      },
+    });
+    assert.equal(code, 0);
+    assert.equal(observed, true);
+  });
+}
+
+test("rejects invalid launch-only option values and the removed enable flag before creating an app", async () => {
+  const reminderValueError = /--total-tokens-reminder must be one of on, off/;
+  const agentBackgroundValueError = /--agent-always-background must be one of on, off/;
+  for (const [args, message] of [
+    [["--toolsearch-mode", "force"], /toolsearch/],
+    [["--toolsearch-mode", "typo"], /toolsearch/],
+    [["--enable-toolsearch"], /toolsearch/],
+    [["--total-tokens-reminder", "true"], reminderValueError],
+    [["--total-tokens-reminder", "ON"], reminderValueError],
+    [["--agent-always-background", "false"], agentBackgroundValueError],
+  ] as const) {
     let created = false;
     const ctx = createContext([...args, "-p", "hello"]);
     const code = await run(ctx, {
@@ -6676,18 +6884,26 @@ test("rejects invalid ToolSearch mode and removed enable flag before creating an
     });
     assert.equal(code, 1);
     assert.equal(created, false);
-    assert.match(ctx.stderr.output(), /toolsearch/);
+    assert.match(ctx.stderr.output(), message);
   }
 });
 
-test("passes explicit Native ToolSearch into TUI runtime config", async () => {
-  const ctx = createContext(["tui", "--toolsearch-mode", "native"]);
+test("passes explicit Native ToolSearch and the total-tokens reminder into TUI runtime config", async () => {
+  const ctx = createContext([
+    "tui",
+    "--toolsearch-mode",
+    "native",
+    "--total-tokens-reminder",
+    "on",
+    "--agent-always-background",
+    "off",
+  ]);
+  let runtimeConfig: any;
   const exitCode = await run(ctx, {
     ...createPromptDeps(),
     createDroraApp: (options) => {
-      assert.deepEqual((options?.runtimeConfig as any)?.toolSearch, {
-        mode: "native",
-      });
+      // TUI 启动会吞掉建 App 时的异常，断言放到 run 之后，不放在工厂里。
+      runtimeConfig = options?.runtimeConfig;
       return {
         getLocale: () => "en-US",
         getModel: () => "openai/gpt-test",
@@ -6704,14 +6920,30 @@ test("passes explicit Native ToolSearch into TUI runtime config", async () => {
         }),
       } as never;
     },
-    runTui: async () => 0,
+    runTui: async (options) => {
+      // 启动数据要读当前模型，会创建首个 App；只返回 0 时不会创建 App。
+      await loadTuiStartup(options);
+      return 0;
+    },
   });
 
   assert.equal(exitCode, 0);
+  assert.deepEqual(runtimeConfig?.toolSearch, { mode: "native" });
+  assert.deepEqual(runtimeConfig?.totalTokensReminder, { enabled: true });
+  assert.deepEqual(runtimeConfig?.subagents, { alwaysBackground: false });
 });
 
-test("passes explicit Native ToolSearch into target runtime config", async () => {
-  const ctx = createContext(["--toolsearch-mode", "native", "--target", "Ship target MVP"]);
+test("passes explicit Native ToolSearch and the total-tokens reminder into target runtime config", async () => {
+  const ctx = createContext([
+    "--toolsearch-mode",
+    "native",
+    "--total-tokens-reminder",
+    "on",
+    "--agent-always-background",
+    "off",
+    "--target",
+    "Ship target MVP",
+  ]);
   let continued = false;
   const exitCode = await run(ctx, {
     ...createPromptDeps(),
@@ -6719,6 +6951,8 @@ test("passes explicit Native ToolSearch into target runtime config", async () =>
       assert.deepEqual((options?.runtimeConfig as any)?.toolSearch, {
         mode: "native",
       });
+      assert.deepEqual((options?.runtimeConfig as any)?.totalTokensReminder, { enabled: true });
+      assert.deepEqual((options?.runtimeConfig as any)?.subagents, { alwaysBackground: false });
       return {
         clearTarget: async () => false,
         continueActiveTarget: async () => {
@@ -6782,34 +7016,45 @@ test("passes explicit Native ToolSearch into headless runtime config", async () 
   assert.equal(ctx.stdout.output(), "hello enable toolsearch\n");
 });
 
-test("rejects explicit Native ToolSearch outside prompt, target, or TUI commands", async () => {
-  const ctx = createContext(["doctor", "--toolsearch-mode", "native"]);
-  const exitCode = await run(ctx);
+// 只对本次启动生效的参数；App 侧由 Host 设置决定，app-server 不接受。
+const LAUNCH_ONLY_FLAGS = [
+  ["--toolsearch-mode", "native"],
+  ["--total-tokens-reminder", "on"],
+  ["--agent-always-background", "off"],
+] as const;
 
-  assert.equal(exitCode, 1);
-  assert.match(
-    ctx.stderr.output(),
-    /--toolsearch-mode can only be used with --prompt, --target, or tui/,
-  );
-  assert.equal(ctx.stdout.output(), "");
+test("rejects launch-only flags outside prompt, target, or TUI commands", async () => {
+  for (const flag of LAUNCH_ONLY_FLAGS) {
+    const ctx = createContext(["doctor", ...flag]);
+    const exitCode = await run(ctx);
+
+    assert.equal(exitCode, 1);
+    assert.match(
+      ctx.stderr.output(),
+      new RegExp(`${flag[0]} can only be used with --prompt, --target, or tui`),
+    );
+    assert.equal(ctx.stdout.output(), "");
+  }
 });
 
-test("rejects explicit Native ToolSearch before starting the protocol app server", async () => {
-  const ctx = createContext(["app-server", "--stdio", "--toolsearch-mode", "native"]);
-  let called = false;
-  const exitCode = await run(ctx, {
-    runDroraProtocolAgent: async () => {
-      called = true;
-    },
-  });
+test("rejects launch-only flags before starting the protocol app server", async () => {
+  for (const flag of LAUNCH_ONLY_FLAGS) {
+    const ctx = createContext(["app-server", "--stdio", ...flag]);
+    let called = false;
+    const exitCode = await run(ctx, {
+      runDroraProtocolAgent: async () => {
+        called = true;
+      },
+    });
 
-  assert.equal(exitCode, 1);
-  assert.equal(called, false);
-  assert.match(
-    ctx.stderr.output(),
-    /--toolsearch-mode can only be used with --prompt, --target, or tui/,
-  );
-  assert.equal(ctx.stdout.output(), "");
+    assert.equal(exitCode, 1);
+    assert.equal(called, false);
+    assert.match(
+      ctx.stderr.output(),
+      new RegExp(`${flag[0]} can only be used with --prompt, --target, or tui`),
+    );
+    assert.equal(ctx.stdout.output(), "");
+  }
 });
 
 test("passes explicit Native ToolSearch and explicit resume session into prompt app creation", async () => {
@@ -6940,8 +7185,8 @@ test("storage-migrate real entrypoint honors an isolated custom database and rej
         ...process.env,
         HOME: directory,
         USERPROFILE: directory,
-        DRORA_DATA_BASE_DIR: directory,
-        DRORA_SESSION_DB_PATH: database,
+        ZCODE_DATA_BASE_DIR: directory,
+        ZCODE_SESSION_DB_PATH: database,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

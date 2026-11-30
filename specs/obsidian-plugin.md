@@ -1,5 +1,7 @@
 # Obsidian 插件 Spec（复刻 Proma Vault 能力）
 
+> **2026-11-29 裁定（分歧台账 80）**：「新增宿主契约」一节的 `__drora-plugin-hook` 入口**撤销**——插件 hooks 按官方形态运行，清单里的 `node` 命令依赖 PATH 上有 node；安装包里没有 node，三个 hook 不运行，开发态不受影响。面板依赖的 g9 宿主动作（会话交接、选目录、openWith）失效并显式降级。下文相关段落保留为设计记录。
+
 > **2026-11-12 阶段二真抽离完成态（P8 收尾回填）**：`specs/obsidian-vault-phase2-
 > true-extraction.md` P1-P8 全批次落地——vault/知识实现（服务进程、webview 面板、
 > agent 工具）全部归本插件包（manifest 0.4.0：mcpServers.knowledge 常驻 server +
@@ -57,7 +59,7 @@ Proma 把 Vault 根目录作为 Agent 附加目录（原生 Read/Write/Search �
 
 - 插件为 workspace 排除的官方 seed 包（与 android-emulator-plugin 同形）。
 - **状态所有者（2026-09-26 修订后）**：Vault 配置（`vault-config.json`，位于
-  `DRORA_PLUGIN_DATA`/`OBSIDIAN_PLUGIN_DATA` 指向的插件数据目录）仍是唯一配置事实源，
+  `ZCODE_PLUGIN_DATA`/`OBSIDIAN_PLUGIN_DATA` 指向的插件数据目录）仍是唯一配置事实源，
   由 VaultView 面板对应的 host 服务（`packages/services/src/obsidian-vault/`）写入；
   hooks 与 SessionStart 上下文只读。初版"唯一所有者：MCP server 进程"随 MCP 工具面
   移除而废止。
@@ -129,7 +131,7 @@ Vault 体验（左侧面板入口 + Vault 树 + 笔记查看/编辑）。架构�
   createUntitledFile[InFolder]/createFolder/renameFile/deleteFile/resolveMedia/
   savePastedImage/setUserContext/getUserContext）。
 - **配置共享**：host 服务与 obsidian MCP server 读写**同一个** `vault-config.json`
-  （路径 = `getPluginDataDir(cliStorageRoot, "obsidian@drora-plugins-official")`，
+  （路径 = `getPluginDataDir(cliStorageRoot, "obsidian@zcode-plugins-official")`，
   与 runtime 注入 MCP server 的 OBSIDIAN_PLUGIN_DATA 同式推导）。配置文件是
   跨进程唯一事实源（本 spec 既有条款的自然延伸：事实源从"单进程"放宽为
   "单文件"，写入仍全部经同一安全门面语义）。
@@ -178,14 +180,14 @@ Vault 体验（左侧面板入口 + Vault 树 + 笔记查看/编辑）。架构�
 
 - `contracts`：`HookConfigSchema` 增加可选 `env: Record<string, string>`（合并进执行
   overlay）；新增常量 `DRORA_PLUGIN_HOOK_COMMAND = "__drora-plugin-hook"`（与
-  `DRORA_PLUGIN_HOST_COMMAND` 同区单一出处）。
+  `ZCODE_PLUGIN_HOST_COMMAND` 同区单一出处）。
 - `cli`：新隐藏子命令 `__drora-plugin-hook <script>`——独立 runner，镜像
   `plugin-host-command` 但**无 CUA broker 门禁**（hooks 不涉及 broker 凭据；
   复用 `__drora-plugin-host` 会在"已捕获凭据 + 非CUA插件身份"时被 fail-close 误伤）。
   校验脚本存在且导出 `main()` 后调用；stdin/stdout 天然继承。
 - `bootstrap/official-plugin-runtime`：重写范围扩展到 hooks——`command === "node"` 的
   hook 条目重写为 `process.execPath` + `[...officialPluginHookPrefixArgs(), script]`
-  - env `{ELECTRON_RUN_AS_NODE:"1", DRORA_PLUGIN_ID}`（SEA 前缀 `["__drora-plugin-hook"]`，
+  - env `{ELECTRON_RUN_AS_NODE:"1", ZCODE_PLUGIN_ID}`（SEA 前缀 `["__drora-plugin-hook"]`，
     node 态 `[...execArgv, entrypoint, "__drora-plugin-hook"]`）；开发态未重写时
     `node` 直跑（脚本带 argv[1] 自启守卫 + `export { main }` 双模式，与 android/ios 同款）。
     字节一致跳过语义保留。

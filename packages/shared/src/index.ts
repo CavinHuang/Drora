@@ -7,10 +7,9 @@ export type {
 } from "./cloudContent.js";
 export * from "./desktopPet.js";
 export * from "./contracts/desktopPet.js";
-export * from "./contracts/voice.js";
 export * from "./contracts/persona.js";
-// 模型能力档案契约（specs/model-capabilities.md §3；批次一新增，仅追加）。
-export * from "./contracts/modelCapabilities.js";
+// Persona 管理方法的 wire schema（分歧台账 90：自 drora-protocol/index.ts 外移）。
+export * from "./drora-protocol/persona.js";
 // 插件启用状态存储契约（specs/obsidian-vault-plugin-extraction.md §3，B1 收口单一出处）。
 export * from "./contracts/pluginEnablement.js";
 
@@ -61,7 +60,7 @@ export type {
   LegacyPersistedLocalePreference,
   PersistedSettingsLocaleFields,
 } from "./locale.js";
-export { DRORA_VERSION, DRORA_COMMIT, DRORA_BUILD_TIME } from "./version.js";
+export { ZCODE_VERSION, ZCODE_COMMIT, ZCODE_BUILD_TIME } from "./version.js";
 export type { HelloMessage, HelloAckMessage } from "./handshake.js";
 export type { ArmsRumEnv, DroraEnv, DroraProductFlavor } from "./env.js";
 export type { RemoteAssetInstallMode } from "./remoteAssetInstallMode.js";
@@ -94,15 +93,15 @@ export {
   serializeShortcutBinding,
 } from "./shortcutCommands.js";
 export {
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
-  DRORA_APP_VERSION_ENV,
-  DRORA_BUILD_COMMIT_ID_ENV,
-  DRORA_CLIENT_LANGUAGE_ENV,
-  RUNTIME_DRORA_DEBUG,
-  DRORA_ARMS_RUM_ENDPOINT,
-  DRORA_TELEMETRY_REPORT_ENDPOINT,
-  DRORA_AUTO_UPDATE_ENABLED,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
+  ZCODE_APP_VERSION_ENV,
+  ZCODE_BUILD_COMMIT_ID_ENV,
+  ZCODE_CLIENT_LANGUAGE_ENV,
+  RUNTIME_ZCODE_DEBUG,
+  ZCODE_ARMS_RUM_ENDPOINT,
+  ZCODE_TELEMETRY_REPORT_ENDPOINT,
+  ZCODE_AUTO_UPDATE_ENABLED,
   mapDroraEnvToArmsRumEnv,
   normalizeDroraEnv,
   normalizeDroraProductFlavor,
@@ -160,20 +159,6 @@ export interface ICredentialStore {
 
 export * from "./test-ids-workflow.js";
 export * from "./channels.js";
-// P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6）：knowledge-evidence.ts
-// 已删除；wire 侧 deprecated 证据词表（guard/reason/前缀/上限/引用形状）唯一出处在
-// drora-protocol-v4/input-intent.ts 的兼容区，root index 转发导出供 CLI 探测器与
-// C5a 渲染消费端引用同一常量（AGENTS.md「契约键单一出处」）。
-export {
-  KNOWLEDGE_EVIDENCE_GUARD_PREFIX,
-  KNOWLEDGE_EVIDENCE_GUARDS,
-  KNOWLEDGE_EVIDENCE_RECEIPT_ID_PREFIX,
-  KNOWLEDGE_EVIDENCE_REASONS,
-  MAX_EVIDENCE_REFS_PER_INPUT,
-  type KnowledgeEvidenceGuard,
-  type KnowledgeEvidenceReason,
-  type KnowledgeEvidenceRef,
-} from "./drora-protocol-v4/input-intent.js";
 export * from "./storage.js";
 export * from "./oauth.js";
 export * from "./desktopMenu.js";
@@ -220,6 +205,8 @@ export {
   sanitizeTelemetryErrorMessage,
   sanitizeTelemetrySkillName,
   sanitizeTelemetryEventDetail,
+  normalizeToolErrorCode,
+  sanitizeToolErrorCode,
 } from "./telemetry.js";
 export type {
   RedactTelemetryTextOptions,
@@ -420,6 +407,7 @@ export * from "./session-debug.js";
 export { redactFeedbackText } from "./feedbackPrivacy.js";
 export { API_KEY_USAGE_SCENE, type ApiKeyCreationUsageScene } from "./api-key-usage-scene.js";
 export {
+  isProjectTokenTransportFailureCode,
   projectAccessTokenFingerprint,
   projectAccessTokenRetryAfterMs,
   ProjectAccessTokenError,
@@ -444,5 +432,23 @@ export {
   isRequestSecurityFailure,
 } from "./request-security-edition/policy.js";
 export * from "./request-security-edition/verification-policy.js";
+// 客户端签名（Coding Plan）的凭证与请求侧辅助函数：CLI adapters 的签名器经本入口引用
+// （还原自官方 4.0.0 发行版，分歧台账 92）。
+export {
+  parseClientSigningCredential,
+  waitForSigningPromiseOrAbort,
+  makeReplayableSigningRequest,
+  buildSigningRequestInit,
+  sanitizeClientSigningHeaders,
+  readClientSigningHandshakeResponse,
+  readClientSigningHandshakeReason,
+  readRefreshableClientSignatureReason,
+  readClientSignatureFailureReason,
+  asRecord,
+  type ClientSigningCredential,
+  type ClientSigningHandshakeEnvelope,
+  type ReplayableSigningRequest,
+  type SigningRequestInit,
+} from "./request-security-edition/client-signing.js";
 
 export * from "./conversation-share-tool-presentation.js";

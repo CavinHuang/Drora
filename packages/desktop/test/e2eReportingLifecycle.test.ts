@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -28,11 +28,11 @@ describe("desktop e2e reporting lifecycle", () => {
   it("compacts completed process coverage after each case instead of waiting for worker exit", async () => {
     const artifactsDir = await createArtifactsDir();
     const previous = {
-      coverage: process.env.DRORA_E2E_COVERAGE,
-      artifacts: process.env.DRORA_E2E_ARTIFACT_DIR,
+      coverage: process.env.ZCODE_E2E_COVERAGE,
+      artifacts: process.env.ZCODE_E2E_ARTIFACT_DIR,
     };
-    process.env.DRORA_E2E_COVERAGE = "1";
-    process.env.DRORA_E2E_ARTIFACT_DIR = artifactsDir;
+    process.env.ZCODE_E2E_COVERAGE = "1";
+    process.env.ZCODE_E2E_ARTIFACT_DIR = artifactsDir;
     try {
       const reporter = createE2EReporter({
         containerE2E: false,
@@ -55,8 +55,8 @@ describe("desktop e2e reporting lifecycle", () => {
       expect(result.passed).toBe(true);
     } finally {
       for (const [name, value] of [
-        ["DRORA_E2E_COVERAGE", previous.coverage],
-        ["DRORA_E2E_ARTIFACT_DIR", previous.artifacts],
+        ["ZCODE_E2E_COVERAGE", previous.coverage],
+        ["ZCODE_E2E_ARTIFACT_DIR", previous.artifacts],
       ]) {
         if (value === undefined) delete process.env[name!];
         else process.env[name!] = value;
@@ -66,7 +66,7 @@ describe("desktop e2e reporting lifecycle", () => {
 
   it("appends lifecycle ndjson and aggregates by phase", async () => {
     const artifactsDir = await createArtifactsDir();
-    process.env.DRORA_E2E_ARTIFACT_DIR = artifactsDir;
+    process.env.ZCODE_E2E_ARTIFACT_DIR = artifactsDir;
     const reporter = createE2EReporter({
       containerE2E: false,
       desktopDir: artifactsDir,
@@ -151,7 +151,7 @@ describe("desktop e2e reporting lifecycle", () => {
 
   it("keeps lifecycle events even when summary is never written", async () => {
     const artifactsDir = await createArtifactsDir();
-    process.env.DRORA_E2E_ARTIFACT_DIR = artifactsDir;
+    process.env.ZCODE_E2E_ARTIFACT_DIR = artifactsDir;
     const reporter = createE2EReporter({
       containerE2E: false,
       desktopDir: artifactsDir,
@@ -190,7 +190,7 @@ describe("desktop e2e reporting lifecycle", () => {
 
   it("records bounded failure-artifact collection errors without replacing the test result", async () => {
     const artifactsDir = await createArtifactsDir();
-    process.env.DRORA_E2E_ARTIFACT_DIR = artifactsDir;
+    process.env.ZCODE_E2E_ARTIFACT_DIR = artifactsDir;
     const reporter = createE2EReporter({
       containerE2E: false,
       desktopDir: artifactsDir,
@@ -223,5 +223,38 @@ describe("desktop e2e reporting lifecycle", () => {
       error: "original assertion failed",
       passed: false,
     });
+  });
+
+  // 回归（2026-11-18 mac E2E triage-rebased1）：App 重启/退出瞬间 electron.execute 返回 undefined 而不抛错，
+  // 采样写出只有 specs/workerId 的半条记录，汇总对它 .reduce 崩溃，整次运行的 summary.json 没有写出。
+  it("records a sampling error instead of a sample without metrics", async () => {
+    const artifactsDir = await createArtifactsDir();
+    const previous = process.env.ZCODE_E2E_ARTIFACT_DIR;
+    process.env.ZCODE_E2E_ARTIFACT_DIR = artifactsDir;
+    try {
+      const reporter = createE2EReporter({
+        containerE2E: false,
+        desktopDir: artifactsDir,
+        repoRoot: process.cwd(),
+        requestedSpecs: [],
+      });
+      const sessionBrowser = {
+        electron: { execute: async () => undefined },
+      } as unknown as WebdriverIO.Browser;
+      await reporter.startProcessSampling(sessionBrowser, ["a.test.ts"]);
+      await reporter.stopProcessSampling(sessionBrowser, ["a.test.ts"]);
+
+      const perfDir = path.join(artifactsDir, "perf");
+      const sampleFiles = (await readdir(perfDir)).filter((name) =>
+        name.startsWith("process-samples-"),
+      );
+      expect(sampleFiles).toEqual([]);
+      const errors = await readFile(path.join(perfDir, "process-sampling-errors.ndjson"), "utf8");
+      expect(errors).toContain("no metrics");
+      expect(() => reporter.writeSummary(0)).not.toThrow();
+    } finally {
+      if (previous === undefined) delete process.env.ZCODE_E2E_ARTIFACT_DIR;
+      else process.env.ZCODE_E2E_ARTIFACT_DIR = previous;
+    }
   });
 });

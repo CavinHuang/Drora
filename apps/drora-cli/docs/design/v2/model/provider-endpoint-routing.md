@@ -99,7 +99,7 @@ X-Drora-Authorization: Bearer <drorajwt>
 目标 origin 或路径不满足限制，整份新快照拒绝并保持上一份可用快照。没有该字段的既有 mapping
 继续遵循原路由规则。
 
-JWT 唯一来源是当前 Environment 凭据存储中的 `drorajwttoken`。路由命中后按请求读取，不缓存 JWT：
+JWT 唯一来源是当前 Environment 凭据存储中的 `zcodejwttoken`。路由命中后按请求读取，不缓存 JWT：
 
 - 有非空 JWT 时附加身份头；已带 `Bearer` 前缀时不重复添加；
 - 未登录、JWT 缺失/空白或凭据读取失败时仍完成既有 URL 路由，但不附加身份头；
@@ -107,7 +107,7 @@ JWT 唯一来源是当前 Environment 凭据存储中的 `drorajwttoken`。路�
 - 直连请求、未声明身份字段的 mapping 和其它 Drora API 不读取或发送 JWT。
 
 SSH、WSL 与 Docker 的目标 Environment 已通过 Provider Provisioning 的凭据 allowlist 同步
-`drorajwttoken`，因此远程 Source Server 与本地 CLI 使用相同的目标端读取逻辑；不新增
+`zcodejwttoken`，因此远程 Source Server 与本地 CLI 使用相同的目标端读取逻辑；不新增
 Host 到 CLI 的协议字段，也不修改 OAuth 凭据格式、登录回滚或 Provider 请求鉴权材料。
 
 ## 边界
@@ -178,11 +178,11 @@ ProviderEndpointRoutingPort.resolve
 - `Accept: application/json`
 - `HTTP-Referer`，跟随当前 runtime Drora endpoint origin
 - `User-Agent: Drora/<version>`
-- 有有效版本时发送 `X-Drora-App-Version`
+- 有有效版本时发送 `X-ZCode-App-Version`
 - `X-Title`，独立 CLI/TUI 为 `Z Code@cli`，桌面 stdio Agent 为 `Z Code@electron`
 - `X-Platform`、`X-Release-Channel`、`X-Client-Language`、`X-Client-Timezone`、
   `X-Os-Category` 与有效的 `X-Os-Version`
-- 已有 `~/.drora/v2/telemetry-state.json`（或 `DRORA_DATA_BASE_DIR` 对应目录）中存在
+- 已有 `~/.drora/v2/telemetry-state.json`（或 `ZCODE_DATA_BASE_DIR` 对应目录）中存在
   合法 `deviceMid` 时发送 `X-Device-Mid`；配置请求不得创建新的设备身份
 - 账号请求的 `requestAuth.apiKeyId` 非空时，配置 GET 携带 `x-api-key-id`；值必须在 trim 后为可打印 ASCII。
 

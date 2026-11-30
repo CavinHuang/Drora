@@ -34,8 +34,8 @@ export function resolvePersistentAgentMemoryRoot(input: {
   const workspace = isAbsolute(input.workspaceRoot) ? input.workspaceRoot : resolve(input.workspaceRoot);
   const root =
     input.scope === "project"
-      ? join(workspace, ".drora", "agent-memory", agentKey)
-      : join(workspace, ".drora", "agent-memory-local", agentKey);
+    ? join(workspace, ".drora", "agent-memory", agentKey)
+    : join(workspace, ".drora", "agent-memory-local", agentKey);
   return root.replaceAll("\\", "/");
 }
 

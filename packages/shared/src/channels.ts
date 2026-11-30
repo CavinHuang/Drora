@@ -233,11 +233,6 @@ export const ServiceChannels = {
   HighspeedCard: "highspeed-card",
   /** Onboarding 完成记录服务（本地持久化，后续上传服务器） */
   OnboardingRecord: "onboarding-record",
-  // P7 本体清除（specs/obsidian-vault-phase2-true-extraction.md §1-C6/C7）：ObsidianVault/
-  // KnowledgeIndex/KnowledgeQuery/KnowledgeReview 四通道随本体服务拆除——插件
-  // knowledge server 持有唯一实现（MCP 面经插件 stdio），本体 RPC 不再有该通道。
-  /** 模型能力档案服务（specs/model-capabilities.md §4；~/.drora/v2/model_capabilities.json 唯一所有者） */
-  ModelCapabilities: "model-capabilities",
 } as const;
 
 export type ServiceChannelName = (typeof ServiceChannels)[keyof typeof ServiceChannels];
@@ -248,6 +243,9 @@ export type ServiceChannelName = (typeof ServiceChannels)[keyof typeof ServiceCh
 
 /** Electron IPC 频道名。仅在 preload ↔ main 之间使用。 */
 export const PlatformChannels = {
+  ExecutePreinstalledToolsCommand: "drora:preinstalled-tools:command",
+  GetPreinstalledToolsState: "drora:preinstalled-tools:get-state",
+  PreinstalledToolsState: "drora:preinstalled-tools:state",
   /** renderer → main：释放插件 UI 沙箱（关闭 ports、撤 protocol handler、清 partition） */
   PluginSandboxDispose: "drora:plugin-sandbox-dispose",
   PluginSandboxCopyImage: "drora:plugin-sandbox-copy-image",
@@ -493,39 +491,6 @@ export const PlatformChannels = {
   /** Renderer → Main：截取当前窗口作为反馈附件 */
   CaptureWindowScreenshot: "drora:capture-window-screenshot",
   /**
-   * Renderer → Main：语音厂商出站代理（specs/model-capabilities.md §15.8）。
-   * 厂商 CORS 白名单堵死浏览器直连（火山 X-Api-Key 不在预检白名单），desktop main
-   * 经 net.fetch 代理出站；host 白名单 fail-closed（contracts/voice.ts 单一出处）。
-   */
-  VoiceVendorProxyFetch: "drora:voice-vendor-proxy-fetch",
-  /**
-   * §16 真流式播报三通道：Start（invoke，载荷/校验同 §15.8）→ Chunk（main 逐行推帧）→
-   * Abort（invoke 取消）。详见 contracts/voice.ts 流式契约块。
-   */
-  VoiceVendorProxyStreamStart: "drora:voice-vendor-proxy-stream-start",
-  VoiceVendorProxyStreamChunk: "drora:voice-vendor-proxy-stream-chunk",
-  VoiceVendorProxyStreamAbort: "drora:voice-vendor-proxy-stream-abort",
-  /**
-   * §9.6.10 豆包流式 ASR 通道族：Start（invoke）→ Audio（renderer→main send 上行 PCM）→
-   * Transcript/State（main→renderer 推）→ Abort。详见 contracts/voice.ts ASR 流式块。
-   */
-  VoiceAsrStreamStart: "drora:voice-asr-stream-start",
-  VoiceAsrStreamAudio: "drora:voice-asr-stream-audio",
-  VoiceAsrStreamTranscript: "drora:voice-asr-stream-transcript",
-  VoiceAsrStreamState: "drora:voice-asr-stream-state",
-  VoiceAsrStreamAbort: "drora:voice-asr-stream-abort",
-  /**
-   * §5.6 系统级听写（2026-11-08）：Trigger（main→renderer 事件，右 ⌥+右 ⌘ 弦触发，
-   * main 已按前台 App 判定 target=composer|global）→ InsertText（renderer→main
-   * invoke，全局会话终稿注入前台 App）→ TriggerState（main→renderer 事件，输入监控
-   * 权限态变化）。详见 contracts/voice.ts 系统级听写块。
-   */
-  VoiceGlobalTrigger: "drora:voice-global-trigger",
-  VoiceGlobalInsertText: "drora:voice-global-insert-text",
-  VoiceGlobalTriggerState: "drora:voice-global-trigger-state",
-  /** §5.6：renderer→main invoke——开关驱动 key-tap helper 启停（关闭=零常驻进程）。 */
-  VoiceGlobalTriggerSetEnabled: "drora:voice-global-trigger-set-enabled",
-  /**
    * Renderer → Main：`<webview>` guest dom-ready 后上报 webContentsId，
    * main 用 BrowserGuestManager attach 该 guest（fire-and-forget）。CDP-on-guest pivot。
    */
@@ -615,6 +580,8 @@ export const PlatformChannels = {
   ExecuteDesktopCommand: "drora:execute-desktop-command",
   /** Renderer → Main：同步应用菜单语言，用于重建原生菜单 */
   SetApplicationLocale: "drora:set-application-locale",
+  /** Renderer → Main：保存 Agent 回复语言（空串清除）；Main 写盘后推送给各窗口 Host */
+  SetReplyLanguage: "drora:set-reply-language",
   /** Renderer → Main：同步标题栏亮暗色，用于原生窗口控制按钮配色 */
   SetTitleBarTheme: "drora:set-title-bar-theme",
   /** Renderer → Main：迁移旧版 Common MCP 配置 */
@@ -706,8 +673,6 @@ export interface CodingPlanWebviewLangChangeDetail {
 /** 内部传输频道。用于 MessagePort 转发等框架级通信。 */
 export const InternalChannels = {
   DatabaseStartupState: "drora:database-startup-state",
-  /** host → main：Start Plan 人机验证采集结果（按 requestId 关联） */
-  CaptchaSolveResult: "captcha-solve-result",
   DatabaseStartupControl: "drora:database-startup-control",
   /** main → renderer 转发 MessagePort（通过 webContents.postMessage） */
   ServicePort: "drora:service-port",
@@ -726,9 +691,9 @@ export const InternalChannels = {
 } as const;
 
 /** @deprecated `/ws` 已忽略该头；保留常量仅供旧客户端兼容。 */
-export const DRORA_RPC_CLIENT_MODE_HEADER = "x-zcode-rpc-client-mode";
+export const ZCODE_RPC_CLIENT_MODE_HEADER = "x-zcode-rpc-client-mode";
 /** desktop 先经受保护 HTTP endpoint 申请，再在 `/ws/host` 握手时一次性消费。 */
-export const DRORA_RPC_HOST_CAPABILITY_HEADER = "x-zcode-rpc-host-capability";
+export const ZCODE_RPC_HOST_CAPABILITY_HEADER = "x-zcode-rpc-host-capability";
 
 // ============================================================================
 // 进程间消息类型 —— main ↔ host process 之间的 postMessage
@@ -786,8 +751,6 @@ export const HostMessageTypes = {
   OffPeakRun: "off-peak-run",
   /** main → host：browser-use 命令执行结果（CDP 执行完回传，按 requestId 关联） */
   BrowserExecuteResult: "browser-execute-result",
-  /** main → host：Start Plan 人机验证凭证采集结果（隐藏窗口 SDK 执行完回传，按 requestId 关联） */
-  CaptchaSolveResult: "captcha-solve-result",
   /** main → host：本地视频 canonical path 授权结果 */
   LocalMediaPreviewPathAuthorizeResult: "local-media-preview-path-authorize-result",
   /** main → host：插件 UI 沙箱登记结果（PluginSandboxRegisterResultPayload） */
@@ -804,6 +767,8 @@ export const HostMessageTypes = {
   NetworkCapture: "network-capture",
   /** main → host：Main 的实时界面语言变化（Host 用于 Drora endpoint 的 X-Client-Language） */
   ApplicationLocaleChanged: "application-locale-changed",
+  /** main → host：Agent 回复语言变化（Host 内存持有，应答 CLI 的 session/readReplyLanguage） */
+  ReplyLanguageChanged: "reply-language-changed",
 } as const;
 
 /** host process → main process 的反馈消息类型 */
@@ -836,8 +801,6 @@ export const HostResponseTypes = {
   Log: "log",
   /** host 内拉起新的 agent 子进程 */
   AgentProcessSpawned: "agent-process-spawned",
-  /** host → main：请求 main 隐藏窗口采集 Start Plan 人机验证凭证 */
-  CaptchaSolveRequest: "captcha-solve-request",
   /** host 内 agent runtime 首次通过模型执行门禁 */
   AgentProcessReady: "agent-process-ready",
   /** host 内的 agent 子进程退出 */
@@ -1385,62 +1348,6 @@ export interface PlatformChannelMap {
     } | null;
   };
   // CDP-on-guest pivot：renderer `<webview>` 上报 guest webContentsId → main attach。
-  [PlatformChannels.VoiceVendorProxyFetch]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyFetchRequest;
-    response: import("./contracts/voice.js").VoiceVendorProxyFetchResponse;
-  };
-  [PlatformChannels.VoiceVendorProxyStreamStart]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyFetchRequest;
-    response: { streamId: string };
-  };
-  [PlatformChannels.VoiceVendorProxyStreamChunk]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyStreamChunkFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceVendorProxyStreamAbort]: {
-    request: import("./contracts/voice.js").VoiceVendorProxyStreamAbortRequest;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamStart]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamStartRequest;
-    response: { streamId: string };
-  };
-  [PlatformChannels.VoiceAsrStreamAudio]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamAudioChunk;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamTranscript]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamTranscriptFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamState]: {
-    request: import("./contracts/voice.js").VoiceAsrStreamStateFrame;
-    response: void;
-  };
-  [PlatformChannels.VoiceAsrStreamAbort]: {
-    request: { streamId: string };
-    response: void;
-  };
-  // §5.6 系统级听写：main→renderer 事件（弦触发 + main 判定的 target）。
-  [PlatformChannels.VoiceGlobalTrigger]: {
-    request: import("./contracts/voice.js").VoiceGlobalTriggerEvent;
-    response: void;
-  };
-  // §5.6：renderer→main invoke——全局会话终稿注入前台 App。
-  [PlatformChannels.VoiceGlobalInsertText]: {
-    request: { text: string };
-    response: import("./contracts/voice.js").VoiceGlobalInsertResult;
-  };
-  // §5.6：main→renderer 事件——输入监控权限态（denied→引导，granted→恢复监听）。
-  [PlatformChannels.VoiceGlobalTriggerState]: {
-    request: import("./contracts/voice.js").VoiceGlobalTriggerStateFrame;
-    response: void;
-  };
-  // §5.6：renderer→main invoke——开关驱动 key-tap helper 启停。
-  [PlatformChannels.VoiceGlobalTriggerSetEnabled]: {
-    request: { enabled: boolean };
-    response: import("./contracts/voice.js").VoiceGlobalTriggerStateFrame;
-  };
   [PlatformChannels.BrowserViewAttachGuest]: {
     request: {
       key: string;
@@ -1607,6 +1514,10 @@ export interface PlatformChannelMap {
   };
   [PlatformChannels.SetApplicationLocale]: {
     request: Locale;
+    response: void;
+  };
+  [PlatformChannels.SetReplyLanguage]: {
+    request: string;
     response: void;
   };
   [PlatformChannels.SetTitleBarTheme]: {

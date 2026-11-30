@@ -6,9 +6,9 @@ describe("resolveDefaultEmbeddedSearchBackend", () => {
     expect(
       resolveDefaultEmbeddedSearchBackend({
         env: {
-          DRORA_BFS_BINARY: "/opt/drora/tools/bfs/bfs",
-          DRORA_RG_BINARY: "/opt/drora/tools/ripgrep/rg",
-          DRORA_UGREP_BINARY: "/opt/drora/tools/ugrep/ugrep",
+          ZCODE_BFS_BINARY: "/opt/drora/tools/bfs/bfs",
+          ZCODE_RG_BINARY: "/opt/drora/tools/ripgrep/rg",
+          ZCODE_UGREP_BINARY: "/opt/drora/tools/ugrep/ugrep",
         },
       }),
     ).toEqual({
@@ -31,7 +31,7 @@ describe("resolveDefaultEmbeddedSearchBackend", () => {
   it("preserves the explicit internal CLI compatibility override", () => {
     expect(
       resolveDefaultEmbeddedSearchBackend({
-        env: { DRORA_EMBEDDED_SEARCH_COMMAND: "/tmp/drora-test" },
+        env: { ZCODE_EMBEDDED_SEARCH_COMMAND: "/tmp/drora-test" },
       }),
     ).toEqual({
       kind: "internal-cli",

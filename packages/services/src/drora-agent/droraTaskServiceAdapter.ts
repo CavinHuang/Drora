@@ -39,7 +39,7 @@ import {
   resolveWorkspaceKey,
   resolveDroraVisibleSessionTitle,
   textFromDroraMessageParts,
-  DRORA_AGENT_PROVIDER,
+  ZCODE_AGENT_PROVIDER,
   droraBackgroundTaskNotificationFailureText,
   droraBackgroundTaskNotificationToolUpdateStatus,
   appendDroraStreamingToolInputDelta,
@@ -121,7 +121,6 @@ import {
   type DroraUserInputRequestParams,
   type DroraUserInputResponse,
   type DroraAgentMcpServer,
-  normalizeDroraTaskMode,
 } from "@drora/shared";
 import type {
   DroraTaskListQuery,
@@ -217,7 +216,7 @@ type DroraTerminalStreamEvent =
   | Extract<DroraStreamEvent, { type: "task_complete" }>
   | Extract<DroraStreamEvent, { type: "task_error" }>;
 
-const GLM_PROVIDER: DroraProvider = DRORA_AGENT_PROVIDER;
+const GLM_PROVIDER: DroraProvider = ZCODE_AGENT_PROVIDER;
 const EMPTY_SLASH_COMMANDS: DroraSlashCommand[] = [];
 const logger = createServiceLogger("drora-task-service");
 const ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
@@ -244,7 +243,7 @@ function formatDroraAgentLogDate(now: Date): string {
 }
 
 function resolveDroraAgentCurrentLogFilePath(now = new Date()): string {
-  const configuredLogDir = process.env.DRORA_LOG_DIR?.trim();
+  const configuredLogDir = process.env.ZCODE_LOG_DIR?.trim();
   const logDir = configuredLogDir || join(homedir(), ".drora", "cli", "log");
   return join(logDir, `drora-${formatDroraAgentLogDate(now)}.jsonl`);
 }
@@ -307,7 +306,7 @@ export function createDroraTaskServiceAdapter(
     throw Object.assign(
       new Error(`Drora task service adapter does not support IDroraTaskService.${name} yet.`),
       {
-        code: "DRORA_AGENT_UNSUPPORTED_LEGACY_TASK_METHOD",
+        code: "ZCODE_AGENT_UNSUPPORTED_LEGACY_TASK_METHOD",
       },
     );
   }
@@ -1011,7 +1010,7 @@ export function createDroraTaskServiceAdapter(
     const target = taskTargets.get(taskId);
     if (!target) {
       throw Object.assign(new Error(`Drora session target is not loaded: ${taskId}`), {
-        code: "DRORA_SESSION_TARGET_NOT_FOUND",
+        code: "ZCODE_SESSION_TARGET_NOT_FOUND",
       });
     }
     return target;
@@ -1334,9 +1333,6 @@ export function createDroraTaskServiceAdapter(
       workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
     };
     rememberTaskTarget(target);
-    // 上游 3.16.1 移除了 pending overlay 子系统（applyOverlayToMeta/TaskOverlay 随上游
-    // 删除，工作树已无定义），此处随上游直接返回 snapshot 投影；mode 保留 Drora 的
-    // canonical 归一（与 UI droraSessionProjection 同语义，legacy 会话入索引前统一）。
     return {
       taskId: snapshot.session.sessionId,
       traceId: snapshot.session.traceId ?? generateTraceId(snapshot.session.sessionId),
@@ -1345,7 +1341,7 @@ export function createDroraTaskServiceAdapter(
       workspaceIdentity: snapshot.session.workspace.workspaceIdentity,
       createdAt: snapshot.session.createdAt,
       updatedAt: snapshot.session.updatedAt,
-      mode: normalizeDroraTaskMode(fromDroraMode(snapshot.session.mode)),
+      mode: fromDroraMode(snapshot.session.mode),
       model: formatTaskMetaModelSelectionFromSnapshot(snapshot),
       thoughtLevel: snapshot.settings.thoughtLevel.current,
       provider: GLM_PROVIDER,
@@ -1356,7 +1352,7 @@ export function createDroraTaskServiceAdapter(
             ...(snapshot.projection.lastError.detail
               ? { detail: snapshot.projection.lastError.detail }
               : {}),
-            // service snapshot 是 mobile replayable/cold task meta 的来源，不能
+            // 修复原因：service snapshot 是 mobile replayable/cold task meta 的来源，不能
             // 让它与 UI 直接投影的 lastError 产生归因漂移。
             ...(snapshot.projection.lastError.attribution
               ? { attribution: snapshot.projection.lastError.attribution }
@@ -2993,6 +2989,30 @@ export function createDroraTaskServiceAdapter(
       return result;
     },
 
+    async previewArchivedTaskDeletions({ tasks }) {
+      const preview = options.droraAgentService.previewSessionDeletions;
+      if (!preview) throw new Error("session-data.unavailable");
+      if (!tasks.length) return { results: [] };
+      const archived = await Promise.all(tasks.map((task) => taskIndexRepo.isTaskArchived(task)));
+      const { results } = await preview({
+        items: tasks.map((task) => ({
+          sessionId: task.taskId,
+          workspace: normalizeWorkspaceParams(task),
+        })),
+      });
+      // 未归档判定与单项预检一致：已在删除或已完成的续删不受归档状态影响。
+      return {
+        results: results.map((result, index) =>
+          "preview" in result &&
+          !archived[index] &&
+          !result.preview.completed &&
+          !result.preview.incomplete
+            ? { preview: { ...result.preview, blockedReason: "not-archived" as const } }
+            : result,
+        ),
+      };
+    },
+
     async permanentlyDeleteArchivedTask(params) {
       const execute = options.droraAgentService.executeSessionDeletion;
       if (!execute) throw new Error("session-data.unavailable");
@@ -3378,11 +3398,11 @@ function toDroraMode(mode: DroraTaskMode | undefined): DroraSessionMode | undefi
     case "dontAsk":
       return "yolo";
     case "auto":
+      return "auto";
+    case "build":
     case "default":
     case "acceptEdits":
-    case "build":
     case "autoEdit":
-      // 会话级 auto（全 deny 保留模式）不进任务 wire 面，按原版投影为 build。
       return "build";
     default:
       return undefined;
@@ -5533,7 +5553,7 @@ function apiRetryFromSessionInfoPayload(
     return runtimeRetry;
   }
 
-  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).drora).apiRetry);
+  const metaRetry = normalizeDroraApiRetryStatus(asRecord(asRecord(payload._meta).zcode).apiRetry);
   if (metaRetry !== undefined) {
     return metaRetry;
   }

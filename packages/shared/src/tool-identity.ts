@@ -1,4 +1,4 @@
-export const DRORA_KNOWN_TOOL_NAMES = [
+export const ZCODE_KNOWN_TOOL_NAMES = [
   "Read",
   "Write",
   "Edit",
@@ -37,12 +37,8 @@ export const DRORA_KNOWN_TOOL_NAMES = [
   // wire 名就是 snake_case 的 submit_result（仓库里唯一一个），下划线必须字面在场：
   // 未登记时 UI identity 退回 unknown，动态工作流 actor 的提交会落到 raw fallback renderer。
   "submit_result",
-  // 文生图内置工具（specs/model-capabilities.md §6）：未登记时 identity 回 unknown、
-  // 消息流落 raw fallback 卡，node_repl_images 展示载荷（图片内联）没有任何渲染器
-  // 消费——用户只见「Image saved to: <path>」文本，看不到生成的图（§12 修复 F-1）。
-  "generate_image",
   // 修复（2026-11-14，v3.18.0 S4 段门复跑归因）：上游 v3.18.0 新增的内置工具族未随
-  // 合并登记本表——core 的 builtInTools parity 测试（generate-image-tool-identity）
+  // 合并登记本表——core 的 builtInTools parity 测试（built-in-tools-tool-identity）
   // 如实拦截（identity 回 unknown ⇒ raw fallback 卡）。分三组登记：
   // ① 会话控制 12 工具（S2 会话控制域，wire 见 drora-protocol-v4）：其中
   //    ListSessions/ReadSession/SendToSession/WaitSessions 四件 UI 已按名分流到
@@ -69,7 +65,7 @@ export const DRORA_KNOWN_TOOL_NAMES = [
   "SuggestPluginInstall",
 ] as const;
 
-export type DroraKnownToolName = (typeof DRORA_KNOWN_TOOL_NAMES)[number];
+export type DroraKnownToolName = (typeof ZCODE_KNOWN_TOOL_NAMES)[number];
 
 export type DroraToolFamily =
   | "file-read"
@@ -87,7 +83,6 @@ export type DroraToolFamily =
   | "message"
   | "task-control"
   | "node-repl"
-  | "image-generation"
   | "plugin"
   | "workflow";
 
@@ -120,8 +115,7 @@ const TOOL_FAMILY_BY_NAME: Record<DroraKnownToolName, DroraToolFamily> = {
   mcp__node_repl__js: "node-repl",
   mcp__node_repl__js_reset: "node-repl",
   mcp__node_repl__js_add_node_module_dir: "node-repl",
-  generate_image: "image-generation",
-  // v3.18.0 新增工具族归属（登记原因见上方 DRORA_KNOWN_TOOL_NAMES 注释块）：
+  // v3.18.0 新增工具族归属（登记原因见上方 ZCODE_KNOWN_TOOL_NAMES 注释块）：
   // 会话控制 12 工具统一 session-control family（4 件 UI 按名优先分流不受影响，
   // 其余走 resolveRenderer default 的通用 FallbackToolCallBlock）。
   ListSessions: "session-control",
@@ -150,7 +144,7 @@ const TOOL_FAMILY_BY_NAME: Record<DroraKnownToolName, DroraToolFamily> = {
 };
 
 const TOOL_NAME_BY_LOWER = new Map<string, DroraKnownToolName>(
-  DRORA_KNOWN_TOOL_NAMES.map((toolName) => [toolName.toLowerCase(), toolName]),
+  ZCODE_KNOWN_TOOL_NAMES.map((toolName) => [toolName.toLowerCase(), toolName]),
 );
 
 export function normalizeDroraToolName(

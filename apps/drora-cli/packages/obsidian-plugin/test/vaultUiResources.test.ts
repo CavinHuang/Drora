@@ -75,8 +75,8 @@ async function withClient<T>(
     cwd: packageRoot,
     stderr: "pipe",
     env: {
-      DRORA_DATA_BASE_DIR: fixture.dataBaseDir,
-      DRORA_PLUGIN_DATA: fixture.pluginDataDir,
+      ZCODE_DATA_BASE_DIR: fixture.dataBaseDir,
+      ZCODE_PLUGIN_DATA: fixture.pluginDataDir,
     },
   });
   const client = new Client(

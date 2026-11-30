@@ -178,7 +178,7 @@ const api = Object.freeze({
     if (result.isError) throw new Error("External link was denied");
   },
 });
-Object.defineProperty(window, "drora", { value: api, writable: false, configurable: false });
+Object.defineProperty(window, "zcode", { value: api, writable: false, configurable: false });
 const openAnchor = (event: MouseEvent) => {
   if (event.defaultPrevented || (event.button !== 0 && event.button !== 1)) return;
   const anchor = event.composedPath().find((node) => node instanceof HTMLAnchorElement);

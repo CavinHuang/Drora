@@ -259,13 +259,13 @@ it.skipIf(process.platform === "win32")(
           USERPROFILE: directory,
           APPDATA: directory,
           LOCALAPPDATA: directory,
-          DRORA_ENV: "test",
-          DRORA_DATA_BASE_DIR: directory,
-          DRORA_STORAGE_DIR: join(directory, "storage"),
-          DRORA_SESSION_DB_PATH: database,
-          DRORA_BUILTIN_PROVIDER_CONFIG_FILE: join(directory, "builtin.json"),
-          DRORA_PERSONAL_PROVIDER_CONFIG_FILE: join(directory, "personal.json"),
-          DRORA_MODEL_TELEMETRY_ENABLED: "false",
+          ZCODE_ENV: "test",
+          ZCODE_DATA_BASE_DIR: directory,
+          ZCODE_STORAGE_DIR: join(directory, "storage"),
+          ZCODE_SESSION_DB_PATH: database,
+          ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: join(directory, "builtin.json"),
+          ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: join(directory, "personal.json"),
+          ZCODE_MODEL_TELEMETRY_ENABLED: "false",
         },
       },
     );
@@ -451,13 +451,13 @@ it("denies a background session approval immediately in headless mode (SCT08)", 
           USERPROFILE: directory,
           APPDATA: directory,
           LOCALAPPDATA: directory,
-          DRORA_ENV: "test",
-          DRORA_DATA_BASE_DIR: directory,
-          DRORA_STORAGE_DIR: join(directory, "storage"),
-          DRORA_SESSION_DB_PATH: database,
-          DRORA_BUILTIN_PROVIDER_CONFIG_FILE: join(directory, "builtin.json"),
-          DRORA_PERSONAL_PROVIDER_CONFIG_FILE: join(directory, "personal.json"),
-          DRORA_MODEL_TELEMETRY_ENABLED: "false",
+          ZCODE_ENV: "test",
+          ZCODE_DATA_BASE_DIR: directory,
+          ZCODE_STORAGE_DIR: join(directory, "storage"),
+          ZCODE_SESSION_DB_PATH: database,
+          ZCODE_BUILTIN_PROVIDER_CONFIG_FILE: join(directory, "builtin.json"),
+          ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: join(directory, "personal.json"),
+          ZCODE_MODEL_TELEMETRY_ENABLED: "false",
         },
         stdio: ["ignore", "pipe", "pipe"],
         timeout: 60_000,
@@ -476,7 +476,10 @@ it("denies a background session approval immediately in headless mode (SCT08)", 
     if (providerError) throw providerError;
     assert.deepEqual({ code, signal }, { code: 0, signal: null }, stderr);
     assert.match(stdout, /E2E_SCT08_HEADLESS_ACTOR_DONE/);
-    assert.match(await backgroundResult.promise, /No permission client configured for Write/);
+    assert.match(
+      await backgroundResult.promise,
+      /Drora requested permissions to write to .+, but you haven't granted it yet\./,
+    );
     await assert.rejects(access(file), { code: "ENOENT" });
     passed = true;
   } finally {

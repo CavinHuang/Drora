@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- shared node_repl host 的 worker、CUA bridge 和生命周期必须保持同一边界。 */
-import { resolve } from "node:path";
+import { access } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { INVALID_PARAMS, Server, type Tool } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -15,6 +16,15 @@ import {
   type NodeReplRunResult,
 } from "@drora/core/repl";
 import { createComputerUseRuntime, type ComputerUseRuntime } from "@drora/drora-cua";
+import {
+  startInProcessComputerUseBroker,
+  type InProcessComputerUseBroker,
+} from "@drora/drora-cua/broker/in-process";
+import {
+  BROKER_SOCKET_ENV,
+  IN_PROCESS_BROKER_SOCKET,
+  mintBrokerSocketPath,
+} from "@drora/drora-cua/broker/socketPath";
 // 只加载 broker 协议常量；shared 总入口会初始化无关领域的 schema。
 import {
   NODE_REPL_BROWSER_BROKER_SOCKET_ENV,
@@ -37,7 +47,6 @@ import {
   type NodeReplCuaBrokerConnection,
 } from "./cua-bridge.js";
 import { createNodeReplCuaBroker, type NodeReplCuaBroker } from "./cua-broker.js";
-import { createNoProgressGuard } from "./no-progress-guard.js";
 import {
   isDirectMcpEntrypoint,
   installNodeReplProcessGuards,
@@ -53,14 +62,26 @@ import {
 
 const MAX_SYNC_TIMEOUT_MS = 120_000;
 const UNTRUSTED_SESSION_KEY = "__unscoped__";
-const WORKER_KIND = "drora-node-repl-call";
-export const NODE_REPL_MCP_PROCESS_TITLE = "drora-node-repl-mcp";
-const pluginRoot = process.env.DRORA_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
+// 对齐修复：恢复官方字面量。官方插件包 node-repl-host 0.7.0 dist/mcp/server.js
+// @4870294：`var WORKER_KIND = "zcode-node-repl-call";`。该值仅为 workerData.kind 的
+// 进程内部标记，producer（executeJsInWorker 组装）与 consumer（isWorkerCallData
+// 校验）同文件闭合，全仓 rg 无其他引用与测试断言，恢复零外部影响。
+const WORKER_KIND = "zcode-node-repl-call";
+// 对齐修复：恢复官方字面量。官方插件包 node-repl-host 0.7.0 dist/mcp/server.js
+// @4870336：`var NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";`。该值是 ps 可见的
+// 进程内部标识（main() 内 setNodeReplMcpProcessTitle 写入 process.title），非 UI/模型文案；
+// 唯一外部消费方是 desktop E2E multisession 测试的 isNodeReplProcessCommand 断言，已成对同步。
+export const NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";
+const pluginRoot = process.env.ZCODE_PLUGIN_ROOT ?? process.env.CLAUDE_PLUGIN_ROOT ?? process.cwd();
 // CUA 与 Browser Use 共用 node_repl host，但文档和 native 依赖必须按领域隔离；
 // 否则 CUA skill 会因为 host root 恰好来自 Browser Use 而再次产生隐式依赖。
 const browserDocumentationRoot = resolve(pluginRoot, "docs");
 const cuaDocumentationRoot = resolve(
-  process.env.DRORA_CUA_PLUGIN_ROOT ?? pluginRoot,
+  // 对齐修复：官方 node-repl host 只读官方名 ZCODE_CUA_PLUGIN_ROOT（官方插件包
+  // node-repl-host 0.7.0 dist/mcp/server.js @4870557：`cuaDocumentationRoot = resolve4(
+  // process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot, "docs")`，全 bundle 无 DRORA_ 名）。
+  // 我方宿主与 producer（built-in-node-repl.ts）同步归一，消除官方没有的同进程双名并存面。
+  process.env.ZCODE_CUA_PLUGIN_ROOT ?? pluginRoot,
   "docs",
 );
 const jsInputSchema = z
@@ -186,12 +207,9 @@ export function createNodeReplMcpRuntime(
     cuaRuntime?: ComputerUseRuntime;
     /** Drora 主进程浏览器 broker 的地址和 token；默认从环境变量读取（测试注入假 broker）。 */
     browserBrokerUpstream?: NodeReplBrowserBrokerUpstream;
-    writeStderr?: (text: string) => void;
   } = {},
 ): NodeReplMcpRuntime {
   const executeJs = input.executeJs ?? executeJsInWorker;
-  const writeStderr = input.writeStderr ?? ((text: string) => void process.stderr.write(text));
-  const noProgressGuard = createNoProgressGuard();
   const cuaRuntime =
     input.cuaRuntime ?? captureComputerUseRuntimeFromEnvironment();
   // 本次调用的可信事实只由主线程的两个 broker 记进账本（20-node-repl-call-ledger.md）。
@@ -276,16 +294,7 @@ export function createNodeReplMcpRuntime(
                 }
               : {}),
           });
-          const result = toMcpRunResult(run, call.facts);
-          const hint = noProgressGuard.observe({ requestMeta, code: args.code, result });
-          if (hint) {
-            result.content.push({ type: "text", text: hint.text });
-            writeStderr(
-              `[node_repl] no-progress hint kind=${hint.kind} count=${hint.count} ` +
-                `session=${String(requestMeta.session_id)} turn=${String(requestMeta.turn_id)}\n`,
-            );
-          }
-          return result;
+          return toMcpRunResult(run, call.facts);
         } finally {
           call.close();
           activeCalls.delete(callController);
@@ -379,7 +388,11 @@ function invalidParams(message: string): never {
 }
 
 function buildRequestMeta(meta: Record<string, unknown> | undefined): NodeReplRequestMeta {
-  const parsed = requestContextSchema.safeParse(meta?.["com.drora/request-context"]);
+  // 对齐修复：官方 node-repl host 读官方键名 com.zcode/request-context（官方插件包
+  // 0.6.0~0.7.0 dist/mcp/server.js buildRequestMeta 同款语句，0.7.0 键字面量 @4879912）。
+  // 该键是跨进程 wire 契约，客户端写方（adapters/src/mcp mcpRequestMeta）已同步归一，
+  // 官方 client 发来的 _meta 也能被本 host 读到，互操作不再撕裂（台账 16 键族残余收口）。
+  const parsed = requestContextSchema.safeParse(meta?.["com.zcode/request-context"]);
   // 安全边界：顶层 MCP _meta 是第三方可扩展字段，不能成为 Drora session 路由凭据。
   // 只有 host client 写入的命名空间会进入 Browser bridge；旧 client 的普通 JS 仍可执行。
   return parsed.success ? parsed.data : {};
@@ -453,13 +466,80 @@ if (!isMainThread && isWorkerCallData(workerData)) {
 export function captureComputerUseRuntimeFromEnvironment(
   env: NodeJS.ProcessEnv = process.env,
 ): ComputerUseRuntime | undefined {
-  // R10 键归一：切段消费 ZCODE_ 名（45:2 实证），producer 注入面已切 ZCODE_；DRORA_ 旧值兜底一轮。
-  const socketPath = env.ZCODE_CUA_PERMISSION_BROKER_SOCKET?.trim() ?? env.DRORA_CUA_PERMISSION_BROKER_SOCKET?.trim();
+  const socketPath = env[BROKER_SOCKET_ENV]?.trim();
   if (!socketPath) return undefined;
+  if (socketPath === IN_PROCESS_BROKER_SOCKET) {
+    return createInProcessComputerUseRuntime(env);
+  }
   return createComputerUseRuntime({
     brokerSocketPath: socketPath,
-    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim() ?? env.DRORA_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
+    refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),
   });
+}
+
+/**
+ * 独立 CLI 形态：broker 跑在本进程，首次 CUA 调用才加载 native addon 并监听。
+ * 启动失败直接抛给本次调用（模型能看到真实原因），不缓存失败，下次调用重试。
+ * ensureBrokerAvailable 置空，避免 SDK 默认的 standalone 懒启动去 open 外部 Helper。
+ */
+export function createInProcessComputerUseRuntime(
+  env: NodeJS.ProcessEnv,
+  start: (socketPath: string, env: NodeJS.ProcessEnv) => Promise<InProcessComputerUseBroker> = async (
+    socketPath,
+    brokerEnv,
+  ) =>
+    startInProcessComputerUseBroker({
+      socketPath,
+      env: brokerEnv,
+      addonPath: await findSeededCuaAddon(brokerEnv.ZCODE_CUA_PLUGIN_ROOT),
+    }),
+): ComputerUseRuntime {
+  const brokerEnv = { ...env };
+  delete brokerEnv[BROKER_SOCKET_ENV];
+  const socketPath = mintBrokerSocketPath({ env: brokerEnv });
+  let broker: Promise<InProcessComputerUseBroker> | undefined;
+  const ensureBroker = (): Promise<InProcessComputerUseBroker> => {
+    if (broker) return broker;
+    const starting = start(socketPath, brokerEnv);
+    broker = starting;
+    starting.catch(() => {
+      if (broker === starting) broker = undefined;
+    });
+    return starting;
+  };
+  const runtime = createComputerUseRuntime({
+    brokerSocketPath: socketPath,
+    ensureBrokerAvailable: async () => {},
+    env: brokerEnv,
+  });
+  return {
+    execute: async (input) => {
+      await ensureBroker();
+      return runtime.execute(input);
+    },
+    closeSession: (context) => runtime.closeSession(context),
+    dispose: async () => {
+      await runtime.dispose();
+      const running = broker;
+      broker = undefined;
+      const started = await running?.catch(() => undefined);
+      await started?.stop();
+    },
+  };
+}
+
+const SEEDED_CUA_ADDON_PATH = ["native", "ax_native.node"] as const;
+
+/** SEA 发布物把 addon seed 到插件根。源码运行没有这份文件，需要用 ZCODE_CUA_HELPER_ADDON 指定。 */
+export async function findSeededCuaAddon(pluginRoot: string | undefined): Promise<string | undefined> {
+  if (!pluginRoot) return undefined;
+  const candidate = join(pluginRoot, ...SEEDED_CUA_ADDON_PATH);
+  try {
+    await access(candidate);
+    return candidate;
+  } catch {
+    return undefined;
+  }
 }
 
 function isWorkerCallData(value: unknown): value is WorkerCallData {

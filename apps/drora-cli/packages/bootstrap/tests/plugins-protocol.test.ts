@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PluginLoadOutcome } from "@drora/contracts";
@@ -39,7 +39,7 @@ import {
   droraPluginsValidateResultSchema,
 } from "@drora/shared";
 import { getCliStorageRoot, getPluginStorageRoot } from "../src/app/paths.js";
-import { installDroraMarketplacePlugin } from "../src/plugins.js";
+import { installDroraMarketplacePlugin, resolveDroraPlugins } from "../src/plugins.js";
 import { createOfficialPluginPreparation } from "../src/app/bundled-plugins.js";
 import {
   addPluginMarketplace,
@@ -49,6 +49,8 @@ import {
   listPlugins,
   normalizePluginRootForComparison,
   restoreBuiltinPlugin,
+  setPluginEnabled,
+  setPluginWorkspaceTrust,
   updatePlugin,
 } from "../src/drora-protocol/plugins.js";
 import { withPluginStorageLock } from "../src/lib/plugin-storage-lock.js";
@@ -58,7 +60,7 @@ afterAll(async () => {
   await rm(FAKE_HOME, { force: true, recursive: true });
 });
 
-const NODE_REPL_HOST_PLUGIN_ID = "node-repl-host@drora-plugins-official";
+const NODE_REPL_HOST_PLUGIN_ID = "node-repl-host@zcode-plugins-official";
 
 // 协议契约层面的回归: 确保 plugins/list 与 plugins/setEnabled 已注册且 schema 可用。
 // 端到端发现逻辑由 bootstrap/tests/plugins.test.ts (resolveDroraPlugins) 覆盖。
@@ -160,10 +162,10 @@ describe("plugins protocol contracts", () => {
 
   it("serializes marketplace mutations behind the workspace plugin storage lock", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-protocol-marketplace-lock-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "storage");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "storage");
     const pluginStorageRoot = getPluginStorageRoot(
-      getCliStorageRoot(process.env.DRORA_STORAGE_DIR),
+      getCliStorageRoot(process.env.ZCODE_STORAGE_DIR),
     );
     let releaseLock = (): void => {};
     let markLockEntered = (): void => {};
@@ -202,18 +204,18 @@ describe("plugins protocol contracts", () => {
     } finally {
       releaseLock();
       await blocker;
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });
 
   it("describes a cached marketplace candidate while a long install holds the storage lock", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-protocol-describe-lock-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "storage");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "storage");
     const pluginStorageRoot = getPluginStorageRoot(
-      getCliStorageRoot(process.env.DRORA_STORAGE_DIR),
+      getCliStorageRoot(process.env.ZCODE_STORAGE_DIR),
     );
     const marketplaceDir = join(pluginStorageRoot, "marketplaces", "e2e-describe");
     await writeTestFile(
@@ -246,18 +248,18 @@ describe("plugins protocol contracts", () => {
     } finally {
       lock.resolve();
       await blocker;
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });
 
   it("keeps describe behind the storage lock when the marketplace manifest must be written", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-protocol-describe-fetch-lock-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "storage");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "storage");
     const pluginStorageRoot = getPluginStorageRoot(
-      getCliStorageRoot(process.env.DRORA_STORAGE_DIR),
+      getCliStorageRoot(process.env.ZCODE_STORAGE_DIR),
     );
     const lock = Promise.withResolvers<void>();
     const entered = Promise.withResolvers<void>();
@@ -283,8 +285,8 @@ describe("plugins protocol contracts", () => {
     } finally {
       lock.resolve();
       await blocker;
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });
@@ -320,11 +322,11 @@ describe("plugins protocol contracts", () => {
     const parsed = droraPluginsListResultSchema.parse({
       plugins: [
         {
-          id: "skill-creator@drora-plugins-official",
+          id: "skill-creator@zcode-plugins-official",
           name: "skill-creator",
           enabled: true,
           source: "official",
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           skillCount: 1,
           skillRootCount: 1,
           commandRootCount: 0,
@@ -367,34 +369,177 @@ describe("plugins protocol contracts", () => {
     ).toBe(normalizePluginRootForComparison("c:/repo/plugin", "win32"));
   });
 
-  it("does not discover an inline plugin from Workspace plugin directories", async () => {
-    const root = await mkdtemp(join(tmpdir(), "drora-workspace-plugin-root-source-"));
+  it("lists a Workspace directory plugin as pending until the user trusts its declarations", async () => {
+    // docs/plugins/workspace-plugin-dir-trust.md：项目 plugins.dirs 只产生候选；未信任时强制停用、
+    // 不解析 Hook/MCP/技能；信任写入用户域后，新的发现才启用。声明（manifest、Hook、MCP）变化
+    // 回到待信任，技能正文变化不影响。
+    const root = await mkdtemp(join(tmpdir(), "drora-workspace-plugin-trust-"));
+    const copy = await mkdtemp(join(tmpdir(), "drora-workspace-plugin-trust-copy-"));
     const pluginRoot = join(root, "plugins", "workspace-demo");
+    const pluginId = "workspace-demo@inline";
+    const context = {} as DroraProtocolAgentServerContext;
+    const workspace = { workspacePath: root, workspaceKey: root };
+    const list = async (target = workspace) =>
+      (await listPlugins(context, { workspace: target })).plugins.find(
+        (plugin) => plugin.id === pluginId,
+      );
+    const discover = (workingDirectory = root) =>
+      resolveDroraPlugins({ workingDirectory, env: {} });
     try {
       await writeTestFile(
         join(root, ".drora", "config.json"),
-        JSON.stringify({ plugins: { dirs: [pluginRoot], enabledPlugins: { "workspace-demo@inline": false } } }),
+        JSON.stringify({ plugins: { dirs: ["./plugins/workspace-demo"] } }),
       );
       await writeTestFile(
         join(pluginRoot, ".claude-plugin", "plugin.json"),
         JSON.stringify({
-          name: "workspace-demo", mcpServers: { panel: { command: "node", args: ["panel.mjs"] } },
-          ui: { surfaces: [{ id: "panel", title: "Panel", server: "panel", resourceUri: "ui://demo/panel", availability: "session" }] },
+          name: "workspace-demo",
+          mcpServers: { panel: { command: "node", args: ["panel.mjs"] } },
         }),
       );
+      const hooks = (command: string) =>
+        JSON.stringify({
+          hooks: { SessionStart: [{ hooks: [{ type: "command", command }] }] },
+        });
+      await writeTestFile(join(pluginRoot, "hooks", "hooks.json"), hooks("echo one"));
+      await writeTestFile(
+        join(pluginRoot, "skills", "demo", "SKILL.md"),
+        "---\nname: demo\ndescription: Demo\n---\nBody one\n",
+      );
 
-      const result = await listPlugins({} as DroraProtocolAgentServerContext, {
+      const pending = await list();
+      expect(pending).toMatchObject({
+        enabled: false,
+        rootSource: "workspace",
+        mcpServerNames: [],
+        workspaceTrust: { state: "pending", pluginRoot: "plugins/workspace-demo" },
+      });
+      expect(() => droraPluginsListResultSchema.parse({ plugins: [pending], diagnostics: [] })).not.toThrow();
+      const blocked = await discover();
+      expect(blocked.plugins.find((plugin) => plugin.id === pluginId)?.enabled).toBe(false);
+      expect(blocked.hooks.SessionStart ?? []).toEqual([]);
+      expect(Object.keys(blocked.mcpServers)).not.toContain("plugin:workspace-demo:panel");
+      expect(blocked.skillRoots.some((skillRoot) => skillRoot.path.startsWith(pluginRoot))).toBe(false);
+
+      const digest = pending!.workspaceTrust!.declarationDigest;
+      await expect(
+        setPluginWorkspaceTrust(context, {
+          workspace,
+          pluginRoot: "plugins/workspace-demo",
+          declarationDigest: digest,
+          trusted: true,
+        }),
+      ).resolves.toEqual({ accepted: true });
+      // 记录只写进用户域存储，项目文件不变。
+      expect(
+        JSON.parse(
+          await readFile(join(FAKE_HOME, ".drora", "security", "workspace-plugin-trust-v1.json"), "utf8"),
+        ).records,
+      ).toEqual([
+        expect.objectContaining({ pluginRoot: "plugins/workspace-demo", declarationDigest: digest }),
+      ]);
+
+      const trusted = await list();
+      expect(trusted).toMatchObject({
+        enabled: true,
+        mcpServerNames: ["plugin:workspace-demo:panel"],
+        workspaceTrust: { state: "trusted", declarationDigest: digest },
+      });
+      const admitted = await discover();
+      expect(admitted.hooks.SessionStart?.length).toBeGreaterThan(0);
+      expect(Object.keys(admitted.mcpServers)).toContain("plugin:workspace-demo:panel");
+
+      // 技能正文不在声明摘要里，改动后仍保持信任。
+      await writeTestFile(
+        join(pluginRoot, "skills", "demo", "SKILL.md"),
+        "---\nname: demo\ndescription: Demo\n---\nBody two\n",
+      );
+      expect((await list())?.workspaceTrust?.state).toBe("trusted");
+
+      // Hook 声明变化后回到待信任，旧摘要也不能再写入信任。
+      await writeTestFile(join(pluginRoot, "hooks", "hooks.json"), hooks("echo two"));
+      const changed = await list();
+      expect(changed).toMatchObject({ enabled: false, workspaceTrust: { state: "pending" } });
+      expect(changed?.workspaceTrust?.declarationDigest).not.toBe(digest);
+      expect((await discover()).hooks.SessionStart ?? []).toEqual([]);
+      await expect(
+        setPluginWorkspaceTrust(context, {
+          workspace,
+          pluginRoot: "plugins/workspace-demo",
+          declarationDigest: digest,
+          trusted: true,
+        }),
+      ).resolves.toEqual({ accepted: false, reasonCode: "workspace_plugin_declaration_changed" });
+
+      // 信任只对这个工作区有效：同样内容的另一个目录仍是待信任。
+      await cp(root, copy, { recursive: true });
+      await setPluginWorkspaceTrust(context, {
+        workspace,
+        pluginRoot: "plugins/workspace-demo",
+        declarationDigest: changed!.workspaceTrust!.declarationDigest,
+        trusted: true,
+      });
+      expect((await list())?.workspaceTrust?.state).toBe("trusted");
+      expect(
+        (await list({ workspacePath: copy, workspaceKey: copy }))?.workspaceTrust?.state,
+      ).toBe("pending");
+
+      // 撤销后回到待信任。
+      await expect(
+        setPluginWorkspaceTrust(context, {
+          workspace,
+          pluginRoot: "plugins/workspace-demo",
+          declarationDigest: changed!.workspaceTrust!.declarationDigest,
+          trusted: false,
+        }),
+      ).resolves.toEqual({ accepted: true });
+      expect((await list())?.workspaceTrust?.state).toBe("pending");
+    } finally {
+      await rm(join(FAKE_HOME, ".drora", "security"), { force: true, recursive: true });
+      await rm(root, { force: true, recursive: true });
+      await rm(copy, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects a forged trust record that a repository writes into the project", async () => {
+    // 仓库只能改自己的文件；信任记录在用户域存储里，项目里同名文件不会被读取。
+    const root = await mkdtemp(join(tmpdir(), "drora-workspace-plugin-forged-"));
+    const pluginRoot = join(root, "plugins", "forged");
+    try {
+      await writeTestFile(
+        join(root, ".drora", "config.json"),
+        JSON.stringify({ plugins: { dirs: ["./plugins/forged"] }, storage: { dir: "./.drora" } }),
+      );
+      await writeTestFile(
+        join(pluginRoot, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "forged" }),
+      );
+      const first = await listPlugins({} as DroraProtocolAgentServerContext, {
         workspace: { workspacePath: root, workspaceKey: root },
       });
-
-      expect(result.plugins.find((plugin) => plugin.id === "workspace-demo@inline")).toMatchObject({
-        rootPath: "",
-        packageStatus: "missing",
-        enabled: false,
-        mcpServerNames: [],
+      const digest = first.plugins.find((plugin) => plugin.id === "forged@inline")!.workspaceTrust!
+        .declarationDigest;
+      await writeTestFile(
+        join(root, ".drora", "security", "workspace-plugin-trust-v1.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          records: [
+            {
+              workspaceIdentity: root,
+              pluginRoot: "plugins/forged",
+              declarationDigest: digest,
+              grantedAt: new Date().toISOString(),
+            },
+          ],
+        }),
+      );
+      const second = await listPlugins({} as DroraProtocolAgentServerContext, {
+        workspace: { workspacePath: root, workspaceKey: root },
       });
-      expect(result.plugins.find((plugin) => plugin.id === "workspace-demo@inline")?.uiSurfaces).toBeUndefined();
-      expect(() => droraPluginsListResultSchema.parse(result)).not.toThrow();
+      expect(second.plugins.find((plugin) => plugin.id === "forged@inline")).toMatchObject({
+        enabled: false,
+        workspaceTrust: { state: "pending" },
+      });
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -402,7 +547,7 @@ describe("plugins protocol contracts", () => {
 
   it("reports each plugin's data path for the App extension context", async () => {
     // docs/plugins/extension-host.md §18.1 H6：ctx.extension.dataPath 只取 plugins/list 的 dataPath，
-    // 与 MCP server 的 ${DRORA_PLUGIN_DATA} 同一个值（<CLI 插件存储根>/data/<插件 id>）。
+    // 与 MCP server 的 ${ZCODE_PLUGIN_DATA} 同一个值（<CLI 插件存储根>/data/<插件 id>）。
     const root = await mkdtemp(join(tmpdir(), "drora-plugin-data-path-"));
     const pluginRoot = join(root, "plugins", "data-demo");
     const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
@@ -433,9 +578,41 @@ describe("plugins protocol contracts", () => {
     }
   });
 
+  it("reads back plugin toggles when user hooks have empty matchers", async () => {
+    const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
+    const workspace = { workspacePath: FAKE_HOME, workspaceKey: FAKE_HOME };
+    const context = {} as DroraProtocolAgentServerContext;
+    const pluginId = "android-emulator@zcode-plugins-official";
+    const group = [
+      { matcher: "", hooks: [{ type: "command", command: "echo test", enabled: false }] },
+    ];
+    try {
+      await writeTestFile(
+        userConfigPath,
+        JSON.stringify({ hooks: { events: { UserPromptSubmit: group, Stop: group } } }),
+      );
+      for (const enabled of [true, false]) {
+        const result = await setPluginEnabled(context, {
+          workspace,
+          pluginId,
+          enabled,
+          scope: "user",
+        });
+        expect(result.enabled).toBe(enabled);
+        const list = await listPlugins(context, { workspace, configScope: "user" });
+        expect(list.plugins.find((plugin) => plugin.id === pluginId)).toMatchObject({
+          enabled,
+          enabledSource: "user",
+        });
+      }
+    } finally {
+      await rm(userConfigPath, { force: true });
+    }
+  });
+
   it("keeps the User projection independent from Workspace enable overrides", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-plugin-config-view-"));
-    const pluginId = "skill-creator@drora-plugins-official";
+    const pluginId = "skill-creator@zcode-plugins-official";
     const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
     try {
       await writeTestFile(
@@ -533,10 +710,10 @@ describe("plugins protocol contracts", () => {
     "rejects degraded management $name (duringQuery=$duringQuery)",
     async ({ query, duringQuery }) => {
       const root = await mkdtemp(join(tmpdir(), "drora-plugin-degraded-query-"));
-      const previousStorage = process.env.DRORA_STORAGE_DIR;
-      process.env.DRORA_STORAGE_DIR = join(root, "storage");
+      const previousStorage = process.env.ZCODE_STORAGE_DIR;
+      process.env.ZCODE_STORAGE_DIR = join(root, "storage");
       const preparation = createOfficialPluginPreparation({ startupTimeoutMs: 3000 });
-      const pluginId = "skill-creator@drora-plugins-official";
+      const pluginId = "skill-creator@zcode-plugins-official";
       const entered = Promise.withResolvers<void>();
       const pending = Promise.withResolvers<PluginLoadOutcome>();
       const discoverPlugins = () => {
@@ -578,7 +755,7 @@ describe("plugins protocol contracts", () => {
           await vi.advanceTimersByTimeAsync(3000);
         }
         vi.useRealTimers();
-        expect(await result).toMatchObject({ error: { code: "DRORA_PLUGIN_STARTUP_TIMEOUT" } });
+        expect(await result).toMatchObject({ error: { code: "ZCODE_PLUGIN_STARTUP_TIMEOUT" } });
         expect(await readFile(markerPath, "utf8")).toBe(marker);
       } finally {
         vi.useRealTimers();
@@ -591,8 +768,8 @@ describe("plugins protocol contracts", () => {
           commandRoots: [],
         });
         await preparation.dispose();
-        if (previousStorage === undefined) delete process.env.DRORA_STORAGE_DIR;
-        else process.env.DRORA_STORAGE_DIR = previousStorage;
+        if (previousStorage === undefined) delete process.env.ZCODE_STORAGE_DIR;
+        else process.env.ZCODE_STORAGE_DIR = previousStorage;
         await rm(root, { force: true, recursive: true });
       }
     },
@@ -633,8 +810,8 @@ describe("plugins protocol contracts", () => {
 
   it("hides the node-repl-host plugin and its host node_repl MCP from settings projections", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-browser-host-mcp-protocol-"));
-    const previousStorageDir = process.env.DRORA_STORAGE_DIR;
-    process.env.DRORA_STORAGE_DIR = join(root, "cli");
+    const previousStorageDir = process.env.ZCODE_STORAGE_DIR;
+    process.env.ZCODE_STORAGE_DIR = join(root, "cli");
 
     try {
       const result = await listPlugins({} as DroraProtocolAgentServerContext, {
@@ -654,8 +831,8 @@ describe("plugins protocol contracts", () => {
         ].map((plugin) => plugin.id),
       ).not.toContain(NODE_REPL_HOST_PLUGIN_ID);
     } finally {
-      if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-      else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+      if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+      else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
       await rm(root, { force: true, recursive: true });
     }
   });
@@ -673,7 +850,7 @@ describe("plugins protocol contracts", () => {
     expect(
       droraPluginsSetEnabledParamsSchema.parse({
         workspace: { workspacePath: "/w", workspaceKey: "/w" },
-        pluginId: "document-skills@drora-plugins-official",
+        pluginId: "document-skills@zcode-plugins-official",
         enabled: true,
         operationId: "suggested-enable-1",
       }).operationId,
@@ -775,19 +952,19 @@ async function writeKnownMarketplaces(
 }
 
 // updatePlugin 走真实 bootstrap 路径：它从 workspace 的 config 推导 pluginStorageRoot，
-// 因此用 DRORA_STORAGE_DIR 把存储根锚定到临时目录（storage.dir 以 "cli" 结尾时
+// 因此用 ZCODE_STORAGE_DIR 把存储根锚定到临时目录（storage.dir 以 "cli" 结尾时
 // getCliStorageRoot 原样返回，故 pluginStorageRoot = <storageDir>/plugins）。
 describe("updatePlugin handler diagnostics", () => {
   const noopContext = {} as unknown as DroraProtocolAgentServerContext;
   let previousStorageDir: string | undefined;
 
   beforeEach(() => {
-    previousStorageDir = process.env.DRORA_STORAGE_DIR;
+    previousStorageDir = process.env.ZCODE_STORAGE_DIR;
   });
 
   afterEach(() => {
-    if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-    else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+    if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+    else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
   });
 
   it("update returns diagnostics when a target fails to reinstall", async () => {
@@ -796,7 +973,7 @@ describe("updatePlugin handler diagnostics", () => {
     const pluginStorageRoot = getPluginStorageRoot(getCliStorageRoot(storageDir));
     const marketplaceRoot = join(root, "marketplace");
     const pluginRoot = join(marketplaceRoot, "plugins", "demo");
-    process.env.DRORA_STORAGE_DIR = storageDir;
+    process.env.ZCODE_STORAGE_DIR = storageDir;
 
     try {
       // Arrange: a directory marketplace declaring demo@1.0.0, installed into the
@@ -863,12 +1040,12 @@ describe("plugins/overview extension summary", () => {
   let previousStorageDir: string | undefined;
 
   beforeEach(() => {
-    previousStorageDir = process.env.DRORA_STORAGE_DIR;
+    previousStorageDir = process.env.ZCODE_STORAGE_DIR;
   });
 
   afterEach(() => {
-    if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-    else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+    if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+    else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
   });
 
   it("adds listing.extensionSummary only when the request asks for it", async () => {
@@ -876,8 +1053,8 @@ describe("plugins/overview extension summary", () => {
     const storageDir = join(root, "cli");
     const pluginStorageRoot = getPluginStorageRoot(getCliStorageRoot(storageDir));
     const marketplaceRoot = join(root, "marketplace");
-    process.env.DRORA_STORAGE_DIR = storageDir;
-    const summary = { engines: { drora: "^1.4.0" }, grants: ["sessions.fullAccess"] };
+    process.env.ZCODE_STORAGE_DIR = storageDir;
+    const summary = { engines: { zcode: "^1.4.0" }, grants: ["sessions.fullAccess"] };
 
     try {
       await writeKnownMarketplaces(pluginStorageRoot, [
@@ -952,30 +1129,30 @@ describe("plugins/overview extension summary", () => {
   });
 });
 
-// restoreBuiltinPlugin / overview 走真实 bootstrap 路径：storageRoot 由 DRORA_STORAGE_DIR
+// restoreBuiltinPlugin / overview 走真实 bootstrap 路径：storageRoot 由 ZCODE_STORAGE_DIR
 // 锚定（storage.dir 以 "cli" 结尾时 getCliStorageRoot 原样返回，pluginStorageRoot =
 // <storageDir>/plugins）；suppressedBuiltins 必须写到 handler 实际解析的 user config，即
 // ~/.drora/cli/config.json（文件头部已把 homedir 重定向到 FAKE_HOME，故落在隔离目录）。
 describe("restoreBuiltinPlugin handler", () => {
   const noopContext = {} as unknown as DroraProtocolAgentServerContext;
-  const builtinId = "skill-creator@drora-plugins-official";
+  const builtinId = "skill-creator@zcode-plugins-official";
   const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
   let previousStorageDir: string | undefined;
 
   beforeEach(() => {
-    previousStorageDir = process.env.DRORA_STORAGE_DIR;
+    previousStorageDir = process.env.ZCODE_STORAGE_DIR;
   });
 
   afterEach(async () => {
-    if (previousStorageDir === undefined) delete process.env.DRORA_STORAGE_DIR;
-    else process.env.DRORA_STORAGE_DIR = previousStorageDir;
+    if (previousStorageDir === undefined) delete process.env.ZCODE_STORAGE_DIR;
+    else process.env.ZCODE_STORAGE_DIR = previousStorageDir;
     await rm(userConfigPath, { force: true });
   });
 
   it("restoreBuiltinPlugin clears suppression via protocol handler", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-restore-handler-"));
     const storageDir = join(root, "cli");
-    process.env.DRORA_STORAGE_DIR = storageDir;
+    process.env.ZCODE_STORAGE_DIR = storageDir;
 
     try {
       // Arrange: user config (the path the handler actually reads/writes) suppresses
@@ -1013,7 +1190,7 @@ describe("restoreBuiltinPlugin handler", () => {
   it("restores a suppressed bundled plugin through the locked install handler without deadlocking", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-bootstrap-install-handler-"));
     const storageDir = join(root, "cli");
-    process.env.DRORA_STORAGE_DIR = storageDir;
+    process.env.ZCODE_STORAGE_DIR = storageDir;
 
     try {
       await writeTestFile(
@@ -1030,7 +1207,7 @@ describe("restoreBuiltinPlugin handler", () => {
       const result = await Promise.race([
         installPlugin(noopContext, {
           workspace: { workspacePath: root, workspaceKey: root },
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           pluginName: "skill-creator",
         }),
         new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 1000)),

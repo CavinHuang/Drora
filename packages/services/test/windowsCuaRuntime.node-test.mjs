@@ -54,7 +54,7 @@ const endsWithManifestPath = (runtimePath, manifestRelative) => {
 test("dev 路径：随仓运行时包（含 droraCuaRuntime 契约）解析成功", async () => {
   const runtime = await resolveWindowsCuaRuntime({
     platform: "win32",
-    env: { DRORA_CUA_DEV_ROOT: REPO_RUNTIME_ROOT },
+    env: { ZCODE_CUA_DEV_ROOT: REPO_RUNTIME_ROOT },
   });
   assert.equal(endsWithManifestPath(runtime.entryPath, manifest.entry), true);
   assert.equal(endsWithManifestPath(runtime.addonPath, manifest.addon), true);
@@ -65,7 +65,7 @@ test("dev 路径：缺契约的包 fail-closed（invalid-package）", async () =
   const root = makeTempRoot("win-cua-nopkg-");
   try {
     await assert.rejects(
-      resolveWindowsCuaRuntime({ platform: "win32", env: { DRORA_CUA_DEV_ROOT: root } }),
+      resolveWindowsCuaRuntime({ platform: "win32", env: { ZCODE_CUA_DEV_ROOT: root } }),
       (error) =>
         error instanceof WindowsCuaDevRuntimeResolutionError && error.reason === "invalid-package",
     );
@@ -136,7 +136,7 @@ test("dev 路径：祖先符号链接不构成越界（根自身为普通目录�
     }
     const runtime = await resolveWindowsCuaRuntime({
       platform: "win32",
-      env: { DRORA_CUA_DEV_ROOT: join(tmp, "link", "cua-helper") },
+      env: { ZCODE_CUA_DEV_ROOT: join(tmp, "link", "cua-helper") },
     });
     assert.equal(endsWithManifestPath(runtime.entryPath, manifest.entry), true);
   } finally {
@@ -176,7 +176,7 @@ test("dev 路径：根目录自身是符号链接仍 fail-closed", async (t) => 
     await assert.rejects(
       resolveWindowsCuaRuntime({
         platform: "win32",
-        env: { DRORA_CUA_DEV_ROOT: join(tmp, "root-link") },
+        env: { ZCODE_CUA_DEV_ROOT: join(tmp, "root-link") },
       }),
       (error) =>
         error instanceof WindowsCuaDevRuntimeResolutionError &&

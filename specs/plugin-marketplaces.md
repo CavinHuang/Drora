@@ -8,22 +8,21 @@
 
 ### 1. 默认市场种子（两个）
 
-- `drora-plugins-official`：官方市场，CDN 源（原版 `zcode-plugins-official` 的改名桥接）。
+- `zcode-plugins-official`：官方市场，CDN 源。id 就是官方 CDN 清单里的名字，不改名
+  （2026-11-30 裁定，分歧台账 91；此前本仓把它改名为 `drora-plugins-official` 并靠一层适配把清单名归一，见 §16）。
 - `claude-plugins-official`：anthropics 社区目录（GitHub `anthropics/claude-plugins-official`），
   描述文案与原版一致，`pluginCount` 初始 0，首次浏览/安装时懒刷新。
 - 种子由 `ensureDefaultPluginMarketplaces`（adapters/plugins/marketplace.ts）按
   `DEFAULT_PLUGIN_MARKETPLACES`（packages/shared）补齐缺失 id，不覆盖已有记录。
-- 公开商店分段仍只有 `drora-plugins-official`（原版 `itr=[gz]`，claude 市场不进公开商店）。
+- 公开商店分段仍只有 `zcode-plugins-official`（原版 `itr=[gz]`，claude 市场不进公开商店）。
 
-### 2. 官方保留市场 id（三个身份）
+### 2. 官方保留市场 id（两个身份）
 
-`isOfficialMarketplaceId` 接受：`drora-plugins-official`（canonical）、
-`zcode-plugins-official`（上游 CDN 别名）、`claude-plugins-official`。
+`isOfficialMarketplaceId` 接受：`zcode-plugins-official`、`claude-plugins-official`（与官方同文）。
 
 - 用户侧新增市场（不传 `trustedId`）若 manifest 声明任一保留 id → 拒绝（"reserved for the
-  official marketplace"）。原版 `UQ` 即双 id 判定；Drora 因改名桥接多一个上游别名。
-- 受信刷新（`trustedId = record.id`）时，manifest 名归一到 canonical 后必须等于
-  `trustedId`，防止刷新中途被改名冒用。
+  official marketplace"）。原版 `UQ` 即双 id 判定。
+- 受信刷新（`trustedId = record.id`）时，manifest 名必须等于 `trustedId`，防止刷新中途被改名冒用。
 - 保留 id 同时用于：workspace 声明同 id 异 source 的 fail-closed 投影、
   marketplace summary 的 `isOfficial` 标记（claude 市场在原版即标记为 official）。
 
@@ -81,19 +80,23 @@ seconds`；若底层错误带插件诊断码（PluginSourceMaterializationError�
   0.6.3 SKILL.md、plugin.json/package.json version=0.6.3；seed 清单
   （OFFICIAL_CUA_REQUIRED_SEED_PATHS）钉住 client/docs。旧 `dist/mcp/server.js`
   （0.5.x wrapper 产物，无消费方）与 node_modules 按发行物布局保留。
-- SKILL.md 与 docs 的引导 env 链前置 `DRORA_CUA_PLUGIN_ROOT ?? DRORA_PLUGIN_ROOT`
-  （Drora 宿主注入，built-in-node-repl.ts），保留 `ZCODE_*/CLAUDE_*` 兜底。
+- SKILL.md 与 docs 的引导 env 链逐字保留官方名：`ZCODE_CUA_PLUGIN_ROOT ?? ZCODE_PLUGIN_ROOT ??
+  CLAUDE_PLUGIN_ROOT`（与官方 0.6.3 seed 一致）。勘误（2026-11-19）：本条旧文「前置
+  `DRORA_CUA_PLUGIN_ROOT ?? DRORA_PLUGIN_ROOT`」描述的是 2026-09 中间态，与 seed 现状不符；
+  同步退役我方宿主/producer 的 `DRORA_CUA_PLUGIN_ROOT` 双名面——宿主文档根只读官方名
+  `ZCODE_CUA_PLUGIN_ROOT`（官方 node-repl-host 0.7.0 dist/mcp/server.js @4870557，
+  全 bundle 无 DRORA_ 名），built-in-node-repl.ts 注入亦只剩该官方名。
 - 宿主 cua-bridge 的 bridge 以 Symbol.for 注册表键挂入 kernel globals：除 Drora 键
   `drora.node-repl.computer-use-bridge` 外双挂原版键 `zcode.node-repl.computer-use-bridge`
   （市场安装的上游 client 用该键取 bridge，逐字可用）。
-- 宿主 pluginRoot fallback 链对齐原版：`DRORA_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT ?? cwd`。
+- 宿主 pluginRoot fallback 链对齐原版：`ZCODE_PLUGIN_ROOT ?? CLAUDE_PLUGIN_ROOT ?? cwd`。
 
 ### 5b. Windows helper 凭据链修复（broker_unavailable → bridge 无 broker）
 
 继 5a 引导修复后的第二层症状 `Computer Use is unavailable for this node_repl session`
 （bridge 已找到但 `input.broker` 为空）。凭据链：
 Desktop/Host 启动 Helper（windows-helper.js + ax_native.node）→ agent spawn env 注入
-`DRORA_CUA_PERMISSION_BROKER_SOCKET` + `DRORA_CUA_PLUGIN_AUTHORITY` → CLI sanitize 前捕获
+`ZCODE_CUA_PERMISSION_BROKER_SOCKET` + `ZCODE_CUA_PLUGIN_AUTHORITY` → CLI sanitize 前捕获
 快照 → 定向注入 `node_repl` server env → `__drora-plugin-host` 恢复 → 宿主
 `captureComputerUseRuntimeFromEnvironment` 建 runtime/broker。链上两处发行版缺陷：
 
@@ -103,6 +106,10 @@ Desktop/Host 启动 Helper（windows-helper.js + ax_native.node）→ agent spaw
    `../zcode-cua-helper/runtime/cua-helper → tools/cua-helper`。该映射由 54ffe82 引入、
    被 599a427（mac 签名提交）误删——Windows Computer Use 在受影响发行版上永远
    fail-closed。规则：动 extraResources 时按 tool 清单逐项核对（ripgrep/ugrep/cua-helper）。
+   **2026-11-29 修订（分歧台账 76 R11②落地）**：官方 v4.0.0 自带的映射（`bundled-tools/<platform>/cua-helper`
+   主树与 `node_modules` 两段，受 `win32 && shouldPackageComputerUseHelper` 门控）已在同一 extraResources 里；
+   本仓这条自建运行时映射降为官方映射之外的**最小自研增量**，门控与官方一致（此前无平台条件，
+   mac/linux 包也背 win32 运行时）。Windows 实机验证官方映射能独立覆盖后删除本条。
 2. **manifest 包名校验错位**：入库的上游 0.6.3 runtime 资产的 `runtime-manifest.json`
    由上游生成，`packageName` 为 producer 原名 `@zcode/zcode-cua`（豁免区契约）；dev 路径
    校验的则是本仓 producer 包名 `@drora/drora-cua`。两条路径不得共用一个常量——
@@ -143,17 +150,20 @@ BROKER_SOCKET` → `DRORA_...`，等长 4 处；备份在 `resources/app.asar.ba
 builder 未启用 asar integrity fuse，等长替换不动 header）。新版安装覆盖后自动回归仓库
 修复形态。
 
-### 6. `${ZCODE_SKILL_DIR}` 兼容别名
+### 6. `${ZCODE_SKILL_DIR}` 技能变量
 
-技能内容变量展开（skill.ts）支持 `CLAUDE_SKILL_DIR`、`DRORA_SKILL_DIR`、`ZCODE_SKILL_DIR`
-三者：为原版 ZCode 编写、体内使用 `${ZCODE_SKILL_DIR}` 的技能可原样运行。hooks/shell/MCP
-上下文中该变量与 `DRORA_SKILL_DIR` 同样被拒绝（无技能目录语义）。
+技能内容变量展开（skill.ts）支持 `CLAUDE_SKILL_DIR`、`ZCODE_SKILL_DIR` 两者，与官方相同：
+为 ZCode 编写、体内使用 `${ZCODE_SKILL_DIR}` 的技能可原样运行。2026-11-29 起环境变量键保持
+官方名（分歧台账 77），此前并列支持的 `DRORA_SKILL_DIR` 随之取消。hooks/shell/MCP 上下文中
+`${ZCODE_SKILL_DIR}` 同样被拒绝（无技能目录语义）。
 
 ### 7. 并行会话合并（468c160..1048256，第 38-43 轮）
 
 远程并行会话独立完成了同向对齐（CUA 0.6.3 整代迁移含 63 表死代码删除、claude 市场补录、
 mac Resources/app 解包副本、natives 按平台 staging、Helper 缺失打包告警），与 42-46 轮
 改动合并时按以下裁定统一：
+> 2026-11-29：mac Resources/app 解包副本已移除（分歧台账 76 R11①落地）——它仿的是官方 3.14.3 发行物，
+> 官方 4.0.0 的 Resources/ 下已无 app 目录；同批移除的还有 mobile-web 随包死条目与本仓第四十四轮的旧 helper 映射。
 
 - **icon-sources 实现**：两套语义等价（原版 cdn/f8s/mdn 同构），按「唯一写者」统一到
   本仓原版对照实现（parsePluginIconSources / applyClaudePluginIcons /
@@ -179,7 +189,7 @@ mac Resources/app 解包副本、natives 按平台 staging、Helper 缺失打包
 
 ## 验收场景
 
-1. 全新 storageRoot：`ensureDefaultPluginMarketplaces` 种出两条 known 记录（drora + claude）。
+1. 全新 storageRoot：`ensureDefaultPluginMarketplaces` 种出两条 known 记录（官方 + claude）。
 2. 用户粘贴官方 CDN URL 新增市场 → 报保留名错误，不产生平行市场。
 3. 用户粘贴 `anthropics/claude-plugins-official` → 同样报保留名错误（原版行为：默认已种）。
 4. claude 市场刷新：icon-sources 拉取失败时清单仍正常入库（无 icon 降级）；超过 30s 报
@@ -234,7 +244,7 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
   按本条豁免。同族文案分歧：memory section 收尾句的指令文件名本仓用 AGENTS.md
   （开源基线语义），闭源 bundle 保留 CLAUDE.md——跟随 OSS，有意分歧。
 - **ARMS/RUM 遥测**：原版桌面无条件 init 且租户端点内嵌 bundle；本仓 env 驱动
-  （DRORA_TELEMETRY_ENABLED + DRORA_ARMS_RUM_ENDPOINT，未配置即停用）——跟随开源
+  （`ZCODE_ARMS_RUM_ENDPOINT`，未配置即停用）——跟随开源
   基线，不内嵌租户设施。
 - **UI i18n 裁剪键族**（约 250 键）：rewards/marketingTouch/manualClaimPlan/
   chat.captcha/mode.label.{claude,codex,gemini,opencode}/settings.modelProvider._
@@ -277,7 +287,6 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
 方法名/meta 键差分中 only-ours 的项，全部自洽（生产=消费同仓）：
 
 - `drora/isSkill`、`drora/skillName`（shared/src/hooks.ts——hook meta 标注）
-- `drora/nodeReplEmittedImage`（node-repl-host result.ts——合成图元数据）
 - `drora/session`（ui workbenchDragDrop——UI 拖拽 payload kind，非 wire 协议）
 - `drora/toolSurface`、`drora/browserUse`、`drora/browserTurnScreenshot`
   （原版双前缀 codex/zcode 的统一，见 drora-rename.md 浏览器键映射节）
@@ -286,6 +295,14 @@ drora-server-cli）与 main 侧残留的 kind:"server" 分支仍在——**半�
   docs/web-remote-control/web-remote-control-architecture.md）
 - session.events 的 malformed_tool_call 与 blockedReason 细化值（闭源 bundle 为
   自由 string，本仓收紧为枚举——消费端 UI 已适配）
+
+勘误（2026-11-19，node-repl 对齐项 P3-5）：`nodeReplEmittedImage` 原登记为
+only-ours 属登记依据错误——官方插件包 node-repl-host server.js 真值存在
+`zcode/nodeReplEmittedImage`（本机 ZCode.app GLM bundle @4868284 复核命中、全
+bundle 仅 1 处；pass28 p28-b6-k2.md K2-13 先证 @5055153），系改名而非自研新增。
+该跨进程 tool_result _meta wire 键不在浏览器双前缀键映射（§11）豁免内，
+node-repl-host/src/result.ts 已恢复官方字面量，本条随之移出 only-ours 清单；
+src 零读取方，两侧同为纯生产侧 wire 标记。
 
 bundle parity 归一化脚本按本节豁免 only-ours 检查项。
 
@@ -297,3 +314,43 @@ bundle parity 归一化脚本按本节豁免 only-ours 检查项。
   远端部署的独立 Node 与 SEA opentui FFI 绑定（specs/sea-tui-node-alias.md）是两条
   独立链；22.16.0 钉扎为远端运行时的既有决策，保持并在本条留痕。
 - 桌面内置 Agent（drora.cjs）运行于 Electron 41 的 Node（无独立 pin）。
+
+### 16. 官方市场 id 回官方（2026-11-30，分歧台账 91）
+
+用户裁定：「市场 ID 应该保留这个官方的，这样后面同步插件的时候会比较方便一点」。
+
+- **规则**：官方市场 id 就是 `zcode-plugins-official`（官方 CDN 清单 `name`、已装插件 id 后缀、缓存目录名），
+  与官方代码同文。改名规格的兜底规则不再改它（`scripts/upstream/transform-upstream-tree.mjs` 占位），
+  `specs/drora-rename.md`「改名桥接」一节作废；本仓之前的适配层（`drora-marketplace-compat.ts`、
+  `OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS`、`CLAUDE_PLUGIN_MARKETPLACE`、`isOfficialMarketplaceId` 的第三个身份）删除。
+- **顺带合上的裂缝**：CUA 权限代理（还原区 `packages/zcode-cua/src/broker/server/cua-spec.ts`，逐字官方）按
+  `computer-use@zcode-plugins-official` 读工作区启用状态，此前与本仓改名后的启用键对不上。
+- **已装数据迁移**（一次性、幂等；实现 `apps/drora-cli/packages/adapters/src/plugins/legacy-official-marketplace.ts`）：
+
+| 落盘位置                                                                                         | 迁移                                                                                                   | 挂载点                                                                                          |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `<plugins>/known_marketplaces.json`                                                              | 记录的 `id`／`name` 改官方名；新旧记录都在时留新的                                                     | `ensureDefaultPluginMarketplaces` 入口（所有读写市场记录的路径都经它）                          |
+| `<plugins>/installed_plugins.json`                                                               | `id`／`marketplace`／`installPath`／依赖限定符里的市场 id 改官方名                                    | 同上                                                                                            |
+| `<plugins>/marketplaces/<id>/`、`<plugins>/cache/<id>/`、`<plugins>/data/<name>@<id>/`            | 目录改名；新旧目录都在时把旧目录的内容并进新目录（同名保留新的），并完删空目录          | 同上                                                                                            |
+| `<plugins>/marketplaces/<id>/{marketplace,bundled-marketplace,cdn-marketplace}.json`              | 文本里的市场 id 改官方名（含 `bundled-marketplace.json` 里的绝对 `cachePath`）                        | 同上                                                                                            |
+| `~/.drora/cli/config.json`、工作区 `.drora/config.json` 的 `plugins.*`                          | `enabledPlugins`／`suppressedBuiltins`／`options` 的键与 `extraKnownMarketplaces` 的键归一；装载时写回 | `loadFileConfig`（用户级与项目级都经此）；读侧另由 `canonicalizePluginId` 归一（含 CUA 插件旧名 `drora-cua`） |
+| `~/.drora/cli/plugin-secrets.json`                                                               | `user` 与 `workspaces[*]` 下的键归一                                                                   | 存储迁移                                                                                        |
+| 会话库 22 个文本列（与迁移 9001 同列集）                                                          | `@drora-plugins-official` → `@zcode-plugins-official`（用户消息里的插件引用与模型可见提示）           | 本仓专属迁移 `9004_official_marketplace_id`                                                   |
+
+  不迁移的：`~/.drora/v2/extensions/grants.json`（没有任何官方插件声明扩展，不会出现这类键）；SEA 资产键
+  （打包期常量与运行时同一提交内一起改，不在盘上）；遥测与数据同步载荷里的历史值。
+
+- **并发**：`ensureDefaultPluginMarketplaces` 既有持锁调用也有不持锁调用，迁移不再取插件存储锁（取了会与持锁
+  调用互相等待）。每个步骤各自原子（目录 `rename`、文件临时文件加 `rename`）；写文件前复读比对，读后被别人写过
+  就放弃本次、留给下次启动。多个进程同时迁移得到同一份结果。这与官方该函数首次登记默认市场时不持锁的写法同一口径。
+- **读侧归一**：`canonicalizePluginId`（`packages/shared/src/contracts/pluginEnablement.ts`）在官方的 CUA 旧名
+  `zcode-cua@zcode-plugins-official` 之外，再认本仓改名期间的两个历史键：`drora-cua@drora-plugins-official` 与
+  任何 `@drora-plugins-official` 后缀，都归一到官方 id。`pluginIdAliases` 随之。
+- **验收**：
+  1. 迁移前落一份改名期的存储根（三类目录、两个清单、三个分区文件、密钥文件、用户与工作区配置），跑一次
+     `ensureDefaultPluginMarketplaces` 后全部指向官方 id，旧目录删空，重复执行无变化。
+  2. 新旧记录／目录并存时留新的，旧内容并入；用户并存的两个键合并时不丢值。
+  3. 文件在读写之间被别人改写时放弃写回。
+  4. `canonicalizePluginId` 对两个历史键与官方旧名都归一到 `computer-use@zcode-plugins-official`。
+  5. 迁移 9004：旧后缀改官方后缀，其它内容不动，重复执行无变化。
+  6. 保留 id 测试只剩官方两个身份；SEA 资产脚本与运行时常量同值。

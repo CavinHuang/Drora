@@ -1,5 +1,10 @@
+import { resolvePreinstalledToolsRelease } from "@drora/shared/preinstalled-tools";
+import {
+  spawnPreinstalledToolsProcess,
+  loadPreinstalledToolsCatalog,
+  type PreinstalledToolsProcessHandle,
+} from "@desktop/preinstalled-tools/index.js";
 import { createDroraDesktopPetExtension } from "../drora-extensions/desktopPet.js";
-import { createCaptchaSolver } from "./captchaSolverWindow.js";
 import {
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
   installBrowserLocalPreview,
@@ -10,7 +15,7 @@ import { createLocalTtftExporter } from "./localTtftExporter.js";
 /* eslint-disable max-lines */
 import "./desktopEarlyDataBaseDirBootstrap.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
-import { powerMonitor, powerSaveBlocker, systemPreferences } from "electron";
+import { powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
 import { armsInitPromise } from "./appARMSBootstrap.js";
 import {
@@ -33,6 +38,11 @@ import {
   installLocalMediaPreviewProtocol,
   registerLocalMediaPreviewScheme,
 } from "./localMediaPreviewProtocol.js";
+// H2 修复：drora-pet 特权登记此前「导出后零消费」——desktopPetVideoPrivilegedScheme
+// 没进下面的附加列表，stream/standard 缺失会让设置页视频预览（preload="metadata"）与
+// 播放 seek 的 Range 请求受损。registerSchemesAsPrivileged 全进程仅一次调用，必须在此
+// 与其他 privileged scheme 同一列表登记。
+import { desktopPetVideoPrivilegedScheme } from "../desktop-pet-video/desktopPetVideoProtocol.js";
 import { createDesktopBrowserScreenshotSurfaceCoordinator } from "./browserView/browserScreenshotSurfaceCoordinatorWiring.js";
 import { EMBEDDED_BROWSER_PARTITION } from "./browserDataManager.js";
 import { EmbeddedBrowserJavaScriptDialogController } from "./embeddedBrowserJavaScriptDialog.js";
@@ -87,14 +97,14 @@ import {
   type AppSettings,
   type appSettingsPatchSchema,
   PlatformChannels,
-  DRORA_ENV,
-  DRORA_PRODUCT_FLAVOR,
-  DRORA_AUTO_UPDATE_ENABLED,
-  DEFAULT_DRORA_ENDPOINT_ORIGIN,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
+  ZCODE_AUTO_UPDATE_ENABLED,
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
   DEFAULT_LOCALE,
   toZhOrEnLocale,
-  TEST_DRORA_ENDPOINT_ORIGIN,
-  DRORA_VERSION,
+  TEST_ZCODE_ENDPOINT_ORIGIN,
+  ZCODE_VERSION,
   buildDroraEndpointUrls,
   resolveWebRemoteControlRelayWsUrl,
   resolveDroraEndpointOrigin,
@@ -155,7 +165,10 @@ import {
 import { createWebRemoteControlFeatureGate } from "./webRemoteControlFeatureGate.js";
 import { reconnectWebRemoteControlWorkspaceInRenderer } from "./webRemoteControlRendererReconnect.js";
 import { sendWebRemoteControlStatusChangedToWindow } from "./webRemoteControlStatusEvents.js";
-import { executeDesktopCommand } from "./desktopCommandHandlers.js";
+import {
+  executeDesktopCommand,
+  showRendererCrashDialog,
+} from "@desktop/main/desktopCommandHandlers.js";
 import { clampDesktopZoomLevel, resolveDesktopZoomLevelFromFactor } from "./desktopZoom.js";
 import {
   getDesktopMenuLabel as getDesktopMenuLabelByLocale,
@@ -163,7 +176,7 @@ import {
   resolveSystemApplicationLocale,
   updateDroraStdioTapDevMenuState,
 } from "./desktopApplicationMenu.js";
-import { applyAppIcon } from "./desktopWindowChrome.js";
+import { applyAppIcon, guardWindowNavigation } from "./desktopWindowChrome.js";
 import { resolveWindowsAppUserModelIdForFlavor } from "../../scripts/desktop-product-identity.mjs";
 import type { DesktopWindowSize } from "./desktopWindowSize.js";
 import { maybeWarnArchitectureMismatch } from "./desktopArchitectureGuard.js";
@@ -197,6 +210,7 @@ import {
   resolveRemoteAssetDirs,
   resolveDroraEndpointEnvBaseOrigin,
   desktopRuntimeEnv,
+  resolvePreinstalledEntryShimPath,
   runtimeApplicationName,
   runtimeHomePath,
   runtimeSessionDataPath,
@@ -243,9 +257,8 @@ import {
 import { createWebRemoteControlSharedHostAttachments } from "./webRemoteControlSharedHostAttachments.js";
 import { createDesktopHelpConfigReader } from "./desktopHelpConfig.js";
 import { registerPlatformIpcHandlers } from "./desktopMainIpcPlatform.js";
-// 并集：voiceTranscriptIndicatorWindow 为本仓语音听写域（§1 例外 3）；
-// registerAppControlNavigationIpc 为 S2 责任块导航桥（§3.2 责任块表 main:241）。
-import { ownsVoiceTranscriptIndicatorWindow } from "./voiceTranscriptIndicatorWindow.js";
+import { createExecutableFileOpenConfirmer } from "@desktop/main/file-open-apps/index.js";
+// S2 责任块导航桥（§3.2 责任块表 main:241）。
 import { registerAppControlNavigationIpc } from "#src/app-control-navigation/main.js";
 import {
   loadCliMcpFromUserDirectory,
@@ -286,7 +299,6 @@ import {
 } from "./desktopNetworkTelemetry.js";
 import { applyDesktopChromiumNetworkPolicies } from "./desktopNetworkPolicy.js";
 import { applyEmbeddedBrowserPermissionPolicy } from "./embeddedBrowserPermissionPolicy.js";
-import { applyVoiceMicPermissionPolicy } from "./voicePermissionPolicy.js";
 import { createEmbeddedBrowserSitePermissionStore } from "./embeddedBrowserSitePermissionStore.js";
 import {
   createEmbeddedBrowserPermissionUiBridge,
@@ -307,31 +319,56 @@ import {
   getPluginSandboxHost,
   installPluginSandboxHost,
 } from "./pluginSandbox/index.js";
-import { enablePrivateFileKeyFallback } from "@drora/shared/credential-security";
+import {
+  enablePrivateFileKeyFallback,
+  observeCredentialKeyFailures,
+} from "@drora/shared/credential-security";
 
-// Bug 原因：Linux 的 Secret Service（GNOME Keyring/KWallet）不是必备组件；没有 keyring 服务，
-// 或 keyring 被锁且用户取消解锁框时，Main 取不到系统密钥，登录永远保存失败。
-// 修复：Main 在首次访问凭据前开启私有文件密钥回退，只作用于尚未绑定来源的凭据目录。
-// Host/内置 CLI 经凭据桥跟随 Main；独立 CLI、Server 不开启；macOS/Windows 不受影响。
-if (process.platform === "linux") {
-  const fallbackEnabled = enablePrivateFileKeyFallback({
-    onFallback: () => logger.warn("[credential] Linux 系统凭据库不可用，已改用私有文件密钥"),
-  });
-  if (!fallbackEnabled) {
-    logger.warn("[credential] 凭据已在回退开启前被访问，本次进程保持系统凭据库规则");
-  }
+// 修复原因：3.18.2 Windows 用户 Credential Manager 已满时 CredWrite 失败，日志只有统一的
+// “System credential storage is unavailable”，分不清模块加载、系统库读写还是文件层，
+// 排查需要多轮用户侧探针。Main 是系统库唯一 owner，在首次访问凭据前注册观察者：
+// 每次密钥加载失败记录一条受控诊断（阶段 + 错误码），不含密钥、路径或原生错误正文。
+observeCredentialKeyFailures((diagnostic) =>
+  logger.warn("[credential] 系统凭据库密钥加载失败", diagnostic),
+);
+
+// Bug 原因：系统凭据库可能不可用——Linux 没有 Secret Service 或 keyring 未解锁、Windows
+// Credential Manager 已满、macOS 授权框被拒绝或登录钥匙串被锁。Main 取不到系统密钥时失败缓存到
+// 进程退出，登录永远保存失败；已绑定系统库的目录丢失密钥后，用户手动删除凭据前一直无法登录。
+// 修复：Main 在首次访问凭据前开启（全平台）：未绑定来源的目录回退到私有文件密钥；已绑定来源且
+// 密钥确定拿不到时，后台备份并清空凭据库、解除绑定，用户重新登录即可。界面不提示，只记日志。
+// Host/内置 CLI 经凭据桥跟随 Main；独立 CLI、Server 不开启。
+const fallbackEnabled = enablePrivateFileKeyFallback({
+  onFallback: (diagnostic) =>
+    logger.warn("[credential] 系统凭据库不可用，已改用私有文件密钥", {
+      ...diagnostic,
+      platform: process.platform,
+    }),
+  onReset: ({ status, ...event }) => {
+    const detail = { ...event, platform: process.platform };
+    if (status === "reset") logger.info("[credential] 凭据密钥不可用，已备份并重置凭据存储", detail);
+    else if (status === "failed") logger.warn("[credential] 凭据存储自动重置失败", detail);
+    else logger.info("[credential] 凭据存储自动重置已放弃（锁内复核不再满足）", detail);
+  },
+});
+if (!fallbackEnabled) {
+  logger.warn("[credential] 凭据已在回退开启前被访问，本次进程保持系统凭据库规则");
 }
 
 registerLocalMediaPreviewScheme(protocol, [
   PLUGIN_SANDBOX_PRIVILEGED_SCHEME,
   BROWSER_LOCAL_PREVIEW_PRIVILEGES,
+  // H2：drora-pet 视频包协议（specs/desktop-pet-video-packs.md）与本地媒体预览同一
+  // 先例（localMediaPreviewProtocol.ts:132-135）：standard 缺失时 Chromium 不按标准
+  // URL 处理文件尾读取，视频元数据/seek 受损；standard + stream 共同保视频播放。
+  desktopPetVideoPrivilegedScheme,
 ]);
 const localMediaPreviewPathRegistry = createLocalMediaPreviewPathRegistry();
 
 // e2e 由 Chromedriver 管理远程调试端口；如果这里继续固定到 9229，
 // 会和开发态已打开的 Drora Dev 抢端口，导致 WebDriver session 创建前白屏超时。
 // 仅本地开发运行默认开启远程调试端口，并允许 e2e 通过环境变量交给 Chromedriver 接管。
-if (!app.isPackaged && process.env.DRORA_DISABLE_FIXED_REMOTE_DEBUGGING_PORT !== "1") {
+if (!app.isPackaged && process.env.ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT !== "1") {
   app.commandLine.appendSwitch("remote-debugging-port", "9229");
 }
 
@@ -376,6 +413,12 @@ let currentApplicationLocale: Locale = bootstrapApplicationLocale ?? DEFAULT_LOC
 // 界面语言是否已确定（持久化设置 / 系统语言 / renderer 推送三者之一）。未确定前，
 // 可选带语言头的请求一律不带 X-Client-Language，不能拿 DEFAULT_LOCALE 冒充用户语言。
 let applicationLocaleResolved = bootstrapApplicationLocale !== undefined;
+/**
+ * Agent 回复语言的实时值（docs/i18n/agent-reply-language.md）。每个窗口有自己的 Local Host，
+ * 所以由 Main 持有、写盘后推送给所有 Host；Host 只认 InitLocal 初值与 reply-language-changed。
+ * 启动时在 spawn 任何 Host 之前从 setting.json 读初值。
+ */
+let currentReplyLanguage: string | null = null;
 function resolveKnownApplicationLocale(): Locale | undefined {
   return applicationLocaleResolved ? currentApplicationLocale : undefined;
 }
@@ -733,6 +776,7 @@ const windowsCuaOperationIndicator = createWindowsCuaOperationIndicator({
 
 // 常驻 cron scheduler 进程句柄；app ready 后拉起，退出前销毁。
 let cronScheduler: CronSchedulerHandle | null = null;
+let preinstalledToolsProcess: PreinstalledToolsProcessHandle | undefined;
 // 全 App 唯一的扩展进程监管器（docs/plugins/extension-host.md §12.1）。
 // 先于任何窗口创建，以便登记每个 Window Host；扩展进程在首个 Window Host 就绪时才拉起。
 // 每次启动扩展进程前读一次设置页的网络出口（§18.1 H3）；读取发生在拉起时，晚于 mainSettingService 初始化。
@@ -788,8 +832,6 @@ const UPDATE_STATUS_WINDOW_TRAFFIC_LIGHT_POSITION = { x: 10, y: 10 } as const;
 const mainSettingService = createSettingService();
 void refreshAgentsTeamSettingSnapshot();
 const webRemoteControlCredentialService = createCredentialService();
-const captchaSolver = createCaptchaSolver();
-app.on("before-quit", () => captchaSolver.dispose());
 const droraDesktopPet = createDroraDesktopPetExtension({
   getLocale: () => currentApplicationLocale,
   isMainWindow: (win) => windowHostProcessMap.has(win.webContents.id),
@@ -802,12 +844,12 @@ app.on("before-quit", () => droraDesktopPet.dispose());
 const appLaunchGate = createAppLaunchGate();
 const appLaunchCoordinator = createAppLaunchCoordinator(appLaunchGate);
 const appTelemetryCredentialService = createCredentialService();
-// D5 裁决区：上游 autoUpdateCredentialService（drorajwttoken Bearer 链，供 manifest feed 与
+// D5 裁决区：上游 autoUpdateCredentialService（zcodejwttoken Bearer 链，供 manifest feed 与
 // force-update gate 消费）随 MOD-ABSENT 两件保删除——本仓 GitHub feed 通道不使用 jwt 鉴权，
 // 传参侧（help/rollout 配置 fetcher）回落匿名请求，与本仓既有行为一致。
 async function resolveCurrentDroraEndpointOrigin() {
   return resolveDroraEndpointOrigin({
-    env: DRORA_ENV,
+    env: ZCODE_ENV,
     envBaseOrigin: resolveDroraEndpointEnvBaseOrigin(hostProcessLocalEnv),
     overrideOrigin: (await mainSettingService.get()).droraEndpointOrigin,
   });
@@ -954,7 +996,7 @@ const deviceMid = ensureDesktopDeviceMidSync();
 // 帮助和灰度分别维护各自裁剪后的配置缓存（鉴权传参随 D5 裁决区剔除——匿名请求，
 // 与本仓既有行为一致；上游侧该参数供登录态个性化配置，属 manifest 凭据链同族）。
 const readHelpConfig = createDesktopHelpConfigReader({
-  appVersion: DRORA_VERSION || app.getVersion(),
+  appVersion: ZCODE_VERSION || app.getVersion(),
   deviceMid,
   getClientLanguage: () => currentApplicationLocale,
   resolveEndpointOrigin: resolveCurrentDroraEndpointOrigin,
@@ -962,7 +1004,7 @@ const readHelpConfig = createDesktopHelpConfigReader({
 // 同一个 /api/v1/client/configs fetcher 供两个灰度 rollout 共用（请求参数一致，
 // 各自独立缓存/去重，服务端按 data.configs.<key> 区分功能）。
 const electronClientConfigsFetcher = createElectronDesktopContextPromptConfigFetcher({
-  appVersion: DRORA_VERSION || app.getVersion(),
+  appVersion: ZCODE_VERSION || app.getVersion(),
   deviceMid,
   getClientLanguage: () => currentApplicationLocale,
   resolveEndpointOrigin: resolveCurrentDroraEndpointOrigin,
@@ -977,7 +1019,7 @@ const rendererActionTraceRollout = createRendererActionTraceRollout({
 });
 const localTtftExporter = createLocalTtftExporter({
   env: { ...hostProcessLocalEnv, ...process.env },
-  version: DRORA_VERSION || app.getVersion(),
+  version: ZCODE_VERSION || app.getVersion(),
   logger,
 });
 ipcMain.on(PlatformChannels.ReportLocalTtftBatch, (_event, batch: unknown) =>
@@ -995,13 +1037,13 @@ const armsUserIdentitySync = createArmsUserIdentitySync({
   deviceMid,
   setUser: (user) => armsRum.setConfig("user", user),
 });
-const webRemoteControlAppVersion = DRORA_VERSION || app.getVersion();
-const defaultDroraEndpointUrls = buildDroraEndpointUrls(DEFAULT_DRORA_ENDPOINT_ORIGIN, {
+const webRemoteControlAppVersion = ZCODE_VERSION || app.getVersion();
+const defaultDroraEndpointUrls = buildDroraEndpointUrls(DEFAULT_ZCODE_ENDPOINT_ORIGIN, {
   appVersion: webRemoteControlAppVersion,
 });
 const webRemoteControlRelayWsEnvOverride =
-  process.env["DRORA_WEB_REMOTE_CONTROL_RELAY_WS_URL"]?.trim();
-const webRemoteControlUrlEnvOverride = process.env["DRORA_WEB_REMOTE_CONTROL_URL"]?.trim();
+  process.env["ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL"]?.trim();
+const webRemoteControlUrlEnvOverride = process.env["ZCODE_WEB_REMOTE_CONTROL_URL"]?.trim();
 
 function extractOpenWorkspacePathFromDeepLinkUrl(url: string): string | null {
   try {
@@ -1051,7 +1093,7 @@ const webRemoteControlManager = createWebRemoteControlManager({
     });
   },
   relayWsUrl: resolveWebRemoteControlRelayWsUrl({
-    endpointOrigin: DEFAULT_DRORA_ENDPOINT_ORIGIN,
+    endpointOrigin: DEFAULT_ZCODE_ENDPOINT_ORIGIN,
     overrideUrl: webRemoteControlRelayWsEnvOverride,
   }),
   mobileRemoteControlUrl: webRemoteControlUrlEnvOverride || defaultDroraEndpointUrls.remoteUrl,
@@ -1304,6 +1346,25 @@ async function getAutoUpdatePreferences() {
   };
 }
 
+/**
+ * 保存 Agent 回复语言（空串清除）。先写盘：值不合法（设置 schema 校验，≤256）或写盘失败时抛给设置页，
+ * 内存与各 Host 保持旧值；成功后再更新内存并推送。连续保存时写队列按序完成，内存最后等于后一次的值。
+ */
+async function applyReplyLanguage(raw: string) {
+  const language = raw.trim() || null;
+  // 进程内调用不经 RPC，undefined 不会被吞掉：合并后该字段为空，setting.json 里删除。
+  await mainSettingService.update({ replyLanguage: language ?? undefined });
+  currentReplyLanguage = language;
+  for (const child of windowHostProcessMap.values()) {
+    child.postMessage({ type: HostMessageTypes.ReplyLanguageChanged, replyLanguage: language });
+  }
+  for (const win of getApplicationWindowsExcludingCuaIndicator()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send(PlatformChannels.SettingsChanged);
+    }
+  }
+}
+
 async function setAutoDownloadAndInstallUpdates(enabled: boolean) {
   await mainSettingService.update({
     autoDownloadAndInstallUpdates: enabled,
@@ -1354,6 +1415,8 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
     { exitCode: 0, exitKind: "normal" },
   );
 
+  const preinstalledToolsToDispose = preinstalledToolsProcess;
+  preinstalledToolsProcess = undefined;
   const cronSchedulerToDispose = cronScheduler;
   cronScheduler = null;
   const extensionHostToDispose = extensionHostSupervisor;
@@ -1367,6 +1430,7 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
   );
 
   appQuitPreparationInFlight = Promise.all([
+    preinstalledToolsToDispose?.dispose(),
     // 退出屏障结束后再启动窗口尺寸写入，可能在 app.exit 前留下 setting.json.lock。
     // 尺寸已在 resize 防抖或最大化状态变化时保存，退出屏障不再创建新的尺寸写入。
     // 修复原因：Main 过去不会等待仍在发送的 /event/report，正常退出也会直接丢事件。
@@ -1429,7 +1493,7 @@ async function prepareAppQuit(reason: string, kind: AppShutdownKind = "normal"):
 
 function exitPreparedApp(reason: string): never | void {
   logger.info(`[app-quit] exiting prepared app (${reason})`);
-  if (process.env.DRORA_E2E_RUN_ID?.trim()) {
+  if (process.env.ZCODE_E2E_RUN_ID?.trim()) {
     flushMainE2ECoverage((error) => {
       logger.warn("[e2e-coverage] main coverage flush failed", error);
     });
@@ -1651,7 +1715,7 @@ function shouldConfirmAppQuit() {
   // 开发环境里的普通会话经常需要重启 Electron，只在 production 下拦截，避免打断调试。
   // 正在创建的 worktree 关闭后无法恢复，任何环境都要确认。
   return (
-    (DRORA_ENV === "production" && getRunningAgentSessionCount() > 0) ||
+    (ZCODE_ENV === "production" && getRunningAgentSessionCount() > 0) ||
     getCreatingWorktreeCount() > 0
   );
 }
@@ -1684,7 +1748,7 @@ function confirmWindowCloseWithQuitBlockers(win: BrowserWindow): boolean {
 
 function confirmAppQuit(originWindow?: BrowserWindow | null) {
   if (!shouldConfirmAppQuit()) {
-    logger.info(`[app-quit] quit confirmation skipped in ${DRORA_ENV}`);
+    logger.info(`[app-quit] quit confirmation skipped in ${ZCODE_ENV}`);
     return true;
   }
 
@@ -1743,6 +1807,7 @@ async function executeDesktopCommandForApp(
       app.relaunch();
       app.quit();
     },
+    beforeClearAllData: () => prepareAppQuit("desktop-command-clear-all-data"),
     credentialsDir: getCredentialsDir(),
     currentApplicationLocale,
     pullMobileLogs: (windowId) =>
@@ -1766,14 +1831,14 @@ async function executeDesktopCommandForApp(
 }
 
 async function resolveDroraEndpointSelection(): Promise<"production" | "test" | "custom"> {
-  if (DRORA_ENV === "production") {
+  if (ZCODE_ENV === "production") {
     return "production";
   }
   const origin = await resolveCurrentDroraEndpointOrigin();
-  if (origin === DEFAULT_DRORA_ENDPOINT_ORIGIN) {
+  if (origin === DEFAULT_ZCODE_ENDPOINT_ORIGIN) {
     return "production";
   }
-  if (origin === TEST_DRORA_ENDPOINT_ORIGIN) {
+  if (origin === TEST_ZCODE_ENDPOINT_ORIGIN) {
     return "test";
   }
   return "custom";
@@ -1859,10 +1924,7 @@ function getApplicationWindowsExcludingCuaIndicator(): BrowserWindow[] {
     (win) =>
       !win.isDestroyed() &&
       !windowsCuaOperationIndicator.ownsWindow(win) &&
-      !droraDesktopPet.ownsWindow(win) &&
-      // 听写悬浮指示窗（§5.5 二次增补）：aux 面板不属于「应用主窗」语义——不排除时
-      // primaryWindowCoordinator 会把它当主窗「复用」（真机：主窗从未创建）。
-      !ownsVoiceTranscriptIndicatorWindow(win),
+      !droraDesktopPet.ownsWindow(win),
   );
 }
 
@@ -2034,6 +2096,8 @@ function openUpdateStatusWindow() {
       `[auto-update] update status window shown visible=${win.isVisible()} focused=${win.isFocused()} bounds=${JSON.stringify(win.getBounds())}`,
     );
   };
+  // 更新状态窗口同样挂载了 window.zcode preload，导航守卫与主窗口共用同一判定。
+  guardWindowNavigation(win.webContents, logger);
   win.webContents.on("dom-ready", () => {
     logger.info("[auto-update] update status window dom-ready");
     syncAutoUpdaterStateToWindow(win);
@@ -2166,8 +2230,6 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           // browser-use：main 用 WebContentsView+CDP 执行命令（替换 T4 占位）。
           handleBrowserExecuteRequest: ({ win: browserWin, ...request }) =>
             runBrowserCommandOnView({ win: browserWin, ...request }),
-          handleCaptchaSolveRequest: ({ captcha, language }) =>
-            captchaSolver.solve({ captcha, language }),
           // 数据同步页「模型提供商」分类：最近结果与重试都以 Main 协调器的 lane 为唯一数据源。
           providerProvisioningLanes: {
             getStatus: (sourceServerId, laneOptions) =>
@@ -2220,6 +2282,7 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
     initialDesktopZoomLevel: currentDesktopZoomLevel,
     initialWindowSize: currentDesktopWindowSize,
     currentApplicationLocale: () => currentApplicationLocale,
+    currentReplyLanguage: () => currentReplyLanguage,
     resolveBrowserViewOwner: (webContentsId) =>
       browserGuestManager.getTabOwnerByWebContentsId(webContentsId) ?? undefined,
     persistWindowSize: async (state) => {
@@ -2228,6 +2291,20 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
     },
   });
   registerStabilityMainWindow(win);
+  // 只为主业务窗口提供应用级恢复；网页 guest 和辅助窗口仍由各自 owner 处理。
+  win.webContents.on("render-process-gone", (_event, details) => {
+    // Electron 的 forcefullyCrashRenderer 在部分平台报告 killed + 非零退出码；
+    // 不能把所有 killed 当作正常退出，否则真实 renderer 崩溃仍没有重启入口。
+    if (details.reason === "clean-exit" || (details.reason === "killed" && details.exitCode === 0))
+      return;
+    void showRendererCrashDialog({
+      window: win,
+      locale: currentApplicationLocale,
+      isQuitting: () =>
+        forceQuitRef.current || hasPreparedAppQuit || appQuitPreparationInFlight !== null,
+      logger,
+    });
+  });
   return win;
 }
 
@@ -2290,24 +2367,6 @@ app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
 
 app.whenReady().then(async () => {
   markMainLaunchAppReady();
-  // §5.3 真机排障（2026-11-07）：主动查询+请求系统 TCC 麦克风授权。背景：macOS 对
-  // 无授权进程返回静音数据流（不报错），Chromium getUserMedia 层完全无感——主动
-  // askForMediaAccess 强制走系统授权框，并在日志暴露真实 TCC 状态（granted/denied/
-  // not-determined）供排障定位。
-  {
-    const micStatus = systemPreferences.getMediaAccessStatus("microphone");
-    logger.info("voice.permission", "microphone tcc status", { status: micStatus });
-    if (micStatus !== "granted") {
-      const granted = await systemPreferences.askForMediaAccess("microphone");
-      logger.info("voice.permission", "microphone tcc ask resolved", {
-        granted,
-        statusAfter: systemPreferences.getMediaAccessStatus("microphone"),
-      });
-    }
-  }
-  // 语音听写 mic 权限双 handler 显式登记（specs/voice-agent-integration.md §9.2 / TV-5
-  // 方案：request + check 双 handler；audio 允许、含 video 拒绝、其余保持缺省现状）。
-  applyVoiceMicPermissionPolicy(session.defaultSession, { logger });
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
@@ -2325,13 +2384,15 @@ app.whenReady().then(async () => {
       : {}),
     logger: console,
     // e2e L05（配额）：只在 e2e run 里允许缩小注册表容量。
-    ...(process.env.DRORA_E2E_RUN_ID?.trim() &&
-    Number.isInteger(Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES)) &&
-    Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) > 0
-      ? { registryMaxEntries: Number(process.env.DRORA_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) }
+    ...(process.env.ZCODE_E2E_RUN_ID?.trim() &&
+    Number.isInteger(Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES)) &&
+    Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) > 0
+      ? { registryMaxEntries: Number(process.env.ZCODE_E2E_PLUGIN_SANDBOX_MAX_ENTRIES) }
       : {}),
   });
-  installBrowserLocalPreview(session.fromPartition(EMBEDDED_BROWSER_PARTITION));
+  installBrowserLocalPreview(session.fromPartition(EMBEDDED_BROWSER_PARTITION), (message) =>
+    logger.warn(message),
+  );
   installBrowserRestoreBootstrapProtocol(
     session.fromPartition(EMBEDDED_BROWSER_PARTITION).protocol,
   );
@@ -2348,6 +2409,7 @@ app.whenReady().then(async () => {
       currentApplicationLocale = bootstrapSettings.locale;
       applicationLocaleResolved = true;
     }
+    currentReplyLanguage = bootstrapSettings.replyLanguage ?? null;
     // Linux 默认值归位迁移（spec：docs/desktop/linux-close-to-tray.md）：shared 迁移无平台
     // 概念、曾把存量 Linux 用户归为 true，但 Linux 此前无设置入口，存量 true 非用户显式
     // 选择；首次启动强制归位为默认关并落标记，之后尊重用户选择。
@@ -2387,6 +2449,29 @@ app.whenReady().then(async () => {
     // 读取失败不影响启动，使用默认 homedir
   }
 
+  // 首次启动尚无持久化语言时，先完成同一份系统回退，避免 CDN 误用默认中文。
+  if (!loadedBootstrapLocale) {
+    currentApplicationLocale = resolveSystemApplicationLocale();
+  }
+  applicationLocaleResolved = true;
+
+  // 清单只属于预装进程；异步读取不能成为 Host 或聊天的启动屏障。
+  const preinstalledToolsConfiguration = loadPreinstalledToolsCatalog(logger).then((tools) => ({
+    dataRoot: getDroraDataRootDir(),
+    release: resolvePreinstalledToolsRelease({
+      runtimeEnv: desktopRuntimeEnv,
+      productFlavor: ZCODE_PRODUCT_FLAVOR,
+    }),
+    tools,
+    windowsEntryShim: resolvePreinstalledEntryShimPath(),
+  }));
+  preinstalledToolsProcess = spawnPreinstalledToolsProcess({
+    configuration: preinstalledToolsConfiguration,
+    hostProcessLocalEnv,
+    logger,
+    windows: getMainApplicationWindows,
+  });
+
   // scheduler 也会打开 tasks-index；等 Host 完成统一准备，避免在启动页出现前抢先迁移。
   droraDesktopPet.initialize(bootstrapSettings);
 
@@ -2412,15 +2497,11 @@ app.whenReady().then(async () => {
     // 打包态必须与 NSIS 快捷方式使用同一 AUMID，否则 Shell 把它们当成不同应用。
     // 使用构建期产品身份，不依赖用户机器环境；开发态继续保持独立身份。
     app.setAppUserModelId(
-      resolveWindowsAppUserModelIdForFlavor(DRORA_PRODUCT_FLAVOR, { isPackaged: app.isPackaged }),
+      resolveWindowsAppUserModelIdForFlavor(ZCODE_PRODUCT_FLAVOR, { isPackaged: app.isPackaged }),
     );
   }
 
   applyAppIcon(iconPath);
-  if (!loadedBootstrapLocale) {
-    currentApplicationLocale = resolveSystemApplicationLocale();
-  }
-  applicationLocaleResolved = true;
   // Electron 的 net.request 只能在 app ready 后使用；灰度请求仍是旁路预热，不阻塞首个 Host。
   // 预热曾在读取持久化语言之前启动，X-Client-Language 会带默认语言并进入 1 小时缓存；
   // 必须在 currentApplicationLocale 确定之后再启动。
@@ -2472,7 +2553,7 @@ app.whenReady().then(async () => {
   // 不向 Preview 渠道提供更新。构建期未启用自动更新时同样不更新
   // （见 docs/desktop/build-time-optional-capabilities.md）。
   void initAutoUpdater({
-    enabled: DRORA_PRODUCT_FLAVOR === "production" && DRORA_AUTO_UPDATE_ENABLED,
+    enabled: ZCODE_PRODUCT_FLAVOR === "production" && ZCODE_AUTO_UPDATE_ENABLED,
     onBeforeQuitAndInstall: async () => {
       notifyStabilityLifecycle("update_install");
       await prepareAppQuit("auto-update quitAndInstall", "update-install");
@@ -2560,18 +2641,16 @@ app.whenReady().then(async () => {
     });
   }
 
-  // 悬浮指示窗预建延后到主窗就绪后（§5.5 二次增补）：早于 ensurePrimaryWindow 的
-  // 预建会让面板成为 App 首窗、被协调器「复用」为主窗（真机：主窗从未创建）。
-  // ref 对象持有：回调赋值的 let 会被 TS 控制流窄化为 null（闭包赋值不参与分析）。
-  const pendingVoiceIndicatorPreloadRef: { current: (() => void) | null } = { current: null };
   // S2 责任块（§3.2 责任块表 main:2467）：session-control 导航桥 IPC 注册。
   registerAppControlNavigationIpc(ipcMain, (contents) => BrowserWindow.fromWebContents(contents));
+  // 平台与远控两组 IPC 共用同一确认器，打开可执行类文件时语言跟随当前应用设置。
+  const confirmExecutableFileOpen = createExecutableFileOpenConfirmer(
+    () => currentApplicationLocale,
+  );
   registerPlatformIpcHandlers({
     fetchHelpConfig: readHelpConfig,
-    onVoiceTranscriptIndicatorReady: (preload) => {
-      pendingVoiceIndicatorPreloadRef.current = preload;
-    },
     logger,
+    confirmExecutableFileOpen,
     // CDP-on-guest pivot：renderer `<webview>` dom-ready 上报 guest webContentsId → attach。
     attachBrowserGuest: (key, webContentsId, options) => {
       const result = browserGuestManager.attachGuest(key, webContentsId, options);
@@ -2609,6 +2688,7 @@ app.whenReady().then(async () => {
         browserGuestManager.ensureResidentFromRenderer(payload),
       restoreBrowserTabs: (payload) => browserGuestManager.restoreTabs(payload),
     },
+    applyReplyLanguage,
     applyApplicationLocale: async (locale) => {
       currentApplicationLocale = locale;
       // B 类保护：desktopPet 语言刷新是 Drora 扩展挂载点，与上游 Host 广播并存。
@@ -2707,6 +2787,7 @@ app.whenReady().then(async () => {
 
   registerRemoteIpcHandlers({
     logger,
+    confirmExecutableFileOpen,
     appTelemetryRuntime,
     onOAuthCallbackHandledSideEffect: () => {
       void armsUserIdentitySync.refresh();
@@ -2716,7 +2797,7 @@ app.whenReady().then(async () => {
     armsCustomContext: {
       deviceMid,
       platform: process.platform,
-      appVersion: DRORA_VERSION,
+      appVersion: ZCODE_VERSION,
       armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
     },
     finalArmsCustomEventE2EEnabled: shouldEnableE2ETestBridge(process.env),
@@ -2765,24 +2846,24 @@ app.whenReady().then(async () => {
   configureDesktopStabilityTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopResourceTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopMcpTelemetry({
     deviceMid,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   configureDesktopNetworkTelemetry({
     deviceMid,
     platform: process.platform,
-    appVersion: DRORA_VERSION,
+    appVersion: ZCODE_VERSION,
     armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
   });
   registerDesktopStabilityMonitors(logger, crashCapturePaths);
@@ -2792,7 +2873,7 @@ app.whenReady().then(async () => {
   const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
   registerDesktopDroraDataSizeTelemetry({
     context: {
-      appVersion: DRORA_VERSION,
+      appVersion: ZCODE_VERSION,
       armsEnv: mapDroraEnvToArmsRumEnv(desktopRuntimeEnv),
       dataRootKind:
         resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",
@@ -2815,13 +2896,6 @@ app.whenReady().then(async () => {
   const primaryWindow = getApplicationWindowsExcludingCuaIndicator()[0];
   if (primaryWindow) {
     scheduleReportPerfAppStartAfterMainViewReady(primaryWindow.webContents, logger);
-  }
-
-  // 主窗就绪后才预建听写悬浮指示窗（§5.5 二次增补）：面板必须晚于主窗存在，
-  // 且已被 ownsVoiceTranscriptIndicatorWindow 从窗口列表语义中排除（双保险）。
-  if (pendingVoiceIndicatorPreloadRef.current) {
-    pendingVoiceIndicatorPreloadRef.current();
-    pendingVoiceIndicatorPreloadRef.current = null;
   }
 
   // 启动后检测 CPU 架构是否匹配（如 Apple 芯片误装 x64 版本经 Rosetta 转译运行），

@@ -7,7 +7,7 @@ import { getAppConfigDir, maybeThrowInjectedFsFault } from "@drora/services/node
 
 function getLogDir() {
   const e2eLogDir =
-    process.env.DRORA_ENV === "test" ? process.env.DRORA_E2E_RUNTIME_LOG_DIR?.trim() : undefined;
+    process.env.ZCODE_ENV === "test" ? process.env.ZCODE_E2E_RUNTIME_LOG_DIR?.trim() : undefined;
   if (e2eLogDir) {
     return e2eLogDir;
   }

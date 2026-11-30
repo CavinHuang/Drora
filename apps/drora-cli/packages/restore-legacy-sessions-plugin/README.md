@@ -2,7 +2,7 @@
 
 Drora official plugin for restoring old ACP-era Drora session snapshots into the new task index and CLI session DB.
 
-This plugin is bundled as `restore-legacy-sessions@drora-plugins-official` and is disabled by default. Enable it only when you need to inspect or restore old session data.
+This plugin is bundled as `restore-legacy-sessions@zcode-plugins-official` and is disabled by default. Enable it only when you need to inspect or restore old session data.
 
 ## Enable
 

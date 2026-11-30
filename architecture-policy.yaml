@@ -2697,6 +2697,16 @@ exceptions:
     paths:
       - packages/ui/src/request-security-edition/errors.ts
     reason: 在现有官方版本安全校验展示入口补充配置读取失败的分类与本地化，不改变状态 owner 或模块边界；公共 errors.ts 入口及其开源占位实现承接同一契约，沿用本条精确路径准入；接管整个 UI 安全校验目录不属于本次网络恢复修复。
+  - id: request-security-edition-ui-restoration
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/request-security-edition/aliyunCaptchaGlobals.d.ts
+      - packages/ui/src/request-security-edition/aliyunCaptchaSdk.ts
+      - packages/ui/src/request-security-edition/aliyunCaptchaVerification.ts
+      - packages/ui/src/request-security-edition/diagnostics.ts
+      - packages/ui/src/request-security-edition/providerRuntimeHeaders.ts
+      - packages/ui/src/request-security-edition/requestSecurityHost.tsx
+    reason: 官方 4.0.0 发行版「请求安全版」的 UI 还原件（specs/request-security-edition.md、分歧台账 88）：阿里云验证码采集的内部模块，只经同目录既有导出面（index.ts／claim.ts）被 Root 与营销触点消费；不新增状态所有者，不改变模块边界。UI 安全校验目录整体仍是未受管聚合，接管它需要单独的边界梳理。
   - id: node-repl-no-progress-hint-unmanaged-edit
     rule: unmanaged-new-file
     paths:

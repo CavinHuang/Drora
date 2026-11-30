@@ -1646,6 +1646,8 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 
 ## 台账 85：Start Plan 验证码——本仓的采集链撤销，对齐官方开源树（2026-11-30 登记）
 
+> **已被台账 88 取代（同日）**：本条按 `captcha` 关键词判定「官方开源树没有实现」只对了一半——开源树有 `request-security-edition` 端口层（`RequestVerification*` 命名），策略层是桩，发行版在同一组路径下是真实现。用户随后裁定「startplan 完全按照 zcode 实现」，已按发行版还原，见台账 88 与 `specs/request-security-edition.md`。本条撤销的自研隐藏窗口采集链不恢复。
+
 - **用户裁定（原话）**：「start-plan 验证码 按照 zcode 的实现，不要我们自己的」。
 - **先核实的事实**：官方开源树（a4b444514，v4.0.0）里没有 Start Plan 验证码的任何实现——`packages`、`apps`、`config` 全树无 `captcha` 字样，对 3007 只有错误归一与文案（`providerBusinessError.ts`：「安全校验拒绝｜3007｜客户端无法完成安全校验，提示联系支持」）。官方桌面端 4.0.0 发行包（`app.asar`）里另有一套实现：renderer 内加载阿里云 SDK 采集（`out/renderer/assets/styles-*.js`：`initAliyunCaptcha`、`startTracelessVerification`、`X-Aliyun-Captcha-Verify-Param`）、host 把这两个头白名单合并进请求（`out/host/chunk-*.js`）、协议里有 `captcha-retry` 重试原因——这部分不在开源树里，按开源树对齐等于没有采集链。
 - **撤销的实现**（`specs/start-plan-captcha-verification.md` 登记的自研面，该规格就此退役）：
@@ -1699,3 +1701,31 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 走官方接线的端到端冒烟：导入构建出的宿主 bundle，哨兵 `in-process` → 构造时没有 socket → 首次 `execute` 起进程内 broker（随机名 socket）→ 只读 `list_apps` 100 ms 返回真实应用列表 → `dispose` 后 broker 停止、socket 清除、退出码 0。
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存，33 个任务全过）；lint 802 警告 0 错误，与上一轮逐条归一对比没有变化；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；Helper 库测试 5/5（含逐 token 还原校验、import 无副作用、与 SDK 声明逐字段一致）；node-repl-host 11 个文件 80 通过（含官方原文的 `in-process-cua-runtime.test.ts`）；SDK 包测试全过；`test:drora` 254 个文件 1,747、隔离组 24、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0；node 单测相对基线仍只有 CUA 测试债 R1.3；第三方声明清单重生成后检查通过；Windows 独立入口产物 `dist/windows-helper.js` 重建前后 sha256 相同。
 - **未跑**：真机上由模型驱动的独立 CLI CUA 调用（规格 `specs/cua-helper-in-process-engine.md` 的 G–K：首次调用、并发、失败重试、退出清理、与桌面 Helper 互斥）；SEA 形态；Windows 与 Linux 实机。
+
+## 台账 88：请求安全版（Start Plan 请求校验）——按官方 4.0.0 发行版还原（2026-11-30 登记）
+
+- **用户裁定（原话）**：「startplan 完全按照 zcode 实现」。
+- **官方形态**（规格 `specs/request-security-edition.md` §1）：开源树把请求安全能力放在 `request-security-edition` 端口层（shared／ui／desktop main／CLI adapters／CLI telemetry／e2e helpers 六处），策略层全是恒返回空的桩；约 45 个消费方（Host 路由、账号请求认证、Coding Plan 订阅、CLI 运行时请求头与重试、UI 报错横幅、营销领取 Plan、遥测对账）只依赖导出名，开源树与发行版同文。发行版在同一组模块路径下是真实现：Start Plan 的阿里云验证码采集（请求校验）与 Coding Plan 的客户端签名两套能力。
+- **本次还原（发行版真实现，逐常量对原版）**：
+  1. shared `request-security-edition/verification-policy.ts`、`policy.ts`：reason 增 `captcha-retry`，`requestVerificationInteractionAvailable = true`，配置读取与校验、两个验证码头的放行／剔除、敏感头名单、安全失败码。官方契约测试 `contract.test.ts` 原文不改，在真实现上通过。
+  2. CLI adapters `request-security-edition/recovery.ts`：`RequestVerificationRetry`（发行版名 `CaptchaRequestRetry`，3007 且 Start Plan 且可刷新时额外重试一次，先以 `captcha-retry` 为由）、`isRequestVerificationRejection`、`createRequestVerificationEmptyStreamError`。
+  3. ui `request-security-edition/`：`errors.ts`、`messages.ts`、`parity.ts`、`claim.ts`、`index.ts` 的导出面不变、换成真实现；采集内部拆成 SDK 装载与控制器、验证尝试与队列、运行时请求头桥、诊断四个还原模块。
+  4. desktop main `request-security-edition/index.ts`：验证码网络诊断与日志装饰。
+- **留桩（有意分歧）**：CLI adapters 的 `createModelRequestSecurityState` 与 CLI telemetry 的 `recordRequestObservation`——发行版是客户端签名半边（`X-Client-Sig`／`X-Client-Pow`、握手换私钥），官方 `requiresClientRequestSigning` 对 start-plan／off-peak／highspeed 账号明确返回 false，不作用于 Start Plan，不在本次裁定范围，待另行裁定。E2E 夹具桩不在任何发行产物里。`errors.ts` 的 `REQUEST_VERIFICATION_REJECTED_MESSAGE`、`isRequestVerificationTerminalError` 被发行包 tree-shake（开源树只 import 未使用），保留桩值。
+- **对齐后的行为（即官方发行版）**：Start Plan 模型请求遇到官方配置 `configs.captcha` 的 `enabled !== false` 且 `skip_model_request !== true` 时，Host 把运行时请求头请求投递到 renderer，renderer 串行采集阿里云验证码（无感优先、必要时滑块，120 秒超时）并把 `X-Aliyun-Captcha-Verify-Param`／`-Region` 回给 CLI；网关仍以 3007 拒绝时 CLI 以 `captcha-retry` 为由再请求一次。手动领取 Plan 同样带验证码头。台账 85 后的状态（被拦截即报 3007、无采集）就此结束。当前官方配置 `skip_model_request: true`，模型请求侧暂不触发采集，领取 Plan 侧照常采集。
+- **范围外**：客户端签名半边；`specs/start-plan-captcha-verification.md` 登记的自研隐藏窗口采集链不恢复。
+- **还原件的性质**：CLI 与 host 产物带 `keepNames`，函数名取原版；renderer 产物不保留函数名，函数名与文件划分为还原时自拟，常量、字段集、文案、阈值、分支与日志字符串逐项对原版（证据表见规格 §5）。改名按 `specs/drora-rename.md` 过一遍官方转换器（消息 id、DOM id、storage key、包名、品牌词），外部契约原样。
+- **落地记录（2026-11-30，集成分支）**：23 个文件（约 +3,370 / −90，含台账、规格与架构快照）。
+  1. shared：`policy.ts`、`verification-policy.ts` 原地换成发行版真实现；占位类型（`Record<never, never>` 等）随之改成真类型（`RequestVerificationConfig`、`RequestVerificationProof { captchaVerifyParam, captchaRegion? }`、`RequestVerificationClientConfig`）。`contract.ts`、`contract.test.ts`、`contract.example.ts`、`module.ts` 原文不改。
+  2. CLI adapters：`recovery.ts` 换成真实现；新增 `tests/request-security-edition-recovery.test.ts`（12 条）。
+  3. ui：`errors.ts`、`messages.ts`、`parity.ts`、`claim.ts` 导出面不变、换成真实现；`index.ts` 改为从 `requestSecurityHost.tsx` 转出三个导出（宿主组件含 JSX）。新增内部还原模块四个：`aliyunCaptchaSdk.ts`（脚本装载、控制器生命周期、单次验证）、`aliyunCaptchaVerification.ts`（配置缓存、串行队列、参数采集、运行时请求头解析、ARMS 上报）、`providerRuntimeHeaders.ts`（Host 请求的应答、合并、取消）、`diagnostics.ts`（尝试诊断日志），以及 SDK 全局声明 `aliyunCaptchaGlobals.d.ts`。
+  4. desktop main：`index.ts` 换成真实现。
+  5. 还原校验（node 单测保留集自动发现）：`packages/shared/test/requestSecurityEditionShared.node-test.mjs`（8 条：7 组行为＋1 条对官方 CLI 包切片逐字面量核对）、`packages/ui/test/requestSecurityEditionRestoration.node-test.mjs`（7 条：4 组行为＋3 条对 renderer／main／CLI 切片的逐字面量核对）、共用工具 `packages/shared/test/requestSecurityEditionLiterals.mjs`。逐字面量核对钉住官方发行包四个文件的 sha256，切片按锚点取，断言切片里每个字符串／数字／正则字面量都在本仓源码里；显式例外只有四类产物形态差异（品牌角标 data URL、JSX 编译后的标签名与属性名、箭头函数的 `__name` 注解、模块 `"use strict"`）。本机没装发行包时这三条跳过，行为断言照跑。
+  6. `architecture-policy.yaml`：为 UI 目录新增的 6 个文件登记 `unmanaged-new-file` 准入（`request-security-edition-ui-restoration`，与同目录 `errors.ts` 的既有准入同一做法）；架构快照重生成。
+  7. 与官方开源树的文件级差异 500 → 509：9 个端口桩文件换成发行版实现，属有意分歧（方向与此前几轮相反，是本次裁定的本意）；本仓独有 7,831 → 7,842。
+- **唯一一处内容替换**：官方的默认验证码角标是 ZCode 的 64×64 品牌位图，换成 `packages/ui/src/assets/drora-mark.svg` 以 rsvg-convert 渲染的同尺寸 PNG（`specs/drora-rename.md` 规则 4）。其余改名（DOM id、storage key、消息 id、包名）都是把还原稿过一遍官方转换器得到的。
+- **本机实跑（macOS）**：
+  - 还原校验：shared 8/8、UI＋main＋CLI 7/7（本机装有官方 4.0.0 发行包，逐字面量核对实际执行）。
+  - Electron 冒烟：用仓库自带的 Electron 44 起真实渲染进程（`file://` 页面，与官方桌面端的装载方式同源），装入还原的 `aliyunCaptchaSdk`，取官方公开配置的 region/prefix/sceneId。SDK 脚本装载（约 0.5 秒）→ `initAliyunCaptcha` → `getInstance`（实例带 `show` 与 `startTracelessVerification`）→ `startTracelessVerification()`；阿里云的设备指纹、初始化、verify 接口全部返回 200。服务端对这个自动化环境（没有真实用户会话）的无感判定回 `fail { verifyCode: "F001", verifyResult: false }`（疑似机器请求），模块按原版分支结束：只许无感时抛 `CaptchaInteractiveRequiredError`，随后一次无回调、45 秒超时；窗口可见与否结论相同；进程干净退出。没有拿到通过的 `captchaVerifyParam`。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 802 警告 0 错误，与上一轮逐条归一对比没有变化（新增的 React 组件与钩子没有 hooks 诊断）；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 254 个文件 1,747 通过（含官方契约测试在真实现上通过）、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 2 条；node 单测相对基线与上一轮完全相同（只有 CUA 测试债 R1.3）；CLI adapters 新增 12 条全过；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **未跑**：真实用户会话下的无感验证通过并拿到参数；交互滑块的人工操作；真实 Start Plan 账号在网关拦截下的端到端请求（当前官方配置 `skip_model_request: true`，模型请求侧的链路被配置关闭）；桌面 E2E；Windows／Linux。

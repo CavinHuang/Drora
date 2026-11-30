@@ -7,8 +7,8 @@
 // 由旧 host 装配（P7 拆除），两实现共用数据库时写竞争由 DB 级 index_lease/fencing 仲裁
 // （§3/§6-g8，原样随迁不进程内化）。
 /**
- * Jev 装配配置解析（specs/obsidian-knowledge.md §5d.10；数据源切换见
- * specs/model-capabilities.md §9 批次一）。
+ * Jev 装配配置解析（specs/obsidian-knowledge.md §5d.10；数据源切换见原
+ * specs/model-capabilities.md §9 批次一，该规格已随分歧台账 89 退役）。
  *
  * createLocalServices 是同步函数，而开关/凭据读取是异步——预解析必须发生在
  * host 侧已有的异步初始化段，经快照 option 传回装配函数。本模块只提供：
@@ -36,7 +36,8 @@
 // KNOWLEDGE_JEV_PROVIDERS / ModelCapabilities 导出删除）——插件进程不链接 shared
 // 档案面，Jev 配置词汇改为**插件自带**（本文件单一出处，userConfig 静态化接线归
 // D8 终裁后的补批）。凭据键与旧 shared builder 同形（model-capabilities:decision-
-// jev:<kind>:api-key）：键面迁移注记见 shared modelCapabilities.ts 文件头。
+// jev:<kind>:api-key）：键面迁移注记原在 shared modelCapabilities.ts 文件头（该文件已随
+// 分歧台账 89 删除）。
 // P3/D8 改点：services credential 模块不可被插件包 import（依赖方向约束，见
 // platform/descriptors.ts 头注释）。改用与 ICredentialService.load 面结构等价的本地
 // 类型（platform/credentialAccess.ts）；缺省不再自建读取器——未注入即凭据不可得，

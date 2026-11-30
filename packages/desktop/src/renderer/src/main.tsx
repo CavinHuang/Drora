@@ -344,9 +344,6 @@ function initializeBusinessRoot(port: MessagePort): void {
   const services = connectViaMessagePort(port, {
     sourceServerManagementService: true,
     deviceSyncStateService: true,
-    // 模型能力档案仅桌面本地 Host 注册（specs/model-capabilities.md §4）：base 连接
-    // 显式开启，模型设置页的能力条目才能经 RPC 读写档案。
-    modelCapabilitiesService: true,
     managedWorktreeService: true,
     // 扩展门面只在桌面本机 Host 注册（docs/plugins/extension-host.md）。
     extensionsService: true,

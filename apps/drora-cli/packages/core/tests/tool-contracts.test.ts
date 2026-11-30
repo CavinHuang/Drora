@@ -46,13 +46,6 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "WebSearch",
   "Write",
   "DeferredToolCall",
-  // generate_image（specs/model-capabilities.md §6，b0094ed4b）恒注册、无 include 门
-  // （能力发现靠真实 schema 注册）；不进
-  // SORTED_PROVIDER_TOOL_NAMES，按注册序排在 DeferredToolCall 与 ReadTopicResource 之间。
-  // B4 修复依据：该工具落地时未同步本期望清单，tool-contracts 在 HEAD 上先红（与
-  // 注册门改动无关的既有失败），按实际注册面机械补齐。
-  // v3.18.0：ReadSessionContext 退役，上游同位替换为 ReadTopicResource。
-  "generate_image",
   "ReadTopicResource",
   // "ReplyToChannel",
   "CreateWorkflow",

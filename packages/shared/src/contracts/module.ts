@@ -6,11 +6,5 @@ export const sharedContractsModule = {
   id: "shared-contracts",
   requires: ["shared"],
   provides: ["shared-contracts"],
-  publicEntrypoints: [
-    "contract.ts",
-    "desktopPet.ts",
-    "persona.ts",
-    "modelCapabilities.ts",
-    "pluginEnablement.ts",
-  ],
+  publicEntrypoints: ["contract.ts", "desktopPet.ts", "persona.ts", "pluginEnablement.ts"],
 } as const;

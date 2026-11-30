@@ -8690,16 +8690,11 @@ const zhCN: Record<string, string> = {
   // ===== Drora 自研键（v3.18.0 合并保留块：上游无这些键，specs/upstream-v3.18.0-migration.md §4 S6；
   //   键集与顺序取自合并前 HEAD，勿手工增删——上游合并时按本块整体对账）=====
   "chat.composer.addTeam": "组建团队",
-  "chat.permission.generateImageNotice":
-    "将调用你在「模型设置 → 模型能力 → 图像生成」配置的画图端点发起出站请求，可能产生费用。",
   "chat.selections.openVerifiedSource": "核验后打开原文",
   "chat.statusPanel.team": "团队",
   "chat.statusPanel.teamBlocked": "{count} 项等待前置",
   "chat.statusPanel.teamRowWords": "成员 {working}/{members} · 任务 {completed}/{total}",
   "chat.statusPanel.teamWorking": "{count} 人执行中",
-  "chat.toolCall.generateImage.generating": "正在生成图像",
-  "chat.toolCall.generateImage.resultImage": "生成结果",
-  "chat.toolCall.kind.generateImage": "图像生成",
   "manualClaimPlan.banner.bonus": "奖励",
   "manualClaimPlan.banner.period.daily": "每日",
   "manualClaimPlan.banner.period.oneTime": "一次性",
@@ -8939,64 +8934,6 @@ const zhCN: Record<string, string> = {
   "settings.drora.title": "Drora 个性",
   "settings.drora.unavailable": "当前连接不支持 Drora 资料管理。",
   "settings.memory.viewer.disabled": "启用工作区记忆后才能查看已保存的记忆。",
-  "settings.modelCapabilities.groupTitle": "模型能力",
-  "settings.modelCapability.apiKey.configured": "已配置",
-  "settings.modelCapability.apiKey.notConfigured": "未配置",
-  "settings.modelCapability.apiKey.placeholder": "输入 API Key",
-  "settings.modelCapability.apiKey.save": "保存",
-  "settings.modelCapability.apiKey.saveFailed": "保存 API Key 失败",
-  "settings.modelCapability.apiKey.saved": "API Key 已保存",
-  "settings.modelCapability.apiKey.titleSuffix": " API Key",
-  "settings.modelCapability.apiKey.toggleVisibility": "切换 API Key 可见性",
-  "settings.modelCapability.baseUrl.insecureWarning":
-    "已阻止向远程地址发送明文 HTTP；请改用 https 或本机回环地址。",
-  "settings.modelCapability.baseUrl.unparseableWarning": "该地址无法解析；请检查端点地址。",
-  "settings.modelCapability.detail.imageGeneration.title": "图像生成",
-  "settings.modelCapability.imageGeneration.apiKey.description":
-    "加密存储；凭据不经 agent 进程外发。",
-  "settings.modelCapability.imageGeneration.apiKey.title": "图像生成 API Key",
-  "settings.modelCapability.imageGeneration.baseUrl.placeholder":
-    "如 https://open.bigmodel.cn/api/paas/v4",
-  "settings.modelCapability.imageGeneration.baseUrl.title": "端点 base URL",
-  "settings.modelCapability.imageGeneration.baseUrlOverride.title": "Base URL 覆盖（可选）",
-  "settings.modelCapability.imageGeneration.enabled.description":
-    "为 agent 启用内置 generate_image 工具。每次调用即时读取；配置不完整时按未启用处理。",
-  "settings.modelCapability.imageGeneration.enabled.label": "图像生成",
-  "settings.modelCapability.imageGeneration.model.placeholder": "如 cogview-4-flash / dall-e-3",
-  "settings.modelCapability.imageGeneration.model.title": "模型",
-  "settings.modelCapability.imageGeneration.provider.description":
-    "图像生成的连接信息（Base URL 与 API Key）来自所选供应商卡，在模型设置 → 供应商中统一管理。",
-  "settings.modelCapability.imageGeneration.provider.title": "供应商",
-  "settings.modelCapability.loadFailed": "读取模型能力档案失败",
-  "settings.modelCapability.nav.embedding": "语义嵌入",
-  "settings.modelCapability.nav.imageGeneration": "图像生成",
-  "settings.modelCapability.provider.createFirst": "新建 API Key 供应商卡",
-  "settings.modelCapability.provider.incomplete": "{name}（缺 API Key / Base URL，选中后无法出站）",
-  "settings.modelCapability.provider.unselected": "未选择供应商",
-  "settings.modelCapability.saveFailed": "保存失败，请重试",
-  "settings.modelCapability.saved": "已保存",
-  "settings.modelCapability.unavailable": "模型能力由本机桌面 Host 管理，当前环境不可用。",
-  "settings.modelCapability.vendor.apiKey.label": "API Key",
-  "settings.modelCapability.vendor.connected": "已连接",
-  "settings.modelCapability.vendor.createFailed": "创建语音供应商卡失败，请稍后重试",
-  "settings.modelCapability.vendor.credentialHint.custom":
-    "所选供应商卡的 API Key；留空保存即删除。",
-  "settings.modelCapability.vendor.credentialHint.elevenlabs":
-    "ElevenLabs API Key；音色填 Voice ID（控制台 Voice Library 获取，官方默认音色 ID 正在退役）。",
-  "settings.modelCapability.vendor.credentialHint.groq":
-    "Groq API Key（gsk_ 开头）；TTS 仅英文/阿拉伯语，ASR Whisper 支持多语言。",
-  "settings.modelCapability.vendor.credentialHint.openai": "OpenAI API Key（sk- 开头）。",
-  "settings.modelCapability.vendor.credentialHint.siliconflow":
-    "SiliconFlow API Key（sk- 开头），与聊天模型共用同一把。",
-  "settings.modelCapability.vendor.credentialHint.volcano":
-    "火山引擎：新版语音控制台（console.volcengine.com/speech/new）填单个 API Key（应用内经桌面代理出站）。",
-  "settings.modelCapability.vendor.customGroup": "自定义端点",
-  "settings.modelCapability.vendor.description":
-    "选择内置语音供应商或自定义端点卡；API Key 单点保存在所选供应商卡，其他能力可复用同一张卡。",
-  "settings.modelCapability.vendor.keepCurrentGroup": "保留的当前值",
-  "settings.modelCapability.vendor.needsKey": "未配置 Key",
-  "settings.modelCapability.vendor.optionState": "{name}（{state}）",
-  "settings.modelCapability.vendor.title": "语音供应商",
   "settings.plugins.marketplace.recommendTitle": "推荐",
   "sidePane.team": "团队",
   "team.board.completed": "已完成",

@@ -26,7 +26,6 @@ import type {
   FileSystemPort,
   GoalStatus,
   HttpClientPort,
-  ImageGenerationPort,
   ImageProcessorPort,
   InputDelivery,
   InputHistoryEntry,
@@ -255,8 +254,6 @@ export interface DroraAppOptions {
   /** 可信启动装配，不能从项目配置或模型输入填充。 */
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
-  /** agent 内置文生图端口（specs/model-capabilities.md §6）；恒注入（不做注册门）。 */
-  imageGenerationPort?: ImageGenerationPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;

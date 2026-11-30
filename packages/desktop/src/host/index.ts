@@ -1,7 +1,6 @@
 import { resolvePreinstalledToolsRelease } from "@drora/shared/preinstalled-tools";
 import { resolvePreinstalledToolsBinDir } from "@drora/shared/preinstalled-tools/node";
 import { ZCODE_PRODUCT_FLAVOR, resolveDroraRuntimeEnv } from "@drora/shared";
-import { createModelCapabilitiesService } from "@drora/services/node";
 import { normalizeRemoteConnectionError, sanitizeRemoteConnectionLog } from "@drora/shared";
 import { createCredentialCipherBridge } from "@drora/shared/credential-security";
 import { join } from "node:path";
@@ -4071,9 +4070,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           prepareLegacyAccountConnections,
           setWorkspaceProjection,
         } = createSettingServiceWithMigrations({ shareCredentialKeyWithDataRoot });
-        // 模型能力档案（specs/model-capabilities.md §4 唯一所有者）：Host 唯一构造点。
-        // 档案服务只服务图像生成能力面（asr/tts 随分歧台账 83 撤销）。
-        const modelCapabilitiesService = createModelCapabilitiesService({});
         // 不阻塞启动：读到持久化语言后作为 X-Client-Language 的兜底。
         void settingService.get().then(
           (settings) => {
@@ -4305,7 +4301,6 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               credentialCipherProvider: credentialCipherBridge.cipher,
               settingService,
               prepareLegacyAccountConnections,
-              modelCapabilitiesService,
               hostApiNetworkTransport,
               resolveClientLanguage: resolveHostClientLanguage,
               resolveReplyLanguage: () => replyLanguage,

@@ -85,7 +85,6 @@ import type {
   PluginDiscoveryPort,
   FileSystemPort,
   HttpClientPort,
-  ImageGenerationPort,
   ImageProcessorPort,
   PdfDocumentPort,
   HooksRuntimeConfig,
@@ -485,11 +484,6 @@ export interface AgentRuntimeDeps {
   artifactStore?: ToolArtifactStorePort;
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
-  /**
-   * agent 内置文生图端口（specs/model-capabilities.md §6）。恒注入（不做注册门），
-   * 可用性由端口错误语义统一表达（缺席/-32601/档案未启用 → ConfigurationError）。
-   */
-  imageGenerationPort?: ImageGenerationPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;

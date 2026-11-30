@@ -46,8 +46,6 @@ const SETTINGS_SOURCE_SERVER_ID_INTENT_KEY = "drora-settings-source-server-id-in
 const SETTINGS_SOURCE_SERVER_DETAILS_INTENT_KEY = "drora-settings-source-server-details-intent";
 const SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY = "drora-settings-model-provider-id-intent";
 const SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY = "drora-settings-hook-workspace-path-intent";
-const SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY =
-  "drora-settings-model-capability-purpose-intent";
 const SETTINGS_SECTION_INTENT_EVENT = "drora:settings-section-intent",
   SETTINGS_LAST_SECTION_STORAGE_KEY = "drora-settings-last-section";
 const HIDDEN_SETTINGS_SECTIONS = new Set<SettingsSectionId>([
@@ -68,23 +66,14 @@ export interface SettingsSectionIntentEventDetail {
   pluginScopeKey?: string;
   usageTab?: SettingsUsageTabTarget;
   modelProviderId?: string;
-  /** 模型能力条目深链（specs/model-capabilities.md §12 F-5）：直达能力条目。 */
-  modelCapabilityPurpose?: string;
   sourceServerId?: string;
   sourceServerDetails?: boolean;
   /** 受管 worktree 任务「去审核」时的会话 cwd，钩子设置页按它发现声明（D23）。 */
   hookWorkspacePath?: string;
 }
 
-/**
- * 模型设置页深链目标：供应商（providerId）或模型能力条目（capabilityPurpose）
- * 二选一。capabilityPurpose 取值 = shared 的 ModelCapabilityPurpose（分歧台账 83 后
- * 只剩 "image-generation"），
- * 由 ModelProviderSection 校验后拼 `capability:` 导航节点 key。
- */
 export interface SettingsModelProviderTarget {
-  providerId?: string;
-  capabilityPurpose?: string;
+  providerId: string;
 }
 
 function isSettingsSectionId(value: string): value is SettingsSectionId {
@@ -255,7 +244,6 @@ export function setPendingSettingsSectionIntent(
     pluginOrigin?: SettingsPluginNavigationOrigin;
     pluginScopeKey?: string;
     modelProviderId?: string;
-    modelCapabilityPurpose?: string;
     sourceServerId?: string;
     sourceServerDetails?: boolean;
     usageTab?: SettingsUsageTabTarget;
@@ -316,15 +304,6 @@ export function setPendingSettingsSectionIntent(
     } else {
       window.sessionStorage.removeItem(SETTINGS_HOOK_WORKSPACE_PATH_INTENT_KEY);
     }
-    const normalizedCapabilityPurpose = options.modelCapabilityPurpose?.trim();
-    if (normalizedCapabilityPurpose) {
-      window.sessionStorage.setItem(
-        SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY,
-        normalizedCapabilityPurpose,
-      );
-    } else {
-      window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
-    }
   } catch {
     // 忽略浏览器存储异常，不影响主流程。
   }
@@ -341,7 +320,6 @@ export function setPendingSettingsSectionIntent(
         usageTab: options.usageTab,
         modelProviderId: options.modelProviderId,
         hookWorkspacePath,
-        modelCapabilityPurpose: options.modelCapabilityPurpose?.trim() || undefined,
         ...(section === "remoteDevices" && options.sourceServerId?.trim()
           ? {
               sourceServerId: options.sourceServerId.trim(),
@@ -364,7 +342,6 @@ function clearPendingSettingsSectionIntent(): void {
     window.sessionStorage.removeItem(SETTINGS_SOURCE_SERVER_DETAILS_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_USAGE_TAB_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_TAB_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_ORIGIN_INTENT_KEY);
     window.sessionStorage.removeItem(SETTINGS_PLUGIN_SCOPE_KEY_INTENT_KEY);
@@ -506,16 +483,7 @@ export function consumePendingSettingsModelProviderTarget():
 
   try {
     const providerId = window.sessionStorage.getItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    const capabilityPurpose = window.sessionStorage.getItem(
-      SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY,
-    );
     window.sessionStorage.removeItem(SETTINGS_MODEL_PROVIDER_ID_INTENT_KEY);
-    window.sessionStorage.removeItem(SETTINGS_MODEL_CAPABILITY_PURPOSE_INTENT_KEY);
-    // capability 深链优先：运行时入口要直达「模型能力」条目，与供应商深链互斥（同一时刻
-    // 只锚定一个目标，避免键残留互相覆盖）。
-    if (capabilityPurpose?.trim()) {
-      return { capabilityPurpose: capabilityPurpose.trim() };
-    }
     if (!providerId?.trim()) {
       return undefined;
     }

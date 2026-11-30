@@ -8,8 +8,6 @@ export type {
 export * from "./desktopPet.js";
 export * from "./contracts/desktopPet.js";
 export * from "./contracts/persona.js";
-// 模型能力档案契约（specs/model-capabilities.md §3；批次一新增，仅追加）。
-export * from "./contracts/modelCapabilities.js";
 // 插件启用状态存储契约（specs/obsidian-vault-plugin-extraction.md §3，B1 收口单一出处）。
 export * from "./contracts/pluginEnablement.js";
 

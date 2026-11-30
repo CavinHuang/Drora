@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
-import {
-  type BuiltinModelProviderId,
-  type OAuthProviderId,
-  type ModelCapabilityPurpose,
-} from "@drora/shared";
-import { ImageIcon, PackageIcon } from "lucide-react";
+import { type BuiltinModelProviderId, type OAuthProviderId } from "@drora/shared";
+import { PackageIcon } from "lucide-react";
 import { ProviderLogo } from "./ProviderLogo.js";
 import {
   CODING_PLAN_PROVIDER_SPECS,
@@ -40,17 +36,7 @@ export function resolveModelProviderNavLogo(item: ModelProviderNavItem) {
   return "provider" in item ? item.provider?.config.logo : undefined;
 }
 
-/** 「模型能力」条目的固定图标（specs/model-capabilities.md §5.1；lucide，语义对应 purpose；
- * 分歧台账 83 后只剩图像生成一条目）。 */
-const CAPABILITY_NAV_ICONS: Record<ModelCapabilityPurpose, typeof PackageIcon> = {
-  "image-generation": ImageIcon,
-};
-
 export function renderModelProviderNavIcon(item: ModelProviderNavItem): ReactNode {
-  if (item.type === "capability") {
-    const Icon = CAPABILITY_NAV_ICONS[item.purpose];
-    return <Icon className="size-4 shrink-0" aria-hidden="true" />;
-  }
   if ("provider" in item && item.provider) {
     return <ProviderLogo logo={resolveModelProviderNavLogo(item)} className="size-4" />;
   }

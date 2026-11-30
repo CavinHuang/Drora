@@ -165,7 +165,6 @@ import { createWorkspaceDroraApp } from "./workspace-model-runtime.js";
 import { buildAppUsageSnapshot, resolveTzOffsetMs } from "./usage-stats-builder.js";
 import { createProtocolInteractionBroker } from "./interaction-broker.js";
 import { createProtocolAutomationPort } from "./automation-port.js";
-import { createProtocolImageGenerationPort } from "./generate-image-port.js";
 import { createAppSessionControlBinding } from "../session-control/index.js";
 import { createProtocolOffPeakPort } from "./offpeak-port.js";
 import { createProtocolTopicResourcePort } from "./topic-resource-port.js";
@@ -4006,10 +4005,6 @@ async function createRecord(
       : {}),
     automationPort: createProtocolAutomationPort(context, () => ownSessionRecord),
     topicResourcePort: createProtocolTopicResourcePort(context),
-    // agent 内置文生图（specs/model-capabilities.md §6.2）：端口恒注入、不做 include 门：
-    // 可用性由错误语义统一表达——旧 host -32601 翻译为 ConfigurationError，
-    // 档案未启用/未配置由 host 返回结构化失败。
-    imageGenerationPort: createProtocolImageGenerationPort(context),
     // 能力归属每条输入，不归属创建/恢复 record 的第一个连接。延迟目录初始化，旧端及 headless 不读插件存储。
     ...(!isReadonlyAgentSessionKind(taskType)
       ? {

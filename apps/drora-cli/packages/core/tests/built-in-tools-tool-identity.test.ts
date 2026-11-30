@@ -3,12 +3,12 @@ import { ZCODE_KNOWN_TOOL_NAMES } from "@drora/shared";
 import { builtInTools } from "../src/tool/handlers/index.js";
 
 /**
- * 内置工具 × UI 工具身份表 parity（specs/model-capabilities.md §12 修复 F-1 的拦截测试）。
+ * 内置工具 × UI 工具身份表 parity。
  *
- * 回归背景：generate_image 落地时未登记 ZCODE_KNOWN_TOOL_NAMES，v4 消息流的
- * node_repl_images 展示载荷（CLI 已产出、wire 上存活）没有任何渲染器消费——
- * 用户只看到「Image saved to: <path>」文本。两侧都有测试、中间断链无测试，
- * 本测试把「内置工具必须可被 UI 识别」钉成硬约束。
+ * 回归背景：内置工具落地时若未登记 ZCODE_KNOWN_TOOL_NAMES，UI 的 identity 会回 unknown、
+ * 消息流落 raw fallback 卡——工具实现与 UI 渲染器两侧都有测试、中间的登记这一环没有测试。
+ * 本测试把「内置工具必须可被 UI 识别」钉成硬约束（最初为图像生成工具落地时的断链而建，
+ * 该工具已随分歧台账 89 撤销；约束对会话控制、插件发现等工具族同样成立，故保留）。
  */
 
 /**
@@ -67,10 +67,5 @@ describe("内置工具必须登记进 UI 已知工具表", () => {
       missing,
       `以下内置工具未被 UI 已知工具表识别（identity 回 unknown，将落 raw fallback 卡）：${missing.join(", ")}`,
     ).toEqual([]);
-  });
-
-  it("generate_image 已登记且归属 image-generation family", async () => {
-    const { getDroraToolFamilyForName } = await import("@drora/shared");
-    expect(getDroraToolFamilyForName("generate_image")).toBe("image-generation");
   });
 });

@@ -24,7 +24,6 @@ import type {
   ExecutionShellSelection,
   FileSystemPort,
   HttpClientPort,
-  ImageGenerationPort,
   ImageProcessorPort,
   JsonSchema,
   Logger,
@@ -229,11 +228,6 @@ export interface ToolExecutionContext {
   /** 仅可信根会话装配；子代理不继承此控制权。 */
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
-  /**
-   * agent 内置文生图端口（specs/model-capabilities.md §6）。端口恒注入（不做注册门）：
-   * 可用性由端口错误语义统一表达（缺席/-32601/档案未启用 → ConfigurationError）。
-   */
-  imageGenerationPort?: ImageGenerationPort;
   offPeakPort?: OffPeakPort;
   topicResourcePort?: TopicResourcePort;
   pluginDiscoveryPort?: PluginDiscoveryPort;

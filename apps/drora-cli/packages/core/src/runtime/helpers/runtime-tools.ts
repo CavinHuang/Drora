@@ -216,9 +216,6 @@ function createRuntimeToolExecutor(
       runtime.sessionId,
     ),
     automationPort: deps.automationPort,
-    // agent 内置文生图端口（specs/model-capabilities.md §6）：恒注入传递，
-    // 可用性由端口错误语义统一表达（能力发现靠真实 schema 注册）。
-    imageGenerationPort: deps.imageGenerationPort,
     offPeakPort: deps.offPeakPort,
     topicResourcePort: deps.topicResourcePort,
     pluginDiscoveryPort: deps.pluginDiscoveryPort,

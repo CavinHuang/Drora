@@ -233,8 +233,6 @@ export const ServiceChannels = {
   HighspeedCard: "highspeed-card",
   /** Onboarding 完成记录服务（本地持久化，后续上传服务器） */
   OnboardingRecord: "onboarding-record",
-  /** 模型能力档案服务（specs/model-capabilities.md §4；~/.drora/v2/model_capabilities.json 唯一所有者） */
-  ModelCapabilities: "model-capabilities",
 } as const;
 
 export type ServiceChannelName = (typeof ServiceChannels)[keyof typeof ServiceChannels];

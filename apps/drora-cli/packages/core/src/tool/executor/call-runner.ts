@@ -582,7 +582,6 @@ async function executeToolCallImpl(
         artifactStore: deps.artifactStore,
         sessionControl: deps.sessionControl,
         automationPort: deps.automationPort,
-        imageGenerationPort: deps.imageGenerationPort,
         offPeakPort: deps.offPeakPort,
         pluginDiscoveryPort: options?.pluginDiscoveryUi ? deps.pluginDiscoveryPort : undefined,
         topicResourcePort: deps.topicResourcePort,

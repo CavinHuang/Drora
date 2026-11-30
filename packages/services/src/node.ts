@@ -244,17 +244,6 @@ export type {
   AccountProviderCredentialStoreOptions,
 } from "./model-provider/accountProviderCredentialStore.js";
 export { importLegacyPersonalProviderConfig } from "./model-provider/legacyPersonalProviderConfigImporter.js";
-// 模型能力档案（specs/model-capabilities.md §4 唯一所有者；desktop 本地 Host 注入）。
-import { IModelCapabilitiesService } from "./model-capabilities/index.js";
-import { createImageGenerationService } from "./model-capabilities/node.js";
-export { IModelCapabilitiesService } from "./model-capabilities/index.js";
-export { createModelCapabilitiesService } from "./model-capabilities/node.js";
-export type { ModelCapabilitiesServiceDependencies } from "./model-capabilities/node.js";
-export { createImageGenerationService } from "./model-capabilities/node.js";
-export type {
-  ImageGenerationResult,
-  ImageGenerationServiceDependencies,
-} from "./model-capabilities/node.js";
 export {
   createAccountProviderConfigSource,
   createAccountProviderConnectionResolver,
@@ -1592,12 +1581,6 @@ export function createLocalServices(options: {
   };
   /** Windows desktop-local Host 的 CUA turn 状态投影；其它 authority 会在装配层拒绝。 */
   cuaOperationStateReporter?: CuaOperationStateReporter;
-  /**
-   * 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）：desktop 本地
-   * Host 在异步初始化段构造注入（一次性旧键迁移在首次 get 执行）；未注入的
-   * host（server/stdio/远程）不注册——RPC 面缺席即 UI 不可达，fail-closed。
-   */
-  modelCapabilitiesService?: IModelCapabilitiesService;
 }): ServiceCollection {
   const isDesktopAttachedRemote = options?.serviceAuthorityMode === "desktop-attached-remote";
   // host / remote server 以前直接沿用当前进程环境启动后续服务。
@@ -2640,50 +2623,6 @@ export function createLocalServices(options: {
     hostId: options?.projectStorageHostId ?? "local",
     workspaceIdentity: undefined,
   });
-  // agent 内置文生图（specs/model-capabilities.md §6/§13）：档案服务在场才提供画图源
-  // （未注入 = 本 host 无档案面，协议分发回 -32601 结构化不可用）。服务无状态，
-  // thunk 惰性构造。§13 连接解析经 providerRuntime 的
-  // settings facade 公开入口读供应商卡（baseUrl+apiKey 单点在 provider_config）。
-  const modelCapabilitiesServiceOption = options?.modelCapabilitiesService;
-  const resolveProviderConnection = async (providerRef: string) => {
-    const view = await providerRuntime.providerSettings.getView();
-    const provider = view.providers.find((candidate) => candidate.providerId === providerRef);
-    if (!provider) return null;
-    const baseUrl = provider.effectiveConfig?.api?.baseUrl?.trim();
-    const access = provider.effectiveConfig?.access;
-    const apiKey = access?.type === "api-key" ? access.apiKey?.trim() : undefined;
-    if (!baseUrl || !apiKey) return null;
-    return { baseUrl, apiKey };
-  };
-  const createCapabilityProviderCard = async (input: {
-    name: string;
-    baseUrl: string;
-    apiKey: string;
-  }) => {
-    // §13 迁移建卡：官方 createPersonalProvider（custom 形态）+ overlay 写连接信息。
-    const created = await providerRuntime.providerSettings.createPersonalProvider({
-      providerName: input.name,
-    });
-    await providerRuntime.providerSettings.savePersonalProviderOverlay(created.providerId, {
-      group: "custom",
-      access: { type: "api-key", apiKey: input.apiKey },
-      api: { type: "openai-chat-completions", baseUrl: input.baseUrl },
-    } as unknown as Parameters<
-      typeof providerRuntime.providerSettings.savePersonalProviderOverlay
-    >[1]);
-    return created.providerId;
-  };
-  const agentImageGenerationSource = modelCapabilitiesServiceOption
-    ? () =>
-        createImageGenerationService({
-          modelCapabilities: modelCapabilitiesServiceOption,
-          resolveProviderConnection,
-        })
-    : undefined;
-  // §13 late-bind：providerRuntime 就绪后回填建卡器；档案服务的 §13 迁移在首次
-  // get()（knowledge 装配/协议请求，均晚于本行）才执行，时序安全。
-  modelCapabilitiesServiceOption?.attachProviderCardCreator?.(createCapabilityProviderCard);
-
   let appControlService: AppControlService | undefined;
   // 受管 worktree 的删除租约：worktree 服务取得，Agent 服务与终端服务据此拒绝新操作（§8.3）。
   // 租约只在本 Host 内生效，前提是一台机器只有一个本地 Host：应用持有单实例锁，主窗口只经
@@ -2748,10 +2687,6 @@ export function createLocalServices(options: {
       codingPlanSubscriptionService.getDynamicWorkflowClientConfig(),
     ...(resolveDynamicWorkflowUserMode ? { resolveDynamicWorkflowUserMode } : {}),
     forwardDynamicWorkflowUserMode: options?.forwardDynamicWorkflowUserMode,
-    // agent 内置文生图（specs/model-capabilities.md §6）：档案服务在场即接线；
-    // 出站、凭据解密全部留在本 host 进程，CLI 只收图片字节。
-    ...(agentImageGenerationSource ? { imageGenerationSource: agentImageGenerationSource } : {}),
-
     commandResolver: options?.droraAgentCommandResolver,
     presentationSurface: resolveDroraAgentPresentationSurface({
       runtimeSurface: options?.agentTelemetry?.runtimeSurface,
@@ -3687,14 +3622,6 @@ export function createLocalServices(options: {
       }),
     )
     .register(IPromptAttachmentTransferService, createLocalPromptAttachmentTransferService());
-
-  // 模型能力档案服务（specs/model-capabilities.md §4）：desktop 本地 Host 构造注入
-  // （同一实例供 RPC 面使用，避免双所有者）；未注入不注册。档案服务只服务
-  // asr/tts/image-generation 能力面。
-  if (options?.modelCapabilitiesService) {
-    services.register(IModelCapabilitiesService, options.modelCapabilitiesService);
-  }
-
 
   // 即使初始配置关闭也必须登记 lifecycle disposer：terminal fence 需要早于任意延迟 setting/acquire
   // 恢复，不能把"当前还没有 Helper"误当成"不需要生命周期所有者"。dispose 时串行 stop host。

@@ -54,7 +54,6 @@ import {
   cronUpdateToolEntry,
 } from "./cron.js";
 import { offPeakCreateToolEntry, offPeakListToolEntry } from "./off-peak.js";
-import { generateImageToolEntry } from "./generate-image.js";
 import { searchPluginsToolEntry, suggestPluginInstallToolEntry } from "./plugin-discovery.js";
 import {
   createEnterPlanModeToolEntry,
@@ -111,11 +110,6 @@ export const builtInTools: ToolEntry[] = [
   cronPauseSelfToolEntry,
   offPeakCreateToolEntry,
   offPeakListToolEntry,
-  // agent 内置文生图（specs/model-capabilities.md §6.2）：**恒注入、不做 include 布尔门**：
-  // 能力发现本身是产品需求——create-pet 等技能按「真实
-  // schema 注册」判定可用性，未配置环境由结构化 ConfigurationError（含设置页指引）表达，
-  // 不靠工具缺席隐藏。
-  generateImageToolEntry,
   enterPlanModeToolEntry,
   exitPlanModeToolEntry,
   askUserQuestionToolEntry,

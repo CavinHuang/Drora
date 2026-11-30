@@ -61,11 +61,6 @@ export { ICloudContentService } from "#src/cloud-content/cloudContent.js";
 export { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 export type { MediaPreviewPreparation } from "./media-preview/mediaPreview.js";
 
-
-// 模型能力档案服务（specs/model-capabilities.md §4 唯一所有者）— descriptor + 纯类型，
-// 实现工厂只在 node 侧（modelCapabilitiesService.ts）。
-export { IModelCapabilitiesService } from "./model-capabilities/index.js";
-
 // Git service — IGitService is both a type (interface) and value (descriptor)
 export { IGitService } from "./git/git.js";
 export { IGitCheckpointService } from "./git/gitCheckpoint.js";

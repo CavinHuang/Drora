@@ -106,9 +106,6 @@ const explicit = norm([
   "packages/ui/src/drora-persona/personaPreferencesExportI18n.test.tsx",
   "packages/ui/src/drora-persona/personaSettingsEntryGate.test.tsx",
   "packages/ui/src/drora-persona/usePersonaPresets.test.tsx",
-  "packages/ui/src/settings/model-capabilities/ModelCapabilityDetail.test.tsx",
-  "packages/ui/src/settings/model-capabilities/capabilityNav.test.tsx",
-  "packages/ui/src/settings/model-capabilities/capabilityBaseUrl.test.ts",
 ]).filter((f) => existsSync(resolve(root, f)));
 
 const globbed = norm([

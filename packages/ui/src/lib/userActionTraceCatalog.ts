@@ -108,30 +108,6 @@ export const SETTINGS_USER_ACTION_FEATURES = {
     // 第十五批补登记：人设预设应用动作此前缺席目录，导致遥测静默降级为 noop。
     "apply_persona_preset",
   ],
-  // 模型能力档案（specs/model-capabilities.md §5.1 五条目；knowledge 分区随批次二删除，
-  // 旧 settings.knowledge 动作组由本组承接迁移后的配置面）。
-  "settings.model_capabilities": [
-    "toggle_embedding",
-    "download_embedding_model",
-    "change_asr_engine",
-    "save_asr_base_url",
-    "save_asr_model",
-    "save_asr_provider",
-    "save_asr_vendor_key",
-    "change_tts_engine",
-    "save_tts_base_url",
-    "save_tts_model",
-    "save_tts_voice",
-    "save_tts_provider",
-    "save_tts_vendor_key",
-    "select_tts_vendor",
-    "select_asr_vendor",
-    "preview_tts",
-    "toggle_image_generation",
-    "save_image_generation_base_url",
-    "save_image_generation_model",
-    "save_image_generation_provider",
-  ],
   "settings.browser": [
     "toggle_browser_use",
     "import_browser_data",

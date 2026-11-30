@@ -9194,16 +9194,11 @@ const enUS: Record<string, string> = {
   // ===== Drora 自研键（v3.18.0 合并保留块：上游无这些键，specs/upstream-v3.18.0-migration.md §4 S6；
   //   键集与顺序取自合并前 HEAD，勿手工增删——上游合并时按本块整体对账）=====
   "chat.composer.addTeam": "Build team",
-  "chat.permission.generateImageNotice":
-    "This sends an outbound request to the image-generation endpoint you configured in Settings → Model capabilities, which may incur costs.",
   "chat.selections.openVerifiedSource": "Verify and open source",
   "chat.statusPanel.team": "Team",
   "chat.statusPanel.teamBlocked": "{count} blocked",
   "chat.statusPanel.teamRowWords": "members {working}/{members} · tasks {completed}/{total}",
   "chat.statusPanel.teamWorking": "{count} working",
-  "chat.toolCall.generateImage.generating": "Generating image",
-  "chat.toolCall.generateImage.resultImage": "Generated image",
-  "chat.toolCall.kind.generateImage": "Image generation",
   // drora.error.modelSuspiciousEmpty：上游 v3.18.0 的 requestSecurityMessagesEnUS 已导出该键，
   // 尾部 spread 会覆盖此处置写的同键——直接交给 spread 提供，避免 TS2783 重复键。
   "remote.serverWorkspacesTitle": "Server workspaces",
@@ -9463,68 +9458,6 @@ const enUS: Record<string, string> = {
   "settings.drora.revert": "Revert to the saved value",
   "settings.drora.title": "Drora Persona",
   "settings.drora.unavailable": "Persona management is not supported on this connection.",
-  "settings.modelCapabilities.groupTitle": "Model capabilities",
-  "settings.modelCapability.apiKey.configured": "Configured",
-  "settings.modelCapability.apiKey.notConfigured": "Not configured",
-  "settings.modelCapability.apiKey.placeholder": "Enter API Key",
-  "settings.modelCapability.apiKey.save": "Save",
-  "settings.modelCapability.apiKey.saveFailed": "Failed to save API Key",
-  "settings.modelCapability.apiKey.saved": "API Key saved",
-  "settings.modelCapability.apiKey.titleSuffix": " API Key",
-  "settings.modelCapability.apiKey.toggleVisibility": "Toggle API Key visibility",
-  "settings.modelCapability.baseUrl.insecureWarning":
-    "Plain HTTP to a remote address is blocked; use https or a loopback address.",
-  "settings.modelCapability.baseUrl.unparseableWarning":
-    "This is not a parseable URL; check the endpoint address.",
-  "settings.modelCapability.detail.imageGeneration.title": "Image generation",
-  "settings.modelCapability.imageGeneration.apiKey.description":
-    "Stored encrypted; credentials never leave the host process.",
-  "settings.modelCapability.imageGeneration.apiKey.title": "Image generation API key",
-  "settings.modelCapability.imageGeneration.baseUrl.placeholder":
-    "e.g. https://open.bigmodel.cn/api/paas/v4",
-  "settings.modelCapability.imageGeneration.baseUrl.title": "Endpoint base URL",
-  "settings.modelCapability.imageGeneration.baseUrlOverride.title": "Base URL override (optional)",
-  "settings.modelCapability.imageGeneration.enabled.description":
-    "Enables the built-in generate_image tool for agents. Effective on the next tool call; incomplete config fails closed.",
-  "settings.modelCapability.imageGeneration.enabled.label": "Image generation",
-  "settings.modelCapability.imageGeneration.model.placeholder": "e.g. cogview-4-flash / dall-e-3",
-  "settings.modelCapability.imageGeneration.model.title": "Model",
-  "settings.modelCapability.imageGeneration.provider.description":
-    "Image generation connection (Base URL and API Key) comes from the selected provider card, managed under Settings → Model providers.",
-  "settings.modelCapability.imageGeneration.provider.title": "Provider",
-  "settings.modelCapability.loadFailed": "Failed to load model capabilities",
-  "settings.modelCapability.nav.embedding": "Semantic embedding",
-  "settings.modelCapability.nav.imageGeneration": "Image generation",
-  "settings.modelCapability.provider.createFirst": "Create an API Key provider card",
-  "settings.modelCapability.provider.incomplete":
-    "{name} (missing API key / Base URL; selected card cannot send requests)",
-  "settings.modelCapability.provider.unselected": "No provider selected",
-  "settings.modelCapability.saveFailed": "Save failed. Please try again.",
-  "settings.modelCapability.saved": "Saved",
-  "settings.modelCapability.unavailable":
-    "Model capabilities are managed by the local desktop host and unavailable in this context.",
-  "settings.modelCapability.vendor.apiKey.label": "API Key",
-  "settings.modelCapability.vendor.connected": "connected",
-  "settings.modelCapability.vendor.createFailed":
-    "Failed to create the voice provider card. Try again later.",
-  "settings.modelCapability.vendor.credentialHint.custom":
-    "The API key of the selected provider card; saving empty deletes it.",
-  "settings.modelCapability.vendor.credentialHint.elevenlabs":
-    "ElevenLabs API key; enter a Voice ID from the console Voice Library (official default voice IDs are being retired).",
-  "settings.modelCapability.vendor.credentialHint.groq":
-    "Groq API key (starts with gsk_); TTS is English/Arabic only, ASR Whisper is multilingual.",
-  "settings.modelCapability.vendor.credentialHint.openai": "OpenAI API key (starts with sk-).",
-  "settings.modelCapability.vendor.credentialHint.siliconflow":
-    "SiliconFlow API key (starts with sk-), shared with chat models.",
-  "settings.modelCapability.vendor.credentialHint.volcano":
-    "Volcano Engine: new speech console (console.volcengine.com/speech/new) takes a single API key (outbound via the desktop proxy in-app).",
-  "settings.modelCapability.vendor.customGroup": "Custom endpoints",
-  "settings.modelCapability.vendor.description":
-    "Pick a built-in voice provider or a custom endpoint card; the API key is stored once on the selected provider card and reusable by other capabilities.",
-  "settings.modelCapability.vendor.keepCurrentGroup": "Kept current value",
-  "settings.modelCapability.vendor.needsKey": "no API key",
-  "settings.modelCapability.vendor.optionState": "{name} ({state})",
-  "settings.modelCapability.vendor.title": "Voice provider",
   "sidePane.team": "Team",
   "team.board.completed": "Completed",
   "team.board.inProgress": "In progress",

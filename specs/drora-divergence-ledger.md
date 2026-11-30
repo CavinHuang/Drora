@@ -1753,3 +1753,41 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **对齐后的界面**：模型设置页的导航只剩官方的预置与自定义供应商两组；Agent 的内置工具列表里没有 `generate_image`；权限弹窗、工具调用卡不再有图像生成的专门文案。
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道另以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 801 警告 0 错误，比上一轮少 1 条（删掉的测试里的一条未使用参数），没有新增；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过；`test:drora` 248 个文件 1,711 通过（比上一轮少的 6 个文件 36 条即本族用例）、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮），本轮已登记的负载敏感用例没有出现；node 单测相对基线与上一轮完全相同（只有 CUA 测试债 R1.3）；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
 - **未跑**：桌面 E2E；真机上模型设置页与 Agent 内置工具列表的目视核对；桌宠 `create-pet` 技能在内置图像生成工具缺席后的实机流程（技能按「动态发现已启用的图像生成工具」编写，不点名内置工具，预期走无图像工具的既有分支）。
+## 台账 90：保留的自研特性对上游文件的改动点收敛＋插件市场一致性核对（2026-11-30 登记）
+
+- **用户裁定（原话）**：「拟人系统 桌宠 官网 还有一些插件和 agent team 是我们新增的，官方开源版没有这些，这部分需要保持。但是你可以看一下是否需要收敛一下改动的地方，让改动点更少、更贴合 zcode 的原版，这样我们在下次同步时会减少工作量。插件市场的实现应该完整地和官方的 zcode 保持一致」。
+- **插件市场核对结论（本机实查，未改代码）**：官方开源树（a4b444514）与 4.0.0 发行包的插件市场是同一套实现（`zcode-plugins-official`／`claude-plugins-official`、`icon-sources.json`、30 秒刷新超时、保留 id 守卫这些关键串两边都在）。本仓的插件商店界面（`packages/ui/src/plugin-store/`）、shared 里的插件与市场定义、服务层插件管理与官方逐字节相同。与官方不同的只有两类：
+  1. 品牌适配（`apps/drora-cli/packages/adapters/src/plugins/drora-marketplace-compat.ts`、`marketplace.ts` 两行、`contracts/src/plugins/index.ts` 的别名常量）：本仓把官方市场 id 改名为 `drora-plugins-official`，而官方 CDN 清单里的名字是 `zcode-plugins-official`；适配层只在受信刷新时把清单名归一。去掉它要把市场 id 改回官方名并迁移已安装数据，见下「待裁定」。
+  2. 测试适配（图标清单 URL 的本地桩、官方清单条目数 16→17 的期望值）与其它族路过插件文件的改动（Windows 路径归一、Obsidian 插件定义）。
+- **保留族改动点盘点**（上游派生的代码文件，不含生成物与文档；按差异块的主族统计）：
+
+  | 族 | 文件 | 块 | 增删行 | 主要构成 |
+  | --- | --- | --- | --- | --- |
+  | 拟人系统 | 40 | 101 | +3,119 / −24 | 协议 schema 一块 427 行、Host 代理一块 182 行、CLI 协议处理函数一块 162 行、语言包约 800 行、轮内捕获编排 96 行、其余为传参式接线 |
+  | Agents Team | 57 | 124 | +2,829 / −233 | 语言包同上、`/team` 命令帮助（格式噪音）、状态面板胶囊组件一块 218 行、core 根出口 56 行、侧栏类型声明 67 行、其余为接线 |
+  | 桌宠 | 23 | 49 | +1,367 / −13 | 语言包同上、设置页内联 JSX 68 行、主进程 `index.ts` 8 处接线、`Root.tsx` 6 处 |
+  | 自研插件（Obsidian） | 12 | 14 | +713 / −41 | 会话库迁移 200 行、打包脚本、插件定义 |
+  | 官网 | 5 | 5 | +21 / −11 | 工作区声明、忽略清单、官网构建对 `import.meta.env` 的两处兼容 |
+
+- **收敛原则**：
+  1. 整段放进上游文件的自研代码（协议 schema、代理方法、协议处理函数、UI 组件、类型声明、文案表）原样搬进本仓自有文件，上游文件只留一行导入或展开；不改行为。
+  2. 改动时顺手换了格式的上游文件恢复官方原文格式，只留实质改动（用「两边同一格式化器格式化后比」判定）。
+  3. 传参、挂钩子、留渲染位这类必要接线保持最小形态，不为减少块数硬改上游组件结构。
+  4. 每一步靠既有测试与四道 typecheck 兜底；新文件按架构策略登记。
+- **本批落地项**（行为不变，纯位置收敛）：
+  1. 语言包：内联在 `en-US.ts`／`zh-CN.ts` 末尾的 Drora 自研文案块（各 400 余行）原样外移为 `packages/ui/src/i18n/droraMessagesEn.ts`／`droraMessagesZh.ts`（按语言分文件，单文件 800 行上限），官方语言包在原位置各留一行导入与一行展开（与既有 `teamMessages.ts` 同一做法；位置相同，键的优先级不变）。两个文件的差异各从 433／392 行降到 6／6 行。
+  2. Persona 协议 schema：`packages/shared/src/drora-protocol/index.ts` 里 427 行的 schema 块原样外移到同目录 `persona.ts`（放协议目录内，不让 contracts 模块反向依赖协议模块），经 shared 根入口导出；index.ts 只留能力位、运行时偏好键与方法名，差异 473 → 40 行。
+  3. CLI 协议处理函数：`bootstrap/src/drora-protocol/server-operations.ts` 末尾 161 行的 14 个 Persona 处理函数与 27 个 schema 导入外移到同目录 `persona-operations.ts`，`server.ts` 改从新文件导入；差异 240 → 47 行，文件结尾回到官方形态。
+  4. Host 代理方法：`services/src/drora-agent/droraAgentService.ts` 服务对象里 182 行的 14 个 Persona 代理方法外移为 `personaControlProxies.ts` 的可展开方法表（两个工厂闭包经参数传入），服务对象里只留一行展开；差异 240 → 39 行。
+  5. 能力探测：`independentPlanSupport.ts` 里的 `supportsPersonaControlV1`／`attachPersonaEnabledForCapability` 外移到 `personaControlSupport.ts`；该文件回到与官方逐字相同。
+  6. 轮内捕获：`core/src/runtime/methods/turn-loop.ts` 里的捕获编排与应用状态查询两个函数外移到同目录 `turn-persona.ts`（签名不变）；差异 100 → 4 行。
+  7. Team 胶囊：`v4/ConversationStatusPanel.tsx` 里 218 行的 `TeamStatusCapsule` 组件外移到 `team/TeamStatusCapsule.tsx`（胶囊展开上下文不导出，由面板实例经属性传入同一 Provider 的值）；差异 247 → 25 行。
+  8. core 根出口：`core/src/index.ts` 末尾 56 行的 Agents Team 导出移到子路径入口 `@drora/core/team`（`core/src/team/index.ts`＋package.json exports 一条，与同包 `./persona` 同一做法），6 个导入方改路径；`core/src/index.ts` 回到与官方逐字相同。
+  9. 桌宠设置接线：`SettingsPage.tsx` 里 68 行内联 JSX 外移为 `settings/DesktopPetGeneralSettings.tsx`（设置页经属性传入共享设置快照、保存通道与建宠入口）；差异 157 → 97 行。
+  10. 侧栏 team tab 类型：`lib/workspaceSidePane.ts` 里 66 行类型声明外移到 `team/sidePaneTabTypes.ts`，6 个消费方改从新文件导入；差异 145 → 85 行。
+  11. 格式噪音：`shared/src/drora-slash-command-help.ts`（393 → 9 行）、`ui/src/chat-input-toolbar/contextUsage.tsx`（195 → 4 行）、`ui/src/i18n/IntlProvider.tsx`（65 → 5 行）改为「官方原文＋最小实质改动」（实质改动分别为 `/team` 帮助条目、官网构建的 `process.env.NODE_ENV` 兼容、单测 document 桩守卫，文字逐字不变）。
+- **量化**：本轮触及的 23 个上游派生文件，与官方的差异行 3,560 → 747（−79%），差异块 145 → 98；其中 `apps/drora-cli/packages/core/src/index.ts`、`packages/services/src/drora-agent/independentPlanSupport.ts` 回到与官方逐字相同。文件级差异 483 → 481，本仓独有 7,808 → 7,818（新增 10 个承接外移代码的文件）。其余保留族在上游文件里的改动点未动（见「不做」）。
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化（首跑有一条错误：外移后的文案表单文件 815 行超过 800 行上限，按语言拆成两个文件后消除）；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 248 个文件 1,711 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 2 条（本轮为 `subagent-cold-resume` 与 `bundled-plugins-resilience`）；node 单测相对基线与上一轮完全相同（只有 CUA 测试债 R1.3）；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
+- **未跑**：桌面 E2E；真机上状态面板 Team 胶囊（停止／恢复的二次确认与失败重开）、设置页桌宠行与人格分区、侧栏 Team 面板的目视核对（位置收敛不改行为，靠类型检查与既有单测兜底）。
+- **不做（登记原因）**：CLI 运行时内部的人格接线（`turn.ts`、`agent-runtime.ts`、`runtime/types.ts` 等的端口字段与调用点）与 `create-app.ts`、`services/node.ts`、桌面主进程 `index.ts` 的装配线——它们分散在生命周期不同位置，每处只有几行，合并成单一挂钩需要在更多上游文件里开出扩展点，改动量与风险都大于收益；会话库迁移（追加式，只能在原文件）；架构策略、第三方声明、锁文件等生成物或登记物。
+- **待裁定（插件市场 id）**：是否把官方市场 id 从 `drora-plugins-official` 改回官方的 `zcode-plugins-official`，从而删除品牌适配层、让市场代码与上游官方（未改名前）逐字节相同。代价是已安装数据迁移：市场记录 id、插件 id 后缀 `@<市场 id>`、缓存目录名都随之变化。按台账 77 的判据（字面量是否跨边界），市场 id 同时是官方 CDN 清单里的名字与已存数据的键，两种取法都说得通；本批维持现状。

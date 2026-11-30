@@ -367,10 +367,10 @@ export interface WorkspaceShellLayoutProps extends Omit<AppProps, "baseFeedbackS
   handleOpenPlanDetail: (request: OpenScopedPlanDetailSideTabRequest) => void;
   handleOpenWorkflowRun: (request: OpenScopedWorkflowRunSideTabRequest) => void;
   handleOpenTeamMemberSidePane?: (
-    request: import("@/lib/workspaceSidePane.js").OpenScopedTeamMemberSideTabRequest,
+    request: import("@/team/sidePaneTabTypes.js").OpenScopedTeamMemberSideTabRequest,
   ) => void;
   handleOpenTeamSidePane?: (
-    request: import("@/lib/workspaceSidePane.js").OpenScopedTeamSideTabRequest,
+    request: import("@/team/sidePaneTabTypes.js").OpenScopedTeamSideTabRequest,
   ) => void;
   handleOpenWorkflowRunDirectory: (
     request: import("@/lib/workspaceSidePane.js").OpenScopedWorkflowRunDirectorySideTabRequest,

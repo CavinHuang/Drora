@@ -8,6 +8,8 @@ export type {
 export * from "./desktopPet.js";
 export * from "./contracts/desktopPet.js";
 export * from "./contracts/persona.js";
+// Persona 管理方法的 wire schema（分歧台账 90：自 drora-protocol/index.ts 外移）。
+export * from "./drora-protocol/persona.js";
 // 插件启用状态存储契约（specs/obsidian-vault-plugin-extraction.md §3，B1 收口单一出处）。
 export * from "./contracts/pluginEnablement.js";
 

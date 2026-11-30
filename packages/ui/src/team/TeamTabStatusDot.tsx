@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { SessionLease } from "@/v4/sessionDataLayer.js";
-import type { TeamSidePaneTab } from "@/lib/workspaceSidePane.js";
+import type { TeamSidePaneTab } from "@/team/sidePaneTabTypes.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import type { TeamUiStatus } from "./contract.js";
 import {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SessionEventType, type SessionEvent, type TeamStageInput } from "@drora/contracts";
-import { TeamHub } from "@drora/core";
+import { TeamHub } from "@drora/core/team";
 import {
   applyConversationDeltas,
   teamProjectionStateSchema,

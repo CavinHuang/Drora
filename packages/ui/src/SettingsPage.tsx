@@ -38,8 +38,7 @@ import {
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { DesktopWindowFrame } from "@/DesktopWindowFrame.js";
-import { DesktopPetSettingsRow } from "@/settings/DesktopPetSettingsRow.js";
-import { desktopPetCreationPrompt } from "@/settings/desktopPetCreationPrompt.js";
+import { DesktopPetGeneralSettings } from "@/settings/DesktopPetGeneralSettings.js";
 import { useDroraIntl } from "@/i18n/IntlProvider.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { logger } from "@/logger.js";
@@ -2364,74 +2363,15 @@ export function SettingsPage({
                               localWorkspacePath={activeWorkspaceTab?.localWorkspacePath}
                             />
                           ) : null}
-                          {activeSection === "general" && isDesktop ? (
-                            <DesktopPetSettingsRow
-                              checked={sharedSettings?.desktopPetEnabled ?? false}
-                              character={sharedSettings?.desktopPetCharacter}
-                              size={sharedSettings?.desktopPetSize}
-                              onCreatePet={
-                                onCreateTask
-                                  ? (directory) => {
-                                      onCreateTask({
-                                        initialPrompt: desktopPetCreationPrompt(directory, locale),
-                                      });
-                                      onBack?.();
-                                    }
-                                  : undefined
-                              }
-                              onUpgradePet={
-                                onCreateTask
-                                  ? (directory, source) => {
-                                      onCreateTask({
-                                        initialPrompt: desktopPetCreationPrompt(
-                                          directory,
-                                          locale,
-                                          source,
-                                        ),
-                                      });
-                                      onBack?.();
-                                    }
-                                  : undefined
-                              }
-                              onSizeChange={(size) => {
-                                void runSettingsActionAsync({
-                                  featureId: "settings.desktop",
-                                  action: "resize_desktop_pet",
-                                  trigger: "select",
-                                  operation: () => updateSharedSettings({ desktopPetSize: size }),
-                                  completed: { resultSource: "shared_settings" },
-                                });
-                              }}
-                              onChange={(enabled) => {
-                                void runSettingsActionAsync({
-                                  featureId: "settings.desktop",
-                                  action: "toggle_desktop_pet",
-                                  trigger: "switch",
-                                  operation: () =>
-                                    updateSharedSettings({ desktopPetEnabled: enabled }),
-                                  completed: {
-                                    resultSource: "shared_settings",
-                                    stateAfter: enabled ? "enabled" : "disabled",
-                                  },
-                                });
-                              }}
-                              onCharacterChange={(character) => {
-                                void runSettingsActionAsync({
-                                  featureId: "settings.desktop",
-                                  action: "change_desktop_pet_character",
-                                  trigger: "select",
-                                  operation: () =>
-                                    updateSharedSettings({
-                                      desktopPetCharacter:
-                                        character as AppSettings["desktopPetCharacter"],
-                                    }),
-                                  completed: {
-                                    resultSource: "shared_settings",
-                                  },
-                                });
-                              }}
-                            />
-                          ) : null}
+                          <DesktopPetGeneralSettings
+                            show={Boolean(isDesktop) && activeSection === "general"}
+                            sharedSettings={sharedSettings}
+                            locale={locale}
+                            onCreateTask={onCreateTask}
+                            onBack={onBack}
+                            updateSharedSettings={updateSharedSettings}
+                            runSettingsActionAsync={runSettingsActionAsync}
+                          />
                         </div>
                       </div>
                     </main>

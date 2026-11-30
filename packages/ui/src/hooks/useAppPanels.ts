@@ -98,11 +98,14 @@ import {
   type OpenScopedWorkflowWorkspaceSideTabRequest,
   openTeamSidePane,
   openTeamMemberSidePane,
-  type OpenScopedTeamSideTabRequest,
-  type OpenScopedTeamMemberSideTabRequest,
   type WorkspaceSidePaneState,
   type WorkspaceSidePaneTab,
 } from "@/lib/workspaceSidePane.js";
+import type {
+  OpenScopedTeamSideTabRequest,
+  OpenScopedTeamMemberSideTabRequest,
+} from "@/team/sidePaneTabTypes.js";
+
 import {
   buildPluginUiSidePaneTabId,
   openPluginUiSidePane,

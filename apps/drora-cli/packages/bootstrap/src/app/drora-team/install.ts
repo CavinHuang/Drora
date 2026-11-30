@@ -1,4 +1,9 @@
 import {
+  createToolRegistry,
+  InMemoryRuntimeTaskRegistry,
+  isTerminalRuntimeTask,
+} from "@drora/core";
+import {
   createTeamCollabToolEntries,
   createTeamManagerToolEntries,
   createTeamJournalSessionStoreSink,
@@ -6,15 +11,12 @@ import {
   readTeamHistoryPage,
   createTeamLeadToolEntries,
   createTeamMemberPort,
-  createToolRegistry,
-  InMemoryRuntimeTaskRegistry,
-  isTerminalRuntimeTask,
   restoreAgentsTeamFromJournal,
   TEAM_MAILBOX_ENTRY_TYPE,
   TeamHub,
   type AgentRuntimeInternal,
   type TeamMailboxEntry,
-} from "@drora/core";
+} from "@drora/core/team";
 import { DRORA_AGENTS_TEAM_ENV } from "@drora/shared";
 import type {
   SessionEntryInfo,

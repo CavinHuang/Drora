@@ -14,6 +14,10 @@
       "types": "./dist/persona/index.d.ts",
       "import": "./dist/persona/index.js"
     },
+    "./team": {
+      "types": "./dist/team/index.d.ts",
+      "import": "./dist/team/index.js"
+    },
     "./session-control": {
       "types": "./dist/tool/session-control/contract.d.ts",
       "import": "./dist/tool/session-control/contract.js"

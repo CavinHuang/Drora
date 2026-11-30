@@ -208,7 +208,7 @@ import {
   drainMemoryExtractions,
   isProjectMemoryEnabled,
 } from "../helpers/project-memory-extraction.js";
-import { getPersonaTurnApplication } from "./turn-loop.js";
+import { getPersonaTurnApplication } from "./turn-persona.js";
 
 type AgentRuntimeConstructor = { prototype: object };
 

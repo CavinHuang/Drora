@@ -466,7 +466,7 @@ export function AnimatedSidePanePanel({
 
   /** 成员 transcript tab 打开通道（§10 增补四；缺席 = 面板回退本地下钻）。 */
   onOpenTeamMemberSession?: (
-    request: import("@/lib/workspaceSidePane.js").OpenTeamMemberSideTabRequest & {
+    request: import("@/team/sidePaneTabTypes.js").OpenTeamMemberSideTabRequest & {
       workspacePath: string;
       workspaceIdentity?: string;
     },

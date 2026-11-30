@@ -59,7 +59,7 @@ import type {
   WorkspaceHookReviewSupersededPayload,
 } from "@drora/contracts";
 import { getInstalledTeamHub } from "../app/drora-team/install.js";
-import { projectTeam } from "@drora/core";
+import { projectTeam } from "@drora/core/team";
 import {
   DEFERRED_TOOL_CALL_NAME,
   AMEND_WORKFLOW_TOOL_NAME,

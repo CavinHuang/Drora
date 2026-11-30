@@ -122,7 +122,7 @@ import {
   requestSelectionSideChatOpen,
 } from "@/lib/selectionSideChatRuntime.js";
 import { getActiveSelectionSideChatTab } from "@/lib/workspaceSidePane.js";
-import type { OpenTeamMemberSideTabRequest } from "@/lib/workspaceSidePane.js";
+import type { OpenTeamMemberSideTabRequest } from "@/team/sidePaneTabTypes.js";
 import { logger } from "@/logger.js";
 import {
   areWorkspaceFilePathsEqual,

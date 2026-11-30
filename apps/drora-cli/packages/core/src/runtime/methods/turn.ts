@@ -893,7 +893,7 @@ export async function executeTurnCommand(
           modelStepCount: 0,
           historyRoundCount: 0,
           // 用途资格在 admission 同步冻结（PM34：旧模型冻结前无新增 await）；
-          // 捕获在首个合格主请求前执行一次，见 turn-persona-capture.ts。
+          // 捕获在首个合格主请求前执行一次，见 turn-persona.ts。
           personaMainRequestEligible: isPersonaEligibleMainRequest({
             automationId: options?.automationId,
             inputSource: options?.inputSource,

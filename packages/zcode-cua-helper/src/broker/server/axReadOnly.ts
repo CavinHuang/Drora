@@ -4,12 +4,14 @@ import { textRangeSplitsUtf16SurrogatePair } from "../../lib/unicode-text-range.
 import { normalizeAxTree } from "../../targeting/treeNormalization.js";
 import { withBrokerPresentation } from "../presentation.js";
 import {
+  BrokerError,
   actionUnavailable,
   elementUnavailable,
   notSelectable,
   notSettable,
   permissionDenied,
 } from "../types.js";
+import { currentWindowsOperationContext } from "../../native/windows-operation-request.js";
 import { AxSnapshotCache, decideSnapshotMode, diffAxSnapshots } from "./axSnapshot.js";
 // 清退（2026-11-10 R10 后续）：createGetSkyshotHandler（./axSkyshot.js）已随
 // get_skyshot broker 方法删除——skyshot/SkyshotDiffer/get_skyshot 在官方 0.6.5
@@ -397,10 +399,9 @@ function refFromParams(registry2, params, method) {
   const ref = registry2.refFor(token);
   if (!ref) {
     throw elementUnavailable(
-      // 原版 mac 3.11.2 消息原文（blob 雕刻，第 36 轮参数矩阵对齐）：短文案。
-      // 此前还原稿为 v3.1 内部版的长文案（"is no longer registered…"），已按
-      // parity 矩阵实测与原版对齐。details 键为开源增强，保留。
-      `${method}: unknown or stale element token ${token || "<empty>"}; call get_app_state again.`,
+      // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：过期令牌的现行长文案——明确「不代表元素消失」并
+      // 指示重新取 get_app_state 后按新观察重选下标。旧稿是 3.11.2 时代的短文案（台账 64 已甄别未修项，台账 94 修复）。
+      `${method}: element token ${token || "<empty>"} is no longer registered. It was either never issued in this session or its observation was retired by later observations of the same app; this does not mean the element disappeared. Call get_app_state again and re-pick the index from that fresh observation.`,
       {
         action_sent: false,
         element_lookup: "not_found",
@@ -612,13 +613,25 @@ export function createAxReadOnlyMethods(
         const { elements: flatElements, depths } = flattenAxTreeWithDepth(
           normalizeAxTree(capturedSnapshot.elements),
         );
+        // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：元素若归属另一个 pid（跨进程 surface），其 bundle_id
+        // 按该 pid 解析，而不是一律记成被捕获应用的 bundle（台账 94）。
+        const ownerBundles = /* @__PURE__ */ new Map();
+        for (const pid2 of new Set(
+          flatElements
+            .map((element) => element.ownerPid)
+            .filter((pid3) => typeof pid3 === "number" && pid3 !== ownerPid),
+        )) {
+          ownerBundles.set(pid2, await resolvePidBundleId(source, pid2, "capture_app"));
+        }
         tokenTransaction = registry2.beginCaptureTransaction();
         const elements = flatElements.map((el, i) =>
           toElementPayload(
             el,
             tokenTransaction,
             ownerPid,
-            capturedSnapshot.app.bundle_id,
+            el.ownerPid && el.ownerPid !== ownerPid
+              ? ownerBundles.get(el.ownerPid)
+              : capturedSnapshot.app.bundle_id,
             kindFor,
             depths[i],
           ),
@@ -629,6 +642,17 @@ export function createAxReadOnlyMethods(
             bounds: capturedSnapshot.window.bounds,
             window_id: capturedSnapshot.window.window_id ?? null,
           };
+          // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：窗口实际属主、模态阻塞与独立根标记透传（台账 94）。
+          if (capturedSnapshot.window.actual_owner_pid) {
+            windowPayload.actual_owner_pid = capturedSnapshot.window.actual_owner_pid;
+            windowPayload.actual_owner_bundle_id = capturedSnapshot.window.actual_owner_bundle_id;
+          }
+          if (capturedSnapshot.window.modal_blocker)
+            windowPayload.modal_blocker = capturedSnapshot.window.modal_blocker;
+          if (capturedSnapshot.window.independent_root)
+            windowPayload.independent_root = true;
+          if (capturedSnapshot.window.presentation_independent_root)
+            windowPayload.presentation_independent_root = true;
           const actualSurface = capturedSnapshot.surfaces?.find(
             (surface) => surface.actual_window_id === capturedSnapshot.window.window_id,
           );
@@ -651,12 +675,46 @@ export function createAxReadOnlyMethods(
             windowPayload.empty_capture_reason = capturedSnapshot.window.empty_capture_reason;
           }
           return {
+            // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：以下四组字段按快照有无条件透传（台账 94）。
+            ...(capturedSnapshot.windows_operation_associations
+              ? { windows_operation_associations: capturedSnapshot.windows_operation_associations }
+              : {}),
             app: normalizeApp(capturedSnapshot.app),
             window: windowPayload,
             elements,
+            // Windows frame-surface 枚举（spec §4.1/§4.5/D3）：已证明 surface 的
+            // 归属事实（kind + 哪条链证明 + 身份/bounds/z 序）与独立候选清单进
+            // broker payload。decorative_summaries 同样保留在 payload（2026-10-25
+            // 用户裁决：它是快照 intake 的数据源——误杀回溯、live smoke 与
+            // pipeline 测试都从快照面断言；broker→快照是内部链路不是模型面），
+            // 模型可见面的截断在工具层 structuredContent 投影处执行。
+            ...(Array.isArray(capturedSnapshot.surfaces) && capturedSnapshot.surfaces.length > 0
+              ? {
+                  frame_surfaces: capturedSnapshot.surfaces.map((surface) => ({
+                    window_id: surface.actual_window_id,
+                    surface_kind: surface.surface_kind,
+                    relation: surface.relation,
+                    owner_pid: surface.owner_pid,
+                    bounds: surface.bounds,
+                    ...(surface.layer !== void 0 ? { layer: surface.layer } : {}),
+                    ...(surface.class_name !== void 0 ? { class_name: surface.class_name } : {}),
+                  })),
+                }
+              : {}),
+            ...(capturedSnapshot.independent_candidates
+              ? { independent_candidates: capturedSnapshot.independent_candidates }
+              : {}),
+            ...(capturedSnapshot.decorative_summaries
+              ? { decorative_summaries: capturedSnapshot.decorative_summaries }
+              : {}),
             // 若 source 提供了按窗口后台截图（native addon + Screen Recording）就回填，让 AX 树和视觉快照
             // 对齐、且不抢焦点；否则为 null，视觉走独立 screenshot 方法。
             screenshot: capturedSnapshot.screenshot ?? null,
+            // Windows D1 合成像素来源（spec §4.3）：给 WSF-15 验收断言与
+            // capture_surfaces 组装（completeCaptureGeometry）共用。
+            ...(capturedSnapshot.screenshot_composition
+              ? { screenshot_composition: capturedSnapshot.screenshot_composition }
+              : {}),
             ...(capturedSnapshot.screenshot_bounds
               ? {
                   screenshot_bounds: capturedSnapshot.screenshot_bounds,
@@ -788,6 +846,11 @@ export function createAxReadOnlyMethods(
         // 让 offscreen 残留窗口在模型面也可辨识：get_app_state 曾报出一个 window_id，
         // 而它其实是 WindowServer 残留（用户不可见、AX 读不到），模型无从判断。
         ...(window.onscreen === void 0 ? {} : { onscreen: window.onscreen }),
+        // 无标题窗口的辨识信息。两者都用真值判断而非 `=== undefined`：空串等于「采了但
+        // 没采到」，对模型无用，必须和「这一层没提供」一样省略 key，不能写成 null——
+        // null 会让模型以为这是窗口的一个已知属性。（还原自官方 4.0.0 Helper SEA，台账 94）
+        ...window.subrole ? { subrole: window.subrole } : {},
+        ...window.text_preview ? { text_preview: window.text_preview } : {},
       }));
     };
   }
@@ -1146,14 +1209,17 @@ export function createAxReadOnlyMethods(
         const token = fromToken(ref);
         if (token.ok) {
           try {
-            const hostWindowId = (await source.elementWindowId?.(ref)) ?? 0;
-            const ladder = doubleInvoke
-              ? ["invoke_double"]
-              : action === "AXPress"
-                ? live.hasMenu
-                  ? ["expand", "invoke", "toggle", "select", "legacy"]
-                  : ["invoke", "toggle", "select", "expand", "legacy"]
-                : [pattern];
+            const hostWindowId = await source.elementWindowId?.(ref) ?? 0;
+            const ladder = (
+              // 显式 hasMenu 已表达展开意图；先 Invoke 会把子菜单当叶命令，破坏 §3.2 的预期语义。
+              doubleInvoke
+                ? ["invoke_double"]
+                : action === "AXPress"
+                  ? live.hasMenu
+                    ? ["expand", "invoke", "toggle", "select", "legacy"]
+                    : ["invoke", "toggle", "select", "expand", "legacy"]
+                  : [pattern]
+            );
             rawOutcome = { ok: false, axError: "action_unsupported" };
             for (const rung of ladder) {
               const call: any = await patternCall(token.element, hostWindowId, rung);
@@ -1207,12 +1273,15 @@ export function createAxReadOnlyMethods(
         recordPressFocus(rawOutcome, live, kindFor, options.onDiagnostic);
       }
       const dispatch = assertActionSucceeded(rawOutcome, "element_perform_action");
-      const verified =
-        action === "AXPress"
-          ? await verifySelectablePress(source, ref, verificationBaseline, dispatch)
-          : dispatch;
-      return patternDelivery ? { ...verified, delivery: finalizeDelivery(patternDelivery) } : verified;
+      const verified = action === "AXPress" ? verifySelectablePress(source, ref, verificationBaseline, dispatch) : dispatch;
+      return patternDelivery ? { ...await verified, delivery: finalizeDelivery(patternDelivery) } : verified;
     };
+  }
+  // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：有模式调用梯时 element_press 复用 element_perform_action
+  // 的 AXPress 路径（走梯与投递轨迹），而不是上面那个只调原生 elementPress 的实现（台账 94）。
+  if (source.elementPress && source.elementPatternCallAsync && methods.element_perform_action) {
+    const performPress = methods.element_perform_action;
+    methods.element_press = (params) => performPress({ ...params, action: "AXPress" });
   }
   if (source.elementSelectText) {
     const elementSelectText = source.elementSelectText.bind(source);
@@ -1289,6 +1358,49 @@ export function createAxReadOnlyMethods(
   // 清退（2026-11-10 R10 后续）：methods.get_skyshot 注册已随方法删除——官方
   // v3.1 协议瘦身 49→43（win entry :19750 墓碑），get_skyshot 在官方 win entry
   // 与 mac SEA 双零命中（2026-11-10 strings 实证）。
+  // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：令牌域元素方法统一包装——解析令牌对应的投递 surface
+  // （owner pid／bundle／actual 与 presentation window id），成功结果附 dispatch_surface，BrokerError 的
+  // details 也附 dispatch_surface（台账 94）。
+  if (source.elementPatternCallAsync && source.elementWindowId) {
+    for (const method of [
+      "element_press",
+      "element_show_menu",
+      "element_focus",
+      "element_set_value",
+      "element_perform_action",
+      "element_select_text",
+      "element_scroll",
+    ]) {
+      const handler = methods[method];
+      if (!handler) continue;
+      methods[method] = async (params) => {
+        const ref = typeof params.native === "string" ? registry2.refFor(params.native) : void 0;
+        const windowId = ref ? await (source.elementDispatchWindowId ?? source.elementWindowId)(ref) : null;
+        const ownerPid = ref ? registry2.ownerPidForRef(ref) : void 0;
+        const bundleId = ref ? registry2.bundleIdForRef(ref) : void 0;
+        const surface =
+          windowId && ownerPid && bundleId
+            ? {
+                owner_pid: ownerPid,
+                owner_bundle_id: bundleId,
+                actual_window_id: windowId,
+                presentation_window_id:
+                  currentWindowsOperationContext()?.presentation_window_id ??
+                  currentWindowsOperationContext()?.root_window_id ??
+                  windowId,
+              }
+            : void 0;
+        try {
+          const result = await handler(params);
+          return surface ? { ...result, dispatch_surface: surface } : result;
+        } catch (error) {
+          if (surface && error instanceof BrokerError)
+            throw new BrokerError(error.code, error.message, { ...error.details, dispatch_surface: surface });
+          throw error;
+        }
+      };
+    }
+  }
   return methods;
 }
 function normalizeApp(app) {

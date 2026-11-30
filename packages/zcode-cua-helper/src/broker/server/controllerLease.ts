@@ -1,10 +1,10 @@
 // oxlint-disable-file
 // 还原自原版 helper SEA payload（未混淆 esbuild bundle，模块边界注释保留原始路径）。
 // controller 租约文件（controller-lease.json）的获取/续期/抢占。
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { lstat, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import process from "node:process";
 import { brokerRuntimeDir } from "../socketPath.js";
 
@@ -189,7 +189,6 @@ async function acquireReclaimLock(runtimeDir, mintId, currentPid, isProcessAlive
   return null;
 }
 export function createCuaControllerLease(options: any = {}) {
-  options = options ?? {};
   const env = options.env ?? process.env;
   const runtimeDir = options.runtimeDir ?? brokerRuntimeDir(env);
   const leasePath = join(runtimeDir, LEASE_FILE_NAME);

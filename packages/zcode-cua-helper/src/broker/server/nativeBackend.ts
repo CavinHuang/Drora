@@ -158,21 +158,19 @@ export function createRuntimeAuthorizationSubjectDiagnostics(options) {
   const executablePath = nonEmpty2(options.executablePath) ?? process.execPath;
   const appBundlePath =
     options.appBundlePath === void 0 ? inferAppBundlePath(executablePath) : options.appBundlePath;
-  // 与原版一致：非 darwin 平台 inspectCodeSigning 返回 "codesign unavailable on <platform>"
-  // 警告且 stable_identity 只能为 false，不静默美化诊断输出。
-  const signing = (options.codeSigningDiagnostics ?? inspectCodeSigning)(
-    appBundlePath ?? executablePath,
-    platform2,
-  );
+  // 还原自官方 4.0.0 Helper SEA（packages/zcode-cua/dist/broker/server/nativeBackend.js，
+  // 载荷偏移见 specs/mac-cua-helper-app-alignment.md §九）：签名诊断只在 darwin 采集；其它平台
+  // 不调 codesign、stable_identity 恒 true 且 warnings 为空。旧稿在所有平台都调 inspectCodeSigning，
+  // 非 mac 平台会把 stable_identity 误报成 false（台账 64 已甄别未修项，台账 94 修复）。
+  const darwin = platform2 === "darwin";
+  const signing = darwin ? (options.codeSigningDiagnostics ?? inspectCodeSigning)(appBundlePath ?? executablePath, platform2) : {
+    codeSigningIdentifier: null,
+    teamIdentifier: null,
+    signature: null,
+    warnings: [],
+  };
   const expectedBundleId = options.expectedBundleId ?? options.bundleId;
-  const stableIdentity = Boolean(
-    platform2 === "darwin" &&
-    appBundlePath &&
-    signing.codeSigningIdentifier === expectedBundleId &&
-    signing.teamIdentifier &&
-    signing.signature &&
-    signing.signature !== "adhoc",
-  );
+  const stableIdentity = darwin ? Boolean(appBundlePath && signing.codeSigningIdentifier === expectedBundleId && signing.teamIdentifier && signing.signature && signing.signature !== "adhoc") : true;
   const diagnostics = {
     kind: authorizationSubjectKindForBundleId(options.bundleId),
     executable_path: executablePath,
@@ -187,7 +185,7 @@ export function createRuntimeAuthorizationSubjectDiagnostics(options) {
     stable_identity: stableIdentity,
     warnings: [],
   };
-  diagnostics.warnings = [
+  diagnostics.warnings = darwin ? [
     ...signing.warnings,
     ...authorizationSubjectInstabilityWarnings(diagnostics, {
       expectedBundleId,
@@ -195,7 +193,7 @@ export function createRuntimeAuthorizationSubjectDiagnostics(options) {
       installedAppPath: options.installedAppPath,
       canonicalizePath: options.canonicalizePath,
     }),
-  ];
+  ] : [];
   return diagnostics;
 }
 function capabilityList(value) {

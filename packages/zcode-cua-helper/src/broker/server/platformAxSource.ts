@@ -36,6 +36,13 @@ export function selectPlatformAxSource(options) {
         screenCapture.available
           ? {
               captureWindowPngVerified: (params) => screenCapture.captureWindow(params),
+              // 还原自官方 4.0.0 Helper SEA（platformAxSource.js）：D1 合成管线（spec §4.3）——additive ABI，
+              // 旧 addon 缺符号时 compositeAvailable=false，win.ts 降级单窗捕获。旧稿漏了这段接线（台账 94）。
+              ...screenCapture.compositeAvailable
+                ? {
+                    captureWindowPngComposite: (params) => screenCapture.captureWindowComposite(params),
+                  }
+                : {},
             }
           : {},
       ),

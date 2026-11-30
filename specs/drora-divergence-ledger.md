@@ -1847,3 +1847,29 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **第三方声明**：全仓替换市场 id 时改到了 `packages/ui/src/lib/builtinSkillI18n.ts`——它是登记了内容哈希的第三方来源文件，`licenses check` 因此报「输入已变」；重生成声明（`third-party/inventory.json` 变 2 行）后通过。
 - **对账**：官方转换树重生成（`theirs-transformed-b36`），文件级差异 478 / 官方独有 6 / 本仓独有 7,829。
 - 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。
+
+## 台账 94：macOS CUA Helper JS——按官方 4.0.0 SEA 逐模块对齐，静态对照与基线入库（2026-11-30 登记）
+
+- **用户指令（原话）**：「继续完整的对齐 macos 的 cua 的实现，你需要完整的从 zcode 的安装包逆向还原实现，所有的行为都完整的对齐 zcode 的 cua 插件」。承接台账 64／87 与 `specs/mac-cua-helper-app-alignment.md` §九。
+- **参照物**：本机官方 4.0.0 随包 Helper SEA（`df1923cb…2b97`，build `pipeline-347905-3bc8a247`）。JS 载荷未压缩、带模块注释，按模块切分后与本仓非压缩 bundle 做规范化 token 对照（规格 §四.3 静态段）。
+- **结果**：69 个自有模块 **EQUAL 45 → 63**，REORDER 4 → 0，DIFF 18 → 6，ONLY-IN 3 → 0；第三方 zod 94 个模块逐个全等。
+- **对照工具与转写工具入库**（`packages/zcode-cua-helper/tools/`）：`parity-helper-js.mjs`（对照、判级、基线、hunk 打印；官方 Helper 不在时 `[SKIP]`）、`parity-helper-js-baseline.json`（6 项，指纹钉住差异 hunk 集）、`port-official-helper-module.mjs`（官方模块机械转写：require 头回 ESM import、按官方全模块符号表补跨模块 import、被引用的顶层声明加 export、正文逐字保留）；单测 `test/parity-helper-js.node-test.mjs` 17 项；runner `verify:mac` 新增第 5b 段（阻断）。
+- **修复**（§九「已甄别、未修」各项全部落地）：`nativeBackend` darwin 门；provided-paste 读取方身份；窗口 `subrole` / `text_preview` 与属主／模态／独立根字段的透传；stale token 文案；chord keys 多出的 `meta` / `super` / `win`；`elementScroll` 能力探测；`InfoPlist.strings` 读原始编码；`treeNormalization` 常量；一批声明顺序与死代码。`electronInputHandlers`、`nodeSystemSurface`、`windowsInputDispatch` 三个模块改为整模块转写（**`windowsInputDispatch` 是官方 4.0.0 新拆出的 Windows 物理派发层，本仓此前没有，共享的 `electronInputHandlers` 依赖它，必须随官方补入**）。
+- **回到官方的本仓改动**：`helperMain` 的 socket env 键由常量引用 `process.env[BROKER_SOCKET_ENV]` 回到官方字面量直写（值相同，常量仍由 `socketPath.js` 单一出处定义）。
+- **保留的差异（登记基线）**：
+  - `intentional`：`helperMain` startup-claim-timeout 的 `.catch` 兜底退出（第五十八轮僵尸 Helper 修复；**唯一的行为级分歧，待裁定**）；`helperAddonLoader` 的 darwin 开发态 addon 回退（会丢我方特性）。
+  - `packaging`：SEA 入口的 require 头、`typeof` 守卫与版本回落字面量。
+  - `build-profile`：`load-sharp` 的 `import_meta` 垫片——官方构建管线注入，esbuild 任何版本都不生成；照抄会让 tsc 直出的 ESM dist 抛 `ReferenceError`。**勘误**：此前记「本仓 5 基、官方 mac 4 基」的两产物线演进差，在 4.0.0 已不存在（官方也是 5 基）。
+  - `win32-pending`：`windowsSystemSurface`、`native/win`（Windows 专属，本批不动，随 win32 换装线）。
+- **转写范围的一个取舍**：转写工具起初套用全量改名转换器，把官方诊断文案里的 33 处 `in this ZCode build` 改成了 Drora；与本仓 HEAD 的既有约定（诊断文案逐字保留，`r8-input-guards` 按官方原文断言）不一致，已改为只换 Helper 身份串（应用显示名、bundle id）。
+- **引擎侧（`packages/zcode-cua`）尚未做模块级对齐**：官方 4.0.0 引擎是 node-repl-host 内嵌的 `dist/index.js`（1.58MB，含 zod 两份与 MCP SDK），整流 token 对照全是噪声；可行方法是按 index.js 的 `__esm({ "src/<路径>.ts"() {` 标签切模块后逐模块对照，留作下一阶段。已确认的漂移样例：`mcp/session.ts` 的 `app_ref` 仍是 0.5.x 的 zod 对象分支，官方 0.6.6 是 `unknown().superRefine(parseAppRef).transform(unwrapStringifiedObject)`；`broker/client.ts` 的错误类缺省文案与类名（`BrokerError` vs 官方 `PermissionBrokerError`）。
+- **勘误**：上一轮报告称 `ZCODE_CUA_HELPER_EMBEDDED_BUILD_ID` 是本仓独有的死键——实际官方 0.6.6 index 里有它，本仓 `runtime.ts` 与宿主安装器都在用，不动。
+- **未做**：动态段（wire 行为对照）仍是设计稿；最终产物的解锁屏行为矩阵与模型驱动真机端到端尚未在本次产物上复验（规格 §九续「验证记录」如实回填）。
+- **门禁与落地**：见本条末尾的落地记录。
+
+### 落地记录（2026-12-01 凌晨，集成分支；台账 94）
+
+- **门禁**（剥离 `ZCODE_*` 与官方预装工具目录）：Helper 包 typecheck／test（含新增 17 项工具单测）／win32 build／`verify:mac` 全过（`verify:mac` 含重建 .app、发射契约 E2E 与新的 5b 静态对照段 EQUAL 63 / DIFF 6）；只读运行时冒烟在本次产物上 failures=0；根、CLI、UI、桌面 E2E 四道 typecheck 0 错；lint 0 错；全量 `architecture:check` 0 违规；双清单 Vitest、CI CLI bundle 本地镜像、`docs-stale`、`db:schema:check` 过。明细见 `specs/mac-cua-helper-app-alignment.md` §九续「验证记录」。
+- **第三方声明**：`packages/zcode-cua-helper/package.json` 是登记了内容哈希的第三方输入，改 `test` 脚本后 `licenses check` 报「输入已变」，重生成声明（`third-party/inventory.json`）后通过。
+- **基线差集**：CLI 全量测试首跑 3 条「新增」全为负载抖动（`plugins-protocol` 1 条、`workflow-fault-matrix.retry` 2 条，单独重跑全过），真实新增失败 0；node 单测仍只 R1.3 ×2（基线既有，与本轮无关）。
+- 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。

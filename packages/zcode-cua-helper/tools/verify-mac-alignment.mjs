@@ -4,7 +4,7 @@
 //   --fast：跳过 .app 重建（复用上一次产物）。
 // 串行执行各段验收，任一失败即非零退出；跳过段逐条打印原因并在末行计数，不计入通过
 // （2026-11-25：addon 溯源门基线改定版产物、embeddedBuildId 对象改我方构建产物、
-// 双 broker parity 移出阻断路径，spec §四.3-5）。
+// 双 broker parity 移出阻断路径，spec §四.3-5；2026-11-30：5b 段接入 Helper JS 静态对照，台账 94）。
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -137,6 +137,38 @@ runSettled("launch contract (R10 版)", process.execPath, [
   join(packageRoot, "../zcode-cua/test/mac-launch-contract.mjs"),
   builtApp,
 ]);
+
+// 5b. Helper JS 静态对照（spec §四.3 静态段，台账 94）：本仓 Helper 源码按 build-cua-helper-app.mjs 同样的
+//     esbuild 选项打成非压缩 bundle，与官方 4.0.0 Helper SEA 载荷逐模块做规范化 token 对照；非 EQUAL 的自有
+//     模块必须登记在 tools/parity-helper-js-baseline.json 且指纹一致。本机没有官方发行包时工具打 [SKIP]
+//     并以 0 退出（CI 无此前提）——这里如实记跳过，不计入通过。只打印汇总行，逐模块清单直接跑工具看。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs")], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  const stdout = result.stdout ?? "";
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
+    console.log(`\n[FAIL] helper js static parity (${seconds}s)\n`);
+    process.exit(1);
+  }
+  if (/^\[SKIP\]/m.test(stdout)) {
+    skipped.push("helper js static parity（本机无官方 Helper 发行包）");
+    console.log(`[SKIP] ${stdout.trim()}\n`);
+  } else {
+    console.log(
+      `${stdout
+        .split("\n")
+        .filter((line) => /^自有模块：|^第三方模块 |静态对照通过/.test(line))
+        .join("\n")}\n`,
+    );
+    console.log(`[PASS] helper js static parity (${seconds}s)\n`);
+  }
+}
 
 // 6. 双 broker parity：已移出阻断路径（spec §四.3 状态，2026-11-25）。harness 仍以 R10 退役的
 //    token-file 配方拉起 broker、行为锚是 3.11.2、场景零与形态锚断言钉在官方字节与 3.14.3——

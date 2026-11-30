@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HELPER_ADDON_ENV, HELPER_APP_NAME } from "../helperConstants.js";

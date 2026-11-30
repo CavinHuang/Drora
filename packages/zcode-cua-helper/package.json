@@ -14,9 +14,10 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs && node --test test/in-process.node-test.mjs && node test/native-link-integrity.mjs",
+    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs && node --test test/in-process.node-test.mjs test/parity-helper-js.node-test.mjs && node test/native-link-integrity.mjs",
     "clean": "node ../../scripts/clean-dist.mjs",
     "build:darwin-app": "node build-cua-helper-app.mjs",
+    "check:helper-js": "node tools/parity-helper-js.mjs",
     "probe:native": "node tools/probe-ax-native.mjs",
     "check:native-interface": "node tools/check-ax-native-interface.mjs",
     "check:native-link": "node tools/check-native-link-integrity.mjs",

@@ -75,7 +75,10 @@ export function hasTokenScopedElementActions(axSource) {
     axSource?.elementFocus ||
     axSource?.elementSetValue ||
     axSource?.elementPerformAction ||
-    axSource?.elementSelectText,
+    axSource?.elementSelectText ||
+    // 还原自官方 4.0.0 Helper SEA（electronNativeBackendTypes.js：hasTokenScopedElementActions）：
+    // 能力探测含 elementScroll；旧稿漏了这一项，带 elementScroll 的 addon 会被判成不支持令牌域元素动作（台账 94）。
+    axSource?.elementScroll,
   );
 }
 export function hasAppScopedKeyboard(adapter) {

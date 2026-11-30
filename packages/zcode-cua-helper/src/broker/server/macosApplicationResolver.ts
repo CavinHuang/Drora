@@ -35,7 +35,10 @@ var defaultApplicationBundleIdLookup = {
       );
       for (const entry of localeDirectories.slice(0, 128)) {
         try {
-          const content = await readFile(join(resources, entry.name, "InfoPlist.strings"), "utf8");
+          // 还原自官方 4.0.0 Helper SEA（macosApplicationResolver.js）：不指定编码，读回 Buffer 交给
+          // parseLocalizedApplicationNames 按 BOM 识别 UTF-16／UTF-8；旧稿强制 utf8，UTF-16 的
+          // InfoPlist.strings 会解码成乱码、本地化别名全部失效（台账 64 已甄别未修项，台账 94 修复）。
+          const content = await readFile(join(resources, entry.name, "InfoPlist.strings"));
           for (const name of parseLocalizedApplicationNames(content)) aliases.add(name as string);
         } catch {}
       }

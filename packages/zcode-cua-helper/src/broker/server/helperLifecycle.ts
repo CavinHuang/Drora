@@ -1,4 +1,14 @@
 var DEFAULT_LAUNCHER_WATCHDOG_INTERVAL_MS = 5e3;
+export function parseLauncherPid(raw) {
+  if (raw === void 0) return null;
+  const pid = Number(raw);
+  return Number.isInteger(pid) && pid > 0 ? pid : null;
+}
+export function parseStartupTtlMs(raw) {
+  if (raw === void 0) return void 0;
+  const ms = Number(raw);
+  return Number.isInteger(ms) && ms >= 0 ? ms : void 0;
+}
 function defaultIsProcessAlive(pid) {
   try {
     process.kill(pid, 0);
@@ -20,15 +30,4 @@ export function startLauncherLivenessWatchdog(launcherPid, onLauncherGone, optio
     }
   }, intervalMs);
   return () => clearInterval(timer);
-}
-
-export function parseLauncherPid(raw) {
-  if (raw === void 0) return null;
-  const pid = Number(raw);
-  return Number.isInteger(pid) && pid > 0 ? pid : null;
-}
-export function parseStartupTtlMs(raw) {
-  if (raw === void 0) return void 0;
-  const ms = Number(raw);
-  return Number.isInteger(ms) && ms >= 0 ? ms : void 0;
 }

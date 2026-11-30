@@ -29,7 +29,7 @@ import type { PluginReferenceCatalogEntry } from "@drora/contracts";
 import { resolveSuggestedPluginReference } from "../src/drora-protocol/plugin-reference-catalog.js";
 import type { DroraProtocolAgentServerContext } from "../src/drora-protocol/server-types.js";
 
-const STABLE_ID = "document-skills@drora-plugins-official";
+const STABLE_ID = "document-skills@zcode-plugins-official";
 const WORKSPACE = { workspacePath: "/workspace", workspaceKey: "ssh://host/workspace" };
 const DESKTOP_BOUNDARY = {
   operationId: "suggested-test",
@@ -48,7 +48,7 @@ function catalogEntry(
   return {
     pluginId: STABLE_ID,
     name: "document-skills",
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     enabled: true,
     conflictingPluginIds: [],
     skillQualifiedNames: ["document-skills:pdf"],
@@ -63,7 +63,7 @@ function overviewCandidate(overrides: Record<string, unknown> = {}) {
   return {
     id: STABLE_ID,
     name: "document-skills",
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     installed: false,
     listing: { displayName: "Document skills" },
     ...overrides,
@@ -157,7 +157,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
       droraPluginsResolveSuggestedReferenceResultSchema.parse({
         stableId: STABLE_ID,
         status: "ready",
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         pluginName: "document-skills",
         sourceTrust: "official",
         icon: "https://cdn.example/plugin.svg",
@@ -208,7 +208,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
       expect(result).toMatchObject({
         stableId: STABLE_ID,
         status,
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         pluginName: "document-skills",
         sourceTrust: "official",
         icon: "https://cdn.example/document-skills.svg",
@@ -218,7 +218,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
     },
   );
 
-  it("refreshes only drora-plugins-official before exposing a missing candidate", async () => {
+  it("refreshes only zcode-plugins-official before exposing a missing candidate", async () => {
     mocks.getDroraPluginsOverview.mockReturnValue({
       availablePlugins: [
         overviewCandidate({ listing: { icon: "https://cdn.example/document-skills.svg" } }),
@@ -240,7 +240,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
     expect(mocks.updateDroraPluginMarketplace).toHaveBeenCalledOnce();
     expect(mocks.updateDroraPluginMarketplace).toHaveBeenCalledWith(
       expect.objectContaining({
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         workingDirectory: "/workspace",
       }),
     );
@@ -251,7 +251,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
     expect(result).toMatchObject({
       stableId: STABLE_ID,
       status: "missing",
-      marketplace: "drora-plugins-official",
+      marketplace: "zcode-plugins-official",
       pluginName: "document-skills",
       sourceTrust: "official",
       icon: "https://cdn.example/document-skills.svg",
@@ -291,7 +291,7 @@ describe("plugins/resolveSuggestedReference protocol", () => {
         {
           code: "plugin_archive_fetch_failed",
           message: "offline",
-          pluginId: "drora-plugins-official",
+          pluginId: "zcode-plugins-official",
           severity: "error",
         },
       ],

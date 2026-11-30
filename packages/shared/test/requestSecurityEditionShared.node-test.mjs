@@ -207,7 +207,7 @@ test("shared 策略层与官方 4.0.0 发行包逐字面量对得上", async (t)
     'r(hdt,"isRequestSecurityFailure")});',
     "policy",
   );
-  // 签名失败原因读取只是签名模块里被 isRequestSecurityFailure 依赖的那个纯函数，切片只取它。
+  // 签名失败原因读取在 client-signing.ts（台账 92 还原签名半边时落位），policy.ts 经导入使用；切片只取它。
   const signatureReasonSlice = `${'v4s="VERIFY_SIGNATURE_INVALID",b4s="VERIFY_APIKEY_EXPIRED"'}\n${sliceBetween(
     code,
     "function pdt(e){let t=Mgn(e)",
@@ -233,7 +233,7 @@ test("shared 策略层与官方 4.0.0 发行包逐字面量对得上", async (t)
   assert.deepEqual(
     missingBundleLiterals({
       bundle: `${policySlice}\n${signatureReasonSlice}`,
-      sources: [read("policy.ts")],
+      sources: [read("policy.ts"), read("client-signing.ts")],
     }),
     { strings: [], numbers: [], regexes: [] },
   );

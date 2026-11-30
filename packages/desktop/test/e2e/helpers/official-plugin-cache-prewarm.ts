@@ -19,7 +19,7 @@ const OFFICIAL_PLUGIN_CACHE_SEGMENTS = [
   "cli",
   "plugins",
   "cache",
-  "drora-plugins-official",
+  "zcode-plugins-official",
 ] as const;
 const SEED_TIMEOUT_MS = 180_000;
 

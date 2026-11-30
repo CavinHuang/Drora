@@ -94,7 +94,7 @@ class FakeSites {
     if (this.endpointNetworkError) {
       return Response.json(
         { code: 2007, msg: "x", data: null, logid: "" },
-        { status: 502, headers: { "X-Drora-Official-Endpoint-Error": "network" } },
+        { status: 502, headers: { "X-ZCode-Official-Endpoint-Error": "network" } },
       );
     }
     assert.equal(init.headers.Authorization, "Bearer session-token");

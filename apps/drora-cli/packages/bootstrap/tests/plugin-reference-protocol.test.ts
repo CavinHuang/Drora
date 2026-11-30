@@ -154,7 +154,7 @@ describe("plugins/referenceCatalog protocol", () => {
         expect(entry.pluginId).toBe(`${entry.name}@${entry.marketplace}`);
       }
       const droraGuide = result.plugins.find(
-        (entry) => entry.pluginId === "drora-guide@drora-plugins-official",
+        (entry) => entry.pluginId === "drora-guide@zcode-plugins-official",
       );
       expect(droraGuide?.icon).toBe(
         "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png",

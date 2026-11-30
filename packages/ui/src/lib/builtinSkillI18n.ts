@@ -28,8 +28,8 @@ const OFFICIAL_BUILTIN_PLUGIN_NAMES = new Set([
 ]);
 
 const OFFICIAL_PLUGIN_PATH_MARKERS = [
-  "/drora-plugins-official/",
-  "\\drora-plugins-official\\",
+  "/zcode-plugins-official/",
+  "\\zcode-plugins-official\\",
   "/android-emulator-plugin/",
   "/browser-use-plugin/",
   "/design-plugin/",

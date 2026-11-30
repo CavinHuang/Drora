@@ -11,7 +11,7 @@ export function isUserFacingPlugin(pluginId: string): boolean {
 }
 export function isDiscoverableOfficialPlugin(pluginId: string): boolean {
   return (
-    /^[A-Za-z0-9][A-Za-z0-9._-]*@drora-plugins-official$/u.test(pluginId) &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]*@zcode-plugins-official$/u.test(pluginId) &&
     isUserFacingPlugin(pluginId) &&
     isPluginStoreVisible(pluginId)
   );

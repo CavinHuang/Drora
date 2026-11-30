@@ -23,6 +23,14 @@
 - 预装文档工具（Python、LibreOffice、qpdf、pandoc、poppler）直接消费官方归档。完整保留对象路径 `cdn-zcode.z.ai/zcode/preinstalled-tools`；归档内的资源描述、约束路径、shim 和运行检查分别使用 `zcode-tool-resource.json`、`zcode/constraints.txt`、`zcode-python`、`zcode-soffice`、`zcode-python-ok`、`/__zcode_python_install__`。开源树无归档制作链。
 - 官方域名 `cdn.zcode-ai.com`、`studio.zcode-ai.com`，官方图标对象目录 `/zcode/official-plugin/assets/zcode-guide/` 与 `/zcode/official-plugin/assets/zcode-site/`，以及官方配置对象 `cdn-zcode.z.ai/zcode/config/zcode-builtin.json` 原样保留。占位按完整对象路径先于主机和目录前缀，避免较短占位截断保护范围。
 - 图标对象在插件声明里是**分开拼接**的：生产代码写成 `` `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png` ``（前缀是常量，对象目录跟在后面），只保护完整对象路径时匹配不到这种写法，对象目录会被兜底规则改成 `drora-guide`、`drora-site`。占位必须同时覆盖分开拼接的尾巴 `zcode-guide/icon.png`、`zcode-site/icon.png`（2026-11-28 补：v4.0.0 落地后调查发现「Drora 使用指南」「Drora Site」两个内置插件的图标地址在官方 CDN 上是 404，官方对象在 `zcode-guide`、`zcode-site` 下）。
+- **发往服务端、或被官方组件按名字匹配的字面量一律占位（2026-11-30，分歧台账 93；口径「保证服务可用，产品名是自己的」）**：
+  - appId 的常量赋值形态 `const BIGMODEL_APP_ID = "zcode"` 与测试断言形态 `.get("appId"), "zcode"`（`APPID_ASSIGN_RE`／`APPID_ASSERT_RE`）——此前只罩了对象与查询两种形态。
+  - 上游原文驼峰大小写的请求头 `X-ZCode-Session-Type`／`X-ZCode-Trace-ID`／`X-ZCode-Trace-Id`／`X-ZCode-Query-Source`／`X-ZCode-Agent`；模型请求的会话能力标签头 `x-zcode-session-features`／`X-ZCode-Session-Features`；官方命令端点的错误类别头 `X-ZCode-Official-Endpoint-Error`／`x-zcode-official-endpoint-error`。
+  - 官方 CDN 上 CUA 插件图标的分开拼接尾巴 `/zcode-cua/icon.png`。
+  - node_repl 宿主的管道名、worker 类别与进程标题 `zcode-node-repl-`，桥的注册表键 `zcode.node-repl.computer-use-bridge`，CUA 的 `_meta` 键前缀 `zcode.cua/`（还原区 producer 按官方名发出，读侧必须同名）。
+  - 文档与策略说明里不带引号的扩展键写法 `zcode/nodeReplBrowserUse`、`zcode/nodeReplComputerUse`。
+  - 占位按**先长后短**排：短占位先命中会把长字面量截成半形态（`zcode-cua@zcode-plugins-official` 必须排在 `zcode-plugins-official` 之前）。
+  - 判法：把上游原文里含 `zcode`（不分大小写）的字符串字面量全量取出，逐个看转换器会不会改它的名、本仓现在用的是哪种形态；**正则里的 `\n` 传给 `git grep -E` 会被当成字母 `n`**，带 n 的字面量会整体漏掉（台账 77 的普查因此只查到 1,306 个，实际 7,507 个）。
 
 ## 对齐收窄：规则 2 退役、规则 3 只放过跨边界的点分名字（2026-11-29，台账 77、79）
 
@@ -35,14 +43,20 @@
 - **负载命名空间**：工具调用 `_meta.zcode.*`、工具结果 `data.zcode.error.*` 恢复官方命名空间，CLI 写侧与 UI 读侧同批改；UI 读侧对已存会话历史里的旧 `drora` 命名空间保留只读兼容。插件 manifest 的 `engines.zcode`、MCP 官方鉴权类型 `zcode_official`、宿主身份键 `com.zcode/official-mcp-auth`、`zcode/officialMcpServerRequestId`、三个浏览器桥键 `zcode/browserUse`、`zcode/toolSurface`、`zcode/browserTurnScreenshot`、远端握手类型 `zcode-hello`/`zcode-hello-ack` 一并恢复官方；「浏览器 responseMeta 键改名映射」一节作废。
 - **验收**：转换器引擎回归逐条钉住上述形态；全仓不得残留上游代码派生的 `DRORA_*`、指向 `.zcode` 的数据目录与点文件、项目级 `zcode.json`、`drora-artifact://` 写入、`_meta.drora`/`data.drora.error` 写入、`drora_official`、`com.drora/official-mcp-auth`；typecheck、lint、CLI 与桌面测试、`verify:pre-push` 全过；旧会话（`drora-artifact://` 链接、`_meta.drora`/`data.drora.error` 负载）在 UI 仍可读。2026-11-29 复核（分歧台账 78 续二）：这条验收当时只核了「旧名字是否还出现」，没核契约两端；补核后发现三处断裂并已修复（自建 relay V2 部署链、桌面主进程遥测 define、工作区 Hook 信任 UAT 夹具）。此后验收口径加一条——**本仓自有代码、脚本与部署说明里引用上游契约的地方，注入方与读取方必须同名**；编译期 define 的 main 一侧由 `packages/desktop/test/desktopMainDefineContract.test.ts` 钉住。
 
-## 改名桥接（规则 0 配套，2026-09-25）
+## 改名桥接（规则 0 配套，2026-09-25；2026-11-30 作废）
 
-官方插件市场源指向 z.ai 共享 CDN（规则 0 豁免的外部设施），其清单以原版名
+~~官方插件市场源指向 z.ai 共享 CDN（规则 0 豁免的外部设施），其清单以原版名
 `zcode-plugins-official` 发布；Drora 的 canonical 市场 id 为
 `drora-plugins-official`。加载官方源时在
 `adapters/src/plugins/marketplace.ts` 做改名桥接（manifest.name 与 raw.name
 归一到 canonical；插件条目不含市场后缀，无需逐条改）。安全面：仅对固定
-官方 CDN 源生效，清单经 HTTPS 取自官方基础设施。
+官方 CDN 源生效，清单经 HTTPS 取自官方基础设施。~~
+
+**2026-11-30 起作废（分歧台账 91）**：官方市场 id 保持 `zcode-plugins-official`，与官方代码同文——它同时是
+官方 CDN 清单里的名字与已装数据（市场记录、插件 id 后缀、缓存目录名）的键，改名只给上游同步添麻烦。本节描述的
+桥接层已删除；改名期间落盘的数据由 `apps/drora-cli/packages/adapters/src/plugins/legacy-official-marketplace.ts`
+一次性迁到官方 id（规格 `specs/plugin-marketplaces.md` §16）。`zcode-plugins-official` 列入规则 0 占位，
+兜底规则 8 不再改它。
 
 ## 豁免区（内容逐字不动）
 
@@ -132,8 +146,8 @@ zcode-cua-plugin` 保留原名（与其豁免身份一致，CI/打包清单路�
 - CLI 产物 `zcode.cjs` → `drora.cjs`；SEA 产物 `zcode-<os>-<arch>` → `drora-<os>-<arch>`
   （release 定位模式与 release-artifact-check.sh 同步）
 - 桌面 productName `ZCode` → `Drora`（安装包名 Drora-0.0.1-\*、窗口标题、build-meta）
-- 官方市场 id `zcode-plugins-official` → `drora-plugins-official`（contracts 常量、
-  已装插件状态键会孤儿化——v0.0.1 无外部用户，接受重置）
+- 官方市场 id `zcode-plugins-official` **不改名**（2026-11-30 裁定，分歧台账 91；此前改成了 `drora-plugins-official`，
+  已装数据的迁移见 `specs/plugin-marketplaces.md` §16）
 
 ## 验收
 

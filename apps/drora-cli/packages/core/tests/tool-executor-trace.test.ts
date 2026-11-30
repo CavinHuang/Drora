@@ -52,7 +52,7 @@ describe("ToolExecutor trace propagation", () => {
         context.recordSkillTelemetryMetadata?.({
           name: "pptx",
           qualifiedName: "document-skills:pptx",
-          pluginId: "document-skills@drora-plugins-official",
+          pluginId: "document-skills@zcode-plugins-official",
           source: "plugin",
         });
         throw new Error("post hook failed");
@@ -77,7 +77,7 @@ describe("ToolExecutor trace propagation", () => {
       skillMetadata: {
         name: "pptx",
         qualifiedName: "document-skills:pptx",
-        pluginId: "document-skills@drora-plugins-official",
+        pluginId: "document-skills@zcode-plugins-official",
         source: "plugin",
       },
     });
@@ -1365,7 +1365,7 @@ describe("ToolExecutor trace propagation", () => {
                     '"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" session-start "${CLAUDE_PROJECT_DIR}" "${CLAUDE_SESSION_ID}"',
                   plugin: {
                     dataPath: "/tmp/plugin-data",
-                    id: "superpowers@drora-plugins-official",
+                    id: "superpowers@zcode-plugins-official",
                     name: "superpowers",
                     rootPath: "/tmp/superpowers",
                   },
@@ -1407,7 +1407,7 @@ describe("ToolExecutor trace propagation", () => {
       CLAUDE_PROJECT_DIR: "/workspace",
       CLAUDE_SESSION_ID: sessionId,
       ZCODE_PLUGIN_DATA: "/tmp/plugin-data",
-      ZCODE_PLUGIN_ID: "superpowers@drora-plugins-official",
+      ZCODE_PLUGIN_ID: "superpowers@zcode-plugins-official",
       ZCODE_PLUGIN_ROOT: "/tmp/superpowers",
       ZCODE_PROJECT_DIR: "/workspace",
       ZCODE_SESSION_ID: sessionId,

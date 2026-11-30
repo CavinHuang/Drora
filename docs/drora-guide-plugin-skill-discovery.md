@@ -11,10 +11,10 @@ small mirror of the default-enabled official plugin ids because it reads the
 official plugin cache directly. The mirror must include every default-enabled
 official content plugin:
 
-- `document-skills@drora-plugins-official`
-- `browser-use@drora-plugins-official`
-- `skill-creator@drora-plugins-official`
-- `drora-guide@drora-plugins-official`
+- `document-skills@zcode-plugins-official`
+- `browser-use@zcode-plugins-official`
+- `skill-creator@zcode-plugins-official`
+- `drora-guide@zcode-plugins-official`
 
 Bugfix note: if `drora-guide` is omitted from the services mirror, the plugin may
 still appear enabled in plugin management while its `diagnosing-*` skills are

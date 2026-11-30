@@ -98,12 +98,12 @@ export async function createToolSearchCliFixture(
     "cli",
     "plugins",
     "cache",
-    "drora-plugins-official",
+    "zcode-plugins-official",
   );
   if (process.env.ZCODE_E2E_RUN_ID && existsSync(pluginCacheTemplate)) {
     await cp(
       pluginCacheTemplate,
-      join(root, "storage", "cli", "plugins", "cache", "drora-plugins-official"),
+      join(root, "storage", "cli", "plugins", "cache", "zcode-plugins-official"),
       {
         recursive: true,
       },

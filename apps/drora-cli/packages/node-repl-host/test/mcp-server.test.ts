@@ -483,14 +483,14 @@ describe("node_repl MCP server", () => {
       structuredResults: [
         {
           content: [],
-          _meta: { "drora.cua/target-app-display-v1": { pid: 7 } },
+          _meta: { "zcode.cua/target-app-display-v1": { pid: 7 } },
         },
       ],
     });
 
     expect(result.content).toEqual([{ type: "text", text: "state_id=s-2\nelements (1):" }]);
     expect(result._meta).toMatchObject({
-      "drora.cua/target-app-display-v1": { pid: 7 },
+      "zcode.cua/target-app-display-v1": { pid: 7 },
     });
   });
 

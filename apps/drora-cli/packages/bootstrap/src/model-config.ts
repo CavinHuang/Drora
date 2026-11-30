@@ -64,7 +64,7 @@ export function buildCliDroraSourceHeaders(
     "X-Release-Channel": resolveRuntimeDroraEnv(env),
     "X-Client-Language": locale ?? "unknown",
     "X-Client-Timezone": timezone ?? "unknown",
-    "X-Zcode-Agent": "glm",
+    "X-ZCode-Agent": "glm",
     ...createRuntimePlatformHeaders(),
   };
 }

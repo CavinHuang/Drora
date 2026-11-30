@@ -33,7 +33,7 @@ const officeViewerRuntimePaths = ["dist/server.mjs", "dist/ui/assets.json", "dis
 
 export const officialSeaPlugins = [
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "visualize",
     packageName: "@drora/visualize-plugin",
     requiresRuntime: false,
@@ -69,7 +69,7 @@ export const officialSeaPlugins = [
   {
     // node_repl 宿主：Browser Use 与 Computer Use 共用的运行时产物，自己不是面向用户的插件
     // （无 skill、无市场 listing）。它必须始终随发布物嵌入，否则任一能力启用时都没有宿主可跑。
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "node-repl-host",
     packageName: "@drora/node-repl-host",
     requiresRuntime: true,
@@ -78,7 +78,7 @@ export const officialSeaPlugins = [
     version: "0.7.1",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "android-emulator",
     packageName: "@drora/android-emulator-plugin",
     requiresRuntime: true,
@@ -87,7 +87,7 @@ export const officialSeaPlugins = [
     version: "0.1.3",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "documents",
     packageName: "@drora/documents-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -103,7 +103,7 @@ export const officialSeaPlugins = [
     version: "0.2.10",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "image-search",
     packageName: "@drora/image-search-plugin",
     requiresRuntime: false,
@@ -113,7 +113,7 @@ export const officialSeaPlugins = [
     version: "0.1.1",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "pdf",
     packageName: "@drora/pdf-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -129,7 +129,7 @@ export const officialSeaPlugins = [
     version: "0.2.11",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "presentations",
     packageName: "@drora/presentations-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -145,7 +145,7 @@ export const officialSeaPlugins = [
     version: "0.2.10",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "spreadsheets",
     packageName: "@drora/spreadsheets-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -162,7 +162,7 @@ export const officialSeaPlugins = [
   },
   {
     // browser-use 使用真实 node_repl MCP runtime，SEA 必须校验并嵌入 server.js。
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "browser-use",
     packageName: "@drora/browser-use-plugin",
     requiresRuntime: true,
@@ -175,7 +175,7 @@ export const officialSeaPlugins = [
     version: "0.5.2",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "ios-simulator",
     packageName: "@drora/ios-simulator-plugin",
     requiresRuntime: true,
@@ -184,7 +184,7 @@ export const officialSeaPlugins = [
     version: "0.1.0",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "restore-legacy-sessions",
     packageName: "@drora/restore-legacy-sessions-plugin",
     requiresRuntime: false,
@@ -192,7 +192,7 @@ export const officialSeaPlugins = [
     version: "0.1.0",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "skill-creator",
     packageName: "@drora/skill-creator-plugin",
     requiresRuntime: false,
@@ -200,7 +200,7 @@ export const officialSeaPlugins = [
     version: "0.1.0",
   },
   {
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "plugin-creator",
     packageName: "@drora/plugin-creator-plugin",
     requiresRuntime: false,
@@ -213,7 +213,7 @@ export const officialSeaPlugins = [
     // runtime 按 (name, version) 精确匹配 SEA 资产，这里落后会让整个插件在 SEA 下不 seed
     // （browser-use 0.3.1 的既有教训，build-sea.test.mjs:564 钉住四处对齐）。
     // 0.3.0：`/workflow` 与 dynamic-workflows 技能移出本插件（见 sea-bundled-skill-assets.mjs）。
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "drora-guide",
     packageName: "@drora/drora-guide-plugin",
     requiresRuntime: false,
@@ -224,7 +224,7 @@ export const officialSeaPlugins = [
   {
     // skill + start.sh 模板 + 零依赖的 drora-site CLI，加上 Sites 面板（dist/ 下的 MCP server 与页面，
     // 由插件自己的 build 脚本构建）。版本与 package.json / plugin.json / official-plugin-definitions.ts 同步 bump。
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "drora-site",
     packageName: "@drora/drora-site-plugin",
     requiresRuntime: true,
@@ -243,7 +243,7 @@ export const officialSeaPlugins = [
     // design：纯内容型（技能 + 设计资源 + SessionStart hook），requiresRuntime:false。
     // requiredSeedPaths 与 official-plugin-definitions.ts 的 OFFICIAL_DESIGN_REQUIRED_SEED_PATHS 一致；
     // 版本与 package.json / plugin.json / definitions 同步 bump。
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "design",
     packageName: "@drora/design-plugin",
     requiresRuntime: false,
@@ -278,7 +278,7 @@ export const officialSeaPlugins = [
     // 只在 darwin / win SEA 内置：插件 seed 带本仓自建 Helper addon 与 sharp 运行时，
     // 见 apps/drora-cli/docs/design/v2/cua-standalone-in-process-broker.md「发布物（SEA）」。
     collectRuntimeFiles: collectCuaRuntimeFiles,
-    marketplace: "drora-plugins-official",
+    marketplace: "zcode-plugins-official",
     name: "computer-use",
     // 包名必须是豁免区包清单里的真实 name：apps/drora-cli/packages/zcode-cua-plugin/ 逐字保留，
     // name 是 @zcode/zcode-cua-plugin；本文件在豁免区之外，改名转换会把这里的 @zcode/ 前缀

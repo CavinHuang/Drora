@@ -18,7 +18,7 @@ import { startDraftFromProject } from "#e2e/helpers/project-sidebar";
 
 /** Design 默认关闭；设计交互用例必须像用户一样显式启用。 */
 export async function enableDesignPlugin(): Promise<void> {
-  const pluginId = "design@drora-plugins-official";
+  const pluginId = "design@zcode-plugins-official";
   if ((await getPluginList()).plugins.some((plugin) => plugin.id === pluginId && plugin.enabled))
     return;
   await openPluginSettings();

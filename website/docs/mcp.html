@@ -903,7 +903,7 @@
   "agents": "agents",
   "hooks": "hooks/hooks.json",
   "mcpServers": ".mcp.json",
-  "dependencies": ["skill-creator@drora-plugins-official"],
+  "dependencies": ["skill-creator@zcode-plugins-official"],
   "userConfig": {
     "api_key": {
       "title": "API 密钥",
@@ -929,7 +929,7 @@
   "name": "my-market",
   "description": "团队内部插件市场",
   "pluginRoot": "plugins",
-  "allowCrossMarketplaceDependenciesOn": ["drora-plugins-official"],
+  "allowCrossMarketplaceDependenciesOn": ["zcode-plugins-official"],
   "plugins": [
     {
       "name": "hello-world",
@@ -943,7 +943,7 @@
     {
       "name": "from-github",
       "source": { "source": "github", "repo": "your-team/another", "path": "plugins/x", "ref": "main" },
-      "dependencies": ["hello-world", "skill-creator@drora-plugins-official"]
+      "dependencies": ["hello-world", "skill-creator@zcode-plugins-official"]
     },
     {
       "name": "from-git",

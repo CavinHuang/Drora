@@ -11,6 +11,7 @@ import {
 } from "@drora/shared";
 import { z } from "zod";
 import { withFileLock } from "@drora/shared/node";
+import { migrateLegacyOfficialMarketplaceConfig } from "./legacy-official-marketplace-config.js";
 import {
   CANONICAL_CUA_PLUGIN_ID,
   canonicalizePluginId,
@@ -60,7 +61,7 @@ export interface PluginRemovePatchResult {
   removedOptions: boolean;
 }
 
-export const VISUALIZE_PLUGIN_ID = "visualize@drora-plugins-official";
+export const VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
 const VISUALIZE_MIGRATION_KEY = "visualizeDefaultOffMigrated";
 
 // 存储路径基迁移说明（specs/obsidian-vault-plugin-extraction.md §3 B1）：常量定义已上移
@@ -103,18 +104,23 @@ export function loadFileConfig(filePath?: string, options: FileConfigOptions = {
     const content = readFileSync(resolvedPath, "utf-8");
     const parsed = JSON.parse(content);
     const migrated = migratePluginConfigInFile(parsed);
-    if (migrated) {
+    // 分歧台账 91（specs/plugin-marketplaces.md §16）：官方市场 id 回官方名之前落盘的插件键一并归一。
+    const legacyMarketplaceMigrated = migrateLegacyOfficialMarketplaceConfig(parsed);
+    const persisted = legacyMarketplaceMigrated ?? migrated;
+    if (persisted) {
       // 仅装载态归一化会让旧 key 永久留在磁盘，后续版本无法安全删除迁移逻辑。
-      persistPluginConfigMigration(resolvedPath, migrated);
+      persistPluginConfigMigration(resolvedPath, persisted);
     }
-    const result = parseConfigFileToRuntimePatchWithDiagnostics(parsed, options.scope);
+    // 归一后的对象继续参与装载，extraKnownMarketplaces 的旧键才不会在本次运行里被当成一个用户声明的市场。
+    const loaded = legacyMarketplaceMigrated ?? parsed;
+    const result = parseConfigFileToRuntimePatchWithDiagnostics(loaded, options.scope);
 
     return {
       config: result.config,
       diagnostics: attachDiagnosticFilePath(result.diagnostics, resolvedPath),
       path: resolvedPath,
       loaded: true,
-      ...(needsVisualizeMigration(parsed) ? { pendingVisualizeMigration: true } : {}),
+      ...(needsVisualizeMigration(loaded) ? { pendingVisualizeMigration: true } : {}),
     };
   } catch (error) {
     return {

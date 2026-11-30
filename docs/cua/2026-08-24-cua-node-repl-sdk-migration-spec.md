@@ -82,7 +82,7 @@ CUA bridge 的 broker credential 注入资格与 official CUA frame authority �
 `node_repl` 可以拿到前者以访问 shared-host CUA runtime，但只有携带真实 plugin authority
 的 CUA MCP descriptor 才能拿到后者；通用 node_repl/Browser Use 结果不得因此进入 exact-raster
 校验路径。对于 shared node_repl 内的 CUA SDK 结果，Host 只在同一结果同时具备 producer
-签发的 `drora.cua/official-frame-integrity-v1`、合法相邻 `image_ref` 和 raster 时动态启用
+签发的 `zcode.cua/official-frame-integrity-v1`、合法相邻 `image_ref` 和 raster 时动态启用
 该保护；同一 server 中的 Browser Use 结果继续走普通媒体路径。
 
 ## 运行时边界

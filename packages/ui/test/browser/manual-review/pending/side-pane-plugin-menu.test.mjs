@@ -348,7 +348,7 @@ if (process.env.ZCODE_UI_RECOMMENDATIONS_LIVE_CONFIG_URL) {
       assert.equal(envelope.code, 0);
       const entries = envelope.data.configs.uiPluginRecommendations;
       assert.ok(entries.length > 0);
-      assert.ok(entries.every((entry) => entry.pluginId.endsWith("@drora-plugins-official")));
+      assert.ok(entries.every((entry) => entry.pluginId.endsWith("@zcode-plugins-official")));
       await page.route("**/client-config", (route) => route.fulfill({ json: envelope }));
       await page.route("**/catalog", (route) =>
         route.fulfill({
@@ -751,7 +751,7 @@ for (const [width, locale, theme] of [
       ...surfaces[0],
       id: name,
       pluginName: name,
-      pluginId: `${name}@${name === "personal" ? "example" : "drora-plugins-official"}`,
+      pluginId: `${name}@${name === "personal" ? "example" : "zcode-plugins-official"}`,
       title: { en: name, "zh-CN": name },
     }));
     const snapshot = catalog(entries);

@@ -1,4 +1,4 @@
-# 会话能力归因 Header：`x-drora-session-features`
+# 会话能力归因 Header：`x-zcode-session-features`
 
 ## 背景
 
@@ -15,7 +15,7 @@
 
 ## 目标
 
-- 所有会话内的出站模型请求都发送 `x-drora-session-features`，值为本会话**至今**用过的能力标签。
+- 所有会话内的出站模型请求都发送 `x-zcode-session-features`，值为本会话**至今**用过的能力标签。
 - 标签只增不减：compact、rewind、冷恢复都不撤销已有标签。
 - 每个 session 只报自己用过的能力。子 agent、workflow 子 actor 是独立 session，出生时没有标签，
   也不继承父会话的标签。

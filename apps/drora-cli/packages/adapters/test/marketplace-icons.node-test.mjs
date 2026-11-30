@@ -78,12 +78,12 @@ test("applyClaudePluginIcons 只补缺失/空白 icon，无变更返回原引用
   assert.equal(applyClaudePluginIcons(noHitRaw, icons), noHitRaw);
 });
 
-test("ensureDefaultPluginMarketplaces 补录两个内置市场且幂等", () => {
+test("ensureDefaultPluginMarketplaces 补录两个内置市场且幂等", async () => {
   const root = mkdtempSync(join(tmpdir(), "marketplace-icons-test-"));
   try {
-    const first = ensureDefaultPluginMarketplaces(root);
+    const first = await ensureDefaultPluginMarketplaces(root);
     const ids = first.map((record) => record.id).sort();
-    assert.deepEqual(ids, ["claude-plugins-official", "drora-plugins-official"]);
+    assert.deepEqual(ids, ["claude-plugins-official", "zcode-plugins-official"]);
 
     const claude = first.find((record) => record.id === "claude-plugins-official");
     assert.equal(claude.source.source, "github");
@@ -94,7 +94,7 @@ test("ensureDefaultPluginMarketplaces 补录两个内置市场且幂等", () => 
     assert.equal(persisted.marketplaces.length, 2);
 
     // 幂等：第二次调用不重复追加
-    const second = ensureDefaultPluginMarketplaces(root);
+    const second = await ensureDefaultPluginMarketplaces(root);
     assert.equal(second.length, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });

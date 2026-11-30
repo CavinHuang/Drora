@@ -544,7 +544,7 @@ function bindTarget(t: number | Vec2, ctx: TargetSession): ResolvedTarget;
 ```
 Worker（模型代码）
   globalThis.cua / App                     ← 重写：scripts/computer-use-client.mjs
-       │  bridge.call(method, input)        ← 不变（Symbol drora.node-repl.computer-use-bridge）
+       │  bridge.call(method, input)        ← 不变（Symbol zcode.node-repl.computer-use-bridge）
        ▼
 shared host：CuaRuntimePool                 ← 不变
   └─ ComputerUseRuntime.execute({toolName, arguments, context})

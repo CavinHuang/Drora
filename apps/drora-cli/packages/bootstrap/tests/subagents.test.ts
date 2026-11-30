@@ -491,11 +491,11 @@ tools:
   // bypassPermissions 会让子会话以 yolo 运行、全工具免审批。现在保留声明值并打标记，
   // 由 core 只取比父会话更严格的模式；官方与第三方市场同一规则。
   it.each([
-    ["drora-plugins-official", "acceptEdits"],
-    ["drora-plugins-official", "auto"],
-    ["drora-plugins-official", "bypassPermissions"],
-    ["drora-plugins-official", "dontAsk"],
-    ["drora-plugins-official", "plan"],
+    ["zcode-plugins-official", "acceptEdits"],
+    ["zcode-plugins-official", "auto"],
+    ["zcode-plugins-official", "bypassPermissions"],
+    ["zcode-plugins-official", "dontAsk"],
+    ["zcode-plugins-official", "plan"],
     ["third-party", "acceptEdits"],
     ["third-party", "auto"],
     ["third-party", "bypassPermissions"],
@@ -568,19 +568,19 @@ thoughtLevel: low
         join(storageRoot, "v2", "agents-state.json"),
         JSON.stringify({
           pluginAgentModelOverrides: {
-            "plugin:document-skills@drora-plugins-official:code-architect":
+            "plugin:document-skills@zcode-plugins-official:code-architect":
               "custom:custom-openai:glm-5.2",
-            "plugin:other@drora-plugins-official:code-architect": "custom:custom-openai:ignored",
+            "plugin:other@zcode-plugins-official:code-architect": "custom:custom-openai:ignored",
           },
           pluginAgentThoughtLevelOverrides: {
-            "plugin:document-skills@drora-plugins-official:code-architect": "high",
+            "plugin:document-skills@zcode-plugins-official:code-architect": "high",
           },
         }),
         "utf8",
       );
       const plugins = [
         pluginMetadata({
-          id: "document-skills@drora-plugins-official",
+          id: "document-skills@zcode-plugins-official",
           name: "document-skills",
           rootPath: pluginRoot,
         }),
@@ -617,7 +617,7 @@ thoughtLevel: low
         join(storageRoot, "v2", "agents-state.json"),
         JSON.stringify({
           pluginAgentModelOverrides: {
-            "plugin:document-skills@drora-plugins-official:code-architect":
+            "plugin:document-skills@zcode-plugins-official:code-architect":
               "custom:custom-openai:glm-5.2",
           },
         }),

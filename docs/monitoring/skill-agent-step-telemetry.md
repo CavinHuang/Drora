@@ -16,7 +16,7 @@
 | ---------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `skill_name`           | 所有 Skill step 的技能名称，不限插件来源                      | 仅使用解析后的 `SkillContent.metadata.name`，未解析或校验失败时为 `unknown` |
 | `skill_qualified_name` | 规范化 skill 名，例如 `document-skills:pptx`                  | `SkillContent.metadata.qualifiedName`                                       |
-| `skill_plugin_id`      | 完整 plugin id，例如 `document-skills@drora-plugins-official` | `LoadedPlugin.id`                                                           |
+| `skill_plugin_id`      | 完整 plugin id，例如 `document-skills@zcode-plugins-official` | `LoadedPlugin.id`                                                           |
 | `skill_source`         | 现有 `SkillSource` 枚举值                                     | `SkillContent.metadata.source`                                              |
 
 `skill_name` 在 `tool_name=Skill` 的 step 中始终填写，但只接受已解析 metadata 的名称。

@@ -241,7 +241,7 @@ held input、等待 Helper/fixture 干净退出；默认关闭或预检失败时
 再验证官方 plugin 的 fail-closed 边界：
 
 ```powershell
-pnpm --filter @drora/drora-cua-plugin test
+pnpm --filter @zcode/zcode-cua-plugin test
 ```
 
 该命令会直接执行 `tests/zcode-cua-plugin-host-authority.node-test.ts`。该文件只包含 Host authority 凭据边界测试；脚本不再依赖 Node 的 `--test-name-pattern`，因此文件缺失、无法加载或断言失败都会使验证命令失败，不能产生零匹配的假绿。
@@ -293,7 +293,7 @@ Host authority 校验的官方 server 接受模型偶发生成的 `mcp__computer
 
 ## 实机验收记录（2026-07-29）
 
-本轮在 Windows 11 10.0.26200 x64、交互式 Session 1、Node 24.18.0（ABI 137）和 pnpm 10.33.2 上，从 source desktop 启动并验证了官方 `computer-use@drora-plugins-official` 链路。验收限定为本地 desktop continuous 链路；未启动或附着 SSH、WSL、Docker、远程 workspace、手机 `/remote`，Phase 1 全程未请求截图。
+本轮在 Windows 11 10.0.26200 x64、交互式 Session 1、Node 24.18.0（ABI 137）和 pnpm 10.33.2 上，从 source desktop 启动并验证了官方 `computer-use@zcode-plugins-official` 链路。验收限定为本地 desktop continuous 链路；未启动或附着 SSH、WSL、Docker、远程 workspace、手机 `/remote`，Phase 1 全程未请求截图。
 
 实机首先暴露出两个 Windows 启动身份缺陷：默认 runner 的 `windowsHide: true` 使现代 Notepad 进程成功但首个 GUI 窗口以隐藏状态启动；现代 Notepad 又会把 `spawn` 返回的 launcher PID 转交给另一个持有可见窗口的 child PID。最终修复让 runner 显式显示 GUI，并以“启动前 PID snapshot + launcher 完整 executable path + 启动后新增 PID + `applicationInfo` live 再验证 + 唯一候选”完成 Windows-only rebind。旧 active 同名窗口、不同路径同 basename、多候选和 name-only identity 都由 RED tests 锁定为 fail closed。
 
@@ -372,7 +372,7 @@ timer；两个 WPF fixture 均保留 UTF-8 BOM 回归断言。最小化信号只
 6 skipped files、2105 passed / 67 skipped / 18 todo tests，native rebuild、build、
 typecheck、lint 均 exit 0；screen、pointer、clipboard、30-tool surface 四套实机 smoke
 全部 exit 0，剪贴板文本和光标均恢复，无 Helper/fixture 孤儿。Drora focused integration
-为 4 files / 175 passed / 1 skipped，`pnpm --filter @drora/drora-cua-plugin test`
+为 4 files / 175 passed / 1 skipped，`pnpm --filter @zcode/zcode-cua-plugin test`
 共 6 tests，主仓 typecheck/lint 均 exit 0。裸跑 plugin 的 `node --test` 不是有效门禁，
 因为它缺少 package `build` 前置；必须使用上述 package test 命令。
 

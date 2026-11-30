@@ -9,7 +9,6 @@ import {
   applyClaudePluginIcons,
   ensureDefaultPluginMarketplaces,
   enrichCachedClaudeMarketplaceIcons,
-  isSafePluginIconPath,
   loadKnownMarketplacesSync,
   parsePluginIconSources,
 } from "../src/plugins/marketplace.js";
@@ -35,12 +34,12 @@ function writeMarketplaceFixture(directory, manifest) {
   );
 }
 
-// 场景 1：全新 storageRoot 种出 drora + claude 两条 known 记录，claude 走 GitHub shorthand。
+// 场景 1：全新 storageRoot 种出官方 + claude 两条 known 记录，claude 走 GitHub shorthand。
 const testSeedsTwoDefaultMarketplaces = withTempStorage(async (storageRoot) => {
-  const seeded = ensureDefaultPluginMarketplaces(storageRoot);
+  const seeded = await ensureDefaultPluginMarketplaces(storageRoot);
   assert.deepEqual(
     seeded.map((record) => record.id).sort(),
-    ["claude-plugins-official", "drora-plugins-official"],
+    ["claude-plugins-official", "zcode-plugins-official"],
   );
   const claude = seeded.find((record) => record.id === "claude-plugins-official");
   assert.ok(claude, "claude marketplace record missing");
@@ -48,18 +47,14 @@ const testSeedsTwoDefaultMarketplaces = withTempStorage(async (storageRoot) => {
   assert.equal(claude.source.repo, "anthropics/claude-plugins-official");
   assert.equal(claude.pluginCount, 0);
   // 幂等：再次调用不重复种。
-  ensureDefaultPluginMarketplaces(storageRoot);
+  await ensureDefaultPluginMarketplaces(storageRoot);
   assert.equal(loadKnownMarketplacesSync(storageRoot).length, 2);
 });
 
-// 场景 2/3：用户侧新增声明任一官方保留 id（canonical/上游别名/claude）一律拒绝，
-// 不产生平行官方市场；普通市场名正常通过。
+// 场景 2/3：用户侧新增声明任一官方保留 id（官方市场/claude 市场）一律拒绝，
+// 不产生平行官方市场；普通市场名正常通过。（分歧台账 91 之前还有第三个身份「上游别名」，随改名桥接层删除。）
 const testReservedMarketplaceIds = withTempStorage(async (storageRoot) => {
-  for (const reservedName of [
-    "zcode-plugins-official",
-    "claude-plugins-official",
-    "drora-plugins-official",
-  ]) {
+  for (const reservedName of ["zcode-plugins-official", "claude-plugins-official"]) {
     const sourceDirectory = mkdtempSync(join(tmpdir(), "drora-marketplace-src-"));
     try {
       writeMarketplaceFixture(sourceDirectory, { name: reservedName, plugins: [] });
@@ -111,15 +106,7 @@ const testParsePluginIconSources = () => {
   assert.equal(parsePluginIconSources({}).size, 0);
 };
 
-const testIsSafePluginIconPath = () => {
-  assert.equal(isSafePluginIconPath("icons/foo.png"), true);
-  assert.equal(isSafePluginIconPath("a/b/c/foo.png"), true);
-  assert.equal(isSafePluginIconPath("foo.png"), false, "single segment");
-  assert.equal(isSafePluginIconPath("/abs/foo.png"), false, "absolute path");
-  assert.equal(isSafePluginIconPath("icons\\foo.png"), false, "backslash");
-  assert.equal(isSafePluginIconPath("icons/foo.txt"), false, "not png");
-  assert.equal(isSafePluginIconPath("icons/.hidden/foo.png"), false, "dot segment");
-};
+// isSafePluginIconPath 在官方 marketplace.ts 里是模块内私有函数（不导出）；路径规则经 parsePluginIconSources 的公开行为覆盖（上一条）。
 
 // icon 注入语义：只补缺失、不覆盖已有、无变化保持引用。
 const testApplyClaudePluginIcons = () => {
@@ -144,7 +131,7 @@ const testApplyClaudePluginIcons = () => {
 
 // 场景 5 前半：claude 市场 manifest 未缓存时启动修补直接跳过（无网络、无写盘）。
 const testEnrichSkipsUncachedClaudeMarketplace = withTempStorage(async (storageRoot) => {
-  ensureDefaultPluginMarketplaces(storageRoot);
+  await ensureDefaultPluginMarketplaces(storageRoot);
   await enrichCachedClaudeMarketplaceIcons(storageRoot);
   assert.equal(loadKnownMarketplacesSync(storageRoot).length, 2, "enrich must not mutate known");
 });
@@ -153,7 +140,6 @@ const tests = [
   ["seeds two default marketplaces", testSeedsTwoDefaultMarketplaces],
   ["reserved marketplace ids rejected", testReservedMarketplaceIds],
   ["parsePluginIconSources validation", testParsePluginIconSources],
-  ["isSafePluginIconPath validation", testIsSafePluginIconPath],
   ["applyClaudePluginIcons semantics", testApplyClaudePluginIcons],
   ["enrich skips uncached claude marketplace", testEnrichSkipsUncachedClaudeMarketplace],
 ];

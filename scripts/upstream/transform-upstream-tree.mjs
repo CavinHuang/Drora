@@ -25,6 +25,7 @@ export const PLACEHOLDERS = [
   // 2026-11-28 v4.0.0 落地后调查发现，specs/drora-rename.md「规则 0 官方资源与归档身份」已同步。
   "/zcode-guide/icon.png",
   "/zcode-site/icon.png",
+  "/zcode-cua/icon.png", // 同上：CUA 插件图标的分开拼接形态（2026-11-30 补，台账 93）
   // 强更客户端配置的对象目录（docs/force-update-client-config.md）：官方 CDN 路径，改名即 404。
   // 完整路径要先于短主机名占位（2026-11-29 补，台账 78 续）。
   "cdn.zcode-ai.com/zcode/config/",
@@ -47,10 +48,15 @@ export const PLACEHOLDERS = [
   "zcode:/",
   "x-scheme-handler/zcode",
   "x-zcode-trace-id",
-  "X-Zcode-Trace-Id",
-  "X-Zcode-Trace-ID",
+  // 上游原文的这几个头是驼峰 ZCode（a4b444514 实测）。此前只占位了本仓手改出来的 X-Zcode 写法，上游原文被规则 4
+  // 改成 X-Drora-*：对账时显成差异，下次同步还会把改名后的行重放回来（2026-11-30 补，台账 93）。
+  "X-ZCode-Trace-Id",
+  "X-ZCode-Trace-ID",
   "x-zcode-session-type",
-  "X-Zcode-Session-Type",
+  "X-ZCode-Session-Type",
+  // 模型请求的会话能力标签头，与 x-zcode-session-type／x-zcode-query-source 同族（发往网关的归因头）。
+  "x-zcode-session-features",
+  "X-ZCode-Session-Features",
   "x-zcode-bot-secret",
   "X-ZCode-Mobile-Connection-Id",
   "x-zcode-mobile-connection-id",
@@ -62,10 +68,13 @@ export const PLACEHOLDERS = [
   "x-zcode-rpc-host-capability",
   "x-zcode-rpc-client-mode",
   "x-zcode-query-source",
-  "X-Zcode-Query-Source",
+  "X-ZCode-Query-Source",
   "x-zcode-channel",
   "x-zcode-agent",
-  "X-Zcode-Agent",
+  "X-ZCode-Agent",
+  // 官方命令端点（CLI 本地 HTTP 端点）写给调用方的错误类别头：官方站点插件脚本按官方名读取。
+  "X-ZCode-Official-Endpoint-Error",
+  "x-zcode-official-endpoint-error",
   "x-zcode-intranet-token",
   "application/x-zcode-workspace-file",
   "application/x-zcode-session",
@@ -73,6 +82,13 @@ export const PLACEHOLDERS = [
   // 2026-11-29 补裸段：只占位两条完整路径时，注释里的「见 zcode-plan 路由」仍被规则 8 改成 drora-plan。
   "zcode-plan",
   "zcode_type",
+  // CUA 插件在官方市场里的历史 id（LEGACY_CUA_PLUGIN_ID）：官方的旧名是 zcode-cua，规则 8b 的「身份上下文改名」
+  // 会把它改成 drora-cua@…——这个名字在任何市场里都不存在，归一别名就失效了。必须排在市场 id 之前，
+  // 短占位先命中会把它截成半形态（2026-11-30 补，台账 91）。
+  "zcode-cua@zcode-plugins-official",
+  // 官方插件市场 id：官方 CDN 清单里的名字，也是已装数据（市场记录、插件 id 后缀、缓存目录名）的键。
+  // 2026-11-30 用户裁定不改名（分歧台账 91）：改名后靠一层适配归一清单名，给上游同步添麻烦。
+  "zcode-plugins-official",
   "zcode/csp",
   // 官方通道别名前缀（托管手机页按官方通道名调用）。
   '"zcode-"',
@@ -112,6 +128,12 @@ export const PLACEHOLDERS = [
   // 不占位会被规则 8b/8 sweep 成 drora- 名，下次上游同步 F11/F2 双名问题原样复发。
   "zcode-cua-action-receipt-v1",
   "zcode-cua-pip-session-v2",
+  // node_repl 宿主的管道名、worker 类别与进程标题，桥的 Symbol.for 注册表键：冻结线常量，本仓保持官方
+  // （2026-11-30 补，台账 93；占位前兜底规则 8 会把它们改成 drora-，与本仓不一致）。
+  "zcode-node-repl-",
+  "zcode.node-repl.computer-use-bridge",
+  // CUA 还原区的 _meta 键前缀（宿主、插件与文档都按官方名引用）。
+  "zcode.cua/",
   // 插件 UI 的扩展能力名（ext-apps hostCapabilities.experimental 与 hostContext 的键）：为 ZCode 写的
   // 插件 UI 按 zcode/… 读取，改名后读不到。2026-11-29 补（台账 77，用户口径「服务相关一律以 zcode 为准」）。
   "zcode/surface",
@@ -148,6 +170,9 @@ export const PLACEHOLDERS = [
   "zcode/browserUse",
   "zcode/toolSurface",
   "zcode/browserTurnScreenshot",
+  // 同一批扩展键在文档与架构策略说明里不带引号、后面跟 `: true` 的写法（QUOTED_WIRE_KEY_RE 只认引号包住的形态）。
+  "zcode/nodeReplBrowserUse",
+  "zcode/nodeReplComputerUse",
   // 旧版配置读取器里配置文件的扩展命名空间键（读的是旧版 ZCode 配置格式，键名随文件）。
 ];
 
@@ -205,6 +230,11 @@ const APPID_DEFAULT_CHAIN_RE = /(\?\.\s*trim\(\)\s*\|\|)\s*(["']?)zcode\2/g;
 // （name 与 version 分行），子串占位跨不了行，所以按「name: "zcode" 后跟 version:」的形态用正则保护
 // （2026-11-29 补，台账 77）。
 const MCP_CLIENT_INFO_RE = /name\s*:\s*(["'])zcode\1(?=\s*,\s*version\s*:)/g;
+// appId 的常量赋值形态（`const BIGMODEL_APP_ID = "zcode"`）与测试断言形态（`.get("appId"), "zcode"`）：同是服务端
+// 注册值，此前两种写法都没被占位，兜底规则 8 把它们改成了 drora——转换树里 OAuth 的 appId 是 drora，下次同步
+// 会把这一行重放回来，登录即断（2026-11-30 补，台账 93）。
+const APPID_ASSIGN_RE = /(?<![A-Za-z])APP_ID\s*=\s*(["'])zcode\1/g;
+const APPID_ASSERT_RE = /(\.get\(\s*["']appId["']\s*\)\s*,\s*)(["'])zcode\2/g;
 
 // —— 豁免区（内容逐字不动；upstream 命名空间下的路径前缀）。
 export const VERBATIM_PREFIXES = [
@@ -231,6 +261,8 @@ const protect = (s) => {
   out = out.replace(APPID_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   out = out.replace(APPID_DEFAULT_CHAIN_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   out = out.replace(MCP_CLIENT_INFO_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
+  out = out.replace(APPID_ASSIGN_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
+  out = out.replace(APPID_ASSERT_RE, (m) => `${SENTINEL}${Buffer.from(m).toString("base64url")}!`);
   for (const p of PLACEHOLDERS) {
     out = out.split(p).join(`${SENTINEL}${Buffer.from(p).toString("base64url")}!`);
   }

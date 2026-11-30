@@ -39,7 +39,7 @@ const ANALYTICS_ATTEMPTS = 20;
 
 const ENDPOINT_ORIGIN = "http://drora-official-endpoint";
 // 端点自己产生的错误经这个响应头说明类型；network 表示端点连不上 drora-server。
-const ENDPOINT_ERROR_HEADER = "x-drora-official-endpoint-error";
+const ENDPOINT_ERROR_HEADER = "x-zcode-official-endpoint-error";
 
 function loadEndpoint(env) {
   const address = env.ZCODE_OFFICIAL_ENDPOINT?.trim();

@@ -98,7 +98,7 @@ SEA config 必须显式写入：
 - `assets`: OpenTUI runtime assets, bundled official plugin assets and the
   bundled skill pack. Official plugins are stored as raw files in the SEA blob,
   then extracted on startup into
-  `~/.drora/cli/plugins/cache/drora-plugins-official/<plugin>/<version>/`.
+  `~/.drora/cli/plugins/cache/zcode-plugins-official/<plugin>/<version>/`.
   They must not be imported into the Drora main bundle. Seeded official plugin
   manifests are rewritten to use the hidden `__drora-plugin-host` entrypoint so
   the cached MCP server runs on the SEA-embedded Node.js runtime. Third-party

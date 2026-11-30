@@ -121,7 +121,7 @@ React 组件**（i18n/主题/交互按插件页面能力重设计）：
   Proposal、vault 门面（obsidian-vault 迁入件）。vault-config/vault-focus 读写不变
   （本就在插件数据目录）。
 - **数据目录**：`knowledge-index.sqlite`（v1-v6 全表）、向量存储、bge 模型全部落
-  `<~/.drora>/cli/data/obsidian@drora-plugins-official/`（插件数据目录，ZCODE_PLUGIN_DATA
+  `<~/.drora>/cli/data/obsidian@zcode-plugins-official/`（插件数据目录，ZCODE_PLUGIN_DATA
   env 既有注入）；index_lease/fencing 随迁（进程内持有，g8 §6）。
 - **并发模型（评审 2 轮 H2 修正）**：**DB 级 index_lease/fencing 原样保留**——代码
   随 C1 物理迁移零成本，继续按 knowledge.md §5b.3/A05（两真实进程 writer 竞争→旧
@@ -631,7 +631,7 @@ spec）延续且升级（插件数据目录现含知识库，D6）。
   `vault_neighbors`（snake，实码 `contracts/src/tools/vault-neighbors.ts:111`）、
   `vaultSearch`、`vaultNeighbors`、`obsidian-vault`、`obsidianVault`、
   `IObsidianVaultService`、`vaultConfig`（实码 `obsidian-vault/config.ts:9`）、
-  `vault-config`、`obsidian@drora-plugins-official`（实码
+  `vault-config`、`obsidian@zcode-plugins-official`（实码
   `obsidianVaultService.ts:44`）、`knowledge-index`、`KNOWLEDGE_INDEX_DB_FILE_NAME`、
   `bge-small-zh`、`knowledgeJev`、`decision-jev`、`knowledge/neighbors`、
   `knowledge/search`（协议键）。

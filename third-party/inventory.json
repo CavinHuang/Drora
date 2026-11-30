@@ -2089,7 +2089,7 @@
     "packages/ui/src/components/ui/toast.tsx": "a77fe1ddba4281fa4588d2d6a2d11df83364f26f09aebdb2d52f0b4938d1e13f",
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
-    "packages/ui/src/lib/builtinSkillI18n.ts": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93",
+    "packages/ui/src/lib/builtinSkillI18n.ts": "d4b7160966a0bea99dbcb124fea0c96a6d6e1d30806bb05526958e0c4ea4100e",
     "packages/ui/src/styles.css": "332b5a8198601372246093f37bf3e5e8c92b2908bf8ee68ee2577d112ff9a4e1",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "0c6f34424d9342703c12209348b5eaecd281f1c2fed7a7974ba0382f4c52eee3",
@@ -29815,7 +29815,7 @@
       "files": [
         {
           "file": "packages/ui/src/lib/builtinSkillI18n.ts",
-          "sha256": "7168ad807173689b498795cdcf819ae2e958028a23748bfe69c903362db04f93"
+          "sha256": "d4b7160966a0bea99dbcb124fea0c96a6d6e1d30806bb05526958e0c4ea4100e"
         },
         {
           "file": "apps/drora-cli/packages/superpowers-plugin/LICENSE",

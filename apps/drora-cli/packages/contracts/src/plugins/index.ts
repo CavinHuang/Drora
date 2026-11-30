@@ -4,10 +4,8 @@ import type { McpServerConfig } from "../interfaces/mcp.port.js";
 import type { SkillRoot } from "../skills/index.js";
 import type { ExecutionContext, TraceContext } from "../tracing/tracer.js";
 
-export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "drora-plugins-official";
+export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "zcode-plugins-official";
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE = "claude-plugins-official";
-export const OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS = "zcode-plugins-official";
-export const CLAUDE_PLUGIN_MARKETPLACE = CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
 export const ZCODE_INLINE_PLUGIN_MARKETPLACE = "inline";
 export const ZCODE_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
 /**
@@ -21,13 +19,8 @@ export const ZCODE_PLUGIN_HOST_COMMAND = "__drora-plugin-host";
  * 由 bootstrap 在 SEA 判定后把它作为 argsPrefix 递给 harness。
  */
 export const ZCODE_DWF_CHILD_COMMAND = "__drora-dwf-child";
-/**
- * 官方保留市场 id 判定（对齐原版 UQ 的双 id 语义 + Drora 改名桥接的上游别名）：
- * 用户侧新增市场声明任一保留 id 会被拒绝，防止注册出与官方/claude 市场平行的同名市场。
- * 仅 drora canonical id 享受 CDN 双分区合并与公开商店分段；别名与 claude 不享受。
- */
 export function isOfficialMarketplaceId(id: string): boolean {
-  return id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE || id === OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
+  return id === ZCODE_OFFICIAL_PLUGIN_MARKETPLACE || id === CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE;
 }
 
 export type PluginSource = "official" | "inline" | "cache";

@@ -15,7 +15,7 @@ describe("in-process Computer Use broker assembled into the host bundle", () => 
   let outfile = "";
 
   beforeAll(async () => {
-    outputDirectory = await mkdtemp(join(tmpdir(), "drora-node-repl-in-process-"));
+    outputDirectory = await mkdtemp(join(tmpdir(), "zcode-node-repl-in-process-"));
     outfile = join(outputDirectory, "server.mjs");
     await buildNodeReplHostBundle({ outfile, cuaHelperBuildId: "" });
   }, buildTimeoutMs);

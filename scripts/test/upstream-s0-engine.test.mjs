@@ -281,6 +281,49 @@ test("规则 0 占位：官方驼峰版本头、CUA 插件真实包名、裸段 
   );
 });
 
+test("规则 0 占位：市场 id、官方大小写的请求头、appId 的赋值与断言形态、分开拼接的图标路径不被改写（台账 91、93）", () => {
+  // 2026-11-30 盘点「改名与品牌」查出的占位缺口：缺占位时转换树会产出 X-Drora-*、BIGMODEL_APP_ID = "drora"、
+  // drora-plugins-official 这些形态，与本仓不一致，下次同步会把它们重放回来。
+  const literals = [
+    // 台账 91：官方市场 id（官方 CDN 清单名、已装数据的键）
+    'export const ZCODE_OFFICIAL_PLUGIN_MARKETPLACE = "zcode-plugins-official";',
+    '"zcode-cua@zcode-plugins-official"',
+    // 台账 93：上游原文的驼峰请求头
+    '"X-ZCode-Session-Type": "main",',
+    '"X-ZCode-Trace-ID": started.traceId,',
+    '"X-ZCode-Query-Source": "stale_default"',
+    '"X-ZCode-Trace-Id": "trace-1"',
+    '"X-ZCode-Agent": "glm"',
+    // 模型请求的会话能力标签头、官方命令端点的错误类别头
+    'export const MODEL_SESSION_FEATURES_HEADER = "x-zcode-session-features";',
+    '"X-ZCode-Session-Features"',
+    'export const OFFICIAL_ENDPOINT_ERROR_HEADER = "X-ZCode-Official-Endpoint-Error";',
+    'const ENDPOINT_ERROR_HEADER = "x-zcode-official-endpoint-error";',
+    // appId 的常量赋值形态与测试断言形态
+    'const BIGMODEL_APP_ID = "zcode";',
+    'assert.equal(url.searchParams.get("appId"), "zcode");',
+    // 分开拼接的 CUA 插件图标路径
+    'icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-cua/icon.png`,',
+    // node_repl 宿主的管道名、worker 类别、进程标题与桥的注册表键；CUA 的 _meta 键前缀
+    '? `\\\\\\\\.\\\\pipe\\\\zcode-node-repl-${id}`',
+    'const WORKER_KIND = "zcode-node-repl-call";',
+    'export const NODE_REPL_MCP_PROCESS_TITLE = "zcode-node-repl-mcp";',
+    'Symbol.for("zcode.node-repl.computer-use-bridge")',
+    '_meta["zcode.cua/app-associations-v1"]',
+    // 文档与策略说明里不带引号的扩展键写法
+    "`zcode/nodeReplBrowserUse: true` / `zcode/nodeReplComputerUse: true`",
+  ];
+  assert.equal(
+    transformContent([...literals, "ZCode 品牌"].join("\n")),
+    [...literals, "Drora 品牌"].join("\n"),
+  );
+  // 对照：其它带 zcode 的头名、同主机的其它路径照常改名。
+  assert.equal(
+    transformContent('"x-zcode-custom-flag"\nfetch("/zcode-cua/other.png")'),
+    '"x-drora-custom-flag"\nfetch("/drora-cua/other.png")',
+  );
+});
+
 test("变换和应用保留上游可执行位", { skip: process.platform === "win32" }, (t) => {
   const f = applyFixture(t, [["drora-hook", "new"]], {});
   initRepository(f);

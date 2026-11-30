@@ -12,7 +12,7 @@
 
 ## 入口路由：`.xlsx` 优先分流到内置查看面板
 
-`.xlsx` 在可用环境中不再进入 Preview Pane，改由内置 `spreadsheets@drora-plugins-official`
+`.xlsx` 在可用环境中不再进入 Preview Pane，改由内置 `spreadsheets@zcode-plugins-official`
 插件的查看面板打开（`docs/plugins/2026-10-15-office-viewer-builtin-panels-spec.md` §9）；
 `.xlsm` / `.xls` 与所有回退路径继续使用本文的 Preview Pane 渲染。
 

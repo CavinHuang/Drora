@@ -9,7 +9,7 @@ const cli = resolve(import.meta.dirname, "../dist/drora.cjs");
 
 test("sets the visible process name before running commands", async () => {
   const { stdout } = await execFileAsync(process.execPath, [cli, "doctor", "--json"], {
-    env: { ...process.env, ZCODE_PLUGIN_ID: "documents@drora-plugins-official" },
+    env: { ...process.env, ZCODE_PLUGIN_ID: "documents@zcode-plugins-official" },
   });
   const payload = JSON.parse(stdout);
 

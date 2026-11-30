@@ -55,7 +55,7 @@ export function getDroraDataRootDir(): string {
  * definitions 的本地常量同值（各侧依赖方向约束不允许互相 import，值的一致性由
  * 各自注释锁定；本处是插件包内的引用点）。
  */
-const OBSIDIAN_PLUGIN_ID = "obsidian@drora-plugins-official";
+const OBSIDIAN_PLUGIN_ID = "obsidian@zcode-plugins-official";
 
 /**
  * 插件数据目录：优先宿主注入的 ZCODE_PLUGIN_DATA（appService/会话级 MCP 两条启动

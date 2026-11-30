@@ -432,5 +432,23 @@ export {
   isRequestSecurityFailure,
 } from "./request-security-edition/policy.js";
 export * from "./request-security-edition/verification-policy.js";
+// 客户端签名（Coding Plan）的凭证与请求侧辅助函数：CLI adapters 的签名器经本入口引用
+// （还原自官方 4.0.0 发行版，分歧台账 92）。
+export {
+  parseClientSigningCredential,
+  waitForSigningPromiseOrAbort,
+  makeReplayableSigningRequest,
+  buildSigningRequestInit,
+  sanitizeClientSigningHeaders,
+  readClientSigningHandshakeResponse,
+  readClientSigningHandshakeReason,
+  readRefreshableClientSignatureReason,
+  readClientSignatureFailureReason,
+  asRecord,
+  type ClientSigningCredential,
+  type ClientSigningHandshakeEnvelope,
+  type ReplayableSigningRequest,
+  type SigningRequestInit,
+} from "./request-security-edition/client-signing.js";
 
 export * from "./conversation-share-tool-presentation.js";

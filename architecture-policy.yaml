@@ -2260,7 +2260,7 @@ exceptions:
   - id: session-features-attribution-header-edit
     rule: unmanaged-new-file
     paths: [apps/drora-cli/packages/adapters/src/model/runner-attribution.ts]
-    reason: 已准入的归因头构造器只追加 x-drora-session-features（docs/design/v2/model/session-features-header.md）；它仍是全部归因头的唯一写入点，签名与模块边界不变，接管整个 adapters 包不在本次范围内。
+    reason: 已准入的归因头构造器只追加 x-zcode-session-features（docs/design/v2/model/session-features-header.md）；它仍是全部归因头的唯一写入点，签名与模块边界不变，接管整个 adapters 包不在本次范围内。
   - id: session-features-workflow-command-pattern-edit
     rule: unmanaged-new-file
     paths: [apps/drora-cli/packages/core/src/runtime/methods/dynamic-workflow-activation.ts]
@@ -2687,6 +2687,15 @@ exceptions:
       - apps/drora-cli/packages/core/src/runtime/methods/turn-persona.ts
       - apps/drora-cli/packages/core/src/team/index.ts
     reason: 分歧台账 90（改动点收敛）：原内联在上游派生文件里的 Drora 自研代码（Persona 协议 schema／代理方法／能力探测／协议处理函数／轮内捕获编排、自研文案表、桌宠设置接线、Agents Team 的 core 子路径入口）原样外移到本仓自有文件，上游文件只留一行导入；不新增状态所有者，不改变模块边界。所在目录（shared 根、services/drora-agent、ui 根、ui/i18n、cli bootstrap 协议层与 core runtime）仍是未受管聚合，逐文件精确路径准入；接管整个目录需要单独的模块边界梳理。
+  - id: client-signing-and-marketplace-id-migration-unmanaged-new-files
+    rule: unmanaged-new-file
+    paths:
+      - apps/drora-cli/packages/adapters/src/config/legacy-official-marketplace-config.ts
+      - apps/drora-cli/packages/adapters/src/model/request-security-edition/client-request-signing-v4-crypto.ts
+      - apps/drora-cli/packages/adapters/src/model/request-security-edition/client-request-signing-v4.ts
+      - apps/drora-cli/packages/adapters/src/model/request-security-edition/request-observation-store.ts
+      - apps/drora-cli/packages/adapters/src/plugins/legacy-official-marketplace.ts
+    reason: 分歧台账 91、92：官方 4.0.0 发行版客户端签名的还原件（加密原语／签名器／观测存储，只经同目录既有导出面 index.ts 被 model-execution 与 model-factory 消费，导出名与接线不变）；官方市场 id 回官方的已装数据迁移（adapters 的 plugins 与 config 各一个纯迁移模块，分别挂在 ensureDefaultPluginMarketplaces 与 loadFileConfig，不新增状态所有者）。adapters 的这两个目录仍是未受管聚合，接管需要单独的边界梳理。
   - id: node-repl-no-progress-hint-unmanaged-edit
     rule: unmanaged-new-file
     paths:

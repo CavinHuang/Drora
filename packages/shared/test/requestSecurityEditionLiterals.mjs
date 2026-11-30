@@ -203,11 +203,12 @@ export function collectLiterals(code) {
   return { strings, numbers, regexes };
 }
 
-/** 本仓源码里的字面量按官方命名归一后再比（改名规则：drora- → zcode-；消息 id；包名）。 */
+/** 本仓源码里的字面量按官方命名归一后再比（改名规则：drora- → zcode-；消息 id；包名；遥测属性前缀）。 */
 export const normalizeSourceString = (value) =>
   value
     .replaceAll("drora-", "zcode-")
     .replaceAll("drora.error.", "zcode.error.")
+    .replaceAll("drora.model_attempt.", "zcode.model_attempt.")
     .replaceAll("@drora/", "@zcode/");
 
 /**

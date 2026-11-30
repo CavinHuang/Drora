@@ -80,7 +80,7 @@ App 构建时固定：插件 API 版本 1.4.0
 
 | 市场仓库分支 | 市场 id                  | 目录                                       | Drora 读不读                                                    |
 | ------------ | ------------------------ | ------------------------------------------ | --------------------------------------------------------------- |
-| `main`       | `drora-plugins-official` | `…/zcode/official-plugin/marketplace.json` | 内置，默认读（`packages/shared/src/plugin-marketplaces.ts:48`） |
+| `main`       | `zcode-plugins-official` | `…/zcode/official-plugin/marketplace.json` | 内置，默认读（`packages/shared/src/plugin-marketplaces.ts:48`） |
 | `staging`    | `drora-plugins-test`     | `…/drora/test-plugin/marketplace.json`     | 默认不读；在「插件市场 → 新增」里手动填地址才看得到             |
 
 ```text

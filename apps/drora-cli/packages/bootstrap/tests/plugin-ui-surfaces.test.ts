@@ -20,8 +20,8 @@ function makePlugin(input: {
   } as PluginMetadata;
 }
 
-const OBSIDIAN_ID = "obsidian@drora-plugins-official";
-const DOC_ID = "documents@drora-plugins-official";
+const OBSIDIAN_ID = "obsidian@zcode-plugins-official";
+const DOC_ID = "documents@zcode-plugins-official";
 
 const documentsEnabled = makePlugin({
   id: DOC_ID,

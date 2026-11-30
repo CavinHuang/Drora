@@ -28,7 +28,7 @@ import { useSkillStore } from "@/store/skillStore.js";
 import { clearBrowserRecentVisits } from "@/store/browserRecentVisitsStore.js";
 import { formatImportSummary } from "./browserImportSummary.js";
 
-const OFFICIAL_BROWSER_USE_PLUGIN_ID = "browser-use@drora-plugins-official";
+const OFFICIAL_BROWSER_USE_PLUGIN_ID = "browser-use@zcode-plugins-official";
 
 interface BrowserSettingsSectionProps {
   isDesktop: boolean;

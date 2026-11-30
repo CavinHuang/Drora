@@ -6,7 +6,7 @@ AgentRuntime 的 `sessionFeatures` 是本会话能力标签的唯一事实源，
 ```text
 打点（/workflow 展开、工具结果结算、主循环请求准备之后）→ recordSessionFeature → 内存 Set（同步）
                                                          └→ 串行合并写 session entry（先读后写，失败只记 warn）
-runtime 模型句柄每次调用 → readSessionFeatures → 调用上下文 → adapter 写 x-drora-session-features
+runtime 模型句柄每次调用 → readSessionFeatures → 调用上下文 → adapter 写 x-zcode-session-features
 冷恢复 → restoreSessionFeaturesOnResume：entry ∪ 持久化历史推导
 ```
 

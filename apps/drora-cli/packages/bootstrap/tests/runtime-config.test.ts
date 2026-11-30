@@ -541,7 +541,7 @@ describe("resolveAppRuntimeConfig", () => {
                 command: "echo hook",
                 plugin: {
                   dataPath: "/tmp/plugin-data",
-                  id: "superpowers@drora-plugins-official",
+                  id: "superpowers@zcode-plugins-official",
                   name: "superpowers",
                   rootPath: "/tmp/superpowers",
                 },

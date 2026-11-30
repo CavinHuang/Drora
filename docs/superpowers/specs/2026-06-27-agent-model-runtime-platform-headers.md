@@ -31,7 +31,7 @@ agent runtime 所在机器的操作系统、CPU 架构和系统版本，用来�
 ## 设计
 
 运行环境 header 在 `apps/drora-cli/packages/bootstrap/src/model-config.ts` 的 provider 默认
-header 生成阶段构造，和 `User-Agent`、`X-ZCode-App-Version`、`X-Title`、`X-Drora-Agent`
+header 生成阶段构造，和 `User-Agent`、`X-ZCode-App-Version`、`X-Title`、`X-ZCode-Agent`
 保持同一层级。
 
 合并顺序保持现状：

@@ -29,7 +29,7 @@ import {
   waitForPluginControl,
 } from "#e2e/helpers/plugin-management-lifecycle";
 
-const DESIGN_ID = "design@drora-plugins-official";
+const DESIGN_ID = "design@zcode-plugins-official";
 const DIALOG = '[data-testid="browser-design-plugin-required"]';
 let server: Server | null = null;
 let origin = "";

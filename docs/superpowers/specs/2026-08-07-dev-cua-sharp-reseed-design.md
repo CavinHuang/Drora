@@ -10,7 +10,7 @@ The development cache synchronizer currently stages the complete Sharp runtime
 directly into:
 
 ```text
-~/.drora/cli/plugins/cache/drora-plugins-official/drora-cua/0.5.2/node_modules
+~/.drora/cli/plugins/cache/zcode-plugins-official/drora-cua/0.5.2/node_modules
 ```
 
 That cache is not the durable source of truth. On desktop startup, bootstrap

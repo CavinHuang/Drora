@@ -64,10 +64,11 @@ describe("旧工件链接协议改写迁移（9001_legacy_artifact_uri_scheme）
 
   it("登记在迁移列表末尾，且排在官方编号迁移之后", () => {
     const ids = SQLITE_MIGRATIONS.map((item) => item.id);
-    // 9003（分歧台账 80 的旧知识证据键清理）接在后面；本条只钉 9001/9002 的相对顺序。
-    expect(ids.at(-1)).toBe("9003_strip_legacy_knowledge_evidence");
-    expect(ids.at(-2)).toBe(TRIGGER_ID);
-    expect(ids.at(-3)).toBe(LEGACY_ID);
+    // 9003（分歧台账 80 的旧知识证据键清理）与 9004（分歧台账 91 的官方市场 id）接在后面；本条只钉 9001/9002 的相对顺序。
+    expect(ids.at(-1)).toBe("9004_official_marketplace_id");
+    expect(ids.at(-2)).toBe("9003_strip_legacy_knowledge_evidence");
+    expect(ids.at(-3)).toBe(TRIGGER_ID);
+    expect(ids.at(-4)).toBe(LEGACY_ID);
     expect(ids.indexOf(LEGACY_ID)).toBeGreaterThan(ids.indexOf("0026_dwf_run_parent_session_index"));
     for (const [index, id] of ids.entries()) {
       expect(id).toMatch(/^\d{4}_[a-z0-9_]+$/);

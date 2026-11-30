@@ -50,7 +50,7 @@ import type {
 } from "./obsidianVault.js";
 
 /** 官方插件 id；dataPath 目录用 sanitizePluginId(=保留 @ . _ -) 后与 id 相同。 */
-const OBSIDIAN_PLUGIN_ID = "obsidian@drora-plugins-official";
+const OBSIDIAN_PLUGIN_ID = "obsidian@zcode-plugins-official";
 
 /**
  * 与 apps/drora-cli getCliStorageRoot / getPluginDataDir 同式的本地推导

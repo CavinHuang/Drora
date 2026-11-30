@@ -119,7 +119,7 @@
 
 ```json
 {
-  "name": "drora-plugins-official",
+  "name": "zcode-plugins-official",
   "description": "Official Drora plugins marketplace",
   "plugins": [
     {

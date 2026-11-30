@@ -60,7 +60,7 @@ afterAll(async () => {
   await rm(FAKE_HOME, { force: true, recursive: true });
 });
 
-const NODE_REPL_HOST_PLUGIN_ID = "node-repl-host@drora-plugins-official";
+const NODE_REPL_HOST_PLUGIN_ID = "node-repl-host@zcode-plugins-official";
 
 // 协议契约层面的回归: 确保 plugins/list 与 plugins/setEnabled 已注册且 schema 可用。
 // 端到端发现逻辑由 bootstrap/tests/plugins.test.ts (resolveDroraPlugins) 覆盖。
@@ -322,11 +322,11 @@ describe("plugins protocol contracts", () => {
     const parsed = droraPluginsListResultSchema.parse({
       plugins: [
         {
-          id: "skill-creator@drora-plugins-official",
+          id: "skill-creator@zcode-plugins-official",
           name: "skill-creator",
           enabled: true,
           source: "official",
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           skillCount: 1,
           skillRootCount: 1,
           commandRootCount: 0,
@@ -582,7 +582,7 @@ describe("plugins protocol contracts", () => {
     const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
     const workspace = { workspacePath: FAKE_HOME, workspaceKey: FAKE_HOME };
     const context = {} as DroraProtocolAgentServerContext;
-    const pluginId = "android-emulator@drora-plugins-official";
+    const pluginId = "android-emulator@zcode-plugins-official";
     const group = [
       { matcher: "", hooks: [{ type: "command", command: "echo test", enabled: false }] },
     ];
@@ -612,7 +612,7 @@ describe("plugins protocol contracts", () => {
 
   it("keeps the User projection independent from Workspace enable overrides", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-plugin-config-view-"));
-    const pluginId = "skill-creator@drora-plugins-official";
+    const pluginId = "skill-creator@zcode-plugins-official";
     const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
     try {
       await writeTestFile(
@@ -713,7 +713,7 @@ describe("plugins protocol contracts", () => {
       const previousStorage = process.env.ZCODE_STORAGE_DIR;
       process.env.ZCODE_STORAGE_DIR = join(root, "storage");
       const preparation = createOfficialPluginPreparation({ startupTimeoutMs: 3000 });
-      const pluginId = "skill-creator@drora-plugins-official";
+      const pluginId = "skill-creator@zcode-plugins-official";
       const entered = Promise.withResolvers<void>();
       const pending = Promise.withResolvers<PluginLoadOutcome>();
       const discoverPlugins = () => {
@@ -850,7 +850,7 @@ describe("plugins protocol contracts", () => {
     expect(
       droraPluginsSetEnabledParamsSchema.parse({
         workspace: { workspacePath: "/w", workspaceKey: "/w" },
-        pluginId: "document-skills@drora-plugins-official",
+        pluginId: "document-skills@zcode-plugins-official",
         enabled: true,
         operationId: "suggested-enable-1",
       }).operationId,
@@ -1135,7 +1135,7 @@ describe("plugins/overview extension summary", () => {
 // ~/.drora/cli/config.json（文件头部已把 homedir 重定向到 FAKE_HOME，故落在隔离目录）。
 describe("restoreBuiltinPlugin handler", () => {
   const noopContext = {} as unknown as DroraProtocolAgentServerContext;
-  const builtinId = "skill-creator@drora-plugins-official";
+  const builtinId = "skill-creator@zcode-plugins-official";
   const userConfigPath = join(FAKE_HOME, ".drora", "cli", "config.json");
   let previousStorageDir: string | undefined;
 
@@ -1207,7 +1207,7 @@ describe("restoreBuiltinPlugin handler", () => {
       const result = await Promise.race([
         installPlugin(noopContext, {
           workspace: { workspacePath: root, workspaceKey: root },
-          marketplace: "drora-plugins-official",
+          marketplace: "zcode-plugins-official",
           pluginName: "skill-creator",
         }),
         new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 1000)),

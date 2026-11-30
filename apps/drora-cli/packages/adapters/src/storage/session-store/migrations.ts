@@ -1309,4 +1309,57 @@ update ${table}
       )
       .join("\n"),
   },
+  {
+    // 本仓专属（分歧台账 91，官方市场 id 回官方）：改名期把官方市场 id 写成了 drora-plugins-official，
+    // 会话历史里的插件引用（用户消息里的 [@标签](plugin://name@市场)）与模型可见提示（plugin_reference 的
+    // `- id: "name@市场"`）都带这个后缀。id 回官方后，引用解析与图标投影按 id 匹配、认不出旧后缀会静默失效，
+    // 所以在升级时把 22 个可能存这些文本的列（列清单与 9001 相同）里的后缀改成官方的 zcode-plugins-official。
+    // CUA 插件在本仓改名期的旧名 drora-cua 一并折到官方的 computer-use。id 接在 9003 之后（9xxx 段规则见 9001 的注释）。
+    id: "9004_official_marketplace_id",
+    appVersion: "4.0.0",
+    touchedTables: [
+      "dwf_run",
+      "workflow_run",
+      "dwf_node",
+      "dwf_event",
+      "dwf_actor",
+      "workflow_activity",
+      "workflow_event",
+      "part",
+      "message",
+      "session_entry",
+      "session_input",
+      "session",
+      "input_history",
+    ],
+    sql: [
+      ["dwf_run", "args_json"],
+      ["dwf_run", "result_json"],
+      ["dwf_run", "failure_json"],
+      ["workflow_run", "args_json"],
+      ["workflow_run", "stats_json"],
+      ["workflow_run", "failure_json"],
+      ["dwf_node", "input_json"],
+      ["dwf_node", "result_json"],
+      ["dwf_node", "error_json"],
+      ["dwf_event", "payload_json"],
+      ["dwf_actor", "persona_json"],
+      ["workflow_activity", "prompt"],
+      ["workflow_activity", "opts_json"],
+      ["workflow_activity", "result_json"],
+      ["workflow_activity", "error_json"],
+      ["workflow_event", "payload_json"],
+      ["part", "data"],
+      ["message", "data"],
+      ["session_entry", "data"],
+      ["session_input", "payload"],
+      ["session", "revert"],
+      ["input_history", "attachments"],
+    ]
+      .map(
+        ([table, column]) =>
+          `update ${table} set ${column}=replace(replace(${column},'drora-cua@drora-plugins-official','computer-use@zcode-plugins-official'),'@drora-plugins-official','@zcode-plugins-official') where instr(${column},'@drora-plugins-official')>0;`,
+      )
+      .join("\n"),
+  },
 ];

@@ -30,7 +30,7 @@ official drora-cua invocation context
   session / frame registry / Helper application_info / capture result
         |
         v
-MCP CallToolResult._meta["drora.cua/target-app-display-v1"]
+MCP CallToolResult._meta["zcode.cua/target-app-display-v1"]
         |
         v
 official CUA authority gate in Core
@@ -114,9 +114,9 @@ type CuaTargetAppDisplayMetaV1 = {
 
 ## 2026-09-17 修订：producer 换键 + node_repl 消费路径
 
-本文上面描述的 `drora.cua/target-app-display-v1` 已被 producer 在 2026-08-20
+本文上面描述的 `zcode.cua/target-app-display-v1` 已被 producer 在 2026-08-20
 （`drora-cua@2796e8736 feat(cua): own application presentation metadata`）替换为
-`drora.cua/app-associations-v1`：
+`zcode.cua/app-associations-v1`：
 
 ```ts
 type CuaAppAssociationsV1 = {
@@ -140,7 +140,7 @@ Computer Use 迁到 `node_repl` 之后，「official CUA authority gate in Core�
 （工具名恒为 `mcp__node_repl__js`，`readCuaToolName` 不匹配）。新链路把可信点前移到宿主：
 
 ```text
-producer _meta["drora.cua/app-associations-v1"].primary
+producer _meta["zcode.cua/app-associations-v1"].primary
       |
       v  broker 响应，沙箱不可见
 node-repl-host CUA bridge（唯一可信记录点）
@@ -153,7 +153,7 @@ Core `node_repl_images.app` -> UI leading icon
 ```
 
 - 沙箱可写通道（`nodeRepl.setResponseMeta`、`nodeRepl.emitStructuredResult`）送达的
-  `drora.cua/app-associations-v1` 一律丢弃：这两个 API 挂在模型可见 globals 上，否则模型
+  `zcode.cua/app-associations-v1` 一律丢弃：这两个 API 挂在模型可见 globals 上，否则模型
   可以让工具卡声称自己操作了别的应用。处置方式与
   `zcode/nodeReplBrowserScreenshotContentIndices` 一致。
 - `node_repl` 的 server 身份由宿主生成且最后合并（`resolveAppRuntimeConfig` 保留内建

@@ -866,7 +866,7 @@ export interface AgentRuntime {
   }): Promise<boolean>;
   /**
    * 记录本会话用过一项能力（docs/design/v2/model/session-features-header.md）。只增不减，
-   * 已有时 no-op 返回 false；此后的模型请求在 `x-drora-session-features` 中带上它。
+   * 已有时 no-op 返回 false；此后的模型请求在 `x-zcode-session-features` 中带上它。
    */
   recordSessionFeature(input: {
     feature: ModelRequestSessionFeature;

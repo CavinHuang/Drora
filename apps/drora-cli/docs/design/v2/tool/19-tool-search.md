@@ -230,7 +230,7 @@ media 能力、聚合预算及各入口的执行/重试流程保持独立。
 - 显式 native/local 的接口能力校验在发送前执行；不向原本未继承 flag 的辅助调用扩散覆盖。
 - 准备结果包含 executor 使用的搜索 context，不生成或返回新公告，不写历史、DB 或全局状态。
   Compact/Memory/Goal 的请求投影不写回 Main。
-- 统计用的会话能力标签（`x-drora-session-features`）有两个记录点，准备环节本身不变：
+- 统计用的会话能力标签（`x-zcode-session-features`）有两个记录点，准备环节本身不变：
   - 模式标签 `tool_search_native` / `tool_search_local`：由调用方 `turn-loop` 在准备之后、模型调用之前按
     `prepared.toolSearch` 的生效模式记录，只覆盖主循环请求，本次请求就带上。
   - `tool_search_called`：由工具结果结算在 ToolSearch 成功执行后记录，从下一次模型请求开始出现。

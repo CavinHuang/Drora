@@ -298,7 +298,7 @@ describe("tool result display", () => {
     const output = {
       content: [{ type: "text", text: "pressed" }],
       _meta: {
-        "drora.cua/target-app-display-v1": {
+        "zcode.cua/target-app-display-v1": {
           schemaVersion: 1,
           displayName: "Calculator",
           iconLocators: [{ kind: "darwin-bundle-id", value: "com.apple.calculator" }],
@@ -331,7 +331,7 @@ describe("tool result display", () => {
       {
         content: [{ type: "text", text: "permission report" }],
         _meta: {
-          "drora.cua/request-access-status-v1": {
+          "zcode.cua/request-access-status-v1": {
             schemaVersion: 1,
             platform: "darwin",
             grantOwner: "dev.drora.cua-helper.dev",

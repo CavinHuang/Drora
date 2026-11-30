@@ -27,7 +27,7 @@ Official plugins are built as workspace packages, including
 but runtime plugin loading does not execute from those workspace paths and does
 not import plugin code into the Drora app bundle. Drora seeds first-party plugin
 files into the official plugin cache under
-`~/.drora/cli/plugins/cache/drora-plugins-official/...` and executes plugin MCP
+`~/.drora/cli/plugins/cache/zcode-plugins-official/...` and executes plugin MCP
 servers from that cache. Users only enable or disable each capability.
 
 The Android Emulator plugin P0 supports macOS and Windows only. Linux hosts are
@@ -100,10 +100,10 @@ Drora stores plugin state under the CLI storage root:
 ~/.drora/cli/plugins/
   installed_plugins.json
   marketplaces/
-    drora-plugins-official/
+    zcode-plugins-official/
       marketplace.json
   cache/
-    drora-plugins-official/
+    zcode-plugins-official/
       android-emulator/
         0.1.0/
           .zcode-plugin/plugin.json
@@ -138,9 +138,9 @@ Drora stores plugin state under the CLI storage root:
           skills/
           commands/
   data/
-    android-emulator@drora-plugins-official/
-    ios-simulator@drora-plugins-official/
-    restore-legacy-sessions@drora-plugins-official/
+    android-emulator@zcode-plugins-official/
+    ios-simulator@zcode-plugins-official/
+    restore-legacy-sessions@zcode-plugins-official/
 ```
 
 `cache` contains plugin code and static assets. It is version-scoped and can be
@@ -186,7 +186,7 @@ There is no separate unregister step.
 Uninstall is idempotent: removing a plugin id that is not installed is a no-op
 that reports nothing was removed, rather than an error.
 
-The built-in marketplace name is `drora-plugins-official`.
+The built-in marketplace name is `zcode-plugins-official`.
 
 Explicit installation requires the requested plugin entry in the local catalog.
 If the manifest or requested entry is missing, the installer loads the registered
@@ -288,19 +288,19 @@ The normal seeding layout is:
 
 ```text
 packages/android-emulator-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/android-emulator/0.1.1/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/android-emulator/0.1.1/
 packages/ios-simulator-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/ios-simulator/0.1.0/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/ios-simulator/0.1.0/
 packages/browser-use-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/browser-use/0.3.0/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/browser-use/0.3.0/
 packages/document-skills-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/document-skills/0.1.4/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/document-skills/0.1.4/
 packages/restore-legacy-sessions-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/restore-legacy-sessions/0.1.0/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/restore-legacy-sessions/0.1.0/
 packages/skill-creator-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/skill-creator/0.1.0/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/skill-creator/0.1.0/
 packages/drora-guide-plugin/
-  -> ~/.drora/cli/plugins/cache/drora-plugins-official/drora-guide/0.3.0/
+  -> ~/.drora/cli/plugins/cache/zcode-plugins-official/drora-guide/0.3.0/
 ```
 
 `packages/bundled-skills/` is deliberately absent from this list: it is the CLI's
@@ -376,7 +376,7 @@ command launches the current Drora executable through the hidden
 and call its exported `main()` function. In a SEA build this means the official
 plugin MCP servers run on the SEA-embedded Node.js runtime, but each server
 module is still loaded from
-`~/.drora/cli/plugins/cache/drora-plugins-official/...`.
+`~/.drora/cli/plugins/cache/zcode-plugins-official/...`.
 
 The CLI main entry dispatches `__drora-plugin-host` before importing the Agent
 command runner or provider initialization. It retains environment sanitization,
@@ -400,18 +400,18 @@ A plugin id is:
 
 Session/local development plugin directories use the marketplace `inline`, for
 example `ios-simulator@inline`. Official bundled plugins use
-`drora-plugins-official`.
+`zcode-plugins-official`.
 
 The bundled official capabilities use these ids:
 
 ```text
-android-emulator@drora-plugins-official
-browser-use@drora-plugins-official
-document-skills@drora-plugins-official
-ios-simulator@drora-plugins-official
-restore-legacy-sessions@drora-plugins-official
-skill-creator@drora-plugins-official
-drora-guide@drora-plugins-official
+android-emulator@zcode-plugins-official
+browser-use@zcode-plugins-official
+document-skills@zcode-plugins-official
+ios-simulator@zcode-plugins-official
+restore-legacy-sessions@zcode-plugins-official
+skill-creator@zcode-plugins-official
+drora-guide@zcode-plugins-official
 ```
 
 P0 enablement is config-driven:
@@ -422,16 +422,16 @@ P0 enablement is config-driven:
     "enabled": true,
     "dirs": ["/absolute/path/to/plugin"],
     "enabledPlugins": {
-      "android-emulator@drora-plugins-official": true,
-      "ios-simulator@drora-plugins-official": true,
-      "restore-legacy-sessions@drora-plugins-official": true
+      "android-emulator@zcode-plugins-official": true,
+      "ios-simulator@zcode-plugins-official": true,
+      "restore-legacy-sessions@zcode-plugins-official": true
     },
     "options": {
-      "android-emulator@drora-plugins-official": {
+      "android-emulator@zcode-plugins-official": {
         "default_avd": "medium_phone",
         "api_level": "35"
       },
-      "ios-simulator@drora-plugins-official": {
+      "ios-simulator@zcode-plugins-official": {
         "default_device": "iPhone 16"
       }
     }
@@ -626,7 +626,7 @@ A `.mcp.json` file may use Claude's wrapper shape:
 ```
 
 A plugin MCP server runs once per session by default. Official plugins
-(`drora-plugins-official`) may declare `"isolation": "workspace"` to share one
+(`zcode-plugins-official`) may declare `"isolation": "workspace"` to share one
 process among all sessions of a workspace; such a server must keep its own state
 apart per session using the host's `_meta.session_id` (the document viewer
 plugins do, see `docs/plugins/2026-10-15-office-viewer-builtin-panels-spec.md`

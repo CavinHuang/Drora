@@ -8,22 +8,21 @@
 
 ### 1. 默认市场种子（两个）
 
-- `drora-plugins-official`：官方市场，CDN 源（原版 `zcode-plugins-official` 的改名桥接）。
+- `zcode-plugins-official`：官方市场，CDN 源。id 就是官方 CDN 清单里的名字，不改名
+  （2026-11-30 裁定，分歧台账 91；此前本仓把它改名为 `drora-plugins-official` 并靠一层适配把清单名归一，见 §16）。
 - `claude-plugins-official`：anthropics 社区目录（GitHub `anthropics/claude-plugins-official`），
   描述文案与原版一致，`pluginCount` 初始 0，首次浏览/安装时懒刷新。
 - 种子由 `ensureDefaultPluginMarketplaces`（adapters/plugins/marketplace.ts）按
   `DEFAULT_PLUGIN_MARKETPLACES`（packages/shared）补齐缺失 id，不覆盖已有记录。
-- 公开商店分段仍只有 `drora-plugins-official`（原版 `itr=[gz]`，claude 市场不进公开商店）。
+- 公开商店分段仍只有 `zcode-plugins-official`（原版 `itr=[gz]`，claude 市场不进公开商店）。
 
-### 2. 官方保留市场 id（三个身份）
+### 2. 官方保留市场 id（两个身份）
 
-`isOfficialMarketplaceId` 接受：`drora-plugins-official`（canonical）、
-`zcode-plugins-official`（上游 CDN 别名）、`claude-plugins-official`。
+`isOfficialMarketplaceId` 接受：`zcode-plugins-official`、`claude-plugins-official`（与官方同文）。
 
 - 用户侧新增市场（不传 `trustedId`）若 manifest 声明任一保留 id → 拒绝（"reserved for the
-  official marketplace"）。原版 `UQ` 即双 id 判定；Drora 因改名桥接多一个上游别名。
-- 受信刷新（`trustedId = record.id`）时，manifest 名归一到 canonical 后必须等于
-  `trustedId`，防止刷新中途被改名冒用。
+  official marketplace"）。原版 `UQ` 即双 id 判定。
+- 受信刷新（`trustedId = record.id`）时，manifest 名必须等于 `trustedId`，防止刷新中途被改名冒用。
 - 保留 id 同时用于：workspace 声明同 id 异 source 的 fail-closed 投影、
   marketplace summary 的 `isOfficial` 标记（claude 市场在原版即标记为 official）。
 
@@ -190,7 +189,7 @@ mac Resources/app 解包副本、natives 按平台 staging、Helper 缺失打包
 
 ## 验收场景
 
-1. 全新 storageRoot：`ensureDefaultPluginMarketplaces` 种出两条 known 记录（drora + claude）。
+1. 全新 storageRoot：`ensureDefaultPluginMarketplaces` 种出两条 known 记录（官方 + claude）。
 2. 用户粘贴官方 CDN URL 新增市场 → 报保留名错误，不产生平行市场。
 3. 用户粘贴 `anthropics/claude-plugins-official` → 同样报保留名错误（原版行为：默认已种）。
 4. claude 市场刷新：icon-sources 拉取失败时清单仍正常入库（无 icon 降级）；超过 30s 报
@@ -315,3 +314,43 @@ bundle parity 归一化脚本按本节豁免 only-ours 检查项。
   远端部署的独立 Node 与 SEA opentui FFI 绑定（specs/sea-tui-node-alias.md）是两条
   独立链；22.16.0 钉扎为远端运行时的既有决策，保持并在本条留痕。
 - 桌面内置 Agent（drora.cjs）运行于 Electron 41 的 Node（无独立 pin）。
+
+### 16. 官方市场 id 回官方（2026-11-30，分歧台账 91）
+
+用户裁定：「市场 ID 应该保留这个官方的，这样后面同步插件的时候会比较方便一点」。
+
+- **规则**：官方市场 id 就是 `zcode-plugins-official`（官方 CDN 清单 `name`、已装插件 id 后缀、缓存目录名），
+  与官方代码同文。改名规格的兜底规则不再改它（`scripts/upstream/transform-upstream-tree.mjs` 占位），
+  `specs/drora-rename.md`「改名桥接」一节作废；本仓之前的适配层（`drora-marketplace-compat.ts`、
+  `OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS`、`CLAUDE_PLUGIN_MARKETPLACE`、`isOfficialMarketplaceId` 的第三个身份）删除。
+- **顺带合上的裂缝**：CUA 权限代理（还原区 `packages/zcode-cua/src/broker/server/cua-spec.ts`，逐字官方）按
+  `computer-use@zcode-plugins-official` 读工作区启用状态，此前与本仓改名后的启用键对不上。
+- **已装数据迁移**（一次性、幂等；实现 `apps/drora-cli/packages/adapters/src/plugins/legacy-official-marketplace.ts`）：
+
+| 落盘位置                                                                                         | 迁移                                                                                                   | 挂载点                                                                                          |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `<plugins>/known_marketplaces.json`                                                              | 记录的 `id`／`name` 改官方名；新旧记录都在时留新的                                                     | `ensureDefaultPluginMarketplaces` 入口（所有读写市场记录的路径都经它）                          |
+| `<plugins>/installed_plugins.json`                                                               | `id`／`marketplace`／`installPath`／依赖限定符里的市场 id 改官方名                                    | 同上                                                                                            |
+| `<plugins>/marketplaces/<id>/`、`<plugins>/cache/<id>/`、`<plugins>/data/<name>@<id>/`            | 目录改名；新旧目录都在时把旧目录的内容并进新目录（同名保留新的），并完删空目录          | 同上                                                                                            |
+| `<plugins>/marketplaces/<id>/{marketplace,bundled-marketplace,cdn-marketplace}.json`              | 文本里的市场 id 改官方名（含 `bundled-marketplace.json` 里的绝对 `cachePath`）                        | 同上                                                                                            |
+| `~/.drora/cli/config.json`、工作区 `.drora/config.json` 的 `plugins.*`                          | `enabledPlugins`／`suppressedBuiltins`／`options` 的键与 `extraKnownMarketplaces` 的键归一；装载时写回 | `loadFileConfig`（用户级与项目级都经此）；读侧另由 `canonicalizePluginId` 归一（含 CUA 插件旧名 `drora-cua`） |
+| `~/.drora/cli/plugin-secrets.json`                                                               | `user` 与 `workspaces[*]` 下的键归一                                                                   | 存储迁移                                                                                        |
+| 会话库 22 个文本列（与迁移 9001 同列集）                                                          | `@drora-plugins-official` → `@zcode-plugins-official`（用户消息里的插件引用与模型可见提示）           | 本仓专属迁移 `9004_official_marketplace_id`                                                   |
+
+  不迁移的：`~/.drora/v2/extensions/grants.json`（没有任何官方插件声明扩展，不会出现这类键）；SEA 资产键
+  （打包期常量与运行时同一提交内一起改，不在盘上）；遥测与数据同步载荷里的历史值。
+
+- **并发**：`ensureDefaultPluginMarketplaces` 既有持锁调用也有不持锁调用，迁移不再取插件存储锁（取了会与持锁
+  调用互相等待）。每个步骤各自原子（目录 `rename`、文件临时文件加 `rename`）；写文件前复读比对，读后被别人写过
+  就放弃本次、留给下次启动。多个进程同时迁移得到同一份结果。这与官方该函数首次登记默认市场时不持锁的写法同一口径。
+- **读侧归一**：`canonicalizePluginId`（`packages/shared/src/contracts/pluginEnablement.ts`）在官方的 CUA 旧名
+  `zcode-cua@zcode-plugins-official` 之外，再认本仓改名期间的两个历史键：`drora-cua@drora-plugins-official` 与
+  任何 `@drora-plugins-official` 后缀，都归一到官方 id。`pluginIdAliases` 随之。
+- **验收**：
+  1. 迁移前落一份改名期的存储根（三类目录、两个清单、三个分区文件、密钥文件、用户与工作区配置），跑一次
+     `ensureDefaultPluginMarketplaces` 后全部指向官方 id，旧目录删空，重复执行无变化。
+  2. 新旧记录／目录并存时留新的，旧内容并入；用户并存的两个键合并时不丢值。
+  3. 文件在读写之间被别人改写时放弃写回。
+  4. `canonicalizePluginId` 对两个历史键与官方旧名都归一到 `computer-use@zcode-plugins-official`。
+  5. 迁移 9004：旧后缀改官方后缀，其它内容不动，重复执行无变化。
+  6. 保留 id 测试只剩官方两个身份；SEA 资产脚本与运行时常量同值。

@@ -62,7 +62,7 @@ describe("Drora official marketplace partitions", () => {
     const bundled = writeBundledOfficialMarketplacePartition({
       storageRoot,
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [{ name: "bundled", version: "1" }],
       },
     });
@@ -70,7 +70,7 @@ describe("Drora official marketplace partitions", () => {
     const cdn = writeCdnOfficialMarketplacePartition({
       storageRoot,
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [{ name: "cdn", version: "2" }],
       },
     });
@@ -83,7 +83,7 @@ describe("Drora official marketplace partitions", () => {
     }
     const manifest = JSON.parse(
       await readFile(
-        join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
         "utf8",
       ),
     );
@@ -125,7 +125,7 @@ describe("Drora official marketplace partitions", () => {
 
     await writeBundledOfficialMarketplacePartition({
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [
           { name: "shared", source: "filesystem", version: "1.0.0" },
           { name: "bundled-only", source: "filesystem", version: "1.0.0" },
@@ -136,7 +136,7 @@ describe("Drora official marketplace partitions", () => {
     });
     await writeCdnOfficialMarketplacePartition({
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         featured: ["remote"],
         plugins: [
           { name: "shared", source: { source: "url", type: "zip" }, version: "9.0.0" },
@@ -148,11 +148,11 @@ describe("Drora official marketplace partitions", () => {
 
     const merged = JSON.parse(
       await readFile(
-        join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
         "utf8",
       ),
     ) as { featured?: string[]; name: string; plugins: Array<Record<string, unknown>> };
-    expect(merged.name).toBe("drora-plugins-official");
+    expect(merged.name).toBe("zcode-plugins-official");
     expect(merged.featured).toEqual(["remote"]);
     expect(merged.plugins.map((plugin) => plugin.name)).toEqual([
       "shared",
@@ -170,14 +170,14 @@ describe("Drora official marketplace partitions", () => {
 
     await writeCdnOfficialMarketplacePartition({
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [{ name: "remote", source: { source: "url", type: "zip" } }],
       },
       storageRoot,
     });
     await writeBundledOfficialMarketplacePartition({
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [{ name: "bundled-v2", source: "sea", version: "2.0.0" }],
         version: 1,
       },
@@ -186,7 +186,7 @@ describe("Drora official marketplace partitions", () => {
 
     const merged = JSON.parse(
       await readFile(
-        join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+        join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
         "utf8",
       ),
     ) as { plugins: Array<{ name: string }> };
@@ -196,14 +196,14 @@ describe("Drora official marketplace partitions", () => {
   it("does not rewrite unchanged official marketplace files", async () => {
     const storageRoot = await makeStorageRoot();
     const bundledManifest = {
-      name: "drora-plugins-official",
+      name: "zcode-plugins-official",
       plugins: [{ name: "bundled", source: "filesystem", version: "1.0.0" }],
     };
     const cdnManifest = {
-      name: "drora-plugins-official",
+      name: "zcode-plugins-official",
       plugins: [{ name: "remote", source: { source: "url", type: "zip" } }],
     };
-    const marketplaceRoot = join(storageRoot, "marketplaces", "drora-plugins-official");
+    const marketplaceRoot = join(storageRoot, "marketplaces", "zcode-plugins-official");
 
     await writeBundledOfficialMarketplacePartition({
       manifest: bundledManifest,
@@ -244,14 +244,14 @@ describe("Drora official marketplace partitions", () => {
           manifest: { name: "drora-plugins", plugins: [] },
           storageRoot,
         }))(),
-    ).rejects.toThrow("Official marketplace manifest must be named drora-plugins-official");
+    ).rejects.toThrow("Official marketplace manifest must be named zcode-plugins-official");
   });
 
   it("refreshes the registered official source and returns the merged plugin count", async () => {
     const storageRoot = await makeStorageRoot();
     await writeBundledOfficialMarketplacePartition({
       manifest: {
-        name: "drora-plugins-official",
+        name: "zcode-plugins-official",
         plugins: [{ name: "bundled", source: "filesystem" }],
       },
       storageRoot,
@@ -261,7 +261,7 @@ describe("Drora official marketplace partitions", () => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
-          name: "drora-plugins-official",
+          name: "zcode-plugins-official",
           plugins: [{ name: "remote", source: { source: "url", type: "zip" } }],
         }),
       );
@@ -277,9 +277,9 @@ describe("Drora official marketplace partitions", () => {
           version: 1,
           marketplaces: [
             {
-              id: "drora-plugins-official",
+              id: "zcode-plugins-official",
               source: { source: "url", url: `http://127.0.0.1:${address.port}/marketplace.json` },
-              name: "drora-plugins-official",
+              name: "zcode-plugins-official",
               addedAt: "2026-01-01T00:00:00.000Z",
               pluginCount: 1,
             },
@@ -288,17 +288,17 @@ describe("Drora official marketplace partitions", () => {
       );
 
       const [updated] = await updateMarketplace({
-        marketplace: "drora-plugins-official",
+        marketplace: "zcode-plugins-official",
         storageRoot,
       });
       expect(updated).toMatchObject({
-        id: "drora-plugins-official",
+        id: "zcode-plugins-official",
         pluginCount: 2,
       });
 
       const merged = JSON.parse(
         await readFile(
-          join(storageRoot, "marketplaces", "drora-plugins-official", "marketplace.json"),
+          join(storageRoot, "marketplaces", "zcode-plugins-official", "marketplace.json"),
           "utf8",
         ),
       ) as { plugins: Array<{ name: string }> };

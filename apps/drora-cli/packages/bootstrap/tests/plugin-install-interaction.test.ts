@@ -20,7 +20,7 @@ import { ProductProjection } from "../src/drora-protocol-v4/product-projection.j
 import type { DroraProtocolAgentServerContext } from "../src/drora-protocol/server-types.js";
 
 const plugin = {
-  pluginId: "mail@drora-plugins-official",
+  pluginId: "mail@zcode-plugins-official",
   name: "mail",
   installed: false,
   enabled: false,

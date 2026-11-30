@@ -82,7 +82,9 @@ describe("旧知识证据键清理迁移（9003_strip_legacy_knowledge_evidence�
 
   it("登记在迁移列表末尾，列清单与 9001 相同", () => {
     const ids = SQLITE_MIGRATIONS.map((item) => item.id);
-    expect(ids.at(-1)).toBe(MIGRATION_ID);
+    // 9004（分歧台账 91 的官方市场 id 改写）接在后面；本条只钉 9003 排在 9002 之后。
+    expect(ids.at(-2)).toBe(MIGRATION_ID);
+    expect(ids.at(-1)).toBe("9004_official_marketplace_id");
     expect(ids.indexOf(MIGRATION_ID)).toBeGreaterThan(ids.indexOf(TRIGGER_ID));
     expect(migration().touchedTables).toEqual(
       SQLITE_MIGRATIONS.find((item) => item.id === APPLIED_ID)?.touchedTables,

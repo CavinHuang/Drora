@@ -1,8 +1,9 @@
 # 请求安全版（request-security-edition）：按官方 4.0.0 发行版还原
 
-> 裁定（2026-11-30，分歧台账 88）：「startplan 完全按照 zcode 实现」。
-> 本规格登记官方「请求安全版」里 **Start Plan 请求校验（阿里云验证码）** 这条链的还原边界、状态所有者、阈值与验收；
-> 取代台账 85「按开源树对齐＝纯删除」的结果（`specs/start-plan-captcha-verification.md` 的自研链仍退役，不恢复）。
+> 裁定一（2026-11-30，分歧台账 88）：「startplan 完全按照 zcode 实现」。
+> 裁定二（2026-11-30，分歧台账 92）：「客户端签名这里应该跟随一下官方的实现，因为我们主要也是针对 coding 的用户」。
+> 本规格登记官方「请求安全版」里两条链的还原边界、状态所有者、阈值与验收：**Start Plan 请求校验（阿里云验证码）**（§2–§7）与
+> **Coding Plan 客户端签名**（§8）；取代台账 85「按开源树对齐＝纯删除」的结果（`specs/start-plan-captcha-verification.md` 的自研链仍退役，不恢复）。
 
 ## 1. 官方形态：接线在开源树里，策略层是桩
 
@@ -34,17 +35,18 @@
 | CLI adapters `recovery.ts`                                                         | `CaptchaRequestRetry`（开源导出名 `RequestVerificationRetry`）、`isCaptchaRejection`（`isRequestVerificationRejection`）、`createZcodePlanCaptchaEmptyStreamBusinessError`（`createRequestVerificationEmptyStreamError`） | 3007 且 `accountAccess.mode === "start-plan"` 且请求支持 `refreshRuntimeHeadersBeforeAttempt` → 额外重试 1 次，先以 `captcha-retry` 为由                               |
 | ui `errors.ts`、`messages.ts`、`parity.ts`、`claim.ts`、`index.ts` ＋ 采集内部模块 | 阿里云验证码采集（无感优先、必要时交互）、运行时请求头桥、报错归属、8 条文案                                                                                                                                              | 见 §3                                                                                                                                                                  |
 | desktop main `index.ts`                                                            | `installCaptchaNetworkDiagnostics`、`decorateRequestSecurityLogArgs`、资源分类 `resource(url)`                                                                                                                            | 验证码相关网络请求的开始／完成／失败写 `[captcha-network]` 日志；`[captcha-diagnostics]` 日志参数补 `webContentsId`                                                    |
+| shared `client-signing.ts`（台账 92 新增）                                         | `parseClientSigningCredential`、`waitForSigningPromiseOrAbort`、`makeReplayableSigningRequest`、`buildSigningRequestInit`、`sanitizeClientSigningHeaders`、`readClientSigningHandshakeResponse`、`readClientSigningHandshakeReason`、`readRefreshableClientSignatureReason`、`readClientSignatureFailureReason`、`asRecord`；常量与两份 zod schema | 凭证解析、握手响应与网关 401 原因读取、请求重放化与签名头清理，见 §8；`policy.ts` 改从本模块导入 `readClientSignatureFailureReason`（台账 88 曾把这个纯函数内联在 `policy.ts`） |
+| CLI adapters `index.ts`＋`client-request-signing-v4.ts`＋`client-request-signing-v4-crypto.ts`＋`request-observation-store.ts`（台账 92） | `createModelRequestSecurityState`、`OfficialRequestSecurity`、`requiresClientRequestSigning`、`ClientRequestSigningV4Manager/Signer/KeyCache/Error`、WebCrypto 原语                                 | Coding Plan 模型请求的客户端签名（握手换私钥、签名头、重握手与 BYPASS、可放开失败不签名照发），见 §8                                                                                                                                  |
+| CLI telemetry `index.ts`（台账 92）                                                | `recordRequestObservation`                                                                                                                                                                | 把签名观测写成 model attempt 的属性与事件，见 §8.4                                                                                                                                                                                   |
 
-### 2.2 留桩（有意分歧，待另行裁定）
+### 2.2 留桩（无从还原）
 
-| 模块                                                                                            | 发行版实现                                                                                                                                                                                | 为什么本次不动                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI adapters `index.ts`（`createModelRequestSecurityState`）                                    | `OfficialRequestSecurity`：客户端签名管理器 `ClientRequestSigningV4Manager/Signer/KeyCache`（握手换 `privateCipher`、`X-Client-Ts/Version/Sig/Nonce/Pow`、`X-App-Id`、BYPASS、fail-open） | 官方 `requiresClientRequestSigning` 对 `zhipu-account` 的 `start-plan`／`off-peak`／`highspeed` **明确返回 false**——签名不作用于 Start Plan。对 Start Plan 请求，发行版只多一条「按访问模式跳过签名」的日志与一次观测记录，不改任何请求头。这是 Coding Plan 直连的能力，不在「startplan」裁定范围内 |
-| CLI telemetry `index.ts`（`recordRequestObservation`）                                          | 把签名观测写成 `zcode.model_attempt.client_signing*` 遥测属性                                                                                                                             | 同上，属签名半边                                                                                                                                                                                                                                                                                    |
-| desktop e2e helpers                                                                             | —                                                                                                                                                                                         | 不在任何发行产物里，无从还原                                                                                                                                                                                                                                                                        |
-| ui `errors.ts` 的 `REQUEST_VERIFICATION_REJECTED_MESSAGE`、`isRequestVerificationTerminalError` | —                                                                                                                                                                                         | 开源树里只有 import、没有使用，被发行包 tree-shake，值不可恢复；保留桩值                                                                                                                                                                                                                            |
+| 模块                                                                                            | 发行版实现 | 为什么留桩                                                                       |
+| ----------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------- |
+| desktop e2e helpers                                                                             | —          | 不在任何发行产物里，无从还原                                                     |
+| ui `errors.ts` 的 `REQUEST_VERIFICATION_REJECTED_MESSAGE`、`isRequestVerificationTerminalError` | —          | 开源树里只有 import、没有使用，被发行包 tree-shake，值不可恢复；保留桩值         |
 
-若日后裁定还原签名半边，入口仍在 `apps/drora-cli/packages/adapters/src/model/request-security-edition/index.ts` 与 `apps/drora-cli/packages/telemetry/src/request-security-edition/index.ts`，接线不变。
+各 `request-security-edition/` 目录的端口导出名与运行时接线不变。
 
 ## 3. Start Plan 请求校验链（所有者与事件顺序）
 
@@ -154,3 +156,119 @@ renderer 产物不保留函数名（Vite 产物无 `keepNames`），局部名不
 7. 真机冒烟（本机 macOS，2026-11-30 实跑）：用仓库自带的 Electron 44 起一个真实渲染进程（`file://` 页面，与官方桌面端的装载方式同源），装入还原的 `aliyunCaptchaSdk`，取官方公开配置的 region/prefix/sceneId。预热与验证各跑通一遍：SDK 脚本装载（约 0.5 秒）→ `initAliyunCaptcha` → `getInstance`（实例带 `show` 与 `startTracelessVerification`）→ `startTracelessVerification()`；阿里云的设备指纹、初始化、verify 接口全部返回 200。服务端对这个自动化环境（没有真实用户会话）的无感判定回 `fail {verifyCode:"F001", verifyResult:false}`（疑似机器请求），模块按原版分支结束：只许无感时抛 `CaptchaInteractiveRequiredError`，随后一次无回调、45 秒超时；窗口可见与否结论相同；进程干净退出。**没有拿到通过的 `captchaVerifyParam`**。
 
 未跑（如实登记）：真实用户会话下的无感验证通过（`T006`）并拿到参数；交互滑块的人工操作；真实 Start Plan 账号在网关拦截下的端到端请求（当前官方配置 `skip_model_request: true`，模型请求侧的链路被配置关闭）；Windows／Linux。
+
+## 8. 客户端签名半边（Coding Plan；台账 92）
+
+Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityState` 与 CLI telemetry 的 `recordRequestObservation` 仍是开源树的桩：模型请求不带客户端签名。官方发行版对 Coding Plan 的模型请求带签名（握手换一把 Ed25519 私钥，每个请求签名并附工作量证明）。用户裁定跟随官方实现——本仓的用户主要用 Coding Plan。
+
+### 8.1 适用范围（`requiresClientRequestSigning`，zcode.cjs @3929664）
+
+按 provider 的 `access` 与 `baseURL` 判定，命中即给模型请求的 transport 套上签名 fetch：
+
+| 条件                                                                                               | 是否签名                                                 |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `access.type === "zhipu-account"` 且 `mode` 为 `start-plan`／`off-peak`／`highspeed`              | 否（按访问模式跳过，记一条观测；每个 provider 打一条日志） |
+| `access.type === "zhipu-coding-plan-api-key"`                                                     | 是                                                       |
+| `access.type === "zhipu-account"` 且 `mode` 为 `individual-coding-plan`／`team-coding-plan`        | 是                                                       |
+| `baseURL` 主机名落在官方 provider 族根域（`z.ai`、`bigmodel.cn`）下                                 | 是                                                       |
+| `baseURL` 主机名是 `api.chatglm.site` 或 `zcode.chatglm.site`                                     | 是                                                       |
+| 其它（第三方 baseURL）                                                                             | 否，transport 原样                                        |
+
+需要签名但 `baseURL` 为空时不套签名 fetch。
+
+### 8.2 状态所有者（进程级单例：`model-factory.ts` 的 `processRequestSecurityState`）
+
+| 状态                                                     | 所有者                                               | 生命周期                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 签名密钥缓存（API Key → 握手源 → 密钥状态）              | `ClientRequestSigningV4KeyCache`                     | 进程内常驻，所有模型执行共享                                                    |
+| 签名器作用域（每个 providerId 一个）                     | `ClientRequestSigningV4Manager.scopes`               | API Key、baseURL、客户端版本、transport 任一变化即重建；`dispose` 后拒绝新请求 |
+| Ed25519 私钥                                             | `Signer.keyState.privateKey`                         | 握手成功后缓存；网关判签名无效即作废并重握手                                    |
+| 握手 in-flight Promise                                   | `keyState.handshakePromise`                          | 同一密钥状态的并发请求合并到同一次握手，完成即清                                |
+| BYPASS 标记                                              | `Signer.bypassSigning`                               | 重握手后仍被拒即置位，本签名器内后续请求一律不签名                              |
+| 签名观测队列（每个请求 id 一组，最多保留 64 个请求 id）   | `OfficialRequestSecurity.clientSigningObservations` | runner 在请求结束时 `take(requestId)` 取走并投递 telemetry                      |
+
+### 8.3 事件顺序
+
+```
+模型请求（runner）→ requestSecurity.protectTransport({ providerId, providerConfig, transport })
+  requiresClientRequestSigning(providerConfig)?
+    否，且 baseURL 在官方根域下 → 记 unsigned_sent/access_mode → 原 transport
+    否（第三方 baseURL）             → 原 transport
+    是 → signingManager.createFetch({ apiKey, baseURL,
+                                       clientVersion = headers["X-ZCode-App-Version"] ?? ZCODE_VERSION, providerId })
+  签名 fetch(request)
+    1 makeReplayableSigningRequest：body 读成字节；剥掉调用方带来的签名头
+      （X-Client-Ts/Version/Sig/Nonce/Pow、X-App-Id、X-Client-Sign-Verified）
+    2 请求源 ≠ 握手源              → unsigned_sent/origin_mismatch
+    3 已 BYPASS                     → unsigned_sent/bypass
+    4 取私钥（没有就握手，见下）；握手失败且可放开 → unsigned_sent/handshake_failed；否则抛错，请求失败
+    5 sendSigned（第 1 次）：工作量证明 → Ed25519 签名 → 置 7 个头 → signed_sent
+    6 响应 401 且原因是 VERIFY_SIGNATURE_INVALID／VERIFY_APIKEY_EXPIRED
+                                     → verify_rejected → 作废私钥、重握手、sendSigned（第 2 次）
+    7 仍被拒                        → verify_rejected(signedAttempt 2) → 作废私钥、置 BYPASS、bypass_entered
+                                     → unsigned_sent/verify_refresh_exhausted
+    异常：签名错误且请求未取消      → request_failed_closed 后原样抛出
+  请求结束：runner-status take(requestId) → model_request_observation → telemetry recordRequestObservation
+
+握手（performHandshake，10 s 超时）
+  POST {baseURL 的源}/api/paas/c1f3a7e2/v2/client
+    body { apiKey | accessToken: 凭证, nonce, sig, ts }，头 Authorization: 凭证
+    sig = base64(HMAC-SHA256(key, "get_sign_key\n{apiKeyId}\n{ts}\n{nonce}"))
+          key = HKDF-SHA256(凭证 secret, salt "WD_CLIENT_SIGN_KDF_SALT", info "getSignKey_hmac", 256 位)
+  响应 code 200 → data.privateCipher = base64(iv 12 字节 ‖ AES-256-GCM 密文与 128 位 tag)
+          key = HKDF-SHA256(secret, salt 同上, info "ed25519_priv", 256 位)，additionalData = apiKeyId
+          明文是 base64 的 PKCS#8 Ed25519 私钥
+  其它情况（HTTP 非 200、JSON 无效、code 500、其它 code 且 msg 形如 HANDSHAKE_*、缺 privateCipher、私钥解不开）
+          全部可放开 → 本次请求不签名照发
+签名串   base64(Ed25519("{apiKeyId}\n{ts}\n{clientVersion}\n{sessionId}\n{nonce}"))，nonce 是 16 字节随机数的十六进制
+工作量证明 n = hex(SHA-256("{apiKeyId}\n{appId}\n{sessionId}\n{ts}")).slice(0, 32)，nonce = randomHex(12) + 8 位十六进制计数，
+         取第一个让 SHA-256("{n}\n{nonce}") 的前 8 比特为 0 的计数
+```
+
+### 8.4 常量（逐项对原版）
+
+| 常量           | 值                                                                                                           | 出处                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------ | --------------------- |
+| 握手路径       | `/api/paas/c1f3a7e2/v2/client`                                                                               | `Fpa` @3920497        |
+| 握手动作串     | `get_sign_key`                                                                                               | `Lpa`                 |
+| 应用标识       | `X-App-Id: zcode`（服务端注册值，PoW 也参与）                                                                | `f0o`                 |
+| 握手超时       | 10 000 ms                                                                                                    | `jpa`                 |
+| 随机数长度     | 16 字节（握手 nonce 与请求 nonce）                                                                           | `m0o`                 |
+| 工作量证明难度 | 8 比特                                                                                                       | `Bpa`                 |
+| KDF            | HKDF-SHA256，salt `WD_CLIENT_SIGN_KDF_SALT`，info `getSignKey_hmac`／`ed25519_priv`，256 位                  | `p0o` @3919550        |
+| 额外签名主机   | `api.chatglm.site`、`zcode.chatglm.site`                                                                     | `$pa` @3930215        |
+| 清理的签名头   | `X-Client-Ts`、`X-Client-Version`、`X-Client-Sig`、`X-Client-Nonce`、`X-Client-Pow`、`X-App-Id`、`X-Client-Sign-Verified` | `S4s`                 |
+| 握手原因形态   | `/^HANDSHAKE_[A-Z_]+$/`                                                                                      | `dBr`                 |
+| 置入的签名头   | `X-Client-Ts`、`X-Client-Version`、`X-Client-Sig`、`X-Session-Id`、`X-Client-Nonce`、`X-App-Id`、`X-Client-Pow` | `sendSigned`          |
+| 会话头         | `X-Session-Id`，缺失属配置错误（请求失败，不放开）                                                           | `sendSigned`          |
+| 观测上限       | 最多 64 个请求 id                                                                                            | `P_t` @3929170        |
+| 遥测属性       | `drora.model_attempt.client_signing`（signed／unsigned／failed）、`…_unsigned_reason`、`…_error_kind`        | `wmi` @14078920       |
+| 遥测事件       | `client_signing_handshake_failed`（business_code／error_kind／http_status／reason）、`client_signing_verify_rejected`（reason／signed_attempt）、`client_signing_bypass_entered` | `wmi` |
+
+遥测属性前缀随改名规则 8（原版 `zcode.model_attempt.*`，与本仓其余 `drora.model_attempt.*` 属性同一处理）；`X-App-Id` 的值、握手路径、主机名是外部契约，原样。
+
+### 8.5 证据（官方 4.0.0 发行包 `Resources/glm/zcode.cjs`，sha256 `0de95ddd…afe19`）
+
+| 锚点                                                                                     | 偏移                                     |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 凭证解析与辅助函数 `parseClientSigningCredential` … `asRecord`（名注解块）               | @1127529（名注解块 @1130318）            |
+| 加密原语 `createHandshakeSignature` … `base64ToBytes` 与 KDF 常量                        | @3917212–3919550                         |
+| `ClientRequestSigningV4Error`／`KeyCache`／`Manager`／`Signer` 与常量                    | @3920497–3928951                         |
+| `readRequestObservationId`、`RequestObservationStore`                                    | @3928976、@3929170                       |
+| `createModelRequestSecurityState`、`requiresClientRequestSigning`、`readHeader`、`OfficialRequestSecurity` | @3929563、@3929664、@3930030、@3930311 |
+| `recordRequestObservation`                                                               | @14078920                                |
+| bootstrap 的进程级单例（`createModelAdapter`）                                            | @14594795                                |
+
+函数名取原版名注解。文件划分是还原时自拟的，按懒加载包装推断出的原版模块边界：加密原语、签名器、观测存储、入口各一个模块；凭证与辅助函数在 shared（与 `ProjectAccessTokenClient` 相邻，`policy.ts` 依赖它）。
+
+### 8.6 验收
+
+8. `parseClientSigningCredential`：`id.secret` → `handshakeField: "apiKey"`；三段式 JWT 且头部 `alg HS256`／`typ JWT`／`sign_type SIGN`、载荷 `token_use project_access`、`api_key` 非空 → `handshakeField: "accessToken"`，`apiKeyId` 取 `api_key`；其它 → undefined。
+9. `requiresClientRequestSigning` 真值表同 §8.1。
+10. 签名请求（本地桩 transport）：握手请求的路径、body 字段与 `sig`（测试侧独立算 HMAC）相等；业务请求带 7 个签名头，调用方预置的签名头被剥掉，`X-Client-Sig` 能用对应公钥验过，`X-Client-Pow` 满足 8 比特难度。
+11. 放开路径：握手 HTTP 500／网络错误／超时、业务 code 非 200、缺 `privateCipher`、私钥解不开 → 不签名照发并记 `handshake_failed`；源不一致、已 BYPASS、访问模式跳过同理。
+12. 重握手与 BYPASS：第 1 次 401 `VERIFY_SIGNATURE_INVALID` → 重新握手 → 第 2 次仍 401 → 置 BYPASS，之后的请求不签名也不再握手；401 的其它原因不触发。
+13. `take(requestId)` 取走观测并清空；`recordRequestObservation` 写出的属性与事件同 §8.4。
+14. 还原校验（node 单测保留集自动发现）：发行包对应切片里的每个字符串、数字、正则字面量都在本仓源码里。
+
+未跑（如实登记）：真实 Coding Plan 账号的端到端（握手与网关验签）——签名链的行为只在本地桩上验证；Windows／Linux。

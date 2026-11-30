@@ -20,7 +20,7 @@
 - `pnpm dev:desktop:test`：打开真正的 Drora 桌面实例，必须确认使用测试环境，不触碰真实 Vault。
 
 - G61–G63 跨视图 Agent 的真实 Electron 路径：`pnpm --dir packages/desktop exec wdio run wdio.conf.ts --spec ./test/e2e/conversation-session/manual-review/obsidian-authenticated-handoff.test.ts`。此项使用隔离 `.e2e-home` 真实 Vault/Knowledge/CLI RPC，仅模型通过固定 SSE 回放返回普通 `[1]`；**不能以该模型回放代替真实用户笔记的人工验收**。同工作流先运行 `apps/drora-cli/packages/bootstrap/test/evidence-session-wiring.test.mjs`，锁定 direct/queued canonical UserInputRow 的已准入 Receipt 投影。
-- G58/G59 正向 Electron：`pnpm --dir packages/desktop exec wdio run wdio.conf.ts --spec ./test/e2e/obsidian-knowledge-positive.test.ts`；仅在 `.e2e-home/.drora/cli/data/obsidian@drora-plugins-official/managed-vault` 中预置文件，不发起模型请求，测试前必须验证 E2E HOME 隔离。
+- G58/G59 正向 Electron：`pnpm --dir packages/desktop exec wdio run wdio.conf.ts --spec ./test/e2e/obsidian-knowledge-positive.test.ts`；仅在 `.e2e-home/.drora/cli/data/obsidian@zcode-plugins-official/managed-vault` 中预置文件，不发起模型请求，测试前必须验证 E2E HOME 隔离。
 - G56 真实 Electron 负向来源验证：`pnpm --dir packages/desktop exec wdio run wdio.conf.ts --spec ./test/e2e/conversation-session/manual-review/obsidian-inline-citation-provenance.test.ts`。使用隔离 E2E HOME 和仓内合成回放；G56 已在 Ubuntu Actions run [38668209293](https://github.com/CavinHuang/Drora/actions/runs/38668209293) 实际通过（1/1）；G57 亦已在 Ubuntu [38669023497](https://github.com/CavinHuang/Drora/actions/runs/38669023497) 的真实 Electron 工作流通过（同一 WDIO spec 2/2）。G58–G60 已在 Ubuntu Electron [38671681092](https://github.com/CavinHuang/Drora/actions/runs/38671681092) 真实 3/3 通过，G56/G57 同一次 workflow 2/2 通过；相关完整 CI [38671681360](https://github.com/CavinHuang/Drora/actions/runs/38671681360) 成功。
 
 ## GUI 实操验收矩阵

@@ -624,7 +624,7 @@ window.DRORA_I18N = {
       "doc.mcp.sub.plugins": "Plugin marketplace",
       "doc.mcp.plugins1": "Plugins extend Drora's capabilities. One plugin can bundle skills, commands, subagents, MCP servers and more, so a team can distill reusable tooling into a unified extension package and enable it in the same workbench with one click.",
       "doc.mcp.plugins2":
-        "The store splits into two segments, public and personal: public is the official drora-plugins-official marketplace (built-in plugins plus CDN-distributed ones); personal aggregates marketplace sources you registered yourself (GitHub repos, Git URLs, plain URLs, local directories), added, refreshed and removed in the sources panel.",
+        "The store splits into two segments, public and personal: public is the official zcode-plugins-official marketplace (built-in plugins plus CDN-distributed ones); personal aggregates marketplace sources you registered yourself (GitHub repos, Git URLs, plain URLs, local directories), added, refreshed and removed in the sources panel.",
       "doc.mcp.plugins3":
         "The manage-installed view holds the per-plugin controls: enable / disable, check for updates, and uninstall.",
       "doc.mcp.pluginsWarn":

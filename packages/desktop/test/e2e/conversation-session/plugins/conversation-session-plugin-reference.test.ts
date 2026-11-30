@@ -36,8 +36,8 @@ import {
   openPluginSettings,
 } from "#e2e/helpers/plugin-management-lifecycle";
 
-const PLUGIN_STABLE_ID = "skill-creator@drora-plugins-official";
-const STORE_TRY_PLUGIN_STABLE_ID = "drora-guide@drora-plugins-official";
+const PLUGIN_STABLE_ID = "skill-creator@zcode-plugins-official";
+const STORE_TRY_PLUGIN_STABLE_ID = "drora-guide@zcode-plugins-official";
 const STORE_TRY_PLUGIN_ICON =
   "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png";
 const PROMPT_MARKER = "E2E_PLUGIN_REFERENCE";

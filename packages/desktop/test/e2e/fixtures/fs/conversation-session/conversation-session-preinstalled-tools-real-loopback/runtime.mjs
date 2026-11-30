@@ -80,7 +80,7 @@ export async function selected(name) {
   return (await execute(bash, ["-c", 'cygpath -w "$1"', "probe", found])).stdout.trim();
 }
 export async function plugin(name) {
-  const cache = join(config.storageRoot, "cli/plugins/cache/drora-plugins-official", name);
+  const cache = join(config.storageRoot, "cli/plugins/cache/zcode-plugins-official", name);
   const versions = await readdir(cache);
   assert.equal(versions.length, 1);
   const root = join(cache, versions[0]);

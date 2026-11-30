@@ -131,7 +131,7 @@ Vault 体验（左侧面板入口 + Vault 树 + 笔记查看/编辑）。架构�
   createUntitledFile[InFolder]/createFolder/renameFile/deleteFile/resolveMedia/
   savePastedImage/setUserContext/getUserContext）。
 - **配置共享**：host 服务与 obsidian MCP server 读写**同一个** `vault-config.json`
-  （路径 = `getPluginDataDir(cliStorageRoot, "obsidian@drora-plugins-official")`，
+  （路径 = `getPluginDataDir(cliStorageRoot, "obsidian@zcode-plugins-official")`，
   与 runtime 注入 MCP server 的 OBSIDIAN_PLUGIN_DATA 同式推导）。配置文件是
   跨进程唯一事实源（本 spec 既有条款的自然延伸：事实源从"单进程"放宽为
   "单文件"，写入仍全部经同一安全门面语义）。

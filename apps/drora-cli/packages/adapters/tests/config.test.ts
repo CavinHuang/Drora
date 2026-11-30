@@ -51,7 +51,7 @@ describe("config adapters", () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-migration-"));
     const userConfigPath = join(root, "user.json");
     const projectConfigPath = join(root, ".drora", "config.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     const original = {
       keep: "unknown",
       plugins: { enabledPlugins: { [id]: true, "other@fixture": true } },
@@ -87,7 +87,7 @@ describe("config adapters", () => {
   it("preserves a first enable racing with migration and other config writes", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-race-"));
     const userConfigPath = join(root, "user.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     try {
       const options = { env: {}, userConfigPath };
       await createConfigWithPluginMigrations(options);
@@ -114,7 +114,7 @@ describe("config adapters", () => {
     async (stage) => {
       const root = await mkdtemp(join(tmpdir(), "drora-visualize-write-failure-"));
       const userConfigPath = join(root, "user.json");
-      const id = "visualize@drora-plugins-official";
+      const id = "visualize@zcode-plugins-official";
       const original = JSON.stringify({ plugins: { enabledPlugins: { [id]: true } } });
       const { loggerFactory, warn } = captureConfigLogger();
       const code = stage === "rename" ? "EACCES" : "ZCODE_FILE_LOCK_TIMEOUT";
@@ -154,7 +154,7 @@ describe("config adapters", () => {
     "keeps scope priority when the %s migration fails",
     async (scope) => {
       const root = await mkdtemp(join(tmpdir(), "drora-visualize-layer-failure-"));
-      const id = "visualize@drora-plugins-official";
+      const id = "visualize@zcode-plugins-official";
       const userConfigPath = join(root, "user.json");
       const parentPath = join(root, ".drora", "config.json");
       const child = join(root, "child");
@@ -218,7 +218,7 @@ describe("config adapters", () => {
   it("warns once when the same file is used by user and project scopes", async () => {
     const root = await mkdtemp(join(tmpdir(), "drora-visualize-shared-config-"));
     const userConfigPath = join(root, "config.json");
-    const id = "visualize@drora-plugins-official";
+    const id = "visualize@zcode-plugins-official";
     const { loggerFactory, warn } = captureConfigLogger();
     try {
       await writeFile(
@@ -256,7 +256,7 @@ describe("config adapters", () => {
             : JSON.stringify({
                 plugins: {
                   ...(kind === "unchanged" ? { visualizeDefaultOffMigrated: true } : {}),
-                  enabledPlugins: { "visualize@drora-plugins-official": true },
+                  enabledPlugins: { "visualize@zcode-plugins-official": true },
                 },
                 ...(kind === "migration"
                   ? { mcp: { servers: { broken: { type: "stdio", args: [] } } } }
@@ -419,16 +419,16 @@ describe("config adapters", () => {
         JSON.stringify({
           plugins: {
             enabledPlugins: {
-              "drora-cua@drora-plugins-official": true,
-              "computer-use@drora-plugins-official": false,
+              "zcode-cua@zcode-plugins-official": true,
+              "computer-use@zcode-plugins-official": false,
             },
             suppressedBuiltins: [
-              "drora-cua@drora-plugins-official",
-              "computer-use@drora-plugins-official",
+              "zcode-cua@zcode-plugins-official",
+              "computer-use@zcode-plugins-official",
             ],
             options: {
-              "drora-cua@drora-plugins-official": { apiKey: "legacy-key" },
-              "computer-use@drora-plugins-official": { apiKey: "canonical-key" },
+              "zcode-cua@zcode-plugins-official": { apiKey: "legacy-key" },
+              "computer-use@zcode-plugins-official": { apiKey: "canonical-key" },
             },
           },
         }),
@@ -437,13 +437,13 @@ describe("config adapters", () => {
       const loaded = loadFileConfig(configPath);
 
       expect(loaded.config.plugins?.enabledPlugins).toEqual({
-        "computer-use@drora-plugins-official": false,
+        "computer-use@zcode-plugins-official": false,
       });
       expect(loaded.config.plugins?.suppressedBuiltins).toEqual([
-        "computer-use@drora-plugins-official",
+        "computer-use@zcode-plugins-official",
       ]);
       expect(loaded.config.plugins?.options).toEqual({
-        "computer-use@drora-plugins-official": { apiKey: "canonical-key" },
+        "computer-use@zcode-plugins-official": { apiKey: "canonical-key" },
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -457,10 +457,10 @@ describe("config adapters", () => {
       path,
       JSON.stringify({
         plugins: {
-          enabledPlugins: { "drora-cua@drora-plugins-official": true },
-          suppressedBuiltins: ["drora-cua@drora-plugins-official"],
+          enabledPlugins: { "zcode-cua@zcode-plugins-official": true },
+          suppressedBuiltins: ["zcode-cua@zcode-plugins-official"],
           options: {
-            "drora-cua@drora-plugins-official": { apiKey: "legacy-key" },
+            "zcode-cua@zcode-plugins-official": { apiKey: "legacy-key" },
           },
         },
       }),
@@ -470,10 +470,10 @@ describe("config adapters", () => {
 
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
       plugins: {
-        enabledPlugins: { "computer-use@drora-plugins-official": true },
-        suppressedBuiltins: ["computer-use@drora-plugins-official"],
+        enabledPlugins: { "computer-use@zcode-plugins-official": true },
+        suppressedBuiltins: ["computer-use@zcode-plugins-official"],
         options: {
-          "computer-use@drora-plugins-official": { apiKey: "legacy-key" },
+          "computer-use@zcode-plugins-official": { apiKey: "legacy-key" },
         },
       },
     });
@@ -489,8 +489,8 @@ describe("config adapters", () => {
         configPath,
         JSON.stringify({
           plugins: {
-            enabledPlugins: { "drora-cua@drora-plugins-official": true },
-            suppressedBuiltins: ["drora-cua@drora-plugins-official"],
+            enabledPlugins: { "zcode-cua@zcode-plugins-official": true },
+            suppressedBuiltins: ["zcode-cua@zcode-plugins-official"],
           },
         }),
       );
@@ -499,12 +499,12 @@ describe("config adapters", () => {
         (
           await removeSuppressedBuiltinInFileConfig(
             configPath,
-            "computer-use@drora-plugins-official",
+            "computer-use@zcode-plugins-official",
           )
         ).suppressed,
       ).toBe(false);
       expect(
-        (await removePluginFromFileConfig(configPath, "computer-use@drora-plugins-official"))
+        (await removePluginFromFileConfig(configPath, "computer-use@zcode-plugins-official"))
           .removedEnabled,
       ).toBe(true);
       expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual({
@@ -997,11 +997,11 @@ describe("config adapters", () => {
     const path = join(dir, "config.json");
     await writeFile(
       path,
-      JSON.stringify({ plugins: { suppressedBuiltins: ["skill-creator@drora-plugins-official"] } }),
+      JSON.stringify({ plugins: { suppressedBuiltins: ["skill-creator@zcode-plugins-official"] } }),
     );
     const loaded = loadFileConfig(path);
     expect(loaded.config.plugins.suppressedBuiltins).toEqual([
-      "skill-creator@drora-plugins-official",
+      "skill-creator@zcode-plugins-official",
     ]);
   });
 
@@ -1607,8 +1607,8 @@ describe("config adapters", () => {
           },
           plugins: {
             enabledPlugins: {
-              "superpowers@drora-plugins-official": true,
-              "skill-creator@drora-plugins-official": false,
+              "superpowers@zcode-plugins-official": true,
+              "skill-creator@zcode-plugins-official": false,
             },
           },
         }),
@@ -1635,8 +1635,8 @@ describe("config adapters", () => {
         url: "https://open.bigmodel.cn/api/mcp/web_reader/mcp",
       });
       expect(merged.config.plugins.enabledPlugins).toMatchObject({
-        "skill-creator@drora-plugins-official": false,
-        "superpowers@drora-plugins-official": true,
+        "skill-creator@zcode-plugins-official": false,
+        "superpowers@zcode-plugins-official": true,
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
@@ -1666,7 +1666,7 @@ describe("config adapters", () => {
           },
           plugins: {
             enabledPlugins: {
-              "android-emulator@drora-plugins-official": true,
+              "android-emulator@zcode-plugins-official": true,
             },
           },
         }),
@@ -1685,7 +1685,7 @@ describe("config adapters", () => {
       });
       expect(result.config.mcp?.servers).not.toHaveProperty("broken");
       expect(
-        result.config.plugins?.enabledPlugins?.["android-emulator@drora-plugins-official"],
+        result.config.plugins?.enabledPlugins?.["android-emulator@zcode-plugins-official"],
       ).toBe(true);
       expect(result.diagnostics).toEqual([
         expect.objectContaining({
@@ -1695,7 +1695,7 @@ describe("config adapters", () => {
         }),
       ]);
       expect(merged.sources.user.diagnostics).toEqual(result.diagnostics);
-      expect(merged.config.plugins.enabledPlugins["android-emulator@drora-plugins-official"]).toBe(
+      expect(merged.config.plugins.enabledPlugins["android-emulator@zcode-plugins-official"]).toBe(
         true,
       );
       await expect(readLogEntries(logDir)).resolves.toEqual([
@@ -2403,7 +2403,7 @@ describe("config adapters", () => {
   it("adds and removes a suppressed builtin id atomically", async () => {
     const dir = await mkdtemp(join(tmpdir(), "drora-config-suppress-patch-"));
     const path = join(dir, "config.json");
-    const id = "skill-creator@drora-plugins-official";
+    const id = "skill-creator@zcode-plugins-official";
 
     const added = await addSuppressedBuiltinInFileConfig(path, id);
     expect(added.suppressed).toBe(true);

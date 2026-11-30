@@ -12,6 +12,7 @@
  */
 
 import { ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "../mcp.js";
+import { ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "../plugin-marketplaces.js";
 
 // ---------------------------------------------------------------------------
 // 存储文件路径基（迁移自 adapters/src/config/file-config.adapter.ts:62-63；
@@ -38,11 +39,23 @@ export const DRORA_PLUGINS_CONFIG_KEYS = {
 // canonical id 归一（迁移自 adapters/src/config/schema.ts:177-188；CUA 改名历史别名）
 // ---------------------------------------------------------------------------
 
-export const LEGACY_CUA_PLUGIN_ID = "drora-cua@drora-plugins-official";
+export const LEGACY_CUA_PLUGIN_ID = "zcode-cua@zcode-plugins-official";
 export const CANONICAL_CUA_PLUGIN_ID = ZCODE_CUA_OFFICIAL_PLUGIN_ID;
 
+// 分歧台账 91（2026-11-30）：官方市场 id 改回 zcode-plugins-official 之前，本仓把它改名为 drora-plugins-official，
+// CUA 插件的旧名别名也随之是 drora-cua@drora-plugins-official。改名期间落盘的键在磁盘由 adapters 的迁移改写
+// （legacy-official-marketplace.ts）；这里是读侧归一：任何 @drora-plugins-official 后缀与 CUA 插件的本仓旧名
+// 都折到官方 id，没赶上迁移的旧文件照样读得到。
+export const LEGACY_DRORA_OFFICIAL_MARKETPLACE_ID = "drora-plugins-official";
+export const LEGACY_DRORA_CUA_PLUGIN_ID = "drora-cua@drora-plugins-official";
+
 export function canonicalizePluginId(pluginId: string): string {
-  return pluginId === LEGACY_CUA_PLUGIN_ID ? CANONICAL_CUA_PLUGIN_ID : pluginId;
+  if (pluginId === LEGACY_DRORA_CUA_PLUGIN_ID) return CANONICAL_CUA_PLUGIN_ID;
+  const legacySuffix = `@${LEGACY_DRORA_OFFICIAL_MARKETPLACE_ID}`;
+  const officialId = pluginId.endsWith(legacySuffix)
+    ? `${pluginId.slice(0, -legacySuffix.length)}@${ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID}`
+    : pluginId;
+  return officialId === LEGACY_CUA_PLUGIN_ID ? CANONICAL_CUA_PLUGIN_ID : officialId;
 }
 
 export function pluginIdAliases(pluginId: string): readonly string[] {

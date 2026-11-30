@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SessionEventType, type SessionEvent } from "@drora/contracts";
 import { PluginDiscoveryFactNormalizer } from "../src/drora-protocol-v4/conversation-telemetry-facts.js";
 
-const PLUGIN_ID = "notion@drora-plugins-official";
+const PLUGIN_ID = "notion@zcode-plugins-official";
 let seq = 0;
 function event(type: SessionEvent["type"], payload: unknown, at = 1_000): SessionEvent {
   seq += 1;

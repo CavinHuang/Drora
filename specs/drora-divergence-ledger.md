@@ -1790,4 +1790,60 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错（CLI 一道以 `turbo run typecheck --force` 绕过缓存重跑，33 个任务全过）；lint 801 警告 0 错误，与上一轮逐条归一对比没有变化（首跑有一条错误：外移后的文案表单文件 815 行超过 800 行上限，按语言拆成两个文件后消除）；`architecture:check` 全量 0 违规、`--changed` 与 `test:architecture` 通过，架构快照重生成；`test:drora` 248 个文件 1,711 通过、隔离组 4 个文件 24 通过、`test:engineering` 179 个文件 1,159 通过；CI「CLI bundle」作业的本地镜像通过；CLI 全量测试相对合并基线新增失败 0、消失 2 条（同前几轮）、已登记的负载敏感 2 条（本轮为 `subagent-cold-resume` 与 `bundled-plugins-resilience`）；node 单测相对基线与上一轮完全相同（只有 CUA 测试债 R1.3）；`docs:stale-phrases:check`、`db:schema:check`、第三方声明检查通过。
 - **未跑**：桌面 E2E；真机上状态面板 Team 胶囊（停止／恢复的二次确认与失败重开）、设置页桌宠行与人格分区、侧栏 Team 面板的目视核对（位置收敛不改行为，靠类型检查与既有单测兜底）。
 - **不做（登记原因）**：CLI 运行时内部的人格接线（`turn.ts`、`agent-runtime.ts`、`runtime/types.ts` 等的端口字段与调用点）与 `create-app.ts`、`services/node.ts`、桌面主进程 `index.ts` 的装配线——它们分散在生命周期不同位置，每处只有几行，合并成单一挂钩需要在更多上游文件里开出扩展点，改动量与风险都大于收益；会话库迁移（追加式，只能在原文件）；架构策略、第三方声明、锁文件等生成物或登记物。
-- **待裁定（插件市场 id）**：是否把官方市场 id 从 `drora-plugins-official` 改回官方的 `zcode-plugins-official`，从而删除品牌适配层、让市场代码与上游官方（未改名前）逐字节相同。代价是已安装数据迁移：市场记录 id、插件 id 后缀 `@<市场 id>`、缓存目录名都随之变化。按台账 77 的判据（字面量是否跨边界），市场 id 同时是官方 CDN 清单里的名字与已存数据的键，两种取法都说得通；本批维持现状。
+- **待裁定（插件市场 id）**：是否把官方市场 id 从 `drora-plugins-official` 改回官方的 `zcode-plugins-official`，从而删除品牌适配层、让市场代码与上游官方（未改名前）逐字节相同。代价是已安装数据迁移：市场记录 id、插件 id 后缀 `@<市场 id>`、缓存目录名都随之变化。按台账 77 的判据（字面量是否跨边界），市场 id 同时是官方 CDN 清单里的名字与已存数据的键，两种取法都说得通；本批维持现状。 **2026-11-30 续**：用户裁定改回官方 id，适配层已删除、已装数据迁移已落地，见台账 91。
+
+## 台账 91：官方市场 id 回官方——`zcode-plugins-official` 不改名，改名期落盘的数据一次性迁移（2026-11-30 登记）
+
+- **用户裁定（原话）**：「市场 ID 应该保留这个官方的，这样后面同步插件的时候会比较方便一点。」
+- **官方形态**：市场 id `zcode-plugins-official` 是官方 CDN 清单（`cdn-zcode.z.ai/zcode/official-plugin/marketplace.json`）里的 `name`，也是已装数据（市场记录、插件 id 后缀、缓存目录名）的键；官方代码的 `ZCODE_OFFICIAL_PLUGIN_MARKETPLACE` 与 `isOfficialMarketplaceId` 是官方、claude 双 id 判定。
+- **本仓此前**：改名规格的兜底规则把 id 改成了 `drora-plugins-official`，另加一层适配（`drora-marketplace-compat.ts` 在受信刷新时把清单名归一、`OFFICIAL_MARKETPLACE_UPSTREAM_ALIAS`、`isOfficialMarketplaceId` 认三个身份）。即台账 90 的待裁定项。
+- **顺带合上的裂缝**：CUA 权限代理（还原区 `packages/zcode-cua/src/broker/server/cua-spec.ts`，逐字官方）按 `computer-use@zcode-plugins-official` 读工作区启用状态，与本仓改名后的启用键对不上；id 回官方后一致。
+- **落地**：
+  1. 转换器 `scripts/upstream/transform-upstream-tree.mjs`：`zcode-plugins-official` 与 CUA 插件的官方历史 id `zcode-cua@zcode-plugins-official` 列入规则 0 占位（后者排在前者之前：短占位先命中会把它截成半形态）；引擎回归钉住。
+  2. 代码回官方：contracts 常量值、`isOfficialMarketplaceId`、`marketplace.ts` 去掉两行适配、删 `drora-marketplace-compat.ts`；全仓 `drora-plugins-official` → `zcode-plugins-official`（生产代码 25 个文件 142 处，其中 SEA 资产脚本 17 处与运行时常量同一提交改；测试与夹具、文档与官网）。历史档案（`docs/upstream*/`、`docs/glm-parity-pass*`、CUA 还原历史档案）与本台账的旧名叙述不改。
+  3. 已装数据迁移（规格 `specs/plugin-marketplaces.md` §16）：`apps/drora-cli/packages/adapters/src/plugins/legacy-official-marketplace.ts`（存储：三类目录改名与合并、`known_marketplaces.json` 记录改名与去重、`installed_plugins.json`、三个分区文件、`plugin-secrets.json`）挂在 `ensureDefaultPluginMarketplaces` 入口；`apps/drora-cli/packages/adapters/src/config/legacy-official-marketplace-config.ts`（用户级与工作区配置 `plugins.*` 的四组键）挂在 `loadFileConfig`；会话库迁移 `9004_official_marketplace_id`（22 列，与 9001 同列集）改写历史里的插件引用；读侧 `canonicalizePluginId` 另认改名期的两个历史键。不迁移：扩展授权记录（没有官方插件声明扩展）、SEA 资产键（打包期生成）、遥测与数据同步里的历史值。
+  4. 并发：不取插件存储锁（挂载点既有持锁调用也有不持锁调用，再取锁会互相等待）；每步原子，写文件前复读比对，读写之间被别人写过就放弃本次、留给下次启动。
+- **验收**：`adapters/tests/legacy-official-marketplace-migration.test.ts`（8 条：整体迁移与幂等、新旧并存时的合并、对象映射旧形态与全新目录、写回竞争时放弃、配置四组键、装载时写回、读侧归一、别名表）；`adapters/tests/legacy-official-marketplace-id-migration.test.ts`（迁移 9004）；`adapters/test/plugin-marketplaces.test.mjs` 与 `marketplace-icons.node-test.mjs`（保留 id 只剩官方两个身份）。后两个 node 测试在本轮之前就是坏的（没 `await` 异步函数、引用了官方已不导出的 `isSafePluginIconPath`），不在任何门禁执行集里，本轮修好。
+- **演练**：把本机真实的 `~/.drora/cli/plugins`（346MB，改名期落盘：缓存与市场分区目录、13 个插件数据目录、市场记录、`config.json` 的启用键）用 APFS 克隆复制一份，在副本上跑迁移：目录全部改名、`status-plugin@inline` 不动、市场记录保留 `pluginCount`、启用键归一、副本里除插件缓存内部文件外无旧 id 残留；真实数据没动，升级后首次启动时迁移生效。
+- **未跑**：升级后的桌面端插件商店目视核对（迁移只验证到存储层与配置文件）。
+- **门禁与落地**：见本条末尾的落地记录。
+
+## 台账 92：客户端签名（Coding Plan）——按官方 4.0.0 发行版还原（2026-11-30 登记）
+
+- **用户裁定（原话）**：「客户端签名这里应该跟随一下官方的实现，因为我们主要也是针对 coding 的用户」。
+- **官方形态**：开源树的 `createModelRequestSecurityState`（CLI adapters）与 `recordRequestObservation`（CLI telemetry）是桩；发行版对 Coding Plan 的模型请求带客户端签名（握手换一把 Ed25519 私钥、每个请求签名并附工作量证明、验签被拒时重握手一次后进入 BYPASS、握手阶段的失败可放开）。范围、状态所有者、事件顺序、常量与证据见 `specs/request-security-edition.md` §8。
+- **落地**（还原件文件头带发行包路径、sha256 与偏移）：
+  1. shared `request-security-edition/client-signing.ts`（新）：`parseClientSigningCredential` 等 10 个函数与常量，经 `@drora/shared` 出口供 CLI 引用；`policy.ts` 改从本模块导入 `readClientSignatureFailureReason`（台账 88 曾把这个纯函数内联）。
+  2. CLI adapters `model/request-security-edition/`：`index.ts` 换成真实现（`createModelRequestSecurityState`、`OfficialRequestSecurity`、`requiresClientRequestSigning`、`readHeader`）；新增 `client-request-signing-v4.ts`（Manager／Signer／KeyCache／Error）、`client-request-signing-v4-crypto.ts`（WebCrypto 原语）、`request-observation-store.ts`。导出名与运行时接线不变（`model-execution.ts`、`model-factory.ts` 原文）。
+  3. CLI telemetry `request-security-edition/index.ts`：观测写成 `drora.model_attempt.client_signing*` 属性与三个事件（属性前缀随改名规则 8，与本仓其余属性同一处理；`X-App-Id: zcode`、握手路径、主机名是外部契约，原样）。
+- **还原校验**：`packages/shared/test/requestSecurityClientSigning.node-test.mjs`（node 单测保留集自动发现）——shared 辅助函数 6 组行为，加对发行包三段切片（shared 辅助函数 @1127529、CLI 签名器 @3917212–3932215、telemetry @14078920）的逐字面量核对（做过反向对照：改掉握手路径即红）。行为测试 `adapters/tests/request-security-edition-signing.test.ts` 23 条（桩 transport 按服务端的方式封装私钥，测试侧独立验签、算 HMAC 与工作量证明）、`telemetry/tests/request-security-edition.test.ts` 3 条。
+- **独立复审**：codex（gpt-6.2-astra，只读沙箱）对三段切片逐函数对照，62 个函数一致，报 1 处低风险（`makeReplayableSigningRequest` 第二参数的默认值写法与原版不同，行为等价），已按建议改成与原版一致。
+- **行为变化**：Coding Plan（个人／团队套餐账号、Coding Plan API Key）与官方根域下的模型请求从「不带签名」变为「带签名」；Start Plan／闲时／高速模式与第三方地址不变。握手失败（HTTP 非 200、网络、超时、业务码拒绝、私钥解不开）一律不签名照发，与还原前行为相同；配置错误（API Key 形态不对、缺 `X-Session-Id`、非 HTTPS）让请求失败（官方同）。
+- **未跑**：真实 Coding Plan 账号的端到端（握手与网关验签）——签名链只在本地桩上验证；Windows／Linux。
+- **门禁与落地**：见本条末尾的落地记录。
+
+## 台账 93：改名残留——服务字面量回官方与转换器占位补齐（2026-11-30 登记）
+
+- **用户裁定（原话）**：「改名的残留这个你需要自己斟酌一下，按你的推荐的，我们主要是要保证服务可用，然后产品名是我们自己的」。据此：发往服务端、或被官方组件按名字匹配的字面量保持官方；面向用户的产品名、应用标识、品牌资产保持 Drora（台账 76–79 已登记的身份项不动）。
+- **普查工具缺陷（新发现）**：台账 77 的服务字面量普查脚本（`service-literal-census.mjs`）把 `\n` 传进 POSIX ERE，被当成字母 `n`，凡是引号里带 n 的字面量全部漏掉（查出 1,306 个，实际 7,507 个）。本轮用修正版重查（脚本不入库；会话里的 `/tmp/wf-land/service-literal-census2.py`）。
+- **转换器占位补齐**（`scripts/upstream/transform-upstream-tree.mjs`；`scripts/test/upstream-s0-engine.test.mjs` 新增一组回归）：
+  - appId 的常量赋值形态（`const BIGMODEL_APP_ID = "zcode"`）与测试断言形态（`.get("appId"), "zcode"`）。此前转换树把 OAuth 的 appId 改成了 drora，下次同步重放回来登录即断；本仓一直是对的。
+  - 上游原文驼峰大小写的五个请求头 `X-ZCode-Session-Type`／`X-ZCode-Trace-ID`／`X-ZCode-Trace-Id`／`X-ZCode-Query-Source`／`X-ZCode-Agent`（原占位只有本仓手改出来的 `X-Zcode-*` 写法）。
+  - 模型请求的会话能力标签头 `x-zcode-session-features`／`X-ZCode-Session-Features`；官方命令端点的错误类别头 `X-ZCode-Official-Endpoint-Error`／`x-zcode-official-endpoint-error`。
+  - 分开拼接的 CUA 插件图标路径 `/zcode-cua/icon.png`；node_repl 宿主的管道名、worker 类别与进程标题 `zcode-node-repl-`，桥的注册表键 `zcode.node-repl.computer-use-bridge`；CUA 的 `_meta` 键前缀 `zcode.cua/`；文档与策略说明里不带引号的扩展键写法。
+- **本仓回官方**：
+  - 8 行请求头回到官方大小写；会话能力标签头与官方命令端点错误头共 20 个文件（源码 6 个、测试 4 个、文档与契约说明）。
+  - CUA 目标应用显示元的读取键 `CUA_TARGET_APP_DISPLAY_META_KEY` 等回到 `zcode.cua/…`：还原区 producer 发出的就是官方键，读侧此前是改名形态、读不到；涉及 contracts、core 与测试、文档共 10 个文件。
+  - 推荐提示词里两个 CUA 插件图标地址 `/drora-cua/icon.png` → `/zcode-cua/icon.png`（官方 CDN 对象目录，此前 404）。
+  - `docs/cua/windows-source-development.md` 两处包名改回真实包名 `@zcode/zcode-cua-plugin`（台账 76 记成「本仓包名」有误）。
+- **核对后不动**（内部标识或产品名）：`x-drora-keep-branch`（JSON schema 分支的内存标记）、`claim_drora_plan`（UI 内部动作类型）、`drora_origin_unresolved`（诊断值）、`drora_desktop`（呈现面枚举）、遥测指标与属性名、IPC 通道名、browser 桥的 `drora.node-repl.browser-control-bridge`（与官方键双挂，`specs/plugin-marketplaces.md` §5a 已登记）。
+- **对账**：官方转换树重生成（`theirs-transformed-b36`）后，文件级差异 481 → 478（新增的 2 个是台账 92 的签名还原件）。
+- **未跑**：网关对 `x-zcode-session-features` 的统计效果；官方站点插件经本地端点读取错误头的实机场景。
+- **门禁与落地**：见本条末尾的落地记录。
+
+### 落地记录（2026-11-30 晚，集成分支；台账 91、92、93）
+
+- **门禁（剥离 `ZCODE_*` 环境变量与 PATH 里的官方预装工具目录）**：根、CLI、UI、桌面 E2E 四道 typecheck 0 错；lint 801 警告 0 错误，与上一轮相同；全量 `architecture:check` 0 违规，`--changed` 0；CLI 全量测试相对基线新增失败 0（首跑有 3 条：9003 的迁移测试钉着「自己是最后一条」，9004 加在后面后改钉相对顺序，已修；另两条 `skill-catalog`、`workflow-fault-matrix.retry` 是满负载下的抖动，单独跑全绿）；node 单测只剩 `R1.3`（基线既有）；`test:drora` 1,711 通过、隔离组 24 通过、`test:engineering` 1,159 通过；CI 的 CLI bundle 本地镜像通过；`db:schema:check`、`docs:stale-phrases:check` 通过；转换器引擎回归 24 项全过（手工跑，不在门禁执行集里）。
+- **第三方声明**：全仓替换市场 id 时改到了 `packages/ui/src/lib/builtinSkillI18n.ts`——它是登记了内容哈希的第三方来源文件，`licenses check` 因此报「输入已变」；重生成声明（`third-party/inventory.json` 变 2 行）后通过。
+- **对账**：官方转换树重生成（`theirs-transformed-b36`），文件级差异 478 / 官方独有 6 / 本仓独有 7,829。
+- 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。

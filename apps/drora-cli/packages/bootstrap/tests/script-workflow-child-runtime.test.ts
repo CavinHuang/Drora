@@ -1246,7 +1246,7 @@ describe("script workflow child runtime — 子代理的技能清单", () => {
             priority: 1_000,
             scope: "system",
             source: "plugin",
-            pluginId: "browser-use@drora-plugins-official",
+            pluginId: "browser-use@zcode-plugins-official",
           },
         ],
       }),

@@ -1,4 +1,3 @@
-import { normalizeDroraOfficialMarketplace } from "./drora-marketplace-compat.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +12,7 @@ import type {
 } from "@drora/contracts";
 import { isOfficialMarketplaceId, ZCODE_OFFICIAL_PLUGIN_MARKETPLACE } from "@drora/contracts";
 import { DEFAULT_PLUGIN_MARKETPLACES, sanitizeDroraRuntimeEnv } from "@drora/shared";
+import { migrateLegacyOfficialMarketplaceStorage } from "./legacy-official-marketplace.js";
 import { loadPluginMcpServerDefinitions, resolvePluginMcpServers } from "./mcp.js";
 import {
   appendPluginSourceCleanupError,
@@ -352,6 +352,9 @@ export function loadKnownMarketplacesSync(storageRoot: string): KnownMarketplace
 export async function ensureDefaultPluginMarketplaces(
   storageRoot: string,
 ): Promise<KnownMarketplaceRecord[]> {
+  // 分歧台账 91（specs/plugin-marketplaces.md §16）：官方市场 id 回官方名之前落盘的目录与记录先迁过来，
+  // 否则下面的「补缺失的默认市场」会再追加一条官方 id 的记录，与改名期的旧记录并存。
+  await migrateLegacyOfficialMarketplaceStorage(storageRoot);
   const known = loadKnownMarketplacesSync(storageRoot);
   const existingIds = new Set(known.map((record) => record.id));
   const now = new Date().toISOString();
@@ -442,7 +445,6 @@ export async function addMarketplace(input: {
       signal: operationSignal,
     });
     throwIfPluginOperationAborted(operationSignal);
-    loaded.manifest = normalizeDroraOfficialMarketplace(loaded.manifest, input.trustedId);
     if (isOfficialMarketplaceId(loaded.manifest.name) && loaded.manifest.name !== input.trustedId) {
       throw new Error(
         `Cannot add a marketplace named "${loaded.manifest.name}": that id is reserved for the official marketplace.`,

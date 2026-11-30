@@ -402,9 +402,9 @@ it("reads project files with the startup project whitelist", async () => {
     userConfigPath: config,
     pluginStorageRoot: plugins,
     pluginRoots: [
-      { rootPath: official, marketplace: "drora-plugins-official", source: "official" },
+      { rootPath: official, marketplace: "zcode-plugins-official", source: "official" },
     ],
-    defaultEnabledPlugins: new Set(["offi@drora-plugins-official"]),
+    defaultEnabledPlugins: new Set(["offi@zcode-plugins-official"]),
     workingDirectory: root,
   });
   const servers = ["mine", "plugin:example:demo", "plugin:offi:pong", "proj"];
@@ -414,7 +414,7 @@ it("reads project files with the startup project whitelist", async () => {
     project,
     JSON.stringify({
       features: { mcp: false },
-      plugins: { enabled: false, suppressedBuiltins: ["offi@drora-plugins-official"] },
+      plugins: { enabled: false, suppressedBuiltins: ["offi@zcode-plugins-official"] },
       mcp: { servers: { proj: { command: "node" } } },
     }),
   );

@@ -108,7 +108,7 @@ export async function main() {
       });
 
       for (const [pluginId, expectedTitle] of [
-        ["documents@drora-plugins-official", "drora-mcp-documents"],
+        ["documents@zcode-plugins-official", "drora-mcp-documents"],
         [" Drora-Site@example-marketplace ", "drora-mcp-drora-site"],
         ["invalid/name@example-marketplace", "drora-mcp"],
       ]) {
@@ -130,7 +130,7 @@ export async function main() {
       const authorizedEnv = {
         ...process.env,
         NODE_ENV: "untrusted",
-        ZCODE_PLUGIN_ID: "computer-use@drora-plugins-official",
+        ZCODE_PLUGIN_ID: "computer-use@zcode-plugins-official",
         [ZCODE_CUA_BROKER_SOCKET_ENV_KEY]: brokerSocket,
         [DRORA_CUA_BROKER_TOKEN_ENV_KEY]: "test-scoped-token",
         ZCODE_CUA_PLUGIN_AUTHORITY: "test-official-authority",

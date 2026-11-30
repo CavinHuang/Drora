@@ -17,7 +17,7 @@ import type { DroraProtocolAgentServerContext } from "../src/drora-protocol/serv
 import { createWorkspaceDroraApp } from "../src/drora-protocol/workspace-model-runtime.js";
 import { createRegistryBackedTestApp } from "./helpers/registry-backed-test-app.js";
 
-const VISUALIZE_PLUGIN_ID = "visualize@drora-plugins-official";
+const VISUALIZE_PLUGIN_ID = "visualize@zcode-plugins-official";
 const VISUALIZE_SKILL = "visualize:visualize";
 const logger = {
   debug() {},

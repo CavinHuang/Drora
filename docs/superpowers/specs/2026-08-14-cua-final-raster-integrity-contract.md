@@ -87,7 +87,7 @@ drora-cua transport 同步绑定当前 frame → registry → 像素中心投影
    权威块排除在外，否则同一份权威出现在两处，第 7 条会把每一次带截图的观察全部拒掉。
 9. 拒绝面分两路，且不可合并：模型只拿到一句不含 `frame_id`、不含落盘路径的通用
    「重新截图」提示（被拒的帧不能反过来成为可用权威）；具体判据放在结果 `_meta`
-   的 `drora.cua/frame-integrity-rejections-v1` 上。宿主 `formatMcpToolResult` 只读
+   的 `zcode.cua/frame-integrity-rejections-v1` 上。宿主 `formatMcpToolResult` 只读
    一个特定 `_meta` 键、从不整体序列化 `_meta`，所以判据可诊断而不进模型上下文。
    判据不得只存在于函数局部变量：2026-09-11 真机上第 8 条被违反，判据被拒绝后即
    丢弃，于是「每一次带截图的观察都被自己的门禁否决」这种整条通道故障静默了一整天。

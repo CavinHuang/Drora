@@ -160,7 +160,7 @@ describe("official command endpoint", () => {
 
     const badToken = await call(env, "/api/v1/sites", { token: "forged" });
     expect(badToken.status).toBe(403);
-    expect(badToken.headers["x-drora-official-endpoint-error"]).toBe("invalid");
+    expect(badToken.headers["x-zcode-official-endpoint-error"]).toBe("invalid");
 
     for (const path of ["/api/v1/users/me", "/api/v1/sitesx", "/api/v1/sites/../mcp/usage", "/"]) {
       const res = await call(env, path);
@@ -233,7 +233,7 @@ describe("official command endpoint", () => {
 
     const res = await call(env, "/api/v1/sites/usage");
     expect(res.status).toBe(502);
-    expect(res.headers["x-drora-official-endpoint-error"]).toBe("network");
+    expect(res.headers["x-zcode-official-endpoint-error"]).toBe("network");
   });
 
   it("reports every deployment request to the observer of the token's session, whatever the result", async () => {

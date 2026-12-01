@@ -30,8 +30,8 @@ Windows 侧同名插件位于 `build/Release/ax_native.node`（helperAddonLoader
 
 ## 深度逆向产出
 
-完整的静态逆向产出（win32 PE 分析、mac Mach-O 符号全量清单、语义还原 C++ 源码
-`src/ax_native_win.cc`、机器可读证据档案）见 [`reverse/`](./reverse/)。
+完整的静态逆向产出（win32 PE 分析、mac Mach-O 符号全量清单、win32 多 TU C++17 源码
+`src/win/`、机器可读证据档案）见 [`reverse/`](./reverse/)。
 
 ## 静态分析发现
 

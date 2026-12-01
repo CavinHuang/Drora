@@ -299,8 +299,21 @@ jobs:
           retention-days: 7
 
   addon-parity:
-    name: Win32 addon rebuild + parity vs shipped binary (windows)
-    runs-on: windows-2022
+    name: Win32 addon rebuild + parity (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runs-on: windows-2022
+            cross: false
+          - arch: arm64
+            # W10 双架构前移（蓝图 §4.1）：优先走托管 windows-2022 校验/按需安装
+            # MSVC ARM64 交叉工具链，规避仓库无 windows-11-arm 配额导致作业立即取消的风险，
+            # 稳定产真 ARM64（PE 0xaa64）产物并过 PE 12-DLL 静态门禁；运行期由 Win11 ARM64 真机闭环。
+            runs-on: windows-2022
+            cross: true
+    runs-on: ${{ matrix.runs-on }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -310,22 +323,90 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
         shell: cmd
-      - name: Rebuild addon from restored source (MSVC + Windows SDK autodetect)
-        run: node packages/zcode-cua-helper/native/reverse/build-rebuilt.mjs
+      - name: Ensure MSVC ARM64 cross-compile toolset
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = (& $vswhere -latest -property installationPath).Trim()
+          if (-not $vsPath) { throw "Visual Studio installation not found" }
+          $arm64Cl = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Recurse -Filter "cl.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\arm64\\cl\.exe$' } |
+            Select-Object -First 1
+          if (-not $arm64Cl) {
+            Write-Host "Installing Microsoft.VisualStudio.Component.VC.Tools.ARM64 into $vsPath ..."
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            $p = Start-Process -FilePath $installer -ArgumentList @(
+              "modify", "--installPath", "`"$vsPath`"",
+              "--add", "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
+              "--quiet", "--norestart", "--wait"
+            ) -PassThru -Wait
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {
+              throw "vs_installer failed with exit code $($p.ExitCode)"
+            }
+            $arm64Cl = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Recurse -Filter "cl.exe" -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'Hostx64\\arm64\\cl\.exe$' } |
+              Select-Object -First 1
+          }
+          if (-not $arm64Cl) { throw "MSVC Hostx64\arm64 cl.exe still missing after install" }
+          Write-Host "ARM64 compiler ready: $($arm64Cl.FullName)"
+          $arm64SdkLib = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\Lib" -Recurse -Filter "user32.lib" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\um\\arm64\\user32\.lib$' } |
+            Select-Object -Last 1
+          if (-not $arm64SdkLib) { throw "Windows SDK ARM64 um/arm64/user32.lib missing" }
+          Write-Host "ARM64 Windows SDK lib ready: $($arm64SdkLib.FullName)"
+      - name: Ghost palette generated header parity gate
+        # 规格 specs/win32-cua-4.0.0-native-alignment.md §6 Layer 1 阻断门禁：
+        # 在编译原生插件前校验 src/win/ghost_palette_generated.h 与单一事实源
+        # data/ghost-shared-constants.json 完全一致，阻断调色板常量头漂移。
+        run: node packages/zcode-cua-helper/native/reverse/tools/gen-ghost-palette-header.mjs --check
+        shell: cmd
+      - name: Rebuild addon from source (${{ matrix.arch }}, MSVC + Windows SDK autodetect)
+        run: node packages/zcode-cua-helper/native/reverse/build-rebuilt.mjs --arch=${{ matrix.arch }}
+        shell: cmd
+      - name: PE 12-DLL static baseline gate (${{ matrix.arch }}, stage=w10)
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --stage w10
+        shell: cmd
+      - name: Native addon interface gate (97 exports)
+        if: "!matrix.cross"
+        run: node packages/zcode-cua-helper/tools/check-ax-native-interface.mjs packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node
+        shell: cmd
+        env:
+          AX_NATIVE_EXPECTED_WIN: "1"
+      - name: Helper runtime unit + W3 delivery machinery regressions
+        if: "!matrix.cross"
+        run: pnpm --filter @drora/drora-cua-helper-runtime test
+        shell: cmd
+      - name: Windows CUA packaging, runtime & lazy-launch bridge regressions
+        if: "!matrix.cross"
+        run: node --import tsx --test packages/services/test/windowsCuaPackaging.node-test.mjs packages/services/test/windowsCuaRuntime.node-test.mjs packages/services/test/cuaLazyLaunchBridge.node-test.mjs
         shell: cmd
       - name: Parity — read-only suite (57 checks)
+        if: "!matrix.cross"
         run: node packages/zcode-cua-helper/native/reverse/parity-native.mjs
         shell: cmd
         env:
           AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\build\Release\ax_native.node
+          AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
       - name: Parity — input/output matrix (123 cells)
+        if: "!matrix.cross"
         run: node packages/zcode-cua-helper/native/reverse/parity-native-matrix.mjs
         shell: cmd
         env:
           AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\build\Release\ax_native.node
-      - name: Rebuilt addon artifact
+          AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
+      - name: Fork chain E2E (default)
+        if: "!matrix.cross"
+        run: node packages/zcode-cua-helper/tools/e2e-fork-win.cjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node
+        shell: cmd
+      - name: Fork chain E2E (--ghost-flags)
+        if: "!matrix.cross"
+        run: node packages/zcode-cua-helper/tools/e2e-fork-win.cjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --ghost-flags
+        shell: cmd
+      - name: Rebuilt addon artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
-          name: ax-native-win-rebuilt
-          path: packages/zcode-cua-helper/native/reverse/build/Release/ax_native_win.node
+          name: ax-native-win-rebuilt-${{ matrix.arch }}
+          path: packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node
           retention-days: 7

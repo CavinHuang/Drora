@@ -6,10 +6,20 @@
     {
       "target_name": "ax_native_win",
       "sources": [
-        "src/ax_native_win.cc"
+        "src/win/ax_win_state.cc",
+        "src/win/guids_win.cc",
+        "src/win/ax_win_module.cc",
+        "src/win/ax_win_uia.cc",
+        "src/win/screen_capture_win.cc",
+        "src/win/surface_menu_win.cc",
+        "src/win/input_hook_win.cc",
+        "src/win/clipboard_win.cc",
+        "src/win/ghost_cursor_win.cc",
+        "src/win/app_launch_win.cc"
       ],
       "include_dirs": [
         "node_modules/node-addon-api",
+        "src/win",
         "<(win_sdk)/cppwinrt",
         "<(win_sdk)/um",
         "<(win_sdk)/shared"
@@ -22,6 +32,8 @@
         "VCCLCompilerTool": {
           "ExceptionHandling": 1,
           "AdditionalOptions": [
+            "/std:c++17",
+            "/W4",
             "/utf-8",
             "/permissive-"
           ]
@@ -35,18 +47,18 @@
               "VCLinkerTool": {
                 "AdditionalDependencies": [
                   "user32.lib",
-                  "shell32.lib",
+                  "gdi32.lib",
+                  "dwmapi.lib",
                   "advapi32.lib",
+                  "shell32.lib",
                   "ole32.lib",
                   "oleaut32.lib",
-                  "uiautomationcore.lib",
-                  "gdi32.lib",
-                  "d3d11.lib",
-                  "dxgi.lib",
                   "version.lib",
+                  "d3d11.lib",
                   "windowscodecs.lib",
-                  "windowsapp.lib",
-                  "runtimeobject.lib"
+                  "runtimeobject.lib",
+                  "uiautomationcore.lib",
+                  "uuid.lib"
                 ]
               }
             }

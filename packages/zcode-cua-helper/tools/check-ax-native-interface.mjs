@@ -68,7 +68,7 @@ let fail = 0;
 // ---- 1) 导出面 vs 预期清单 ----
 // W4 2026-11-11：win addon 用 win 清单（AX_NATIVE_EXPECTED_WIN=1 或 addon 路径含 win）
 const expectedName =
-  process.env.AX_NATIVE_EXPECTED_WIN === "1" || /ax_native_win\.node/i.test(addonPath)
+  process.env.AX_NATIVE_EXPECTED_WIN === "1" || /ax_native_win(?:_(?:x64|arm64))?\.node/i.test(addonPath)
     ? "ax-native-expected-win.txt"
     : "ax-native-expected.txt";
 const expectedPath = path.resolve(pkgRoot, "tools", expectedName);

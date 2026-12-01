@@ -8,7 +8,15 @@
 //   注入 configure,写进 build/config.gypi;desktop 已 electron 44.7.0,vendored
 //   0.6.3 addon 是 41 ABI,fork 宿主加载必败——W1 换装即换 44 ABI 产物)。
 //   需要本机 node ABI 时用 --abi=node 覆盖(WIN_ADDON_ABI=node)。
-import { rmSync, cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  rmSync,
+  cpSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -16,23 +24,56 @@ import { dirname, join } from "node:path";
 const root = dirname(fileURLToPath(import.meta.url));
 const gyp = join(root, "../../../../node_modules/node-gyp/bin/node-gyp.js");
 
+function parseFlagValue(flagName) {
+  const prefix = `${flagName}=`;
+  for (let i = 2; i < process.argv.length; i++) {
+    const arg = process.argv[i];
+    if (arg === flagName) return process.argv[i + 1];
+    if (arg.startsWith(prefix)) return arg.slice(prefix.length);
+  }
+  return undefined;
+}
+
+// —— 目标架构解析：--arch=x64|arm64 > WIN_ADDON_ARCH > 当前宿主 process.arch ——
+// W10 双架构前移决策：因 node-gyp/lib/configure.js 硬编码 buildDir=build/，每次仅按单一
+// 目标架构清理 build/ → configure → MSBuild 编译，完成后校验 PE Machine 头并归档复制到
+// out/<arch>/Release/ax_native_win.node，防止双架构编译互相覆写；同时保留最新
+// build/Release/ax_native_win.node 兼容本地单架构旧调用。
+const ARCH_SPECS = {
+  x64: { msbuildPlatform: "x64", peMachine: 0x8664 },
+  arm64: { msbuildPlatform: "ARM64", peMachine: 0xaa64 },
+};
+const rawArch = (parseFlagValue("--arch") ?? process.env.WIN_ADDON_ARCH ?? process.arch)
+  .trim()
+  .toLowerCase();
+const archSpec = ARCH_SPECS[rawArch];
+if (!archSpec) {
+  console.error(
+    `不支持的目标架构: ${JSON.stringify(rawArch)}（仅支持 x64 | arm64，可通过 --arch=x64|arm64 或 WIN_ADDON_ARCH 指定）`,
+  );
+  process.exit(1);
+}
+const targetArch = rawArch;
+
 // —— 目标 ABI 解析:--abi=node → 宿主 node;缺省/--abi=electron[:ver] → electron 头 ——
-const abiArgIdx = process.argv.indexOf("--abi");
-const abiArg = abiArgIdx >= 0 ? process.argv[abiArgIdx + 1] : process.env.WIN_ADDON_ABI;
+const abiArg = parseFlagValue("--abi") ?? process.env.WIN_ADDON_ABI;
 const ELECTRON_DEFAULT = "44.7.0";
 let configureAbiFlags = [];
 let abiLabel = `node(${process.version})`;
 if (abiArg !== "node") {
   const electronTarget =
-    abiArg && abiArg.startsWith("electron:") ? abiArg.slice("electron:".length)
-    : typeof abiArg === "string" && abiArg && abiArg !== "electron" ? abiArg
-    : ELECTRON_DEFAULT;
+    abiArg && abiArg.startsWith("electron:")
+      ? abiArg.slice("electron:".length)
+      : typeof abiArg === "string" && abiArg && abiArg !== "electron"
+        ? abiArg
+        : ELECTRON_DEFAULT;
   configureAbiFlags = [
     `--target=${electronTarget}`,
     "--dist-url=https://electronjs.org/headers",
   ];
   abiLabel = `electron(${electronTarget})`;
 }
+console.log("target arch:", targetArch, `(MSBuild Platform=${archSpec.msbuildPlatform})`);
 console.log("target ABI:", abiLabel);
 
 // node-addon-api 头是构建期依赖(不入库,gitignore 忽略 reverse/node_modules);
@@ -45,42 +86,69 @@ if (existsSync(addonApiSrc) && !existsSync(addonApiDst)) {
   console.log("staged node-addon-api from workspace root");
 }
 
-function detectWindowsSdk() {
-  const bases = [
-    "C:/Program Files (x86)/Windows Kits/10/Include",
-    "D:/Windows Kits/10/Include",
-    process.env.WindowsSdkDir ? process.env.WindowsSdkDir.replace(/\\/g, "/") + "/Include" : null,
+function compareSdkVersion(a, b) {
+  const pa = a.version.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.version.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return a.incDir.localeCompare(b.incDir);
+}
+
+function detectWindowsSdk(arch) {
+  const roots = [
+    "C:/Program Files (x86)/Windows Kits/10",
+    "D:/Windows Kits/10",
+    process.env.WindowsSdkDir ? process.env.WindowsSdkDir.replace(/\\/g, "/").replace(/\/+$/, "") : null,
   ].filter(Boolean);
-  const candidates = [];
-  for (const base of bases) {
-    if (!existsSync(base)) continue;
-    for (const ver of readdirSync(base)) {
-      const inc = `${base}/${ver}`;
-      if (existsSync(`${inc}/cppwinrt/winrt/Windows.Graphics.Capture.h`)) {
-        candidates.push(inc);
+  const withArchLib = [];
+  const fallback = [];
+  for (const kitRoot of roots) {
+    const incBase = `${kitRoot}/Include`;
+    if (!existsSync(incBase)) continue;
+    for (const ver of readdirSync(incBase)) {
+      const inc = `${incBase}/${ver}`;
+      if (!existsSync(`${inc}/cppwinrt/winrt/Windows.Graphics.Capture.h`)) continue;
+      // 交叉编译 arm64 时优先选择同时具备对应架构 Lib/<ver>/um/<arch>/user32.lib 的 SDK 版本，
+      // 返回 { incDir, version } 并同时传给 node-gyp -Dwin_sdk 与 MSBuild WindowsTargetPlatformVersion，
+      // 防止头文件与链接库错配不同 SDK 版本导致链接失败。
+      const entry = { incDir: inc, version: ver };
+      if (existsSync(`${kitRoot}/Lib/${ver}/um/${arch}/user32.lib`)) {
+        withArchLib.push(entry);
+      } else {
+        fallback.push(entry);
       }
     }
   }
-  candidates.sort(); // 字典序即版本序,取最新
-  return candidates.at(-1) ?? null;
+  withArchLib.sort(compareSdkVersion);
+  fallback.sort(compareSdkVersion);
+  return withArchLib.at(-1) ?? fallback.at(-1) ?? null;
 }
 
-const sdk = detectWindowsSdk();
+const sdk = detectWindowsSdk(targetArch);
 if (!sdk) {
   console.error(
     "未找到含 cppwinrt 的 Windows SDK(需要 10.0.19041+ 与 Windows.Graphics.Capture 头)",
   );
   process.exit(1);
 }
-console.log("Windows SDK:", sdk);
+console.log("Windows SDK:", sdk.incDir, `(version=${sdk.version})`);
 
 rmSync(join(root, "build"), { recursive: true, force: true });
 // configure 全量生成 vcxproj（含 mac 目标——win 机上不可编），随后绕过
 // node-gyp build（它对 binding.sln 全量构建，mac 目标在 win 机必败），
 // 直接以 MSBuild 只编 ax_native_win.vcxproj。
 {
-  const r = spawnSync(process.execPath, [gyp, "configure", `-Dwin_sdk=${sdk}`, ...configureAbiFlags],
-    { stdio: "inherit", cwd: root });
+  const configureArgs = [
+    gyp,
+    "configure",
+    `--arch=${targetArch}`,
+    ...configureAbiFlags,
+    `-Dwin_sdk=${sdk.incDir}`,
+  ];
+  const r = spawnSync(process.execPath, configureArgs, { stdio: "inherit", cwd: root });
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
@@ -114,16 +182,74 @@ function findMsbuild() {
   return null;
 }
 
+function readPeMachine(filePath) {
+  const buf = readFileSync(filePath);
+  if (buf.length < 0x40 || buf.readUInt16LE(0) !== 0x5a4d) {
+    throw new Error(`非法 PE 文件（缺少 MZ 头）: ${filePath}`);
+  }
+  const peOffset = buf.readUInt32LE(0x3c);
+  if (peOffset + 6 > buf.length || buf.readUInt32LE(peOffset) !== 0x00004550) {
+    throw new Error(`非法 PE 文件（缺少 PE\\0\\0 签名）: ${filePath}`);
+  }
+  return buf.readUInt16LE(peOffset + 4);
+}
+
 const msbuild = findMsbuild();
 if (!msbuild) {
   console.error("未找到 MSBuild.exe（vswhere 与常见安装位均未命中）");
   process.exit(1);
 }
-console.log("MSBuild:", msbuild);
+console.log("MSBuild:", msbuild, `(WindowsTargetPlatformVersion=${sdk.version})`);
 {
   const vcxproj = join(root, "build", "ax_native_win.vcxproj");
-  const r = spawnSync(msbuild, [vcxproj, "/p:Configuration=Release;Platform=x64", "/m", "/nodeReuse:false"],
-    { stdio: "inherit", cwd: root });
+  const r = spawnSync(
+    msbuild,
+    [
+      vcxproj,
+      `/p:Configuration=Release;Platform=${archSpec.msbuildPlatform}`,
+      `/p:WindowsTargetPlatformVersion=${sdk.version}`,
+      "/m",
+      "/nodeReuse:false",
+    ],
+    { stdio: "inherit", cwd: root },
+  );
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
-console.log("rebuilt:", join(root, "build/Release/ax_native_win.node"), `(${abiLabel})`);
+
+// 定位 MSBuild 产物（node-gyp 标准落位为 build/Release/ax_native_win.node；
+// 兼容部分 MSBuild 交叉模板输出到 build/<Platform>/Release/ 的情况）。
+const builtCandidates = [
+  join(root, "build", "Release", "ax_native_win.node"),
+  join(root, "build", archSpec.msbuildPlatform, "Release", "ax_native_win.node"),
+];
+const builtPath = builtCandidates.find((p) => existsSync(p));
+if (!builtPath) {
+  console.error(`编译后未找到产物: ${builtCandidates.join(" 或 ")}`);
+  process.exit(1);
+}
+
+// 内置 PE Machine 头校验（x64=0x8664, arm64=0xaa64），防止交叉编译静默产出错架构二进制。
+const actualMachine = readPeMachine(builtPath);
+if (actualMachine !== archSpec.peMachine) {
+  console.error(
+    `PE Machine 校验失败: 预期 ${targetArch}=0x${archSpec.peMachine.toString(16)}, 实际=0x${actualMachine.toString(16)} (${builtPath})`,
+  );
+  process.exit(1);
+}
+
+// 确保 build/Release/ax_native_win.node 保留最新一次编译产物（兼容旧单架构调用），
+// 并归档复制到 out/<arch>/Release/ax_native_win.node 防双架构编译互相覆写。
+const compatPath = join(root, "build", "Release", "ax_native_win.node");
+if (builtPath !== compatPath) {
+  mkdirSync(dirname(compatPath), { recursive: true });
+  copyFileSync(builtPath, compatPath);
+}
+const archivePath = join(root, "out", targetArch, "Release", "ax_native_win.node");
+mkdirSync(dirname(archivePath), { recursive: true });
+copyFileSync(builtPath, archivePath);
+
+console.log(
+  `PE Machine verified: 0x${actualMachine.toString(16)} (${targetArch})`,
+);
+console.log("archived:", archivePath, `(${abiLabel})`);
+console.log("rebuilt:", compatPath, `(${abiLabel})`);

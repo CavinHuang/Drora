@@ -9,7 +9,8 @@
 | --------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `win32-static-analysis.md`        | win32 PE64 分析:导入表(实现路径证据)、JS 导出面、参数校验消息表、错误码、与 helper 契约的交叉验证    |
 | `mac-static-analysis.md`          | mac Mach-O 分析:源文件布局(5 个 .mm)、137 个 NAPI 入口全集、AsyncWorker 类、PiP 栈语义、5 个 ObjC 类 |
-| `src/ax_native_win.cc`            | win32 语义还原 C++ 源码(N-API 注册表 + 各能力域实现,逐段标注证据来源)                                |
+| `src/win/`                        | win32 多 TU 原生 C++17 源码工程（10 `.cc` + 3 `.h`，含 `SafeAsyncWorker`、`guids_win.cc` 与 97 导出注册表；详见 `specs/win32-cua-4.0.0-native-alignment.md`） |
+| `tools/gen-ghost-palette-header.mjs` | Ghost 调色板常量头生成器（由 `data/ghost-shared-constants.json` 生成 `src/win/ghost_palette_generated.h`，支持 `--check` 校验） |
 | `data/win32-pe-analysis.json`     | PE 导出表/导入表/符号(机器可读)                                                                      |
 | `data/win32-strings.txt`          | win32 全部 ASCII 字符串(1260 条)                                                                     |
 | `data/mac-napi-functions.json`    | mac NAPI 函数清单(96 匿名命名空间 + 41 file-static)                                                  |
@@ -18,7 +19,7 @@
 
 ## 证据链方法
 
-每个还原结论按四级证据标注(见 `src/ax_native_win.cc` 头注):
+每个还原结论按四级证据标注(见 `specs/win32-cua-4.0.0-native-alignment.md` 与 `src/win/` 各模块头注):
 
 - **[S] 字符串**:参数校验消息(如 `clickAtPoint(x, y, button, clicks, modifiers?) expects …`)
   直接编码了参数解析逻辑;注册属性名集合即 JS 导出面;错误码与结构键定义返回契约。
@@ -35,11 +36,10 @@ win32 侧 release 剥离了符号,但 PDB 路径字符串证实上游源文件
 
 ## 重编译与能力对齐(第五轮,2026-09-22)
 
-`src/ax_native_win.cc` 已从报告级骨架推进为**可编译、能力对齐**的重建版:
+win32 侧源码现已退役历史单文件补丁链，拆分为 `src/win/` 下的多 TU 原生 C++17 工程（10 `.cc` + 3 `.h`），可编译并与官方 97 导出面行为对齐：
 
-- 编译:`node build-rebuilt.mjs`(node-gyp + VS2022,链接 user32/shell32/advapi32/
-  ole32/oleaut32/uiautomationcore/dwmapi;node-addon-api 以 seed 依赖放本目录
-  node_modules)。产物 `build/Release/ax_native_win.node`(约 240KB)。
+- 编译:`node build-rebuilt.mjs`(node-gyp + VS2022 + `/std:c++17 /W4`, `binding.gyp` 收敛 12 标准 DLL + 静态 `uuid.lib`，动态加载 `DwmGetWindowAttribute` 与 `Shcore.dll!GetDpiForMonitor`；`node-addon-api` 以 seed 依赖放本目录
+  node_modules)。产物 `build/Release/ax_native_win.node`（及按架构归档产物）。
 - 验收:`node parity-native.mjs` —— 原版与重编译版双加载、57 项能力逐项对比,
   **57/57 MATCH**(只读套件):49 个导出面、18 项参数校验(TypeError 消息逐字)、
   displays/cursor/dpiAwarenessInfo/listApplications/listWindows/probeWindows
@@ -126,9 +126,8 @@ win32 侧 release 剥离了符号,但 PDB 路径字符串证实上游源文件
 
 ## 还原边界(如实声明)
 
-- `src/ax_native_win.cc` 是**语义还原**:结构、导出面、参数契约、系统调用路径
-  与字符串/导入表证据一致;但结构体字段次序、UIA CacheRequest 精确属性集、
-  PNG 编码器参数等字节级细节不可从导入表证实(需反汇编)。
+- `src/win/` 多 TU 工程（W10 起取代历史单文件实现并退役旧单文件生成器）是**语义对齐实现**:结构、97 导出面、参数契约、系统调用路径
+  与字符串/导入表/真机实测证据一致;具体 W10–W17 分阶段对齐规范与受控边界见 `specs/win32-cua-4.0.0-native-alignment.md`。
 - 官方 DigiCert 代码签名不可复现;重编译产物与原版二进制**不做字节等价声明**。
 - win32 发行面是 0.5.13 的 Windows 子集(约 45 导出);mac 为全量(117 导出)。
   运行时仍使用原版二进制(`build/Release/ax_native.node`),本源码供阅读、

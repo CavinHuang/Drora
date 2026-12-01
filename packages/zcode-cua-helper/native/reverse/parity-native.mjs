@@ -20,7 +20,9 @@ const ORIG =
   process.env.AX_NATIVE_ORIG ??
   "D:/software/zcode/resources/tools/cua-helper/build/Release/ax_native.node";
 const ORIG_FINAL = existsSync(ORIG) ? ORIG : shippedCopy;
-const REBUILT = "./build/Release/ax_native_win.node";
+const REBUILT = process.env.AX_NATIVE_REBUILT
+  ? pathResolve(process.env.AX_NATIVE_REBUILT)
+  : pathResolve(import.meta.dirname, "./build/Release/ax_native_win.node");
 const base = pathToFileURL(import.meta.dirname + "/").href;
 const req = createRequire(base);
 
@@ -124,7 +126,7 @@ const shape = (v) =>
         { encoding: "utf8" },
       );
     const origDpi = probeDpi(ORIG_FINAL);
-    const restDpi = probeDpi(pathResolve(import.meta.dirname, REBUILT));
+    const restDpi = probeDpi(REBUILT);
     check("dpiAwarenessInfo", origDpi === restDpi, `orig=${origDpi} rest=${restDpi}`);
   }
   check(

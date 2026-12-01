@@ -13,8 +13,10 @@
 //   5. shutdown 控制消息（stdin JSON 行，无 IPC 通道时的控制面）→ 子进程退出。
 //
 // 用法（packages/zcode-cua-helper/ 下）：
-//   node tools/e2e-fork-win.cjs [--command <electron.exe>] [--timeout-ms 60000]
+//   node tools/e2e-fork-win.cjs [--addon <path>] [--command <electron.exe>] [--timeout-ms 60000] [--ghost-flags]
 // 缺省 command=../../node_modules/electron/dist/electron.exe（desktop 44.7.0 宿主同源）。
+// 缺省 addon=contract.nativeAddonsByArch?.[process.arch] ?? contract.nativeAddon，并无论是否传 --addon
+// 均显式注入 ZCODE_CUA_HELPER_ADDON（与生产 Host windowsCuaDevHelperHost.ts:327 保持同源）。
 
 "use strict";
 
@@ -30,8 +32,13 @@ const DEFAULT_ELECTRON = path.resolve(PKG_DIR, "..", "..", "node_modules", "elec
 const CONTROL_PROTOCOL = "zcode-cua-windows-dev/v1";
 
 function argOf(name) {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? process.argv[i + 1] : undefined;
+  const prefix = `${name}=`;
+  for (let i = 2; i < process.argv.length; i += 1) {
+    const a = process.argv[i];
+    if (a === name) return process.argv[i + 1];
+    if (a.startsWith(prefix)) return a.slice(prefix.length);
+  }
+  return undefined;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,6 +46,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const command = argOf("--command") || DEFAULT_ELECTRON;
   const timeoutMs = Number(argOf("--timeout-ms") || 60000);
+  const addonArg = argOf("--addon");
   // --ghost-flags：argv 携官方 ghost 双旗（0.6.5 契约 5-6 args 形态）——
   // allowedFlags 过滤后 positional 恒 4，起链应与 4-arg 基线一致。
   const ghostFlags = process.argv.includes("--ghost-flags")
@@ -47,7 +55,12 @@ async function main() {
   const contract = pkg.droraCuaRuntime && pkg.droraCuaRuntime.windows;
   if (!contract) throw new Error("runtime package.json 缺 droraCuaRuntime.windows 契约块");
   const entryPath = path.join(RUNTIME_ROOT, contract.entry);
-  const addonPath = path.join(RUNTIME_ROOT, contract.nativeAddon);
+  const defaultRelAddon =
+    (contract.nativeAddonsByArch && contract.nativeAddonsByArch[process.arch]) ||
+    contract.nativeAddon;
+  const addonPath = addonArg
+    ? path.resolve(addonArg)
+    : path.join(RUNTIME_ROOT, defaultRelAddon);
   for (const p of [command, entryPath, addonPath]) {
     if (!fs.existsSync(p)) throw new Error(`链路文件缺失: ${p}`);
   }
@@ -58,11 +71,12 @@ async function main() {
     console.log(`[e2e] ${name}${detail !== undefined ? " — " + detail : ""}`);
   };
 
-  step(`recipe: command=${path.basename(command)} entry=${contract.entry} addon=${contract.nativeAddon} v${pkg.version}`);
+  step(`recipe: command=${path.basename(command)} entry=${contract.entry} addon=${addonPath} v${pkg.version}`);
 
   // fork：argv 契约 = [entry, (--ghost 双旗…), --socket, pipe, --parent-pid, pid]（positional 恰 4）
+  // W10 对齐生产 Host（windowsCuaDevHelperHost.ts:327）：无论是否传 --addon，均显式注入 ZCODE_CUA_HELPER_ADDON。
   const child = spawn(command, [entryPath, ...ghostFlags, "--socket", pipe, "--parent-pid", String(process.pid)], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ZCODE_CUA_HELPER_ADDON: addonPath },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });

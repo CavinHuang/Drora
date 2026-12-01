@@ -14,8 +14,13 @@
 //
 // 用法：node tools/parity-helper-js.mjs [--official <官方 Helper 可执行文件>] [--update-baseline]
 //       [--hunks [模块名…]] [--max-hunks N] [--hunk-width N] [--json <文件>]
+//       [--windows [--official <官方 Windows 包内 dist/windows-helper.js>]]
 //   缺省官方路径是本机 /Applications/ZCode.app 随包 Helper；不在时打印 SKIP 并以 0 退出（CI 无此前提）。
 //   --hunks 不带模块名时打印全部非 EQUAL 模块的差异 hunk。
+//   --windows 对照 Windows 发行包（ZCode-<ver>-win-{arm64,x64}.exe 解包出的 resources/tools/cua-helper/dist/
+//   windows-helper.js，明文 ESM，不走 SEA 提取）：本仓入口换成 src/windows-helper.ts、与 build.mjs 同选项
+//   （ESM、无 define），基线独立为 parity-helper-js-windows-baseline.json。Windows 专属模块
+//   （native/win.js、broker/server/windowsSystemSurface.js…）只在这条入口下装配，台账 98 起纳入门禁。
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,7 +43,9 @@ export const CATEGORIES = {
 
 export const DEFAULT_OFFICIAL_HELPER =
   "/Applications/ZCode.app/Contents/Resources/cua-helper/ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use";
+export const DEFAULT_OFFICIAL_WINDOWS_HELPER = "/tmp/zcode-official-400/arm64-extract/resources/tools/cua-helper/dist/windows-helper.js";
 const BASELINE_PATH = join(packageRoot, "tools", "parity-helper-js-baseline.json");
+const WINDOWS_BASELINE_PATH = join(packageRoot, "tools", "parity-helper-js-windows-baseline.json");
 const MODULE_HEADER = /^\/\/ (\S+\.(?:js|mjs|cjs|ts|mts))\s*$/;
 const RENAME_SUFFIX = /^([a-z][A-Za-z0-9$_]*?[a-zA-Z$_])(\d+)$/;
 
@@ -47,6 +54,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--official") args.official = argv[++i];
+    else if (a === "--windows") args.windows = true;
     else if (a === "--update-baseline") args.updateBaseline = true;
     else if (a === "--json") args.json = argv[++i];
     else if (a === "--max-hunks") args.maxHunks = Number(argv[++i]);
@@ -314,7 +322,8 @@ function verdictOf(officialTokens, oursTokens) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const officialPath = args.official ?? DEFAULT_OFFICIAL_HELPER;
+  const officialPath = args.official ?? (args.windows ? DEFAULT_OFFICIAL_WINDOWS_HELPER : DEFAULT_OFFICIAL_HELPER);
+  const baselinePath = args.windows ? WINDOWS_BASELINE_PATH : BASELINE_PATH;
   if (!existsSync(officialPath)) {
     console.log(`[SKIP] Helper JS 静态对照：官方 Helper 不在 ${officialPath}（静态段依赖本机官方发行包；不计入通过）`);
     return 0;
@@ -327,6 +336,7 @@ async function main() {
     buildId: "",
   };
   try {
+    if (args.windows) throw new Error("windows: no plist");
     const plist = resolve(officialPath, "../../Info.plist");
     const read = (key) => execFileSync("plutil", ["-extract", key, "raw", "-o", "-", plist], { encoding: "utf8" }).trim();
     officialInfo.version = read("CFBundleShortVersionString");
@@ -334,25 +344,43 @@ async function main() {
   } catch {
     // plist 读不到不阻断对照：版本 define 回落到 0.0.0，会在指纹上体现。
   }
+  if (args.windows) {
+    // Windows 发行包没有 plist；版本取同目录 runtime-manifest.json 的 packageVersion（官方 4.0.0 = 0.6.6）。
+    try {
+      const manifest = JSON.parse(readFileSync(resolve(officialPath, "../../runtime-manifest.json"), "utf8"));
+      officialInfo.version = `${manifest.packageVersion ?? ""}`.trim();
+      officialInfo.buildId = `win32-${manifest.arch ?? "?"}`;
+    } catch {
+      // manifest 读不到不阻断对照。
+    }
+  }
 
-  const officialText = extractOfficialPayload(binary);
-  // 本仓入口：与 build-cua-helper-app.mjs 相同的 esbuild 选项，只是不压缩；define 取发行 profile
-  // （版本号取官方 plist 的值，dev 常量折叠为 false，未签名发射门按分发 profile 折叠为 true）。
+  // 官方载荷：macOS SEA 从二进制提取；Windows 发行包是明文 ESM 文件，整文件即载荷。
+  const officialText = args.windows ? binary.toString("utf8") : extractOfficialPayload(binary);
+  // 本仓入口：与 build-cua-helper-app.mjs（macOS SEA）／build.mjs（Windows）相同的 esbuild 选项，只是不压缩；
+  // macOS 的 define 取发行 profile（版本号取官方 plist 的值，dev 常量折叠为 false，未签名发射门按分发 profile
+  // 折叠为 true），Windows 入口 build.mjs 本就不注入 define。
   const oursResult = await build({
     bundle: true,
-    entryPoints: [join(packageRoot, "src", "helper-sea-entry.ts")],
-    format: "cjs",
+    entryPoints: [
+      join(packageRoot, "src", args.windows ? "windows-helper.ts" : "helper-sea-entry.ts"),
+    ],
+    format: args.windows ? "esm" : "cjs",
     platform: "node",
     target: "node24",
     write: false,
     outfile: join(packageRoot, "dist-cua-helper", ".parity-readable.cjs"),
     legalComments: "none",
     minify: false,
-    define: {
-      __DRORA_CUA_HELPER_VERSION__: JSON.stringify(officialInfo.version || "0.0.0"),
-      __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__: "false",
-      __DRORA_CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER__: "true",
-    },
+    ...(args.windows
+      ? {}
+      : {
+          define: {
+            __DRORA_CUA_HELPER_VERSION__: JSON.stringify(officialInfo.version || "0.0.0"),
+            __ZCODE_LOCAL_DEVELOPMENT_RUNTIME__: "false",
+            __DRORA_CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER__: "true",
+          },
+        }),
     external: ["sharp", "koffi", "ax_native.node"],
     absWorkingDir: packageRoot,
     logLevel: "silent",
@@ -372,7 +400,7 @@ async function main() {
     }),
   );
 
-  const baseline = existsSync(BASELINE_PATH) ? JSON.parse(readFileSync(BASELINE_PATH, "utf8")) : { schemaVersion: 1, official: null, modules: {} };
+  const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : { schemaVersion: 1, official: null, modules: {} };
   const failures = [];
   const rows = [];
   for (const entry of results) {
@@ -426,8 +454,8 @@ async function main() {
         console.log(`[baseline] ${previous ? "更新指纹" : "新登记"} ${row.name}（${row.verdict}）`);
       }
     }
-    writeFileSync(BASELINE_PATH, `${JSON.stringify(next, null, 2)}\n`);
-    console.log(`baseline 已更新：${BASELINE_PATH}（新登记条目类别为 pending-ruling，入库前须复核改类）`);
+    writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`);
+    console.log(`baseline 已更新：${baselinePath}（新登记条目类别为 pending-ruling，入库前须复核改类）`);
   }
 
   const counts = { EQUAL: 0, REORDER: 0, DIFF: 0, "ONLY-IN-OFFICIAL": 0, "ONLY-IN-OURS": 0 };

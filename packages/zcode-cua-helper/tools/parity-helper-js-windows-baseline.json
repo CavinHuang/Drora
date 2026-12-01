@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "official": {
+    "sha256": "4e7577a0dabd86341ffd6e0e672719c0d8cb994388bc368796252d6d2d8ceff3",
+    "size": 1353913,
+    "version": "0.6.6",
+    "buildId": "win32-arm64"
+  },
+  "modules": {
+    "broker/server/brokerServer.js": {
+      "verdict": "DIFF",
+      "category": "build-profile",
+      "reason": "官方两端自身构建差：GracefulStopTimeoutError 的类字段声明 `safeRetryReady;` 在官方 macOS SEA 载荷里有、官方 Windows 包 windows-helper.js 里没有（同一 producer 源在两条构建线下 emit 不同）。本仓源码跟随 macOS 形态（macOS 对照判 EQUAL），Windows 对照下多 2 token；为 Windows 对照改源码会破 macOS 对照，故登记不动（台账 98）",
+      "fingerprint": "2991a73b3a42d37dd335adf25b0cc1a7d4b780274cbf056520ebbb2e824da7ff"
+    },
+    "broker/server/helperAddonLoader.js": {
+      "verdict": "DIFF",
+      "category": "intentional",
+      "reason": "与 macOS 基线同一条有意分歧（指纹 8440325293… 相同）：darwin 开发态 addon 解析回退（IN_TREE_ADDON_REL_DARWIN + resolveDarwinRepoAddonPath）；官方只认打包路径，跟随官方会让仓库内开发态取不到 mac addon，属会丢本仓特性；spec §五／§九",
+      "fingerprint": "84403252937d1786de56dab9c769a3d7edf9b7ffc8538e1ee7f51c77510de2fa"
+    }
+  }
+}

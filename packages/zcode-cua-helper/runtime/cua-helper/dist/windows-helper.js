@@ -19808,9 +19808,9 @@ var CUA_HELPER_BUNDLE_IDS = /* @__PURE__ */ new Set([
   HELPER_BUNDLE_ID,
   DEV_CUA_HELPER_BUNDLE_ID
 ]);
-var HELPER_ADDON_ENV = "ZCODE_CUA_HELPER_ADDON";
 var HELPER_DISABLE_MULTI_CURSOR_OVERLAY_ARG = "--disable-multi-cursor-overlay";
 var HELPER_GHOST_CURSOR_OVERLAY_ARG = "--ghost-cursor-overlay";
+var HELPER_ADDON_ENV = "ZCODE_CUA_HELPER_ADDON";
 
 // src/broker/shared/cua-env.ts
 var ZCODE_CUA_DEV_MODE_ENV_KEY = "ZCODE_CUA_DEV_MODE";
@@ -19837,8 +19837,8 @@ function isUnauthenticatedLocalDevRequested(env = process.env) {
 }
 
 // src/broker/server/helperAddonLoader.ts
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 var PACKAGED_ADDON_BASENAME = "ax_native.node";
@@ -19952,7 +19952,6 @@ function startLauncherLivenessWatchdog(launcherPid, onLauncherGone, options = {}
 // src/broker/server/helperMain.ts
 import { appendFileSync, existsSync as existsSync2, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname as dirname4, isAbsolute as isAbsolute3, join as join6 } from "node:path";
-import process2 from "node:process";
 
 // src/broker/server/macosSystemCommands.ts
 var MACOS_SYSTEM_COMMANDS = {
@@ -19999,134 +19998,11 @@ function withGhostCursorSessionLifecycle(effects, options) {
   };
 }
 
-// src/broker/server/cuaAppIdentity.ts
-var SAFE_BUNDLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/u;
-var SAFE_APP_IDENTIFIER = /^[A-Za-z0-9].{0,254}$/u;
-function canonicalizeCuaBundleId(value, options = {}) {
-  const bundleId = value.trim();
-  const pattern = options.loose ? SAFE_APP_IDENTIFIER : SAFE_BUNDLE_ID;
-  if (!pattern.test(bundleId)) {
-    throw new Error(`Invalid CUA app bundle identifier: ${JSON.stringify(value)}`);
-  }
-  return bundleId;
-}
-function cuaBundleIdKey(value, options = {}) {
-  return canonicalizeCuaBundleId(value, options).toLowerCase();
-}
-function shapeIndependentBundleKey(value, options) {
-  try {
-    return cuaBundleIdKey(value, options);
-  } catch {
-    return value.trim().toLowerCase();
-  }
-}
-function cuaBundleIdsEqual(left, right, options = {}) {
-  if (!left || !right) return false;
-  return shapeIndependentBundleKey(left, options) === shapeIndependentBundleKey(right, options);
-}
-function validPid(value) {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
-}
-var PINNED_PID_IDENTITY_ATTEMPTS = 5;
-var PINNED_PID_IDENTITY_RETRY_MS = 25;
-function bundleOf(app) {
-  if (typeof app?.bundle_id !== "string" || !app.bundle_id.trim()) return null;
-  try {
-    return canonicalizeCuaBundleId(app.bundle_id, { loose: true });
-  } catch {
-    return null;
-  }
-}
-async function applications(source, method) {
-  try {
-    return await source.listApplications();
-  } catch (error512) {
-    throw permissionDenied(
-      `${method}: target app identity lookup failed; refusing the action (${error512 instanceof Error ? error512.message : String(error512)}).`
-    );
-  }
-}
-function appMatchesRef(app, appRef) {
-  if (validPid(appRef.pid) && app.pid !== appRef.pid) return false;
-  if (appRef.bundle_id?.trim()) {
-    let expectedBundleId;
-    try {
-      expectedBundleId = canonicalizeCuaBundleId(appRef.bundle_id, {
-        loose: true
-      });
-    } catch {
-      return false;
-    }
-    if (!cuaBundleIdsEqual(bundleOf(app), expectedBundleId, { loose: true })) return false;
-  }
-  if (appRef.name?.trim()) {
-    const expectedName = appRef.name.trim().toLocaleLowerCase();
-    if (app.name?.trim().toLocaleLowerCase() !== expectedName) return false;
-  }
-  return true;
-}
-async function resolveAppRefIdentity(source, appRef, method) {
-  if (!validPid(appRef.pid) && !appRef.bundle_id?.trim() && !appRef.name?.trim()) {
-    return null;
-  }
-  if (validPid(appRef.pid) && source.applicationInfo) {
-    let direct = null;
-    for (let attempt = 0; attempt < PINNED_PID_IDENTITY_ATTEMPTS; attempt += 1) {
-      try {
-        direct = await source.applicationInfo(appRef);
-      } catch (error512) {
-        throw permissionDenied(
-          `${method}: target app identity lookup failed; refusing the action (${error512 instanceof Error ? error512.message : String(error512)}).`
-        );
-      }
-      if (direct || attempt + 1 === PINNED_PID_IDENTITY_ATTEMPTS) break;
-      await new Promise((resolve2) => setTimeout(resolve2, PINNED_PID_IDENTITY_RETRY_MS));
-    }
-    if (!direct || !appMatchesRef(direct, appRef)) return null;
-    const bundleId = bundleOf(direct);
-    if (!validPid(direct.pid) || !bundleId) return null;
-    return {
-      pid: direct.pid,
-      bundle_id: bundleId,
-      name: direct.name?.trim() || null,
-      active: direct.active === true
-    };
-  }
-  const candidates = (await applications(source, method)).filter((app) => appMatchesRef(app, appRef)).flatMap((app) => {
-    const bundleId = bundleOf(app);
-    if (!validPid(app.pid) || !bundleId) return [];
-    return [
-      {
-        pid: app.pid,
-        bundle_id: bundleId,
-        name: app.name?.trim() || null,
-        active: app.active === true
-      }
-    ];
-  });
-  const unique = [
-    ...new Map(
-      candidates.map((candidate) => [`${candidate.pid}\0${candidate.bundle_id}`, candidate])
-    ).values()
-  ];
-  if (unique.length === 1) return unique[0];
-  if (validPid(appRef.pid)) return null;
-  const active = unique.filter((candidate) => candidate.active === true);
-  return active.length === 1 ? active[0] : null;
-}
-async function resolvePidBundleId(source, pid, method) {
-  return (await resolvePidIdentity(source, pid, method))?.bundle_id ?? null;
-}
-async function resolvePidIdentity(source, pid, method) {
-  if (!validPid(pid)) return null;
-  return resolveAppRefIdentity(source, { pid }, method);
-}
-
 // src/broker/server/brokerServer.ts
-import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open as open2, readFile, stat, unlink } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { dirname as dirname2 } from "node:path";
+import { randomBytes } from "node:crypto";
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 
 // src/native/windows-operation-request.ts
@@ -20599,7 +20475,7 @@ function serializeResponse(response) {
   return `${JSON.stringify(response)}
 `;
 }
-async function dispatchRequest(backend, request) {
+async function dispatchRequest(backend, request, callId = String(request.id)) {
   if (!isBrokerMethod(request.method)) {
     return errorResponse(
       request.id,
@@ -20617,7 +20493,7 @@ async function dispatchRequest(backend, request) {
   }
   try {
     const result = await runWindowsOperationRequest(
-      String(request.id),
+      callId,
       request.method,
       request.params,
       async () => handler(request.params)
@@ -20657,7 +20533,7 @@ function currentBrokerRequestActionTitle() {
   return brokerRequestScopeStorage.getStore()?.actionTitle ?? null;
 }
 function brokerRequestScopeFromParams(params) {
-  const context = params?.pip_session_context;
+  const context = params.pip_session_context;
   if (typeof context !== "object" || context === null)
     return { sessionId: null, actionTitle: null };
   const record2 = context;
@@ -21245,16 +21121,16 @@ var CuaPermissionBrokerServer = class {
       return;
     }
     const conn = {
-      authenticated: false,
-      authRole: null,
-      peerVerdict: typeof peerVerdict === "object" ? peerVerdict : null,
+      authenticated: true,
+      authRole: "tool",
       closeAfterWrite: false,
       processing: Promise.resolve(),
       closed: false,
       authenticateRequestsAdmitted: 0,
       businessRequestsAdmitted: 0,
       connectionId: randomBytes(8).toString("hex"),
-      identity: null
+      identity: null,
+      peerVerdict: typeof peerVerdict === "object" ? peerVerdict : null
     };
     this.connections.set(socket, conn);
     this.noteActivity();
@@ -21457,11 +21333,11 @@ var CuaPermissionBrokerServer = class {
         return errorResponseFromException(request.id, error512);
       }
     }
-    const requestScope = brokerRequestScopeFromParams(request.params);
+    const scope = brokerRequestScopeFromParams(request.params);
     const work = runWithBrokerRequestSession(
-      requestScope.sessionId,
-      requestScope.actionTitle,
-      () => dispatchRequest(this.backend, request)
+      scope.sessionId,
+      scope.actionTitle,
+      () => dispatchRequest(this.backend, request, `${conn.identity?.connectionId ?? "unclaimed"}:${request.id}`)
     );
     const canSoftTimeout = isReadOnlyBrokerMethod(request.method) && Number.isFinite(this.requestTimeoutMs) && this.requestTimeoutMs > 0;
     if (!canSoftTimeout) {
@@ -21515,6 +21391,129 @@ var CuaPermissionBrokerServer = class {
     return okResponse(request.id, { authenticated: true });
   }
 };
+
+// src/broker/server/cuaAppIdentity.ts
+var SAFE_BUNDLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/u;
+var SAFE_APP_IDENTIFIER = /^[A-Za-z0-9].{0,254}$/u;
+function canonicalizeCuaBundleId(value, options = {}) {
+  const bundleId = value.trim();
+  const pattern = options.loose ? SAFE_APP_IDENTIFIER : SAFE_BUNDLE_ID;
+  if (!pattern.test(bundleId)) {
+    throw new Error(`Invalid CUA app bundle identifier: ${JSON.stringify(value)}`);
+  }
+  return bundleId;
+}
+function cuaBundleIdKey(value, options = {}) {
+  return canonicalizeCuaBundleId(value, options).toLowerCase();
+}
+function shapeIndependentBundleKey(value, options) {
+  try {
+    return cuaBundleIdKey(value, options);
+  } catch {
+    return value.trim().toLowerCase();
+  }
+}
+function cuaBundleIdsEqual(left, right, options = {}) {
+  if (!left || !right) return false;
+  return shapeIndependentBundleKey(left, options) === shapeIndependentBundleKey(right, options);
+}
+function validPid(value) {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+var PINNED_PID_IDENTITY_ATTEMPTS = 5;
+var PINNED_PID_IDENTITY_RETRY_MS = 25;
+function bundleOf(app) {
+  if (typeof app?.bundle_id !== "string" || !app.bundle_id.trim()) return null;
+  try {
+    return canonicalizeCuaBundleId(app.bundle_id, { loose: true });
+  } catch {
+    return null;
+  }
+}
+async function applications(source, method) {
+  try {
+    return await source.listApplications();
+  } catch (error512) {
+    throw permissionDenied(
+      `${method}: target app identity lookup failed; refusing the action (${error512 instanceof Error ? error512.message : String(error512)}).`
+    );
+  }
+}
+function appMatchesRef(app, appRef) {
+  if (validPid(appRef.pid) && app.pid !== appRef.pid) return false;
+  if (appRef.bundle_id?.trim()) {
+    let expectedBundleId;
+    try {
+      expectedBundleId = canonicalizeCuaBundleId(appRef.bundle_id, {
+        loose: true
+      });
+    } catch {
+      return false;
+    }
+    if (!cuaBundleIdsEqual(bundleOf(app), expectedBundleId, { loose: true })) return false;
+  }
+  if (appRef.name?.trim()) {
+    const expectedName = appRef.name.trim().toLocaleLowerCase();
+    if (app.name?.trim().toLocaleLowerCase() !== expectedName) return false;
+  }
+  return true;
+}
+async function resolveAppRefIdentity(source, appRef, method) {
+  if (!validPid(appRef.pid) && !appRef.bundle_id?.trim() && !appRef.name?.trim()) {
+    return null;
+  }
+  if (validPid(appRef.pid) && source.applicationInfo) {
+    let direct = null;
+    for (let attempt = 0; attempt < PINNED_PID_IDENTITY_ATTEMPTS; attempt += 1) {
+      try {
+        direct = await source.applicationInfo(appRef);
+      } catch (error512) {
+        throw permissionDenied(
+          `${method}: target app identity lookup failed; refusing the action (${error512 instanceof Error ? error512.message : String(error512)}).`
+        );
+      }
+      if (direct || attempt + 1 === PINNED_PID_IDENTITY_ATTEMPTS) break;
+      await new Promise((resolve2) => setTimeout(resolve2, PINNED_PID_IDENTITY_RETRY_MS));
+    }
+    if (!direct || !appMatchesRef(direct, appRef)) return null;
+    const bundleId = bundleOf(direct);
+    if (!validPid(direct.pid) || !bundleId) return null;
+    return {
+      pid: direct.pid,
+      bundle_id: bundleId,
+      name: direct.name?.trim() || null,
+      active: direct.active === true
+    };
+  }
+  const candidates = (await applications(source, method)).filter((app) => appMatchesRef(app, appRef)).flatMap((app) => {
+    const bundleId = bundleOf(app);
+    if (!validPid(app.pid) || !bundleId) return [];
+    return [
+      {
+        pid: app.pid,
+        bundle_id: bundleId,
+        name: app.name?.trim() || null,
+        active: app.active === true
+      }
+    ];
+  });
+  const unique = [
+    ...new Map(
+      candidates.map((candidate) => [`${candidate.pid}\0${candidate.bundle_id}`, candidate])
+    ).values()
+  ];
+  if (unique.length === 1) return unique[0];
+  if (validPid(appRef.pid)) return null;
+  const active = unique.filter((candidate) => candidate.active === true);
+  return active.length === 1 ? active[0] : null;
+}
+async function resolvePidBundleId(source, pid, method) {
+  return (await resolvePidIdentity(source, pid, method))?.bundle_id ?? null;
+}
+async function resolvePidIdentity(source, pid, method) {
+  if (!validPid(pid)) return null;
+  return resolveAppRefIdentity(source, { pid }, method);
+}
 
 // src/broker/server/nativeAxSource.ts
 function toRawElement(el) {
@@ -21765,7 +21764,12 @@ function toRawWindow(window, index) {
     focused: window.focused,
     // Must be threaded through: dropping it here would make every CG-merged
     // offscreen leftover look like a real window to the broker again.
-    onscreen: window.onscreen
+    onscreen: window.onscreen,
+    // 还原自官方 4.0.0 Helper SEA（nativeAxSource.js）：同理必须透传（CR-01）——这里显式重建字段清单，
+    // 漏一行 = native 输出被静默丢弃，模型永远看不到。真值判断与 axReadOnly 投影同口径：空串不外发。
+    // 旧稿漏了这两行，窗口的 subrole / text_preview 到不了 broker（台账 64 已甄别未修项，台账 94 修复）。
+    ...window.subrole ? { subrole: window.subrole } : {},
+    ...window.text_preview ? { text_preview: window.text_preview } : {}
   };
 }
 function countElements(elements) {
@@ -21828,6 +21832,105 @@ async function settleFreshlyLaunchedTree(pid, probe) {
     }
   }
   console.error(`[cua-captureapp-settle] deadline reached, last count=${previous}`);
+}
+var GHOST_SESSION_SCOPED_METHODS = /* @__PURE__ */ new Set([
+  "clickAtPoint",
+  "clickAtPointAsync",
+  "clickElementAtPoint",
+  "moveTo",
+  "moveToPid",
+  "scrollAt",
+  "scrollToPid",
+  "drag",
+  "dragAsync",
+  "dragToPid",
+  "mouseDown",
+  "mouseUp",
+  "mouseDownToPid",
+  "mouseUpToPid",
+  "mouseDownToWindow",
+  "mouseUpToWindow",
+  "typeTextGlobal",
+  "typeTextGlobalAsync",
+  "typeTextToPid",
+  "typeTextToPidVerified",
+  "pressKeyGlobal",
+  "pressKeyToPid",
+  "pressKeyToPidVerified",
+  "holdKeyGlobal",
+  "holdKeyGlobalAsync",
+  "holdKeyToPid",
+  "holdKeyToPidVerified",
+  "keyDownGlobal",
+  "keyUpGlobal",
+  // 元素动作系：ax_macos 的元素路径 fire 点在 PerformAction / SetValue 内
+  // （AX 动作成功后 PublishGhostMoveForTarget）——元素点击/设值从这里走。
+  // 漏了它们（2026-10-24 真机首验：曲线在、颜色恒 default），元素路径的反馈
+  // 全部落 default 组。setFocused/selectText/elementAtPoint 无 fire 点，不列入。
+  "performAction",
+  "setValue",
+  // Windows 模式梯（2026-10-26 真机：AX 点击光标恒默认色 + badge 缺失）：
+  // broker element_perform_action 在有强引用原语的平台走 elementPatternCallAsync
+  // 模式梯（绕过 performAction）——入队侧 scope 窗口内拷 sid 进 job.ghost_session
+  // 依赖本名单先设 scope；badge 的 beginActionWithTitle 也经这里触发。
+  // hitTestInvokeAtPointAsync 同理（2026-10-26 真机：PPT 前台坐标点击被
+  // broker click 分流到 UIA hit-test 路径后 badge 全无）。
+  "elementPatternCallAsync",
+  "hitTestInvokeAtPointAsync",
+  // 后台投递系（2026-10-25 真机：目标被遮挡时点击出现第二个 default 色光标，
+  // 根因之一）：BackgroundInputWorker 的视觉 fire 经 dispatch_async 落地时
+  // request scope 已清空——入队侧（QueueBackgroundInput）必须在 scope 窗口内
+  // 拷贝 sid 进 request.ghostSession，名单漏了这些方法名就拷不到。begin/end
+  // 无视觉 fire 点，不列入。
+  "clickToWindow",
+  "moveToWindow",
+  "scrollToWindow",
+  "dragToWindow",
+  "mouseDownToWindow",
+  "mouseUpToWindow",
+  "clickToWindowAsync",
+  "moveToWindowAsync",
+  "scrollToWindowAsync",
+  "dragToWindowAsync",
+  "mouseDownToWindowDetailedAsync",
+  "mouseUpToWindowAsync",
+  // Windows 后台中间层（2026-10-26 真机：Windows 点击全部路由 default 蓝光标，
+  // 根因即此名单漏了 ax_win.cc 导出的 postMessage*Async 方法名）：AsyncWorker
+  // 线程 fire 时 request scope 已清空，入队侧必须在 scope 窗口内拷贝 sid 进
+  // request.ghostSession。char/key 无视觉 fire 点，但统一列入保持整系一致，
+  // 未来加 fire 不需要再补名单。
+  "postMessageClickAsync",
+  "postMessageDragAsync",
+  "postMessageScrollAsync",
+  "postMessageCharAsync",
+  "postMessageKeyAsync"
+]);
+function withGhostRequestSessionScope(addon) {
+  const setRequestSession = addon.ghostSetRequestSession?.bind(addon);
+  const beginActionWithTitle = addon.ghostBeginActionWithTitle?.bind(addon);
+  if (typeof setRequestSession !== "function")
+    return addon;
+  return new Proxy(addon, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof prop !== "string" || !GHOST_SESSION_SCOPED_METHODS.has(prop) || typeof value !== "function") {
+        return value;
+      }
+      return (...args) => {
+        const session = currentBrokerRequestSession();
+        setRequestSession(session);
+        const title = currentBrokerRequestActionTitle();
+        if (session && title && typeof beginActionWithTitle === "function") {
+          beginActionWithTitle(0, session, title);
+        }
+        try {
+          return value.apply(target, args);
+        } finally {
+          setRequestSession(null);
+        }
+      };
+    }
+  });
 }
 function createNativeAxSource(addon, options = {}) {
   const iconCache = /* @__PURE__ */ new Map();
@@ -22185,110 +22288,27 @@ function createNativeAxSource(addon, options = {}) {
   if (typeof activateApplication === "function") {
     source.activateApplication = (pid) => activateApplication(pid);
   }
-  if (typeof addon.scrollElement === "function") {
-    const adaptOutcome2 = (o) => ({ ok: o.ok, axError: o.axError });
-    source.elementScroll = (ref, direction, amount) => adaptOutcome2(addon.scrollElement(ref, direction, amount));
+  const scrollElement = addon.scrollElement;
+  if (typeof scrollElement === "function") {
+    source.elementScroll = (ref, direction, amount) => scrollElement(ref, direction, amount);
+  }
+  const setValueReadbackAsync = addon.setValueReadbackAsync;
+  if (typeof setValueReadbackAsync === "function") {
+    source.setValueReadbackAsync = (element, hostWindowId, value) => setValueReadbackAsync(element, hostWindowId, value);
+  }
+  const elementValueReadAsync = addon.elementValueReadAsync;
+  if (typeof elementValueReadAsync === "function") {
+    source.elementValueReadAsync = (element, hostWindowId) => elementValueReadAsync(element, hostWindowId);
+  }
+  const classifyPostMessageDelivery = addon.classifyPostMessageDelivery;
+  if (typeof classifyPostMessageDelivery === "function") {
+    source.classifyPostMessageDelivery = (windowId, kind) => classifyPostMessageDelivery(windowId, kind);
+  }
+  const postMessageClickAsync = addon.postMessageClickAsync;
+  if (typeof postMessageClickAsync === "function") {
+    source.postMessageClickAsync = (windowId, pid, x, y, button, clicks) => postMessageClickAsync(windowId, pid, x, y, button, clicks);
   }
   return source;
-}
-var GHOST_SESSION_SCOPED_METHODS = /* @__PURE__ */ new Set([
-  "clickAtPoint",
-  "clickAtPointAsync",
-  "clickElementAtPoint",
-  "moveTo",
-  "moveToPid",
-  "scrollAt",
-  "scrollToPid",
-  "drag",
-  "dragAsync",
-  "dragToPid",
-  "mouseDown",
-  "mouseUp",
-  "mouseDownToPid",
-  "mouseUpToPid",
-  "mouseDownToWindow",
-  "mouseUpToWindow",
-  "typeTextGlobal",
-  "typeTextGlobalAsync",
-  "typeTextToPid",
-  "typeTextToPidVerified",
-  "pressKeyGlobal",
-  "pressKeyToPid",
-  "pressKeyToPidVerified",
-  "holdKeyGlobal",
-  "holdKeyGlobalAsync",
-  "holdKeyToPid",
-  "holdKeyToPidVerified",
-  "keyDownGlobal",
-  "keyUpGlobal",
-  // 元素动作系：ax_macos 的元素路径 fire 点在 PerformAction / SetValue 内
-  // （AX 动作成功后 PublishGhostMoveForTarget）——元素点击/设值从这里走。
-  // 漏了它们（2026-10-24 真机首验：曲线在、颜色恒 default），元素路径的反馈
-  // 全部落 default 组。setFocused/selectText/elementAtPoint 无 fire 点，不列入。
-  "performAction",
-  "setValue",
-  // Windows 模式梯（2026-10-26 真机：AX 点击光标恒默认色 + badge 缺失）：
-  // broker element_perform_action 在有强引用原语的平台走 elementPatternCallAsync
-  // 模式梯（绕过 performAction）——入队侧 scope 窗口内拷 sid 进 job.ghost_session
-  // 依赖本名单先设 scope；badge 的 beginActionWithTitle 也经这里触发。
-  // hitTestInvokeAtPointAsync 同理（2026-10-26 真机：PPT 前台坐标点击被
-  // broker click 分流到 UIA hit-test 路径后 badge 全无）。
-  "elementPatternCallAsync",
-  "hitTestInvokeAtPointAsync",
-  // 后台投递系（2026-10-25 真机：目标被遮挡时点击出现第二个 default 色光标，
-  // 根因之一）：BackgroundInputWorker 的视觉 fire 经 dispatch_async 落地时
-  // request scope 已清空——入队侧（QueueBackgroundInput）必须在 scope 窗口内
-  // 拷贝 sid 进 request.ghostSession，名单漏了这些方法名就拷不到。begin/end
-  // 无视觉 fire 点，不列入。
-  "clickToWindow",
-  "moveToWindow",
-  "scrollToWindow",
-  "dragToWindow",
-  "mouseDownToWindow",
-  "mouseUpToWindow",
-  "clickToWindowAsync",
-  "moveToWindowAsync",
-  "scrollToWindowAsync",
-  "dragToWindowAsync",
-  "mouseDownToWindowDetailedAsync",
-  "mouseUpToWindowAsync",
-  // Windows 后台中间层（2026-10-26 真机：Windows 点击全部路由 default 蓝光标，
-  // 根因即此名单漏了 ax_win.cc 导出的 postMessage*Async 方法名）：AsyncWorker
-  // 线程 fire 时 request scope 已清空，入队侧必须在 scope 窗口内拷贝 sid 进
-  // request.ghostSession。char/key 无视觉 fire 点，但统一列入保持整系一致，
-  // 未来加 fire 不需要再补名单。
-  "postMessageClickAsync",
-  "postMessageDragAsync",
-  "postMessageScrollAsync",
-  "postMessageCharAsync",
-  "postMessageKeyAsync"
-]);
-function withGhostRequestSessionScope(addon) {
-  const setRequestSession = addon.ghostSetRequestSession?.bind(addon);
-  const beginActionWithTitle = addon.ghostBeginActionWithTitle?.bind(addon);
-  if (typeof setRequestSession !== "function")
-    return addon;
-  return new Proxy(addon, {
-    get(target, prop, receiver) {
-      const value = Reflect.get(target, prop, receiver);
-      if (typeof prop !== "string" || !GHOST_SESSION_SCOPED_METHODS.has(prop) || typeof value !== "function") {
-        return value;
-      }
-      return (...args) => {
-        const session = currentBrokerRequestSession();
-        setRequestSession(session);
-        const title = currentBrokerRequestActionTitle();
-        if (session && title && typeof beginActionWithTitle === "function") {
-          beginActionWithTitle(0, session, title);
-        }
-        try {
-          return value.apply(target, args);
-        } finally {
-          setRequestSession(null);
-        }
-      };
-    }
-  });
 }
 
 // src/pip-session/contract.ts
@@ -23288,7 +23308,7 @@ var defaultApplicationBundleIdLookup = {
       );
       for (const entry of localeDirectories.slice(0, 128)) {
         try {
-          const content = await readFile2(join2(resources, entry.name, "InfoPlist.strings"), "utf8");
+          const content = await readFile2(join2(resources, entry.name, "InfoPlist.strings"));
           for (const name of parseLocalizedApplicationNames(content)) aliases.add(name);
         } catch {
         }
@@ -23392,45 +23412,7 @@ function execFileText2(command, args, timeout, maxBuffer = 16 * 1024) {
 }
 
 // src/broker/server/windowsSystemSurface.ts
-import { spawn } from "node:child_process";
-var WINDOWS_OPEN_APPLICATION_IDENTITY_ERROR = "openApplication requires an explicit application name on Windows";
-var WINDOWS_AUMID_ACTIVATOR_ERROR = "openApplication requires the native AUMID activator for Windows packaged apps";
-var WINDOWS_AUMID_URL_ERROR = "openApplication cannot open URL(s) with a Windows AUMID in this build";
-function failedWindowsOpenApplicationError(name) {
-  return new Error(`open_application failed: could not launch "${name}"`);
-}
-function isWindowsAppUserModelId(value) {
-  const trimmed = value?.trim();
-  return Boolean(
-    trimmed && trimmed.length <= 512 && /^[A-Za-z0-9._-]+![A-Za-z0-9._-]+$/u.test(trimmed)
-  );
-}
-async function defaultWindowsOpenRunner(argv) {
-  const [command, ...args] = argv;
-  if (!command) return void 0;
-  return new Promise((resolve2, reject) => {
-    try {
-      const child = spawn(command, args, {
-        detached: true,
-        shell: false,
-        stdio: "ignore",
-        // 根因：windowsHide 会把现代 Notepad 的首个 GUI 窗口一并以 SW_HIDE
-        // 启动，进程虽成功但 UIA 永远看不到窗口；这里没有控制台需要隐藏。
-        windowsHide: false
-      });
-      child.once("error", reject);
-      child.once("spawn", () => {
-        child.unref();
-        resolve2(child.pid);
-      });
-    } catch (error512) {
-      reject(error512);
-    }
-  });
-}
-function createWindowsNodeSystemSurface(options = {}) {
-  const openRunner = options.openRunner ?? defaultWindowsOpenRunner;
-  const activateApplicationByAumid = options.activateApplicationByAumid;
+function createWindowsNodeSystemSurface(_options = {}) {
   return {
     supportsScreenCapture: false,
     supportsClipboard: false,
@@ -23445,42 +23427,6 @@ function createWindowsNodeSystemSurface(options = {}) {
       throw notAuthorized(
         "write_clipboard is unavailable on Windows until the native clipboard adapter is installed."
       );
-    },
-    openApplication: async (params) => {
-      const bundleId = params.bundleId?.trim();
-      if (isWindowsAppUserModelId(bundleId)) {
-        if (params.urls && params.urls.length > 0) {
-          throw new Error(WINDOWS_AUMID_URL_ERROR);
-        }
-        if (!activateApplicationByAumid) {
-          throw new Error(WINDOWS_AUMID_ACTIVATOR_ERROR);
-        }
-        try {
-          const pid = await activateApplicationByAumid(bundleId);
-          if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) {
-            throw failedWindowsOpenApplicationError(bundleId);
-          }
-          return {
-            pid,
-            name: bundleId,
-            bundleId,
-            active: false
-          };
-        } catch {
-          throw failedWindowsOpenApplicationError(bundleId);
-        }
-      }
-      const name = params.name?.trim();
-      if (!name) throw new Error(WINDOWS_OPEN_APPLICATION_IDENTITY_ERROR);
-      try {
-        const pid = await openRunner([name, ...params.urls ?? []]);
-        if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) {
-          throw failedWindowsOpenApplicationError(name);
-        }
-        return { pid, name, bundleId: null, active: false };
-      } catch {
-        throw failedWindowsOpenApplicationError(name);
-      }
     }
   };
 }
@@ -23488,7 +23434,7 @@ function createWindowsNodeSystemSurface(options = {}) {
 // src/broker/server/nodeSystemSurface.ts
 var SCREEN_CAPTURE_TIMEOUT_MS = 5e3;
 var defaultScreenCaptureCommand = (args, options, callback) => {
-  execFile3(MACOS_SYSTEM_COMMANDS.screencapture, args, options, (error512) => callback(error512));
+  execFile3(MACOS_SYSTEM_COMMANDS.screencapture, args, options, (error62) => callback(error62));
 };
 function createNodeSystemSurface(options = {}) {
   const platform2 = options.platform ?? process.platform;
@@ -23496,32 +23442,34 @@ function createNodeSystemSurface(options = {}) {
     return createLinuxNodeSystemSurface(options);
   }
   if (platform2 === "win32") {
-    return createWindowsNodeSystemSurface(options);
+    return createWindowsNodeSystemSurface();
   }
   const captureCommand = options.captureCommand ?? defaultScreenCaptureCommand;
   const captureTimeoutMs = typeof options.captureTimeoutMs === "number" && Number.isFinite(options.captureTimeoutMs) && options.captureTimeoutMs > 0 ? options.captureTimeoutMs : SCREEN_CAPTURE_TIMEOUT_MS;
-  const capturePng = (captureArgsFor, timeoutOverrideMs) => new Promise((resolve2) => {
+  const capturePng = (captureArgsFor, timeoutOverrideMs) => new Promise((resolve3) => {
     let settled = false;
     let dir = null;
     try {
       dir = mkdtempSync2(join4(tmpdir2(), "zcode-cua-cap-"));
     } catch {
-      resolve2(null);
+      resolve3(null);
       return;
     }
     const out = join4(dir, "screen.png");
     const cleanup = () => {
-      if (!dir) return;
+      if (!dir)
+        return;
       try {
         rmSync2(dir, { recursive: true, force: true });
       } catch {
       }
     };
     const finish = (value) => {
-      if (settled) return;
+      if (settled)
+        return;
       settled = true;
       cleanup();
-      resolve2(value);
+      resolve3(value);
     };
     let captureArgs;
     try {
@@ -23568,13 +23516,13 @@ function createNodeSystemSurface(options = {}) {
     },
     resolveApplicationBundleId: (name) => resolveApplicationBundleId(name, options.applicationBundleIdLookup),
     openApplication: async (params) => {
-      await new Promise((resolve2, reject) => {
+      await new Promise((resolve3, reject) => {
         const args = buildOpenArgs(params);
         if (!args) {
           reject(new Error("openApplication requires bundleId or name"));
           return;
         }
-        execFile3(MACOS_SYSTEM_COMMANDS.open, args, (err) => err ? reject(err) : resolve2());
+        execFile3(MACOS_SYSTEM_COMMANDS.open, args, (err) => err ? reject(err) : resolve3());
       });
       return resolveOpenedProcessHint(params);
     }
@@ -23600,8 +23548,10 @@ function screenCaptureRect(area) {
 }
 function buildOpenArgs(params) {
   const args = [];
-  if (params.newInstance) args.push("-n");
-  if (!params.activate) args.push("-g");
+  if (params.newInstance)
+    args.push("-n");
+  if (!params.activate)
+    args.push("-g");
   if (params.bundleId) {
     args.push("-b", params.bundleId);
   } else if (params.name) {
@@ -23609,7 +23559,8 @@ function buildOpenArgs(params) {
   } else {
     return null;
   }
-  for (const url2 of params.urls ?? []) args.push(url2);
+  for (const url2 of params.urls ?? [])
+    args.push(url2);
   if (params.newInstance) {
     args.push("--args", "-ApplePersistenceIgnoreState", "YES");
   }
@@ -23620,7 +23571,8 @@ var DEFAULT_PROCESS_HINT_COMMANDS = {
   appInfoForBundleId
 };
 async function resolveOpenedProcessHint(params, commands = DEFAULT_PROCESS_HINT_COMMANDS) {
-  if (params.newInstance) return void 0;
+  if (params.newInstance)
+    return void 0;
   if (params.bundleId) {
     const app = await commands.appInfoForBundleId(params.bundleId);
     const pid = app ? await commands.pidForProcessName(app.executableName) : void 0;
@@ -23637,49 +23589,39 @@ async function resolveOpenedProcessHint(params, commands = DEFAULT_PROCESS_HINT_
   const name = params.name;
   if (name) {
     const pid = await commands.pidForProcessName(name);
-    if (pid) return { pid, name, bundleId: null, active: false };
+    if (pid)
+      return { pid, name, bundleId: null, active: false };
   }
   return void 0;
 }
 async function pidForProcessName(name) {
-  return new Promise((resolve2) => {
-    execFile3(
-      MACOS_SYSTEM_COMMANDS.pgrep,
-      ["-x", name],
-      { encoding: "utf8", maxBuffer: 1024, timeout: 1e3 },
-      (_err, stdout) => {
-        const pid = String(stdout).split(/\s+/).map((part) => Number.parseInt(part, 10)).find((value) => Number.isInteger(value) && value > 0);
-        resolve2(pid);
-      }
-    );
+  return new Promise((resolve3) => {
+    execFile3(MACOS_SYSTEM_COMMANDS.pgrep, ["-x", name], { encoding: "utf8", maxBuffer: 1024, timeout: 1e3 }, (_err, stdout) => {
+      const pid = String(stdout).split(/\s+/).map((part) => Number.parseInt(part, 10)).find((value) => Number.isInteger(value) && value > 0);
+      resolve3(pid);
+    });
   });
 }
 async function appInfoForBundleId(bundleId) {
   const query = `kMDItemCFBundleIdentifier == "${bundleId.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   const paths = await execFileText3(MACOS_SYSTEM_COMMANDS.mdfind, [query], 1500);
   const appPath = paths?.split(/\n/).map((line) => line.trim()).find((line) => line.endsWith(".app"));
-  if (!appPath) return void 0;
+  if (!appPath)
+    return void 0;
   const plist = join4(appPath, "Contents", "Info.plist");
-  const executableName = await execFileText3(
-    "/usr/libexec/PlistBuddy",
-    ["-c", "Print :CFBundleExecutable", plist],
-    1e3
-  );
-  if (!executableName?.trim()) return void 0;
-  const displayName = await execFileText3(
-    "/usr/libexec/PlistBuddy",
-    ["-c", "Print :CFBundleName", plist],
-    1e3
-  );
+  const executableName = await execFileText3("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleExecutable", plist], 1e3);
+  if (!executableName?.trim())
+    return void 0;
+  const displayName = await execFileText3("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleName", plist], 1e3);
   return {
     executableName: executableName.trim(),
     displayName: displayName?.trim() || basename2(appPath, ".app")
   };
 }
 async function execFileText3(command, args, timeout) {
-  return new Promise((resolve2) => {
+  return new Promise((resolve3) => {
     execFile3(command, args, { encoding: "utf8", maxBuffer: 16 * 1024, timeout }, (err, stdout) => {
-      resolve2(err ? void 0 : stdout);
+      resolve3(err ? void 0 : stdout);
     });
   });
 }
@@ -24088,9 +24030,6 @@ function createNodeAutomationAdapter(options) {
   const pasteboardFinishProvidedPaste = wrapOptionalNativeMethod(
     native.pasteboardFinishProvidedPaste
   );
-  const readClipboardTextAsync = wrapOptionalNativeMethod(native.readClipboardTextAsync);
-  const dpiAwarenessInfo = wrapOptionalNativeMethod(native.dpiAwarenessInfo);
-  const writeClipboardTextAsync = wrapOptionalNativeMethod(native.writeClipboardTextAsync);
   let nativeClipboardSessionReady = false;
   if (platform2 === "win32" && typeof native.isInteractiveSession === "function") {
     try {
@@ -24101,6 +24040,9 @@ function createNodeAutomationAdapter(options) {
   }
   const hasProvidedPasteExports = typeof pasteboardBeginProvidedPaste === "function" && typeof pasteboardAwaitProvidedRead === "function" && typeof pasteboardFinishProvidedPaste === "function";
   const hasProvidedPaste = platform2 === "darwin" ? hasProvidedPasteExports : platform2 === "win32" && nativeClipboardSessionReady && hasProvidedPasteExports && typeof pasteboardMarkProvidedPasteDispatched === "function";
+  const readClipboardTextAsync = wrapOptionalNativeMethod(native.readClipboardTextAsync);
+  const dpiAwarenessInfo = wrapOptionalNativeMethod(native.dpiAwarenessInfo);
+  const writeClipboardTextAsync = wrapOptionalNativeMethod(native.writeClipboardTextAsync);
   const hasNativeClipboard = platform2 === "win32" && nativeClipboardSessionReady && typeof readClipboardTextAsync === "function" && typeof writeClipboardTextAsync === "function";
   const linuxNoFocusGate = platform2 === "linux" && typeof isFocusStealPrevented !== "function" ? {
     preventActivation: () => true,
@@ -24884,14 +24826,15 @@ function createRuntimeAuthorizationSubjectDiagnostics(options) {
   const platform2 = options.platform ?? process.platform;
   const executablePath = nonEmpty2(options.executablePath) ?? process.execPath;
   const appBundlePath = options.appBundlePath === void 0 ? inferAppBundlePath(executablePath) : options.appBundlePath;
-  const signing = (options.codeSigningDiagnostics ?? inspectCodeSigning)(
-    appBundlePath ?? executablePath,
-    platform2
-  );
+  const darwin = platform2 === "darwin";
+  const signing = darwin ? (options.codeSigningDiagnostics ?? inspectCodeSigning)(appBundlePath ?? executablePath, platform2) : {
+    codeSigningIdentifier: null,
+    teamIdentifier: null,
+    signature: null,
+    warnings: []
+  };
   const expectedBundleId = options.expectedBundleId ?? options.bundleId;
-  const stableIdentity = Boolean(
-    platform2 === "darwin" && appBundlePath && signing.codeSigningIdentifier === expectedBundleId && signing.teamIdentifier && signing.signature && signing.signature !== "adhoc"
-  );
+  const stableIdentity = darwin ? Boolean(appBundlePath && signing.codeSigningIdentifier === expectedBundleId && signing.teamIdentifier && signing.signature && signing.signature !== "adhoc") : true;
   const diagnostics = {
     kind: authorizationSubjectKindForBundleId(options.bundleId),
     executable_path: executablePath,
@@ -24906,7 +24849,7 @@ function createRuntimeAuthorizationSubjectDiagnostics(options) {
     stable_identity: stableIdentity,
     warnings: []
   };
-  diagnostics.warnings = [
+  diagnostics.warnings = darwin ? [
     ...signing.warnings,
     ...authorizationSubjectInstabilityWarnings(diagnostics, {
       expectedBundleId,
@@ -24914,7 +24857,7 @@ function createRuntimeAuthorizationSubjectDiagnostics(options) {
       installedAppPath: options.installedAppPath,
       canonicalizePath: options.canonicalizePath
     })
-  ];
+  ] : [];
   return diagnostics;
 }
 function capabilityList(value) {
@@ -25002,151 +24945,6 @@ var DEFAULT_CUA_LAUNCHER_BUNDLE_IDS = Object.freeze([
   PREVIEW_CUA_LAUNCHER_BUNDLE_ID
 ]);
 
-// src/lib/app-frame-surfaces.ts
-var SURFACE_KINDS = [
-  "window",
-  "attached_dialog",
-  "open_panel",
-  "save_panel",
-  "popover",
-  "owned_popup",
-  "menu_popup",
-  "child_window"
-];
-var SURFACE_RELATIONS = [
-  "presentation_root",
-  "ax_descendant",
-  "owner_chain",
-  "menu_thread_parent",
-  "uia_ancestor",
-  "parent_chain",
-  "operation_association"
-];
-function asSurfaceKind(value) {
-  return SURFACE_KINDS.includes(value) ? value : null;
-}
-function asSurfaceRelation(value) {
-  return SURFACE_RELATIONS.includes(value) ? value : null;
-}
-function asBounds4(value) {
-  if (!Array.isArray(value) || value.length !== 4 || !value.every(Number.isFinite)) {
-    return null;
-  }
-  return value;
-}
-function parseAppFrameSurfaceSet(value) {
-  if (value === void 0 || value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
-  const record2 = value;
-  if (!Number.isSafeInteger(record2.presentation_window_id) || record2.presentation_window_id <= 0 || typeof record2.before_fingerprint !== "string" || record2.before_fingerprint.length === 0 || typeof record2.after_fingerprint !== "string" || record2.after_fingerprint.length === 0 || record2.order !== "front_to_back" || !Array.isArray(record2.surfaces) || record2.surfaces.length < 1 || record2.surfaces.length > 64) {
-    return void 0;
-  }
-  const surfaces = record2.surfaces.map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
-    const surface = entry;
-    const kind = asSurfaceKind(surface.surface_kind);
-    const relation = asSurfaceRelation(surface.relation);
-    const bounds = asBounds4(surface.bounds);
-    const association = surface.operation_association === void 0 ? void 0 : parseWindowsMenuAssociation(surface.operation_association);
-    if (!Number.isSafeInteger(surface.actual_window_id) || surface.actual_window_id <= 0 || !Number.isSafeInteger(surface.presentation_window_id) || surface.presentation_window_id <= 0 || !kind || !relation || !Number.isSafeInteger(surface.owner_pid) || surface.owner_pid <= 0 || typeof surface.owner_bundle_id !== "string" || surface.owner_bundle_id.length === 0 || !Number.isSafeInteger(surface.layer) || !bounds || relation === "operation_association" && (!association || association.candidate.window_id !== surface.actual_window_id || association.candidate.pid !== surface.owner_pid) || surface.operation_association !== void 0 && !association || surface.owner_tid !== void 0 && (!Number.isSafeInteger(surface.owner_tid) || Number(surface.owner_tid) <= 0) || surface.window_generation !== void 0 && (!Number.isSafeInteger(surface.window_generation) || Number(surface.window_generation) <= 0) || surface.producer_id !== void 0 && (typeof surface.producer_id !== "string" || !surface.producer_id) || surface.process_start_time !== void 0 && (typeof surface.process_start_time !== "string" || !/^\d+$/u.test(surface.process_start_time))) {
-      return null;
-    }
-    return {
-      actual_window_id: surface.actual_window_id,
-      ...association ? { operation_association: association } : {},
-      ...surface.owner_tid !== void 0 ? { owner_tid: surface.owner_tid } : {},
-      ...surface.window_generation !== void 0 ? { window_generation: surface.window_generation } : {},
-      ...surface.producer_id !== void 0 ? { producer_id: surface.producer_id } : {},
-      ...surface.process_start_time !== void 0 ? { process_start_time: surface.process_start_time } : {},
-      presentation_window_id: surface.presentation_window_id,
-      surface_kind: kind,
-      relation,
-      owner_pid: surface.owner_pid,
-      owner_bundle_id: surface.owner_bundle_id,
-      layer: surface.layer,
-      bounds
-    };
-  });
-  if (surfaces.some((surface) => surface === null)) return void 0;
-  return {
-    presentation_window_id: record2.presentation_window_id,
-    before_fingerprint: record2.before_fingerprint,
-    after_fingerprint: record2.after_fingerprint,
-    order: "front_to_back",
-    surfaces
-  };
-}
-
-// src/lib/display-topology.ts
-function displayTopologyFingerprint(displays) {
-  return [...displays].sort((left, right) => left.id - right.id).map(
-    ({ id, bounds, main, scale_factor }) => `${id}:${bounds.join(",")}:${main ? 1 : 0}:${scale_factor}`
-  ).join("|");
-}
-
-// src/broker/server/windowsDeliveryReceipt.ts
-function appendAttempt(delivery, attempt) {
-  if (!delivery) {
-    return {
-      path: attempt.path,
-      effect: "unverifiable",
-      attempts: [attempt],
-      escalated: false
-    };
-  }
-  delivery.attempts.push(attempt);
-  return delivery;
-}
-function finalizeDelivery(delivery) {
-  if (!delivery) return null;
-  const sentAttempts = delivery.attempts.filter(
-    (a) => a.dispatch_status === "sent" || a.dispatch_status === "possibly_sent"
-  );
-  const last = sentAttempts[sentAttempts.length - 1];
-  if (last) delivery.path = last.path;
-  const foregroundAttempt = delivery.attempts.find(
-    (a) => a.path === "foreground_send_input" && (a.dispatch_status === "sent" || a.dispatch_status === "possibly_sent")
-  );
-  if (!foregroundAttempt) {
-    delivery.escalated = false;
-    return delivery;
-  }
-  const predecessorIndex = delivery.attempts.indexOf(foregroundAttempt);
-  const backgroundPredecessors = delivery.attempts.slice(0, predecessorIndex).filter((a) => a.path !== "foreground_send_input");
-  const predecessorsAllNotSent = backgroundPredecessors.length > 0 && backgroundPredecessors.every((a) => a.dispatch_status === "not_sent");
-  delivery.escalated = predecessorsAllNotSent && foregroundAttempt.dispatch_status === "sent";
-  return delivery;
-}
-
-// src/broker/server/windowsValueReadback.ts
-function classifyInsertionReadback(before, after, requested) {
-  if (before === null || after === null) {
-    return { verify: "unreadable", effect: "unverifiable" };
-  }
-  if (before !== after && after.includes(requested)) {
-    return { verify: "changed_contains", effect: "unverifiable" };
-  }
-  return { verify: "unchanged", effect: "unverifiable" };
-}
-function classifyReplacementReadback(before, after, requested) {
-  if (after === null) {
-    return { verify: "unreadable", effect: "unverifiable" };
-  }
-  if (after === requested) {
-    return before === requested ? { verify: "confirmed", effect: "confirmed", idempotent: true } : { verify: "confirmed", effect: "confirmed" };
-  }
-  if (before !== null && after === before) {
-    return { verify: "pending", effect: "suspected_noop" };
-  }
-  return { verify: "pending", effect: "unverifiable" };
-}
-function applyAxEchoSurfaceTrust(verdict, chromiumHost) {
-  if (!chromiumHost || verdict.effect !== "confirmed") {
-    return verdict;
-  }
-  return { ...verdict, effect: "unverifiable", axEchoDemoted: true };
-}
-
 // src/broker/server/axReadOnly.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
 
@@ -25163,13 +24961,13 @@ function textRangeSplitsUtf16SurrogatePair(text, range) {
 }
 
 // src/targeting/treeNormalization.ts
-var UNPORTED_CODEX_STAGES = Object.freeze([
-  "associateTitleUIElements",
-  "flattenIntoSelectableAncestor",
-  "pruneEmptyDisabledElements",
-  "mergeSingleItemGroups",
-  "flattenRepetitiveStaticText",
-  "flattenLinksIntoMarkdownText"
+var UNPORTED_NORMALIZATION_STAGES = Object.freeze([
+  "associate-title-elements",
+  "flatten-into-selectable-ancestor",
+  "prune-empty-disabled-elements",
+  "merge-single-item-groups",
+  "flatten-repetitive-static-text",
+  "flatten-links-into-text"
 ]);
 function hasNodeDescriptiveAttributes(node2) {
   if (nonEmpty(node2.title) || nonEmpty(node2.description) || nonEmpty(node2.value)) {
@@ -25448,6 +25246,69 @@ function snapshotWindowKey(window) {
     return `window-id:${window.window_id}`;
   }
   return `bounds:${window.bounds.join(",")}|title:${window.title ?? ""}`;
+}
+
+// src/broker/server/windowsDeliveryReceipt.ts
+function appendAttempt(delivery, attempt) {
+  if (!delivery) {
+    return {
+      path: attempt.path,
+      effect: "unverifiable",
+      attempts: [attempt],
+      escalated: false
+    };
+  }
+  delivery.attempts.push(attempt);
+  return delivery;
+}
+function finalizeDelivery(delivery) {
+  if (!delivery) return null;
+  const sentAttempts = delivery.attempts.filter(
+    (a) => a.dispatch_status === "sent" || a.dispatch_status === "possibly_sent"
+  );
+  const last = sentAttempts[sentAttempts.length - 1];
+  if (last) delivery.path = last.path;
+  const foregroundAttempt = delivery.attempts.find(
+    (a) => a.path === "foreground_send_input" && (a.dispatch_status === "sent" || a.dispatch_status === "possibly_sent")
+  );
+  if (!foregroundAttempt) {
+    delivery.escalated = false;
+    return delivery;
+  }
+  const predecessorIndex = delivery.attempts.indexOf(foregroundAttempt);
+  const backgroundPredecessors = delivery.attempts.slice(0, predecessorIndex).filter((a) => a.path !== "foreground_send_input");
+  const predecessorsAllNotSent = backgroundPredecessors.length > 0 && backgroundPredecessors.every((a) => a.dispatch_status === "not_sent");
+  delivery.escalated = predecessorsAllNotSent && foregroundAttempt.dispatch_status === "sent";
+  return delivery;
+}
+
+// src/broker/server/windowsValueReadback.ts
+function classifyInsertionReadback(before, after, requested) {
+  if (before === null || after === null) {
+    return { verify: "unreadable", effect: "unverifiable" };
+  }
+  if (before !== after && after.includes(requested)) {
+    return { verify: "changed_contains", effect: "unverifiable" };
+  }
+  return { verify: "unchanged", effect: "unverifiable" };
+}
+function classifyReplacementReadback(before, after, requested) {
+  if (after === null) {
+    return { verify: "unreadable", effect: "unverifiable" };
+  }
+  if (after === requested) {
+    return before === requested ? { verify: "confirmed", effect: "confirmed", idempotent: true } : { verify: "confirmed", effect: "confirmed" };
+  }
+  if (before !== null && after === before) {
+    return { verify: "pending", effect: "suspected_noop" };
+  }
+  return { verify: "pending", effect: "unverifiable" };
+}
+function applyAxEchoSurfaceTrust(verdict, chromiumHost) {
+  if (!chromiumHost || verdict.effect !== "confirmed") {
+    return verdict;
+  }
+  return { ...verdict, effect: "unverifiable", axEchoDemoted: true };
 }
 
 // src/broker/server/axReadOnly.ts
@@ -25803,10 +25664,9 @@ function refFromParams(registry2, params, method) {
   const ref = registry2.refFor(token);
   if (!ref) {
     throw elementUnavailable(
-      // 原版 mac 3.11.2 消息原文（blob 雕刻，第 36 轮参数矩阵对齐）：短文案。
-      // 此前还原稿为 v3.1 内部版的长文案（"is no longer registered…"），已按
-      // parity 矩阵实测与原版对齐。details 键为开源增强，保留。
-      `${method}: unknown or stale element token ${token || "<empty>"}; call get_app_state again.`,
+      // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：过期令牌的现行长文案——明确「不代表元素消失」并
+      // 指示重新取 get_app_state 后按新观察重选下标。旧稿是 3.11.2 时代的短文案（台账 64 已甄别未修项，台账 94 修复）。
+      `${method}: element token ${token || "<empty>"} is no longer registered. It was either never issued in this session or its observation was retired by later observations of the same app; this does not mean the element disappeared. Call get_app_state again and re-pick the index from that fresh observation.`,
       {
         action_sent: false,
         element_lookup: "not_found",
@@ -25979,13 +25839,19 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
         const { elements: flatElements, depths } = flattenAxTreeWithDepth(
           normalizeAxTree(capturedSnapshot.elements)
         );
+        const ownerBundles = /* @__PURE__ */ new Map();
+        for (const pid2 of new Set(
+          flatElements.map((element) => element.ownerPid).filter((pid3) => typeof pid3 === "number" && pid3 !== ownerPid)
+        )) {
+          ownerBundles.set(pid2, await resolvePidBundleId(source, pid2, "capture_app"));
+        }
         tokenTransaction = registry2.beginCaptureTransaction();
         const elements = flatElements.map(
           (el, i) => toElementPayload(
             el,
             tokenTransaction,
             ownerPid,
-            capturedSnapshot.app.bundle_id,
+            el.ownerPid && el.ownerPid !== ownerPid ? ownerBundles.get(el.ownerPid) : capturedSnapshot.app.bundle_id,
             kindFor,
             depths[i]
           )
@@ -25996,6 +25862,16 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
             bounds: capturedSnapshot.window.bounds,
             window_id: capturedSnapshot.window.window_id ?? null
           };
+          if (capturedSnapshot.window.actual_owner_pid) {
+            windowPayload.actual_owner_pid = capturedSnapshot.window.actual_owner_pid;
+            windowPayload.actual_owner_bundle_id = capturedSnapshot.window.actual_owner_bundle_id;
+          }
+          if (capturedSnapshot.window.modal_blocker)
+            windowPayload.modal_blocker = capturedSnapshot.window.modal_blocker;
+          if (capturedSnapshot.window.independent_root)
+            windowPayload.independent_root = true;
+          if (capturedSnapshot.window.presentation_independent_root)
+            windowPayload.presentation_independent_root = true;
           const actualSurface = capturedSnapshot.surfaces?.find(
             (surface) => surface.actual_window_id === capturedSnapshot.window.window_id
           );
@@ -26015,12 +25891,36 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
             windowPayload.empty_capture_reason = capturedSnapshot.window.empty_capture_reason;
           }
           return {
+            // 还原自官方 4.0.0 Helper SEA（axReadOnly.js）：以下四组字段按快照有无条件透传（台账 94）。
+            ...capturedSnapshot.windows_operation_associations ? { windows_operation_associations: capturedSnapshot.windows_operation_associations } : {},
             app: normalizeApp(capturedSnapshot.app),
             window: windowPayload,
             elements,
+            // Windows frame-surface 枚举（spec §4.1/§4.5/D3）：已证明 surface 的
+            // 归属事实（kind + 哪条链证明 + 身份/bounds/z 序）与独立候选清单进
+            // broker payload。decorative_summaries 同样保留在 payload（2026-10-25
+            // 用户裁决：它是快照 intake 的数据源——误杀回溯、live smoke 与
+            // pipeline 测试都从快照面断言；broker→快照是内部链路不是模型面），
+            // 模型可见面的截断在工具层 structuredContent 投影处执行。
+            ...Array.isArray(capturedSnapshot.surfaces) && capturedSnapshot.surfaces.length > 0 ? {
+              frame_surfaces: capturedSnapshot.surfaces.map((surface) => ({
+                window_id: surface.actual_window_id,
+                surface_kind: surface.surface_kind,
+                relation: surface.relation,
+                owner_pid: surface.owner_pid,
+                bounds: surface.bounds,
+                ...surface.layer !== void 0 ? { layer: surface.layer } : {},
+                ...surface.class_name !== void 0 ? { class_name: surface.class_name } : {}
+              }))
+            } : {},
+            ...capturedSnapshot.independent_candidates ? { independent_candidates: capturedSnapshot.independent_candidates } : {},
+            ...capturedSnapshot.decorative_summaries ? { decorative_summaries: capturedSnapshot.decorative_summaries } : {},
             // 若 source 提供了按窗口后台截图（native addon + Screen Recording）就回填，让 AX 树和视觉快照
             // 对齐、且不抢焦点；否则为 null，视觉走独立 screenshot 方法。
             screenshot: capturedSnapshot.screenshot ?? null,
+            // Windows D1 合成像素来源（spec §4.3）：给 WSF-15 验收断言与
+            // capture_surfaces 组装（completeCaptureGeometry）共用。
+            ...capturedSnapshot.screenshot_composition ? { screenshot_composition: capturedSnapshot.screenshot_composition } : {},
             ...capturedSnapshot.screenshot_bounds ? {
               screenshot_bounds: capturedSnapshot.screenshot_bounds
             } : {},
@@ -26133,7 +26033,12 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
         ...window.focused === void 0 ? {} : { focused: window.focused },
         // 让 offscreen 残留窗口在模型面也可辨识：get_app_state 曾报出一个 window_id，
         // 而它其实是 WindowServer 残留（用户不可见、AX 读不到），模型无从判断。
-        ...window.onscreen === void 0 ? {} : { onscreen: window.onscreen }
+        ...window.onscreen === void 0 ? {} : { onscreen: window.onscreen },
+        // 无标题窗口的辨识信息。两者都用真值判断而非 `=== undefined`：空串等于「采了但
+        // 没采到」，对模型无用，必须和「这一层没提供」一样省略 key，不能写成 null——
+        // null 会让模型以为这是窗口的一个已知属性。（还原自官方 4.0.0 Helper SEA，台账 94）
+        ...window.subrole ? { subrole: window.subrole } : {},
+        ...window.text_preview ? { text_preview: window.text_preview } : {}
       }));
     };
   }
@@ -26453,7 +26358,10 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
         if (token.ok) {
           try {
             const hostWindowId = await source.elementWindowId?.(ref) ?? 0;
-            const ladder = doubleInvoke ? ["invoke_double"] : action === "AXPress" ? live.hasMenu ? ["expand", "invoke", "toggle", "select", "legacy"] : ["invoke", "toggle", "select", "expand", "legacy"] : [pattern];
+            const ladder = (
+              // 显式 hasMenu 已表达展开意图；先 Invoke 会把子菜单当叶命令，破坏 §3.2 的预期语义。
+              doubleInvoke ? ["invoke_double"] : action === "AXPress" ? live.hasMenu ? ["expand", "invoke", "toggle", "select", "legacy"] : ["invoke", "toggle", "select", "expand", "legacy"] : [pattern]
+            );
             rawOutcome = { ok: false, axError: "action_unsupported" };
             for (const rung of ladder) {
               const call = await patternCall(token.element, hostWindowId, rung);
@@ -26502,9 +26410,13 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
         recordPressFocus(rawOutcome, live, kindFor, options.onDiagnostic);
       }
       const dispatch = assertActionSucceeded(rawOutcome, "element_perform_action");
-      const verified = action === "AXPress" ? await verifySelectablePress(source, ref, verificationBaseline, dispatch) : dispatch;
-      return patternDelivery ? { ...verified, delivery: finalizeDelivery(patternDelivery) } : verified;
+      const verified = action === "AXPress" ? verifySelectablePress(source, ref, verificationBaseline, dispatch) : dispatch;
+      return patternDelivery ? { ...await verified, delivery: finalizeDelivery(patternDelivery) } : verified;
     };
+  }
+  if (source.elementPress && source.elementPatternCallAsync && methods.element_perform_action) {
+    const performPress = methods.element_perform_action;
+    methods.element_press = (params) => performPress({ ...params, action: "AXPress" });
   }
   if (source.elementSelectText) {
     const elementSelectText = source.elementSelectText.bind(source);
@@ -26563,6 +26475,40 @@ function createAxReadOnlyMethods(source, registry2 = new AxTokenRegistry(), opti
       }
       return assertActionSucceeded(outcome, "element_scroll");
     };
+  }
+  if (source.elementPatternCallAsync && source.elementWindowId) {
+    for (const method of [
+      "element_press",
+      "element_show_menu",
+      "element_focus",
+      "element_set_value",
+      "element_perform_action",
+      "element_select_text",
+      "element_scroll"
+    ]) {
+      const handler = methods[method];
+      if (!handler) continue;
+      methods[method] = async (params) => {
+        const ref = typeof params.native === "string" ? registry2.refFor(params.native) : void 0;
+        const windowId = ref ? await (source.elementDispatchWindowId ?? source.elementWindowId)(ref) : null;
+        const ownerPid = ref ? registry2.ownerPidForRef(ref) : void 0;
+        const bundleId = ref ? registry2.bundleIdForRef(ref) : void 0;
+        const surface = windowId && ownerPid && bundleId ? {
+          owner_pid: ownerPid,
+          owner_bundle_id: bundleId,
+          actual_window_id: windowId,
+          presentation_window_id: currentWindowsOperationContext()?.presentation_window_id ?? currentWindowsOperationContext()?.root_window_id ?? windowId
+        } : void 0;
+        try {
+          const result = await handler(params);
+          return surface ? { ...result, dispatch_surface: surface } : result;
+        } catch (error62) {
+          if (surface && error62 instanceof BrokerError)
+            throw new BrokerError(error62.code, error62.message, { ...error62.details, dispatch_surface: surface });
+          throw error62;
+        }
+      };
+    }
   }
   return methods;
 }
@@ -26732,850 +26678,7 @@ function windowServerOwnerAtPointDetailed(snapshot, point) {
   return { owner: null, skipped };
 }
 
-// src/broker/server/electronInputHandlers.ts
-var MAX_SYNTHETIC_TEXT_UTF16_UNITS = 1024;
-var MAX_CLICK_COUNT = 3;
-var MAX_SCROLL_AMOUNT = 100;
-var MAX_KEY_CHORD_UTF8_BYTES = 128;
-var MAX_KEY_CHORD_KEYS = 8;
-var FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS = 4;
-var FRONTMOST_EMPTY_SNAPSHOT_RETRY_MS = 25;
-var terminalPointerCleanupByAdapter = /* @__PURE__ */ new WeakMap();
-var pointerSequenceGateByAdapter = /* @__PURE__ */ new WeakMap();
-async function releaseElectronPointerHoldForShutdown(adapter) {
-  return await terminalPointerCleanupByAdapter.get(adapter)?.() ?? true;
-}
-var KEY_CHORD_ALIASES = {
-  return: "enter",
-  escape: "esc",
-  cmd: "command",
-  "\u2318": "command",
-  option: "alt",
-  control: "ctrl"
-};
-var KEY_CHORD_KEYS = /* @__PURE__ */ new Set([
-  ..."abcdefghijklmnopqrstuvwxyz0123456789".split(""),
-  "=",
-  "*",
-  "-",
-  "]",
-  "[",
-  "'",
-  ";",
-  "\\",
-  ",",
-  "/",
-  ".",
-  "`",
-  "enter",
-  "tab",
-  "space",
-  "backspace",
-  "delete",
-  "esc",
-  "command",
-  "meta",
-  "super",
-  "win",
-  "shift",
-  "capslock",
-  "alt",
-  "ctrl",
-  "help",
-  "home",
-  "pageup",
-  "forwarddelete",
-  "end",
-  "pagedown",
-  "left",
-  "right",
-  "down",
-  "up",
-  ...Array.from({ length: 16 }, (_, index) => `f${index + 1}`)
-]);
-function syntheticTextParam(value, method) {
-  const text = typeof value === "string" ? value : "";
-  if (text.length > MAX_SYNTHETIC_TEXT_UTF16_UNITS) {
-    throw new BrokerError(
-      "invalid_request",
-      `${method} text exceeds ${MAX_SYNTHETIC_TEXT_UTF16_UNITS} UTF-16 code units; use an accessibility value-set or clipboard path for longer content.`
-    );
-  }
-  return text;
-}
-function keyChordParam(value, method, field = "text") {
-  const chord = typeof value === "string" ? value : "";
-  if (!chord || chord.length > MAX_KEY_CHORD_UTF8_BYTES) {
-    throw permissionDenied(
-      `${method} ${field} must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`,
-      { action_sent: false, reason: "invalid_key_chord" }
-    );
-  }
-  const utf8Length = new TextEncoder().encode(chord).length;
-  const keys = chord.split("+").map((key) => key.trim()).filter((key) => key && key.toLowerCase() !== "none");
-  if (utf8Length > MAX_KEY_CHORD_UTF8_BYTES || keys.length < 1 || keys.length > MAX_KEY_CHORD_KEYS) {
-    throw permissionDenied(
-      `${method} ${field} must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`,
-      { action_sent: false, reason: "invalid_key_chord" }
-    );
-  }
-  const normalized = keys.map((key) => {
-    const lowered = key.toLowerCase();
-    return KEY_CHORD_ALIASES[lowered] ?? lowered;
-  });
-  const unknown2 = normalized.find((key) => !KEY_CHORD_KEYS.has(key));
-  if (unknown2) {
-    throw permissionDenied(
-      `${method} ${field} contains unsupported key token '${unknown2}'. action_sent=false.`,
-      {
-        action_sent: false,
-        reason: "unsupported_key_token",
-        token: unknown2
-      }
-    );
-  }
-  return chord;
-}
-function extractPoint(value) {
-  if (value && typeof value === "object" && typeof value.x === "number" && Number.isFinite(value.x) && typeof value.y === "number" && Number.isFinite(value.y)) {
-    const point = value;
-    return { x: point.x, y: point.y };
-  }
-  return null;
-}
-function windowContainsPoint2(bounds, point) {
-  const [x, y, width, height] = bounds;
-  return width > 0 && height > 0 && point.x >= x && point.x < x + width && point.y >= y && point.y < y + height;
-}
-function parseCaptureWindows(value) {
-  if (value === void 0 || value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
-  const record2 = value;
-  const windows = record2.windows;
-  if (typeof record2.fingerprint !== "string" || record2.fingerprint.length === 0 || record2.order !== "front_to_back" || !Array.isArray(windows)) {
-    return void 0;
-  }
-  const parsed = windows.map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
-    const window = entry;
-    const bounds = window.bounds;
-    if (!Number.isSafeInteger(window.window_id) || window.window_id <= 0 || !Number.isSafeInteger(window.owner_pid) || window.owner_pid <= 0 || !Number.isSafeInteger(window.layer) || !(window.owner_bundle_id === null || typeof window.owner_bundle_id === "string") || !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) || // additive 字段：缺失/null 视为未知；出现了却不是 boolean 说明上游契约不一致，fail-closed。
-    !(window.accepts_left_mouse_down === void 0 || window.accepts_left_mouse_down === null || typeof window.accepts_left_mouse_down === "boolean")) {
-      return null;
-    }
-    return {
-      window_id: window.window_id,
-      owner_pid: window.owner_pid,
-      owner_bundle_id: window.owner_bundle_id,
-      layer: window.layer,
-      bounds,
-      ...typeof window.accepts_left_mouse_down === "boolean" ? { accepts_left_mouse_down: window.accepts_left_mouse_down } : {}
-    };
-  });
-  if (!parsed.every((entry) => entry !== null)) {
-    return void 0;
-  }
-  return {
-    fingerprint: record2.fingerprint,
-    order: "front_to_back",
-    windows: parsed
-  };
-}
-function parseFrameProvenance(value) {
-  if (value === void 0) return [];
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) {
-    throw permissionDenied(
-      "frame_provenance must contain one record per coordinate endpoint. action_sent=false.",
-      { action_sent: false, reason: "invalid_frame_provenance" }
-    );
-  }
-  return value.map((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      throw permissionDenied("frame_provenance record is malformed. action_sent=false.", {
-        action_sent: false,
-        reason: "invalid_frame_provenance"
-      });
-    }
-    const record2 = entry;
-    const point = extractPoint(record2.projected_point);
-    const pixel = extractPoint(record2.pixel);
-    const captureWindows = parseCaptureWindows(record2.capture_windows);
-    const captureSurfaces = parseAppFrameSurfaceSet(record2.capture_surfaces);
-    const sourceCrop = record2.source?.crop;
-    const numericProjectionParts = [
-      record2.delivered?.width,
-      record2.delivered?.height,
-      record2.source?.width,
-      record2.source?.height,
-      sourceCrop?.left,
-      sourceCrop?.top,
-      sourceCrop?.right,
-      sourceCrop?.bottom,
-      record2.pointer?.x,
-      record2.pointer?.y,
-      record2.pointer?.width,
-      record2.pointer?.height
-    ];
-    if (record2.contract !== "frame_pixel_projection_v1" || typeof record2.frame_id !== "string" || !record2.frame_id || typeof record2.expires_at_ms !== "number" || !Number.isFinite(record2.expires_at_ms) || !point || !pixel || !Number.isSafeInteger(pixel.x) || !Number.isSafeInteger(pixel.y) || !numericProjectionParts.every((part) => typeof part === "number" && Number.isFinite(part)) || record2.delivered.width <= 0 || record2.delivered.height <= 0 || record2.source.width <= 0 || record2.source.height <= 0 || record2.pointer.width <= 0 || record2.pointer.height <= 0 || sourceCrop.right <= sourceCrop.left || sourceCrop.bottom <= sourceCrop.top || pixel.x < 0 || pixel.y < 0 || pixel.x >= record2.delivered.width || pixel.y >= record2.delivered.height || !Number.isSafeInteger(record2.endpoint_index) || record2.endpoint_index < 0 || record2.endpoint_index > 1 || !record2.app || !record2.window || !record2.display || !Array.isArray(record2.window.bounds) || record2.window.bounds.length !== 4 || !record2.window.bounds.every(Number.isFinite) || typeof record2.display.topology_fingerprint !== "string") {
-      throw permissionDenied("frame_provenance record is incomplete. action_sent=false.", {
-        action_sent: false,
-        reason: "invalid_frame_provenance"
-      });
-    }
-    if (captureWindows === void 0) {
-      throw permissionDenied(
-        "frame_provenance record has invalid capture window snapshot. action_sent=false.",
-        { action_sent: false, reason: "invalid_frame_provenance" }
-      );
-    }
-    if (captureSurfaces === void 0) {
-      throw permissionDenied(
-        "frame_provenance record has invalid app surface snapshot. action_sent=false.",
-        { action_sent: false, reason: "invalid_frame_provenance" }
-      );
-    }
-    return {
-      ...record2,
-      capture_windows: captureWindows,
-      capture_surfaces: captureSurfaces,
-      pixel,
-      projected_point: point
-    };
-  });
-}
-function independentlyProjectFramePixel(record2) {
-  const { crop } = record2.source;
-  const sourceX = crop.left + (record2.pixel.x + 0.5) / record2.delivered.width * (crop.right - crop.left);
-  const sourceY = crop.top + (record2.pixel.y + 0.5) / record2.delivered.height * (crop.bottom - crop.top);
-  return {
-    x: record2.pointer.x + sourceX * (record2.pointer.width / record2.source.width),
-    y: record2.pointer.y + sourceY * (record2.pointer.height / record2.source.height)
-  };
-}
-function sameCoordinate(left, right) {
-  return Math.abs(left.x - right.x) <= 1e-7 && Math.abs(left.y - right.y) <= 1e-7;
-}
-function sameFrameBounds(left, right) {
-  return left.length === 4 && right.length === 4 && left.every((part, index) => Math.abs(part - right[index]) <= 0.5);
-}
-function sameFrameOwner(owner, captured) {
-  return owner.pid === captured.owner_pid && captured.owner_bundle_id !== null && cuaBundleIdsEqual(owner.bundleId, captured.owner_bundle_id) && owner.windowId === captured.window_id && sameFrameBounds(owner.bounds, captured.bounds);
-}
-function capturedOwnerAtPoint(record2, displayBounds) {
-  const windows = record2.capture_windows?.windows;
-  if (!windows) return { owner: null, skipped: [] };
-  return windowServerOwnerAtPointDetailed(
-    normalizeWindowServerRecords(windows, displayBounds, process.pid),
-    record2.projected_point
-  );
-}
-function describeSkippedPixelOwners(skipped) {
-  if (skipped.length === 0) return "";
-  const described = skipped.map(
-    (window) => `${window.owner_bundle_id ?? "unknown-bundle"} (pid ${window.owner_pid}, window ${window.window_id}, layer ${window.layer}, bounds [${window.bounds.join(",")}])`
-  ).join("; ");
-  return ` ${skipped.length} window(s) covering that pixel were skipped because they declined left mouse down and therefore do not render it: ${described}.`;
-}
-function appendResolvedAppRef(result, params, dispatchTarget) {
-  let supplied = null;
-  try {
-    supplied = appRefParam(dispatchTarget?.presentationAppRef ?? params.presentation_app_ref ?? params.app_ref);
-  } catch {
-    supplied = null;
-  }
-  const resolved = supplied?.pid !== void 0 && typeof supplied.bundle_id === "string" ? {
-    pid: supplied.pid,
-    bundle_id: supplied.bundle_id,
-    ...supplied.window_id !== void 0 && supplied.window_id !== null ? { window_id: supplied.window_id } : {}
-  } : null;
-  const actual = dispatchTarget ?? (() => {
-    try {
-      const dispatch = appRefParam(params.app_ref);
-      return dispatch?.pid && dispatch.bundle_id ? {
-        pid: dispatch.pid,
-        bundleId: dispatch.bundle_id,
-        windowId: dispatch.window_id ?? 0,
-        bounds: [0, 0, 0, 0]
-      } : null;
-    } catch {
-      return null;
-    }
-  })();
-  if (!resolved && !actual) return result;
-  return {
-    ...result && typeof result === "object" ? result : {},
-    ...resolved ? { resolved_app_ref: resolved } : {},
-    ...actual && result?.dispatch_surface === void 0 ? {
-      dispatch_surface: {
-        owner_pid: actual.pid,
-        owner_bundle_id: actual.bundleId,
-        ...actual.windowId > 0 ? { actual_window_id: actual.windowId } : {},
-        ...actual.presentationWindowId !== void 0 ? { presentation_window_id: actual.presentationWindowId } : {},
-        ...actual.surfaceKind !== void 0 ? { surface_kind: actual.surfaceKind } : {}
-      }
-    } : {}
-  };
-}
-function clickCountParam(value, method) {
-  const clicks = value === void 0 ? 1 : value;
-  if (typeof clicks !== "number" || !Number.isSafeInteger(clicks) || clicks < 1 || clicks > MAX_CLICK_COUNT) {
-    throw permissionDenied(`${method} clicks must be an integer from 1 to ${MAX_CLICK_COUNT}.`);
-  }
-  return clicks;
-}
-async function assertExpectedPidIsFrontmost(axSource, expectedPid, point, method) {
-  const location = point ? ` at (${point.x},${point.y})` : "";
-  if (!axSource) {
-    throw elementUnavailable(
-      `${method}: raw foreground event for app_ref pid ${expectedPid} was refused because no live application source is available${location}. action_sent=false.`,
-      {
-        action_sent: false,
-        expected_pid: expectedPid,
-        method,
-        reason: "application_source_unavailable"
-      }
-    );
-  }
-  try {
-    let active = [];
-    for (let attempt = 0; attempt < FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS; attempt += 1) {
-      const applications2 = await axSource.listApplications();
-      active = [...new Set(applications2.filter((app) => app.active === true).map((app) => app.pid))];
-      if (active.length === 1 && active[0] === expectedPid) return;
-      if (active.length > 0 || attempt === FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS - 1) {
-        break;
-      }
-      await new Promise((resolve2) => setTimeout(resolve2, FRONTMOST_EMPTY_SNAPSHOT_RETRY_MS));
-    }
-    const observed = active.length === 1 ? `pid ${active[0]}` : `${active.length} active apps`;
-    throw elementUnavailable(
-      `${method}: raw foreground event for app_ref pid ${expectedPid} was refused because the live frontmost application is ${observed}. action_sent=false. Target an element instead so the action goes through accessibility on a background app, or retry once the intended window is in front.`,
-      {
-        action_sent: false,
-        expected_pid: expectedPid,
-        active_pids: active,
-        method,
-        reason: "frontmost_pid_mismatch"
-      }
-    );
-  } catch (error512) {
-    if (error512 instanceof BrokerError) throw error512;
-    throw elementUnavailable(
-      `${method}: raw foreground event for app_ref pid ${expectedPid} was refused because live frontmost identity could not be verified${location}. action_sent=false. Refresh list_apps/get_app_state and retry.`,
-      {
-        action_sent: false,
-        expected_pid: expectedPid,
-        method,
-        reason: "frontmost_identity_unverified"
-      }
-    );
-  }
-}
-async function waitForCursorToSettle(adapter, point, method) {
-  const virtual = adapter.getVirtualPointerScreenPoint?.();
-  if (virtual && Math.abs(virtual.x - point.x) <= 1 && Math.abs(virtual.y - point.y) <= 1) {
-    return;
-  }
-  if (adapter.isVirtualPointerEnabled?.()) return;
-  const deadline = Date.now() + 150;
-  let observed = null;
-  do {
-    observed = adapter.getCursorScreenPoint();
-    if (Number.isFinite(observed.x) && Number.isFinite(observed.y) && Math.abs(observed.x - point.x) <= 1 && Math.abs(observed.y - point.y) <= 1) {
-      return;
-    }
-    await new Promise((resolve2) => setTimeout(resolve2, 10));
-  } while (Date.now() < deadline);
-  throw elementUnavailable(
-    `${method}: the raw move was posted but the global cursor did not settle at (${point.x},${point.y}) within 150ms; last observed (${observed?.x ?? "unknown"},${observed?.y ?? "unknown"}).`
-  );
-}
-function scrollAmountParam(value) {
-  const amount = value === void 0 ? 3 : value;
-  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0 || amount > MAX_SCROLL_AMOUNT) {
-    throw permissionDenied(`scroll amount must be an integer from 0 to ${MAX_SCROLL_AMOUNT}.`);
-  }
-  return amount;
-}
-function clampDurationSeconds(value) {
-  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(value, 30)) : 0;
-}
-var MODIFIER_ALIASES = {
-  cmd: "cmd",
-  command: "cmd",
-  super: "cmd",
-  meta: "cmd",
-  shift: "shift",
-  opt: "opt",
-  option: "opt",
-  alt: "opt",
-  ctrl: "ctrl",
-  control: "ctrl"
-};
-function modifiersChordParam(value, method) {
-  if (value === void 0 || value === null) return "";
-  const raw = typeof value === "string" ? value : "";
-  const parts = raw.split("+").map((p) => p.trim().toLowerCase()).filter((p) => p.length > 0 && p !== "none");
-  if (parts.length === 0) return "";
-  const normalized = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const part of parts) {
-    const canonical = MODIFIER_ALIASES[part];
-    if (!canonical) {
-      throw permissionDenied(
-        `${method} modifiers must be a '+'-separated chord of cmd/shift/opt/ctrl (got '${part}'). action_sent=false.`,
-        {
-          action_sent: false,
-          reason: "unsupported_modifier_token",
-          token: part
-        }
-      );
-    }
-    if (!seen.has(canonical)) {
-      seen.add(canonical);
-      normalized.push(canonical);
-    }
-  }
-  const chord = normalized.join("+");
-  if (chord.length > MAX_KEY_CHORD_UTF8_BYTES || normalized.length > MAX_KEY_CHORD_KEYS) {
-    throw permissionDenied(
-      `${method} modifiers must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`,
-      { action_sent: false, reason: "invalid_modifier_chord" }
-    );
-  }
-  return chord;
-}
-async function withSyntheticModifiers(adapter, modifiers, method, core) {
-  if (!modifiers) {
-    await core();
-    return;
-  }
-  if (typeof adapter.keyDownGlobal !== "function" || typeof adapter.keyUpGlobal !== "function") {
-    throw notAuthorized(
-      `${method}: modifiers require the key_down/key_up native primitives, which are unavailable in this ZCode build.`
-    );
-  }
-  assertNativeInputSucceeded(adapter.keyDownGlobal(modifiers), `${method}:modifiers_down`);
-  let coreError = null;
-  try {
-    await core();
-  } catch (e) {
-    coreError = e;
-  }
-  try {
-    assertNativeInputSucceeded(adapter.keyUpGlobal(modifiers), `${method}:modifiers_up`);
-  } catch (releaseErr) {
-    if (coreError === null) throw releaseErr;
-  }
-  if (coreError !== null) throw coreError;
-}
-function assertGlobalInputAllowed(adapter, method) {
-  if (typeof adapter.isFocusStealPrevented !== "function") {
-    throw notAuthorized(
-      `${method}: the native no-focus policy gate is unavailable in this ZCode build.`
-    );
-  }
-  if (adapter.isFocusStealPrevented()) {
-    throw permissionDenied(
-      `${method}: global synthetic input is blocked by the no-focus policy (prevent_activation).`
-    );
-  }
-}
-async function tryResolvePointerAppPid(axSource, appRefValue, method) {
-  if (!axSource) return null;
-  if (!appRefValue) return null;
-  let appRef;
-  if (typeof appRefValue === "string") {
-    const trimmed = appRefValue.trim();
-    if (!trimmed) return null;
-    appRef = { bundle_id: trimmed };
-  } else if (appRefValue && typeof appRefValue === "object" && !Array.isArray(appRefValue)) {
-    const record2 = appRefValue;
-    const pid = typeof record2.pid === "number" && Number.isInteger(record2.pid) && record2.pid > 0 ? record2.pid : void 0;
-    const bundleId = typeof record2.bundle_id === "string" && record2.bundle_id.trim() ? record2.bundle_id.trim() : null;
-    const name = typeof record2.name === "string" && record2.name.trim() ? record2.name.trim() : null;
-    if (!pid && !bundleId && !name) return null;
-    appRef = { pid, bundle_id: bundleId, name };
-  } else {
-    return null;
-  }
-  try {
-    const identity = await resolveAppRefIdentity(axSource, appRef, method);
-    if (!identity) return null;
-    const rawWindowId = typeof appRefValue === "object" && appRefValue !== null ? appRefValue.window_id : null;
-    const windowId = typeof rawWindowId === "number" && Number.isSafeInteger(rawWindowId) && rawWindowId > 0 ? rawWindowId : null;
-    return { pid: identity.pid, bundleId: identity.bundle_id, windowId };
-  } catch {
-    return null;
-  }
-}
-async function requirePointerAppPid(axSource, appRefValue, method) {
-  const identity = await tryResolvePointerAppPid(axSource, appRefValue, method);
-  if (!identity) {
-    throw permissionDenied(
-      `${method}: app_ref could not be bound to one verified live application; scoped raw pointer input was refused instead of falling back to a global event.`
-    );
-  }
-  return identity;
-}
-function activateConcreteWindow(adapter, pid, bundleId, windowId, method) {
-  if (windowId === void 0 || windowId === null) return;
-  if (typeof windowId !== "number" || !Number.isSafeInteger(windowId) || windowId <= 0) {
-    throw permissionDenied(`${method}: invalid window_id; action_sent=false.`, {
-      action_sent: false
-    });
-  }
-  if (typeof adapter.activateWindow !== "function") {
-    throw notAuthorized(
-      `${method}: window-scoped raw input requires native activateWindow support. action_sent=false.`
-    );
-  }
-  if (!adapter.activateWindow(pid, bundleId, windowId)) {
-    throw permissionDenied(
-      `${method}: target window ${windowId} could not be atomically raised, focused, activated, and verified. action_sent=false.`,
-      { action_sent: false }
-    );
-  }
-}
-function activateWindowsApplication(adapter, pid, expectedBundleId, method) {
-  if (typeof adapter.activateApplication !== "function") {
-    throw notAuthorized(
-      `${method}: app-scoped input needs to bring pid ${pid} to the foreground, but native activation support is unavailable in this ZCode build. action_sent=false.`,
-      { action_sent: false }
-    );
-  }
-  if (!adapter.activateApplication(pid, expectedBundleId)) {
-    throw permissionDenied(
-      `${method}: target app (pid ${pid}) could not be brought to the foreground, so nothing was sent. action_sent=false. Target an element instead so the action goes through accessibility on a background app, or re-observe the app and retry.`,
-      { action_sent: false, expected_pid: pid, reason: "activation_failed" }
-    );
-  }
-}
-function provenAttachedSurfaceArgs(target) {
-  return target.allowProvenAttachedSurface === true ? [true] : [];
-}
-function isFilePanelWindowTarget(target) {
-  return target?.surfaceKind === "open_panel" || target?.surfaceKind === "save_panel" || target?.surfaceKind === "attached_dialog";
-}
-function assertExactFilePanelAppRef(method, appTarget, surfaceTarget) {
-  if (isFilePanelWindowTarget(surfaceTarget) && appTarget.windowId !== surfaceTarget.windowId) {
-    throw foregroundRequired(
-      `${method}: strategy=event on a file panel requires the fresh actual window_id from get_app_state. action_sent=false.`,
-      {
-        action_sent: false,
-        reason: "foreground_required",
-        actual_window_id: surfaceTarget.windowId
-      }
-    );
-  }
-}
-async function requireMacBackgroundWindowTarget(axSource, appRefValue, method) {
-  if (!axSource) {
-    throw elementUnavailable(
-      `${method}: macOS background input requires a live AX window source. action_sent=false.`,
-      { action_sent: false, reason: "background_window_unavailable" }
-    );
-  }
-  const identity = await requirePointerAppPid(axSource, appRefValue, method);
-  const record2 = appRefValue && typeof appRefValue === "object" && !Array.isArray(appRefValue) ? appRefValue : {};
-  const requestedWindowId = typeof record2.window_id === "number" && Number.isSafeInteger(record2.window_id) && record2.window_id > 0 ? record2.window_id : null;
-  let snapshot;
-  try {
-    snapshot = await axSource.captureApp({
-      pid: identity.pid,
-      bundle_id: identity.bundleId,
-      ...requestedWindowId === null ? {} : { window_id: requestedWindowId }
-    });
-  } catch {
-    snapshot = null;
-  }
-  try {
-    const windowId = snapshot?.window.window_id;
-    const bounds = snapshot?.window.bounds;
-    if (!snapshot || snapshot.app.pid !== identity.pid || !cuaBundleIdsEqual(snapshot.app.bundle_id ?? "", identity.bundleId) || snapshot.window.window_id_fallback === true || typeof windowId !== "number" || !Number.isSafeInteger(windowId) || windowId <= 0 || requestedWindowId !== null && windowId !== requestedWindowId || !Array.isArray(bounds) || bounds.length !== 4 || bounds.some((part) => typeof part !== "number" || !Number.isFinite(part)) || bounds[2] <= 0 || bounds[3] <= 0) {
-      const surfaceReplaced = requestedWindowId !== null && (snapshot?.window.window_id_fallback === true || typeof windowId === "number" && windowId !== requestedWindowId);
-      throw elementUnavailable(
-        `${method}: target surface is stale, off-screen, or no longer related to the app. Refresh get_app_state and retry. action_sent=false.`,
-        {
-          action_sent: false,
-          reason: surfaceReplaced ? "surface_replaced" : "background_window_unavailable",
-          expected_pid: identity.pid,
-          expected_window_id: requestedWindowId
-        }
-      );
-    }
-    const actualOwnerPid = typeof snapshot.window.actual_owner_pid === "number" && Number.isSafeInteger(snapshot.window.actual_owner_pid) && snapshot.window.actual_owner_pid > 0 ? snapshot.window.actual_owner_pid : identity.pid;
-    const actualIdentity = actualOwnerPid === identity.pid ? { pid: identity.pid, bundle_id: identity.bundleId } : await resolvePidIdentity(axSource, actualOwnerPid, `${method}:surface_owner`);
-    if (!actualIdentity?.bundle_id) {
-      throw elementUnavailable(
-        `${method}: the attached surface owner has no stable application identity. action_sent=false.`,
-        {
-          action_sent: false,
-          reason: "background_window_unavailable",
-          actual_window_id: windowId,
-          actual_owner_pid: actualOwnerPid
-        }
-      );
-    }
-    return {
-      pid: actualOwnerPid,
-      bundleId: actualIdentity.bundle_id,
-      windowId,
-      bounds,
-      ...typeof snapshot.window.presentation_window_id === "number" ? { presentationWindowId: snapshot.window.presentation_window_id } : {},
-      ...snapshot.window.surface_kind ? { surfaceKind: snapshot.window.surface_kind } : {},
-      ...snapshot.window.surface_kind && snapshot.window.surface_kind !== "window" && typeof snapshot.window.presentation_window_id === "number" && snapshot.window.presentation_window_id !== windowId ? { allowProvenAttachedSurface: true } : {}
-    };
-  } finally {
-    snapshot?.captureLease?.release();
-  }
-}
-function assertMacBackgroundInputSucceeded(result, method) {
-  if (result === false) {
-    throw elementUnavailable(
-      `${method}: macOS background window input was rejected. The window may be stale/off-screen, Accessibility/SkyLight may be unavailable, or the user changed real focus/cursor during dispatch. The action may already have been sent; do not retry blindly.`,
-      {
-        action_sent: true,
-        request_delivery_state: "possibly_sent",
-        reason: "background_dispatch_rejected_or_invariant_changed"
-      }
-    );
-  }
-}
-function refuseTargetlessMacGlobalInput(method) {
-  throw permissionDenied(
-    `${method}: macOS background mode requires an app_ref/window target; targetless global input is disabled. action_sent=false.`,
-    { action_sent: false, reason: "background_target_required" }
-  );
-}
-function assertNativeInputSucceeded(result, method) {
-  if (result === false) {
-    throw permissionDenied(
-      `${method}: the native Helper rejected global synthetic input (Accessibility or no-focus policy).`
-    );
-  }
-}
-function assertClickElementOwnerPid(result, expectedPid, method, point) {
-  if (expectedPid <= 0) return;
-  if (result === null || result === void 0) {
-    throw elementUnavailable(
-      `${method}: the AX hit-test click at (${point.x},${point.y}) returned no target ownership evidence for app_ref pid ${expectedPid}. The target may be occluded, minimized, stale, or this Helper may be too old to report verified owner pid evidence. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`
-    );
-  }
-  if (!result.ok) {
-    const actualPid = typeof result.pid === "number" && Number.isSafeInteger(result.pid) ? String(result.pid) : "missing";
-    const axMethod = typeof result.method === "string" && result.method ? result.method : "missing";
-    throw elementUnavailable(
-      `${method}: the AX hit-test click at (${point.x},${point.y}) did not prove target ownership for app_ref pid ${expectedPid} (method=${axMethod}, pid=${actualPid}). The target may be occluded, minimized, stale, or inaccessible. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`
-    );
-  }
-  if (typeof result.pid !== "number" || !Number.isSafeInteger(result.pid) || result.pid <= 0 || result.pid !== expectedPid) {
-    const actualPid = typeof result.pid === "number" && Number.isSafeInteger(result.pid) ? String(result.pid) : "missing";
-    throw elementUnavailable(
-      `${method}: the AX element at (${point.x},${point.y}) returned a successful click for pid ${actualPid}, not the target app_ref (pid ${expectedPid}). The target may be occluded, minimized, stale, or this Helper may be too old to report verified owner pid evidence. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`
-    );
-  }
-}
-function isEnterChord(chord) {
-  const trimmed = chord.trim().toLowerCase();
-  return trimmed === "enter" || trimmed === "return";
-}
-async function assertSemanticShortcutIdentity(axSource, target, method) {
-  if (!target.bundleId) return false;
-  try {
-    const info = await axSource.applicationInfo?.({ pid: target.pid });
-    if (info?.pid === target.pid && info.bundle_id) {
-      if (!cuaBundleIdsEqual(info.bundle_id, target.bundleId, { loose: true })) {
-        throw permissionDenied(
-          `${method}: app_ref pid ${target.pid} does not match bundle_id ${target.bundleId}; the semantic AX shortcut was refused before any action.`
-        );
-      }
-      return true;
-    }
-    const live = (await axSource.listApplications()).find((app) => app.pid === target.pid);
-    if (live?.bundle_id) {
-      if (!cuaBundleIdsEqual(live.bundle_id, target.bundleId, { loose: true })) {
-        throw permissionDenied(
-          `${method}: app_ref pid ${target.pid} does not match bundle_id ${target.bundleId}; the semantic AX shortcut was refused before any action.`
-        );
-      }
-      return true;
-    }
-  } catch (error512) {
-    if (error512 instanceof BrokerError) throw error512;
-  }
-  return false;
-}
-async function assertFocusedFilePanelSurface(axSource, method, target) {
-  const snapshot = await axSource.captureApp({
-    pid: target.pid,
-    bundle_id: target.bundleId,
-    window_id: target.windowId
-  });
-  const actualWindowId = snapshot?.window.window_id;
-  const surfaceKind = snapshot?.window.surface_kind;
-  const focused = snapshot?.window.focused === true;
-  snapshot?.captureLease?.release();
-  if (!snapshot || typeof actualWindowId !== "number" || actualWindowId !== target.windowId) {
-    throw elementUnavailable(
-      `${method}: focused file-panel surface was replaced before foreground raw input. action_sent=false.`,
-      {
-        action_sent: false,
-        reason: "surface_replaced",
-        expected_window_id: target.windowId,
-        actual_window_id: typeof actualWindowId === "number" ? actualWindowId : null
-      }
-    );
-  }
-  if (surfaceKind === "attached_dialog" && snapshot.surfaces?.some(
-    (surface) => surface.presentation_window_id === snapshot.window.presentation_window_id && (surface.surface_kind === "open_panel" || surface.surface_kind === "save_panel")
-  ) !== true) {
-    throw foregroundRequired(
-      `${method}: attached dialog is not AX-proven to belong to an open/save panel. action_sent=false.`,
-      {
-        action_sent: false,
-        reason: "surface_lineage_unverified",
-        actual_window_id: actualWindowId
-      }
-    );
-  }
-  const isFilePanel = surfaceKind === "open_panel" || surfaceKind === "save_panel" || surfaceKind === "attached_dialog";
-  if (isFilePanel && !focused) {
-    throw foregroundRequired(
-      `${method}: strategy=event target file-panel surface is not focused. action_sent=false.`,
-      {
-        action_sent: false,
-        reason: "foreground_required",
-        actual_window_id: actualWindowId
-      }
-    );
-  }
-}
-async function dispatchForegroundKeyed(adapter, axSource, method, target, dispatch) {
-  const pid = typeof target === "number" ? target : target.pid;
-  if (adapter.isFocusStealPrevented?.() === true) {
-    throw foregroundRequired(
-      `${method}: global synthetic input is blocked by the no-focus policy (prevent_activation).`,
-      { action_sent: false, reason: "foreground_required" }
-    );
-  }
-  if (!axSource) {
-    throw foregroundRequired(
-      `${method}: strategy=event sends global input but no live application source is available to verify the foreground owner. action_sent=false.`,
-      { action_sent: false, reason: "foreground_required" }
-    );
-  }
-  if (typeof target !== "number" && target.windowId !== null && target.windowId !== void 0) {
-    await assertFocusedFilePanelSurface(axSource, method, target);
-  }
-  const assertStillFrontmost = async (actionSent = false) => {
-    const apps = await axSource.listApplications();
-    const frontmost = apps.some((app) => app.pid === pid && app.active === true);
-    if (!frontmost) {
-      throw foregroundRequired(
-        `${method}: strategy=event sends global input and pid ${pid} is not frontmost; ${actionSent ? "an earlier step may already have been sent" : "no input was sent"} and the app was not activated. Target an element instead so the action goes through accessibility on a background app; strategy=event only lands while the target is already frontmost. action_sent=${String(actionSent)}.`,
-        {
-          action_sent: actionSent,
-          request_delivery_state: actionSent ? "possibly_sent" : "not_sent",
-          reason: "foreground_required"
-        }
-      );
-    }
-  };
-  await assertStillFrontmost();
-  await dispatch(assertStillFrontmost);
-}
-var PHYSICAL_EXPRESSION_RE = /^[0-9+\-*/=%.() ]+$/u;
-function printableKeyChord(character) {
-  const shifted = {
-    "+": "shift+=",
-    "*": "shift+8",
-    "%": "shift+5",
-    "(": "shift+9",
-    ")": "shift+0"
-  };
-  if (shifted[character]) return shifted[character];
-  if (/^[0-9=\-/.]$/u.test(character)) return character;
-  if (character === " " || character === "	") return character === " " ? "space" : "tab";
-  if (character === "\n" || character === "\r") return "enter";
-  return null;
-}
-function dispatchPhysicalExpression(adapter, text, method) {
-  if (!PHYSICAL_EXPRESSION_RE.test(text) || typeof adapter.pressKeyGlobal !== "function") {
-    return false;
-  }
-  const normalizedText = text.replace(/\r\n/gu, "\n");
-  const chords = [];
-  for (const character of normalizedText) {
-    const chord = printableKeyChord(character);
-    if (chord === null) return false;
-    chords.push(chord);
-  }
-  assertGlobalInputAllowed(adapter, method);
-  for (const chord of chords) {
-    assertNativeInputSucceeded(adapter.pressKeyGlobal(chord), method);
-  }
-  return true;
-}
-async function findFocusedSubmitButtonRef(axSource, pid) {
-  let snapshot;
-  try {
-    snapshot = await axSource.captureApp({ pid });
-  } catch {
-    return null;
-  }
-  if (!snapshot) return null;
-  for (const el of flattenAxTree(snapshot.elements)) {
-    if (el.focused === true && el.role === "AXButton" && Array.isArray(el.actions) && el.actions.includes("AXPress")) {
-      return el.ref;
-    }
-  }
-  return null;
-}
-async function targetIsFrontmost(axSource, pid) {
-  if (!axSource) return false;
-  const apps = await axSource.listApplications();
-  return apps.some((app) => app.pid === pid && app.active === true);
-}
-async function replaceTextValueWithVerifiedInput(options) {
-  const { adapter, axSource, ref, value, pid, bundleId, windowId } = options;
-  if (!axSource.elementFocus) return { ok: false, axError: "action_unsupported" };
-  const focused = await axSource.elementFocus(ref);
-  if (focused === false || focused === null) {
-    return { ok: false, axError: null };
-  }
-  if (typeof focused === "object" && focused !== null && "ok" in focused && !focused.ok) {
-    return focused;
-  }
-  const foregroundTarget = typeof windowId === "number" && windowId > 0 ? { pid, bundleId, windowId } : pid;
-  if (typeof adapter.pressKeyGlobal !== "function" || typeof adapter.typeTextGlobal !== "function") {
-    return { ok: false, axError: "action_unsupported" };
-  }
-  await dispatchForegroundKeyed(
-    adapter,
-    axSource,
-    "element_set_value:event",
-    foregroundTarget,
-    async (assertStillFrontmost) => {
-      assertGlobalInputAllowed(adapter, "element_set_value:event");
-      assertNativeInputSucceeded(
-        adapter.pressKeyGlobal("cmd+a"),
-        "element_set_value:event:select_all"
-      );
-      await new Promise((resolve2) => setTimeout(resolve2, 75));
-      await assertStillFrontmost(true);
-      if (value.length > 0) {
-        assertNativeInputSucceeded(adapter.typeTextGlobal(value), "element_set_value:event:type");
-      } else {
-        assertNativeInputSucceeded(
-          adapter.pressKeyGlobal("backspace"),
-          "element_set_value:event:clear"
-        );
-      }
-    }
-  );
-  return { ok: true, axError: null };
-}
+// src/broker/server/windowsInputDispatch.ts
 function createWindowsPhysicalLane() {
   let tail = Promise.resolve();
   let active = false;
@@ -27599,49 +26702,6 @@ function createWindowsPhysicalLane() {
     }
   };
 }
-var windowsPhysicalLaneByAdapter = /* @__PURE__ */ new WeakMap();
-var windowsPhysicalLaneFor = (adapter) => {
-  const lane = windowsPhysicalLaneByAdapter.get(adapter);
-  if (!lane) {
-    throw permissionDenied("windows input dispatch lane is not registered for this adapter; input refused.", {
-      action_sent: false,
-      reason: "input_dispatch_lane_unavailable"
-    });
-  }
-  return lane;
-};
-function foregroundRestoreScope(adapter) {
-  let previousRoot = null;
-  let targetRoot = 0;
-  let beforeTaken = false;
-  return {
-    snapshotBefore() {
-      if (typeof adapter.getForegroundRootWindowId !== "function") return;
-      try {
-        previousRoot = adapter.getForegroundRootWindowId();
-        beforeTaken = true;
-      } catch {
-      }
-    },
-    snapshotAfterActivate() {
-      if (!beforeTaken) return;
-      if (typeof adapter.getForegroundRootWindowId !== "function") return;
-      try {
-        const now = adapter.getForegroundRootWindowId();
-        if (typeof now === "number" && now > 0) targetRoot = now;
-      } catch {
-      }
-    },
-    restore() {
-      if (!beforeTaken || targetRoot <= 0) return;
-      if (typeof adapter.restoreForegroundWindow !== "function") return;
-      try {
-        adapter.restoreForegroundWindow(previousRoot, targetRoot);
-      } catch {
-      }
-    }
-  };
-}
 async function windowsForegroundWindowGate(options) {
   const { axSource, activateWindow, target, method } = options;
   const context = options.windowContext?.(target.windowId);
@@ -27649,115 +26709,31 @@ async function windowsForegroundWindowGate(options) {
     const identity = context.window_id === target.windowId && context.pid === target.pid && context.bundle_id.replaceAll("/", "\\").toLowerCase() === target.bundleId.replaceAll("/", "\\").toLowerCase();
     const host = context.menu_foreground_host_window_id || context.operation_foreground_host_window_id;
     if (!identity || !context.visible || !context.enabled || !host) {
-      throw elementUnavailable(`${method}: the menu's proven host is not foreground; re-observe before sending.`, {
-        action_sent: false,
-        reason: "menu_host_not_foreground"
-      });
+      throw elementUnavailable(`${method}: the menu's proven host is not foreground; re-observe before sending.`, { action_sent: false, reason: "menu_host_not_foreground" });
     }
     return { previousForegroundWindowId: host };
   }
   if (!axSource || typeof axSource.listWindows !== "function") {
-    throw elementUnavailable(
-      `${method}: window-scoped foreground input requires a live window source; action_sent=false. Re-observe the application and retry.`,
-      { action_sent: false, reason: "window_source_unavailable" }
-    );
+    throw elementUnavailable(`${method}: window-scoped foreground input requires a live window source; action_sent=false. Re-observe the application and retry.`, { action_sent: false, reason: "window_source_unavailable" });
   }
   const windows = await axSource.listWindows({ pid: target.pid });
   if (!Array.isArray(windows)) {
-    throw elementUnavailable(
-      `${method}: live window identity for pid ${target.pid} could not be read; action_sent=false. Re-observe the application and retry.`,
-      { action_sent: false, reason: "window_identity_unverified" }
-    );
+    throw elementUnavailable(`${method}: live window identity for pid ${target.pid} could not be read; action_sent=false. Re-observe the application and retry.`, { action_sent: false, reason: "window_identity_unverified" });
   }
   const live = windows;
-  const targetWindow = live.find((window) => window.window_id === target.windowId);
-  if (!targetWindow) {
-    throw elementUnavailable(
-      `${method}: window ${target.windowId} of pid ${target.pid} is no longer in the live window list. action_sent=false. Re-observe from a fresh get_app_state.`,
-      { action_sent: false, reason: "window_gone" }
-    );
+  const target_ = live.find((w) => w.window_id === target.windowId);
+  if (!target_) {
+    throw elementUnavailable(`${method}: window ${target.windowId} of pid ${target.pid} is no longer in the live window list. action_sent=false. Re-observe from a fresh get_app_state.`, { action_sent: false, reason: "window_gone" });
   }
-  const previousFocused = live.find((window) => window.focused === true);
+  const previousFocused = live.find((w) => w.focused === true);
   const previousForegroundWindowId = previousFocused?.window_id ?? null;
-  if (targetWindow.focused) {
+  if (target_.focused) {
     return { previousForegroundWindowId };
   }
   if (!activateWindow(target.pid, target.bundleId, target.windowId)) {
-    throw permissionDenied(
-      `${method}: target window ${target.windowId} could not be brought to the foreground, so nothing was sent. action_sent=false.`,
-      { action_sent: false, reason: "activation_failed" }
-    );
+    throw permissionDenied(`${method}: target window ${target.windowId} could not be brought to the foreground, so nothing was sent. action_sent=false.`, { action_sent: false, reason: "activation_failed" });
   }
   return { previousForegroundWindowId };
-}
-async function postMessageLevel(native, target, record2) {
-  record2({ path: "post_message", dispatch_status: "not_sent", reason: "entry" });
-  if (!native.postMessageClickAsync) {
-    record2({ path: "post_message", dispatch_status: "not_sent", reason: "capability_unavailable" });
-    return { terminal: false };
-  }
-  let outcome;
-  try {
-    outcome = await native.postMessageClickAsync(
-      target.windowId,
-      target.pid,
-      target.x,
-      target.y,
-      target.button,
-      target.clicks
-    );
-  } catch {
-    const attempt = {
-      path: "post_message",
-      dispatch_status: "possibly_sent",
-      reason: "threw"
-    };
-    record2(attempt);
-    throw elementUnavailable("delivery is unknown; re-observe before retrying.", {
-      action_sent: true,
-      delivery: finalizeDelivery(appendAttempt(null, attempt)) ?? void 0
-    });
-  }
-  if (outcome.ok && !outcome.error) {
-    record2({ path: "post_message", dispatch_status: "sent" });
-    return { terminal: true };
-  }
-  const error62 = outcome.error ?? "unknown";
-  if (!["failed"].includes(error62) && !error62.startsWith("possibly")) {
-    const unknown2 = error62 === "worker_failed" || error62 === "unknown";
-    const attempt = {
-      path: "post_message",
-      dispatch_status: unknown2 ? "possibly_sent" : "not_sent",
-      reason: error62
-    };
-    record2(attempt);
-    throw elementUnavailable(
-      `background delivery was refused: ${error62}. action_sent=${unknown2 ? "possibly" : "false"}.`,
-      {
-        action_sent: unknown2,
-        reason: error62,
-        delivery: finalizeDelivery(appendAttempt(null, attempt)) ?? void 0
-      }
-    );
-  }
-  if (error62.startsWith("possibly")) {
-    const attempt = {
-      path: "post_message",
-      dispatch_status: "possibly_sent",
-      reason: error62
-    };
-    record2(attempt);
-    throw elementUnavailable(
-      `${target.button} click possibly landed (${error62}); do not replay. Re-observe before retrying.`,
-      {
-        action_sent: true,
-        reason: error62,
-        delivery: finalizeDelivery(appendAttempt(null, attempt)) ?? void 0
-      }
-    );
-  }
-  record2({ path: "post_message", dispatch_status: "not_sent", reason: error62 });
-  return { terminal: false };
 }
 async function dispatchWindowsClick(native, request) {
   const { windowId, pid, x, y, button, clicks, modifiers, forceForeground, isChromiumHost, classify, dispatchForeground, method } = request;
@@ -27833,14 +26809,11 @@ async function dispatchWindowsClick(native, request) {
           dispatch_status: ["timeout", "possibly_sent"].includes(hit.result) ? "possibly_sent" : "not_sent",
           reason: hit.result
         });
-        throw elementUnavailable(
-          `${method}: the accessibility hit-test could not complete (${hit.result}); action_sent=${["timeout", "possibly_sent"].includes(hit.result) ? "possibly" : "false"}. Retry after the current job settles or re-observe the target.`,
-          {
-            action_sent: ["timeout", "possibly_sent"].includes(hit.result),
-            delivery: finalizeDelivery(delivery) ?? void 0,
-            reason: `uia_${hit.result}`
-          }
-        );
+        throw elementUnavailable(`${method}: the accessibility hit-test could not complete (${hit.result}); action_sent=${["timeout", "possibly_sent"].includes(hit.result) ? "possibly" : "false"}. Retry after the current job settles or re-observe the target.`, {
+          action_sent: ["timeout", "possibly_sent"].includes(hit.result),
+          delivery: finalizeDelivery(delivery) ?? void 0,
+          reason: `uia_${hit.result}`
+        });
       }
     }
     const matrix = classify(windowId, "mouse_click");
@@ -27886,6 +26859,1011 @@ async function dispatchWindowsClick(native, request) {
     throw error62;
   }
 }
+async function postMessageLevel(native, target, record2) {
+  record2({ path: "post_message", dispatch_status: "not_sent", reason: "entry" });
+  if (!native.postMessageClickAsync) {
+    record2({ path: "post_message", dispatch_status: "not_sent", reason: "capability_unavailable" });
+    return { terminal: false };
+  }
+  let outcome;
+  try {
+    outcome = await native.postMessageClickAsync(target.windowId, target.pid, target.x, target.y, target.button, target.clicks);
+  } catch {
+    const attempt = {
+      path: "post_message",
+      dispatch_status: "possibly_sent",
+      reason: "threw"
+    };
+    record2(attempt);
+    throw elementUnavailable("delivery is unknown; re-observe before retrying.", {
+      action_sent: true,
+      delivery: finalizeDelivery(appendAttempt(null, attempt))
+    });
+  }
+  if (outcome.ok && !outcome.error) {
+    record2({ path: "post_message", dispatch_status: "sent" });
+    return { terminal: true };
+  }
+  const error62 = outcome.error ?? "unknown";
+  if (!["failed"].includes(error62) && !error62.startsWith("possibly")) {
+    const unknown2 = error62 === "worker_failed" || error62 === "unknown";
+    const attempt = {
+      path: "post_message",
+      dispatch_status: unknown2 ? "possibly_sent" : "not_sent",
+      reason: error62
+    };
+    record2(attempt);
+    throw elementUnavailable(`background delivery was refused: ${error62}. action_sent=${unknown2 ? "possibly" : "false"}.`, {
+      action_sent: unknown2,
+      reason: error62,
+      delivery: finalizeDelivery(appendAttempt(null, attempt))
+    });
+  }
+  if (error62.startsWith("possibly")) {
+    const attempt = {
+      path: "post_message",
+      dispatch_status: "possibly_sent",
+      reason: error62
+    };
+    record2(attempt);
+    throw elementUnavailable(`${target.button} click possibly landed (${error62}); do not replay. Re-observe before retrying.`, {
+      action_sent: true,
+      reason: error62,
+      delivery: finalizeDelivery(appendAttempt(null, attempt))
+    });
+  }
+  record2({ path: "post_message", dispatch_status: "not_sent", reason: error62 });
+  return { terminal: false };
+}
+
+// src/lib/app-frame-surfaces.ts
+var SURFACE_KINDS = [
+  "window",
+  "attached_dialog",
+  "open_panel",
+  "save_panel",
+  "popover",
+  "owned_popup",
+  "menu_popup",
+  "child_window"
+];
+var SURFACE_RELATIONS = [
+  "presentation_root",
+  "ax_descendant",
+  "owner_chain",
+  "menu_thread_parent",
+  "uia_ancestor",
+  "parent_chain",
+  "operation_association"
+];
+function asSurfaceKind(value) {
+  return SURFACE_KINDS.includes(value) ? value : null;
+}
+function asSurfaceRelation(value) {
+  return SURFACE_RELATIONS.includes(value) ? value : null;
+}
+function asBounds4(value) {
+  if (!Array.isArray(value) || value.length !== 4 || !value.every(Number.isFinite)) {
+    return null;
+  }
+  return value;
+}
+function parseAppFrameSurfaceSet(value) {
+  if (value === void 0 || value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+  const record2 = value;
+  if (!Number.isSafeInteger(record2.presentation_window_id) || record2.presentation_window_id <= 0 || typeof record2.before_fingerprint !== "string" || record2.before_fingerprint.length === 0 || typeof record2.after_fingerprint !== "string" || record2.after_fingerprint.length === 0 || record2.order !== "front_to_back" || !Array.isArray(record2.surfaces) || record2.surfaces.length < 1 || record2.surfaces.length > 64) {
+    return void 0;
+  }
+  const surfaces = record2.surfaces.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+    const surface = entry;
+    const kind = asSurfaceKind(surface.surface_kind);
+    const relation = asSurfaceRelation(surface.relation);
+    const bounds = asBounds4(surface.bounds);
+    const association = surface.operation_association === void 0 ? void 0 : parseWindowsMenuAssociation(surface.operation_association);
+    if (!Number.isSafeInteger(surface.actual_window_id) || surface.actual_window_id <= 0 || !Number.isSafeInteger(surface.presentation_window_id) || surface.presentation_window_id <= 0 || !kind || !relation || !Number.isSafeInteger(surface.owner_pid) || surface.owner_pid <= 0 || typeof surface.owner_bundle_id !== "string" || surface.owner_bundle_id.length === 0 || !Number.isSafeInteger(surface.layer) || !bounds || relation === "operation_association" && (!association || association.candidate.window_id !== surface.actual_window_id || association.candidate.pid !== surface.owner_pid) || surface.operation_association !== void 0 && !association || surface.owner_tid !== void 0 && (!Number.isSafeInteger(surface.owner_tid) || Number(surface.owner_tid) <= 0) || surface.window_generation !== void 0 && (!Number.isSafeInteger(surface.window_generation) || Number(surface.window_generation) <= 0) || surface.producer_id !== void 0 && (typeof surface.producer_id !== "string" || !surface.producer_id) || surface.process_start_time !== void 0 && (typeof surface.process_start_time !== "string" || !/^\d+$/u.test(surface.process_start_time))) {
+      return null;
+    }
+    return {
+      actual_window_id: surface.actual_window_id,
+      ...association ? { operation_association: association } : {},
+      ...surface.owner_tid !== void 0 ? { owner_tid: surface.owner_tid } : {},
+      ...surface.window_generation !== void 0 ? { window_generation: surface.window_generation } : {},
+      ...surface.producer_id !== void 0 ? { producer_id: surface.producer_id } : {},
+      ...surface.process_start_time !== void 0 ? { process_start_time: surface.process_start_time } : {},
+      presentation_window_id: surface.presentation_window_id,
+      surface_kind: kind,
+      relation,
+      owner_pid: surface.owner_pid,
+      owner_bundle_id: surface.owner_bundle_id,
+      layer: surface.layer,
+      bounds
+    };
+  });
+  if (surfaces.some((surface) => surface === null)) return void 0;
+  return {
+    presentation_window_id: record2.presentation_window_id,
+    before_fingerprint: record2.before_fingerprint,
+    after_fingerprint: record2.after_fingerprint,
+    order: "front_to_back",
+    surfaces
+  };
+}
+
+// src/lib/display-topology.ts
+function displayTopologyFingerprint(displays) {
+  return [...displays].sort((left, right) => left.id - right.id).map(
+    ({ id, bounds, main, scale_factor }) => `${id}:${bounds.join(",")}:${main ? 1 : 0}:${scale_factor}`
+  ).join("|");
+}
+
+// src/broker/server/electronInputHandlers.ts
+var MAX_SYNTHETIC_TEXT_UTF16_UNITS = 1024;
+var MAX_CLICK_COUNT = 3;
+var MAX_SCROLL_AMOUNT = 100;
+var MAX_KEY_CHORD_UTF8_BYTES = 128;
+var MAX_KEY_CHORD_KEYS = 8;
+var FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS = 4;
+var FRONTMOST_EMPTY_SNAPSHOT_RETRY_MS = 25;
+var terminalPointerCleanupByAdapter = /* @__PURE__ */ new WeakMap();
+var pointerSequenceGateByAdapter = /* @__PURE__ */ new WeakMap();
+async function releaseElectronPointerHoldForShutdown(adapter) {
+  return await terminalPointerCleanupByAdapter.get(adapter)?.() ?? true;
+}
+var KEY_CHORD_ALIASES = {
+  return: "enter",
+  escape: "esc",
+  cmd: "command",
+  "\u2318": "command",
+  option: "alt",
+  control: "ctrl"
+};
+var BROKER_KEY_CHORD_KEYS = /* @__PURE__ */ new Set([
+  ..."abcdefghijklmnopqrstuvwxyz0123456789".split(""),
+  "=",
+  "*",
+  "-",
+  "]",
+  "[",
+  "'",
+  ";",
+  "\\",
+  ",",
+  "/",
+  ".",
+  "`",
+  "enter",
+  "tab",
+  "space",
+  "backspace",
+  "delete",
+  "esc",
+  "command",
+  "shift",
+  "capslock",
+  "alt",
+  "ctrl",
+  "help",
+  "home",
+  "pageup",
+  "forwarddelete",
+  "end",
+  "pagedown",
+  "left",
+  "right",
+  "down",
+  "up",
+  ...Array.from({ length: 16 }, (_, index) => `f${index + 1}`)
+]);
+var KEY_CHORD_KEYS = BROKER_KEY_CHORD_KEYS;
+function syntheticTextParam(value, method) {
+  const text = typeof value === "string" ? value : "";
+  if (text.length > MAX_SYNTHETIC_TEXT_UTF16_UNITS) {
+    throw new BrokerError("invalid_request", `${method} text exceeds ${MAX_SYNTHETIC_TEXT_UTF16_UNITS} UTF-16 code units; use an accessibility value-set or clipboard path for longer content.`);
+  }
+  return text;
+}
+function keyChordParam(value, method, field = "text") {
+  const chord = typeof value === "string" ? value : "";
+  if (!chord || chord.length > MAX_KEY_CHORD_UTF8_BYTES) {
+    throw permissionDenied(`${method} ${field} must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`, { action_sent: false, reason: "invalid_key_chord" });
+  }
+  const utf8Length = new TextEncoder().encode(chord).length;
+  const keys = chord.split("+").map((key) => key.trim()).filter((key) => key && key.toLowerCase() !== "none");
+  if (utf8Length > MAX_KEY_CHORD_UTF8_BYTES || keys.length < 1 || keys.length > MAX_KEY_CHORD_KEYS) {
+    throw permissionDenied(`${method} ${field} must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`, { action_sent: false, reason: "invalid_key_chord" });
+  }
+  const normalized = keys.map((key) => {
+    const lowered = key.toLowerCase();
+    return KEY_CHORD_ALIASES[lowered] ?? lowered;
+  });
+  const unknown2 = normalized.find((key) => !KEY_CHORD_KEYS.has(key));
+  if (unknown2) {
+    throw permissionDenied(`${method} ${field} contains unsupported key token '${unknown2}'. action_sent=false.`, {
+      action_sent: false,
+      reason: "unsupported_key_token",
+      token: unknown2
+    });
+  }
+  return chord;
+}
+function extractPoint(value) {
+  if (value && typeof value === "object" && typeof value.x === "number" && Number.isFinite(value.x) && typeof value.y === "number" && Number.isFinite(value.y)) {
+    const point = value;
+    return { x: point.x, y: point.y };
+  }
+  return null;
+}
+function windowContainsPoint2(bounds, point) {
+  const [x, y, width, height] = bounds;
+  return width > 0 && height > 0 && point.x >= x && point.x < x + width && point.y >= y && point.y < y + height;
+}
+function parseCaptureWindows(value) {
+  if (value === void 0 || value === null)
+    return null;
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return void 0;
+  const record2 = value;
+  const windows = record2.windows;
+  if (typeof record2.fingerprint !== "string" || record2.fingerprint.length === 0 || record2.order !== "front_to_back" || !Array.isArray(windows)) {
+    return void 0;
+  }
+  const parsed = windows.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+      return null;
+    const window = entry;
+    const bounds = window.bounds;
+    if (!Number.isSafeInteger(window.window_id) || window.window_id <= 0 || !Number.isSafeInteger(window.owner_pid) || window.owner_pid <= 0 || !Number.isSafeInteger(window.layer) || !(window.owner_bundle_id === null || typeof window.owner_bundle_id === "string") || !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) || // additive 字段：缺失/null 视为未知；出现了却不是 boolean 说明上游契约不一致，fail-closed。
+    !(window.accepts_left_mouse_down === void 0 || window.accepts_left_mouse_down === null || typeof window.accepts_left_mouse_down === "boolean")) {
+      return null;
+    }
+    return {
+      window_id: window.window_id,
+      owner_pid: window.owner_pid,
+      owner_bundle_id: window.owner_bundle_id,
+      layer: window.layer,
+      bounds,
+      ...typeof window.accepts_left_mouse_down === "boolean" ? { accepts_left_mouse_down: window.accepts_left_mouse_down } : {}
+    };
+  });
+  if (!parsed.every((entry) => entry !== null)) {
+    return void 0;
+  }
+  return {
+    fingerprint: record2.fingerprint,
+    order: "front_to_back",
+    windows: parsed
+  };
+}
+function parseFrameProvenance(value) {
+  if (value === void 0)
+    return [];
+  if (!Array.isArray(value) || value.length < 1 || value.length > 2) {
+    throw permissionDenied("frame_provenance must contain one record per coordinate endpoint. action_sent=false.", { action_sent: false, reason: "invalid_frame_provenance" });
+  }
+  return value.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw permissionDenied("frame_provenance record is malformed. action_sent=false.", { action_sent: false, reason: "invalid_frame_provenance" });
+    }
+    const record2 = entry;
+    const point = extractPoint(record2.projected_point);
+    const pixel = extractPoint(record2.pixel);
+    const captureWindows = parseCaptureWindows(record2.capture_windows);
+    const captureSurfaces = parseAppFrameSurfaceSet(record2.capture_surfaces);
+    const sourceCrop = record2.source?.crop;
+    const numericProjectionParts = [
+      record2.delivered?.width,
+      record2.delivered?.height,
+      record2.source?.width,
+      record2.source?.height,
+      sourceCrop?.left,
+      sourceCrop?.top,
+      sourceCrop?.right,
+      sourceCrop?.bottom,
+      record2.pointer?.x,
+      record2.pointer?.y,
+      record2.pointer?.width,
+      record2.pointer?.height
+    ];
+    if (record2.contract !== "frame_pixel_projection_v1" || typeof record2.frame_id !== "string" || !record2.frame_id || typeof record2.expires_at_ms !== "number" || !Number.isFinite(record2.expires_at_ms) || !point || !pixel || !Number.isSafeInteger(pixel.x) || !Number.isSafeInteger(pixel.y) || !numericProjectionParts.every((part) => typeof part === "number" && Number.isFinite(part)) || record2.delivered.width <= 0 || record2.delivered.height <= 0 || record2.source.width <= 0 || record2.source.height <= 0 || record2.pointer.width <= 0 || record2.pointer.height <= 0 || sourceCrop.right <= sourceCrop.left || sourceCrop.bottom <= sourceCrop.top || pixel.x < 0 || pixel.y < 0 || pixel.x >= record2.delivered.width || pixel.y >= record2.delivered.height || !Number.isSafeInteger(record2.endpoint_index) || record2.endpoint_index < 0 || record2.endpoint_index > 1 || !record2.app || !record2.window || !record2.display || !Array.isArray(record2.window.bounds) || record2.window.bounds.length !== 4 || !record2.window.bounds.every(Number.isFinite) || typeof record2.display.topology_fingerprint !== "string") {
+      throw permissionDenied("frame_provenance record is incomplete. action_sent=false.", { action_sent: false, reason: "invalid_frame_provenance" });
+    }
+    if (captureWindows === void 0) {
+      throw permissionDenied("frame_provenance record has invalid capture window snapshot. action_sent=false.", { action_sent: false, reason: "invalid_frame_provenance" });
+    }
+    if (captureSurfaces === void 0) {
+      throw permissionDenied("frame_provenance record has invalid app surface snapshot. action_sent=false.", { action_sent: false, reason: "invalid_frame_provenance" });
+    }
+    return {
+      ...record2,
+      capture_windows: captureWindows,
+      capture_surfaces: captureSurfaces,
+      pixel,
+      projected_point: point
+    };
+  });
+}
+function independentlyProjectFramePixel(record2) {
+  const { crop } = record2.source;
+  const sourceX = crop.left + (record2.pixel.x + 0.5) / record2.delivered.width * (crop.right - crop.left);
+  const sourceY = crop.top + (record2.pixel.y + 0.5) / record2.delivered.height * (crop.bottom - crop.top);
+  return {
+    x: record2.pointer.x + sourceX * (record2.pointer.width / record2.source.width),
+    y: record2.pointer.y + sourceY * (record2.pointer.height / record2.source.height)
+  };
+}
+function sameCoordinate(left, right) {
+  return Math.abs(left.x - right.x) <= 1e-7 && Math.abs(left.y - right.y) <= 1e-7;
+}
+function sameFrameBounds(left, right) {
+  return left.length === 4 && right.length === 4 && left.every((part, index) => Math.abs(part - right[index]) <= 0.5);
+}
+function sameFrameOwner(owner, captured) {
+  return owner.pid === captured.owner_pid && captured.owner_bundle_id !== null && cuaBundleIdsEqual(owner.bundleId, captured.owner_bundle_id) && owner.windowId === captured.window_id && sameFrameBounds(owner.bounds, captured.bounds);
+}
+function capturedOwnerAtPoint(record2, displayBounds) {
+  const windows = record2.capture_windows?.windows;
+  if (!windows)
+    return { owner: null, skipped: [] };
+  return windowServerOwnerAtPointDetailed(normalizeWindowServerRecords(windows, displayBounds, process.pid), record2.projected_point);
+}
+function describeSkippedPixelOwners(skipped) {
+  if (skipped.length === 0)
+    return "";
+  const described = skipped.map((window) => `${window.owner_bundle_id ?? "unknown-bundle"} (pid ${window.owner_pid}, window ${window.window_id}, layer ${window.layer}, bounds [${window.bounds.join(",")}])`).join("; ");
+  return ` ${skipped.length} window(s) covering that pixel were skipped because they declined left mouse down and therefore do not render it: ${described}.`;
+}
+function appendResolvedAppRef(result, params, dispatchTarget) {
+  let supplied = null;
+  try {
+    supplied = appRefParam(dispatchTarget?.presentationAppRef ?? params.presentation_app_ref ?? params.app_ref);
+  } catch {
+    supplied = null;
+  }
+  const resolved = supplied?.pid !== void 0 && typeof supplied.bundle_id === "string" ? {
+    pid: supplied.pid,
+    bundle_id: supplied.bundle_id,
+    ...supplied.window_id !== void 0 && supplied.window_id !== null ? { window_id: supplied.window_id } : {}
+  } : null;
+  const actual = dispatchTarget ?? (() => {
+    try {
+      const dispatch = appRefParam(params.app_ref);
+      return dispatch?.pid && dispatch.bundle_id ? {
+        pid: dispatch.pid,
+        bundleId: dispatch.bundle_id,
+        windowId: dispatch.window_id ?? 0,
+        bounds: [0, 0, 0, 0]
+      } : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!resolved && !actual)
+    return result;
+  return {
+    ...result && typeof result === "object" ? result : {},
+    ...resolved ? { resolved_app_ref: resolved } : {},
+    ...actual && result?.dispatch_surface === void 0 ? {
+      dispatch_surface: {
+        owner_pid: actual.pid,
+        owner_bundle_id: actual.bundleId,
+        ...actual.windowId > 0 ? { actual_window_id: actual.windowId } : {},
+        ...actual.presentationWindowId !== void 0 ? { presentation_window_id: actual.presentationWindowId } : {},
+        ...actual.surfaceKind !== void 0 ? { surface_kind: actual.surfaceKind } : {}
+      }
+    } : {}
+  };
+}
+function clickCountParam(value, method) {
+  const clicks = value === void 0 ? 1 : value;
+  if (typeof clicks !== "number" || !Number.isSafeInteger(clicks) || clicks < 1 || clicks > MAX_CLICK_COUNT) {
+    throw permissionDenied(`${method} clicks must be an integer from 1 to ${MAX_CLICK_COUNT}.`);
+  }
+  return clicks;
+}
+async function assertExpectedPidIsFrontmost(axSource, expectedPid, point, method) {
+  const location = point ? ` at (${point.x},${point.y})` : "";
+  if (!axSource) {
+    throw elementUnavailable(`${method}: raw foreground event for app_ref pid ${expectedPid} was refused because no live application source is available${location}. action_sent=false.`, {
+      action_sent: false,
+      expected_pid: expectedPid,
+      method,
+      reason: "application_source_unavailable"
+    });
+  }
+  try {
+    let activePids = [];
+    for (let attempt = 0; attempt < FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS; attempt += 1) {
+      const applications2 = await axSource.listApplications();
+      activePids = [
+        ...new Set(applications2.filter((app) => app.active === true).map((app) => app.pid))
+      ];
+      if (activePids.length === 1 && activePids[0] === expectedPid)
+        return;
+      if (activePids.length > 0 || attempt === FRONTMOST_EMPTY_SNAPSHOT_ATTEMPTS - 1) {
+        break;
+      }
+      await new Promise((resolve3) => setTimeout(resolve3, FRONTMOST_EMPTY_SNAPSHOT_RETRY_MS));
+    }
+    const observed = activePids.length === 1 ? `pid ${activePids[0]}` : `${activePids.length} active apps`;
+    throw elementUnavailable(`${method}: raw foreground event for app_ref pid ${expectedPid} was refused because the live frontmost application is ${observed}. action_sent=false. Target an element instead so the action goes through accessibility on a background app, or retry once the intended window is in front.`, {
+      action_sent: false,
+      expected_pid: expectedPid,
+      active_pids: activePids,
+      method,
+      reason: "frontmost_pid_mismatch"
+    });
+  } catch (error62) {
+    if (error62 instanceof BrokerError)
+      throw error62;
+    throw elementUnavailable(`${method}: raw foreground event for app_ref pid ${expectedPid} was refused because live frontmost identity could not be verified${location}. action_sent=false. Refresh list_apps/get_app_state and retry.`, {
+      action_sent: false,
+      expected_pid: expectedPid,
+      method,
+      reason: "frontmost_identity_unverified"
+    });
+  }
+}
+async function waitForCursorToSettle(adapter, point, method) {
+  const virtual = adapter.getVirtualPointerScreenPoint?.();
+  if (virtual && Math.abs(virtual.x - point.x) <= 1 && Math.abs(virtual.y - point.y) <= 1) {
+    return;
+  }
+  if (adapter.isVirtualPointerEnabled?.())
+    return;
+  const deadline = Date.now() + 150;
+  let observed = null;
+  do {
+    observed = adapter.getCursorScreenPoint();
+    if (Number.isFinite(observed.x) && Number.isFinite(observed.y) && Math.abs(observed.x - point.x) <= 1 && Math.abs(observed.y - point.y) <= 1) {
+      return;
+    }
+    await new Promise((resolve3) => setTimeout(resolve3, 10));
+  } while (Date.now() < deadline);
+  throw elementUnavailable(`${method}: the raw move was posted but the global cursor did not settle at (${point.x},${point.y}) within 150ms; last observed (${observed?.x ?? "unknown"},${observed?.y ?? "unknown"}).`);
+}
+function scrollAmountParam(value) {
+  const amount = value === void 0 ? 3 : value;
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0 || amount > MAX_SCROLL_AMOUNT) {
+    throw permissionDenied(`scroll amount must be an integer from 0 to ${MAX_SCROLL_AMOUNT}.`);
+  }
+  return amount;
+}
+function clampDurationSeconds(value) {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(value, 30)) : 0;
+}
+var MODIFIER_ALIASES = {
+  cmd: "cmd",
+  command: "cmd",
+  super: "cmd",
+  meta: "cmd",
+  shift: "shift",
+  opt: "opt",
+  option: "opt",
+  alt: "opt",
+  ctrl: "ctrl",
+  control: "ctrl"
+};
+function modifiersChordParam(value, method) {
+  if (value === void 0 || value === null)
+    return "";
+  const raw = typeof value === "string" ? value : "";
+  const parts = raw.split("+").map((p) => p.trim().toLowerCase()).filter((p) => p.length > 0 && p !== "none");
+  if (parts.length === 0)
+    return "";
+  const normalized = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const part of parts) {
+    const canonical = MODIFIER_ALIASES[part];
+    if (!canonical) {
+      throw permissionDenied(`${method} modifiers must be a '+'-separated chord of cmd/shift/opt/ctrl (got '${part}'). action_sent=false.`, {
+        action_sent: false,
+        reason: "unsupported_modifier_token",
+        token: part
+      });
+    }
+    if (!seen.has(canonical)) {
+      seen.add(canonical);
+      normalized.push(canonical);
+    }
+  }
+  const chord = normalized.join("+");
+  if (chord.length > MAX_KEY_CHORD_UTF8_BYTES || normalized.length > MAX_KEY_CHORD_KEYS) {
+    throw permissionDenied(`${method} modifiers must contain 1..${MAX_KEY_CHORD_KEYS} keys and at most ${MAX_KEY_CHORD_UTF8_BYTES} UTF-8 bytes. action_sent=false.`, { action_sent: false, reason: "invalid_modifier_chord" });
+  }
+  return chord;
+}
+async function withSyntheticModifiers(adapter, modifiers, method, core) {
+  if (!modifiers) {
+    await core();
+    return;
+  }
+  if (typeof adapter.keyDownGlobal !== "function" || typeof adapter.keyUpGlobal !== "function") {
+    throw notAuthorized(`${method}: modifiers require the key_down/key_up native primitives, which are unavailable in this ZCode build.`);
+  }
+  assertNativeInputSucceeded(adapter.keyDownGlobal(modifiers), `${method}:modifiers_down`);
+  let coreError = null;
+  try {
+    await core();
+  } catch (e) {
+    coreError = e;
+  }
+  try {
+    assertNativeInputSucceeded(adapter.keyUpGlobal(modifiers), `${method}:modifiers_up`);
+  } catch (releaseErr) {
+    if (coreError === null)
+      throw releaseErr;
+  }
+  if (coreError !== null)
+    throw coreError;
+}
+function assertGlobalInputAllowed(adapter, method) {
+  if (typeof adapter.isFocusStealPrevented !== "function") {
+    throw notAuthorized(`${method}: the native no-focus policy gate is unavailable in this ZCode build.`);
+  }
+  if (adapter.isFocusStealPrevented()) {
+    throw permissionDenied(`${method}: global synthetic input is blocked by the no-focus policy (prevent_activation).`);
+  }
+}
+async function tryResolvePointerAppPid(axSource, appRefValue, method) {
+  if (!axSource)
+    return null;
+  if (!appRefValue)
+    return null;
+  let appRef;
+  if (typeof appRefValue === "string") {
+    const trimmed = appRefValue.trim();
+    if (!trimmed)
+      return null;
+    appRef = { bundle_id: trimmed };
+  } else if (appRefValue && typeof appRefValue === "object" && !Array.isArray(appRefValue)) {
+    const record2 = appRefValue;
+    const pid = typeof record2.pid === "number" && Number.isInteger(record2.pid) && record2.pid > 0 ? record2.pid : void 0;
+    const bundleId = typeof record2.bundle_id === "string" && record2.bundle_id.trim() ? record2.bundle_id.trim() : null;
+    const name = typeof record2.name === "string" && record2.name.trim() ? record2.name.trim() : null;
+    if (!pid && !bundleId && !name)
+      return null;
+    appRef = { pid, bundle_id: bundleId, name };
+  } else {
+    return null;
+  }
+  try {
+    const identity = await resolveAppRefIdentity(axSource, appRef, method);
+    if (!identity)
+      return null;
+    const rawWindowId = typeof appRefValue === "object" && appRefValue !== null ? appRefValue.window_id : null;
+    const windowId = typeof rawWindowId === "number" && Number.isSafeInteger(rawWindowId) && rawWindowId > 0 ? rawWindowId : null;
+    return { pid: identity.pid, bundleId: identity.bundle_id, windowId };
+  } catch {
+    return null;
+  }
+}
+async function requirePointerAppPid(axSource, appRefValue, method) {
+  const identity = await tryResolvePointerAppPid(axSource, appRefValue, method);
+  if (!identity) {
+    throw permissionDenied(`${method}: app_ref could not be bound to one verified live application; scoped raw pointer input was refused instead of falling back to a global event.`);
+  }
+  return identity;
+}
+function activateConcreteWindow(adapter, pid, bundleId, windowId, method) {
+  if (windowId === void 0 || windowId === null)
+    return;
+  if (typeof windowId !== "number" || !Number.isSafeInteger(windowId) || windowId <= 0) {
+    throw permissionDenied(`${method}: invalid window_id; action_sent=false.`, {
+      action_sent: false
+    });
+  }
+  if (typeof adapter.activateWindow !== "function") {
+    throw notAuthorized(`${method}: window-scoped raw input requires native activateWindow support. action_sent=false.`);
+  }
+  if (!adapter.activateWindow(pid, bundleId, windowId)) {
+    throw permissionDenied(`${method}: target window ${windowId} could not be atomically raised, focused, activated, and verified. action_sent=false.`, { action_sent: false });
+  }
+}
+function activateWindowsApplication(adapter, pid, expectedBundleId, method) {
+  if (typeof adapter.activateApplication !== "function") {
+    throw notAuthorized(`${method}: app-scoped input needs to bring pid ${pid} to the foreground, but native activation support is unavailable in this ZCode build. action_sent=false.`, { action_sent: false });
+  }
+  if (!adapter.activateApplication(pid, expectedBundleId)) {
+    throw permissionDenied(`${method}: target app (pid ${pid}) could not be brought to the foreground, so nothing was sent. action_sent=false. Target an element instead so the action goes through accessibility on a background app, or re-observe the app and retry.`, { action_sent: false, expected_pid: pid, reason: "activation_failed" });
+  }
+}
+function provenAttachedSurfaceArgs(target) {
+  return target.allowProvenAttachedSurface === true ? [true] : [];
+}
+function isFilePanelWindowTarget(target) {
+  return target?.surfaceKind === "open_panel" || target?.surfaceKind === "save_panel" || target?.surfaceKind === "attached_dialog";
+}
+function assertExactFilePanelAppRef(method, appTarget, surfaceTarget) {
+  if (isFilePanelWindowTarget(surfaceTarget) && appTarget.windowId !== surfaceTarget.windowId) {
+    throw foregroundRequired(`${method}: strategy=event on a file panel requires the fresh actual window_id from get_app_state. action_sent=false.`, {
+      action_sent: false,
+      reason: "foreground_required",
+      actual_window_id: surfaceTarget.windowId
+    });
+  }
+}
+async function requireMacBackgroundWindowTarget(axSource, appRefValue, method) {
+  if (!axSource) {
+    throw elementUnavailable(`${method}: macOS background input requires a live AX window source. action_sent=false.`, { action_sent: false, reason: "background_window_unavailable" });
+  }
+  const identity = await requirePointerAppPid(axSource, appRefValue, method);
+  const record2 = appRefValue && typeof appRefValue === "object" && !Array.isArray(appRefValue) ? appRefValue : {};
+  const requestedWindowId = typeof record2.window_id === "number" && Number.isSafeInteger(record2.window_id) && record2.window_id > 0 ? record2.window_id : null;
+  let snapshot;
+  try {
+    snapshot = await axSource.captureApp({
+      pid: identity.pid,
+      bundle_id: identity.bundleId,
+      ...requestedWindowId === null ? {} : { window_id: requestedWindowId }
+    });
+  } catch {
+    snapshot = null;
+  }
+  try {
+    const windowId = snapshot?.window.window_id;
+    const bounds = snapshot?.window.bounds;
+    if (!snapshot || snapshot.app.pid !== identity.pid || !cuaBundleIdsEqual(snapshot.app.bundle_id ?? "", identity.bundleId) || snapshot.window.window_id_fallback === true || typeof windowId !== "number" || !Number.isSafeInteger(windowId) || windowId <= 0 || requestedWindowId !== null && windowId !== requestedWindowId || !Array.isArray(bounds) || bounds.length !== 4 || bounds.some((part) => typeof part !== "number" || !Number.isFinite(part)) || bounds[2] <= 0 || bounds[3] <= 0) {
+      const surfaceReplaced = requestedWindowId !== null && (snapshot?.window.window_id_fallback === true || typeof windowId === "number" && windowId !== requestedWindowId);
+      throw elementUnavailable(`${method}: target surface is stale, off-screen, or no longer related to the app. Refresh get_app_state and retry. action_sent=false.`, {
+        action_sent: false,
+        reason: surfaceReplaced ? "surface_replaced" : "background_window_unavailable",
+        expected_pid: identity.pid,
+        expected_window_id: requestedWindowId
+      });
+    }
+    const actualOwnerPid = typeof snapshot.window.actual_owner_pid === "number" && Number.isSafeInteger(snapshot.window.actual_owner_pid) && snapshot.window.actual_owner_pid > 0 ? snapshot.window.actual_owner_pid : identity.pid;
+    const actualIdentity = actualOwnerPid === identity.pid ? { pid: identity.pid, bundle_id: identity.bundleId } : await resolvePidIdentity(axSource, actualOwnerPid, `${method}:surface_owner`);
+    if (!actualIdentity?.bundle_id) {
+      throw elementUnavailable(`${method}: the attached surface owner has no stable application identity. action_sent=false.`, {
+        action_sent: false,
+        reason: "background_window_unavailable",
+        actual_window_id: windowId,
+        actual_owner_pid: actualOwnerPid
+      });
+    }
+    return {
+      pid: actualOwnerPid,
+      bundleId: actualIdentity.bundle_id,
+      windowId,
+      bounds,
+      ...typeof snapshot.window.presentation_window_id === "number" ? { presentationWindowId: snapshot.window.presentation_window_id } : {},
+      ...snapshot.window.surface_kind ? { surfaceKind: snapshot.window.surface_kind } : {},
+      ...snapshot.window.surface_kind && snapshot.window.surface_kind !== "window" && typeof snapshot.window.presentation_window_id === "number" && snapshot.window.presentation_window_id !== windowId ? { allowProvenAttachedSurface: true } : {}
+    };
+  } finally {
+    snapshot?.captureLease?.release();
+  }
+}
+function assertMacBackgroundInputSucceeded(result, method) {
+  if (result === false) {
+    throw elementUnavailable(`${method}: macOS background window input was rejected. The window may be stale/off-screen, Accessibility/SkyLight may be unavailable, or the user changed real focus/cursor during dispatch. The action may already have been sent; do not retry blindly.`, {
+      action_sent: true,
+      request_delivery_state: "possibly_sent",
+      reason: "background_dispatch_rejected_or_invariant_changed"
+    });
+  }
+}
+function refuseTargetlessMacGlobalInput(method) {
+  throw permissionDenied(`${method}: macOS background mode requires an app_ref/window target; targetless global input is disabled. action_sent=false.`, { action_sent: false, reason: "background_target_required" });
+}
+function assertNativeInputSucceeded(result, method) {
+  if (result === false) {
+    throw permissionDenied(`${method}: the native Helper rejected global synthetic input (Accessibility or no-focus policy).`);
+  }
+}
+function assertClickElementOwnerPid(result, expectedPid, method, point) {
+  if (expectedPid <= 0)
+    return;
+  if (result === null || result === void 0) {
+    throw elementUnavailable(`${method}: the AX hit-test click at (${point.x},${point.y}) returned no target ownership evidence for app_ref pid ${expectedPid}. The target may be occluded, minimized, stale, or this Helper may be too old to report verified owner pid evidence. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`);
+  }
+  if (!result.ok) {
+    const actualPid = typeof result.pid === "number" && Number.isSafeInteger(result.pid) ? String(result.pid) : "missing";
+    const axMethod = typeof result.method === "string" && result.method ? result.method : "missing";
+    throw elementUnavailable(`${method}: the AX hit-test click at (${point.x},${point.y}) did not prove target ownership for app_ref pid ${expectedPid} (method=${axMethod}, pid=${actualPid}). The target may be occluded, minimized, stale, or inaccessible. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`);
+  }
+  if (typeof result.pid !== "number" || !Number.isSafeInteger(result.pid) || result.pid <= 0 || result.pid !== expectedPid) {
+    const actualPid = typeof result.pid === "number" && Number.isSafeInteger(result.pid) ? String(result.pid) : "missing";
+    throw elementUnavailable(`${method}: the AX element at (${point.x},${point.y}) returned a successful click for pid ${actualPid}, not the target app_ref (pid ${expectedPid}). The target may be occluded, minimized, stale, or this Helper may be too old to report verified owner pid evidence. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`);
+  }
+}
+function isEnterChord(chord) {
+  const trimmed = chord.trim().toLowerCase();
+  return trimmed === "enter" || trimmed === "return";
+}
+async function assertSemanticShortcutIdentity(axSource, target, method) {
+  if (!target.bundleId)
+    return false;
+  try {
+    const info = await axSource.applicationInfo?.({ pid: target.pid });
+    if (info?.pid === target.pid && info.bundle_id) {
+      if (!cuaBundleIdsEqual(info.bundle_id, target.bundleId, { loose: true })) {
+        throw permissionDenied(`${method}: app_ref pid ${target.pid} does not match bundle_id ${target.bundleId}; the semantic AX shortcut was refused before any action.`);
+      }
+      return true;
+    }
+    const live = (await axSource.listApplications()).find((app) => app.pid === target.pid);
+    if (live?.bundle_id) {
+      if (!cuaBundleIdsEqual(live.bundle_id, target.bundleId, { loose: true })) {
+        throw permissionDenied(`${method}: app_ref pid ${target.pid} does not match bundle_id ${target.bundleId}; the semantic AX shortcut was refused before any action.`);
+      }
+      return true;
+    }
+  } catch (error62) {
+    if (error62 instanceof BrokerError)
+      throw error62;
+  }
+  return false;
+}
+async function assertFocusedFilePanelSurface(axSource, method, target) {
+  const snapshot = await axSource.captureApp({
+    pid: target.pid,
+    bundle_id: target.bundleId,
+    window_id: target.windowId
+  });
+  const actualWindowId = snapshot?.window.window_id;
+  const surfaceKind = snapshot?.window.surface_kind;
+  const focused = snapshot?.window.focused === true;
+  snapshot?.captureLease?.release();
+  if (!snapshot || typeof actualWindowId !== "number" || actualWindowId !== target.windowId) {
+    throw elementUnavailable(`${method}: focused file-panel surface was replaced before foreground raw input. action_sent=false.`, {
+      action_sent: false,
+      reason: "surface_replaced",
+      expected_window_id: target.windowId,
+      actual_window_id: typeof actualWindowId === "number" ? actualWindowId : null
+    });
+  }
+  if (surfaceKind === "attached_dialog" && snapshot.surfaces?.some((surface) => surface.presentation_window_id === snapshot.window.presentation_window_id && (surface.surface_kind === "open_panel" || surface.surface_kind === "save_panel")) !== true) {
+    throw foregroundRequired(`${method}: attached dialog is not AX-proven to belong to an open/save panel. action_sent=false.`, {
+      action_sent: false,
+      reason: "surface_lineage_unverified",
+      actual_window_id: actualWindowId
+    });
+  }
+  const isFilePanel = surfaceKind === "open_panel" || surfaceKind === "save_panel" || surfaceKind === "attached_dialog";
+  if (isFilePanel && !focused) {
+    throw foregroundRequired(`${method}: strategy=event target file-panel surface is not focused. action_sent=false.`, {
+      action_sent: false,
+      reason: "foreground_required",
+      actual_window_id: actualWindowId
+    });
+  }
+}
+async function dispatchForegroundKeyed(adapter, axSource, method, target, dispatch) {
+  const pid = typeof target === "number" ? target : target.pid;
+  if (adapter.isFocusStealPrevented?.() === true) {
+    throw foregroundRequired(`${method}: global synthetic input is blocked by the no-focus policy (prevent_activation).`, { action_sent: false, reason: "foreground_required" });
+  }
+  if (!axSource) {
+    throw foregroundRequired(`${method}: strategy=event sends global input but no live application source is available to verify the foreground owner. action_sent=false.`, { action_sent: false, reason: "foreground_required" });
+  }
+  if (typeof target !== "number" && target.windowId !== null && target.windowId !== void 0) {
+    await assertFocusedFilePanelSurface(axSource, method, target);
+  }
+  const assertStillFrontmost = async (actionSent = false) => {
+    const apps = await axSource.listApplications();
+    const frontmost = apps.some((app) => app.pid === pid && app.active === true);
+    if (!frontmost) {
+      throw foregroundRequired(`${method}: strategy=event sends global input and pid ${pid} is not frontmost; ${actionSent ? "an earlier step may already have been sent" : "no input was sent"} and the app was not activated. Target an element instead so the action goes through accessibility on a background app; strategy=event only lands while the target is already frontmost. action_sent=${String(actionSent)}.`, {
+        action_sent: actionSent,
+        request_delivery_state: actionSent ? "possibly_sent" : "not_sent",
+        reason: "foreground_required"
+      });
+    }
+  };
+  await assertStillFrontmost();
+  await dispatch(assertStillFrontmost);
+}
+var PHYSICAL_EXPRESSION_RE = /^[0-9+\-*/=%.() ]+$/u;
+function printableKeyChord(character) {
+  const shifted = {
+    "+": "shift+=",
+    "*": "shift+8",
+    "%": "shift+5",
+    "(": "shift+9",
+    ")": "shift+0"
+  };
+  if (shifted[character])
+    return shifted[character];
+  if (/^[0-9=\-/.]$/u.test(character))
+    return character;
+  if (character === " " || character === "	")
+    return character === " " ? "space" : "tab";
+  if (character === "\n" || character === "\r")
+    return "enter";
+  return null;
+}
+function dispatchPhysicalExpression(adapter, text, method) {
+  if (!PHYSICAL_EXPRESSION_RE.test(text) || typeof adapter.pressKeyGlobal !== "function") {
+    return false;
+  }
+  const normalizedText = text.replace(/\r\n/gu, "\n");
+  const chords = [];
+  for (const character of normalizedText) {
+    const chord = printableKeyChord(character);
+    if (chord === null)
+      return false;
+    chords.push(chord);
+  }
+  assertGlobalInputAllowed(adapter, method);
+  for (const chord of chords) {
+    assertNativeInputSucceeded(adapter.pressKeyGlobal(chord), method);
+  }
+  return true;
+}
+async function findFocusedSubmitButtonRef(axSource, pid) {
+  let snapshot;
+  try {
+    snapshot = await axSource.captureApp({ pid });
+  } catch {
+    return null;
+  }
+  if (!snapshot)
+    return null;
+  for (const el of flattenAxTree(snapshot.elements)) {
+    if (el.focused === true && el.role === "AXButton" && Array.isArray(el.actions) && el.actions.includes("AXPress")) {
+      return el.ref;
+    }
+  }
+  return null;
+}
+async function targetIsFrontmost(axSource, pid) {
+  if (!axSource)
+    return false;
+  const apps = await axSource.listApplications();
+  return apps.some((app) => app.pid === pid && app.active === true);
+}
+async function replaceTextValueWithVerifiedInput(options) {
+  const { adapter, axSource, ref, value, pid, bundleId, windowId } = options;
+  if (!axSource.elementFocus)
+    return { ok: false, axError: "action_unsupported" };
+  const focused = await axSource.elementFocus(ref);
+  if (focused === false || focused === null) {
+    return { ok: false, axError: null };
+  }
+  if (typeof focused === "object" && focused !== null && "ok" in focused && !focused.ok) {
+    return focused;
+  }
+  const foregroundTarget = typeof windowId === "number" && windowId > 0 ? { pid, bundleId, windowId } : pid;
+  if (typeof adapter.pressKeyGlobal !== "function" || typeof adapter.typeTextGlobal !== "function") {
+    return { ok: false, axError: "action_unsupported" };
+  }
+  await dispatchForegroundKeyed(adapter, axSource, "element_set_value:event", foregroundTarget, async (assertStillFrontmost) => {
+    assertGlobalInputAllowed(adapter, "element_set_value:event");
+    assertNativeInputSucceeded(adapter.pressKeyGlobal("cmd+a"), "element_set_value:event:select_all");
+    await new Promise((resolve3) => setTimeout(resolve3, 75));
+    await assertStillFrontmost(true);
+    if (value.length > 0) {
+      assertNativeInputSucceeded(adapter.typeTextGlobal(value), "element_set_value:event:type");
+    } else {
+      assertNativeInputSucceeded(adapter.pressKeyGlobal("backspace"), "element_set_value:event:clear");
+    }
+  });
+  return { ok: true, axError: null };
+}
+var windowsPhysicalLaneByAdapter = /* @__PURE__ */ new WeakMap();
+var windowsPhysicalLaneFor = (adapter) => {
+  const lane = windowsPhysicalLaneByAdapter.get(adapter);
+  if (!lane) {
+    throw permissionDenied("windows input dispatch lane is not registered for this adapter; input refused.", { action_sent: false, reason: "input_dispatch_lane_unavailable" });
+  }
+  return lane;
+};
+function foregroundRestoreScope(adapter) {
+  let previousRoot = null;
+  let targetRoot = 0;
+  let beforeTaken = false;
+  return {
+    snapshotBefore() {
+      if (typeof adapter.getForegroundRootWindowId !== "function")
+        return;
+      try {
+        previousRoot = adapter.getForegroundRootWindowId();
+        beforeTaken = true;
+      } catch {
+      }
+    },
+    snapshotAfterActivate() {
+      if (!beforeTaken)
+        return;
+      if (typeof adapter.getForegroundRootWindowId !== "function")
+        return;
+      try {
+        const now = adapter.getForegroundRootWindowId();
+        if (typeof now === "number" && now > 0)
+          targetRoot = now;
+      } catch {
+      }
+    },
+    restore() {
+      if (!beforeTaken || targetRoot <= 0)
+        return;
+      if (typeof adapter.restoreForegroundWindow !== "function")
+        return;
+      try {
+        adapter.restoreForegroundWindow(previousRoot, targetRoot);
+      } catch {
+      }
+    }
+  };
+}
+async function dispatchWindowsForegroundKeyed(axSource, adapter, method, target, dispatch, laneHold, drainHintMs, restoreAfterInjection = true) {
+  const run = (body) => laneHold ? laneHold.run(body) : windowsPhysicalLaneFor(adapter).run(method, body);
+  await run(async () => {
+    const restore = foregroundRestoreScope(adapter);
+    restore.snapshotBefore();
+    let settled = false;
+    try {
+      assertGlobalInputAllowed(adapter, method);
+      if (!axSource) {
+        throw elementUnavailable(`${method}: raw foreground event for app_ref pid ${target.pid} was refused because no live application source is available. action_sent=false.`, {
+          action_sent: false,
+          expected_pid: target.pid,
+          method,
+          reason: "application_source_unavailable"
+        });
+      }
+      const hasWindowLevelSource = typeof axSource.listWindows === "function";
+      if (target.windowId !== void 0 && target.windowId !== null && hasWindowLevelSource) {
+        await windowsForegroundWindowGate({
+          axSource,
+          windowContext: adapter.frameWindowContext?.bind(adapter),
+          activateWindow: (pid, bundleId, windowId) => {
+            if (adapter.hasActiveInputHolds?.()) {
+              throw permissionDenied(`${method}: refused to bring window ${windowId} of pid ${pid} to the foreground because another key hold is still active \u2014 switching foreground now would misroute the held keys. action_sent=false. Wait for the hold to finish and retry.`, { action_sent: false, reason: "input_hold_active", expected_pid: pid });
+            }
+            activateConcreteWindow(adapter, pid, bundleId, windowId, method);
+            return true;
+          },
+          target: {
+            pid: target.pid,
+            bundleId: target.bundleId,
+            windowId: target.windowId
+          },
+          method
+        });
+      } else {
+        if (!await targetIsFrontmost(axSource, target.pid)) {
+          if (adapter.hasActiveInputHolds?.()) {
+            throw permissionDenied(`${method}: refused to bring pid ${target.pid} to the foreground because another key hold is still active \u2014 switching foreground now would misroute the held keys. action_sent=false. Wait for the hold to finish and retry.`, { action_sent: false, reason: "input_hold_active", expected_pid: target.pid });
+          }
+          if (target.windowId !== void 0 && target.windowId !== null) {
+            activateConcreteWindow(adapter, target.pid, target.bundleId, target.windowId, method);
+          } else {
+            activateWindowsApplication(adapter, target.pid, target.bundleId, method);
+          }
+        }
+      }
+      await assertExpectedPidIsFrontmost(axSource, target.pid, null, method);
+      restore.snapshotAfterActivate();
+      let injected = false;
+      const drainScope = async () => {
+        const scaled = typeof drainHintMs === "number" && drainHintMs > 120 ? drainHintMs : 120;
+        const drainMs = Math.min(scaled, 3e3);
+        await new Promise((resolve3) => setTimeout(resolve3, drainMs));
+        if (restoreAfterInjection)
+          restore.restore();
+      };
+      try {
+        await dispatch(() => {
+          injected = true;
+        });
+      } finally {
+        if (injected) {
+          await drainScope();
+        } else {
+          restore.restore();
+        }
+        settled = true;
+      }
+    } finally {
+      if (!settled)
+        restore.restore();
+    }
+  });
+}
 async function dispatchWindowsElementInsertion(options) {
   const { adapter, axSource, registry: registry2, elementNative, text, pid, windowId, method } = options;
   const postChar = adapter.postMessageCharAsync;
@@ -27919,7 +27897,8 @@ async function dispatchWindowsElementInsertion(options) {
     }
   }
   const readElementAfter = async () => {
-    if (!readHandle || !valueRead || heldRef === null) return null;
+    if (!readHandle || !valueRead || heldRef === null)
+      return null;
     try {
       const after = await valueRead(heldRef, windowId);
       return after.ok ? after.value : null;
@@ -27928,7 +27907,8 @@ async function dispatchWindowsElementInsertion(options) {
     }
   };
   const releaseHeld = () => {
-    if (heldRef !== null && releaseRef) releaseRef(heldRef);
+    if (heldRef !== null && releaseRef)
+      releaseRef(heldRef);
   };
   let delivery = null;
   try {
@@ -28049,13 +28029,11 @@ async function dispatchWindowsBackgroundKeyed(options) {
         });
       }
       if (accel.result === "invoked") {
-        return finalizeDelivery(
-          appendAttempt(delivery, {
-            path: "ax",
-            dispatch_status: "sent",
-            reason: "accelerator:invoked"
-          })
-        );
+        return finalizeDelivery(appendAttempt(delivery, {
+          path: "ax",
+          dispatch_status: "sent",
+          reason: "accelerator:invoked"
+        }));
       }
       if (accel.result === "possibly_sent" || accel.result === "timeout") {
         delivery = appendAttempt(delivery, {
@@ -28063,14 +28041,11 @@ async function dispatchWindowsBackgroundKeyed(options) {
           dispatch_status: "possibly_sent",
           reason: `accelerator:${accel.result}`
         });
-        throw elementUnavailable(
-          `${method}: the matched accelerator invocation did not complete; do not replay. Re-observe.`,
-          {
-            action_sent: true,
-            reason: `accelerator_${accel.result}`,
-            delivery: finalizeDelivery(delivery) ?? void 0
-          }
-        );
+        throw elementUnavailable(`${method}: the matched accelerator invocation did not complete; do not replay. Re-observe.`, {
+          action_sent: true,
+          reason: `accelerator_${accel.result}`,
+          delivery: finalizeDelivery(delivery) ?? void 0
+        });
       }
       if (accel.result === "miss") {
         delivery = appendAttempt(delivery, {
@@ -28147,12 +28122,10 @@ async function dispatchWindowsBackgroundKeyed(options) {
     });
     return delivery;
   }
-  return finalizeDelivery(
-    appendAttempt(delivery, {
-      path: "post_message",
-      dispatch_status: "sent"
-    })
-  );
+  return finalizeDelivery(appendAttempt(delivery, {
+    path: "post_message",
+    dispatch_status: "sent"
+  }));
 }
 async function dispatchWindowsBackgroundScroll(options) {
   const { adapter, pid, windowId, direction, amount, method } = options;
@@ -28216,12 +28189,10 @@ async function dispatchWindowsBackgroundScroll(options) {
     });
     return delivery;
   }
-  return finalizeDelivery(
-    appendAttempt(delivery, {
-      path: "post_message",
-      dispatch_status: "sent"
-    })
-  );
+  return finalizeDelivery(appendAttempt(delivery, {
+    path: "post_message",
+    dispatch_status: "sent"
+  }));
 }
 async function dispatchWindowsBackgroundDrag(options) {
   const { adapter, pid, windowId, start, end, method } = options;
@@ -28284,109 +28255,23 @@ async function dispatchWindowsBackgroundDrag(options) {
     });
     return delivery;
   }
-  return finalizeDelivery(
-    appendAttempt(delivery, {
-      path: "post_message",
-      dispatch_status: "sent"
-    })
-  );
-}
-async function dispatchWindowsForegroundKeyed(axSource, adapter, method, target, dispatch, laneHold = null, drainHintMs = void 0, restoreAfterInjection = true) {
-  const run = (body) => laneHold ? laneHold.run(body) : windowsPhysicalLaneFor(adapter).run(method, body);
-  await run(async () => {
-    const restore = foregroundRestoreScope(adapter);
-    restore.snapshotBefore();
-    let settled = false;
-    try {
-      assertGlobalInputAllowed(adapter, method);
-      if (!axSource) {
-        throw elementUnavailable(
-          `${method}: raw foreground event for app_ref pid ${target.pid} was refused because no live application source is available. action_sent=false.`,
-          {
-            action_sent: false,
-            expected_pid: target.pid,
-            method,
-            reason: "application_source_unavailable"
-          }
-        );
-      }
-      const hasWindowLevelSource = typeof axSource.listWindows === "function";
-      if (target.windowId !== void 0 && target.windowId !== null && hasWindowLevelSource) {
-        await windowsForegroundWindowGate({
-          axSource,
-          windowContext: adapter.frameWindowContext?.bind(adapter),
-          activateWindow: (pid, bundleId, windowId) => {
-            if (adapter.hasActiveInputHolds?.()) {
-              throw permissionDenied(
-                `${method}: refused to bring window ${windowId} of pid ${pid} to the foreground because another key hold is still active \u2014 switching foreground now would misroute the held keys. action_sent=false. Wait for the hold to finish and retry.`,
-                { action_sent: false, reason: "input_hold_active", expected_pid: pid }
-              );
-            }
-            activateConcreteWindow(adapter, pid, bundleId, windowId, method);
-            return true;
-          },
-          target: {
-            pid: target.pid,
-            bundleId: target.bundleId,
-            windowId: target.windowId
-          },
-          method
-        });
-      } else {
-        if (!await targetIsFrontmost(axSource, target.pid)) {
-          if (adapter.hasActiveInputHolds?.()) {
-            throw permissionDenied(
-              `${method}: refused to bring pid ${target.pid} to the foreground because another key hold is still active \u2014 switching foreground now would misroute the held keys. action_sent=false. Wait for the hold to finish and retry.`,
-              { action_sent: false, reason: "input_hold_active", expected_pid: target.pid }
-            );
-          }
-          if (target.windowId !== void 0 && target.windowId !== null) {
-            activateConcreteWindow(adapter, target.pid, target.bundleId, target.windowId, method);
-          } else {
-            activateWindowsApplication(adapter, target.pid, target.bundleId, method);
-          }
-        }
-      }
-      await assertExpectedPidIsFrontmost(axSource, target.pid, null, method);
-      restore.snapshotAfterActivate();
-      let injected = false;
-      const drainScope = async () => {
-        const scaled = typeof drainHintMs === "number" && drainHintMs > 120 ? drainHintMs : 120;
-        const drainMs = Math.min(scaled, 3e3);
-        await new Promise((resolve2) => setTimeout(resolve2, drainMs));
-        if (restoreAfterInjection) restore.restore();
-      };
-      try {
-        await dispatch(() => {
-          injected = true;
-        });
-      } finally {
-        if (injected) {
-          await drainScope();
-        } else {
-          restore.restore();
-        }
-        settled = true;
-      }
-    } finally {
-      if (!settled) restore.restore();
-    }
-  });
+  return finalizeDelivery(appendAttempt(delivery, {
+    path: "post_message",
+    dispatch_status: "sent"
+  }));
 }
 function assertAxOutcomeSucceeded(outcome, method) {
-  if (outcome === void 0 || outcome === true) return;
+  if (outcome === void 0 || outcome === true)
+    return;
   if (outcome !== null && typeof outcome === "object" && "ok" in outcome) {
     const result = outcome;
-    if (result.ok) return;
+    if (result.ok)
+      return;
     const axError = result.axError ?? null;
     if (axError === "api_disabled") {
-      throw permissionDenied(
-        `${method}: Accessibility API is disabled \u2014 grant Accessibility to ZCode.`
-      );
+      throw permissionDenied(`${method}: Accessibility API is disabled \u2014 grant Accessibility to ZCode.`);
     }
-    throw elementUnavailable(
-      `${method}: ZCode could not set the value on the focused element (gone, stale, or the owning app did not respond${axError ? `; axError=${axError}` : ""}).`
-    );
+    throw elementUnavailable(`${method}: ZCode could not set the value on the focused element (gone, stale, or the owning app did not respond${axError ? `; axError=${axError}` : ""}).`);
   }
   throw elementUnavailable(`${method}: ZCode could not set the value on the focused element.`);
 }
@@ -28404,38 +28289,31 @@ function createElectronInputHandlers(options) {
     validatedFrameTargetByParams.set(params, fact);
     validatedFrameTargetByParams.set(input2, fact);
   };
+  const resolveKeyboardTarget = async (params, method) => {
+    const target = await resolveAppInputTarget(axSource, appRefParam(params.app_ref), method);
+    if (platform2 === "win32")
+      params.app_ref = { ...appRefParam(params.app_ref), pid: target.pid, bundle_id: target.bundleId, ...target.windowId ? { window_id: target.windowId } : {} };
+    return target;
+  };
   const readLiveWindowServerSnapshot = (displayBounds, method) => {
     if (!adapter.listScreenCaptureProbeWindows) {
-      throw elementUnavailable(
-        `${method}: live WindowServer ownership verification is unavailable. action_sent=false.`,
-        { action_sent: false, reason: "frame_live_owner_unavailable" }
-      );
+      throw elementUnavailable(`${method}: live WindowServer ownership verification is unavailable. action_sent=false.`, { action_sent: false, reason: "frame_live_owner_unavailable" });
     }
     try {
-      return snapshotWindowServerWindows(
-        adapter.listScreenCaptureProbeWindows(),
-        displayBounds,
-        process.pid
-      );
+      return snapshotWindowServerWindows(adapter.listScreenCaptureProbeWindows(), displayBounds, process.pid);
     } catch {
-      throw elementUnavailable(
-        `${method}: live WindowServer ownership verification failed. action_sent=false.`,
-        { action_sent: false, reason: "frame_live_owner_unavailable" }
-      );
+      throw elementUnavailable(`${method}: live WindowServer ownership verification failed. action_sent=false.`, { action_sent: false, reason: "frame_live_owner_unavailable" });
     }
   };
   const requireStableWindowServerOwner = (window, method, skipped = []) => {
     if (!window || window.owner_bundle_id === null) {
-      throw elementUnavailable(
-        `${method}: the live pixel owner has no stable WindowServer app/window identity. action_sent=false.` + describeSkippedPixelOwners(skipped),
-        {
-          action_sent: false,
-          reason: "frame_live_owner_unavailable",
-          ...skipped.length > 0 ? {
-            recovery: "retry once the intended window is in front and a new screenshot was taken \u2014 do not move the skipped overlay windows, they belong to the user's environment"
-          } : {}
-        }
-      );
+      throw elementUnavailable(`${method}: the live pixel owner has no stable WindowServer app/window identity. action_sent=false.` + describeSkippedPixelOwners(skipped), {
+        action_sent: false,
+        reason: "frame_live_owner_unavailable",
+        ...skipped.length > 0 ? {
+          recovery: "retry once the intended window is in front and a new screenshot was taken \u2014 do not move the skipped overlay windows, they belong to the user's environment"
+        } : {}
+      });
     }
     return {
       pid: window.owner_pid,
@@ -28454,35 +28332,38 @@ function createElectronInputHandlers(options) {
     const capturedSurfaces = record2.capture_surfaces;
     if (capturedSurfaces) {
       if (capturedSurfaces.before_fingerprint !== capturedSurfaces.after_fingerprint) {
-        throw elementUnavailable(
-          `${method}: app surfaces changed while frame ${record2.frame_id} was captured. action_sent=false.`,
-          { action_sent: false, reason: "capture_surfaces_changed" }
-        );
+        throw elementUnavailable(`${method}: app surfaces changed while frame ${record2.frame_id} was captured. action_sent=false.`, { action_sent: false, reason: "capture_surfaces_changed" });
       }
-      const captured = capturedSurfaces.surfaces.find(
-        (surface) => windowContainsPoint2(surface.bounds, record2.projected_point)
-      );
+      const captured = capturedSurfaces.surfaces.find((surface) => windowContainsPoint2(surface.bounds, record2.projected_point));
       if (!captured) {
-        throw elementUnavailable(
-          `${method}: frame ${record2.frame_id} has no AX-proven app surface for the selected pixel. action_sent=false.`,
-          { action_sent: false, reason: "frame_capture_surface_unavailable" }
-        );
+        throw elementUnavailable(`${method}: frame ${record2.frame_id} has no AX-proven app surface for the selected pixel. action_sent=false.`, { action_sent: false, reason: "frame_capture_surface_unavailable" });
       }
-      const live2 = snapshot.windows.find(
-        (window) => window.window_id === captured.actual_window_id
-      );
-      if (!live2 || live2.owner_pid !== captured.owner_pid || live2.owner_bundle_id === null || !cuaBundleIdsEqual(live2.owner_bundle_id, captured.owner_bundle_id) || !sameFrameBounds(live2.bounds, captured.bounds)) {
-        throw elementUnavailable(
-          `${method}: captured ${captured.surface_kind} window ${captured.actual_window_id} closed, moved, or changed owner before dispatch. action_sent=false.`,
-          {
-            action_sent: false,
-            reason: "surface_replaced",
-            presentation_window_id: captured.presentation_window_id,
+      const live2 = snapshot.windows.find((window) => window.window_id === captured.actual_window_id);
+      const context = platform2 === "win32" ? adapter.frameWindowContext?.(captured.actual_window_id) : null;
+      const identityFactsMatch = platform2 !== "win32" || (captured.window_generation === void 0 || context?.window_generation === captured.window_generation) && (captured.producer_id === void 0 || context?.producer_id === captured.producer_id) && (captured.owner_tid === void 0 || context?.tid === captured.owner_tid) && (captured.process_start_time === void 0 || context?.process_start_time === captured.process_start_time);
+      const relations = platform2 === "win32" && record2.app.pid !== null ? adapter.enumerateSurfacesForFrame?.(record2.app.pid, captured.presentation_window_id) : void 0;
+      const proof = captured.operation_association;
+      const current = proof ? adapter.windowsOperationScene?.(proof.root.window_id, proof.host.window_id) : null;
+      const menuContent = proof ? adapter.windowsMenuContent?.(proof.candidate.pid, proof.candidate.window_id) : null;
+      const relationshipMatches = captured.relation === "operation_association" ? !!proof && !!current && !!menuContent && revalidateWindowsMenuAssociation(proof, current, menuContent, currentWindowsOperationContext()?.session_id ?? "") : platform2 !== "win32" || (relations ? relations.surfaces.some((s) => s.window_id === captured.actual_window_id && s.pid === captured.owner_pid) : false);
+      if (!live2 || !identityFactsMatch || !relationshipMatches || live2.owner_pid !== captured.owner_pid || live2.owner_bundle_id === null || !cuaBundleIdsEqual(live2.owner_bundle_id, captured.owner_bundle_id) || !sameFrameBounds(live2.bounds, captured.bounds)) {
+        throw elementUnavailable(`${method}: captured ${captured.surface_kind} window ${captured.actual_window_id} closed, moved, or changed owner before dispatch. action_sent=false.`, {
+          action_sent: false,
+          reason: "surface_replaced",
+          // 拒绝前已从同一帧选定 surface；外层不能用逻辑主窗覆盖这个未发送目标。
+          // C5（2026-10-26）：同一身份只走 dispatch_surface 单一事实源（§6），
+          // 顶层 presentation/actual/kind 冗余字段删除。
+          ...platform2 === "win32" ? { dispatch_surface: {
+            owner_pid: captured.owner_pid,
+            owner_bundle_id: captured.owner_bundle_id,
             actual_window_id: captured.actual_window_id,
-            surface_kind: captured.surface_kind,
-            recovery: "observe the application again and act on the new surface generation"
-          }
-        );
+            presentation_window_id: captured.presentation_window_id,
+            surface_kind: captured.surface_kind
+          } } : {},
+          expected_window_generation: captured.window_generation,
+          actual_window_generation: context?.window_generation,
+          recovery: "observe the application again and act on the new surface generation"
+        });
       }
       return {
         pid: captured.owner_pid,
@@ -28497,10 +28378,7 @@ function createElectronInputHandlers(options) {
     const live = snapshot.windows.find((window) => window.window_id === record2.window.window_id);
     const owner = requireStableWindowServerOwner(live ?? null, method);
     if (record2.app.pid !== null && owner.pid !== record2.app.pid || record2.app.bundle_id !== null && !cuaBundleIdsEqual(owner.bundleId, record2.app.bundle_id) || !sameFrameBounds(owner.bounds, record2.window.bounds)) {
-      throw elementUnavailable(
-        `${method}: app/window geometry changed after frame ${record2.frame_id}. action_sent=false.`,
-        { action_sent: false, reason: "window_geometry_changed" }
-      );
+      throw elementUnavailable(`${method}: app/window geometry changed after frame ${record2.frame_id}. action_sent=false.`, { action_sent: false, reason: "window_geometry_changed" });
     }
     return owner;
   };
@@ -28508,87 +28386,56 @@ function createElectronInputHandlers(options) {
     const params = { ...inputParams };
     const frameLiveOwners = /* @__PURE__ */ new Map();
     const records = parseFrameProvenance(params.frame_provenance);
-    if (records.length === 0) return params;
-    if (records.some(
-      (record2) => !points[record2.endpoint_index] || !sameCoordinate(record2.projected_point, points[record2.endpoint_index]) || !sameCoordinate(independentlyProjectFramePixel(record2), record2.projected_point)
-    )) {
-      throw elementUnavailable(
-        `${method}: projected point does not match its frame provenance. action_sent=false.`,
-        { action_sent: false, reason: "frame_projection_mismatch" }
-      );
+    if (records.length === 0)
+      return params;
+    if (records.some((record2) => !points[record2.endpoint_index] || !sameCoordinate(record2.projected_point, points[record2.endpoint_index]) || !sameCoordinate(independentlyProjectFramePixel(record2), record2.projected_point))) {
+      throw elementUnavailable(`${method}: projected point does not match its frame provenance. action_sent=false.`, { action_sent: false, reason: "frame_projection_mismatch" });
     }
     if (!options.getDisplayTopology) {
-      throw elementUnavailable(
-        `${method}: native display topology verification is unavailable. action_sent=false.`,
-        { action_sent: false, reason: "display_topology_unavailable" }
-      );
+      throw elementUnavailable(`${method}: native display topology verification is unavailable. action_sent=false.`, { action_sent: false, reason: "display_topology_unavailable" });
     }
     const topology = options.getDisplayTopology();
     const fingerprint2 = displayTopologyFingerprint(topology);
     for (const record2 of records) {
       if (record2.expires_at_ms < Date.now()) {
-        throw elementUnavailable(
-          `${method}: frame_id ${record2.frame_id} expired before native dispatch. action_sent=false.`,
-          { action_sent: false, reason: "expired_frame" }
-        );
+        throw elementUnavailable(`${method}: frame_id ${record2.frame_id} expired before native dispatch. action_sent=false.`, { action_sent: false, reason: "expired_frame" });
       }
       if (record2.display.topology_fingerprint !== fingerprint2) {
-        throw elementUnavailable(
-          `${method}: display topology or DPI changed after frame ${record2.frame_id}. action_sent=false.`,
-          { action_sent: false, reason: "display_topology_changed" }
-        );
+        throw elementUnavailable(`${method}: display topology or DPI changed after frame ${record2.frame_id}. action_sent=false.`, { action_sent: false, reason: "display_topology_changed" });
       }
       if (record2.display.display_id !== null && !topology.some((display) => display.id === record2.display.display_id)) {
-        throw elementUnavailable(
-          `${method}: display owning frame ${record2.frame_id} is no longer present. action_sent=false.`,
-          { action_sent: false, reason: "display_removed" }
-        );
+        throw elementUnavailable(`${method}: display owning frame ${record2.frame_id} is no longer present. action_sent=false.`, { action_sent: false, reason: "display_removed" });
       }
       const owningDisplay = (record2.display.display_id === null ? null : topology.find((display) => display.id === record2.display.display_id)) ?? topology.find((display) => windowContainsPoint2(display.bounds, record2.projected_point));
       if (!owningDisplay) {
-        throw elementUnavailable(
-          `${method}: frame ${record2.frame_id} no longer maps to a live display. action_sent=false.`,
-          { action_sent: false, reason: "display_removed" }
-        );
+        throw elementUnavailable(`${method}: frame ${record2.frame_id} no longer maps to a live display. action_sent=false.`, { action_sent: false, reason: "display_removed" });
       }
       const displayBounds = owningDisplay.bounds;
       if (record2.app.pid === null && record2.app.bundle_id === null) {
         const capture = capturedOwnerAtPoint(record2, displayBounds);
         const captureOwner = capture.owner;
         if (!captureOwner) {
-          throw elementUnavailable(
-            `${method}: full-display frame ${record2.frame_id} has no capture-time owner for the selected pixel. action_sent=false.` + describeSkippedPixelOwners(capture.skipped),
-            { action_sent: false, reason: "frame_capture_owner_unavailable" }
-          );
+          throw elementUnavailable(`${method}: full-display frame ${record2.frame_id} has no capture-time owner for the selected pixel. action_sent=false.` + describeSkippedPixelOwners(capture.skipped), { action_sent: false, reason: "frame_capture_owner_unavailable" });
         }
         if (captureOwner.owner_bundle_id === null) {
-          throw elementUnavailable(
-            `${method}: full-display frame ${record2.frame_id} selected a capture-time window without a stable bundle identity. action_sent=false.`,
-            { action_sent: false, reason: "frame_capture_owner_unavailable" }
-          );
+          throw elementUnavailable(`${method}: full-display frame ${record2.frame_id} selected a capture-time window without a stable bundle identity. action_sent=false.`, { action_sent: false, reason: "frame_capture_owner_unavailable" });
         }
         const liveOwner = resolveDisplayFrameLiveOwner(record2, method, displayBounds);
         if (!sameFrameOwner(liveOwner, captureOwner)) {
-          throw elementUnavailable(
-            `${method}: full-display frame ${record2.frame_id} is stale; the live pixel owner changed before dispatch. action_sent=false.`,
-            {
-              action_sent: false,
-              reason: "frame_live_owner_changed",
-              // owner 变化后只能重拍并从新图选点；不要把已失效 authority 自动
-              // 降级到另一帧或重放动作。
-              recovery: "take a new screenshot and resubmit x/y chosen from the new raster; frame binding is internal"
-            }
-          );
+          throw elementUnavailable(`${method}: full-display frame ${record2.frame_id} is stale; the live pixel owner changed before dispatch. action_sent=false.`, {
+            action_sent: false,
+            reason: "frame_live_owner_changed",
+            // owner 变化后只能重拍并从新图选点；不要把已失效 authority 自动
+            // 降级到另一帧或重放动作。
+            recovery: "take a new screenshot and resubmit x/y chosen from the new raster; frame binding is internal"
+          });
         }
         frameLiveOwners.set(record2.endpoint_index, liveOwner);
         continue;
       }
       const dispatchRef = appRefParam(params.app_ref);
       if (record2.app.pid !== null && dispatchRef.pid !== record2.app.pid || record2.app.bundle_id !== null && !cuaBundleIdsEqual(dispatchRef.bundle_id, record2.app.bundle_id) || record2.window.window_id !== null && dispatchRef.window_id !== record2.window.window_id) {
-        throw elementUnavailable(
-          `${method}: dispatch app/window identity does not match frame ${record2.frame_id}. action_sent=false.`,
-          { action_sent: false, reason: "frame_dispatch_identity_mismatch" }
-        );
+        throw elementUnavailable(`${method}: dispatch app/window identity does not match frame ${record2.frame_id}. action_sent=false.`, { action_sent: false, reason: "frame_dispatch_identity_mismatch" });
       }
       if (adapter.listScreenCaptureProbeWindows) {
         const liveOwner = resolveAppFrameLiveOwner(record2, method, displayBounds);
@@ -28596,31 +28443,19 @@ function createElectronInputHandlers(options) {
         continue;
       }
       if (platform2 === "darwin") {
-        throw elementUnavailable(
-          `${method}: live WindowServer app/window verification is unavailable. action_sent=false.`,
-          { action_sent: false, reason: "frame_live_owner_unavailable" }
-        );
+        throw elementUnavailable(`${method}: live WindowServer app/window verification is unavailable. action_sent=false.`, { action_sent: false, reason: "frame_live_owner_unavailable" });
       }
       if (!axSource) {
-        throw elementUnavailable(
-          `${method}: live app/window verification is unavailable. action_sent=false.`,
-          { action_sent: false, reason: "application_source_unavailable" }
-        );
+        throw elementUnavailable(`${method}: live app/window verification is unavailable. action_sent=false.`, { action_sent: false, reason: "application_source_unavailable" });
       }
-      const snapshot = await axSource.captureApp(
-        {
-          ...record2.app.pid !== null ? { pid: record2.app.pid } : {},
-          ...record2.app.bundle_id !== null ? { bundle_id: record2.app.bundle_id } : {},
-          ...record2.window.window_id !== null ? { window_id: record2.window.window_id } : {}
-        },
-        { includeScreenshot: false }
-      );
+      const snapshot = await axSource.captureApp({
+        ...record2.app.pid !== null ? { pid: record2.app.pid } : {},
+        ...record2.app.bundle_id !== null ? { bundle_id: record2.app.bundle_id } : {},
+        ...record2.window.window_id !== null ? { window_id: record2.window.window_id } : {}
+      }, { includeScreenshot: false });
       try {
         if (!snapshot || record2.app.pid !== null && snapshot.app.pid !== record2.app.pid || record2.app.bundle_id !== null && !cuaBundleIdsEqual(snapshot.app.bundle_id ?? "", record2.app.bundle_id) || record2.window.window_id !== null && snapshot.window.window_id !== record2.window.window_id || snapshot.window.window_id_fallback === true || !sameFrameBounds(snapshot.window.bounds, record2.window.bounds)) {
-          throw elementUnavailable(
-            `${method}: app/window geometry changed after frame ${record2.frame_id}. action_sent=false.`,
-            { action_sent: false, reason: "window_geometry_changed" }
-          );
+          throw elementUnavailable(`${method}: app/window geometry changed after frame ${record2.frame_id}. action_sent=false.`, { action_sent: false, reason: "window_geometry_changed" });
         }
       } finally {
         snapshot?.captureLease?.release();
@@ -28629,22 +28464,13 @@ function createElectronInputHandlers(options) {
     if (frameLiveOwners.size > 0) {
       const owners = [...frameLiveOwners.values()];
       const owner = owners[0];
-      if (owners.some(
-        (candidate) => candidate.pid !== owner.pid || candidate.windowId !== owner.windowId || !cuaBundleIdsEqual(candidate.bundleId, owner.bundleId) || !sameFrameBounds(candidate.bounds, owner.bounds)
-      )) {
-        throw elementUnavailable(
-          `${method}: coordinate endpoints resolve to different live windows. action_sent=false.`,
-          { action_sent: false, reason: "frame_live_owner_mismatch" }
-        );
+      if (owners.some((candidate) => candidate.pid !== owner.pid || candidate.windowId !== owner.windowId || !cuaBundleIdsEqual(candidate.bundleId, owner.bundleId) || !sameFrameBounds(candidate.bounds, owner.bounds))) {
+        throw elementUnavailable(`${method}: coordinate endpoints resolve to different live windows. action_sent=false.`, { action_sent: false, reason: "frame_live_owner_mismatch" });
       }
-      const presentationFrame = records.find(
-        (record2) => record2.capture_surfaces !== null && record2.capture_surfaces !== void 0 && record2.app.pid !== null && record2.app.bundle_id !== null
-      );
+      const presentationFrame = records.find((record2) => record2.capture_surfaces !== null && record2.capture_surfaces !== void 0 && record2.app.pid !== null && record2.app.bundle_id !== null);
       const supplied = params.app_ref === void 0 ? null : appRefParam(params.app_ref);
       if (supplied && (supplied.pid !== void 0 && supplied.pid !== owner.pid || supplied.bundle_id !== void 0 && supplied.bundle_id !== null && !cuaBundleIdsEqual(supplied.bundle_id, owner.bundleId) || owner.windowId !== null && supplied.window_id !== void 0 && supplied.window_id !== null && supplied.window_id !== owner.windowId)) {
-        const matchesLogicalAppFrame = records.some(
-          (record2) => record2.capture_surfaces !== null && record2.capture_surfaces !== void 0 && (record2.app.pid === null || supplied.pid === record2.app.pid) && (record2.app.bundle_id === null || supplied.bundle_id !== void 0 && supplied.bundle_id !== null && cuaBundleIdsEqual(supplied.bundle_id, record2.app.bundle_id)) && (record2.window.window_id === null || supplied.window_id === void 0 || supplied.window_id === null || supplied.window_id === record2.window.window_id)
-        );
+        const matchesLogicalAppFrame = records.some((record2) => record2.capture_surfaces !== null && record2.capture_surfaces !== void 0 && (record2.app.pid === null || supplied.pid === record2.app.pid) && (record2.app.bundle_id === null || supplied.bundle_id !== void 0 && supplied.bundle_id !== null && cuaBundleIdsEqual(supplied.bundle_id, record2.app.bundle_id)) && (record2.window.window_id === null || supplied.window_id === void 0 || supplied.window_id === null || supplied.window_id === record2.window.window_id));
         if (matchesLogicalAppFrame) {
           params.presentation_app_ref = supplied;
           params.app_ref = {
@@ -28654,7 +28480,9 @@ function createElectronInputHandlers(options) {
           };
           params.expected_pid = owner.pid;
           if (owner.windowId !== null) {
-            validatedFrameTargetByParams.set(params, {
+            params.expected_window_id = owner.windowId;
+            params.expected_bundle_id = owner.bundleId;
+            rememberFrameTarget(inputParams, params, {
               pid: owner.pid,
               bundleId: owner.bundleId,
               windowId: owner.windowId,
@@ -28666,14 +28494,11 @@ function createElectronInputHandlers(options) {
           }
           return params;
         }
-        throw elementUnavailable(
-          `${method}: supplied app_ref does not own the live frame pixel. That pixel is owned by ${owner.bundleId} (pid ${owner.pid}${owner.windowId !== null ? `, window ${owner.windowId}` : ""}, bounds [${owner.bounds.join(",")}]). action_sent=false.`,
-          {
-            action_sent: false,
-            reason: "frame_dispatch_identity_mismatch",
-            recovery: "either drop app_ref and let the coordinate resolve its own owner, or retry once the intended window is in front and a new screenshot was taken"
-          }
-        );
+        throw elementUnavailable(`${method}: supplied app_ref does not own the live frame pixel. That pixel is owned by ${owner.bundleId} (pid ${owner.pid}${owner.windowId !== null ? `, window ${owner.windowId}` : ""}, bounds [${owner.bounds.join(",")}]). action_sent=false.`, {
+          action_sent: false,
+          reason: "frame_dispatch_identity_mismatch",
+          recovery: "either drop app_ref and let the coordinate resolve its own owner, or retry once the intended window is in front and a new screenshot was taken"
+        });
       }
       if (params.presentation_app_ref === void 0 && presentationFrame) {
         params.presentation_app_ref = {
@@ -28689,7 +28514,9 @@ function createElectronInputHandlers(options) {
       };
       params.expected_pid = owner.pid;
       if (owner.windowId !== null) {
-        validatedFrameTargetByParams.set(params, {
+        params.expected_window_id = owner.windowId;
+        params.expected_bundle_id = owner.bundleId;
+        rememberFrameTarget(inputParams, params, {
           pid: owner.pid,
           bundleId: owner.bundleId,
           windowId: owner.windowId,
@@ -28703,13 +28530,10 @@ function createElectronInputHandlers(options) {
     return params;
   };
   const validateElementProvenance = async (input2, method, points, original = input2) => {
-    if (platform2 !== "win32" || input2.element_provenance === void 0) return input2;
+    if (platform2 !== "win32" || input2.element_provenance === void 0)
+      return input2;
     const fail = (reason, facts = {}) => {
-      throw elementUnavailable(`${method}: native element ${reason}; observe again. action_sent=false.`, {
-        action_sent: false,
-        reason,
-        ...facts
-      });
+      throw elementUnavailable(`${method}: native element ${reason}; observe again. action_sent=false.`, { action_sent: false, reason, ...facts });
     };
     const records = input2.element_provenance;
     if (!Array.isArray(records) || records.length === 0 || records.length > points.length)
@@ -28719,7 +28543,8 @@ function createElectronInputHandlers(options) {
     const registry2 = options.windowsElementReadback?.registry;
     const seen = /* @__PURE__ */ new Set();
     for (const record2 of records) {
-      if (!record2 || typeof record2 !== "object" || Array.isArray(record2)) fail("invalid_element_provenance");
+      if (!record2 || typeof record2 !== "object" || Array.isArray(record2))
+        fail("invalid_element_provenance");
       const index = record2.endpoint_index;
       if (typeof index !== "number" || !Number.isInteger(index) || seen.has(index) || !points[index] || typeof record2.native !== "string" || !Array.isArray(record2.bounds) || record2.bounds.length !== 4 || !record2.bounds.every(Number.isFinite))
         fail("invalid_element_provenance");
@@ -28740,22 +28565,24 @@ function createElectronInputHandlers(options) {
         element_dispatch_window_id: windowId,
         element_host_context: facts
       };
-      if (!ref || !live || !facts || !owner || !windowId || (facts.pid !== owner && windowId === host || facts.window_id !== host || !facts.visible || facts.minimized || !facts.bundle_id))
+      if (!ref || !live || !facts || !owner || !windowId || facts.pid !== owner && windowId === host || facts.window_id !== host || !facts.visible || facts.minimized || !facts.bundle_id)
         fail("element_surface_replaced", identityFacts);
-      if (live.ownerPid != null && live.ownerPid !== owner) fail("element_surface_replaced", identityFacts);
+      if (live.ownerPid != null && live.ownerPid !== owner)
+        fail("element_surface_replaced", identityFacts);
       if (!sameFrameBounds(live.bounds, record2.bounds) || !windowContainsPoint2(live.bounds, points[endpoint]))
         fail("element_geometry_changed");
-      if (facts.bounds.length !== 4 || !facts.bounds.every(Number.isFinite)) fail("element_surface_unavailable");
+      if (facts.bounds.length !== 4 || !facts.bounds.every(Number.isFinite))
+        fail("element_surface_unavailable");
       const target = {
         pid: facts.pid,
         bundleId: facts.bundle_id,
         windowId: facts.window_id,
         bounds: facts.bounds,
         // C4（2026-10-26）：presentation 回退链去掉「宿主自身」兜底——旁路直连
-        //（无 session context）时 presentation 退化为 actual 会丢失逻辑应用身份
-        //（§3.3）。产品主链 broker-client 对每个 win32 action 注入 context 不受
+        // （无 session context）时 presentation 退化为 actual 会丢失逻辑应用身份
+        // （§3.3）。产品主链 broker-client 对每个 win32 action 注入 context 不受
         // 影响；此处缺 context 直接不设 presentationWindowId，由消费端按无值处理
-        //（不虚构身份），不再把 actual 伪装成 presentation。
+        // （不虚构身份），不再把 actual 伪装成 presentation。
         presentationWindowId: currentWindowsOperationContext()?.presentation_window_id ?? currentWindowsOperationContext()?.root_window_id,
         // C1（2026-10-26）：kind 优先级对齐 native 帧枚举（链① GW_OWNER 命中即
         // owned_popup，ax_win.cc EnumerateSurfacesForFrame）；此前 is_menu 先判，
@@ -28766,7 +28593,8 @@ function createElectronInputHandlers(options) {
         fail("pointer_receiver_mismatch");
       recipient = target;
     }
-    if (!recipient) fail("element_surface_unavailable");
+    if (!recipient)
+      fail("element_surface_unavailable");
     params.presentation_app_ref ??= params.app_ref;
     params.app_ref = {
       pid: recipient.pid,
@@ -28777,7 +28605,8 @@ function createElectronInputHandlers(options) {
     params.expected_bundle_id = recipient.bundleId;
     params.expected_window_id = recipient.windowId;
     rememberFrameTarget(original, params, recipient);
-    if (original !== input2) rememberFrameTarget(input2, params, recipient);
+    if (original !== input2)
+      rememberFrameTarget(input2, params, recipient);
     return params;
   };
   const resolveMacBackgroundTarget = (params, method) => {
@@ -28785,28 +28614,24 @@ function createElectronInputHandlers(options) {
     return validated ? Promise.resolve(validated) : requireMacBackgroundWindowTarget(axSource, params.app_ref, method);
   };
   pointerSequenceGateByAdapter.set(adapter, (action) => refusePointerSequenceIfBusy(action));
-  const windowsInputDispatchLease = createWindowsPhysicalLane();
-  windowsPhysicalLaneByAdapter.set(adapter, windowsInputDispatchLease);
-  const assertWindowsPhysicalAssociation = (windowId) => {
-    const context = currentWindowsOperationContext();
-    if (!context?.independent_root) return;
-    const proofs = context.associations ?? [];
-    if (windowId !== void 0 && proofs.some((proof) => proof.candidate.window_id === windowId || proof.root.window_id === windowId))
-      return;
-    throw elementUnavailable(
-      "Independent Windows surfaces require operation association before physical input. action_sent=false.",
-      { action_sent: false, reason: "independent_surface_requires_association" }
-    );
-  };
   terminalPointerCleanupByAdapter.set(adapter, async () => {
     return !combinedDragInFlight;
   });
   const refusePointerSequenceIfBusy = (action) => {
-    if (!combinedDragInFlight) return;
-    throw permissionDenied(
-      `${action} refused: another left-button sequence is still active. Wait for drag completion or stop_computer_control. action_sent=false.`,
-      { action_sent: false, reason: "drag_in_flight" }
-    );
+    if (!combinedDragInFlight)
+      return;
+    throw permissionDenied(`${action} refused: another left-button sequence is still active. Wait for drag completion or stop_computer_control. action_sent=false.`, { action_sent: false, reason: "drag_in_flight" });
+  };
+  const windowsInputDispatchLease = createWindowsPhysicalLane();
+  windowsPhysicalLaneByAdapter.set(adapter, windowsInputDispatchLease);
+  const assertWindowsPhysicalAssociation = (windowId) => {
+    const context = currentWindowsOperationContext();
+    if (!context?.independent_root)
+      return;
+    const proofs = context.associations ?? [];
+    if (windowId !== void 0 && proofs.some((proof) => proof.candidate.window_id === windowId || proof.root.window_id === windowId))
+      return;
+    throw elementUnavailable("Independent Windows surfaces require operation association before physical input. action_sent=false.", { action_sent: false, reason: "independent_surface_requires_association" });
   };
   const handlers = {
     type_text_to_app: async (params) => {
@@ -28814,85 +28639,46 @@ function createElectronInputHandlers(options) {
         throw notAuthorized("type_text_to_app is unavailable in this ZCode build.");
       }
       const text = syntheticTextParam(params.text, "type_text_to_app");
-      if (!text) return null;
-      const target = await resolveAppInputTarget(
-        axSource,
-        appRefParam(params.app_ref),
-        "type_text_to_app"
-      );
+      if (!text)
+        return null;
+      const target = await resolveKeyboardTarget(params, "type_text_to_app");
       if (params.strategy === "event" && !(platform2 === "win32" && typeof adapter.typeTextToApp !== "function")) {
         const foregroundWindowTarget = macBackgroundMode ? await requireMacBackgroundWindowTarget(axSource, params.app_ref, "type_text_to_app") : void 0;
         assertExactFilePanelAppRef("type_text_to_app", target, foregroundWindowTarget);
-        await dispatchForegroundKeyed(
-          adapter,
-          axSource,
-          "type_text_to_app",
-          target,
-          async (assertStillFrontmost) => {
-            await new Promise((resolve2) => setTimeout(resolve2, 75));
-            await assertStillFrontmost();
-            if (dispatchPhysicalExpression(adapter, text, "type_text_to_app")) {
-              return;
-            }
-            if (typeof adapter.typeTextGlobal !== "function") {
-              throw notAuthorized(
-                "type_text_to_app: the global keystroke primitive is unavailable in this ZCode build."
-              );
-            }
-            assertGlobalInputAllowed(adapter, "type_text_to_app");
-            assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
+        await dispatchForegroundKeyed(adapter, axSource, "type_text_to_app", target, async (assertStillFrontmost) => {
+          await new Promise((resolve3) => setTimeout(resolve3, 75));
+          await assertStillFrontmost();
+          if (dispatchPhysicalExpression(adapter, text, "type_text_to_app")) {
+            return;
           }
-        );
+          if (typeof adapter.typeTextGlobal !== "function") {
+            throw notAuthorized("type_text_to_app: the global keystroke primitive is unavailable in this ZCode build.");
+          }
+          assertGlobalInputAllowed(adapter, "type_text_to_app");
+          assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
+        });
         return appendResolvedAppRef({ method: "foreground_event" }, params, foregroundWindowTarget);
       }
       if (macBackgroundMode) {
         if (typeof adapter.typeTextToWindow !== "function") {
-          throw notAuthorized(
-            "type_text_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled."
-          );
+          throw notAuthorized("type_text_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled.");
         }
-        const windowTarget = await requireMacBackgroundWindowTarget(
-          axSource,
-          params.app_ref,
-          "type_text_to_app"
-        );
+        const windowTarget = await requireMacBackgroundWindowTarget(axSource, params.app_ref, "type_text_to_app");
         if (PHYSICAL_EXPRESSION_RE.test(text)) {
-          await runAppScopedInput(
-            "type_text_to_app",
-            () => adapter.typeTextToWindow(
-              windowTarget.pid,
-              windowTarget.bundleId,
-              windowTarget.windowId,
-              windowTarget.bounds,
-              text,
-              ...provenAttachedSurfaceArgs(windowTarget)
-            )
-          );
+          await runAppScopedInput("type_text_to_app", () => adapter.typeTextToWindow(windowTarget.pid, windowTarget.bundleId, windowTarget.windowId, windowTarget.bounds, text, ...provenAttachedSurfaceArgs(windowTarget)));
           return appendResolvedAppRef({ method: "window_event" }, params, windowTarget);
         }
         if (await targetIsFrontmost(axSource, target.pid)) {
           await dispatchForegroundKeyed(adapter, axSource, "type_text_to_app", target, () => {
             if (typeof adapter.typeTextGlobal !== "function") {
-              throw notAuthorized(
-                "type_text_to_app: the global keystroke primitive is unavailable in this ZCode build."
-              );
+              throw notAuthorized("type_text_to_app: the global keystroke primitive is unavailable in this ZCode build.");
             }
             assertGlobalInputAllowed(adapter, "type_text_to_app");
             assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
           });
           return appendResolvedAppRef({ method: "foreground_event" }, params, windowTarget);
         }
-        await runAppScopedInput(
-          "type_text_to_app",
-          () => adapter.typeTextToWindow(
-            windowTarget.pid,
-            windowTarget.bundleId,
-            windowTarget.windowId,
-            windowTarget.bounds,
-            text,
-            ...provenAttachedSurfaceArgs(windowTarget)
-          )
-        );
+        await runAppScopedInput("type_text_to_app", () => adapter.typeTextToWindow(windowTarget.pid, windowTarget.bundleId, windowTarget.windowId, windowTarget.bounds, text, ...provenAttachedSurfaceArgs(windowTarget)));
         return appendResolvedAppRef({ method: "window_event" }, params, windowTarget);
       }
       if (platform2 === "win32" && typeof adapter.typeTextToApp !== "function") {
@@ -28927,21 +28713,16 @@ function createElectronInputHandlers(options) {
               const focused = await axSource.elementFocus(focusRefForInsertion);
               const focusOk = focused === true || typeof focused === "object" && focused !== null && "ok" in focused && focused.ok === true;
               if (!focusOk) {
-                throw elementUnavailable(
-                  "type_text_to_app: refused to send text because the target element could not take keyboard focus; re-observe before retrying.",
-                  {
-                    action_sent: false,
-                    reason: "element_focus_unavailable",
-                    delivery: finalizeDelivery(insertionDelivery) ?? void 0
-                  }
-                );
+                throw elementUnavailable("type_text_to_app: refused to send text because the target element could not take keyboard focus; re-observe before retrying.", {
+                  action_sent: false,
+                  reason: "element_focus_unavailable",
+                  delivery: finalizeDelivery(insertionDelivery) ?? void 0
+                });
               }
             }
             if (typeof adapter.typeTextGlobalAsync !== "function") {
               if (typeof adapter.typeTextGlobal !== "function") {
-                throw notAuthorized(
-                  "type_text_to_app: the global keystroke primitive is unavailable in this ZCode build."
-                );
+                throw notAuthorized("type_text_to_app: the global keystroke primitive is unavailable in this ZCode build.");
               }
               assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
               markInjected();
@@ -28951,20 +28732,13 @@ function createElectronInputHandlers(options) {
             if (!typed.ok) {
               if (typed.sent > 0) {
                 markInjected();
-                throw elementUnavailable(
-                  `type_text_to_app: text injection truncated after ${typed.sent}/${typed.total} characters; the prefix possibly landed. Do not replay; re-observe before retrying.`,
-                  { action_sent: true, reason: "text_truncated" }
-                );
+                throw elementUnavailable(`type_text_to_app: text injection truncated after ${typed.sent}/${typed.total} characters; the prefix possibly landed. Do not replay; re-observe before retrying.`, { action_sent: true, reason: "text_truncated" });
               }
-              throw elementUnavailable(
-                "type_text_to_app: text injection failed before any character was sent.",
-                { action_sent: false, reason: "text_injection_failed" }
-              );
+              throw elementUnavailable("type_text_to_app: text injection failed before any character was sent.", { action_sent: false, reason: "text_injection_failed" });
             }
             markInjected();
           },
           void 0,
-          // 官方注释锚 85454076-85454109（保留原文）：
           // 文本链排水缩放（verify V3）：max(120, 字符数 × 20)ms——固定
           // 120ms 对长 CJK 串不足（实测泵速 ≈17ms/字，16 字只落地前 7 字）。
           text.length * 20,
@@ -28974,50 +28748,31 @@ function createElectronInputHandlers(options) {
         if (insertionDelivery) {
           return {
             method: "foreground_event",
-            delivery: finalizeDelivery(
-              appendAttempt(insertionDelivery, {
-                path: "foreground_send_input",
-                dispatch_status: "sent"
-              })
-            )
+            delivery: finalizeDelivery(appendAttempt(insertionDelivery, {
+              path: "foreground_send_input",
+              dispatch_status: "sent"
+            }))
           };
         }
-        return {
-          method: "foreground_event",
-          delivery: finalizeDelivery(
-            appendAttempt(null, { path: "foreground_send_input", dispatch_status: "sent" })
-          )
-        };
+        return { method: "foreground_event", delivery: finalizeDelivery(appendAttempt(null, { path: "foreground_send_input", dispatch_status: "sent" })) };
       }
       if (platform2 === "darwin" && PHYSICAL_EXPRESSION_RE.test(text)) {
-        await runAppScopedInput(
-          "type_text_to_app",
-          () => adapter.typeTextToApp(target.pid, target.bundleId, text)
-        );
+        await runAppScopedInput("type_text_to_app", () => adapter.typeTextToApp(target.pid, target.bundleId, text));
         return null;
       }
       if (typeof adapter.typeTextGlobal === "function" && await targetIsFrontmost(axSource, target.pid)) {
-        await dispatchForegroundKeyed(
-          adapter,
-          axSource,
-          "type_text_to_app",
-          target,
-          async (assertStillFrontmost) => {
-            await new Promise((resolve2) => setTimeout(resolve2, 75));
-            await assertStillFrontmost();
-            if (PHYSICAL_EXPRESSION_RE.test(text) && dispatchPhysicalExpression(adapter, text, "type_text_to_app")) {
-              return;
-            }
-            assertGlobalInputAllowed(adapter, "type_text_to_app");
-            assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
+        await dispatchForegroundKeyed(adapter, axSource, "type_text_to_app", target, async (assertStillFrontmost) => {
+          await new Promise((resolve3) => setTimeout(resolve3, 75));
+          await assertStillFrontmost();
+          if (PHYSICAL_EXPRESSION_RE.test(text) && dispatchPhysicalExpression(adapter, text, "type_text_to_app")) {
+            return;
           }
-        );
+          assertGlobalInputAllowed(adapter, "type_text_to_app");
+          assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text_to_app");
+        });
         return null;
       }
-      await runAppScopedInput(
-        "type_text_to_app",
-        () => adapter.typeTextToApp(target.pid, target.bundleId, text)
-      );
+      await runAppScopedInput("type_text_to_app", () => adapter.typeTextToApp(target.pid, target.bundleId, text));
       return null;
     },
     press_key_to_app: async (params) => {
@@ -29025,11 +28780,7 @@ function createElectronInputHandlers(options) {
         throw notAuthorized("press_key_to_app is unavailable in this ZCode build.");
       }
       const text = keyChordParam(params.text, "press_key_to_app");
-      const target = await resolveAppInputTarget(
-        axSource,
-        appRefParam(params.app_ref),
-        "press_key_to_app"
-      );
+      const target = await resolveKeyboardTarget(params, "press_key_to_app");
       if (params.strategy === "event" && !(platform2 === "win32" && typeof adapter.pressKeyToApp !== "function")) {
         const foregroundWindowTarget = macBackgroundMode ? await requireMacBackgroundWindowTarget(axSource, params.app_ref, "press_key_to_app") : void 0;
         assertExactFilePanelAppRef("press_key_to_app", target, foregroundWindowTarget);
@@ -29038,9 +28789,7 @@ function createElectronInputHandlers(options) {
             return;
           }
           if (typeof adapter.pressKeyGlobal !== "function") {
-            throw notAuthorized(
-              "press_key_to_app: the global keystroke primitive is unavailable in this ZCode build."
-            );
+            throw notAuthorized("press_key_to_app: the global keystroke primitive is unavailable in this ZCode build.");
           }
           assertGlobalInputAllowed(adapter, "press_key_to_app");
           assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key_to_app");
@@ -29049,47 +28798,25 @@ function createElectronInputHandlers(options) {
       }
       if (macBackgroundMode) {
         if (typeof adapter.pressKeyToWindow !== "function") {
-          throw notAuthorized(
-            "press_key_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled."
-          );
+          throw notAuthorized("press_key_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled.");
         }
-        const windowTarget = await requireMacBackgroundWindowTarget(
-          axSource,
-          params.app_ref,
-          "press_key_to_app"
-        );
+        const windowTarget = await requireMacBackgroundWindowTarget(axSource, params.app_ref, "press_key_to_app");
         if (await targetIsFrontmost(axSource, target.pid)) {
           await dispatchForegroundKeyed(adapter, axSource, "press_key_to_app", target, () => {
             if (typeof adapter.pressKeyGlobal !== "function") {
-              throw notAuthorized(
-                "press_key_to_app: the global keystroke primitive is unavailable in this ZCode build."
-              );
+              throw notAuthorized("press_key_to_app: the global keystroke primitive is unavailable in this ZCode build.");
             }
             assertGlobalInputAllowed(adapter, "press_key_to_app");
             assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key_to_app");
           });
           return appendResolvedAppRef({ method: "foreground_event" }, params, windowTarget);
         }
-        await runAppScopedInput(
-          "press_key_to_app",
-          () => adapter.pressKeyToWindow(
-            windowTarget.pid,
-            windowTarget.bundleId,
-            windowTarget.windowId,
-            windowTarget.bounds,
-            text,
-            ...provenAttachedSurfaceArgs(windowTarget)
-          )
-        );
+        await runAppScopedInput("press_key_to_app", () => adapter.pressKeyToWindow(windowTarget.pid, windowTarget.bundleId, windowTarget.windowId, windowTarget.bounds, text, ...provenAttachedSurfaceArgs(windowTarget)));
         return appendResolvedAppRef({ method: "window_event" }, params, windowTarget);
       }
       const isEnter = isEnterChord(text);
       if (isEnter && axSource?.elementPerformAction) {
-        const identityVerified = await assertSemanticShortcutIdentity(
-          axSource,
-          target,
-          "press_key_to_app"
-        );
+        const identityVerified = await assertSemanticShortcutIdentity(axSource, target, "press_key_to_app");
         if (identityVerified) {
           const ref = await findFocusedSubmitButtonRef(axSource, target.pid);
           if (ref) {
@@ -29111,55 +28838,35 @@ function createElectronInputHandlers(options) {
         if (backgroundDelivery && backgroundDelivery.attempts.some((a) => a.dispatch_status !== "not_sent")) {
           return { method: "window_event", delivery: backgroundDelivery };
         }
-        await dispatchWindowsForegroundKeyed(
-          axSource,
-          adapter,
-          "press_key_to_app",
-          target,
-          (markInjected) => {
-            if (typeof adapter.pressKeyGlobal !== "function") {
-              throw notAuthorized(
-                "press_key_to_app: the global keystroke primitive is unavailable in this ZCode build."
-              );
-            }
-            assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key_to_app");
-            markInjected();
+        await dispatchWindowsForegroundKeyed(axSource, adapter, "press_key_to_app", target, (markInjected) => {
+          if (typeof adapter.pressKeyGlobal !== "function") {
+            throw notAuthorized("press_key_to_app: the global keystroke primitive is unavailable in this ZCode build.");
           }
-        );
+          assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key_to_app");
+          markInjected();
+        });
         if (backgroundDelivery) {
           return {
             method: "foreground_event",
-            delivery: finalizeDelivery(
-              appendAttempt(backgroundDelivery, {
-                path: "foreground_send_input",
-                dispatch_status: "sent"
-              })
-            )
+            delivery: finalizeDelivery(appendAttempt(backgroundDelivery, {
+              path: "foreground_send_input",
+              dispatch_status: "sent"
+            }))
           };
         }
-        return {
-          method: "foreground_event",
-          delivery: finalizeDelivery(
-            appendAttempt(null, { path: "foreground_send_input", dispatch_status: "sent" })
-          )
-        };
+        return { method: "foreground_event", delivery: finalizeDelivery(appendAttempt(null, { path: "foreground_send_input", dispatch_status: "sent" })) };
       }
       if (await targetIsFrontmost(axSource, target.pid)) {
         await dispatchForegroundKeyed(adapter, axSource, "press_key_to_app", target, () => {
           if (typeof adapter.pressKeyGlobal !== "function") {
-            throw notAuthorized(
-              "press_key_to_app: the global keystroke primitive is unavailable in this ZCode build."
-            );
+            throw notAuthorized("press_key_to_app: the global keystroke primitive is unavailable in this ZCode build.");
           }
           assertGlobalInputAllowed(adapter, "press_key_to_app");
           assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key_to_app");
         });
         return null;
       }
-      await runAppScopedInput(
-        "press_key_to_app",
-        () => adapter.pressKeyToApp(target.pid, target.bundleId, text)
-      );
+      await runAppScopedInput("press_key_to_app", () => adapter.pressKeyToApp(target.pid, target.bundleId, text));
       return null;
     },
     hold_key_to_app: async (params) => {
@@ -29169,102 +28876,50 @@ function createElectronInputHandlers(options) {
       const text = keyChordParam(params.text, "hold_key_to_app");
       const duration3 = clampDurationSeconds(params.duration);
       const sessionKey = sessionKeyParam(params.session_key);
-      const target = await resolveAppInputTarget(
-        axSource,
-        appRefParam(params.app_ref),
-        "hold_key_to_app"
-      );
+      const target = await resolveKeyboardTarget(params, "hold_key_to_app");
       if (params.strategy === "event" && !(platform2 === "win32" && typeof adapter.holdKeyToApp !== "function")) {
         await dispatchForegroundKeyed(adapter, axSource, "hold_key_to_app", target, async () => {
           if (typeof adapter.holdKeyGlobal !== "function") {
-            throw notAuthorized(
-              "hold_key_to_app: the global hold primitive is unavailable in this ZCode build."
-            );
+            throw notAuthorized("hold_key_to_app: the global hold primitive is unavailable in this ZCode build.");
           }
           assertGlobalInputAllowed(adapter, "hold_key_to_app");
-          assertNativeInputSucceeded(
-            await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey),
-            "hold_key_to_app"
-          );
+          assertNativeInputSucceeded(await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey), "hold_key_to_app");
         });
         return null;
       }
       if (macBackgroundMode) {
         if (typeof adapter.holdKeyToWindow !== "function") {
-          throw notAuthorized(
-            "hold_key_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled."
-          );
+          throw notAuthorized("hold_key_to_app: macOS background keyboard ABI is unavailable; global fallback is disabled.");
         }
-        const windowTarget = await requireMacBackgroundWindowTarget(
-          axSource,
-          params.app_ref,
-          "hold_key_to_app"
-        );
+        const windowTarget = await requireMacBackgroundWindowTarget(axSource, params.app_ref, "hold_key_to_app");
         if (await targetIsFrontmost(axSource, target.pid)) {
           await dispatchForegroundKeyed(adapter, axSource, "hold_key_to_app", target, async () => {
             if (typeof adapter.holdKeyGlobal !== "function") {
-              throw notAuthorized(
-                "hold_key_to_app: the global hold primitive is unavailable in this ZCode build."
-              );
+              throw notAuthorized("hold_key_to_app: the global hold primitive is unavailable in this ZCode build.");
             }
             assertGlobalInputAllowed(adapter, "hold_key_to_app");
-            assertNativeInputSucceeded(
-              await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey),
-              "hold_key_to_app"
-            );
+            assertNativeInputSucceeded(await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey), "hold_key_to_app");
           });
           return appendResolvedAppRef({ method: "foreground_event" }, params, windowTarget);
         }
-        await runAppScopedInput(
-          "hold_key_to_app",
-          () => adapter.holdKeyToWindow(
-            windowTarget.pid,
-            windowTarget.bundleId,
-            windowTarget.windowId,
-            windowTarget.bounds,
-            text,
-            duration3,
-            sessionKey,
-            ...provenAttachedSurfaceArgs(windowTarget)
-          )
-        );
+        await runAppScopedInput("hold_key_to_app", () => adapter.holdKeyToWindow(windowTarget.pid, windowTarget.bundleId, windowTarget.windowId, windowTarget.bounds, text, duration3, sessionKey, ...provenAttachedSurfaceArgs(windowTarget)));
         return appendResolvedAppRef({ method: "window_event" }, params, windowTarget);
       }
       if (platform2 === "win32" && typeof adapter.holdKeyToApp !== "function") {
-        await dispatchWindowsForegroundKeyed(
-          axSource,
-          adapter,
-          "hold_key_to_app",
-          target,
-          async (markInjected) => {
-            if (typeof adapter.holdKeyGlobal !== "function") {
-              throw notAuthorized(
-                "hold_key_to_app: the global hold primitive is unavailable in this ZCode build."
-              );
-            }
-            assertNativeInputSucceeded(
-              await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey),
-              "hold_key_to_app"
-            );
-            markInjected();
+        await dispatchWindowsForegroundKeyed(axSource, adapter, "hold_key_to_app", target, async (markInjected) => {
+          if (typeof adapter.holdKeyGlobal !== "function") {
+            throw notAuthorized("hold_key_to_app: the global hold primitive is unavailable in this ZCode build.");
           }
-        );
+          assertNativeInputSucceeded(await adapter.holdKeyGlobal(text, duration3 * 1e3, sessionKey), "hold_key_to_app");
+          markInjected();
+        });
         return null;
       }
-      await runAppScopedInput(
-        "hold_key_to_app",
-        () => adapter.holdKeyToApp(target.pid, target.bundleId, text, duration3, sessionKey)
-      );
+      await runAppScopedInput("hold_key_to_app", () => adapter.holdKeyToApp(target.pid, target.bundleId, text, duration3, sessionKey));
       return null;
     },
-    // 清退（2026-11-10 R10 后续）：click_element_at_point handler 已随方法删除
-    // ——方法名双官方构建零命中；AX hit-test 原语 adapter.clickElementAtPoint 与
-    // owner 校验 assertClickElementOwnerPid 由存续的 click（AX hit-test 优先路径）
-    // 继续使用。
-    // 清退（2026-11-10 R10 后续）：move_to handler 已随方法删除——方法名双官方
-    // 构建零命中（该词仅以 scroll:move_to / drag:move_to_start 内部 reason 串
-    // 存活，win entry :27114/:27352）；adapter.moveTo 由存续的 scroll/drag/click
-    // 坐标派发继续使用。
+    // 全局坐标鼠标/键盘合成（CGEvent + CGEventPost，不限定 pid）。仅签名 Helper 的 native addon 提供
+    // （adapter.clickAtPoint 等）；Electron 主进程未注入 → not_authorized（fail-closed，绝不静默回退）。
     click: async (params) => {
       refusePointerSequenceIfBusy("click");
       if (typeof adapter.clickAtPoint !== "function" && typeof adapter.clickElementAtPoint !== "function") {
@@ -29274,8 +28929,8 @@ function createElectronInputHandlers(options) {
       if (!point) {
         throw permissionDenied("click requires point {x, y} as numbers.");
       }
-      params = await validateFrameProvenance(params, "click", [point]);
       const frameAdmissionParams = params;
+      params = await validateFrameProvenance(params, "click", [point]);
       params = await validateElementProvenance(params, "click", [point], frameAdmissionParams);
       const button = typeof params.button === "string" ? params.button : "left";
       const clicks = clickCountParam(params.clicks, "click");
@@ -29287,16 +28942,11 @@ function createElectronInputHandlers(options) {
       const expectedWindowId = typeof params.expected_window_id === "number" && Number.isSafeInteger(params.expected_window_id) && params.expected_window_id > 0 ? params.expected_window_id : 0;
       if (macBackgroundMode) {
         if (typeof adapter.clickToWindow !== "function") {
-          throw notAuthorized(
-            "click: macOS background pointer ABI is unavailable; global fallback is disabled."
-          );
+          throw notAuthorized("click: macOS background pointer ABI is unavailable; global fallback is disabled.");
         }
         const target = await resolveMacBackgroundTarget(params, "click");
         if (expectedPid > 0 && target.pid !== expectedPid) {
-          throw elementUnavailable(
-            "click: expected_pid and app_ref resolve to different applications. action_sent=false.",
-            { action_sent: false, reason: "background_target_pid_mismatch" }
-          );
+          throw elementUnavailable("click: expected_pid and app_ref resolve to different applications. action_sent=false.", { action_sent: false, reason: "background_target_pid_mismatch" });
         }
         let presentationPid = null;
         try {
@@ -29309,10 +28959,7 @@ function createElectronInputHandlers(options) {
           try {
             const display = options.getDisplayTopology().find((candidate) => windowContainsPoint2(candidate.bounds, point));
             if (display && await targetIsFrontmost(axSource, presentationPid)) {
-              const owner = windowServerOwnerAtPointDetailed(
-                readLiveWindowServerSnapshot(display.bounds, "click"),
-                point
-              ).owner;
+              const owner = windowServerOwnerAtPointDetailed(readLiveWindowServerSnapshot(display.bounds, "click"), point).owner;
               exactForegroundSurface = owner !== null && owner.owner_pid === target.pid && owner.window_id === target.windowId && owner.owner_bundle_id !== null && cuaBundleIdsEqual(owner.owner_bundle_id, target.bundleId) && sameFrameBounds(owner.bounds, target.bounds);
             }
           } catch {
@@ -29322,152 +28969,78 @@ function createElectronInputHandlers(options) {
         refusePointerSequenceIfBusy("click");
         if (exactForegroundSurface) {
           if (typeof adapter.clickAtPoint !== "function") {
-            throw notAuthorized(
-              "click: exact-owner foreground pointer ABI is unavailable. action_sent=false."
-            );
+            throw notAuthorized("click: exact-owner foreground pointer ABI is unavailable. action_sent=false.");
           }
           assertGlobalInputAllowed(adapter, "click");
-          assertNativeInputSucceeded(
-            adapter.clickAtPoint(
-              point.x,
-              point.y,
-              button,
-              clicks,
-              modifiers,
-              target.pid,
-              target.windowId
-            ),
-            "click"
-          );
-          return appendResolvedAppRef(
-            {
-              method: "foreground_event",
-              pid: target.pid,
-              window_id: target.windowId
-            },
-            params,
-            target
-          );
+          assertNativeInputSucceeded(adapter.clickAtPoint(point.x, point.y, button, clicks, modifiers, target.pid, target.windowId), "click");
+          return appendResolvedAppRef({
+            method: "foreground_event",
+            pid: target.pid,
+            window_id: target.windowId
+          }, params, target);
         }
-        assertMacBackgroundInputSucceeded(
-          await adapter.clickToWindow(
-            target.pid,
-            target.bundleId,
-            target.windowId,
-            target.bounds,
-            point.x,
-            point.y,
-            button,
-            clicks,
-            modifiers,
-            ...provenAttachedSurfaceArgs(target)
-          ),
-          "click"
-        );
-        return appendResolvedAppRef(
-          { method: "window_event", pid: target.pid, window_id: target.windowId },
-          params,
-          target
-        );
+        assertMacBackgroundInputSucceeded(await adapter.clickToWindow(target.pid, target.bundleId, target.windowId, target.bounds, point.x, point.y, button, clicks, modifiers, ...provenAttachedSurfaceArgs(target)), "click");
+        return appendResolvedAppRef({ method: "window_event", pid: target.pid, window_id: target.windowId }, params, target);
       }
-      if (!forceRawEvent && options.allowAxHitTestClick !== false && button === "left" && !modifiers && typeof adapter.clickElementAtPoint === "function") {
+      if (platform2 !== "win32" && !forceRawEvent && options.allowAxHitTestClick !== false && button === "left" && !modifiers && typeof adapter.clickElementAtPoint === "function") {
         const r = adapter.clickElementAtPoint(point.x, point.y, clicks, false, "png", expectedPid);
         assertClickElementOwnerPid(r, expectedPid, "click", point);
         if (r?.ok) {
           return appendResolvedAppRef({ method: "ax_press", pid: r.pid ?? 0 }, params);
         }
         if (r?.method === "wrong_owner") {
-          throw elementUnavailable(
-            `click: the AX element at (${point.x},${point.y}) belongs to pid ${r.pid}, not the target app_ref (pid ${expectedPid}). The target may be occluded, minimized, or the element stale. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`
-          );
+          throw elementUnavailable(`click: the AX element at (${point.x},${point.y}) belongs to pid ${r.pid}, not the target app_ref (pid ${expectedPid}). The target may be occluded, minimized, or the element stale. Re-resolve from a fresh get_app_state, or bring the target app to the foreground.`);
         }
       } else if (expectedPid > 0 && platform2 !== "win32") {
         const expectedBundle = typeof params.expected_bundle_id === "string" ? params.expected_bundle_id : "";
         if (params.expected_window_id !== void 0) {
           if (!expectedBundle)
-            throw permissionDenied(
-              "click: window-scoped raw input requires expected_bundle_id. action_sent=false.",
-              { action_sent: false }
-            );
-          activateConcreteWindow(
-            adapter,
-            expectedPid,
-            expectedBundle,
-            params.expected_window_id,
-            "click"
-          );
+            throw permissionDenied("click: window-scoped raw input requires expected_bundle_id. action_sent=false.", { action_sent: false });
+          activateConcreteWindow(adapter, expectedPid, expectedBundle, params.expected_window_id, "click");
         }
         await assertExpectedPidIsFrontmost(axSource, expectedPid, point, "click");
       }
       refusePointerSequenceIfBusy("click");
       if (typeof adapter.clickAtPoint !== "function") {
-        throw notAuthorized(
-          options.allowAxHitTestClick === false ? "click: app policy requires the raw coordinate primitive, which is unavailable in this ZCode build." : "click (coordinate fallback) is unavailable in this ZCode build."
-        );
+        throw notAuthorized(options.allowAxHitTestClick === false ? "click: app policy requires the raw coordinate primitive, which is unavailable in this ZCode build." : "click (coordinate fallback) is unavailable in this ZCode build.");
       }
       if (platform2 === "win32") {
         return windowsInputDispatchLease.run("click", async () => {
-          if (params.frame_provenance) await validateFrameProvenance(frameAdmissionParams, "click", [point]);
-          if (params.element_provenance) await validateElementProvenance(params, "click", [point]);
+          if (params.frame_provenance)
+            await validateFrameProvenance(frameAdmissionParams, "click", [point]);
+          if (params.element_provenance)
+            await validateElementProvenance(params, "click", [point]);
           const expectedBundle = typeof params.expected_bundle_id === "string" ? params.expected_bundle_id : "";
           const hasPreciseTarget = expectedPid > 0 && expectedWindowId > 0 && expectedBundle;
           if (!hasPreciseTarget) {
             if (expectedPid > 0) {
               if (params.expected_window_id !== void 0) {
                 if (!expectedBundle)
-                  throw permissionDenied(
-                    "click: window-scoped raw input requires expected_bundle_id. action_sent=false.",
-                    { action_sent: false }
-                  );
-                activateConcreteWindow(
-                  adapter,
-                  expectedPid,
-                  expectedBundle,
-                  params.expected_window_id,
-                  "click"
-                );
+                  throw permissionDenied("click: window-scoped raw input requires expected_bundle_id. action_sent=false.", { action_sent: false });
+                activateConcreteWindow(adapter, expectedPid, expectedBundle, params.expected_window_id, "click");
               }
               await assertExpectedPidIsFrontmost(axSource, expectedPid, point, "click");
             }
             assertGlobalInputAllowed(adapter, "click");
             if (typeof adapter.clickAtPointAsync !== "function") {
-              throw notAuthorized(
-                "click: this ZCode build lacks the async foreground click primitive; input refused. action_sent=false.",
-                { action_sent: false }
-              );
+              throw notAuthorized("click: this ZCode build lacks the async foreground click primitive; input refused. action_sent=false.", { action_sent: false });
             }
-            const clickResult2 = expectedPid > 0 ? await adapter.clickAtPointAsync(
-              point.x,
-              point.y,
-              button,
-              clicks,
-              modifiers,
-              expectedPid,
-              expectedWindowId || void 0
-            ) : await adapter.clickAtPointAsync(point.x, point.y, button, clicks, modifiers);
+            const clickResult2 = expectedPid > 0 ? await adapter.clickAtPointAsync(point.x, point.y, button, clicks, modifiers, expectedPid, expectedWindowId || void 0) : await adapter.clickAtPointAsync(point.x, point.y, button, clicks, modifiers);
             assertNativeInputSucceeded(clickResult2, "click");
-            return appendResolvedAppRef(
-              {
-                method: "click",
-                delivery: finalizeDelivery(
-                  appendAttempt(null, {
-                    path: "foreground_send_input",
-                    dispatch_status: "sent",
-                    reason: expectedPid > 0 ? "imprecise_target_pid_only" : "imprecise_target"
-                  })
-                )
-              },
-              params
-            );
+            return appendResolvedAppRef({
+              method: "click",
+              delivery: finalizeDelivery(appendAttempt(null, {
+                path: "foreground_send_input",
+                dispatch_status: "sent",
+                reason: expectedPid > 0 ? "imprecise_target_pid_only" : "imprecise_target"
+              }))
+            }, params);
           }
           const dispatchForeground = async () => {
             assertWindowsPhysicalAssociation(expectedWindowId);
             assertGlobalInputAllowed(adapter, "click");
             if (adapter.hasActiveInputHolds?.()) {
-              throw permissionDenied(
-                "refused to bring pid in front for a click because another key hold is still active. action_sent=false.",
-                { action_sent: false, reason: "input_hold_active" }
-              );
+              throw permissionDenied("refused to bring pid in front for a click because another key hold is still active. action_sent=false.", { action_sent: false, reason: "input_hold_active" });
             }
             const restore = foregroundRestoreScope(adapter);
             restore.snapshotBefore();
@@ -29488,23 +29061,9 @@ function createElectronInputHandlers(options) {
               restore.snapshotAfterActivate();
               assertGlobalInputAllowed(adapter, "click");
               if (typeof adapter.clickAtPointAsync !== "function") {
-                throw notAuthorized(
-                  "click: this ZCode build lacks the async foreground click primitive; input refused. action_sent=false.",
-                  { action_sent: false }
-                );
+                throw notAuthorized("click: this ZCode build lacks the async foreground click primitive; input refused. action_sent=false.", { action_sent: false });
               }
-              assertNativeInputSucceeded(
-                await adapter.clickAtPointAsync(
-                  point.x,
-                  point.y,
-                  button,
-                  clicks,
-                  modifiers,
-                  expectedPid,
-                  expectedWindowId
-                ),
-                "click"
-              );
+              assertNativeInputSucceeded(await adapter.clickAtPointAsync(point.x, point.y, button, clicks, modifiers, expectedPid, expectedWindowId), "click");
             } finally {
               restore.restore();
             }
@@ -29519,45 +29078,30 @@ function createElectronInputHandlers(options) {
             const probe = adapter.classifyPostMessageDelivery(expectedWindowId, "mouse_click");
             chromiumHost = typeof probe === "object" && probe !== null && probe.host === "chromium";
           }
-          const { result, delivery } = await dispatchWindowsClick(
-            {
-              hitTestInvokeAtPointAsync: adapter.hitTestInvokeAtPointAsync,
-              postMessageClickAsync: adapter.postMessageClickAsync,
-              clickAtPoint: adapter.clickAtPoint
-            },
-            {
-              windowId: expectedWindowId,
-              pid: expectedPid,
-              bundleId: expectedBundle,
-              x: point.x,
-              y: point.y,
-              button,
-              clicks,
-              modifiers,
-              forceForeground: forceRawEvent,
-              isChromiumHost: chromiumHost,
-              classify: classifyWith,
-              dispatchForeground,
-              method: "click"
-            }
-          );
-          return appendResolvedAppRef(
-            { ...result, delivery },
-            params,
-            validatedFrameTargetByParams.get(params)
-          );
+          const { result, delivery } = await dispatchWindowsClick({
+            hitTestInvokeAtPointAsync: adapter.hitTestInvokeAtPointAsync,
+            postMessageClickAsync: adapter.postMessageClickAsync,
+            clickAtPoint: adapter.clickAtPoint
+          }, {
+            windowId: expectedWindowId,
+            pid: expectedPid,
+            bundleId: expectedBundle,
+            x: point.x,
+            y: point.y,
+            button,
+            clicks,
+            modifiers,
+            forceForeground: forceRawEvent,
+            isChromiumHost: chromiumHost,
+            classify: classifyWith,
+            dispatchForeground,
+            method: "click"
+          });
+          return appendResolvedAppRef({ ...result, delivery }, params, validatedFrameTargetByParams.get(params));
         });
       }
       assertGlobalInputAllowed(adapter, "click");
-      const clickResult = expectedPid > 0 ? adapter.clickAtPoint(
-        point.x,
-        point.y,
-        button,
-        clicks,
-        modifiers,
-        expectedPid,
-        expectedWindowId || void 0
-      ) : adapter.clickAtPoint(point.x, point.y, button, clicks, modifiers);
+      const clickResult = expectedPid > 0 ? adapter.clickAtPoint(point.x, point.y, button, clicks, modifiers, expectedPid, expectedWindowId || void 0) : adapter.clickAtPoint(point.x, point.y, button, clicks, modifiers);
       assertNativeInputSucceeded(clickResult, "click");
       return appendResolvedAppRef({ method: "cg_event" }, params);
     },
@@ -29610,32 +29154,15 @@ function createElectronInputHandlers(options) {
       const expectedBundleId = typeof params.expected_bundle_id === "string" && params.expected_bundle_id.trim() ? params.expected_bundle_id : null;
       if (expectedPid !== null && expectedBundleId !== null && typeof adapter.pipStartVerifiedComposite === "function") {
         adapter.pipClearDismissed?.();
-        if (await adapter.pipStartVerifiedComposite(
-          windowId,
-          windowId,
-          expectedPid,
-          expectedBundleId,
-          width,
-          height
-        ) !== true) {
-          throw permissionDenied(
-            "pip_start: the native Helper rejected the composite window identity."
-          );
+        if (await adapter.pipStartVerifiedComposite(windowId, windowId, expectedPid, expectedBundleId, width, height) !== true) {
+          throw permissionDenied("pip_start: the native Helper rejected the composite window identity.");
         }
         return true;
       }
       if (expectedPid !== null && expectedBundleId !== null && typeof adapter.pipStartVerified === "function") {
         adapter.pipClearDismissed?.();
-        if (await adapter.pipStartVerified(
-          windowId,
-          expectedPid,
-          expectedBundleId,
-          width,
-          height
-        ) !== true) {
-          throw permissionDenied(
-            "pip_start: the native Helper rejected the verified window identity."
-          );
+        if (await adapter.pipStartVerified(windowId, expectedPid, expectedBundleId, width, height) !== true) {
+          throw permissionDenied("pip_start: the native Helper rejected the verified window identity.");
         }
         return true;
       }
@@ -29669,31 +29196,18 @@ function createElectronInputHandlers(options) {
       if (macBackgroundMode) {
         return (async () => {
           if (typeof adapter.scrollToWindow !== "function") {
-            throw notAuthorized(
-              "scroll: macOS background pointer ABI is unavailable; global fallback is disabled."
-            );
+            throw notAuthorized("scroll: macOS background pointer ABI is unavailable; global fallback is disabled.");
           }
           const point2 = extractPoint(params.point);
-          if (!point2) throw permissionDenied("scroll requires point {x, y} as numbers.");
+          if (!point2)
+            throw permissionDenied("scroll requires point {x, y} as numbers.");
           const direction2 = typeof params.direction === "string" ? params.direction : "down";
           const amount2 = scrollAmountParam(params.amount);
-          if (amount2 === 0) return appendResolvedAppRef(null, params);
+          if (amount2 === 0)
+            return appendResolvedAppRef(null, params);
           const target = await resolveMacBackgroundTarget(params, "scroll");
           refusePointerSequenceIfBusy("scroll");
-          assertMacBackgroundInputSucceeded(
-            await adapter.scrollToWindow(
-              target.pid,
-              target.bundleId,
-              target.windowId,
-              target.bounds,
-              point2.x,
-              point2.y,
-              amount2,
-              direction2,
-              ...provenAttachedSurfaceArgs(target)
-            ),
-            "scroll"
-          );
+          assertMacBackgroundInputSucceeded(await adapter.scrollToWindow(target.pid, target.bundleId, target.windowId, target.bounds, point2.x, point2.y, amount2, direction2, ...provenAttachedSurfaceArgs(target)), "scroll");
           return appendResolvedAppRef({ method: "window_event" }, params, target);
         })();
       }
@@ -29706,7 +29220,8 @@ function createElectronInputHandlers(options) {
       }
       const direction = typeof params.direction === "string" ? params.direction : "down";
       const amount = scrollAmountParam(params.amount);
-      if (amount === 0) return appendResolvedAppRef(null, params);
+      if (amount === 0)
+        return appendResolvedAppRef(null, params);
       assertGlobalInputAllowed(adapter, "scroll");
       if (platform2 === "win32") {
         return (async () => {
@@ -29727,52 +29242,35 @@ function createElectronInputHandlers(options) {
             }
           }
           await windowsInputDispatchLease.run("scroll", async () => {
-            if (params.frame_provenance) await validateFrameProvenance(admissionParams, "scroll", [point]);
-            if (params.element_provenance) await validateElementProvenance(params, "scroll", [point]);
-            assertWindowsPhysicalAssociation(
-              typeof params.expected_window_id === "number" ? params.expected_window_id : void 0
-            );
+            if (params.frame_provenance)
+              await validateFrameProvenance(admissionParams, "scroll", [point]);
+            if (params.element_provenance)
+              await validateElementProvenance(params, "scroll", [point]);
+            assertWindowsPhysicalAssociation(typeof params.expected_window_id === "number" ? params.expected_window_id : void 0);
             if (adapter.hasActiveInputHolds?.()) {
-              throw permissionDenied(
-                "scroll: refused to bring the target to the foreground because another key hold is still active. action_sent=false.",
-                { action_sent: false, reason: "input_hold_active" }
-              );
+              throw permissionDenied("scroll: refused to bring the target to the foreground because another key hold is still active. action_sent=false.", { action_sent: false, reason: "input_hold_active" });
             }
             const restore = foregroundRestoreScope(adapter);
             restore.snapshotBefore();
             try {
-              activateConcreteWindow(
-                adapter,
-                identity.pid,
-                identity.bundleId,
-                identity.windowId,
-                "scroll"
-              );
+              activateConcreteWindow(adapter, identity.pid, identity.bundleId, identity.windowId, "scroll");
               await assertExpectedPidIsFrontmost(axSource, identity.pid, point, "scroll");
               restore.snapshotAfterActivate();
               assertNativeInputSucceeded(adapter.moveTo(point.x, point.y), "scroll:move_to");
               await waitForCursorToSettle(adapter, point, "scroll:move_to");
-              assertNativeInputSucceeded(
-                adapter.scrollAt(point.x, point.y, amount, direction),
-                "scroll"
-              );
+              assertNativeInputSucceeded(adapter.scrollAt(point.x, point.y, amount, direction), "scroll");
             } finally {
               restore.restore();
             }
           });
           if (backgroundDelivery) {
-            return appendResolvedAppRef(
-              {
-                method: "foreground_event",
-                delivery: finalizeDelivery(
-                  appendAttempt(backgroundDelivery, {
-                    path: "foreground_send_input",
-                    dispatch_status: "sent"
-                  })
-                )
-              },
-              params
-            );
+            return appendResolvedAppRef({
+              method: "foreground_event",
+              delivery: finalizeDelivery(appendAttempt(backgroundDelivery, {
+                path: "foreground_send_input",
+                dispatch_status: "sent"
+              }))
+            }, params);
           }
           return appendResolvedAppRef(null, params);
         })();
@@ -29782,40 +29280,18 @@ function createElectronInputHandlers(options) {
           assertNativeInputSucceeded(adapter.moveTo(point.x, point.y), "scroll:move_to");
           await waitForCursorToSettle(adapter, point, "scroll:move_to");
           refusePointerSequenceIfBusy("scroll");
-          assertNativeInputSucceeded(
-            adapter.scrollAt(point.x, point.y, amount, direction),
-            "scroll"
-          );
+          assertNativeInputSucceeded(adapter.scrollAt(point.x, point.y, amount, direction), "scroll");
           return appendResolvedAppRef(null, params);
         })();
       }
       return (async () => {
         const identity = await requirePointerAppPid(axSource, params.app_ref, "scroll");
-        activateConcreteWindow(
-          adapter,
-          identity.pid,
-          identity.bundleId,
-          identity.windowId,
-          "scroll"
-        );
+        activateConcreteWindow(adapter, identity.pid, identity.bundleId, identity.windowId, "scroll");
         await assertExpectedPidIsFrontmost(axSource, identity.pid, point, "scroll");
-        assertNativeInputSucceeded(
-          adapter.moveTo(point.x, point.y, identity.pid, identity.windowId ?? void 0),
-          "scroll:move_to"
-        );
+        assertNativeInputSucceeded(adapter.moveTo(point.x, point.y, identity.pid, identity.windowId ?? void 0), "scroll:move_to");
         await waitForCursorToSettle(adapter, point, "scroll:move_to");
         refusePointerSequenceIfBusy("scroll");
-        assertNativeInputSucceeded(
-          adapter.scrollAt(
-            point.x,
-            point.y,
-            amount,
-            direction,
-            identity.pid,
-            identity.windowId ?? void 0
-          ),
-          "scroll"
-        );
+        assertNativeInputSucceeded(adapter.scrollAt(point.x, point.y, amount, direction, identity.pid, identity.windowId ?? void 0), "scroll");
         return appendResolvedAppRef(null, params);
       })();
     },
@@ -29832,9 +29308,7 @@ function createElectronInputHandlers(options) {
       try {
         if (macBackgroundMode) {
           if (typeof adapter.dragToWindow !== "function") {
-            throw notAuthorized(
-              "drag: macOS background pointer ABI is unavailable; global fallback is disabled."
-            );
+            throw notAuthorized("drag: macOS background pointer ABI is unavailable; global fallback is disabled.");
           }
           const start2 = extractPoint(params.start);
           const end2 = extractPoint(params.end);
@@ -29843,31 +29317,14 @@ function createElectronInputHandlers(options) {
           }
           const modifiers2 = modifiersChordParam(params.modifiers, "drag");
           const target = await resolveMacBackgroundTarget(params, "drag");
-          assertMacBackgroundInputSucceeded(
-            await adapter.dragToWindow(
-              target.pid,
-              target.bundleId,
-              target.windowId,
-              target.bounds,
-              start2.x,
-              start2.y,
-              end2.x,
-              end2.y,
-              "left",
-              modifiers2,
-              ...provenAttachedSurfaceArgs(target)
-            ),
-            "drag"
-          );
+          assertMacBackgroundInputSucceeded(await adapter.dragToWindow(target.pid, target.bundleId, target.windowId, target.bounds, start2.x, start2.y, end2.x, end2.y, "left", modifiers2, ...provenAttachedSurfaceArgs(target)), "drag");
           return appendResolvedAppRef({ method: "window_event" }, params, target);
         }
         if (typeof adapter.drag !== "function") {
           throw notAuthorized("drag is unavailable in this ZCode build.");
         }
         if (typeof adapter.moveTo !== "function") {
-          throw notAuthorized(
-            "drag: the coordinate move primitive is unavailable in this ZCode build."
-          );
+          throw notAuthorized("drag: the coordinate move primitive is unavailable in this ZCode build.");
         }
         const start = extractPoint(params.start);
         const end = extractPoint(params.end);
@@ -29880,7 +29337,8 @@ function createElectronInputHandlers(options) {
           const escalatedResult = await windowsInputDispatchLease.run("drag", async () => {
             if (params.frame_provenance)
               await validateFrameProvenance(admissionParams, "drag", [start, end]);
-            if (params.element_provenance) await validateElementProvenance(params, "drag", [start, end]);
+            if (params.element_provenance)
+              await validateElementProvenance(params, "drag", [start, end]);
             const identity2 = await requirePointerAppPid(axSource, params.app_ref, "drag");
             let backgroundDelivery = null;
             if (params.strategy !== "event") {
@@ -29896,116 +29354,78 @@ function createElectronInputHandlers(options) {
                 return appendResolvedAppRef({ method: "window_event", delivery: backgroundDelivery }, params);
               }
             }
-            assertWindowsPhysicalAssociation(
-              typeof params.expected_window_id === "number" ? params.expected_window_id : void 0
-            );
+            assertWindowsPhysicalAssociation(typeof params.expected_window_id === "number" ? params.expected_window_id : void 0);
             if (adapter.hasActiveInputHolds?.()) {
-              throw permissionDenied(
-                "drag: refused to bring pid in front because another key hold is still active. action_sent=false.",
-                { action_sent: false, reason: "input_hold_active" }
-              );
+              throw permissionDenied("drag: refused to bring pid in front because another key hold is still active. action_sent=false.", { action_sent: false, reason: "input_hold_active" });
             }
             const restore = foregroundRestoreScope(adapter);
             restore.snapshotBefore();
             try {
-              activateConcreteWindow(
-                adapter,
-                identity2.pid,
-                identity2.bundleId,
-                identity2.windowId,
-                "drag"
-              );
+              activateConcreteWindow(adapter, identity2.pid, identity2.bundleId, identity2.windowId, "drag");
               await assertExpectedPidIsFrontmost(axSource, identity2.pid, start, "drag");
               restore.snapshotAfterActivate();
               await withSyntheticModifiers(adapter, modifiers, "drag", async () => {
-                assertNativeInputSucceeded(
-                  await adapter.drag(start.x, start.y, end.x, end.y, "left"),
-                  "drag"
-                );
+                assertNativeInputSucceeded(await adapter.drag(start.x, start.y, end.x, end.y, "left"), "drag");
               });
             } finally {
               restore.restore();
             }
             if (backgroundDelivery) {
-              return appendResolvedAppRef(
-                {
-                  method: "foreground_event",
-                  delivery: finalizeDelivery(
-                    appendAttempt(backgroundDelivery, {
-                      path: "foreground_send_input",
-                      dispatch_status: "sent"
-                    })
-                  )
-                },
-                params
-              );
-            }
-            return appendResolvedAppRef(
-              {
+              return appendResolvedAppRef({
                 method: "foreground_event",
-                delivery: finalizeDelivery(
-                  appendAttempt(null, {
-                    path: "foreground_send_input",
-                    dispatch_status: "sent",
-                    ...params.strategy === "event" ? { reason: "explicit_event_strategy" } : {}
-                  })
-                )
-              },
-              params
-            );
+                delivery: finalizeDelivery(appendAttempt(backgroundDelivery, {
+                  path: "foreground_send_input",
+                  dispatch_status: "sent"
+                }))
+              }, params);
+            }
+            return appendResolvedAppRef({
+              method: "foreground_event",
+              delivery: finalizeDelivery(appendAttempt(null, {
+                path: "foreground_send_input",
+                dispatch_status: "sent",
+                ...params.strategy === "event" ? { reason: "explicit_event_strategy" } : {}
+              }))
+            }, params);
           });
           return escalatedResult;
         }
         const identity = params.app_ref ? await requirePointerAppPid(axSource, params.app_ref, "drag") : null;
         if (identity) {
-          activateConcreteWindow(
-            adapter,
-            identity.pid,
-            identity.bundleId,
-            identity.windowId,
-            "drag"
-          );
-          await assertExpectedPidIsFrontmost(axSource, identity.pid, start, "drag");
+          const restore = foregroundRestoreScope(adapter);
+          restore.snapshotBefore();
+          try {
+            activateConcreteWindow(adapter, identity.pid, identity.bundleId, identity.windowId, "drag");
+            await assertExpectedPidIsFrontmost(axSource, identity.pid, start, "drag");
+            restore.snapshotAfterActivate();
+            assertNativeInputSucceeded(adapter.moveTo(start.x, start.y, identity?.pid, identity?.windowId ?? void 0), "drag:move_to_start");
+            await waitForCursorToSettle(adapter, start, "drag:move_to_start");
+            const dragResult2 = identity ? await adapter.drag(start.x, start.y, end.x, end.y, "left", modifiers, identity.pid, identity.windowId ?? void 0) : await adapter.drag(start.x, start.y, end.x, end.y, "left", modifiers);
+            assertNativeInputSucceeded(dragResult2, "drag");
+          } finally {
+            restore.restore();
+          }
+          return appendResolvedAppRef(null, params);
         }
-        assertNativeInputSucceeded(
-          adapter.moveTo(start.x, start.y, identity?.pid, identity?.windowId ?? void 0),
-          "drag:move_to_start"
-        );
+        assertNativeInputSucceeded(adapter.moveTo(start.x, start.y), "drag:move_to_start");
         await waitForCursorToSettle(adapter, start, "drag:move_to_start");
-        const dragResult = identity ? await adapter.drag(
-          start.x,
-          start.y,
-          end.x,
-          end.y,
-          "left",
-          modifiers,
-          identity.pid,
-          identity.windowId ?? void 0
-        ) : await adapter.drag(start.x, start.y, end.x, end.y, "left", modifiers);
+        const dragResult = await adapter.drag(start.x, start.y, end.x, end.y, "left", modifiers);
         assertNativeInputSucceeded(dragResult, "drag");
         return appendResolvedAppRef(null, params);
       } finally {
         combinedDragInFlight = false;
       }
     },
-    // 清退（2026-11-10 R10 后续）：mouse_down/mouse_up 两个 3.11.2 血统 broker
-    // 方法 handler 整体删除——方法名在官方 0.6.5 win entry 与 mac SEA（3.17.2）双
-    // 零命中（这两词仅以 accepts_left_mouse_down capture 字段与
-    // mouse_down_to_window/mouse_up_to_window 后台 ABI 名存活）；官方 v3.1 协议瘦身
-    // 49→43（win entry :19750 墓碑）。保留边界：adapter.mouseDown/mouseUp/mouseUpToPid
-    // 的 adapter 面不删（官方 win entry :32075-32085 逐字保留，mouseUpToPid 注释
-    // surfaced ONLY as the bounded cleanup release）；分离按下所有权状态机
-    // （buttonHolder/splitDownInFlight/claimSplitDown/requirePointerMoveOwnership）
-    // 随 handler 一并退役，指针门禁对齐官方仅剩 combinedDragInFlight 单态
-    //（win entry :26041-26052）。
     type_text: (params) => {
-      if (macBackgroundMode) refuseTargetlessMacGlobalInput("type_text");
+      if (macBackgroundMode)
+        refuseTargetlessMacGlobalInput("type_text");
       const useWindowsAsync = platform2 === "win32" && typeof adapter.typeTextGlobalAsync === "function";
       if (typeof adapter.typeTextGlobal !== "function" && !useWindowsAsync) {
         throw notAuthorized("type_text is unavailable in this ZCode build.");
       }
       const text = syntheticTextParam(params.text, "type_text");
-      if (!text) return null;
+      if (!text)
+        return null;
       if (platform2 === "win32") {
         return windowsPhysicalLaneFor(adapter).run("type_text", async () => {
           assertGlobalInputAllowed(adapter, "type_text");
@@ -30016,13 +29436,10 @@ function createElectronInputHandlers(options) {
           const typed = await adapter.typeTextGlobalAsync(text);
           if (!typed.ok) {
             const sentAny = typed.sent > 0;
-            throw elementUnavailable(
-              sentAny ? `type_text: text injection truncated after ${typed.sent}/${typed.total} characters; the prefix possibly landed. Do not replay; re-observe before retrying.` : "type_text: text injection failed before any character was sent.",
-              {
-                action_sent: sentAny,
-                reason: sentAny ? "text_truncated" : "text_injection_failed"
-              }
-            );
+            throw elementUnavailable(sentAny ? `type_text: text injection truncated after ${typed.sent}/${typed.total} characters; the prefix possibly landed. Do not replay; re-observe before retrying.` : "type_text: text injection failed before any character was sent.", {
+              action_sent: sentAny,
+              reason: sentAny ? "text_truncated" : "text_injection_failed"
+            });
           }
           return null;
         });
@@ -30031,42 +29448,40 @@ function createElectronInputHandlers(options) {
       assertNativeInputSucceeded(adapter.typeTextGlobal(text), "type_text");
       return null;
     },
-    // 清退（2026-11-10 R10 后续）：type_text_into_current_focus handler 已随
-    // 方法删除——方法名双官方构建零命中；其全局注入原语 adapter.typeTextGlobal
-    // 由存续的 type_text/type_text_to_app 继续使用。
     press_key: async (params) => {
-      if (macBackgroundMode) refuseTargetlessMacGlobalInput("press_key");
+      if (macBackgroundMode)
+        refuseTargetlessMacGlobalInput("press_key");
       if (typeof adapter.pressKeyGlobal !== "function") {
         throw notAuthorized("press_key is unavailable in this ZCode build.");
       }
       const text = keyChordParam(params.text, "press_key");
       const modifiers = modifiersChordParam(params.modifiers, "press_key");
-      assertGlobalInputAllowed(adapter, "press_key");
-      await withSyntheticModifiers(adapter, modifiers, "press_key", () => {
-        assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key");
-      });
-      return null;
+      const dispatch = async () => {
+        assertGlobalInputAllowed(adapter, "press_key");
+        await withSyntheticModifiers(adapter, modifiers, "press_key", () => {
+          assertNativeInputSucceeded(adapter.pressKeyGlobal(text), "press_key");
+        });
+        return null;
+      };
+      return platform2 === "win32" ? windowsInputDispatchLease.run("press_key", dispatch) : dispatch();
     },
     hold_key: async (params) => {
-      if (macBackgroundMode) refuseTargetlessMacGlobalInput("hold_key");
+      if (macBackgroundMode)
+        refuseTargetlessMacGlobalInput("hold_key");
       if (typeof adapter.holdKeyGlobal !== "function") {
         throw notAuthorized("hold_key is unavailable in this ZCode build.");
       }
       const text = keyChordParam(params.text, "hold_key");
       const sessionKey = sessionKeyParam(params.session_key);
       const modifiers = modifiersChordParam(params.modifiers, "hold_key");
-      assertGlobalInputAllowed(adapter, "hold_key");
-      await withSyntheticModifiers(adapter, modifiers, "hold_key", async () => {
-        assertNativeInputSucceeded(
-          await adapter.holdKeyGlobal(
-            text,
-            clampDurationSeconds(params.duration) * 1e3,
-            sessionKey
-          ),
-          "hold_key"
-        );
-      });
-      return null;
+      const dispatch = async () => {
+        assertGlobalInputAllowed(adapter, "hold_key");
+        await withSyntheticModifiers(adapter, modifiers, "hold_key", async () => {
+          assertNativeInputSucceeded(await adapter.holdKeyGlobal(text, clampDurationSeconds(params.duration) * 1e3, sessionKey), "hold_key");
+        });
+        return null;
+      };
+      return platform2 === "win32" ? windowsInputDispatchLease.run("hold_key", dispatch) : dispatch();
     },
     cancel_input_holds: (params) => {
       if (typeof adapter.cancelInputHoldsForSession !== "function") {
@@ -30077,31 +29492,27 @@ function createElectronInputHandlers(options) {
       adapter.hideVirtualPointer?.();
       return null;
     }
-    // 清退（2026-11-10 R10 后续）：key_down/key_up handler 已随方法删除——
-    // 方法名双官方构建零命中（仅以 "modifiers require the key_down/key_up native
-    // primitives" 错误文案存活，win entry :24559，供 press_key/hold_key 的修饰键
-    // 合成链 withSyntheticModifiers 使用）；adapter.keyDownGlobal/keyUpGlobal 保留。
   };
   if (platform2 === "win32") {
     for (const method of ["click", "scroll", "drag", "type_text_to_app", "press_key_to_app", "hold_key_to_app"]) {
       const handler = handlers[method];
-      if (!handler) continue;
+      if (!handler)
+        continue;
       handlers[method] = async (inputParams) => {
         const params = method.endsWith("_to_app") ? { ...inputParams } : inputParams;
         try {
           const result = await handler(params);
-          if (result && typeof result === "object" && "dispatch_surface" in result) return result;
+          if (result && typeof result === "object" && "dispatch_surface" in result)
+            return result;
           return appendResolvedAppRef(result, params, validatedFrameTargetByParams.get(params));
         } catch (error62) {
-          if (params.element_provenance && !validatedFrameTargetByParams.has(params)) throw error62;
+          if (params.element_provenance && !validatedFrameTargetByParams.has(params))
+            throw error62;
           const remembered = validatedFrameTargetByParams.get(params);
           if (error62 instanceof BrokerError) {
-            if (!remembered) throw error62;
-            throw new BrokerError(
-              error62.code,
-              error62.message,
-              appendResolvedAppRef({ ...error62.details }, params, remembered) ?? {}
-            );
+            if (!remembered)
+              throw error62;
+            throw new BrokerError(error62.code, error62.message, appendResolvedAppRef({ ...error62.details }, params, remembered) ?? {});
           }
           throw error62;
         }
@@ -30189,7 +29600,9 @@ function wantsCapability(requested, names) {
 }
 function hasTokenScopedElementActions(axSource) {
   return Boolean(
-    axSource?.elementPress || axSource?.elementShowMenu || axSource?.elementFocus || axSource?.elementSetValue || axSource?.elementPerformAction || axSource?.elementSelectText
+    axSource?.elementPress || axSource?.elementShowMenu || axSource?.elementFocus || axSource?.elementSetValue || axSource?.elementPerformAction || axSource?.elementSelectText || // 还原自官方 4.0.0 Helper SEA（electronNativeBackendTypes.js：hasTokenScopedElementActions）：
+    // 能力探测含 elementScroll；旧稿漏了这一项，带 elementScroll 的 addon 会被判成不支持令牌域元素动作（台账 94）。
+    axSource?.elementScroll
   );
 }
 function hasAppScopedKeyboard(adapter) {
@@ -30239,43 +29652,35 @@ function permissionGuideMessage(args) {
   const { brokerInfo, accessibility, screenRecording } = args;
   const appName = authorizationSubjectDisplayName(brokerInfo);
   const line = (label, perm, purpose, status) => {
-    const mark = status === "granted" ? "\u2705 \u5DF2\u6388\u6743" : status === "not_required" ? "\u2014 \u672C\u6B21\u4E0D\u9700\u8981" : "\u26A0\uFE0F \u7F3A\u5931\uFF0C\u8BF7\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u91CC\u6253\u5F00";
-    return `  \u2022 ${label}\uFF08${perm}\uFF09\u2014 ${purpose}\uFF1A${mark}`;
+    const mark = status === "granted" ? "\u2705 granted" : status === "not_required" ? "\u2014 not required this time" : "\u26A0\uFE0F missing, turn it on in System Settings";
+    return `  \u2022 ${label} (${perm}) \u2014 ${purpose}: ${mark}`;
   };
   const anyMissing = accessibility !== "granted" && accessibility !== "not_required" || screenRecording !== "granted" && screenRecording !== "not_required";
   if (brokerInfo.platform === "win32") {
     const winAppName = appName.replace(/\.app$/u, "");
     const winLine = (label, probe, status) => {
-      const mark = status === "granted" ? "\u2705 \u53EF\u7528" : status === "not_required" ? "\u2014 \u672C\u6B21\u4E0D\u9700\u8981" : "\u26A0\uFE0F \u4E0D\u53EF\u7528";
-      return `  \u2022 ${label}\uFF08${probe}\uFF09\u2014 ${mark}`;
+      const mark = status === "granted" ? "\u2705 available" : status === "not_required" ? "\u2014 not required this time" : "\u26A0\uFE0F unavailable";
+      return `  \u2022 ${label} (${probe}) \u2014 ${mark}`;
     };
-    const winHead = anyMissing ? `${winAppName} \u5728 Windows \u4E0A\u65E0\u9700\u7CFB\u7EDF\u6388\u6743\uFF0C\u4F46\u4EE5\u4E0B\u80FD\u529B\u5F53\u524D\u4E0D\u53EF\u7528\u3002\u5E38\u89C1\u6210\u56E0\uFF1A\u76EE\u6807\u8FDB\u7A0B\u4EE5\u7BA1\u7406\u5458\u8FD0\u884C\uFF08UIPI \u963B\u6B62\u975E\u63D0\u6743\u7684 ZCode \u9A71\u52A8\u5B83\uFF0C\u8BF7\u4EE5\u7BA1\u7406\u5458\u91CD\u542F ZCode\uFF09\u3001ZCode \u8FD0\u884C\u5728\u975E\u4EA4\u4E92\u4F1A\u8BDD\uFF08Session 0 / \u670D\u52A1 / SSH \u767B\u5F55\uFF09\u3001\u6216\u76EE\u6807\u65E0\u53EF\u89C1\u9876\u5C42\u7A97\u53E3\uFF1A` : `${winAppName} \u5728 Windows \u4E0A\u65E0\u9700\u7CFB\u7EDF\u6388\u6743\uFF0C\u6240\u9700\u80FD\u529B\u5747\u5DF2\u53EF\u7528\u3002`;
+    const winHead = anyMissing ? `${winAppName} needs no system permission on Windows, but the capabilities below are unavailable. Common causes: the target process runs as administrator (UIPI blocks a non-elevated ZCode from driving it; restart ZCode as administrator), ZCode runs in a non-interactive session (Session 0 / service / SSH login), or the target has no visible top-level window:` : `${winAppName} needs no system permission on Windows, and all required capabilities are available.`;
     return [
       winHead,
-      winLine(
-        "\u8F93\u5165\u4E0E\u65E0\u969C\u788D\u6811\uFF08UI Automation\uFF09",
-        "accessibility probe",
-        accessibility
-      ),
-      winLine(
-        "\u5C4F\u5E55\u6355\u83B7\uFF08WGC/DXGI\uFF09",
-        "screen capture probe",
-        screenRecording
-      )
+      winLine("Input and accessibility tree (UI Automation)", "accessibility probe", accessibility),
+      winLine("Screen capture (WGC/DXGI)", "screen capture probe", screenRecording)
     ].join("\n");
   }
-  const head = anyMissing ? `${appName} \u9700\u8981\u4EE5\u4E0B\u4E24\u9879 macOS \u6743\u9650\u624D\u80FD\u64CD\u63A7\u4F60\u7684\u7535\u8111\u3002macOS \u6B63\u5728\u4E3A\u7F3A\u5931\u7684\u9879\u5F39\u51FA\u7CFB\u7EDF\u6388\u6743\u5BF9\u8BDD\u6846\uFF0C\u8BF7\u70B9\u300C\u5141\u8BB8 / \u6253\u5F00\u7CFB\u7EDF\u8BBE\u7F6E\u300D\uFF0C\u5728\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u25B8 \u9690\u79C1\u4E0E\u5B89\u5168\u6027\u300D\u91CC\u6253\u5F00\u300C${appName}\u300D\u7684\u5F00\u5173\uFF0C\u7136\u540E**\u5B8C\u5168\u9000\u51FA\uFF08\u2318Q\uFF09\u5E76\u91CD\u5F00 ZCode**\uFF08Helper \u8FDB\u7A0B\u9700\u8981\u91CD\u542F\u624D\u80FD\u8BFB\u5230\u65B0\u6388\u6743\uFF09\uFF1A` : `${appName} \u6240\u9700\u7684\u4E24\u9879 macOS \u6743\u9650\u5747\u5DF2\u6388\u6743\u3002`;
+  const head = anyMissing ? `${appName} needs the two macOS permissions below to control the computer. macOS is showing a system permission dialog for each missing item. Click "Allow" / "Open System Settings", turn on "${appName}" in System Settings \u25B8 Privacy & Security, then **fully quit (\u2318Q) and reopen ZCode** (the Helper process must restart to read the new permission):` : `${appName} has both required macOS permissions.`;
   const tail = anyMissing ? `
-\u6CE8\u610F\uFF1A\u6388\u6743\u5BF9\u8C61\u5FC5\u987B\u662F\u300C${appName}\u300D\u3002\u82E5\u5217\u8868\u91CC\u540C\u65F6\u51FA\u73B0\u540C\u540D\u7684 ZCode \u4E3B\u7A0B\u5E8F\uFF0C\u8BF7\u786E\u8BA4\u5F00\u5173\u7684\u662F Helper \u8FD9\u4E00\u9879 \u2014\u2014 \u8FD9\u662F\u5BFC\u81F4"\u6388\u6743\u4E86\u5374\u6CA1\u751F\u6548\u3001\u53CD\u590D\u5F39\u7A97"\u6700\u5E38\u89C1\u7684\u539F\u56E0\u3002` : "";
+Note: the permission must be granted to "${appName}". If the list also shows the ZCode main app, make sure the Helper entry is the one turned on. Granting the main app instead is the most common cause of "permission granted but no effect, dialog keeps returning".` : "";
   return [
     head,
     line(
-      "\u8F85\u52A9\u529F\u80FD",
       "Accessibility",
-      "\u8BFB\u53D6\u4E0E\u9A71\u52A8 UI \u5143\u7D20 / \u5408\u6210\u952E\u9F20",
+      "Accessibility",
+      "read and drive UI elements / synthesize keyboard and mouse",
       accessibility
     ),
-    line("\u5C4F\u5E55\u5F55\u5236", "Screen Recording", "\u622A\u5C4F", screenRecording),
+    line("Screen Recording", "Screen Recording", "take screenshots", screenRecording),
     tail
   ].join("\n");
 }
@@ -30939,6 +30344,7 @@ function buildStableAppFrameSurfaceSet(snapshot, before, after) {
     }
   };
 }
+var MAC_BACKGROUND_WINDOW_SETTLE_ATTEMPTS = 30;
 function buildWindowsAppFrameSurfaceSet(snapshot) {
   const composition = snapshot.screenshot_composition;
   if (!composition && snapshot.windows_capture_root) {
@@ -31009,7 +30415,6 @@ function buildWindowsAppFrameSurfaceSet(snapshot) {
     }
   };
 }
-var MAC_BACKGROUND_WINDOW_SETTLE_ATTEMPTS = 30;
 function hasOnscreenWindow(windows) {
   return Array.isArray(windows) && windows.some((window) => window?.onscreen !== false);
 }
@@ -31291,7 +30696,8 @@ function createElectronNativeBackend(options) {
       }
       if (providedPaste) {
         return await runPasteSerial(async () => {
-          const begun = await providedPaste.begin(text, format);
+          const readerIdentity = params.app_ref ? await tryResolvePointerAppPid(axSource, params.app_ref, "paste") : null;
+          const begun = await providedPaste.begin(text, format, readerIdentity?.pid);
           if (!begun.ok) {
             throw new BrokerError(
               "internal",
@@ -31319,7 +30725,13 @@ function createElectronNativeBackend(options) {
                 reads: read.reads,
                 reads_before_dispatch: read.readsBeforeDispatch ?? null,
                 hold_ms: read.holdMs ?? null,
+                // 读取方核验回执（Windows WM_RENDERFORMAT）：谁是读者、几次被拒、
+                // 几次无法核验——排障读取方核验链的唯一窗口。
+                reader_pid: read.readerPid ?? null,
+                refused_reads: read.refusedReads ?? null,
+                unverified_reads: read.unverifiedReads ?? null,
                 dispatch_marked: marked,
+                expected_reader_pid: readerIdentity?.pid ?? null,
                 format,
                 text_utf16_units: text.length,
                 key_post_ms: keyPostedAt - dispatchedAt,
@@ -31455,11 +30867,7 @@ function createElectronNativeBackend(options) {
         snapshot,
         captured.windows,
         captureScreenshotWindows(adapter, topologyDesktopBounds(after.entries))
-      ) : brokerInfo.platform === "win32" ? (
-        // 还原自官方 :28729-28731：win32 走 buildWindowsAppFrameSurfaceSet
-        //（windows_capture_root / screenshot_composition 两源，见函数头）。
-        buildWindowsAppFrameSurfaceSet(snapshot)
-      ) : {};
+      ) : brokerInfo.platform === "win32" ? buildWindowsAppFrameSurfaceSet(snapshot) : {};
       return {
         coordinate_contract: "frame_pixel_projection_v1",
         pointer: {
@@ -31885,7 +31293,9 @@ function adaptApp2(app) {
     active: app.active,
     aumid,
     executable_path: executablePath && !isApplicationFrameHostPath(executablePath) ? executablePath : null,
-    icon_png: app.icon_png ?? null
+    icon_png: app.icon_png ?? null,
+    // (pid, aumid) 拆分后身份来自具体 HWND；presentation 需要它才能往下传。
+    window_id: typeof app.window_id === "number" && app.window_id > 0 ? app.window_id : null
   };
 }
 function adaptElement2(el) {
@@ -31917,10 +31327,124 @@ function adaptSnapshot2(snap) {
     elements: snap.elements.map(adaptElement2)
   };
 }
+function attachFrameSurfaceReport(native, pid, rootHwnd, adapted) {
+  if (typeof native.enumerateSurfacesForFrame !== "function" || rootHwnd === null || !Number.isSafeInteger(rootHwnd) || rootHwnd <= 0) {
+    return null;
+  }
+  let report = null;
+  try {
+    report = native.enumerateSurfacesForFrame(pid, rootHwnd);
+  } catch {
+    return null;
+  }
+  if (!report || !Array.isArray(report.surfaces)) return null;
+  adapted.windows_operation_associations = observeWindowsOperationMenus(
+    native,
+    report,
+    rootHwnd,
+    currentWindowsOperationContext()
+  );
+  const presentationWindowId = rootHwnd;
+  adapted.surfaces = report.surfaces.filter((s) => Number.isSafeInteger(s.window_id) && s.window_id > 0).map((s) => ({
+    actual_window_id: s.window_id,
+    presentation_window_id: presentationWindowId,
+    surface_kind: s.surface_kind,
+    relation: s.relation,
+    owner_pid: s.pid,
+    bounds: s.bounds,
+    layer: s.layer,
+    class_name: s.class_name,
+    ...s.relation === "operation_association" ? {
+      operation_association: adapted.windows_operation_associations?.find(
+        (proof) => proof.candidate.window_id === s.window_id
+      )
+    } : {}
+  }));
+  for (const surface of adapted.surfaces) {
+    const context = native.frameWindowContext?.(surface.actual_window_id);
+    if (context?.pid === surface.owner_pid) {
+      if (context.tid) surface.owner_tid = context.tid;
+      if (context.process_start_time) surface.process_start_time = context.process_start_time;
+      if (context.window_generation) surface.window_generation = context.window_generation;
+      if (context.producer_id) surface.producer_id = context.producer_id;
+    }
+  }
+  adapted.independent_candidates = Array.isArray(report.independent_candidates) ? report.independent_candidates : [];
+  adapted.decorative_summaries = Array.isArray(report.decorative_summaries) ? report.decorative_summaries : [];
+  return report;
+}
 function windowsIdentityKey(value) {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   return trimmed.replace(/\//gu, "\\").toLowerCase();
+}
+function selectCompositePopups(report, rootBounds) {
+  const popups = [];
+  const gaps = [];
+  if (!rootBounds) return { popups, gaps };
+  const [rx, ry, rw, rh] = rootBounds;
+  for (const surface of report.surfaces) {
+    if (surface.surface_kind !== "owned_popup" && surface.surface_kind !== "menu_popup") {
+      continue;
+    }
+    if (!Number.isSafeInteger(surface.window_id) || surface.window_id <= 0 || !Number.isSafeInteger(surface.pid) || surface.pid <= 0 || !Array.isArray(surface.bounds) || surface.bounds.length !== 4 || !surface.bounds.every((part) => typeof part === "number" && Number.isFinite(part))) {
+      continue;
+    }
+    const [x, y, w, h] = surface.bounds;
+    if (x >= rx + rw || y >= ry + rh || x + w <= rx || y + h <= ry) {
+      gaps.push({ window_id: surface.window_id, reason: "outside_root_bounds" });
+      continue;
+    }
+    popups.push({
+      windowId: surface.window_id,
+      pid: surface.pid,
+      expectedBounds: [x, y, w, h],
+      layer: surface.layer
+    });
+  }
+  popups.sort((a, b) => b.layer - a.layer);
+  return { popups, gaps };
+}
+function buildScreenshotComposition(report, composited, selectionGaps) {
+  const byId = new Map(report.surfaces.map((s) => [s.window_id, s]));
+  const entry = (windowId) => {
+    const surface = byId.get(windowId);
+    const captured = composited.captured.find((c) => c.window_id === windowId);
+    if (!captured || !surface) return null;
+    return {
+      window_id: windowId,
+      pid: captured.pid,
+      owner_bundle_id: captured.owner_bundle_id,
+      bounds: captured.bounds,
+      layer: surface.layer,
+      surface_kind: surface.surface_kind,
+      relation: surface.relation
+    };
+  };
+  const rootSurface = report.surfaces.find((s) => s.surface_kind === "window");
+  const root = rootSurface ? entry(rootSurface.window_id) : null;
+  if (!root) {
+    throw elementUnavailable(
+      "capture_app: composite capture receipt is missing the root surface block; treat this raster as unusable and re-observe."
+    );
+  }
+  const popups = [];
+  for (const captured of composited.captured) {
+    if (captured.window_id === rootSurface.window_id) continue;
+    const composed = entry(captured.window_id);
+    if (composed) popups.push(composed);
+  }
+  const gapIds = new Set(composited.gaps.map((g) => g.window_id));
+  const gaps = [
+    ...composited.gaps,
+    ...selectionGaps.filter((g) => !gapIds.has(g.window_id))
+  ];
+  return {
+    method: "root_wgc_plus_popup_wgc_premultiplied_composite",
+    root,
+    popups,
+    gaps
+  };
 }
 function windowsIdentitiesEqual(left, right) {
   const leftKey = windowsIdentityKey(left);
@@ -31939,6 +31463,19 @@ function readLiveApp(native, pid) {
   }
   return native.listApplications().find((app) => app.pid === pid) ?? null;
 }
+function aliasKeysFor(app) {
+  const keys = [app.name.trim().toLowerCase()];
+  if (app.arguments?.trim()) return keys;
+  const target = app.target_path?.trim();
+  if (target) {
+    const withoutExtension = target.replace(/\.[^./\\]+$/u, "");
+    const base = withoutExtension.split(/[\\/]/u).pop() ?? "";
+    if (base) keys.push(base.toLowerCase());
+  }
+  const description = app.description?.trim();
+  if (description) keys.push(description.toLowerCase());
+  return [...new Set(keys)];
+}
 function createInstalledAppIndex(native) {
   let cache = null;
   let inflight = null;
@@ -31953,10 +31490,26 @@ function createInstalledAppIndex(native) {
     inflight = pending;
     return pending;
   };
-  const pick2 = (apps, wanted) => apps.find((app) => app.name.trim().toLowerCase() === wanted) ?? null;
+  const aliasIndex = (apps) => {
+    const byAlias = /* @__PURE__ */ new Map();
+    for (const app of apps) {
+      for (const key of aliasKeysFor(app)) {
+        const bucket = byAlias.get(key) ?? [];
+        bucket.push(app);
+        byAlias.set(key, bucket);
+      }
+    }
+    return byAlias;
+  };
   return {
+    /** 缓存的安装清单（load 完成后）。displayNameFor 的数据源。 */
+    records() {
+      return load(false);
+    },
     /**
-     * 按显示名精确匹配（大小写无关）。故意不做模糊匹配 —— 拉起是有副作用的操作。
+     * 按别名集精确匹配（显示名或 exe 基名，大小写无关）。故意不做子串/模糊——
+     * 拉起是有副作用的操作。同别名命中多条记录时 fail-closed 抛错列出候选，
+     * 不静默择一启动（对齐 mac resolver 歧义返回 null 的口径）。
      *
      * `force` 由调用方决定何时重枚举：常见情况是"名字其实是窗口标题"，那时清单里
      * 本就没有它，每次 miss 都强制重枚举会让常见路径白付一次 ~340ms。只有在所有解析
@@ -31965,7 +31518,14 @@ function createInstalledAppIndex(native) {
     async find(name, force) {
       const wanted = name.trim().toLowerCase();
       if (!wanted) return null;
-      return pick2(await load(force), wanted);
+      const candidates = aliasIndex(await load(force)).get(wanted) ?? [];
+      if (candidates.length === 0) return null;
+      if (candidates.length > 1) {
+        throw elementUnavailable(
+          `app_ref.name ${JSON.stringify(name)} is ambiguous: it matched ${candidates.length} installed applications ${JSON.stringify(candidates.map((c) => ({ name: c.name, target_path: c.target_path })))}. Retry with the full Start-menu display name.`
+        );
+      }
+      return candidates[0] ?? null;
     }
   };
 }
@@ -32101,142 +31661,59 @@ function resolveTarget(native, appRef) {
 function adaptOutcome(o) {
   return { ok: o.ok, axError: o.axError };
 }
-function attachFrameSurfaceReport(native, pid, rootHwnd, adapted) {
-  if (typeof native.enumerateSurfacesForFrame !== "function" || rootHwnd === null || !Number.isSafeInteger(rootHwnd) || rootHwnd <= 0) {
-    return null;
-  }
-  let report = null;
-  try {
-    report = native.enumerateSurfacesForFrame(pid, rootHwnd);
-  } catch {
-    return null;
-  }
-  if (!report || !Array.isArray(report.surfaces)) return null;
-  adapted.windows_operation_associations = observeWindowsOperationMenus(
-    native,
-    report,
-    rootHwnd,
-    currentWindowsOperationContext()
-  );
-  const presentationWindowId = rootHwnd;
-  adapted.surfaces = report.surfaces.filter((s) => Number.isSafeInteger(s.window_id) && s.window_id > 0).map((s) => ({
-    actual_window_id: s.window_id,
-    presentation_window_id: presentationWindowId,
-    surface_kind: s.surface_kind,
-    relation: s.relation,
-    owner_pid: s.pid,
-    bounds: s.bounds,
-    layer: s.layer,
-    class_name: s.class_name,
-    ...s.relation === "operation_association" ? {
-      operation_association: adapted.windows_operation_associations?.find(
-        (proof) => proof.candidate.window_id === s.window_id
-      )
-    } : {}
-  }));
-  for (const surface of adapted.surfaces) {
-    const context = native.frameWindowContext?.(surface.actual_window_id);
-    if (context?.pid === surface.owner_pid) {
-      if (context.tid) surface.owner_tid = context.tid;
-      if (context.process_start_time) surface.process_start_time = context.process_start_time;
-      if (context.window_generation) surface.window_generation = context.window_generation;
-      if (context.producer_id) surface.producer_id = context.producer_id;
-    }
-  }
-  adapted.independent_candidates = Array.isArray(report.independent_candidates) ? report.independent_candidates : [];
-  adapted.decorative_summaries = Array.isArray(report.decorative_summaries) ? report.decorative_summaries : [];
-  return report;
-}
-function selectCompositePopups(report, rootBounds) {
-  const popups = [];
-  const gaps = [];
-  if (!rootBounds) return { popups, gaps };
-  const [rx, ry, rw, rh] = rootBounds;
-  for (const surface of report.surfaces) {
-    if (surface.surface_kind !== "owned_popup" && surface.surface_kind !== "menu_popup") {
-      continue;
-    }
-    if (!Number.isSafeInteger(surface.window_id) || surface.window_id <= 0 || !Number.isSafeInteger(surface.pid) || surface.pid <= 0 || !Array.isArray(surface.bounds) || surface.bounds.length !== 4 || !surface.bounds.every((part) => typeof part === "number" && Number.isFinite(part))) {
-      continue;
-    }
-    const [x, y, w, h] = surface.bounds;
-    if (x >= rx + rw || y >= ry + rh || x + w <= rx || y + h <= ry) {
-      gaps.push({ window_id: surface.window_id, reason: "outside_root_bounds" });
-      continue;
-    }
-    popups.push({
-      windowId: surface.window_id,
-      pid: surface.pid,
-      expectedBounds: [x, y, w, h],
-      layer: surface.layer
-    });
-  }
-  popups.sort((a, b) => b.layer - a.layer);
-  return { popups, gaps };
-}
-function buildScreenshotComposition(report, composited, selectionGaps) {
-  const byId = new Map(report.surfaces.map((s) => [s.window_id, s]));
-  const entry = (windowId) => {
-    const surface = byId.get(windowId);
-    const captured = composited.captured.find((c) => c.window_id === windowId);
-    if (!captured || !surface) return null;
-    return {
-      window_id: windowId,
-      pid: captured.pid,
-      owner_bundle_id: captured.owner_bundle_id,
-      bounds: captured.bounds,
-      layer: surface.layer,
-      surface_kind: surface.surface_kind,
-      relation: surface.relation
-    };
-  };
-  const rootSurface = report.surfaces.find((s) => s.surface_kind === "window");
-  const root = rootSurface ? entry(rootSurface.window_id) : null;
-  if (!root) {
-    throw elementUnavailable(
-      "capture_app: composite capture receipt is missing the root surface block; treat this raster as unusable and re-observe."
-    );
-  }
-  const popups = [];
-  for (const captured of composited.captured) {
-    if (captured.window_id === rootSurface.window_id) continue;
-    const composed = entry(captured.window_id);
-    if (composed) popups.push(composed);
-  }
-  const gapIds = new Set(composited.gaps.map((g) => g.window_id));
-  const gaps = [
-    ...composited.gaps,
-    ...selectionGaps.filter((g) => !gapIds.has(g.window_id))
-  ];
-  return {
-    method: "root_wgc_plus_popup_wgc_premultiplied_composite",
-    root,
-    popups,
-    gaps
-  };
-}
 function createAxWinReadOnlySource(native, sourceOptions = {}) {
   native = instrumentWindowsOperationNative(native);
   if (!native.isInteractiveSession()) {
     return null;
   }
-  const winAxElementFromToken = typeof native.winAxElementFromToken === "function" ? (ref) => native.winAxElementFromToken(ref) : void 0;
-  const winAxElementRelease = typeof native.winAxElementRelease === "function" ? (element) => native.winAxElementRelease(element) : void 0;
+  const installedIndex = createInstalledAppIndex(native);
+  const displayNameFor = async (app) => {
+    const records = await installedIndex.records();
+    if (records.length === 0) return null;
+    const aumid = app.aumid?.trim().toLowerCase();
+    if (aumid) {
+      const byAumid = records.find((record2) => record2.aumid?.trim().toLowerCase() === aumid);
+      if (byAumid) return byAumid.name;
+    }
+    const exe = windowsIdentityKey(app.executable_path ?? app.bundle_id);
+    if (exe) {
+      const byTarget = records.filter(
+        (record2) => windowsIdentitiesEqual(record2.target_path, exe)
+      );
+      const labelEligible = byTarget.length === 1 && !byTarget[0].arguments?.trim();
+      if (labelEligible && byTarget[0].name.trim()) return byTarget[0].name;
+      const described = byTarget.find((record2) => record2.description?.trim());
+      if (described?.description?.trim()) return described.description.trim();
+      if (!aumid) {
+        const names = [
+          ...new Set(
+            records.flatMap((record2) => {
+              const recordAumid = record2.aumid?.trim();
+              return recordAumid && packagedAppMatchesExe(recordAumid, exe) ? [record2.name.trim()] : [];
+            })
+          )
+        ].filter((name) => name.length > 0);
+        if (names.length === 1) return names[0];
+      }
+    }
+    return null;
+  };
   const iconCache = /* @__PURE__ */ new Map();
   const enrichPresentation = async (app) => {
     const adapted = adaptApp2(app);
-    if (typeof native.applicationIconPngAsync !== "function") return adapted;
-    const key = adapted.aumid?.trim().toLowerCase() || adapted.executable_path?.toLowerCase();
-    if (!key) return adapted;
+    const displayName = await displayNameFor(adapted);
+    const named = displayName ? { ...adapted, name: displayName } : adapted;
+    if (typeof native.applicationIconPngAsync !== "function") return named;
+    const key = named.aumid?.trim().toLowerCase() || named.executable_path?.toLowerCase();
+    if (!key) return named;
     let icon = iconCache.get(key);
     if (!icon) {
-      icon = native.applicationIconPngAsync(app.pid).catch(() => null);
+      icon = native.applicationIconPngAsync(app.pid, named.window_id ?? void 0).catch(() => null);
       iconCache.set(key, icon);
       if (iconCache.size > 256) iconCache.delete(iconCache.keys().next().value);
     }
-    return { ...adapted, icon_png: await icon };
+    return { ...named, icon_png: await icon };
   };
-  const installedIndex = createInstalledAppIndex(native);
   const sleep = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms));
   const resolveTargetForRead = async (appRef) => {
     const requestedName = appRef.name?.trim() ?? "";
@@ -32322,7 +31799,12 @@ function createAxWinReadOnlySource(native, sourceOptions = {}) {
     if (windowId === void 0) {
       return { windowId: void 0, minimized: false };
     }
-    const readWindow = () => (native.listWindows(pid) ?? []).find((w) => w.window_id === windowId) ?? null;
+    const readWindow = () => {
+      const listed = (native.listWindows(pid) ?? []).find((window) => window.window_id === windowId);
+      if (listed) return listed;
+      const context = native.frameWindowContext?.(windowId);
+      return context?.pid === pid && context.minimized ? { window_id: windowId, minimized: true } : null;
+    };
     let win = readWindow();
     if (win?.cloaked === true) {
       const aumid = provenAumid ?? aumidForWindow(pid, windowId);
@@ -32349,13 +31831,19 @@ function createAxWinReadOnlySource(native, sourceOptions = {}) {
       minimized: win?.minimized === true
     };
   };
+  const winAxElementFromToken = typeof native.winAxElementFromToken === "function" ? (ref) => native.winAxElementFromToken(ref) : void 0;
+  const winAxElementRelease = typeof native.winAxElementRelease === "function" ? (element) => native.winAxElementRelease(element) : void 0;
   const source = {
     listApplications: async () => Promise.all(native.listApplications().slice(0, 128).map(enrichPresentation)),
     applicationInfo: async (appRef) => {
       const pid = (await resolveTargetForRead(appRef))?.pid ?? null;
-      if (pid === null) return null;
-      const info = native.applicationInfo?.(pid);
-      return info ? enrichPresentation(info) : null;
+      const info = pid === null ? null : native.applicationInfo?.(pid);
+      if (!info) {
+        const childPid = appRef.pid;
+        const executable = typeof childPid === "number" && Number.isSafeInteger(childPid) && childPid > 0 ? native.processExecutablePath?.(childPid) : null;
+        return executable && (!appRef.bundle_id || windowsIdentitiesEqual(executable, appRef.bundle_id)) ? enrichPresentation({ pid: childPid, bundle_id: executable, name: "", active: false }) : null;
+      }
+      return enrichPresentation(info);
     },
     applicationInfoByAumid: typeof native.applicationInfoByAumid === "function" ? async (aumid) => {
       const info = native.applicationInfoByAumid?.(aumid);
@@ -32541,6 +32029,8 @@ function createAxWinReadOnlySource(native, sourceOptions = {}) {
           }
         }
       }
+      const snapshotDisplayName = await displayNameFor(adapted.app);
+      if (snapshotDisplayName) adapted.app.name = snapshotDisplayName;
       if (!includeScreenshot || !sourceOptions.captureWindowPngVerified) {
         return adapted;
       }
@@ -32694,11 +32184,13 @@ function createAxWinReadOnlySource(native, sourceOptions = {}) {
       const length = textRange ? textRange[1] : 0;
       return adaptOutcome(native.selectText(ref, start, length));
     },
-    // 还原自官方发行 bundle（win32 0.6.5 dist/windows-helper.js:31044-31053）：
-    // 元素 → 宿主根窗接缝。falsy 且 ref 带 :generation:\d+ 后缀（强引用代际标记）
-    // 时抛 elementUnavailable(window_identity_unverified)——宁可拒绝也不把 nullptr
-    // 宿主喂给后续派发。消费方：axReadOnly.ts 的 element 诊断（:308）与
-    // element_set_value strategy=event 的 windowId（:875）。
+    // 元素强引用桥（additive ABI：旧 addon 缺导出时为 undefined，
+    // 调用方按能力缺失 fail-closed）。
+    winAxElementFromToken,
+    winAxElementRelease,
+    // 元素 → 宿主根窗接缝。此前声明在 AxReadOnlySource 却未接线，broker 的
+    // `?? 0` 回退把 nullptr 喂给 set_value/pattern 守卫，两层守卫整体空转
+    // （13 格焦点违规根因之一，2026-10-19 矩阵取证）。
     elementWindowId: native.getWindowId ? (ref) => {
       const host = native.getWindowId(ref);
       if (!host && /:generation:\d+$/u.test(ref)) {
@@ -32709,14 +32201,11 @@ function createAxWinReadOnlySource(native, sourceOptions = {}) {
       }
       return host;
     } : void 0,
-    // 还原自发行 bundle（官方 0.6.5 win32 entry :31039-31072，定义 :30724-30725）：
-    // 元素强引用桥与 UIA 梯/读回/classify/postMessage 元素级桥（全部 additive——
-    // native 缺导出时 undefined，消费方按能力缺失降级：element_set_value 裸写、
-    // element_perform_action 退回同步 elementPerformAction、type_text 无后台插入）。
-    winAxElementFromToken,
-    winAxElementRelease,
     elementDispatchWindowId: native.getDispatchWindowId ? (ref) => native.getDispatchWindowId(ref) : void 0,
+    // 此接线曾遗漏，导致 broker 永远退回同步动作，shield 与超时门闩均未生效。
     elementPatternCallAsync: native.elementPatternCallAsync ? (element, host, pattern) => native.elementPatternCallAsync(element, host, pattern) : void 0,
+    // 读回裁决原语（additive：旧 addon 缺导出时 undefined，读回降级为
+    // 兼容路径——element_set_value 裸写、type(event) 无元素读回）。
     setValueReadbackAsync: native.setValueReadbackAsync ? (element, host, value) => native.setValueReadbackAsync(element, host, value) : void 0,
     elementValueReadAsync: native.elementValueReadAsync ? (element, host) => native.elementValueReadAsync(element, host) : void 0,
     classifyPostMessageDelivery: native.classifyPostMessageDelivery ? (windowId, kind) => native.classifyPostMessageDelivery(windowId, kind) : void 0,
@@ -32754,7 +32243,12 @@ function selectPlatformAxSource(options) {
       axSource: createAxWinReadOnlySource(
         windowsNative,
         screenCapture.available ? {
-          captureWindowPngVerified: (params) => screenCapture.captureWindow(params)
+          captureWindowPngVerified: (params) => screenCapture.captureWindow(params),
+          // 还原自官方 4.0.0 Helper SEA（platformAxSource.js）：D1 合成管线（spec §4.3）——additive ABI，
+          // 旧 addon 缺符号时 compositeAvailable=false，win.ts 降级单窗捕获。旧稿漏了这段接线（台账 94）。
+          ...screenCapture.compositeAvailable ? {
+            captureWindowPngComposite: (params) => screenCapture.captureWindowComposite(params)
+          } : {}
         } : {}
       ),
       roleToKind: uiaControlTypeToKind
@@ -32833,7 +32327,21 @@ async function cropLinuxWindowFromScreen(fullPng, bounds) {
 }
 
 // src/broker/server/helperMain.ts
-function helperInstalledPathPrefix(env = process2.env) {
+function pipCaptureBindingFromWindow(target, context) {
+  if (!target.bundleId) return null;
+  const presentationWindowId = target.presentationWindowId;
+  return {
+    sessionId: context.sessionId,
+    turnId: context.turnId,
+    target: {
+      windowId: target.windowId,
+      ...typeof presentationWindowId === "number" && Number.isSafeInteger(presentationWindowId) && presentationWindowId > 0 ? { presentationWindowId } : {},
+      pid: target.pid,
+      bundleId: target.bundleId
+    }
+  };
+}
+function helperInstalledPathPrefix(env = process.env) {
   const zcodeHome = env.ZCODE_HOME?.trim() || (env.HOME?.trim() ? join6(env.HOME.trim(), ".zcode") : null);
   return zcodeHome ? `${join6(zcodeHome, "computer-use")}/` : void 0;
 }
@@ -32869,7 +32377,6 @@ function createDeferredBackend(brokerInfo) {
   };
 }
 async function runHelper(options) {
-  const native = withGhostRequestSessionScope(options.native);
   const brokerInfo = options.brokerInfo ?? createBrokerInfo({
     bundleId: HELPER_BUNDLE_ID,
     displayName: HELPER_DISPLAY_NAME,
@@ -32882,11 +32389,8 @@ async function runHelper(options) {
     })
   });
   const deferBackendInitialization = options.deferBackendInitialization === true;
-  const pipSessionEnabled = (
-    // 官方 SEA @ 86537195 逐字：pip 会话资格=peerIdentityAuth 门（presentation
-    // token 判据为 3.11.2 幻影字段，官方 3.14.3 起 presentation 走 peer 角色）。
-    options.peerIdentityAuth === true && options.enablePipSession !== false
-  );
+  const pipSessionEnabled = options.peerIdentityAuth === true && options.enablePipSession !== false;
+  const native = withGhostRequestSessionScope(options.native);
   let adapter;
   let pipPresentationScheduler = null;
   let pipSessionCoordinator = null;
@@ -32895,11 +32399,17 @@ async function runHelper(options) {
     const { axSource, roleToKind: roleToKind3 } = selectPlatformAxSource({
       native,
       captureWindowPng: (windowId) => options.system.captureWindowPng(windowId),
+      // capture_app 的透明后台拉起在只有名字时先查 LaunchServices —— open_application
+      // 一直有这一步，透明启动此前漏了，导致显示名与 .app 文件名不一致的应用只能用
+      // bundle id 启动（2026-09-11 真机：WPS）。（官方 4.0.0 SEA @86537117；修复还原
+      // 错位 2026-11-26：旧稿漏了这一项透传，nodeAutomationAdapter 的
+      // resolveApplicationBundleId 恒为 undefined。）
+      ...options.system.resolveApplicationBundleId ? { resolveApplicationBundleId: (name) => options.system.resolveApplicationBundleId(name) } : {},
       // Linux capture_app 的 per-window screenshot：抓一张全屏帧（gnome-screenshot/
       // scrot/import 都支持，与 binary 无关），再由 sharp 按 AX window bounds 裁剪。
       // gnome-screenshot 不支持区域 crop、import 只能抓 root，所以在 TS 层用 sharp
       // 统一裁剪，避免依赖具体 binary 的区域 flag。失败回退 screenshot:null（不降级 AX 树）。
-      captureWindowRegionPng: process2.platform === "linux" ? async (bounds) => {
+      captureWindowRegionPng: process.platform === "linux" ? async (bounds) => {
         const fullPng = await options.system.captureScreenPng(void 0);
         if (!fullPng) return null;
         return cropLinuxWindowFromScreen(fullPng, bounds);
@@ -32912,21 +32422,8 @@ async function runHelper(options) {
       logger: options.logger
     });
     if (pipSessionEnabled) {
-      native.pipSetEnabled?.(true);
+      options.native.pipSetEnabled?.(true);
     }
-    const pipWarnKey = (message, details) => {
-      const pick2 = (name) => {
-        const value = details?.[name];
-        return typeof value === "string" || typeof value === "number" ? String(value) : "";
-      };
-      const turn = pick2("turnId") || pick2("bindingTurnId") || pick2("schedulerTurnId");
-      return [
-        message,
-        pick2("sessionId") || "unknown",
-        turn || "no-turn",
-        pick2("presentationWindowId") || "0"
-      ].join(":");
-    };
     const reportedPipDiagnostics = /* @__PURE__ */ new Set();
     const warnPipOnce = (key, message, evidence) => {
       if (reportedPipDiagnostics.has(key)) return;
@@ -32967,24 +32464,20 @@ async function runHelper(options) {
         options.logger?.info(void 0, message, details);
       },
       warn(message, details) {
-        const sessionId = typeof details?.sessionId === "string" ? details.sessionId : "unknown";
-        const presentationWindowId = typeof details?.presentationWindowId === "number" ? details.presentationWindowId : 0;
-        warnPipOnce(
-          `${message}:${sessionId}:${presentationWindowId}`,
-          message,
-          JSON.stringify(details ?? {})
-        );
+        warnPipOnce(pipWarnKey(message, details), message, details ?? {});
       }
     });
     const nextPipSessionCoordinator = createPipSessionCoordinator({
       effects: withGhostCursorSessionLifecycle(
         options.pipSessionEffects ?? nextPipPresentationScheduler,
         {
+          // per-session 化（spec §4.7）：turn-ended 立即隐藏**该 session 的组**，
+          // 不再受 anyTurnRunning 布尔守卫（A 结束不藏 B）。
           hideSessionCursor: (sessionId) => {
-            native.ghostSessionTurnEnd?.(sessionId);
+            options.native.ghostSessionTurnEnd?.(sessionId);
           },
           removeSessionCursor: (sessionId) => {
-            native.ghostRemoveSession?.(sessionId);
+            options.native.ghostRemoveSession?.(sessionId);
           }
         }
       ),
@@ -32996,6 +32489,14 @@ async function runHelper(options) {
     });
     const nextBackend = createElectronNativeBackend({
       adapter: nextAdapter,
+      // 官方 4.0.0 SEA @86540554：backend 诊断（含 provided-paste 四阶段回执、读取方核验
+      // 字段）经 helperRuntimeLogger 落 stderr/--exit-log。修复还原错位（2026-11-26）：
+      // 旧稿没传 onDiagnostic，backend 侧 diagnostic?.(…) 全部静默丢弃。
+      onDiagnostic: (event, evidence, level) => {
+        const log = helperRuntimeLogger();
+        if (level === "warn") log.warn?.(void 0, event, evidence);
+        else log.info?.(void 0, event, evidence);
+      },
       // linux/win32 adapter 可能 fail-closed 返回 null（非 X11 / Session 0）。null → undefined：
       // backend 把"无 axSource"视为纯 Electron 路径，AX 观测方法保持 fail-closed 基线，绝不伪造空树。
       axSource: axSource ?? void 0,
@@ -33010,7 +32511,18 @@ async function runHelper(options) {
           return;
         }
         const binding = pipCaptureBindingFromWindow(target, context);
-        if (binding) nextPipSessionCoordinator.bindCapture(binding);
+        if (!binding) return;
+        const outcome = nextPipSessionCoordinator.bindCapture(binding);
+        if (outcome.applied !== true) {
+          const active = nextPipSessionCoordinator.snapshot().sessions.find((entry) => entry.sessionId === binding.sessionId);
+          warnPipOnce(`capture-binding:${outcome.reason ?? "unknown"}`, "PiP capture binding not applied", {
+            reason: outcome.reason ?? null,
+            bindingSessionId: binding.sessionId,
+            bindingTurnId: binding.turnId,
+            coordinatorActiveTurnId: active?.activeTurnId ?? null,
+            coordinatorStatus: active?.status ?? "unknown"
+          });
+        }
       },
       // roleToKind 仅 linux/win32 非 undefined 时透传（darwin 留 undefined → 默认 macOS ROLE_TO_KIND）。
       ...roleToKind3 ? { roleToKind: roleToKind3 } : {}
@@ -33029,6 +32541,9 @@ async function runHelper(options) {
       nextBackend,
       createPipSessionBrokerHandlers({
         coordinator: nextPipSessionCoordinator,
+        // 官方 @86543041：PiP 会话 broker handlers 需要 pipModeRequested 才算运行时就绪
+        //（broker-handlers.js 两侧逐 token 相同；修复还原错位 2026-11-26：旧稿漏传）。
+        pipModeRequested: pipSessionEnabled,
         runtimeReady: pipSessionEnabled && typeof nextAdapter.pipStartVerified === "function" && typeof nextAdapter.pipStartVerifiedComposite === "function" && typeof nextAdapter.pipSetActiveGroup === "function" && typeof nextAdapter.pipBeginTurn === "function" && typeof nextAdapter.pipTaskCompleted === "function" && typeof nextAdapter.pipFreezeGroup === "function" && typeof nextAdapter.pipStopTarget === "function" && typeof nextAdapter.pipGetLeadTarget === "function"
       })
     );
@@ -33053,7 +32568,7 @@ async function runHelper(options) {
   const beginTerminalInputShutdown = () => {
     if (!activeBackend) return true;
     try {
-      return native.cancelPendingInputHolds?.() !== false;
+      return options.native.cancelPendingInputHolds?.() !== false;
     } catch (error512) {
       options.logger?.error(
         void 0,
@@ -33071,22 +32586,12 @@ async function runHelper(options) {
     logger: options.logger,
     verifyPeer: options.verifyPeer,
     peerPresentationEligible: options.peerPresentationEligible,
-    // 第五十八轮：接线闲置自眠（官方 3.14.3 形态，strings 实证
-    // `idleExit: { timeoutMs: 3e5, reason: "idle_timeout_reached" }`；3.11.2 无此
-    // 机制）。brokerServer 的 idleExit 机制此前无人传参=死代码，standalone
-    // Helper 永不自眠（实测 14 分钟存活直至手杀，且占全局租约堵住其它 broker）。
-    // 判定=无连接 && 无 in-flight 持续 300s；managed 场景由 host 按需重拉。
-    idleExit: { timeoutMs: 3e5, reason: "idle_timeout_reached" },
-    // 官方 3.14.3 同款显式退出处理器（strings 实证 `onIdleExit: (reason) => {`）：
-    // broker 优雅 stop 后原生句柄（AX 观察者/CG watcher）仍撑住事件循环，自然
-    // drain 不会发生——必须像 startup-claim-timeout 一样显式 process.exit(0)。
-    onIdleExit: (reason) => {
-      process2.stderr.write(
-        `[helper-exit] trigger=${reason} \u2192 process.exit(0) at ${(/* @__PURE__ */ new Date()).toISOString()} launcherPid=${options.launcherPid ?? null}
-`
-      );
-      process2.exit(0);
-    },
+    // M2 standalone 空闲自退：必须透传给 server（官方 4.0.0 SEA @86545058；2026-09-10
+    // 事故：构造块重写时丢了这两项，options 可选、缺省即 null，TS 静默放行——单测直接
+    // 构造 BrokerServer 因此全绿，真机 standalone Helper 永不自退）。「仅 launcherPid===null
+    // 时挂接」的判定在 main() 的调用点（@86547403），与官方同构。
+    idleExit: options.idleExit,
+    onIdleExit: options.onIdleExit,
     // 认领完成 = 客户端成功拿到 broker_info（health probe 收尾），此时主进程已接管并拿到 pid。只在此刻
     // 取消启动看门狗：若 authenticate 成功但 broker_info 超时/断开，claimed 仍为 false，看门狗照常自杀，
     // 不会留下已认证但无人接管的孤儿 Helper。
@@ -33141,7 +32646,6 @@ async function runHelper(options) {
           "Drora Computer Use startup-timeout shutdown failed",
           error512
         );
-        options.onStartupClaimTimeout?.();
       });
     }, startupTtlMs);
     startupTimer.unref?.();
@@ -33155,28 +32659,28 @@ async function runHelper(options) {
       await options.releaseController?.();
       pipPresentationScheduler?.dispose();
       pipSessionCoordinator?.dispose();
-      if (pipSessionEnabled && activeBackend) native.pipSetEnabled?.(false);
+      if (pipSessionEnabled && activeBackend) options.native.pipSetEnabled?.(false);
     }
   };
 }
 (() => {
-  const idx = process2.argv.indexOf("--exit-log");
-  const logPath = idx >= 0 && idx + 1 < process2.argv.length ? process2.argv[idx + 1] : null;
+  const idx = process.argv.indexOf("--exit-log");
+  const logPath = idx >= 0 && idx + 1 < process.argv.length ? process.argv[idx + 1] : null;
   if (!logPath) return;
   try {
     mkdirSync(dirname4(logPath), { recursive: true });
   } catch {
   }
   pruneHelperLogs(dirname4(logPath));
-  const originalWrite = process2.stderr.write.bind(process2.stderr);
-  process2.stderr.write = (chunk, ...rest) => {
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk, ...rest) => {
     try {
       const text = typeof chunk === "string" ? chunk : String(chunk);
       appendFileSync(logPath, helperLogLines(text));
     } catch {
     }
     return originalWrite(chunk, ...rest);
-  };
+  });
 })();
 function helperLogLines(text) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString();
@@ -33199,7 +32703,7 @@ function helperLogLines(text) {
         level: typeof level === "string" ? level : "info",
         event: typeof event === "string" ? event : "helper runtime event",
         module: typeof scope === "string" ? scope : "zcode-cua-helper",
-        pid: process2.pid,
+        pid: process.pid,
         ...evidence === void 0 ? {} : { context: evidence },
         ...rest
       };
@@ -33210,7 +32714,7 @@ function helperLogLines(text) {
         level: "info",
         event: tag ? tag[1] : "helper stderr",
         module: "zcode-cua-helper",
-        pid: process2.pid,
+        pid: process.pid,
         message: tag ? line.slice(tag[0].length).trim() : line
       };
     }
@@ -33231,14 +32735,37 @@ function pruneHelperLogs(dir) {
   } catch {
   }
 }
-function pipCaptureBindingFromWindow(target, context) {
-  if (!target || !context) return null;
-  const bundleId = target.bundle_id ?? target.bundleId ?? context.bundleId ?? null;
-  if (!bundleId) return null;
-  return { bundleId, windowId: target.window_id ?? target.windowId ?? null };
-}
 var HELPER_LOG_RETENTION_DAYS = 7;
 var DEFAULT_STARTUP_CLAIM_TTL_MS = 9e4;
+function pipWarnKey(message, details) {
+  const pick2 = (name) => {
+    const value = details?.[name];
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+  };
+  const turn = pick2("turnId") || pick2("bindingTurnId") || pick2("schedulerTurnId");
+  return [
+    message,
+    pick2("sessionId") || "unknown",
+    turn || "no-turn",
+    pick2("presentationWindowId") || "0"
+  ].join(":");
+}
+function helperRuntimeLogger() {
+  const write = (level, args) => {
+    const event = typeof args[0] === "string" ? args[0] : "helper runtime event";
+    const evidence = args.length > 1 && args[1] && typeof args[1] === "object" ? args[1] : void 0;
+    process.stderr.write(`${JSON.stringify({ scope: "zcode-cua-helper", level, event, evidence })}
+`);
+  };
+  return {
+    // RPC 逐条 trace 属于高频协议日志，Helper 本地文件不记录。
+    debug: () => {
+    },
+    info: (_traceId, ...args) => write("info", args),
+    warn: (_traceId, ...args) => write("warn", args),
+    error: (_traceId, ...args) => write("error", args)
+  };
+}
 
 // src/broker/server/windowsDevHelperMain.ts
 var WINDOWS_DEV_CONTROL_PROTOCOL = "zcode-cua-windows-dev/v1";

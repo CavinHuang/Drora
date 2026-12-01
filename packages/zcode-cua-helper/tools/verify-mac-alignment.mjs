@@ -170,6 +170,38 @@ runSettled("launch contract (R10 版)", process.execPath, [
   }
 }
 
+// 5c. Helper JS 静态对照——Windows 发行包入口（台账 98）：参照物换成官网 ZCode-<ver>-win-{arm64,x64}.exe 解包出的
+//     resources/tools/cua-helper/dist/windows-helper.js（明文 ESM，arm64 与 x64 逐字节相同），本仓入口换成
+//     src/windows-helper.ts（build.mjs 同选项）。Windows 专属模块（native/win.js、broker/server/windowsSystemSurface.js）
+//     只在这条入口下装配，基线独立为 tools/parity-helper-js-windows-baseline.json。本机没有解包产物时同样 [SKIP]。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs"), "--windows"], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  const stdout = result.stdout ?? "";
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
+    console.log(`\n[FAIL] helper js static parity (windows) (${seconds}s)\n`);
+    process.exit(1);
+  }
+  if (/^\[SKIP\]/m.test(stdout)) {
+    skipped.push("helper js static parity windows 入口（本机无官网 Windows 包解包产物）");
+    console.log(`[SKIP] ${stdout.trim()}\n`);
+  } else {
+    console.log(
+      `${stdout
+        .split("\n")
+        .filter((line) => /^官方 Helper |^自有模块：|^第三方模块 |静态对照通过/.test(line))
+        .join("\n")}\n`,
+    );
+    console.log(`[PASS] helper js static parity windows 入口 (${seconds}s)\n`);
+  }
+}
+
 // 6. Helper 动态对照（spec §四.3 动态段，2026-12-01 落地：tools/parity-helper-wire.mjs）。
 //    段 A 启动门两侧对照（官方 4.0.0 Helper 与本仓产物用同一产品发射向量 --launcher-pid 1 拉起，两侧都必须
 //    fail-closed，退出码／stderr／exit-log JSONL 形态一致）；段 B wire 矩阵只跑本仓 Helper（产品分发 profile，

@@ -1925,3 +1925,36 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - `packages/services/src/cua-permission-broker/`：除 `windowsCuaDevRuntime.ts`（`isRootPhysicallyBound` macOS `/var` symlink 修复＋`droraCuaRuntime` 契约名两端对齐）与 `cuaLazyPreLaunch.ts`／`drora-extensions/cuaAgentEnvironment.ts`（保持官方同款稳定 socket 契约并有独立回归锁定）外，其余 8 个文件均为纯品牌改名。
   - **审查抓到并修复两处真实缺口（`packages/zcode-cua/src/runtime.ts`）**：打包态 adhoc 分发（`DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1`、`ZCODE_RUNTIME_ENV=production`）下，agent 侧懒复活链 ①`ensureStandaloneHelperLaunched` 走随包分支未透传 `allowUnsignedDistribution`／`DRORA_CUA_HELPER_EMBEDDED_BUILD_ID`／`_VERSION`，`ensureInstalled()` 按 TeamID 门验签必败；②`launchHelperApp` 未检查 `DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1"`，Helper 300s 闲置自灭后懒复活漏传双逃生旗必 `exit(2)`。两处已补齐并作为 `route-a` 有意分歧登记进 `parity-engine-js-baseline.json`（引擎 EQUAL 598 / DIFF 7 有意 / 0 / 0），另清理同文件末尾死函数 `bnAlias`、`adhoc-distribution-profile.mjs` 新增 B2 回归锁。
 - **门禁与落地**：见提交后验证记录与会话记忆。
+
+## 台账 98：Windows CUA 对照官网 4.0.0 发行包的差距实测——JS 两模块与原生层五处桩（2026-12-01 登记）
+
+- **用户指令（原话）**：「你去官方下载zcode并且安装下，然后再对比zcode原版的cua实现」，下载源更正为「是从：https://zcode.z.ai/en 这里下载最新的安装」。
+- **参照物**：官网 `https://zcode.z.ai/en` 当前最新版 **4.0.0**（与本机 `/Applications/ZCode.app` 同版，无更新版本）。官方 CDN 包 `ZCode-4.0.0-win-arm64.exe`（228,399,208 B）与 `ZCode-4.0.0-win-x64.exe`（238,009,216 B），SHA-512 与各自 `latest.yml` 一致。arm64 包已静默安装进 Parallels Desktop 20.2.1 的 Windows 11 24H2 Pro ARM64（26100.1742）虚拟机，Parallels Tools 已装、`prlctl exec` 可用；真机探针用官方 `ZCode.exe` 以 `ELECTRON_RUN_AS_NODE=1` 运行（Electron 44.7.0 / Node 24.21.0 arm64，与 Helper 同 ABI）。GitHub 开源构建 `zai-org/ZCode` v4.0.0 的 Windows 包**不含** `resources/tools/cua-helper`，不能作为对照物。
+- **已对齐面（本轮确认，无需改动）**：
+  - 官方 `app.asar` 的 `out/host/index.js`、`out/main/index.js`、`package.json` 在 win-arm64／win-x64／mac-arm64 **三端 SHA-256 逐字节一致**（`out/host/index.js` = `1786210866423edb…`），即台账 95／96 的引擎与宿主对齐已覆盖 Windows。
+  - `windows-helper.js`（arm64 与 x64 逐字节相同，sha256 `4e7577a0…`）：64 个 `src/` 模块里 62 个与本仓源码一致（含 `windowsInputDispatch.ts`，差异仅为 esbuild 换行）。
+  - `ax_native.node` 导出名单 97/97 一致（真机 `Object.keys` 实测）；`zcode-cua-plugin` 的 `computer-use-client.mjs` 与 macOS 逐字节相同，`plugin.json` 仅 CRLF 差。
+- **差距一（JS 层，本仓 `packages/zcode-cua-helper/src`）**：
+  - `broker/server/windowsSystemSurface.ts`：官方 4.0.0 为 18 行精简版（`supportsScreenCapture:false`／`supportsClipboard:false`／`write_clipboard` 抛 `notAuthorized`，**无 `openApplication`**）；本仓为 92 行自研版（`node:child_process` `spawn` 启动器 + AUMID 分支）。官方已把应用启动收进 `native/win.ts` 的 `launchApplicationAsync` 路径。
+  - `native/win.ts`：官方多 414 token——①`adaptApp` 增 `window_id` 透传；②`aliasKeysFor(app)`；③`createInstalledAppIndex(native)` + `displayNameFor(app)`（已安装应用索引 → AUMID／可执行路径 → 显示名回填到快照 `app.name`）；④`readWindow` 在 `listWindows` 未命中时回退 `frameWindowContext`（最小化窗口）；⑤`applicationInfo` 对 `listApplications` 未列出的子进程回退 `processExecutablePath`。
+- **差距二（原生层，本仓 `packages/zcode-cua-helper/native/reverse/src/ax_native_win.cc`，对照官方 4.0.0 arm64 真机实测）**——此前按「原版 0.5.13 矩阵实测」封成桩的导出，在 4.0.0 上均为真实现：
+
+  | 导出 | 官方 4.0.0 真机实测 | 本仓现状 |
+  |---|---|---|
+  | `listWindows(pid)` | 真实窗口数组 `[{index,title,bounds:[x,y,w,h],window_id,main,focused,cloaked,minimized}]` | 恒 `[]`（JS 层 `win.ts` 6 处消费，窗口候选匹配整体失效） |
+  | `processExecutablePath(pid)` | 真实 exe 路径 | 恒 `null` |
+  | `applicationIconPngAsync(pid)` | 真实 32×32 PNG Buffer | 恒 `resolve(null)` |
+  | `captureMonitorPngAsync(bounds)` | 整显示器 bounds → `{ok:true,format:"png",data,width,height,bounds}`（1280×960 实拍 186,364 B）；子区域 → `{ok:false,error:"invalid_target"}` | 恒 `{ok:false,error:"invalid_target"}` |
+  | `captureWindowPngVerifiedAsync(wid,pid,bundleId,bounds?)` | 真窗口 → 成功 PNG（938×600 实拍）；JS 契约见官方 `windowsScreenCapture.ts` | 恒 `{ok:false,error:"invalid_target"}` |
+  | `dpiAwarenessInfo()` | `{awareness:2,per_monitor_v2:true,scope:"thread"}` | `scope` 恒 `"process"` |
+  | `displays()` | `[{id:65537,bounds:[0,0,1280,960],main:true,scale_factor:2}]` | 有实现，`scale_factor` 来源待逐字段核 |
+  | `captureWindowImage(wid)` | `null`（与本仓一致） | ✅ |
+  | `captureWindowPngCompositeAsync` | `popups:[]` → `invalid_target`（需 ≥1 popup，JS 层门控） | 本仓已有 WGC 管线，契约待核 |
+
+  本仓 `CaptureViaGraphicsCapture(hwnd, mon)`（`ax_native_win.cc:654`）已是完整 D3D11 + WGC 管线，只是未接入上述两个导出。**影响**：Drora 在 Windows 上无法截图、无法列出窗口、无法取应用图标。
+- **打包真相**：Drora Windows 包实际打入的 `runtime/cua-helper/build/Release/ax_native.node`（sha256 `dd1b456d…`，412,160 B，2026-11-11 自编）是本仓还原源码的编译产物；CI `addon-parity` 作业用作「原版」的 `build/Release/ax_native.node`（sha256 `078988…`，839,576 B）实为官方 0.6.5 x64 二进制（与官方 4.0.0 x64 同尺寸、同 pdb 路径 `…\zcode-cua\src\native\screen_capture_win.cc`，仅链接时间 11-12 vs 11-22 不同）。`runtime-manifest.json` 仍写 `packageVersion: "0.6.5"`，官方 4.0.0 为 `0.6.6`。
+- **落地记录（2026-12-01，集成分支；台账 98）**：
+  - **JS 层对齐**：`packages/zcode-cua-helper/src/broker/server/windowsSystemSurface.ts` 与 `src/native/win.ts` 均按官方 4.0.0 `windows-helper.js` 原文逐 token 还原；`tools/parity-helper-js.mjs` 新增 `--windows` 模式（基线 `tools/parity-helper-js-windows-baseline.json`）并接入 `verify-mac-alignment.mjs` 5c 段与 `package.json` `check:helper-js:windows`；macOS 基线移除 2 条已变 EQUAL 的 `win32-pending` 项。结果：macOS **EQUAL 66 / DIFF 3**（全有意），Windows **EQUAL 62 / DIFF 2**（全有意，`brokerServer.js` 官方 mac/win 构建差 + `helperAddonLoader.js` 同源有意差）。
+  - **产物同步**：重建 `packages/zcode-cua-helper/dist/windows-helper.js` 并同步至 `runtime/cua-helper/dist/windows-helper.js`（sha256 `48781dc3…`），`runtime-manifest.json` 与 `runtime/cua-helper/package.json` 版本号同步 `0.6.6`；`windowsCuaPackaging`／`windowsCuaRuntime` 13/13 通过。
+  - **原生层补齐（`generate-win-rebuilt.py` W6 补丁 → `src/ax_native_win.cc`）**：按锁区补丁表规范追加 6 项真实现（`EnsureWinrtApartment` 容忍 `RPC_E_CHANGED_MODE` + D3D11 WARP 回退、`DpiAwarenessInfo.scope` 按 `SetProcessDpiAwarenessContext` 成功/回退动态记录 `"process"`／`"thread"`、`ProcessExecutablePath` 走 `QueryProcessImagePath`、`ListWindows` 走 `EnumWindows` + `DWMWA_EXTENDED_FRAME_BOUNDS`、`ApplicationIconPngAsync(pid, windowId?)` 走窗口/exe HICON → 32×32 base64 PNG、`CaptureWindowPngVerifiedAsync`／`CaptureMonitorPngAsync` 接通既有 `CaptureViaGraphicsCapture` 管线），重钉 `PRE_SHA`／`MID_SHA` 并通过 `generate-win-rebuilt.py --verify`。随仓 `native/ax_native_win.node`／`runtime/cua-helper/build/Release/ax_native.node` 二进制待 CI `windows-2022` `addon-parity` 编出并真机复验后决定换装。
+  - **门禁**：`pnpm typecheck` 0 err、`pnpm lint` 0 err、`pnpm --filter @drora/drora-cua-helper-runtime test` 全过、`verify:mac` 全段过（0 跳过）、`pnpm --filter @drora/drora-cua test` 13/13 + 全冒烟过、`pnpm test:unit:node` 366（363 pass / 0 fail）。

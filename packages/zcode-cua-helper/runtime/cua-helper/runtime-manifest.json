@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "packageName": "@zcode/zcode-cua",
-  "packageVersion": "0.6.5",
+  "packageVersion": "0.6.6",
   "platform": "win32",
   "arch": "x64",
   "electronVersion": "44.7.0",
   "entry": "dist/windows-helper.js",
   "addon": "build/Release/ax_native.node",
   "sha256": {
-    "entry": "9cdcff41904aebe72b935f963da77f092f7c381309f10e03a39df7365eb55203",
+    "entry": "48781dc3743260cee203ca73284e182d968cb001f64fd18c02a606d41d821fd4",
     "addon": "dd1b456d9d9899c1b9eb3cd285e26631cfa4b0b8a7c2f416792f551389784d56"
   }
 }

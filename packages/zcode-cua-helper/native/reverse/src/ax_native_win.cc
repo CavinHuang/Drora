@@ -644,6 +644,10 @@ static bool EnsureWinrtApartment() {
     try {
       winrt::init_apartment(winrt::apartment_type::single_threaded);
       g_winrt_ready = true;
+    } catch (const winrt::hresult_error& e) {
+      // 台账 98：Electron / UIA 已在主线程初始化过 COM apartment 时抛 RPC_E_CHANGED_MODE，
+      // 说明当前线程已有合法套间，WGC 可直接工作，不能判失败。
+      g_winrt_ready = (e.code() == RPC_E_CHANGED_MODE);
     } catch (...) {
       g_winrt_ready = false;
     }
@@ -672,7 +676,11 @@ static std::optional<std::vector<uint8_t>> CaptureViaGraphicsCapture(HWND hwnd, 
     UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, nullptr, 0,
                                  D3D11_SDK_VERSION, &d3d_raw, nullptr, nullptr))) {
-      return std::nullopt;
+      // 虚拟显卡/无硬件 D3D11 节点回退 WARP 软件设备（无头 Session 0 下 WGC 仍返回 nullopt）。
+      if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags, nullptr, 0,
+                                   D3D11_SDK_VERSION, &d3d_raw, nullptr, nullptr))) {
+        return std::nullopt;
+      }
     }
     winrt::com_ptr<ID3D11Device> device;
     device.copy_from(d3d_raw);
@@ -832,6 +840,8 @@ static Napi::Value CursorPoint(const Napi::CallbackInfo& info) {
   return obj;
 }
 
+static const char* g_dpi_awareness_scope = "process";
+
 static Napi::Value DpiAwarenessInfo(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   auto obj = Napi::Object::New(env);
@@ -841,13 +851,22 @@ static Napi::Value DpiAwarenessInfo(const Napi::CallbackInfo& info) {
   obj.Set("per_monitor_v2",
           Napi::Boolean::New(env, AreDpiAwarenessContextsEqual(
                                       ctx, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0));
-  obj.Set("scope", Napi::String::New(env, "process"));
+  // 台账 98 实测：裸 node.exe 下 SetProcessDpiAwarenessContext 成功 → "process"；
+  // Electron（ZCode.exe manifest 已锁定进程 DPI）失败回退 SetThreadDpiAwarenessContext → "thread"。
+  obj.Set("scope", Napi::String::New(env, g_dpi_awareness_scope));
   return obj;
 }
 
 static Napi::Value ProcessExecutablePath(const Napi::CallbackInfo& info) {
-  // 原版实测:无 startup 上下文时返回 null
-  return info.Env().Null();
+  // 台账 98 真机实测（官方 4.0.0 Win11）：无参/非数/<=0/无权 pid → null（不抛）；
+  // 合法 pid 返回 QueryFullProcessImageNameW 全路径（原 0.5.13 误封恒 null）。
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !IsNum(info[0])) return env.Null();
+  double raw = info[0].As<Napi::Number>().DoubleValue();
+  if (!std::isfinite(raw) || raw <= 0.0 || raw > 4294967295.0) return env.Null();
+  std::wstring path = QueryProcessImagePath((DWORD)raw);
+  if (path.empty()) return env.Null();
+  return Napi::String::New(env, Narrow(path));
 }
 static Napi::Value StartupError(const Napi::CallbackInfo& info) {
   return info.Env().Null();
@@ -864,9 +883,57 @@ static Napi::Value ListApplications(const Napi::CallbackInfo& info) {
   return arr;
 }
 
+static RECT GetExtendedWindowRect(HWND hwnd) {
+  RECT r{};
+  if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) ||
+      (r.right - r.left <= 0 && r.bottom - r.top <= 0)) {
+    GetWindowRect(hwnd, &r);
+  }
+  return r;
+}
+
 static Napi::Value ListWindows(const Napi::CallbackInfo& info) {
-  // 原版 0.5.13 win32 实测返回空数组
-  return Napi::Array::New(info.Env(), 0);
+  // 台账 98 真机实测（官方 4.0.0 Win11）：无参/非数/<=0/无窗 pid → []（不抛）；
+  // 合法 pid 返回 [{index,title,bounds:[x,y,w,h],window_id,main,focused,cloaked,minimized}]。
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !IsNum(info[0])) return Napi::Array::New(env, 0);
+  double raw = info[0].As<Napi::Number>().DoubleValue();
+  if (!std::isfinite(raw) || raw <= 0.0 || raw > 4294967295.0) return Napi::Array::New(env, 0);
+  DWORD wantPid = (DWORD)raw;
+  struct Ctx { DWORD pid; std::vector<HWND> hwnds; } ctx{wantPid, {}};
+  EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+    auto* c = (Ctx*)lp;
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    DWORD wpid = 0;
+    GetWindowThreadProcessId(hwnd, &wpid);
+    if (wpid != c->pid) return TRUE;
+    LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((ex & WS_EX_TOOLWINDOW) != 0) return TRUE;
+    if (GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
+    c->hwnds.push_back(hwnd);
+    return TRUE;
+  }, (LPARAM)&ctx);
+  HWND fg = GetForegroundWindow();
+  auto arr = Napi::Array::New(env, ctx.hwnds.size());
+  for (size_t i = 0; i < ctx.hwnds.size(); i++) {
+    HWND h = ctx.hwnds[i];
+    wchar_t titleBuf[512]{};
+    GetWindowTextW(h, titleBuf, 512);
+    RECT r = GetExtendedWindowRect(h);
+    int cloaked = 0;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    auto obj = Napi::Object::New(env);
+    obj.Set("index", Napi::Number::New(env, (double)i));
+    obj.Set("title", Napi::String::New(env, Narrow(titleBuf)));
+    obj.Set("bounds", BoundsArray(env, r.left, r.top, r.right - r.left, r.bottom - r.top));
+    obj.Set("window_id", Napi::Number::New(env, (double)(uintptr_t)h));
+    obj.Set("main", Napi::Boolean::New(env, i == 0));
+    obj.Set("focused", Napi::Boolean::New(env, h == fg));
+    obj.Set("cloaked", Napi::Boolean::New(env, cloaked != 0));
+    obj.Set("minimized", Napi::Boolean::New(env, IsIconic(h) != FALSE));
+    arr.Set((uint32_t)i, obj);
+  }
+  return arr;
 }
 
 static Napi::Value ApplicationInfo(const Napi::CallbackInfo& info) {
@@ -947,12 +1014,121 @@ static Napi::Value ActivateApplicationByAumid(const Napi::CallbackInfo& info) {
   return obj;
 }
 
+static std::string Base64Encode(const std::vector<uint8_t>& data) {
+  static const char kTbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((data.size() + 2) / 3) * 4);
+  size_t i = 0;
+  while (i + 3 <= data.size()) {
+    uint32_t v = ((uint32_t)data[i] << 16) | ((uint32_t)data[i + 1] << 8) | data[i + 2];
+    out.push_back(kTbl[(v >> 18) & 63]);
+    out.push_back(kTbl[(v >> 12) & 63]);
+    out.push_back(kTbl[(v >> 6) & 63]);
+    out.push_back(kTbl[v & 63]);
+    i += 3;
+  }
+  if (i < data.size()) {
+    uint32_t v = (uint32_t)data[i] << 16;
+    if (i + 1 < data.size()) v |= (uint32_t)data[i + 1] << 8;
+    out.push_back(kTbl[(v >> 18) & 63]);
+    out.push_back(kTbl[(v >> 12) & 63]);
+    out.push_back(i + 1 < data.size() ? kTbl[(v >> 6) & 63] : '=');
+    out.push_back('=');
+  }
+  return out;
+}
+
+static std::optional<std::string> ExtractIconBase64Png(DWORD pid, HWND preferredHwnd) {
+  HICON hicon = nullptr;
+  bool owned = false;
+  HWND hwnd = (preferredHwnd && IsWindow(preferredHwnd)) ? preferredHwnd : nullptr;
+  if (!hwnd) {
+    auto wins = EnumTopWindows(false);
+    for (const auto& w : wins) { if (w.pid == pid) { hwnd = w.hwnd; break; } }
+  }
+  if (hwnd) {
+    DWORD_PTR res = 0;
+    if (SendMessageTimeoutW(hwnd, WM_GETICON, ICON_BIG, 0, SMTO_ABORTIFHUNG, 100, &res) && res)
+      hicon = (HICON)res;
+    if (!hicon && SendMessageTimeoutW(hwnd, WM_GETICON, ICON_SMALL2, 0, SMTO_ABORTIFHUNG, 100, &res) && res)
+      hicon = (HICON)res;
+    if (!hicon) hicon = (HICON)GetClassLongPtrW(hwnd, GCLP_HICON);
+    if (!hicon) hicon = (HICON)GetClassLongPtrW(hwnd, GCLP_HICONSM);
+  }
+  if (!hicon) {
+    std::wstring exe = QueryProcessImagePath(pid);
+    if (!exe.empty()) {
+      SHFILEINFOW sfi{};
+      if (SHGetFileInfoW(exe.c_str(), 0, &sfi, sizeof(sfi), SHGFI_ICON | SHGFI_LARGEICON) && sfi.hIcon) {
+        hicon = sfi.hIcon;
+        owned = true;
+      }
+    }
+  }
+  if (!hicon) return std::nullopt;
+  const int kSize = 32;
+  BITMAPINFO bmi{};
+  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = kSize;
+  bmi.bmiHeader.biHeight = -kSize;
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 32;
+  bmi.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  HDC screenDc = GetDC(nullptr);
+  HDC memDc = CreateCompatibleDC(screenDc);
+  HBITMAP dib = CreateDIBSection(memDc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+  std::optional<std::string> encoded;
+  if (dib && bits) {
+    memset(bits, 0, (size_t)kSize * kSize * 4);
+    HGDIOBJ oldBmp = SelectObject(memDc, dib);
+    if (DrawIconEx(memDc, 0, 0, hicon, kSize, kSize, 0, nullptr, DI_NORMAL)) {
+      auto* px = (uint8_t*)bits;
+      bool anyAlpha = false;
+      for (int i = 0; i < kSize * kSize; i++) { if (px[i * 4 + 3] != 0) { anyAlpha = true; break; } }
+      if (!anyAlpha) {
+        for (int i = 0; i < kSize * kSize; i++) {
+          if (px[i * 4] | px[i * 4 + 1] | px[i * 4 + 2]) px[i * 4 + 3] = 255;
+        }
+      }
+      auto png = EncodePng(px, kSize, kSize, (size_t)kSize * 4);
+      encoded = Base64Encode(png);
+    }
+    SelectObject(memDc, oldBmp);
+  }
+  if (dib) DeleteObject(dib);
+  if (memDc) DeleteDC(memDc);
+  if (screenDc) ReleaseDC(nullptr, screenDc);
+  if (owned) DestroyIcon(hicon);
+  return encoded;
+}
+
 static Napi::Value ApplicationIconPngAsync(const Napi::CallbackInfo& info) {
+  // 台账 98 真机实测（官方 4.0.0 Win11）：双参 (pid, windowId?)，非法/无图标 resolve(null)；
+  // 有效 pid 返回 32x32 base64 PNG 字符串（原 0.5.13 误封为恒 null）。
   Napi::Env env = info.Env();
   auto deferred = Napi::Promise::Deferred::New(env);
-  // 原版矩阵实测:无参数校验,任何输入 → resolve(null)(本机行为;图标提取
-  // 走窗口 HICON,无窗口/提取失败均为 null)
-  deferred.Resolve(env.Null());
+  if (info.Length() < 1 || !IsNum(info[0])) {
+    deferred.Resolve(env.Null());
+    return deferred.Promise();
+  }
+  double rawPid = info[0].As<Napi::Number>().DoubleValue();
+  if (!std::isfinite(rawPid) || rawPid <= 0.0 || rawPid > 4294967295.0) {
+    deferred.Resolve(env.Null());
+    return deferred.Promise();
+  }
+  HWND preferredHwnd = nullptr;
+  if (info.Length() >= 2 && IsNum(info[1])) {
+    double rawHwnd = info[1].As<Napi::Number>().DoubleValue();
+    if (std::isfinite(rawHwnd) && rawHwnd > 0.0)
+      preferredHwnd = (HWND)(uintptr_t)(int64_t)rawHwnd;
+  }
+  auto b64 = ExtractIconBase64Png((DWORD)rawPid, preferredHwnd);
+  if (!b64 || b64->empty()) {
+    deferred.Resolve(env.Null());
+  } else {
+    deferred.Resolve(Napi::String::New(env, *b64));
+  }
   return deferred.Promise();
 }
 
@@ -1568,27 +1744,134 @@ static Napi::Value CaptureWindowImage(const Napi::CallbackInfo& info) {
   return env.Null();
 }
 
-static Napi::Value CaptureWindowPngVerifiedAsync(const Napi::CallbackInfo& info) {
-  // 原版实测:失败 → Promise<{ok:false, error:"invalid_target"}>(结果对象)
-  Napi::Env env = info.Env();
-  auto deferred = Napi::Promise::Deferred::New(env);
-  // 原版 0.5.13 win32 矩阵实测:任何输入恒 resolve({ok:false,error:"invalid_target"})
+static Napi::Object CaptureFailureObj(Napi::Env env, const char* code) {
   auto err = Napi::Object::New(env);
   err.Set("ok", Napi::Boolean::New(env, false));
-  err.Set("error", Napi::String::New(env, "invalid_target"));
-  deferred.Resolve(err);
+  err.Set("error", Napi::String::New(env, code));
+  return err;
+}
+
+static bool ParseBoundsTuple(Napi::Value val, LONG out[4]) {
+  if (!val.IsArray()) return false;
+  auto arr = val.As<Napi::Array>();
+  if (arr.Length() != 4) return false;
+  for (uint32_t i = 0; i < 4; i++) {
+    Napi::Value v = arr.Get(i);
+    if (!IsNum(v)) return false;
+    double d = v.As<Napi::Number>().DoubleValue();
+    if (!std::isfinite(d)) return false;
+    out[i] = (LONG)std::llround(d);
+  }
+  return out[2] > 0 && out[3] > 0;
+}
+
+static Napi::Object CaptureSuccessObj(Napi::Env env, const std::vector<uint8_t>& png,
+                                      LONG bx, LONG by, LONG bw, LONG bh) {
+  uint32_t pw = (uint32_t)bw, ph = (uint32_t)bh;
+  if (png.size() >= 24) {
+    pw = ((uint32_t)png[16] << 24) | ((uint32_t)png[17] << 16) | ((uint32_t)png[18] << 8) | png[19];
+    ph = ((uint32_t)png[20] << 24) | ((uint32_t)png[21] << 16) | ((uint32_t)png[22] << 8) | png[23];
+  }
+  auto ok = Napi::Object::New(env);
+  ok.Set("ok", Napi::Boolean::New(env, true));
+  ok.Set("format", Napi::String::New(env, "png"));
+  ok.Set("data", PngBuffer(env, png));
+  ok.Set("width", Napi::Number::New(env, (double)pw));
+  ok.Set("height", Napi::Number::New(env, (double)ph));
+  ok.Set("bounds", BoundsArray(env, bx, by, bw, bh));
+  return ok;
+}
+
+static Napi::Value CaptureWindowPngVerifiedAsync(const Napi::CallbackInfo& info) {
+  // 台账 98 真机实测（官方 4.0.0 Win11）：契约 (windowId, pid, expectedCanonicalBundleId, expectedBounds?)。
+  // 校验窗口存在/可见/非最小化 + pid 与 exe 全路径匹配 + 可选 bounds 匹配后走 CaptureViaGraphicsCapture。
+  // 无头 CI 或非法目标按官方一致回退 {ok:false, error:"invalid_target"}。
+  Napi::Env env = info.Env();
+  auto deferred = Napi::Promise::Deferred::New(env);
+  if (info.Length() < 3 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2])) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  double rawWid = info[0].As<Napi::Number>().DoubleValue();
+  double rawPid = info[1].As<Napi::Number>().DoubleValue();
+  std::wstring expectedBundle = Widen(info[2].As<Napi::String>().Utf8Value());
+  if (!std::isfinite(rawWid) || rawWid <= 0.0 || !std::isfinite(rawPid) || rawPid <= 0.0 ||
+      expectedBundle.empty()) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  HWND hwnd = (HWND)(uintptr_t)(int64_t)rawWid;
+  DWORD wantPid = (DWORD)rawPid;
+  if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  DWORD actualPid = 0;
+  GetWindowThreadProcessId(hwnd, &actualPid);
+  std::wstring actualExe = QueryProcessImagePath(actualPid);
+  if (actualPid != wantPid || actualExe.empty() || _wcsicmp(actualExe.c_str(), expectedBundle.c_str()) != 0) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  RECT r = GetExtendedWindowRect(hwnd);
+  LONG bw = r.right - r.left, bh = r.bottom - r.top;
+  if (bw <= 0 || bh <= 0) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  if (info.Length() >= 4 && !info[3].IsUndefined() && !info[3].IsNull()) {
+    LONG exp[4]{};
+    if (!ParseBoundsTuple(info[3], exp) ||
+        exp[0] != r.left || exp[1] != r.top || exp[2] != bw || exp[3] != bh) {
+      deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+      return deferred.Promise();
+    }
+  }
+  auto png = CaptureViaGraphicsCapture(hwnd, nullptr);
+  if (!png || png->empty()) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  DWORD afterPid = 0;
+  GetWindowThreadProcessId(hwnd, &afterPid);
+  if (!IsWindow(hwnd) || afterPid != wantPid) {
+    deferred.Resolve(CaptureFailureObj(env, "target_changed"));
+    return deferred.Promise();
+  }
+  deferred.Resolve(CaptureSuccessObj(env, *png, r.left, r.top, bw, bh));
   return deferred.Promise();
 }
 
 static Napi::Value CaptureMonitorPngAsync(const Napi::CallbackInfo& info) {
-  // 原版实测:失败 → Promise<{ok:false, error:"invalid_target"}>
+  // 台账 98 真机实测（官方 4.0.0 Win11）：契约 (bounds: [x,y,w,h])。
+  // 仅接受与某块真实监视器整屏 bounds 精确一致的四元组，命中后走 CaptureViaGraphicsCapture(nullptr, hmon)。
   Napi::Env env = info.Env();
   auto deferred = Napi::Promise::Deferred::New(env);
-  // 原版 0.5.13 win32 矩阵实测:任何输入恒 resolve({ok:false,error:"invalid_target"})
-  auto err = Napi::Object::New(env);
-  err.Set("ok", Napi::Boolean::New(env, false));
-  err.Set("error", Napi::String::New(env, "invalid_target"));
-  deferred.Resolve(err);
+  LONG want[4]{};
+  if (info.Length() < 1 || !ParseBoundsTuple(info[0], want)) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  struct MonCtx { LONG want[4]; HMONITOR hit; } ctx{{want[0], want[1], want[2], want[3]}, nullptr};
+  EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR mon, HDC, LPRECT rect, LPARAM lp) -> BOOL {
+    auto* c = (MonCtx*)lp;
+    if (rect->left == c->want[0] && rect->top == c->want[1] &&
+        (rect->right - rect->left) == c->want[2] && (rect->bottom - rect->top) == c->want[3]) {
+      c->hit = mon;
+      return FALSE;
+    }
+    return TRUE;
+  }, (LPARAM)&ctx);
+  if (!ctx.hit) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  auto png = CaptureViaGraphicsCapture(nullptr, ctx.hit);
+  if (!png || png->empty()) {
+    deferred.Resolve(CaptureFailureObj(env, "invalid_target"));
+    return deferred.Promise();
+  }
+  deferred.Resolve(CaptureSuccessObj(env, *png, want[0], want[1], want[2], want[3]));
   return deferred.Promise();
 }
 
@@ -3768,7 +4051,12 @@ Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   // 原版实测 awareness:2 / per_monitor_v2:true(scope:process):模块注册时把宿主
   // 进程切到 Per-Monitor V2,否则 EnumDisplayMonitors/GetCursorPos 会被系统按
   // unaware 进程虚拟化缩放(displays bounds 与 scale_factor 全部失真)。
-  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+    g_dpi_awareness_scope = "process";
+  } else {
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    g_dpi_awareness_scope = "thread";
+  }
   auto reg = [&exports](const char* name, Napi::Function::Callback cb) {
     exports.Set(name, Napi::Function::New(exports.Env(), cb, name));
   };

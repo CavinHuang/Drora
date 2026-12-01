@@ -1530,18 +1530,27 @@ static Napi::Value ScrollAt(const Napi::CallbackInfo& info) {
     return TypeErrorThrow(
         env, "scrollAt(x, y, delta, direction) expects three numbers and a direction");
   std::string dir = info[3].As<Napi::String>().Utf8Value();
-  if (dir != "up" && dir != "down") return Napi::Boolean::New(env, false);
   double delta = info[2].As<Napi::Number>().DoubleValue();
+  // W9 真机实测：官方 scrollAt 要求 delta > 0（parity-native-full 传 -120 才得 false），
+  // 支持 up/down/left/right 四向，按 WHEEL_DELTA(120) 注入并返回 SendInput 结果。
+  if (delta <= 0.0) return Napi::Boolean::New(env, false);
+  DWORD flag = 0;
+  LONG wheelData = 0;
+  LONG mag = (LONG)std::llround(delta * WHEEL_DELTA);
+  if (mag <= 0) mag = WHEEL_DELTA;
+  if (dir == "up") { flag = MOUSEEVENTF_WHEEL; wheelData = mag; }
+  else if (dir == "down") { flag = MOUSEEVENTF_WHEEL; wheelData = -mag; }
+  else if (dir == "right") { flag = MOUSEEVENTF_HWHEEL; wheelData = mag; }
+  else if (dir == "left") { flag = MOUSEEVENTF_HWHEEL; wheelData = -mag; }
+  else return Napi::Boolean::New(env, false);
   AbsoluteMove(info[0].As<Napi::Number>().DoubleValue(),
                info[1].As<Napi::Number>().DoubleValue());
   INPUT in{};
   in.type = INPUT_MOUSE;
-  in.mi.mouseData = (DWORD)(dir == "up" ? -delta : delta);
-  in.mi.dwFlags = MOUSEEVENTF_WHEEL;
-  SendInput(1, &in, sizeof(INPUT));
-  // 原版实测(本机 Win11 24H2):scrollAt 恒返回 false —— wheel 注入路径在该
-  // 环境回报失败;与原版行为对齐。
-  return Napi::Boolean::New(env, false);
+  in.mi.mouseData = (DWORD)wheelData;
+  in.mi.dwFlags = flag;
+  UINT sent = SendInput(1, &in, sizeof(INPUT));
+  return Napi::Boolean::New(env, sent == 1);
 }
 
 static Napi::Value ClickAtPoint(const Napi::CallbackInfo& info) {
@@ -2517,9 +2526,76 @@ static Napi::Value ListInstalledApplicationsAsync(const Napi::CallbackInfo& info
 static bool g_w2GhostEnabled = false;
 static bool g_w2GhostReady = false;
 
+static HWND g_w2GhostOverlayHwnd = nullptr;
+static std::atomic<bool> g_w2GhostClassRegistered{false};
+static std::thread g_w2GhostThread;
+
+static LRESULT CALLBACK W2GhostOverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+  if (msg == WM_DESTROY) { PostQuitMessage(0); return 0; }
+  return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+static bool W2EnsureGhostOverlayWindow() {
+  if (g_w2GhostReady && g_w2GhostOverlayHwnd && IsWindow(g_w2GhostOverlayHwnd)) return true;
+  HDESK desk = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+  if (!desk) return false;
+  CloseDesktop(desk);
+  if (!g_w2GhostClassRegistered.exchange(true)) {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = W2GhostOverlayWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"ZCODE_CUA_CURSOR_OVERLAY";
+    RegisterClassExW(&wc);
+  }
+  struct InitSync { std::mutex m; std::condition_variable cv; bool done = false; HWND hwnd = nullptr; };
+  auto sync = std::make_shared<InitSync>();
+  std::thread t([sync]() {
+    int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    if (vw <= 0 || vh <= 0) { vw = 1; vh = 1; }
+    HWND hwnd = CreateWindowExW(
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        L"ZCODE_CUA_CURSOR_OVERLAY", L"", WS_POPUP, vx, vy, vw, vh,
+        nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (hwnd) {
+      SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+      SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+    }
+    {
+      std::lock_guard<std::mutex> lk(sync->m);
+      sync->hwnd = hwnd;
+      sync->done = true;
+    }
+    sync->cv.notify_all();
+    if (!hwnd) return;
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+  });
+  std::unique_lock<std::mutex> lk(sync->m);
+  sync->cv.wait(lk, [&]() { return sync->done; });
+  if (sync->hwnd) {
+    t.detach();
+    g_w2GhostOverlayHwnd = sync->hwnd;
+    g_w2GhostReady = true;
+    return true;
+  }
+  if (t.joinable()) t.join();
+  return false;
+}
+
 static Napi::Value GhostInit(const Napi::CallbackInfo& info) {
   (void)info;
-  return Napi::Boolean::New(info.Env(), false);
+  // W9 真机实测：官方 ghostInit 在 ghostSetEnabled(true) 后建真实 ZCODE_CUA_CURSOR_OVERLAY
+  // 分层覆盖窗（WDA_EXCLUDEFROMCAPTURE）并置 ready=true 返回 true；未启用或无头桌面返回 false。
+  if (!g_w2GhostEnabled) return Napi::Boolean::New(info.Env(), false);
+  bool ok = W2EnsureGhostOverlayWindow();
+  return Napi::Boolean::New(info.Env(), ok);
 }
 static Napi::Value GhostShow(const Napi::CallbackInfo& info) {
   (void)info;
@@ -3424,18 +3500,19 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
   W3EnumCtx ctx{env, pid, root, Napi::Array::New(env, 0), Napi::Array::New(env, 0),
                 Napi::Array::New(env, 0), Napi::Array::New(env, 0)};
   // W7 真机实测：layer 为顶层窗口 Z 序层号（可见顶层窗口越靠前层号越大），bounds 去 DWM 阴影。
-  // W8 真机实测：官方 layer = 顶层 Z 序全局位次（EnumWindows 全量，含不可见窗；越靠前越大）。
+  // W9 真机实测：官方 layer 为自顶向下 Z 序下标（越靠前越小，如 #32768 弹窗 19 < 根窗 26，
+  // 与 win.ts selectCompositePopups 的 popups.sort((a,b)=>b.layer-a.layer) 画家序一致）；
+  // owned 弹窗（含 #32768 菜单）surface_kind="owned_popup", relation="owner_chain"。
   std::vector<HWND> zOrder;
   EnumWindows([](HWND h, LPARAM lp) -> BOOL {
-    ((std::vector<HWND>*)lp)->push_back(h);
+    if (IsWindowVisible(h)) ((std::vector<HWND>*)lp)->push_back(h);
     return TRUE;
   }, (LPARAM)&zOrder);
   auto layerOf = [&](HWND h) -> int {
-    int n = (int)zOrder.size();
-    for (int i = 0; i < n; i++) if (zOrder[i] == h) return n - i;
-    return 0;
+    for (int i = 0; i < (int)zOrder.size(); i++) if (zOrder[i] == h) return i;
+    return (int)zOrder.size();
   };
-  auto pushSurface = [&](HWND hwnd, const char* relation) {
+  auto pushSurface = [&](HWND hwnd, const char* surfaceKind, const char* relation) {
     DWORD wpid = 0;
     DWORD wtid = GetWindowThreadProcessId(hwnd, &wpid);
     wchar_t cls[256]{}, title[512]{};
@@ -3450,27 +3527,30 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
     obj.Set("title", title[0] ? Napi::Value(Napi::String::New(ctx.env, Narrow(title))) : ctx.env.Null());
     obj.Set("bounds", BoundsArray(ctx.env, r.left, r.top, r.right - r.left, r.bottom - r.top));
     obj.Set("layer", Napi::Number::New(ctx.env, (double)layerOf(hwnd)));
-    obj.Set("surface_kind", Napi::String::New(ctx.env, "window"));
+    obj.Set("surface_kind", Napi::String::New(ctx.env, surfaceKind));
     obj.Set("relation", Napi::String::New(ctx.env, relation));
     ctx.surfaces.Set(ctx.surfaces.Length(), obj);
   };
-  pushSurface(root, "presentation_root");
-  // owned 同 pid 面枚举（[I] 关系名按族推断；探针环境无 owned 面出场）
+  pushSurface(root, "window", "presentation_root");
   struct OwnedCtx {
     W3EnumCtx* c;
     std::vector<HWND> hits;
   } octx{&ctx, {}};
   EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
     auto* oc = (OwnedCtx*)lp;
-    if (hwnd == oc->c->root) return TRUE;
+    if (hwnd == oc->c->root || !IsWindowVisible(hwnd)) return TRUE;
     DWORD wpid = 0;
     GetWindowThreadProcessId(hwnd, &wpid);
     if (wpid != oc->c->rootPid) return TRUE;
-    HWND owner = GetWindow(hwnd, GW_OWNER);
-    if (owner == oc->c->root && IsWindowVisible(hwnd)) oc->hits.push_back(hwnd);
+    // 沿 GW_OWNER 链检查是否归属 root（含多层子菜单/弹窗）
+    HWND cur = GetWindow(hwnd, GW_OWNER);
+    for (int depth = 0; depth < 8 && cur; depth++) {
+      if (cur == oc->c->root) { oc->hits.push_back(hwnd); return TRUE; }
+      cur = GetWindow(cur, GW_OWNER);
+    }
     return TRUE;
   }, (LPARAM)&octx);
-  for (HWND h : octx.hits) pushSurface(h, "owned_popup");
+  for (HWND h : octx.hits) pushSurface(h, "owned_popup", "owner_chain");
   // 全窗分类：candidates（同 pid 未归属）/ filtered（词表）/ decorative 汇总
   struct ClassCtx {
     W3EnumCtx* c;
@@ -3643,11 +3723,34 @@ static bool W3PmValidWindow(const Napi::CallbackInfo& info, size_t idx, HWND* ou
   *out = (h && IsWindow(h)) ? h : nullptr;
   return h != nullptr;  // 数值合法（含 0）→ 走 invalid_target；类型坏 → 抛
 }
-static bool W3ThreadHasFocus(HWND hwnd) {
-  DWORD tid = GetWindowThreadProcessId(hwnd, nullptr);
+static HWND W3FocusedChildTarget(HWND root) {
+  DWORD tid = GetWindowThreadProcessId(root, nullptr);
   GUITHREADINFO gti{};
   gti.cbSize = sizeof(gti);
-  return GetGUIThreadInfo(tid, &gti) && gti.hwndFocus != nullptr;
+  if (!GetGUIThreadInfo(tid, &gti) || !gti.hwndFocus) return nullptr;
+  HWND f = gti.hwndFocus;
+  if (f == root || GetAncestor(f, GA_ROOT) == root) return f;
+  return root;
+}
+static bool W3ThreadHasFocus(HWND hwnd) {
+  return W3FocusedChildTarget(hwnd) != nullptr;
+}
+static HWND W3ChildAtScreenPoint(HWND root, POINT screenPt, POINT* outClientPt) {
+  HWND cur = root;
+  for (int depth = 0; depth < 16; depth++) {
+    POINT cpt = screenPt;
+    ScreenToClient(cur, &cpt);
+    HWND child = ChildWindowFromPointEx(cur, cpt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+    if (!child || child == cur) {
+      if (outClientPt) *outClientPt = cpt;
+      return cur;
+    }
+    cur = child;
+  }
+  POINT cpt = screenPt;
+  ScreenToClient(cur, &cpt);
+  if (outClientPt) *outClientPt = cpt;
+  return cur;
 }
 static Napi::Value PostMessageScrollAsync(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
@@ -3672,8 +3775,10 @@ static Napi::Value PostMessageScrollAsync(const Napi::CallbackInfo& info) {
     deferred.Resolve(W3PmError(env, "invalid_direction"));
     return deferred.Promise();
   }
+  HWND target = W3FocusedChildTarget(hwnd);
+  if (!target) target = hwnd;
   int amount = (int)info[3].As<Napi::Number>().Int32Value();
-  for (int i = 0; i < (amount > 0 ? amount : 1); i++) PostMessageW(hwnd, msg, wp, 0);
+  for (int i = 0; i < (amount > 0 ? amount : 1); i++) PostMessageW(target, msg, wp, 0);
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
 }
@@ -3688,7 +3793,8 @@ static Napi::Value PostMessageKeyAsync(const Napi::CallbackInfo& info) {
     deferred.Resolve(W3PmError(env, "invalid_target"));
     return deferred.Promise();
   }
-  if (!W3ThreadHasFocus(hwnd)) {
+  HWND target = W3FocusedChildTarget(hwnd);
+  if (!target) {
     deferred.Resolve(W3PmError(env, "focus_missing"));
     return deferred.Promise();
   }
@@ -3696,39 +3802,45 @@ static Napi::Value PostMessageKeyAsync(const Napi::CallbackInfo& info) {
   std::string low;
   low.reserve(chord.size());
   for (unsigned char ch : chord) low.push_back((char)tolower(ch));
-  // W7 真机实测：带修饰键的和弦（如 ctrl+v / alt+f4）无法经 PostMessage 改变目标线程
-  // 异步按键状态，官方返回 chord_key_state_unreachable 触发 JS 层升级前台 SendInput。
-  if (low.find('+') != std::string::npos) {
-    deferred.Resolve(W3PmError(env, "chord_key_state_unreachable"));
-    return deferred.Promise();
-  }
+  // W9 真机实测：electronInputHandlers.ts 已在 JS 层对组合键拦截 chord_key_state_unreachable，
+  // 原生 postMessageKeyAsync 直调（如 "ctrl+v"、"Enter"）取尾键并向聚焦子控件 hwndFocus 投递。
+  size_t plus = low.rfind('+');
+  bool hasMod = (plus != std::string::npos);
+  std::string key = hasMod ? low.substr(plus + 1) : low;
   UINT vk = 0;
-  if (low.size() == 1 && isalnum((unsigned char)low[0])) vk = (UINT)toupper((unsigned char)low[0]);
-  else if (low == "enter" || low == "return") vk = VK_RETURN;
-  else if (low == "tab") vk = VK_TAB;
-  else if (low == "escape" || low == "esc") vk = VK_ESCAPE;
-  else if (low == "space") vk = VK_SPACE;
-  else if (low == "backspace") vk = VK_BACK;
-  else if (low == "delete" || low == "del") vk = VK_DELETE;
-  else if (low == "insert") vk = VK_INSERT;
-  else if (low == "home") vk = VK_HOME;
-  else if (low == "end") vk = VK_END;
-  else if (low == "pageup") vk = VK_PRIOR;
-  else if (low == "pagedown") vk = VK_NEXT;
-  else if (low == "up" || low == "arrowup") vk = VK_UP;
-  else if (low == "down" || low == "arrowdown") vk = VK_DOWN;
-  else if (low == "left" || low == "arrowleft") vk = VK_LEFT;
-  else if (low == "right" || low == "arrowright") vk = VK_RIGHT;
-  else if (low.size() >= 2 && low[0] == 'f') {
-    int fn = atoi(low.c_str() + 1);
+  wchar_t charToPost = 0;
+  if (key.size() == 1 && isalnum((unsigned char)key[0])) {
+    vk = (UINT)toupper((unsigned char)key[0]);
+    if (!hasMod) charToPost = (wchar_t)(unsigned char)chord.back();
+  } else if (key == "enter" || key == "return") { vk = VK_RETURN; if (!hasMod) charToPost = L'\r'; }
+  else if (key == "tab") { vk = VK_TAB; if (!hasMod) charToPost = L'\t'; }
+  else if (key == "escape" || key == "esc") vk = VK_ESCAPE;
+  else if (key == "space") { vk = VK_SPACE; if (!hasMod) charToPost = L' '; }
+  else if (key == "backspace") { vk = VK_BACK; if (!hasMod) charToPost = L'\b'; }
+  else if (key == "delete" || key == "del") vk = VK_DELETE;
+  else if (key == "insert") vk = VK_INSERT;
+  else if (key == "home") vk = VK_HOME;
+  else if (key == "end") vk = VK_END;
+  else if (key == "pageup") vk = VK_PRIOR;
+  else if (key == "pagedown") vk = VK_NEXT;
+  else if (key == "up" || key == "arrowup") vk = VK_UP;
+  else if (key == "down" || key == "arrowdown") vk = VK_DOWN;
+  else if (key == "left" || key == "arrowleft") vk = VK_LEFT;
+  else if (key == "right" || key == "arrowright") vk = VK_RIGHT;
+  else if (key.size() >= 2 && key[0] == 'f') {
+    int fn = atoi(key.c_str() + 1);
     if (fn >= 1 && fn <= 24) vk = VK_F1 + (fn - 1);
   }
   if (!vk) {
     deferred.Resolve(W3PmError(env, "invalid_key"));
     return deferred.Promise();
   }
-  PostMessageW(hwnd, WM_KEYDOWN, vk, 0);
-  PostMessageW(hwnd, WM_KEYUP, vk, 0);
+  UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+  LPARAM lpDown = 1 | ((LPARAM)scan << 16);
+  LPARAM lpUp = 1 | ((LPARAM)scan << 16) | (1LL << 30) | (1LL << 31);
+  PostMessageW(target, WM_KEYDOWN, vk, lpDown);
+  if (charToPost) PostMessageW(target, WM_CHAR, (WPARAM)charToPost, lpDown);
+  PostMessageW(target, WM_KEYUP, vk, lpUp);
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
 }
@@ -3744,12 +3856,13 @@ static Napi::Value PostMessageCharAsync(const Napi::CallbackInfo& info) {
     deferred.Resolve(W3PmError(env, "invalid_target"));
     return deferred.Promise();
   }
-  if (!W3ThreadHasFocus(hwnd)) {
+  HWND target = W3FocusedChildTarget(hwnd);
+  if (!target) {
     deferred.Resolve(W3PmError(env, "focus_missing"));
     return deferred.Promise();
   }
   std::wstring text = Widen(info[2].As<Napi::String>().Utf8Value());
-  for (wchar_t ch : text) PostMessageW(hwnd, WM_CHAR, (WPARAM)ch, 0);
+  for (wchar_t ch : text) PostMessageW(target, WM_CHAR, (WPARAM)ch, 1);
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
 }
@@ -3772,13 +3885,14 @@ static Napi::Value PostMessageClickAsync(const Napi::CallbackInfo& info) {
   int clicks = (int)info[5].As<Napi::Number>().Int32Value();
   UINT down = button == "right" ? WM_RBUTTONDOWN : WM_LBUTTONDOWN;
   UINT up = button == "right" ? WM_RBUTTONUP : WM_LBUTTONUP;
-  // 客户区坐标（[I] 官方坐标系按客户区投递推断；screen→client 转换）
-  POINT p{x, y};
-  ScreenToClient(hwnd, &p);
+  // W9：经 ChildWindowFromPointEx 递归命中子控件并转为子控件客户区坐标投递。
+  POINT p{};
+  HWND target = W3ChildAtScreenPoint(hwnd, POINT{x, y}, &p);
   LPARAM lp = MAKELPARAM(p.x, p.y);
+  WPARAM downW = button == "right" ? MK_RBUTTON : MK_LBUTTON;
   for (int i = 0; i < (clicks > 0 ? clicks : 1); i++) {
-    PostMessageW(hwnd, down, MK_LBUTTON, lp);
-    PostMessageW(hwnd, up, 0, lp);
+    PostMessageW(target, down, downW, lp);
+    PostMessageW(target, up, 0, lp);
   }
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
@@ -3800,17 +3914,19 @@ static Napi::Value PostMessageDragAsync(const Napi::CallbackInfo& info) {
              (LONG)info[3].As<Napi::Number>().Int32Value()};
   POINT to{(LONG)info[4].As<Napi::Number>().Int32Value(),
            (LONG)info[5].As<Napi::Number>().Int32Value()};
-  ScreenToClient(hwnd, &from);
-  ScreenToClient(hwnd, &to);
-  PostMessageW(hwnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(from.x, from.y));
-  PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(from.x, from.y));
+  POINT cFrom{};
+  HWND target = W3ChildAtScreenPoint(hwnd, from, &cFrom);
+  POINT cTo = to;
+  ScreenToClient(target, &cTo);
+  PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(cFrom.x, cFrom.y));
+  PostMessageW(target, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(cFrom.x, cFrom.y));
   int steps = 8;
   for (int i = 1; i <= steps; i++) {
-    LONG x = from.x + (to.x - from.x) * i / steps;
-    LONG y = from.y + (to.y - from.y) * i / steps;
-    PostMessageW(hwnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y));
+    LONG x = cFrom.x + (cTo.x - cFrom.x) * i / steps;
+    LONG y = cFrom.y + (cTo.y - cFrom.y) * i / steps;
+    PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y));
   }
-  PostMessageW(hwnd, WM_LBUTTONUP, 0, MAKELPARAM(to.x, to.y));
+  PostMessageW(target, WM_LBUTTONUP, 0, MAKELPARAM(cTo.x, cTo.y));
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
 }
@@ -4104,15 +4220,42 @@ static Napi::Value ScrollElement(const Napi::CallbackInfo& info) {
     el = ResolveRefToElement(*pr);
   }
   if (!el) return AxErrorResult(env, "invalid_element");
-  IUIAutomationScrollItemPattern* sp = nullptr;
+  // W9 真机实测：优先走 IUIAutomationScrollPattern::Scroll（可滚动容器/记事本 Edit），
+  // 不可滚或无 ScrollPattern 时回退 ScrollItemPattern::ScrollIntoView()。
+  int amount = (int)info[2].As<Napi::Number>().Int32Value();
+  if (amount <= 0) amount = 1;
+  if (amount > 50) amount = 50;
   Napi::Value result;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
-                                        __uuidof(IUIAutomationScrollItemPattern), (void**)&sp)) && sp) {
-    sp->ScrollIntoView();
-    sp->Release();
-    result = OkResult(env);
-  } else {
-    result = AxErrorResult(env, "action_unsupported");
+  bool done = false;
+  IUIAutomationScrollPattern* scrollPat = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollPatternId,
+                                        __uuidof(IUIAutomationScrollPattern), (void**)&scrollPat)) && scrollPat) {
+    BOOL canScroll = FALSE;
+    ScrollAmount hAmt = ScrollAmount_NoAmount, vAmt = ScrollAmount_NoAmount;
+    if (dir == "up") { scrollPat->get_CurrentVerticallyScrollable(&canScroll); vAmt = ScrollAmount_SmallDecrement; }
+    else if (dir == "down") { scrollPat->get_CurrentVerticallyScrollable(&canScroll); vAmt = ScrollAmount_SmallIncrement; }
+    else if (dir == "left") { scrollPat->get_CurrentHorizontallyScrollable(&canScroll); hAmt = ScrollAmount_SmallDecrement; }
+    else if (dir == "right") { scrollPat->get_CurrentHorizontallyScrollable(&canScroll); hAmt = ScrollAmount_SmallIncrement; }
+    if (canScroll) {
+      HRESULT hr = S_OK;
+      for (int i = 0; i < amount; i++) {
+        hr = scrollPat->Scroll(hAmt, vAmt);
+        if (FAILED(hr)) break;
+      }
+      if (SUCCEEDED(hr)) { result = OkResult(env); done = true; }
+    }
+    scrollPat->Release();
+  }
+  if (!done) {
+    IUIAutomationScrollItemPattern* sp = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
+                                          __uuidof(IUIAutomationScrollItemPattern), (void**)&sp)) && sp) {
+      sp->ScrollIntoView();
+      sp->Release();
+      result = OkResult(env);
+    } else {
+      result = AxErrorResult(env, "action_unsupported");
+    }
   }
   el->Release();
   return result;
@@ -4178,8 +4321,7 @@ static Napi::Value CaptureWindowPngCompositeAsync(const Napi::CallbackInfo& info
       bv[i] = e.As<Napi::Number>().DoubleValue();
     }
     if (allNum) {
-      RECT r{};
-      GetWindowRect(hwnd, &r);
+      RECT r = GetExtendedWindowRect(hwnd);
       boundsOk = bv[0] == r.left && bv[1] == r.top &&
                  bv[2] == (r.right - r.left) && bv[3] == (r.bottom - r.top);
     }

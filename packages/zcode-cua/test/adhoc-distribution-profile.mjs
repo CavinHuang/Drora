@@ -98,6 +98,22 @@ assert.ok(
 rmSync(launchArgsHome, { recursive: true, force: true });
 console.log("B. launcher arg fold OK");
 
+// —— B2. 引擎 runtime.ts 懒复活链路（路线 A 对称校验，2026-12-01 全栈审查补齐）——
+// 静态钉死 runtime.js 的两处路线 A 透传，避免后续同步官方 runtime 时再次丢失，导致打包态
+// Helper 300s 闲置自灭后 agent 侧懒复活必败（ensureInstalled 验签失败 / launchHelperApp exit 2）。
+{
+  const { readFileSync } = await import("node:fs");
+  const runtimeSrc = readFileSync(resolve(packageRoot, "runtime.js"), "utf8");
+  assert.ok(
+    runtimeSrc.includes('env.DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1"') &&
+      runtimeSrc.includes("allowUnsignedDistribution: true") &&
+      runtimeSrc.includes("DRORA_CUA_HELPER_EMBEDDED_BUILD_ID") &&
+      runtimeSrc.includes("DRORA_CUA_HELPER_EMBEDDED_VERSION"),
+    "runtime.js ensureStandaloneHelperLaunched & launchHelperApp carry Route-A adhoc passthrough",
+  );
+  console.log("B2. runtime lazy-revival Route-A passthrough OK");
+}
+
 // —— C. 生产形态 E2E ——
 const runE2E = process.env.CUA_ADHOC_PROFILE_E2E !== "0";
 const helperApp = resolve(

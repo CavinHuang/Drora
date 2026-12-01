@@ -1913,3 +1913,15 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 ### 落地记录（2026-12-01 午，集成分支；台账 96）
 
 - 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。
+
+## 台账 97：全栈 CUA 对齐深度审查、路线 A 懒复活补齐、`R1.3` 过期单测退役（2026-12-01 登记）
+
+- **用户指令（原话）**：「node 单测 R1.3 ×2 删除吧，你可以帮我安装win11，并且在安装过程你再继续审查当前是否完整的对齐zcode原版的实现」。
+- **R1.3 过期单测退役**：删除 `packages/services/test/cuaStandaloneStatusLaunchProduction.node-test.mjs`（整个回归建立在 R10 已退役的 `writeOneShotHelperTokenFile`／`--token-file` 模型上）；`pnpm test:unit:node` 由 368（fail 2）转为 **366 项 0 fail**，基线红归零。
+- **全栈对齐审查结论（对照官方 4.0.0 `app.asar` + `ZCode.app` + 上游 `a4b444514`）**：
+  - `packages/ui`（12 文件）：与官方 4.0.0 逐行为一致（纯品牌改名＋2 个 UA 探测函数加 `export`）。
+  - `packages/desktop/src/main/`（10 文件）：9 个纯品牌改名；`desktopCuaHelperInstaller.ts` 仅含 Drora 数据根、随包 Info.plist 身份读取与路线 A `allowUnsignedDistribution`。
+  - `apps/drora-cli/packages/{core,bootstrap,node-repl-host,zcode-cua-plugin}`：与官方 4.0.0 行为一致；`zcode-cua-plugin` 的 `SKILL.md`／`docs/computer-use.md`／`computer-use-client.mjs`／`check-sdk.mjs`／`plugin.json` 与官方 4.0.0 逐字节一致。
+  - `packages/services/src/cua-permission-broker/`：除 `windowsCuaDevRuntime.ts`（`isRootPhysicallyBound` macOS `/var` symlink 修复＋`droraCuaRuntime` 契约名两端对齐）与 `cuaLazyPreLaunch.ts`／`drora-extensions/cuaAgentEnvironment.ts`（保持官方同款稳定 socket 契约并有独立回归锁定）外，其余 8 个文件均为纯品牌改名。
+  - **审查抓到并修复两处真实缺口（`packages/zcode-cua/src/runtime.ts`）**：打包态 adhoc 分发（`DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1`、`ZCODE_RUNTIME_ENV=production`）下，agent 侧懒复活链 ①`ensureStandaloneHelperLaunched` 走随包分支未透传 `allowUnsignedDistribution`／`DRORA_CUA_HELPER_EMBEDDED_BUILD_ID`／`_VERSION`，`ensureInstalled()` 按 TeamID 门验签必败；②`launchHelperApp` 未检查 `DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1"`，Helper 300s 闲置自灭后懒复活漏传双逃生旗必 `exit(2)`。两处已补齐并作为 `route-a` 有意分歧登记进 `parity-engine-js-baseline.json`（引擎 EQUAL 598 / DIFF 7 有意 / 0 / 0），另清理同文件末尾死函数 `bnAlias`、`adhoc-distribution-profile.mjs` 新增 B2 回归锁。
+- **门禁与落地**：见提交后验证记录与会话记忆。

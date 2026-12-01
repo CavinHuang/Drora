@@ -199,9 +199,19 @@ async function ensureStandaloneHelperLaunched(socketPath, env, options = {}) {
     const bundledDevAppPath = env.ZCODE_CUA_BUNDLED_HELPER_APP_PATH?.trim();
     if (bundledDevAppPath && existsSync(bundledDevAppPath)) {
         const { createCuaHelperInstaller: createCuaHelperInstaller2 } = await import("./broker/server/helperInstaller.js");
+        // Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，
+        // agent 侧懒复活同样须透传 allowUnsignedDistribution 与随包构建身份，否则 ensureInstalled()
+        // 在 ZCODE_RUNTIME_ENV=production 下按官方 TeamID 门验签必败（与 desktopCuaHelperInstaller／
+        // services createDefaultCuaProductHelper 同口径）。
+        const adhocDistribution = env.DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1";
+        const embeddedBuildId = env.DRORA_CUA_HELPER_EMBEDDED_BUILD_ID?.trim();
+        const embeddedVersion = env.DRORA_CUA_HELPER_EMBEDDED_VERSION?.trim();
         const refreshed = await createCuaHelperInstaller2({
             env,
-            bundledAppPath: bundledDevAppPath
+            bundledAppPath: bundledDevAppPath,
+            ...embeddedBuildId ? { embeddedBuildId } : {},
+            ...embeddedVersion ? { version: embeddedVersion } : {},
+            ...adhocDistribution ? { allowUnsignedDistribution: true } : {}
         }).ensureInstalled();
         await launchHelperApp(refreshed, socketPath, env);
         return;
@@ -228,7 +238,10 @@ async function launchHelperApp(appPath, socketPath, env) {
         // dev runtime 的 Helper 是开发签名（stable dev identity / adhoc），不带成对 escape 会被
         // helperMain 的 launcher 签名校验拒启动——起来即退，SDK 侧只见 broker_not_accepting
         // 重试全败（2026-09-10 链④事故）。与设置页的 escape 成对口径一致；产品链不受影响。
-        ...isCuaLocalDevelopmentRuntime(env) ? { allowUnsignedLauncherLocalDev: true, allowExternalBrokerClientLocalDev: true } : {},
+        // Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，
+        // agent 侧懒复活与 CuaHelperHost.doStart／buildStandaloneCuaHelperLaunchArgs 同口径，
+        // 必须成对带上逃生旗，否则 Helper 闲置自灭后 agent 懒复活必 exit(2)。
+        ...isCuaLocalDevelopmentRuntime(env) || env.DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1" ? { allowUnsignedLauncherLocalDev: true, allowExternalBrokerClientLocalDev: true } : {},
         // 实验开关（默认关）：键盘 bracket 收尾不投撤销记录。判定收在 helperConstants，
         // 因为这条懒启动路径与 cuaHelperHost 是两份并行实现（#29）—— 2026-09-15 我只改了后者，
         // dev 实际走的是这条，于是 argv 里根本没有该参数、实验静默不生效。用传入的 env 而不是
@@ -292,8 +305,4 @@ async function ensureWindowsHelperForked(socketPath, env, spawnImpl) {
     }
     catch {
     }
-}
-/** 直发 Helper（官方 launchHelperApp 逐语义还原：buildHelperOpenArgs 构造 + open 5s，失败静默交后续连接错误）。 */
-async function bnAlias(env) {
-    return isCuaLocalDevelopmentRuntime(env);
 }

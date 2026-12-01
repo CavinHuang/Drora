@@ -145,7 +145,7 @@
 | `identity` | 用户数据目录 `~/.zcode` → `~/.drora`（`resolveZcodeHome` 一类） | 台账 79（用户裁定数据一律进 `.drora`） |
 | `build-profile` | `ZCODE_CUA_HELPER_BUILD_ID` 的来源：官方在 bundle 里已折叠成字面量，本仓走构建期 define | 本仓 CI 注入；对照时 define 成锚里的值即相等 |
 | `layout` | 服务端模块副本不在引擎包里（本仓由 Helper 包提供） | 台账 66／87 的包划分（SDK 不反向依赖 Helper） |
-| `route-a` | `resolveCuaHelperInstallPlan`：显式 `allowUnsignedDistribution` 让产品态走 `allowUnsignedLocalDev` 校验 | Drora 的随包 Helper 是 adhoc 签名（没有官方 TeamID）；`specs/mac-cua-helper-app-alignment.md` §七.0 路线 A。官方 4.0.0 两份发行包里都没有这个选项 |
+| `route-a` | `resolveCuaHelperInstallPlan`（`allowUnsignedDistribution`）、`ensureStandaloneHelperLaunched`（随包分支透传 `allowUnsignedDistribution`／`DRORA_CUA_HELPER_EMBEDDED_BUILD_ID`／`_VERSION`）、`launchHelperApp`（`DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1"` 时成对传逃生旗） | Drora 的随包 Helper 是 adhoc 签名（没有官方 TeamID）；`specs/mac-cua-helper-app-alignment.md` §七.0 路线 A。2026-12-01 全栈审查发现 `runtime.ts` 懒复活两处漏传：打包态 Helper 300s 闲置自灭后 agent 侧懒复活必败，已补齐并入基线（引擎 EQUAL 598 / DIFF 7 有意） |
 | `passthrough` | `createCuaHelperInstaller` 把 `embeddedBuildId`／`version`／`allowUnsignedDistribution` 透传进默认安装计划（官方只传 env 与 bundledAppPath） | 同 spec §六：桌面包装层从随包 .app 的 Info.plist 读出的真实构建身份要进安装期望；官方靠调用方自备 `plan`，本仓的桌面侧（`desktopCuaHelperInstaller.ts`、services `node.ts`）按透传写 |
 | `version` | `resolveCuaHelperRuntimeVersion`：打包态优先取显式注入的随包 Helper 版本 | 官方 Helper 版本恒等于应用版本；Drora 不一定相同（同 spec §六） |
 | `build-id` | `ZCODE_CUA_HELPER_BUILD_ID` 来自构建期 define `__ZCODE_CUA_HELPER_BUILD_ID__`（dev 为空串），官方 bundle 里已折叠成字面量 | 本仓由 CI 注入；dev 态为空串才让 `resolveExpectedCuaHelperBuildId` 的 dev runtime env 覆盖可达（旧稿把字面量写死后不得不把官方的 `embeddedBuildId.trim() \|\| runtimeOverride` 翻过来，现在顺序回官方） |

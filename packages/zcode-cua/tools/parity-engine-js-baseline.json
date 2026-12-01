@@ -26,6 +26,16 @@
       "category": "intentional",
       "reason": "Drora 有意分歧：官方源码写 CJS 的 require(\"os\")，靠宿主 bundle 顶部注入的 require；本仓包的 ESM 产物要能被直接 import，写成等价的 createRequire(import.meta.url)(\"os\")",
       "fingerprint": "be06ad1ca8ef9a253cca5eed9836a9172594791523f610713dc8990b1cfd348a"
+    },
+    "DIFF:ensureStandaloneHelperLaunched": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，agent 侧懒复活同样须把 allowUnsignedDistribution 与随包构建身份（DRORA_CUA_HELPER_EMBEDDED_BUILD_ID／_VERSION）透传给 createCuaHelperInstaller，否则 ZCODE_RUNTIME_ENV=production 下 ensureInstalled() 按官方 TeamID 门验签必败；specs/mac-cua-helper-app-alignment.md §七.0 路线 A",
+      "fingerprint": "383bd8d4d9bb59b74d3f66b977fb639b917c7afd46c05588e4d7b4af28b6e217"
+    },
+    "DIFF:launchHelperApp": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，agent 侧懒复活与 CuaHelperHost.doStart／buildStandaloneCuaHelperLaunchArgs 同口径，必须成对带上 allowUnsignedLauncherLocalDev 与 allowExternalBrokerClientLocalDev 逃生旗，否则 Helper 闲置自灭后 agent 懒复活必 exit(2)；specs/mac-cua-helper-app-alignment.md §七.0 路线 A",
+      "fingerprint": "30b80efcfd361d84d20544e3a1ee260d9866b5f453890a10370267a2576c5ad0"
     }
   }
 }

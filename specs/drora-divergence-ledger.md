@@ -2021,4 +2021,10 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 
 ### 落地记录（2026-12-02，集成分支；台账 101）
 
-- 待填：最终提交 SHA、CI run ID、x64 / arm64 成品 SHA-256 与真机双端实测数据。
+- **首推 `078015bc1`（CI run `46729796775`）**：
+  - 首轮两条 addon 轨在 `Install dependencies` 即失败：根 `prepare` → `pnpm build:cua` → `packages/zcode-cua` 的 `tsc` 报 `TS6231 Could not resolve the path 'D:/.pnpm-store/v10/files/e5/8387…'`（`Entry point of type library 'node' … packageId '@types/node/index.d.ts@25.6.0'`）。同一 commit、同一 runner 镜像（`windows-2022` `20261123.376.1`）的 `Desktop bundles (windows-2022)` 作业用同一安装命令成功，W9b 同轨亦成功，判定为 hosted runner 单机环境上 `pnpm install` 的瞬态故障（非 W10 改动所致）；`gh run rerun --failed` 后两轨安装均过。
+  - 重跑后 **arm64 轨全绿**：`windows-2022` 上 VS 2022 Enterprise MSVC `14.44.35207` `HostX64\arm64\CL.exe` 交叉编译（`Microsoft.VisualStudio.Component.VC.Tools.ARM64` 镜像预装，未触发安装），Windows SDK `10.0.26100.0` `um\arm64`，产物 570,880 B / PE `0xaa64`，PE 门禁 7/7。
+  - 重跑后 **x64 轨**：编译（10 TU，`/std:c++17 /W4`）、PE 门禁（470,016 B / `0x8664`，12 DLL）与 97 导出门禁均过，但在新增步骤 `Helper runtime unit + W3 delivery machinery regressions` 失败（见修复 1）。
+  - macOS 两作业首轮因 hosted runner 容量被取消（注解 "The job was not acquired by Runner of type hosted even after multiple attempts"，`steps: []` 未启动），重跑后均绿。
+- **修复 1（CRLF 平台敏感测试，`packages/zcode-cua-helper/test/in-process-restoration.test.mjs`）**：`logger body matches the private helperMain copy…` 用例以 `\n` 字面量归一化两份 `.ts` 源的函数体；两份源在 `.gitattributes` 未声明 eol（`git ls-files --eol` 为 `attr/`），Windows CI 以 `core.autocrlf=true` 检出为 CRLF，`getText()` 带 `\r\n` 使两条归一化替换全部落空，仅空白不同的两份源被判不等（CI 实证差异仅 `debug: () => {\r\n    }` vs `debug: () => {}` 与尾逗号）。该测试此前只在 macOS/Linux 运行，W10 把它首次接入 x64 轨才暴露。修复：归一化前先把 `\r\n` 统一为 `\n`；本机三态复现（LF 原样 / CRLF 现状 / CRLF 修复后）`equal=true/false/true`，断言语义不变。
+- **修复 2（第三方头 `/W4` 告警，`src/win/ax_win_shared.h`）**：两架构编译各 9 TU 均报 `napi-inl.h(1054,5)/(1069,5): warning C4127: conditional expression is constant`。根因是 node-addon-api 7.1.1 在 `NAPI_DISABLE_CPP_EXCEPTIONS` 下把 `NAPI_THROW_IF_FAILED` 展开为 `if ((status) != napi_ok) {…}`（`napi.h:101-105`），`napi-inl.h:1054/:1069` 以常量 `napi_invalid_arg` 传入；属上游头固有形态而非本工程代码问题（除此之外两架构 0 告警 0 错误 0 链接告警）。按规格 §6 Layer 1「0 告警」要求，仅在 `#include <napi.h>` 期间以 `#pragma warning(push)/disable(4127)/pop` 屏蔽（`_MSC_VER` 守卫），本工程代码仍受 `/W4` 全量约束。

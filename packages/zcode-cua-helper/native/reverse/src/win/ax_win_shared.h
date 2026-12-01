@@ -15,7 +15,21 @@
 #define NOMINMAX
 #endif
 
+// 第三方头告警隔离（W10，CI run 46729796775 x64/arm64 轨实证）：
+// node-addon-api 7.1.1 在 NAPI_DISABLE_CPP_EXCEPTIONS 下把 NAPI_THROW_IF_FAILED 展开为
+// `if ((status) != napi_ok) {…}`（napi.h:101-105），而 napi-inl.h:1054 / :1069 以常量
+// napi_invalid_arg 传入，/W4 必报 C4127「conditional expression is constant」——每个实例化
+// String::New 的 TU 各 2 条，属上游头文件固有形态而非本工程代码问题。规格 §6 Layer 1 要求
+// x64/arm64 编译 0 告警，故仅在包含第三方头期间屏蔽该告警，弹出后立即恢复；本工程自身代码
+// 仍受 /W4 全量约束（CI 实测：除此之外两架构 0 告警 0 错误）。
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4127)
+#endif
 #include <napi.h>
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 #include <windows.h>
 #include <unknwn.h>

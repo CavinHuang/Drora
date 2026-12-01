@@ -28,6 +28,8 @@
 #include <dwmapi.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <wincodec.h>
+#include <condition_variable>
 
 // WinRT Graphics.Capture 管线(与原版同源:Windows SDK 10.0.26100 cppwinrt)
 #include <winrt/Windows.Foundation.h>
@@ -53,6 +55,7 @@
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "uiautomationcore.lib")
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "windowscodecs.lib")
 
 // ============================================================================
 // 基础工具
@@ -150,8 +153,55 @@ static uint32_t Adler32(const uint8_t* data, size_t len) {
   return (b << 16) | a;
 }
 
+// W7：优先用 Windows 内置 WIC（GUID_ContainerFormatPng）输出真压缩 PNG（较 stored-block 体积降 ~500 倍，
+// 对齐官方 52KB/1.7MB 量级）；COM/WIC 不可用时无缝回退既有 stored-block 编码器。
+static std::optional<std::vector<uint8_t>> EncodePngWic(const uint8_t* bgra, size_t width, size_t height, size_t stride) {
+  if (!bgra || width == 0 || height == 0 || width > 16384 || height > 16384) return std::nullopt;
+  IWICImagingFactory* factory = nullptr;
+  HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
+  if (hr == CO_E_NOTINITIALIZED) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
+  }
+  if (FAILED(hr) || !factory) return std::nullopt;
+  IStream* stream = nullptr;
+  IWICBitmapEncoder* encoder = nullptr;
+  IWICBitmapFrameEncode* frame = nullptr;
+  std::optional<std::vector<uint8_t>> result;
+  do {
+    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) || !stream) break;
+    if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) || !encoder) break;
+    if (FAILED(encoder->Initialize(stream, WICBitmapEncoderNoCache))) break;
+    if (FAILED(encoder->CreateNewFrame(&frame, nullptr)) || !frame) break;
+    if (FAILED(frame->Initialize(nullptr))) break;
+    if (FAILED(frame->SetSize((UINT)width, (UINT)height))) break;
+    WICPixelFormatGUID pf = GUID_WICPixelFormat32bppBGRA;
+    if (FAILED(frame->SetPixelFormat(&pf))) break;
+    if (!IsEqualGUID(pf, GUID_WICPixelFormat32bppBGRA)) break;
+    if (FAILED(frame->WritePixels((UINT)height, (UINT)stride, (UINT)(stride * height), (BYTE*)bgra))) break;
+    if (FAILED(frame->Commit())) break;
+    if (FAILED(encoder->Commit())) break;
+    HGLOBAL hg = nullptr;
+    if (FAILED(GetHGlobalFromStream(stream, &hg)) || !hg) break;
+    STATSTG st{};
+    SIZE_T sz = SUCCEEDED(stream->Stat(&st, STATFLAG_NONAME)) ? (SIZE_T)st.cbSize.QuadPart : GlobalSize(hg);
+    if (sz > 8) {
+      if (const auto* ptr = (const uint8_t*)GlobalLock(hg)) {
+        result.emplace(ptr, ptr + sz);
+        GlobalUnlock(hg);
+      }
+    }
+  } while (false);
+  if (frame) frame->Release();
+  if (encoder) encoder->Release();
+  if (stream) stream->Release();
+  factory->Release();
+  return result;
+}
+
 // rows: BGRA 自顶向下;返回 PNG Buffer
 static std::vector<uint8_t> EncodePng(const uint8_t* bgra, size_t width, size_t height, size_t stride) {
+  if (auto wic = EncodePngWic(bgra, width, height, stride); wic && !wic->empty()) return *wic;
   std::vector<uint8_t> raw;
   raw.reserve((width * 4 + 1) * height);
   for (size_t y = 0; y < height; y++) {
@@ -251,6 +301,15 @@ static std::wstring QueryWindowAumid(HWND hwnd) {
 }
 
 
+static RECT GetExtendedWindowRect(HWND hwnd) {
+  RECT r{};
+  if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) ||
+      (r.right - r.left <= 0 && r.bottom - r.top <= 0)) {
+    GetWindowRect(hwnd, &r);
+  }
+  return r;
+}
+
 static std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
   std::vector<WindowEntry> list;
   struct Ctx {
@@ -266,8 +325,10 @@ static std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
         // Overlay 差集实证）；listApplications 仍滤除两系（官方 apps 无
         // PixPin/ZCode/svchost 条目实证——三轮差集均为 WS_EX_LAYERED 浮窗）。
         if (!c->filter_cloaked) {
+          // W7 真机实测：Win11 控制台窗口（cmd.exe ConsoleWindowClass）带 WS_EX_LAYERED |
+          // WS_EX_APPWINDOW（0x000C0110），官方 listApplications 收录它而滤除浮窗覆盖层。
           LONG_PTR exL = GetWindowLongW(hwnd, GWL_EXSTYLE);
-          if ((exL & WS_EX_TOOLWINDOW) || (exL & WS_EX_LAYERED)) return TRUE;
+          if ((exL & WS_EX_TOOLWINDOW) || ((exL & WS_EX_LAYERED) && !(exL & WS_EX_APPWINDOW))) return TRUE;
         }
         if (c->filter_cloaked) {
           int cloaked = 0;
@@ -293,7 +354,10 @@ static std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
         DWORD pid = 0;
         GetWindowThreadProcessId(hwnd, &pid);
         e.pid = pid;
-        GetWindowRect(hwnd, &e.rect);
+        // W7 真机实测：官方 CaptureApp / ScreenCaptureProbeWindows / listWindows 统一使用
+        // DWMWA_EXTENDED_FRAME_BOUNDS 去 11px DWM 阴影，确保 capture_app(include_screenshot:true)
+        // 传给 captureWindowPngVerifiedAsync 的 expectedBounds 精确一致。
+        e.rect = GetExtendedWindowRect(hwnd);
         c->list->push_back(std::move(e));
         return TRUE;
       },
@@ -1257,7 +1321,37 @@ static Napi::Value SelectText(const Napi::CallbackInfo& info) {
     el = ResolveRefToElement(*ref);
   }
   if (!el) return AxErrorResult(env, "invalid_element");
+  // W7 真机实测：官方 SelectText 走 IUIAutomationTextPattern；不支持 TextPattern 或
+  // SupportedTextSelection_None（如经典记事本 Edit）返回 {ok:false, axError:"action_unsupported"}。
+  IUIAutomationTextPattern* tp = nullptr;
+  if (FAILED(el->GetCurrentPatternAs(UIA_TextPatternId, __uuidof(IUIAutomationTextPattern), (void**)&tp)) || !tp) {
+    el->Release();
+    return AxErrorResult(env, "action_unsupported");
+  }
+  SupportedTextSelection selMode = SupportedTextSelection_None;
+  if (FAILED(tp->get_SupportedTextSelection(&selMode)) || selMode == SupportedTextSelection_None) {
+    tp->Release();
+    el->Release();
+    return AxErrorResult(env, "action_unsupported");
+  }
+  IUIAutomationTextRange* range = nullptr;
+  if (FAILED(tp->get_DocumentRange(&range)) || !range) {
+    tp->Release();
+    el->Release();
+    return AxErrorResult(env, "action_unsupported");
+  }
+  int start = info[1].As<Napi::Number>().Int32Value();
+  int length = info[2].As<Napi::Number>().Int32Value();
+  int moved = 0;
+  range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1, &moved);
+  if (start > 0) range->MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, start, &moved);
+  range->MoveEndpointByRange(TextPatternRangeEndpoint_End, range, TextPatternRangeEndpoint_Start);
+  if (length > 0) range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, length, &moved);
+  HRESULT selHr = range->Select();
+  range->Release();
+  tp->Release();
   el->Release();
+  if (FAILED(selHr)) return AxErrorResult(env, "action_unsupported");
   return OkResult(env);
 }
 
@@ -1924,7 +2018,11 @@ static Napi::Value ScreenCaptureProbeWindows(const Napi::CallbackInfo& info) {
 #include <shlguid.h>  // BHID_EnumItems / CLSID_ShellLink（ShObjIdl_core.h 不含 ShlGuid.h，
                      // 需显式引入；前置 initguid.h 使 DEFINE_GUID 在本翻译单元物化定义，免 uuid.lib 依赖）
 #include <winver.h>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <map>
+#include <memory>
 #pragma comment(lib, "version.lib")
 // （include/pragma 置于实现块顶部而非锁区文件头：锁区前体为 0.5.13/0.6.3 语义
 //  底座字节锁，W1 只经生成器追加，不动锁区。winver/version/shlguid/map 仅本块消费。）
@@ -2472,16 +2570,16 @@ static Napi::Value GhostSessionTurnEnd(const Napi::CallbackInfo& info) {
   return Napi::Boolean::New(env, true);
 }
 static Napi::Value GhostState(const Napi::CallbackInfo& info) {
-  // [E] 8 键（win 官方形态；mac 同族为 23 键——win 渲染后端缺省下的降维 state）
+  // [E] 8 键（win 官方形态；W7 真机对齐官方键序：ready, enabled, shown, ripples, multiCursorEnabled, sessionCount, displayGeneration, groups）
   Napi::Env env = info.Env();
   auto r = Napi::Object::New(env);
+  r.Set("ready", Napi::Boolean::New(env, g_w2GhostReady));
   r.Set("enabled", Napi::Boolean::New(env, g_w2GhostEnabled));
   r.Set("shown", Napi::Boolean::New(env, false));
-  r.Set("multiCursorEnabled", Napi::Boolean::New(env, true));
-  r.Set("displayGeneration", Napi::Number::New(env, 1));
-  r.Set("sessionCount", Napi::Number::New(env, 0));
-  r.Set("ready", Napi::Boolean::New(env, g_w2GhostReady));
   r.Set("ripples", Napi::Number::New(env, 0));
+  r.Set("multiCursorEnabled", Napi::Boolean::New(env, true));
+  r.Set("sessionCount", Napi::Number::New(env, 0));
+  r.Set("displayGeneration", Napi::Number::New(env, 1));
   r.Set("groups", Napi::Object::New(env));
   return r;
 }
@@ -2611,65 +2709,189 @@ static Napi::Value GhostPaletteSelftest(const Napi::CallbackInfo& info) {
 struct W2PasteToken {
   bool active = true;
   bool dispatched = false;
-  std::wstring savedText;
   bool hadText = false;
+  std::wstring savedText;
+  std::wstring payloadText;
+  std::wstring payloadFormat;
+  DWORD expectedReaderPid = 0;
+  HWND ownerHwnd = nullptr;
+  std::thread pumpThread;
+  int reads = 0;
+  int readsBeforeDispatch = 0;
+  DWORD readerPid = 0;
+  int refusedReads = 0;
+  int unverifiedReads = 0;
+  ULONGLONG startTick = 0;
+  ULONGLONG lastReadTick = 0;
+  std::mutex mtx;
+  std::condition_variable cv;
 };
-static std::map<int, W2PasteToken> g_w2PasteTokens;
+static std::map<int, std::shared_ptr<W2PasteToken>> g_w2PasteTokens;
 static std::mutex g_w2PasteMutex;
 static int g_w2PasteNextToken = 0;
-static UINT g_w2OwnerFormat = 0;
+static UINT g_w2HtmlFormat = 0;
+static std::atomic<bool> g_w2PasteClassRegistered{false};
 
-// begin 的接管动作（worker 线程执行；[S] async 资源名 "ProvidedPasteBeginWorker"）
-static int W2TakeOverClipboard(std::wstring* savedText) {
-  // 返回 token（>0 成功；0 = 接管失败）。保存文本 → Empty → 仅置 owner 标记
-  //（[E] 接管态读文本 invalid_data——文本格式被清空，仅注册格式在场）
-  bool hadText = false;
-  if (!OpenClipboard(nullptr)) return 0;
-  if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
-    HANDLE h = GetClipboardData(CF_UNICODETEXT);
-    if (h) {
-      if (auto* w = (const wchar_t*)GlobalLock(h)) {
-        if (savedText) *savedText = w;
-        hadText = true;
+static std::string W2BuildCfHtml(const std::string& utf8Html) {
+  const std::string headerTmpl =
+      "Version:0.9\r\nStartHTML:0000000000\r\nEndHTML:0000000000\r\n"
+      "StartFragment:0000000000\r\nEndFragment:0000000000\r\n";
+  const std::string pre = "<html><body><!--StartFragment-->";
+  const std::string post = "<!--EndFragment--></body></html>";
+  size_t startHtml = headerTmpl.size();
+  size_t startFrag = startHtml + pre.size();
+  size_t endFrag = startFrag + utf8Html.size();
+  size_t endHtml = endFrag + post.size();
+  char hdr[160];
+  snprintf(hdr, sizeof(hdr),
+           "Version:0.9\r\nStartHTML:%010zu\r\nEndHTML:%010zu\r\n"
+           "StartFragment:%010zu\r\nEndFragment:%010zu\r\n",
+           startHtml, endHtml, startFrag, endFrag);
+  return std::string(hdr) + pre + utf8Html + post;
+}
+
+static LRESULT CALLBACK W2ProvidedPasteWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+  auto* tok = (W2PasteToken*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+  if (msg == WM_NCCREATE) {
+    auto* cs = (CREATESTRUCTW*)lParam;
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+    return TRUE;
+  }
+  if (msg == WM_RENDERFORMAT && tok) {
+    UINT fmt = (UINT)wParam;
+    HWND opener = GetOpenClipboardWindow();
+    DWORD rpid = 0;
+    if (opener) GetWindowThreadProcessId(opener, &rpid);
+    // 同进程 readClipboardTextAsync 在接管态读文本必须拿不到数据（对齐官方 invalid_data 探针）
+    if (rpid == GetCurrentProcessId()) return 0;
+    std::lock_guard<std::mutex> lk(tok->mtx);
+    if (!tok->active) return 0;
+    if (tok->expectedReaderPid > 0 && rpid != 0 && rpid != tok->expectedReaderPid) {
+      tok->refusedReads++;
+      tok->cv.notify_all();
+      return 0;
+    }
+    bool supplied = false;
+    if (fmt == CF_UNICODETEXT) {
+      SIZE_T bytes = (tok->payloadText.size() + 1) * sizeof(wchar_t);
+      HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+      if (h) {
+        memcpy(GlobalLock(h), tok->payloadText.c_str(), bytes);
         GlobalUnlock(h);
+        if (SetClipboardData(CF_UNICODETEXT, h)) supplied = true;
+        else GlobalFree(h);
+      }
+    } else if (g_w2HtmlFormat && fmt == g_w2HtmlFormat && tok->payloadFormat == L"html") {
+      std::string cf = W2BuildCfHtml(Narrow(tok->payloadText));
+      HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, cf.size() + 1);
+      if (h) {
+        memcpy(GlobalLock(h), cf.c_str(), cf.size() + 1);
+        GlobalUnlock(h);
+        if (SetClipboardData(g_w2HtmlFormat, h)) supplied = true;
+        else GlobalFree(h);
       }
     }
-  }
-  (void)hadText;
-  EmptyClipboard();
-  if (!g_w2OwnerFormat)
-    g_w2OwnerFormat = RegisterClipboardFormatW(L"ZCodeCuaProvidedPasteOwner");
-  if (g_w2OwnerFormat) {
-    HGLOBAL marker = GlobalAlloc(GMEM_MOVEABLE, 8);
-    if (marker) {
-      memcpy(GlobalLock(marker), "W2PBMKR", 8);
-      GlobalUnlock(marker);
-      if (!SetClipboardData(g_w2OwnerFormat, marker)) GlobalFree(marker);
+    if (supplied) {
+      tok->reads++;
+      if (!tok->dispatched) tok->readsBeforeDispatch++;
+      if (rpid != 0) tok->readerPid = rpid;
+      else tok->unverifiedReads++;
+      tok->lastReadTick = GetTickCount64();
+      tok->cv.notify_all();
     }
+    return 0;
   }
-  CloseClipboard();
-  std::lock_guard<std::mutex> lock(g_w2PasteMutex);
-  return ++g_w2PasteNextToken;
+  if (msg == WM_RENDERALLFORMATS) return 0;
+  if (msg == WM_DESTROY) {
+    PostQuitMessage(0);
+    return 0;
+  }
+  return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+static bool W2StartProvidedPasteOwner(const std::shared_ptr<W2PasteToken>& tok) {
+  if (!g_w2PasteClassRegistered.exchange(true)) {
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = W2ProvidedPasteWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"ZCodeCuaProvidedPasteOwner";
+    RegisterClassExW(&wc);
+  }
+  if (!g_w2HtmlFormat) g_w2HtmlFormat = RegisterClipboardFormatW(L"HTML Format");
+
+  struct InitSync {
+    std::mutex m;
+    std::condition_variable cv;
+    bool done = false;
+    bool ok = false;
+  };
+  auto sync = std::make_shared<InitSync>();
+  tok->pumpThread = std::thread([tok, sync]() {
+    HWND hwnd = CreateWindowExW(0, L"ZCodeCuaProvidedPasteOwner", L"", 0, 0, 0, 0, 0,
+                                HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), tok.get());
+    bool acquired = false;
+    if (hwnd && OpenClipboard(hwnd)) {
+      if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+        HANDLE h = GetClipboardData(CF_UNICODETEXT);
+        if (h) {
+          if (auto* w = (const wchar_t*)GlobalLock(h)) {
+            tok->savedText = w;
+            tok->hadText = true;
+            GlobalUnlock(h);
+          }
+        }
+      }
+      if (EmptyClipboard()) {
+        // Windows 延迟渲染：传入 nullptr，目标进程 Ctrl+V 读剪贴板时系统回调 WM_RENDERFORMAT
+        SetClipboardData(CF_UNICODETEXT, nullptr);
+        if (tok->payloadFormat == L"html" && g_w2HtmlFormat) {
+          SetClipboardData(g_w2HtmlFormat, nullptr);
+        }
+        tok->ownerHwnd = hwnd;
+        tok->startTick = GetTickCount64();
+        acquired = true;
+      }
+      CloseClipboard();
+    }
+    {
+      std::lock_guard<std::mutex> lk(sync->m);
+      sync->ok = acquired;
+      sync->done = true;
+    }
+    sync->cv.notify_all();
+    if (!acquired) {
+      if (hwnd) DestroyWindow(hwnd);
+      return;
+    }
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+  });
+  std::unique_lock<std::mutex> lk(sync->m);
+  sync->cv.wait(lk, [&]() { return sync->done; });
+  if (!sync->ok && tok->pumpThread.joinable()) tok->pumpThread.join();
+  return sync->ok;
 }
 
 class ProvidedPasteBeginWorker : public Napi::AsyncWorker {
-  // [E] 官方支持格式走 async（"text" begin 返回 Promise；unsupported 路径同步
-  // 返回结果对象——双形态均 2026-11-11 探针实测）。[S] 资源名 ProvidedPasteBeginWorker。
  public:
-  ProvidedPasteBeginWorker(Napi::Env env)
+  ProvidedPasteBeginWorker(Napi::Env env, std::wstring text, std::wstring fmt, DWORD readerPid)
       : Napi::AsyncWorker(env, "ProvidedPasteBeginWorker"),
-        deferred_(Napi::Promise::Deferred::New(env)) {}
+        deferred_(Napi::Promise::Deferred::New(env)),
+        text_(std::move(text)), fmt_(std::move(fmt)), readerPid_(readerPid) {}
   Napi::Promise Promise() const { return deferred_.Promise(); }
   void Execute() override {
-    std::wstring saved;
-    int token = W2TakeOverClipboard(&saved);
-    if (token > 0) {
+    auto tok = std::make_shared<W2PasteToken>();
+    tok->payloadText = std::move(text_);
+    tok->payloadFormat = std::move(fmt_);
+    tok->expectedReaderPid = readerPid_;
+    if (W2StartProvidedPasteOwner(tok)) {
       std::lock_guard<std::mutex> lock(g_w2PasteMutex);
-      W2PasteToken tok;
-      tok.savedText = std::move(saved);
-      tok.hadText = true;
-      g_w2PasteTokens[token] = std::move(tok);
-      token_ = token;
+      token_ = ++g_w2PasteNextToken;
+      g_w2PasteTokens[token_] = std::move(tok);
     }
   }
   void OnOK() override {
@@ -2683,6 +2905,8 @@ class ProvidedPasteBeginWorker : public Napi::AsyncWorker {
 
  private:
   Napi::Promise::Deferred deferred_;
+  std::wstring text_, fmt_;
+  DWORD readerPid_ = 0;
   int token_ = 0;
 };
 
@@ -2690,16 +2914,21 @@ static Napi::Value PasteboardBeginProvidedPaste(const Napi::CallbackInfo& info) 
   Napi::Env env = info.Env();
   if (info.Length() < 2 || !IsStr(info[0]) || !IsStr(info[1]))
     return TypeErrorThrow(env, "pasteboardBeginProvidedPaste(text, format) expects two strings");
+  std::wstring text = Widen(info[0].As<Napi::String>().Utf8Value());
   std::wstring fmt = Widen(info[1].As<Napi::String>().Utf8Value());
   if (!(fmt == L"html" || fmt == L"text")) {
-    // [E] 官方 unsupported 路径同步返回（探针 face 直采为普通对象）
     auto obj = Napi::Object::New(env);
     obj.Set("ok", Napi::Boolean::New(env, false));
     obj.Set("error", Napi::String::New(env, "unsupported_format"));
     obj.Set("token", Napi::Number::New(env, 0));
     return obj;
   }
-  auto* worker = new ProvidedPasteBeginWorker(env);
+  DWORD readerPid = 0;
+  if (info.Length() >= 3 && IsNum(info[2])) {
+    double r = info[2].As<Napi::Number>().DoubleValue();
+    if (std::isfinite(r) && r > 0.0) readerPid = (DWORD)r;
+  }
+  auto* worker = new ProvidedPasteBeginWorker(env, std::move(text), std::move(fmt), readerPid);
   Napi::Promise promise = worker->Promise();
   worker->Queue();
   return promise;
@@ -2710,49 +2939,58 @@ static Napi::Value PasteboardMarkProvidedPasteDispatched(const Napi::CallbackInf
   if (info.Length() < 1 || !IsNum(info[0]))
     return TypeErrorThrow(env, "pasteboardMarkProvidedPasteDispatched(token) expects a token");
   int token = (int)info[0].As<Napi::Number>().Int32Value();
-  std::lock_guard<std::mutex> lock(g_w2PasteMutex);
-  auto it = g_w2PasteTokens.find(token);
-  if (it == g_w2PasteTokens.end() || !it->second.active)
-    return Napi::Boolean::New(env, false);
-  it->second.dispatched = true;
+  std::shared_ptr<W2PasteToken> tok;
+  {
+    std::lock_guard<std::mutex> lock(g_w2PasteMutex);
+    auto it = g_w2PasteTokens.find(token);
+    if (it != g_w2PasteTokens.end()) tok = it->second;
+  }
+  if (!tok) return Napi::Boolean::New(env, false);
+  std::lock_guard<std::mutex> lk(tok->mtx);
+  if (!tok->active) return Napi::Boolean::New(env, false);
+  tok->dispatched = true;
   return Napi::Boolean::New(env, true);
 }
 
 class ProvidedPasteFinishWorker : public Napi::AsyncWorker {
-  // [S] 资源名 "ProvidedPasteFinishWorker"；[E] 任意数值 token → resolve true
  public:
   ProvidedPasteFinishWorker(Napi::Env env, int token)
       : Napi::AsyncWorker(env, "ProvidedPasteFinishWorker"),
         deferred_(Napi::Promise::Deferred::New(env)), token_(token) {}
   Napi::Promise Promise() const { return deferred_.Promise(); }
   void Execute() override {
-    std::wstring saved;
-    bool hadText = false, wasActive = false;
+    std::shared_ptr<W2PasteToken> tok;
     {
       std::lock_guard<std::mutex> lock(g_w2PasteMutex);
       auto it = g_w2PasteTokens.find(token_);
-      if (it != g_w2PasteTokens.end() && it->second.active) {
-        wasActive = true;
-        hadText = it->second.hadText;
-        saved = it->second.savedText;
-        it->second.active = false;
+      if (it != g_w2PasteTokens.end()) {
+        tok = it->second;
+        g_w2PasteTokens.erase(it);
       }
     }
-    if (wasActive) {
-      // [E] 恢复 begin 前文本（官方 clipBefore==clipAfter）
-      if (OpenClipboard(nullptr)) {
-        EmptyClipboard();
-        if (hadText) {
-          SIZE_T bytes = (saved.size() + 1) * sizeof(wchar_t);
-          HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
-          if (h) {
-            memcpy(GlobalLock(h), saved.c_str(), bytes);
-            GlobalUnlock(h);
-            if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h);
-          }
+    if (!tok) return;
+    HWND hwnd = nullptr;
+    {
+      std::lock_guard<std::mutex> lk(tok->mtx);
+      tok->active = false;
+      hwnd = tok->ownerHwnd;
+      tok->ownerHwnd = nullptr;
+      tok->cv.notify_all();
+    }
+    if (hwnd) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    if (tok->pumpThread.joinable()) tok->pumpThread.join();
+    if (OpenClipboard(nullptr)) {
+      EmptyClipboard();
+      if (tok->hadText) {
+        SIZE_T bytes = (tok->savedText.size() + 1) * sizeof(wchar_t);
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (h) {
+          memcpy(GlobalLock(h), tok->savedText.c_str(), bytes);
+          GlobalUnlock(h);
+          if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h);
         }
-        CloseClipboard();
       }
+      CloseClipboard();
     }
   }
   void OnOK() override { deferred_.Resolve(Napi::Boolean::New(Env(), true)); }
@@ -2774,56 +3012,70 @@ static Napi::Value PasteboardFinishProvidedPaste(const Napi::CallbackInfo& info)
 }
 
 class ProvidedPasteReadWorker : public Napi::AsyncWorker {
-  // [S] 官方 strings async 资源名 "ProvidedPasteReadWorker"。读取计数深语义 [I]：
-  // 官方经 owner/open 轮询识别读取方（GetClipboardOwner/GetOpenClipboardWindow
-  // 导入在场）；探针环境（无外部读取方）恒 reads=0 → 超时形，此处以 owner 变化
-  // 计数为保守对齐。
  public:
-  ProvidedPasteReadWorker(Napi::Env env, int token, bool tokenValid, bool dispatchedAtStart,
-                          DWORD timeoutMs)
+  ProvidedPasteReadWorker(Napi::Env env, std::shared_ptr<W2PasteToken> tok,
+                          DWORD timeoutMs, DWORD graceMs, DWORD minHoldMs)
       : Napi::AsyncWorker(env, "ProvidedPasteReadWorker"),
         deferred_(Napi::Promise::Deferred::New(env)),
-        token_(token), tokenValid_(tokenValid), dispatchedAtStart_(dispatchedAtStart),
-        timeoutMs_(timeoutMs) {}
+        tok_(std::move(tok)), timeoutMs_(timeoutMs), graceMs_(graceMs), minHoldMs_(minHoldMs) {}
   Napi::Promise Promise() const { return deferred_.Promise(); }
   void Execute() override {
-    if (!tokenValid_) {
+    if (!tok_) {
       error_ = "unknown_paste_token";
       return;
     }
-    ULONGLONG deadline = GetTickCount64() + timeoutMs_;
-    HWND lastOwner = GetClipboardOwner();
-    while (GetTickCount64() < deadline) {
-      Sleep(16);
-      HWND owner = GetClipboardOwner();
-      if (owner && owner != lastOwner) {
-        reads_++;
-        if (!dispatchedAtStart_) readsBeforeDispatch_++;
+    auto waitDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs_);
+    {
+      std::unique_lock<std::mutex> lk(tok_->mtx);
+      if (!tok_->active) {
+        error_ = "unknown_paste_token";
+        return;
       }
-      lastOwner = owner;
+      tok_->cv.wait_until(lk, waitDeadline, [&]() { return !tok_->active || tok_->reads > 0; });
+      reads_ = tok_->reads;
+      readsBeforeDispatch_ = tok_->readsBeforeDispatch;
+      readerPid_ = tok_->readerPid;
+      refusedReads_ = tok_->refusedReads;
+      unverifiedReads_ = tok_->unverifiedReads;
     }
-    error_ = "pasteboard_read_timed_out";
+    if (reads_ > 0) {
+      DWORD hold = graceMs_ > minHoldMs_ ? graceMs_ : minHoldMs_;
+      if (hold > 0 && hold <= 500) Sleep(hold);
+      std::lock_guard<std::mutex> lk(tok_->mtx);
+      reads_ = tok_->reads;
+      readsBeforeDispatch_ = tok_->readsBeforeDispatch;
+      readerPid_ = tok_->readerPid;
+      refusedReads_ = tok_->refusedReads;
+      unverifiedReads_ = tok_->unverifiedReads;
+      ULONGLONG now = GetTickCount64();
+      holdMs_ = tok_->startTick > 0 && now >= tok_->startTick ? (double)(now - tok_->startTick) : 0.0;
+      ok_ = true;
+    } else {
+      error_ = "pasteboard_read_timed_out";
+    }
   }
   void OnOK() override {
     Napi::Env env = Env();
-    auto r = Napi::Object::New(env);  // [E] 8 键（键序=官方 dump 原序）
-    r.Set("ok", Napi::Boolean::New(env, false));
+    auto r = Napi::Object::New(env);
+    r.Set("ok", Napi::Boolean::New(env, ok_));
     r.Set("reads", Napi::Number::New(env, (double)reads_));
     r.Set("readsBeforeDispatch", Napi::Number::New(env, (double)readsBeforeDispatch_));
-    r.Set("holdMs", Napi::Number::New(env, 0));
-    r.Set("readerPid", Napi::Number::New(env, 0));
-    r.Set("refusedReads", Napi::Number::New(env, 0));
-    r.Set("unverifiedReads", Napi::Number::New(env, 0));
-    r.Set("error", Napi::String::New(env, error_.c_str()));
+    r.Set("holdMs", Napi::Number::New(env, holdMs_));
+    r.Set("readerPid", Napi::Number::New(env, (double)readerPid_));
+    r.Set("refusedReads", Napi::Number::New(env, (double)refusedReads_));
+    r.Set("unverifiedReads", Napi::Number::New(env, (double)unverifiedReads_));
+    r.Set("error", ok_ ? env.Null() : Napi::Value(Napi::String::New(env, error_.c_str())));
     deferred_.Resolve(r);
   }
 
  private:
   Napi::Promise::Deferred deferred_;
-  int token_;
-  bool tokenValid_, dispatchedAtStart_;
-  DWORD timeoutMs_;
-  int reads_ = 0, readsBeforeDispatch_ = 0;
+  std::shared_ptr<W2PasteToken> tok_;
+  DWORD timeoutMs_ = 0, graceMs_ = 0, minHoldMs_ = 0;
+  bool ok_ = false;
+  int reads_ = 0, readsBeforeDispatch_ = 0, refusedReads_ = 0, unverifiedReads_ = 0;
+  DWORD readerPid_ = 0;
+  double holdMs_ = 0.0;
   std::string error_;
 };
 
@@ -2834,17 +3086,16 @@ static Napi::Value PasteboardAwaitProvidedRead(const Napi::CallbackInfo& info) {
                           "pasteboardAwaitProvidedRead(token, timeoutMs, graceMs, minHoldMs) "
                           "expects a token");
   int token = (int)info[0].As<Napi::Number>().Int32Value();
-  DWORD timeoutMs = info.Length() > 1 && IsNum(info[1])
-                        ? (DWORD)info[1].As<Napi::Number>().Uint32Value()
-                        : 0;
-  bool valid = false, dispatched = false;
+  DWORD timeoutMs = info.Length() > 1 && IsNum(info[1]) ? (DWORD)info[1].As<Napi::Number>().Uint32Value() : 0;
+  DWORD graceMs = info.Length() > 2 && IsNum(info[2]) ? (DWORD)info[2].As<Napi::Number>().Uint32Value() : 0;
+  DWORD minHoldMs = info.Length() > 3 && IsNum(info[3]) ? (DWORD)info[3].As<Napi::Number>().Uint32Value() : 0;
+  std::shared_ptr<W2PasteToken> tok;
   {
     std::lock_guard<std::mutex> lock(g_w2PasteMutex);
     auto it = g_w2PasteTokens.find(token);
-    valid = it != g_w2PasteTokens.end() && it->second.active;
-    dispatched = valid && it->second.dispatched;
+    if (it != g_w2PasteTokens.end()) tok = it->second;
   }
-  auto* worker = new ProvidedPasteReadWorker(env, token, valid, dispatched, timeoutMs);
+  auto* worker = new ProvidedPasteReadWorker(env, std::move(tok), timeoutMs, graceMs, minHoldMs);
   Napi::Promise promise = worker->Promise();
   worker->Queue();
   return promise;
@@ -2897,6 +3148,12 @@ static Napi::Value GetWindowId(const Napi::CallbackInfo& info) {
     }
   }
   el->Release();
+  if (hwnd) {
+    // W7 真机实测：官方 getWindowId/getDispatchWindowId 返回顶层根窗 HWND（GA_ROOT），
+    // 而非 Edit 等子控件 HWND。
+    HWND root = GetAncestor((HWND)hwnd, GA_ROOT);
+    if (root) hwnd = (UIA_HWND)root;
+  }
   return hwnd ? Napi::Number::New(env, (double)(uintptr_t)hwnd) : env.Null();
 }
 
@@ -2991,8 +3248,7 @@ static Napi::Value FrameWindowContext(const Napi::CallbackInfo& info) {
       CloseHandle(h);
     }
   }
-  RECT r{};
-  GetWindowRect(hwnd, &r);
+  RECT r = GetExtendedWindowRect(hwnd);
   wchar_t cls[256]{};
   GetClassNameW(hwnd, cls, 256);
   HWND owner = GetWindow(hwnd, GW_OWNER);
@@ -3144,14 +3400,24 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
   if (!root || !IsWindow(root)) return env.Null();
   W3EnumCtx ctx{env, pid, root, Napi::Array::New(env, 0), Napi::Array::New(env, 0),
                 Napi::Array::New(env, 0), Napi::Array::New(env, 0)};
+  // W7 真机实测：layer 为顶层窗口 Z 序层号（可见顶层窗口越靠前层号越大），bounds 去 DWM 阴影。
+  std::vector<HWND> zOrder;
+  EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+    if (IsWindowVisible(h)) ((std::vector<HWND>*)lp)->push_back(h);
+    return TRUE;
+  }, (LPARAM)&zOrder);
+  auto layerOf = [&](HWND h) -> int {
+    int n = (int)zOrder.size();
+    for (int i = 0; i < n; i++) if (zOrder[i] == h) return n - i;
+    return 0;
+  };
   auto pushSurface = [&](HWND hwnd, const char* relation) {
     DWORD wpid = 0;
     DWORD wtid = GetWindowThreadProcessId(hwnd, &wpid);
     wchar_t cls[256]{}, title[512]{};
     GetClassNameW(hwnd, cls, 256);
     GetWindowTextW(hwnd, title, 512);
-    RECT r{};
-    GetWindowRect(hwnd, &r);
+    RECT r = GetExtendedWindowRect(hwnd);
     auto obj = Napi::Object::New(ctx.env);
     obj.Set("window_id", Napi::Number::New(ctx.env, (double)(uintptr_t)hwnd));
     obj.Set("pid", Napi::Number::New(ctx.env, (double)wpid));
@@ -3159,7 +3425,7 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
     obj.Set("class_name", Napi::String::New(ctx.env, Narrow(cls)));
     obj.Set("title", title[0] ? Napi::Value(Napi::String::New(ctx.env, Narrow(title))) : ctx.env.Null());
     obj.Set("bounds", BoundsArray(ctx.env, r.left, r.top, r.right - r.left, r.bottom - r.top));
-    obj.Set("layer", Napi::Number::New(ctx.env, 0));  // [I] 官方内部计数不可导出
+    obj.Set("layer", Napi::Number::New(ctx.env, (double)layerOf(hwnd)));
     obj.Set("surface_kind", Napi::String::New(ctx.env, "window"));
     obj.Set("relation", Napi::String::New(ctx.env, relation));
     ctx.surfaces.Set(ctx.surfaces.Length(), obj);
@@ -3403,17 +3669,36 @@ static Napi::Value PostMessageKeyAsync(const Napi::CallbackInfo& info) {
     return deferred.Promise();
   }
   std::string chord = info[2].As<Napi::String>().Utf8Value();
-  // 和弦→末键 VK（复用全局按键语义：修饰+键；此处按单键/常见名解析）
+  std::string low;
+  low.reserve(chord.size());
+  for (unsigned char ch : chord) low.push_back((char)tolower(ch));
+  // W7 真机实测：带修饰键的和弦（如 ctrl+v / alt+f4）无法经 PostMessage 改变目标线程
+  // 异步按键状态，官方返回 chord_key_state_unreachable 触发 JS 层升级前台 SendInput。
+  if (low.find('+') != std::string::npos) {
+    deferred.Resolve(W3PmError(env, "chord_key_state_unreachable"));
+    return deferred.Promise();
+  }
   UINT vk = 0;
-  std::string key = chord;
-  size_t plus = chord.rfind('+');
-  if (plus != std::string::npos) key = chord.substr(plus + 1);
-  if (key.size() == 1) vk = (UINT)toupper(key[0]);
-  else if (key == "enter") vk = VK_RETURN;
-  else if (key == "f5") vk = VK_F5;
-  else if (key == "tab") vk = VK_TAB;
-  else if (key == "escape") vk = VK_ESCAPE;
-  else if (key.size() == 2 && key[0] == 'f' && key[1] >= '1' && key[1] <= '9') vk = VK_F1 + (key[1] - '1');
+  if (low.size() == 1 && isalnum((unsigned char)low[0])) vk = (UINT)toupper((unsigned char)low[0]);
+  else if (low == "enter" || low == "return") vk = VK_RETURN;
+  else if (low == "tab") vk = VK_TAB;
+  else if (low == "escape" || low == "esc") vk = VK_ESCAPE;
+  else if (low == "space") vk = VK_SPACE;
+  else if (low == "backspace") vk = VK_BACK;
+  else if (low == "delete" || low == "del") vk = VK_DELETE;
+  else if (low == "insert") vk = VK_INSERT;
+  else if (low == "home") vk = VK_HOME;
+  else if (low == "end") vk = VK_END;
+  else if (low == "pageup") vk = VK_PRIOR;
+  else if (low == "pagedown") vk = VK_NEXT;
+  else if (low == "up" || low == "arrowup") vk = VK_UP;
+  else if (low == "down" || low == "arrowdown") vk = VK_DOWN;
+  else if (low == "left" || low == "arrowleft") vk = VK_LEFT;
+  else if (low == "right" || low == "arrowright") vk = VK_RIGHT;
+  else if (low.size() >= 2 && low[0] == 'f') {
+    int fn = atoi(low.c_str() + 1);
+    if (fn >= 1 && fn <= 24) vk = VK_F1 + (fn - 1);
+  }
   if (!vk) {
     deferred.Resolve(W3PmError(env, "invalid_key"));
     return deferred.Promise();
@@ -3642,8 +3927,8 @@ static Napi::Value SetValueReadbackAsync(const Napi::CallbackInfo& info) {
     auto result = Napi::Object::New(env);
     bool writeOk = SUCCEEDED(writeHr);
     std::wstring after;
-    if (writeOk && el->GetCurrentPatternAs(UIA_ValuePatternId,
-                                           __uuidof(IUIAutomationValuePattern), (void**)&vp) && vp) {
+    if (writeOk && SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId,
+                                           __uuidof(IUIAutomationValuePattern), (void**)&vp)) && vp) {
       BSTR v2 = nullptr;
       if (SUCCEEDED(vp->get_CurrentValue(&v2))) {
         after = v2 ? v2 : L"";
@@ -3689,18 +3974,56 @@ static Napi::Value ElementPatternCallAsync(const Napi::CallbackInfo& info) {
   bool lossy = false;
   auto* el = (IUIAutomationElement*)(uintptr_t)info[0].As<Napi::BigInt>().Uint64Value(&lossy);
   auto result = Napi::Object::New(env);
-  IUIAutomationInvokePattern* ip = nullptr;
-  if (el && SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId,
-                                              __uuidof(IUIAutomationInvokePattern), (void**)&ip)) && ip) {
-    HRESULT hr = ip->Invoke();
-    ip->Release();
-    result.Set("ok", Napi::Boolean::New(env, SUCCEEDED(hr)));
-    result.Set("result", Napi::String::New(env, SUCCEEDED(hr) ? "invoked" : "unavailable"));
-    result.Set("pattern_absent", Napi::Boolean::New(env, false));
-  } else {
-    // [E] notepad 文本元素 invoke → {ok:false,result:"unavailable",pattern_absent:false}
+  // W7 真机实测：支持全部 6 个 UIA 模式；元素缺少该模式时返回 {ok:false, result:"miss", pattern_absent:true}。
+  bool foundPattern = false;
+  bool invokedOk = false;
+  if (el) {
+    if (pattern == "invoke" || pattern == "invoke_double") {
+      IUIAutomationInvokePattern* ip = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern), (void**)&ip)) && ip) {
+        foundPattern = true;
+        HRESULT hr = ip->Invoke();
+        if (SUCCEEDED(hr) && pattern == "invoke_double") hr = ip->Invoke();
+        invokedOk = SUCCEEDED(hr);
+        ip->Release();
+      }
+    } else if (pattern == "expand") {
+      IUIAutomationExpandCollapsePattern* ep = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern), (void**)&ep)) && ep) {
+        foundPattern = true;
+        invokedOk = SUCCEEDED(ep->Expand());
+        ep->Release();
+      }
+    } else if (pattern == "toggle") {
+      IUIAutomationTogglePattern* tp = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern), (void**)&tp)) && tp) {
+        foundPattern = true;
+        invokedOk = SUCCEEDED(tp->Toggle());
+        tp->Release();
+      }
+    } else if (pattern == "select") {
+      IUIAutomationSelectionItemPattern* sp = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId, __uuidof(IUIAutomationSelectionItemPattern), (void**)&sp)) && sp) {
+        foundPattern = true;
+        invokedOk = SUCCEEDED(sp->Select());
+        sp->Release();
+      }
+    } else if (pattern == "legacy") {
+      IUIAutomationLegacyIAccessiblePattern* lp = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId, __uuidof(IUIAutomationLegacyIAccessiblePattern), (void**)&lp)) && lp) {
+        foundPattern = true;
+        invokedOk = SUCCEEDED(lp->DoDefaultAction());
+        lp->Release();
+      }
+    }
+  }
+  if (!foundPattern) {
     result.Set("ok", Napi::Boolean::New(env, false));
-    result.Set("result", Napi::String::New(env, "unavailable"));
+    result.Set("result", Napi::String::New(env, "miss"));
+    result.Set("pattern_absent", Napi::Boolean::New(env, true));
+  } else {
+    result.Set("ok", Napi::Boolean::New(env, invokedOk));
+    result.Set("result", Napi::String::New(env, invokedOk ? "invoked" : "unavailable"));
     result.Set("pattern_absent", Napi::Boolean::New(env, false));
   }
   deferred.Resolve(result);
@@ -3887,8 +4210,9 @@ static Napi::Value ClickAtPointAsync(const Napi::CallbackInfo& info) {
   // [E][S] 校验复用同步 clickAtPoint 文案；≤5 参 → SendInput 前台点击 → true；
   // 6-7 参带 pid/windowId → 点击后验证前台根窗==期望窗（不匹配 false——
   // packaged notepad 外壳宿主形态实测 false）。
-  if (info.Length() < 5 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2]) ||
-      !IsNum(info[3]) || !(info[4].IsString() || info[4].IsNull() || info[4].IsUndefined()))
+  if (info.Length() < 4 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2]) ||
+      !IsNum(info[3]) ||
+      (info.Length() >= 5 && !(info[4].IsString() || info[4].IsNull() || info[4].IsUndefined())))
     return TypeErrorThrow(env,
                           "clickAtPoint(x, y, button, clicks, modifiers?) expects two numbers, "
                           "a button string, a click count, and an optional modifiers chord");

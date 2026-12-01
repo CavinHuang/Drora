@@ -1958,3 +1958,22 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **产物同步**：重建 `packages/zcode-cua-helper/dist/windows-helper.js` 并同步至 `runtime/cua-helper/dist/windows-helper.js`（sha256 `48781dc3…`），`runtime-manifest.json` 与 `runtime/cua-helper/package.json` 版本号同步 `0.6.6`；`windowsCuaPackaging`／`windowsCuaRuntime` 13/13 通过。
   - **原生层补齐（`generate-win-rebuilt.py` W6 补丁 → `src/ax_native_win.cc`）**：按锁区补丁表规范追加 6 项真实现（`EnsureWinrtApartment` 容忍 `RPC_E_CHANGED_MODE` + D3D11 WARP 回退、`DpiAwarenessInfo.scope` 按 `SetProcessDpiAwarenessContext` 成功/回退动态记录 `"process"`／`"thread"`、`ProcessExecutablePath` 走 `QueryProcessImagePath`、`ListWindows` 走 `EnumWindows` + `DWMWA_EXTENDED_FRAME_BOUNDS`、`ApplicationIconPngAsync(pid, windowId?)` 走窗口/exe HICON → 32×32 base64 PNG、`CaptureWindowPngVerifiedAsync`／`CaptureMonitorPngAsync` 接通既有 `CaptureViaGraphicsCapture` 管线），重钉 `PRE_SHA`／`MID_SHA` 并通过 `generate-win-rebuilt.py --verify`。随仓 `native/ax_native_win.node`／`runtime/cua-helper/build/Release/ax_native.node` 二进制待 CI `windows-2022` `addon-parity` 编出并真机复验后决定换装。
   - **门禁**：`pnpm typecheck` 0 err、`pnpm lint` 0 err、`pnpm --filter @drora/drora-cua-helper-runtime test` 全过、`verify:mac` 全段过（0 跳过）、`pnpm --filter @drora/drora-cua test` 13/13 + 全冒烟过、`pnpm test:unit:node` 366（363 pass / 0 fail）。
+
+## 台账 99：Windows `ax_native.node` 全 97 导出与 Helper 命名管道 E2E 动作/效果真机对齐（W7 批次，2026-12-01 登记）
+
+- **用户指令（原话）**：「继续完整的逆向对齐 windows 的 zcode 的 cua ax_native.node 的实现，所有的动作和效果都要对齐，直接在 windows 上跑我们的 e2e 测试，看看差距有哪些？」。
+- **真机基准实测（W6 产物 `b5ea21f7…` vs 官方 4.0.0 x64 `ax_native.node`，Win11 24H2 ARM64 Prism x64 Electron 44.7.0 桌面）**：
+  - 既有 4 套件：`parity-native-matrix.mjs` **123/123（0 差）**；`parity-native.mjs` **56/57**（漏 `cmd.exe`）；`parity-native-full.mjs` **38/39**（`selectText` 假成功）。
+  - 新增全 7 域真机动作/效果对照 + 19 方法 Helper 命名管道端到端暴露 13 项真实行为/性能差距：
+    1. `EncodePng` 用无压缩 stored-block zlib，3818×1854 窗截图 **28.3 MB**（官方 **52 KB**）、5120×2632 整屏 **53.9 MB**（官方 **1.7 MB**）→ 接入 Windows 内置 WIC（`wincodec.h` / `windowscodecs.lib` / `GUID_ContainerFormatPng`），不可用时回退 stored-block。
+    2. `EnumTopWindows` 仍用 `GetWindowRect`（带 11px DWM 隐形阴影）导致 `capture_app(include_screenshot:true)` 传给 `captureWindowPngVerifiedAsync` 的 `expectedBounds` 失配直接报 `invalid_target`；且 `WS_EX_LAYERED` 未豁免 `WS_EX_APPWINDOW` 漏收 `cmd.exe`（`0x000C0110`）→ 统一改用 `GetExtendedWindowRect` 并豁免 `WS_EX_APPWINDOW`。
+    3. `FrameWindowContext` / `EnumerateSurfacesForFrame` 同步改用 `GetExtendedWindowRect`，`EnumerateSurfacesForFrame` 按可见顶层窗 Z 序计算真实 `layer`（不再恒 0）。
+    4. `ResolveRefWindowId`（`getWindowId` / `getDispatchWindowId`）返回子控件 HWND 而非顶层根窗 → 补 `GetAncestor((HWND)hwnd, GA_ROOT)`。
+    5. `SetValueReadbackAsync` 读回 `after` 漏写 `SUCCEEDED(...)` 包裹 `GetCurrentPatternAs`（`S_OK==0` 恒假），导致 `after` 恒 `""` → 补 `SUCCEEDED(...)`。
+    6. `ElementPatternCallAsync` 仅实现了 `invoke` 且缺模式误返 `{result:"unavailable", pattern_absent:false}` → 补齐 6 模式（`invoke`/`invoke_double`/`expand`/`toggle`/`select`/`legacy`），缺模式返回官方 `{ok:false, result:"miss", pattern_absent:true}`。
+    7. `SelectText` 未查 `IUIAutomationTextPattern` 直接返 `ok:true` → 补真 `TextPattern` + `SupportedTextSelection` + `TextRange::Select`，不支持控件返回 `action_unsupported`。
+    8. `PostMessageKeyAsync` 吞掉修饰键且仅认 4 个小写键名 → 带 `+` 修饰和弦返回官方 `chord_key_state_unreachable`（驱动 JS 层 `paste` 升级前台 `SendInput`），单键转小写并补全 VK 映射表。
+    9. `ClickAtPointAsync` 误要求 ≥5 参导致 4 参调用抛 `TypeError` → 放宽为 ≥4 参（`modifiers` 可选）。
+    10. `GhostState` 8 键顺序对齐官方（`ready, enabled, shown, ripples, multiCursorEnabled, sessionCount, displayGeneration, groups`）。
+    11. `ProvidedPaste`（`pasteboardBeginProvidedPaste` / `AwaitProvidedRead` / `FinishProvidedPaste`）此前为空壳（未放待粘贴文本、未监听读取、`OnOK` 硬编码 `ok:false`）导致 Helper `paste` 必超时 → 实现真 Windows 延迟渲染宿主窗（`ZCodeCuaProvidedPasteOwner` 消息线程 + `SetClipboardData(CF_UNICODETEXT, nullptr)` + `WM_RENDERFORMAT` 供数与读取计数/PID 核验 + `condition_variable` 唤醒 + 结束后恢复原剪贴板）。
+- **落地与验证**：全部 13 项经 `generate-win-rebuilt.py` + `binding.gyp`（加 `windowscodecs.lib`）落入 `src/ax_native_win.cc` 并通过 `--verify`，推 `main` 由 CI `windows-2022` 编译并过 57+123 项 parity 后，再拉回产物在 Win11 VM 复跑全部 4 套件 + 全 7 域动作/效果 E2E + 完整命名管道 Helper E2E（含 `capture_app` 截图与 `paste` 写回验真）。

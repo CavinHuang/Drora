@@ -44,6 +44,7 @@
                   "d3d11.lib",
                   "dxgi.lib",
                   "version.lib",
+                  "windowscodecs.lib",
                   "windowsapp.lib",
                   "runtimeobject.lib"
                 ]

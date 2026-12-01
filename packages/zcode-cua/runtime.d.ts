@@ -19,11 +19,8 @@ export interface ComputerUseRuntime {
     closeSession(context?: ComputerUseRuntimeContext): Promise<void>;
     dispose(): Promise<void>;
 }
-interface RuntimeOptionsLike {
-    brokerSocketPath?: string;
-    refreshMarkerPath?: string;
-    ensureBrokerAvailable?: () => Promise<void>;
-    env?: NodeJS.ProcessEnv;
-}
-export declare function createComputerUseRuntime(options?: RuntimeOptionsLike): ComputerUseRuntime;
-export {};
+export declare function createComputerUseRuntime(options: any): {
+    execute(input22: any): Promise<any>;
+    closeSession(context: any): Promise<void>;
+    dispose(): Promise<void>;
+};

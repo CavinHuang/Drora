@@ -30,9 +30,6 @@ export declare var Ooe: Readonly<{
     Group: "";
 }>;
 export declare var Yz: Set<string>, Doe: Set<string>;
-export declare function Nh(e?: NodeJS.ProcessEnv): string;
-export declare function Loe(e: any): boolean;
-export declare function Ps(e?: NodeJS.ProcessEnv): boolean;
 export declare var Z2e: string;
 export declare var Uoe: number, zoe: string[];
 export declare function eW(e?: NodeJS.ProcessEnv): string[];

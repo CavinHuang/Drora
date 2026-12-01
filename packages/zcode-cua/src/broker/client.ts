@@ -29,15 +29,10 @@ export class BrokerError extends Error {
   }
 }
 
-export class CuaHelperError extends Error {
-  code: string;
-  constructor(code: string, message?: string, options?: { cause?: unknown }) {
-    super(message ?? "Computer Use Helper is unavailable.");
-    this.name = "CuaHelperError";
-    this.code = code;
-    if (options?.cause !== undefined) this.cause = options.cause;
-  }
-}
+// 官方 4.0.0 引擎 bundle 的 src/broker/helperErrors.ts（constructor(code, message, options)，无缺省文案）；
+// 旧稿在这里另立过一个带缺省文案的同类，按官方收敛为再导出（specs/cua-engine-alignment.md §四.2）。
+import { CuaHelperError } from "./helperErrors.js";
+export { CuaHelperError };
 
 export class BrokerAuthRejectedError extends Error {}
 

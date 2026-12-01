@@ -6,32 +6,26 @@ function Pe(scope: string) {
 }
 
 import { z } from "zod";
-import { HELPER_ADDON_ENV_VALUE } from "./region-constants.js";
+
 // oxlint-disable-file -- 还原草稿：仅供继续手工重建参考，不参与编译
 import { CUA_PIP_NO_ACTIVE_SESSION_V2, CUA_PIP_SESSION_PROTOCOL } from "./region-constants.js";
 
-import {
-  closeSync as yXe,
-  fstatSync as wXe,
-  lstatSync as vXe,
-  openSync as SXe,
-  readFileSync as kXe,
-  readSync as PXe,
-} from "node:fs";
+
 import { fork as Rae } from "node:child_process";
-import { randomBytes as Aae, randomUUID } from "node:crypto";
+import { randomBytes as Aae } from "node:crypto";
 import { Ft, Qu } from "./permission-broker-client.js";
 import { Uh } from "./orphan-reaper.js";
-import { Uu } from "../socket-path.js";
+import { mintBrokerSocketPath } from "../socket-path.js";
 import { lW } from "./helper-installer.js";
 import { probeHelperHealth } from "../index.js";
+import { HELPER_ADDON_ENV } from "../helperConstants.js";
 
 // 还原草稿（块级切分，待手工修正导入与类型）
 
 export var RXe = Object.freeze(new Set(["schema", "kind", "deadlineEpochMs"]));
 
 export var iy = lW,
-  p$ = HELPER_ADDON_ENV_VALUE,
+  p$ = HELPER_ADDON_ENV,
   f$ = {
     fork(e, t, n) {
       let [r, ...o] = t;
@@ -42,7 +36,7 @@ export var iy = lW,
       });
     },
   },
-  m$ = Uu,
+  m$ = mintBrokerSocketPath,
   g$ = (e, t) =>
     probeHelperHealth(e, {
       timeoutMs: t,

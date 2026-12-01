@@ -1,12 +1,11 @@
 // Drora 装配适配：复用还原 SDK 的安装变体判断，品牌/数据根只在此边界转换。
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { HELPER_APP_NAME, DEV_HELPER_APP_NAME } from "./broker-helper-constants.js";
+import { HELPER_APP_NAME, DEV_HELPER_APP_NAME } from "./broker/helperConstants.js";
 import {
-  XC,
-  xh,
-  DEV_HELPER_APP_NAME_APP,
-} from "./broker/server/helper-launcher.js";
+  resolveCuaHelperInstallRoot as resolveCuaHelperInstallRootOfficial,
+  resolveHelperAppName as resolveHelperAppNameOfficial,
+} from "./broker/server/helperLauncher.js";
 
 function helperEnvironment(env) {
   const result = { ...env };
@@ -25,13 +24,11 @@ function helperEnvironment(env) {
 }
 
 export function resolveHelperAppName(env = process.env) {
-  return xh(helperEnvironment(env)) === DEV_HELPER_APP_NAME_APP
-    ? DEV_HELPER_APP_NAME
-    : HELPER_APP_NAME;
+  return resolveHelperAppNameOfficial(helperEnvironment(env));
 }
 
 export function resolveCuaHelperInstallRoot(env = process.env) {
-  return XC(helperEnvironment(env));
+  return resolveCuaHelperInstallRootOfficial(helperEnvironment(env));
 }
 
 export function standaloneHelperCandidatePaths(env = process.env) {

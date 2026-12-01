@@ -7,23 +7,16 @@ import { randomBytes as fre } from "node:crypto";
 // env 键与 Drora 注入/消费链统一为 DRORA_ 名（shared/runtimeEnv 捕获、mcp-config 注入、
 // node-repl-host 读取全是 DRORA 名；原版为 ZCODE_ 名，45/46 轮发现的"同函数混血键"地雷
 // 曾让本注入器的 marker 互斥静默失效）。
-export var Fu = "ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER";
 export function Bu(e) {
     let t = e.trim();
     if (!t)
         throw new Error("CUA broker refresh marker requires a non-empty socket path");
     return `${t}.permission-refresh.json`;
 }
-export var pre = "ZCODE_CUA_DEV_MODE";
-export function yh(e = process.env) {
-    let t = e[pre]?.trim().toLowerCase();
-    return t === "1" || t === "true" || t === "on";
-}
 // 0.6.6 对齐（2026-11-21，官方 3.19.1 node-repl-host dist/mcp/server.js 引擎切段）：
 // 官方 ZCODE_CUA_HELPER_BUILD_ID 钉扎由 "pipeline-326130-a2d1ba73"（3.17.2/0.6.5 切段
 // :6943 同钉）改为 "pipeline-346289-60f20117"。历史注记（2026-11-10 R7.2）：326130 曾是
 // 3.14.3 线钉扎，0.6.5 沿用；0.6.6 随引擎晋升换代到 346289 线。
-export var WC = "pipeline-346289-60f20117";
 export var yre = 3e4, YU = 12e4, ws = new Map();
 export function wre(e) {
     return Bu(e);

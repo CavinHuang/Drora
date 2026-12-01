@@ -1,8 +1,9 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import { Bu, Fu } from "./refresh-marker.js";
+import { Bu } from "./refresh-marker.js";
 import { FC, GU, LC, Lu, qU, UC, VU, zC } from "./cua-spec.js";
-import { oo } from "../socket-path.js";
+import { BROKER_SOCKET_ENV } from "../socket-path.js";
+import { ZCODE_CUA_BROKER_REFRESH_MARKER_ENV_KEY } from "../shared/cua-env.js";
 
 // 还原草稿（块级切分，待手工修正导入与类型）
 
@@ -29,8 +30,8 @@ export function sz(e, t) {
     args: n,
     env: {
       ...e.env,
-      [oo]: t.socketPath,
-      [Fu]: r,
+      [BROKER_SOCKET_ENV]: t.socketPath,
+      [ZCODE_CUA_BROKER_REFRESH_MARKER_ENV_KEY]: r,
     },
   };
 }
@@ -63,9 +64,9 @@ export function _re(e, t) {
   let n = HC(e.args);
   az(n, oz, t.socketPath);
   let r = Bu(t.socketPath),
-    o = rz(zu(e.env), oo, t.socketPath);
+    o = rz(zu(e.env), BROKER_SOCKET_ENV, t.socketPath);
   return (
-    (o = rz(o, Fu, r)),
+    (o = rz(o, ZCODE_CUA_BROKER_REFRESH_MARKER_ENV_KEY, r)),
     {
       ...e,
       args: n,
@@ -127,7 +128,7 @@ export function Rre(e) {
     args: HC(t.args),
     packageSpec: r,
   })
-    ? !n.find((s) => s.name === oo)?.value?.trim()
+    ? !n.find((s) => s.name === BROKER_SOCKET_ENV)?.value?.trim()
     : !1;
 }
 

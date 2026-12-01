@@ -1,27 +1,8 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import {
-  CUA_DEV_TIMEOUT_MS,
-  CUA_HEALTH_POLL_MS,
-  CUA_PIP_NO_ACTIVE_SESSION_PENDING,
-  DEV_CUA_HELPER_BUNDLE_ID_VALUE,
-  dn,
-} from "./region-constants.js";
+import { CUA_DEV_TIMEOUT_MS, CUA_HEALTH_POLL_MS, CUA_PIP_NO_ACTIVE_SESSION_PENDING } from "./region-constants.js";
 
-import {
-  chmod as HW,
-  chmod as UW,
-  lstat,
-  mkdir as Ese,
-  mkdir as kse,
-  mkdir as zse,
-  rename as Pse,
-  rename as WW,
-  rm as Za,
-  stat as Tse,
-  unlink as Mse,
-  writeFile as Cse,
-} from "node:fs/promises";
+import { chmod as HW, chmod as UW, lstat, mkdir as Ese, mkdir as kse, mkdir as zse, rename as Pse, rename as WW, stat as Tse, unlink as Mse, writeFile as Cse } from "node:fs/promises";
 import { createServer } from "node:net";
 import {
   dirname as Ose,
@@ -36,17 +17,24 @@ import { execFile as pse } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync as fse, realpathSync as xW } from "node:fs";
 import { randomBytes as Sse, randomUUID } from "node:crypto";
-import { Cb, Dse, bb, jW, qc, use } from "./helper-installer.js";
+import { Cb, Dse, bb, qc } from "./helper-installer.js";
 import { CuaHelperError, callBrokerMethod, probeHelperHealth } from "../index.js";
 import { $z } from "./helper-verifier.js";
-import { Ez, Fz, Hc, Mz, Ss, Tz, YC, ha, qC, xz, disableMultiCursorOverlayRequested } from "./helper-launcher.js";
-import { Hr, bn } from "./trust-policy.js";
+import { Ez, Fz, Mz, Tz, qC, disableMultiCursorOverlayRequested } from "./helper-launcher.js";
+
 import { NC, jU } from "./cua-spec.js";
-import { Ps, cb, db, lb, sb } from "./orphan-reaper.js";
-import { Uu, ma } from "../socket-path.js";
+import { cb, db, lb, sb } from "./orphan-reaper.js";
+import { mintBrokerSocketPath, isWindowsNamedPipePath } from "../socket-path.js";
 import { Vz } from "./helper-verifier.js";
 import { XU } from "./refresh-marker.js";
 import { sz } from "./permission-broker-config.js";
+import { HELPER_TEAM_ID, cpsActivationDisableRequested } from "../helperConstants.js";
+import { execFileText } from "./execFileHelpers.js";
+import { currentUid } from "./helperInstaller.js";
+import { resolveCuaHelperInstallVariant, resolveZcodeHome } from "./helperLauncher.js";
+import { isUnsignedHelperLocalDevRequested } from "./helperLocalDevAuthorization.js";
+import { isCuaLocalDevelopmentRuntime } from "./helperRuntimeTrustPolicy.js";
+import { MACOS_SYSTEM_COMMANDS } from "./macosSystemCommands.js";
 
 // 还原草稿（块级切分，待手工修正导入与类型）
 
@@ -65,7 +53,7 @@ export async function DW(e): Promise<number[]> {
   return new Promise<number[]>((t, n) => {
     let r = ["-n", "-P", "-Fpcfn", "--", e];
     pse(
-      dn.lsof,
+      MACOS_SYSTEM_COMMANDS.lsof,
       r,
       {
         encoding: "utf8",
@@ -86,7 +74,7 @@ export async function DW(e): Promise<number[]> {
         // 修复还原错误：lsof 失败错误消息 stderr 前缀官方为单换行——官方 app.asar listUnixSocketOwnerPids（Q9，i(Q9,"listUnixSocketOwnerPids") 字节偏移 318321000）字节偏移 318320951 原文为 failed: ${o.message}${a?`\n${a}`:""}（内层模板仅单个换行，无空行、无尾随换行），还原本误写成两个换行（\n\n），此处改回单换行。
         n(
           new Error(
-            `${dn.lsof} ${r.join(" ")} failed: ${o.message}${
+            `${MACOS_SYSTEM_COMMANDS.lsof} ${r.join(" ")} failed: ${o.message}${
               a
                 ? `
 ${a}`
@@ -100,17 +88,17 @@ ${a}`
 }
 
 export async function hse() {
-  let { stdout: e } = await Hr(dn.ps, ["-awwxo", "pid=,ppid=,uid=,command="]);
+  let { stdout: e } = await execFileText(MACOS_SYSTEM_COMMANDS.ps, ["-awwxo", "pid=,ppid=,uid=,command="]);
   return db(e);
 }
 
 export var yse = {
     listUnixSocketOwnerPids: DW,
     async verifyProcessCodeSignature(e, t) {
-      await Hr(dn.codesign, ["--verify", "--strict", `-R=${t}`, String(e)]);
+      await execFileText(MACOS_SYSTEM_COMMANDS.codesign, ["--verify", "--strict", `-R=${t}`, String(e)]);
     },
     async readProcessHostingPaths(e) {
-      let { stdout: t, stderr: n } = await Hr(dn.codesign, ["--hosting", String(e)]);
+      let { stdout: t, stderr: n } = await execFileText(MACOS_SYSTEM_COMMANDS.codesign, ["--hosting", String(e)]);
       // 修复还原错误：codesign --hosting 的 stdout/stderr 拼接官方为单换行——官方 app.asar
       // readProcessHostingPaths（cNe 内，位于字节偏移 318321298）字节偏移 318321394 原文为
       // return`${t}\n${n}`.split(/\r?\n/u).map(r=>r.trim()).filter(r=>X9(r))（模板内仅单个换行），
@@ -212,7 +200,7 @@ export function vse(e) {
     return `identifier "${t}"`;
   }
   let n = e.env ?? process.env,
-    o = (bn(n) ? n.ZCODE_CUA_HELPER_TEAM_ID?.trim() : void 0) || ha;
+    o = (isCuaLocalDevelopmentRuntime(n) ? n.ZCODE_CUA_HELPER_TEAM_ID?.trim() : void 0) || HELPER_TEAM_ID;
   if (!MW.test(o))
     throw new qn("ZCode Computer Use live verification received an unsafe TeamIdentifier");
   return `anchor apple generic and identifier "${t}" and certificate leaf[subject.OU] = "${o}"`;
@@ -320,14 +308,14 @@ export var bse = "ZCODE_CUA_DEV_EXPOSE_BROKER",
   _se = Ib("computer-use", "run");
 
 export function _b(e) {
-  if (!bn(e ?? {})) return !1;
+  if (!isCuaLocalDevelopmentRuntime(e ?? {})) return !1;
   let t = e?.[bse],
     n = typeof t == "string" ? t.trim().toLowerCase() : "";
   return n === "1" || n === "true" || n === "on";
 }
 
 export function Rse(e = process.env) {
-  let t = Hc(e);
+  let t = resolveZcodeHome(e);
   return t ? Ib(t, _se, Ise) : null;
 }
 
@@ -367,7 +355,7 @@ export async function zW(e) {
 }
 
 export function Lse(e, t) {
-  let n = jW();
+  let n = currentUid();
   if (n !== null && t !== n)
     throw new Error(`refusing to use broker path not owned by current user: ${e}`);
 }
@@ -390,7 +378,7 @@ export async function Gh(e) {
     return;
   }
   if (!t.isSocket()) return;
-  let n = jW();
+  let n = currentUid();
   (n !== null && t.uid !== n) || (await Mse(e).catch(() => {}));
 }
 
@@ -415,7 +403,7 @@ export function Rb(e) {
 export async function KW(e) {
   let { socketPath: t } = e,
     n = e.logger ?? NC;
-  if (ma(t)) return null;
+  if (isWindowsNamedPipePath(t)) return null;
   let r = `${t}${Dse}`,
     o = `${t}${CUA_PIP_NO_ACTIVE_SESSION_PENDING}`;
   if (r.length > CUA_HEALTH_POLL_MS)
@@ -591,7 +579,7 @@ export var $se = "dev.drora.cua-helper",
           (
             this.options.mintSocketPath ??
             (() =>
-              Uu({
+              mintBrokerSocketPath({
                 env: this.options.env,
               }))
           )(),
@@ -628,7 +616,7 @@ export var $se = "dev.drora.cua-helper",
       let g = this.options.ghostCursorOverlay === !0,
         v = this.options.pipMode === !0,
         S = this.options.pipLiveProbe === !0,
-        k = YC(this.options.env ?? process.env),
+        k = resolveCuaHelperInstallVariant(this.options.env ?? process.env),
         C = this.options.healthTimeoutMs ?? 5e3,
         A = this.options.failedLaunchCleanupNow ?? Date.now,
         D = Math.max(0, this.options.brokerLaunchDeadlineSlackMs ?? 5e3),
@@ -647,7 +635,7 @@ export var $se = "dev.drora.cua-helper",
                 controllerVariant: k,
               }
             : {}),
-          ...(xz()
+          ...(cpsActivationDisableRequested()
             ? {
                 disableCpsActivation: !0,
               }
@@ -674,10 +662,10 @@ export var $se = "dev.drora.cua-helper",
           // env 取 options.env ?? process.env：生产两者同源（LSEnvironment 注入
           // main/host），测试可经 options.env 精确注入（第五十轮）。
           allowUnsignedLauncherLocalDev:
-            Ps(this.options.env) ||
+            isUnsignedHelperLocalDevRequested(this.options.env) ||
             (this.options.env ?? process.env).DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1",
-          allowExternalBrokerClientLocalDev: Ps(this.options.env) || _b(this.options.env),
-          version: bn(this.options.env) ? this.options.env?.ZCODE_VERSION?.trim() || qc : qc,
+          allowExternalBrokerClientLocalDev: isUnsignedHelperLocalDevRequested(this.options.env) || _b(this.options.env),
+          version: isCuaLocalDevelopmentRuntime(this.options.env) ? this.options.env?.ZCODE_VERSION?.trim() || qc : qc,
           ghostCursorOverlay: g,
           pipMode: v,
           pipLiveProbe: S,
@@ -721,7 +709,7 @@ export var $se = "dev.drora.cua-helper",
         // DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1 时按 adhocDistribution 放宽
         // （vse 以产品 id identifier 锚复核），token/peer 链不变。
         let adhocDistributionLiveVerify =
-          !Ps(this.options.env) &&
+          !isUnsignedHelperLocalDevRequested(this.options.env) &&
           (this.options.env ?? process.env).DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1";
         if (
           ((B = (
@@ -730,7 +718,7 @@ export var $se = "dev.drora.cua-helper",
               reportedPid: j.pid,
               helperAppPath: p,
               expectedBundleId: M,
-              allowAdHocLocalDev: Ps(this.options.env) || adhocDistributionLiveVerify,
+              allowAdHocLocalDev: isUnsignedHelperLocalDevRequested(this.options.env) || adhocDistributionLiveVerify,
               adhocDistribution: adhocDistributionLiveVerify,
               env: this.options.env,
             })

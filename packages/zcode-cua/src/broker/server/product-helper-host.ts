@@ -1,30 +1,17 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import {
-  basename as Y3e,
-  dirname as Yse,
-  join as Tb,
-  join as X3e,
-  join as aae,
-  resolve as Xse,
-} from "node:path";
-import {
-  chmodSync as K3e,
-  copyFileSync as q3e,
-  existsSync as e$,
-  mkdirSync as G3e,
-  readFileSync as Vse,
-  statSync as Jse,
-  writeFileSync as V3e,
-} from "node:fs";
-import { homedir as sae } from "node:os";
-import { randomUUID } from "node:crypto";
+import { dirname as Yse, join as Tb, resolve as Xse } from "node:path";
+import { existsSync as e$, readFileSync as Vse, statSync as Jse } from "node:fs";
+
+
 import { Bz, Wz } from "./helper-launcher.js";
 import { CuaHelperError } from "../client.js";
-import { Nh } from "./orphan-reaper.js";
+
 import { CuaHelperHost } from "./helper-host.js";
 import { ZC, cz, dz, ga, wh } from "./permission-broker-config.js";
-import { qu } from "./helper-installer.js";
+import { createCuaHelperInstaller } from "./helperInstaller.js";
+import { resolveExpectedCuaHelperBundleId } from "./helperLocalDevAuthorization.js";
+
 
 // 还原草稿（块级切分，待手工修正导入与类型）
 
@@ -34,7 +21,7 @@ export function JW(e) {
       e.helperInstaller === !1
         ? void 0
         : (e.helperInstaller ??
-          qu({
+          createCuaHelperInstaller({
             logger: e.logger,
             env: t,
             bundledAppPath: e.bundledHelperAppPath,
@@ -44,7 +31,7 @@ export function JW(e) {
     helperAppCandidates: Wz(t),
     helperInstaller: n,
     healthTimeoutMs: e.healthTimeoutMs,
-    expectedBundleId: Nh(t),
+    expectedBundleId: resolveExpectedCuaHelperBundleId(t),
     logger: e.logger,
     env: t,
     ghostCursorOverlay: !0,

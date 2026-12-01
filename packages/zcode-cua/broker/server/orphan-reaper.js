@@ -1,17 +1,17 @@
 // oxlint-disable-file
 // 发行 bundle 还原稿（结构级）：结构忠实于原编译产物，待语义化拆分。
-import { DEV_HELPER_APP_NAME_APP } from "./region-constants.js";
 // oxlint-disable-file -- 还原草稿：仅供继续手工重建参考，不参与编译
 import { z } from "zod";
-import { CUA_PIP_NO_ACTIVE_SESSION_V2, dn, } from "./region-constants.js";
-import { appendFileSync as Qoe, mkdirSync as eie, readdirSync as tie, realpathSync as Qz, unlinkSync as nie, } from "node:fs";
-import { dirname as sW, join as Foe, join as Lh, join as rie, } from "node:path";
-import { execFileSync as Boe, } from "node:child_process";
-import { QC, xt, zz } from "./helper-launcher.js";
-import { bn } from "./trust-policy.js";
-import { fa } from "../socket-path.js";
-import { yh } from "./refresh-marker.js";
+import { CUA_PIP_NO_ACTIVE_SESSION_V2 } from "./region-constants.js";
+import { appendFileSync as Qoe, mkdirSync as eie, readdirSync as tie, realpathSync as Qz, unlinkSync as nie } from "node:fs";
+import { dirname as sW, join as Foe, join as Lh, join as rie } from "node:path";
+import { execFileSync as Boe } from "node:child_process";
+import { zz } from "./helper-launcher.js";
+import { brokerRuntimeDir } from "../socket-path.js";
 import { sie } from "./helper-installer.js";
+import { DEV_HELPER_APP_NAME, HELPER_APP_NAME } from "../helperConstants.js";
+import { standaloneHelperCandidatePaths } from "./helperLauncher.js";
+import { MACOS_SYSTEM_COMMANDS } from "./macosSystemCommands.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
 export var Jz = 64, vGe = Jz * Jz;
 export var JGe = 16 * 1024 * 1024;
@@ -52,26 +52,14 @@ export var Yz = new Set(["textfield", "textarea", "securefield", "combobox"]), D
 // resolveHelperAppName 同边界语义；rootDir 折叠使 src 无法 import 包根常量文件，故内联
 // 并由 test/restored-smoke.mjs 断言与单一出处一致）；launcher 门锚（dev.zcode.app/TeamID）
 // 不受影响，签名信任门仍在（id 仅一致性检查）。
-export function Nh(e = process.env) {
-    let t = bn(e), n = t ? e.ZCODE_CUA_HELPER_BUNDLE_ID?.trim() : void 0;
-    // 期望 id 兜底改走 Drora 常量树（见上修复原因）；dev 变体覆盖通道（env）语义不变。
-    return n || (t && Ps(e) ? "dev.drora.cua-helper.dev" : "dev.drora.cua-helper");
-}
-export function Loe(e) {
-    let t = e?.trim().toLowerCase();
-    return t === "1" || t === "true" || t === "on";
-}
-export function Ps(e = process.env) {
-    return bn(e) ? Loe(e.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL) || yh(e) : !1;
-}
 export var Z2e = Foe("build", "Release", "ax_native.node");
 export var Uoe = 32, zoe = ["-awwxo", "pid=,ppid=,uid=,command="];
 export function eW(e = process.env) {
-    let t = xt.replace(/\.app$/u, ""), n = QC(e), r = zz(e).flatMap((o) => [Lh(o, xt), Lh(o, DEV_HELPER_APP_NAME_APP)]);
+    let t = HELPER_APP_NAME.replace(/\.app$/u, ""), n = standaloneHelperCandidatePaths(e), r = zz(e).flatMap((o) => [Lh(o, HELPER_APP_NAME), Lh(o, DEV_HELPER_APP_NAME)]);
     return [...new Set([...n, ...r])].map((o) => Lh(o, "Contents", "MacOS", t));
 }
 export function sb(e) {
-    return Lh(e, "Contents", "MacOS", xt.replace(/\.app$/u, ""));
+    return Lh(e, "Contents", "MacOS", HELPER_APP_NAME.replace(/\.app$/u, ""));
 }
 export function ab(e, t) {
     let n = e.split(/\s+/u), r = n.indexOf(t);
@@ -107,7 +95,7 @@ export function nW(e, t) {
 export function Zoe(e) {
     if (!e.startsWith("/"))
         return !1;
-    let n = `/Contents/MacOS/${xt.replace(/\.app$/u, "")}`, r = e.indexOf(n);
+    let n = `/Contents/MacOS/${HELPER_APP_NAME.replace(/\.app$/u, "")}`, r = e.indexOf(n);
     for (; r > 0;) {
         let o = r + n.length;
         if (o === e.length || /\s/u.test(e[o]))
@@ -166,7 +154,7 @@ export function db(e) {
     return t;
 }
 export function rW() {
-    let e = Boe(dn.ps, [...zoe], {
+    let e = Boe(MACOS_SYSTEM_COMMANDS.ps, [...zoe], {
         encoding: "utf8",
     });
     return db(e);
@@ -341,7 +329,7 @@ export function oW(e = {}) {
         currentUid: s,
         selfPid: a,
         executablePaths: ib(eW(t), u),
-        runtimeDir: fa(t),
+        runtimeDir: brokerRuntimeDir(t),
         ownerEvidenceProvider: S,
     };
     for (let C of f) {

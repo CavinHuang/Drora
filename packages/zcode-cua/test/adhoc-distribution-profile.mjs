@@ -21,7 +21,7 @@ const packageRoot = new URL("..", import.meta.url).pathname;
 // 必须先置 production 再动态 import，模拟打包态 host 进程。
 process.env.NODE_ENV = "production";
 
-const launcherMod = await import("../broker/server/helper-launcher.js");
+const launcherMod = await import("../broker/server/helperLauncher.js");
 const hostMod = await import("../broker/server/helper-host.js");
 
 // —— A. vse 三分支 ——
@@ -80,7 +80,7 @@ const baseLaunchInput = {
     ),
   },
 };
-const flagArgs = launcherMod.JC(
+const flagArgs = launcherMod.buildHelperOpenArgs(
   { ...baseLaunchInput, allowUnsignedLauncherLocalDev: true },
   process.pid,
 );
@@ -88,7 +88,7 @@ assert.ok(
   flagArgs.includes("--allow-unsigned-launcher-local-dev"),
   "launcher carries --allow-unsigned-launcher-local-dev when allowed",
 );
-const strictArgs = launcherMod.JC(baseLaunchInput, process.pid);
+const strictArgs = launcherMod.buildHelperOpenArgs(baseLaunchInput, process.pid);
 assert.ok(
   !strictArgs.includes("--allow-unsigned-launcher-local-dev"),
   "strict launcher omits --allow-unsigned-launcher-local-dev",

@@ -1,7 +1,9 @@
-// oxlint-disable-file
+
+import { createCuaHelperInstaller } from "./helperInstaller.js";
+import { defaultCuaHelperVerifierDependencies } from "./helperVerifier.js";// oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import { Oh } from "./helper-verifier.js";
-import { qu } from "./helper-installer.js";
+
+
 
 // 还原草稿（块级切分，待手工修正导入与类型）
 
@@ -28,7 +30,7 @@ export function P$(e) {
 P$;
 
 export function C$(e) {
-  let t = e.dependencies?.readExecutableArchs ?? Oh.readExecutableArchs;
+  let t = e.dependencies?.readExecutableArchs ?? defaultCuaHelperVerifierDependencies.readExecutableArchs;
   return {
     ...e,
     dependencies: {
@@ -40,6 +42,6 @@ export function C$(e) {
 
 C$;
 
-export function Hb(e, t = qu) {
+export function Hb(e, t = createCuaHelperInstaller) {
   return t(C$(e));
 }

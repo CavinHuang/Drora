@@ -1,8 +1,8 @@
-import { Uu } from "../socket-path.js";
+import { mintBrokerSocketPath } from "../socket-path.js";
 export declare var RXe: Readonly<Set<string>>;
 export declare var iy: string, p$: string, f$: {
     fork(e: any, t: any, n: any): import("node:child_process").ChildProcess;
-}, m$: typeof Uu, g$: (e: any, t: any) => Promise<import("../index.js").HelperHealth>, sy: {
+}, m$: typeof mintBrokerSocketPath, g$: (e: any, t: any) => Promise<import("../index.js").HelperHealth>, sy: {
     new (t: any): {
         logger: any;
         terminate(t: any, n: any, r: any): Promise<void>;

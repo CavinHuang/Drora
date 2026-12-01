@@ -534,7 +534,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 随 win32 换装线处理；`windowsInputDispatch` 是唯一例外（共享模块的编译依赖）。`nodeSystemSurface`
 转写后按官方以无参调用 `createWindowsNodeSystemSurface()`，本仓该函数形参带缺省 `{}`，不受影响。
 
-**引擎侧（`packages/zcode-cua`）的测量——下一阶段**：官方 4.0.0 的引擎是 node-repl-host
+**引擎侧（`packages/zcode-cua`）的测量——已于 2026-12-01 对齐（台账 95，规格 `specs/cua-engine-alignment.md`）**。当时的测量：官方 4.0.0 的引擎是 node-repl-host
 `dist/mcp/server.js` 内嵌的 `packages/zcode-cua/dist/index.js`（1.58MB，未压缩、行内注释保留，
 同版本的原始产物即仓内 `upstream/zcode-cua-0.6.6.index.js`），另带 69 个独立 dist 模块
 （broker/server 等，与 Helper SEA 同源）。本仓 `src` 是从官方 index 反打包出来的重建稿，此前只做过

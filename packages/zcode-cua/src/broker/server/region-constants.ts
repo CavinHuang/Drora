@@ -2,30 +2,11 @@
 // 还原自发行 bundle 的 CUA 库共享常量（名称按原始语义恢复）。
 
 /** macOS 系统工具绝对路径（Helper 校验与权限探测使用） */
-export const dn = {
-  codesign: "/usr/bin/codesign",
-  ditto: "/usr/bin/ditto",
-  lsof: "/usr/sbin/lsof",
-  mdfind: "/usr/bin/mdfind",
-  open: "/usr/bin/open",
-  osascript: "/usr/bin/osascript",
-  pbcopy: "/usr/bin/pbcopy",
-  pbpaste: "/usr/bin/pbpaste",
-  pgrep: "/usr/bin/pgrep",
-  plist: "/usr/bin/plutil",
-  plistBuddy: "/usr/libexec/PlistBuddy",
-  ps: "/bin/ps",
-  screencapture: "/usr/sbin/screencapture",
-  sh: "/bin/sh",
-  spctl: "/usr/sbin/spctl",
-  syspolicyCheck: "/usr/bin/syspolicy_check",
-  unzip: "/usr/bin/unzip",
-  xattr: "/usr/bin/xattr",
-} as Record<string, string>;
+
 
 /** Helper bundle id */
 export const HELPER_BUNDLE_ID_VALUE = "dev.zcode.cua-helper";
-export const DEV_CUA_HELPER_BUNDLE_ID_VALUE = "dev.zcode.cua-helper.dev";
+
 
 /** dev 模式下的秒级阈值等杂项常量 */
 export const CUA_DEV_TIMEOUT_MS = 10000;
@@ -48,12 +29,12 @@ export const CUA_PIP_NO_ACTIVE_SESSION_PENDING = ".pending";
 
 export const CUA_HEALTH_POLL_MS = 100;
 
-export const HELPER_INSTALL_VARIANT_ENV = "ZCODE_CUA_HELPER_INSTALL_VARIANT";
+
 
 export const HELPER_INSTALL_VARIANTS_LIST = ["stable", "preview", "dev-desktop", "standalone"];
 
-export const HELPER_ADDON_ENV_VALUE = "ZCODE_CUA_HELPER_ADDON";
+
 
 export const HELPER_GHOST_CURSOR_FLAG = "--ghost-cursor-capture";
 
-export const DEV_HELPER_APP_NAME_APP = "ZCode Computer Use Dev.app";
+

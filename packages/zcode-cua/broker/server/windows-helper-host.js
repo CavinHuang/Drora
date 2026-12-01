@@ -5,19 +5,19 @@ function Pe(scope) {
     return { debug() { }, info() { }, warn() { }, error() { } };
 }
 import { z } from "zod";
-import { HELPER_ADDON_ENV_VALUE } from "./region-constants.js";
 // oxlint-disable-file -- 还原草稿：仅供继续手工重建参考，不参与编译
 import { CUA_PIP_NO_ACTIVE_SESSION_V2, CUA_PIP_SESSION_PROTOCOL } from "./region-constants.js";
 import { fork as Rae } from "node:child_process";
 import { randomBytes as Aae } from "node:crypto";
 import { Ft, Qu } from "./permission-broker-client.js";
 import { Uh } from "./orphan-reaper.js";
-import { Uu } from "../socket-path.js";
+import { mintBrokerSocketPath } from "../socket-path.js";
 import { lW } from "./helper-installer.js";
 import { probeHelperHealth } from "../index.js";
+import { HELPER_ADDON_ENV } from "../helperConstants.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
 export var RXe = Object.freeze(new Set(["schema", "kind", "deadlineEpochMs"]));
-export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
+export var iy = lW, p$ = HELPER_ADDON_ENV, f$ = {
     fork(e, t, n) {
         let [r, ...o] = t;
         if (!r)
@@ -27,7 +27,7 @@ export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
             execPath: e,
         });
     },
-}, m$ = Uu, g$ = (e, t) => probeHelperHealth(e, {
+}, m$ = mintBrokerSocketPath, g$ = (e, t) => probeHelperHealth(e, {
     timeoutMs: t,
 }), sy = class {
     constructor(t) {

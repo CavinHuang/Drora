@@ -11,7 +11,8 @@ export declare class BrokerError extends Error {
 
 export declare class CuaHelperError extends Error {
   code: string;
-  constructor(message?: string, options?: { code?: string });
+  // 官方 4.0.0 引擎 bundle 的 src/broker/helperErrors.ts：constructor(code, message, options)。
+  constructor(code: string, message?: string, options?: { cause?: unknown });
 }
 
 // G19：BrokerAuthRejectedError 由 ./broker.js:5-22 实际转出（实现

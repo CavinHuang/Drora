@@ -129,12 +129,12 @@ var KILL_SWITCH_EXEMPT = /* @__PURE__ */ new Set(["request_access", "stop_comput
 var REQUEST_CONTEXT_META_KEY = "com.zcode/request-context";
 var SUBAGENT_RUNTIME_SCOPE = "subagent";
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_CODE = "SUBAGENT_COMPUTER_USE_UNAVAILABLE";
-function isSubagentRequestContext(value) {
+function isSubagentRequestContext(requestContext) {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    value.runtime_scope === SUBAGENT_RUNTIME_SCOPE
+    typeof requestContext === "object" &&
+    requestContext !== null &&
+    !Array.isArray(requestContext) &&
+    requestContext.runtime_scope === SUBAGENT_RUNTIME_SCOPE
   );
 }
 var SUBAGENT_COMPUTER_USE_UNAVAILABLE_MESSAGE = "Computer Use is not available in subagent";

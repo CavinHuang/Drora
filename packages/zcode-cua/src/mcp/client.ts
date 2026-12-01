@@ -33,7 +33,6 @@ var CUA_BROKER_IPC_VERSION = 3;
 var PermissionBrokerClient = class {
   socketPath;
   timeoutMs;
-  authenticateParams;
   peerChecker;
   maxFrameBytes;
   // P2-16：退役我方多余的 nowMs 字段与构造赋值——官方 0.6.5 PermissionBrokerClient
@@ -42,6 +41,7 @@ var PermissionBrokerClient = class {
   // PermissionBrokerRefreshGate（切段 :38100/:38117）。
   cancelSignal;
   onPresentation;
+  authenticateParams;
   _nextId = 0;
   constructor(socketPath, options) {
     if (!socketPath || !socketPath.trim()) {
@@ -58,14 +58,14 @@ var PermissionBrokerClient = class {
     }
     this.socketPath = socketPath;
     this.timeoutMs = options.timeoutMs;
-    this.authenticateParams =
-      options.authenticateParams && Object.keys(options.authenticateParams).length > 0
-        ? { ...options.authenticateParams }
-        : null;
     this.peerChecker = options.peerChecker ?? defaultPeerCredentialChecker();
     this.maxFrameBytes = options.maxFrameBytes ?? MAX_FRAME_BYTES;
     this.cancelSignal = options.cancelSignal;
     this.onPresentation = options.onPresentation;
+    this.authenticateParams =
+      options.authenticateParams && Object.keys(options.authenticateParams).length > 0
+        ? { ...options.authenticateParams }
+        : null;
   }
   /**
    * Allocate the next request id. Mirror Python `_request_id()` (broker.py:484-487):
@@ -1093,6 +1093,7 @@ function runWithPipToolRequestContext(value, operation) {
 function currentPipToolRequestContext() {
   return storage.getStore() ?? null;
 }
+const ENSURE_BROKER_COOLDOWN_MS = 5e3;
 var BrokerClient = class {
   socketPath;
   // R10：token 选项随官方 0.6.5 零 token 模型退役删除（官方 BrokerClient 构造仅
@@ -1116,14 +1117,15 @@ var BrokerClient = class {
   refreshGate;
   // 官方 dist:121686-121687：懒启动兜底与 operation hooks 均经构造注入（此前还原稿
   // 注释声明四键但只存两键，2026-11-18 补齐——runtime 装配依赖这两个成员）。
+  // 官方 dist:115473-115487：ensureBrokerForRetry 的冷却水位。
   ensureBrokerAvailable;
-  operationHooks;
-  // 官方 dist:115473-115487：ensureBrokerForRetry 的 5s 冷却水位。
+  // 官方 dist:115473-115487：ensureBrokerForRetry 的冷却水位。
   ensureBrokerCooldownUntil = 0;
+  operationHooks;
   constructor(options) {
+    this.operationHooks = options.operationHooks;
     this.socketPath = options.socketPath;
     this.ensureBrokerAvailable = options.ensureBrokerAvailable;
-    this.operationHooks = options.operationHooks;
     const markerPath = options.refreshMarkerPath?.trim();
     if (markerPath) {
       const gate = new PermissionBrokerRefreshGate(markerPath);
@@ -1302,7 +1304,7 @@ var BrokerClient = class {
     if (!this.ensureBrokerAvailable) return false;
     const now = Date.now();
     if (now < this.ensureBrokerCooldownUntil) return true;
-    this.ensureBrokerCooldownUntil = now + 5e3;
+    this.ensureBrokerCooldownUntil = now + ENSURE_BROKER_COOLDOWN_MS;
     try {
       await this.ensureBrokerAvailable();
     } catch {}

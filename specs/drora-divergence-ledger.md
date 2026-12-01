@@ -1873,3 +1873,23 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **第三方声明**：`packages/zcode-cua-helper/package.json` 是登记了内容哈希的第三方输入，改 `test` 脚本后 `licenses check` 报「输入已变」，重生成声明（`third-party/inventory.json`）后通过。
 - **基线差集**：CLI 全量测试首跑 3 条「新增」全为负载抖动（`plugins-protocol` 1 条、`workflow-fault-matrix.retry` 2 条，单独重跑全过），真实新增失败 0；node 单测仍只 R1.3 ×2（基线既有，与本轮无关）。
 - 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。
+
+## 台账 95：CUA 引擎——按官方 4.0.0 引擎 bundle 逐声明对齐，Helper 安装／拉起／校验整块重建（2026-12-01 登记）
+
+- **用户指令（原话）**：「引擎侧也要全面对齐，并且需要看一下开源版的 zcode 中这部分的实现，并且在这部分开源版的实现基础上进行补齐官方版本的实现。当你补齐了这些实现之后，你可以试着继续使用 e2e 的方式来对比你实现的方式和官方的差距这样的一个功能对比 我们的目标是让我们的 cua 插件完整的拥有官方插件的能力所有的能力都对齐，包括实现部分」。承接台账 94；规格 `specs/cua-engine-alignment.md`。
+- **参照物与开源基础**：开源树 `packages/zcode-cua`（a4b444514）是「API-compatible placeholder package」——13 个入口 `.js` 全是恒返回 unavailable 的桩、`.d.ts` 是公开契约。本仓包的文件骨架与它同名同位（占位实现换成了真实现），公开契约名除 1 个死面外无缺（规格 §二）。官方闭源实现分散在三件发行产物里：node-repl-host 内嵌的 `dist/index.js`（未压缩，仓内锚 `upstream/zcode-cua-0.6.6.index.js`，与 4.0.0 只差 Helper build id 钉扎与一处标识符）、Helper SEA（台账 94 已对齐）、`app.asar` 的桌面主进程压缩 bundle（宿主侧模块）。
+- **方法**：`tools/parity-engine-js.mjs` 把本仓包根入口打成非压缩 bundle，与官方锚逐声明做规范化 token 对照（声明名配对、第三方段与服务端副本排除、品牌词／esbuild 改名序号／zod 命名空间别名／对象字面量简写归一、从入口不可达的官方死代码单列）；`tools/debundle-engine.mjs` 按官方锚里 21 个 `__esm` 路径标签把懒模块机械还原成 ESM 源，重跑必须产出与盘上一致的文件；Drora 在官方模块上的有意分歧登记在工具的 `DRORA_PATCHES` 表（找不到锚点即失败），对照基线 `tools/parity-engine-js-baseline.json` 钉指纹。单测 `test/parity-engine-js.node-test.mjs` 9 项。
+- **结果**：引擎自有声明官方 613 个，**EQUAL 398 → 600，DIFF 63 → 5（全部是登记的有意分歧），只在官方 171 → 0，只在本仓 234 → 0**。
+- **重建**：Helper 安装／拉起／校验整块（本仓此前是从更早的压缩 bundle 反混淆的草稿，函数名是 `JC`、`Dh`、`$ie` 这种压缩名，`broker/server/index.ts` 靠映射表改回契约名）换成官方模块原文：21 个模块、真名、`tsc` 零错。其余差异逐条修：`AccessibilitySession`（成员顺序、静态 `MAX_MODEL_VISIBLE_TREES`、`resetObservationFingerprint` 位置）、`createComputerUseRuntime` 与 standalone 拉起链换官方原文、`app_ref` 的 0.5.x zod 对象分支（`sharedAppProperties`／`bundleBranch`／`nameBranch`／`pidBranch`／`applicationName`，含那条本仓独有的 `actual_window_id` describe）删除、`SURFACE_KINDS`／`SURFACE_RELATIONS`、`BrokerClient`／`PermissionBrokerClient` 字段顺序、`ENSURE_BROKER_COOLDOWN_MS` 等常量、`typeTool` 多出的第六参、`toolError3` 多出的两个未用形参等。
+- **保留的有意分歧（5 项，登记基线 `intentional`）**：路线 A 分发 profile 的 `allowUnsignedDistribution`（Drora 随包 Helper 是 adhoc 签名）；`createCuaHelperInstaller` 透传 `embeddedBuildId`／`version`／`allowUnsignedDistribution`；打包态随包 Helper 版本优先；`ZCODE_CUA_HELPER_BUILD_ID` 走构建期 define（旧稿把字面量写死后不得不把官方的 build id 判定顺序翻过来，现在顺序回官方）；`expandVarsAndUser` 用 `createRequire(import.meta.url)` 代替 CJS `require`（本仓 ESM 产物要能被直接 import）。
+- **勘误**：台账 94 报告把 `broker/client.ts` 的 `BrokerError`／`CuaHelperError` 缺省文案说成「官方 `CuaHelperError` 无缺省文案、类名是 `PermissionBrokerError`」——实际 `BrokerError` 与错误工厂是开源占位包 `broker.js` 的契约面（保留），`CuaHelperError` 本仓实现一直是官方的 code-first 签名、只是 `.d.ts` 抄了占位包的 message-first 形态（已改）。
+- **迁移方法的一个教训**：压缩名只有两三个字母，第一版迁移脚本按名字全局替换，把 `mcp/session.ts` 里一个同名局部变量 `bh` 改成了 `HELPER_GHOST_CURSOR_OVERLAY_ARG`（tsc 当场报错，未落地）；改成用 TypeScript 类型检查器按符号判断后才通过。
+- **E2E 功能对比**（`tools/parity-e2e.mjs`，`pnpm check:e2e`）：官方锚与本仓包根各自 `createComputerUseRuntime()`，接同一个本仓 dev Helper——L1 只读 10 场景（`list_apps`、`list_windows`、`get_app_state` 整树／重复观察／带截图、`capture_app`、未知工具、缺参、多余参数、不存在的 bundle）、L2 注入 4 场景（`type_text_to_app`／`press_key_to_app`，靶子是后台打开的空白 TextEdit 文稿，机器空闲 30 分钟时跑）**全部 MATCH，0 DIFF**。第一版出过两处假 DIFF（两侧共用会话键、Helper 快照缓存按窗口记不分会话），都是执行顺序的产物，口径已固化进工具。
+- **未做**：桌面主进程那份压缩 bundle 的还原稿（`CuaHelperHost` 支持函数、orphan reaper、refresh marker、Windows helper host、权限 broker 配置）仍是压缩名——不在 R1 里，没有未压缩原文可逐 token 对照，名字只能从 `i(fn,"原名")` 注解恢复；`CuaProductHelperWorkspaceRegistry` 按死面不补。
+- **门禁与落地**：见本条末尾的落地记录。
+
+### 落地记录（2026-12-01 上午，集成分支；台账 95）
+
+- **门禁**（剥离 `ZCODE_*` 与官方预装工具目录）：四道 typecheck 0 错；lint 719 警告 0 错误（上一轮 801，迁移清掉了草稿里 244 个失效 import）；全量 `architecture:check` 0 违规、`--changed` 0（新文件登记进既有准入 `drora-cua-unmanaged-new-files`）；双清单 Vitest、CI CLI bundle 本地镜像、`docs-stale`、`db:schema:check` 通过；引擎包 `pnpm test`、node-repl-host 80 个测试通过；CLI 全量测试相对基线新增失败 0；node 单测仍只 R1.3 ×2（基线既有）。明细见 `specs/cua-engine-alignment.md`「验证记录」。
+- **第三方声明**：`packages/zcode-cua/package.json` 是登记了内容哈希的第三方输入，加脚本后 `licenses check` 报「输入已变」，重生成声明后通过。
+- 本记录写于提交之前；提交号、推送与 CI 结果记在会话记忆里。

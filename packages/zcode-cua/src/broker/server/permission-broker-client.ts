@@ -4,7 +4,7 @@ import { AsyncLocalStorage as wae } from "node:async_hooks";
 import { createConnection as vae } from "node:net";
 import { homedir } from "node:os";
 import { join as aae } from "node:path";
-import { randomUUID } from "node:crypto";
+
 import { statSync as gae } from "node:fs";
 import { t$ } from "./product-helper-host.js";
 import { Lu } from "./cua-spec.js";

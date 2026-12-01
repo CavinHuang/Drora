@@ -1,0 +1,10 @@
+export declare const HEADER_READ_BYTES = 4096;
+export declare const MH_MAGIC = 4277009102;
+export declare const MH_MAGIC_64 = 4277009103;
+export declare const FAT_MAGIC = 3405691582;
+export declare const FAT_MAGIC_64 = 3405691583;
+export declare const CPU_SUBTYPE_MASK = 4278190080;
+export declare const ARCH_NAMES: Map<string, string>;
+export declare function archName(cputype: any, cpusubtype: any): string;
+export declare function parseMachoArchNames(header: any): any[];
+export declare function readMachoArchNames(executablePath: any): Promise<any[]>;

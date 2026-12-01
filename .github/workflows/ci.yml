@@ -202,19 +202,41 @@ jobs:
     name: Desktop bundles (${{ matrix.os }})
     strategy:
       fail-fast: false
+      # 2026-12-02（W10，台账 101）：改 include 形态只为按 OS 给 pnpm 导入方式；作业名与产物名仍取 matrix.os。
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-2022]
+        include:
+          - os: macos-latest
+            pnpm_import_method: auto
+          - os: ubuntu-latest
+            pnpm_import_method: auto
+          - os: windows-2022
+            pnpm_import_method: copy
     runs-on: ${{ matrix.os }}
     env:
       # 桌面构建不消费 mock-cdn 跨平台 remote 资产(远端部署/WSL 链路专用),
       # 跳过以免在 CI 网络下下载 node tarball 挂死(release 链路同款配置)
       ZCODE_SKIP_REMOTE_ASSETS: "1"
+      # 修复（W10，CI run 46729796775 两 addon 轨 + 46753144570 本作业实证）：部分 hosted
+      # windows-2022 runner 的 D:（pnpm store 所在盘）是 ReFS Dev Drive，pnpm 以硬链接导入的
+      # node_modules 文件在 ReFS 上 realpath 会解析回 store 的 blob 路径（无扩展名），
+      # TypeScript 对 @types/node/index.d.ts 做 realpath 后报 TS6231 "Could not resolve the
+      # path 'D:/.pnpm-store/v10/files/…'"，prepare → build:cua 在安装阶段即失败；同 commit
+      # 在 NTFS 盘的 VM 上恒过，故表现为时过时不过（pnpm/pnpm#7186，评论明确 GHA
+      # windows-2022 + ReFS dev drive 复现）。Windows 侧改 copy 导入（不产生硬链接）规避；
+      # macOS/Linux 维持 auto。pnpm 10.33.2 读取 npm_config_* 环境变量（Config.addEnv）。
+      npm_config_package_import_method: ${{ matrix.pnpm_import_method }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24.14.0"
       - run: corepack enable
+      - name: Report pnpm store volume filesystem (ReFS/NTFS diagnostic)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = Get-CimInstance Win32_LogicalDisk -DeviceID 'D:'
+          Write-Host "D: FileSystem=$($d.FileSystem) pnpm package-import-method=$env:npm_config_package_import_method"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
       # 同 verify job：CLI 独立 workspace（3f8f2e63b）需单独安装，否则下方
@@ -314,12 +336,22 @@ jobs:
             runs-on: windows-2022
             cross: true
     runs-on: ${{ matrix.runs-on }}
+    env:
+      # 同 desktop-build 的修复与依据（W10，CI run 46729796775 两条 addon 轨在安装阶段即中招）：
+      # ReFS Dev Drive runner 上 pnpm 硬链接导入会让 tsc 的 realpath 落到 store blob 路径而报
+      # TS6231；本作业恒为 windows-2022，直接用 copy 导入规避（pnpm/pnpm#7186）。
+      npm_config_package_import_method: copy
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24.14.0"
       - run: corepack enable
+      - name: Report pnpm store volume filesystem (ReFS/NTFS diagnostic)
+        shell: pwsh
+        run: |
+          $d = Get-CimInstance Win32_LogicalDisk -DeviceID 'D:'
+          Write-Host "D: FileSystem=$($d.FileSystem) pnpm package-import-method=$env:npm_config_package_import_method"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
         shell: cmd

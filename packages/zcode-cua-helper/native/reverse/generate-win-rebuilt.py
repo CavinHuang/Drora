@@ -230,7 +230,7 @@ BANNER = (
 # ref :generation: 尾标——parity-native 基面差距四项六补丁）
 PRE_SHA = "93b23f567b02774756d4d68529ad58c9848e1f8cbb1bb9eb40372ec2c83ba668"
 # （2026-11-11 W4 二轮：补丁 1b TOOLWINDOW 条件化 + 7 ParseRef 负段）
-MID_SHA = "a8f8769a537da1b42abee8cb33c9283118e0e2068c58c3e389b294b7f8d75564"
+MID_SHA = "93afb3a38fee51558519ccd669df18ce6f3693a707cdb3289234a5cc12a5c541"
 TAIL_SHA = "8a9ce88717651859c4256abb967b0db049330565a0cbc984d653d96a2dc6d743"
 
 # ---------------------------------------------------------------------------
@@ -745,6 +745,22 @@ MIDDLE_PATCHES = [
         "    g_dpi_awareness_scope = \"thread\";\n"
         "  }\n",
         "InitModule：记录 DPI 感知作用域（process / thread 回退，台账 98）",
+    ),
+    (
+        "  if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {\n"
+        "    g_dpi_awareness_scope = \"process\";\n"
+        "  } else {\n"
+        "    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);\n"
+        "    g_dpi_awareness_scope = \"thread\";\n"
+        "  }\n",
+        "  if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {\n"
+        "    g_dpi_awareness_scope = \"process\";\n"
+        "  } else if (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != nullptr) {\n"
+        "    g_dpi_awareness_scope = \"thread\";\n"
+        "  } else {\n"
+        "    g_dpi_awareness_scope = \"none\";\n"
+        "  }\n",
+        "InitModule：补齐三态 none 回退（台账 98 复核）",
     ),
 ]
 
@@ -3027,10 +3043,13 @@ def split_canonical(text: str):
             fail(f"{SRC_REL} reg() 注册块不连续（偏移 {a.end()} 与 {b.start()} 之间有非空行）")
     precursor = apply_precursor_patches(text[:b_idx])
     middle = text[b_idx:matches[0].start()]
-    for m_old, m_new, m_note in MIDDLE_PATCHES:
+    for i, (m_old, m_new, m_note) in enumerate(MIDDLE_PATCHES):
         if m_new in middle:
             continue
-        if middle.count(m_old) != 1:
+        n = middle.count(m_old)
+        if n == 0 and any(later_new in middle for _, later_new, _ in MIDDLE_PATCHES[i + 1:]):
+            continue
+        if n != 1:
             fail(f"中部锁区补丁失配（{m_note}）")
         middle = middle.replace(m_old, m_new)
     tail = text[matches[-1].end():]

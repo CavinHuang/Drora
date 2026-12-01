@@ -4053,9 +4053,10 @@ Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   // unaware 进程虚拟化缩放(displays bounds 与 scale_factor 全部失真)。
   if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
     g_dpi_awareness_scope = "process";
-  } else {
-    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  } else if (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != nullptr) {
     g_dpi_awareness_scope = "thread";
+  } else {
+    g_dpi_awareness_scope = "none";
   }
   auto reg = [&exports](const char* name, Napi::Function::Callback cb) {
     exports.Set(name, Napi::Function::New(exports.Env(), cb, name));

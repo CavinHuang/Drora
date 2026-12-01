@@ -1387,9 +1387,34 @@ static std::optional<AxChord> ParseChord(const std::string& chord) {
     else if (lower == "shift") out.modifiers.push_back(VK_SHIFT);
     else if (lower == "meta" || lower == "cmd" || lower == "win") out.modifiers.push_back(VK_LWIN);
     else {
-      SHORT vk = VkKeyScanW((WCHAR)(unsigned char)t[0]);
-      if (vk == -1) return std::nullopt;
-      out.keys.push_back((WORD)(vk & 0xFF));
+      // W8 真机实测：官方 key chord 支持全键名（enter/tab/escape/f1..f24/方向键/space/backspace/
+      // delete/home/end/pageup/pagedown/insert），单字符才走 VkKeyScanW——旧稿把 "enter" 当字母 e。
+      WORD vk = 0;
+      if (lower.size() == 1) {
+        SHORT s = VkKeyScanW((WCHAR)(unsigned char)t[0]);
+        if (s == -1) return std::nullopt;
+        vk = (WORD)(s & 0xFF);
+      } else if (lower == "enter" || lower == "return") vk = VK_RETURN;
+      else if (lower == "tab") vk = VK_TAB;
+      else if (lower == "escape" || lower == "esc") vk = VK_ESCAPE;
+      else if (lower == "space") vk = VK_SPACE;
+      else if (lower == "backspace") vk = VK_BACK;
+      else if (lower == "delete" || lower == "del") vk = VK_DELETE;
+      else if (lower == "insert") vk = VK_INSERT;
+      else if (lower == "home") vk = VK_HOME;
+      else if (lower == "end") vk = VK_END;
+      else if (lower == "pageup" || lower == "prior") vk = VK_PRIOR;
+      else if (lower == "pagedown" || lower == "next") vk = VK_NEXT;
+      else if (lower == "up" || lower == "arrowup") vk = VK_UP;
+      else if (lower == "down" || lower == "arrowdown") vk = VK_DOWN;
+      else if (lower == "left" || lower == "arrowleft") vk = VK_LEFT;
+      else if (lower == "right" || lower == "arrowright") vk = VK_RIGHT;
+      else if (lower.size() >= 2 && lower[0] == 'f') {
+        int fn = atoi(lower.c_str() + 1);
+        if (fn < 1 || fn > 24) return std::nullopt;
+        vk = (WORD)(VK_F1 + (fn - 1));
+      } else return std::nullopt;
+      out.keys.push_back(vk);
     }
   }
   return out;
@@ -3317,6 +3342,12 @@ static Napi::Value ResolveRefWindowId(const Napi::Env& env, const Napi::Callback
     }
   }
   el->Release();
+  if (hwnd) {
+    // W8 真机实测：官方 getDispatchWindowId 与 getWindowId 同返顶层根窗 HWND（GA_ROOT），
+    // 保留 RawViewWalker 祖先回溯与 "getWindowId(ref) expects a string" 校验文案。
+    HWND root = GetAncestor((HWND)hwnd, GA_ROOT);
+    if (root) hwnd = (UIA_HWND)root;
+  }
   return hwnd ? Napi::Number::New(env, (double)(uintptr_t)hwnd) : env.Null();
 }
 static Napi::Value GetDispatchWindowId(const Napi::CallbackInfo& info) {
@@ -3393,9 +3424,10 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
   W3EnumCtx ctx{env, pid, root, Napi::Array::New(env, 0), Napi::Array::New(env, 0),
                 Napi::Array::New(env, 0), Napi::Array::New(env, 0)};
   // W7 真机实测：layer 为顶层窗口 Z 序层号（可见顶层窗口越靠前层号越大），bounds 去 DWM 阴影。
+  // W8 真机实测：官方 layer = 顶层 Z 序全局位次（EnumWindows 全量，含不可见窗；越靠前越大）。
   std::vector<HWND> zOrder;
   EnumWindows([](HWND h, LPARAM lp) -> BOOL {
-    if (IsWindowVisible(h)) ((std::vector<HWND>*)lp)->push_back(h);
+    ((std::vector<HWND>*)lp)->push_back(h);
     return TRUE;
   }, (LPARAM)&zOrder);
   auto layerOf = [&](HWND h) -> int {

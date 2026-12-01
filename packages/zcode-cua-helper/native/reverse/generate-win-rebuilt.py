@@ -228,7 +228,7 @@ BANNER = (
 # 证据链并经 PRECURSOR_PATCHES + 重锁本值——与手改 .cc 等价违规。
 # 2026-11-11 W4 批随锁区补丁 2-7 重钉（probeWindows/listApplications 键形与滤集/
 # ref :generation: 尾标——parity-native 基面差距四项六补丁）
-PRE_SHA = "d831bec8663f5eba00cd456852eb57419efe21aa71231061f65c6498b19e944e"
+PRE_SHA = "ca3a3148b40bfbc3a72dafcc42ce4b08367d45895166ac2c843f8ff4b56d0d51"
 # （2026-11-11 W4 二轮：补丁 1b TOOLWINDOW 条件化 + 7 ParseRef 负段）
 MID_SHA = "93afb3a38fee51558519ccd669df18ce6f3693a707cdb3289234a5cc12a5c541"
 TAIL_SHA = "8a9ce88717651859c4256abb967b0db049330565a0cbc984d653d96a2dc6d743"
@@ -894,6 +894,44 @@ PRECURSOR_PATCHES = [
         "  return OkResult(env);\n"
         "}\n",
         "W7：SelectText 真 UIA TextPattern 实现（修复对不支持控件假成功）",
+    ),
+    (
+        "    else {\n"
+        "      SHORT vk = VkKeyScanW((WCHAR)(unsigned char)t[0]);\n"
+        "      if (vk == -1) return std::nullopt;\n"
+        "      out.keys.push_back((WORD)(vk & 0xFF));\n"
+        "    }\n",
+        "    else {\n"
+        "      // W8 真机实测：官方 key chord 支持全键名（enter/tab/escape/f1..f24/方向键/space/backspace/\n"
+        "      // delete/home/end/pageup/pagedown/insert），单字符才走 VkKeyScanW——旧稿把 \"enter\" 当字母 e。\n"
+        "      WORD vk = 0;\n"
+        "      if (lower.size() == 1) {\n"
+        "        SHORT s = VkKeyScanW((WCHAR)(unsigned char)t[0]);\n"
+        "        if (s == -1) return std::nullopt;\n"
+        "        vk = (WORD)(s & 0xFF);\n"
+        "      } else if (lower == \"enter\" || lower == \"return\") vk = VK_RETURN;\n"
+        "      else if (lower == \"tab\") vk = VK_TAB;\n"
+        "      else if (lower == \"escape\" || lower == \"esc\") vk = VK_ESCAPE;\n"
+        "      else if (lower == \"space\") vk = VK_SPACE;\n"
+        "      else if (lower == \"backspace\") vk = VK_BACK;\n"
+        "      else if (lower == \"delete\" || lower == \"del\") vk = VK_DELETE;\n"
+        "      else if (lower == \"insert\") vk = VK_INSERT;\n"
+        "      else if (lower == \"home\") vk = VK_HOME;\n"
+        "      else if (lower == \"end\") vk = VK_END;\n"
+        "      else if (lower == \"pageup\" || lower == \"prior\") vk = VK_PRIOR;\n"
+        "      else if (lower == \"pagedown\" || lower == \"next\") vk = VK_NEXT;\n"
+        "      else if (lower == \"up\" || lower == \"arrowup\") vk = VK_UP;\n"
+        "      else if (lower == \"down\" || lower == \"arrowdown\") vk = VK_DOWN;\n"
+        "      else if (lower == \"left\" || lower == \"arrowleft\") vk = VK_LEFT;\n"
+        "      else if (lower == \"right\" || lower == \"arrowright\") vk = VK_RIGHT;\n"
+        "      else if (lower.size() >= 2 && lower[0] == 'f') {\n"
+        "        int fn = atoi(lower.c_str() + 1);\n"
+        "        if (fn < 1 || fn > 24) return std::nullopt;\n"
+        "        vk = (WORD)(VK_F1 + (fn - 1));\n"
+        "      } else return std::nullopt;\n"
+        "      out.keys.push_back(vk);\n"
+        "    }\n",
+        "W8：ParseChord 全键名表（修复 press_key(\"enter\") 打出字母 e）",
     ),
 ]
 
@@ -2183,6 +2221,12 @@ static Napi::Value ResolveRefWindowId(const Napi::Env& env, const Napi::Callback
     }
   }
   el->Release();
+  if (hwnd) {
+    // W8 真机实测：官方 getDispatchWindowId 与 getWindowId 同返顶层根窗 HWND（GA_ROOT），
+    // 保留 RawViewWalker 祖先回溯与 "getWindowId(ref) expects a string" 校验文案。
+    HWND root = GetAncestor((HWND)hwnd, GA_ROOT);
+    if (root) hwnd = (UIA_HWND)root;
+  }
   return hwnd ? Napi::Number::New(env, (double)(uintptr_t)hwnd) : env.Null();
 }
 static Napi::Value GetDispatchWindowId(const Napi::CallbackInfo& info) {
@@ -2259,9 +2303,10 @@ static Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
   W3EnumCtx ctx{env, pid, root, Napi::Array::New(env, 0), Napi::Array::New(env, 0),
                 Napi::Array::New(env, 0), Napi::Array::New(env, 0)};
   // W7 真机实测：layer 为顶层窗口 Z 序层号（可见顶层窗口越靠前层号越大），bounds 去 DWM 阴影。
+  // W8 真机实测：官方 layer = 顶层 Z 序全局位次（EnumWindows 全量，含不可见窗；越靠前越大）。
   std::vector<HWND> zOrder;
   EnumWindows([](HWND h, LPARAM lp) -> BOOL {
-    if (IsWindowVisible(h)) ((std::vector<HWND>*)lp)->push_back(h);
+    ((std::vector<HWND>*)lp)->push_back(h);
     return TRUE;
   }, (LPARAM)&zOrder);
   auto layerOf = [&](HWND h) -> int {

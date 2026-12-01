@@ -9,6 +9,6 @@
   "addon": "build/Release/ax_native.node",
   "sha256": {
     "entry": "48781dc3743260cee203ca73284e182d968cb001f64fd18c02a606d41d821fd4",
-    "addon": "dd1b456d9d9899c1b9eb3cd285e26631cfa4b0b8a7c2f416792f551389784d56"
+    "addon": "0dc30249466f21afd7c35ff6b7f0012ad711801c142e1082e917e404d69e9d31"
   }
 }

@@ -31,11 +31,21 @@
       "msvs_settings": {
         "VCCLCompilerTool": {
           "ExceptionHandling": 1,
+          # 修复（W10，CI run 46739641966 x64 轨实证 22 条 D9025）：Electron 44.7.0 的
+          # common.gypi 已在 target_defaults 给出 WarningLevel=3（/W3）与 AdditionalOptions
+          # 里的 -std:c++20。此前把 /W4、/std:c++17 追加进 AdditionalOptions 会排在其后形成
+          # 「overriding '/W3' with '/W4'」「overriding '/std:c++20' with '/std:c++17'」。
+          # 改用同名字段覆盖（WarningLevel / LanguageStandard 为 MSBuild 属性，先于
+          # AdditionalOptions 下发且只出现一次），并用 gyp 排除表摘掉继承的 -std:c++20；
+          # 规格 §2 要求 C++17，语言标准本身不变。
+          "WarningLevel": "4",
+          "LanguageStandard": "stdcpp17",
           "AdditionalOptions": [
-            "/std:c++17",
-            "/W4",
             "/utf-8",
             "/permissive-"
+          ],
+          "AdditionalOptions!": [
+            "-std:c++20"
           ]
         }
       },

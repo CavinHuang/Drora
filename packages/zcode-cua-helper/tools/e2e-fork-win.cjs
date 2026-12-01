@@ -20,16 +20,38 @@
 
 "use strict";
 
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
 
 const TOOL_DIR = __dirname;
 const PKG_DIR = path.resolve(TOOL_DIR, "..");
 const RUNTIME_ROOT = path.join(PKG_DIR, "runtime", "cua-helper");
 const DEFAULT_ELECTRON = path.resolve(PKG_DIR, "..", "..", "node_modules", "electron", "dist", "electron.exe");
 const CONTROL_PROTOCOL = "zcode-cua-windows-dev/v1";
+// 官方 fail-closed 文案前缀（src/broker/server/electronNativeBackendTypes.ts FAIL_CLOSED_REASON 的起首句）。
+const FAIL_CLOSED_REASON_PREFIX =
+  "requires a native AX/CGEvent backend that is not implemented in the Electron backend yet";
+
+/**
+ * 经隔离的 ELECTRON_RUN_AS_NODE=1 子进程读取待测 addon 的 isInteractiveSession()。
+ * 本脚本跑在普通 node（ABI 与 Electron 44 产物不同），不能直接 require addon。
+ * 返回 true / false；探测失败返回 null（调用方按交互口径从严）。
+ */
+function probeInteractiveSession(electronHost, addonPath) {
+  const script =
+    "const a=require(process.argv[1]);" +
+    "process.stdout.write(typeof a.isInteractiveSession==='function'?String(a.isInteractiveSession()):'unknown');";
+  const res = spawnSync(electronHost, ["-e", script, addonPath], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+    timeout: 20000,
+    windowsHide: true,
+  });
+  const out = (res.stdout || "").trim();
+  if (res.status !== 0 || (out !== "true" && out !== "false")) return null;
+  return out === "true";
+}
 
 function argOf(name) {
   const prefix = `${name}=`;
@@ -64,7 +86,13 @@ async function main() {
   for (const p of [command, entryPath, addonPath]) {
     if (!fs.existsSync(p)) throw new Error(`链路文件缺失: ${p}`);
   }
-  const pipe = `\\\\.\\pipe\\drora-cua-e2e-${randomUUID().slice(0, 8)}`;
+  // 修复（W10，CI run 46739641966 x64 轨实证 "refusing broker pipe outside zcode-cua-helper
+  // namespace"）：此前自拼 \\.\pipe\drora-cua-e2e-<8 位 UUID>，而引擎 broker 客户端在 connect 后
+  // 先做管道命名空间预检（permission-broker-client.ts:182 WINDOWS_NAMED_PIPE_PATTERN 只放行
+  // \\.\pipe\zcode-cua-helper-<hex8+|default>，属还原的官方安全契约，不可放宽）。
+  // 改用引擎公共出口的 mintBrokerSocketPath（单一出处铸造同命名空间的 16 位 hex 管道名）。
+  const broker = await import("@drora/drora-cua/broker");
+  const pipe = broker.mintBrokerSocketPath();
   const steps = [];
   const step = (name, detail) => {
     steps.push({ name });
@@ -127,11 +155,31 @@ async function main() {
   step("socket-ready: transport_ready ✓ ready ✓");
 
   // —— authenticate v3 + 工具冒烟（brokerExchange 自带 authenticate clientApiVersion=3）——
-  const broker = await import("@drora/drora-cua/broker");
+  // broker 模块已在铸造管道名时导入（见上），此处直接复用。
   const info = await broker.callBrokerMethod({ socketPath: pipe, method: "broker_info", params: {}, timeoutMs: 8000 });
   step(`authenticate-v3 + broker_info: bundle_id=${info && info.bundle_id} pid=${info && info.pid}`);
-  const apps = await broker.callBrokerMethod({ socketPath: pipe, method: "list_applications", params: {}, timeoutMs: 15000 });
-  step(`tool-smoke: list_applications → ${Array.isArray(apps) ? apps.length + " 个应用" : JSON.stringify(apps).slice(0, 120)}`);
+  // 修复（W10，CI run 46739641966 后真机 Session 0 复现）：Helper 的 AX 源在非交互会话按官方语义
+  // fail-closed（native/win.ts createAxWinReadOnlySource：!native.isInteractiveSession() → null，
+  // 还原自官方 0.6.5 win32 entry），此时 list_applications 必然以 FAIL_CLOSED_REASON 拒绝；hosted
+  // CI runner 与 SYSTEM 服务态均属此类。工具冒烟按会话形态分流：交互桌面必须返回应用数组，
+  // 非交互必须以官方 fail-closed 文案拒绝（不得伪造空树），探测失败则按交互口径从严。
+  const interactive = probeInteractiveSession(command, addonPath);
+  let apps;
+  try {
+    apps = await broker.callBrokerMethod({ socketPath: pipe, method: "list_applications", params: {}, timeoutMs: 15000 });
+  } catch (error) {
+    const message = String(error && error.message ? error.message : error);
+    if (interactive === false && message.includes(FAIL_CLOSED_REASON_PREFIX)) {
+      step("tool-smoke: list_applications → 非交互会话按官方语义 fail-closed ✓");
+      apps = undefined;
+    } else {
+      throw error;
+    }
+  }
+  if (apps !== undefined) {
+    if (!Array.isArray(apps)) throw new Error(`list_applications 未返回数组：${JSON.stringify(apps).slice(0, 120)}`);
+    step(`tool-smoke: list_applications → ${apps.length} 个应用`);
+  }
 
   // —— shutdown 控制消息（stdin JSON 行）→ 期待干净退出 ——
   child.stdin.write(JSON.stringify({ protocol: CONTROL_PROTOCOL, type: "shutdown" }) + "\n");

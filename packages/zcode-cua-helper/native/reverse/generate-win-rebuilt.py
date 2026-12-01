@@ -2746,8 +2746,10 @@ static Napi::Value PostMessageKeyAsync(const Napi::CallbackInfo& info) {
   UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
   LPARAM lpDown = 1 | ((LPARAM)scan << 16);
   LPARAM lpUp = 1 | ((LPARAM)scan << 16) | (1LL << 30) | (1LL << 31);
+  // W9b 真机实测：Notepad Edit 直接响应 WM_KEYDOWN(VK_RETURN) 换行，补发 WM_CHAR 会打出两个 \r\n；
+  // 仅发 WM_KEYDOWN + WM_KEYUP 才与官方 "Q\r\n" 逐字符一致。
+  (void)charToPost;
   PostMessageW(target, WM_KEYDOWN, vk, lpDown);
-  if (charToPost) PostMessageW(target, WM_CHAR, (WPARAM)charToPost, lpDown);
   PostMessageW(target, WM_KEYUP, vk, lpUp);
   deferred.Resolve(W3PmOk(env));
   return deferred.Promise();
@@ -3249,8 +3251,7 @@ static Napi::Value CaptureWindowPngCompositeAsync(const Napi::CallbackInfo& info
   }
   // [E] 官方成功封套 8 键：{ok,format:"png",data:Buffer,width,height,bounds[x,y,w,h],
   // captured:[根面条目],gaps:[]}（fgRoot+精确新界实测；captured/gaps 条目形态 [I] 最小面）
-  RECT r{};
-  GetWindowRect(hwnd, &r);
+  RECT r = GetExtendedWindowRect(hwnd);
   auto obj = Napi::Object::New(env);
   obj.Set("ok", Napi::Boolean::New(env, true));
   obj.Set("format", Napi::String::New(env, "png"));

@@ -83,7 +83,7 @@ async function startHelper() {
 }
 
 // ---- 结果归一 ----
-export function normalize(value, key = "") {
+export function normalize(value) {
   if (Array.isArray(value)) return value.map((v) => normalize(v));
   if (value && typeof value === "object") {
     const out = {};
@@ -198,8 +198,11 @@ async function main() {
       // 所以「首次观察」用 disable_diffing 两侧都强制整树来比；再比一次普通观察（两侧都是重复观察 → no_change）。
       await judge("get_app_state(Finder, 整树, 无截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false, disable_diffing: true });
       await judge("get_app_state(Finder, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false });
-      await judge("capture_app(Finder 桌面窗口)", "capture_app", { app_ref: { bundle_id: "com.apple.finder" } });
+      // 勘误（2026-12-01）：此前这里有一条 `capture_app` 场景——它不是 MCP 工具而是 broker 方法，官方 14 工具面里没有，
+      // 两侧都抛 "Unknown Computer Use tool" 才被判 MATCH，并没有真的比到截图。截图能力由下面带 include_screenshot 的
+      // get_app_state 两条（整树／重复观察）覆盖。
       await judge("get_app_state(Finder, 带截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true, disable_diffing: true });
+      await judge("get_app_state(Finder, 带截图, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true });
       await judge("未知工具名", "no_such_tool", {});
       await judge("list_windows(不存在的 bundle)", "list_windows", { app_ref: { bundle_id: "dev.example.nonexistent" } });
       await judge("get_app_state(缺 app_ref)", "get_app_state", {});

@@ -2,7 +2,7 @@ import { z } from "zod";
 export declare var Jz: number, vGe: number;
 export declare var JGe: number;
 export declare var DVe: number;
-export declare var Ooe: Readonly<{
+export declare var ROLE_TO_NAME: Readonly<{
     Button: "button";
     SplitButton: "button";
     MenuItem: "menuitem";
@@ -31,22 +31,22 @@ export declare var Ooe: Readonly<{
 }>;
 export declare var Yz: Set<string>, Doe: Set<string>;
 export declare var Z2e: string;
-export declare var Uoe: number, zoe: string[];
-export declare function eW(e?: NodeJS.ProcessEnv): string[];
-export declare function sb(e: any): string;
-export declare function ab(e: any, t: any): any;
-export declare function Woe(e: any, t: any): any;
-export declare function tW(e: any): boolean;
-export declare function $oe(e: any): number;
-export declare function nW(e: any, t: any): any;
-export declare function Zoe(e: any): boolean;
-export declare function ob(e: any, t: any, n: any): boolean;
-export declare function cb(e: any, t: any, n: any, r?: any): boolean;
-export declare function Xz(e: any, t: any): boolean;
-export declare function db(e: any): any[];
-export declare function rW(): any[];
-export declare function ib(e: string[], t: (path: string) => string): string[];
-export declare function lb(e?: any): (d: any, l: any) => {
+export declare var MAX_ORPHAN_REAP_CONCURRENCY: number, PS_LIST_ARGS: string[];
+export declare function standaloneHelperExecutablePaths(e?: NodeJS.ProcessEnv): string[];
+export declare function helperExecutablePathForApp(e: any): string;
+export declare function extractFlagValue(e: any, t: any): any;
+export declare function isPathWithinDir(e: any, t: any): any;
+export declare function defaultIsProcessAlive(e: any): boolean;
+export declare function extractHelperOwnerPid(e: any): number;
+export declare function commandStartsWithExactExecutable(e: any, t: any): any;
+export declare function commandMayStartWithHelperBundleExecutable(e: any): boolean;
+export declare function commandHasExactFlagValue(e: any, t: any, n: any): boolean;
+export declare function rowLooksLikeHelperProcess(e: any, t: any, n: any, r?: any): boolean;
+export declare function isReapableOrphanHelper(e: any, t: any): boolean;
+export declare function parsePsProcessRows(e: any): any[];
+export declare function defaultListProcesses(): any[];
+export declare function addCanonicalPathAliases(e: string[], t: (path: string) => string): string[];
+export declare function createDefaultHelperPidEvidenceProvider(e?: any): (d: any, l: any) => {
     state: string;
     reason: string;
     command?: undefined;
@@ -55,7 +55,7 @@ export declare function lb(e?: any): (d: any, l: any) => {
     reason: string;
     command: any;
 };
-export declare function Hoe({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, deadPids: o }: {
+export declare function createDefaultOwnerEvidenceProvider({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, deadPids: o }: {
     getRows: any;
     currentUid: any;
     selfPid: any;
@@ -77,14 +77,14 @@ export declare function Hoe({ getRows: e, currentUid: t, selfPid: n, isProcessAl
     command: any;
     reason: string;
 };
-export declare function joe(e: any): any;
-export declare function Koe(e: any): any;
-export declare function oW(e?: any): {
+export declare function isLikelyZCodeOwnerCommand(e: any): any;
+export declare function isLikelyZCodeDevOwnerCommand(e: any): any;
+export declare function reapOrphanedHelpers(e?: any): {
     scanned: number;
     reaped: any[];
 };
-export declare function Fh(e: any): string;
-export declare var Uh: number;
+export declare function messageOf(e: any): string;
+export declare var PIP_SESSION_PROTOCOL_VERSION: number;
 export declare var ni: z.ZodString, Bh: z.ZodNumber, Wh: z.ZodDiscriminatedUnion<[z.ZodObject<{
     kind: z.ZodLiteral<"focus-changed">;
     revision: z.ZodNumber;
@@ -149,5 +149,5 @@ export declare var jJe: z.ZodObject<{
         eventId: z.ZodString;
     }, z.core.$strict>], "kind">;
 }, z.core.$strict>;
-export declare function oie(e: any): string;
-export declare function iie(e: any): void;
+export declare function helperLogLines(e: any): string;
+export declare function pruneHelperLogs(e: any): void;

@@ -15,11 +15,11 @@ import { execFileSync as Boe } from "node:child_process";
 import aJe from "node:process";
 
 
-import { zz } from "./helper-launcher.js";
+import { recognizedCuaHelperInstallRoots } from "./helper-launcher.js";
 
 import { brokerRuntimeDir } from "../socket-path.js";
 
-import { sie } from "./helper-installer.js";
+import { HELPER_LOG_RETENTION_DAYS } from "./helper-installer.js";
 import { DEV_HELPER_APP_NAME, HELPER_APP_NAME } from "../helperConstants.js";
 import { standaloneHelperCandidatePaths } from "./helperLauncher.js";
 
@@ -36,7 +36,7 @@ export var JGe = 16 * 1024 * 1024;
 
 export var DVe = 128 * 1024 * 1024;
 
-export var Ooe = Object.freeze({
+export var ROLE_TO_NAME = Object.freeze({
   Button: "button",
   SplitButton: "button",
   MenuItem: "menuitem",
@@ -83,33 +83,33 @@ export var Yz = new Set(["textfield", "textarea", "securefield", "combobox"]),
 
 export var Z2e = Foe("build", "Release", "ax_native.node");
 
-export var Uoe = 32,
-  zoe = ["-awwxo", "pid=,ppid=,uid=,command="];
+export var MAX_ORPHAN_REAP_CONCURRENCY = 32,
+  PS_LIST_ARGS = ["-awwxo", "pid=,ppid=,uid=,command="];
 
-export function eW(e = process.env) {
+export function standaloneHelperExecutablePaths(e = process.env) {
   let t = HELPER_APP_NAME.replace(/\.app$/u, ""),
     n = standaloneHelperCandidatePaths(e),
-    r = zz(e).flatMap((o) => [Lh(o, HELPER_APP_NAME), Lh(o, DEV_HELPER_APP_NAME)]);
+    r = recognizedCuaHelperInstallRoots(e).flatMap((o) => [Lh(o, HELPER_APP_NAME), Lh(o, DEV_HELPER_APP_NAME)]);
   return [...new Set([...n, ...r])].map((o) => Lh(o, "Contents", "MacOS", t));
 }
 
-export function sb(e) {
+export function helperExecutablePathForApp(e) {
   return Lh(e, "Contents", "MacOS", HELPER_APP_NAME.replace(/\.app$/u, ""));
 }
 
-export function ab(e, t) {
+export function extractFlagValue(e, t) {
   let n: any = e.split(/\s+/u),
     r = n.indexOf(t);
   return r < 0 || r + 1 >= n.length ? null : (n[r + 1] ?? null);
 }
 
-export function Woe(e, t) {
+export function isPathWithinDir(e, t) {
   if (e === t) return !0;
   let n = t.endsWith("/") ? t : `${t}/`;
   return e.startsWith(n);
 }
 
-export function tW(e) {
+export function defaultIsProcessAlive(e) {
   try {
     return (process.kill(e, 0), !0);
   } catch (t) {
@@ -117,8 +117,8 @@ export function tW(e) {
   }
 }
 
-export function $oe(e) {
-  let t = ab(e, "--launcher-pid");
+export function extractHelperOwnerPid(e) {
+  let t = extractFlagValue(e, "--launcher-pid");
   if (t !== null) {
     let n = Number(t);
     if (Number.isInteger(n) && n > 0) return n;
@@ -126,13 +126,13 @@ export function $oe(e) {
   return null;
 }
 
-$oe;
+extractHelperOwnerPid;
 
-export function nW(e, t) {
+export function commandStartsWithExactExecutable(e, t) {
   return e === t || e.startsWith(`${t} `);
 }
 
-export function Zoe(e) {
+export function commandMayStartWithHelperBundleExecutable(e) {
   if (!e.startsWith("/")) return !1;
   let n = `/Contents/MacOS/${HELPER_APP_NAME.replace(/\.app$/u, "")}`,
     r = e.indexOf(n);
@@ -144,7 +144,7 @@ export function Zoe(e) {
   return !1;
 }
 
-export function ob(e, t, n) {
+export function commandHasExactFlagValue(e, t, n) {
   let r: any = ` ${t} ${n}`,
     o = e.indexOf(r);
   for (; o >= 0; ) {
@@ -155,25 +155,25 @@ export function ob(e, t, n) {
   return !1;
 }
 
-export function cb(e, t, n, r?) {
-  return e.uid !== t || !n.some((o) => nW(e.command, o))
+export function rowLooksLikeHelperProcess(e, t, n, r?) {
+  return e.uid !== t || !n.some((o) => commandStartsWithExactExecutable(e.command, o))
     ? !1
     : r
-      ? ob(e.command, "--socket", r)
+      ? commandHasExactFlagValue(e.command, "--socket", r)
       : !0;
 }
 
-export function Xz(e, t) {
-  if (e.ppid !== 1 || e.pid === t.selfPid || !cb(e, t.currentUid, t.executablePaths)) return !1;
-  let n = ab(e.command, "--socket");
-  if (!n || !Woe(n, t.runtimeDir)) return !1;
-  let r = $oe(e.command);
+export function isReapableOrphanHelper(e, t) {
+  if (e.ppid !== 1 || e.pid === t.selfPid || !rowLooksLikeHelperProcess(e, t.currentUid, t.executablePaths)) return !1;
+  let n = extractFlagValue(e.command, "--socket");
+  if (!n || !isPathWithinDir(n, t.runtimeDir)) return !1;
+  let r = extractHelperOwnerPid(e.command);
   if (r === null) return !1;
   let o = t.ownerEvidenceProvider(r);
   return o.state === "dead" || o.identity === "unrelated";
 }
 
-export function db(e) {
+export function parsePsProcessRows(e) {
   let t = [];
   for (let n of e.split("\n")) {
     let r = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/u.exec(n);
@@ -193,14 +193,14 @@ export function db(e) {
   return t;
 }
 
-export function rW() {
-  let e: any = Boe(MACOS_SYSTEM_COMMANDS.ps, [...zoe], {
+export function defaultListProcesses() {
+  let e: any = Boe(MACOS_SYSTEM_COMMANDS.ps, [...PS_LIST_ARGS], {
     encoding: "utf8",
   });
-  return db(e);
+  return parsePsProcessRows(e);
 }
 
-export function ib(e: string[], t: (path: string) => string): string[] {
+export function addCanonicalPathAliases(e: string[], t: (path: string) => string): string[] {
   let n = new Set(e);
   for (let r of e)
     try {
@@ -209,13 +209,13 @@ export function ib(e: string[], t: (path: string) => string): string[] {
   return [...n];
 }
 
-export function lb(e: any = {}) {
+export function createDefaultHelperPidEvidenceProvider(e: any = {}) {
   let t = e.platform ?? process.platform,
     n = e.currentUid ?? (typeof process.getuid == "function" ? process.getuid() : null),
-    r = e.listProcesses ?? rW,
-    o = e.isProcessAlive ?? tW,
+    r = e.listProcesses ?? defaultListProcesses,
+    o = e.isProcessAlive ?? defaultIsProcessAlive,
     s = e.canonicalizePath ?? Qz.native,
-    a = ib(eW(e.env ?? process.env), s),
+    a = addCanonicalPathAliases(standaloneHelperExecutablePaths(e.env ?? process.env), s),
     c = e.logger;
   return (d, l) => {
     if (t !== "darwin" || n === null)
@@ -230,7 +230,7 @@ export function lb(e: any = {}) {
       return (
         c?.warn(
           void 0,
-          `cua helper kill-path: process listing failed for pid ${d} (${Fh(S)}); skipping SIGTERM as a pid-reuse precaution`,
+          `cua helper kill-path: process listing failed for pid ${d} (${messageOf(S)}); skipping SIGTERM as a pid-reuse precaution`,
         ),
         {
           state: "unknown",
@@ -249,15 +249,15 @@ export function lb(e: any = {}) {
             state: "dead",
             reason: "pid not alive",
           };
-    let f: string[] = l?.helperAppPath ? ib([sb(l.helperAppPath), ...a], s) : a,
-      g = f.find((S) => nW(u.command, S));
-    if (g && (!l?.socketPath || ob(u.command, "--socket", l.socketPath)))
+    let f: string[] = l?.helperAppPath ? addCanonicalPathAliases([helperExecutablePathForApp(l.helperAppPath), ...a], s) : a,
+      g = f.find((S) => commandStartsWithExactExecutable(u.command, S));
+    if (g && (!l?.socketPath || commandHasExactFlagValue(u.command, "--socket", l.socketPath)))
       return {
         state: "helper",
         reason: "ps command matches Helper executable path",
       };
     if (g && l?.socketPath) {
-      let S: any = ab(u.command, "--socket");
+      let S: any = extractFlagValue(u.command, "--socket");
       return S === null || (l.socketPath.startsWith(S) && u.command.trimEnd().endsWith(S))
         ? {
             state: "unknown",
@@ -270,7 +270,7 @@ export function lb(e: any = {}) {
             command: u.command,
           };
     }
-    if (l?.socketPath && ob(u.command, "--socket", l.socketPath) && Zoe(u.command))
+    if (l?.socketPath && commandHasExactFlagValue(u.command, "--socket", l.socketPath) && commandMayStartWithHelperBundleExecutable(u.command))
       return {
         state: "unknown",
         reason:
@@ -294,7 +294,7 @@ export function lb(e: any = {}) {
   };
 }
 
-export function Hoe({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, deadPids: o }) {
+export function createDefaultOwnerEvidenceProvider({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, deadPids: o }) {
   return (s) => {
     if (s === n)
       return {
@@ -317,7 +317,7 @@ export function Hoe({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, 
         reason: "live owner; spared by default",
       };
     let a: any = e().find((c) => c.pid === s && c.uid === t);
-    return a && !joe(a.command)
+    return a && !isLikelyZCodeOwnerCommand(a.command)
       ? {
           state: "alive",
           identity: "unrelated",
@@ -333,7 +333,7 @@ export function Hoe({ getRows: e, currentUid: t, selfPid: n, isProcessAlive: r, 
   };
 }
 
-export function joe(e) {
+export function isLikelyZCodeOwnerCommand(e) {
   let t = e.replaceAll("\\", "/").toLowerCase();
   return t.includes("zcode cua helper") || t.includes("zcode-cua")
     ? !1
@@ -343,10 +343,10 @@ export function joe(e) {
         t.includes("zcode.app/contents/macos/") ||
         /\bzcode(?:\s|$)/u.test(t)
       ? !0
-      : Koe(t);
+      : isLikelyZCodeDevOwnerCommand(t);
 }
 
-export function Koe(e) {
+export function isLikelyZCodeDevOwnerCommand(e) {
   return /(?:^|\s|\/)(?:node|electron)(?:\s|$)/u.test(e)
     ? e.includes("/z-code/") ||
         e.includes("/zcode/") ||
@@ -356,7 +356,7 @@ export function Koe(e) {
     : !1;
 }
 
-export function oW(e: any = {}) {
+export function reapOrphanedHelpers(e: any = {}) {
   let t = e.env ?? process.env,
     n = e.platform ?? process.platform,
     r = e.logger,
@@ -368,27 +368,27 @@ export function oW(e: any = {}) {
   let s = e.currentUid ?? (typeof process.getuid == "function" ? process.getuid() : null);
   if (s == null) return o;
   let a = e.selfPid ?? process.pid,
-    c = e.maxReap ?? Uoe,
-    d = e.listProcesses ?? rW,
+    c = e.maxReap ?? MAX_ORPHAN_REAP_CONCURRENCY,
+    d = e.listProcesses ?? defaultListProcesses,
     l =
       e.killProcess ??
       ((C) => {
         process.kill(C, "SIGTERM");
       }),
-    p = e.isProcessAlive ?? tW,
+    p = e.isProcessAlive ?? defaultIsProcessAlive,
     u = e.canonicalizePath ?? Qz.native,
     f;
   try {
     f = d();
   } catch (C) {
-    return (r?.warn(void 0, `cua helper reaper: process listing failed: ${Fh(C)}`), o);
+    return (r?.warn(void 0, `cua helper reaper: process listing failed: ${messageOf(C)}`), o);
   }
   o.scanned = f.length;
   let g = new Set(),
     v = f,
     S =
       e.ownerEvidenceProvider ??
-      Hoe({
+      createDefaultOwnerEvidenceProvider({
         getRows: () => v,
         currentUid: s,
         selfPid: a,
@@ -398,7 +398,7 @@ export function oW(e: any = {}) {
     k = {
       currentUid: s,
       selfPid: a,
-      executablePaths: ib(eW(t), u),
+      executablePaths: addCanonicalPathAliases(standaloneHelperExecutablePaths(t), u),
       runtimeDir: brokerRuntimeDir(t),
       ownerEvidenceProvider: S,
     };
@@ -407,22 +407,22 @@ export function oW(e: any = {}) {
       r?.warn(void 0, `cua helper reaper: hit per-run cap (${c}); stopping`);
       break;
     }
-    if (((v = f), !Xz(C, k))) continue;
+    if (((v = f), !isReapableOrphanHelper(C, k))) continue;
     let A;
     try {
       A = d();
     } catch (U) {
-      r?.warn(void 0, `cua helper reaper: pre-SIGTERM recheck failed for pid ${C.pid}: ${Fh(U)}`);
+      r?.warn(void 0, `cua helper reaper: pre-SIGTERM recheck failed for pid ${C.pid}: ${messageOf(U)}`);
       continue;
     }
     let D = A.find((U) => U.pid === C.pid) ?? null;
-    if (D && ((v = A), !!Xz(D, k)))
+    if (D && ((v = A), !!isReapableOrphanHelper(D, k)))
       try {
         (l(D.pid), o.reaped.push(D.pid));
       } catch (U) {
         r?.warn(
           void 0,
-          `cua helper reaper: SIGTERM of orphaned Helper pid ${D.pid} failed: ${Fh(U)}`,
+          `cua helper reaper: SIGTERM of orphaned Helper pid ${D.pid} failed: ${messageOf(U)}`,
         );
       }
   }
@@ -436,11 +436,11 @@ export function oW(e: any = {}) {
   );
 }
 
-export function Fh(e) {
+export function messageOf(e) {
   return e instanceof Error ? e.message : String(e);
 }
 
-export var Uh = 2;
+export var PIP_SESSION_PROTOCOL_VERSION = 2;
 
 export var ni = z
     .string()
@@ -520,18 +520,18 @@ export var jJe = z
       recursive: !0,
     });
   } catch {}
-  iie(sW(t));
+  pruneHelperLogs(sW(t));
   let n = process.stderr.write.bind(process.stderr);
   process.stderr.write = (r, ...o) => {
     try {
       let s = typeof r == "string" ? r : String(r);
-      Qoe(t, oie(s));
+      Qoe(t, helperLogLines(s));
     } catch {}
     return n(r, ...o);
   };
 })();
 
-export function oie(e) {
+export function helperLogLines(e) {
   let t = new Date().toISOString(),
     n = "";
   // 修复还原错误：官方 helperLogLines 的 stderr 分隔与每条 JSONL 拼接尾换行均为单个换行
@@ -582,13 +582,13 @@ export function oie(e) {
   return n;
 }
 
-export function iie(e) {
+export function pruneHelperLogs(e) {
   try {
     let t = tie(e)
       .filter((n) => /^zcode-cua-helper-\d{4}-\d{2}-\d{2}\.jsonl$/u.test(n))
       .sort()
       .reverse()
-      .slice(sie);
+      .slice(HELPER_LOG_RETENTION_DAYS);
     for (let n of t)
       try {
         nie(rie(e, n));

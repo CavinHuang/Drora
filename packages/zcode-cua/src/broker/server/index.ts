@@ -2,9 +2,9 @@
 // broker/server 公共出口（契约见 ./broker-server.d.ts，来源是开源占位包 a4b444514 的 broker-server.js）。
 // Helper 安装／拉起／校验这一块按官方 4.0.0 引擎 bundle 的模块原样导出（官方原名，
 // specs/cua-engine-alignment.md §四.2）；宿主侧模块（CuaHelperHost、生命周期、MCP server resolver、
-// 权限 broker 配置注入、orphan reaper、refresh marker）来自桌面主进程那份压缩 bundle 的还原稿，
-// 仍以压缩名映射到契约名。原发行物里同样 fail-closed 的面（ax 原生插件加载、LaunchServices 权限请求等）
-// 保留 fail-closed 语义，见 restored-drafts/README.md 的「无法还原」一节。
+// 权限 broker 配置注入、orphan reaper、refresh marker）来自桌面主进程 4.0.0 压缩 bundle 的还原稿，
+// 声明名已按 i(fn,"原名") 注解恢复为官方原名（specs/cua-engine-alignment.md §四.4）。
+// 原发行物里同样 fail-closed 的面（ax 原生插件加载、LaunchServices 权限请求等）保留 fail-closed 语义。
 
 // —— 常量 ——
 export { HELPER_ADDON_ENV } from "../helperConstants.js";
@@ -15,43 +15,40 @@ export { defaultCuaHelperVerifierDependencies } from "./helperVerifier.js";
 export { buildHelperOpenArgs } from "./helperLauncher.js";
 export { isCuaLocalDevelopmentRuntime } from "./helperRuntimeTrustPolicy.js";
 
-// —— refresh marker（宿主侧还原稿，压缩名映射契约名） ——
-export {
-  Bu as cuaBrokerRefreshMarkerPath,
-  XU as publishCuaBrokerRefreshMarker,
-} from "./refresh-marker.js";
+// —— refresh marker（宿主侧，官方原名） ——
+export { cuaBrokerRefreshMarkerPath, publishCuaBrokerRefreshMarker } from "./refresh-marker.js";
 // —— orphan reaper / AX 角色表 ——
-export { oW as reapOrphanedHelpers, Ooe as ROLE_TO_KIND } from "./orphan-reaper.js";
-import { Ooe } from "./orphan-reaper.js";
+export { reapOrphanedHelpers, ROLE_TO_NAME as ROLE_TO_KIND } from "./orphan-reaper.js";
+import { ROLE_TO_NAME } from "./orphan-reaper.js";
 export function roleToKind(role: string): string | undefined {
-  return Ooe[role];
+  return ROLE_TO_NAME[role];
 }
 
 // —— helper host（macOS 产品 host）——
-export { CuaHelperHost, FW as isScreenCaptureProbeSuccess } from "./helper-host.js";
+export { CuaHelperHost, isScreenCaptureProbeSuccess } from "./helper-host.js";
 
 // —— 产品级 helper host / resolver / 生命周期 ——
 export {
-  JW as createProductCuaHelperHost,
-  QW as createCuaProductMcpServerResolver,
+  createProductCuaHelperHost,
+  createCuaProductMcpServerResolver,
   // CuaProductHelperWorkspaceRegistry（Vh）已退役：官方 0.6.3/0.6.5/3.18.2 均无该类、
   // 本仓零消费者，用户终裁按死面退役，证据与时间线见 specs/drora-divergence-ledger.md。
-  Jh as CuaHelperLifecycleManager,
-  Vu as waitForCuaHelperStartup,
-  zi as markCuaProductHelperAgentEnvUnavailable,
-  Rr as hasCuaProductHelperAgentEnvUnavailable,
-  XW as clearCuaProductHelperAgentEnvUnavailable,
+  CuaHelperLifecycleManager,
+  waitForCuaHelperStartup,
+  markCuaProductHelperAgentEnvUnavailable,
+  hasCuaProductHelperAgentEnvUnavailable,
+  clearCuaProductHelperAgentEnvUnavailable,
 } from "./product-helper-host.js";
 
 // —— agent MCP server 识别 / 权限 broker 配置注入 ——
 export {
-  ga as isPotentialZCodeCuaAgentMcpServer,
-  sz as injectPermissionBrokerConfig,
-  cz as injectPermissionBrokerAgentMcpServers,
-  ZC as isAuthorizedOfficialZCodeCuaPluginServer,
-  dz as omitUnbrokeredZCodeCuaAgentMcpServers,
+  isPotentialZCodeCuaAgentMcpServer,
+  injectPermissionBrokerConfig,
+  injectPermissionBrokerAgentMcpServers,
+  isAuthorizedOfficialZCodeCuaPluginServer,
+  omitUnbrokeredZCodeCuaAgentMcpServers,
 } from "./permission-broker-config.js";
-export { n$ as isOfficialCuaPluginEnabledForWorkspace } from "./permission-broker-client.js";
+export { isOfficialCuaPluginEnabledForWorkspace } from "./permission-broker-client.js";
 
 // —— fail-closed 残面（与原发行物一致） ——
 import { CuaHelperError } from "../client.js";

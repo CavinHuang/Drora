@@ -1,5 +1,5 @@
 import { realpathSync as xW } from "node:fs";
-export declare var MW: RegExp, qn: {
+export declare var BUNDLE_ID_PATTERN: RegExp, CuaHelperLiveProcessIdentityError: {
     new (t: any, n?: any, r?: any): {
         observedSocketOwnerPid: any;
         code: string;
@@ -12,22 +12,22 @@ export declare var MW: RegExp, qn: {
     prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]): any;
     stackTraceLimit: number;
 };
-export declare function DW(e: any): Promise<number[]>;
-export declare function hse(): Promise<any[]>;
-export declare var yse: {
-    listUnixSocketOwnerPids: typeof DW;
+export declare function listUnixSocketOwnerPids(e: any): Promise<number[]>;
+export declare function listProcesses(): Promise<any[]>;
+export declare var DEFAULT_LIVE_IDENTITY_VERIFIER_DEPS: {
+    listUnixSocketOwnerPids: typeof listUnixSocketOwnerPids;
     verifyProcessCodeSignature(e: any, t: any): Promise<void>;
     readProcessHostingPaths(e: any): Promise<string[]>;
     canonicalize: typeof xW;
-}, wse: {
-    listUnixSocketOwnerPids: typeof DW;
-    listProcesses: typeof hse;
+}, DEFAULT_DISCOVERY_DEPS: {
+    listUnixSocketOwnerPids: typeof listUnixSocketOwnerPids;
+    listProcesses: typeof listProcesses;
     currentUid: () => number;
     canonicalize: typeof xW;
 };
-export declare function NW(e: any, t?: {
-    listUnixSocketOwnerPids: typeof DW;
-    listProcesses: typeof hse;
+export declare function discoverCuaHelperLaunchProcesses(e: any, t?: {
+    listUnixSocketOwnerPids: typeof listUnixSocketOwnerPids;
+    listProcesses: typeof listProcesses;
     currentUid: () => number;
     canonicalize: typeof xW;
 }): Promise<{
@@ -35,34 +35,34 @@ export declare function NW(e: any, t?: {
     state: string;
     pids: unknown[];
 }>;
-export declare function vse(e: any): string;
-export declare function LW(e: any, t?: {
-    listUnixSocketOwnerPids: typeof DW;
+export declare function resolveCuaHelperLiveCodeRequirement(e: any): string;
+export declare function verifyCuaHelperLiveProcessIdentity(e: any, t?: {
+    listUnixSocketOwnerPids: typeof listUnixSocketOwnerPids;
     verifyProcessCodeSignature(e: any, t: any): Promise<void>;
     readProcessHostingPaths(e: any): Promise<string[]>;
     canonicalize: typeof xW;
 }): Promise<{
     pid: any;
 }>;
-export declare function FW(e: any): boolean;
-export declare function BW(): string;
-export declare var bse: string, Ise: string, _se: string;
-export declare function _b(e: any): boolean;
-export declare function Rse(e?: NodeJS.ProcessEnv): string;
-export declare function zW(e: any): Promise<void>;
-export declare function Lse(e: any, t: any): void;
-export declare function Fse(e: any): Promise<void>;
-export declare function Gh(e: any): Promise<void>;
-export declare function Bse(e: any, t: any): Promise<void>;
-export declare function Rb(e: any): Promise<void>;
-export declare function KW(e: any): Promise<{
+export declare function isScreenCaptureProbeSuccess(e: any): boolean;
+export declare function mintRandomSecret(): string;
+export declare var DEV_EXPOSE_BROKER_ENV: string, DEV_BROKER_CREDENTIALS_FILENAME: string, DEV_BROKER_RUN_SUBDIR: string;
+export declare function isDevBrokerExposureEnabled(e: any): boolean;
+export declare function resolveDevBrokerCredentialsFilePath(e?: NodeJS.ProcessEnv): string;
+export declare function writeDevBrokerCredentialsFile(e: any): Promise<void>;
+export declare function assertCurrentUserOwner(e: any, t: any): void;
+export declare function ensureSocketDirectory(e: any): Promise<void>;
+export declare function unlinkIfOwnedSocket(e: any): Promise<void>;
+export declare function listenOn(e: any, t: any): Promise<void>;
+export declare function closeServer(e: any): Promise<void>;
+export declare function createTransportReservation(e: any): Promise<{
     pendingSocketPath: string;
     readonly holdsPublishedPath: boolean;
     publish(): any;
     release(): any;
     unlinkPublishedIfOwned(): any;
 }>;
-export declare var $se: string, GW: number, Zse: number, Hse: string, CuaHelperHost: {
+export declare var DEFAULT_HELPER_BUNDLE_ID: string, DEFAULT_HELPER_HEALTH_TIMEOUT_MS: number, DEFAULT_HELPER_TERMINATION_TIMEOUT_MS: number, SCREEN_RECORDING_PREFLIGHT_DIR_NAME: string, CuaHelperHost: {
     new (t: any): {
         options: any;
         handle: any;
@@ -127,5 +127,5 @@ export declare var $se: string, GW: number, Zse: number, Hse: string, CuaHelperH
         queryScreenCaptureProbe(t?: number): Promise<any>;
     };
 };
-export declare function jse(e: any, t: any): void;
-export declare function VW(e: any): Promise<unknown>;
+export declare function defaultKillProcess(e: any, t: any): void;
+export declare function defaultTerminationDelay(e: any): Promise<unknown>;

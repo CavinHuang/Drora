@@ -54,7 +54,7 @@
 
 ### P1 证据基座（只读分析，全部记字节偏移）
 
-1. 参照物换装：`packages/desktop/resources/cua-helper/` ← 官方 3.17.2；3.14.3 副本转 `cua-helper-3.14.3-reference/`（同 3.11.2 先例，gitignored）；`tools/parity-mac-helper.mjs` 参照路径同步。
+1. 参照物换装：`packages/desktop/resources/cua-helper/` ← 官方 3.17.2；3.14.3 副本转 `cua-helper-3.14.3-reference/`（同 3.11.2 先例，gitignored）；`tools/parity-mac-helper.mjs` 参照路径同步（该 harness 已于 2026-12-01 被 `tools/parity-helper-wire.mjs` 取代并删除）。
 2. 官方 Helper SEA 证据提取：BROKER_METHODS 表差分（42→N）、ghost JS 模块族、截图管线 delta、阈值与拒绝文案 token 清单。
 3. 官方 node-repl-host dist 的 zcode-cua 0.6.5 段边界定位（esbuild `// src/` 模块标记法）。
 4. addon 静态分析新基线：3.17.2 nm 导出表/demangle 符号/ObjC 方法表/strings → `native/reverse/data/`（新文件，保留 0.6.3 基线）。

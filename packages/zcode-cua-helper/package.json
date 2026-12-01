@@ -18,6 +18,7 @@
     "clean": "node ../../scripts/clean-dist.mjs",
     "build:darwin-app": "node build-cua-helper-app.mjs",
     "check:helper-js": "node tools/parity-helper-js.mjs",
+    "check:helper-wire": "node tools/parity-helper-wire.mjs",
     "probe:native": "node tools/probe-ax-native.mjs",
     "check:native-interface": "node tools/check-ax-native-interface.mjs",
     "check:native-link": "node tools/check-native-link-integrity.mjs",

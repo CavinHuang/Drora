@@ -2,9 +2,9 @@
 // 还原自发行 bundle 的 broker 协议侧公共实现。
 // 协议方法表 / 只读表与 helper 运行时（packages/zcode-cua-helper
 // src/broker/types.ts）保持镜像；任何一侧调整协议面必须同步另一侧。
-import { oHe } from "./server/cua-spec.js";
+import { BROKER_METHOD_SET } from "./server/cua-spec.js";
 export function isBrokerMethod(method) {
-    return oHe.has(method);
+    return BROKER_METHOD_SET.has(method);
 }
 export function isReadOnlyBrokerMethod(method) {
     return READ_ONLY_BROKER_METHODS.has(method);

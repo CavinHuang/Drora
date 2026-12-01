@@ -170,12 +170,26 @@ runSettled("launch contract (R10 版)", process.execPath, [
   }
 }
 
-// 6. 双 broker parity：已移出阻断路径（spec §四.3 状态，2026-11-25）。harness 仍以 R10 退役的
-//    token-file 配方拉起 broker、行为锚是 3.11.2、场景零与形态锚断言钉在官方字节与 3.14.3——
-//    本机实跑 4 MATCH / 96 DIFF，全是口径漂移而非产品回归。要看现状直接跑
-//    tools/parity-mac-helper.mjs（如实报 DIFF）。这里显式记跳过，不计入通过。
-skipped.push("dual-broker parity（harness 漂移待处置：仍用 R10 已退役的 token 链、行为锚 3.11.2）");
-console.log("[SKIP] dual-broker parity（harness 漂移待处置，见 spec §四.3；不计入通过）\n");
+// 6. Helper 动态对照（spec §四.3 动态段，2026-12-01 落地：tools/parity-helper-wire.mjs）。
+//    段 A 启动门两侧对照（官方 4.0.0 Helper 与本仓产物用同一产品发射向量 --launcher-pid 1 拉起，两侧都必须
+//    fail-closed，退出码／stderr／exit-log JSONL 形态一致）；段 B wire 矩阵只跑本仓 Helper（产品分发 profile，
+//    逃生旗放行未签名测试进程），期望值从官方 SEA 载荷解析（IPC 版本、invalid_request 文案、43 方法表、
+//    version_mismatch 文案）。官方 Helper 的 wire 面本身不可质询：peer 门只放行 Team 8A5X4JJ39T 签名对端
+//    （发行形态硬边界）。本机没有官方发行包时段 A 记 SKIP、段 B 用回退期望值冒烟。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-wire.mjs")], {
+    cwd: packageRoot,
+    stdio: "inherit",
+    env: { ...process.env },
+  });
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    console.log(`\n[FAIL] helper wire parity (${seconds}s)\n`);
+    process.exit(1);
+  }
+  console.log(`\n[PASS] helper wire parity (${seconds}s)\n`);
+}
 
 console.log(
   `mac CUA 对齐验收通过 ✓（通过段之外跳过 ${skipped.length} 段${skipped.length ? "：" + skipped.join("；") : ""}）`,

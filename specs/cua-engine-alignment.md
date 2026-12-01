@@ -150,8 +150,29 @@
 | `version` | `resolveCuaHelperRuntimeVersion`：打包态优先取显式注入的随包 Helper 版本 | 官方 Helper 版本恒等于应用版本；Drora 不一定相同（同 spec §六） |
 | `build-id` | `ZCODE_CUA_HELPER_BUILD_ID` 来自构建期 define `__ZCODE_CUA_HELPER_BUILD_ID__`（dev 为空串），官方 bundle 里已折叠成字面量 | 本仓由 CI 注入；dev 态为空串才让 `resolveExpectedCuaHelperBuildId` 的 dev runtime env 覆盖可达（旧稿把字面量写死后不得不把官方的 `embeddedBuildId.trim() \|\| runtimeOverride` 翻过来，现在顺序回官方） |
 | `require` | `expandVarsAndUser` 里 `createRequire(import.meta.url)("os")` 代替官方的 CJS `require("os")` | 官方源码是 CJS `require`，靠宿主 bundle 顶部注入的 `require`；本仓包的 ESM 产物要能被直接 import（测试与 `services` 直接加载） |
+| `route-a`（R3） | 宿主侧 `resolveCuaHelperLiveCodeRequirement` 多 `adhocDistribution === true` 分支（产品 bundle id 以 identifier 锚复核）；`CuaHelperHost.doStart` 读 `DRORA_CUA_HELPER_ADHOC_DISTRIBUTION` **同时**决定 `allowUnsignedLauncherLocalDev`、`allowExternalBrokerClientLocalDev` 与 `adhocDistribution` | 同上路线 A：官方 4.0.0 的 `CuaHelperHost` 只认 `isUnsignedHelperLocalDevRequested(env)`（严格 TeamID 锚或隔离 dev id），随包 Helper 是 Developer ID 签名；Drora 随包 Helper 是 adhoc 签名。官方 launcher 旗与 broker-client 旗是对称的（R3：`yl(env)`／`yl(env)\|\|d0(env)`），分发标记对两旗同等生效。**2026-12-01 修复**：此前只给 launcher 旗加了分发分支，broker-client 旗漏加——adhoc 包的桌面宿主自身过不了 Team 签名门，Helper 拉起后把宿主的 health 探针当未签名对端拒掉（exit-log 200+ 条 `peer verification failed`），路线 A 的产品态 E2E 在 HEAD `1c64d2c95` 上就过不了。登记在 `tools/parity-host-r3-baseline.json` |
+| `drora-owned`（R3） | `clearCuaProductHelperAgentEnvUnavailable`（pending recovery generation 显式清除；`packages/services` 的 `cuaAgentEnvironment` 消费）；`createScopedLogger`（官方 Windows 宿主用 Electron 主进程 scoped logger 工厂，不在 CUA 段，本仓以静默实现占位） | 官方 4.0.0 R3 段无这两个声明；前者是本仓自有扩展，后者是跨段依赖的占位。登记在同上基线 `ONLY-IN-OURS` |
 
 除上述之外出现的差异一律按「还原错位」修掉，不新增兜底分支。
+
+### 4.4 宿主侧（R3）对照方法
+
+R3 是压缩产物，不能逐 token 对照；`tools/parity-host-r3.mjs`（`pnpm check:host-r3`）按「函数／类」粒度做结构对照：
+
+- 参照物：本机 `/Applications/ZCode.app` 4.0.0 的 `app.asar` → `out/host/index.js`（经 `@electron/asar` 读出；基线钉
+  该文件 sha256 `17862108…`）。本机没有发行包时打 `[SKIP]` 退出 0（CI 无此前提）。
+- CUA 宿主段锚点：`var SN="ZCODE_PLUGIN_ID"` … `i(Ab,"createCanonicalCuaHelperInstaller")`。同名声明（如
+  `readJsonObject` 在 R3 里另有 MCP 配置的异步版）按段内优先配对。
+- 官方侧：带 `i(fn,"Name")` 注解的顶层函数与 `static{i(this,"Name")}` 类，取注解里的官方名；本仓侧：
+  `src/broker/server/` 的 12 个宿主侧还原稿逐个顶层函数／类。
+- 结构指纹＝丢弃标识符，保留关键字、运算符、属性名、数值与品牌归一后的字符串的 token 序列。压缩与 TS 形态
+  归一：`!0`／`!1`→布尔；括号透明；逗号序列；`i(fn,"Name")` 包装只走被包装函数、独立注解语句与类 static 块
+  跳过；类只比成员；TS 类型标注／类型实参／`as`／`!` 不记；本仓源按 TS 解析（否则 `new Promise<void>` 会被
+  当成 `<`／`>` 比较）。
+- 判级 `EQUAL`／`DIFF`／`ONLY-IN-*`；非 EQUAL 必须登记在 `tools/parity-host-r3-baseline.json` 且指纹一致。
+- R1 已逐 token 对齐的官方模块（台账 95 的 21 个）与落在别处的声明（`broker-ports.js`、`socket-path.ts`、
+  `packages/services` 的 PiP 会话服务与 standalone 状态发射）只做存在性核对（记「经 R1 锚覆盖」），不重复比结构。
+- `--hunks <声明名>` 打印 LCS 多 hunk 差异。
 
 ## 五、实施计划（2026-12-01 完成情况）
 
@@ -168,8 +189,25 @@
    `BrokerClient`／`PermissionBrokerClient` 字段顺序、`ENSURE_BROKER_COOLDOWN_MS` 等常量；只在本仓的声明归零。
 4. ✅ 公开 API 面：补 2 个类型名；`CuaHelperError` 声明改官方签名；1 个缺名按死面不补（§二）。
 5. ✅ E2E 功能对比（`tools/parity-e2e.mjs`）：L1 只读 10 场景、L2 注入 4 场景全部 MATCH（§六.4）。
-6. 门禁、落地、记忆：见文末「验证记录」。
-7. 未做：R3 宿主侧还原稿的函数名恢复（§六.3）。
+6. ✅ 门禁、落地、记忆（台账 95，`1c64d2c95`）：见文末「验证记录」。
+7. ✅ R3 宿主侧还原稿按官方 4.0.0 对齐（2026-12-01 续，用户指令「继续完成 R3 的对齐实现」「跟官方的一致」）：
+   - 216 个压缩名按 `i(fn,"原名")` 注解恢复成官方声明名（TypeScript 类型检查器按符号解析改名，15 文件 659 处；
+     `broker/server/index.ts` 的「压缩名→契约名」映射层全部改成真名导出；此前 `isOfficialZCodeCuaPluginCandidate
+     as isAuthorizedOfficialZCodeCuaPluginServer` 的别名是**错位**——两者在官方是不同函数，已改正）。
+   - 行为对齐 4.0.0：`createCuaProductMcpServerResolver` 删掉旧版「无 CUA MCP server 且 Helper 未运行时预热拉起」
+     的分支（官方 4.0.0 直接返回原列表）；`createLaunchServicesLauncher` 回官方 `throw new CuaHelperLaunchAttemptError(e)`
+     （此前多一层 `instanceof` 守卫）；Windows 宿主 fork 参数末位补 `--ghost-cursor-overlay`（官方 `K7`，产品链恒开）；
+     `shouldRunCuaScreenCaptureProbe` 由开源占位桩的恒 `false` 换成官方实现（`options?.includeFunctionalProbes === true
+     && state === "granted"`）；Helper 版本回落字面量 `3.17.2` 改随 `ZCODE_VERSION`（官方 R3 `gm="4.0.0"` 即编译期
+     `__ZCODE_VERSION__`）。
+   - 清理：`helper-installer.ts` 里与 R1 `helperInstaller.ts` 重复的 `compareHelperVersions`、`helper-verifier.ts` 里官方
+     R3 段无引用的 3 组死常量删除；orphan-reaper 的 `messageOf`／`helperLogLines`／`pruneHelperLogs` 按官方名恢复。
+   - 工具 `tools/parity-host-r3.mjs`＋基线＋单测 4 项（`test/parity-engine-js.node-test.mjs` 共 13 项）；`pnpm check:host-r3`。
+8. ✅ `verify:mac` 动态段落地（2026-12-01 续）：`tools/parity-helper-wire.mjs`——段 A 启动门两侧对照（官方与本仓 Helper 同一产品发射向量，exit 2／stderr／exit-log JSONL 一致）、段 B wire 矩阵（本仓 Helper，期望值从官方 SEA 载荷解析：IPC v3、5 条 `invalid_request` 文案、43 方法表、`version_mismatch` 文案），MATCH 15 / DIFF 0，接入 runner 第 6 段阻断；旧 harness 删除。官方 Helper 的 wire 面本身不可质询（peer 门只放行 Team `8A5X4JJ39T` 对端），是发行形态硬边界。
+9. ✅ 路线 A 修复（见 §四.3 `route-a` 行）：`adhoc-distribution-profile.mjs` 的 launcher 导入源改到 R3 的 `helper-launcher.js`、过期 `handle.token` 断言换成 R10 认证模型的 `pluginAuthority`／`socketPath`、离线段 A/B 接入 `pnpm test` 链（此前是独立脚本，门禁抓不到）；产品态 E2E 段 C1/C2 本机 ALL OK。
+10. ✅ 全链路只读 E2E（会话内脚本，不入库）：SEA Helper ← `CuaHelperHost`（LS 发射 → 预留 socket → health） ← 引擎 `createComputerUseRuntime` ← `createCuaProductMcpServerResolver`，13/13 PASS。
+11. 勘误：台账 95 的 `parity-e2e.mjs` 有一条 `capture_app` 场景——它不是 MCP 工具（官方 14 工具面无此项）而是 broker 方法，两侧都抛 `Unknown Computer Use tool` 才被判 MATCH，并没有真的比到截图；已换成带 `include_screenshot` 的 `get_app_state` 两条。L1 重跑 10/10 MATCH。
+12. 未做：Windows／Linux 实机 E2E。
 
 ## 六、验收
 
@@ -177,8 +215,8 @@
    报告 EQUAL／DIFF／ONLY-IN 数字与上轮对照。
 2. **API 面**：`node tools/parity-api-surface.mjs`——13 个入口的值导出与 `.d.ts` 名字集相对开源占位包无缺项
    （允许超集），列出超集项。
-3. **R3 宿主侧模块**：函数名集与字符串字面量集相对 R3 的 CUA 段一致（`i(fn,"name")` 的名字集、报错文案、
-   env 键、常量），行为以 E2E 与既有 node 测试为准。
+3. **R3 宿主侧模块**：`node tools/parity-host-r3.mjs` 通过（§四.4）——CUA 段每个带官方名注解的函数／类在本仓
+   都有同名声明（经本仓还原稿或 R1 官方模块覆盖），结构指纹 EQUAL 或登记在基线；行为以 E2E 与既有 node 测试为准。
 4. **E2E 功能对比**（`tools/parity-e2e.mjs`）：
    - 两侧引擎＝官方锚（standalone 可加载）与本仓包根 `index.js`，各自 `createComputerUseRuntime()`；
      **接同一个 Helper broker**（本仓 dev 产物、私有 socket），这样比出来的差异只来自引擎。
@@ -202,7 +240,8 @@
   占位包，实现跟发行产物。
 - R1 用仓内 0.6.6 锚而非重新从 4.0.0 切段：两者只差 build id 钉扎与一处标识符，锚的 standalone 化适配
   （三处）是 E2E 加载官方引擎的前提。
-- 宿主侧 R3 模块不做逐 token 重建（压缩产物无法可靠还原局部名），验收口径见 §六.3。
+- 宿主侧 R3 模块不做逐 token 重建（压缩产物无法可靠还原局部名），但**声明名**可以按 `i(fn,"Name")` 注解可靠恢复：
+  2026-12-01 续按官方名恢复全部 216 个声明（§四.4）。局部名保持压缩形态，不做猜测性改名。
 
 ## 验证记录（2026-12-01，门禁环境剥离 `ZCODE_*` 与官方预装工具目录）
 
@@ -223,4 +262,20 @@
   Vitest、CI CLI bundle 本地镜像、`docs-stale`、`db:schema:check`、第三方声明检查通过（`packages/zcode-cua/package.json`
   是登记了哈希的第三方输入，改脚本后重生成声明）。
 - **基线差集**：CLI 全量测试相对基线新增失败 0；node 单测仍只 R1.3 ×2（基线既有，与本轮无关）。
-- **未做**：R3 宿主侧还原稿的函数名集与字面量集核对（§六.3）；SEA 形态与 Windows／Linux 实机的 E2E。
+- **R3 宿主侧对齐（2026-12-01 续）**：`node tools/parity-host-r3.mjs` 通过——宿主侧声明 EQUAL 144 / DIFF 2（路线 A
+  有意分歧，指纹钉基线）/ 经 R1 锚覆盖 87 / ONLY-IN-OFFICIAL 0 / ONLY-IN-OURS 2（Drora 自有，钉基线）；引擎
+  `parity-engine-js` 仍 EQUAL 600 / DIFF 5 有意 / 0 / 0；`packages/zcode-cua` `pnpm test` 通过（含工具单测 13 项）、
+  `pnpm build`＋d.ts 重生成通过（28 个跟踪的编译产物同步改名）；根 `pnpm typecheck` 0 错。同时 Helper
+  `helperMain.js` 的 `startup-claim-timeout` `.catch` 兜底按用户裁定「跟官方的一致」移除，Helper JS 静态对照转为
+  EQUAL 64 / DIFF 5（macOS 侧零行为级分歧）。
+- **续（2026-12-01 午）**：
+  - `pnpm verify:mac` 全 PASS、**跳过 0 段**（此前一直跳过的动态段已落地：第 6 段 `helper wire parity` MATCH 15 / DIFF 0）。
+  - 路线 A：`adhoc-distribution-profile.mjs` 产品态 E2E 段 C1（全链 launch → health → live 复核 → permission_status）与 C2（严格门 fail-closed）ALL OK；修复前在 HEAD 上同样 `health_timeout`（根因见 §四.3 `route-a` 行）。
+  - 全链路只读 E2E 13/13 PASS；引擎 `parity-e2e` L1 10/10 MATCH（口径勘误后）。
+  - ax_native 行为矩阵（`native/reverse/parity/parity-matrix.mjs`，当前定版产物 `485325d4…` 对官方 4.0.0 `ax_native.node`；测试靶 `/tmp/cua-parity/CUA-Parity-Target.app` 被 `/tmp` 清理过，先 `bash native/reverse/parity/target/build.sh` 重建）：
+    **A 层**（136 导出全位置类型突变）25,012 个形态 same 25,012 / diff 0 / stable 0 / timing 0 / no-sig 20；
+    **R 层**（真实读链）104 用例 same 101 / order-sensitive 3（`captureApp/pid+wid`、`captureApp/decoy`、`sweep/apps`：首跑效应，换序消失，两侧各自 exact）/ stable 0 / timing 0 / noisy 0 / blocked 0；
+    **B 层**（受控注入）已完成 87 例 same 52 / noisy 23 / order-sensitive 7 / timing 5 / **stable 0 / diff 0 / crash 0**——键盘层（`pressKey`／`typeText` × `ToPid`／`ToPidVerified`／`Global` × 全部修饰键组合、方向键、功能键、分页键）全覆盖；非 same 项全是时序量化噪声（`timing-only`＝两侧各自确定性、dt 差 0–1ms；12 例两侧自噪音都 exact）。鼠标／拖拽／滚动／后台窗口段**未跑完**：04:41 矩阵的会话事件 tap 检测到用户在场（输入空闲 0.8s）后按设计收起测试靶等待，我停掉了进程；待机器再次空闲 ≥10 分钟时续跑 `--tiers B --skip-global`（非前台段）与 `--only-global`（前台段）。
+    C 层（ghost／PiP 真实开窗）默认不跑。
+  - `packages/zcode-cua` `pnpm test` 通过（含新增 adhoc 离线段与工具单测 13 项）；`packages/zcode-cua-helper` `pnpm test` 通过；根 `pnpm typecheck` 0 错；lint 0 错误、新文件 0 警告；`architecture:check --changed` 0 违规；`licenses check` 通过（两个 `package.json` 改脚本后重生成声明）。
+- **未做**：Windows／Linux 实机的 E2E。

@@ -17,7 +17,6 @@ const { canonLabel, baseName, readAnchorBody, tagRegions, splitUnits, pairUnits,
 const debundle = await import("../tools/debundle-engine.mjs");
 
 const parse = (code) => ts.createSourceFile("x.js", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-const knownOf = (code) => new Set(refNames(code));
 
 test("canonLabel：懒模块标签归一成 kebab 路径，只用于报告", () => {
   assert.equal(canonLabel("src/broker/server/helperLauncher.ts"), "broker/server/helper-launcher");
@@ -127,4 +126,43 @@ test("Drora 有意分歧登记在反打包工具的补丁表里，且每条都�
 test("反打包：读仓内锚，Helper 管理区间能完整还原，补丁锚点全部命中，未解析只剩编译期 define", async () => {
   const code = await debundle.main(["--from", "src/broker/shared/cua-env.ts", "--to", "src/broker/server/helperInstaller.ts", "--print"]);
   assert.equal(code, 0);
+});
+
+// ---- R3 宿主侧对照工具（tools/parity-host-r3.mjs，spec §四.4）----
+const r3 = await import("../tools/parity-host-r3.mjs");
+const { structTokens: r3Tokens, diffHunks: r3Diff, compare: r3Compare, cuaSliceRange } = r3;
+
+test("structTokens：压缩形态归一——!0/!1→布尔、括号透明、逗号序列、keepNames 注解与类 static 块跳过、TS 类型语法不记", () => {
+  const minified = 'class{static{i(this,"X")}_n=0;constructor(t){this.n=t}async f(e){try{e.g?.(),u9(open,NN(e),{env:g9(e.env)},(r)=>{if(r)throw new ot("launch_failed",r,{cause:r})}),t()}catch(r){n(!1)}}}i(f,"f");';
+  const restored = "class X { static {} _n = 0; constructor(t: unknown) { this.n = t } async f(e: any) { try { e.g?.(); await u9(open, NN(e), { env: g9(e.env) }, (r) => { if (r) throw new ot('launch_failed', r, { cause: r }); }); t(); } catch (r) { n(false); } } }";
+  assert.deepEqual(r3Tokens(minified, "x.js"), r3Tokens(restored, "x.ts"));
+  // 类型实参 / as 断言 / 非空断言 不进指纹
+  assert.deepEqual(r3Tokens("new Promise<void>((t) => t())", "x.ts"), r3Tokens("new Promise((t) => t())", "x.js"));
+  assert.deepEqual(r3Tokens("(e as Error).message", "x.ts"), r3Tokens("e.message", "x.js"));
+});
+
+test("diffHunks：LCS 多 hunk，插入与删除各自成段", () => {
+  const hunks = r3Diff(["ID", "P:(", "P:)"], ["ID", "P:(", "STR:x", "P:)"]);
+  assert.equal(hunks.length, 1);
+  assert.deepEqual(hunks[0].ours, ["STR:x"]);
+  assert.deepEqual(hunks[0].official, []);
+});
+
+test("compare：同名声明按 CUA 段优先配对；R1 来源的声明只记覆盖不比结构；单侧分别归入 ONLY-IN", () => {
+  const mk = (name, toks, pos = 0) => ({ name, kind: "fn", toks, line: 1, pos });
+  const official = [mk("readJsonObject", ["A"], 10), mk("readJsonObject", ["B"], 500), mk("onlyOfficial", ["X"], 520), mk("helperVerifierFn", ["Y"], 530)];
+  const ours = [mk("readJsonObject", ["B"]), { name: "helperVerifierFn", kind: "r1", toks: null }, mk("onlyOurs", ["Z"])];
+  const { equal, diff, onlyOfficial, onlyOurs, viaR1 } = r3Compare(official, ours, { start: 400, end: 600 });
+  assert.equal(equal.length, 1); // readJsonObject 配到段内的那个
+  assert.equal(diff.length, 0);
+  assert.equal(viaR1, 1);
+  assert.deepEqual(onlyOfficial.map((u) => u.name), ["onlyOfficial"]);
+  assert.deepEqual(onlyOurs.map((u) => u.name), ["onlyOurs"]);
+});
+
+test("cuaSliceRange：以 ZCODE_PLUGIN_ID 常量与 createCanonicalCuaHelperInstaller 注解为 CUA 宿主段锚点", () => {
+  const pretty = 'var a=1;\nvar SN = "ZCODE_PLUGIN_ID";\nfunction x(){}\ni(Ab, "createCanonicalCuaHelperInstaller");\nvar z=2;';
+  const r = cuaSliceRange(pretty);
+  assert.ok(r.start > 0 && r.end > r.start);
+  assert.throws(() => cuaSliceRange("var nothing=1;"), /锚点/);
 });

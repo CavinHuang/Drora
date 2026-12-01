@@ -1,8 +1,8 @@
 import { AsyncLocalStorage as wae } from "node:async_hooks";
-export declare function n$(e?: any): boolean;
-export declare var fr: string;
-export declare function dae(e: any): boolean;
-export declare var Ft: {
+export declare function isOfficialCuaPluginEnabledForWorkspace(e?: any): boolean;
+export declare var BROKER_UNAVAILABLE_CODE: string;
+export declare function legacyHelperMessageProvesActionNotSent(e: any): boolean;
+export declare var PermissionBrokerError: {
     new (t?: string, n?: any): {
         code: any;
         details: any;
@@ -16,7 +16,7 @@ export declare var Ft: {
     prepareStackTrace(err: Error, stackTraces: NodeJS.CallSite[]): any;
     stackTraceLimit: number;
 };
-export declare function Ju(e: any, t?: {}): {
+export declare function permissionBrokerPermissionError(e: any, t?: {}): {
     code: any;
     details: any;
     permissionError: any;
@@ -25,14 +25,14 @@ export declare function Ju(e: any, t?: {}): {
     stack?: string;
     cause?: unknown;
 };
-export declare var Mb: string, xb: string, Ob: readonly string[];
-export declare var Xh: string, Qh: string, ey: string, ty: string, ny: string, ry: string, lae: Readonly<{
-    [Xh]: true;
-    [Qh]: true;
-    [ey]: boolean;
-    [ty]: boolean;
-    [ny]: true;
-    [ry]: true;
+export declare var BROKER_ALLOW_ANY_PEER_ENV: string, ALLOW_DEV_BROKER_ENV: string, TRUTHY_ENV_VALUES: readonly string[];
+export declare var BROKER_NOT_ACCEPTING_CODE: string, PERMISSION_REFRESH_IN_PROGRESS_CODE: string, PERMISSION_REFRESH_INVALID_CODE: string, BROKER_RESPONSE_AMBIGUOUS_CODE: string, CALLER_TIMEOUT_CODE: string, RESTART_DEFERRED_ACTIVE_TURN_CODE: string, lae: Readonly<{
+    [BROKER_NOT_ACCEPTING_CODE]: true;
+    [PERMISSION_REFRESH_IN_PROGRESS_CODE]: true;
+    [PERMISSION_REFRESH_INVALID_CODE]: boolean;
+    [BROKER_RESPONSE_AMBIGUOUS_CODE]: boolean;
+    [CALLER_TIMEOUT_CODE]: true;
+    [RESTART_DEFERRED_ACTIVE_TURN_CODE]: true;
 }>, uae: readonly string[];
 export declare var Db: string, Nb: string, Yu: string, Xu: string, pae: Readonly<{
     broker_not_accepting: string;
@@ -41,27 +41,27 @@ export declare var Db: string, Nb: string, Yu: string, Xu: string, pae: Readonly
     permission_refresh_invalid: string;
 }>;
 export declare var mae: number, s$: number;
-export declare function Fb(e: any, t: any): number;
-export declare function Bb(e: any, t: any, n: any): any;
-export declare function Ub(e: any): boolean;
-export declare function zb(e: any): {
+export declare function boundedHoldDuration(e: any, t: any): number;
+export declare function businessResponseTimeout(e: any, t: any, n: any): any;
+export declare function isValidErrorEnvelope(e: any): boolean;
+export declare function parseErrorPayload(e: any): {
     message: string;
     code: string;
     details: any;
 };
-export declare function Wb(e: any): string;
+export declare function extractAuthErrorMessage(e: any): string;
 import "net";
-export declare var hae: RegExp;
-export declare function a$(e?: NodeJS.ProcessEnv): boolean;
-export declare function c$(e?: NodeJS.ProcessEnv): boolean;
-export declare function $b(e?: NodeJS.ProcessEnv): {
+export declare var WINDOWS_NAMED_PIPE_PATTERN: RegExp;
+export declare function devBrokerOptIn(e?: NodeJS.ProcessEnv): boolean;
+export declare function allowAnyPeer(e?: NodeJS.ProcessEnv): boolean;
+export declare function defaultPeerCredentialChecker(e?: NodeJS.ProcessEnv): {
     verifySocketPeer(t: any, n: any): void;
 };
-export declare var yae: Readonly<{
+export declare var NOOP_PEER_CHECKER: Readonly<{
     verifySocketPeer(e: any, t: any): void;
 }>;
 export declare var tXe: wae<unknown>;
-export declare function Jc(): {
+export declare function cancelledBrokerError(): {
     code: any;
     details: any;
     permissionError: any;
@@ -70,7 +70,7 @@ export declare function Jc(): {
     stack?: string;
     cause?: unknown;
 };
-export declare var Qu: {
+export declare var PermissionBrokerClient: {
     new (t: any, n: any): {
         socketPath: any;
         timeoutMs: any;
@@ -84,7 +84,7 @@ export declare var Qu: {
         call(t: any, n: any, r?: {}): Promise<any>;
     };
 };
-export declare function d$(e: any, t: any, n: any, r?: string): {
+export declare function wrapTransportError(e: any, t: any, n: any, r?: string): {
     code: any;
     details: any;
     permissionError: any;
@@ -93,7 +93,7 @@ export declare function d$(e: any, t: any, n: any, r?: string): {
     stack?: string;
     cause?: unknown;
 };
-export declare function Sae(e: any, t: any): {
+export declare function wrapPeerCheckError(e: any, t: any): {
     code: any;
     details: any;
     permissionError: any;
@@ -102,7 +102,7 @@ export declare function Sae(e: any, t: any): {
     stack?: string;
     cause?: unknown;
 };
-export declare function oy(e: any, t: any): {
+export declare function invalidResponseError(e: any, t: any): {
     code: any;
     details: any;
     permissionError: any;
@@ -111,7 +111,7 @@ export declare function oy(e: any, t: any): {
     stack?: string;
     cause?: unknown;
 };
-export declare function kae(e: any, t: any, n: any): {
+export declare function brokerUnavailableFromTransport(e: any, t: any, n: any): {
     code: any;
     details: any;
     permissionError: any;

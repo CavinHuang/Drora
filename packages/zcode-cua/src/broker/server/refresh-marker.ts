@@ -12,7 +12,7 @@ import { randomBytes as fre } from "node:crypto";
 // 曾让本注入器的 marker 互斥静默失效）。
 
 
-export function Bu(e) {
+export function resolveZCodeCuaBrokerRefreshMarkerPath(e) {
   let t = e.trim();
   if (!t) throw new Error("CUA broker refresh marker requires a non-empty socket path");
   return `${t}.permission-refresh.json`;
@@ -28,30 +28,30 @@ export function Bu(e) {
 // 3.14.3 线钉扎，0.6.5 沿用；0.6.6 随引擎晋升换代到 346289 线。
 
 
-export var yre = 3e4,
-  YU = 12e4,
-  ws = new Map();
+export var DEFAULT_REFRESH_MARKER_DEADLINE_MS = 3e4,
+  MAX_REFRESH_MARKER_DEADLINE_MS = 12e4,
+  activeRefreshMarkers = new Map();
 
-export function wre(e) {
-  return Bu(e);
+export function cuaBrokerRefreshMarkerPath(e) {
+  return resolveZCodeCuaBrokerRefreshMarkerPath(e);
 }
 
-export async function XU(e, t: { now?: () => number; deadlineMs?: number } = {}) {
+export async function publishCuaBrokerRefreshMarker(e, t: { now?: () => number; deadlineMs?: number } = {}) {
   let n: () => number = t.now ?? Date.now,
-    r = t.deadlineMs ?? yre;
-  if (!Number.isFinite(r) || r <= 0 || r > YU)
-    throw new Error(`CUA broker refresh marker deadline must be within 1-${YU}ms, got ${r}`);
-  let o = wre(e);
-  if (ws.has(o))
+    r = t.deadlineMs ?? DEFAULT_REFRESH_MARKER_DEADLINE_MS;
+  if (!Number.isFinite(r) || r <= 0 || r > MAX_REFRESH_MARKER_DEADLINE_MS)
+    throw new Error(`CUA broker refresh marker deadline must be within 1-${MAX_REFRESH_MARKER_DEADLINE_MS}ms, got ${r}`);
+  let o = cuaBrokerRefreshMarkerPath(e);
+  if (activeRefreshMarkers.has(o))
     throw new Error("CUA broker permission refresh is already active for this transport");
   let s = Symbol("cua-broker-refresh-marker");
-  ws.set(o, {
+  activeRefreshMarkers.set(o, {
     id: s,
   });
   let a = n(),
     c = a + r;
   if (!Number.isSafeInteger(a) || !Number.isSafeInteger(c) || c <= a)
-    throw (ws.delete(o), new Error("CUA broker refresh marker clock produced an invalid deadline"));
+    throw (activeRefreshMarkers.delete(o), new Error("CUA broker refresh marker clock produced an invalid deadline"));
   // marker 内容为紧凑单行 JSON（原版 parseMarker 全文 JSON.parse，容忍空白；
   // 曾还原为带空行双换行，与原版写入口径不一致）。
   let d: any = `${JSON.stringify({ schema: 1, kind: "permission_refresh", deadlineEpochMs: c })}\n`,
@@ -69,7 +69,7 @@ export async function XU(e, t: { now?: () => number; deadlineMs?: number } = {})
       await JU(l, {
         force: !0,
       }).catch(() => {}),
-      ws.get(o)?.id === s && ws.delete(o),
+      activeRefreshMarkers.get(o)?.id === s && activeRefreshMarkers.delete(o),
       u
     );
   }
@@ -77,7 +77,7 @@ export async function XU(e, t: { now?: () => number; deadlineMs?: number } = {})
     path: o,
     deadlineEpochMs: c,
     complete: async () => {
-      if (ws.get(o)?.id !== s) return;
+      if (activeRefreshMarkers.get(o)?.id !== s) return;
       let f;
       for (let v = 0; v < 3; v += 1)
         try {
@@ -90,7 +90,7 @@ export async function XU(e, t: { now?: () => number; deadlineMs?: number } = {})
           ((f = S), v < 2 && (await new Promise((k) => setTimeout(k, 10))));
         }
       if (f) throw f;
-      ws.get(o)?.id === s && ws.delete(o);
+      activeRefreshMarkers.get(o)?.id === s && activeRefreshMarkers.delete(o);
     },
   };
 }

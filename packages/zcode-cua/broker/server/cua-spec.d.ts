@@ -1,18 +1,18 @@
-export declare var NC: {
+export declare var NOOP_LOGGER: {
     debug: () => void;
     info: () => void;
     warn: () => void;
     error: () => void;
 };
-export declare var ZU: string[], oHe: Set<string>;
-export declare var UHe: number;
-export declare var jU: number;
-export declare var LC: string, Lu: string, qU: string, lre: string, FC: string;
-export declare function BC(e: any): any;
-export declare function hh(e: any): any;
-export declare function KU(e: any): any;
-export declare function ure(e: any): any;
-export declare function UC(e: string, t?: string): boolean;
-export declare function GU(e: any): any;
-export declare function zC(e: any): any;
-export declare function VU(e: any): boolean;
+export declare var BROKER_METHODS: string[], BROKER_METHOD_SET: Set<string>;
+export declare var MAX_BROKER_FRAME_BYTES: number;
+export declare var BROKER_CONNECT_TIMEOUT_MS: number;
+export declare var ZCODE_PLUGIN_ID_ENV: string, OFFICIAL_CUA_PLUGIN_ID: string, CUA_PLUGIN_AUTHORITY_ENV: string, CUA_MCP_SERVER_NAME: string, OFFICIAL_CUA_PLUGIN_MCP_NAME: string;
+export declare function zcodeCuaArgLeaf(e: any): any;
+export declare function matchesZCodeCuaSpec(e: any): any;
+export declare function hasZCodeCuaPackageBoundary(e: any): any;
+export declare function matchesZCodeCuaSpecBroad(e: any): any;
+export declare function isZCodeCuaMcpServerName(e: string, t?: string): boolean;
+export declare function isZCodeCuaMcpCommand(e: any): any;
+export declare function isZCodeCuaMcpPackageArg(e: any): any;
+export declare function resolvesToZCodeCuaPackage(e: any): boolean;

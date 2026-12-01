@@ -114,14 +114,27 @@ pnpm --filter @drora/drora-cua-helper-runtime build:darwin-app
      （`--min-idle N`：按 `HIDIdleTime` 等空闲，逐例再判；矩阵自己发的合成 HID 事件不计）。
      键盘层的重叠语义用死 pid 序列探针覆盖（不碰任何窗口）。
    - 每个补丁的官方证据（反汇编地址）、修前实测、复测数字在 `native/reverse/batches/*.md`。
-3. **双 broker parity（`tools/parity-mac-helper.mjs`，2026-11-26 重新锚定官方）**：
-   **状态：静态段已落地（2026-11-30，台账 94：`tools/parity-helper-js.mjs` + 基线
-   `tools/parity-helper-js-baseline.json`，runner 第 5b 段阻断；结果见 §九续）；动态段仍是
-   设计稿**——同日用户裁定先合并上游 4.0.0（§九 状态），`tools/parity-mac-helper.mjs`
-   仍是旧实现、runner 仍跳过动态段；下文动态段是待实现的目标形态。
-   用户裁定「先对齐官方的实现」——harness 不退役，参照物、发射配方、行为锚全部改到
-   **本机官方现行线**；3.11.2 行为锚、token-file 配方、「与官方字节一致」场景零随 R10
-   认证模型换代一并退役（旧状态见 git 历史：2026-11-25 实跑 4 MATCH / 96 DIFF 均为口径漂移）。
+3. **Helper 动态对照（`tools/parity-helper-wire.mjs`，2026-12-01 落地，台账 96）**：
+   **状态：静态段（2026-11-30，台账 94：`tools/parity-helper-js.mjs` + 基线，runner 第 5b 段阻断）与
+   动态段（runner 第 6 段阻断）都已落地**。旧 harness `tools/parity-mac-helper.mjs`（token-file 配方、
+   3.11.2 行为锚，2026-11-25 实跑 4 MATCH / 96 DIFF 均为口径漂移）已删除。
+   **动态段的可达边界**：官方 4.0.0 Helper SEA 的 peer 门只放行 Team `8A5X4JJ39T` 签名、且责任进程同样
+   签名的对端——未签名的测试进程无法质询它，这是发行形态硬边界，不是本仓能对齐的差异。因此动态段分两段：
+   - **段 A 启动门对照（两侧都跑）**：官方 Helper 与本仓产物用同一条产品发射向量拉起
+     （`--socket <每实例独立>` `--version <plist>` `--expected-app-bundle-path <app>` `--exit-log <文件>`
+     `--launcher-pid 1`），两侧都必须 exit 2、stderr 文案（品牌归一）与 exit-log JSONL 形态
+     （timestamp／level／event／module／pid／message）一致。
+   - **段 B wire 矩阵（只跑本仓 Helper）**：本仓产物须是产品分发 profile（`CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`），
+     逃生旗才放行未签名进程。期望值**从官方 SEA 载荷解析**（`tools/parity-helper-js.mjs` 的切段），不是手写：
+     `brokerProtocol.js` 的 `parseRequestLine` 5 条 `invalid_request` 文案、`CUA_BROKER_IPC_VERSION`（v3）、
+     `brokerServer.js` 的 `version_mismatch`／`not_authorized` 文案、`broker/types.js` 的 `BROKER_METHODS`
+     （43 项）。场景：D2 认证前 `broker_info`；D3 协议层（非法 JSON／标量／数组／坏 id／空 method／params 数组／
+     `ping`／`clientApiVersion` 超前／未知方法）；D4 方法表（只读 31 项空参逐一应答，无一「未知方法」；
+     有副作用／阻塞的 12 项不发）；D7 未认证 `controller_takeover` 被拒。
+   只读安全面，不注入输入、不激活应用、不弹 TCC。本机没有官方发行包时段 A 记 SKIP、段 B 用回退期望值冒烟。
+   下文「运行前提（Team 签名运行时）」一段是 2026-11-26 设计稿的原始推理，保留作历史：经 2026-12-01 实测，
+   `ELECTRON_RUN_AS_NODE=1` 经 `/Applications/ZCode.app/Contents/MacOS/ZCode` 重入可行（Node 24.21），但本会话
+   不在 ZCode 桌面进程树内，责任进程签名门仍拒——所以官方侧 wire 面确实不可达。
    只读安全面，不注入输入、不激活应用。两段，缺前提的段显式跳过、不计入通过：
 
    - **静态段（载荷模块级对照，2026-11-26 新增；2026-11-30 落地）**：官方 Helper SEA 的 JS 载荷
@@ -436,6 +449,9 @@ zod 94 个模块逐个全等。
 `electronPermissionHints` 五模块 **EQUAL**；`helperMain` 由 44 处 hunk 降到 5 处，余下两类——
 ①`process.env[BROKER_SOCKET_ENV]` 常量引用（契约键单一出处，有意）；②startup-claim-timeout
 停机失败后的兜底退出（第五十八轮有意分歧，官方只记日志）。
+**②已于 2026-12-01 按用户裁定「跟官方的一致」移除**：`.catch` 只记日志，与官方 4.0.0 SEA 逐 token
+一致，`helperMain.js` 转 EQUAL；Helper JS 静态对照 EQUAL 64 / DIFF 5，macOS 侧零行为级分歧。
+第五十八轮记录的僵尸进程现象（优雅停机失败时进程被原生句柄撑住）是官方同款行为，不再兜底。
 
 **用户裁定（2026-11-26）「全部跟随官方的实现」**，据此：
 - 工作区里那处**未提交**的 `createPeerVerifier({ logger })` 诊断透传（2026-11-19）已移除——
@@ -468,8 +484,8 @@ zod 94 个模块逐个全等。
 验证（认证前业务方法、PiP 捕获绑定、paste）——要等 §四.3 harness 动态段重写后覆盖；`verify:mac`
 未跑。
 
-**状态**：用户 2026-11-26 裁定先合并上游 4.0.0，本节工作在此暂停。§四.3 的 harness 是设计稿：
-`tools/parity-mac-helper.mjs` 仍是旧实现、runner 仍跳过该段、对照工具未入库。
+**状态**：用户 2026-11-26 裁定先合并上游 4.0.0，本节工作在此暂停。§四.3 的动态段已于 2026-12-01
+按「官方侧 wire 面不可质询」的实测边界落地为 `tools/parity-helper-wire.mjs`（台账 96），旧 harness 已删除。
 
 ### 九（续）2026-11-30：静态对照入库、已甄别项修复与整模块转写（台账 94）
 
@@ -519,11 +535,10 @@ DIFF 18 / ONLY-IN 3 → **EQUAL 63 / REORDER 0 / DIFF 6 / ONLY-IN 0**；第三�
 官方 4.0.0 把 Windows 物理派发层拆成独立模块，共享的 `electronInputHandlers` 依赖它，不补进来
 编译不过；`test/r8-input-guards.mjs` 的 `windowsForegroundWindowGate` 改从新模块引）。
 
-**基线 6 项**（`tools/parity-helper-js-baseline.json`，指纹钉住差异 hunk 集）：
+**基线 5 项**（`tools/parity-helper-js-baseline.json`，指纹钉住差异 hunk 集；原第 6 项 `broker/server/helperMain.js` 的 `startup-claim-timeout` `.catch` 兜底已于 2026-12-01 按用户裁定「跟官方的一致」移除，现 `EQUAL 64 / DIFF 5`，Helper macOS 侧零行为级分歧）：
 
 | 模块 | 类别 | 原因 |
 | --- | --- | --- |
-| `broker/server/helperMain.js` | `intentional` | startup-claim-timeout 的 `.catch` 多一行 `options.onStartupClaimTimeout?.()`（第五十八轮：优雅停机失败时进程被原生句柄撑成僵尸，实测 14/47 分钟）。官方 4.0.0 只记日志。**这是 Helper 侧唯一的行为级分歧，待裁定** |
 | `broker/server/helperAddonLoader.js` | `intentional` | darwin 开发态 addon 解析回退；跟随官方会让仓库内开发态取不到 mac addon（会丢我方特性） |
 | `helper-sea-entry.js` | `packaging` | 本仓入口多 4 个 require 头、构建期常量用 `typeof < "u"` 守卫（tsc 直出的 ESM dist 与测试不经 esbuild define 也要能跑）、版本回落字面量 `3.11.2` |
 | `lib/load-sharp.js` | `build-profile` | §五：官方构建管线注入的 `import_meta` 垫片，解析行为等价 |

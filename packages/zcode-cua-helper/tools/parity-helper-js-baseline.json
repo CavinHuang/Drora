@@ -13,12 +13,6 @@
       "reason": "darwin 开发态 addon 解析回退（IN_TREE_ADDON_REL_DARWIN + resolveDarwinRepoAddonPath）：官方只认打包路径，跟随官方会让仓库内开发态取不到 mac addon，属会丢本仓特性；spec §五／§九",
       "fingerprint": "84403252937d1786de56dab9c769a3d7edf9b7ffc8538e1ee7f51c77510de2fa"
     },
-    "broker/server/helperMain.js": {
-      "verdict": "DIFF",
-      "category": "intentional",
-      "reason": "startup-claim-timeout 的 .catch 兜底多一行 options.onStartupClaimTimeout?.()（第五十八轮：优雅停机失败时进程被原生句柄撑成僵尸，实测 14/47 分钟）：官方 4.0.0 只记日志；唯一的行为级分歧，待裁定",
-      "fingerprint": "efaecaa9bc543bd5ee4ef5215f33d79d78e37f81014a94a7e83ec61df14cd9c8"
-    },
     "broker/server/windowsSystemSurface.js": {
       "verdict": "DIFF",
       "category": "win32-pending",

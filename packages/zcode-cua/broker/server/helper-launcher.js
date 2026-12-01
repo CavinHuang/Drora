@@ -12,15 +12,15 @@ import { LAUNCH_CANCEL_DIR_NAME, canonicalGuardDirectoryForSocket, guardAnchorDi
 import { buildHelperOpenArgs, resolveLauncherPid, resolveZcodeHome, standaloneHelperCandidatePaths } from "./helperLauncher.js";
 import { MACOS_SYSTEM_COMMANDS } from "./macosSystemCommands.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
-export var lz = "/usr/bin:/bin:/usr/sbin:/sbin";
-var zre = 3e5, Wre = 5e3;
+export var SAFE_HELPER_LAUNCH_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+var LAUNCH_GUARD_DEFAULT_TTL_MS = 3e5, LAUNCH_GUARD_CLEANUP_GRACE_MS = 5e3;
 canonicalGuardDirectoryForSocket;
-export async function Ez(e) {
+export async function prepareCuaHelperBrokerLaunchGuard(e) {
     let t = e.now ?? Date.now();
     if (!hasAnchorableSocketPath(e.socketPath) ||
         !Number.isSafeInteger(e.deadlineEpochMs) ||
         e.deadlineEpochMs <= t ||
-        e.deadlineEpochMs - t > zre)
+        e.deadlineEpochMs - t > LAUNCH_GUARD_DEFAULT_TTL_MS)
         throw new CuaHelperError("launch_failed", "Refusing to prepare an unsafe Computer Use Helper broker launch guard");
     let n;
     try {
@@ -56,7 +56,7 @@ export async function Ez(e) {
     }
     throw new CuaHelperError("launch_failed", "Failed to allocate a unique Computer Use Helper broker launch guard");
 }
-export function Tz(e, t) {
+export function publishCuaHelperBrokerLaunchCancellation(e, t) {
     if (!isSafeCuaHelperBrokerLaunchGuard(e, t))
         throw new CuaHelperError("termination_failed", "Refusing to publish an unsafe Computer Use Helper broker launch cancellation sentinel");
     try {
@@ -76,15 +76,15 @@ export function Tz(e, t) {
         throw n;
     }
 }
-export async function qC(e) {
+export async function cleanupCuaHelperBrokerLaunchGuard(e) {
     await Fre(e.cancelFilePath, {
         force: !0,
     });
 }
-export function Mz(e, t = {}) {
-    let n = t.now ?? Date.now, r = t.setTimer ?? setTimeout, o = Math.max(1e3, e.deadlineEpochMs - n() + Wre);
+export function scheduleCuaHelperBrokerLaunchGuardCleanup(e, t = {}) {
+    let n = t.now ?? Date.now, r = t.setTimer ?? setTimeout, o = Math.max(1e3, e.deadlineEpochMs - n() + LAUNCH_GUARD_CLEANUP_GRACE_MS);
     r(() => {
-        qC(e).catch(() => { });
+        cleanupCuaHelperBrokerLaunchGuard(e).catch(() => { });
     }, o).unref?.();
 }
 // 修复原因（2026-11-10 第二轮 R7.3）：2026-09-28 Helper 身份 Drora 化裁定
@@ -95,12 +95,12 @@ export function Mz(e, t = {}) {
 // 第二轮 R7.4：官方 out/host zx @~743300 有 e.disableMultiCursorOverlay && n.push(Hg,"1")
 // （Hg="--disable-multi-cursor-overlay"，0.6.5 切段 :7176-7177/:45046 同款；env
 // ZCODE_CUA_DISABLE_MULTI_CURSOR_OVERLAY）。此前 JC 缺该参，Helper 端消费（R3.2）接不上。
-export function disableMultiCursorOverlayRequested(e = process.env) {
+export function multiCursorOverlayDisableRequested(e = process.env) {
     let t = e.ZCODE_CUA_DISABLE_MULTI_CURSOR_OVERLAY?.trim().toLowerCase();
     return t === "1" || t === "true" || t === "on" || t === "yes";
 }
-export var Eh = "--permission-preflight", Th = "--permission-preflight-result-file";
-export var VC = class extends CuaHelperError {
+export var HELPER_PERMISSION_PREFLIGHT_ARG = "--permission-preflight", HELPER_PERMISSION_PREFLIGHT_RESULT_FILE_ARG = "--permission-preflight-result-file";
+export var CuaHelperLaunchAttemptError = class extends CuaHelperError {
     static { }
     constructor(t) {
         let n = t instanceof CuaHelperError
@@ -114,11 +114,11 @@ export var VC = class extends CuaHelperError {
             (this.name = "CuaHelperLaunchAttemptError"));
     }
 };
-export function Vre(e, t) {
-    return ["-W", "-n", "-g", e, "--args", Eh, "screen_recording", Th, t];
+export function buildHelperScreenRecordingPreflightOpenArgs(e, t) {
+    return ["-W", "-n", "-g", e, "--args", HELPER_PERMISSION_PREFLIGHT_ARG, "screen_recording", HELPER_PERMISSION_PREFLIGHT_RESULT_FILE_ARG, t];
 }
-export var Jre = 8e3, Yre = new Set(["granted", "denied", "unknown"]);
-export function Xre(e) {
+export var DEFAULT_PREFLIGHT_TIMEOUT_MS = 8e3, VALID_PREFLIGHT_STATUSES = new Set(["granted", "denied", "unknown"]);
+export function parseHelperScreenRecordingPreflightResult(e) {
     if (!e)
         return null;
     let t;
@@ -134,15 +134,15 @@ export function Xre(e) {
     if (n.permission !== "screen_recording")
         return null;
     let r = n.state;
-    return typeof r == "string" && Yre.has(r) ? r : null;
+    return typeof r == "string" && VALID_PREFLIGHT_STATUSES.has(r) ? r : null;
 }
-export var Qre = {
+export var DEFAULT_PREFLIGHT_DEPENDENCIES = {
     launchOpen: (e, t, n, r) => Nz(MACOS_SYSTEM_COMMANDS.open, e, {
         env: t,
         timeout: n,
     }, (o) => r(o)),
 };
-export function eoe(e) {
+export function readHelperPreflightResultFile(e) {
     try {
         return Lz(e) ? jre(e, "utf8") : null;
     }
@@ -150,7 +150,7 @@ export function eoe(e) {
         return null;
     }
 }
-export function toe(e) {
+export function removeHelperPreflightResultFile(e) {
     try {
         Kre(e, {
             force: !0,
@@ -158,14 +158,14 @@ export function toe(e) {
     }
     catch { }
 }
-export async function Fz(e) {
-    let t = e.dependencies ?? Qre, n = t.readResult ?? eoe, r = t.removeResult ?? toe, o = e.timeoutMs ?? Jre;
+export async function readHelperScreenRecordingPreflightViaLaunchServices(e) {
+    let t = e.dependencies ?? DEFAULT_PREFLIGHT_DEPENDENCIES, n = t.readResult ?? readHelperPreflightResultFile, r = t.removeResult ?? removeHelperPreflightResultFile, o = e.timeoutMs ?? DEFAULT_PREFLIGHT_TIMEOUT_MS;
     try {
         return (await new Promise((a) => {
-            t.launchOpen(Vre(e.appPath, e.resultFilePath), Uz(void 0), o, a);
+            t.launchOpen(buildHelperScreenRecordingPreflightOpenArgs(e.appPath, e.resultFilePath), sanitizeHelperLaunchEnv(void 0), o, a);
         }))
             ? null
-            : Xre(n(e.resultFilePath));
+            : parseHelperScreenRecordingPreflightResult(n(e.resultFilePath));
     }
     finally {
         r(e.resultFilePath);
@@ -173,20 +173,19 @@ export async function Fz(e) {
 }
 // R10：一次性 token 文件链（writeOneShotHelperTokenFile/receipt/cleanup，
 // 3.11.2 发射器 F9/Xxe/Yxe 还原）随 token 模型退役整体移除——官方 0.6.5 无此链。
-export function Bz() {
+export function createLaunchServicesLauncher() {
     return {
         launch: async (e) => {
-            // R10：token 免铸造直发（官方 0.6.5 形态）。
             try {
-                await ooe(e);
+                await openHelperApp(e);
             }
             catch (r) {
-                throw r instanceof VC ? r : new VC(r);
+                throw new CuaHelperLaunchAttemptError(r);
             }
         },
     };
 }
-export var noe = new Set([
+export var ALLOWED_HELPER_LAUNCH_ENV_KEYS = new Set([
     "HOME",
     "TMPDIR",
     "TMP",
@@ -201,27 +200,27 @@ export var noe = new Set([
     "__CF_USER_TEXT_ENCODING",
     "ZCODE_CUA_PIP_DEBUG",
 ]);
-export function roe(e) {
+export function isAllowedHelperLaunchEnvKey(e) {
     let t = e.toUpperCase();
-    return noe.has(t) || t.startsWith("LC_");
+    return ALLOWED_HELPER_LAUNCH_ENV_KEYS.has(t) || t.startsWith("LC_");
 }
-export function Uz(e) {
+export function sanitizeHelperLaunchEnv(e) {
     let t = e ?? process.env, n = {};
     for (let [r, o] of Object.entries(t))
-        o !== void 0 && roe(r) && (n[r] = o);
-    return ((n.PATH = lz), n);
+        o !== void 0 && isAllowedHelperLaunchEnvKey(r) && (n[r] = o);
+    return ((n.PATH = SAFE_HELPER_LAUNCH_PATH), n);
 }
-export async function ooe(e) {
+export async function openHelperApp(e) {
     return new Promise((t, n) => {
         try {
             (e.assertHelperUnchangedBeforeLaunch?.(),
                 Nz(MACOS_SYSTEM_COMMANDS.open, buildHelperOpenArgs(e, resolveLauncherPid()), {
-                    env: Uz(e.env),
+                    env: sanitizeHelperLaunchEnv(e.env),
                     timeout: CUA_DEV_TIMEOUT_MS,
                     killSignal: "SIGKILL",
                 }, (r) => {
                     if (r) {
-                        n(new CuaHelperError("launch_failed", ioe(e.appPath, r), {
+                        n(new CuaHelperError("launch_failed", formatLaunchServicesErrorMessage(e.appPath, r), {
                             cause: r,
                         }));
                         return;
@@ -236,17 +235,17 @@ export async function ooe(e) {
         }
     });
 }
-export function ioe(e, t) {
+export function formatLaunchServicesErrorMessage(e, t) {
     let n = t instanceof Error ? t.message : String(t), r = `Failed to launch ${e} via LaunchServices (open): ${n}`;
     // 还原修复：LaunchServices 超时文案中 `${r}` 与后句之间官方为单换行，还原稿误写成两个换行，
     // 用户可见错误文案与官方不一致。官方证据：官方 app.asar @318280435 ZMe（formatLaunchServicesErrorMessage）
     // 原文 `return HMe(t,n)?`${r}\nLaunchServices timed out after ${tb}ms while dispa…`（\n 为单个换行字节）。
-    return soe(t, n)
+    return isLaunchServicesTimeout(t, n)
         ? `${r}
 LaunchServices timed out after ${CUA_DEV_TIMEOUT_MS}ms while dispatching ZCode Computer Use. This usually means macOS is still verifying the helper, Gatekeeper blocked first launch, the installed bundle still carries a quarantine attribute, or a stale running Helper instance prevented fresh broker arguments from being delivered. Ask the user to open ZCode's CUA readiness panel, reveal the helper, repair the helper install, or fully quit ZCode and retry; diagnostic command: xattr -dr com.apple.quarantine ${JSON.stringify(e)}`
         : r;
 }
-export function soe(e, t) {
+export function isLaunchServicesTimeout(e, t) {
     if (/(?:_LSOpenURLsWithCompletionHandler|LaunchServices|AppleEvent).*(?:-1712|timed out)/iu.test(t))
         return !0;
     if (typeof e != "object" || e === null)
@@ -254,13 +253,13 @@ export function soe(e, t) {
     let n = e;
     return n.code === "ETIMEDOUT" || (n.killed === !0 && n.signal === "SIGKILL");
 }
-export function zz(e = process.env) {
+export function recognizedCuaHelperInstallRoots(e = process.env) {
     let t = resolveZcodeHome(e);
     if (!t)
         return [];
     let n = ks(t, "computer-use");
     return [n, ks(n, "dev"), ...CUA_HELPER_INSTALL_VARIANTS.map((r) => ks(n, r))];
 }
-export function Wz(e = process.env) {
+export function productHelperCandidatePaths(e = process.env) {
     return standaloneHelperCandidatePaths(e);
 }

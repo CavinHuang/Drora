@@ -526,13 +526,6 @@ export async function runHelper(options: any) {
             "Drora Computer Use startup-timeout shutdown failed",
             error51,
           );
-          // 第五十八轮：最后手段退出。认领超时的 Helper 是孤儿授权主体（上方告警
-          // 原文），优雅停机在原生清理失败时抛错——此前只记日志不退出，进程被原生
-          // 句柄撑住事件循环成为僵尸（实测 14/47 分钟存活直至手杀，且占全局租约
-          // 堵死其它 broker）。官方 4.0.0 Helper SEA 的 .catch 仍只记日志；本行是与官方
-          // 唯一的行为级分歧，登记在 tools/parity-helper-js-baseline.json（intentional，
-          // specs/mac-cua-helper-app-alignment.md §九；台账 94）。无条件退。
-          options.onStartupClaimTimeout?.();
         });
     }, startupTtlMs);
     startupTimer.unref?.();

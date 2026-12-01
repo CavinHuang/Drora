@@ -947,15 +947,7 @@ static Napi::Value ListApplications(const Napi::CallbackInfo& info) {
   return arr;
 }
 
-static RECT GetExtendedWindowRect(HWND hwnd) {
-  RECT r{};
-  if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) ||
-      (r.right - r.left <= 0 && r.bottom - r.top <= 0)) {
-    GetWindowRect(hwnd, &r);
-  }
-  return r;
-}
-
+// GetExtendedWindowRect 已提前至 EnumTopWindows 之前（W7）
 static Napi::Value ListWindows(const Napi::CallbackInfo& info) {
   // 台账 98 真机实测（官方 4.0.0 Win11）：无参/非数/<=0/无窗 pid → []（不抛）；
   // 合法 pid 返回 [{index,title,bounds:[x,y,w,h],window_id,main,focused,cloaked,minimized}]。

@@ -228,7 +228,7 @@ BANNER = (
 # 证据链并经 PRECURSOR_PATCHES + 重锁本值——与手改 .cc 等价违规。
 # 2026-11-11 W4 批随锁区补丁 2-7 重钉（probeWindows/listApplications 键形与滤集/
 # ref :generation: 尾标——parity-native 基面差距四项六补丁）
-PRE_SHA = "ffb115f2fe2fd4062db7d8ba634bd3e8bfced18d72d5b86821aa9c5f6a0f828a"
+PRE_SHA = "d831bec8663f5eba00cd456852eb57419efe21aa71231061f65c6498b19e944e"
 # （2026-11-11 W4 二轮：补丁 1b TOOLWINDOW 条件化 + 7 ParseRef 负段）
 MID_SHA = "93afb3a38fee51558519ccd669df18ce6f3693a707cdb3289234a5cc12a5c541"
 TAIL_SHA = "8a9ce88717651859c4256abb967b0db049330565a0cbc984d653d96a2dc6d743"
@@ -850,6 +850,7 @@ PRECURSOR_PATCHES = [
         "}\n"
         "\n"
         "static Napi::Value ListWindows(const Napi::CallbackInfo& info) {\n",
+        "// GetExtendedWindowRect 已提前至 EnumTopWindows 之前（W7）\n"
         "static Napi::Value ListWindows(const Napi::CallbackInfo& info) {\n",
         "W7：移除 ListWindows 前重复的 GetExtendedWindowRect 定义",
     ),

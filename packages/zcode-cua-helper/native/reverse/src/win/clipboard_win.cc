@@ -1088,12 +1088,9 @@ class ProvidedPasteReadWorker : public SafeAsyncWorker {
     // 阶段一：等待首读（官方 0x180009980..0x180009a15）。只有 reads / changed 参与判据——拒返
     //（unverified / refused）既不唤醒也不计入返回包；终结标志同样不参与（官方无此分支）。
     const auto firstDeadline = start + std::chrono::milliseconds(timeoutMs_);
-    for (;;) {
-      if (tok->reads > baseline || tok->changed) break;
-      if (firstDeadline <= std::chrono::steady_clock::now()) break;
-      tok->cv.wait_until(lock, firstDeadline);
-    }
-    if (!(tok->reads > baseline || tok->changed)) {
+    const bool gotSignal = tok->cv.wait_until(
+        lock, firstDeadline, [&]() { return tok->reads > baseline || tok->changed; });
+    if (!gotSignal) {
       Fail("pasteboard_read_timed_out");
       return;
     }
@@ -1101,27 +1098,31 @@ class ProvidedPasteReadWorker : public SafeAsyncWorker {
       Fail("pasteboard_changed_during_paste");
       return;
     }
-    // 阶段二入口（官方 0x180009a29..0x180009a50）：首次观测到读取之后才拷贝 5 个计数——
+    // 阶段二入口（官方 0x180009a29..0x180009a50）：首次观测到读取之后才拷贝 4 个计数——
     // 故拒返计数只在至少一次合法读取后才进入返回包。
     CaptureAtFirstRead(tok.get());
     const auto minDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(minHoldMs_);
     int lastReads = tok->reads;
-    // 滑动窗口（官方 0x180009a7c..0x180009b80）：deadline = max(firstRead + minHoldMs, now + graceMs)；
-    // 每观测到新读取即重新拷贝计数并重新武装，到期无新读取即结束。
+    // 滑动窗口（官方 0x180009a7c..0x180009b80）：deadline = max(firstRead + minHoldMs, now + graceMs)。
+    // 修复（W12+W13 第 3 轮真机验收实证：S1/S3/S4 与 broker paste RPC 全线 promise_pending 超时）：
+    // 此前直接调用无谓词 wait_until(lock, deadline) 且未在超时无新读取时 break，导致到期后回循环顶
+    // 再次计算 now + graceMs_，当 graceMs_ > 0 且无 changed 事件时 deadline <= now 永假、陷入死循环。
+    // 改为带谓词 wait_until，超时返回 false（无新读取也无变更）即刻 break（对应官方 0x180009b4d
+    // `je 0x180009bac`），既防虚假唤醒误退出，又保证无新读取时按 deadline 准时结束。
     for (;;) {
       const auto now = std::chrono::steady_clock::now();
       const auto graceDeadline = now + std::chrono::milliseconds(graceMs_);
       const auto deadline = minDeadline > graceDeadline ? minDeadline : graceDeadline;
       if (deadline <= now) break;
-      tok->cv.wait_until(lock, deadline);
+      const bool woke = tok->cv.wait_until(
+          lock, deadline, [&]() { return tok->reads > lastReads || tok->changed; });
+      if (!woke) break;
       if (tok->changed) {
         Fail("pasteboard_changed_during_paste");
         return;
       }
-      if (tok->reads > lastReads) {
-        CaptureOnNewRead(tok.get());
-        lastReads = tok->reads;
-      }
+      CaptureOnNewRead(tok.get());
+      lastReads = tok->reads;
     }
     lock.unlock();
     holdMs_ = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(

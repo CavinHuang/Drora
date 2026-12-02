@@ -1761,11 +1761,13 @@ Napi::Value ScreenCaptureProbeWindows(const Napi::CallbackInfo& info) {
 
     const std::wstring exe_path = QueryProcessImagePath(pid);
     const std::string owner_bundle = Narrow(exe_path);
-    const std::string owner_name = ExeShortName(exe_path);
     const std::wstring title_w = WindowTextOf(hwnd);
     const std::string title = Narrow(title_w);
     const LONG_PTR ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
 
+    // 官方 0x180022f92..0x18002306c 与 0x18002330e..0x18002336d 均读取同一栈槽 [rbp+0x110]（窗口标题）：
+    // ownerName 与 title 同源，无标题窗输出 null，有标题窗输出窗口标题；不得使用 ExeShortName(exe_path)
+    // （W12+W13 第 3 轮真机 win97 与 S7-status-probe 双架构实证）。
     auto obj = Napi::Object::New(env);
     obj.Set("windowId",
             Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(hwnd))));
@@ -1773,7 +1775,7 @@ Napi::Value ScreenCaptureProbeWindows(const Napi::CallbackInfo& info) {
     obj.Set("layer", Napi::Number::New(env, (ex_style & WS_EX_TOPMOST) != 0 ? 1.0 : 0.0));
     obj.Set("ownerBundleId",
             owner_bundle.empty() ? env.Null() : Napi::String::New(env, owner_bundle));
-    obj.Set("ownerName", owner_name.empty() ? env.Null() : Napi::String::New(env, owner_name));
+    obj.Set("ownerName", title.empty() ? env.Null() : Napi::String::New(env, title));
     obj.Set("ownerActive", Napi::Boolean::New(env, fg_pid != 0 && pid == fg_pid));
     obj.Set("acceptsLeftMouseDown",
             Napi::Boolean::New(env, (ex_style & kClickThroughMask) != kClickThroughMask));

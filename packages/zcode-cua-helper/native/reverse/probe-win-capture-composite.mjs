@@ -2274,6 +2274,10 @@ function buildScenarios(ctx) {
         checks.push(
           checkEqual(`${kind}: 调用期间弹窗存活/可见状态（打开时 / P 后 / B 后 / 关闭后）`, [o.stateOpen, o.stateAfterP, o.stateAfterB, o.stateClosed], [r.stateOpen, r.stateAfterP, r.stateAfterB, r.stateClosed]),
         );
+        // 修复（W12+W13 第 3 轮验收探针收口）：enumerateSurfacesForFrame 归属 W14 里程碑
+        // （见 specs/win32-cua-4.0.0-native-alignment.md:303 与 probe-matrix-win97.mjs W14 分组），
+        // 在 W12 专项探针中按第 1387 行约定仅保留为 INFO 对照上下文，不得作为 W12 硬门禁 FAIL；
+        // 其 5 路归属证明链与全量 Z 序 layer 硬对齐交由 W14 里程碑覆盖。
         const normSurf = (s) => ({
           root: s.surfaces?.root,
           popup: s.surfaces?.popup
@@ -2281,7 +2285,14 @@ function buildScenarios(ctx) {
             : null,
           count: s.surfaces?.surfaceCount,
         });
-        checks.push(checkEqual(`${kind}: enumerateSurfacesForFrame 对根窗/弹窗的 surface_kind/relation/layer/bounds`, normSurf(o), normSurf(r)));
+        checks.push(
+          checkInfo(
+            `${kind}: [W14 上下文参考] enumerateSurfacesForFrame 对根窗/弹窗的 surface_kind/relation/layer/bounds`,
+            normSurf(o),
+            normSurf(r),
+            "enumerateSurfacesForFrame 归属 W14，仅记录不计入 W12 硬门禁",
+          ),
+        );
         if (o.B?.outcome?.ok === true) {
           anyPixel = true;
           checks.push(

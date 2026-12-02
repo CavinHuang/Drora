@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ZAI_CN_PROVIDER_ID, ZAI_PROVIDER_ID } from "@drora/shared";
-import { Button } from "@drora/ui/button";
+import { Button, buttonVariants } from "@drora/ui/button";
 import { renderOAuthProviderIcon } from "@drora/ui/oauth-provider-icon";
 import { getWebAuthCopy } from "#src/auth/webAuthLocale.js";
 import type { WebOAuthProviderId } from "#src/auth/browserOAuthCredentialRepo.js";
 
 export interface WebRegionalLoginActionsProps {
   locale?: "zh-CN" | "en-US";
-  onLogin: (provider: WebOAuthProviderId, signal: AbortSignal) => Promise<void> | void;
+  onLogin: (
+    provider: WebOAuthProviderId,
+    signal: AbortSignal,
+    onAuthorizeUrl?: (url: string) => void,
+  ) => Promise<void> | void;
 }
 
 export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginActionsProps) {
@@ -15,6 +19,7 @@ export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginAct
   const [provider, setProvider] = useState(() => copy.defaultRegion);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
   const attempt = useRef<AbortController | null>(null);
   useEffect(() => () => attempt.current?.abort(), []);
   const cancel = () => {
@@ -22,6 +27,7 @@ export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginAct
     attempt.current = null;
     setPending(false);
     setFailed(false);
+    setAuthorizeUrl(null);
   };
   useEffect(() => {
     // 同页跳转后按返回键，浏览器可能从往返缓存恢复本页，等待态需要复位才能重新登录。
@@ -30,6 +36,7 @@ export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginAct
       attempt.current = null;
       setPending(false);
       setFailed(false);
+      setAuthorizeUrl(null);
     };
     window.addEventListener("pageshow", onPageShow);
     return () => window.removeEventListener("pageshow", onPageShow);
@@ -40,11 +47,17 @@ export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginAct
     attempt.current = current;
     setPending(true);
     setFailed(false);
-    // 成功即当前页已跳往授权站，保持等待态直到离开；只有失败才复位。
-    Promise.resolve(onLogin(provider, current.signal)).catch(() => {
+    setAuthorizeUrl(null);
+    // 成功即当前页已跳往授权站（或由外部会话变更卸载），保持等待态；只有失败才复位。
+    Promise.resolve(
+      onLogin(provider, current.signal, (url) => {
+        if (attempt.current === current) setAuthorizeUrl(url);
+      }),
+    ).catch(() => {
       if (attempt.current !== current) return;
       attempt.current = null;
       setPending(false);
+      setAuthorizeUrl(null);
       if (!current.signal.aborted) setFailed(true);
     });
   };
@@ -83,8 +96,19 @@ export function WebRegionalLoginActions({ locale, onLogin }: WebRegionalLoginAct
       {pending ? (
         <>
           <p className="text-ui-xs leading-5 text-foreground-subtle" role="status">
-            {copy.authorizationHint}
+            {authorizeUrl ? copy.selfHostedAuthorizationHint : copy.authorizationHint}
           </p>
+          {authorizeUrl ? (
+            <a
+              href={authorizeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="regional-login-open-link"
+              className={`${buttonVariants({ variant: "outline", size: "lg" })} w-full`}
+            >
+              {copy.openAuthorizePageAction}
+            </a>
+          ) : null}
           <Button
             type="button"
             variant="ghost"

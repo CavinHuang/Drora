@@ -256,6 +256,8 @@ M0 动作：取两平台真实 drora JWT，离线解码 payload 记录 claim 形
 - `introspect`：两端点存在性已证实（#11 ZAI 401 前置、#12 BigModel 200+code 1001），且两端**错误语义不同**（ZAI 走 HTTP 状态、BigModel 走业务 code）。剩余待凭据实测的仅一步：携带真实 drora Bearer 调用能否返回可用的 `sub ?? id`。
 - `decode`：不依赖任何官方端点，仍是唯一零外部依赖模式；身份 claim 名（`sub`/`id`）仍需真实 JWT 离线解码定案。
 
+**真实 ZCode JWT 离线形状补充（2026-12-02 实测脱敏记录）**：在线上 `zai_cn` 登录后捕获到官方签发的真实 JWT 脱敏结构：header 仅含 `alg`（string, len=5）、`typ`（string, len=3）；payload 仅含 `user_id`（string, len=17）、`sub`（string, len=17）、`token_version`（number, len=1）、`iat`（number, len=10），**不含 `iss` 与 `exp`**。因此在 `decode` 模式下若沿用默认的 `JWT_REALM_MODE=iss`，会因缺少 `iss` 导致 `realmOf(payload)` 返回 `undefined` 并对 `/api/v1/remote/device` 拒签 401；生产自建部署须显式配置 `JWT_REALM_MODE=explicit` 与 `JWT_REALM=zcode`（`JWT_ID_CLAIMS` 建议配为 `sub,user_id,id`）。
+
 **红队审查观察——身份 claim 类型（2026-10-23 登记，进 §12 M0 清单）**：当前实现的身份提取（`src/auth.ts:63-72` 的 `identityFromClaims`）**只接受非空字符串** claim——数值型 `id`（如 BigModel 风格的 `"id": 12345`）不满足 `typeof value === "string"`，decode 与 introspect 两条路径都会落到「无身份 claim」→ 401。客户端先例无此约束（`zaiProviderAdapter.ts:419` 的 `user.sub ?? user.id ?? "unknown"` 不看类型，数值 id 照常放行），因此**手机能登录而 relay 拒绝**的失配是现实风险。M0 离线解码时必须把「身份 claim 的实际类型」作为显式记录项：若任一平台实测出现数值 id，需调整 `identityFromClaims` 映射（如 `String(value)` 归一化，同时保住「空串不取」防线与 realm 单射），并同步本节、§6.2 表与 §6.3 fail-closed 规则——在 M0 证实之前，仅字符串是保守正确方向（拒绝比误映射安全）。
 
 **边缘观察（弱信号，不外推）**：本轮记录中仅 `zcode.z.ai` 显出边缘层特征（#6 `Server: ESA`、#8 `via: ens-cache…`）；`bigmodel.cn` 记录到 `server: nginx/1.21.6`（#12），`chat.z.ai` 各行未记录 server 头，`acw_tc`/`cdn_sec_tc`/`visitor_id` 反爬 cookie 均不在本轮表内证据中——三域是否同在阿里 ESA 边缘之后，**无法由本轮证据判定**。本轮无凭据 GET 未触发 403 挑战——对 §11.7「整域回源可用性」是一个**仅限 GET 路径**的弱正面信号；POST/WS/OAuth 交互面、带凭据行为及 `zcode.z.ai` 的 `/api/v1/remote/*` relay 面均未探测，外推无效。
@@ -437,7 +439,7 @@ relay.example.com {
 
 | 依赖             | 说明                                                                                                                                                                | 缓解                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| OAuth 回调白名单 | 自建域 `https://自建域/remote/v4` 需在 ZAI/BigModel 的 OAuth 应用登记；**authorize 与 token exchange 两步都校验 redirect_uri**（token 交换经 catch-all 回官方执行） | 局域网自用可走契约允许的私网 `return_to=/remote/v4` 开发转发构建（`VITE_DEV_ORIGIN` + `VITE_WEB_REMOTE_ALLOW_DEV_RETURN_TO`） |
+| OAuth 回调白名单 | 自建域 `https://自建域/remote/v4` 需在 ZAI/BigModel 的 OAuth 应用登记；**authorize 与 token exchange 两步都校验 redirect_uri**（token 交换经 catch-all 回官方执行） | 局域网自用可走私网 `return_to=/remote/v4` 开发转发构建（`VITE_DEV_ORIGIN` + `VITE_WEB_REMOTE_ALLOW_DEV_RETURN_TO`）；公网自建域若沿用官方默认 `client_id`（`client_P8X5CMWmlaRO9gyO-KSqtg`）且未设 `devReturnTo`，`/remote/v4` 区域登录（`zai` / `zai_cn`）保留服务端返回的官方 `authorize_url`（其 `redirect_uri` 维持白名单内的 `https://zcode.z.ai/api/v1/oauth/cli/callback/<provider>`）在新标签页打开（并提供手动打开兜底链接），原页轮询 `/api/v1/oauth/cli/poll/<flowId>` 直到 `ready` 后由 `BrowserOAuthCredentialRepo` 提交会话 |
 | 官方契约演进     | 客户端升级可能带来 V3 或字段变化                                                                                                                                    | 契约模块直接复用 `@drora/shared`（§3）：客户端改 shared 时本包编译期即暴露不兼容；fake relay 夹具同步演进可跑差异断言         |
 
 ### 8.6 单容器一体编排（standalone，v2.4 新增）
@@ -475,6 +477,7 @@ relay.example.com {
 3. 上游不可达/连接失败 → 502 JSON 信封 `{code: 502, msg: "official upstream unavailable"}`（远控客户端不会打到该面；人类浏览器得到明确错误而非空响应）。
 4. `OFFICIAL_UPSTREAM_ORIGIN` 未设置 → 该分支整体不装配，未匹配路径保持 404。
 5. 值非法（非 http/https URL）→ 按 §9 容错策略回退为未设置并记 `config-fallback` warn。
+6. 请求/响应编码与 Origin 清洗：`officialProxy.ts` 向上游发起 `fetch` 时固定注入 `accept-encoding: identity`（防止 Node `fetch`/undici 自动解压响应体后仍保留上游 `content-encoding` 头，导致浏览器报 `ERR_CONTENT_DECODING_FAILED`），并从上游响应剥离 `content-encoding`（若存在则一并剥离压缩态 `content-length`）；当入站请求携带 `origin` 头时改写为 `upstreamOrigin`，避免官方接口（如 `POST /api/v1/oauth/cli/init`）因自建域 `Origin` 返回 `403`。
 
 **部署产物**：`packages/relay-v2-server/deploy/Dockerfile`（多阶段：build 阶段过滤安装 `@drora/relay-v2-server` + `@drora/web`、tsup 产出 dist、`vite build --base=/remote/v4/` 产出静态；runtime 阶段仅 dist + `deploy/run-relay.mjs` + 静态产物，dist 自包含见 §13）；`packages/relay-v2-server/deploy/docker-compose.standalone.yml`（单服务编排，`DRORA_PUBLIC_ORIGIN` 为必填构建参数——OAuth `redirect_uri` 构建期烘焙，§8.2）。手机 OAuth 白名单前提与 §8.5 完全一致，不因形态改变。
 
@@ -500,7 +503,7 @@ env 调试覆盖（ZCODE_WEB_REMOTE_CONTROL_RELAY_WS_URL / ZCODE_WEB_REMOTE_CONT
 
 设置键写入口复用既有 settings 面管道：类型 `AppSettings`（`packages/shared/src/protocol.ts`）+ zod 双 schema 登记（`validationAppSettings.ts`，`normalizeDroraEndpointOrigin` 预处理、坏值归 undefined）+ 空串删除哨兵（`normalizeSettingsPatch.ts`）。
 
-**入口与切换语义**：配置区在远控弹窗（`WebRemoteControlDialog`）连接卡下方（`WebRemoteControlRelaySourceSection`），官方/自建 radio + origin 输入。保存后由弹窗触发停止当前远控，弹窗既有轮询按目标不匹配自动以新源重启（manager 每次 start 现查 `getEndpointUrls`，无缓存；endpointOrigin 漂移防护与旧源注册清理为 manager 既有行为，不新增机制）。兜底：设置在弹窗外被改且远控运行中时，main 侧 `syncImmediateAppSettings` 对该键分支执行 `suspend(win.id, "endpoint-changed")`（不 rebuild 菜单，区别于全局 endpoint 变更路径）。
+**入口与切换语义**：配置区（`WebRemoteControlRelaySourceSection`）位于远控弹窗（`WebRemoteControlDialog`）扫码卡内连接卡片上方，默认显式展示，提供「官方直连（`https://zcode.z.ai`）」与「自建服务（默认预设 `https://drora.zukmb.cn`，支持行内自定义并通过浏览器 `localStorage` 记忆上次自建地址）」的一键分段切换。点击切换或保存新自建地址后，弹窗先清空当前展示的 `connectUrl` / `qrUrl` 并暂停 1 秒状态轮询覆盖（避免在停止旧连接期间回写旧链接或旧二维码），写设置键并停止旧远控后触发 `open-effect` 按新源重连（manager 每次 start 现查 `getEndpointUrls`，无缓存；endpointOrigin 漂移防护与旧源注册清理为 manager 既有行为，不新增机制）。新源就绪后，连接卡片直接展示与实际 `status.connectUrl` / `status.qrUrl` 同源的完整连接链接、来源标签、复制按钮及对应二维码。`auth-required` 状态下，默认官方模式不展示切换区（保持登录门禁简洁与既有 E2E 契约）；若用户已配置自建 `webRemoteControlRelayOrigin`，则在登录按钮下方保留切换区以防误配导致 401 锁死。兜底：设置在弹窗外被改且远控运行中时，main 侧 `syncImmediateAppSettings` 对该键分支执行 `suspend(win.id, "endpoint-changed")`（不 rebuild 菜单，区别于全局 endpoint 变更路径）。
 
 **手机页同源 WS 推导退役 `/ws`（决策记录）**：`packages/web/src/drora-extensions/remoteEndpoint.ts` 原把同源托管页推导到 `ws(s)://{host}/ws`——该路径属旧 v1 自建 relay（`packages/relay-server`，dist-only、仓内无 server 源码与 package.json 消费者），与 relay-v2 网关的严格路径校验（`relay-v2-server/src/ws.ts:417`，仅 `/api/v1/remote/ws2`）不兼容，是自建页「静态托管修好后仍无法配对」的第二处断裂。现改为同源 `/api/v1/remote/ws2`。官方页不受影响（zcode.z.ai 服务官方自有 bundle，不经本仓代码）。若仍有外部 v1 部署依赖 `/ws`，属未登记的存量——须先登记再评估，不做静默兼容。
 

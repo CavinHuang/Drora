@@ -158,6 +158,30 @@ export function isSameWebRemoteControlStatus(
   );
 }
 
+export function extractWebRemoteControlUrlOrigin(url: string | undefined): string | null {
+  const trimmed = url?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function extractWebRemoteControlUrlHost(url: string | undefined): string | null {
+  const trimmed = url?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    return new URL(trimmed).host;
+  } catch {
+    return null;
+  }
+}
+
 export function getFailureDescription(
   failure: WebRemoteControlFailure | undefined,
   formatMessage: ReturnType<typeof useDroraIntl>["intl"]["formatMessage"],

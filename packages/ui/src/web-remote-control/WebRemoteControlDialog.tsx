@@ -1,4 +1,6 @@
 import {
+  extractWebRemoteControlUrlHost,
+  extractWebRemoteControlUrlOrigin,
   isSameWebRemoteControlTarget,
   isReusableWebRemoteControlSession,
   getStatusLabel,
@@ -8,9 +10,14 @@ import {
   isSameWebRemoteControlStatus,
   getFailureDescription,
 } from "@/web-remote-control/domain/presentation.js";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { DesktopCommandIds, type BotProvider, type WebRemoteControlStatus } from "@drora/shared";
+import {
+  DEFAULT_ZCODE_ENDPOINT_ORIGIN,
+  DesktopCommandIds,
+  type BotProvider,
+  type WebRemoteControlStatus,
+} from "@drora/shared";
 import {
   Bot as BotIcon,
   CopyIcon,
@@ -103,9 +110,24 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [botsDialogOpen, setBotsDialogOpen] = useState(false);
   const [botEntryProvider, setBotEntryProvider] = useState<RemoteControlBotProvider | null>(null);
-  // 远控「官方/自建 Relay」切换（specs/relay-v2-server.md §8.7）：保存后自增，触发 open-effect
-  // 重跑——当前运行时已被停止，状态同步会看到目标不匹配并按新源 startWebRemoteControl。
+  // 远控「官方直连/自建服务」切换（specs/relay-v2-server.md §8.7）：切换开始先置 switchingRelay
+  // 暂停 1s 轮询并清空旧链接/二维码，保存后触发 open-effect 按新源重连。
   const [relaySourceRestartNonce, setRelaySourceRestartNonce] = useState(0);
+  const [switchingRelay, setSwitchingRelay] = useState(false);
+
+  const handleBeforeRelaySourceRestart = useCallback(() => {
+    setSwitchingRelay(true);
+    setStatus({ status: "starting" });
+    setQrDataUrl(null);
+  }, []);
+
+  const handleRelaySourceRestart = useCallback(() => {
+    setRelaySourceRestartNonce((nonce) => nonce + 1);
+  }, []);
+
+  const handleRelaySourceSwitchError = useCallback(() => {
+    setSwitchingRelay(false);
+  }, []);
 
   const statusLabel = useMemo(
     () => getStatusLabel(status, intl.formatMessage),
@@ -124,6 +146,17 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
     [intl.formatMessage, status],
   );
   const statusDotClassName = getStatusDotClassName(status);
+  const activeUrl = status.connectUrl || status.qrUrl;
+  const activeUrlOrigin = extractWebRemoteControlUrlOrigin(activeUrl);
+  const activeUrlHost = extractWebRemoteControlUrlHost(activeUrl);
+  const activeSourceLabel = activeUrlOrigin
+    ? intl.formatMessage({
+        id:
+          activeUrlOrigin === DEFAULT_ZCODE_ENDPOINT_ORIGIN
+            ? "webRemoteControl.relaySource.official"
+            : "webRemoteControl.relaySource.custom",
+      })
+    : null;
 
   useEffect(() => {
     if (!open) {
@@ -199,6 +232,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setSwitchingRelay(false);
         }
       }
     };
@@ -220,7 +254,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
   ]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || switchingRelay) {
       return;
     }
 
@@ -266,7 +300,7 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [open, platform, remoteSessionId, workspaceIdentity, workspacePath]);
+  }, [open, platform, remoteSessionId, switchingRelay, workspaceIdentity, workspacePath]);
 
   useEffect(() => {
     if (!status.qrUrl) {
@@ -448,6 +482,15 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                       </p>
                     </div>
                     <WebRemoteControlLoginButton onOpenChange={onOpenChange} />
+                    <div className="w-full max-w-md text-left">
+                      <WebRemoteControlRelaySourceSection
+                        onlyWhenCustom
+                        onBeforeRestart={handleBeforeRelaySourceRestart}
+                        onRestart={handleRelaySourceRestart}
+                        onSwitchError={handleRelaySourceSwitchError}
+                        disabled={loading || switchingRelay}
+                      />
+                    </div>
                   </div>
                 ) : (
                   <>
@@ -466,6 +509,12 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                         </p>
                       </div>
                     </div>
+                    <WebRemoteControlRelaySourceSection
+                      onBeforeRestart={handleBeforeRelaySourceRestart}
+                      onRestart={handleRelaySourceRestart}
+                      onSwitchError={handleRelaySourceSwitchError}
+                      disabled={loading || switchingRelay}
+                    />
                     <div
                       data-testid="web-remote-control-connection-card"
                       className="mb-3 rounded-lg bg-surface px-3 py-2"
@@ -531,39 +580,82 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                       ) : null}
                       <div
                         data-testid="web-remote-control-copy-link-row"
-                        className="mt-3 flex min-h-10 flex-wrap items-center gap-3 border-t border-border pt-3"
+                        className="mt-3 space-y-2 border-t border-border pt-3"
                       >
-                        <div className="min-w-48 flex-1 text-ui-base/relaxed text-foreground-subtle">
-                          {intl.formatMessage({
-                            id: "webRemoteControl.copyLink.description",
-                          })}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-ui-sm text-foreground-subtle">
+                            {intl.formatMessage({
+                              id: "webRemoteControl.copyLink.description",
+                            })}
+                          </span>
+                          {!switchingRelay && activeSourceLabel && activeUrlHost ? (
+                            <span
+                              data-testid="web-remote-control-link-source"
+                              className="inline-flex max-w-full items-center gap-1 rounded-full bg-card px-2 py-0.5 text-ui-xs font-medium text-foreground-subtle"
+                            >
+                              <span className="truncate">{activeSourceLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate font-mono">{activeUrlHost}</span>
+                            </span>
+                          ) : null}
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="default"
-                          className="shrink-0 gap-2 enabled:cursor-pointer"
-                          onClick={() => void handleCopyLink()}
-                          disabled={!status.connectUrl || loading}
-                        >
-                          <CopyIcon className="size-3.5" />
-                          {intl.formatMessage({ id: "webRemoteControl.copyLink" })}
-                        </Button>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {!switchingRelay && !loading && status.connectUrl ? (
+                            <div
+                              data-testid="web-remote-control-connect-url"
+                              title={status.connectUrl}
+                              className="min-w-0 flex-1 truncate rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-ui-sm text-foreground select-all"
+                            >
+                              {status.connectUrl}
+                            </div>
+                          ) : (
+                            <div className="min-w-0 flex-1 truncate rounded-md border border-border bg-card px-2.5 py-1.5 text-ui-sm text-foreground-subtlest">
+                              {intl.formatMessage({
+                                id: switchingRelay
+                                  ? "webRemoteControl.relaySource.switching"
+                                  : "webRemoteControl.generating",
+                              })}
+                            </div>
+                          )}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="default"
+                            className="shrink-0 gap-2 rounded-md enabled:cursor-pointer"
+                            onClick={() => void handleCopyLink()}
+                            disabled={switchingRelay || !status.connectUrl || loading}
+                          >
+                            <CopyIcon className="size-3.5" />
+                            {intl.formatMessage({ id: "webRemoteControl.copyLink" })}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                     <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed border-border bg-background-alt p-4">
-                      {qrDataUrl ? (
-                        <img
-                          src={qrDataUrl}
-                          alt={intl.formatMessage({ id: "webRemoteControl.qrAlt" })}
-                          className="size-64 max-w-full rounded-lg bg-white p-3"
-                        />
+                      {!switchingRelay && qrDataUrl ? (
+                        <div className="flex flex-col items-center gap-2.5">
+                          <img
+                            src={qrDataUrl}
+                            alt={intl.formatMessage({ id: "webRemoteControl.qrAlt" })}
+                            className="size-64 max-w-full rounded-lg bg-white p-3"
+                          />
+                          {activeSourceLabel && activeUrlHost ? (
+                            <span
+                              data-testid="web-remote-control-qr-source"
+                              className="font-mono text-ui-xs text-foreground-subtle"
+                            >
+                              {activeSourceLabel} · {activeUrlHost}
+                            </span>
+                          ) : null}
+                        </div>
                       ) : (
                         <div className="flex flex-col items-center gap-3 text-center text-ui-base text-foreground-subtle">
                           <LoaderCircle className="size-5 animate-spin" />
                           <span>
                             {intl.formatMessage({
-                              id: "webRemoteControl.generating",
+                              id: switchingRelay
+                                ? "webRemoteControl.relaySource.switching"
+                                : "webRemoteControl.generating",
                             })}
                           </span>
                         </div>
@@ -648,11 +740,6 @@ export const WebRemoteControlDialog = memo(function WebRemoteControlDialogCompon
                 </div>
               </section>
             </div>
-
-            <WebRemoteControlRelaySourceSection
-              onRestart={() => setRelaySourceRestartNonce((nonce) => nonce + 1)}
-              disabled={loading}
-            />
           </div>
         </DialogContent>
       </Dialog>

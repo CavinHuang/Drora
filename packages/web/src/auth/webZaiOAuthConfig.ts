@@ -5,6 +5,8 @@ import {
   resolveBigModelApiOrigin,
 } from "@drora/shared";
 
+export const DEFAULT_OFFICIAL_ZAI_CLIENT_ID = "client_P8X5CMWmlaRO9gyO-KSqtg";
+
 interface WebImportMetaEnv {
   VITE_DEV_ORIGIN?: string;
   VITE_ZAI_OAUTH_CLIENT_ID?: string;
@@ -55,7 +57,7 @@ export function createWebZaiOAuthConfig(env: WebImportMetaEnv = {}): WebZaiOAuth
     authorizeUrl: buildZaiOAuthAuthorizeUrl(env.VITE_ZAI_OAUTH_ORIGIN),
     tokenUrl: "/api/v1/oauth/token",
     // client_id 会出现在授权 URL 中，属于公开配置；这里允许 VITE_ 注入，但不能放 secret/token。
-    clientId: env.VITE_ZAI_OAUTH_CLIENT_ID?.trim() || "client_P8X5CMWmlaRO9gyO-KSqtg",
+    clientId: env.VITE_ZAI_OAUTH_CLIENT_ID?.trim() || DEFAULT_OFFICIAL_ZAI_CLIENT_ID,
     bigmodelAuthorizeUrl: buildBigModelAuthorizeUrl(env.VITE_BIGMODEL_OAUTH_ORIGIN),
     // BigModel 用 appId 而不是 client_id，默认值与桌面端一致取 "zcode"——appId 是
     // bigmodel 服务端注册值，属 specs/drora-rename.md 规则 0 改名豁免（见

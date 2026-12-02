@@ -8,6 +8,10 @@ import {
   type RegionalOAuthProvider,
 } from "#src/auth/webRegionalOAuth.js";
 import {
+  runSelfHostedRegionalPollingLogin,
+  shouldUseSelfHostedPollingOAuth,
+} from "#src/auth/selfHostedRegionalOAuth.js";
+import {
   BrowserOAuthCredentialRepo,
   type PendingOAuthLogin,
   type PendingRegionalFlow,
@@ -30,6 +34,7 @@ interface WebAuthServiceRuntime {
   createNonce(): string;
   getCurrentHref(): string;
   getCurrentOrigin(): string;
+  openExternal?(url: string): void;
   replace(url: string): void;
 }
 
@@ -45,6 +50,7 @@ interface WebAuthLoginOptions {
   devReturnTo?: string;
   appReturnTo?: string;
   redirectUri?: string;
+  onAuthorizeUrl?: (url: string) => void;
   /** 缺省 zai，保持 /remote 等既有入口行为不变。 */
   provider?: WebOAuthProviderId;
 }
@@ -62,6 +68,9 @@ function createDefaultRuntime(): WebAuthServiceRuntime {
     createNonce: createBrowserNonce,
     getCurrentHref: () => window.location.href,
     getCurrentOrigin: () => window.location.origin,
+    openExternal: (url) => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    },
     replace: (url) => {
       window.location.replace(url);
     },
@@ -107,6 +116,37 @@ export class WebAuthService {
       if (!this.repo.ownsLoginAttempt(nonce, expected))
         throw new Error("OAuth session was superseded");
       const currentOrigin = this.runtime.getCurrentOrigin();
+      if (
+        shouldUseSelfHostedPollingOAuth({
+          currentOrigin,
+          clientId: this.config.clientId,
+          devReturnTo: options.devReturnTo,
+        })
+      ) {
+        // 公网自建域未进官方 redirect 白名单：保留官方 authorize_url 在新标签页授权并原页轮询
+        const session = await runSelfHostedRegionalPollingLogin({
+          flow,
+          pollToken,
+          signal: controller.signal,
+          ownsAttempt: () => this.repo.ownsLoginAttempt(nonce, expected),
+          openAuthorizeUrl: (url) => {
+            if (this.runtime.openExternal) this.runtime.openExternal(url);
+            else window.open(url, "_blank", "noopener,noreferrer");
+          },
+          onAuthorizeUrl: options.onAuthorizeUrl,
+        });
+        if (
+          !(await this.repo.commitPrimarySession(
+            { ...session, provider, revision: nonce },
+            expected,
+            nonce,
+            controller.signal,
+          ))
+        ) {
+          throw new Error("OAuth session was superseded");
+        }
+        return;
+      }
       const appReturnTo = options.appReturnTo ?? this.runtime.getCurrentHref();
       const redirectUri = buildWebRemoteOAuthRedirectUri(
         options.redirectUri ?? this.config.redirectUri,

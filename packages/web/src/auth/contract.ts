@@ -10,6 +10,7 @@ export interface WebAuthContract {
     devReturnTo?: string;
     appReturnTo?: string;
     redirectUri?: string;
+    onAuthorizeUrl?: (url: string) => void;
   }): Promise<void>;
   logout(): Promise<void>;
   restoreCachedSession(): Promise<UserInfo | null>;

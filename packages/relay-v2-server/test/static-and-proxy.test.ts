@@ -8,6 +8,7 @@ import { createServer, request as httpRequest, type Server } from "node:http";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { api, closeStartedRelays, JWT_ALICE, startRelay } from "./helpers.js";
 
@@ -79,6 +80,8 @@ interface UpstreamHit {
   method: string | undefined;
   url: string | undefined;
   host: string | undefined;
+  origin: string | undefined;
+  acceptEncoding: string | undefined;
   authorization: string | undefined;
   customHeader: string | undefined;
   body: string;
@@ -98,10 +101,22 @@ async function startUpstreamStub(): Promise<{ port: number; hits: UpstreamHit[] 
         method: request.method,
         url: request.url,
         host: first(request.headers.host),
+        origin: first(request.headers.origin),
+        acceptEncoding: first(request.headers["accept-encoding"]),
         authorization: first(request.headers.authorization),
         customHeader: first(request.headers["x-relay-proof"]),
         body: Buffer.concat(chunks).toString("utf8"),
       });
+      if (request.url === "/compressed-json") {
+        const gz = gzipSync(Buffer.from(JSON.stringify({ ok: true, compressed: true })));
+        response.writeHead(200, {
+          "Content-Type": "application/json",
+          "Content-Encoding": "gzip",
+          "Content-Length": String(gz.length),
+        });
+        response.end(gz);
+        return;
+      }
       response.writeHead(200, { "Content-Type": "application/json", "x-upstream-stamp": "yes" });
       response.end(JSON.stringify({ ok: true, echoUrl: request.url }));
     });
@@ -301,5 +316,45 @@ describe("OFFICIAL_UPSTREAM_ORIGIN 官方回源（spec §8.6）", () => {
     });
     expect(result.status).toBe(404);
     expect(result.body).toEqual({ code: 404, msg: "" });
+  });
+
+  it("Origin 改写为上游 origin（无 Origin 不伪造）且 Accept-Encoding 强制 identity", async () => {
+    const { port, hits } = await startUpstreamStub();
+    const relay = await startRelay({ officialUpstreamOrigin: `http://127.0.0.1:${port}` });
+
+    const withOrigin = await fetch(`${relay.httpUrl}/api/v1/oauth/cli/init`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://self.example.com",
+        "Accept-Encoding": "gzip, deflate, br",
+      },
+      body: "{}",
+    });
+    expect(withOrigin.status).toBe(200);
+    expect(hits[0]?.origin).toBe(`http://127.0.0.1:${port}`);
+    expect(hits[0]?.acceptEncoding).toBe("identity");
+
+    const withoutOrigin = await fetch(`${relay.httpUrl}/api/v1/oauth/cli/init`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(withoutOrigin.status).toBe(200);
+    expect(hits[1]?.origin).toBeUndefined();
+    expect(hits[1]?.acceptEncoding).toBe("identity");
+  });
+
+  it("上游强制返回 gzip 压缩体时剥离 content-encoding 与压缩态 content-length", async () => {
+    const { port } = await startUpstreamStub();
+    const relay = await startRelay({ officialUpstreamOrigin: `http://127.0.0.1:${port}` });
+    const raw = await rawGet(relay.httpUrl, "/compressed-json");
+    expect(raw.status).toBe(200);
+    expect(JSON.parse(raw.body)).toEqual({ ok: true, compressed: true });
+
+    const fetched = await fetch(`${relay.httpUrl}/compressed-json`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.headers.get("content-encoding")).toBeNull();
+    expect(await fetched.json()).toEqual({ ok: true, compressed: true });
   });
 });

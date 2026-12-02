@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * WebRemoteControlRelaySourceSection 交互守护（specs/relay-v2-server.md §8.7）：
- * - 默认折叠，官方为缺省选中态；
- * - 自建模式空地址/非法地址：行内报错且不写设置、不重启；
- * - 合法地址保存：写设置键 → 停止旧远控 → 触发弹窗重启（onRestart）；
- * - 已有自建值时切回官方：空串哨兵清除设置键并重启。
+ * - 默认显式展示分段切换栏，官方直连为缺省选中态，无折叠触发器；
+ * - 一键点击自建服务 Tab：自动以 DEFAULT_SELF_HOSTED_RELAY_ORIGIN（https://drora.zukmb.cn）
+ *   触发 onBeforeRestart → update → stopWebRemoteControl → onRestart；
+ * - 自建模式空地址/非法地址：行内报错且不写设置、不停止、不重启；
+ * - 合法地址保存：写设置键 → 停止旧远控 → 触发重启，并记住该自定义地址；
+ * - 切回官方直连 Tab：立即以空串哨兵清除设置键并重启。
  */
 
 const { settingsState, updateSettingsMock, stopWebRemoteControlMock } = vi.hoisted(() => {
@@ -47,24 +49,35 @@ vi.mock("@/components/ui/toast.js", () => ({
   toast: vi.fn(),
 }));
 
-const { WebRemoteControlRelaySourceSection } =
+const { DEFAULT_SELF_HOSTED_RELAY_ORIGIN, WebRemoteControlRelaySourceSection } =
   await import("./WebRemoteControlRelaySourceSection.js");
 
-function renderSection(onRestart: () => void = vi.fn()) {
-  return render(<WebRemoteControlRelaySourceSection onRestart={onRestart} />);
+function renderSection({
+  onBeforeRestart = vi.fn(),
+  onRestart = vi.fn(),
+  onlyWhenCustom,
+}: {
+  onBeforeRestart?: () => void;
+  onRestart?: () => void;
+  onlyWhenCustom?: boolean;
+} = {}) {
+  return render(
+    <WebRemoteControlRelaySourceSection
+      onBeforeRestart={onBeforeRestart}
+      onRestart={onRestart}
+      onlyWhenCustom={onlyWhenCustom}
+    />,
+  );
 }
 
-function openSection(): void {
-  fireEvent.click(screen.getByTestId("web-remote-control-relay-source-trigger"));
-}
-
-function expectRadioChecked(labelText: string, checked: boolean): void {
-  expect(screen.getByLabelText(labelText).getAttribute("aria-checked")).toBe(
-    checked ? "true" : "false",
+function expectTabSelected(testId: string, selected: boolean): void {
+  expect(screen.getByTestId(testId).getAttribute("aria-selected")).toBe(
+    selected ? "true" : "false",
   );
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   settingsState.current = { webRemoteControlRelayOrigin: undefined };
   updateSettingsMock.mockClear();
   stopWebRemoteControlMock.mockClear();
@@ -75,35 +88,69 @@ afterEach(() => {
 });
 
 describe("WebRemoteControlRelaySourceSection", () => {
-  it("官方为缺省选中态，展开后可选自建", () => {
+  it("默认显式展示分段切换栏，官方直连为缺省选中态且隐藏自建输入框", () => {
     renderSection();
-    openSection();
 
-    expectRadioChecked("webRemoteControl.relaySource.official", true);
-    expectRadioChecked("webRemoteControl.relaySource.custom", false);
-
-    // 官方模式下不出现地址输入框。
+    expect(screen.queryByTestId("web-remote-control-relay-source-trigger")).toBeNull();
+    expectTabSelected("web-remote-control-relay-source-tab-official", true);
+    expectTabSelected("web-remote-control-relay-source-tab-custom", false);
     expect(screen.queryByTestId("web-remote-control-relay-source-origin")).toBeNull();
+  });
+
+  it("一键点击自建服务 Tab 自动使用默认自建地址并按顺序切换重启", async () => {
+    const onBeforeRestart = vi.fn();
+    const onRestart = vi.fn();
+    renderSection({ onBeforeRestart, onRestart });
+
+    fireEvent.click(screen.getByTestId("web-remote-control-relay-source-tab-custom"));
+
+    expectTabSelected("web-remote-control-relay-source-tab-custom", true);
+    const originInput = screen.getByTestId(
+      "web-remote-control-relay-source-origin",
+    ) as HTMLInputElement;
+    expect(originInput.value).toBe(DEFAULT_SELF_HOSTED_RELAY_ORIGIN);
+
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledWith({
+        webRemoteControlRelayOrigin: DEFAULT_SELF_HOSTED_RELAY_ORIGIN,
+      });
+    });
+    await waitFor(() => {
+      expect(stopWebRemoteControlMock).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(onRestart).toHaveBeenCalled();
+    });
+
+    const beforeOrder = onBeforeRestart.mock.invocationCallOrder[0] ?? 0;
+    const updateOrder = updateSettingsMock.mock.invocationCallOrder[0] ?? 0;
+    const stopOrder = stopWebRemoteControlMock.mock.invocationCallOrder[0] ?? 0;
+    const restartOrder = onRestart.mock.invocationCallOrder[0] ?? 0;
+    expect(beforeOrder).toBeGreaterThan(0);
+    expect(updateOrder).toBeGreaterThan(beforeOrder);
+    expect(stopOrder).toBeGreaterThan(updateOrder);
+    expect(restartOrder).toBeGreaterThan(stopOrder);
   });
 
   it("已有自建设置时默认选中自建并回填地址", () => {
     settingsState.current = { webRemoteControlRelayOrigin: "https://relay.example.com" };
     renderSection();
-    openSection();
 
-    expectRadioChecked("webRemoteControl.relaySource.custom", true);
+    expectTabSelected("web-remote-control-relay-source-tab-custom", true);
     const originInput = screen.getByTestId(
       "web-remote-control-relay-source-origin",
     ) as HTMLInputElement;
     expect(originInput.value).toBe("https://relay.example.com");
   });
 
-  it("自建模式空地址：行内报错，不写设置不重启", async () => {
+  it("自建模式空地址：行内报错，不写设置不停止不重启", async () => {
+    settingsState.current = { webRemoteControlRelayOrigin: DEFAULT_SELF_HOSTED_RELAY_ORIGIN };
     const onRestart = vi.fn();
-    renderSection(onRestart);
-    openSection();
+    renderSection({ onRestart });
 
-    fireEvent.click(screen.getByLabelText("webRemoteControl.relaySource.custom"));
+    fireEvent.change(screen.getByTestId("web-remote-control-relay-source-origin"), {
+      target: { value: "   " },
+    });
     fireEvent.click(screen.getByTestId("web-remote-control-relay-source-apply"));
 
     await waitFor(() => {
@@ -118,10 +165,9 @@ describe("WebRemoteControlRelaySourceSection", () => {
   });
 
   it("非法地址：行内报错，不写设置", async () => {
+    settingsState.current = { webRemoteControlRelayOrigin: DEFAULT_SELF_HOSTED_RELAY_ORIGIN };
     renderSection();
-    openSection();
 
-    fireEvent.click(screen.getByLabelText("webRemoteControl.relaySource.custom"));
     fireEvent.change(screen.getByTestId("web-remote-control-relay-source-origin"), {
       target: { value: "not a url" },
     });
@@ -134,14 +180,14 @@ describe("WebRemoteControlRelaySourceSection", () => {
       "webRemoteControl.relaySource.originInvalid",
     );
     expect(updateSettingsMock).not.toHaveBeenCalled();
+    expect(stopWebRemoteControlMock).not.toHaveBeenCalled();
   });
 
-  it("合法地址保存：写设置键 → 停止旧远控 → 触发重启", async () => {
+  it("合法自定义地址保存并记住，切回官方后再次切回自建自动恢复该地址", async () => {
+    settingsState.current = { webRemoteControlRelayOrigin: DEFAULT_SELF_HOSTED_RELAY_ORIGIN };
     const onRestart = vi.fn();
-    renderSection(onRestart);
-    openSection();
+    renderSection({ onRestart });
 
-    fireEvent.click(screen.getByLabelText("webRemoteControl.relaySource.custom"));
     fireEvent.change(screen.getByTestId("web-remote-control-relay-source-origin"), {
       target: { value: " https://relay.example.com/base " },
     });
@@ -153,31 +199,39 @@ describe("WebRemoteControlRelaySourceSection", () => {
       });
     });
     await waitFor(() => {
-      expect(stopWebRemoteControlMock).toHaveBeenCalled();
+      expect(onRestart).toHaveBeenCalledTimes(1);
+    });
+
+    // 一键切回官方直连：空串哨兵清除设置键
+    fireEvent.click(screen.getByTestId("web-remote-control-relay-source-tab-official"));
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenCalledWith({ webRemoteControlRelayOrigin: "" });
     });
     await waitFor(() => {
-      expect(onRestart).toHaveBeenCalled();
+      expect(onRestart).toHaveBeenCalledTimes(2);
     });
-    // 顺序约束：先落盘、再停止、最后重启。
-    const updateOrder = updateSettingsMock.mock.invocationCallOrder[0] ?? 0;
-    const stopOrder = stopWebRemoteControlMock.mock.invocationCallOrder[0] ?? 0;
-    const restartOrder = onRestart.mock.invocationCallOrder[0] ?? 0;
-    expect(stopOrder).toBeGreaterThan(updateOrder);
-    expect(restartOrder).toBeGreaterThan(stopOrder);
+    settingsState.current = { webRemoteControlRelayOrigin: undefined };
+
+    // 再次一键点击自建服务：自动带回记住的 https://relay.example.com
+    fireEvent.click(screen.getByTestId("web-remote-control-relay-source-tab-custom"));
+    await waitFor(() => {
+      expect(updateSettingsMock).toHaveBeenLastCalledWith({
+        webRemoteControlRelayOrigin: "https://relay.example.com",
+      });
+    });
+    await waitFor(() => {
+      expect(onRestart).toHaveBeenCalledTimes(3);
+    });
+    await act(async () => {});
   });
 
-  it("切回官方：空串哨兵清除设置键并重启", async () => {
-    settingsState.current = { webRemoteControlRelayOrigin: "https://relay.example.com" };
-    const onRestart = vi.fn();
-    renderSection(onRestart);
-    openSection();
+  it("onlyWhenCustom 在官方模式不渲染，在自建模式渲染", () => {
+    const firstRender = renderSection({ onlyWhenCustom: true });
+    expect(screen.queryByTestId("web-remote-control-relay-source")).toBeNull();
+    firstRender.unmount();
 
-    fireEvent.click(screen.getByLabelText("webRemoteControl.relaySource.official"));
-    fireEvent.click(screen.getByTestId("web-remote-control-relay-source-apply"));
-
-    await act(async () => {});
-    expect(updateSettingsMock).toHaveBeenCalledWith({ webRemoteControlRelayOrigin: "" });
-    expect(stopWebRemoteControlMock).toHaveBeenCalled();
-    expect(onRestart).toHaveBeenCalled();
+    settingsState.current = { webRemoteControlRelayOrigin: DEFAULT_SELF_HOSTED_RELAY_ORIGIN };
+    renderSection({ onlyWhenCustom: true });
+    expect(screen.queryByTestId("web-remote-control-relay-source")).toBeTruthy();
   });
 });

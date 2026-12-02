@@ -55,12 +55,30 @@ export function createOfficialProxyHandler(
     const upstreamUrl = new URL(request.url ?? "/", upstreamOrigin);
     // 请求头透传（Host 与 hop-by-hop 除外）；content-length 一并剥离：body 以流转发时
     // 分帧由 fetch（chunked）自行管理，保留旧长度反而可能与重分帧冲突。
+    // Bugfix 1：Node fetch（undici）在未显式指定 accept-encoding 时会自动注入 br/gzip/deflate
+    // 并自动解压响应体，但 upstreamResponse.headers 仍保留原 content-encoding，导致浏览器报
+    // net::ERR_CONTENT_DECODING_FAILED；显式要求 identity 并剥离响应侧压缩头以保证头体一致。
+    // Bugfix 2：官方端点（如 POST /api/v1/oauth/cli/init）会校验 Origin 并在收到自建域时回 403，
+    // 回源时若入站带有 origin 则统一改写为 upstreamOrigin（与改写 Host 同义）。
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(request.headers)) {
       const lower = name.toLowerCase();
-      if (lower === "host" || lower === "content-length" || HOP_BY_HOP_HEADERS.has(lower)) continue;
+      if (
+        lower === "host" ||
+        lower === "content-length" ||
+        lower === "accept-encoding" ||
+        lower === "origin" ||
+        HOP_BY_HOP_HEADERS.has(lower)
+      ) {
+        continue;
+      }
       if (typeof value === "string") headers[lower] = value;
       else if (Array.isArray(value)) headers[lower] = value.join(", ");
+    }
+    headers["accept-encoding"] = "identity";
+    const incomingOrigin = request.headers.origin;
+    if (typeof incomingOrigin === "string" && incomingOrigin.length > 0) {
+      headers.origin = upstreamOrigin;
     }
     const controller = new AbortController();
     // 客户端中途断开 → 终止上游流，不在后台留孤儿连接（与 Caddy 的上游取消语义一致）
@@ -78,10 +96,14 @@ export function createOfficialProxyHandler(
         redirect: "manual", // 上游重定向原样透传给浏览器，不在代理侧跟随
         signal: controller.signal,
       });
+      const hasContentEncoding = upstreamResponse.headers.has("content-encoding");
       const responseHeaders: Record<string, string> = {};
       upstreamResponse.headers.forEach((value, name) => {
-        if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase()))
-          responseHeaders[name.toLowerCase()] = value;
+        const lower = name.toLowerCase();
+        if (HOP_BY_HOP_HEADERS.has(lower) || lower === "content-encoding") return;
+        // 上游响应被 fetch 解压后原压缩长度失效，保留会造成客户端截断或协议错误
+        if (hasContentEncoding && lower === "content-length") return;
+        responseHeaders[lower] = value;
       });
       response.writeHead(upstreamResponse.status, responseHeaders);
       if (upstreamResponse.body === null) {

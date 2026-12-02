@@ -4,11 +4,11 @@
 
 ## 两种部署形态
 
-| | standalone(`docker-compose.standalone.yml`) | 双服务(`docker-compose.yml`) |
-| --- | --- | --- |
-| 组成 | 单容器:远控 API+WS+手机页静态+官方回源 | relay 容器 + Caddy 容器(静态挂载+catch-all 回源) |
-| TLS | **外部终止**(自建 ingress/反代/云 LB)或 LAN 明文 | Caddy 容器内自动 HTTPS(ACME) |
-| 适用 | NAS/家庭服务器/最小依赖单机 | 公网部署、要自动签发续期证书 |
+|      | standalone(`docker-compose.standalone.yml`)      | 双服务(`docker-compose.yml`)                     |
+| ---- | ------------------------------------------------ | ------------------------------------------------ |
+| 组成 | 单容器:远控 API+WS+手机页静态+官方回源           | relay 容器 + Caddy 容器(静态挂载+catch-all 回源) |
+| TLS  | **外部终止**(自建 ingress/反代/云 LB)或 LAN 明文 | Caddy 容器内自动 HTTPS(ACME)                     |
+| 适用 | NAS/家庭服务器/最小依赖单机                      | 公网部署、要自动签发续期证书                     |
 
 两形态共用同一份 `Dockerfile` 与 `deploy/run-relay.mjs` 装配引导(构建配方单一出处);
 行为差异经 env 关闭:双服务形态 `STATIC_ROOT=""`、`OFFICIAL_UPSTREAM_ORIGIN=""`
@@ -19,6 +19,10 @@
 ```sh
 cd packages/relay-v2-server/deploy
 echo 'DRORA_PUBLIC_ORIGIN=https://你的自建域' >> .env   # 必填:OAuth redirect 构建期烘焙
+# 真实 ZCode JWT 不含 iss 字段;decode 模式下需显式指定 realm,否则 /api/v1/remote/device 返回 401:
+echo 'JWT_REALM_MODE=explicit' >> .env
+echo 'JWT_REALM=zcode' >> .env
+echo 'JWT_ID_CLAIMS=sub,user_id,id' >> .env
 # 可选:自有 OAuth 应用(spec §8.5——官方 client_id 的 redirect 白名单不含任意自建域;
 # 在 ZAI/BigModel 登记自有应用并拿到 client_id/appId 后在这里透传烘焙):
 # echo 'VITE_ZAI_OAUTH_CLIENT_ID=client_你的值' >> .env

@@ -363,7 +363,7 @@ async function renderConversationSharePage(): Promise<void> {
       shareCode={shareCode}
       client={client}
       getAccessToken={() => getMockToken() ?? webAuthService.getDroraJwtToken()}
-      onLogin={(provider, signal) => {
+      onLogin={(provider, signal, onAuthorizeUrl) => {
         if (mockMode) {
           window.sessionStorage.setItem("drora:share:mock-auth", "owner");
           window.location.reload();
@@ -375,6 +375,7 @@ async function renderConversationSharePage(): Promise<void> {
           appReturnTo: window.location.href,
           redirectUri: WEB_ZAI_OAUTH_CONFIG.shareRedirectUri,
           devReturnTo: resolveWebAuthDevReturnTo(WEB_ZAI_OAUTH_CONFIG, "share"),
+          ...(onAuthorizeUrl ? { onAuthorizeUrl } : {}),
         });
       }}
       onLogout={onLogout}
@@ -387,7 +388,11 @@ async function renderConversationSharePage(): Promise<void> {
 function renderWebLoginPage(): void {
   document.title = "Drora - Web Remote Control Sign In";
   root.render(
-    <WebLoginPage onLogin={(provider, signal) => remoteEntry.startLogin(provider, signal)} />,
+    <WebLoginPage
+      onLogin={(provider, signal, onAuthorizeUrl) =>
+        remoteEntry.startLogin(provider, signal, onAuthorizeUrl)
+      }
+    />,
   );
 }
 

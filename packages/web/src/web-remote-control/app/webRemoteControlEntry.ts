@@ -343,12 +343,17 @@ export class WebRemoteControlEntry {
     });
   }
 
-  startLogin(provider?: WebOAuthProviderId, signal?: AbortSignal): Promise<void> {
+  startLogin(
+    provider?: WebOAuthProviderId,
+    signal?: AbortSignal,
+    onAuthorizeUrl?: (url: string) => void,
+  ): Promise<void> {
     return this.options.auth.startLogin({
       ...this.options.loginOptions,
       ...(provider ? { provider } : {}),
       appReturnTo: this.options.getHref(),
       signal,
+      ...(onAuthorizeUrl ? { onAuthorizeUrl } : {}),
     });
   }
 

@@ -6,8 +6,10 @@ interface WebAuthPageCopy {
   defaultRegion: "zai_cn" | "zai";
   regionLabel: string;
   authorizeAction: string;
+  openAuthorizePageAction: string;
   waiting: string;
   authorizationHint: string;
+  selfHostedAuthorizationHint: string;
   cancelAction: string;
   brand: string;
   loginTitle: string;
@@ -26,8 +28,11 @@ const WEB_AUTH_COPY = {
     defaultRegion: "zai_cn",
     regionLabel: "账号区域",
     authorizeAction: "通过浏览器授权登录",
+    openAuthorizePageAction: "打开授权页面",
     waiting: "等待授权完成",
     authorizationHint: "正在前往授权页面，授权完成后会自动返回。",
+    selfHostedAuthorizationHint:
+      "请在新打开的页面完成授权，完成后当前页面会自动登录。如未自动弹出，请点击下方按钮。",
     cancelAction: "取消",
     brand: "Drora",
     loginTitle: "登录后继续使用 Web 远程控制",
@@ -48,9 +53,12 @@ const WEB_AUTH_COPY = {
     defaultRegion: "zai",
     regionLabel: "Account region",
     authorizeAction: "Authorize in browser",
+    openAuthorizePageAction: "Open authorization page",
     waiting: "Waiting for authorization",
     authorizationHint:
       "Opening the authorization page. You will return here automatically after authorizing.",
+    selfHostedAuthorizationHint:
+      "Complete authorization in the new tab. This page will sign in automatically, or tap below if it did not open.",
     cancelAction: "Cancel",
     brand: "Drora",
     loginTitle: "Sign In To Continue",

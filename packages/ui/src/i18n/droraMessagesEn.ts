@@ -426,14 +426,15 @@ export const droraMessagesEn: Record<string, string> = {
   "webRemoteControl.relaySource.applyFailed": "Failed to switch relay source: {error}",
   "webRemoteControl.relaySource.custom": "Self-hosted",
   "webRemoteControl.relaySource.customDescription":
-    "Point to your self-hosted relay origin. Only affects the mobile remote control connection.",
-  "webRemoteControl.relaySource.official": "Official",
+    "Connect through a self-hosted relay (defaults to https://drora.zukmb.cn; customizable).",
+  "webRemoteControl.relaySource.official": "Official direct",
   "webRemoteControl.relaySource.officialDescription":
-    "Use the official relay service. No extra configuration needed.",
+    "Connect through the official zcode.z.ai relay. No extra setup needed.",
   "webRemoteControl.relaySource.originInvalid":
     "Invalid origin. Use a full URL starting with http(s)://.",
-  "webRemoteControl.relaySource.originPlaceholder": "https://relay.example.com",
+  "webRemoteControl.relaySource.originPlaceholder": "https://drora.zukmb.cn",
   "webRemoteControl.relaySource.originRequired": "Enter your self-hosted relay origin.",
+  "webRemoteControl.relaySource.switching": "Switching relay and regenerating link...",
   "webRemoteControl.relaySource.title": "Relay service",
   "webRemoteControl.transport.lan": "LAN",
   "webRemoteControl.transport.relay": "Cloud relay",

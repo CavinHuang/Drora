@@ -2128,3 +2128,22 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   3. 下载双架构产物 `ax-native-win-rebuilt-{x64,arm64}` 至独立空目录，执行 `check-win-pe-baseline.mjs --stage=w11 --official <官方同架构>` 双端全项通过；
   4. Parallels Win11 24H2 ARM64 真机双架构（x64 Prism + arm64 原生）Session 1 + Session 0 验收：W11 组矩阵、全 97 矩阵、startup-state、env-cleanup、broker E2E 与 W10 基线逐项对照，确认闭合差异且零退化。
 
+### 落地与终验（2026-12-02，集成分支；台账 102）
+
+- **代码提交与 CI（首轮 `4c8959a42` run `46841637993` → 第 1 轮真机对齐修复 `2ac539a65` run `46895563490`）**：
+  - 最终代码提交 `2ac539a65` 的 CI run `46895563490`：**5 个 CUA 相关作业全绿**——`Win32 addon rebuild + parity (x64)` 与 `(arm64)` MSBuild 均为 `0 Warning(s)` / `0 Error(s)`、CI PE 门禁 7/7、x64 能力对齐 `57/57`、矩阵 `123 格结构差异 0`、Fork chain E2E 双模式 `pass:true`（`list_applications → 6 个应用`）；`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain` 全部 `success`。（注：同 run 其余 4 个非 CUA 作业因父提交 `5cbe38e9f` 既有 `lucide-1.17.0.js` Gen UI vendor 哈希失配失败，与 W11 无关。）
+  - **W11 终版双架构产物（run `46895563490`）**：
+    - `x64`：`/tmp/zcode-official-400/ci-w11-addon/x64-r1/ax_native_win.node`，**500,224 B**，sha256 `25d6504c763c3d21bb60c2639276e8cab53595f87f90f492d1699e0d51d753bf`，PE Machine `0x8664`；`check-win-pe-baseline.mjs --arch x64 --stage=w11 --official <官方 ad498f44…>` **11/11 PASS**。
+    - `arm64`：`/tmp/zcode-official-400/ci-w11-addon/arm64-r1/ax_native_win.node`，**600,064 B**，sha256 `e1f88da1f2156d4b86d544fb5bd76afea7350ac459ae2aa3a82647700d756ced`，PE Machine `0xaa64`；`check-win-pe-baseline.mjs --arch arm64 --stage=w11 --official <官方 2a36eb15…>` **11/11 PASS**。
+- **Parallels Win11 24H2 ARM64 真机双架构全量验收（x64 Prism + arm64 原生，对照官方 4.0.0 x64 `ad498f44…` / arm64 `2a36eb15…`）**：
+  - **Session 1（交互桌面，Medium IL）**：
+    - `parity-native`：**57/57**（x64/arm64）；`parity-native-full`：**39/39**（x64/arm64）；`parity-native-matrix`：**123 格 0 差**（x64/arm64）；
+    - `win-broker-full-e2e`（干净桌面）：**23 MATCH / 0 DIFF**（x64/arm64，`list_applications` 两侧 count=7）；
+    - `probe-matrix-win97 --mode=diff` 全 97：**83/97 MATCH、14 DIFF、0 SKIPPED**（x64/arm64 同构；用例 203/217 executed MATCH，14 DIFF，1 SKIPPED）；**W11 组 15 函数 15/15 MATCH**（主口径 106/106 executed MATCH、0 DIFF、1 SKIPPED `applicationInfo / application-frame-host-pid`；附加 UWP 夹具启「设置」使 `ApplicationFrameHost.exe` 运行后双端 **107/107 executed MATCH、0 DIFF、0 SKIPPED**）；
+    - `probe-win-startup-state --compare`：**30/30 exact-equal**、derived EQUAL（`entries=8 / distinctPids=8 / nameNullCount=2 / nameEmptyStringCount=0`）、REAL DIFF 0、PASS（x64/arm64；由 W10 的 26/30 收敛至 30/30）。
+  - **Session 0（`prlctl exec` / SYSTEM，S-1-16-16384）**：`probe-win-startup-state --compare` **29/29 exact-equal**（1 skipped `applicationInfo(fg)` 无前台窗）、REAL DIFF 0、derived EQUAL、PASS（x64/arm64；由 W10 的 13 处真实差异全部收敛至 0，`startupError="process is in Session 0 (no interactive desktop)"`、`probeAccessibilityStatus={ok:false,axError:"api_disabled"}`、`screenCaptureStatus="denied"`、`listApplications/listWindows=null`、`isTargetElevated(self/4)=false` 均与官方逐字一致）。
+  - **提权态（RunLevel Highest，High Mandatory Level S-1-16-12288）**：x64（提权宿主 pid 9088）与 arm64（提权宿主 pid 5968）均实测确认——提权上下文 `isTargetElevated(self/explorer/4/999999999)` 两侧全 `false`（32/32 PASS），普通 Medium 上下文以 `--pids <holder>` 查询提权进程 `isTargetElevated(holder)` 两侧均 `true`（32/32 PASS）。
+  - **env-cleanup（`probe-win-env-cleanup.mjs`，20 轮 × `process`/`worker` × Session 1/0 × 双架构 × 官方/我方）**：**16 组全部 20/20**（`crash=0`、`hang=0`、`threw=0`，30s 超时无触发）。
+  - **相对 W10 终版基线对比**：`w10-win97-compare.mjs` 双端 `REGRESSIONS 0`、`STILL MATCH 83`、`STILL DIFF 14`（剩余 14 项全为既有 W12 1 项 + W14 11 项 + W15 2 项）；用例级相对 W10 同探针参照 `REGRESSIONS 0`、`CONVERGED 13（x64）/ 12（arm64）`。本条之后仅剩本段台账文档提交，原生源码不再变化。
+
+

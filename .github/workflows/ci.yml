@@ -233,10 +233,14 @@ jobs:
       - run: corepack enable
       - name: Report pnpm store volume filesystem (ReFS/NTFS diagnostic)
         if: runner.os == 'Windows'
+        # 诊断步不得阻断流水线（2026-12-02 run 46770615811：首版误用 Get-CimInstance 的 -DeviceID
+        # 参数，三个 Windows 作业在安装前即退出）。改用纯 .NET DriveInfo，语句式 try/catch 兼容 PS 5.1/7。
+        continue-on-error: true
         shell: pwsh
         run: |
-          $d = Get-CimInstance Win32_LogicalDisk -DeviceID 'D:'
-          Write-Host "D: FileSystem=$($d.FileSystem) pnpm package-import-method=$env:npm_config_package_import_method"
+          $fs = 'unknown'
+          try { $fs = [System.IO.DriveInfo]::new('D:').DriveFormat } catch {}
+          Write-Host "D: FileSystem=$fs pnpm package-import-method=$env:npm_config_package_import_method"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
       # 同 verify job：CLI 独立 workspace（3f8f2e63b）需单独安装，否则下方
@@ -348,10 +352,13 @@ jobs:
           node-version: "24.14.0"
       - run: corepack enable
       - name: Report pnpm store volume filesystem (ReFS/NTFS diagnostic)
+        # 同 desktop-build：诊断步不得阻断流水线；纯 .NET DriveInfo，语句式 try/catch。
+        continue-on-error: true
         shell: pwsh
         run: |
-          $d = Get-CimInstance Win32_LogicalDisk -DeviceID 'D:'
-          Write-Host "D: FileSystem=$($d.FileSystem) pnpm package-import-method=$env:npm_config_package_import_method"
+          $fs = 'unknown'
+          try { $fs = [System.IO.DriveInfo]::new('D:').DriveFormat } catch {}
+          Write-Host "D: FileSystem=$fs pnpm package-import-method=$env:npm_config_package_import_method"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
         shell: cmd

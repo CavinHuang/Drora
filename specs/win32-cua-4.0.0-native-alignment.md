@@ -1,6 +1,6 @@
 # Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
 
-> **状态**：W10 已落地（多 TU 工程底座）；W11 启动态底座已落地（见 §7，待 CI 双架构实编与真机双端验收）  
+> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12 WGC 截图/复合截图/STA 图标实现已落地（见 §8，待 CI 双架构实编与真机双端验收）；W13 异步剪贴板读写与常驻 ProvidedPaste 延迟渲染引擎实现已落地（见 §9，待 CI 双架构实编与真机双端验收）  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
 > **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
 
@@ -24,10 +24,10 @@
 
 ### 1.2 受控有意边界（仅此 2 项）
 
-| 编号 | 差异点 | 官方 4.0.0 现状 | 本仓受控实现与理由 | 替换/对齐条件 |
-| --- | --- | --- | --- | --- |
-| **B1** | `processExecutablePath(pid)` 路径查询 API | WGC/锁屏路径已用 `OpenProcess(0x1000) + QueryFullProcessImageNameW(32768 wchar)`，仅 `processExecutablePath` 分支仍用 `K32GetModuleFileNameExW(MAX_PATH)` | 统一复用 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW(32768 wchar)` 并补齐 `std::isfinite && std::floor(raw) == raw` 校验，避免跨架构受限进程查询失败与 >260 字符长路径截断 | 仅在发现消费方依赖 `MAX_PATH` 截断行为时复评 |
-| **B2** | `napi_add_env_cleanup_hook` 清理覆盖面 | 官方仅回收低级输入钩子线程 | 在完整对齐官方回收 LL Hook 线程基础上，额外按确定顺序兜底回收活跃 HoldKey、Ghost 覆盖线程、ProvidedPaste 常驻 Owner 线程、残留 `EnableWindow(FALSE)`/`WS_EX_NOACTIVATE` 双层防抢焦护盾与 RAII 元素缓存表，根除 `worker_threads` 热卸载 `std::terminate`/UAF/目标窗口永久卡死风险 | 长期保留，属于纯防御性资源清理增强，无对外可观测行为分歧 |
+| 编号   | 差异点                                    | 官方 4.0.0 现状                                                                                                                                           | 本仓受控实现与理由                                                                                                                                                                                                                                                               | 替换/对齐条件                                            |
+| ------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| **B1** | `processExecutablePath(pid)` 路径查询 API | WGC/锁屏路径已用 `OpenProcess(0x1000) + QueryFullProcessImageNameW(32768 wchar)`，仅 `processExecutablePath` 分支仍用 `K32GetModuleFileNameExW(MAX_PATH)` | 统一复用 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW(32768 wchar)` 并补齐 `std::isfinite && std::floor(raw) == raw` 校验，避免跨架构受限进程查询失败与 >260 字符长路径截断                                                                      | 仅在发现消费方依赖 `MAX_PATH` 截断行为时复评             |
+| **B2** | `napi_add_env_cleanup_hook` 清理覆盖面    | 官方仅回收低级输入钩子线程                                                                                                                                | 在完整对齐官方回收 LL Hook 线程基础上，额外按确定顺序兜底回收活跃 HoldKey、Ghost 覆盖线程、ProvidedPaste 常驻 Owner 线程、残留 `EnableWindow(FALSE)`/`WS_EX_NOACTIVATE` 双层防抢焦护盾与 RAII 元素缓存表，根除 `worker_threads` 热卸载 `std::terminate`/UAF/目标窗口永久卡死风险 | 长期保留，属于纯防御性资源清理增强，无对外可观测行为分歧 |
 
 ---
 
@@ -41,27 +41,28 @@
 
 ### 2.2 文件归属矩阵（`packages/zcode-cua-helper/native/reverse/`）
 
-| 文件路径 | 职责与唯一所有者边界 |
-| --- | --- |
-| `tools/gen-ghost-palette-header.mjs` | 薄常量头生成与校验脚本（支持 `--check`），以 `data/ghost-shared-constants.json` 为单一事实源生成 `src/win/ghost_palette_generated.h` |
-| `src/win/ghost_palette_generated.h` | 自动生成的只读 `inline constexpr` 11 色调色板与 FNV-1a 常量头（零 `static`、勿手改） |
-| `src/win/ax_win_shared.h` | 跨 TU 类型定义、`SafeAsyncWorker` 异常隔离基类、`ScopedDpiAwareness`、RAII `ScopedHandle`/`ComPtr`（含 `ComPtr::AddRefed`）/`ScopedComInit`、`ElementCacheEntry` 与元素缓存 `extern` 声明、`DynamicDwmGetWindowAttribute`/`DynamicGetDpiForMonitor`/`DynamicSetThreadDpiAwarenessContext`/`DynamicSetProcessDpiAwarenessContext`、`MarkMutation`/`SendTaggedInput`/`SetTaggedCursorPos`、W11 启动态/会话/完整性/锁屏/窗口基础查询与 `Shutdown*` 分模块回收声明（§7.4）与全 97 导出函数声明 |
+| 文件路径                                     | 职责与唯一所有者边界                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tools/gen-ghost-palette-header.mjs`         | 薄常量头生成与校验脚本（支持 `--check`），以 `data/ghost-shared-constants.json` 为单一事实源生成 `src/win/ghost_palette_generated.h`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `src/win/ghost_palette_generated.h`          | 自动生成的只读 `inline constexpr` 11 色调色板与 FNV-1a 常量头（零 `static`、勿手改）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `src/win/ax_win_shared.h`                    | 跨 TU 类型定义、`SafeAsyncWorker` 异常隔离基类、`ScopedDpiAwareness`、RAII `ScopedHandle`/`ComPtr`（含 `ComPtr::AddRefed`）/`ScopedComInit`、`ElementCacheEntry` 与元素缓存 `extern` 声明、`DynamicDwmGetWindowAttribute`/`DynamicGetDpiForMonitor`/`DynamicSetThreadDpiAwarenessContext`/`DynamicSetProcessDpiAwarenessContext`、`MarkMutation`/`SendTaggedInput`/`SetTaggedCursorPos`、W11 启动态/会话/完整性/锁屏/窗口基础查询与 `Shutdown*` 分模块回收声明（§7.4）与全 97 导出函数声明                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/win/ax_win_state.h` / `ax_win_state.cc` | 全局唯一状态所有者：`g_startup_ok`/`g_startup_error`/`g_com_initialized`/`g_shutting_down`、`g_self_integrity_rid`/`g_self_integrity_queried`、`g_dpi_awareness`/`g_dpi_per_monitor_v2`/`g_dpi_awareness_scope`、`g_uia`/`g_uia_mutex`、`g_active_envs`/`g_com_init_envs`/`EnvCleanupCtx`（env 生命周期）、元素缓存 `g_element_lru`/`g_element_by_ref`/`g_element_by_host`/`g_element_map_mutex`/`g_ref_generation`、`g_held_chords`/`g_held_chords_mutex`/`g_held_chord_seq`、`g_mutationSequence`/`g_externalInputSequence`/`g_extraInfoTag`/`g_hooksInstalled`/4 项输入原子计数器、`MarkMutation()`、动态 DLL 加载封装、启动态纯函数（`InitDpiAwareness`/`CheckInteractiveSession`/`QueryProcessIntegrityRid`/`QueryPidIntegrityRid`/`TargetExceedsSelfIntegrity`/`IsLockScreenOrLogonProcess`/`IsInputDesktopDefault`）与窗口/进程基础工具（`WindowTextOf`/`EnumVisibleAppWindows`/`FindMainWindowOfPid`/`TryGetPackagedAumid`） |
-| `src/win/guids_win.cc` | 全工程唯一允许 `#include <initguid.h>` 的 TU，集中物化 `BHID_EnumItems`/`CLSID_ShellLink`/`PKEY_AppUserModel_ID`/`PKEY_Link_TargetParsingPath`/`PKEY_Link_Arguments`/WIC/UIA GUID |
-| `src/win/ax_win_module.cc` | `InitModule`（W11 启动状态机 ①DPI → ②COM/Session/桌面/UIA → ③Integrity → ④缓存 → ⑤`env.AddCleanupHook` 与 `NODE_API_MODULE(ax_native_win, InitModule)`）、`CleanupAddon`（env 清理钩子：按 env 配对 COM、仅最后一个活跃 env 回收全局资源）、97 导出注册表、健康探针（5 导出，只读直返）、DPI/显示器（动态 `Shcore.dll`）、进程路径、相对提权判定、按进程合并的应用列表与主窗口查询（14 导出） |
-| `src/win/ax_win_uia.cc` | UIA COM 访问（`AcquireUia`/`IsUiaReady` 唯一入口）与 RAII 双索引元素缓存（`RegisterElementRef`/`LookupElementRef`/`LookupElementByHostKey`/`ResolveElementByRefString`/`ClearElementCache`）、`ParseRef`/`ElementHostKey`/`ResolveRefToElement`、ControlType 角色映射（含 50039/50040）、全 Pattern 读写、`captureApp`/`elementAtPoint`/`readElement`/`performAction`/`setValue`/`selectText`/`setFocused`/`scrollElement`/`getWindowId`/`getDispatchWindowId`/`winAxElement*` 及 5 路 UIA 异步导出（17 导出） |
-| `src/win/screen_capture_win.cc` | WinRT `Graphics.Capture` 截图引擎、WIC PNG 编码、复合截图、`screenCaptureProbeWindows`/`isScreenCaptureSupported`/`screenCaptureStatus` 与应用图标 PNG 提取（8 导出） |
-| `src/win/surface_menu_win.cc` | `EnumTopWindows`/`AppEntryToJs`、`frameWindowContext`、`getForegroundRootWindowId`、`restoreForegroundWindow`、`classifyPostMessageDelivery`、`enumerateSurfacesForFrame` 与后续双层防抢焦盾（5 导出） |
-| `src/win/input_hook_win.cc` | 全局输入（`SendInput`/`ParseChord`/按住键追踪与取消）、PostMessage 5 路投递、`windowsOperationScene` 与后续 LL 钩子线程及点击关联门控（26 导出） |
-| `src/win/clipboard_win.cc` | 异步剪贴板读写与延迟渲染 ProvidedPaste 宿主窗（`ZCodeCuaProvidedPasteOwner`）及 3 路 `SafeAsyncWorker`（6 导出） |
-| `src/win/ghost_cursor_win.cc` | Ghost 16 导出（含 `ghostPaletteSelftest` 消费 `ghost_palette_generated.h`）与覆盖窗线程（保留唯一静态 `dwmapi.dll!DwmFlush` 调用点）（16 导出） |
-| `src/win/app_launch_win.cc` | `activateApplication`/`activateApplicationByAumid`/`activateWindow`、`LaunchApplicationWorker`、`InstalledApplicationsWorker`（5 导出） |
+| `src/win/guids_win.cc`                       | 全工程唯一允许 `#include <initguid.h>` 的 TU，集中物化 `BHID_EnumItems`/`CLSID_ShellLink`/`PKEY_AppUserModel_ID`/`PKEY_Link_TargetParsingPath`/`PKEY_Link_Arguments`/WIC/UIA GUID                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/win/ax_win_module.cc`                   | `InitModule`（W11 启动状态机 ①DPI → ②COM/Session/桌面/UIA → ③Integrity → ④缓存 → ⑤`env.AddCleanupHook` 与 `NODE_API_MODULE(ax_native_win, InitModule)`）、`CleanupAddon`（env 清理钩子：按 env 配对 COM、仅最后一个活跃 env 回收全局资源）、97 导出注册表、健康探针（5 导出，只读直返）、DPI/显示器（动态 `Shcore.dll`）、进程路径、相对提权判定、按进程合并的应用列表与主窗口查询（14 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/win/ax_win_uia.cc`                      | UIA COM 访问（`AcquireUia`/`IsUiaReady` 唯一入口）与 RAII 双索引元素缓存（`RegisterElementRef`/`LookupElementRef`/`LookupElementByHostKey`/`ResolveElementByRefString`/`ClearElementCache`）、`ParseRef`/`ElementHostKey`/`ResolveRefToElement`、ControlType 角色映射（含 50039/50040）、全 Pattern 读写、`captureApp`/`elementAtPoint`/`readElement`/`performAction`/`setValue`/`selectText`/`setFocused`/`scrollElement`/`getWindowId`/`getDispatchWindowId`/`winAxElement*` 及 5 路 UIA 异步导出（17 导出）                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/win/screen_capture_win.cc`              | WinRT `Graphics.Capture` 截图引擎、WIC PNG 编码、复合截图、`screenCaptureProbeWindows`/`isScreenCaptureSupported`/`screenCaptureStatus` 与应用图标 PNG 提取（8 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `src/win/surface_menu_win.cc`                | `EnumTopWindows`/`AppEntryToJs`、`frameWindowContext`、`getForegroundRootWindowId`、`restoreForegroundWindow`、`classifyPostMessageDelivery`、`enumerateSurfacesForFrame` 与后续双层防抢焦盾（5 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/win/input_hook_win.cc`                  | 全局输入（`SendInput`/`ParseChord`/按住键追踪与取消）、PostMessage 5 路投递、`windowsOperationScene` 与后续 LL 钩子线程及点击关联门控（26 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/win/clipboard_win.cc`                   | 异步剪贴板读写与延迟渲染 ProvidedPaste 宿主窗（`ZCodeCuaProvidedPasteOwner`）及 3 路 `SafeAsyncWorker`（6 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/win/ghost_cursor_win.cc`                | Ghost 16 导出（含 `ghostPaletteSelftest` 消费 `ghost_palette_generated.h`）与覆盖窗线程（保留唯一静态 `dwmapi.dll!DwmFlush` 调用点）（16 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/win/app_launch_win.cc`                  | `activateApplication`/`activateApplicationByAumid`/`activateWindow`、`LaunchApplicationWorker`、`InstalledApplicationsWorker`（5 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### 2.3 环境卸载清理钩子顺序契约（W11 启用 `env.AddCleanupHook`）
 
 > 落地进度（W11）：[1] [2]（键盘 HoldKey）[4]（WM_CLOSE 投递，线程为 detached 消息循环不 join）[5] [7] 已由 `ax_win_module.cc` 的 `CleanupAddon` 实现；[3] LL Hook 线程回收与 [6] 双层防抢焦护盾分别随 W15、W14 接入同一钩子，届时只需在 `TeardownGlobalResources` 对应位置追加调用，不改变既有顺序。
 >
 > 生命周期与并发契约（W11 复核后确立）：
+>
 > - **按 env 记账**：`InitModule` 以 `new EnvCleanupCtx{ com_initialized }` 登记活跃 env（`g_active_envs` +1），并把它作为 `env.AddCleanupHook` 的 hint；`CleanupAddon(void* hint)` 负责 `delete`。
 > - **COM 按线程、按 env 配对**：`CoInitializeEx`/`CoUninitialize` 严格按线程配对。清理钩子只在本 env 自己的 `CoInitializeEx` 成功（`ctx->com_initialized`，含 `S_FALSE`）时、于本 env 线程调用一次 `CoUninitialize()`。禁止用进程级标志代替：线程 A 初始化成功、遇 `RPC_E_CHANGED_MODE` 的线程 B 先退出时，B 若据全局标志调用 `CoUninitialize()` 会摧毁宿主套间。`g_com_initialized` 仅作诊断（持有配对义务的 env 数 `g_com_init_envs` 归零时置 false）。
 > - **全局资源只在最后一个活跃 env 退出时回收**：`g_active_envs` 减到 0 才执行 [1]–[7]（`TeardownGlobalResources`）；多环境并发（`worker_threads`）时任一子 env 退出不得令同进程存活 env 的 AX 面失效。各 env 自己的 COM 配对（第 [8] 步）始终执行，且在全局回收之后。
@@ -87,30 +88,30 @@
 
 全部 22 个 Worker 均须继承 `SafeAsyncWorker` 并传入与官方完全一致的 N-API resource name 字符串：
 
-| # | Worker 类名（resourceName） | 所属 TU | 承载 JS 导出 | COM 套间 | 落地阶段 |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `InstalledApplicationsWorker` | `app_launch_win.cc` | `listInstalledApplicationsAsync` | STA | W10（已继承 `SafeAsyncWorker`） |
-| 2 | `LaunchApplicationWorker` | `app_launch_win.cc` | `launchApplicationAsync` | STA | W10（已继承 `SafeAsyncWorker`） |
-| 3 | `ProvidedPasteBeginWorker` | `clipboard_win.cc` | `pasteboardBeginProvidedPaste` | 宿主线程 | W10（已继承 `SafeAsyncWorker`）→ W13 升级 |
-| 4 | `ProvidedPasteReadWorker` | `clipboard_win.cc` | `pasteboardAwaitProvidedRead` | 无/等待 | W10（已继承 `SafeAsyncWorker`）→ W13 升级 |
-| 5 | `ProvidedPasteFinishWorker` | `clipboard_win.cc` | `pasteboardFinishProvidedPaste` | 宿主线程 | W10（已继承 `SafeAsyncWorker`）→ W13 升级 |
-| 6 | `ScreenCaptureWorker` | `screen_capture_win.cc` | `captureMonitorPngAsync`、`captureWindowPngVerifiedAsync` | MTA | W12 |
-| 7 | `ScreenCaptureCompositeWorker` | `screen_capture_win.cc` | `captureWindowPngCompositeAsync` | MTA | W12 |
-| 8 | `ApplicationIconWorker` | `screen_capture_win.cc` | `applicationIconPngAsync` | STA | W12 |
-| 9 | `ClipboardReadWorker` | `clipboard_win.cc` | `readClipboardTextAsync` | 无 | W13 |
-| 10 | `ClipboardWriteWorker` | `clipboard_win.cc` | `writeClipboardTextAsync` | 无 | W13 |
-| 11 | `PostMessageClickWorker` | `input_hook_win.cc` | `postMessageClickAsync` | 无 | W14 |
-| 12 | `PostMessageCharWorker` | `input_hook_win.cc` | `postMessageCharAsync` | 无 | W14 |
-| 13 | `PostMessageKeyWorker` | `input_hook_win.cc` | `postMessageKeyAsync` | 无 | W14 |
-| 14 | `PostMessageScrollWorker` | `input_hook_win.cc` | `postMessageScrollAsync` | 无 | W14 |
-| 15 | `PostMessageDragWorker` | `input_hook_win.cc` | `postMessageDragAsync` | 无 | W14 |
-| 16 | `HitTestInvokeWorker` | `ax_win_uia.cc` | `hitTestInvokeAtPointAsync` | MTA + 4s 看门狗 | W14 |
-| 17 | `PatternCallWorker` | `ax_win_uia.cc` | `elementPatternCallAsync` | MTA + 4s 看门狗 | W14 |
-| 18 | `AccelInvokeWorker` | `ax_win_uia.cc` | `invokeAcceleratorAsync` | MTA + 4s 看门狗 | W14 |
-| 19 | `ElementValueReadWorker` | `ax_win_uia.cc` | `elementValueReadAsync` | MTA + 4s 看门狗 | W14 |
-| 20 | `SetValueReadbackWorker` | `ax_win_uia.cc` | `setValueReadbackAsync` | MTA + 4s 看门狗 | W14 |
-| 21 | `TypeTextOutcomeWorker` | `input_hook_win.cc` | `typeTextGlobalAsync` | 无 | W15 |
-| 22 | `WinBoolWorker` | `input_hook_win.cc` | `clickAtPointAsync`、`holdKeyGlobalAsync` | 无 | W15 |
+| #   | Worker 类名（resourceName）    | 所属 TU                 | 承载 JS 导出                                              | COM 套间        | 落地阶段                        |
+| --- | ------------------------------ | ----------------------- | --------------------------------------------------------- | --------------- | ------------------------------- |
+| 1   | `InstalledApplicationsWorker`  | `app_launch_win.cc`     | `listInstalledApplicationsAsync`                          | STA             | W10（已继承 `SafeAsyncWorker`） |
+| 2   | `LaunchApplicationWorker`      | `app_launch_win.cc`     | `launchApplicationAsync`                                  | STA             | W10（已继承 `SafeAsyncWorker`） |
+| 3   | `ProvidedPasteBeginWorker`     | `clipboard_win.cc`      | `pasteboardBeginProvidedPaste`                            | 宿主线程        | W13（见 §9）                    |
+| 4   | `ProvidedPasteReadWorker`      | `clipboard_win.cc`      | `pasteboardAwaitProvidedRead`                             | 无/等待         | W13（见 §9）                    |
+| 5   | `ProvidedPasteFinishWorker`    | `clipboard_win.cc`      | `pasteboardFinishProvidedPaste`                           | 宿主线程        | W13（见 §9）                    |
+| 6   | `ScreenCaptureWorker`          | `screen_capture_win.cc` | `captureMonitorPngAsync`、`captureWindowPngVerifiedAsync` | MTA             | W12                             |
+| 7   | `ScreenCaptureCompositeWorker` | `screen_capture_win.cc` | `captureWindowPngCompositeAsync`                          | MTA             | W12                             |
+| 8   | `ApplicationIconWorker`        | `screen_capture_win.cc` | `applicationIconPngAsync`                                 | STA             | W12                             |
+| 9   | `ClipboardReadWorker`          | `clipboard_win.cc`      | `readClipboardTextAsync`                                  | 无              | W13                             |
+| 10  | `ClipboardWriteWorker`         | `clipboard_win.cc`      | `writeClipboardTextAsync`                                 | 无              | W13                             |
+| 11  | `PostMessageClickWorker`       | `input_hook_win.cc`     | `postMessageClickAsync`                                   | 无              | W14                             |
+| 12  | `PostMessageCharWorker`        | `input_hook_win.cc`     | `postMessageCharAsync`                                    | 无              | W14                             |
+| 13  | `PostMessageKeyWorker`         | `input_hook_win.cc`     | `postMessageKeyAsync`                                     | 无              | W14                             |
+| 14  | `PostMessageScrollWorker`      | `input_hook_win.cc`     | `postMessageScrollAsync`                                  | 无              | W14                             |
+| 15  | `PostMessageDragWorker`        | `input_hook_win.cc`     | `postMessageDragAsync`                                    | 无              | W14                             |
+| 16  | `HitTestInvokeWorker`          | `ax_win_uia.cc`         | `hitTestInvokeAtPointAsync`                               | MTA + 4s 看门狗 | W14                             |
+| 17  | `PatternCallWorker`            | `ax_win_uia.cc`         | `elementPatternCallAsync`                                 | MTA + 4s 看门狗 | W14                             |
+| 18  | `AccelInvokeWorker`            | `ax_win_uia.cc`         | `invokeAcceleratorAsync`                                  | MTA + 4s 看门狗 | W14                             |
+| 19  | `ElementValueReadWorker`       | `ax_win_uia.cc`         | `elementValueReadAsync`                                   | MTA + 4s 看门狗 | W14                             |
+| 20  | `SetValueReadbackWorker`       | `ax_win_uia.cc`         | `setValueReadbackAsync`                                   | MTA + 4s 看门狗 | W14                             |
+| 21  | `TypeTextOutcomeWorker`        | `input_hook_win.cc`     | `typeTextGlobalAsync`                                     | 无              | W15                             |
+| 22  | `WinBoolWorker`                | `input_hook_win.cc`     | `clickAtPointAsync`、`holdKeyGlobalAsync`                 | 无              | W15                             |
 
 ### 3.2 97 个 N-API 导出分域归属清单
 
@@ -176,11 +177,11 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ## 6. 三层诚实验收标准
 
-| 层级 | 执行环境 | 触发时机 | 量化通过标准 |
-| --- | --- | --- | --- |
-| **Layer 1：CI 无头自动化门禁** | GitHub Actions（`ubuntu-latest` + `windows-2022` + `windows-11-arm` + `macos-latest`） | 每次 PR/Push 自动阻断 | x64+arm64 编译 0 错 0 告警；`gen-ghost-palette-header.mjs --check` PASS；`check-win-pe-baseline.mjs`（按阶段 `--stage=w10..w17`/`--strict`）PASS；97 导出零漂移；`probe-matrix-win97.mjs`（x64 `--mode=diff` 0 DIFF / arm64 `--mode=single` 全绿）；16 路并发期间主线程心跳 p95 `< 50ms`、max `< 150ms`；20 轮 `worker_threads` 强杀零 `std::terminate`；C++ 故障注入单测 PASS；`e2e-fork-win.cjs --addon <新编产物>` 双模式 PASS；`windowsCuaPackaging`/`windowsCuaRuntime`/`cuaLazyLaunchBridge`/`build-sea` 单测与 macOS `verify:mac` 全绿。 |
-| **Layer 2：Win11 真机无人值守双宿主 9 域 E2E** | Parallels Win11 24H2 ARM64（Prism x64 对官方 x64 + 原生 ARM64 对官方 arm64） | 每批换装前 + 发版终验 | `tools/verify-win-alignment.mjs --live --arch=both` 在 5 类自托管靶标（覆盖全部 11 宿主类名）跑通 9 域 0 DIFF；`tools/win-broker-full-e2e.cjs` 23/23 MATCH；100 轮并发压测 0 崩溃、静置 3s 后 GDI/USER/内核句柄净增 `≤ 5`、独占真机事件循环抖动 `< 30ms`。严格不触发真锁屏或 UAC 弹窗。 |
-| **Layer 3：受控管理员/发版专项检查** | Parallels Win11 管理员脚本 `tools/run-win-privileged-matrix.ps1` + 发版前宿主机按键 | W11/W14/W17 及 Release 前 | ① SYSTEM 计划任务在 Session 0 实证 `isInteractiveSession()===false`、`startupError()==="process is in Session 0 (no interactive desktop)"`、`screenCaptureStatus()==="denied"`；② High + Medium 双令牌交叉验证 UIPI（`Medium→High` 返 `true`/`refused`，`High→High` 返 `false`/放行）；③ 发版前人工触发真实锁屏与 UAC 安全桌面，确认探针日志记录 `screenCaptureStatus()` 瞬切 `"unknown"` 且解锁后自动恢复 `"granted"`（报告单独标注，不冒充无人值守门禁）。 |
+| 层级                                           | 执行环境                                                                               | 触发时机                  | 量化通过标准                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Layer 1：CI 无头自动化门禁**                 | GitHub Actions（`ubuntu-latest` + `windows-2022` + `windows-11-arm` + `macos-latest`） | 每次 PR/Push 自动阻断     | x64+arm64 编译 0 错 0 告警；`gen-ghost-palette-header.mjs --check` PASS；`check-win-pe-baseline.mjs`（按阶段 `--stage=w10..w17`/`--strict`）PASS；97 导出零漂移；`probe-matrix-win97.mjs`（x64 `--mode=diff` 0 DIFF / arm64 `--mode=single` 全绿）；16 路并发期间主线程心跳 p95 `< 50ms`、max `< 150ms`；20 轮 `worker_threads` 强杀零 `std::terminate`；C++ 故障注入单测 PASS；`e2e-fork-win.cjs --addon <新编产物>` 双模式 PASS；`windowsCuaPackaging`/`windowsCuaRuntime`/`cuaLazyLaunchBridge`/`build-sea` 单测与 macOS `verify:mac` 全绿。 |
+| **Layer 2：Win11 真机无人值守双宿主 9 域 E2E** | Parallels Win11 24H2 ARM64（Prism x64 对官方 x64 + 原生 ARM64 对官方 arm64）           | 每批换装前 + 发版终验     | `tools/verify-win-alignment.mjs --live --arch=both` 在 5 类自托管靶标（覆盖全部 11 宿主类名）跑通 9 域 0 DIFF；`tools/win-broker-full-e2e.cjs` 23/23 MATCH；100 轮并发压测 0 崩溃、静置 3s 后 GDI/USER/内核句柄净增 `≤ 5`、独占真机事件循环抖动 `< 30ms`。严格不触发真锁屏或 UAC 弹窗。                                                                                                                                                                                                                                                         |
+| **Layer 3：受控管理员/发版专项检查**           | Parallels Win11 管理员脚本 `tools/run-win-privileged-matrix.ps1` + 发版前宿主机按键    | W11/W14/W17 及 Release 前 | ① SYSTEM 计划任务在 Session 0 实证 `isInteractiveSession()===false`、`startupError()==="process is in Session 0 (no interactive desktop)"`、`screenCaptureStatus()==="denied"`；② High + Medium 双令牌交叉验证 UIPI（`Medium→High` 返 `true`/`refused`，`High→High` 返 `false`/放行）；③ 发版前人工触发真实锁屏与 UAC 安全桌面，确认探针日志记录 `screenCaptureStatus()` 瞬切 `"unknown"` 且解锁后自动恢复 `"granted"`（报告单独标注，不冒充无人值守门禁）。                                                                                    |
 
 ---
 
@@ -190,18 +191,18 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 7.1 状态所有者与写入方
 
-| 状态 | 定义处 | 唯一写入方 | 读取方 |
-| --- | --- | --- | --- |
-| `g_startup_ok`（初值 `true`） | `ax_win_state.cc` | `SetStartupFailure`（仅 `InitModule` 调用） | 5 健康导出与全部带门禁导出，只读直返 |
-| `g_startup_error`（+ `g_startup_error_mutex`） | 同上 | 同上 | `startupError` |
-| `g_com_initialized`（诊断） | 同上 | `InitModule` 成功置 `true`；`g_com_init_envs` 归零时置 `false` | 仅诊断；配对以各 env 的 `EnvCleanupCtx` 为准 |
-| `g_active_envs` / `g_com_init_envs` | 同上 | `InitModule`（+1）/ `CleanupAddon`（-1） | `CleanupAddon`（决定是否为最后一个活跃 env） |
-| `g_shutting_down` | 同上 | `InitModule` 置 `false` / 最后一个活跃 env 的 `CleanupAddon` 置 `true` | W15 LL Hook 线程与按住追踪（预留） |
-| `g_uia`（+ `g_uia_mutex`） | 同上 | `InitModule`（接管单例）/ `CleanupAddon`（释放置空） | 仅经 `AcquireUia`/`IsUiaReady` 访问 |
-| `g_self_integrity_rid`（初值 `0x2000`）/ `g_self_integrity_queried` | 同上 | `InitModule` ③ | `TargetExceedsSelfIntegrity` |
-| `g_dpi_awareness` / `g_dpi_per_monitor_v2` / `g_dpi_awareness_scope`（初值 `-1` / `false` / `"none"`） | 同上 | `InitDpiAwareness`（仅 `InitModule` 调用） | `dpiAwarenessInfo`、`ScopedDpiAwareness` |
-| `g_element_lru` / `g_element_by_ref`（+ `g_element_map_mutex`） | 同上 | `ax_win_uia.cc` 的 `RegisterElementRef` / `LookupElementRef`（陈旧摘除）/ `ClearElementCache` | 元素引用解析路径 |
-| `g_held_chords`（+ `g_held_chords_mutex` / `g_held_chord_seq`） | 同上 | `input_hook_win.cc` 的 `RegisterHeldChord` / `ReleaseHeldChord` / `ShutdownInputHolds` | 清理钩子；W15 的 `hasActiveInputHolds` |
+| 状态                                                                                                   | 定义处            | 唯一写入方                                                                                    | 读取方                                       |
+| ------------------------------------------------------------------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `g_startup_ok`（初值 `true`）                                                                          | `ax_win_state.cc` | `SetStartupFailure`（仅 `InitModule` 调用）                                                   | 5 健康导出与全部带门禁导出，只读直返         |
+| `g_startup_error`（+ `g_startup_error_mutex`）                                                         | 同上              | 同上                                                                                          | `startupError`                               |
+| `g_com_initialized`（诊断）                                                                            | 同上              | `InitModule` 成功置 `true`；`g_com_init_envs` 归零时置 `false`                                | 仅诊断；配对以各 env 的 `EnvCleanupCtx` 为准 |
+| `g_active_envs` / `g_com_init_envs`                                                                    | 同上              | `InitModule`（+1）/ `CleanupAddon`（-1）                                                      | `CleanupAddon`（决定是否为最后一个活跃 env） |
+| `g_shutting_down`                                                                                      | 同上              | `InitModule` 置 `false` / 最后一个活跃 env 的 `CleanupAddon` 置 `true`                        | W15 LL Hook 线程与按住追踪（预留）           |
+| `g_uia`（+ `g_uia_mutex`）                                                                             | 同上              | `InitModule`（接管单例）/ `CleanupAddon`（释放置空）                                          | 仅经 `AcquireUia`/`IsUiaReady` 访问          |
+| `g_self_integrity_rid`（初值 `0x2000`）/ `g_self_integrity_queried`                                    | 同上              | `InitModule` ③                                                                                | `TargetExceedsSelfIntegrity`                 |
+| `g_dpi_awareness` / `g_dpi_per_monitor_v2` / `g_dpi_awareness_scope`（初值 `-1` / `false` / `"none"`） | 同上              | `InitDpiAwareness`（仅 `InitModule` 调用）                                                    | `dpiAwarenessInfo`、`ScopedDpiAwareness`     |
+| `g_element_lru` / `g_element_by_ref`（+ `g_element_map_mutex`）                                        | 同上              | `ax_win_uia.cc` 的 `RegisterElementRef` / `LookupElementRef`（陈旧摘除）/ `ClearElementCache` | 元素引用解析路径                             |
+| `g_held_chords`（+ `g_held_chords_mutex` / `g_held_chord_seq`）                                        | 同上              | `input_hook_win.cc` 的 `RegisterHeldChord` / `ReleaseHeldChord` / `ShutdownInputHolds`        | 清理钩子；W15 的 `hasActiveInputHolds`       |
 
 启动结论是**启动期一次性判定 + 常驻缓存**：导出内不做二次探测，这是与官方「Session 0 自述逐字一致」的前提（台账 101 真机事实 (a)）。失败为**粘滞**：`g_startup_ok` 一旦为 `false` 不在本进程内恢复（与官方全局 `g_startup_ok` 语义一致）。
 
@@ -226,26 +227,26 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 7.3 门禁矩阵（官方被门禁短路时的返回值，反汇编实证）
 
-| 导出 | 官方门禁 | 短路返回 | 证据（跳转目标首个 N-API 调用） | W11 状态 |
-| --- | --- | --- | --- | --- |
-| `isTrusted` / `probeAccessibility` | `g_uia && g_startup_ok` | `false` | `0x18001ca70` | 已接 |
-| `isInteractiveSession` | `g_startup_ok` | `false` | `0x18001cb40` | 已接 |
-| `startupError` | `g_startup_ok` | 错误串 / `null` | `0x18001cc00` | 已接 |
-| `probeAccessibilityStatus` | 同上 | `{ok:false, axError:"api_disabled"}` | `0x18001ceb0` | 已接 |
-| `screenCaptureStatus` | `g_startup_ok`（WGC 就绪未接） | `"denied"` | `0x18001d170` | 仅启动态分支 |
-| `isScreenCaptureSupported` | `g_startup_ok`（WGC 就绪未接） | `false` | `0x18006fe00` | 仅启动态分支 |
-| `listApplications` / `applicationInfo` / `applicationInfoByAumid` | `g_uia && g_startup_ok` | `null` | `0x18001e5d8` / `0x18001e9f9` / `0x18001f0f5` | 已接 |
-| `listWindows` | `g_uia && g_startup_ok`（先于参数校验） | `null` | `0x18002282f` | 已接 |
-| `readElement` / `winAxElementFromToken` / `elementAtPoint` / `getWindowId` | `g_uia && g_startup_ok` | `null` | `0x18002e6d3` / `0x18002ed08` / `0x18002f372` / `0x18003b41f` | 已接 |
-| `performAction` / `setValue` / `selectText` / `setFocused` / `scrollElement` | `g_uia && g_startup_ok`（先于参数校验） | `{ok:false, axError:"api_disabled"}` | `0x18003c7f1` / `0x18003c9d2` / `0x18003d368` / `0x18003cf54` / `0x18003da35`（均为 `0x180010f10(out, env, 0, "api_disabled")`） | 已接 |
-| `captureApp` | `g_uia && g_startup_ok`；目标 RID > 自身 | `null` | `0x18002e320`；完整性 `0x18002d88f` | 已接 |
-| `activateApplication` | `g_startup_ok`；自身 RID 已读到且目标 RID > 自身 | `false` | `0x180046edf`；完整性 `0x180046a5f` | 已接 |
-| `restoreForegroundWindow` / `activateWindow` | `g_startup_ok` | `false` | `0x1800474dd` / `0x180047d42` | 已接 |
-| `activateApplicationByAumid` | `g_startup_ok` | `null` | `0x18001f5e1` | 已接 |
-| `getForegroundRootWindowId` | `g_startup_ok` | `Number(0)` | `0x180046fc9` | 已接 |
-| `elementValueReadAsync` / `hitTestInvokeAtPointAsync` / `invokeAcceleratorAsync` | `g_uia && g_startup_ok` | `null` | `0x18003af4e` / `0x180030c59` / `0x18003a3fe` | **本批未接**（随 W14 重写 Worker 时接） |
-| `enumerateSurfacesForFrame` | `g_uia && g_startup_ok` | `null`（经 `startupError` 同款 env-null 辅助函数 `0x1800025f0`） | `0x1800281e7` | **本批未接** |
-| `setValueReadbackAsync` / `elementPatternCallAsync` | `g_uia && g_startup_ok` | 未核实（短路值经辅助函数 `0x180010f10`，未解析） | `0x18003bf27` / `0x180036a40` | **本批未接** |
+| 导出                                                                             | 官方门禁                                                     | 短路返回                                                         | 证据（跳转目标首个 N-API 调用）                                                                                                  | W11 状态                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `isTrusted` / `probeAccessibility`                                               | `g_uia && g_startup_ok`                                      | `false`                                                          | `0x18001ca70`                                                                                                                    | 已接                                    |
+| `isInteractiveSession`                                                           | `g_startup_ok`                                               | `false`                                                          | `0x18001cb40`                                                                                                                    | 已接                                    |
+| `startupError`                                                                   | `g_startup_ok`                                               | 错误串 / `null`                                                  | `0x18001cc00`                                                                                                                    | 已接                                    |
+| `probeAccessibilityStatus`                                                       | 同上                                                         | `{ok:false, axError:"api_disabled"}`                             | `0x18001ceb0`                                                                                                                    | 已接                                    |
+| `screenCaptureStatus`                                                            | `IsWgcCaptureRuntimeReady()`；未就绪时按 `g_startup_ok` 分流 | `"unknown"` / `"denied"`                                         | `0x18001d170`                                                                                                                    | 已接（W12，见 §8.1）                    |
+| `isScreenCaptureSupported`                                                       | `IsWgcCaptureRuntimeReady()`                                 | `false`                                                          | `0x18006fe00`                                                                                                                    | 已接（W12，见 §8.1）                    |
+| `listApplications` / `applicationInfo` / `applicationInfoByAumid`                | `g_uia && g_startup_ok`                                      | `null`                                                           | `0x18001e5d8` / `0x18001e9f9` / `0x18001f0f5`                                                                                    | 已接                                    |
+| `listWindows`                                                                    | `g_uia && g_startup_ok`（先于参数校验）                      | `null`                                                           | `0x18002282f`                                                                                                                    | 已接                                    |
+| `readElement` / `winAxElementFromToken` / `elementAtPoint` / `getWindowId`       | `g_uia && g_startup_ok`                                      | `null`                                                           | `0x18002e6d3` / `0x18002ed08` / `0x18002f372` / `0x18003b41f`                                                                    | 已接                                    |
+| `performAction` / `setValue` / `selectText` / `setFocused` / `scrollElement`     | `g_uia && g_startup_ok`（先于参数校验）                      | `{ok:false, axError:"api_disabled"}`                             | `0x18003c7f1` / `0x18003c9d2` / `0x18003d368` / `0x18003cf54` / `0x18003da35`（均为 `0x180010f10(out, env, 0, "api_disabled")`） | 已接                                    |
+| `captureApp`                                                                     | `g_uia && g_startup_ok`；目标 RID > 自身                     | `null`                                                           | `0x18002e320`；完整性 `0x18002d88f`                                                                                              | 已接                                    |
+| `activateApplication`                                                            | `g_startup_ok`；自身 RID 已读到且目标 RID > 自身             | `false`                                                          | `0x180046edf`；完整性 `0x180046a5f`                                                                                              | 已接                                    |
+| `restoreForegroundWindow` / `activateWindow`                                     | `g_startup_ok`                                               | `false`                                                          | `0x1800474dd` / `0x180047d42`                                                                                                    | 已接                                    |
+| `activateApplicationByAumid`                                                     | `g_startup_ok`                                               | `null`                                                           | `0x18001f5e1`                                                                                                                    | 已接                                    |
+| `getForegroundRootWindowId`                                                      | `g_startup_ok`                                               | `Number(0)`                                                      | `0x180046fc9`                                                                                                                    | 已接                                    |
+| `elementValueReadAsync` / `hitTestInvokeAtPointAsync` / `invokeAcceleratorAsync` | `g_uia && g_startup_ok`                                      | `null`                                                           | `0x18003af4e` / `0x180030c59` / `0x18003a3fe`                                                                                    | **本批未接**（随 W14 重写 Worker 时接） |
+| `enumerateSurfacesForFrame`                                                      | `g_uia && g_startup_ok`                                      | `null`（经 `startupError` 同款 env-null 辅助函数 `0x1800025f0`） | `0x1800281e7`                                                                                                                    | **本批未接**                            |
+| `setValueReadbackAsync` / `elementPatternCallAsync`                              | `g_uia && g_startup_ok`                                      | 未核实（短路值经辅助函数 `0x180010f10`，未解析）                 | `0x18003bf27` / `0x180036a40`                                                                                                    | **本批未接**                            |
 
 `listWindows(0)`：官方 `pid <= 0` 返回空数组（`0x180022608`），本仓一致。
 
@@ -298,7 +299,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 7.9 有意边界与本批未闭合项
 
-1. `screenCaptureStatus` / `isScreenCaptureSupported` 仅接入 `g_startup_ok` 联动；WGC 就绪判定（官方 `0x18006fbf0`）与「传参返回 `"unknown"` / `false`」的 W10 既有行为留给 W12 一并收敛。
+1. （已由 W12 收敛，见 §8.1）`screenCaptureStatus` / `isScreenCaptureSupported` 已接入完整 `IsWgcCaptureRuntimeReady()` 门禁并移除传参分支。
 2. `elementValueReadAsync` / `hitTestInvokeAtPointAsync` / `invokeAcceleratorAsync` / `enumerateSurfacesForFrame` 官方同样受 `g_uia && g_startup_ok` 门禁且短路为 `null`（见 §7.3 证据列），`setValueReadbackAsync` / `elementPatternCallAsync` 受同一门禁但短路值未核实；以上本批均未接，随 W14 重写 Worker 时一并处理（属台账 101 的 W14 DIFF 组）。
 3. `activateWindow` 的完整性门禁（`0x18004792c`）未接；`activateApplication` 的选窗仍为 W10 的枚举首窗（官方为前台优先 + 主窗口选择）。
 4. （已由第二轮复核修复取代）COM 改为按 env、按线程配对，全局资源仅在最后一个活跃 env 退出时回收，见 §2.3。注意官方语义：`g_startup_ok` 为进程级粘滞位，同进程内任一 env 的启动失败会令其余 env 的 AX 面一并 `api_disabled`（本仓与官方一致，未做隔离）。
@@ -308,33 +309,294 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 7.10 独立复核修复记录（W11 启动态底座）
 
-| # | 复核发现 | 根因 | 修复 | 可观测行为 |
-| --- | --- | --- | --- | --- |
-| 1 | 对以 `rt:` 登记的活跃元素传入合成 `ptr:<任意 pid>:<HEX>`，`winAxElementFromToken` 越权返回 `{ok:true, element}` | `LookupElementByPointer` 按裸指针全表扫描 `g_element_lru`，且不校验 pid；`ptr:` 被当成可反解为指针的引用形态 | 删除 `LookupElementByPointer` / `ParsePtrRef` / `RefData::element_ptr` 及全部指针反查分支；新增统一入口 `ResolveElementByRefString`（§7.8） | 合成 `ptr:` token（含带 `:generation:`）→ `{ok:false, reason:"token_unknown"}`；`readElement` / `getWindowId` → `null`；`performAction` / `setValue` → `invalid_element`；`selectText` → `illegal_argument` |
-| 2 | 真正的 `ptr:` 降级条目以宿主键查询时 pid 恒被解析为 0，活跃条目被误判陈旧并摘除 | 宿主键 pid 解析硬编码 `find(':', 3)` / `substr(3, …)`，只对 3 字符前缀 `rt:` 成立 | 按首冒号 / 次冒号解析 pid；`ptr:` 键以键内指针验活 | `ptr:` 宿主键（剥离代次）连续查询均命中且条目不被摘除；`readElement(ptr 宿主键)` 的 `ownerPid` 正确 |
-| 2' | Session 0 下 `cursorPoint` 返回 `{x:0,y:0}` | 忽略 `GetCursorPos` 的 `BOOL` 返回值 | 失败即返回 `null`（官方 `0x18001d270`） | `GetCursorPos` 失败 → `null`；成功 → `{x, y}` |
-| 3（自查） | `rt:` 元素销毁后按宿主键查询会触发 use-after-free（SIGSEGV） | `EraseElementLocked` 以 `const iterator&` 接收 `g_element_by_ref` 节点内的迭代器，首句 `erase` 该节点后引用悬空 | 迭代器按值传递，键串先拷出 | 陈旧条目被摘除后返回 `nullptr`，进程不崩溃；随后同宿主键的完整 ref 亦不再命中 |
+| #         | 复核发现                                                                                                        | 根因                                                                                                            | 修复                                                                                                                                        | 可观测行为                                                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1         | 对以 `rt:` 登记的活跃元素传入合成 `ptr:<任意 pid>:<HEX>`，`winAxElementFromToken` 越权返回 `{ok:true, element}` | `LookupElementByPointer` 按裸指针全表扫描 `g_element_lru`，且不校验 pid；`ptr:` 被当成可反解为指针的引用形态    | 删除 `LookupElementByPointer` / `ParsePtrRef` / `RefData::element_ptr` 及全部指针反查分支；新增统一入口 `ResolveElementByRefString`（§7.8） | 合成 `ptr:` token（含带 `:generation:`）→ `{ok:false, reason:"token_unknown"}`；`readElement` / `getWindowId` → `null`；`performAction` / `setValue` → `invalid_element`；`selectText` → `illegal_argument` |
+| 2         | 真正的 `ptr:` 降级条目以宿主键查询时 pid 恒被解析为 0，活跃条目被误判陈旧并摘除                                 | 宿主键 pid 解析硬编码 `find(':', 3)` / `substr(3, …)`，只对 3 字符前缀 `rt:` 成立                               | 按首冒号 / 次冒号解析 pid；`ptr:` 键以键内指针验活                                                                                          | `ptr:` 宿主键（剥离代次）连续查询均命中且条目不被摘除；`readElement(ptr 宿主键)` 的 `ownerPid` 正确                                                                                                         |
+| 2'        | Session 0 下 `cursorPoint` 返回 `{x:0,y:0}`                                                                     | 忽略 `GetCursorPos` 的 `BOOL` 返回值                                                                            | 失败即返回 `null`（官方 `0x18001d270`）                                                                                                     | `GetCursorPos` 失败 → `null`；成功 → `{x, y}`                                                                                                                                                               |
+| 3（自查） | `rt:` 元素销毁后按宿主键查询会触发 use-after-free（SIGSEGV）                                                    | `EraseElementLocked` 以 `const iterator&` 接收 `g_element_by_ref` 节点内的迭代器，首句 `erase` 该节点后引用悬空 | 迭代器按值传递，键串先拷出                                                                                                                  | 陈旧条目被摘除后返回 `nullptr`，进程不崩溃；随后同宿主键的完整 ref 亦不再命中                                                                                                                               |
 
 **复验方式与边界**：本机无 Windows 工具链，除 `clang -fsyntax-only` + Windows SDK 桩头语义编译外，另以「真实 `src/win` TU（8 个）+ 可控 Win32/COM 假实现」链接成可 `dlopen` 插件，在 macOS Node 中逐场景调用真实导出并断言（交互会话、前台切换、Session 0、COM 套间冲突 / 失败、非 `default` 桌面、桌面句柄为空、`UOI_NAME` 失败、会话号查询失败、CUIAutomation 创建失败、DPI 四分支、相对完整性、陈旧摘除），并以突变体验证断言有效（分别重新注入缺陷 1、2、2' 与自查缺陷 3，各自恰在对应断言处失败）。该复验覆盖的是控制流与返回形态，不替代 MSVC `/W4 /permissive-` 实编、`check-win-pe-baseline --stage=w11` 与真机双端探针。
 
 ### 7.11 独立复核修复记录（第二轮）
 
-| # | 复核发现 | 官方证据 | 修复 | 可观测行为 |
-| --- | --- | --- | --- | --- |
-| 1 | `captureApp` 对负 pid 强转 `DWORD` 继续枚举；显式传入 number 第二参校验失败后静默回落主窗口 | `0x18002d826`：`test ebx,ebx; jg` 否则 `napi_get_null`；`0x18002da46` / `0x18002da7b` 均为 `napi_get_null` | `pid <= 0` 即返回 `null`；number 第二参任一校验失败即返回 `null`；只有未传/非 number 第二参才走主窗口选择 | `captureApp(0)`、`captureApp(-5)` → `null`；`captureApp(pid, <不可见/属其它 pid/非窗口/0/非整数/NaN/超 2^53-1>)` → `null`；`captureApp(pid, undefined)` → 主窗口 |
-| 2 | `TryGetPackagedAumid` 只校验 `!` 之后的后缀；`MakeWindowEntry` 直接取原始 AUMID；`AppEntryToJs` 对空映像路径输出 `bundle_id: ""`（同类缺口：`applicationInfoByAumid` 以原始 AUMID 匹配并输出） | `0x18000ca61–0x18000cab1` 自 `data()` 起遍历整个字符串；`0x180010114` 调 `TryGetPackagedAumid`，`0x1800101cb` 非打包 `aumid` 为 `null`；`0x18000ffde` 空路径 `napi_get_null` | 整串逐字符校验；`MakeWindowEntry` 仅以打包标识填充 `aumid`；空 `exe_path` → `bundle_id: null`；`applicationInfoByAumid` 改为仅以打包标识匹配并经入口构造器输出 | `listApplications` / `applicationInfo` / `captureApp.app`：含路径或空格的 AUMID → `aumid: null`；受限进程 → `bundle_id: null`；`applicationInfoByAumid("<Win32 自设 AUMID>")` → `null` |
-| 3 | `CleanupAddon` 以进程级标志配对 COM、持锁 Release、无活跃 env 引用计数 | （设计层缺陷；官方钩子 `0x180054e90` 仅析构钩子对象） | per-env `EnvCleanupCtx` 按线程配对；`g_active_envs` 仅末 env 回收全局资源；全部 COM Release 移出锁外（§2.3） | 主 env + Worker env 并发：Worker 退出后主 env 的 AX 面与元素缓存不受影响；STA 工作线程的 env 退出时不调用 `CoUninitialize`，主线程恰 1 次；无锁内重入死锁 |
-| 4 | 5 个 UIA 操作导出未接启动门禁；`selectText` 以 `ParseRef` 误拒合法 `ptr:` 降级 ref | `performAction` `0x18003c7f1`、`setValue` `0x18003c9d2`、`selectText` `0x18003d368`、`setFocused` `0x18003cf54`、`scrollElement` `0x18003da35`：先于参数校验调 `0x180010f10(out, env, 0, "api_disabled")` | 入口先 `IsUiaReady()`；`selectText` 的形态判定改为「`rt:` 可解析或 `ptr:` 结构合法（pid 非零）」 | 启动失败态下 5 导出（含无参调用）统一 `{ok:false, axError:"api_disabled"}`；交互会话下合法 `ptr:` ref 的 `selectText` 不再返回 `illegal_argument` |
+| #   | 复核发现                                                                                                                                                                                       | 官方证据                                                                                                                                                                                                  | 修复                                                                                                                                                           | 可观测行为                                                                                                                                                                             |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `captureApp` 对负 pid 强转 `DWORD` 继续枚举；显式传入 number 第二参校验失败后静默回落主窗口                                                                                                    | `0x18002d826`：`test ebx,ebx; jg` 否则 `napi_get_null`；`0x18002da46` / `0x18002da7b` 均为 `napi_get_null`                                                                                                | `pid <= 0` 即返回 `null`；number 第二参任一校验失败即返回 `null`；只有未传/非 number 第二参才走主窗口选择                                                      | `captureApp(0)`、`captureApp(-5)` → `null`；`captureApp(pid, <不可见/属其它 pid/非窗口/0/非整数/NaN/超 2^53-1>)` → `null`；`captureApp(pid, undefined)` → 主窗口                       |
+| 2   | `TryGetPackagedAumid` 只校验 `!` 之后的后缀；`MakeWindowEntry` 直接取原始 AUMID；`AppEntryToJs` 对空映像路径输出 `bundle_id: ""`（同类缺口：`applicationInfoByAumid` 以原始 AUMID 匹配并输出） | `0x18000ca61–0x18000cab1` 自 `data()` 起遍历整个字符串；`0x180010114` 调 `TryGetPackagedAumid`，`0x1800101cb` 非打包 `aumid` 为 `null`；`0x18000ffde` 空路径 `napi_get_null`                              | 整串逐字符校验；`MakeWindowEntry` 仅以打包标识填充 `aumid`；空 `exe_path` → `bundle_id: null`；`applicationInfoByAumid` 改为仅以打包标识匹配并经入口构造器输出 | `listApplications` / `applicationInfo` / `captureApp.app`：含路径或空格的 AUMID → `aumid: null`；受限进程 → `bundle_id: null`；`applicationInfoByAumid("<Win32 自设 AUMID>")` → `null` |
+| 3   | `CleanupAddon` 以进程级标志配对 COM、持锁 Release、无活跃 env 引用计数                                                                                                                         | （设计层缺陷；官方钩子 `0x180054e90` 仅析构钩子对象）                                                                                                                                                     | per-env `EnvCleanupCtx` 按线程配对；`g_active_envs` 仅末 env 回收全局资源；全部 COM Release 移出锁外（§2.3）                                                   | 主 env + Worker env 并发：Worker 退出后主 env 的 AX 面与元素缓存不受影响；STA 工作线程的 env 退出时不调用 `CoUninitialize`，主线程恰 1 次；无锁内重入死锁                              |
+| 4   | 5 个 UIA 操作导出未接启动门禁；`selectText` 以 `ParseRef` 误拒合法 `ptr:` 降级 ref                                                                                                             | `performAction` `0x18003c7f1`、`setValue` `0x18003c9d2`、`selectText` `0x18003d368`、`setFocused` `0x18003cf54`、`scrollElement` `0x18003da35`：先于参数校验调 `0x180010f10(out, env, 0, "api_disabled")` | 入口先 `IsUiaReady()`；`selectText` 的形态判定改为「`rt:` 可解析或 `ptr:` 结构合法（pid 非零）」                                                               | 启动失败态下 5 导出（含无参调用）统一 `{ok:false, axError:"api_disabled"}`；交互会话下合法 `ptr:` ref 的 `selectText` 不再返回 `illegal_argument`                                      |
 
 **复验**：沿用 §7.10 的可执行复验台，场景扩至 19 个（新增多环境：主 env + 同进程 Worker env；Worker 为 STA 套间冲突线程），并给假对象的 `Release()` 加重入探针（回调需要获取同一把锁的真实导出），使「锁内 Release」表现为可被超时检出的自死锁。突变体验证：对本轮四项分别重新注入缺陷，各自恰在对应断言处失败。
 
 ### 7.12 W11 第 1 轮真机验收修复记录（x64 + arm64 双端）
 
-| # | 验收差异 / 回归 | 官方证据 | 修复 | 预期可观测收敛 |
-| --- | --- | --- | --- | --- |
-| A | `readElement/ref-no-generation` 与 `winAxElementFromToken/real-rt-ref-no-generation`（W11 真回归）：去掉 `:generation:<n>` 的 ref 仍被解析 | `0x18000c3a0`（9 处调用点共用）：仅按完整 ref 字符串做精确哈希查表 + `get_CurrentProcessId > 0` 验活，无宿主键回落亦无树遍历回退 | 移除 `g_element_by_host`、`LookupElementByHostKey`、`ResolveRefToElement`；`ResolveElementByRefString` 直接委派 `LookupElementRef`（精确查表 + 锁外 `get_CurrentProcessId > 0` 验活，陈旧则锁内剪接、锁外析构） | 无代次 ref 在 `readElement` 返 `null`、`winAxElementFromToken` 返 `{ok:false, reason:"token_unknown"}`（`winAxElementRelease` 返 `false`），消除全部 W11 回归 |
-| B | Session 1 `listWindows(explorer=1352)` 纳入 `0×0` 壳窗（hwnd 65850 `ApplicationManager_ImmersiveShellWindow`）且 `captureApp(explorer=1352)` 未返 `null`（`startup-state` 28/30） | `0x1800753d0`（`TryGetValidWindowRect`：DWMWA 优先、回退 `GetWindowRect`，宽高均须严格 `> 0`）；`0x1800104f0`（`BuildWindowObject`：失败置 `skip=true`、空标题 `null`、`main`=`win_pid==fg_pid`、`focused`=`hwnd==fg`）；`0x18002255a` `listWindows` 走 `EnumVisibleAppWindows` + `BuildWindowObject`；`0x18002df70` `captureApp` 在 `skip==true` 时返 `null`；`applicationInfo` 不走此过滤 | 新增 `TryGetValidWindowRect`、`BuildWindowObject`；`ListWindows` 改用 `EnumVisibleAppWindows` + `BuildWindowObject`（跳过 `skip`）；`CaptureApp` 在 `skip` 时直接返 `null` | `listWindows(explorer)` → `[]`、`captureApp(explorer)` → `null`、`applicationInfo(explorer)` 仍报 `window_id: 65850`；S1 `startup-state` 30/30 |
-| C1 | `captureApp/foreground-pid` 的 `elements[1..3]` 为 `Pane`（0 动作）而非官方的 `TitleBar` / `Button`（各 1 动作） | `0x18002db84` 调 `get_RawViewWalker`；`0x18002dc50–0x18002de60` 为 **DFS 栈**（`FirstChild`→`NextSibling` 依次压栈、`pop_back` 出栈，上限 `visited < 1600`、`elements < 400`） | `CaptureApp` 树遍历由 BFS 队列改为 DFS 栈（同 `1600`/`400` 上限，节点引用移交栈且收尾全释放） | 窗尾 `TitleBar` 及其关闭/最大化按钮与官方同序先出 |
-| C2 | `elementAtPoint/explorer-grid` 16/56 步 `$.value` 两侧 str ↔ null 反向 | `0x18000dec0` 三层读值：`ValuePattern` → `TextPattern::DocumentRange::GetText(-1)` → `LegacyIAccessible::get_CurrentValue`（非空 BSTR 指针即返、不降级）；`0x18000f642` 空串输出 `null` | 新增 `ReadElementValue` 三层读值，`ElementToJs` 空串输出 `null` | 无 `ValuePattern` 元素可回退读出文本；空值 `ValuePattern` 统一输出 `null` |
-| C3 | `readElement` 4 个真实元素用例的 `actions` / `editable` / `has_menu` 差异（`AXSetSelected` vs `AXToggle`、缺 `AXExpand`/`AXCollapse`/`LegacyIAccessible`、只读 Edit 报 `editable:true`、`has_menu` 恒 `false`） | `0x18000eef0–0x18000efa9`（`editable` = `ValuePattern.IsReadOnly==FALSE` 且 role ∈ `{Edit,Document,ComboBox,Spinner}`）；`0x18000e0f0`（8 项 Pattern 顺序 + `LegacyIAccessible.DefaultAction` 补 `AXPress`）；`0x18000fa26–0x18000fab5`（`has_menu` = 含 `AXExpand` 或 `AXShowMenu`）；`0x18003c650` `PerformAction` | 对齐 `ActionsOfElement`、`editable`、`has_menu` 与 `PerformAction`（`AXPress` 含 LegacyIAccessible `DoDefaultAction` 回退，`AXToggle`/`AXSelect`/`AXExpand`/`AXCollapse`/`AXScrollIntoView`） | 4 个 `readElement` 真实元素用例逐键逐项对齐 |
+| #   | 验收差异 / 回归                                                                                                                                                                                                 | 官方证据                                                                                                                                                                                                                                                                                                                                                                                    | 修复                                                                                                                                                                                                            | 预期可观测收敛                                                                                                                                                |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | `readElement/ref-no-generation` 与 `winAxElementFromToken/real-rt-ref-no-generation`（W11 真回归）：去掉 `:generation:<n>` 的 ref 仍被解析                                                                      | `0x18000c3a0`（9 处调用点共用）：仅按完整 ref 字符串做精确哈希查表 + `get_CurrentProcessId > 0` 验活，无宿主键回落亦无树遍历回退                                                                                                                                                                                                                                                            | 移除 `g_element_by_host`、`LookupElementByHostKey`、`ResolveRefToElement`；`ResolveElementByRefString` 直接委派 `LookupElementRef`（精确查表 + 锁外 `get_CurrentProcessId > 0` 验活，陈旧则锁内剪接、锁外析构） | 无代次 ref 在 `readElement` 返 `null`、`winAxElementFromToken` 返 `{ok:false, reason:"token_unknown"}`（`winAxElementRelease` 返 `false`），消除全部 W11 回归 |
+| B   | Session 1 `listWindows(explorer=1352)` 纳入 `0×0` 壳窗（hwnd 65850 `ApplicationManager_ImmersiveShellWindow`）且 `captureApp(explorer=1352)` 未返 `null`（`startup-state` 28/30）                               | `0x1800753d0`（`TryGetValidWindowRect`：DWMWA 优先、回退 `GetWindowRect`，宽高均须严格 `> 0`）；`0x1800104f0`（`BuildWindowObject`：失败置 `skip=true`、空标题 `null`、`main`=`win_pid==fg_pid`、`focused`=`hwnd==fg`）；`0x18002255a` `listWindows` 走 `EnumVisibleAppWindows` + `BuildWindowObject`；`0x18002df70` `captureApp` 在 `skip==true` 时返 `null`；`applicationInfo` 不走此过滤 | 新增 `TryGetValidWindowRect`、`BuildWindowObject`；`ListWindows` 改用 `EnumVisibleAppWindows` + `BuildWindowObject`（跳过 `skip`）；`CaptureApp` 在 `skip` 时直接返 `null`                                      | `listWindows(explorer)` → `[]`、`captureApp(explorer)` → `null`、`applicationInfo(explorer)` 仍报 `window_id: 65850`；S1 `startup-state` 30/30                |
+| C1  | `captureApp/foreground-pid` 的 `elements[1..3]` 为 `Pane`（0 动作）而非官方的 `TitleBar` / `Button`（各 1 动作）                                                                                                | `0x18002db84` 调 `get_RawViewWalker`；`0x18002dc50–0x18002de60` 为 **DFS 栈**（`FirstChild`→`NextSibling` 依次压栈、`pop_back` 出栈，上限 `visited < 1600`、`elements < 400`）                                                                                                                                                                                                              | `CaptureApp` 树遍历由 BFS 队列改为 DFS 栈（同 `1600`/`400` 上限，节点引用移交栈且收尾全释放）                                                                                                                   | 窗尾 `TitleBar` 及其关闭/最大化按钮与官方同序先出                                                                                                             |
+| C2  | `elementAtPoint/explorer-grid` 16/56 步 `$.value` 两侧 str ↔ null 反向                                                                                                                                          | `0x18000dec0` 三层读值：`ValuePattern` → `TextPattern::DocumentRange::GetText(-1)` → `LegacyIAccessible::get_CurrentValue`（非空 BSTR 指针即返、不降级）；`0x18000f642` 空串输出 `null`                                                                                                                                                                                                     | 新增 `ReadElementValue` 三层读值，`ElementToJs` 空串输出 `null`                                                                                                                                                 | 无 `ValuePattern` 元素可回退读出文本；空值 `ValuePattern` 统一输出 `null`                                                                                     |
+| C3  | `readElement` 4 个真实元素用例的 `actions` / `editable` / `has_menu` 差异（`AXSetSelected` vs `AXToggle`、缺 `AXExpand`/`AXCollapse`/`LegacyIAccessible`、只读 Edit 报 `editable:true`、`has_menu` 恒 `false`） | `0x18000eef0–0x18000efa9`（`editable` = `ValuePattern.IsReadOnly==FALSE` 且 role ∈ `{Edit,Document,ComboBox,Spinner}`）；`0x18000e0f0`（8 项 Pattern 顺序 + `LegacyIAccessible.DefaultAction` 补 `AXPress`）；`0x18000fa26–0x18000fab5`（`has_menu` = 含 `AXExpand` 或 `AXShowMenu`）；`0x18003c650` `PerformAction`                                                                        | 对齐 `ActionsOfElement`、`editable`、`has_menu` 与 `PerformAction`（`AXPress` 含 LegacyIAccessible `DoDefaultAction` 回退，`AXToggle`/`AXSelect`/`AXExpand`/`AXCollapse`/`AXScrollIntoView`）                   | 4 个 `readElement` 真实元素用例逐键逐项对齐                                                                                                                   |
 
+---
+
+## 8. W12：WGC 截图引擎、复合截图与 STA 图标提取
+
+本批全量重写 `src/win/screen_capture_win.cc` 并在 `src/win/ax_win_shared.h` 增补 `WgcCaptureError` / `WgcCaptureErrorName` / `MapWgcHresultToError` / `IsWgcCaptureRuntimeReady` 声明，使 8 个截图与图标导出对齐官方 ZCode 4.0.0 x64/arm64 行为并收敛 PE 12-DLL 导入红线（`SHELL32.dll` 严格 2 项、`ole32.dll` 引入 `CoCreateFreeThreadedMarshaler`）。
+
+### 8.1 运行时就绪门禁（`IsWgcCaptureRuntimeReady`）
+
+- **官方锚点**：`IsWgcCaptureRuntimeReady`（`0x18006fbf0–0x18006fdf7`）、`isScreenCaptureSupported`（`0x18006fe00`）、`screenCaptureStatus`（`0x18001d170–0x18001d267`）。
+- **检查链路（全部短路为 `false`，WinRT 调用统一 `try/catch(...)` 兜底不逃逸）**：
+  1. `!g_shutting_down.load(acquire)`；
+  2. `IsInputDesktopDefault()`（`OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS)` + `UOI_NAME == L"default"`，Session 0 / UAC 安全桌面 / 屏保直接 `false`）；
+  3. `GetForegroundWindow()` 非空、属主 `pid != 0` 且 `!IsLockScreenOrLogonProcess(pid)`；
+  4. `GraphicsCaptureSession::IsSupported() == true`；
+  5. `winrt::get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()` 非空（与官方 `0x18006fbf0` 一致，不在同步探测中创建 D3D11 设备，避免 JS 轮询反复建/毁 GPU 设备）。
+- **导出映射**：
+  - `isScreenCaptureSupported()`：直返 `IsWgcCaptureRuntimeReady()`（忽略额外实参）；
+  - `screenCaptureStatus()`：就绪返 `"granted"`；否则 `g_startup_ok ? "unknown" : "denied"`（Session 0 启动失败态返 `"denied"`，锁屏/安全桌面返 `"unknown"`）。
+
+### 8.2 `screenCaptureProbeWindows`（窗口探针修复）
+
+- **官方锚点**：`0x1800228c0`。
+- 挂载 `ScopedDpiAwareness`，通过 `EnumWindows` 遍历全部可见、非 cloaked（`DynamicDwmGetWindowAttribute(kDwmwaCloaked)`）、非最小化顶层窗口（不过滤 `WS_EX_TOOLWINDOW`，以覆盖浮层/菜单/popup），校验 `TryGetValidWindowRect` 且 `0 < w, h <= 32768`。
+- 键集与口径：`windowId`（number）、`ownerPid`（number）、`layer`（`WS_EX_TOPMOST` 置位为 `1`，否则 `0`）、`ownerBundleId`（空路径输出 `null`）、`ownerName`（空串输出 `null`）、`ownerActive`（`pid == fg_pid`）、`acceptsLeftMouseDown`（`(ex & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) != (WS_EX_LAYERED | WS_EX_TRANSPARENT)`，精确对齐官方 `0x80020` 掩码）、`title`（`WindowTextOf`，空标题输出 `null`）、`bounds`（`{x, y, width, height}`）、`onScreen`（`true`）。
+
+### 8.3 事件驱动 WGC 引擎、`MapWgcHresultToError` 与 `ScreenCaptureWorker`
+
+- **官方锚点**：`MapWgcHresultToError`（`0x180069b70`）、错误名跳转表（`0x18006c430`）、`CreateCaptureDevice`（`0x180069bb0`）、单帧捕获（单路 `0x18006b6c0` / `0x18006a5b0`，复合路 `0x18006ad30` / `0x18006a9c0`）、目标强校验（`0x1800698c0`）、路径规范化（`0x180068e20`）、`captureMonitorPngAsync`（`0x18006fec0` / `0x18006f700`）、`captureWindowPngVerifiedAsync`（`0x180070060` / `0x18006f8c0`）、`ScreenCaptureWorker::OnOK/OnError`（`0x18006ef00` / `0x18006f6c0`）、Execute 捕获 funclet（单路 `0x18009d0ac` / `0x18009d0dd`，复合路 `0x18009cca8` / `0x18009ccdb`）。
+- **并发与套间**：具名 `ScreenCaptureWorker` 继承 `SafeAsyncWorker`（自动挂载 `ScopedDpiAwareness` 与全异常捕获），在 MTA（`ScopedComInit(COINIT_MULTITHREADED)`）执行；共享模块级 `std::timed_mutex` 并发门禁（`try_lock_for(250ms)` 失败返 `"busy"`，官方 `0x1800c3ee0`）；入口顺序 `g_shutting_down → 2` → 门禁 `→ 3` → `CoInitializeEx` 失败 `→ 2` → `IsWgcCaptureRuntimeReady()` 为假 `→ 1`。
+- **设备创建**（任务局部 `CaptureDevice`，官方 `0x180069bb0`）：`D3D11CreateDevice(nullptr, HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT(0x20), {11_1, 11_0, 10_1, 10_0}, D3D11_SDK_VERSION)`，失败以 WARP 回退；经 `IDXGIDevice` QI + `d3d11!CreateDirect3D11DeviceFromDXGIDevice` 封装 `IDirect3DDevice`（不依赖 `dxgi.lib`）。设备不缓存于进程级，随任务结束整体释放；映射结果为 `"device_lost"` 时先 `Reset()` 再结算，确保后续取帧不复用失活设备。
+- **错误分流契约（两条路径，逐分支对齐官方）**：
+  1. **返回 false 的失败**——原生 COM/D3D 调用失败（`GetInterface` / `CreateTexture2D` / `Map`）、`Item.Size` 非法、`Item.Closed`、`g_shutting_down`、2000ms 超时、到期仍无帧。单路以具体码结算（`too_large` / `target_changed` / `unavailable` / `timeout` / `MapHresult(hr)`）；复合路 root 一律记 9 `capture_failed`（`0x18006df36`）、popup 一律记 `gap("capture_failed")`（`0x18006e0ef`），均不采用内部细分码。
+  2. **穿出的 `winrt::hresult_error`**——全部 C++/WinRT `check_hresult` 调用：`interop->CreateForWindow/CreateForMonitor`（`0x18006a020` / `0x18006f7e5`→`0x18006f8b8`）、`CreateFreeThreaded`、`CreateCaptureSession`、`StartCapture`、`TryGetNextFrame`、`ContentSize`、`Surface`、`as<>`。官方由 Execute 的 `catch (const hresult_error&)` 以 `error = MapHresult(e.code())` 结算整次任务（`catch (...)` → 9）；本仓由 `SafeAsyncWorker` 捕获后经 `OnWinrtError` 做同一映射。node-addon-api `SetError` 路径的 `OnError` 恒为 9（`0x18006ddb0` / `0x18006f6c0`）。
+  3. `MapHresult` 只按 HRESULT 本身映射（DXGI `0x887A0005..7` → `device_lost`、`E_ACCESSDENIED` → `unavailable`、`E_INVALIDARG` → `invalid_target`、其余 → `capture_failed`）。官方全映像 0 处调用 `ID3D11Device::GetDeviceRemovedReason`（vtbl 槽 `0x138`），不得额外改写失败原因。
+- **事件驱动取帧**：`Direct3D11CaptureFramePool::CreateFreeThreaded(device, B8G8R8A8UIntNormalized, 2, size)`，注册 `FrameArrived` 与 `Item.Closed` lambda 委托（引入 `ole32.dll!CoCreateFreeThreadedMarshaler`），以 `condition_variable::wait_until`（总超时 2000ms，50ms 切片感知 `g_shutting_down`）阻塞等待，彻底废除主线程 `Sleep(15)` 轮询；会话回收由 RAII 守卫在正常返回与异常穿出两条路径上按「撤销 FrameArrived → 撤销 Closed → 关闭会话 → 关闭帧池」执行。输出宽高恒等于 `ContentSize`，逐行紧拷贝 BGRA。
+- **维度上限**（`Item.Size` 与 `ContentSize` 同口径）：`w <= 0 || h <= 0 || w > 16384 || h > 16384 || w * h > 33554432` 一律 `"too_large"`（官方 `0x18006b72a–0x18006bdd7` 全部跳同一分支记 7）。
+- **PNG 编码**：仅走 WIC（`Initialize(NoCache)` → `CreateNewFrame` → `SetSize` → `SetPixelFormat(32bppBGRA)` → `WritePixels` → 双 `Commit`），长度取 `GlobalSize(HGLOBAL)`（官方 `0x18006a4e5`，非 `IStream::Stat`）且须在 `[1, 0x80000000]` 内，失败返 `"encode_failed"`；旧存储块 PNG 回退已删除。
+- **10 态错误码（与 `windowsScreenCapture.ts` 逐字一致）**：`unsupported`、`unavailable`、`busy`、`timeout`、`invalid_target`、`target_changed`、`too_large`、`device_lost`、`capture_failed`、`encode_failed`。
+- **单路执行顺序**：`ValidateRootWindow`（失败 `→ invalid_target`）→ `CreateForWindow`（失败按 `MapHresult`）→ 设备创建 → 取帧 → 编码 → 截后复验（卸载 / 校验失败 / 矩形漂移 `→ target_changed`）；显示器路径为 `EnumDisplayMonitors` 精确匹配 LTRB（失败 `→ invalid_target`）→ `CreateForMonitor` → 设备 → 取帧 → 编码 → 重枚举同一 `HMONITOR`（漂移 `→ target_changed`）。
+- **窗口目标强校验（`ValidateRootWindow`，官方 `0x1800698c0`）**：`IsWindow` → `pid != 0` 且非自身进程 → 属主 `pid` 一致 → `!IsLockScreenOrLogonProcess(pid)` → `OpenProcess(0x1000)` 与两侧完整性 RID 均读取成功且 `targetRid <= selfRid` → `!IsIconic && IsWindowVisible` → 映像路径非空且规范化后一致 → `TryGetValidWindowRect` 及可选期望矩形一致。规范化（`0x180068e20`）：串长 `>= 4` 且首字符为 `\` 或 `?` 时擦除前 4 字符；`/` → `\`；逐字符 `towlower`；映像路径为空直接判否（`0x180069a07 → 0x180069a84`）。
+
+### 8.4 复合截图 `captureWindowPngCompositeAsync` 与 `ScreenCaptureCompositeWorker`
+
+- **官方锚点**：入口校验（`0x1800703d0`）、Execute 包装（`0x18006c780`，与单路相同的门禁/COM/就绪顺序）、Worker 执行（`0x18006ddf0`）、预乘 alpha 叠绘（`0x18006b470`）、`OnOK` 序列化（`0x18006c9d0`）、`OnError`（`0x18006ddb0`，恒 9）。
+- **同步参数校验**：入参须为 `{ root: { windowId, pid, expectedCanonicalBundleId, expectedBounds }, popups: [{ windowId, pid, expectedBounds }, ...] }`（`popups.length <= 64`）；任何非法参数返回 `Promise.resolve({ ok: false, error: "invalid_target" })`（与官方 `0x18006c460` / `0x1800703d0` 一致）。
+- **执行链路**：门禁与就绪通过后 `ValidateRootWindow(root)`（失败 `→ invalid_target`，`0x18006de85`）→ 设备创建（失败按 `MapHresult`）→ root `CreateForWindow`（失败按 `MapHresult` 整帧失败）→ root 取帧（返回 false 一律 `→ capture_failed`，`0x18006df36`）→ popup 循环（`0x18006df90–0x18006e41c`，循环内无 `g_shutting_down` 检查）→ 截后统一复验 → 合成 → 编码。
+- **popup 循环逐分支契约**：
+
+  | 条件                                                                  | 官方分支                                                        | 结果                                                                                    |
+  | --------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+  | `IsWindow` 为假 / 属主 pid 不符 / `!IsWindowVisible` / `IsIconic`     | `0x18006e390`                                                   | `gaps.push({window_id, reason:"invalid_target"})`，继续                                 |
+  | `TryGetValidWindowRect` 失败或与 `expectedBounds`（LTRB）不符         | `0x18006e31c`                                                   | `gaps.push({window_id, reason:"target_changed"})`，继续                                 |
+  | `interop->CreateForWindow` 返回负 HRESULT                             | `0x18006a020` `check_hresult` 抛出 → `0x18006e0ac` 调用后无判空 | **整帧失败**，错误码 = `MapHresult(hr)`（如 `E_INVALIDARG → invalid_target`），不记 gap |
+  | 取帧返回 false（`0x18006ad30`：Closed / 超时 / 卸载 / 原生 COM 失败） | `0x18006e0ef`                                                   | `gaps.push({window_id, reason:"capture_failed"})`，继续                                 |
+  | 取帧过程中 WinRT `check_hresult` 抛出                                 | 穿出循环                                                        | **整帧失败**，错误码 = `MapHresult(hr)`（`0x18009cca8`）                                |
+
+- **截后复验**：`g_shutting_down`、root `ValidateRootWindow(以截前矩形为期望)` 失败或矩形漂移、任一已截 popup 的 `IsWindow` / pid / 可见 / 非最小化 / 矩形与截时不符 → 整帧 `"target_changed"`（`0x18006e918` / `0x18006e91a`）；随后按偏移 `(popup.left - root.left, popup.top - root.top)` 对每个已截 popup 做预乘 alpha `source-over` 合成（`0x18006b470`），紧排拷贝后 WIC 编码（失败 `→ encode_failed`）。
+- **成功输出**：`{ ok: true, format: "png", data: Buffer, width, height, bounds: [x,y,w,h], captured: [{ window_id, pid, owner_bundle_id, bounds }], gaps: [{ window_id, reason }] }`；`captured` 先依次压入各已截 popup（`owner_bundle_id` 为 `QueryProcessImagePath(pid)`），最后把 root（`owner_bundle_id` 为校验记录路径）插入队首。
+- **真机实证（x64，官方侧）**：`/tmp/zcode-official-400/win-live/w1213-json/smoke/w12-x64-smoke5.json` 的 S2 / S2b / S3 中，记事本右键菜单（`#32768`）、Alt+F 菜单、查找对话框（`#32770`）三类弹窗：`expectedBounds` 与弹窗矩形一致时复合截图官方均返 `{ok:false, error:"invalid_target"}`（键集仅 `[ok, error]`）；`expectedBounds` 故意偏移时官方返 `ok:true` + `gaps:[{reason:"target_changed"}]`；pid 不符 / 弹窗已关闭 → `gaps:[{reason:"invalid_target"}]`。
+
+### 8.5 异步图标 `applicationIconPngAsync` 与 `ApplicationIconWorker`
+
+- **官方锚点**：入口（`0x1800451d0`）、Execute 包装（`0x180045020`：仅挂线程 DPI 上下文，无并发闸门、无 `g_shutting_down` 判定）、提取链（`0x180044600–0x180044e40`）、WIC HBITMAP 编码（`0x180044300`）。
+- **入口契约**：缺参或非法 `pid`（非有限正整数）同步返 `null`；合法 `pid` 投递具名 STA `ApplicationIconWorker`（`SafeAsyncWorker`，链内 `CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)` 与 `CoUninitialize` 严格配对），成功 resolve Base64 PNG 字符串、无图标或异常 resolve `null`。
+- **提取链路（单路解析名，彻底删除 `SHGetFileInfoW`）**：
+  1. AUMID 解析：`preferredHwnd` 属该 pid 时 `TryGetPackagedAumid(preferredHwnd)`；仍为空时只取 `EnumVisibleAppWindows(pid)` 的**首窗**再试一次（`0x18004469c` / `0x1800447f1`，不遍历全部窗口）。
+  2. 解析名单路选择（`0x18004483e–0x180044c6a`）：有 AUMID → `shell:AppsFolder\<aumid>`；否则映像路径为空 → 无图标；否则映像路径（已 `towlower` 小写）以 `applicationframehost.exe` 结尾（串长 `>= 0x18` 且命中位置恰为 `size - 0x18`）→ 无图标；否则 → 小写映像路径。全程只调用一次 `SHCreateItemFromParsingName`，不存在「AUMID 失败回退 exe 路径」或「窗口图标优先」的回退链。
+  3. `SHCreateItemFromParsingName(parsing, nullptr, IID_IShellItemImageFactory)` → `GetImage({32, 32}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)`（官方 `0x180044d39`，flags = `0x5`）→ `DeleteObject` 配对 → `IWICImagingFactory::CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapUseAlpha)` + `WriteSource(bitmap, nullptr)` → WIC PNG，长度取 `GlobalSize` 且须在 `[1, 0x6000]`（24 KiB）内 → Base64。
+- **非官方链路排除证据**：官方 x64 PE 导入表无任何 `DrawIcon*`；全映像 `GetClassLongPtrW` 仅 1 处（`0x1800157bb`，`GCL_STYLE`）；`SendMessageTimeoutW` 的 4 处调用均为 `WM_GETTEXTLENGTH`，无 `WM_GETICON`。故 `WM_GETICON` / `GCLP_HICON` / `DrawIconEx` 分支不属对齐实现，且会让窗口大图标（如资源管理器窗口的文件夹图标）覆盖 exe 图标，破坏 S6「解码像素 sha256 逐值相等」。
+- **受控差异**：官方映像路径取自 `K32GetModuleFileNameExW`（`0x18000cd60`，spec B1），本仓统一走 `QueryProcessImagePath`（`QueryFullProcessImageNameW` 32768）。
+- **PE 洁净度**：移除 `<shellapi.h>` 与全部 `SHGetFileInfoW` 调用，`SHELL32.dll` 静态导入严格收敛为 `SHCreateItemFromParsingName` 与 `SHGetPropertyStoreForWindow` 2 项。
+
+### 8.6 W12 范围说明、本机边界与复核修复记录
+
+- `captureWindowImage` 不在 W12 蓝图范围内，保持 W10/W11 返回 `null` 的同步桩（与 `probe-matrix-win97.mjs` 契约一致）。
+- 本机 macOS 无法执行 MSVC `/W4 /permissive-` 实编、`check-win-pe-baseline.mjs --stage=w12`、`probe-win-capture-composite.mjs` 及 Win11 双架构真机探针；已基于官方 4.0.0 x64 反汇编、Windows SDK `10.0.26100.8249` 真实头文件核对与 `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow` 桩头编译完成静态验证，后续由 CI 双架构实编、PE 门禁与真机验收闭环。
+
+| #   | 复核发现                                                                                                                      | 官方证据                                                                                                                                                                                                                                   | 修复                                                                                                                                                                         | 可观测收敛                                                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | 复合截图 popup 的 WGC item 创建失败被记为 `gap("capture_failed")` 并继续返回 `ok:true`                                        | `0x18006a020` 对 `CreateForWindow` 负 HRESULT `check_hresult` 抛出；复合循环 `0x18006e0ac` 调用后无判空、无 gap 分支；Execute 捕获 funclet `0x18009cca8` 以 `MapHresult(e.code())` 结算；真机 smoke5 三类弹窗复合截图均返 `invalid_target` | item 创建失败 → 整帧失败并按 `MapWgcHresultToError` 映射；`gap("capture_failed")` 仅保留给取帧返回 false                                                                     | 打开中的菜单 / 对话框作为 popup 且 `expectedBounds` 匹配时，复合截图返 `{ok:false, error:"invalid_target"}`；S2「B 结构」与 S3「mixed 结构」对齐 |
+| 2   | 非 UWP 图标先走 `WM_GETICON`/`GCLP_HICON` → `DrawIconEx` → WIC，失败才回退 exe 路径                                           | 官方导入表无 `DrawIcon*`；`GetClassLongPtrW` 仅 `0x1800157bb`（`GCL_STYLE`）；`SendMessageTimeoutW` 4 处均为 `WM_GETTEXTLENGTH`；图标链 `0x180044600` 为单路解析名                                                                         | 删除 `QueryWindowIcon` / `RenderHiconToPngBase64Wic` / `ScopedDc` 与全部 `WM_GETICON` 分支；非 UWP 直接 `SHCreateItemFromParsingName(小写 exe 路径)`；AUMID 路径失败不再回退 | 不新增 `gdi32.dll!DrawIconEx` 静态导入；S6 图标解码像素与官方逐值相等                                                                            |
+| 3   | 复合路 root 取帧失败沿用内部细分码；popup 取帧遇 `device_lost` 中止整次；popup 循环附带锁屏 / 完整性 / `g_shutting_down` 判定 | `0x18006df36` root 取帧 false 恒记 9；`0x18006e0ef` popup 取帧 false 恒记 gap；循环 `0x18006df90–0x18006e41c` 仅含 IsWindow / pid / 可见 / 非最小化 / 矩形判定                                                                             | 对齐为：root 取帧 false → `capture_failed`；popup 取帧 false → gap；移除循环内的非官方判定                                                                                   | 超时 / Closed 等取帧失败在复合路表现为 `capture_failed` 或 gap，与官方一致                                                                       |
+| 4   | 取帧内部吞掉 WinRT `hresult_error` 并映射为返回码；失败时额外调用 `GetDeviceRemovedReason` 改写原因                           | 官方 Execute 捕获 funclet（`0x18009cca8` / `0x18009d0ac`）统一以 `MapHresult(e.code())` 结算；官方全映像 0 处 `GetDeviceRemovedReason` 调用                                                                                                | 取帧函数只对原生 COM/D3D 失败映射返回，WinRT 异常直接穿出（RAII 守卫负责回收）；删除 `ResolveDeviceLostHr`                                                                   | `E_INVALIDARG` 等 HRESULT 的最终错误码与官方逐值一致                                                                                             |
+| 5   | PNG 长度取 `IStream::Stat`；单路先建设备再建目标                                                                              | 官方两个编码器均取 `GlobalSize`（`0x18006a4e5` / `0x1800444a2`）；单路顺序为校验 → `CreateForWindow/Monitor` → 设备 → 取帧（`0x18006f8c0` / `0x18006f700` → `0x18006b6c0`）                                                                | 长度改取 `GlobalSize`；单路改为先建目标再建设备                                                                                                                              | `data` Buffer 长度与失败路径耗时形态与官方一致                                                                                                   |
+| 6   | 路径规范化只在完整 `\\?\` / `\\.\` 前缀时剥离                                                                                 | `0x180068e5f–0x180068e90`：串长 `>= 4` 且首字符命中 `{\\, ?}` 即擦除前 4 字符                                                                                                                                                              | 规范化条件改为仅看首字符                                                                                                                                                     | `bundle-case-insensitive` 等 S5 用例与官方一致                                                                                                   |
+
+---
+
+## 9. W13：异步剪贴板读写与常驻 ProvidedPaste 延迟渲染引擎
+
+本批全量重写 `src/win/clipboard_win.cc`（单 TU，5 路具名 `SafeAsyncWorker`、6 个导出），并实现 §1.2 **B2** 与 §2.3 第 [5] 步约定的 `ShutdownProvidedPaste()` 卸载回收。全部返回形态、键序、错误码、常量、门禁与同步 / `Promise` 边界以官方 ZCode 4.0.0 **x64 反汇编为唯一依据**（下列锚点逐函数核对；`awaitRead` 三段钳位区间已在 arm64 映像另行实证一致）。蓝图（首轮任务书）与官方二进制不一致之处一律以官方为准，逐条记入 §9.9。
+
+### 9.1 导出与 Worker 契约总表
+
+| 导出                                                                   | 返回形态                                                                                                                        | Worker（resourceName）      | 官方 x64 锚点                                                                           |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------- |
+| `readClipboardTextAsync()`                                             | `Promise<{ok:true, text}>` 或 `Promise<{ok:false, error}>`（不校验实参）                                                        | `ClipboardReadWorker`       | 入口 `0x180006190`、Execute `0x1800054f0`、封套 `0x1800051b0`、OnError `0x180005870`    |
+| `writeClipboardTextAsync(text)`                                        | 同步 `TypeError("writeClipboardTextAsync(text) expects one string")`；否则 `Promise<{ok:true}>` 或 `Promise<{ok:false, error}>` | `ClipboardWriteWorker`      | 入口 `0x1800062b3`、Execute `0x180005980`、封套 `0x180005c20`、OnError `0x180005f90`    |
+| `pasteboardBeginProvidedPaste(text, format, expectedReaderPid?)`       | 同步对象 / 同步 `TypeError` / `Promise<{ok, error, token}>`（键序 `ok` → `error` → `token`）                                    | `ProvidedPasteBeginWorker`  | 入口 `0x180008af0`、Execute `0x180008150`、OnOK / OnError `0x180008670` / `0x180009180` |
+| `pasteboardMarkProvidedPasteDispatched(token)`                         | 同步 `boolean`（无 Worker）                                                                                                     | —                           | `0x180009450`                                                                           |
+| `pasteboardAwaitProvidedRead(token, timeoutMs?, graceMs?, minHoldMs?)` | 同步 `TypeError` 或 `Promise<{ok, reads, readsBeforeDispatch, holdMs, readerPid, refusedReads, unverifiedReads, error}>`        | `ProvidedPasteReadWorker`   | 入口 `0x18000a3f0`、Execute `0x180009880`、封套 `0x180009d30`                           |
+| `pasteboardFinishProvidedPaste(token)`                                 | 同步 `TypeError` 或 `Promise<boolean>`                                                                                          | `ProvidedPasteFinishWorker` | 入口 `0x18000aed0`、Execute `0x18000aa90`、OnOK / OnError `0x18000ad15` / `0x18000ada0` |
+
+- 全部异步导出在 JS 线程只做参数校验与 Worker 排队，剪贴板访问全部发生在 libuv 线程或 Owner 线程（主线程同步占用 ≤ 排队开销）。
+- 5 个 Worker 均继承 `SafeAsyncWorker`；`OnError` 一律 resolve（不 reject）：文本读写按码 2 结算 `unavailable`，Begin 按失败封套，Read 按 `worker_error`，Finish 按 `false`。
+
+### 9.2 文本读写：5 态错误码与判定顺序
+
+- **官方锚点**：错误名跳转表 `0x1800054d0`（读）/ `0x180005ed0`（写）；`OpenClipboard` 重试 `0x180005591` / `0x180005596`；互斥量 `0x180005549` / `0x180005aae`。
+- **5 态（码值即跳转表下标，越界一律 `unavailable`）**：`1 busy`、`2 unavailable`、`3 invalid_data`、`4 too_large`、`5 write_failed`。
+- **进程内串行化**：模块级 `std::timed_mutex g_clipMutex`，`try_lock_for(250ms)` 失败即 `busy`。
+- **打开剪贴板**：`OpenClipboard(nullptr)` 最多 8 次、失败间歇 `Sleep(10)`，耗尽即 `unavailable`；成功后由 RAII 保证任何路径都 `CloseClipboard`。
+- **读（`ClipboardReadWorker::ExecuteImpl`）判定顺序**：
+  1. `!g_startup_ok` → `unavailable`（先于互斥量）；
+  2. 250ms 抢锁失败 → `busy`；
+  3. 打开失败 → `unavailable`；
+  4. 无 `CF_UNICODETEXT` → 成功且 `text === ""`（`0x1800055c7`，非错误）；
+  5. `GetClipboardData` 失败、`GlobalSize < 2` 或为奇数、`GlobalLock` 失败 → `invalid_data`（`0x180005600` / `0x18000560a`）；
+  6. NUL 扫描窗口 `min(size/2, 0x800001)`（`0x18000562e`）：窗口内无 NUL 时，`size/2 > 0x800000` → `too_large`，否则 `invalid_data`；找到 NUL 但长度 `> 0x800000` → `too_large`；
+  7. `WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS)` 失败 → `invalid_data`。
+- **写（`ClipboardWriteWorker::ExecuteImpl`）判定顺序**：
+  1. `!g_startup_ok` → `unavailable`；
+  2. `MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS)` 失败（非法 UTF-8）→ `write_failed`（`0x1800059e7`）；
+  3. UTF-16 码元数 `> 0x800000` → `too_large`（`0x180005a06`）；
+  4. `GlobalAlloc(GMEM_MOVEABLE)` / `GlobalLock` 失败 → `unavailable`（官方码值保持初值 2，`0x180005a4d` / `0x180005b75`）；
+  5. 数据准备完成后 250ms 抢锁失败 → `busy`；打开失败 → `unavailable`；
+  6. `EmptyClipboard` 失败 → `write_failed`；
+  7. `SetClipboardData(CF_UNICODETEXT)` 失败 → 回收 `HGLOBAL` 后 `write_failed`；成功则所有权移交系统。
+- **结果封套键序**：读为 `ok` → `text`（成功）/ `ok` → `error`（失败）；写成功**仅** `{ok:true}`，失败 `{ok:false, error}`（`0x180005c20`：码值 0 时直接跳过 `error` 分支）。
+
+### 9.3 `pasteboardBeginProvidedPaste`：同步门禁、载荷与接管任务
+
+- **同步阶段（JS 线程，顺序不可交换）**：
+  1. `!g_startup_ok` → 同步返回普通对象 `{ok:false, error:"pasteboard_write_failed", token:0}`（非 `Promise`，`0x180008b3e`）；
+  2. 实参少于 2 个或前两参非 string → `TypeError("pasteboardBeginProvidedPaste(text, format) expects two strings")`；
+  3. `format ∉ {"text","md","html"}` → 同步返回普通对象 `{ok:false, error:"unsupported_format", token:0}`（非 `Promise`，`0x180008c1c..0x180008fc2`）；
+  4. 第 3 参为 number 且 `0 < pid <= 4294967295` 时截断为 `expectedReaderPid`（读者钉扎），否则不钉扎（`0x180008e3d`）；
+  5. 载荷构造失败（非法 UTF-8 / `RegisterClipboardFormatW` 失败）→ 同步返回 `pasteboard_write_failed` 封套（`0x180008e59`）；
+  6. 通过后排队 `ProvidedPasteBeginWorker`，返回 `Promise`。
+- **载荷**：`text` / `md` 仅 `CF_UNICODETEXT`（`(n+1)*2` 字节，含结尾 NUL，`0x180007ff0`）；`html` 追加注册格式 `L"HTML Format"` 的 CF_HTML（§9.4）。
+- **Worker 结算（`0x1800082ae`）**：先以自 1 起单调递增的 id 登记全局令牌表（`0x1800c3d40`），再把接管任务同步派发到 Owner 线程；**仅当派发完成且接管成功**才 resolve `{ok:true, error:null, token}`，否则 `{ok:false, error:"pasteboard_write_failed", token:0}`；`OnOK` 与 `OnError` 是同一结算路径。
+- **接管任务（Owner 线程，`0x180008370`）**：
+  1. 窗口上仍挂着上一轮令牌：未终结 → 拒绝叠加；已终结但未回收 → 先 `RestoreSnapshotOnOwner`，还原失败即拒绝（`0x1800083b5..0x1800083da`）；
+  2. `OpenClipboard(ownerHwnd)` 8×10ms → 失败即拒绝；
+  3. 多格式无损快照（§9.5）→ 超 64 MiB 放弃接管（剪贴板原样未动）；
+  4. 复核派发任务仍为"执行中"（`0x1800084b0`），调用方已放弃则在清空剪贴板前止步；
+  5. `EmptyClipboard` → `SetWindowLongPtrW(hwnd, GWLP_USERDATA, id)`；
+  6. 逐格式**延迟注册**：`SetLastError(0)` → `SetClipboardData(fmt, NULL)` → 以 `GetLastError() == 0 && IsClipboardFormatAvailable(fmt)` 为唯一成功判据（返回值不代表成败，`0x180008580..0x1800085a6`）；
+  7. 任一格式失败 → 回滚：令牌置终结 → `RestoreEntries(snapshot)`；**还原成功**才清除窗口登记并摘表，失败则保留等待重试（`0x1800085d9..0x180008632`）。
+
+### 9.4 CF_HTML 两段式模板与字节偏移
+
+- **官方锚点**：`RegisterClipboardFormatW(L"HTML Format")` `0x180007b58`；模板字面量 `0x1800ac250`；两段式 `snprintf` `0x180007ba7` / `0x180007c75`（缓冲 `0xC0` 字节，占位值 `-1`）；`<!--StartFragment-->` `0x1800ac2a8`（20 字节）、`<!--EndFragment-->` `0x1800ac2c0`（18 字节）。
+- **模板**（头部长度恒为 105 字节）：
+
+  ```text
+  Version:0.9\r\nStartHTML:%010d\r\nEndHTML:%010d\r\nStartFragment:%010d\r\nEndFragment:%010d\r\n<!--StartFragment-->{utf8}<!--EndFragment-->
+  ```
+
+- **两段式**：4 个偏移均定宽 10 位，先以 `-1` 占位量出头部长度，再以真实偏移重排，两次长度必然一致；参数序为 `StartHTML, EndHTML, StartFragment, EndFragment`（`0x180007c54..0x180007c62`）。
+- **字节偏移**（设 UTF-8 正文长度为 `n`）：`StartHTML = 105`、`StartFragment = 105 + 20 = 125`、`EndFragment = 125 + n`、`EndHTML = EndFragment + 18 = n + 143`。
+- **硬约束**：正文不包裹 `<html><body>`，仅以起止注释夹住 UTF-8 原文；载荷**不含**结尾 NUL。
+
+### 9.5 多格式快照与还原范围（64 MiB）
+
+- **官方锚点**：快照 `0x1800074d0`、逐项还原 `0x1800077a0` / `0x1800077b9`、还原快照 `0x1800078a0`。
+- **快照**（调用方已 `OpenClipboard(ownerHwnd)`）：`EnumClipboardFormats(0)` 起枚举全部格式，累计上限 `0x4000000`（64 MiB，`0x18000759c` / `0x180007685`），超限整体放弃：
+  - 跳过 `CF_BITMAP(2)`、`CF_PALETTE(9)`、`CF_METAFILEPICT(3)`（非 `HGLOBAL` 且无法按字节原样重建，`0x180007547..0x18000755c`）；
+  - `CF_ENHMETAFILE(14)`：两段式 `GetEnhMetaFileBits` 先取长度再取字节（`0x18000756b..0x180007650`）；
+  - 其余格式：`GlobalSize` + `GlobalLock` + `memcpy`；单条取不到（`GetClipboardData` 为空、长度 0、锁失败）即跳过该条。
+- **还原**：`EmptyClipboard` 后逐项写回——`CF_ENHMETAFILE` 走 `SetEnhMetaFileBits` → `SetClipboardData`（失败 `DeleteEnhMetaFile` 防泄漏，`0x18000780c`）；其余 `GlobalAlloc(GMEM_MOVEABLE)` + `memcpy` → `SetClipboardData`（失败 `GlobalFree`）。任一项失败即整体返回失败。
+- **`RestoreSnapshotOnOwner(id)` 返回语义**：未知令牌 → `true`（视作已完成）；Owner 窗口不存在或 `OpenClipboard` 耗尽 → `false`（令牌保留）；**仅当 `GetClipboardOwner() == ownerHwnd` 且 `GWLP_USERDATA == id` 才还原**（外部程序已接管时绝不覆写用户的新剪贴板）；还原失败 → `false` 且保留窗口登记与令牌，留待下一轮 begin 重试（`0x18000795d`）；否则清除窗口登记、摘表并返回 `true`。
+
+### 9.6 `markDispatched` / `awaitRead` / `finish` 契约
+
+- **`pasteboardMarkProvidedPasteDispatched(token)`**（同步，`0x180009450`）：
+  - 实参少于 1 个或非 number → `TypeError("pasteboardMarkProvidedPasteDispatched(token) expects a token")`；
+  - 查表未知 → 同步返回 `false`（`0x18000955d`，非对象）；查表不过滤终结标志；
+  - 已知令牌：持令牌锁，**仅首次标记**写入 `readsBeforeDispatch = 0` 与 `dispatched = true`（`0x180009628..0x180009637`，`0` 来自 `0x18000947c` 的寄存器初值，是该字段全映像唯一写入点），一律返回 `true`。
+- **`pasteboardAwaitProvidedRead(token, timeoutMs?, graceMs?, minHoldMs?)`**：
+  - 实参少于 1 个或 token 非 number → `TypeError("pasteboardAwaitProvidedRead(token, timeoutMs, graceMs, minHoldMs) expects a token")`；
+  - 三个可选时长仅当实参为 number 时取值，按 32 位截断后做无符号范围校验，越界 / 负数 / `NaN` 一律回落默认值而非钳到边界（`0x18000a4ca..0x18000a6f4`）：
+
+    | 参数        | 合法区间     | 默认值 |
+    | ----------- | ------------ | ------ |
+    | `timeoutMs` | `[1, 30000]` | `2000` |
+    | `graceMs`   | `[0, 2000]`  | `400`  |
+    | `minHoldMs` | `[0, 5000]`  | `1200` |
+
+  - **Worker（`0x180009880`）**：
+    1. 查表未知 → `error:"unknown_paste_token"`（`0x1800098e1`），其余键取 Worker 构造初值（数值键均为 `0`）；
+    2. `readsBeforeDispatch = dispatched ? 令牌值 : 0`（`0x180009927..0x180009936`；令牌值恒 0，见 §9.7）；
+    3. 阶段一：持令牌锁等待 `reads > 0` 或 `changed`，截止 `start + timeoutMs`；超时 → `pasteboard_read_timed_out`（`0x180009a17`），期间 `changed` → `pasteboard_changed_during_paste`（`0x180009b85`）；
+    4. 阶段二入口：**首次观测到读取之后**才拷贝 `reads / readerPid / refusedReads / unverifiedReads`（`0x180009a29..0x180009a50`）——拒返计数因此只在至少一次合法读取后才进入返回包；
+    5. 滑动窗口：`deadline = max(firstRead + minHoldMs, now + graceMs)`，每观测到新读取即重拷 `reads / refusedReads / unverifiedReads`（`readerPid` 保持首读值不重拷，`0x180009b58..0x180009b79`）并重新武装；到期无新读取即结束；
+    6. `holdMs = now - start`（`0x180009bd7`，自 Worker 开始执行起算），随后解锁并复核 `GetClipboardOwner() == ownerHwnd`，不等即 `pasteboard_changed_during_paste`（`0x180009be6..0x180009c38`）；
+    7. `OnError` → 同封套 `error:"worker_error"`。
+  - **返回键序**：`ok, reads, readsBeforeDispatch, holdMs, readerPid, refusedReads, unverifiedReads, error`（`0x180009d30`）；成功时 `error === null`，失败时 `ok === false`。
+
+- **`pasteboardFinishProvidedPaste(token)`**：
+  - 实参少于 1 个或非 number → `TypeError("pasteboardFinishProvidedPaste(token) expects a token")`；
+  - 查表未知 → `Promise<true>`（幂等，`0x18000aadb`）；
+  - 置终结标志（`xchg`，`0x18000aaef`），**不**唤醒条件变量——并发等待中的 `awaitRead` 不因 finish 提前结算，其后由还原时的 `EmptyClipboard` 经 `WM_DESTROYCLIPBOARD` 置 `changed` 再唤醒；
+  - 以 2000ms 预算同步派发 `RestoreSnapshotOnOwner`（`0x18000ab3c` / `0x18000abd1`），`Promise` 结算为其布尔值；派发未完成或 `OnError` → `false`（`0x18000ada0`）。
+
+### 9.7 `WM_RENDERFORMAT` 四道门禁与拒返计数口径
+
+- **官方锚点**：`ProvidedPasteWndProc` `0x1800068f0`；`WM_RENDERFORMAT` 处理 `0x180006b02`；`WM_DESTROYCLIPBOARD` `0x1800069b5`；`WM_RENDERALLFORMATS` `0x180006a1b`。
+- **四道门禁（顺序固定，全部通过才渲染）**：
+  1. `!dispatched`（未 `markDispatched`）→ **静默拒返**：不渲染、不递增任何计数、不唤醒等待方（`cmpb $0, 0xd8` → `je 0x180006d1f`，该目标仅解锁并返回 0）；
+  2. `finished` → 拒绝渲染（`0x180006b56`）；
+  3. `GetOpenClipboardWindow() == NULL`（无法核验读者身份）→ 拒绝并 `unverifiedReads++`（`0x180006b71` → `0x180006d19`）；
+  4. `expectedReaderPid != 0 && readerPid != expectedReaderPid` → 拒绝并 `refusedReads++`（`0x180006bb7..0x180006bdc`）；通过则记录 `readerPid`。
+- **计数口径**：`readsBeforeDispatch` 对外恒为 `0`——`WM_RENDERFORMAT` 未派发拒返**不**递增，唯一写入点是 `markDispatched` 首次标记写入的 `0`。任何"未派发读取尝试计数"的实现都会令 `awaitRead.readsBeforeDispatch` 与官方不一致。
+- **渲染与唤醒**：按请求格式定位载荷，`GlobalAlloc(GMEM_MOVEABLE)` + `memcpy` → `SetClipboardData`（失败 `GlobalFree`）；仅成功后 `reads++` 并 `notify_all`（`0x180006cd2` / `0x180006ce8`）。三条拒返路径均不唤醒等待方。
+- **`WM_DESTROYCLIPBOARD`**（他人 `EmptyClipboard` 接管；本仓自身还原时的 `EmptyClipboard` 按 Win32 文档同样会把该消息发给当时的属主窗口）：`changed = true` 并 `notify_all`。
+- **`WM_RENDERALLFORMATS`**：`OpenClipboard(ownerHwnd)` 成功且 `GetClipboardOwner() == ownerHwnd` 时逐条具体化载荷（不设终结门禁，与官方一致）。
+
+### 9.8 常驻 Owner 线程生命周期、同步派发与卸载顺序
+
+- **单例常驻线程**（首次派发时懒启动，绝不随单次 begin 创建；官方 `0x180006ffd..0x1800070da`、线程例程 `0x180006da0`）：`WNDCLASSW` + `RegisterClassW(L"ZCodeCuaProvidedPasteOwner")` + `CreateWindowExW(0, class, L"", 0, 0,0,0,0, …)` 消息窗，`GetMessageW` 循环常驻；窗口句柄即剪贴板属主身份，令牌 id 登记在 `GWLP_USERDATA`。
+- **同步派发（`0x180006f30`）**：`PostMessageW(hwnd, WM_APP+0x401, 0, task)`（`0x180007339`）+ 任务自带自动复位事件 + `WaitForSingleObject`；Owner 线程 `thread_local` 标志置位时直接内联执行（`0x180006f7b`），避免等待自身死锁。
+- **任务状态机（`0x180006942` / `0x180007363..0x180007387`）**：`0 待执行 / 1 执行中 / 2 已完成 / 3 调用方已放弃`；WndProc 以 CAS `0→1` 取得执行权、`1→2` 宣告完成，调用方等待超时以 CAS `→3` 宣告放弃；"完成"与"放弃"各由一次 CAS 唯一裁决，未开跑的任务被跳过，已开跑的任务完成后交 `onAbandon` 回滚。
+- **锁序（无死锁不变量）**：令牌锁 `tok->mtx` 内只做计数读写与条件变量等待，绝不跨 `OpenClipboard` / `SetClipboardData` / `GetOpenClipboardWindow` 持有；全局令牌表锁与 `g_owner.mtx` 只做指针交换，绝不持有期间等待 Owner 线程。
+- **卸载（`ShutdownProvidedPaste()`，§2.3 第 [5] 步，由 `CleanupAddon` 在最后一个活跃 env 退出时调用）**：
+  1. 逐个在途令牌：持令牌锁置 `finished` 与 `changed` 并 `notify_all`（仍在等待的 `awaitRead` 立即按 `pasteboard_changed_during_paste` 结算，不必等到自身超时）；
+  2. 以 2000ms 预算同步派发 `RestoreSnapshotOnOwner`（仅 Owner / 令牌匹配时还原快照，绝不覆写外部接管后的剪贴板）；
+  3. 清空全局令牌表；
+  4. `PostMessageW(hwnd, WM_CLOSE)` → `DefWindowProcW` 销毁窗口 → `WM_DESTROY` → `PostQuitMessage` 终止消息循环（窗口归属 Owner 线程，禁止跨线程 `DestroyWindow`）；
+  5. 在 5000ms 内等待线程退出并 `join()`；超时则 `detach`（线程例程只在本代仍是当前代时回写全局状态，避免销毁可结合线程触发 `std::terminate`）。
+
+### 9.9 与官方 4.0.0 差异清单（有意分歧：依据与替换条件）
+
+**蓝图 / 首轮实现口径勘误（以官方二进制为准，本仓已对齐，不构成差异）**：
+
+| 蓝图或首轮实现口径                                                   | 官方实证                                                                                                                                                                        | 本仓实现                                     |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `WM_RENDERFORMAT` 未派发拒返时递增 `readsBeforeDispatch`（蓝图）     | 该拒返路径不递增（`0x180006b4a` → `0x180006d1f`）；字段唯一写入点为 `markDispatched` 写 `0`（`0x180009630`）；`awaitRead` 仅在已派发时拷贝（`0x18000992f`）；官方真机实测恒 `0` | 未派发静默拒返；`readsBeforeDispatch` 恒 `0` |
+| 写路径 `GlobalAlloc` / `GlobalLock` 失败返回 `write_failed`（蓝图）  | 码值保持初值 2（`0x180005a4d` / `0x180005b75`）                                                                                                                                 | `unavailable`                                |
+| 写成功封套带 `text` 键（首轮实现）                                   | 码值 0 时直接跳过 `error` / `text` 分支（`0x180005c20`）                                                                                                                        | 仅 `{ok:true}`                               |
+| 已终结令牌在 `markDispatched` / `awaitRead` 中提前判失效（首轮实现） | 查表 `0x1800066c0` 不过滤终结标志，两个 Worker 均无 `finished` 分支                                                                                                             | 不过滤；渲染由 WndProc 终结门禁拒绝          |
+| 拒返计数随每次唤醒拷贝、`finish` 即时唤醒 `awaitRead`（首轮实现）    | 仅在至少一次合法读取后拷贝（`0x180009a29`），新读取只重拷三项（`0x180009b58`）；`finish` 仅 `xchg` 置位、不唤醒（`0x18000aaef`）                                                | 同官方                                       |
+
+**有意分歧（逐项依据与替换条件）**：
+
+| 编号   | 差异点                                               | 官方现状（锚点）                                                                                                                                                                                                                                                         | 本仓实现与理由                                                                                                                                           | 替换条件                                                                                          |
+| ------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **D1** | 剪贴板写成功后 `MarkMutation()`                      | `ClipboardWriteWorker::Execute`（`0x180005980..0x180005b90`）调用表为 `MultiByteToWideChar` / `GlobalAlloc` / `GlobalLock` / `memcpy` / 互斥量 / 剪贴板 4 项（`OpenClipboard` / `EmptyClipboard` / `SetClipboardData` / `CloseClipboard`）/ `GlobalFree`，无任何序号递增 | 按 W13 蓝图调用；`g_mutation_sequence` 当前全工程只写不读（`ax_win_state.cc:67`），对外不可观测                                                          | 一旦 `g_mutation_sequence` 出现消费方（如 W14 元素缓存陈旧判定），立即删除该调用以与官方一致      |
+| **D2** | `ProvidedPasteBeginWorker` 的 `g_shutting_down` 门禁 | 无（`0x180008150` 起仅 DPI 上下文与登记）                                                                                                                                                                                                                                | 卸载后不再接管，避免清理钩子 `join` 回收常驻线程之后又把它拉起                                                                                           | 长期保留（随 B2）                                                                                 |
+| **D3** | 派发等待预算                                         | 线程就绪 `5000ms`（`0x1800070e6`）与任务完成 `5000ms`（`0x18000735d`）各自固定                                                                                                                                                                                           | 单一截止预算：就绪与任务合计 `Begin 5000ms` / `Finish 2000ms`（后者取自蓝图对 `0x18000ab3c` 的解读）                                                     | 真机若出现官方 `finish` 返回 `true` 而本仓因 2000ms 预算返回 `false`，将 Finish 预算回调至 5000ms |
+| **D4** | begin 失败后的令牌收尾                               | Worker 与接管任务的早退路径均不摘表，令牌滞留全局表（`0x1800082bc` / `0x1800085b8`）                                                                                                                                                                                     | 按"是否触碰剪贴板"代为清理：从未开跑或未接管即摘表；已开跑未完成交 Owner 线程 `onAbandon` 收尾；回滚且快照还原失败的令牌（`restorePending`）保留以供重试 | 长期保留（官方为泄漏，无对外可观测面）                                                            |
+| **D5** | 接管后调用方超时放弃的回滚                           | 接管任务只接收状态指针（`0x180008370`），无回滚钩子：该竞态下剪贴板停留在"已接管但无人认领"的延迟提供态                                                                                                                                                                  | 任务状态 `→3` 后由 `onAbandon` 在 Owner 线程还原快照并摘表                                                                                               | 长期保留（数据安全）                                                                              |
+| **D6** | Owner 线程可退出 + 代次隔离                          | 常驻线程永不退出（WndProc `0x1800068f0` 无 `WM_DESTROY` 处理）                                                                                                                                                                                                           | `WM_DESTROY → PostQuitMessage`、代次计数、5000ms 有界 `join` 后 `detach`                                                                                 | 长期保留（随 B2）                                                                                 |
+| **D7** | `ShutdownProvidedPaste()` 环境清理钩子               | 官方无此清理                                                                                                                                                                                                                                                             | §9.8 卸载顺序；额外置 `changed` 以即时唤醒在途 `awaitRead`                                                                                               | 长期保留（随 B2）                                                                                 |
+| **D8** | `finish` 派发完成但未还原时的收尾                    | 额外等待约 10ms 再结算（`0x18000abe8..0x18000ac51`）                                                                                                                                                                                                                     | 直接结算 `false`                                                                                                                                         | 可忽略（仅时序差 10ms）                                                                           |
+
+### 9.10 W13 范围说明与本机验证边界
+
+- 本机 macOS 无 MSVC / Windows SDK，无法执行 MSVC `/W4 /permissive-` 双架构实编、`check-win-pe-baseline.mjs --stage=w13 --official` 与 Win11 双架构真机探针；已基于官方 4.0.0 x64 反汇编与自写 Win32 桩头完成 `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow` 等严格告警的静态校验（`clipboard_win.cc` 自身 0 诊断），PE 门禁 `w13` 阶段条款（user32 剪贴板族 10 项、gdi32 `GetEnhMetaFileBits` / `SetEnhMetaFileBits` / `DeleteEnhMetaFile`、契约字符串与 UTF-16 字面量、2 个 Worker 名）已逐条静态比对在场，全文件 Win32 调用仅落在 `kernel32.dll` / `user32.dll` / `gdi32.dll`。
+- 真机对齐口径：`probe-win-clipboard-multiformat.mjs` 以官方为基线比较 `readsBeforeDispatch` 的 `>0` 折叠值与全部拒返计数的 `>0` 折叠值；本仓实现须使 S3（未派发拦截 / pid 钉扎 / 未验证读）三条比较与官方一致。
+- CF_BITMAP / CF_PALETTE / CF_METAFILEPICT 不进入快照（与官方一致），位图类剪贴板内容在 begin → finish 后不保证恢复。

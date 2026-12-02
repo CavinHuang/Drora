@@ -2146,4 +2146,41 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **env-cleanup（`probe-win-env-cleanup.mjs`，20 轮 × `process`/`worker` × Session 1/0 × 双架构 × 官方/我方）**：**16 组全部 20/20**（`crash=0`、`hang=0`、`threw=0`，30s 超时无触发）。
   - **相对 W10 终版基线对比**：`w10-win97-compare.mjs` 双端 `REGRESSIONS 0`、`STILL MATCH 83`、`STILL DIFF 14`（剩余 14 项全为既有 W12 1 项 + W14 11 项 + W15 2 项）；用例级相对 W10 同探针参照 `REGRESSIONS 0`、`CONVERGED 13（x64）/ 12（arm64）`。本条之后仅剩本段台账文档提交，原生源码不再变化。
 
+## 台账 103：W12+W13——WGC 事件驱动截图、复合截图弹窗合成、UWP 图标异步管线 + 5 态异步剪贴板与常驻多格式 ProvidedPaste 引擎（2026-12-03 登记）
+
+- **承接**：台账 102（W11 启动态底座收官）；蓝图 `specs/win32-cua-4.0.0-native-alignment.md` §8（W12）与 §9（W13）。台账 101 遗留的 W12 差异项（`screenCaptureProbeWindows` 无名窗口 `title` 官方 `null`、我方 `""`）与规格 §7.9 未闭合项 1（`screenCaptureStatus` / `isScreenCaptureSupported` 仅接启动态门禁）由本批按 §8.1 / §8.2 收敛实现，待真机验收。
+- **参照物（官方 4.0.0 发行包，本机 `shasum -a 256` 与 `check-win-pe-baseline.mjs --stage=w13` 实测）**：`win32-x64` `ax_native.node` 839,576 B / sha256 `ad498f44931f183c6a72df61d56a56db1c2619cec44dac605ebc52d63c46126c`；`win32-arm64` 966,040 B / sha256 `2a36eb15d29db0777efe58a6aa929f5364ccd1df95f0175f9867dd369f70a708`。两端以自身为 `--official` 参照过 `--stage=w13` 均 **19/19 PASS**：`SHELL32.dll` 静态导入恰为 `SHCreateItemFromParsingName` / `SHGetPropertyStoreForWindow` 2 项，`ole32.dll` 含 `CoCreateFreeThreadedMarshaler`，`dwmapi.dll` 仅 `DwmFlush`，Regular Import 12 个 DLL，无 `dxgi.dll` / `shcore.dll` / `windowsapp.dll` / `combase.dll` 导入，`user32.dll` 剪贴板族 10/10，W12+W13 增量 5 个具名 Worker 全在场（全映像共 22 个）。
+- **本仓实现摘要（`packages/zcode-cua-helper/native/reverse/src/win/`：W12 重写 `screen_capture_win.cc`（711 → 1775 行）并在 `ax_win_shared.h` 增补 `WgcCaptureError` / `MapWgcHresultToError` / `IsWgcCaptureRuntimeReady` 声明；W13 重写 `clipboard_win.cc`（573 → 1457 行，单 TU、5 路具名 `SafeAsyncWorker`、6 导出）；`binding.gyp`（含第 57 行之后的 macOS targets）与 macOS 实现零改动）**：
+  1. **W12 运行时就绪门禁（§8.1）**：新增 `IsWgcCaptureRuntimeReady()`——`!g_shutting_down` → 默认输入桌面 → 前台窗属主非锁屏/登录进程 → `GraphicsCaptureSession::IsSupported()` → `IGraphicsCaptureItemInterop` 工厂可获取，全部短路，WinRT 调用以 `try/catch(...)` 兜底；`isScreenCaptureSupported()` 直返该判定，`screenCaptureStatus()` 就绪返 `"granted"`、否则 `g_startup_ok ? "unknown" : "denied"`。
+  2. **W12 窗口探针（§8.2）**：`screenCaptureProbeWindows` 挂载 `ScopedDpiAwareness`，枚举可见、非 cloaked、非最小化的顶层窗口（不过滤 `WS_EX_TOOLWINDOW`），空 `ownerBundleId` / `ownerName` / `title` 输出 `null`。
+  3. **W12 事件驱动 WGC 引擎（§8.3）**：具名 `ScreenCaptureWorker`（`SafeAsyncWorker`，MTA，模块级 `std::timed_mutex` 250ms 抢锁失败返 `"busy"`）；D3D11 设备按任务创建、硬件失败回退 WARP，经 `IDXGIDevice` QI + `d3d11!CreateDirect3D11DeviceFromDXGIDevice` 封装（不依赖 `dxgi.lib`）；帧池 `CreateFreeThreaded` + `FrameArrived` / `Item.Closed` 委托 + `condition_variable::wait_until`（总超时 2000ms），废除主线程 `Sleep` 轮询，会话回收由 RAII 守卫在正常与异常两条路径执行；维度上限 16384×16384 且 `w*h ≤ 33554432` → `"too_large"`；PNG 仅走 WIC 且长度取 `GlobalSize`；`MapWgcHresultToError` 只按 HRESULT 本身映射 10 态错误码（与 `windowsScreenCapture.ts` 逐字一致）；`ValidateRootWindow` 强校验目标窗口（属主 / 完整性 / 可见 / 映像路径规范化 / 矩形）。
+  4. **W12 复合截图（§8.4）**：`captureWindowPngCompositeAsync` + 具名 `ScreenCaptureCompositeWorker`；root 取帧失败恒 `capture_failed`、popup 取帧失败记 `gap("capture_failed")`、popup 的 WGC item 创建失败整帧失败并按 `MapWgcHresultToError` 结算；截后统一复验（漂移 → `target_changed`）后按偏移做预乘 alpha `source-over` 合成。
+  5. **W12 异步图标（§8.5）**：具名 STA `ApplicationIconWorker`；提取链为单路解析名（AUMID → `shell:AppsFolder\<aumid>`，否则小写映像路径；`applicationframehost.exe` 无图标），全程只调一次 `SHCreateItemFromParsingName` → `IShellItemImageFactory::GetImage` → WIC PNG（Base64，长度 ≤ 24 KiB）；**彻底删除 `SHGetFileInfoW`**，`SHELL32.dll` 静态导入收敛为 2 项。
+  6. **W13 异步剪贴板读写（§9.1–9.2）**：`readClipboardTextAsync` / `writeClipboardTextAsync` 由同步实现改为具名 `ClipboardReadWorker` / `ClipboardWriteWorker`，JS 线程只做参数校验与排队；5 态错误码 `busy` / `unavailable` / `invalid_data` / `too_large` / `write_failed` 与读 / 写判定顺序逐分支对齐官方 x64 反汇编；写成功封套仅 `{ok:true}`。
+  7. **W13 ProvidedPaste 接管与延迟渲染（§9.3 / §9.7 / §9.8）**：`pasteboardBeginProvidedPaste` 的同步门禁顺序（启动态 → 两参 `TypeError` → `unsupported_format` 同步普通对象 → 读者 pid 钉扎 → 载荷构造）与接管任务（上一轮令牌回收 → `OpenClipboard(ownerHwnd)` → 多格式快照 → 复核派发任务 → `EmptyClipboard` → 逐格式延迟注册 → 失败回滚）；`WM_RENDERFORMAT` 四道门禁（未派发静默拒返、已终结、读者无法核验计 `unverifiedReads`、pid 失配计 `refusedReads`），`readsBeforeDispatch` 恒 `0`；单例常驻 Owner 线程（`ZCodeCuaProvidedPasteOwner` 消息窗）+ 同步派发 + 任务状态机 + 无死锁锁序；`ShutdownProvidedPaste()` 卸载回收（规格 §1.2 B2 与 §2.3 第 [5] 步）。
+  8. **W13 CF_HTML 与多格式快照（§9.4–9.5）**：两段式 `snprintf` 模板（头部长度恒 105 字节，设 UTF-8 正文长度为 `n`：`StartHTML = 105`、`StartFragment = 125`、`EndFragment = 125 + n`、`EndHTML = n + 143`），正文不包裹 `<html><body>`、不含结尾 NUL；快照累计上限 64 MiB，跳过 `CF_BITMAP` / `CF_PALETTE` / `CF_METAFILEPICT`，`CF_ENHMETAFILE` 走 `GetEnhMetaFileBits` / `SetEnhMetaFileBits`；还原仅在 `GetClipboardOwner() == ownerHwnd` 且 `GWLP_USERDATA == id` 时执行，外部程序接管后绝不覆写。
+  9. **W13 `markDispatched` / `awaitRead` / `finish` 契约（§9.6）**：`markDispatched` 仅首次标记写入 `readsBeforeDispatch = 0`；`awaitRead` 三个可选时长越界回落默认值（非钳位），拒返计数只在至少一次合法读取后进入返回包，`holdMs` 自 Worker 开始执行起算；`finish` 以 `xchg` 置终结且不唤醒等待方，`Promise` 结算为还原结果。
+- **与官方 4.0.0 的有意分歧（依据与替换条件见规格 §9.9）**：
+  - W13 D1–D8：D1 剪贴板写成功后 `MarkMutation()`（官方无；`g_mutation_sequence` 当前只写不读，一旦出现消费方即删除该调用）；D2 `ProvidedPasteBeginWorker` 的 `g_shutting_down` 门禁；D3 派发等待预算（Begin 5000ms / Finish 2000ms，真机若出现官方 `finish` 返 `true` 而本仓因预算返 `false` 则 Finish 回调至 5000ms）；D4 begin 失败后的令牌收尾（官方为泄漏）；D5 接管后调用方超时放弃的回滚；D6 Owner 线程可退出 + 代次隔离；D7 `ShutdownProvidedPaste()` 环境清理钩子；D8 `finish` 派发完成但未还原时的收尾（10ms 时序差）。
+  - 蓝图 / 首轮实现与官方二进制不一致的 5 处口径一律以官方为准（`readsBeforeDispatch` 恒 `0`、写路径 `GlobalAlloc` / `GlobalLock` 失败返 `unavailable`、写成功封套仅 `{ok:true}`、已终结令牌在 `markDispatched` / `awaitRead` 中不过滤、拒返计数仅在合法读取后拷贝），不构成差异。
+  - W12 受控差异：官方映像路径取自 `K32GetModuleFileNameExW`，本仓统一走 `QueryProcessImagePath`（规格 §1.2 B1）。
+- **双端 E2E 探针与 PE 门禁升级**：
+  - 新增 `native/reverse/probe-win-capture-composite.mjs`（W12 专项：S1 并发心跳 / S2 复合弹窗像素合成 / S3 漂移 / S4 参数矩阵 / S5 边界错误 / S6 图标 / S7 状态探针；同时是 W13 探针与 `probe-matrix-win97.mjs` 的共享底座——PowerShell 投递、常驻桌面事实工具、Electron 隔离宿主、PNG 解码与像素度量）与 `native/reverse/probe-win-clipboard-multiformat.mjs`（W13 专项：S1 多格式无损还原 / S2 外部覆写冲突 / S3 未派发与 pid 门禁 / S4 格式与错误 / S5 异步并发）。
+  - `probe-matrix-win97.mjs` 接入共享底座：W12 以实时窗口 / 主屏事实注入用例并校核 `screenCaptureProbeWindows` 的 TOPMOST 口径，W13 写剪贴板前备份、`finally` 恢复；全目录用例 217（台账 102）→ 255（本次 `--check-catalog` 实测 97/97 导出）。
+  - `tools/check-win-pe-baseline.mjs` 新增 `w12+` 五条（`SHELL32.dll` 导入数严格 `=== 2`、成员精确 2 项、映像内无 `SHGetFileInfoW/A` 导入名与字面量、`ole32.dll` 必含 `CoCreateFreeThreadedMarshaler`、严禁 `dxgi` / `shcore` / `windowsapp` / `combase`）与 `w13+` 一条（`user32.dll` 剪贴板族 10 项），并补各阶段契约字符串、必需 API 与具名 Worker（W12 增 3、W13 增 2）。
+  - 本机负向验证：W11 终版 x64 产物（`25d6504c…`）在 `--stage=w13` 下 10/19，FAIL 恰为上述 W12/W13 增量条款 9 项，证明门禁非空转。
+- **CI 门禁前移**：`.github/workflows/ci.yml` 两条 addon 轨（x64 / arm64）的 PE 门禁步骤由 `--stage w10`（W10 批次 `84ca9ff5b` 起，W11 批次未升级）升级为 `--stage w13`。
+- **依据**：规格 §8（官方 x64 锚点逐函数核对）与 §9（官方 x64 反汇编为唯一依据；`awaitRead` 三段钳位区间已在 arm64 映像另行实证一致）、§1.1 零妥协红线、§1.2 受控有意边界 B1 / B2、§2.3 清理钩子顺序、§6 三层诚实验收标准；官方 4.0.0 双架构二进制 PE 导入表（上条实测）。
+- **下次同步注意**：
+  - `SHELL32.dll` 静态导入严格 2 项是硬红线：不得恢复 `SHGetFileInfoW`（含 `GetProcAddress` 动态解析，门禁同时查映像内字面量），不得链接 `dxgi.lib` / `shcore.lib` / `windowsapp.lib` / `combase.lib`。
+  - CI 的 PE 门禁已在 `w13`，不得回退；新增 WGC / Shell / 剪贴板相关 API 时先在门禁脚本登记条款再改源码。
+  - `probe-win-capture-composite.mjs` 是三个探针的共享底座，不得在模块顶层 `import ./parity/win-parity-engine.mjs`（该引擎求值时检测 `--worker` 并接管 stdin）。
+  - W13 有意分歧 D1–D8 的替换条件见规格 §9.9，其中 D1 在 `g_mutation_sequence` 出现消费方时必须删除。
+  - `clipboard_win.cc` 仍为单 TU；`binding.gyp` 第 57 行之后的 macOS targets 与 `native/reverse/` 下 macOS 实现仍属禁区。
+- **验收计划**：
+  1. 本地干净工作区 `pnpm verify:pre-push` 通过后推送 `origin/main`；
+  2. GitHub Actions：5 个 CUA 作业（`Win32 addon rebuild + parity (x64)` / `(arm64)`、`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain`）全部 success，两条 addon 轨 MSBuild `0 Warning(s)` / `0 Error(s)`，CI PE 门禁 `--stage=w13` 双架构通过，x64 轨 Parity 57/57、矩阵 0 差、Fork chain E2E 双模式 PASS（其余非 CUA 作业若仅因父提交 `5cbe38e9f` 既有的 `lucide-1.17.0.js` vendor 哈希失配失败，不计入本批判据，口径见台账 102 落地记录）；
+  3. 下载 `ax-native-win-rebuilt-{x64,arm64}` 至独立空目录，执行 `check-win-pe-baseline.mjs --stage=w13 --official <官方同架构>` 双端全项通过；
+  4. Parallels Win11 24H2 ARM64 真机双架构（x64 Prism + arm64 原生）Session 1 验收：`probe-win-capture-composite.mjs`、`probe-win-clipboard-multiformat.mjs`、win97 全矩阵、env-cleanup 与 W11 基线逐项对照，确认闭合差异且零退化。
+
 

@@ -41,6 +41,12 @@ import {
   deserValue,
   isPassthroughArg,
 } from "./parity/win-parity-engine.mjs";
+import {
+  WinDesktopTool,
+  pickLiveFact,
+  pathValue,
+  WS_EX,
+} from "./probe-win-capture-composite.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EXPECTED_WIN_PATH = path.resolve(SELF_DIR, "../../tools/ax-native-expected-win.txt");
@@ -177,6 +183,115 @@ const INV_TOKEN_STABLE = {
     return a !== null && a === b;
   },
 };
+
+// -----------------------------------------------------------------------------
+// W12 / W13 E2E 深度探针公共件（真实桌面窗口/主屏坐标动态注入 + PNG / ProbeWindow / 剪贴板不变量）
+// -----------------------------------------------------------------------------
+
+const PROBE_WINDOW_REQUIRED_KEYS = [
+  "acceptsLeftMouseDown",
+  "bounds",
+  "layer",
+  "onScreen",
+  "ownerActive",
+  "ownerBundleId",
+  "ownerName",
+  "ownerPid",
+  "title",
+  "windowId",
+];
+
+function isPngBytes(v) {
+  let u8 = null;
+  if (v instanceof Uint8Array) u8 = v;
+  else if (ArrayBuffer.isView(v)) u8 = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  else if (typeof v === "string" && v.length >= 16) u8 = new Uint8Array(Buffer.from(v, "base64"));
+  return Boolean(
+    u8 &&
+      u8.length >= 24 &&
+      u8[0] === 0x89 &&
+      u8[1] === 0x50 &&
+      u8[2] === 0x4e &&
+      u8[3] === 0x47 &&
+      u8[4] === 0x0d &&
+      u8[5] === 0x0a &&
+      u8[6] === 0x1a &&
+      u8[7] === 0x0a,
+  );
+}
+
+function isPngBase6432(v) {
+  if (typeof v !== "string" || v.length < 24) return false;
+  const buf = Buffer.from(v, "base64");
+  if (!isPngBytes(buf)) return false;
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  return w === 32 && h === 32;
+}
+
+function resolveLivePicker(liveFacts, name) {
+  if (!liveFacts) return null;
+  if (name === "realWindow") {
+    return (
+      pickLiveFact(liveFacts, "notepadWindow") ??
+      pickLiveFact(liveFacts, "explorerWindow") ??
+      pickLiveFact(liveFacts, "normalWindow")
+    );
+  }
+  return pickLiveFact(liveFacts, name);
+}
+
+// 递归解析 {$live: "<picker>", $path?, $delta?}：在主控侧用同一次独立桌面快照替换给官方与我方，
+// 保证两侧收到完全相同的实时 HWND/PID/扩展框/主屏边界；任一事实缺失时返回 { missing } 令本用例两侧同跳过。
+function resolveLiveValue(val, liveFacts) {
+  if (val === null || val === undefined || typeof val !== "object") return { ok: true, value: val };
+  if (Array.isArray(val)) {
+    const out = [];
+    for (const item of val) {
+      const r = resolveLiveValue(item, liveFacts);
+      if (!r.ok) return r;
+      out.push(r.value);
+    }
+    return { ok: true, value: out };
+  }
+  if ("$live" in val) {
+    const base = resolveLivePicker(liveFacts, val.$live);
+    let resolved = val.$path ? pathValue(base, val.$path) : base;
+    if (resolved === null || resolved === undefined || resolved === "") {
+      return { ok: false, missing: `${val.$live}${val.$path ? `.${val.$path}` : ""}` };
+    }
+    if (Array.isArray(val.$delta) && Array.isArray(resolved) && resolved.length === val.$delta.length) {
+      resolved = resolved.map((n, i) => n + val.$delta[i]);
+    }
+    return { ok: true, value: resolved };
+  }
+  // 保留 {$dyn} / {$step} 供引擎原样处理
+  if ("$dyn" in val || "$step" in val) return { ok: true, value: val };
+  const out = {};
+  for (const [k, v] of Object.entries(val)) {
+    const r = resolveLiveValue(v, liveFacts);
+    if (!r.ok) return r;
+    out[k] = r.value;
+  }
+  return { ok: true, value: out };
+}
+
+function specUsesLiveFacts(spec) {
+  if (spec.needsLiveFacts) return true;
+  const scan = (v) => {
+    if (!v || typeof v !== "object") return false;
+    if ("$live" in v) return true;
+    if (Array.isArray(v)) return v.some(scan);
+    return Object.values(v).some(scan);
+  };
+  return (spec.cases ?? []).some((tc) => Boolean(tc.needsLiveFacts) || scan(tc.args) || scan(tc.steps));
+}
+
+const POPUPS_OVER_64 = Array.from({ length: 65 }, (_, i) => ({
+  windowId: 10000 + i,
+  pid: 1234,
+  expectedBounds: [10, 10, 40, 40],
+}));
 
 /**
  * 全部 97 个 Win32 导出函数的完整测试规范（与 ax-native-expected-win.txt 严格 1:1）。
@@ -1488,6 +1603,12 @@ export const WIN97_SPECS = [
         compare: {},
         singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
       },
+      {
+        label: "extra-args",
+        args: [1, "x", null],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
+      },
     ],
   },
   {
@@ -1503,17 +1624,55 @@ export const WIN97_SPECS = [
           check: (v) => ["granted", "unknown", "denied"].includes(v),
         },
       },
+      {
+        label: "extra-args",
+        args: [1, "x", null],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => ["granted", "unknown", "denied"].includes(v),
+        },
+      },
     ],
   },
   {
     name: "screenCaptureProbeWindows",
     milestone: "W12",
+    needsLiveFacts: true,
     cases: [
       {
         label: "default",
         args: [],
         compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
         singleExpect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+        invariants: [
+          {
+            label: "完整 10 键集 + 无名窗 title 为 null 非空串 + layer 按 WS_EX_TOPMOST 赋 1/0",
+            check: (vals, liveFacts) => {
+              const arr = vals[0];
+              if (!Array.isArray(arr)) return false;
+              const factsById = new Map((liveFacts?.windows ?? []).map((w) => [w.h, w]));
+              for (const e of arr) {
+                if (!e || typeof e !== "object") return false;
+                const keys = Object.keys(e).sort();
+                if (
+                  keys.length !== PROBE_WINDOW_REQUIRED_KEYS.length ||
+                  keys.some((k, idx) => k !== PROBE_WINDOW_REQUIRED_KEYS[idx])
+                ) {
+                  return false;
+                }
+                if (e.title !== null && (typeof e.title !== "string" || e.title.length === 0)) return false;
+                if (e.layer !== 0 && e.layer !== 1) return false;
+                const fw = factsById.get(e.windowId);
+                if (fw) {
+                  const wantLayer = (fw.ex & WS_EX.TOPMOST) !== 0 ? 1 : 0;
+                  if (e.layer !== wantLayer) return false;
+                }
+              }
+              return true;
+            },
+          },
+        ],
       },
     ],
   },
@@ -1522,10 +1681,56 @@ export const WIN97_SPECS = [
     milestone: "W12",
     cases: [
       {
+        label: "primary-full",
+        args: [{ $live: "primaryBounds" }],
+        asyncCapMs: 10000,
+        compare: { shapeOnlyBuffer: true },
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) => Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data) && v.width > 0 && v.height > 0),
+        },
+        invariants: [
+          {
+            label: "主屏全边界返回有效 PNG（magic 89 50 4E 47）且宽高为正",
+            check: (vals) => {
+              const v = vals[0];
+              return Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data) && v.width > 0 && v.height > 0);
+            },
+          },
+        ],
+      },
+      {
         label: "bogus-monitor",
         args: [999999],
-        compare: { shapeOnlyBuffer: true },
-        singleExpect: { kind: "promise_resolved" },
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false) },
+      },
+      {
+        label: "invalid-bounds-arity3",
+        args: [[0, 0, 100]],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target") },
+      },
+      {
+        label: "invalid-bounds-zero",
+        args: [[0, 0, 0, 0]],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target") },
+      },
+      {
+        label: "invalid-bounds-subrect",
+        args: [[0, 0, 64, 64]],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target") },
+      },
+      {
+        label: "oversize-bounds",
+        args: [[0, 0, 16385, 16385]],
+        compare: {},
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) => Boolean(v && v.ok === false && (v.error === "invalid_target" || v.error === "too_large")),
+        },
       },
     ],
   },
@@ -1539,6 +1744,18 @@ export const WIN97_SPECS = [
         compare: { shapeOnlyBuffer: true },
         singleExpect: { kind: "sync_return", check: (v) => v === null || Buffer.isBuffer(v) },
       },
+      {
+        label: "zero-hwnd",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "live-window",
+        args: [{ $live: "realWindow", $path: "h" }],
+        compare: { shapeOnlyBuffer: true },
+        singleExpect: { kind: "sync_return", check: (v) => v === null || Buffer.isBuffer(v) },
+      },
     ],
   },
   {
@@ -1549,7 +1766,59 @@ export const WIN97_SPECS = [
         label: "zero-hwnd",
         args: [0],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false) },
+      },
+      {
+        label: "bogus-hwnd",
+        args: [999999999, 999999, "C:\\nope\\nope.exe", [0, 0, 100, 100]],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target") },
+      },
+      {
+        label: "live-valid",
+        args: [
+          { $live: "realWindow", $path: "h" },
+          { $live: "realWindow", $path: "pid" },
+          { $live: "realWindow", $path: "exe" },
+          { $live: "realWindow", $path: "exb" },
+        ],
+        asyncCapMs: 10000,
+        compare: { shapeOnlyBuffer: true },
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) => Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data) && v.width > 0 && v.height > 0),
+        },
+        invariants: [
+          {
+            label: "真实窗口 verified 抓图返回有效 PNG",
+            check: (vals) => {
+              const v = vals[0];
+              return Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data) && v.width > 0 && v.height > 0);
+            },
+          },
+        ],
+      },
+      {
+        label: "live-wrong-pid",
+        args: [
+          { $live: "realWindow", $path: "h" },
+          999999,
+          { $live: "realWindow", $path: "exe" },
+          { $live: "realWindow", $path: "exb" },
+        ],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false) },
+      },
+      {
+        label: "live-wrong-bounds",
+        args: [
+          { $live: "realWindow", $path: "h" },
+          { $live: "realWindow", $path: "pid" },
+          { $live: "realWindow", $path: "exe" },
+          { $live: "realWindow", $path: "exb", $delta: [1, 0, 0, 0] },
+        ],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === false) },
       },
     ],
   },
@@ -1563,7 +1832,44 @@ export const WIN97_SPECS = [
         compare: {},
         singleExpect: {
           kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target"),
+        },
+      },
+      {
+        label: "missing-expectedCanonicalBundleId",
+        args: [
+          {
+            root: {
+              windowId: 12345,
+              pid: 1234,
+              expectedBounds: [0, 0, 100, 100],
+            },
+            popups: [],
+          },
+        ],
+        compare: {},
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target"),
+        },
+      },
+      {
+        label: "popups-over-64",
+        args: [
+          {
+            root: {
+              windowId: 12345,
+              pid: 1234,
+              expectedCanonicalBundleId: "C:\\Windows\\System32\\notepad.exe",
+              expectedBounds: [0, 0, 100, 100],
+            },
+            popups: POPUPS_OVER_64,
+          },
+        ],
+        compare: {},
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) => Boolean(v && v.ok === false && v.error === "invalid_target"),
         },
       },
       {
@@ -1582,8 +1888,56 @@ export const WIN97_SPECS = [
         compare: {},
         singleExpect: {
           kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          check: (v) => Boolean(v && v.ok === false),
         },
+      },
+      {
+        label: "live-root-empty-popups",
+        args: [
+          {
+            root: {
+              windowId: { $live: "realWindow", $path: "h" },
+              pid: { $live: "realWindow", $path: "pid" },
+              expectedCanonicalBundleId: { $live: "realWindow", $path: "exe" },
+              expectedBounds: { $live: "realWindow", $path: "exb" },
+            },
+            popups: [],
+          },
+        ],
+        asyncCapMs: 10000,
+        compare: { shapeOnlyBuffer: true },
+        singleExpect: {
+          kind: "promise_resolved",
+          check: (v) =>
+            Boolean(
+              v &&
+                v.ok === true &&
+                v.format === "png" &&
+                isPngBytes(v.data) &&
+                Array.isArray(v.captured) &&
+                v.captured.length === 1 &&
+                Array.isArray(v.gaps) &&
+                v.gaps.length === 0,
+            ),
+        },
+        invariants: [
+          {
+            label: "真实窗口 + 空 popups 返回 ok:true、PNG 有效且 captured.length===1、gaps===[]",
+            check: (vals) => {
+              const v = vals[0];
+              return Boolean(
+                v &&
+                  v.ok === true &&
+                  v.format === "png" &&
+                  isPngBytes(v.data) &&
+                  Array.isArray(v.captured) &&
+                  v.captured.length === 1 &&
+                  Array.isArray(v.gaps) &&
+                  v.gaps.length === 0,
+              );
+            },
+          },
+        ],
       },
     ],
   },
@@ -1592,10 +1946,60 @@ export const WIN97_SPECS = [
     milestone: "W12",
     cases: [
       {
+        label: "zero-pid",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "negative-pid",
+        args: [-1],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "non-numeric-pid",
+        args: ["123"],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
         label: "bogus-pid",
         args: [999999999],
         compare: { shapeOnlyBuffer: true },
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "promise_resolved", check: (v) => v === null },
+      },
+      {
+        label: "live-explorer-window",
+        args: [
+          { $live: "explorerWindow", $path: "pid" },
+          { $live: "explorerWindow", $path: "h" },
+        ],
+        asyncCapMs: 10000,
+        compare: { compareMode: "type_only" },
+        singleExpect: { kind: "promise_resolved", check: isPngBase6432 },
+        invariants: [
+          {
+            label: "explorer 真实窗口返回合法 32×32 PNG base64",
+            check: (vals) => isPngBase6432(vals[0]),
+          },
+        ],
+      },
+      {
+        label: "live-notepad-window",
+        args: [
+          { $live: "notepadWindow", $path: "pid" },
+          { $live: "notepadWindow", $path: "h" },
+        ],
+        asyncCapMs: 10000,
+        compare: { compareMode: "type_only" },
+        singleExpect: { kind: "promise_resolved", check: isPngBase6432 },
+        invariants: [
+          {
+            label: "notepad 真实窗口返回合法 32×32 PNG base64",
+            check: (vals) => isPngBase6432(vals[0]),
+          },
+        ],
       },
     ],
   },
@@ -1616,6 +2020,45 @@ export const WIN97_SPECS = [
           check: (v) => v && typeof v.ok === "boolean",
         },
       },
+      {
+        label: "roundtrip-empty",
+        steps: [
+          { label: "write-empty", method: "writeClipboardTextAsync", args: [""], compare: {} },
+          { label: "read-empty", method: "readClipboardTextAsync", args: [], compare: {} },
+        ],
+        invariants: [
+          {
+            label: "空串写入后回读 ok:true 且 text===\"\"",
+            check: (vals) => Boolean(vals[0]?.ok === true && vals[1]?.ok === true && vals[1]?.text === ""),
+          },
+        ],
+      },
+      {
+        label: "roundtrip-ascii",
+        steps: [
+          { label: "write-ascii", method: "writeClipboardTextAsync", args: ["win97-clip-ascii-42"], compare: {} },
+          { label: "read-ascii", method: "readClipboardTextAsync", args: [], compare: {} },
+        ],
+        invariants: [
+          {
+            label: "ASCII 写入后回读逐字符一致",
+            check: (vals) => Boolean(vals[0]?.ok === true && vals[1]?.ok === true && vals[1]?.text === "win97-clip-ascii-42"),
+          },
+        ],
+      },
+      {
+        label: "roundtrip-unicode-zh",
+        steps: [
+          { label: "write-unicode", method: "writeClipboardTextAsync", args: ["Win97 剪贴板 中文 🚀\r\n第二行"], compare: {} },
+          { label: "read-unicode", method: "readClipboardTextAsync", args: [], compare: {} },
+        ],
+        invariants: [
+          {
+            label: "Unicode/中文写入后回读逐字符一致",
+            check: (vals) => Boolean(vals[0]?.ok === true && vals[1]?.ok === true && vals[1]?.text === "Win97 剪贴板 中文 🚀\r\n第二行"),
+          },
+        ],
+      },
     ],
   },
   {
@@ -1623,7 +2066,7 @@ export const WIN97_SPECS = [
     milestone: "W13",
     cases: [
       {
-        label: "bad-arg",
+        label: "bad-arg-number",
         args: [42],
         compare: {},
         singleExpect: {
@@ -1631,6 +2074,34 @@ export const WIN97_SPECS = [
           errorName: "TypeError",
           errorContains: "writeClipboardTextAsync(text) expects one string",
         },
+      },
+      {
+        label: "bad-arg-empty",
+        args: [],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "writeClipboardTextAsync(text) expects one string",
+        },
+      },
+      {
+        label: "empty-string",
+        args: [""],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true) },
+      },
+      {
+        label: "ascii",
+        args: ["win97-write-ascii"],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true) },
+      },
+      {
+        label: "unicode-zh",
+        args: ["Win97 写入中文测试 🎉"],
+        compare: {},
+        singleExpect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true) },
       },
     ],
   },
@@ -1649,13 +2120,99 @@ export const WIN97_SPECS = [
         },
       },
       {
+        label: "bad-arg-number-text",
+        args: [123, "text", 0],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "pasteboardBeginProvidedPaste(text, format) expects two strings",
+        },
+      },
+      {
+        label: "bad-arg-number-format",
+        args: ["probe-text", 123, 0],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "pasteboardBeginProvidedPaste(text, format) expects two strings",
+        },
+      },
+      {
+        label: "unsupported-format-bad",
+        args: ["probe-text", "bad", 0],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => Boolean(v && v.ok === false && v.error === "unsupported_format" && v.token === 0),
+        },
+      },
+      {
         label: "unsupported-format-sync",
         args: ["probe-text", "text/plain", 4242],
         compare: {},
         singleExpect: {
           kind: "sync_return",
-          check: (v) => v && v.ok === false && v.error === "unsupported_format",
+          check: (v) => Boolean(v && v.ok === false && v.error === "unsupported_format"),
         },
+      },
+      {
+        label: "format-text-lifecycle",
+        steps: [
+          {
+            label: "begin-text",
+            method: "pasteboardBeginProvidedPaste",
+            args: ["win97-provided-text", "text", 0],
+            compare: { volatileKeys: new Set(["token"]) },
+            expect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true && typeof v.token === "number" && v.token > 0) },
+          },
+          {
+            label: "finish-text",
+            method: "pasteboardFinishProvidedPaste",
+            args: [{ $step: 0, $path: "token" }],
+            compare: {},
+            expect: { kind: "promise_resolved", check: (v) => v === true },
+          },
+        ],
+      },
+      {
+        label: "format-md-lifecycle",
+        steps: [
+          {
+            label: "begin-md",
+            method: "pasteboardBeginProvidedPaste",
+            args: ["**win97** 中文", "md", 0],
+            compare: { volatileKeys: new Set(["token"]) },
+            expect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true && typeof v.token === "number" && v.token > 0) },
+          },
+          {
+            label: "finish-md",
+            method: "pasteboardFinishProvidedPaste",
+            args: [{ $step: 0, $path: "token" }],
+            compare: {},
+            expect: { kind: "promise_resolved", check: (v) => v === true },
+          },
+        ],
+      },
+      {
+        label: "format-html-lifecycle",
+        steps: [
+          {
+            label: "begin-html",
+            method: "pasteboardBeginProvidedPaste",
+            args: ["<p>win97 <b>中文</b></p>", "html", 0],
+            compare: { volatileKeys: new Set(["token"]) },
+            expect: { kind: "promise_resolved", check: (v) => Boolean(v && v.ok === true && typeof v.token === "number" && v.token > 0) },
+          },
+          {
+            label: "finish-html",
+            method: "pasteboardFinishProvidedPaste",
+            args: [{ $step: 0, $path: "token" }],
+            compare: {},
+            expect: { kind: "promise_resolved", check: (v) => v === true },
+          },
+        ],
       },
     ],
   },
@@ -1666,6 +2223,16 @@ export const WIN97_SPECS = [
       {
         label: "bad-args",
         args: [],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "pasteboardMarkProvidedPasteDispatched(token) expects a token",
+        },
+      },
+      {
+        label: "bad-arg-string",
+        args: ["1"],
         compare: {},
         singleExpect: {
           kind: "sync_throw",
@@ -1700,12 +2267,22 @@ export const WIN97_SPECS = [
         },
       },
       {
+        label: "bad-arg-string",
+        args: ["1", 50],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "pasteboardAwaitProvidedRead(token, timeoutMs, graceMs, minHoldMs) expects a token",
+        },
+      },
+      {
         label: "unknown-token",
         args: [99999991, 50, 10, 10],
         compare: {},
         singleExpect: {
           kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          check: (v) => Boolean(v && v.ok === false && v.error === "unknown_paste_token"),
         },
       },
     ],
@@ -1725,10 +2302,20 @@ export const WIN97_SPECS = [
         },
       },
       {
+        label: "bad-arg-string",
+        args: ["1"],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "pasteboardFinishProvidedPaste(token) expects a token",
+        },
+      },
+      {
         label: "unknown-token",
         args: [99999991],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "promise_resolved", check: (v) => v === true },
       },
     ],
   },
@@ -2814,14 +3401,43 @@ function typedExcerpt(res) {
   return s.length > TYPED_EXCERPT ? `${s.slice(0, TYPED_EXCERPT)}…` : s;
 }
 
-async function runSpecCase(engine, spec, tc, mode) {
-  const steps = normalizeSteps(spec, tc);
+async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
+  const rawSteps = normalizeSteps(spec, tc);
+  // 替换主控侧共享实时桌面事实（{$live}），确保官方与我方拿到同一实时窗口/主屏坐标；
+  // 事实不可得时（如 Session 0 无可见窗、未开记事本）两侧同跳过，记三态 SKIPPED（不计 MATCH 也不计 DIFF）。
+  const steps = [];
+  for (const s of rawSteps) {
+    const resolved = resolveLiveValue(s.args, liveFacts);
+    if (!resolved.ok) {
+      const reason = `live_fact_unavailable:${resolved.missing}`;
+      return {
+        label: tc.label,
+        status: "SKIPPED",
+        match: null,
+        skipped: true,
+        reason,
+        orig: "-",
+        rebuilt: "-",
+        steps: rawSteps.map((st) => ({
+          label: st.label,
+          method: st.method,
+          status: "SKIPPED",
+          match: null,
+          skipped: true,
+          reason,
+          orig: "-",
+          rebuilt: "-",
+        })),
+      };
+    }
+    steps.push({ ...s, args: resolved.value });
+  }
   const opts = { asyncCapMs: tc.asyncCapMs ?? 5000 };
   const usesRefs = steps.some((s) => s.args.some(isPassthroughArg)) || steps.length > 1;
   let pair;
   if (tc.fresh) pair = await engine.freshSequence(steps, opts);
   else if (usesRefs || tc.steps) pair = await engine.sequence(steps, opts);
-  else pair = await engine.call(spec.name, tc.args ?? [], opts);
+  else pair = await engine.call(spec.name, steps[0].args ?? [], opts);
   const origSteps = toStepResults(pair.orig, steps);
   const rebuiltSteps = toStepResults(pair.rebuilt, steps);
 
@@ -2900,7 +3516,7 @@ async function runSpecCase(engine, spec, tc, mode) {
     for (const inv of tc.invariants ?? []) {
       let ok = false;
       try {
-        ok = Boolean(inv.check(vals));
+        ok = Boolean(inv.check(vals, liveFacts));
       } catch (e) {
         ok = false;
       }
@@ -3031,6 +3647,16 @@ async function main() {
   const functionRows = [];
   let keysReport = null;
   let desktopFacts = null;
+  let liveTool = null;
+  let liveFacts = null;
+  let clipboardBackupText = null;
+  const touchesClipboard = specs.some(
+    (s) =>
+      s.milestone === "W13" &&
+      (s.name === "readClipboardTextAsync" ||
+        s.name === "writeClipboardTextAsync" ||
+        s.name === "pasteboardBeginProvidedPaste"),
+  );
 
   try {
     await engine.start();
@@ -3055,6 +3681,33 @@ async function main() {
       desktopFacts = { error: String(err?.message ?? err).slice(0, 200) };
     }
 
+    // W12 实时窗口/主屏事实（供 {$live} 注入及 screenCaptureProbeWindows TOPMOST 校核）
+    if (process.platform === "win32" && specs.some(specUsesLiveFacts)) {
+      try {
+        liveTool = new WinDesktopTool();
+        await liveTool.start();
+        liveFacts = await liveTool.facts();
+      } catch (err) {
+        liveFacts = null;
+        if (desktopFacts && typeof desktopFacts === "object") {
+          desktopFacts.liveToolError = String(err?.message ?? err).slice(0, 200);
+        }
+      }
+    }
+
+    // W13 写入剪贴板前先备份文本内容，finally 阶段恢复，避免残留测试文本
+    if (touchesClipboard) {
+      try {
+        const snap = await engine.call("readClipboardTextAsync", [], { asyncCapMs: 5000 });
+        const raw = snap.orig?.value !== undefined ? deserValue(snap.orig.value) : deserValue(snap.rebuilt?.value);
+        if (raw && raw.ok === true && typeof raw.text === "string") {
+          clipboardBackupText = raw.text;
+        }
+      } catch {
+        // 备份失败不阻塞主流程
+      }
+    }
+
     for (const spec of specs) {
       const caseResults = [];
       let fnHasDiff = false;
@@ -3063,7 +3716,7 @@ async function main() {
       let rebuiltSummary = "";
 
       for (const tc of spec.cases) {
-        const row = await runSpecCase(engine, spec, tc, opts.mode);
+        const row = await runSpecCase(engine, spec, tc, opts.mode, liveFacts);
         caseResults.push(row);
         if (row.match === false) {
           fnHasDiff = true;
@@ -3119,6 +3772,14 @@ async function main() {
       });
     }
   } finally {
+    if (clipboardBackupText !== null) {
+      try {
+        await engine.call("writeClipboardTextAsync", [clipboardBackupText], { asyncCapMs: 5000 });
+      } catch {
+        // 恢复失败不影响收尾关闭
+      }
+    }
+    if (liveTool) await liveTool.close().catch(() => {});
     await engine.close();
   }
 

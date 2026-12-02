@@ -9,7 +9,12 @@
  *   3. dwmapi.dll 禁止静态导入 DwmGetWindowAttribute（仅允许 DwmFlush）；
  *   4. Delay Import 仅允许 node.exe（w11+ 须含 napi_add_env_cleanup_hook）；
  *   5. 各阶段（w10..w17 / strict）必需 Win32 API、SHELL32.dll 2-import 约束、
- *      22 个具名 AsyncWorker 字符串与 36 条参数校验 expects 文案。
+ *      22 个具名 AsyncWorker 字符串与 36 条参数校验 expects 文案；
+ *   6. w12+：SHELL32.dll 静态导入数严格 === 2 且映像内不得出现 SHGetFileInfo（含 GetProcAddress
+ *      动态解析用的字面量）、ole32.dll 必含 CoCreateFreeThreadedMarshaler、严禁链接
+ *      dxgi/shcore/windowsapp/combase、截图 10 错误码与复合截图契约键在场；
+ *   7. w13+：官方 user32 剪贴板族 10 项在场、ProvidedPaste Owner 窗口类名与 CF_HTML 模板、
+ *      剪贴板 5 态错误码与 awaitRead 返回字段字符串在场。
  *
  * 用法：
  *   node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs \
@@ -50,6 +55,108 @@ const ALLOWED_WINRT_APIS = new Set([
 ]);
 
 const EXPECTED_SHELL32_APIS = ["SHCreateItemFromParsingName", "SHGetPropertyStoreForWindow"];
+
+// w12+ 严禁以任何形式引入 SHGetFileInfo：既查静态/延迟导入名，也查映像内字面量——后者用于阻断
+// GetProcAddress(GetModuleHandleW("shell32.dll"), "SHGetFileInfoW") 这种绕过导入表的动态解析。
+// 依据：官方 4.0.0 x64/arm64 映像内既无 SHGetFileInfoW/A 导入，也不含该字面量（ASCII/UTF-16 全文扫描实证）；
+// 图标链路只走 SHGetPropertyStoreForWindow + SHCreateItemFromParsingName + IShellItemImageFactory::GetImage。
+const FORBIDDEN_SHELL32_SYMBOLS = ["SHGetFileInfoW", "SHGetFileInfoA"];
+
+// w12+（WGC 引入 D3D11/WinRT、Shell 图标引入 COM 之后）严禁链接的库。依据：
+//   - dxgi.lib → dxgi.dll：官方 CreateDirect3D11DeviceFromDXGIDevice 实际由 d3d11.dll 导出，IDXGIDevice 经 COM QI 取得，
+//     官方 12 DLL 中没有 dxgi.dll；
+//   - shcore.lib → shcore.dll：官方仅以 GetModuleHandleW(L"Shcore.dll") 探测，不静态链接（旧系统缺该 DLL 会让模块加载期失败）；
+//   - windowsapp.lib → api-ms-win-core-* / windowsapp 一族：WGC 只经 C++/WinRT 头 + RoGetActivationFactory 走 2 个 WinRT api-set；
+//   - combase.dll：官方 CoIncrementMTAUsage 经 combase.dll + GetProcAddress 动态取用，不静态导入。
+const FORBIDDEN_W12_DLLS = ["dxgi.dll", "shcore.dll", "windowsapp.dll", "combase.dll"];
+
+// 官方 4.0.0 user32 静态导入的剪贴板族（x64/arm64 实证一致，10 项）：W13 多格式快照/恢复与
+// WM_RENDERFORMAT 读者核验（GetOpenClipboardWindow → 读者 pid）的最小 API 集，缺任一项即无法对齐官方口径。
+const OFFICIAL_USER32_CLIPBOARD_APIS = [
+  "CloseClipboard",
+  "EmptyClipboard",
+  "EnumClipboardFormats",
+  "GetClipboardData",
+  "GetClipboardOwner",
+  "GetOpenClipboardWindow",
+  "IsClipboardFormatAvailable",
+  "OpenClipboard",
+  "RegisterClipboardFormatW",
+  "SetClipboardData",
+];
+
+// 各阶段增量必需的契约字符串（随 stage 累加）。ASCII 取自官方 .rdata 字符串池，UTF-16 为官方宽字面量；
+// 均为官方 4.0.0 x64/arm64 实证在场，用于阻断「错误码 / 返回键 / 模板拼错」这类还原稿逻辑等价但字面量带错的漂移。
+const STAGE_ASCII_STRINGS = {
+  w10: [],
+  w11: [],
+  // W12：截图 10 错误码中归截图簇的 6 项（其余 invalid_target/too_large/busy/unavailable 与他簇共用）+ 复合截图契约键
+  w12: [
+    "unsupported",
+    "timeout",
+    "target_changed",
+    "device_lost",
+    "encode_failed",
+    "capture_failed",
+    "invalid_target",
+    "too_large",
+    "busy",
+    "unavailable",
+    "captured",
+    "gaps",
+    "popups",
+    "expectedCanonicalBundleId",
+    "expectedBounds",
+    "owner_bundle_id",
+  ],
+  // W13：剪贴板 5 态错误码 + ProvidedPaste 错误码/返回字段 + CF_HTML 两段式模板
+  w13: [
+    "invalid_data",
+    "write_failed",
+    "pasteboard_changed_during_paste",
+    "pasteboard_write_failed",
+    "unknown_paste_token",
+    "pasteboard_read_timed_out",
+    "unsupported_format",
+    "worker_error",
+    "readsBeforeDispatch",
+    "holdMs",
+    "readerPid",
+    "refusedReads",
+    "unverifiedReads",
+    "Version:0.9",
+    "StartHTML:%010d",
+    "EndHTML:%010d",
+    "StartFragment:%010d",
+    "EndFragment:%010d",
+    "<!--StartFragment-->",
+    "<!--EndFragment-->",
+  ],
+  w14: [],
+  w15: [],
+  w16: [],
+  w17: [],
+  strict: [],
+};
+
+// UTF-16LE 宽字面量：[{ s, ci }]，ci=true 表示大小写不敏感匹配（官方 applicationframehost.exe 为小写字面量，
+// 实现以 _wcsicmp 比较时大小写不限，但字面量本身必须在场）。
+const STAGE_UTF16_STRINGS = {
+  w10: [],
+  w11: [],
+  // W12 ApplicationIconWorker：ApplicationFrameHost 的 AUMID → shell:AppsFolder\<AUMID> 图标路径
+  w12: [{ s: "shell:AppsFolder" }, { s: "applicationframehost.exe", ci: true }],
+  // W13 常驻 ProvidedPaste Owner 窗口类名 + CF_HTML 的注册格式名 "HTML Format"
+  w13: [{ s: "ZCodeCuaProvidedPasteOwner" }, { s: "HTML Format" }],
+  w14: [],
+  w15: [],
+  w16: [],
+  w17: [],
+  strict: [],
+};
+
+// 官方 4.0.0 ole32.dll 8 项导入中由 CreateFreeThreaded（MTA 帧池线程）伴生的一项；必须落在 ole32.dll 而非其它 DLL。
+const OLE32_FREE_THREADED_API = "CoCreateFreeThreadedMarshaler";
 
 // 各阶段增量必需 Win32 Regular Import API（随 stage 累加）。
 const STAGE_APIS = {
@@ -354,6 +461,36 @@ export function parsePe32Plus(filePath) {
     if (ascii.includes(exp)) expectsPresent.add(exp);
   }
 
+  // 各阶段契约字符串在场性：ASCII 在 latin1 全文内查找（与字节对齐无关）；UTF-16LE 先做精确字节序列查找，
+  // 标记 ci（大小写不敏感）的条目再按偏移 0/1 两种对齐解码后小写比对——宽字面量在映像里不保证 2 字节对齐。
+  const contractAscii = new Set();
+  for (const list of Object.values(STAGE_ASCII_STRINGS)) {
+    for (const s of list) {
+      if (ascii.includes(s)) contractAscii.add(s);
+    }
+  }
+  const contractUtf16 = new Set();
+  for (const list of Object.values(STAGE_UTF16_STRINGS)) {
+    for (const { s, ci } of list) {
+      if (buf.includes(Buffer.from(s, "utf16le"))) {
+        contractUtf16.add(s);
+      } else if (ci) {
+        const needle = s.toLowerCase();
+        for (const off of [0, 1]) {
+          if (buf.toString("utf16le", off).toLowerCase().includes(needle)) {
+            contractUtf16.add(s);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // SHGetFileInfo 字面量（ASCII + UTF-16）：既覆盖导入名，也覆盖 GetProcAddress 动态解析用的字符串
+  const shell32ForbiddenHits = FORBIDDEN_SHELL32_SYMBOLS.filter(
+    (sym) => ascii.includes(sym) || buf.includes(Buffer.from(sym, "utf16le")),
+  );
+
   const allRegularApis = new Set();
   for (const entry of regularImports.values()) {
     for (const fn of entry.funcs) allRegularApis.add(fn);
@@ -368,6 +505,9 @@ export function parsePe32Plus(filePath) {
     allRegularApis,
     workers,
     expectsPresent,
+    contractAscii,
+    contractUtf16,
+    shell32ForbiddenHits,
   };
 }
 
@@ -492,18 +632,93 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
     );
   }
 
-  // 8. w12+ 校验 SHELL32.dll 严格仅 2 项（严禁 SHGetFileInfoW）
+  // 8. w12+ 校验 SHELL32.dll 严格仅 2 项（蓝图 W12 静态门禁；12-DLL 洁净度硬红线）。
+  //    拆成三条独立成因，避免「数量对但成员错」「成员对但多导入了 SHGetFileInfoW」「静态导入干净却用 GetProcAddress 动态解析」
+  //    三类漂移被一条合并判定吞掉：
+  //    8a. 导入数严格 === 2；8b. 成员集合精确等于官方 2 项；8c. 映像内无 SHGetFileInfo 字面量（导入名与动态解析串一并阻断）。
   if (stageIdx >= STAGE_ORDER.indexOf("w12")) {
     const shell32 = pe.regularImports.get("shell32.dll");
     const actualShell32 = shell32 ? [...shell32.funcs].sort() : [];
     const expectedShell32 = [...EXPECTED_SHELL32_APIS].sort();
-    const shellOk =
-      actualShell32.length === expectedShell32.length &&
-      actualShell32.every((fn, idx) => fn === expectedShell32[idx]);
+    record(
+      "pe.shell32-import-count-2",
+      actualShell32.length === 2,
+      `SHELL32.dll import count=${actualShell32.length} (required === 2): [${actualShell32.join(", ")}]`,
+    );
     record(
       "pe.shell32-exact-2-apis",
-      shellOk,
+      actualShell32.length === expectedShell32.length &&
+        actualShell32.every((fn, idx) => fn === expectedShell32[idx]),
       `actual=[${actualShell32.join(", ")}], expected=[${expectedShell32.join(", ")}]`,
+    );
+    record(
+      "pe.no-shgetfileinfo",
+      pe.shell32ForbiddenHits.length === 0,
+      pe.shell32ForbiddenHits.length === 0
+        ? "no SHGetFileInfoW/A import or literal in image"
+        : `FORBIDDEN SHGetFileInfo literal(s) in image: ${pe.shell32ForbiddenHits.join(", ")}`,
+    );
+
+    // 8d. CreateFreeThreaded 帧池线程的 MTA 封送拆组必须由 ole32.dll 的 CoCreateFreeThreadedMarshaler 伴生
+    //     （官方 ole32.dll 8 项导入之一；required-apis 只校验「任一 DLL」，这里钉死落在 ole32.dll）。
+    const ole32 = pe.regularImports.get("ole32.dll");
+    const hasFreeThreadedMarshaler = Boolean(ole32 && ole32.funcs.has(OLE32_FREE_THREADED_API));
+    record(
+      "pe.ole32-free-threaded-marshaler",
+      hasFreeThreadedMarshaler,
+      hasFreeThreadedMarshaler
+        ? `ole32.dll imports ${OLE32_FREE_THREADED_API}`
+        : `ole32.dll missing ${OLE32_FREE_THREADED_API} (imports=[${ole32 ? [...ole32.funcs].sort().join(", ") : ""}])`,
+    );
+
+    // 8e. 严禁链接 dxgi.lib / shcore.lib / windowsapp.lib / combase（WGC 与 Shell 图标引入 COM 之后的越界依赖）
+    const forbiddenHits = FORBIDDEN_W12_DLLS.filter(
+      (d) => pe.regularImports.has(d) || pe.delayImports.has(d),
+    );
+    record(
+      "pe.no-forbidden-w12-dlls",
+      forbiddenHits.length === 0,
+      forbiddenHits.length === 0
+        ? `none of [${FORBIDDEN_W12_DLLS.join(", ")}] imported`
+        : `FORBIDDEN import(s): ${forbiddenHits.join(", ")}`,
+    );
+  }
+
+  // 8f. w13+ 官方 user32 剪贴板族 10 项必须全部在场（多格式快照/恢复 + WM_RENDERFORMAT 读者核验的最小 API 集）
+  if (stageIdx >= STAGE_ORDER.indexOf("w13")) {
+    const user32Clip = pe.regularImports.get("user32.dll");
+    const user32ClipFuncs = user32Clip ? user32Clip.funcs : new Set();
+    const missingClip = OFFICIAL_USER32_CLIPBOARD_APIS.filter((fn) => !user32ClipFuncs.has(fn));
+    record(
+      "pe.user32-clipboard-family",
+      missingClip.length === 0,
+      missingClip.length === 0
+        ? `${OFFICIAL_USER32_CLIPBOARD_APIS.length}/${OFFICIAL_USER32_CLIPBOARD_APIS.length} user32 clipboard APIs present`
+        : `missing ${missingClip.length}/${OFFICIAL_USER32_CLIPBOARD_APIS.length}: ${missingClip.join(", ")}`,
+    );
+  }
+
+  // 8g. 各阶段契约字符串（截图 10 错误码 / 复合截图键 / 剪贴板 5 态 / ProvidedPaste 字段 / CF_HTML 模板 / Owner 窗口类名）
+  const requiredAsciiStrings = collectCumulative(STAGE_ASCII_STRINGS, stageIdx);
+  if (requiredAsciiStrings.length > 0) {
+    const missingStrings = requiredAsciiStrings.filter((s) => !pe.contractAscii.has(s));
+    record(
+      `stage.${stage}.contract-ascii-strings`,
+      missingStrings.length === 0,
+      missingStrings.length === 0
+        ? `${requiredAsciiStrings.length}/${requiredAsciiStrings.length} contract strings present`
+        : `missing ${missingStrings.length}/${requiredAsciiStrings.length}: ${missingStrings.join(" | ")}`,
+    );
+  }
+  const requiredUtf16Strings = collectCumulative(STAGE_UTF16_STRINGS, stageIdx);
+  if (requiredUtf16Strings.length > 0) {
+    const missingWide = requiredUtf16Strings.filter((e) => !pe.contractUtf16.has(e.s));
+    record(
+      `stage.${stage}.contract-utf16-strings`,
+      missingWide.length === 0,
+      missingWide.length === 0
+        ? `${requiredUtf16Strings.length}/${requiredUtf16Strings.length} UTF-16 literals present`
+        : `missing ${missingWide.length}/${requiredUtf16Strings.length}: ${missingWide.map((e) => e.s).join(" | ")}`,
     );
   }
 

@@ -415,6 +415,27 @@ uint64_t RegisterHeldChord(const AxChord& chord);
 void ReleaseHeldChord(uint64_t hold_id);
 
 // screen_capture_win.cc
+// W12 截图错误码（与官方 0x18006c430 跳转表及 windowsScreenCapture.ts 10 枚举逐项对齐）
+enum class WgcCaptureError : int {
+  kNone = 0,
+  kUnsupported,
+  kUnavailable,
+  kBusy,
+  kTimeout,
+  kInvalidTarget,
+  kTargetChanged,
+  kTooLarge,
+  kDeviceLost,
+  kCaptureFailed,
+  kEncodeFailed,
+};
+const char* WgcCaptureErrorName(WgcCaptureError err) noexcept;
+// 纯映射函数（官方 0x180069b70）：DXGI_ERROR_DEVICE_{REMOVED,HUNG,RESET} → device_lost，
+// E_ACCESSDENIED → unavailable，E_INVALIDARG → invalid_target，其余 → capture_failed。
+WgcCaptureError MapWgcHresultToError(HRESULT hr) noexcept;
+// WGC 运行时就绪门禁（官方 0x18006fbf0）：!g_shutting_down → default 输入桌面 → 前台非锁屏 →
+// GraphicsCaptureSession::IsSupported() → IGraphicsCaptureItemInterop 工厂可获取。
+bool IsWgcCaptureRuntimeReady() noexcept;
 std::vector<uint8_t> EncodePng(const uint8_t* bgra, size_t width, size_t height, size_t stride);
 Napi::Value PngBuffer(Napi::Env env, const std::vector<uint8_t>& png);
 

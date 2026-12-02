@@ -201,6 +201,40 @@ bool StartProvidedPasteOwner(const std::shared_ptr<PasteToken>& tok) {
   return sync->ok;
 }
 
+// 结束一个 ProvidedPaste 令牌：停止延迟渲染 → 关闭 Owner 消息窗并 join 泵线程 →
+// 若曾接管剪贴板则恢复原文。PasteboardFinishProvidedPaste 与 W11 env 清理钩子共用，
+// 保证两条路径的回收顺序一致（规格 §2.3 第 [5] 步）。
+void FinishPasteToken(const std::shared_ptr<PasteToken>& tok) {
+  if (!tok) return;
+  HWND hwnd = nullptr;
+  {
+    std::lock_guard<std::mutex> lk(tok->mtx);
+    tok->active = false;
+    hwnd = tok->ownerHwnd;
+    tok->ownerHwnd = nullptr;
+    tok->cv.notify_all();
+  }
+  if (hwnd) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+  if (tok->pumpThread.joinable()) tok->pumpThread.join();
+  if (OpenClipboard(nullptr)) {
+    EmptyClipboard();
+    if (tok->hadText) {
+      SIZE_T bytes = (tok->savedText.size() + 1) * sizeof(wchar_t);
+      HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
+      if (h) {
+        if (void* dst = GlobalLock(h)) {
+          std::memcpy(dst, tok->savedText.c_str(), bytes);
+          GlobalUnlock(h);
+          if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h);
+        } else {
+          GlobalFree(h);
+        }
+      }
+    }
+    CloseClipboard();
+  }
+}
+
 class ProvidedPasteBeginWorker : public SafeAsyncWorker {
  public:
   ProvidedPasteBeginWorker(Napi::Env env, std::wstring text, std::wstring fmt, DWORD readerPid)
@@ -270,34 +304,7 @@ class ProvidedPasteFinishWorker : public SafeAsyncWorker {
         g_pasteTokens.erase(it);
       }
     }
-    if (!tok) return;
-    HWND hwnd = nullptr;
-    {
-      std::lock_guard<std::mutex> lk(tok->mtx);
-      tok->active = false;
-      hwnd = tok->ownerHwnd;
-      tok->ownerHwnd = nullptr;
-      tok->cv.notify_all();
-    }
-    if (hwnd) PostMessageW(hwnd, WM_CLOSE, 0, 0);
-    if (tok->pumpThread.joinable()) tok->pumpThread.join();
-    if (OpenClipboard(nullptr)) {
-      EmptyClipboard();
-      if (tok->hadText) {
-        SIZE_T bytes = (tok->savedText.size() + 1) * sizeof(wchar_t);
-        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes);
-        if (h) {
-          if (void* dst = GlobalLock(h)) {
-            std::memcpy(dst, tok->savedText.c_str(), bytes);
-            GlobalUnlock(h);
-            if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h);
-          } else {
-            GlobalFree(h);
-          }
-        }
-      }
-      CloseClipboard();
-    }
+    FinishPasteToken(tok);
   }
 
   void OnOK() override { deferred_.Resolve(Napi::Boolean::New(Env(), true)); }
@@ -396,6 +403,21 @@ class ProvidedPasteReadWorker : public SafeAsyncWorker {
 };
 
 }  // namespace
+
+// ============================================================================
+// W11 env 清理钩子：结束全部 ProvidedPaste 令牌（Owner 匹配时恢复剪贴板原文）
+// ============================================================================
+
+void ShutdownProvidedPaste() {
+  std::map<int, std::shared_ptr<PasteToken>> pending;
+  {
+    std::lock_guard<std::mutex> lock(g_pasteMutex);
+    pending.swap(g_pasteTokens);
+  }
+  for (const auto& entry : pending) {
+    FinishPasteToken(entry.second);
+  }
+}
 
 // ============================================================================
 // 6 个剪贴板 / ProvidedPaste N-API 导出实现

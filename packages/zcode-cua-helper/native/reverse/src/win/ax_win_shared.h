@@ -41,8 +41,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <list>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -53,6 +55,9 @@ namespace ax_win {
 // DWM 属性常量（避免非 Ghost TU 引入 <dwmapi.h> 意外触发 DwmGetWindowAttribute 静态导入）
 inline constexpr DWORD kDwmwaExtendedFrameBounds = 9;
 inline constexpr DWORD kDwmwaCloaked = 14;
+
+// 进程映像路径查询缓冲（wchar 数）：官方 WGC/锁屏路径同口径的 32768，覆盖 NT 长路径上限 32767。
+inline constexpr size_t kProcessImageNameBufWchars = 32768;
 
 // ============================================================================
 // 基础类型与字符串/N-API 辅助声明
@@ -67,11 +72,7 @@ struct WindowEntry {
   RECT rect{};
 };
 
-struct AxChord {
-  std::vector<WORD> modifiers;
-  std::vector<WORD> keys;
-};
-
+// RefData（ax_win_state.h 已定义 AxChord）——仅描述 rt: 形态
 struct RefData {
   DWORD pid = 0;
   std::vector<int> runtime_ids;
@@ -105,8 +106,15 @@ HRESULT DynamicGetDpiForMonitor(HMONITOR mon, int dpiType, UINT* dpiX, UINT* dpi
 // 动态加载 user32.dll!SetThreadDpiAwarenessContext
 DPI_AWARENESS_CONTEXT DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx);
 
+// 动态加载 user32.dll!SetProcessDpiAwarenessContext。返回：1 = API 在场且调用返回 TRUE；
+// 0 = API 在场但调用被拒（如进程 DPI 感知已由清单/他处设定）；-1 = API 缺失（旧系统）。
+// 原因（W11）：官方 4.0.0 的 user32 静态导入只有 SetProcessDPIAware，进程级入口一律走
+// GetModuleHandleW(L"user32.dll") + GetProcAddress；静态链接会让缺少该 API 的旧系统在
+// 模块加载期直接失败，也会触发 check-win-pe-baseline --stage=w11 的 user32 DPI 口径门禁。
+int DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx);
+
 // ============================================================================
-// 打标输入转发包装（W10 透传，W15 启用 g_extra_info_tag 后自动全链打标）
+// 打标输入转发包装（W11 接入写变更序号；W15 启用 g_extra_info_tag 后自动全链打标）
 // ============================================================================
 
 UINT SendTaggedInput(UINT count, LPINPUT inputs);
@@ -157,6 +165,19 @@ class ComPtr {
  public:
   ComPtr() noexcept = default;
   explicit ComPtr(T* ptr) noexcept : ptr_(ptr) {}
+
+  // 取得 ptr 的一次新引用并交由返回的 ComPtr 托管（「借引用转持有」）。
+  // 原因（W11）：裸构造 ComPtr(T*) 与 Reset(T*) 语义是「接管既有引用、不 AddRef」，
+  // 全局 g_uia 等借出指针必须经此转成独立持有，才能在清理钩子释放全局引用后仍存活。
+  static ComPtr AddRefed(T* ptr) noexcept {
+    ComPtr owned;
+    if (ptr) {
+      ptr->AddRef();
+      owned.Reset(ptr);
+    }
+    return owned;
+  }
+
   ~ComPtr() { Reset(); }
 
   ComPtr(const ComPtr& other) noexcept : ptr_(other.ptr_) {
@@ -203,6 +224,28 @@ class ComPtr {
  private:
   T* ptr_ = nullptr;
 };
+
+// ============================================================================
+// RAII 元素引用缓存（W11）——状态唯一定义在 ax_win_state.cc，此处仅 extern 声明
+//
+// 原因与依据：W10 的 g_element_map 存裸 IUIAutomationElement*，驱逐时手工 Release、
+// 环境卸载时从不清理（缓存内引用悬挂到进程退出）。官方 4.0.0 经 napi_add_env_cleanup_hook
+// 回收，且要求 ref 同时支持完整 ref（含 ":generation:"）与宿主键（不含代次）两种寻址。
+// 故改为 ComPtr 持有的 LRU 表 + 双索引：full_ref 精确命中；host_key 取最新一条并在锁外
+// 复验运行时 ID 仍一致（元素销毁后 UIA 会返回 UIA_E_ELEMENTNOTAVAILABLE，避免返回陈旧元素）。
+// 上限 512 与 W10 一致。
+// ============================================================================
+struct ElementCacheEntry {
+  std::string full_ref;   // 例：rt:1234:42-7:generation:9
+  std::string host_key;   // 例：rt:1234:42-7（GetRuntimeId 失败时为 ptr:<pid>:<HEX>）
+  ComPtr<IUIAutomationElement> element;
+};
+
+extern std::mutex g_element_map_mutex;
+extern std::list<ElementCacheEntry> g_element_lru;
+extern std::unordered_map<std::string, std::list<ElementCacheEntry>::iterator> g_element_by_ref;
+extern std::unordered_map<std::string, std::vector<std::list<ElementCacheEntry>::iterator>>
+    g_element_by_host;
 
 class ScopedComInit {
  public:
@@ -301,17 +344,77 @@ std::string ExeShortName(const std::wstring& exe_path);
 bool WindowMatchesTarget(HWND hwnd, DWORD pid, const std::wstring& bundle);
 std::string QueryProcessStartTime(DWORD pid);
 
+// —— W11 启动态 / 会话 / 完整性（官方 4.0.0 反汇编锚点见 spec §7） ——
+// 启动态失败登记：置 g_startup_ok=false 并以官方错误串覆写 g_startup_error（粘滞，不重试）。
+void SetStartupFailure(const wchar_t* error);
+// DPI 启动态：进程级 SetProcessDpiAwarenessContext(-4)（缺则 SetProcessDPIAware 回退）→ 验真 →
+// 线程级回退；结果写入 g_dpi_awareness / g_dpi_per_monitor_v2 / g_dpi_awareness_scope。
+void InitDpiAwareness();
+// 交互会话判定（官方 CheckInteractiveSession 0x180004650）：Session!=0 且线程桌面名为 "default"。
+// 失败时经 error 回传官方错误串；error 可为 nullptr。
+bool CheckInteractiveSession(std::wstring* error);
+// 令牌完整性级别（TokenIntegrityLevel → SID 末子权限 RID）：Low 0x1000 / Medium 0x2000 / High 0x3000 / System 0x4000。
+bool QueryProcessIntegrityRid(HANDLE process, DWORD* out_rid);
+bool QueryPidIntegrityRid(DWORD pid, DWORD* out_rid);
+// 相对门禁：目标 RID 严格大于自身 RID（官方 isTargetElevated / captureApp / activateApplication 共用口径）。
+bool TargetExceedsSelfIntegrity(DWORD pid);
+// 锁屏/登录进程纯函数（官方 IsLockScreenOrLogonProcess 0x1800695e0）：映像基名小写后
+// 精确命中 lockapp.exe / logonui.exe / winlogon.exe。W12 的 IsWgcCaptureRuntimeReady 复用。
+bool IsLockScreenOrLogonProcess(DWORD pid);
+// 输入桌面纯函数：OpenInputDesktop 成功且 UOI_NAME == L"default"（安全桌面 Winlogon / 屏保时为 false）。
+bool IsInputDesktopDefault();
+
+// —— W11 窗口基础查询（官方 0x18000c5e0 / 0x18000d110 / 0x18000d310） ——
+// 标题取值：GetWindowTextLengthW 动态长度 + GetWindowTextW(len+1)，全工程禁用固定 512 缓冲。
+std::wstring WindowTextOf(HWND hwnd);
+// 官方顶层窗口过滤：可见且 (ex & (WS_EX_APPWINDOW|WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW；pid_filter 为 0 表示全部。
+std::vector<HWND> EnumVisibleAppWindows(DWORD pid_filter);
+// 应用主窗口：前台窗口属该 pid 则优先；否则取该 pid 非最小化、非 cloaked、面积最大的可见窗口
+// （首个候选不限尺寸，后续候选须 ≥50×50 且面积更大）；无候选时回退枚举首窗，无窗返回 nullptr。
+HWND FindMainWindowOfPid(DWORD pid);
+// 打包应用 AUMID（官方 0x18000c8b0）：窗口 PKEY_AppUserModel_ID 含且仅含一个不在首字符的 '!'，
+// 且其后缀非空、无空白与路径分隔符。命中时经 out 回传 AUMID。
+bool TryGetPackagedAumid(HWND hwnd, std::wstring* out);
+
 // surface_menu_win.cc
 std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked);
+WindowEntry MakeWindowEntry(HWND hwnd);
 Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active);
 
 // ax_win_uia.cc
-IUIAutomation* GetUia();
-void RegisterElementRef(const std::string& ref, IUIAutomationElement* el);
+// 借出 UIA 单例的独立持有引用（清理钩子释放全局引用后，调用方已取得的 ComPtr 仍存活）。
+ComPtr<IUIAutomation> AcquireUia();
+// 启动态门禁：g_startup_ok && g_uia != nullptr（官方各 AX 导出的统一准入条件）。
+bool IsUiaReady();
+// 元素宿主键："rt:<pid>:<id1-id2-…>"；GetRuntimeId 失败时降级 "ptr:<pid>:<HEX>"（官方 snprintf("ptr:%d:%p") 口径，
+// 仅是字符串键）。
+std::string ElementHostKey(DWORD pid, IUIAutomationElement* el);
+// 登记完整 ref（含 ":generation:"）与宿主键；同一 full_ref 重复登记保留首条（与 W10 一致）。
+void RegisterElementRef(const std::string& ref, const std::string& host_key,
+                        IUIAutomationElement* el);
+// 完整 ref 精确命中，返回已 AddRef 的元素（调用方负责 Release）。
 IUIAutomationElement* LookupElementRef(const std::string& ref);
+// 宿主键纯字符串命中：候选仅限「以该字符串登记」的条目——rt: 键复验运行时 ID，ptr: 键比对键内指针；
+// 取最新一条，返回已 AddRef；rt: 键全部陈旧时摘除并返回 nullptr。绝不做跨条目的裸指针反查。
+IUIAutomationElement* LookupElementByHostKey(const std::string& host_key);
+// 统一的 ref 解析入口（全工程唯一）：① 完整 ref 精确命中 → ② 剥离尾随 ":generation:<n>" 后按宿主键
+// 字符串命中 → ③ 仅 rt: 形态走 ParseRef + UIA 树遍历回退。返回已 AddRef 的元素或 nullptr。
+IUIAutomationElement* ResolveElementByRefString(const std::string& ref);
+// 清空元素缓存（env 清理钩子第 [7] 步；ComPtr 析构释放全部引用）。
+void ClearElementCache();
+// 仅解析 rt: 形态（ptr: 形态只按字符串在缓存内寻址，不解析成指针）。
 std::optional<RefData> ParseRef(const std::string& refIn);
 IUIAutomationElement* ResolveRefToElement(const RefData& ref);
 int QueryWindowGeneration(HWND hwnd);
+
+// —— W11 env 清理钩子的分模块回收（ax_win_module.cc CleanupAddon 按序调用） ——
+void ShutdownInputHolds();      // input_hook_win.cc：取消全部 HoldKey 并发送 KEYUP
+void ShutdownGhostOverlay();    // ghost_cursor_win.cc：向覆盖窗投递 WM_CLOSE 回收消息线程
+void ShutdownProvidedPaste();   // clipboard_win.cc：结束全部 ProvidedPaste 令牌并恢复剪贴板
+
+// —— W11 活跃 HoldKey 登记（input_hook_win.cc；W15 升级为可取消的按住追踪） ——
+uint64_t RegisterHeldChord(const AxChord& chord);
+void ReleaseHeldChord(uint64_t hold_id);
 
 // screen_capture_win.cc
 std::vector<uint8_t> EncodePng(const uint8_t* bgra, size_t width, size_t height, size_t stride);

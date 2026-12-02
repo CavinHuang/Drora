@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <map>
 #include <thread>
 
 namespace ax_win {
@@ -207,6 +208,41 @@ Napi::Object SceneWindowEntry(Napi::Env env, HWND hwnd) {
 }
 
 }  // namespace
+
+// ============================================================================
+// 活跃 HoldKey 登记（W11：env 清理钩子据此释放按住键；W15 升级为可取消的按住追踪）
+// ============================================================================
+
+uint64_t RegisterHeldChord(const AxChord& chord) {
+  const uint64_t id = g_held_chord_seq.fetch_add(1, std::memory_order_acq_rel) + 1;
+  std::lock_guard<std::mutex> lock(g_held_chords_mutex);
+  g_held_chords[id] = chord;
+  return id;
+}
+
+void ReleaseHeldChord(uint64_t hold_id) {
+  // 仅当登记仍在时才发送 KEYUP：清理钩子已代为释放的按住不得重复释放。
+  AxChord chord;
+  {
+    std::lock_guard<std::mutex> lock(g_held_chords_mutex);
+    const auto it = g_held_chords.find(hold_id);
+    if (it == g_held_chords.end()) return;
+    chord = it->second;
+    g_held_chords.erase(it);
+  }
+  SendKeySequence(chord, false, true);
+}
+
+void ShutdownInputHolds() {
+  std::map<uint64_t, AxChord> pending;
+  {
+    std::lock_guard<std::mutex> lock(g_held_chords_mutex);
+    pending.swap(g_held_chords);
+  }
+  for (const auto& entry : pending) {
+    SendKeySequence(entry.second, false, true);
+  }
+}
 
 // ============================================================================
 // 全局鼠标 / 键盘 / 焦点策略导出
@@ -525,11 +561,13 @@ Napi::Value HoldKeyGlobalAsync(const Napi::CallbackInfo& info) {
   }
   double dur = info[1].As<Napi::Number>().DoubleValue();
   if (dur < 0.0 || !std::isfinite(dur)) return Napi::Boolean::New(env, false);
+  // W11：按住期间登记和弦，env 清理钩子（ShutdownInputHolds）可代为释放，防止宿主退出后卡键。
+  const uint64_t hold_id = RegisterHeldChord(*chord);
   SendKeySequence(*chord, true, false);
   uint32_t ms = static_cast<uint32_t>(dur);
-  std::thread([chord = *chord, ms]() {
+  std::thread([ms, hold_id]() {
     Sleep(ms);
-    SendKeySequence(chord, false, true);
+    ReleaseHeldChord(hold_id);
   }).detach();
   return Napi::Boolean::New(env, true);
 }

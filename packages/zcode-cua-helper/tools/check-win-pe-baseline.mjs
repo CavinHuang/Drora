@@ -470,6 +470,28 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
     );
   }
 
+  // 7b. w11+ 校验 user32 静态导入的 DPI 口径与官方 4.0.0（x64/arm64 实证一致）吻合（蓝图 W11 InitModule ①）：
+  //     - SetProcessDPIAware 必须静态导入：它是 SetProcessDpiAwarenessContext 不可用时的进程级回退；
+  //     - SetProcessDpiAwarenessContext 严禁静态导入：官方经 GetModuleHandleW(user32) + GetProcAddress 动态取用，
+  //       静态链接会让缺少该 API 的旧系统在模块加载期直接失败。
+  //     依据：官方 x64/arm64 user32 静态导入 DPI 族均为
+  //     {AreDpiAwarenessContextsEqual, GetAwarenessFromDpiAwarenessContext, GetThreadDpiAwarenessContext,
+  //      SetProcessDPIAware, SetThreadDpiAwarenessContext}（85 项中的 5 项）。
+  //     注意：W10 产物静态导入 SetProcessDpiAwarenessContext 且无 SetProcessDPIAware，在 --stage w11 下必然 FAIL，
+  //     属预期——该门禁用于 W11 落地后的产物。
+  if (stageIdx >= STAGE_ORDER.indexOf("w11")) {
+    const user32 = pe.regularImports.get("user32.dll");
+    const user32Funcs = user32 ? user32.funcs : new Set();
+    const dpiFamily = [...user32Funcs].filter((fn) => /dpi/i.test(fn)).sort();
+    const hasSetProcessDpiAware = user32Funcs.has("SetProcessDPIAware");
+    const hasStaticAwarenessContext = user32Funcs.has("SetProcessDpiAwarenessContext");
+    record(
+      "pe.user32-dpi-static-imports",
+      hasSetProcessDpiAware && !hasStaticAwarenessContext,
+      `user32 DPI static imports=[${dpiFamily.join(", ")}]; SetProcessDPIAware=${hasSetProcessDpiAware ? "present" : "missing"}, SetProcessDpiAwarenessContext=${hasStaticAwarenessContext ? "FORBIDDEN static import" : "absent (dynamic via GetProcAddress)"}`,
+    );
+  }
+
   // 8. w12+ 校验 SHELL32.dll 严格仅 2 项（严禁 SHGetFileInfoW）
   if (stageIdx >= STAGE_ORDER.indexOf("w12")) {
     const shell32 = pe.regularImports.get("shell32.dll");

@@ -105,6 +105,22 @@ Napi::Object MakeRgbObject(Napi::Env env, uint8_t r, uint8_t g, uint8_t b) {
 }  // namespace
 
 // ============================================================================
+// W11 env 清理钩子：回收 Ghost 覆盖窗消息线程
+// ============================================================================
+
+void ShutdownGhostOverlay() {
+  // 覆盖窗线程为 detached 的消息循环：向窗口投递 WM_CLOSE → DefWindowProc 销毁窗口 →
+  // WndProc 在 WM_DESTROY 时 PostQuitMessage → GetMessage 返回 0 → 线程自行退出。
+  // 窗口归属该线程，必须经消息投递销毁，禁止在本线程直接 DestroyWindow（会失败且不回收线程）。
+  const HWND hwnd = g_ghostOverlayHwnd;
+  g_ghostOverlayHwnd = nullptr;
+  g_ghostReady = false;
+  if (hwnd && IsWindow(hwnd)) {
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+  }
+}
+
+// ============================================================================
 // 16 个 Ghost N-API 导出实现
 // ============================================================================
 

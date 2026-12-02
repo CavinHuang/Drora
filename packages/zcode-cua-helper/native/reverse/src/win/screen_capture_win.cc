@@ -634,11 +634,19 @@ Napi::Value CaptureWindowPngCompositeAsync(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value IsScreenCaptureSupported(const Napi::CallbackInfo& info) {
-  return Napi::Boolean::New(info.Env(), info.Length() == 0);
+  // W11 只接入启动态联动：启动失败（Session 0 / COM 套间冲突 / 非 default 桌面）时官方 WGC
+  // 运行时同样不可就绪 → false。完整的 IsWgcCaptureRuntimeReady 门禁留 W12。
+  Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
+  return Napi::Boolean::New(env, info.Length() == 0);
 }
 
 Napi::Value ScreenCaptureStatus(const Napi::CallbackInfo& info) {
-  return Napi::String::New(info.Env(), info.Length() == 0 ? "granted" : "unknown");
+  // 官方 0x18001d170 三分支：WGC 就绪 → "granted"；未就绪时 g_startup_ok ? "unknown" : "denied"。
+  // W11 仅落地启动态分支（Session 0 实证 "denied"），WGC 就绪判定留 W12。
+  Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::String::New(env, "denied");
+  return Napi::String::New(env, info.Length() == 0 ? "granted" : "unknown");
 }
 
 Napi::Value ScreenCaptureProbeWindows(const Napi::CallbackInfo& info) {

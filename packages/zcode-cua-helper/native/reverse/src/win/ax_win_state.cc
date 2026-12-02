@@ -1,4 +1,7 @@
 // ax_win_state.cc —— 全局唯一状态定义、动态 DLL 加载封装与公共基础工具
+//
+// W11 起本 TU 同时承载启动态基础纯函数（会话/桌面/完整性/锁屏/DPI）与 RAII 元素缓存的状态定义；
+// 启动态写入方只有 InitModule（ax_win_module.cc）与 env 清理钩子，导出一律只读直返。
 
 #include "ax_win_shared.h"
 
@@ -8,7 +11,11 @@
 #include <propkey.h>
 #include <shobjidl_core.h>
 
+#include <algorithm>
 #include <cwchar>
+#include <cwctype>
+#include <list>
+#include <unordered_map>
 
 namespace ax_win {
 
@@ -18,23 +25,30 @@ namespace ax_win {
 
 std::atomic<bool> g_startup_ok{true};
 std::atomic<bool> g_com_initialized{false};
+std::atomic<int> g_active_envs{0};
+std::atomic<int> g_com_init_envs{0};
 std::atomic<bool> g_shutting_down{false};
 std::atomic<DWORD> g_self_integrity_rid{0x2000};
+std::atomic<bool> g_self_integrity_queried{false};
 std::mutex g_startup_error_mutex;
 std::wstring g_startup_error;
 
+std::mutex g_uia_mutex;
+IUIAutomation* g_uia = nullptr;
+
 std::atomic<int> g_dpi_awareness{-1};
 std::atomic<bool> g_dpi_per_monitor_v2{false};
-std::atomic<const char*> g_dpi_awareness_scope{"process"};
+// 初值 "none"：官方 g_dpi_awareness_scope 初值 0，InitModule 必然覆写。
+std::atomic<const char*> g_dpi_awareness_scope{"none"};
 
-IUIAutomation* g_uia = nullptr;
-std::once_flag g_uia_once;
-std::mutex g_element_map_mutex;
-std::deque<std::pair<std::string, IUIAutomationElement*>> g_element_map;
 std::atomic<int64_t> g_ref_generation{0};
 
 std::mutex g_focus_mutex;
 bool g_prevent_activation = false;
+
+std::mutex g_held_chords_mutex;
+std::map<uint64_t, AxChord> g_held_chords;
+std::atomic<uint64_t> g_held_chord_seq{0};
 
 std::atomic<uint64_t> g_mutation_sequence{0};
 std::atomic<uint64_t> g_external_input_sequence{0};
@@ -44,6 +58,12 @@ std::atomic<uint64_t> g_input_counter_own{0};
 std::atomic<uint64_t> g_input_counter_other_injected{0};
 std::atomic<uint64_t> g_input_counter_unmarked{0};
 std::atomic<uint64_t> g_input_counter_truncated_tag{0};
+
+// —— RAII 元素缓存（定义见 ax_win_shared.h 的 ElementCacheEntry 说明） ——
+std::mutex g_element_map_mutex;
+std::list<ElementCacheEntry> g_element_lru;
+std::unordered_map<std::string, std::list<ElementCacheEntry>::iterator> g_element_by_ref;
+std::unordered_map<std::string, std::vector<std::list<ElementCacheEntry>::iterator>> g_element_by_host;
 
 uint64_t MarkMutation() {
   return g_mutation_sequence.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -59,6 +79,160 @@ std::string GetProducerId() {
     producer_id = std::to_string(GetCurrentProcessId()) + ":" + std::to_string(v);
   });
   return producer_id;
+}
+
+// ============================================================================
+// 启动态：失败登记 / DPI / 会话 / 完整性 / 锁屏 / 输入桌面
+// ============================================================================
+
+void SetStartupFailure(const wchar_t* error) {
+  // 官方语义：失败即粘滞——后续步骤一律以 g_startup_ok 短路，首个错误串不被覆写。
+  g_startup_ok.store(false, std::memory_order_release);
+  std::lock_guard<std::mutex> lock(g_startup_error_mutex);
+  g_startup_error = error ? error : L"";
+}
+
+namespace {
+
+// 读回线程 DPI 上下文并写入启动缓存（官方进程级/线程级两条支路共用的验真）。
+// 上下文句柄为空时保持 g_dpi_per_monitor_v2 原值（官方 0x18004810f / 0x18004816d）。
+bool CacheDpiAwarenessFromThreadContext() {
+  const DPI_AWARENESS_CONTEXT ctx = GetThreadDpiAwarenessContext();
+  if (!ctx) return g_dpi_per_monitor_v2.load(std::memory_order_acquire);
+  g_dpi_awareness.store(static_cast<int>(GetAwarenessFromDpiAwarenessContext(ctx)),
+                        std::memory_order_release);
+  const bool per_monitor_v2 =
+      AreDpiAwarenessContextsEqual(ctx, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 1;
+  g_dpi_per_monitor_v2.store(per_monitor_v2, std::memory_order_release);
+  return per_monitor_v2;
+}
+
+std::wstring LowerCopy(const std::wstring& text) {
+  std::wstring out(text);
+  for (auto& ch : out) ch = static_cast<wchar_t>(std::towlower(ch));
+  return out;
+}
+
+std::wstring BaseNameOf(const std::wstring& path) {
+  const size_t slash = path.find_last_of(L"\\/");
+  return slash == std::wstring::npos ? path : path.substr(slash + 1);
+}
+
+bool IsAppWindowExStyle(LONG_PTR ex_style) {
+  return (ex_style & (WS_EX_APPWINDOW | WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW;
+}
+
+}  // namespace
+
+void InitDpiAwareness() {
+  // 官方 0x180048098–0x18004817c 逐分支对照：
+  //  ① SetProcessDpiAwarenessContext(-4) 经 GetModuleHandleW(user32)+GetProcAddress 取用；
+  //  ② 返回 TRUE → 验真，真则 scope="process"(2)，否则 "none"(0)（进程级支路不再回退线程级）；
+  //  ③ 返回非 TRUE → 直接走线程级 SetThreadDpiAwarenessContext(-4) 重测，真则 "thread"(1)；
+  //  ④ 仅当 API 缺失时先调 SetProcessDPIAware() 再走 ③。
+  const int process_result =
+      DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  const char* scope = "none";
+  if (process_result == 1) {
+    scope = CacheDpiAwarenessFromThreadContext() ? "process" : "none";
+  } else {
+    if (process_result < 0) (void)SetProcessDPIAware();
+    (void)DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    scope = CacheDpiAwarenessFromThreadContext() ? "thread" : "none";
+  }
+  g_dpi_awareness_scope.store(scope, std::memory_order_release);
+}
+
+bool CheckInteractiveSession(std::wstring* error) {
+  // 官方 CheckInteractiveSession 0x180004650 逐分支对照（错误串逐字）：
+  //  ProcessIdToSessionId 失败 → "ProcessIdToSessionId failed"；Session 0 → 官方 Session 0 串；
+  //  GetThreadDesktop 为空 → "GetThreadDesktop returned NULL"；UOI_NAME 失败 → 官方 UOI 串；
+  //  桌面名 != L"default"（_wcsicmp 不区分大小写）→ "non-interactive desktop '<name>'"。
+  DWORD session_id = 0;
+  if (!ProcessIdToSessionId(GetCurrentProcessId(), &session_id)) {
+    if (error) *error = L"ProcessIdToSessionId failed";
+    return false;
+  }
+  if (session_id == 0) {
+    if (error) *error = L"process is in Session 0 (no interactive desktop)";
+    return false;
+  }
+  HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
+  if (!desktop) {
+    if (error) *error = L"GetThreadDesktop returned NULL";
+    return false;
+  }
+  wchar_t name[256]{};  // 官方缓冲 0x200 字节（256 wchar）
+  DWORD needed = 0;
+  if (!GetUserObjectInformationW(desktop, UOI_NAME, name, static_cast<DWORD>(sizeof(name)),
+                                 &needed)) {
+    if (error) *error = L"GetUserObjectInformationW(UOI_NAME) failed";
+    return false;
+  }
+  // 桌面名与 L"default" 比较经 CRT _wcsicmp 包装（官方 0x180083d30：带 locale 第 3 参的
+  // 不区分大小写比较）。系统默认桌面实际名为 "Default"（首字母大写），若按区分大小写比较会在
+  // Session 1 误判为 non-interactive desktop，故此处必须用 _wcsicmp。
+  if (_wcsicmp(name, L"default") == 0) return true;
+  if (error) *error = L"non-interactive desktop '" + std::wstring(name) + L"'";
+  return false;
+}
+
+bool QueryProcessIntegrityRid(HANDLE process, DWORD* out_rid) {
+  // 官方 QueryPidIntegrityRid 0x1800049b0：两次 GetTokenInformation(TokenIntegrityLevel) →
+  // IsValidSid → *GetSidSubAuthorityCount → *GetSidSubAuthority(sid, count-1)。
+  if (!process || !out_rid) return false;
+  *out_rid = 0;
+  ScopedHandle token;
+  HANDLE raw_token = nullptr;
+  if (!OpenProcessToken(process, TOKEN_QUERY, &raw_token)) return false;
+  token.Reset(raw_token);
+  DWORD size = 0;
+  GetTokenInformation(token.Get(), TokenIntegrityLevel, nullptr, 0, &size);
+  if (size == 0) return false;
+  std::vector<BYTE> buffer(size);
+  if (!GetTokenInformation(token.Get(), TokenIntegrityLevel, buffer.data(), size, &size)) {
+    return false;
+  }
+  const auto* label = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buffer.data());
+  PSID sid = label->Label.Sid;
+  if (!sid || !IsValidSid(sid)) return false;
+  const UCHAR count = *GetSidSubAuthorityCount(sid);
+  if (count == 0) return false;
+  *out_rid = *GetSidSubAuthority(sid, static_cast<DWORD>(count - 1));
+  return true;
+}
+
+bool QueryPidIntegrityRid(DWORD pid, DWORD* out_rid) {
+  if (pid == 0 || !out_rid) return false;
+  ScopedHandle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+  if (!process) return false;
+  return QueryProcessIntegrityRid(process.Get(), out_rid);
+}
+
+bool TargetExceedsSelfIntegrity(DWORD pid) {
+  DWORD rid = 0;
+  return QueryPidIntegrityRid(pid, &rid) &&
+         rid > g_self_integrity_rid.load(std::memory_order_acquire);
+}
+
+bool IsLockScreenOrLogonProcess(DWORD pid) {
+  // 官方 0x1800695e0：进程映像路径 → 基名 → 小写 → 精确比对三个映像名。
+  const std::wstring base = LowerCopy(BaseNameOf(QueryProcessImagePath(pid)));
+  if (base.empty()) return false;
+  return base == L"lockapp.exe" || base == L"logonui.exe" || base == L"winlogon.exe";
+}
+
+bool IsInputDesktopDefault() {
+  // 安全桌面（UAC 的 Winlogon 桌面、屏保）期间 OpenInputDesktop 对普通线程失败或名字非 "default"。
+  HDESK desktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+  if (!desktop) return false;
+  wchar_t name[256]{};
+  DWORD needed = 0;
+  const BOOL ok =
+      GetUserObjectInformationW(desktop, UOI_NAME, name, static_cast<DWORD>(sizeof(name)), &needed);
+  CloseDesktop(desktop);
+  // 与 CheckInteractiveSession 同口径：不区分大小写比较（系统桌面名为 "Default"）。
+  return ok != FALSE && _wcsicmp(name, L"default") == 0;
 }
 
 // ============================================================================
@@ -113,8 +287,23 @@ DPI_AWARENESS_CONTEXT DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT 
   return fn(ctx);
 }
 
+int DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx) {
+  using SetProcessDpiAwarenessContextFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+  static std::once_flag once;
+  static SetProcessDpiAwarenessContextFn fn = nullptr;
+  std::call_once(once, []() {
+    HMODULE mod = GetModuleHandleW(L"user32.dll");
+    if (mod) {
+      fn = reinterpret_cast<SetProcessDpiAwarenessContextFn>(
+          GetProcAddress(mod, "SetProcessDpiAwarenessContext"));
+    }
+  });
+  if (!fn) return -1;
+  return fn(ctx) == FALSE ? 0 : 1;
+}
+
 // ============================================================================
-// 打标输入转发包装
+// 打标输入转发包装（全部 SendInput / SetCursorPos 写路径的唯一出口）
 // ============================================================================
 
 UINT SendTaggedInput(UINT count, LPINPUT inputs) {
@@ -129,11 +318,16 @@ UINT SendTaggedInput(UINT count, LPINPUT inputs) {
       }
     }
   }
-  return SendInput(count, inputs, sizeof(INPUT));
+  const UINT sent = SendInput(count, inputs, sizeof(INPUT));
+  // 写变更序号：W15 的 LL Hook 据此区分「自己注入的输入」与外部输入；tag 为 0 时同样计数。
+  if (sent != 0) MarkMutation();
+  return sent;
 }
 
 BOOL SetTaggedCursorPos(int x, int y) {
-  return SetCursorPos(x, y);
+  const BOOL moved = SetCursorPos(x, y);
+  if (moved) MarkMutation();
+  return moved;
 }
 
 // ============================================================================
@@ -216,25 +410,53 @@ Napi::Object BoundsObject(Napi::Env env, LONG x, LONG y, LONG w, LONG h) {
 // ============================================================================
 
 std::wstring QueryProcessImagePath(DWORD pid) {
+  // 统一口径（spec B1）：OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW，
+  // 32768 wchar 动态缓冲避免 >260 字符长路径截断，且不依赖 psapi 的 K32GetModuleFileNameExW。
+  if (pid == 0) return {};
   ScopedHandle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
   if (!h) return {};
-  wchar_t buf[1024]{};
-  DWORD size = static_cast<DWORD>(sizeof(buf) / sizeof(buf[0]));
-  if (!QueryFullProcessImageNameW(h.Get(), 0, buf, &size)) return {};
-  return std::wstring(buf, size);
+  std::vector<wchar_t> buf(kProcessImageNameBufWchars, L'\0');
+  DWORD size = static_cast<DWORD>(buf.size());
+  if (!QueryFullProcessImageNameW(h.Get(), 0, buf.data(), &size)) return {};
+  return std::wstring(buf.data(), size);
 }
 
 std::wstring QueryWindowAumid(HWND hwnd) {
   IPropertyStore* store = nullptr;
-  if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) || !store) return {};
-  std::wstring out;
+  if (!hwnd || FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) || !store) return {};
   PROPVARIANT pv{};
-  if (SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID, &pv)) && pv.vt == VT_LPWSTR && pv.pwszVal) {
-    out = pv.pwszVal;
+  std::wstring out;
+  if (SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID, &pv))) {
+    if (pv.vt == VT_LPWSTR && pv.pwszVal) {
+      out = pv.pwszVal;
+    } else if (pv.vt == VT_BSTR && pv.bstrVal) {
+      out.assign(pv.bstrVal, SysStringLen(pv.bstrVal));
+    }
   }
   PropVariantClear(&pv);
   store->Release();
   return out;
+}
+
+bool TryGetPackagedAumid(HWND hwnd, std::wstring* out) {
+  // 官方 0x18000c8b0 逐分支对照：长度 1..512；首个 '!' 不在 0 号位且其后至少 1 个字符
+  // （0x18000ca0a / 0x18000ca1f）；其后不得再有 '!'（0x18000ca47）；
+  // 最后对**整个字符串** [0, size) 逐字符校验（0x18000ca61–0x18000cab1）：任一字符 <= L' '、
+  // 为 '\\' 或 '/' 即判否——前缀含路径或空格的 AUMID 即便带 '!' 也不是打包应用标识。
+  // 修复依据（W11 复核）：首版只校验 '!' 之后的后缀，会把 "C:\\Apps\\Foo!App" 误判为打包 AUMID。
+  if (!hwnd || !out) return false;
+  std::wstring aumid = QueryWindowAumid(hwnd);
+  const size_t size = aumid.size();
+  if (size == 0 || size > 512) return false;
+  const size_t bang = aumid.find(L'!');
+  if (bang == std::wstring::npos || bang == 0 || bang + 1 >= size) return false;
+  if (aumid.find(L'!', bang + 1) != std::wstring::npos) return false;
+  for (size_t i = 0; i < size; i++) {
+    const wchar_t ch = aumid[i];
+    if (ch <= L' ' || ch == L'\\' || ch == L'/') return false;
+  }
+  *out = std::move(aumid);
+  return true;
 }
 
 RECT GetExtendedWindowRect(HWND hwnd) {
@@ -247,8 +469,7 @@ RECT GetExtendedWindowRect(HWND hwnd) {
 }
 
 std::string ExeShortName(const std::wstring& exe_path) {
-  size_t slash = exe_path.find_last_of(L"\\/");
-  std::wstring name = slash == std::wstring::npos ? exe_path : exe_path.substr(slash + 1);
+  std::wstring name = BaseNameOf(exe_path);
   if (name.size() > 4 && _wcsicmp(name.substr(name.size() - 4).c_str(), L".exe") == 0) {
     name = name.substr(0, name.size() - 4);
   }
@@ -271,6 +492,88 @@ std::string QueryProcessStartTime(DWORD pid) {
   if (!GetProcessTimes(h.Get(), &ft, &dummy1, &dummy2, &dummy3)) ft = {};
   ULONGLONG v = (static_cast<ULONGLONG>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
   return std::to_string(v);
+}
+
+// ============================================================================
+// W11 窗口基础查询（标题 / 官方顶层窗口过滤 / 主窗口选择）
+// ============================================================================
+
+std::wstring WindowTextOf(HWND hwnd) {
+  // 官方 0x18000d110：GetWindowTextLengthW 取长 → 按 len+1 分配 → GetWindowTextW。
+  // 取代 W10 各处固定 wchar_t[512] 截断（parity「标题 > 600 字符完整」验收项）。
+  if (!hwnd) return {};
+  const int length = GetWindowTextLengthW(hwnd);
+  if (length <= 0) return {};
+  std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+  const int copied = GetWindowTextW(hwnd, &text[0], length + 1);
+  text.resize(copied > 0 ? static_cast<size_t>(copied) : 0);
+  return text;
+}
+
+std::vector<HWND> EnumVisibleAppWindows(DWORD pid_filter) {
+  // 官方 0x18000c5e0：EnumWindows（Z 序自顶向下）→ IsWindowVisible →
+  // (GetWindowLongW(GWL_EXSTYLE) & (WS_EX_APPWINDOW|WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW → 可选 pid 过滤。
+  std::vector<HWND> out;
+  struct Ctx {
+    std::vector<HWND>* out;
+    DWORD pid_filter;
+  } ctx{&out, pid_filter};
+  EnumWindows(
+      [](HWND hwnd, LPARAM lp) -> BOOL {
+        auto* c = reinterpret_cast<Ctx*>(lp);
+        if (!hwnd || !IsWindowVisible(hwnd)) return TRUE;
+        if (!IsAppWindowExStyle(GetWindowLongPtrW(hwnd, GWL_EXSTYLE))) return TRUE;
+        if (c->pid_filter != 0) {
+          DWORD pid = 0;
+          GetWindowThreadProcessId(hwnd, &pid);
+          if (pid != c->pid_filter) return TRUE;
+        }
+        c->out->push_back(hwnd);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&ctx));
+  return out;
+}
+
+HWND FindMainWindowOfPid(DWORD pid) {
+  // 官方 0x18000d310：前台窗口属该 pid 且可见、非纯工具窗 → 直接采用；
+  // 否则遍历该 pid 的可见应用窗：跳过最小化（IsIconic）与 cloaked、宽高须 > 0；
+  // 首个候选不限尺寸，其后候选须 ≥50×50 且面积更大；无候选回退枚举首窗。
+  if (pid == 0) return nullptr;
+  HWND foreground = GetForegroundWindow();
+  if (foreground) {
+    DWORD foreground_pid = 0;
+    GetWindowThreadProcessId(foreground, &foreground_pid);
+    if (foreground_pid == pid && IsWindowVisible(foreground) &&
+        IsAppWindowExStyle(GetWindowLongPtrW(foreground, GWL_EXSTYLE))) {
+      return foreground;
+    }
+  }
+  const std::vector<HWND> windows = EnumVisibleAppWindows(pid);
+  HWND best = nullptr;
+  bool has_candidate = false;
+  long long best_area = 0;
+  for (HWND hwnd : windows) {
+    if (!hwnd || IsIconic(hwnd)) continue;
+    int cloaked = 0;
+    if (SUCCEEDED(DynamicDwmGetWindowAttribute(hwnd, kDwmwaCloaked, &cloaked, sizeof(cloaked))) &&
+        cloaked != 0) {
+      continue;
+    }
+    RECT r{};
+    GetWindowRect(hwnd, &r);
+    const long long width = static_cast<long long>(r.right) - static_cast<long long>(r.left);
+    const long long height = static_cast<long long>(r.bottom) - static_cast<long long>(r.top);
+    if (width <= 0 || height <= 0) continue;
+    if (has_candidate && (width < 50 || height < 50)) continue;
+    const long long area = width * height;
+    if (has_candidate && area <= best_area) continue;
+    best = hwnd;
+    best_area = area;
+    has_candidate = true;
+  }
+  if (best) return best;
+  return windows.empty() ? nullptr : windows.front();
 }
 
 }  // namespace ax_win

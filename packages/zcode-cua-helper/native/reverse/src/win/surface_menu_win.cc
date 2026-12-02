@@ -43,9 +43,8 @@ std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
         }
         WindowEntry e;
         e.hwnd = hwnd;
-        wchar_t buf[512]{};
-        GetWindowTextW(hwnd, buf, 512);
-        e.title = buf;
+        // W11：标题统一经 GetWindowTextLengthW 动态分配 helper，取代固定 512 缓冲截断。
+        e.title = WindowTextOf(hwnd);
         DWORD pid = 0;
         GetWindowThreadProcessId(hwnd, &pid);
         e.pid = pid;
@@ -62,11 +61,32 @@ std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
   return list;
 }
 
+WindowEntry MakeWindowEntry(HWND hwnd) {
+  // 供官方入口构造器（listApplications / applicationInfo / captureApp）使用的条目：aumid 只保留
+  // 「打包应用标识」（官方 0x180010114 调 TryGetPackagedAumid），非打包窗口的 AUMID 属性置空 → 输出 null。
+  // 修复依据（W11 复核）：首版直接取原始 AUMID，会把 Win32 应用自设的 AUMID 字符串输出为 aumid。
+  WindowEntry e;
+  e.hwnd = hwnd;
+  e.title = WindowTextOf(hwnd);
+  GetWindowThreadProcessId(hwnd, &e.pid);
+  e.rect = GetExtendedWindowRect(hwnd);
+  e.exe_path = QueryProcessImagePath(e.pid);
+  std::wstring packaged;
+  if (TryGetPackagedAumid(hwnd, &packaged)) e.aumid = std::move(packaged);
+  return e;
+}
+
 Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active) {
+  // 官方入口构造器 0x18000fd30 逐字段对照：
+  //  · name 为窗口标题，空标题输出 null（0x18000febf）；
+  //  · bundle_id 为进程映像路径，取不到（受限进程等）输出 null（0x18000ffde → napi_get_null）；
+  //  · aumid 仅打包应用为字符串，其余 null（0x1800101cb）。
   auto obj = Napi::Object::New(env);
   obj.Set("pid", Napi::Number::New(env, static_cast<double>(e.pid)));
-  obj.Set("name", Napi::String::New(env, Narrow(e.title)));
-  obj.Set("bundle_id", Napi::String::New(env, Narrow(e.exe_path)));
+  obj.Set("name", e.title.empty() ? Napi::Value(env.Null())
+                                  : Napi::Value(Napi::String::New(env, Narrow(e.title))));
+  obj.Set("bundle_id", e.exe_path.empty() ? Napi::Value(env.Null())
+                                           : Napi::Value(Napi::String::New(env, Narrow(e.exe_path))));
   obj.Set("aumid",
           e.aumid.empty() ? env.Null() : Napi::Value(Napi::String::New(env, Narrow(e.aumid))));
   obj.Set("active", Napi::Boolean::New(env, active));
@@ -152,6 +172,10 @@ Napi::Value FrameWindowContext(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value GetForegroundRootWindowId(const Napi::CallbackInfo& info) {
+  // 官方 0x180046fa0：启动失败态直接返回 0，不探测前台窗口。
+  if (!g_startup_ok.load(std::memory_order_acquire)) {
+    return Napi::Number::New(info.Env(), 0.0);
+  }
   HWND fg = GetForegroundWindow();
   HWND root = fg ? GetAncestor(fg, GA_ROOT) : nullptr;
   return Napi::Number::New(
@@ -159,7 +183,9 @@ Napi::Value GetForegroundRootWindowId(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value RestoreForegroundWindow(const Napi::CallbackInfo& info) {
+  // 官方 0x180047120：启动失败态直接返回 false（与参数非法同形）。
   Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
   if (info.Length() < 2 || !IsNum(info[0]) || !IsNum(info[1])) {
     return Napi::Boolean::New(env, false);
   }
@@ -259,9 +285,8 @@ Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
     DWORD wpid = 0;
     DWORD wtid = GetWindowThreadProcessId(hwnd, &wpid);
     wchar_t cls[256]{};
-    wchar_t title[512]{};
     GetClassNameW(hwnd, cls, 256);
-    GetWindowTextW(hwnd, title, 512);
+    const std::wstring title = WindowTextOf(hwnd);
     RECT r = GetExtendedWindowRect(hwnd);
     auto obj = Napi::Object::New(ctx.env);
     obj.Set("window_id",
@@ -270,7 +295,8 @@ Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
     obj.Set("tid", Napi::Number::New(ctx.env, static_cast<double>(wtid)));
     obj.Set("class_name", Napi::String::New(ctx.env, Narrow(cls)));
     obj.Set("title",
-            title[0] ? Napi::Value(Napi::String::New(ctx.env, Narrow(title))) : ctx.env.Null());
+            !title.empty() ? Napi::Value(Napi::String::New(ctx.env, Narrow(title)))
+                           : ctx.env.Null());
     obj.Set("bounds", BoundsArray(ctx.env, r.left, r.top, r.right - r.left, r.bottom - r.top));
     obj.Set("layer", Napi::Number::New(ctx.env, static_cast<double>(layerOf(hwnd))));
     obj.Set("surface_kind", Napi::String::New(ctx.env, surfaceKind));
@@ -397,9 +423,8 @@ Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
     DWORD wpid = 0;
     GetWindowThreadProcessId(hwnd, &wpid);
     wchar_t cls[256]{};
-    wchar_t title[512]{};
     GetClassNameW(hwnd, cls, 256);
-    GetWindowTextW(hwnd, title, 512);
+    const std::wstring title = WindowTextOf(hwnd);
     RECT r{};
     GetWindowRect(hwnd, &r);
     auto obj = Napi::Object::New(env);
@@ -407,7 +432,8 @@ Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
             Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(hwnd))));
     obj.Set("pid", Napi::Number::New(env, static_cast<double>(wpid)));
     obj.Set("class_name", Napi::String::New(env, Narrow(cls)));
-    obj.Set("title", title[0] ? Napi::Value(Napi::String::New(env, Narrow(title))) : env.Null());
+    obj.Set("title",
+            !title.empty() ? Napi::Value(Napi::String::New(env, Narrow(title))) : env.Null());
     obj.Set("bounds", BoundsArray(env, r.left, r.top, r.right - r.left, r.bottom - r.top));
     obj.Set("layer", Napi::Number::New(env, 0));
     obj.Set("attribution_failure", Napi::String::New(env, "no_owner_no_uia_no_menu_state"));

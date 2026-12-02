@@ -2107,3 +2107,24 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - win97 之外（broker 计数项暴露）：`listApplications()` 无名窗口 `name` 官方 `null`、我方 `""`；官方按进程合并为一条，我方按顶层窗口逐条输出。
   - 以上均不改变本次结论：W10 是零行为变更的工程化重构，所有门槛（57/57、39/39、123/123、broker 23/23、win97 零退化）在 x64 与 arm64 两端均达成。
 - **收官终态（代码与 CI 配置的最终提交 `84ca9ff5b`，CI run `46776011731`，9/9 作业全绿）**：`Win32 addon rebuild + parity (x64)` 与 `(arm64)`、`Desktop bundles (windows-2022)`、`Desktop bundles (macos-latest)`、`macOS helper .app build chain`、`Typecheck / Lint`、`CUA smoke + helper bundle`、`CLI bundle`、`Desktop bundles (ubuntu-latest)` 全部 success。x64 作业本次落在 `D: FileSystem=ReFS` 的 runner 上，`package-import-method=copy` 下安装 2m47s 通过、TS6231 为 0，直接印证上条根因；两条 addon 轨 MSBuild 仍为 `0 Warning(s)` / `0 Error(s)`，x64 的 Fork chain E2E 双模式 PASS（`list_applications → 10 个应用`）。该 run 的产物：x64 470,016 B / sha256 `f90a19d50f3ba381e6877499e6597d6d8df01473646159773e838dba72bc0dd4`；arm64 570,880 B / sha256 `53c9f671b5350f5a26e096ee90d3ae363b0de62e5aa9819a0ba436449591640d`（与 run `46753144570` 的产物同源同尺寸，哈希不同仅因重建的 PE 时间戳）。以此终版产物在真机交互会话复跑：x64 `57/57`、`39/39`、`123 格 0 差`、win97 `83/97`（14 DIFF，相对 W9b 基线 REGRESSIONS 0）、broker 干净桌面 `23/23`；arm64 `57/57`、`39/39`、win97 `83/97`（同 14 项，REGRESSIONS 0）、broker 干净桌面 `23/23`；按指令顺序（win97 之后不清理）两端 broker 均为 `22/23`，成因同上条。本条之后仅剩把本段写进台账的文档提交，原生源码与 CI 配置不再变化。
+
+## 台账 102：Windows `ax_native.node` W11——启动态 COM/Session/DPI/Integrity 底座、卸载清理、MarkMutation 与 `listApplications` 按进程合并（2026-12-02 登记）
+
+- **承接**：台账 101（W10 多 TU 拆分与双架构 CI 收官）；蓝图 `specs/win32-cua-4.0.0-native-alignment.md` §7（W11）。
+- **本仓实现摘要（`packages/zcode-cua-helper/native/reverse/src/win/` 11 文件 + `specs/win32-cua-4.0.0-native-alignment.md` §7）**：
+  1. **启动态单入口顺序（`InitModule`）**：按官方顺序执行 ①DPI（`SetProcessDpiAwarenessContext` 动态 `GetProcAddress` 取用、`SetProcessDPIAware` 静态导入仅在 API 缺失时兜底，记录 `process`/`thread`/`none` 缓存）→ ②`CoInitializeEx(MTA)` + `CheckInteractiveSession`（`ProcessIdToSessionId` + `OpenInputDesktop` + `GetUserObjectInformationW`，桌面名不区分大小写 `_wcsicmp(L"Default")`）+ `CUIAutomation` → ③自身进程完整性 RID（`TokenIntegrityLevel`）→ ④RAII 缓存 → ⑤`env.AddCleanupHook`。启动结论进常驻缓存，失败粘滞；5 个健康导出（`isTrusted` / `probeAccessibility` / `probeAccessibilityStatus` / `isInteractiveSession` / `startupError`）与 `dpiAwarenessInfo` 直返缓存；16 个受门禁导出的短路返回值逐个对照官方 x64 反汇编对齐（多数 AX 导出为 `null`，`activateApplication`/`restoreForegroundWindow`/`activateWindow` 为 `false`，`getForegroundRootWindowId` 为 `0`，`screenCaptureStatus`/`isScreenCaptureSupported` 在 Session 0 为 `"denied"`/`false`）。
+  2. **完整性相对判定与选窗对齐**：`isTargetElevated(pid)` 由 `TokenElevation` 改为相对完整性 RID 比较（目标 RID 严格大于自身 RID 才返回 `true`）；`captureApp(pid[, windowId])` 接入完整性门禁与可选 `windowId` 校验并修复根元素引用泄漏；`processExecutablePath` 扩至 32768 wchar 缓冲与有限整数校验；标题读取去掉 512 字符截断；`listInstalledApplicationsAsync` 的 description 去尾随空白。
+  3. **`listApplications` 按进程合并（闭合台账 101 事实 b）**：按官方两遍算法实现——无打包 AUMID 的进程每 pid 仅出 Z 序首窗，有打包窗口的进程按 `(pid, AUMID)` 去重，空标题 `name: null`；共用 `EnumVisibleAppWindows` / `FindMainWindowOfPid` / `TryGetPackagedAumid`。
+  4. **元素缓存与引用安全**：元素缓存改为 `ComPtr` 持有的 LRU + 双索引（`full_ref` 精确 / `host_key` 最新且锁外复验运行时 ID），`GetRuntimeId` 失败降级 `ptr:<pid>:<HEX>:generation:<n>`；`GetUia` 改为 `AcquireUia`（独立持有引用），避免清理钩子释放 `g_uia` 后 UAF；role 补齐 `50039 → "SemanticZoom"`、`50040 → "AppBar"`、未知默认 `"Custom"`。
+  5. **env 卸载清理与 `MarkMutation`**：`CleanupAddon` 按序置 `g_shutting_down` → 释放 `holdKeyGlobalAsync` 登记的按住和弦 → Ghost 覆盖窗投 `WM_CLOSE` → 结束全部 ProvidedPaste 令牌并恢复剪贴板 → 清空元素缓存 → 释放 `g_uia` → `CoUninitialize`（全程不在 `DllMain`）；`SendInput`/`SetCursorPos` 收口唯一包装点，送达即原子递增 `g_mutation_sequence`。
+- **双端 E2E 探针与 PE 门禁升级（5 文件）**：
+  - `parity/win-parity-engine.mjs` 新增 `{$dyn}` 进程内动态实参（独立 PowerShell DPI 感知桌面事实采样）、`facts` op、`freshSequence`、顶层对象键集逐键比对与 `firstTypedDiff`；
+  - `probe-matrix-win97.mjs` 将 W11 组 15 函数扩为 106 用例 / 250 步（全目录 217 用例），新增 `consistency`/`invariants`/`census` 判据与 `--milestone`；
+  - 新增 `probe-win-startup-state.mjs`（Session 0 / Session 1 双态全量启动态对照）与 `probe-win-env-cleanup.mjs`（`process` / `worker` 双隔离口径 20 轮加载卸载零崩溃零挂起）；
+  - `tools/check-win-pe-baseline.mjs` 为 `w11+` 新增 `pe.user32-dpi-static-imports`（`user32.dll` 静态导入须含 `SetProcessDPIAware` 且不得含 `SetProcessDpiAwarenessContext`）。
+- **验收计划**：
+  1. 本地干净工作区 `pnpm verify:pre-push` 通过后推送 `origin/main`；
+  2. GitHub Actions 9/9 作业全绿，x64 与 arm64 双轨 MSBuild `0 Warning(s)` / `0 Error(s)`，CI 侧 Parity 57/57、矩阵 0 差、Fork chain E2E 双模式 PASS；
+  3. 下载双架构产物 `ax-native-win-rebuilt-{x64,arm64}` 至独立空目录，执行 `check-win-pe-baseline.mjs --stage=w11 --official <官方同架构>` 双端全项通过；
+  4. Parallels Win11 24H2 ARM64 真机双架构（x64 Prism + arm64 原生）Session 1 + Session 0 验收：W11 组矩阵、全 97 矩阵、startup-state、env-cleanup、broker E2E 与 W10 基线逐项对照，确认闭合差异且零退化。
+

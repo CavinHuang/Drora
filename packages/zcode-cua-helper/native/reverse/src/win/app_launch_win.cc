@@ -56,7 +56,12 @@ std::string FileDescriptionOf(const std::wstring& exePath) {
   UINT descLen = 0;
   if (VerQueryValueW(buf.data(), key.c_str(), reinterpret_cast<void**>(&desc), &descLen) && desc &&
       desc[0]) {
-    return Narrow(desc);
+    // W11（蓝图工作项 7 / 域 3 G3.7）：去掉尾随空白（iswspace）——版本资源里的 FileDescription
+    // 常带填充空格/换行；裁剪后为空视为无描述。（未对官方二进制逐指令复核，依据为蓝图条目。）
+    std::wstring text(desc);
+    while (!text.empty() && std::iswspace(static_cast<wint_t>(text.back()))) text.pop_back();
+    if (text.empty()) return {};
+    return Narrow(text);
   }
   return {};
 }
@@ -379,9 +384,15 @@ class InstalledApplicationsWorker : public SafeAsyncWorker {
 // ============================================================================
 
 Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {
+  // 官方 0x180046800：启动失败态 → false；自身完整性在 InitModule 已成功读取时，目标 RID
+  // 严格高于自身（UIPI 之下 SetForegroundWindow 必被拒）→ false，与 captureApp 同一相对门禁。
   Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
   if (info.Length() < 1 || !IsNum(info[0])) return Napi::Boolean::New(env, false);
   DWORD pid = static_cast<DWORD>(info[0].As<Napi::Number>().Int32Value());
+  if (g_self_integrity_queried.load(std::memory_order_acquire) && TargetExceedsSelfIntegrity(pid)) {
+    return Napi::Boolean::New(env, false);
+  }
   auto windows = EnumTopWindows(false);
   HWND target = nullptr;
   for (auto& w : windows) {
@@ -405,7 +416,9 @@ Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value ActivateApplicationByAumid(const Napi::CallbackInfo& info) {
+  // 官方 0x18001f1a0：启动失败态直接返回 null。
   Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return env.Null();
   if (info.Length() < 1 || !IsStr(info[0])) return env.Null();
   std::wstring aumid = Widen(info[0].As<Napi::String>().Utf8Value());
   if (aumid.empty()) return env.Null();
@@ -426,7 +439,9 @@ Napi::Value ActivateApplicationByAumid(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value ActivateWindow(const Napi::CallbackInfo& info) {
+  // 官方 0x180047580：启动失败态直接返回 false（与参数非法同形）。
   Napi::Env env = info.Env();
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
   if (info.Length() < 3 || !IsNum(info[0]) || !IsStr(info[1]) || !IsNum(info[2])) {
     return Napi::Boolean::New(env, false);
   }

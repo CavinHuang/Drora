@@ -12,9 +12,20 @@
  *       无官方参照时（如托管 ARM64 CI），对全部 97 个导出执行单边契约断言与返回形态校验。
  *
  * 用法：
- *   node probe-matrix-win97.mjs --mode=diff --orig <official.node> --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>] [--filter <regex>] [--no-fail]
+ *   node probe-matrix-win97.mjs --mode=diff --orig <official.node> --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>] [--filter <regex>] [--milestone W11] [--no-fail]
  *   node probe-matrix-win97.mjs --mode=single --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>]
  *   node probe-matrix-win97.mjs --check-catalog   # 离线校验 97 函数清单与 ax-native-expected-win.txt 一致性
+ *
+ * W11 E2E 深度探针口径（自 W11 起每个函数都有「同一台真机、同一会话、同时调用官方与我方并逐值比对」的真实调用）：
+ *   - 用例可写成 steps 多步状态序列（同一隔离进程内），{$step,$path} 引用前序返回值（如 elementAtPoint → readElement）；
+ *   - {$dyn} 动态实参（self pid / explorer pid / 前台窗口 pid / ApplicationFrameHost pid / 最小化窗口 pid /
+ *     任务栏·资源管理器窗口采样点）在隔离宿主进程内、调用发生的那一刻解析，两侧各取各的「同一桌面、同一进程态」
+ *     事实值；当前会话态不可得（如 Session 0 没有前台窗口）时两侧同跳过记 MATCH，一侧跳过一侧执行记 DIFF；
+ *   - 比较一律类型保真：默认口径 = 顶层键集逐键比对 + 逐值精确；exactKeys 列出的键逐字精确、其余键只比类型；
+ *     volatileKeys 列出的键只比类型标签（pid / window_id / title / bounds 等随进程与时刻变化，但 null 与 "" 仍判不等）；
+ *   - consistency（同一侧连续两次调用结果必须相同）、invariants（同一侧多步之间的不变量）与 census（采样得到的
+ *     role 词表两侧集合相等）是跨步骤判据，用于暴露「单次返回相同但状态机不同」的差异；
+ *   - 报告里每个 DIFF 用例带首个差异路径与两侧类型保真值（steps[].origTyped / rebuiltTyped），不再只给可见摘要。
  */
 
 import fs from "node:fs";
@@ -27,6 +38,7 @@ import {
   summarizeCallResult,
   resolveElectronHost,
   deserValue,
+  isPassthroughArg,
 } from "./parity/win-parity-engine.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -94,12 +106,89 @@ const VOLATILE_GHOST_KEYS = new Set([
   "screenIdx",
 ]);
 
+// -----------------------------------------------------------------------------
+// W11 E2E 深度探针公共件
+// -----------------------------------------------------------------------------
+
+// UIA 元素返回对象里随宿主进程与调用时刻变化的键：只比类型标签；role / actions / enabled / editable /
+// has_menu 逐值精确，完整键集逐键比对（甄别被 JSON.stringify 丢弃的 undefined 值键与条件键）。
+const VOLATILE_ELEMENT_KEYS = new Set(["ref", "title", "value", "bounds", "focused", "ownerPid"]);
+const ELEMENT_ROLE_COMPARE = { exactKeys: ["role"] };
+const ELEMENT_FULL_COMPARE = { volatileKeys: VOLATILE_ELEMENT_KEYS };
+const APP_ENTRY_COMPARE = { volatileKeys: VOLATILE_WINDOW_KEYS };
+// winAxElementFromToken：仅 element 指针（两侧各自进程内的地址）只比类型；ok、reason 等其余键与键集全部精确比对。
+// 不能写 exactKeys:["ok"]——exactKeys 的语义是「不在列表里的顶层键全部降为只比类型」，会把
+// reason:"token_unknown" vs reason:"别的错误码" 脱敏成同类型而静默判等（复核实测）。
+const TOKEN_COMPARE = { volatileKeys: new Set(["element"]) };
+const CAPTURE_COMPARE = {
+  volatileKeys: new Set([...VOLATILE_WINDOW_KEYS, ...VOLATILE_ELEMENT_KEYS]),
+};
+
+// {$dyn} 进程内动态实参（在隔离宿主内、调用发生的那一刻解析；定义见 parity/win-parity-engine.mjs 1b 节）
+const DYN = {
+  selfPid: { $dyn: "self_pid" },
+  explorerPid: { $dyn: "pid_of", image: "explorer.exe" },
+  frameHostPid: { $dyn: "pid_of", image: "ApplicationFrameHost.exe" },
+  fgPid: { $dyn: "fg_pid" },
+  minimizedPid: { $dyn: "minimized_pid" },
+};
+const pt = (at, index) => [
+  { $dyn: "point", at, axis: "x", index },
+  { $dyn: "point", at, axis: "y", index },
+];
+const refOf = (step) => ({ $step: step, $path: "ref" });
+const handleOf = (step) => ({ $step: step, $path: "element" });
+
+// 任务栏逐点扫描：1/48 屏宽一个点，覆盖居中的「开始 / 搜索 / 任务视图 / 小组件」簇、空任务栏区与系统托盘
+const TASKBAR_SWEEP_POINTS = 24;
+// 资源管理器窗口网格：7 列 × 8 行（逻辑 y 10..150），覆盖标签栏 / 地址栏 / 命令栏（AppBar）/ 导航窗格与内容区顶部
+const EXPLORER_GRID_POINTS = 56;
+// 桌面图标区（左上角）固定网格：首个图标（回收站）在 100% 与 200% 缩放下都落在 (40..340, 40..340) 物理像素内
+const DESKTOP_ICON_GRID = [];
+for (const y of [40, 100, 160, 220, 280, 340]) {
+  for (const x of [40, 100, 160, 220, 280, 340]) DESKTOP_ICON_GRID.push([x, y]);
+}
+
+const isBool = (v) => typeof v === "boolean";
+const isElementOrNull = (v) =>
+  v === null || (Boolean(v) && typeof v === "object" && typeof v.ref === "string" && typeof v.role === "string");
+const isAppEntryOrNull = (v) =>
+  v === null || (Boolean(v) && typeof v === "object" && typeof v.bundle_id === "string");
+const isSnapshotOrNull = (v) =>
+  v === null || (Boolean(v) && typeof v === "object" && Array.isArray(v.elements) && v.window);
+// winAxElementRelease 的单边契约：返回布尔值（非 BigInt 实参 / 0n / 已配对释放的句柄均不得抛错）
+const EXPECT_BOOL = { kind: "sync_return", check: isBool };
+
+// 同一元素在两次返回里的指针 / 代数必须稳定：用于 fromToken(realRef) 两次返回同一 BigInt 之类的不变量
+const bigintAt = (values, step, path) => {
+  let cur = values[step];
+  for (const seg of String(path).split(".")) {
+    if (cur == null) return null;
+    cur = cur[seg];
+  }
+  return typeof cur === "bigint" ? cur : null;
+};
+const INV_TOKEN_STABLE = {
+  label: "fromToken(sameRef).element stable",
+  check: (values) => {
+    const a = bigintAt(values, 1, "element");
+    const b = bigintAt(values, 2, "element");
+    return a !== null && a === b;
+  },
+};
+
 /**
  * 全部 97 个 Win32 导出函数的完整测试规范（与 ax-native-expected-win.txt 严格 1:1）。
  * 每项定义：
  *   - name: 导出函数名
  *   - milestone: 归属里程碑阶段（W10..W16）
- *   - cases: 至少 1 个真实调用用例（{ label, args, fresh?, compare?, singleExpect? }）
+ *   - cases: 至少 1 个真实调用用例（{ label, args?, steps?, fresh?, compare?, singleExpect?,
+ *     consistency?, invariants?, census? }）
+ *     - steps: 多步状态序列，每步 { label?, method?, args?, asyncCapMs?, compare?, expect? }，method 缺省为当前函数
+ *     - compare: 逐值类型保真比对口径（见 compareCallResults）；steps 用例逐步套用（步内可覆盖）
+ *     - consistency: 同一侧各步返回结果必须相同（连续两次调用口径）
+ *     - invariants: [{ label, check(values) }] 同一侧多步之间的不变量（values 为各步返回值的数组）
+ *     - census: { path } 同一侧各步返回值在 path 上的取值集合，两侧集合必须相等（如 role 词表）
  *     - singleExpect: --mode=single 下的单边契约断言：{ kind?, errorName?, errorContains?, check?(val, res) }
  */
 export const WIN97_SPECS = [
@@ -341,6 +430,10 @@ export const WIN97_SPECS = [
   // =========================================================================
   // W11 — 启动态 COM/Session/DPI/Integrity 底座与元素缓存（15 项）
   // =========================================================================
+  // W11 组每个函数都给出能暴露深层差异的真实调用：进程态（self / explorer / System(pid 4) / 前台窗口 /
+  // ApplicationFrameHost / 最小化窗口）、非法实参全集、同一隔离进程内的多步状态序列
+  // （elementAtPoint → winAxElementFromToken → winAxElementRelease → readElement）、多点位采样
+  // （任务栏逐点扫描、桌面图标网格、资源管理器窗口）与 role 词表对照（AppBar / SemanticZoom / Custom 默认）。
   {
     name: "isTrusted",
     milestone: "W11",
@@ -349,7 +442,20 @@ export const WIN97_SPECS = [
         label: "default",
         args: [],
         compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "with-args",
+        args: [42, "x", null],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "twice",
+        steps: [{}, {}],
+        consistency: true,
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
       },
     ],
   },
@@ -361,7 +467,20 @@ export const WIN97_SPECS = [
         label: "default",
         args: [],
         compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "with-args",
+        args: [42, "x", null],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "twice",
+        steps: [{}, {}],
+        consistency: true,
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
       },
     ],
   },
@@ -378,6 +497,25 @@ export const WIN97_SPECS = [
           check: (v) => v && typeof v.ok === "boolean",
         },
       },
+      {
+        label: "with-args",
+        args: [42, "x", null],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.ok === "boolean",
+        },
+      },
+      {
+        label: "twice",
+        steps: [{}, {}],
+        consistency: true,
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.ok === "boolean",
+        },
+      },
     ],
   },
   {
@@ -388,7 +526,20 @@ export const WIN97_SPECS = [
         label: "default",
         args: [],
         compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "with-args",
+        args: [42, "x", null],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "twice",
+        steps: [{}, {}],
+        consistency: true,
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
       },
     ],
   },
@@ -405,6 +556,25 @@ export const WIN97_SPECS = [
           check: (v) => v === null || typeof v === "string",
         },
       },
+      {
+        label: "with-args",
+        args: [42, "x", null],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v === null || typeof v === "string",
+        },
+      },
+      {
+        label: "twice",
+        steps: [{}, {}],
+        consistency: true,
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v === null || typeof v === "string",
+        },
+      },
     ],
   },
   {
@@ -412,9 +582,39 @@ export const WIN97_SPECS = [
     milestone: "W11",
     cases: [
       {
+        // 子进程隔离口径为主判据：模块加载即定型的 DPI 作用域必须在不受前序用例污染的干净进程里读取
         label: "fresh-process",
         args: [],
         fresh: true,
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.scope === "string" && typeof v.per_monitor_v2 === "boolean",
+        },
+      },
+      {
+        // 旁证：常驻宿主里（已跑过大量其他导出后）读到的缓存值不得漂移
+        label: "cached-in-host",
+        args: [],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.scope === "string" && typeof v.per_monitor_v2 === "boolean",
+        },
+      },
+      {
+        // 子进程隔离：先调 displays()（内部动态取 GetDpiForMonitor）再读，验证缓存不被 displays 改写
+        label: "fresh-after-displays",
+        fresh: true,
+        steps: [
+          {
+            method: "displays",
+            label: "displays",
+            compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
+            expect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+          },
+          { label: "dpiAwarenessInfo" },
+        ],
         compare: {},
         singleExpect: {
           kind: "sync_return",
@@ -428,17 +628,70 @@ export const WIN97_SPECS = [
     milestone: "W11",
     cases: [
       {
+        // 相对完整性判定（蓝图 W11 ③）：self 永远不高于自身 → 两侧都必须是确定的布尔值
         label: "self-pid",
-        args: [process.pid],
-        compare: { compareMode: "type_only" },
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => typeof v === "boolean" || v === undefined,
-        },
+        args: [DYN.selfPid],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "explorer-pid",
+        args: [DYN.explorerPid],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        // System(pid 4) 为 High 完整性：Medium 会话下相对判定为 true；Session 0（SYSTEM 自身 High）下为 false
+        label: "pid-4-system",
+        args: [4],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isBool },
+      },
+      {
+        label: "pid-0-idle",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
       },
       {
         label: "bogus-pid",
         args: [999999999],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "no-arg",
+        args: [],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bad-arg-string",
+        args: ["4"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bad-arg-null",
+        args: [null],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bad-arg-negative",
+        args: [-4],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bad-arg-float",
+        args: [4.5],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bad-arg-nan",
+        args: [NaN],
         compare: {},
         singleExpect: { kind: "sync_return" },
       },
@@ -449,16 +702,70 @@ export const WIN97_SPECS = [
     milestone: "W11",
     cases: [
       {
+        // 两侧宿主是同一个 Electron 可执行文件 → self pid 的映像路径必须逐字相同
+        label: "self-pid",
+        args: [DYN.selfPid],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => typeof v === "string" && v.length > 0,
+        },
+      },
+      {
+        label: "explorer-pid",
+        args: [DYN.explorerPid],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // System(pid 4)：可查询映像名但路径形如 \SystemRoot\... 或 ntoskrnl，验证 32768 wchar 动态缓冲与失败口径
+        label: "pid-4-system",
+        args: [4],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "pid-0-idle",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "nonexistent-pid",
+        args: [999999999],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        // 蓝图 W11 ⑦：std::floor(raw) == raw 校验 → 非整数 pid 必须返回 null（而非截断后查询）
         label: "non-integer-float",
         args: [1234.5],
         compare: {},
         singleExpect: { kind: "sync_return", check: (v) => v === null },
       },
       {
-        label: "bogus-pid",
-        args: [999999999],
+        label: "negative-pid",
+        args: [-1],
         compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === null },
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "string-arg",
+        args: ["1234"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "no-arg",
+        args: [],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "bigint-arg",
+        args: [4n],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
       },
     ],
   },
@@ -466,6 +773,45 @@ export const WIN97_SPECS = [
     name: "applicationInfo",
     milestone: "W11",
     cases: [
+      {
+        // name 为 null（官方，explorer 无 FileDescription）还是 ""（我方 W10）属于类型级差异：volatile 只放行值、不放行类型
+        label: "explorer-pid",
+        args: [DYN.explorerPid],
+        compare: APP_ENTRY_COMPARE,
+        singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
+      },
+      {
+        label: "foreground-pid",
+        args: [DYN.fgPid],
+        compare: APP_ENTRY_COMPARE,
+        singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
+      },
+      {
+        // UWP 宿主进程（若存在）：验证 ApplicationFrameHost 的归属与 bundle_id 口径
+        label: "application-frame-host-pid",
+        args: [DYN.frameHostPid],
+        compare: APP_ENTRY_COMPARE,
+        singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
+      },
+      {
+        label: "self-pid",
+        args: [DYN.selfPid],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        // 蓝图 W11 ⑦：官方「跳过最小化」→ 仅拥有最小化窗口的进程必须返回 null
+        label: "minimized-window-pid",
+        args: [DYN.minimizedPid],
+        compare: APP_ENTRY_COMPARE,
+        singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
+      },
+      {
+        label: "bogus-pid",
+        args: [999999999],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
       {
         label: "bad-arg",
         args: ["x"],
@@ -476,18 +822,40 @@ export const WIN97_SPECS = [
           errorContains: "applicationInfo(pid) expects a number",
         },
       },
-      {
-        label: "bogus-pid",
-        args: [999999999],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === null },
-      },
     ],
   },
   {
     name: "captureApp",
     milestone: "W11",
     cases: [
+      {
+        // 真实 pid：完整快照（app / window / elements 子树）——键集、树长、role / actions / enabled 逐值精确，
+        // pid / window_id / title / bounds / ref 只比类型
+        label: "explorer-pid",
+        args: [DYN.explorerPid],
+        compare: CAPTURE_COMPARE,
+        asyncCapMs: 15000,
+        singleExpect: { kind: "sync_return", check: isSnapshotOrNull },
+      },
+      {
+        label: "foreground-pid",
+        args: [DYN.fgPid],
+        compare: CAPTURE_COMPARE,
+        asyncCapMs: 15000,
+        singleExpect: { kind: "sync_return", check: isSnapshotOrNull },
+      },
+      {
+        label: "self-pid",
+        args: [DYN.selfPid],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "bogus-pid",
+        args: [999999999],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
       {
         label: "bad-arg",
         args: ["x"],
@@ -497,12 +865,6 @@ export const WIN97_SPECS = [
           errorName: "TypeError",
           errorContains: "captureApp(pid) expects a number",
         },
-      },
-      {
-        label: "bogus-pid",
-        args: [999999999],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === null },
       },
     ],
   },
@@ -526,8 +888,97 @@ export const WIN97_SPECS = [
         compare: { compareMode: "keys_only" },
         singleExpect: {
           kind: "sync_return",
-          check: (v) => v === null || (typeof v === "object" && typeof v.ref === "string"),
+          check: isElementOrNull,
         },
+      },
+      {
+        // 任务栏空区：Win11 任务栏 XAML 岛的 ControlType 50040 → 官方 "AppBar"，我方 W10 映射表缺项 → "Unknown"
+        label: "taskbar-left",
+        args: pt("taskbar_left"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "taskbar-center",
+        args: pt("taskbar_center"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "taskbar-start",
+        args: pt("taskbar_start"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "taskbar-right",
+        args: pt("taskbar_right"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 桌面图标：回收站（首个图标）图标的图标区
+        label: "desktop-icon",
+        args: [70, 55],
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "explorer-window",
+        args: pt("explorer_window"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "explorer-nav",
+        args: pt("explorer_nav"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 命令栏（WinUI CommandBar，ControlType 50040）：官方 "AppBar"，映射表缺项的一方会暴露为 "Unknown"/"Custom"
+        label: "explorer-commandbar",
+        args: pt("explorer_commandbar"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "explorer-appbar-left",
+        args: pt("explorer_appbar_left"),
+        compare: ELEMENT_ROLE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 资源管理器窗口网格：role 逐字 + 完整键集；两侧 role 词表必须相等（AppBar / SemanticZoom / Custom 落在其中即被覆盖）
+        label: "explorer-grid",
+        steps: Array.from({ length: EXPLORER_GRID_POINTS }, (_, i) => ({
+          label: `explorer-grid[${i}]`,
+          args: pt("explorer_grid", i),
+        })),
+        compare: ELEMENT_ROLE_COMPARE,
+        census: { path: "role" },
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 整条任务栏逐点扫描：role 逐字 + 完整键集；两侧 role 词表（census）必须相等
+        label: "taskbar-sweep",
+        steps: Array.from({ length: TASKBAR_SWEEP_POINTS }, (_, i) => ({
+          label: `taskbar-sweep[${i}]`,
+          args: pt("taskbar_sweep", i),
+        })),
+        compare: ELEMENT_ROLE_COMPARE,
+        census: { path: "role" },
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "desktop-icon-grid",
+        steps: DESKTOP_ICON_GRID.map(([x, y], i) => ({
+          label: `desktop-icon-grid[${i}](${x},${y})`,
+          args: [x, y],
+        })),
+        compare: ELEMENT_ROLE_COMPARE,
+        census: { path: "role" },
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
     ],
   },
@@ -550,6 +1001,107 @@ export const WIN97_SPECS = [
         args: ["bogus-ref-97"],
         compare: {},
         singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "empty-ref",
+        args: [""],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 伪 ref：从未注册过的 ptr: token（不得解引用、不得崩溃）
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "ptr-ref-zero",
+        args: ["ptr:0:0x0"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "rt-ref-unknown-pid",
+        args: ["rt:999999:1-2-3"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "rt-ref-malformed",
+        args: ["rt:0:1"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 真实 ref：同一隔离进程内 elementAtPoint → readElement(ref)，完整键集 + 除易变键外逐值精确
+        label: "real-ref-taskbar-center",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "real-ref-taskbar-left",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "real-ref-desktop-icon",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        label: "real-ref-explorer-window",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "readElement-again", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 命令栏 AppBar 元素经 readElement 回读：role 必须与 elementAtPoint 一致（全量键 + 除易变键外逐值精确）
+        label: "real-ref-explorer-commandbar",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 去掉 :generation:N 的 ref 是否仍可解析（蓝图：:host:/:generation: 双索引）
+        label: "ref-no-generation",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "readElement", args: [{ $dyn: "no_generation", from: refOf(0) }], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return", check: isElementOrNull },
+      },
+      {
+        // 元素生命周期：fromToken → release 后再 readElement(同 ref)，两侧缓存语义必须一致
+        label: "read-after-release",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "winAxElementFromToken", method: "winAxElementFromToken", args: [refOf(0)], compare: TOKEN_COMPARE },
+          { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {} },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+        ],
+        compare: ELEMENT_FULL_COMPARE,
+        singleExpect: { kind: "sync_return" },
       },
     ],
   },
@@ -576,6 +1128,61 @@ export const WIN97_SPECS = [
           check: (v) => v === null || typeof v === "number",
         },
       },
+      {
+        label: "empty-ref",
+        args: [""],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "rt-ref-malformed",
+        args: ["rt:0:1"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 同一桌面同一元素 → 顶层窗口句柄逐值精确
+        label: "real-ref-taskbar-center",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "getWindowId", args: [refOf(0)], compare: {} },
+        ],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "real-ref-desktop-icon",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_ROLE_COMPARE },
+          { label: "getWindowId", args: [refOf(0)], compare: {} },
+        ],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "real-ref-explorer-window",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "getWindowId", args: [refOf(0)], compare: {} },
+        ],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "real-ref-explorer-commandbar",
+        steps: [
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "getWindowId", args: [refOf(0)], compare: {} },
+        ],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
     ],
   },
   {
@@ -593,6 +1200,28 @@ export const WIN97_SPECS = [
         },
       },
       {
+        label: "no-arg",
+        args: [],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "winAxElementFromToken(ref) expects a string",
+        },
+      },
+      {
+        label: "null-arg",
+        args: [null],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "empty-string",
+        args: [""],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
         label: "unknown-token",
         args: ["ptr:0:DEADBEEF"],
         compare: {},
@@ -600,6 +1229,160 @@ export const WIN97_SPECS = [
           kind: "sync_return",
           check: (v) => v && v.ok === false,
         },
+      },
+      {
+        // 从未注册过的 ptr: token（蓝图：查不到返 token_unknown；键集与错误键名逐键比对）
+        label: "ptr-token-dead",
+        args: ["ptr:1234:0xdeadbeef"],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && v.ok === false,
+        },
+      },
+      {
+        label: "rt-token-unknown-pid",
+        args: ["rt:999999:1-2-3"],
+        compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && v.ok === false,
+        },
+      },
+      {
+        label: "rt-token-malformed",
+        args: ["rt:0:1"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 真实 rt: ref：同进程 elementAtPoint → fromToken(ref)，ok 逐值精确、element 指针只比类型。
+        // COM 引用计数严格配对：fromToken 每次返回一个独立 AddRef 句柄，用例末尾必须 winAxElementRelease 一次，
+        // 否则常驻宿主（官方与我方各一个长生命周期进程）每跑一轮就泄漏一个元素引用。
+        label: "real-rt-ref",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_center"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+            expect: { kind: "sync_return", check: (v) => v && v.ok === true && typeof v.element === "bigint" },
+          },
+          { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: TOKEN_COMPARE,
+        singleExpect: { kind: "sync_return", check: (v) => v && v.ok === true && typeof v.element === "bigint" },
+      },
+      {
+        label: "real-rt-ref-no-generation",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_left"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [{ $dyn: "no_generation", from: refOf(0) }],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: TOKEN_COMPARE,
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 指向活跃元素的 ptr: token（官方 MSVC snprintf("ptr:%d:%p") 形态：16 位大写零填充、无 0x）：
+        // fromToken(realRef).element → ptr:<pid>:%p → 再喂给 fromToken，逐值比对两侧的解析结果
+        // （是否解析回同一元素以两侧一致为准，不预设；若解析成功，第二个句柄同样在末尾配对释放）。
+        label: "ptr-token-live",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_center"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [{ $dyn: "ptr_token", from: handleOf(1), pidFrom: { $step: 0, $path: "ownerPid" } }],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease#1", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+          { label: "winAxElementRelease#2", method: "winAxElementRelease", args: [handleOf(2)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: TOKEN_COMPARE,
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 同上，但 ptr: 采用非规范的 0x 前缀形态（官方 %p 永不产出），甄别两侧十六进制解析口径是否一致
+        label: "ptr-token-live-0x-prefix",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_start"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [{ $dyn: "ptr_token", style: "0x", from: handleOf(1), pidFrom: { $step: 0, $path: "ownerPid" } }],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease#1", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+          { label: "winAxElementRelease#2", method: "winAxElementRelease", args: [handleOf(2)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: TOKEN_COMPARE,
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 同一 ref 连续两次 fromToken：返回的元素指针必须稳定（引用计数不得导致指针变化或重复注册）；
+        // 两次 fromToken 各取得一个独立 AddRef 句柄，末尾逐个配对 release，避免常驻宿主引用泄漏
+        label: "twice-same-ref",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_right"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          {
+            label: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease#1", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+          { label: "winAxElementRelease#2", method: "winAxElementRelease", args: [handleOf(2)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: TOKEN_COMPARE,
+        invariants: [INV_TOKEN_STABLE],
+        singleExpect: { kind: "sync_return" },
       },
     ],
   },
@@ -613,9 +1396,81 @@ export const WIN97_SPECS = [
         compare: {},
         singleExpect: { kind: "sync_return" },
       },
+      {
+        label: "no-arg",
+        args: [],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "number-handle",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        label: "string-handle",
+        args: ["0"],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 真实句柄：elementAtPoint → fromToken(ref) → release(element)，返回值逐值精确（1 次 AddRef 对 1 次 Release）
+        label: "real-handle",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_center"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken",
+            method: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: {},
+        singleExpect: { kind: "sync_return" },
+      },
+      {
+        // 同一元素连续两次 release：先调用两次 winAxElementFromToken 取得两个独立 AddRef 句柄，再依次配对
+        // winAxElementRelease 两次。绝不对同一个裸 COM 指针做欠计数的 double-release——第二次 Release 会把
+        // 元素缓存持有的最后 1 次引用降为 0 并销毁对象，在启用 CleanupAddon → ClearElementCache 的实现里
+        // 会直接触发 UAF / 0xC0000005；那样的崩溃测的是探针自己制造的 UB，不是两侧行为差异。
+        label: "real-handle-twice",
+        steps: [
+          {
+            label: "elementAtPoint",
+            method: "elementAtPoint",
+            args: pt("taskbar_left"),
+            compare: ELEMENT_ROLE_COMPARE,
+            expect: { kind: "sync_return", check: isElementOrNull },
+          },
+          {
+            label: "winAxElementFromToken#1",
+            method: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          {
+            label: "winAxElementFromToken#2",
+            method: "winAxElementFromToken",
+            args: [refOf(0)],
+            compare: TOKEN_COMPARE,
+          },
+          { label: "winAxElementRelease#1", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+          { label: "winAxElementRelease#2", method: "winAxElementRelease", args: [handleOf(2)], compare: {}, expect: EXPECT_BOOL },
+        ],
+        compare: {},
+        invariants: [INV_TOKEN_STABLE],
+        singleExpect: { kind: "sync_return" },
+      },
     ],
   },
-
   // =========================================================================
   // W12 — WGC 截屏 / 复合截图 / 锁屏门禁 / UWP 图标（8 项）
   // =========================================================================
@@ -1215,6 +2070,9 @@ export const WIN97_SPECS = [
     milestone: "W14",
     cases: [
       {
+        // W10 基线 DIFF：两侧可见摘要同为 {ok,axError} 但类型保真不等。compareCallResults 自 W11 起对顶层对象
+        // 先做键集逐键比对（object_keys_mismatch，含被 JSON.stringify 丢弃的 undefined 值键），再做首差异路径定位，
+        // 报告 steps[].origTyped / rebuiltTyped 给出两侧类型保真值，用以甄别该差异是否源于键集。
         label: "bogus-ref",
         args: ["bogus-ref-97", 0, 1],
         compare: {},
@@ -1833,6 +2691,7 @@ function parseCliArgs(argv) {
     electron: undefined,
     out: undefined,
     filter: undefined,
+    milestone: undefined,
     noFail: false,
     checkCatalog: false,
   };
@@ -1852,16 +2711,36 @@ function parseCliArgs(argv) {
     else if (a.startsWith("--out=")) opts.out = a.slice("--out=".length);
     else if (a === "--filter") opts.filter = argv[++i];
     else if (a.startsWith("--filter=")) opts.filter = a.slice("--filter=".length);
+    else if (a === "--milestone") opts.milestone = argv[++i];
+    else if (a.startsWith("--milestone=")) opts.milestone = a.slice("--milestone=".length);
     else throw new Error(`未知参数: ${a}`);
   }
   return opts;
 }
 
+// 引擎可能产出的合法调用态；no_result / undefined 之类的无效态不得被当作「通过」
+const VALID_RESULT_KINDS = new Set([
+  "sync_return",
+  "sync_throw",
+  "promise_resolved",
+  "promise_rejected",
+  "promise_pending",
+  "missing",
+  "crashed",
+  "timeout",
+  "skipped",
+]);
+
 function evaluateSingleCase(res, expect) {
   if (!res) return { pass: false, reason: "no_result" };
   if (res.kind === "missing") return { pass: false, reason: "missing_export" };
+  if (!VALID_RESULT_KINDS.has(res.kind)) {
+    return { pass: false, reason: `invalid_result_kind (${String(res.kind)}${res.error ? `: ${res.error}` : ""})` };
+  }
   if (res.kind === "crashed") return { pass: false, reason: `host_crashed: ${res.error}` };
   if (res.kind === "timeout") return { pass: false, reason: `host_timeout: ${res.error}` };
+  // 动态实参在当前会话态不可得（如 Session 0 无前台窗口）：单边契约无从验证，记跳过而非失败
+  if (res.kind === "skipped") return { pass: true, reason: `skipped: ${res.reason ?? ""}` };
   if (!expect) return { pass: true, reason: "ok" };
   if (expect.kind && res.kind !== expect.kind) {
     return { pass: false, reason: `kind_mismatch (expected=${expect.kind}, actual=${res.kind})` };
@@ -1901,6 +2780,162 @@ function pad(str, len) {
   return s.length >= len ? s.slice(0, len) : s + " ".repeat(len - s.length);
 }
 
+// 把用例归一为多步序列：单步用例 = 只含当前函数一步的序列；步内未指定 method 时沿用当前函数
+function normalizeSteps(spec, tc) {
+  const raw = tc.steps ?? [{ args: tc.args ?? [] }];
+  return raw.map((s, i) => ({
+    label: s.label ?? (raw.length > 1 ? `#${i}:${s.method ?? spec.name}` : spec.name),
+    method: s.method ?? spec.name,
+    args: s.args ?? [],
+    asyncCapMs: s.asyncCapMs ?? tc.asyncCapMs ?? 5000,
+    compare: s.compare,
+    expect: s.expect,
+  }));
+}
+
+// 把 engine.call / sequence / freshSequence 的回包统一成「每步一个结果」的数组；
+// 宿主级失败（timeout / crashed）时同一种失败覆盖全部步骤。
+function toStepResults(res, steps) {
+  if (!res) return null;
+  if (Array.isArray(res.steps)) return res.steps;
+  return steps.map(() => res);
+}
+
+const TYPED_EXCERPT = 2400;
+// DIFF 步骤附两侧类型保真值原文（typed 树 JSON），供事后甄别「可见 JSON 相同」的差异
+function typedExcerpt(res) {
+  if (!res || res.value === undefined) return undefined;
+  const s = JSON.stringify(res.value);
+  return s.length > TYPED_EXCERPT ? `${s.slice(0, TYPED_EXCERPT)}…` : s;
+}
+
+async function runSpecCase(engine, spec, tc, mode) {
+  const steps = normalizeSteps(spec, tc);
+  const opts = { asyncCapMs: tc.asyncCapMs ?? 5000 };
+  const usesRefs = steps.some((s) => s.args.some(isPassthroughArg)) || steps.length > 1;
+  let pair;
+  if (tc.fresh) pair = await engine.freshSequence(steps, opts);
+  else if (usesRefs || tc.steps) pair = await engine.sequence(steps, opts);
+  else pair = await engine.call(spec.name, tc.args ?? [], opts);
+  const origSteps = toStepResults(pair.orig, steps);
+  const rebuiltSteps = toStepResults(pair.rebuilt, steps);
+
+  const stepRows = [];
+  const values = { official: [], rebuilt: [] };
+  let firstFail = "";
+  const fail = (reason) => {
+    if (!firstFail) firstFail = reason;
+  };
+
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    const o = origSteps ? origSteps[i] : null;
+    const r = rebuiltSteps ? rebuiltSteps[i] : null;
+    const row = { label: step.label, method: step.method };
+    if (mode === "diff") {
+      const cmp = compareCallResults(o, r, step.compare ?? tc.compare ?? {});
+      row.match = cmp.match;
+      row.reason = cmp.reason;
+      row.orig = o ? summarizeCallResult(o) : "-";
+      row.rebuilt = summarizeCallResult(r);
+      if (!cmp.match) {
+        fail(`[${step.label}] ${cmp.reason}`);
+        row.origTyped = typedExcerpt(o);
+        row.rebuiltTyped = typedExcerpt(r);
+        row.diffs = cmp.diffs;
+      }
+    } else {
+      const ev = evaluateSingleCase(r, step.expect ?? tc.singleExpect);
+      row.match = ev.pass;
+      row.reason = ev.reason;
+      row.orig = "-";
+      row.rebuilt = summarizeCallResult(r);
+      if (!ev.pass) {
+        fail(`[${step.label}] ${ev.reason}`);
+        row.rebuiltTyped = typedExcerpt(r);
+      }
+    }
+    stepRows.push(row);
+    if (mode === "diff" && o && o.value !== undefined) values.official.push(deserValue(o.value));
+    else values.official.push(undefined);
+    if (r && r.value !== undefined) values.rebuilt.push(deserValue(r.value));
+    else values.rebuilt.push(undefined);
+  }
+
+  // 同一侧的跨步骤判据（consistency / invariants / census）：任一步被跳过或宿主失败时该侧不判
+  const censuses = {};
+  const sides =
+    mode === "diff"
+      ? [
+          ["official", values.official, origSteps],
+          ["rebuilt", values.rebuilt, rebuiltSteps],
+        ]
+      : [["rebuilt", values.rebuilt, rebuiltSteps]];
+  for (const [side, vals, resArr] of sides) {
+    const usable =
+      Array.isArray(resArr) &&
+      resArr.length > 0 &&
+      resArr.every((x) => x && x.ok && x.kind !== "skipped" && x.kind !== "crashed" && x.kind !== "timeout");
+    if (!usable) continue;
+    if (tc.consistency && resArr.length > 1) {
+      for (let i = 1; i < resArr.length; i += 1) {
+        const cmp = compareCallResults(resArr[0], resArr[i], tc.compare ?? {});
+        if (!cmp.match) {
+          fail(`self_inconsistent(${side}) step#0 vs step#${i}: ${cmp.reason}`);
+          break;
+        }
+      }
+    }
+    for (const inv of tc.invariants ?? []) {
+      let ok = false;
+      try {
+        ok = Boolean(inv.check(vals));
+      } catch (e) {
+        ok = false;
+      }
+      if (!ok) fail(`invariant_failed(${side}): ${inv.label}`);
+    }
+    if (tc.census) {
+      const set = new Set();
+      for (const v of vals) {
+        let cur = v;
+        for (const seg of String(tc.census.path).split(".")) {
+          if (cur == null) break;
+          cur = cur[seg];
+        }
+        if (cur !== undefined && cur !== null) set.add(String(cur));
+      }
+      censuses[side] = [...set].sort();
+    }
+  }
+  if (mode === "diff" && tc.census && censuses.official && censuses.rebuilt) {
+    const rSet = new Set(censuses.rebuilt);
+    const oSet = new Set(censuses.official);
+    const oOnly = censuses.official.filter((x) => !rSet.has(x));
+    const rOnly = censuses.rebuilt.filter((x) => !oSet.has(x));
+    if (oOnly.length || rOnly.length) {
+      fail(
+        `census_mismatch(path=${tc.census.path}, orig_only=[${oOnly.join(",")}], rebuilt_only=[${rOnly.join(",")}]; orig={${censuses.official.join(",")}} rebuilt={${censuses.rebuilt.join(",")}})`,
+      );
+    }
+  }
+
+  const firstBad = stepRows.find((s) => !s.match);
+  const match = !firstFail && Boolean(stepRows.length) && stepRows.every((s) => s.match);
+  const row = {
+    label: tc.label,
+    match,
+    reason: match
+      ? (stepRows.find((s) => s.reason !== "match") ?? stepRows[0]).reason
+      : firstFail || firstBad?.reason || "unknown",
+    orig: (firstBad ?? stepRows[0])?.orig ?? "-",
+    rebuilt: (firstBad ?? stepRows[0])?.rebuilt ?? "-",
+    steps: stepRows,
+  };
+  if (tc.census) row.census = censuses;
+  return row;
+}
+
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   const catalog = verifyCatalogIntegrity();
@@ -1912,7 +2947,7 @@ async function main() {
   }
   if (opts.checkCatalog) {
     console.log(
-      `[probe-matrix-win97] catalog verified ✓ (${catalog.definedCount}/${catalog.expectedCount} exports, milestones W10–W16)`,
+      `[probe-matrix-win97] catalog verified ✓ (${catalog.definedCount}/${catalog.expectedCount} exports, milestones W10–W16, cases=${WIN97_SPECS.reduce((n, s) => n + s.cases.length, 0)})`,
     );
     process.exit(0);
   }
@@ -1938,7 +2973,14 @@ async function main() {
   }
 
   const filterRe = opts.filter ? new RegExp(opts.filter, "i") : null;
-  const specs = filterRe ? WIN97_SPECS.filter((s) => filterRe.test(s.name)) : WIN97_SPECS;
+  const milestoneRe = opts.milestone ? new RegExp(`^${opts.milestone}$`, "i") : null;
+  const specs = WIN97_SPECS.filter(
+    (s) => (!filterRe || filterRe.test(s.name)) && (!milestoneRe || milestoneRe.test(s.milestone)),
+  );
+  if (specs.length === 0) {
+    console.error("筛选结果为空：--filter / --milestone 没有匹配到任何导出函数");
+    process.exit(2);
+  }
 
   const engine = new WinParityEngine({
     mode: opts.mode,
@@ -1950,6 +2992,7 @@ async function main() {
   const startedAt = new Date().toISOString();
   const functionRows = [];
   let keysReport = null;
+  let desktopFacts = null;
 
   try {
     await engine.start();
@@ -1966,6 +3009,14 @@ async function main() {
       origMissing: origKeys ? expectedList.filter((k) => !origSet.has(k)) : null,
     };
 
+    // 独立桌面事实（会话号 / 前台窗口 pid / 任务栏矩形 / explorer 窗口 / 采样点）：写进报告，
+    // 使 Session 1 与 Session 0 两份基线的「会话态上下文」可被事后核对
+    try {
+      desktopFacts = await engine.facts();
+    } catch (err) {
+      desktopFacts = { error: String(err?.message ?? err).slice(0, 200) };
+    }
+
     for (const spec of specs) {
       const caseResults = [];
       let fnPass = true;
@@ -1974,44 +3025,16 @@ async function main() {
       let rebuiltSummary = "";
 
       for (const tc of spec.cases) {
-        const { orig, rebuilt } = await engine.call(spec.name, tc.args, {
-          fresh: Boolean(tc.fresh),
-          asyncCapMs: tc.asyncCapMs ?? 5000,
-        });
-        const oSum = orig ? summarizeCallResult(orig) : "-";
-        const rSum = summarizeCallResult(rebuilt);
-        if (!origSummary) origSummary = oSum;
-        if (!rebuiltSummary) rebuiltSummary = rSum;
-
-        if (opts.mode === "diff") {
-          const cmp = compareCallResults(orig, rebuilt, tc.compare ?? {});
-          caseResults.push({
-            label: tc.label,
-            match: cmp.match,
-            reason: cmp.reason,
-            orig: oSum,
-            rebuilt: rSum,
-          });
-          if (!cmp.match) {
-            fnPass = false;
-            if (!firstDiffReason) firstDiffReason = `[${tc.label}] ${cmp.reason}`;
-            origSummary = oSum;
-            rebuiltSummary = rSum;
-          }
-        } else {
-          const ev = evaluateSingleCase(rebuilt, tc.singleExpect);
-          caseResults.push({
-            label: tc.label,
-            match: ev.pass,
-            reason: ev.reason,
-            orig: "-",
-            rebuilt: rSum,
-          });
-          if (!ev.pass) {
-            fnPass = false;
-            if (!firstDiffReason) firstDiffReason = `[${tc.label}] ${ev.reason}`;
-            rebuiltSummary = rSum;
-          }
+        const row = await runSpecCase(engine, spec, tc, opts.mode);
+        caseResults.push(row);
+        if (!row.match) {
+          fnPass = false;
+          if (!firstDiffReason) firstDiffReason = `[${tc.label}] ${row.reason}`;
+          origSummary = row.orig;
+          rebuiltSummary = row.rebuilt;
+        } else if (!origSummary) {
+          origSummary = row.orig;
+          rebuiltSummary = row.rebuilt;
         }
       }
 
@@ -2020,8 +3043,8 @@ async function main() {
         milestone: spec.milestone,
         status: opts.mode === "diff" ? (fnPass ? "MATCH" : "DIFF") : fnPass ? "PASS" : "FAIL",
         match: fnPass,
-        orig: origSummary,
-        rebuilt: rebuiltSummary,
+        orig: origSummary || "-",
+        rebuilt: rebuiltSummary || "-",
         diffReason: fnPass ? "" : firstDiffReason,
         cases: caseResults,
       });
@@ -2040,6 +3063,8 @@ async function main() {
 
   const totalMatch = functionRows.filter((r) => r.match).length;
   const totalDiff = functionRows.length - totalMatch;
+  const allCases = functionRows.flatMap((r) => r.cases);
+  const allSteps = allCases.flatMap((c) => c.steps ?? []);
   const report = {
     startedAt,
     mode: opts.mode,
@@ -2047,10 +3072,15 @@ async function main() {
     orig: origPath,
     rebuilt: rebuiltPath,
     exports: keysReport,
+    desktopFacts,
     summary: {
       total: functionRows.length,
       match: totalMatch,
       diff: totalDiff,
+      cases: allCases.length,
+      casesMatch: allCases.filter((c) => c.match).length,
+      steps: allSteps.length,
+      stepsSkipped: allSteps.filter((s) => String(s.reason).startsWith("both_skipped") || String(s.reason).startsWith("skipped")).length,
       byMilestone,
     },
     functions: functionRows,
@@ -2062,7 +3092,9 @@ async function main() {
     fs.writeFileSync(outPath, JSON.stringify(report, null, 2));
   }
 
-  // 输出人类可读逐函数对照表
+  // 输出人类可读逐函数对照表（差异原因在控制台截断到 220 字符，完整原文见 JSON 报告）
+  const CONSOLE_REASON_MAX = 220;
+  const consoleReason = (s) => (s.length > CONSOLE_REASON_MAX ? `${s.slice(0, CONSOLE_REASON_MAX - 1)}…` : s);
   console.log(`\n=== Win32 ax_native 97 导出对照矩阵 (${opts.mode.toUpperCase()}) ===`);
   console.log(`electron : ${electronPath}`);
   if (origPath) console.log(`official : ${origPath}`);
@@ -2072,6 +3104,14 @@ async function main() {
       (keysReport.origCount !== null ? ` official=${keysReport.origCount}/${keysReport.expectedCount}` : "") +
       (keysReport.rebuiltMissing.length ? ` missing=[${keysReport.rebuiltMissing.join(",")}]` : ""),
   );
+  const f = desktopFacts?.rebuilt;
+  if (f?.ok) {
+    console.log(
+      `desktop  : session=${f.session} fgPid=${f.fgPid} explorer=${(f.explorerPids ?? []).map((p) => p.pid).join("/") || "-"} frameHost=${(f.applicationFrameHostPids ?? []).map((p) => p.pid).join("/") || "-"} taskbar=${f.taskbar ? `${f.taskbar.x},${f.taskbar.y} ${f.taskbar.width}x${f.taskbar.height}` : "none"} explorerWindows=${(f.explorerWindows ?? []).length}`,
+    );
+  } else {
+    console.log(`desktop  : facts unavailable (${desktopFacts?.error ?? desktopFacts?.rebuilt?.error ?? "unknown"})`);
+  }
   console.log("");
   console.log(
     `${pad("STG", 4)} ${pad("STATUS", 6)} ${pad("FUNCTION", 36)} ${pad("OFFICIAL", 30)} ${pad("REBUILT", 30)} REASON`,
@@ -2079,7 +3119,7 @@ async function main() {
   console.log("-".repeat(132));
   for (const row of functionRows) {
     console.log(
-      `${pad(row.milestone, 4)} ${pad(row.status, 6)} ${pad(row.name, 36)} ${pad(row.orig, 30)} ${pad(row.rebuilt, 30)} ${row.diffReason}`,
+      `${pad(row.milestone, 4)} ${pad(row.status, 6)} ${pad(row.name, 36)} ${pad(row.orig, 30)} ${pad(row.rebuilt, 30)} ${consoleReason(row.diffReason)}`,
     );
   }
   console.log("-".repeat(132));
@@ -2087,6 +3127,9 @@ async function main() {
     .map(([m, s]) => `${m}:${s.match}/${s.total}`)
     .join("  ");
   console.log(`里程碑收敛: ${msSummary}`);
+  console.log(
+    `用例收敛: ${report.summary.casesMatch}/${report.summary.cases} cases, ${report.summary.stepsSkipped}/${report.summary.steps} steps skipped`,
+  );
   console.log(
     `总计: ${totalMatch}/${functionRows.length} ${opts.mode === "diff" ? "MATCH" : "PASS"}, ${totalDiff} ${opts.mode === "diff" ? "DIFF" : "FAIL"}`,
   );

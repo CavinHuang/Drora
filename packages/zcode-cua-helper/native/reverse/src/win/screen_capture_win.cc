@@ -37,6 +37,7 @@
 #include <Windows.Graphics.DirectX.Direct3D11.Interop.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -99,15 +100,66 @@ WgcCaptureError MapWgcHresultToError(HRESULT hr) noexcept {
   return WgcCaptureError::kCaptureFailed;
 }
 
+namespace {
+
+struct FrameWaitState {
+  std::mutex mutex;
+  std::condition_variable cv;
+  bool frame_arrived = false;
+  bool closed = false;
+};
+
+// WGC 独立取消标志（官方 0x1800c6077，全 .text 仅由 cancelPendingInputHolds 0x180046650
+// 在 0x1800466a9 置位，且仅被 WGC 就绪判定与取帧链路读取，不复用或写入 g_shutting_down，
+// 以避免影响 W13 clipboard_win.cc 等其他模块）。
+std::atomic<bool> g_wgc_cancelled{false};
+std::mutex g_active_wait_mutex;
+std::weak_ptr<FrameWaitState> g_active_wait_state;
+
+bool IsWgcStopped() noexcept {
+  return g_shutting_down.load(std::memory_order_acquire) ||
+         g_wgc_cancelled.load(std::memory_order_acquire);
+}
+
+struct ActiveWaitGuard {
+  explicit ActiveWaitGuard(const std::shared_ptr<FrameWaitState>& s) {
+    std::lock_guard<std::mutex> lk(g_active_wait_mutex);
+    g_active_wait_state = s;
+  }
+  ~ActiveWaitGuard() {
+    std::lock_guard<std::mutex> lk(g_active_wait_mutex);
+    g_active_wait_state.reset();
+  }
+  ActiveWaitGuard(const ActiveWaitGuard&) = delete;
+  ActiveWaitGuard& operator=(const ActiveWaitGuard&) = delete;
+};
+
+}  // namespace
+
+void CancelWgcCapture() {
+  g_wgc_cancelled.store(true, std::memory_order_release);
+  std::shared_ptr<FrameWaitState> active;
+  {
+    std::lock_guard<std::mutex> lk(g_active_wait_mutex);
+    active = g_active_wait_state.lock();
+  }
+  if (active) {
+    // 锁外再取 state->mutex，避免与 ActiveWaitGuard 产生嵌套锁序；持 state->mutex 再 notify_all 防止丢唤醒。
+    std::lock_guard<std::mutex> slk(active->mutex);
+    active->cv.notify_all();
+  }
+}
+
 bool IsWgcCaptureRuntimeReady() noexcept {
   // 对齐官方 0x18006fbf0–0x18006fdf7：
-  // 1) 非卸载态；2) 当前输入桌面为 "default"（Session 0 / UAC 安全桌面 / 屏保均返 false）；
+  // 1) 非卸载态且未触发 WGC 取消标志（官方 0x1800c6077，由 cancelPendingInputHolds 0x1800466a9 置位）；
+  // 2) 当前输入桌面为 "default"（Session 0 / UAC 安全桌面 / 屏保均返 false）；
   // 3) 前台窗口非空、pid 非 0 且非锁屏/登录进程；
   // 4) GraphicsCaptureSession::IsSupported() 为真；
   // 5) GraphicsCaptureItem 的 IGraphicsCaptureItemInterop 激活工厂可取得。
   // 注：不在此同步探测函数中调用 D3D11CreateDevice，避免每次 isScreenCaptureSupported/
   // screenCaptureStatus 轮询在 JS 主线程重复创建/销毁 GPU 设备，与官方 0x18006fbf0 完全一致。
-  if (g_shutting_down.load(std::memory_order_acquire)) return false;
+  if (IsWgcStopped()) return false;
   if (!IsInputDesktopDefault()) return false;
 
   HWND fg = GetForegroundWindow();
@@ -586,13 +638,6 @@ bool DownloadFrameToBgra(CaptureDevice* dev,
   return true;
 }
 
-struct FrameWaitState {
-  std::mutex mutex;
-  std::condition_variable cv;
-  bool frame_arrived = false;
-  bool closed = false;
-};
-
 // WGC 会话回收守卫：按「撤销 FrameArrived → 撤销 Item.Closed → 关闭会话 → 关闭帧池」顺序释放。
 // 析构 noexcept 且吞掉 WinRT 异常，使取帧流程在正常返回与 hresult_error 穿出两条路径上都不泄漏事件订阅。
 class WgcSessionGuard {
@@ -666,6 +711,7 @@ bool CaptureItemToBgra(CaptureDevice* dev,
   }
 
   auto state = std::make_shared<FrameWaitState>();
+  ActiveWaitGuard active_wait(state);
   guard.pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
       dev->winrt_device, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item_size);
 
@@ -697,8 +743,7 @@ bool CaptureItemToBgra(CaptureDevice* dev,
   for (;;) {
     {
       std::unique_lock<std::mutex> lk(state->mutex);
-      while (!state->frame_arrived && !state->closed &&
-             !g_shutting_down.load(std::memory_order_acquire)) {
+      while (!state->frame_arrived && !state->closed && !IsWgcStopped()) {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
           *out_err = WgcCaptureError::kTimeout;
@@ -710,7 +755,7 @@ bool CaptureItemToBgra(CaptureDevice* dev,
         *out_err = WgcCaptureError::kTargetChanged;
         return false;
       }
-      if (g_shutting_down.load(std::memory_order_acquire)) {
+      if (IsWgcStopped()) {
         *out_err = WgcCaptureError::kUnavailable;
         return false;
       }
@@ -957,7 +1002,7 @@ class ScreenCaptureWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
-    if (g_shutting_down.load(std::memory_order_acquire)) {
+    if (IsWgcStopped()) {
       error_ = WgcCaptureError::kUnavailable;
       return;
     }
@@ -1053,8 +1098,7 @@ class ScreenCaptureWorker final : public SafeAsyncWorker {
     }
 
     // 截后复验显示器句柄与矩形仍一致（官方 0x18006f700）
-    if (g_shutting_down.load(std::memory_order_acquire) ||
-        FindMonitorByBounds(expected_bounds_) != mon) {
+    if (IsWgcStopped() || FindMonitorByBounds(expected_bounds_) != mon) {
       error_ = WgcCaptureError::kTargetChanged;
       return;
     }
@@ -1095,7 +1139,7 @@ class ScreenCaptureWorker final : public SafeAsyncWorker {
 
     // 截后复验窗口目标与矩形未变更（官方 0x18006f8c0）
     ValidatedWindowInfo after{};
-    if (g_shutting_down.load(std::memory_order_acquire) ||
+    if (IsWgcStopped() ||
         !ValidateRootWindow(window_id_, pid_, expected_bundle_, &before.rect, &after) ||
         !RectEquals(after.rect, before.rect)) {
       error_ = WgcCaptureError::kTargetChanged;
@@ -1163,7 +1207,7 @@ class ScreenCaptureCompositeWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
-    if (g_shutting_down.load(std::memory_order_acquire)) {
+    if (IsWgcStopped()) {
       error_ = WgcCaptureError::kUnavailable;
       return;
     }
@@ -1269,7 +1313,7 @@ class ScreenCaptureCompositeWorker final : public SafeAsyncWorker {
     }
 
     // 截后统一复验 root 与所有已截 popup，任一漂移/关闭即整次返 "target_changed"（官方 0x18006ddf0）
-    if (g_shutting_down.load(std::memory_order_acquire)) {
+    if (IsWgcStopped()) {
       error_ = WgcCaptureError::kTargetChanged;
       return;
     }
@@ -1281,7 +1325,7 @@ class ScreenCaptureCompositeWorker final : public SafeAsyncWorker {
       return;
     }
     for (const auto& cp : captured_popups) {
-      if (g_shutting_down.load(std::memory_order_acquire)) {
+      if (IsWgcStopped()) {
         error_ = WgcCaptureError::kTargetChanged;
         return;
       }

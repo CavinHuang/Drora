@@ -433,9 +433,12 @@ const char* WgcCaptureErrorName(WgcCaptureError err) noexcept;
 // 纯映射函数（官方 0x180069b70）：DXGI_ERROR_DEVICE_{REMOVED,HUNG,RESET} → device_lost，
 // E_ACCESSDENIED → unavailable，E_INVALIDARG → invalid_target，其余 → capture_failed。
 WgcCaptureError MapWgcHresultToError(HRESULT hr) noexcept;
-// WGC 运行时就绪门禁（官方 0x18006fbf0）：!g_shutting_down → default 输入桌面 → 前台非锁屏 →
-// GraphicsCaptureSession::IsSupported() → IGraphicsCaptureItemInterop 工厂可获取。
+// WGC 运行时就绪门禁（官方 0x18006fbf0）：!(g_shutting_down || g_wgc_cancelled) → default 输入桌面 →
+// 前台非锁屏 → GraphicsCaptureSession::IsSupported() → IGraphicsCaptureItemInterop 工厂可获取。
 bool IsWgcCaptureRuntimeReady() noexcept;
+// WGC 独立取消入口（对应官方 0x180046650 cancelPendingInputHolds 在 0x1800466a9 置位 0x1800c6077）：
+// 仅置位 screen_capture_win.cc 私有原子标志并立即唤醒等待中的 WGC condition_variable，不写 g_shutting_down。
+void CancelWgcCapture();
 std::vector<uint8_t> EncodePng(const uint8_t* bgra, size_t width, size_t height, size_t stride);
 Napi::Value PngBuffer(Napi::Env env, const std::vector<uint8_t>& png);
 

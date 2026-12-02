@@ -591,6 +591,11 @@ Napi::Value IsFocusStealPrevented(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value CancelPendingInputHolds(const Napi::CallbackInfo& info) {
+  // 对齐官方 cancelPendingInputHolds (0x180046650)：0x1800466a9 置位 WGC 取消标志 0x1800c6077
+  // （全 .text 唯一写入点；Win11 Session 1 实测调用后 isScreenCaptureSupported/screenCaptureStatus
+  // 立即从 true/"granted" 翻转为 false/"unknown"，不依赖实参个数）。此处仅接线至 W12 独立取消入口，
+  // 不污染 g_shutting_down；W15 落地完整 cancelPendingInputHolds 时须继续保留该调用。
+  ax_win::CancelWgcCapture();
   return Napi::Boolean::New(info.Env(), true);
 }
 

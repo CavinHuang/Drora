@@ -1253,14 +1253,25 @@ export function compareCallResults(origRes, rebuiltRes, opts = {}) {
   if (origRes.kind === "timeout" || rebuiltRes.kind === "timeout") {
     return { match: false, reason: `host_timeout (orig=${origRes.kind}, rebuilt=${rebuiltRes.kind})` };
   }
-  // 动态实参在同一会话态下两侧都不可得 → 同跳过；一侧可得一侧不可得 → 会话态或进程态分歧，记 DIFF
+  // 动态实参在同一会话态下两侧都不可得 → 同跳过（未验证，不计入 MATCH 也不计入 DIFF）；
+  // 一侧可得一侧不可得 → 会话态或进程态分歧，记 DIFF 并附结构化 diffs。
+  // 修复依据（W11 验收第 1 轮）：此前 both_skipped 返回 match:true，会把环境缺失导致的未验证用例
+  // （如无 ApplicationFrameHost.exe）谎报为 MATCH；改为三态 match:null + skipped:true。
   if (origRes.kind === "skipped" || rebuiltRes.kind === "skipped") {
     if (origRes.kind === rebuiltRes.kind) {
-      return { match: true, reason: `both_skipped (${origRes.reason ?? ""})` };
+      return { match: null, skipped: true, reason: `both_skipped (${origRes.reason ?? ""})` };
     }
     return {
       match: false,
+      skipped: false,
       reason: `skipped_mismatch (orig=${origRes.kind}:${origRes.reason ?? ""}, rebuilt=${rebuiltRes.kind}:${rebuiltRes.reason ?? ""})`,
+      diffs: [
+        {
+          path: "$",
+          orig: { kind: origRes.kind, reason: origRes.reason ?? null },
+          rebuilt: { kind: rebuiltRes.kind, reason: rebuiltRes.reason ?? null },
+        },
+      ],
     };
   }
   // 无效调用态（no_result / 缺失 kind 等）一律不判 match，哪怕两侧「同样无效」

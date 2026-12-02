@@ -200,7 +200,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 | `g_uia`（+ `g_uia_mutex`） | 同上 | `InitModule`（接管单例）/ `CleanupAddon`（释放置空） | 仅经 `AcquireUia`/`IsUiaReady` 访问 |
 | `g_self_integrity_rid`（初值 `0x2000`）/ `g_self_integrity_queried` | 同上 | `InitModule` ③ | `TargetExceedsSelfIntegrity` |
 | `g_dpi_awareness` / `g_dpi_per_monitor_v2` / `g_dpi_awareness_scope`（初值 `-1` / `false` / `"none"`） | 同上 | `InitDpiAwareness`（仅 `InitModule` 调用） | `dpiAwarenessInfo`、`ScopedDpiAwareness` |
-| `g_element_lru` / `g_element_by_ref` / `g_element_by_host`（+ `g_element_map_mutex`） | 同上 | `ax_win_uia.cc` 的 `RegisterElementRef` / `LookupElementByHostKey`（陈旧摘除）/ `ClearElementCache` | 元素引用解析路径 |
+| `g_element_lru` / `g_element_by_ref`（+ `g_element_map_mutex`） | 同上 | `ax_win_uia.cc` 的 `RegisterElementRef` / `LookupElementRef`（陈旧摘除）/ `ClearElementCache` | 元素引用解析路径 |
 | `g_held_chords`（+ `g_held_chords_mutex` / `g_held_chord_seq`） | 同上 | `input_hook_win.cc` 的 `RegisterHeldChord` / `ReleaseHeldChord` / `ShutdownInputHolds` | 清理钩子；W15 的 `hasActiveInputHolds` |
 
 启动结论是**启动期一次性判定 + 常驻缓存**：导出内不做二次探测，这是与官方「Session 0 自述逐字一致」的前提（台账 101 真机事实 (a)）。失败为**粘滞**：`g_startup_ok` 一旦为 `false` 不在本进程内恢复（与官方全局 `g_startup_ok` 语义一致）。
@@ -257,8 +257,8 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 - 完整性：`QueryProcessIntegrityRid(HANDLE, DWORD*)`（`TOKEN_QUERY` → 两次 `GetTokenInformation(TokenIntegrityLevel)` → `IsValidSid` → `*GetSidSubAuthorityCount` → `*GetSidSubAuthority(sid, count-1)`，`0x1800049b0`）；`QueryPidIntegrityRid(DWORD, DWORD*)`（`PROCESS_QUERY_LIMITED_INFORMATION`）；`TargetExceedsSelfIntegrity(DWORD)`（严格 `targetRid > g_self_integrity_rid`）。
 - 锁屏/桌面纯函数：`IsLockScreenOrLogonProcess(DWORD)`（映像基名小写精确命中 `lockapp.exe` / `logonui.exe` / `winlogon.exe`，`0x1800695e0`）、`IsInputDesktopDefault()`（`OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS)` + `UOI_NAME` 不区分大小写等于 `default`）。两者本批仅提供定义，W12 的 `IsWgcCaptureRuntimeReady` 复用。
 - 锁屏/窗口判定细节：`TryGetPackagedAumid` 对**整个字符串**逐字符校验（`0x18000ca61–0x18000cab1`），任一字符 `<= L' '`、为 `\\` 或 `/` 即判否；首个 `!` 不在 0 号位、其后至少 1 字符、其后不得再有 `!`。
-- 窗口基础查询：`WindowTextOf(HWND)`（全工程唯一 `GetWindowTextW` 调用点：`GetWindowTextLengthW` 取长 → `len+1` 动态缓冲，`0x18000d110`）、`EnumVisibleAppWindows(DWORD pid_filter)`（`0x18000c5e0`：可见且 `(ex & (WS_EX_APPWINDOW|WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW`）、`FindMainWindowOfPid(DWORD)`（`0x18000d310`：前台优先 → 跳过最小化/cloaked → 首候选不限尺寸、其后须 ≥50×50 且面积更大 → 无候选回退枚举首窗）、`TryGetPackagedAumid(HWND, std::wstring*)`（`0x18000c8b0`）、`MakeWindowEntry(HWND)`（供官方入口构造器使用，`aumid` 仅保留打包应用标识）。
-- UIA：`AcquireUia()`（返回独立持有的 `ComPtr<IUIAutomation>`，取代 W10 的借用式 `GetUia`）、`IsUiaReady()`、`ElementHostKey(DWORD, IUIAutomationElement*)`、`RegisterElementRef(ref, host_key, el)`、`LookupElementRef` / `LookupElementByHostKey`（纯字符串键命中，返回已 AddRef 的裸指针）、`ResolveElementByRefString(ref)`（全工程唯一的 ref 解析入口，取代各导出手工拼装的「精确 → 宿主键 → 树遍历」三步）、`ClearElementCache()`。
+- 窗口基础查询：`WindowTextOf(HWND)`（全工程唯一 `GetWindowTextW` 调用点：`GetWindowTextLengthW` 取长 → `len+1` 动态缓冲，`0x18000d110`）、`EnumVisibleAppWindows(DWORD pid_filter)`（`0x18000c5e0`：可见且 `(ex & (WS_EX_APPWINDOW|WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW`）、`FindMainWindowOfPid(DWORD)`（`0x18000d310`：前台优先 → 跳过最小化/cloaked → 首候选不限尺寸、其后须 ≥50×50 且面积更大 → 无候选回退枚举首窗）、`TryGetValidWindowRect(HWND, RECT*)`（`0x1800753d0`：DWMWA_EXTENDED_FRAME_BOUNDS 优先、回退 GetWindowRect，宽高须均严格 `> 0`）、`BuildWindowObject(env, hwnd, index, &skip)`（`0x1800104f0`：`listWindows` / `captureApp` 共用，宽高任一 `<= 0` 时置 `skip=true`、空标题输出 `null`、`main` 以 `win_pid == fg_pid` 判定、`focused` 以 `hwnd == GetForegroundWindow()` 判定）、`TryGetPackagedAumid(HWND, std::wstring*)`（`0x18000c8b0`）、`MakeWindowEntry(HWND)`（供官方入口构造器使用，`aumid` 仅保留打包应用标识）。
+- UIA：`AcquireUia()`（返回独立持有的 `ComPtr<IUIAutomation>`，取代 W10 的借用式 `GetUia`）、`IsUiaReady()`、`ElementHostKey(DWORD, IUIAutomationElement*)`、`RegisterElementRef(ref, el)`、`LookupElementRef(ref)`（严格按完整 `ref` 精确查表 + 锁外 `get_CurrentProcessId > 0` 验活，陈旧则摘除）、`ResolveElementByRefString(ref)`（全工程唯一的 ref 解析入口，直接走 `LookupElementRef`）、`ClearElementCache()`。
 - 写路径：`MarkMutation()`、`SendTaggedInput(UINT, LPINPUT)`、`SetTaggedCursorPos(int, int)`。
 - 清理：`ShutdownInputHolds()` / `ShutdownGhostOverlay()` / `ShutdownProvidedPaste()`、`RegisterHeldChord(const AxChord&)` / `ReleaseHeldChord(uint64_t)`。
 - 动态加载：`DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT)`（返回 `1` 应用 / `0` 被拒 / `-1` API 缺失）；`displays()` 继续经 `LoadLibraryW(L"Shcore.dll")` 取 `GetDpiForMonitor`，绝不链接 `shcore.lib`。
@@ -273,7 +273,8 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 - `AppEntryToJs`（官方入口构造器 `0x18000fd30`）三字段对全部调用方统一：`name` 空标题 → `null`（`0x18000febf`）；`bundle_id` 进程映像路径取不到 → `null`（`0x18000ffde`，如受限进程）；`aumid` 仅打包应用为字符串，其余 `null`（`0x1800101cb`）——`MakeWindowEntry` 只以 `TryGetPackagedAumid` 的结果填充，Win32 应用自设的 AUMID 不输出。Helper 侧 `adaptApp2` 透传并以 `?.` 判空，与官方原生返回形态一致。
 - `applicationInfo(pid)`（`0x18001e750`）：门禁先于参数校验；`pid <= 0` → `null`；窗口取 `FindMainWindowOfPid`。
 - `applicationInfoByAumid(aumid)`（`0x18001ea80` → `0x18000cbd0` 匹配、`0x18000fd30` 输出）：只以 `TryGetPackagedAumid` 的结果做大小写不敏感匹配，命中后经入口构造器输出；Win32 应用自设的 AUMID 既不参与匹配也不会被输出（非打包 → `null`）。
-- `captureApp(pid, windowId?)`（`0x18002d826`、`0x18002d8e7`）：int32 `pid <= 0` 直接 `null`（不得把负 pid 强转 `DWORD` 继续枚举）。第二参未传或不是 number（如 `undefined`）→ 前台优先的主窗口选择（`0x18002daa7`）；第二参是 number 时须为有限整数且 `0 < x <= 2^53-1`，并满足 `IsWindow`、属该 pid、可见、`GetAncestor(GA_ROOT)` 为自身，**任一失败直接返回 `null`，绝不回落主窗口**（`0x18002da46` / `0x18002da7b` → `napi_get_null`）——否则目标 surface 已关闭/易主时会错拍同进程的其它窗口。W10 忽略第二参恒取枚举首窗。同时修复 W10 遗留的根元素引用泄漏（`queue{root}` 已接管 `ElementFromHandle` 引用，多余的 `root->AddRef()` 无配对）。
+- `captureApp(pid, windowId?)`（`0x18002d826`、`0x18002d8e7`、`0x18002df70`）：int32 `pid <= 0` 直接 `null`（不得把负 pid 强转 `DWORD` 继续枚举）。第二参未传或不是 number（如 `undefined`）→ 前台优先的主窗口选择（`0x18002daa7`）；第二参是 number 时须为有限整数且 `0 < x <= 2^53-1`，并满足 `IsWindow`、属该 pid、可见、`GetAncestor(GA_ROOT)` 为自身，**任一失败直接返回 `null`，绝不回落主窗口**（`0x18002da46` / `0x18002da7b` → `napi_get_null`）。窗口对象走 `BuildWindowObject(0x1800104f0)`：若 `TryGetValidWindowRect(0x1800753d0)` 失败（宽高任一 `<= 0`，如 `explorer.exe` 的 `0×0` 壳窗 `ApplicationManager_ImmersiveShellWindow`）直接返回 `null`（与 `listWindows` 同过滤，而 `applicationInfo` 不走此过滤）。UIA 遍历走 `RawViewWalker` + **DFS 栈**（`0x18002dc50–0x18002de60`：`FirstChild` → `NextSibling` 依次压栈、`pop_back` 出栈，`visited < 1600` 且 `elements < 400`）。
+- `listWindows(pid)`（`0x18002255a`）：门禁先于参数校验；非 number 或 int32 `pid <= 0` → `[]`；枚举走 `EnumVisibleAppWindows(pid)`（`0x18000c5e0`，不再以 `GW_OWNER` 过滤），逐窗走 `BuildWindowObject(0x1800104f0)`，`skip == true`（`0×0` 宽高窗）跳过且不占用 `index`。
 - `processExecutablePath(pid)`：非整数（`floor(x) != x`）或 `<= 0` → `null`；路径查询经 `QueryProcessImagePath`（32768 wchar，spec B1）。
 - `FileDescriptionOf`：尾随空白（`iswspace`）裁剪，裁剪后为空视为无描述。
 
@@ -281,16 +282,19 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 全工程 `SendInput` / `SetCursorPos` 的唯一直接调用点是 `SendTaggedInput` / `SetTaggedCursorPos`（`ax_win_state.cc`）。`g_extraInfoTag == 0` 时透明透传（W15 启用后自动全链打标）。**自 W11 起每次实际送达（`SendInput` 返回非 0 / `SetCursorPos` 成功）即 `MarkMutation()`**；W12–W14 新增写路径（如 PostMessage 5 路）应在其投递成功处同样调用。
 
-### 7.8 RAII 双索引元素缓存
+### 7.8 RAII 元素缓存与元素序列化
 
-- 条目 `ElementCacheEntry { full_ref, host_key, ComPtr<IUIAutomationElement> }`，`std::list` LRU（上限 512，与 W10 一致）+ `full_ref` 精确索引 + `host_key` 索引。
-- `full_ref` 正常路径与 W10 **逐字一致**：`rt:<pid>:<id1-id2-…>:generation:<n>`；`GetRuntimeId` 失败时宿主键降级 `ptr:<pid>:<HEX>`（官方 `snprintf("ptr:%d:%p")` 口径，MSVC `%p` 为 16 位大写十六进制无前缀）。**`ptr:` 只是字符串键**：它由本模块在登记时生成，解析时只按字符串在缓存内寻址，`ParseRef` 仍只解析 `rt:` 形态。
-- **统一解析顺序 `ResolveElementByRefString`**（`winAxElementFromToken`、`readElement`、`getWindowId`/`getDispatchWindowId`、`performAction`、`setValue`、`selectText`、`setFocused`、`scrollElement` 共用）：① 完整 ref 精确命中 → ② 剥离尾随 `:generation:<n>` 后按宿主键字符串命中 → ③ 仅 `rt:` 形态在缓存未命中时走 `ParseRef` + UIA 树遍历回退，`ptr:` 形态到此为止。
-- 官方对照：`winAxElementFromToken`（`0x18002e770` → `0x18000c3a0`）对 ref 字符串做 FNV-1a（偏移 `0xcbf29ce484222325`、质数 `0x100000001b3`）后查**字符串键**哈希表，命中即 `{ok:true, element}`，否则 `{ok:false, reason:"token_unknown"}`；不存在按裸指针反查。本仓**全工程无任何按元素指针扫描缓存的路径**：对以 `rt:` 登记的活跃元素传入合成的 `ptr:<任意 pid>:<HEX>` 必须得到 `token_unknown`（真机实测官方行为一致）。
-- 宿主键命中 `LookupElementByHostKey`：候选仅限「以该字符串登记」的条目，因此一次 `ptr:` 查询绝不可能落到 `rt:` 条目。pid 取首冒号与次冒号之间的数字（`rt:<pid>:…` 与 `ptr:<pid>:<HEX>` 同构），非数字即不命中。`rt:` 键取最新一条并在锁外复验运行时 ID 仍等于宿主键；`ptr:` 键以键内十六进制指针验活（容忍可选 `0x` 前缀）。`rt:` 键全部陈旧时自缓存摘除后返回 `nullptr`。
+- 条目 `ElementCacheEntry { full_ref, ComPtr<IUIAutomationElement> }`，`std::list` LRU（上限 512，与 W10 一致）+ `full_ref` 精确哈希索引 `g_element_by_ref`。
+- `full_ref` 正常路径与 W10 **逐字一致**：`rt:<pid>:<id1-id2-…>:generation:<n>`；`GetRuntimeId` 失败时宿主键降级 `ptr:<pid>:<HEX>`（官方 `snprintf("ptr:%d:%p")` 口径，MSVC `%p` 为 16 位大写十六进制无前缀）。**`ptr:` 只是字符串键**：它由本模块在登记时生成，解析时只按完整 `full_ref` 字符串在缓存内精确寻址。
+- **统一解析 `ResolveElementByRefString`（直接委派 `LookupElementRef`）**：全部 9 个消费 ref 的导出（`winAxElementFromToken`、`readElement`、`getWindowId`/`getDispatchWindowId`、`performAction`、`setValue`、`selectText`、`setFocused`、`scrollElement`）共用；对齐官方 `0x18000c3a0`——仅按完整 `ref` 字符串做 FNV-1a 精确哈希查表（无剥离 `:generation:<n>` 宿主键回落、无 UIA 树遍历回退、无裸指针扫描），命中后在锁外以 `get_CurrentProcessId(&pid) > 0` 验活，陈旧则锁内剪接进 `graveyard` 并在锁外析构返回 `nullptr`。
 - 摘除函数 `EraseElementLocked` 的迭代器参数**必须按值传递**：陈旧摘除路径传入的是 `g_element_by_ref` 节点内的迭代器对象，而函数首句即 `erase` 该节点，按引用接收会使之后对条目的读取成为 use-after-free。
-- 摘除/清空一律「锁内剪接、锁外析构」：`EraseElementLocked` 把节点 `splice` 进调用方的 graveyard，`ClearElementCache` 锁内 `swap` 整表到局部；ComPtr 的 COM Release 全部发生在解锁之后（`RegisterElementRef` / `LookupElementByHostKey` 的 graveyard 声明在锁块之外）。
+- 摘除/清空一律「锁内剪接、锁外析构」：`EraseElementLocked` 把节点 `splice` 进调用方的 graveyard，`ClearElementCache` 锁内 `swap` 整表到局部；ComPtr 的 COM Release 全部发生在解锁之后（`RegisterElementRef` / `LookupElementRef` 的 graveyard 声明在锁块之外）。
 - `winAxElementFromToken` 返回给 JS 的 BigInt 携带一次独立 AddRef，由 `winAxElementRelease` 配对；环境清理时 `ClearElementCache()` 统一释放，W10「缓存引用悬挂到进程退出」的问题随之消除。
+- **元素序列化（官方 `0x18000e820`）**：
+  - `value`（`0x18000dec0` + `0x18000f642`）：三层顺序读取 `ValuePattern::get_CurrentValue` → `TextPattern::get_DocumentRange()->GetText(-1)` → `LegacyIAccessiblePattern::get_CurrentValue`（任一层拿到非空 BSTR 指针即返回、不继续降级），空串一律输出 `null`。
+  - `editable`（`0x18000eef0–0x18000efa9`）：须同时满足 `ValuePattern::get_CurrentIsReadOnly == FALSE` 且 `role` 属于 `{"Edit", "Document", "ComboBox", "Spinner"}`。
+  - `actions`（`0x18000e0f0`）：严格顺序 `Invoke`→`"AXPress"`、`Value(IsReadOnly==FALSE)`→`"AXSetValue"`、`Toggle`→`"AXToggle"`、`SelectionItem`→`"AXSelect"`、`ExpandCollapse`→`"AXExpand"` + `"AXCollapse"`、`ScrollItem`→`"AXScrollIntoView"`、`RangeValue`→`"AXSetValue"`、`LegacyIAccessible::get_CurrentDefaultAction` 非空且尚无 `"AXPress"`→`"AXPress"`。
+  - `has_menu`（`0x18000fa26–0x18000fab5`）：`actions` 含 `"AXExpand"` 或 `"AXShowMenu"` 时为 `true`，否则 `false`。
 
 ### 7.9 有意边界与本批未闭合项
 
@@ -323,3 +327,14 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 | 4 | 5 个 UIA 操作导出未接启动门禁；`selectText` 以 `ParseRef` 误拒合法 `ptr:` 降级 ref | `performAction` `0x18003c7f1`、`setValue` `0x18003c9d2`、`selectText` `0x18003d368`、`setFocused` `0x18003cf54`、`scrollElement` `0x18003da35`：先于参数校验调 `0x180010f10(out, env, 0, "api_disabled")` | 入口先 `IsUiaReady()`；`selectText` 的形态判定改为「`rt:` 可解析或 `ptr:` 结构合法（pid 非零）」 | 启动失败态下 5 导出（含无参调用）统一 `{ok:false, axError:"api_disabled"}`；交互会话下合法 `ptr:` ref 的 `selectText` 不再返回 `illegal_argument` |
 
 **复验**：沿用 §7.10 的可执行复验台，场景扩至 19 个（新增多环境：主 env + 同进程 Worker env；Worker 为 STA 套间冲突线程），并给假对象的 `Release()` 加重入探针（回调需要获取同一把锁的真实导出），使「锁内 Release」表现为可被超时检出的自死锁。突变体验证：对本轮四项分别重新注入缺陷，各自恰在对应断言处失败。
+
+### 7.12 W11 第 1 轮真机验收修复记录（x64 + arm64 双端）
+
+| # | 验收差异 / 回归 | 官方证据 | 修复 | 预期可观测收敛 |
+| --- | --- | --- | --- | --- |
+| A | `readElement/ref-no-generation` 与 `winAxElementFromToken/real-rt-ref-no-generation`（W11 真回归）：去掉 `:generation:<n>` 的 ref 仍被解析 | `0x18000c3a0`（9 处调用点共用）：仅按完整 ref 字符串做精确哈希查表 + `get_CurrentProcessId > 0` 验活，无宿主键回落亦无树遍历回退 | 移除 `g_element_by_host`、`LookupElementByHostKey`、`ResolveRefToElement`；`ResolveElementByRefString` 直接委派 `LookupElementRef`（精确查表 + 锁外 `get_CurrentProcessId > 0` 验活，陈旧则锁内剪接、锁外析构） | 无代次 ref 在 `readElement` 返 `null`、`winAxElementFromToken` 返 `{ok:false, reason:"token_unknown"}`（`winAxElementRelease` 返 `false`），消除全部 W11 回归 |
+| B | Session 1 `listWindows(explorer=1352)` 纳入 `0×0` 壳窗（hwnd 65850 `ApplicationManager_ImmersiveShellWindow`）且 `captureApp(explorer=1352)` 未返 `null`（`startup-state` 28/30） | `0x1800753d0`（`TryGetValidWindowRect`：DWMWA 优先、回退 `GetWindowRect`，宽高均须严格 `> 0`）；`0x1800104f0`（`BuildWindowObject`：失败置 `skip=true`、空标题 `null`、`main`=`win_pid==fg_pid`、`focused`=`hwnd==fg`）；`0x18002255a` `listWindows` 走 `EnumVisibleAppWindows` + `BuildWindowObject`；`0x18002df70` `captureApp` 在 `skip==true` 时返 `null`；`applicationInfo` 不走此过滤 | 新增 `TryGetValidWindowRect`、`BuildWindowObject`；`ListWindows` 改用 `EnumVisibleAppWindows` + `BuildWindowObject`（跳过 `skip`）；`CaptureApp` 在 `skip` 时直接返 `null` | `listWindows(explorer)` → `[]`、`captureApp(explorer)` → `null`、`applicationInfo(explorer)` 仍报 `window_id: 65850`；S1 `startup-state` 30/30 |
+| C1 | `captureApp/foreground-pid` 的 `elements[1..3]` 为 `Pane`（0 动作）而非官方的 `TitleBar` / `Button`（各 1 动作） | `0x18002db84` 调 `get_RawViewWalker`；`0x18002dc50–0x18002de60` 为 **DFS 栈**（`FirstChild`→`NextSibling` 依次压栈、`pop_back` 出栈，上限 `visited < 1600`、`elements < 400`） | `CaptureApp` 树遍历由 BFS 队列改为 DFS 栈（同 `1600`/`400` 上限，节点引用移交栈且收尾全释放） | 窗尾 `TitleBar` 及其关闭/最大化按钮与官方同序先出 |
+| C2 | `elementAtPoint/explorer-grid` 16/56 步 `$.value` 两侧 str ↔ null 反向 | `0x18000dec0` 三层读值：`ValuePattern` → `TextPattern::DocumentRange::GetText(-1)` → `LegacyIAccessible::get_CurrentValue`（非空 BSTR 指针即返、不降级）；`0x18000f642` 空串输出 `null` | 新增 `ReadElementValue` 三层读值，`ElementToJs` 空串输出 `null` | 无 `ValuePattern` 元素可回退读出文本；空值 `ValuePattern` 统一输出 `null` |
+| C3 | `readElement` 4 个真实元素用例的 `actions` / `editable` / `has_menu` 差异（`AXSetSelected` vs `AXToggle`、缺 `AXExpand`/`AXCollapse`/`LegacyIAccessible`、只读 Edit 报 `editable:true`、`has_menu` 恒 `false`） | `0x18000eef0–0x18000efa9`（`editable` = `ValuePattern.IsReadOnly==FALSE` 且 role ∈ `{Edit,Document,ComboBox,Spinner}`）；`0x18000e0f0`（8 项 Pattern 顺序 + `LegacyIAccessible.DefaultAction` 补 `AXPress`）；`0x18000fa26–0x18000fab5`（`has_menu` = 含 `AXExpand` 或 `AXShowMenu`）；`0x18003c650` `PerformAction` | 对齐 `ActionsOfElement`、`editable`、`has_menu` 与 `PerformAction`（`AXPress` 含 LegacyIAccessible `DoDefaultAction` 回退，`AXToggle`/`AXSelect`/`AXExpand`/`AXCollapse`/`AXScrollIntoView`） | 4 个 `readElement` 真实元素用例逐键逐项对齐 |
+

@@ -184,51 +184,22 @@ Napi::Value ListApplications(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value ListWindows(const Napi::CallbackInfo& info) {
-  // 官方 0x18002255a：门禁 g_uia && g_startup_ok 先于参数校验，不满足时返回 null（非空数组）。
+  // 官方 0x18002255a：门禁 g_uia && g_startup_ok 先于参数校验（不满足 → null）；
+  // 非 number 或 int32 pid <= 0 → []；窗口枚举走 EnumVisibleAppWindows(pid)（0x18000c5e0），
+  // 逐窗走 BuildWindowObject(0x1800104f0)，0x0 宽高窗口（skip==true）跳过且不占用 index。
   Napi::Env env = info.Env();
   if (!IsUiaReady()) return env.Null();
   if (info.Length() < 1 || !IsNum(info[0])) return Napi::Array::New(env, 0);
-  double raw = info[0].As<Napi::Number>().DoubleValue();
-  if (!std::isfinite(raw) || raw <= 0.0 || raw > 4294967295.0) return Napi::Array::New(env, 0);
-  DWORD wantPid = static_cast<DWORD>(raw);
-  struct Ctx {
-    DWORD pid;
-    std::vector<HWND> hwnds;
-  } ctx{wantPid, {}};
-
-  EnumWindows(
-      [](HWND hwnd, LPARAM lp) -> BOOL {
-        auto* c = reinterpret_cast<Ctx*>(lp);
-        if (!IsWindowVisible(hwnd)) return TRUE;
-        DWORD wpid = 0;
-        GetWindowThreadProcessId(hwnd, &wpid);
-        if (wpid != c->pid) return TRUE;
-        LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if ((ex & WS_EX_TOOLWINDOW) != 0) return TRUE;
-        if (GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
-        c->hwnds.push_back(hwnd);
-        return TRUE;
-      },
-      reinterpret_cast<LPARAM>(&ctx));
-
-  HWND fg = GetForegroundWindow();
-  auto arr = Napi::Array::New(env, ctx.hwnds.size());
-  for (size_t i = 0; i < ctx.hwnds.size(); i++) {
-    HWND h = ctx.hwnds[i];
-    const std::wstring title = WindowTextOf(h);
-    RECT r = GetExtendedWindowRect(h);
-    int cloaked = 0;
-    (void)DynamicDwmGetWindowAttribute(h, kDwmwaCloaked, &cloaked, sizeof(cloaked));
-    auto obj = Napi::Object::New(env);
-    obj.Set("index", Napi::Number::New(env, static_cast<double>(i)));
-    obj.Set("title", Napi::String::New(env, Narrow(title)));
-    obj.Set("bounds", BoundsArray(env, r.left, r.top, r.right - r.left, r.bottom - r.top));
-    obj.Set("window_id", Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(h))));
-    obj.Set("main", Napi::Boolean::New(env, i == 0));
-    obj.Set("focused", Napi::Boolean::New(env, h == fg));
-    obj.Set("cloaked", Napi::Boolean::New(env, cloaked != 0));
-    obj.Set("minimized", Napi::Boolean::New(env, IsIconic(h) != FALSE));
-    arr.Set(static_cast<uint32_t>(i), obj);
+  const int32_t pid_arg = info[0].As<Napi::Number>().Int32Value();
+  if (pid_arg <= 0) return Napi::Array::New(env, 0);
+  const std::vector<HWND> hwnds = EnumVisibleAppWindows(static_cast<DWORD>(pid_arg));
+  auto arr = Napi::Array::New(env, 0);
+  uint32_t next_index = 0;
+  for (HWND h : hwnds) {
+    bool skip = false;
+    Napi::Object win = BuildWindowObject(env, h, next_index, &skip);
+    if (skip) continue;
+    arr.Set(next_index++, win);
   }
   return arr;
 }

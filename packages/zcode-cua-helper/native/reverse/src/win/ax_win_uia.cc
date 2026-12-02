@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <functional>
 #include <iterator>
 
 namespace ax_win {
@@ -108,16 +107,69 @@ bool AllHexDigits(const std::string& text) {
   return true;
 }
 
-std::vector<std::string> ActionsOfElement(IUIAutomationElement* el, bool editable) {
-  std::vector<std::string> actions;
-  IUIAutomationScrollItemPattern* sip = nullptr;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
-                                        __uuidof(IUIAutomationScrollItemPattern),
-                                        reinterpret_cast<void**>(&sip))) &&
-      sip) {
-    actions.push_back("AXScrollIntoView");
-    sip->Release();
+// 官方 0x18000dec0：三层读取元素值（ValuePattern → TextPattern DocumentRange → LegacyIAccessible），
+// 每层只要拿到非空 BSTR 指针即返回（即便内容为空串也不降级到下一层）；调用方再把空串输出为 null。
+// 修复依据（W11 验收 elementAtPoint / explorer-grid 16 步 value 反向）：此前仅查 ValuePattern 且空 BSTR 输出 ""。
+std::string ReadElementValue(IUIAutomationElement* el) {
+  if (!el) return {};
+  IUIAutomationValuePattern* vp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
+                                        reinterpret_cast<void**>(&vp))) &&
+      vp) {
+    BSTR v = nullptr;
+    if (SUCCEEDED(vp->get_CurrentValue(&v)) && v) {
+      std::string out = Narrow(v);
+      SysFreeString(v);
+      vp->Release();
+      return out;
+    }
+    vp->Release();
   }
+  IUIAutomationTextPattern* tp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
+                                        reinterpret_cast<void**>(&tp))) &&
+      tp) {
+    IUIAutomationTextRange* range = nullptr;
+    if (SUCCEEDED(tp->get_DocumentRange(&range)) && range) {
+      BSTR v = nullptr;
+      if (SUCCEEDED(range->GetText(-1, &v)) && v) {
+        std::string out = Narrow(v);
+        SysFreeString(v);
+        range->Release();
+        tp->Release();
+        return out;
+      }
+      range->Release();
+    }
+    tp->Release();
+  }
+  IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                        __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                        reinterpret_cast<void**>(&leg))) &&
+      leg) {
+    BSTR v = nullptr;
+    if (SUCCEEDED(leg->get_CurrentValue(&v)) && v) {
+      std::string out = Narrow(v);
+      SysFreeString(v);
+      leg->Release();
+      return out;
+    }
+    leg->Release();
+  }
+  return {};
+}
+
+// 官方 0x18000e0f0：严格按官方 Pattern 顺序与名称收集元素动作列表：
+//   Invoke → AXPress；可写 Value(IsReadOnly==FALSE) → AXSetValue；Toggle → AXToggle；
+//   SelectionItem → AXSelect；ExpandCollapse → AXExpand + AXCollapse；ScrollItem → AXScrollIntoView；
+//   RangeValue → AXSetValue；LegacyIAccessible DefaultAction 非空且尚未含 AXPress → AXPress。
+// 修复依据（W11 验收 readElement 4 个真实元素用例）：此前 Toggle 误写为 AXSetSelected、漏查
+// ExpandCollapse / RangeValue / LegacyIAccessible DefaultAction，且 ValuePattern 未判 IsReadOnly。
+std::vector<std::string> ActionsOfElement(IUIAutomationElement* el) {
+  std::vector<std::string> actions;
+  if (!el) return actions;
+
   IUIAutomationInvokePattern* inv = nullptr;
   if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
                                         reinterpret_cast<void**>(&inv))) &&
@@ -125,13 +177,26 @@ std::vector<std::string> ActionsOfElement(IUIAutomationElement* el, bool editabl
     actions.push_back("AXPress");
     inv->Release();
   }
+
+  IUIAutomationValuePattern* vp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
+                                        reinterpret_cast<void**>(&vp))) &&
+      vp) {
+    BOOL read_only = TRUE;
+    if (SUCCEEDED(vp->get_CurrentIsReadOnly(&read_only)) && read_only == FALSE) {
+      actions.push_back("AXSetValue");
+    }
+    vp->Release();
+  }
+
   IUIAutomationTogglePattern* tog = nullptr;
   if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern),
                                         reinterpret_cast<void**>(&tog))) &&
       tog) {
-    actions.push_back("AXSetSelected");
+    actions.push_back("AXToggle");
     tog->Release();
   }
+
   IUIAutomationSelectionItemPattern* sel = nullptr;
   if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
                                         __uuidof(IUIAutomationSelectionItemPattern),
@@ -140,7 +205,51 @@ std::vector<std::string> ActionsOfElement(IUIAutomationElement* el, bool editabl
     actions.push_back("AXSelect");
     sel->Release();
   }
-  if (editable) actions.push_back("AXSetValue");
+
+  IUIAutomationExpandCollapsePattern* exp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                        __uuidof(IUIAutomationExpandCollapsePattern),
+                                        reinterpret_cast<void**>(&exp))) &&
+      exp) {
+    actions.push_back("AXExpand");
+    actions.push_back("AXCollapse");
+    exp->Release();
+  }
+
+  IUIAutomationScrollItemPattern* sip = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
+                                        __uuidof(IUIAutomationScrollItemPattern),
+                                        reinterpret_cast<void**>(&sip))) &&
+      sip) {
+    actions.push_back("AXScrollIntoView");
+    sip->Release();
+  }
+
+  IUIAutomationRangeValuePattern* rvp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_RangeValuePatternId,
+                                        __uuidof(IUIAutomationRangeValuePattern),
+                                        reinterpret_cast<void**>(&rvp))) &&
+      rvp) {
+    actions.push_back("AXSetValue");
+    rvp->Release();
+  }
+
+  IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                        __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                        reinterpret_cast<void**>(&leg))) &&
+      leg) {
+    BSTR def_action = nullptr;
+    if (SUCCEEDED(leg->get_CurrentDefaultAction(&def_action)) && def_action) {
+      if (def_action[0] != L'\0' &&
+          std::find(actions.begin(), actions.end(), "AXPress") == actions.end()) {
+        actions.push_back("AXPress");
+      }
+      SysFreeString(def_action);
+    }
+    leg->Release();
+  }
+
   return actions;
 }
 
@@ -152,12 +261,13 @@ Napi::Object ElementToJs(Napi::Env env, IUIAutomationElement* el, DWORD owner_pi
   // Helper 侧 ref 消费方不变）；仅 GetRuntimeId 失败时宿主键降级为 "ptr:<pid>:<HEX>"。
   const std::string host_key = ElementHostKey(owner_pid, el);
   const std::string ref = host_key + ":generation:" + std::to_string(gen);
-  RegisterElementRef(ref, host_key, el);
+  RegisterElementRef(ref, el);
   obj.Set("ref", Napi::String::New(env, ref));
 
   CONTROLTYPEID type = UIA_CustomControlTypeId;
   el->get_CurrentControlType(&type);
-  obj.Set("role", Napi::String::New(env, RoleOfControlType(type)));
+  const std::string role = RoleOfControlType(type);
+  obj.Set("role", Napi::String::New(env, role));
 
   BSTR name = nullptr;
   el->get_CurrentName(&name);
@@ -165,21 +275,10 @@ Napi::Object ElementToJs(Napi::Env env, IUIAutomationElement* el, DWORD owner_pi
   obj.Set("title", has_name ? Napi::Value(Napi::String::New(env, Narrow(name))) : env.Null());
   if (name) SysFreeString(name);
 
-  Napi::Value value = env.Null();
-  IUIAutomationValuePattern* vp = nullptr;
-  bool hasValuePattern = false;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
-                                        reinterpret_cast<void**>(&vp))) &&
-      vp) {
-    hasValuePattern = true;
-    BSTR v = nullptr;
-    if (SUCCEEDED(vp->get_CurrentValue(&v))) {
-      value = Napi::String::New(env, Narrow(v ? v : L""));
-      if (v) SysFreeString(v);
-    }
-    vp->Release();
-  }
-  obj.Set("value", value);
+  // 官方 0x18000dec0 + 0x18000f642：三层读取，空字符串一律输出 null。
+  const std::string value_text = ReadElementValue(el);
+  obj.Set("value", value_text.empty() ? Napi::Value(env.Null())
+                                      : Napi::Value(Napi::String::New(env, value_text)));
 
   RECT r{};
   if (SUCCEEDED(el->get_CurrentBoundingRectangle(&r)) && r.right > r.left) {
@@ -198,14 +297,35 @@ Napi::Object ElementToJs(Napi::Env env, IUIAutomationElement* el, DWORD owner_pi
   el->get_CurrentHasKeyboardFocus(&focused);
   obj.Set("focused", Napi::Boolean::New(env, focused != FALSE));
 
-  obj.Set("editable", Napi::Boolean::New(env, hasValuePattern));
+  // 官方 0x18000eef0–0x18000efa9：editable 需同时满足「支持 ValuePattern 且 IsReadOnly == FALSE」
+  // 且 role 属于 {"Edit", "Document", "ComboBox", "Spinner"}（只读 Edit 必须输出 editable:false）。
+  bool editable = false;
+  IUIAutomationValuePattern* vp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
+                                        reinterpret_cast<void**>(&vp))) &&
+      vp) {
+    BOOL read_only = TRUE;
+    if (SUCCEEDED(vp->get_CurrentIsReadOnly(&read_only))) {
+      editable = (read_only == FALSE);
+    }
+    vp->Release();
+  }
+  if (role != "Edit" && role != "Document" && role != "ComboBox" && role != "Spinner") {
+    editable = false;
+  }
+  obj.Set("editable", Napi::Boolean::New(env, editable));
 
-  auto actions = Napi::Array::New(env, 0);
-  for (const auto& a : ActionsOfElement(el, hasValuePattern)) {
-    actions.Set(actions.Length(), Napi::String::New(env, a));
+  const std::vector<std::string> action_list = ActionsOfElement(el);
+  auto actions = Napi::Array::New(env, action_list.size());
+  bool has_menu = false;
+  for (size_t i = 0; i < action_list.size(); i++) {
+    const std::string& a = action_list[i];
+    actions.Set(static_cast<uint32_t>(i), Napi::String::New(env, a));
+    // 官方 0x18000fa26–0x18000fab5：actions 含 "AXExpand" 或 "AXShowMenu" 时 has_menu 为 true。
+    if (a == "AXExpand" || a == "AXShowMenu") has_menu = true;
   }
   obj.Set("actions", actions);
-  obj.Set("has_menu", Napi::Boolean::New(env, false));
+  obj.Set("has_menu", Napi::Boolean::New(env, has_menu));
   obj.Set("ownerPid", Napi::Number::New(env, static_cast<double>(owner_pid)));
 
   if (with_children && depth > 0) {
@@ -312,133 +432,16 @@ std::string ElementHostKey(DWORD pid, IUIAutomationElement* el) {
 
 namespace {
 
-// 摘除指定条目（调用方持有 g_element_map_mutex）：摘掉双索引后把节点**剪接**进 graveyard，
+// 摘除指定条目（调用方持有 g_element_map_mutex）：摘掉索引后把节点**剪接**进 graveyard，
 // 条目的析构（ComPtr → COM Release）由调用方在解锁之后完成——跨进程 UIA 代理的 Release 可能
 // 触发 RPC，绝不能在持锁期间进行，否则存在锁内重入死锁风险。
 // 迭代器必须按值传递：陈旧摘除路径传入的是 g_element_by_ref 节点内的迭代器对象，而本函数第一句
-// 就会 erase 该节点——若按 const 引用接收，node 随即悬空，后续 node->host_key 即 use-after-free
-//（W11 复验台实测 SIGSEGV 于 std::string::__is_long）。
+// 就会 erase 该节点——若按 const 引用接收，node 随即悬空，后续 splice 即 use-after-free。
 void EraseElementLocked(std::list<ElementCacheEntry>& graveyard,
                         std::list<ElementCacheEntry>::iterator node) {
   std::string full_ref = node->full_ref;
-  std::string host_key = node->host_key;
   g_element_by_ref.erase(full_ref);
-  const auto host_it = g_element_by_host.find(host_key);
-  if (host_it != g_element_by_host.end()) {
-    auto& bucket = host_it->second;
-    bucket.erase(std::remove(bucket.begin(), bucket.end(), node), bucket.end());
-    if (bucket.empty()) g_element_by_host.erase(host_it);
-  }
   graveyard.splice(graveyard.end(), g_element_lru, node);
-}
-
-}  // namespace
-
-void RegisterElementRef(const std::string& ref, const std::string& host_key,
-                        IUIAutomationElement* el) {
-  if (ref.empty() || host_key.empty() || !el) return;
-  // 被驱逐条目先剪接到 graveyard；lock_guard 声明在内层块，保证 return 与正常路径都在
-  // 解锁之后才析构 graveyard（COM Release 不在锁内）。
-  std::list<ElementCacheEntry> graveyard;
-  {
-    std::lock_guard<std::mutex> lock(g_element_map_mutex);
-    // 同一 full_ref 重复登记保留首条（与 W10 一致）。
-    if (g_element_by_ref.find(ref) != g_element_by_ref.end()) return;
-    while (g_element_lru.size() >= kElementCacheLimit) {
-      EraseElementLocked(graveyard, g_element_lru.begin());
-    }
-    ElementCacheEntry entry;
-    entry.full_ref = ref;
-    entry.host_key = host_key;
-    entry.element = ComPtr<IUIAutomationElement>::AddRefed(el);
-    g_element_lru.push_back(std::move(entry));
-    const auto inserted = std::prev(g_element_lru.end());
-    g_element_by_ref[ref] = inserted;
-    g_element_by_host[host_key].push_back(inserted);
-  }
-}
-
-IUIAutomationElement* LookupElementRef(const std::string& ref) {
-  if (ref.empty()) return nullptr;
-  std::lock_guard<std::mutex> lock(g_element_map_mutex);
-  const auto it = g_element_by_ref.find(ref);
-  if (it == g_element_by_ref.end()) return nullptr;
-  return ComPtr<IUIAutomationElement>::AddRefed(it->second->element.Get()).Detach();
-}
-
-IUIAutomationElement* LookupElementByHostKey(const std::string& host_key) {
-  // 纯字符串键查表：候选只会是「以这一字符串登记」的条目，因此一次 ptr: 查询绝不可能落到 rt: 条目。
-  // pid 位于首冒号与次冒号之间，对 "rt:<pid>:<ids>" 与 "ptr:<pid>:<HEX>" 同构成立
-  // （此前按 find(':', 3) 硬编码 3 字符前缀，对 "ptr:" 会把 pid 解析成 0 并把活跃条目误判为陈旧）。
-  const bool ptr_form = host_key.compare(0, 4, "ptr:") == 0;
-  const bool rt_form = !ptr_form && host_key.compare(0, 3, "rt:") == 0;
-  if (!ptr_form && !rt_form) return nullptr;
-  const size_t first_colon = host_key.find(':');
-  if (first_colon == std::string::npos) return nullptr;
-  const size_t second_colon = host_key.find(':', first_colon + 1);
-  if (second_colon == std::string::npos) return nullptr;
-  const std::string pid_text = host_key.substr(first_colon + 1, second_colon - first_colon - 1);
-  if (!AllDigits(pid_text)) return nullptr;
-  const DWORD pid = static_cast<DWORD>(std::strtoul(pid_text.c_str(), nullptr, 10));
-  // ptr: 形态的验活依据是键内十六进制指针（缓存持有一份 AddRef，条目在则元素对象地址不变）；
-  // rt: 形态复验运行时 ID——元素销毁后 GetRuntimeId 失败，键退化为 ptr: 形态而不再相等。
-  uintptr_t wanted_ptr = 0;
-  if (ptr_form) {
-    std::string hex = host_key.substr(second_colon + 1);
-    // 键由本模块以 snprintf("ptr:%d:%p") 生成：MSVC 的 %p 为 16 位大写十六进制、无前缀；
-    // 这里额外容忍可选的 0x/0X 前缀，使解析不依赖特定 CRT 的 %p 形态。
-    if (hex.compare(0, 2, "0x") == 0 || hex.compare(0, 2, "0X") == 0) hex.erase(0, 2);
-    if (!AllHexDigits(hex)) return nullptr;
-    wanted_ptr = static_cast<uintptr_t>(std::strtoull(hex.c_str(), nullptr, 16));
-    if (wanted_ptr == 0) return nullptr;
-  }
-  std::vector<ComPtr<IUIAutomationElement>> candidates;
-  std::vector<std::string> candidate_refs;
-  {
-    std::lock_guard<std::mutex> lock(g_element_map_mutex);
-    const auto it = g_element_by_host.find(host_key);
-    if (it == g_element_by_host.end()) return nullptr;
-    for (auto bucket = it->second.rbegin(); bucket != it->second.rend(); ++bucket) {
-      candidates.push_back(ComPtr<IUIAutomationElement>::AddRefed((*bucket)->element.Get()));
-      candidate_refs.push_back((*bucket)->full_ref);
-    }
-  }
-  for (auto& candidate : candidates) {
-    if (ptr_form) {
-      // 仅与本键登记的条目比对指针，不做全表扫描。
-      if (reinterpret_cast<uintptr_t>(candidate.Get()) == wanted_ptr) return candidate.Detach();
-    } else if (ElementHostKey(pid, candidate.Get()) == host_key) {
-      return candidate.Detach();
-    }
-  }
-  // 全部陈旧：自缓存摘除（JS 侧持有的 BigInt 引用不受影响——那是独立的 AddRef）。
-  // 锁内只做剪接，条目的 COM Release 在解锁后随 graveyard 析构。
-  std::list<ElementCacheEntry> graveyard;
-  {
-    std::lock_guard<std::mutex> lock(g_element_map_mutex);
-    for (const auto& full_ref : candidate_refs) {
-      const auto by_ref = g_element_by_ref.find(full_ref);
-      if (by_ref != g_element_by_ref.end()) EraseElementLocked(graveyard, by_ref->second);
-    }
-  }
-  return nullptr;
-}
-
-namespace {
-
-// 从 ref 文本取宿主 pid（"rt:<pid>:…" / "ptr:<pid>:<HEX>"，可带尾随 ":generation:<n>"）。
-bool PidOfRefText(const std::string& ref, DWORD* out_pid) {
-  const bool ptr_form = ref.compare(0, 4, "ptr:") == 0;
-  const bool rt_form = !ptr_form && ref.compare(0, 3, "rt:") == 0;
-  if (!ptr_form && !rt_form) return false;
-  const size_t second_colon = ref.find(':', ptr_form ? 4 : 3);
-  if (second_colon == std::string::npos) return false;
-  const std::string pid_text = ref.substr(ptr_form ? 4 : 3, second_colon - (ptr_form ? 4 : 3));
-  if (!AllDigits(pid_text)) return false;
-  const unsigned long pid = std::strtoul(pid_text.c_str(), nullptr, 10);
-  if (pid == 0) return false;
-  *out_pid = static_cast<DWORD>(pid);
-  return true;
 }
 
 // ptr: 形态 ref 文本是否结构合法："ptr:<十进制 pid>:<十六进制指针>"（可带尾随 ":generation:<n>"）。
@@ -458,40 +461,76 @@ bool IsPtrRefText(const std::string& ref) {
 
 }  // namespace
 
-IUIAutomationElement* ResolveElementByRefString(const std::string& ref) {
-  // 统一的 ref 解析顺序（全工程唯一入口，取代各导出里手工拼的三步）：
-  // ① 完整 ref 精确命中——官方 winAxElementFromToken 0x18002e770 → 0x18000c3a0 即对 ref 字符串做
-  //    FNV-1a 后查字符串键哈希表，纯字符串键，不存在按裸指针反查；
-  // ② 未命中则剥离尾随 ":generation:<n>"，按宿主键字符串命中（真正的 ptr: 降级条目已按字符串
-  //    登记在双索引中，可直接命中，且绝不越权命中 rt: 条目）；
-  // ③ 仅 rt: 形态在缓存未命中时走 ParseRef + UIA 树遍历回退；ptr: 形态到此为止。
-  // 修复依据（W11 复核）：此前按裸指针全表扫描，对活跃 rt: 元素传入合成的
-  // "ptr:<任意 pid>:<HEX>" 会越权命中并返回 {ok:true}，而官方返回 token_unknown。
+void RegisterElementRef(const std::string& ref, IUIAutomationElement* el) {
+  if (ref.empty() || !el) return;
+  // 被驱逐条目先剪接到 graveyard；lock_guard 声明在内层块，保证 return 与正常路径都在
+  // 解锁之后才析构 graveyard（COM Release 不在锁内）。
+  std::list<ElementCacheEntry> graveyard;
+  {
+    std::lock_guard<std::mutex> lock(g_element_map_mutex);
+    // 同一 full_ref 重复登记保留首条（与 W10 一致）。
+    if (g_element_by_ref.find(ref) != g_element_by_ref.end()) return;
+    while (g_element_lru.size() >= kElementCacheLimit) {
+      EraseElementLocked(graveyard, g_element_lru.begin());
+    }
+    ElementCacheEntry entry;
+    entry.full_ref = ref;
+    entry.element = ComPtr<IUIAutomationElement>::AddRefed(el);
+    g_element_lru.push_back(std::move(entry));
+    const auto inserted = std::prev(g_element_lru.end());
+    g_element_by_ref[ref] = inserted;
+  }
+}
+
+IUIAutomationElement* LookupElementRef(const std::string& ref) {
+  // 官方 0x18000c3a0 逐分支对照：严格按完整 ref 字符串精确查哈希表，锁外以
+  // get_CurrentProcessId(&pid) > 0 验活；陈旧条目摘除（锁内剪接、锁外析构）并返回 nullptr。
+  // 绝不剥离 ":generation:<n>"、绝不按宿主键回落、绝不做裸指针全表扫描——否则无代次 ref
+  // （W11 验收回归项 readElement/ref-no-generation、winAxElementFromToken/real-rt-ref-no-generation）
+  // 或合成 ptr: token 会被错误解析。
   if (ref.empty()) return nullptr;
-  if (IUIAutomationElement* el = LookupElementRef(ref)) return el;
-  const size_t gen_mark = ref.rfind(":generation:");
-  const std::string host_key = gen_mark == std::string::npos ? ref : ref.substr(0, gen_mark);
-  if (IUIAutomationElement* el = LookupElementByHostKey(host_key)) return el;
-  if (host_key.compare(0, 3, "rt:") != 0) return nullptr;
-  const auto parsed = ParseRef(ref);
-  if (!parsed) return nullptr;
-  return ResolveRefToElement(*parsed);
+  ComPtr<IUIAutomationElement> candidate;
+  {
+    std::lock_guard<std::mutex> lock(g_element_map_mutex);
+    const auto it = g_element_by_ref.find(ref);
+    if (it == g_element_by_ref.end()) return nullptr;
+    candidate = ComPtr<IUIAutomationElement>::AddRefed(it->second->element.Get());
+  }
+  int pid = 0;
+  if (SUCCEEDED(candidate->get_CurrentProcessId(&pid)) && pid > 0) {
+    return candidate.Detach();
+  }
+  // 验活失败（元素已销毁）：自缓存摘除，COM Release 在解锁后随 graveyard 析构。
+  std::list<ElementCacheEntry> graveyard;
+  {
+    std::lock_guard<std::mutex> lock(g_element_map_mutex);
+    const auto it = g_element_by_ref.find(ref);
+    if (it != g_element_by_ref.end()) EraseElementLocked(graveyard, it->second);
+  }
+  return nullptr;
+}
+
+IUIAutomationElement* ResolveElementByRefString(const std::string& ref) {
+  // 全工程唯一的 ref 解析入口（对齐官方 0x18000c3a0，被全部 9 个消费 ref 的导出共用）：
+  // 严格按完整 ref 精确查表 + 锁外验活。
+  // 修复依据（W11 第 1 轮真机验收真回归）：此前第②步「剥离 :generation 后按宿主键命中」与第③步
+  // UIA 树遍历回退导致去掉 :generation:<n> 的 ref 仍被 readElement / winAxElementFromToken 命中，
+  // 而官方二进制对无代次 ref 一律返回 null / {ok:false, reason:"token_unknown"}。
+  return LookupElementRef(ref);
 }
 
 void ClearElementCache() {
-  // 锁内只做摘链（清双索引 + 整表 swap 到局部），全部 ComPtr 的 COM Release 在解锁后随析构进行。
+  // 锁内只做摘链（清索引 + 整表 swap 到局部），全部 ComPtr 的 COM Release 在解锁后随析构进行。
   std::list<ElementCacheEntry> graveyard;
   {
     std::lock_guard<std::mutex> lock(g_element_map_mutex);
     g_element_by_ref.clear();
-    g_element_by_host.clear();
     graveyard.swap(g_element_lru);
   }
 }
 
 std::optional<RefData> ParseRef(const std::string& refIn) {
-  // 仅解析 rt: 形态（与 W10 一致）。ptr: 形态是 GetRuntimeId 失败时的字符串键，只按字符串
-  // 在缓存内寻址（LookupElementByHostKey），不解析成指针、更不做指针反查。
+  // 仅解析 rt: 形态（保留纯文本校验辅助，供 SelectText 参数形态判定）。
   std::string ref = refIn;
   size_t genMark = ref.rfind(":generation:");
   if (genMark != std::string::npos) ref = ref.substr(0, genMark);
@@ -522,59 +561,6 @@ std::optional<RefData> ParseRef(const std::string& refIn) {
     pos = dash + 1;
   }
   return out;
-}
-
-IUIAutomationElement* ResolveRefToElement(const RefData& ref) {
-  // 仅服务 rt: 形态：先以规范化宿主键查缓存，未命中再遍历该 pid 顶层窗口的 UIA 树。
-  std::string want = "rt:" + std::to_string(ref.pid) + ":";
-  for (size_t i = 0; i < ref.runtime_ids.size(); i++) {
-    if (i) want += "-";
-    want += std::to_string(ref.runtime_ids[i]);
-  }
-  if (IUIAutomationElement* cached = LookupElementByHostKey(want)) return cached;
-  const ComPtr<IUIAutomation> uia = AcquireUia();
-  if (!uia) return nullptr;
-
-  auto windows = EnumTopWindows(false);
-  for (auto& w : windows) {
-    if (w.pid != ref.pid) continue;
-    IUIAutomationElement* root = nullptr;
-    if (FAILED(uia->ElementFromHandle(w.hwnd, &root)) || !root) continue;
-
-    std::function<IUIAutomationElement*(IUIAutomationElement*, int)> find =
-        [&](IUIAutomationElement* el, int depth) -> IUIAutomationElement* {
-      if (!el || depth > 30) return nullptr;
-      if (ElementHostKey(ref.pid, el) == want) return el;
-      IUIAutomationTreeWalker* walker = nullptr;
-      if (FAILED(uia->get_RawViewWalker(&walker)) || !walker) return nullptr;
-      IUIAutomationElement* child = nullptr;
-      if (SUCCEEDED(walker->GetFirstChildElement(el, &child)) && child) {
-        IUIAutomationElement* cur = child;
-        while (cur) {
-          IUIAutomationElement* found = find(cur, depth + 1);
-          if (found) {
-            if (cur != found) cur->Release();
-            walker->Release();
-            return found;
-          }
-          IUIAutomationElement* next = nullptr;
-          walker->GetNextSiblingElement(cur, &next);
-          cur->Release();
-          cur = next;
-        }
-      }
-      walker->Release();
-      return nullptr;
-    };
-
-    IUIAutomationElement* hit = find(root, 0);
-    if (hit) {
-      if (hit != root) root->Release();
-      return hit;
-    }
-    root->Release();
-  }
-  return nullptr;
 }
 
 int QueryWindowGeneration(HWND hwnd) {
@@ -642,6 +628,13 @@ Napi::Value CaptureApp(const Napi::CallbackInfo& info) {
   }
   if (!target_hwnd) target_hwnd = FindMainWindowOfPid(pid);
   if (!target_hwnd) return env.Null();
+
+  // 官方 0x18002df70 → 0x1800104f0 → 0x1800753d0：窗口宽高任一 <= 0（如 explorer 0x0 壳窗
+  // ApplicationManager_ImmersiveShellWindow）直接返回 null，不产快照也不遍历其 UIA 树。
+  bool skip_window = false;
+  Napi::Object win = BuildWindowObject(env, target_hwnd, 0, &skip_window);
+  if (skip_window) return env.Null();
+
   const WindowEntry target = MakeWindowEntry(target_hwnd);
 
   DWORD fg_pid = 0;
@@ -649,23 +642,6 @@ Napi::Value CaptureApp(const Napi::CallbackInfo& info) {
 
   auto snap = Napi::Object::New(env);
   snap.Set("app", AppEntryToJs(env, target, pid == fg_pid));
-
-  auto win = Napi::Object::New(env);
-  win.Set("index", Napi::Number::New(env, 0));
-  win.Set("title", Napi::String::New(env, Narrow(target.title)));
-  win.Set("bounds", BoundsArray(env, target.rect.left, target.rect.top,
-                                target.rect.right - target.rect.left,
-                                target.rect.bottom - target.rect.top));
-  win.Set("window_id",
-          Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(target.hwnd))));
-  bool fg = pid == fg_pid;
-  win.Set("main", Napi::Boolean::New(env, fg));
-  win.Set("focused", Napi::Boolean::New(env, fg));
-  int cloakedState = 0;
-  (void)DynamicDwmGetWindowAttribute(target.hwnd, kDwmwaCloaked, &cloakedState,
-                                     sizeof(cloakedState));
-  win.Set("cloaked", Napi::Boolean::New(env, cloakedState != 0));
-  win.Set("minimized", Napi::Boolean::New(env, IsIconic(target.hwnd) != FALSE));
   snap.Set("window", win);
 
   auto elements = Napi::Array::New(env, 0);
@@ -675,28 +651,30 @@ Napi::Value CaptureApp(const Napi::CallbackInfo& info) {
     if (SUCCEEDED(uia->ElementFromHandle(target.hwnd, &root)) && root) {
       IUIAutomationTreeWalker* walker = nullptr;
       if (SUCCEEDED(uia->get_RawViewWalker(&walker)) && walker) {
-        // queue{root} 直接接管 ElementFromHandle 返回的那一次引用（循环末尾逐项 Release 配对）。
-        // W10 此处多做了一次无配对的 root->AddRef()，每次 captureApp 泄漏一个根元素引用。
-        std::vector<IUIAutomationElement*> queue{root};
-        size_t head = 0;
-        while (head < queue.size() && elements.Length() < 400) {
-          IUIAutomationElement* cur = queue[head++];
+        // 官方 0x18002dc50–0x18002de60：RawViewWalker + DFS 栈（FirstChild → NextSibling 依次压栈，
+        // 每次 pop_back 访问最新子元素），上限 visited < 1600 (0x640) 且 elements < 400 (0x190)。
+        // 修复依据（W11 验收 captureApp / foreground-pid）：此前用 BFS 队列，导致 elements[1..2]
+        // 先出 Client Pane，而官方 DFS 先出窗尾 TitleBar 及关闭/最大化按钮。
+        // stack{root} 直接接管 ElementFromHandle 返回的那一次引用（弹出或收尾时逐项 Release）。
+        std::vector<IUIAutomationElement*> stack{root};
+        int visited = 0;
+        while (!stack.empty() && visited < 1600 && elements.Length() < 400) {
+          IUIAutomationElement* cur = stack.back();
+          stack.pop_back();
+          visited++;
           elements.Set(elements.Length(), ElementToJs(env, cur, pid, false, 0));
           IUIAutomationElement* child = nullptr;
           if (SUCCEEDED(walker->GetFirstChildElement(cur, &child)) && child) {
             while (child) {
-              if (queue.size() < 4096) {
-                queue.push_back(child);
-                child->AddRef();
-              }
               IUIAutomationElement* next = nullptr;
               walker->GetNextSiblingElement(child, &next);
-              child->Release();
+              stack.push_back(child);  // 引用移交给 stack，无需额外 AddRef/Release
               child = next;
             }
           }
+          cur->Release();
         }
-        for (auto* el : queue) el->Release();
+        for (auto* el : stack) el->Release();
         walker->Release();
       } else {
         elements.Set(elements.Length(), ElementToJs(env, root, pid, false, 0));
@@ -731,19 +709,19 @@ Napi::Value ElementAtPoint(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value ReadElement(const Napi::CallbackInfo& info) {
-  // 官方 0x18002e3b0：门禁 g_uia && g_startup_ok，不满足时返回 null。
+  // 官方 0x18002e3b0：门禁 g_uia && g_startup_ok，不满足时返回 null；
+  // 严格按完整 ref 精确查表 + 验活（0x18000c3a0），无代次 ref 或陈旧元素一律返回 null。
   Napi::Env env = info.Env();
   if (!IsUiaReady()) return env.Null();
   if (info.Length() < 1 || !IsStr(info[0])) {
     return TypeErrorThrow(env, "readElement(ref) expects a string");
   }
   std::string refStr = info[0].As<Napi::String>().Utf8Value();
-  // ownerPid 取自 ref 文本（rt:/ptr: 同构）；不可解析与解析不到同返 null（与 W10 一致）。
-  DWORD owner_pid = 0;
-  if (!PidOfRefText(refStr, &owner_pid)) return env.Null();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return env.Null();
-  auto result = ElementToJs(env, el, owner_pid, false, 0);
+  int pid = 0;
+  el->get_CurrentProcessId(&pid);
+  auto result = ElementToJs(env, el, static_cast<DWORD>(pid), false, 0);
   el->Release();
   return result;
 }
@@ -767,20 +745,79 @@ Napi::Value PerformAction(const Napi::CallbackInfo& info) {
     if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
                                           reinterpret_cast<void**>(&p))) &&
         p) {
-      p->Invoke();
+      HRESULT hr = p->Invoke();
       p->Release();
-      result = OkResult(env);
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
     } else {
-      result = AxErrorResult(env, "action_unsupported");
+      // 官方 0x18003c6b0：无 InvokePattern 时回退 LegacyIAccessible::DoDefaultAction。
+      IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                            __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                            reinterpret_cast<void**>(&leg))) &&
+          leg) {
+        HRESULT hr = leg->DoDefaultAction();
+        leg->Release();
+        result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
+      } else {
+        result = AxErrorResult(env, "action_unsupported");
+      }
     }
-  } else if (action == "AXSetSelected") {
+  } else if (action == "AXToggle") {
     IUIAutomationTogglePattern* p = nullptr;
     if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern),
                                           reinterpret_cast<void**>(&p))) &&
         p) {
-      p->Toggle();
+      HRESULT hr = p->Toggle();
       p->Release();
-      result = OkResult(env);
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
+    } else {
+      result = AxErrorResult(env, "action_unsupported");
+    }
+  } else if (action == "AXSelect") {
+    IUIAutomationSelectionItemPattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+                                          __uuidof(IUIAutomationSelectionItemPattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      HRESULT hr = p->Select();
+      p->Release();
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
+    } else {
+      result = AxErrorResult(env, "action_unsupported");
+    }
+  } else if (action == "AXExpand") {
+    IUIAutomationExpandCollapsePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                          __uuidof(IUIAutomationExpandCollapsePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      HRESULT hr = p->Expand();
+      p->Release();
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
+    } else {
+      result = AxErrorResult(env, "action_unsupported");
+    }
+  } else if (action == "AXCollapse") {
+    IUIAutomationExpandCollapsePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                          __uuidof(IUIAutomationExpandCollapsePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      HRESULT hr = p->Collapse();
+      p->Release();
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
+    } else {
+      result = AxErrorResult(env, "action_unsupported");
+    }
+  } else if (action == "AXScrollIntoView") {
+    IUIAutomationScrollItemPattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
+                                          __uuidof(IUIAutomationScrollItemPattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      HRESULT hr = p->ScrollIntoView();
+      p->Release();
+      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
     } else {
       result = AxErrorResult(env, "action_unsupported");
     }

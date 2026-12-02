@@ -95,6 +95,41 @@ Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active) {
   return obj;
 }
 
+Napi::Object BuildWindowObject(Napi::Env env, HWND hwnd, uint32_t index, bool* out_skip) {
+  // 官方 0x1800104f0（listWindows 与 captureApp 共用窗口构造器）：
+  //  · TryGetValidWindowRect(0x1800753d0) 失败（宽高任一 <= 0）→ *out_skip = true，由调用方跳过或返 null；
+  //  · title 空标题输出 null（0x180010644），非空输出 UTF-8 字符串；
+  //  · main 以窗口属主 pid == 前台窗口属主 pid 判定（0x180010be0–0x180010c19）；
+  //  · focused 以 hwnd == GetForegroundWindow() 判定（0x180010cc0）。
+  if (out_skip) *out_skip = false;
+  auto obj = Napi::Object::New(env);
+  RECT r{};
+  if (!TryGetValidWindowRect(hwnd, &r)) {
+    if (out_skip) *out_skip = true;
+    return obj;
+  }
+  const std::wstring title = WindowTextOf(hwnd);
+  DWORD win_pid = 0;
+  GetWindowThreadProcessId(hwnd, &win_pid);
+  HWND fg = GetForegroundWindow();
+  DWORD fg_pid = 0;
+  if (fg) GetWindowThreadProcessId(fg, &fg_pid);
+  int cloaked = 0;
+  (void)DynamicDwmGetWindowAttribute(hwnd, kDwmwaCloaked, &cloaked, sizeof(cloaked));
+
+  obj.Set("index", Napi::Number::New(env, static_cast<double>(index)));
+  obj.Set("title", title.empty() ? Napi::Value(env.Null())
+                                 : Napi::Value(Napi::String::New(env, Narrow(title))));
+  obj.Set("bounds", BoundsArray(env, r.left, r.top, r.right - r.left, r.bottom - r.top));
+  obj.Set("window_id",
+          Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(hwnd))));
+  obj.Set("main", Napi::Boolean::New(env, win_pid != 0 && fg != nullptr && win_pid == fg_pid));
+  obj.Set("focused", Napi::Boolean::New(env, hwnd == fg));
+  obj.Set("cloaked", Napi::Boolean::New(env, cloaked != 0));
+  obj.Set("minimized", Napi::Boolean::New(env, IsIconic(hwnd) != FALSE));
+  return obj;
+}
+
 // ============================================================================
 // 5 个 Surface / Menu / 前台协调 N-API 导出实现
 // ============================================================================

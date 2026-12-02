@@ -20,7 +20,8 @@
  *   - 用例可写成 steps 多步状态序列（同一隔离进程内），{$step,$path} 引用前序返回值（如 elementAtPoint → readElement）；
  *   - {$dyn} 动态实参（self pid / explorer pid / 前台窗口 pid / ApplicationFrameHost pid / 最小化窗口 pid /
  *     任务栏·资源管理器窗口采样点）在隔离宿主进程内、调用发生的那一刻解析，两侧各取各的「同一桌面、同一进程态」
- *     事实值；当前会话态不可得（如 Session 0 没有前台窗口）时两侧同跳过记 MATCH，一侧跳过一侧执行记 DIFF；
+ *     事实值；当前会话态不可得（如无 ApplicationFrameHost.exe、Session 0 无前台窗口）时两侧同跳过记 SKIPPED
+ *     （match=null、skipped=true，不计入 MATCH 也不计入 DIFF），一侧跳过一侧执行记 DIFF；
  *   - 比较一律类型保真：默认口径 = 顶层键集逐键比对 + 逐值精确；exactKeys 列出的键逐字精确、其余键只比类型；
  *     volatileKeys 列出的键只比类型标签（pid / window_id / title / bounds 等随进程与时刻变化，但 null 与 "" 仍判不等）；
  *   - consistency（同一侧连续两次调用结果必须相同）、invariants（同一侧多步之间的不变量）与 census（采样得到的
@@ -1082,7 +1083,8 @@ export const WIN97_SPECS = [
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
-        // 去掉 :generation:N 的 ref 是否仍可解析（蓝图：:host:/:generation: 双索引）
+        // 去掉 :generation:N 的 ref：官方实测严格按完整 ref 串查表、不回落无代次键，readElement 返回 null
+        // （见真机落盘基线 win97-*-w10baseline-full.json；此前注释引用蓝图双索引措辞易误导为可解析，已更正）。
         label: "ref-no-generation",
         steps: [
           { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
@@ -1280,6 +1282,8 @@ export const WIN97_SPECS = [
         singleExpect: { kind: "sync_return", check: (v) => v && v.ok === true && typeof v.element === "bigint" },
       },
       {
+        // 去掉 :generation:N 的 rt: ref：官方实测严格全串匹配，返回 {ok:false, reason:"token_unknown"}
+        // （随后 winAxElementRelease 返回 false），不回落无代次宿主键（见真机落盘基线 win97-*-w10baseline-full.json）。
         label: "real-rt-ref-no-generation",
         steps: [
           {
@@ -2739,8 +2743,9 @@ function evaluateSingleCase(res, expect) {
   }
   if (res.kind === "crashed") return { pass: false, reason: `host_crashed: ${res.error}` };
   if (res.kind === "timeout") return { pass: false, reason: `host_timeout: ${res.error}` };
-  // 动态实参在当前会话态不可得（如 Session 0 无前台窗口）：单边契约无从验证，记跳过而非失败
-  if (res.kind === "skipped") return { pass: true, reason: `skipped: ${res.reason ?? ""}` };
+  // 动态实参在当前会话态不可得（如 Session 0 无前台窗口、无 ApplicationFrameHost.exe）：
+  // 单边契约无从验证，记 SKIPPED（pass:null, skipped:true），不计入 PASS/MATCH 也不计入 FAIL。
+  if (res.kind === "skipped") return { pass: null, skipped: true, reason: `skipped: ${res.reason ?? ""}` };
   if (!expect) return { pass: true, reason: "ok" };
   if (expect.kind && res.kind !== expect.kind) {
     return { pass: false, reason: `kind_mismatch (expected=${expect.kind}, actual=${res.kind})` };
@@ -2834,11 +2839,14 @@ async function runSpecCase(engine, spec, tc, mode) {
     const row = { label: step.label, method: step.method };
     if (mode === "diff") {
       const cmp = compareCallResults(o, r, step.compare ?? tc.compare ?? {});
-      row.match = cmp.match;
+      const isSkip = Boolean(cmp.skipped);
+      row.status = isSkip ? "SKIPPED" : cmp.match === true ? "MATCH" : "DIFF";
+      row.match = isSkip ? null : cmp.match === true;
+      row.skipped = isSkip;
       row.reason = cmp.reason;
       row.orig = o ? summarizeCallResult(o) : "-";
       row.rebuilt = summarizeCallResult(r);
-      if (!cmp.match) {
+      if (cmp.match === false) {
         fail(`[${step.label}] ${cmp.reason}`);
         row.origTyped = typedExcerpt(o);
         row.rebuiltTyped = typedExcerpt(r);
@@ -2846,11 +2854,14 @@ async function runSpecCase(engine, spec, tc, mode) {
       }
     } else {
       const ev = evaluateSingleCase(r, step.expect ?? tc.singleExpect);
-      row.match = ev.pass;
+      const isSkip = Boolean(ev.skipped);
+      row.status = isSkip ? "SKIPPED" : ev.pass === true ? "PASS" : "FAIL";
+      row.match = isSkip ? null : ev.pass === true;
+      row.skipped = isSkip;
       row.reason = ev.reason;
       row.orig = "-";
       row.rebuilt = summarizeCallResult(r);
-      if (!ev.pass) {
+      if (ev.pass === false) {
         fail(`[${step.label}] ${ev.reason}`);
         row.rebuiltTyped = typedExcerpt(r);
       }
@@ -2880,7 +2891,7 @@ async function runSpecCase(engine, spec, tc, mode) {
     if (tc.consistency && resArr.length > 1) {
       for (let i = 1; i < resArr.length; i += 1) {
         const cmp = compareCallResults(resArr[0], resArr[i], tc.compare ?? {});
-        if (!cmp.match) {
+        if (cmp.match === false) {
           fail(`self_inconsistent(${side}) step#0 vs step#${i}: ${cmp.reason}`);
           break;
         }
@@ -2920,14 +2931,41 @@ async function runSpecCase(engine, spec, tc, mode) {
     }
   }
 
-  const firstBad = stepRows.find((s) => !s.match);
-  const match = !firstFail && Boolean(stepRows.length) && stepRows.every((s) => s.match);
+  // 用例级三态判定（修复 W11 验收第 1 轮探针缺陷：不得把两侧同跳过记成 MATCH）：
+  //  · 任一步失败或跨步判据失败 → DIFF/FAIL（match=false, skipped=false）；
+  //  · 无失败但针对目标函数的步骤全部被跳过（未验证）→ SKIPPED（match=null, skipped=true）；
+  //  · 至少有一真实执行步且无失败 → MATCH/PASS（match=true, skipped=false）。
+  const firstBad = stepRows.find((s) => s.match === false);
+  const hasFail = Boolean(firstFail) || Boolean(firstBad);
+  const targetSteps = stepRows.filter((s) => s.method === spec.name);
+  const effectiveSteps = targetSteps.length > 0 ? targetSteps : stepRows;
+  const caseSkipped =
+    !hasFail && effectiveSteps.length > 0 && effectiveSteps.every((s) => s.skipped === true);
+  const match = hasFail
+    ? false
+    : caseSkipped
+      ? null
+      : Boolean(stepRows.length) && stepRows.every((s) => s.match === true || s.skipped === true);
+  const status = hasFail
+    ? mode === "diff"
+      ? "DIFF"
+      : "FAIL"
+    : caseSkipped
+      ? "SKIPPED"
+      : mode === "diff"
+        ? "MATCH"
+        : "PASS";
+  const skippedReason = effectiveSteps.find((s) => s.skipped)?.reason ?? stepRows[0]?.reason ?? "both_skipped";
   const row = {
     label: tc.label,
+    status,
     match,
-    reason: match
-      ? (stepRows.find((s) => s.reason !== "match") ?? stepRows[0]).reason
-      : firstFail || firstBad?.reason || "unknown",
+    skipped: caseSkipped,
+    reason: hasFail
+      ? firstFail || firstBad?.reason || "unknown"
+      : caseSkipped
+        ? skippedReason
+        : (stepRows.find((s) => s.reason !== "match") ?? stepRows[0]).reason,
     orig: (firstBad ?? stepRows[0])?.orig ?? "-",
     rebuilt: (firstBad ?? stepRows[0])?.rebuilt ?? "-",
     steps: stepRows,
@@ -3019,7 +3057,7 @@ async function main() {
 
     for (const spec of specs) {
       const caseResults = [];
-      let fnPass = true;
+      let fnHasDiff = false;
       let firstDiffReason = "";
       let origSummary = "";
       let rebuiltSummary = "";
@@ -3027,25 +3065,56 @@ async function main() {
       for (const tc of spec.cases) {
         const row = await runSpecCase(engine, spec, tc, opts.mode);
         caseResults.push(row);
-        if (!row.match) {
-          fnPass = false;
+        if (row.match === false) {
+          fnHasDiff = true;
           if (!firstDiffReason) firstDiffReason = `[${tc.label}] ${row.reason}`;
           origSummary = row.orig;
           rebuiltSummary = row.rebuilt;
-        } else if (!origSummary) {
+        } else if (row.match === true && !origSummary) {
           origSummary = row.orig;
           rebuiltSummary = row.rebuilt;
         }
       }
 
+      const fnCasesMatch = caseResults.filter((c) => c.match === true).length;
+      const fnCasesDiff = caseResults.filter((c) => c.match === false).length;
+      const fnCasesSkipped = caseResults.filter((c) => c.skipped === true).length;
+      const fnCasesExecuted = caseResults.length - fnCasesSkipped;
+      const fnAllSkipped = !fnHasDiff && fnCasesExecuted === 0;
+      const fnMatch = fnHasDiff ? false : fnAllSkipped ? null : true;
+      const fnStatus = fnHasDiff
+        ? opts.mode === "diff"
+          ? "DIFF"
+          : "FAIL"
+        : fnAllSkipped
+          ? "SKIPPED"
+          : opts.mode === "diff"
+            ? "MATCH"
+            : "PASS";
+      const skippedLabels = caseResults.filter((c) => c.skipped === true).map((c) => c.label);
+      const skippedNote = skippedLabels.length
+        ? `skipped ${skippedLabels.length}/${caseResults.length}: ${skippedLabels.join(",")}`
+        : "";
+      if (!origSummary && caseResults.length > 0) {
+        origSummary = caseResults[0].orig;
+        rebuiltSummary = caseResults[0].rebuilt;
+      }
+
       functionRows.push({
         name: spec.name,
         milestone: spec.milestone,
-        status: opts.mode === "diff" ? (fnPass ? "MATCH" : "DIFF") : fnPass ? "PASS" : "FAIL",
-        match: fnPass,
+        status: fnStatus,
+        match: fnMatch,
+        skipped: fnAllSkipped,
+        casesTotal: caseResults.length,
+        casesExecuted: fnCasesExecuted,
+        casesMatch: fnCasesMatch,
+        casesDiff: fnCasesDiff,
+        casesSkipped: fnCasesSkipped,
         orig: origSummary || "-",
         rebuilt: rebuiltSummary || "-",
-        diffReason: fnPass ? "" : firstDiffReason,
+        diffReason: fnHasDiff ? firstDiffReason : "",
+        skippedNote,
         cases: caseResults,
       });
     }
@@ -3053,19 +3122,40 @@ async function main() {
     await engine.close();
   }
 
-  // 按里程碑 W10–W16 聚合收敛统计
+  // 按里程碑 W10–W16 聚合收敛统计（严格三态：MATCH / DIFF / SKIPPED，跳过不计入 MATCH）
   const byMilestone = {};
   for (const ms of ["W10", "W11", "W12", "W13", "W14", "W15", "W16"]) {
     const items = functionRows.filter((r) => r.milestone === ms);
-    const matched = items.filter((r) => r.match).length;
-    byMilestone[ms] = { total: items.length, match: matched, diff: items.length - matched };
+    const msCases = items.flatMap((r) => r.cases);
+    const msCasesSkipped = msCases.filter((c) => c.skipped === true).length;
+    byMilestone[ms] = {
+      total: items.length,
+      match: items.filter((r) => r.match === true).length,
+      diff: items.filter((r) => r.match === false).length,
+      skipped: items.filter((r) => r.skipped === true).length,
+      cases: msCases.length,
+      casesExecuted: msCases.length - msCasesSkipped,
+      casesMatch: msCases.filter((c) => c.match === true).length,
+      casesDiff: msCases.filter((c) => c.match === false).length,
+      casesSkipped: msCasesSkipped,
+    };
   }
 
-  const totalMatch = functionRows.filter((r) => r.match).length;
-  const totalDiff = functionRows.length - totalMatch;
+  const totalMatch = functionRows.filter((r) => r.match === true).length;
+  const totalDiff = functionRows.filter((r) => r.match === false).length;
+  const totalSkipped = functionRows.filter((r) => r.skipped === true).length;
   const allCases = functionRows.flatMap((r) => r.cases);
+  const casesMatch = allCases.filter((c) => c.match === true).length;
+  const casesDiff = allCases.filter((c) => c.match === false).length;
+  const casesSkipped = allCases.filter((c) => c.skipped === true).length;
+  const casesExecuted = allCases.length - casesSkipped;
   const allSteps = allCases.flatMap((c) => c.steps ?? []);
+  const stepsMatch = allSteps.filter((s) => s.match === true).length;
+  const stepsDiff = allSteps.filter((s) => s.match === false).length;
+  const stepsSkipped = allSteps.filter((s) => s.skipped === true).length;
+  const stepsExecuted = allSteps.length - stepsSkipped;
   const report = {
+    probeSchemaVersion: 2,
     startedAt,
     mode: opts.mode,
     electron: electronPath,
@@ -3077,10 +3167,17 @@ async function main() {
       total: functionRows.length,
       match: totalMatch,
       diff: totalDiff,
+      skipped: totalSkipped,
       cases: allCases.length,
-      casesMatch: allCases.filter((c) => c.match).length,
+      casesExecuted,
+      casesMatch,
+      casesDiff,
+      casesSkipped,
       steps: allSteps.length,
-      stepsSkipped: allSteps.filter((s) => String(s.reason).startsWith("both_skipped") || String(s.reason).startsWith("skipped")).length,
+      stepsExecuted,
+      stepsMatch,
+      stepsDiff,
+      stepsSkipped,
       byMilestone,
     },
     functions: functionRows,
@@ -3114,24 +3211,25 @@ async function main() {
   }
   console.log("");
   console.log(
-    `${pad("STG", 4)} ${pad("STATUS", 6)} ${pad("FUNCTION", 36)} ${pad("OFFICIAL", 30)} ${pad("REBUILT", 30)} REASON`,
+    `${pad("STG", 4)} ${pad("STATUS", 7)} ${pad("FUNCTION", 36)} ${pad("OFFICIAL", 30)} ${pad("REBUILT", 30)} REASON`,
   );
-  console.log("-".repeat(132));
+  console.log("-".repeat(133));
   for (const row of functionRows) {
+    const note = row.diffReason || (row.skippedNote ? `(${row.skippedNote})` : "");
     console.log(
-      `${pad(row.milestone, 4)} ${pad(row.status, 6)} ${pad(row.name, 36)} ${pad(row.orig, 30)} ${pad(row.rebuilt, 30)} ${consoleReason(row.diffReason)}`,
+      `${pad(row.milestone, 4)} ${pad(row.status, 7)} ${pad(row.name, 36)} ${pad(row.orig, 30)} ${pad(row.rebuilt, 30)} ${consoleReason(note)}`,
     );
   }
-  console.log("-".repeat(132));
+  console.log("-".repeat(133));
   const msSummary = Object.entries(byMilestone)
-    .map(([m, s]) => `${m}:${s.match}/${s.total}`)
+    .map(([m, s]) => `${m}:${s.match}/${s.total}${s.skipped ? `(skip:${s.skipped})` : ""}`)
     .join("  ");
   console.log(`里程碑收敛: ${msSummary}`);
   console.log(
-    `用例收敛: ${report.summary.casesMatch}/${report.summary.cases} cases, ${report.summary.stepsSkipped}/${report.summary.steps} steps skipped`,
+    `用例收敛: ${casesMatch}/${casesExecuted} executed (${casesDiff} ${opts.mode === "diff" ? "DIFF" : "FAIL"}, ${casesSkipped} SKIPPED; total ${allCases.length}), ${stepsSkipped}/${allSteps.length} steps skipped`,
   );
   console.log(
-    `总计: ${totalMatch}/${functionRows.length} ${opts.mode === "diff" ? "MATCH" : "PASS"}, ${totalDiff} ${opts.mode === "diff" ? "DIFF" : "FAIL"}`,
+    `总计: ${totalMatch}/${functionRows.length} ${opts.mode === "diff" ? "MATCH" : "PASS"}, ${totalDiff} ${opts.mode === "diff" ? "DIFF" : "FAIL"}, ${totalSkipped} SKIPPED`,
   );
   if (opts.out) {
     console.log(`JSON 报告已写入: ${path.resolve(opts.out)}`);
@@ -3139,7 +3237,8 @@ async function main() {
 
   const exportsOk =
     keysReport.rebuiltMissing.length === 0 && keysReport.rebuiltExtra.length === 0;
-  const ok = totalDiff === 0 && exportsOk;
+  // 退出码：无 DIFF、导出完整且至少有 1 条真实执行用例（全量 SKIPPED 不得假绿）
+  const ok = totalDiff === 0 && exportsOk && casesExecuted > 0;
   process.exit(ok || opts.noFail ? 0 : 1);
 }
 

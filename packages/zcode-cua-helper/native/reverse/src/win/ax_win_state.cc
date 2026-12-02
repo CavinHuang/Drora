@@ -63,7 +63,6 @@ std::atomic<uint64_t> g_input_counter_truncated_tag{0};
 std::mutex g_element_map_mutex;
 std::list<ElementCacheEntry> g_element_lru;
 std::unordered_map<std::string, std::list<ElementCacheEntry>::iterator> g_element_by_ref;
-std::unordered_map<std::string, std::vector<std::list<ElementCacheEntry>::iterator>> g_element_by_host;
 
 uint64_t MarkMutation() {
   return g_mutation_sequence.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -466,6 +465,27 @@ RECT GetExtendedWindowRect(HWND hwnd) {
     GetWindowRect(hwnd, &r);
   }
   return r;
+}
+
+bool TryGetValidWindowRect(HWND hwnd, RECT* out_rect) {
+  // 官方 0x1800753d0 逐分支对照：先取 DWMWA_EXTENDED_FRAME_BOUNDS，成功且宽高均严格 > 0 即采纳；
+  // 否则回退 GetWindowRect，成功且宽高均严格 > 0 即采纳；否则返回 false。
+  // 修复依据（W11 验收）：explorer.exe 存在 0x0 可见未遮蔽壳窗（ApplicationManager_ImmersiveShellWindow，
+  // rect=[5120,0,5120,0]），官方 listWindows / captureApp 经 0x1800104f0 → 0x1800753d0 过滤，
+  // 而 applicationInfo 走 FindMainWindowOfPid → AppEntryToJs 不走此滤窗，两侧因此保持一致。
+  if (!hwnd || !out_rect) return false;
+  RECT r{};
+  if (SUCCEEDED(DynamicDwmGetWindowAttribute(hwnd, kDwmwaExtendedFrameBounds, &r, sizeof(r))) &&
+      r.right > r.left && r.bottom > r.top) {
+    *out_rect = r;
+    return true;
+  }
+  r = {};
+  if (GetWindowRect(hwnd, &r) && r.right > r.left && r.bottom > r.top) {
+    *out_rect = r;
+    return true;
+  }
+  return false;
 }
 
 std::string ExeShortName(const std::wstring& exe_path) {

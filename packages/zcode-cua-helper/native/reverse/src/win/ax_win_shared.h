@@ -229,23 +229,19 @@ class ComPtr {
 // RAII 元素引用缓存（W11）——状态唯一定义在 ax_win_state.cc，此处仅 extern 声明
 //
 // 原因与依据：W10 的 g_element_map 存裸 IUIAutomationElement*，驱逐时手工 Release、
-// 环境卸载时从不清理（缓存内引用悬挂到进程退出）。官方 4.0.0 经 napi_add_env_cleanup_hook
-// 回收，且要求 ref 同时支持完整 ref（含 ":generation:"）与宿主键（不含代次）两种寻址。
-// 故改为 ComPtr 持有的 LRU 表 + 双索引：full_ref 精确命中；host_key 取最新一条并在锁外
-// 复验运行时 ID 仍一致（元素销毁后 UIA 会返回 UIA_E_ELEMENTNOTAVAILABLE，避免返回陈旧元素）。
+// 环境卸载时从不清理（缓存内引用悬挂到进程退出）。官方 4.0.0（0x18000c3a0）以完整 ref 字符串
+// 为唯一查找键做精确哈希查表（无剥离 ":generation:" 回落、无 UIA 树遍历回退、无裸指针扫描），
+// 命中后验活（get_CurrentProcessId > 0），陈旧即摘除；环境卸载经 ClearElementCache 统一回收。
 // 上限 512 与 W10 一致。
 // ============================================================================
 struct ElementCacheEntry {
-  std::string full_ref;   // 例：rt:1234:42-7:generation:9
-  std::string host_key;   // 例：rt:1234:42-7（GetRuntimeId 失败时为 ptr:<pid>:<HEX>）
+  std::string full_ref;  // 例：rt:1234:42-7:generation:9（GetRuntimeId 失败时为 ptr:<pid>:<HEX>:generation:<n>）
   ComPtr<IUIAutomationElement> element;
 };
 
 extern std::mutex g_element_map_mutex;
 extern std::list<ElementCacheEntry> g_element_lru;
 extern std::unordered_map<std::string, std::list<ElementCacheEntry>::iterator> g_element_by_ref;
-extern std::unordered_map<std::string, std::vector<std::list<ElementCacheEntry>::iterator>>
-    g_element_by_host;
 
 class ScopedComInit {
  public:
@@ -340,6 +336,9 @@ class SafeAsyncWorker : public Napi::AsyncWorker {
 std::wstring QueryProcessImagePath(DWORD pid);
 std::wstring QueryWindowAumid(HWND hwnd);
 RECT GetExtendedWindowRect(HWND hwnd);
+// 官方 0x1800753d0：DWMWA_EXTENDED_FRAME_BOUNDS 优先、回退 GetWindowRect，宽高须均严格 > 0；
+// 任一维度 <= 0（如 explorer 0x0 壳窗 ApplicationManager_ImmersiveShellWindow）返回 false。
+bool TryGetValidWindowRect(HWND hwnd, RECT* out_rect);
 std::string ExeShortName(const std::wstring& exe_path);
 bool WindowMatchesTarget(HWND hwnd, DWORD pid, const std::wstring& bundle);
 std::string QueryProcessStartTime(DWORD pid);
@@ -380,6 +379,9 @@ bool TryGetPackagedAumid(HWND hwnd, std::wstring* out);
 std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked);
 WindowEntry MakeWindowEntry(HWND hwnd);
 Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active);
+// 官方 0x1800104f0（listWindows / captureApp 共用窗口构造器）：TryGetValidWindowRect 失败时
+// 置 *out_skip = true 并返回空对象；空标题输出 null，main 以 win_pid == fg_pid 判定。
+Napi::Object BuildWindowObject(Napi::Env env, HWND hwnd, uint32_t index, bool* out_skip);
 
 // ax_win_uia.cc
 // 借出 UIA 单例的独立持有引用（清理钩子释放全局引用后，调用方已取得的 ComPtr 仍存活）。
@@ -389,22 +391,18 @@ bool IsUiaReady();
 // 元素宿主键："rt:<pid>:<id1-id2-…>"；GetRuntimeId 失败时降级 "ptr:<pid>:<HEX>"（官方 snprintf("ptr:%d:%p") 口径，
 // 仅是字符串键）。
 std::string ElementHostKey(DWORD pid, IUIAutomationElement* el);
-// 登记完整 ref（含 ":generation:"）与宿主键；同一 full_ref 重复登记保留首条（与 W10 一致）。
-void RegisterElementRef(const std::string& ref, const std::string& host_key,
-                        IUIAutomationElement* el);
-// 完整 ref 精确命中，返回已 AddRef 的元素（调用方负责 Release）。
+// 登记完整 ref（含 ":generation:"）；同一 full_ref 重复登记保留首条（与 W10 一致）。
+void RegisterElementRef(const std::string& ref, IUIAutomationElement* el);
+// 完整 ref 精确命中并在锁外以 get_CurrentProcessId > 0 验活（陈旧则摘除返回 nullptr），
+// 命中返回已 AddRef 的元素（调用方负责 Release）。
 IUIAutomationElement* LookupElementRef(const std::string& ref);
-// 宿主键纯字符串命中：候选仅限「以该字符串登记」的条目——rt: 键复验运行时 ID，ptr: 键比对键内指针；
-// 取最新一条，返回已 AddRef；rt: 键全部陈旧时摘除并返回 nullptr。绝不做跨条目的裸指针反查。
-IUIAutomationElement* LookupElementByHostKey(const std::string& host_key);
-// 统一的 ref 解析入口（全工程唯一）：① 完整 ref 精确命中 → ② 剥离尾随 ":generation:<n>" 后按宿主键
-// 字符串命中 → ③ 仅 rt: 形态走 ParseRef + UIA 树遍历回退。返回已 AddRef 的元素或 nullptr。
+// 统一的 ref 解析入口（全工程唯一，对齐官方 0x18000c3a0）：严格按完整 ref 精确查表 + 验活，
+// 不剥离 ":generation:<n>"、不回落宿主键、不做 UIA 树遍历回退，亦绝不做裸指针扫描。
 IUIAutomationElement* ResolveElementByRefString(const std::string& ref);
 // 清空元素缓存（env 清理钩子第 [7] 步；ComPtr 析构释放全部引用）。
 void ClearElementCache();
-// 仅解析 rt: 形态（ptr: 形态只按字符串在缓存内寻址，不解析成指针）。
+// 仅解析 rt: 形态（保留纯文本校验辅助，供 SelectText 参数形态判定）。
 std::optional<RefData> ParseRef(const std::string& refIn);
-IUIAutomationElement* ResolveRefToElement(const RefData& ref);
 int QueryWindowGeneration(HWND hwnd);
 
 // —— W11 env 清理钩子的分模块回收（ax_win_module.cc CleanupAddon 按序调用） ——

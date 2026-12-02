@@ -42,7 +42,7 @@ import {
   summarizeCallResult,
 } from "./parity/win-parity-engine.mjs";
 
-const PROBE_VERSION = 1;
+const PROBE_VERSION = 2;
 
 // 随宿主进程与调用时刻变化的键：--compare 时只比类型标签（pid / window_id / title / bounds / ref …）
 const VOLATILE_KEYS = new Set([
@@ -375,16 +375,21 @@ function runCompare(officialPath, oursPath, outPath) {
       { kind: r.kind, value: r.value, thrown: r.thrown, reason: r.reason, error: r.error },
       o.volatile || r.volatile ? { compareMode: "type_only" } : { volatileKeys: VOLATILE_KEYS },
     );
+    const isSkip = Boolean(cmp.skipped);
     const row = {
       key,
       kind: [o.kind, r.kind],
       volatile: Boolean(o.volatile || r.volatile),
-      match: cmp.match,
+      status: isSkip ? "SKIPPED" : cmp.match === true ? "MATCH" : "DIFF",
+      match: isSkip ? null : cmp.match === true,
+      skipped: isSkip,
       reason: cmp.reason,
     };
-    if (cmp.match) {
+    if (isSkip) {
+      // 两侧同跳过（如 Session 0 无前台窗口）属于未验证，单独计 bothSkipped，不计入 keysEqual 也不计入 realDiffs
+      bothSkipped += 1;
+    } else if (cmp.match === true) {
       equal += 1;
-      if (o.kind === "skipped" && r.kind === "skipped") bothSkipped += 1;
     } else {
       // 结构化差异明细：compareCallResults 在每个不一致分支都填 diffs（键集 / 返回形态 / 抛错 / 类型 / 值差异）；
       // 若仍为空，则基于原因串与两侧载荷（thrown 优先于 value）合成一条，保证控制台与 JSON 都不丢明细
@@ -458,7 +463,7 @@ function runCompare(officialPath, oursPath, outPath) {
     `ours     : ${oursPath} [${ours.label ?? ""}] session=${summary.ours.session ?? "?"} host=${ours.host ? `${ours.host.arch} node ${ours.host.node}` : "n/a"}`,
   );
   console.log(
-    `keys     : ${equal}/${keys.length} exact-equal (volatile keys compared by type) | effective=${effectiveCompared} both-skipped=${bothSkipped} only-official=${onlyOfficial.length} only-ours=${onlyOurs.length}`,
+    `keys     : ${equal}/${effectiveCompared} exact-equal (skipped=${bothSkipped}, total=${keys.length}; volatile keys compared by type) | only-official=${onlyOfficial.length} only-ours=${onlyOurs.length}`,
   );
   console.log(`derived  : ${derivedEqual ? "EQUAL" : "DIFF"}`);
   console.log(
@@ -478,8 +483,14 @@ function runCompare(officialPath, oursPath, outPath) {
     );
   if (onlyOfficial.length) console.log(`  ! only-in-official: ${onlyOfficial.join(", ")}`);
   if (onlyOurs.length) console.log(`  ! only-in-ours    : ${onlyOurs.join(", ")}`);
-  for (const ir of invalidRows.slice(0, 12))
-    console.log(`  ! 无有效结果: ${ir.key} kind=${JSON.stringify(ir.kind)}`);
+  for (const ir of invalidRows.slice(0, 12)) {
+    const isBothSkip = ir.kind[0] === "skipped" && ir.kind[1] === "skipped";
+    console.log(
+      isBothSkip
+        ? `  ~ 两侧同跳过(未验证): ${ir.key}`
+        : `  ! 无有效结果: ${ir.key} kind=${JSON.stringify(ir.kind)}`,
+    );
+  }
   // 每个差异键先打印原因串，再打印最多 6 条结构化明细——即使明细为空也不会静默
   for (const row of realDiffs) {
     console.log(`  ! ${row.key}: ${brief(row.reason, 220)}`);

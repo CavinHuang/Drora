@@ -935,14 +935,19 @@ class ScreenCaptureWorker final : public SafeAsyncWorker {
  public:
   enum class Mode { kMonitor, kWindow };
 
-  static ScreenCaptureWorker* CreateMonitor(Napi::Env env, const RECT& expected_bounds) {
+  // 工厂名刻意避开 CreateWindow / CreateMonitor 等 Win32 名字。修复依据（W12+W13 第 1 轮 CI 实证，
+  // run 46959441368 x64/arm64 两轨相同）：winuser.h 的函数式宏 CreateWindow → CreateWindowA/W →
+  // CreateWindowExA/W(0L, …) 共 11 参，原静态工厂 ScreenCaptureWorker::CreateWindow 的声明与调用两处均被
+  // 宏展开，报 C4003 / C2059 / C2065 / C3536 共 10 错并中止后续 TU 编译；ForWindow / ForMonitor 经对
+  // Windows SDK 10.0.26100 um/shared/ucrt/cppwinrt 全部 #define 宏名核对，均不在其中。
+  static ScreenCaptureWorker* ForMonitor(Napi::Env env, const RECT& expected_bounds) {
     return new (std::nothrow)
         ScreenCaptureWorker(env, Mode::kMonitor, 0, 0, {}, expected_bounds, true);
   }
 
-  static ScreenCaptureWorker* CreateWindow(Napi::Env env, uint64_t window_id, DWORD pid,
-                                           std::wstring expected_bundle, const RECT& expected_bounds,
-                                           bool has_expected_bounds) {
+  static ScreenCaptureWorker* ForWindow(Napi::Env env, uint64_t window_id, DWORD pid,
+                                        std::wstring expected_bundle, const RECT& expected_bounds,
+                                        bool has_expected_bounds) {
     return new (std::nothrow) ScreenCaptureWorker(env, Mode::kWindow, window_id, pid,
                                                   std::move(expected_bundle), expected_bounds,
                                                   has_expected_bounds);
@@ -1539,7 +1544,7 @@ Napi::Value CaptureMonitorPngAsync(const Napi::CallbackInfo& info) {
   if (info.Length() < 1 || !ParseBoundsTuple(info[0], &expected_bounds)) {
     return ResolveCaptureFailure(env, WgcCaptureError::kInvalidTarget);
   }
-  auto* worker = ScreenCaptureWorker::CreateMonitor(env, expected_bounds);
+  auto* worker = ScreenCaptureWorker::ForMonitor(env, expected_bounds);
   if (!worker) return ResolveCaptureFailure(env, WgcCaptureError::kUnavailable);
   auto promise = worker->Promise();
   worker->Queue();
@@ -1573,7 +1578,7 @@ Napi::Value CaptureWindowPngVerifiedAsync(const Napi::CallbackInfo& info) {
     has_expected_bounds = true;
   }
 
-  auto* worker = ScreenCaptureWorker::CreateWindow(
+  auto* worker = ScreenCaptureWorker::ForWindow(
       env, window_id, static_cast<DWORD>(pid_u64), Widen(bundle_utf8), expected_bounds,
       has_expected_bounds);
   if (!worker) return ResolveCaptureFailure(env, WgcCaptureError::kUnavailable);

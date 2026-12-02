@@ -114,22 +114,38 @@ pnpm --filter @drora/drora-cua-helper-runtime build:darwin-app
      （`--min-idle N`：按 `HIDIdleTime` 等空闲，逐例再判；矩阵自己发的合成 HID 事件不计）。
      键盘层的重叠语义用死 pid 序列探针覆盖（不碰任何窗口）。
    - 每个补丁的官方证据（反汇编地址）、修前实测、复测数字在 `native/reverse/batches/*.md`。
-3. **双 broker parity（`tools/parity-mac-helper.mjs`，2026-11-26 重新锚定官方）**：
-   **状态：设计稿，尚未实现**——同日用户裁定先合并上游 4.0.0（§九 状态），`tools/parity-mac-helper.mjs`
-   仍是旧实现、runner 仍跳过本段；下文是待实现的目标形态。
-   用户裁定「先对齐官方的实现」——harness 不退役，参照物、发射配方、行为锚全部改到
-   **本机官方现行线**；3.11.2 行为锚、token-file 配方、「与官方字节一致」场景零随 R10
-   认证模型换代一并退役（旧状态见 git 历史：2026-11-25 实跑 4 MATCH / 96 DIFF 均为口径漂移）。
+3. **Helper 动态对照（`tools/parity-helper-wire.mjs`，2026-12-01 落地，台账 96）**：
+   **状态：静态段（2026-11-30，台账 94：`tools/parity-helper-js.mjs` + 基线，runner 第 5b 段阻断）与
+   动态段（runner 第 6 段阻断）都已落地**。旧 harness `tools/parity-mac-helper.mjs`（token-file 配方、
+   3.11.2 行为锚，2026-11-25 实跑 4 MATCH / 96 DIFF 均为口径漂移）已删除。
+   **动态段的可达边界**：官方 4.0.0 Helper SEA 的 peer 门只放行 Team `8A5X4JJ39T` 签名、且责任进程同样
+   签名的对端——未签名的测试进程无法质询它，这是发行形态硬边界，不是本仓能对齐的差异。因此动态段分两段：
+   - **段 A 启动门对照（两侧都跑）**：官方 Helper 与本仓产物用同一条产品发射向量拉起
+     （`--socket <每实例独立>` `--version <plist>` `--expected-app-bundle-path <app>` `--exit-log <文件>`
+     `--launcher-pid 1`），两侧都必须 exit 2、stderr 文案（品牌归一）与 exit-log JSONL 形态
+     （timestamp／level／event／module／pid／message）一致。
+   - **段 B wire 矩阵（只跑本仓 Helper）**：本仓产物须是产品分发 profile（`CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`），
+     逃生旗才放行未签名进程。期望值**从官方 SEA 载荷解析**（`tools/parity-helper-js.mjs` 的切段），不是手写：
+     `brokerProtocol.js` 的 `parseRequestLine` 5 条 `invalid_request` 文案、`CUA_BROKER_IPC_VERSION`（v3）、
+     `brokerServer.js` 的 `version_mismatch`／`not_authorized` 文案、`broker/types.js` 的 `BROKER_METHODS`
+     （43 项）。场景：D2 认证前 `broker_info`；D3 协议层（非法 JSON／标量／数组／坏 id／空 method／params 数组／
+     `ping`／`clientApiVersion` 超前／未知方法）；D4 方法表（只读 31 项空参逐一应答，无一「未知方法」；
+     有副作用／阻塞的 12 项不发）；D7 未认证 `controller_takeover` 被拒。
+   只读安全面，不注入输入、不激活应用、不弹 TCC。本机没有官方发行包时段 A 记 SKIP、段 B 用回退期望值冒烟。
+   下文「运行前提（Team 签名运行时）」一段是 2026-11-26 设计稿的原始推理，保留作历史：经 2026-12-01 实测，
+   `ELECTRON_RUN_AS_NODE=1` 经 `/Applications/ZCode.app/Contents/MacOS/ZCode` 重入可行（Node 24.21），但本会话
+   不在 ZCode 桌面进程树内，责任进程签名门仍拒——所以官方侧 wire 面确实不可达。
    只读安全面，不注入输入、不激活应用。两段，缺前提的段显式跳过、不计入通过：
 
-   - **静态段（载荷模块级对照，2026-11-26 新增）**：官方 Helper SEA 的 JS 载荷未压缩可读
-     （带 `// packages/zcode-cua/dist/<模块>.js` 模块注释，行内注释保留），harness 用与
-     `build-cua-helper-app.mjs` 相同的 esbuild 选项把我方入口打成非压缩 bundle，按模块做
-     **规范化 token 对照**：两侧片段经同一 esbuild 打印器重印后切 token；归一项只有品牌词
-     （ZCode↔Drora）、esbuild 作用域改名序号（`error62`→`error`，仅当基名在全文出现）、
-     `import_node_process.default`→`process`、数字字面量按数值。判级 `EQUAL` / `REORDER`
-     （token 多重集相同、仅顺序不同）/ `DIFF` / `ONLY-IN`。第三方依赖模块（`node_modules/*`）
-     只报不计。
+   - **静态段（载荷模块级对照，2026-11-26 新增；2026-11-30 落地）**：官方 Helper SEA 的 JS 载荷
+     未压缩可读（带 `// packages/zcode-cua/dist/<模块>.js` 模块注释，行内注释保留），工具
+     `tools/parity-helper-js.mjs` 用与 `build-cua-helper-app.mjs` 相同的 esbuild 选项把我方入口
+     打成非压缩 bundle，按模块做**规范化 token 对照**：两侧片段经同一 esbuild 打印器重印后切
+     token；归一项只有品牌词（ZCode↔Drora）、esbuild 作用域改名序号（`error62`→`error`，仅当
+     基名在全文出现）、`import_node_process.default`→`process`、数字字面量按数值。判级 `EQUAL` /
+     `REORDER`（token 多重集相同、仅顺序不同）/ `DIFF` / `ONLY-IN`。第三方依赖模块
+     （`node_modules/*`）只报不计。本机没有官方发行包时打印 `[SKIP]` 并以 0 退出（CI 无此前提，
+     runner 记跳过、不计入通过）。
      非 `EQUAL` 模块必须登记在基线 `tools/parity-helper-js-baseline.json`（类别：
      `intentional`＝本 spec 已记的有意分歧、`win32-pending`＝Windows 专属面待 W 系列、
      `build-profile`＝构建期常量折叠差、`packaging`＝发行/开发态装配差、
@@ -187,9 +203,10 @@ pnpm --filter @drora/drora-cua-helper-runtime build:darwin-app
    任一段失败非零退出，官方 staging 资产缺席段自动跳过。段序（2026-11-26 修订）：
    构建 → 溯源冒烟 → 接口探针 / 双向漂移 / 链接完整性 → **addon 溯源门** → 安装链
    （embeddedBuildId，对象=我方构建产物）→ 发射契约（E2E 段靠路线 A 的同 uid 逃生口接入，
-   CI 置 `MAC_LAUNCH_CONTRACT_E2E=0` 只跑离线段）→ **双 broker parity**（§四.3 的重写落地后
-   回到阻断路径：静态段阻断，动态段无 Team 签名运行时前提时跳过；落地前 runner 仍跳过该段
-   并打印原因）。跳过段逐条打印原因、在末行计数，不计入通过。
+   CI 置 `MAC_LAUNCH_CONTRACT_E2E=0` 只跑离线段）→ **Helper JS 静态对照**（2026-11-30 起为第 5b
+   段、阻断：`tools/parity-helper-js.mjs`，只打印汇总行；无官方发行包时记跳过）→ **双 broker
+   动态段**（§四.3 的重写落地后回到阻断路径：无 Team 签名运行时前提时跳过；落地前 runner 仍
+   跳过该段并打印原因）。跳过段逐条打印原因、在末行计数，不计入通过。
    - **构建 profile**（2026-11-25 勘正）：runner 的构建步骤按产品分发 profile构建——
      `CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1`，与 `packages/desktop/scripts/prepare-cua-helper.mjs`
      的缺省一致（路线 A 恒折叠）。裸 `build:darwin-app` 产出的是不发布的严格 profile，发射契约
@@ -207,8 +224,14 @@ pnpm --filter @drora/drora-cua-helper-runtime build:darwin-app
   `specs/drora-rename.md` 豁免 2）：**行为对齐类改动允许进入 `src/`**（方法表
   重放、发射链 token 模式等，逐轮入档 manifest 第 10–21 轮），但必须以官方
   blob/asar 雕刻为底稿并注明证据坐标；纯品牌改名（ZCode→Drora）沿用
-  `specs/drora-rename.md` 豁免语义。`load-sharp` 经审计保持与 win32 官方一致
-  的 5 基形态（两产物线演进差，见 §二.3），不得"顺手改齐" mac 4 基旧形态。
+  `specs/drora-rename.md` 豁免语义。`load-sharp` 此前经审计保持 5 基形态（两产物线演进差，
+  见 §二.3）；**2026-11-30 勘正**：官方 4.0.0 mac Helper SEA 的 `load-sharp` 也是 5 基，演进差已
+  消失，我方解析基集合与官方相同。余下唯一差异是官方 bundle 多一行
+  `var import_meta = { url: require("url").pathToFileURL(process.execPath).href }`——esbuild 任何
+  版本都不生成这行（0.14–0.25 源码核对），是官方构建管线注入的垫片；我方源码写
+  `import.meta.url`（SEA 下经第三基 `__filename` 落到同一文件，解析目录相同），照抄 `require`
+  字面量会让 tsc 直出的 ESM dist 在模块求值时 `ReferenceError`。该项登记在基线
+  `build-profile`（§九续），**仍然不得"顺手改齐"**。
 - 不改 TeamID 钉扎（`8A5X4JJ39T`）、bundle id 白名单。`qc`/`WC` 常量第五十一轮解禁并
   按本机官方 3.14.3 实测值更新（此前禁改因官方 3.14 线本机不可得、无法验证；现产物
   在机，`/Applications/ZCode.app` 随包 Helper Info.plist 即为权威值源）。
@@ -426,6 +449,9 @@ zod 94 个模块逐个全等。
 `electronPermissionHints` 五模块 **EQUAL**；`helperMain` 由 44 处 hunk 降到 5 处，余下两类——
 ①`process.env[BROKER_SOCKET_ENV]` 常量引用（契约键单一出处，有意）；②startup-claim-timeout
 停机失败后的兜底退出（第五十八轮有意分歧，官方只记日志）。
+**②已于 2026-12-01 按用户裁定「跟官方的一致」移除**：`.catch` 只记日志，与官方 4.0.0 SEA 逐 token
+一致，`helperMain.js` 转 EQUAL；Helper JS 静态对照 EQUAL 64 / DIFF 5，macOS 侧零行为级分歧。
+第五十八轮记录的僵尸进程现象（优雅停机失败时进程被原生句柄撑住）是官方同款行为，不再兜底。
 
 **用户裁定（2026-11-26）「全部跟随官方的实现」**，据此：
 - 工作区里那处**未提交**的 `createPeerVerifier({ logger })` 诊断透传（2026-11-19）已移除——
@@ -458,5 +484,109 @@ zod 94 个模块逐个全等。
 验证（认证前业务方法、PiP 捕获绑定、paste）——要等 §四.3 harness 动态段重写后覆盖；`verify:mac`
 未跑。
 
-**状态**：用户 2026-11-26 裁定先合并上游 4.0.0，本节工作在此暂停。§四.3 的 harness 是设计稿：
-`tools/parity-mac-helper.mjs` 仍是旧实现、runner 仍跳过该段、对照工具未入库。
+**状态**：用户 2026-11-26 裁定先合并上游 4.0.0，本节工作在此暂停。§四.3 的动态段已于 2026-12-01
+按「官方侧 wire 面不可质询」的实测边界落地为 `tools/parity-helper-wire.mjs`（台账 96），旧 harness 已删除。
+
+### 九（续）2026-11-30：静态对照入库、已甄别项修复与整模块转写（台账 94）
+
+用户指令（原话）：「继续完整的对齐 macos 的 cua 的实现，你需要完整的从 zcode 的安装包逆向还原
+实现，所有的行为都完整的对齐 zcode 的 cua 插件」。承接 §九：对照工具与基线入库，§九「已甄别、
+未修」各项全部处理，剩余差异逐项归类。
+
+**工具入库**（`packages/zcode-cua-helper/`）：
+
+- `tools/parity-helper-js.mjs`：§四.3 静态段。导出纯函数（`canonModuleName` / `splitModules` /
+  `extractOfficialPayload` / `normalizeBrand` / `scanTokens` / `canonTokens` / `diffOps`）供单测与转写
+  工具复用。差异显示用最长匹配块对齐（Python `difflib.SequenceMatcher` 逐行移植、autojunk 关），
+  整块移动／新增聚成一个 hunk。官方 Helper 不在时 `[SKIP]` 退出 0。基线类别 `intentional` /
+  `win32-pending` / `build-profile` / `packaging` / `pending-ruling`；`--update-baseline` 新登记条目
+  缺省 `pending-ruling`，须人工复核改类后才通过。
+- `tools/port-official-helper-module.mjs`：**整模块转写**。官方 SEA 模块头是
+  `var import_x = require("…")`、跨模块引用是 bundle 作用域裸标识符，手抄 66 处 hunk 的模块
+  （`electronInputHandlers`）风险太高，改为机械转写：四类 require 头各回其位（具名／默认／
+  命名空间／副作用）、按官方全模块符号表补相对 import、被其它官方模块或本仓 `src` 既有 import 面
+  引用的顶层声明加 `export`；正文逐字保留，只有 Helper 身份串换 Drora（`specs/drora-rename.md`
+  豁免区 2 的 2026-09-28 修订；诊断文案里的裸 "ZCode" 不是身份，保持官方原文）。产出文件带
+  `// @ts-nocheck`——正文是无类型官方 JS，其它模块里的类型标注只是猜出的重建稿，按它们检查
+  官方调用形状只会出假错（实参数量、字面量联合），正确性由逐 token 相等与本工具的「未解析名字」
+  检查保证（既不在本模块声明、也不是全局、官方全模块都没定义的名字会报错）。
+- `test/parity-helper-js.node-test.mjs`（17 项，不依赖本机官方 Helper）：difflib 参照 opcodes、
+  模板内嵌套花括号与正则里的 `}`、正则／除法重扫、改名序号与 `node:process` 默认导入归一、四类
+  require 头、默认导入本地名冲突、符号表重名报错、消费面 export 推导、身份串替换范围。接入
+  `package.json` 的 `test`；另加 `check:helper-js` 脚本。
+- `tools/verify-mac-alignment.mjs` 第 5b 段：跑静态对照，只打印汇总行；失败阻断，`[SKIP]` 记跳过。
+
+**结果**（官方 4.0.0 Helper `df1923cb…2b97`，69 个自有模块）：起点 EQUAL 45 / REORDER 4 /
+DIFF 18 / ONLY-IN 3 → **EQUAL 63 / REORDER 0 / DIFF 6 / ONLY-IN 0**；第三方 zod 94 个模块逐个全等。
+
+手工修复（各处均带「还原自官方 4.0.0 Helper SEA」注记，§九 已甄别项全部落地）：
+
+| 模块 | 修复 |
+| --- | --- |
+| `nativeBackend` | 签名诊断只在 darwin 采集；其它平台不调 codesign、`stable_identity` 恒 true、warnings 为空 |
+| `electronNativeBackend` | provided-paste 补读取方身份（`tryResolvePointerAppPid` → `reader_pid` / `refused_reads` / `unverified_reads` / `expected_reader_pid`） |
+| `nativeAxSource` / `axReadOnly` | 窗口 `subrole` / `text_preview` 透传；`scrollElement` 直通；窗口 `actual_owner_pid` / `actual_owner_bundle_id` / `modal_blocker` / `independent_root` / `presentation_independent_root` 与响应透传字段；stale token 文案回官方；`element_press` 别名与 `dispatch_surface` 包装按官方 |
+| `electronInputHandlers` | 整模块转写（chord keys 多出的 `meta` / `super` / `win` 随之消失） |
+| `platformAxSource` | `captureWindowPngComposite` 按 `compositeAvailable` 条件展开 |
+| `helperMain` | 启动许可检查位置、`preventActivation` 后两次检查、env 键 `process.env.ZCODE_CUA_PERMISSION_BROKER_SOCKET` 回官方字面量直写（常量 `BROKER_SOCKET_ENV` 仍由 `socketPath.js` 单一出处定义，官方同形） |
+| `nodeAutomationAdapter` / `helperLifecycle` / `helperLaunchGuard` / `helperAddonLoader` / `electronNativeBackendTypes` / `controllerLease` / `socketPath` / `types` / `treeNormalization` / `macosApplicationResolver` / `helperConstants` | 常量与声明顺序、`elementScroll` 能力探测、`InfoPlist.strings` 按原始编码读、`UNPORTED_NORMALIZATION_STAGES` 取值、死代码 `invalidRequest` 删除、未用 import |
+
+整模块转写：`electronInputHandlers`、`nodeSystemSurface`、`windowsInputDispatch`（**新增文件**——
+官方 4.0.0 把 Windows 物理派发层拆成独立模块，共享的 `electronInputHandlers` 依赖它，不补进来
+编译不过；`test/r8-input-guards.mjs` 的 `windowsForegroundWindowGate` 改从新模块引）。
+
+**基线 5 项**（`tools/parity-helper-js-baseline.json`，指纹钉住差异 hunk 集；原第 6 项 `broker/server/helperMain.js` 的 `startup-claim-timeout` `.catch` 兜底已于 2026-12-01 按用户裁定「跟官方的一致」移除，现 `EQUAL 64 / DIFF 5`，Helper macOS 侧零行为级分歧）：
+
+| 模块 | 类别 | 原因 |
+| --- | --- | --- |
+| `broker/server/helperAddonLoader.js` | `intentional` | darwin 开发态 addon 解析回退；跟随官方会让仓库内开发态取不到 mac addon（会丢我方特性） |
+| `helper-sea-entry.js` | `packaging` | 本仓入口多 4 个 require 头、构建期常量用 `typeof < "u"` 守卫（tsc 直出的 ESM dist 与测试不经 esbuild define 也要能跑）、版本回落字面量 `3.11.2` |
+| `lib/load-sharp.js` | `build-profile` | §五：官方构建管线注入的 `import_meta` 垫片，解析行为等价 |
+| `broker/server/windowsSystemSurface.js` | `win32-pending` | 官方 4.0.0 已收敛为占位面，本仓仍是 0.6.5 线实现（含 `openApplication`）；mac 不加载 |
+| `native/win.js` | `win32-pending` | 7898 官方 token vs 7128 本仓；mac 不加载 |
+
+Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块勿破 win32」，零改 Windows 专属文件），
+随 win32 换装线处理；`windowsInputDispatch` 是唯一例外（共享模块的编译依赖）。`nodeSystemSurface`
+转写后按官方以无参调用 `createWindowsNodeSystemSurface()`，本仓该函数形参带缺省 `{}`，不受影响。
+
+**引擎侧（`packages/zcode-cua`）的测量——已于 2026-12-01 对齐（台账 95，规格 `specs/cua-engine-alignment.md`）**。当时的测量：官方 4.0.0 的引擎是 node-repl-host
+`dist/mcp/server.js` 内嵌的 `packages/zcode-cua/dist/index.js`（1.58MB，未压缩、行内注释保留，
+同版本的原始产物即仓内 `upstream/zcode-cua-0.6.6.index.js`），另带 69 个独立 dist 模块
+（broker/server 等，与 Helper SEA 同源）。本仓 `src` 是从官方 index 反打包出来的重建稿，此前只做过
+字符串集合对照。整流 token 对照不可用（官方把 zod 两份与 MCP SDK 打在一起，943 个 hunk 全是噪声）；
+可行方法与 Helper 相同——按 index.js 里 `__esm({ "src/<路径>.ts"() {` 标签与平铺段切模块后逐模块
+对照。已确认的结构漂移样例：`mcp/session.ts` 的 `app_ref` 仍是 0.5.x 的 zod 对象分支
+（`sharedAppProperties` + `window_id` describe），官方 0.6.6 是 `unknown().superRefine(parseAppRef)
+.transform(unwrapStringifiedObject)`；`broker/client.ts` 的 `CuaHelperError` 带缺省文案
+「Computer Use Helper is unavailable.」、`BrokerError` 带缺省文案，官方 `src/broker/helperErrors.ts`
+的 `CuaHelperError` 无缺省文案、且类名是 `PermissionBrokerError`。`ZCODE_CUA_HELPER_EMBEDDED_BUILD_ID`
+在官方 0.6.6 里仍然存在（此前「死键」判断有误，不动）。
+
+**验证（如实）**：见本节末「验证记录」。
+
+**验证记录（2026-12-01，门禁环境剥离 `ZCODE_*` 与官方预装工具目录）**：
+
+- `packages/zcode-cua-helper`：`pnpm typecheck` 0 错；`pnpm test` 通过（R3／R8／win-entry／in-process
+  node 测试 fail 0／native-link-integrity，含本轮新增 17 项工具单测）；`pnpm build`（win32）出
+  `dist/windows-helper.js`，Windows 专属文件零改动。
+- `pnpm verify:mac`（产品分发 profile 重建 .app）：构建、溯源冒烟、接口探针 136、双向漂移、链接完整性、
+  addon 溯源门、restored-smoke、embeddedBuildId、发射契约 E2E（含 LS 发射）、**5b 静态对照
+  EQUAL 63 / DIFF 6** 全部 PASS；跳过 1 段（双 broker 动态段，设计稿）。
+- **只读运行时冒烟**（会话内脚本，不入库；对本次产物起 broker，不注入输入、不激活应用、不弹 TCC）：
+  身份认证、`broker_info`、`permission_status`（accessibility 与 screen capture 均 granted）、
+  `controller_status`、`list_applications`、`application_info`（须按官方形状传 `{ app_ref }`）、
+  `list_windows`（已带出新透传的 `text_preview`）、`screen_capture_probe`（637KB PNG，
+  `content_evidence: decoded_visible_non_uniform`）全部返回；failures=0。
+- 根／CLI／UI／桌面 E2E 四道 typecheck 0 错；lint 0 错（全量与对新文件的直接 oxlint 均 0 警告）；
+  全量 `architecture:check` 与 `--changed` 0 违规；双清单 Vitest、CI CLI bundle 本地镜像全过；
+  `docs-stale`、`db:schema:check` 过。
+- `licenses check` 首跑失败：`packages/zcode-cua-helper/package.json` 是登记了内容哈希的第三方输入，
+  改 `test` 脚本后哈希变化；重生成声明（`third-party/inventory.json`）后通过。
+- CLI 全量测试相对基线：首跑 3 条「新增」——`plugins-protocol` 的 restoreBuiltinPlugin（1 条）与
+  `workflow-fault-matrix.retry` 的 W4（2 条），三个文件单独重跑全过（35/35、13/13），是全量并行下
+  的负载抖动；真实新增失败 0。node 单测仍是 R1.3 ×2（基线既有：
+  `packages/services/test/cuaStandaloneStatusLaunchProduction.node-test.mjs` 还在用 R10 已退役的
+  `writeOneShotHelperTokenFile`，与本轮无关）。
+- **未做**：注入输入的真机行为验证（点击／键入／拖拽走转写后的 `electronInputHandlers`）与
+  ax_native 行为矩阵没有在本次产物上复跑——addon 二进制逐字节未变，转写模块与官方逐 token 相等；
+  双 broker 动态段仍是设计稿。

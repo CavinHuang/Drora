@@ -1,23 +1,23 @@
 // oxlint-disable-file
 // 发行 bundle 还原稿（结构级）：结构忠实于原编译产物，待语义化拆分。
-function Pe(scope) {
+function createScopedLogger(scope) {
     // 发行包中 Pe 为作用域日志工厂；本还原以静默实现保持默认行为。
     return { debug() { }, info() { }, warn() { }, error() { } };
 }
 import { z } from "zod";
-import { HELPER_ADDON_ENV_VALUE } from "./region-constants.js";
 // oxlint-disable-file -- 还原草稿：仅供继续手工重建参考，不参与编译
 import { CUA_PIP_NO_ACTIVE_SESSION_V2, CUA_PIP_SESSION_PROTOCOL } from "./region-constants.js";
 import { fork as Rae } from "node:child_process";
 import { randomBytes as Aae } from "node:crypto";
-import { Ft, Qu } from "./permission-broker-client.js";
-import { Uh } from "./orphan-reaper.js";
-import { Uu } from "../socket-path.js";
-import { lW } from "./helper-installer.js";
+import { PermissionBrokerError, PermissionBrokerClient } from "./permission-broker-client.js";
+import { PIP_SESSION_PROTOCOL_VERSION } from "./orphan-reaper.js";
+import { mintBrokerSocketPath } from "../socket-path.js";
+import { WINDOWS_DEV_CONTROL_PROTOCOL } from "./helper-installer.js";
 import { probeHelperHealth } from "../index.js";
+import { HELPER_ADDON_ENV, HELPER_GHOST_CURSOR_OVERLAY_ARG } from "../helperConstants.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
-export var RXe = Object.freeze(new Set(["schema", "kind", "deadlineEpochMs"]));
-export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
+export var REFRESH_MARKER_ALLOWED_KEYS = Object.freeze(new Set(["schema", "kind", "deadlineEpochMs"]));
+export var WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL = WINDOWS_DEV_CONTROL_PROTOCOL, WINDOWS_HELPER_ADDON_ENV = HELPER_ADDON_ENV, DEFAULT_WINDOWS_FORK_DRIVER = {
     fork(e, t, n) {
         let [r, ...o] = t;
         if (!r)
@@ -27,9 +27,9 @@ export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
             execPath: e,
         });
     },
-}, m$ = Uu, g$ = (e, t) => probeHelperHealth(e, {
+}, DEFAULT_WINDOWS_MINT_SOCKET_PATH = mintBrokerSocketPath, DEFAULT_WINDOWS_PROBE_HEALTH = (e, t) => probeHelperHealth(e, {
     timeoutMs: t,
-}), sy = class {
+}), WindowsCuaChildLifecycle = class {
     constructor(t) {
         this.logger = t;
     }
@@ -56,7 +56,7 @@ export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
     sendShutdown(t, n) {
         try {
             t.child.send({
-                protocol: iy,
+                protocol: WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL,
                 type: "shutdown",
             });
         }
@@ -111,17 +111,17 @@ export var iy = lW, p$ = HELPER_ADDON_ENV_VALUE, f$ = {
             });
     }
 };
-export function h$(e) {
+export function parseReadyMessage(e) {
     if (!e || typeof e != "object")
         return null;
     let t = e;
-    return t.protocol !== iy
+    return t.protocol !== WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL
         ? "ignore"
         : t.type === "error"
             ? typeof t.message != "string" || t.message.length === 0
                 ? null
                 : {
-                    protocol: iy,
+                    protocol: WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL,
                     type: "error",
                     message: t.message,
                 }
@@ -130,31 +130,31 @@ export function h$(e) {
                 : typeof t.socketPath != "string" || !t.socketPath || !Number.isInteger(t.pid) || t.pid <= 0
                     ? null
                     : {
-                        protocol: iy,
+                        protocol: WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL,
                         type: t.type,
                         socketPath: t.socketPath,
                         pid: t.pid,
                     };
 }
-h$;
-export function y$(e, t) {
+parseReadyMessage;
+export function isExactHealthPid(e, t) {
     return Number.isInteger(e.pid) && e.pid > 0 && e.pid === t;
 }
-y$;
-export function ay(e) {
+isExactHealthPid;
+export function asError(e) {
     return e instanceof Error ? e : new Error(String(e));
 }
-export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
+export var defaultMintAuthority = () => Aae(16).toString("hex"), DEFAULT_WINDOWS_HEALTH_TIMEOUT_MS = 3e4, DEFAULT_WINDOWS_STOP_TIMEOUT_MS = 1e3, WindowsCuaHelperHost = class {
     constructor(t) {
         this.options = t;
-        ((this.childProcess = t.childProcess ?? f$),
-            (this.mintSocketPath = t.mintSocketPath ?? m$),
-            (this.healthProbe = t.healthProbe ?? g$),
-            (this.startupTimeoutMs = t.startupTimeoutMs ?? w$),
-            (this.shutdownTimeoutMs = t.shutdownTimeoutMs ?? v$),
-            (this.logger = t.logger ?? Pe("windows-cua-helper-host")),
-            (this.childLifecycle = new sy(this.logger)),
-            (this.authority = (t.mintPluginAuthority ?? Eae)()));
+        ((this.childProcess = t.childProcess ?? DEFAULT_WINDOWS_FORK_DRIVER),
+            (this.mintSocketPath = t.mintSocketPath ?? DEFAULT_WINDOWS_MINT_SOCKET_PATH),
+            (this.healthProbe = t.healthProbe ?? DEFAULT_WINDOWS_PROBE_HEALTH),
+            (this.startupTimeoutMs = t.startupTimeoutMs ?? DEFAULT_WINDOWS_HEALTH_TIMEOUT_MS),
+            (this.shutdownTimeoutMs = t.shutdownTimeoutMs ?? DEFAULT_WINDOWS_STOP_TIMEOUT_MS),
+            (this.logger = t.logger ?? createScopedLogger("windows-cua-helper-host")),
+            (this.childLifecycle = new WindowsCuaChildLifecycle(this.logger)),
+            (this.authority = (t.mintPluginAuthority ?? defaultMintAuthority)()));
     }
     options;
     static { }
@@ -190,7 +190,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
     get pluginAuthority() {
         return this.handle ? this.authority : null;
     }
-    waitForTransport(t = w$) {
+    waitForTransport(t = DEFAULT_WINDOWS_HEALTH_TIMEOUT_MS) {
         if (this.handle)
             return Promise.resolve({
                 socketPath: this.handle.socketPath,
@@ -277,7 +277,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
         });
         return ((this.restartPreservingTransportInFlight = r), r);
     }
-    async checkHealth(t = v$) {
+    async checkHealth(t = DEFAULT_WINDOWS_STOP_TIMEOUT_MS) {
         let n = this.handle;
         if (!n)
             throw new Error("Windows Computer Use Helper is not running");
@@ -335,20 +335,30 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
                 this.invalidateTransportReady());
     }
     startGeneration(t, n) {
-        let r = ++this.nextGeneration, o = n?.socketPath ?? this.mintSocketPath(), s = [this.options.runtime.entryPath, "--socket", o, "--parent-pid", String(process.pid)], a;
+        let r = ++this.nextGeneration, o = n?.socketPath ?? this.mintSocketPath(), 
+        // 官方 4.0.0 R3（startGeneration @ R3-L2968 区）：fork 参数末位恒带 --ghost-cursor-overlay（K7=rp）。
+        // 此前本仓缺此参数，Windows 产品链 ghost cursor 不开（spec §4.9 对齐 macOS 恒开）。
+        s = [
+            this.options.runtime.entryPath,
+            "--socket",
+            o,
+            "--parent-pid",
+            String(process.pid),
+            HELPER_GHOST_CURSOR_OVERLAY_ARG,
+        ], a;
         try {
             a = this.childProcess.fork(this.options.runtime.command, s, {
                 cwd: this.options.runtime.root,
                 env: {
                     ...process.env,
                     ...this.options.runtime.commandEnv,
-                    [p$]: this.options.runtime.addonPath,
+                    [WINDOWS_HELPER_ADDON_ENV]: this.options.runtime.addonPath,
                     ELECTRON_RUN_AS_NODE: "1",
                 },
             });
         }
         catch (c) {
-            let d = ay(c);
+            let d = asError(c);
             return (this.rejectTransportReady(d),
                 this.childLifecycle.logFailure(r, void 0, "fork", d),
                 Promise.reject(d));
@@ -358,7 +368,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
                 if (l)
                     return;
                 ((l = !0), p && clearTimeout(p));
-                let D = ay(C);
+                let D = asError(C);
                 ((this.handle = null),
                     this.rejectTransportReady(D),
                     (u.stopped = !0),
@@ -394,7 +404,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
             }, k = (C) => {
                 if (u.stopped || t !== this.externalStopEpoch || this.current?.id !== r)
                     return;
-                let A = h$(C);
+                let A = parseReadyMessage(C);
                 if (A !== "ignore") {
                     if (!A)
                         return f(new Error("Invalid Windows Computer Use Helper control message"), "malformed-message");
@@ -414,7 +424,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
                                         t !== this.externalStopEpoch ||
                                         this.current?.id !== r)
                                         return;
-                                    if (!y$(D, a.pid))
+                                    if (!isExactHealthPid(D, a.pid))
                                         return f(new Error("health-pid-mismatch"), "health-pid-mismatch");
                                     ((l = !0), p && clearTimeout(p));
                                     let U = {
@@ -470,7 +480,7 @@ export var Eae = () => Aae(16).toString("hex"), w$ = 3e4, v$ = 1e3, ep = class {
             await this.childLifecycle.terminate(t, n, this.shutdownTimeoutMs);
         }
         catch (r) {
-            throw ((this.terminationBlocker = ay(r)), r);
+            throw ((this.terminationBlocker = asError(r)), r);
         }
     }
     invalidateForExternalStop(t) {
@@ -533,13 +543,13 @@ var Wh = z.discriminatedUnion("kind", [
     })
         .strict(),
 ]);
-export function Tae(e) {
-    return new Ft(e, {
+export function mismatchError(e) {
+    return new PermissionBrokerError(e, {
         code: "version_mismatch",
     });
 }
-export function S$(e) {
-    let t = new Qu(e.socketPath, {
+export function createPipSessionClient(e) {
+    let t = new PermissionBrokerClient(e.socketPath, {
         // 还原错误修复（R10 token 模型退役）：authenticateParams 恒为 {role:"presentation"}，
         // 无 token 通道。官方证据：官方桌面宿主 out/host/index.js（官方 app.asar 提取，
         // 2,436,953 字节）字节偏移 @952535 `function z7(e){let t=new aw(e.socketPath,
@@ -574,10 +584,10 @@ export function S$(e) {
                 return await t.call(v, S);
             }
             catch (A) {
-                if (((k = A), A instanceof Ft && A.code === "version_mismatch"))
+                if (((k = A), A instanceof PermissionBrokerError && A.code === "version_mismatch"))
                     throw (p(A), A);
-                if (!(A instanceof Ft) || A.code !== "broker_unavailable" || C === n)
-                    throw (A instanceof Ft &&
+                if (!(A instanceof PermissionBrokerError) || A.code !== "broker_unavailable" || C === n)
+                    throw (A instanceof PermissionBrokerError &&
                         A.code === "broker_unavailable" &&
                         C === n &&
                         l({
@@ -596,11 +606,11 @@ export function S$(e) {
         if (s)
             return;
         let S = await u("pip_session_handshake", {
-            protocolVersion: Uh,
+            protocolVersion: PIP_SESSION_PROTOCOL_VERSION,
             runtimeId: CUA_PIP_SESSION_PROTOCOL,
         });
-        if (S.ready !== !0 || S.protocolVersion !== Uh || S.runtimeId !== CUA_PIP_SESSION_PROTOCOL) {
-            let k = Tae("PiP session handshake returned a different protocol/runtime; Auto-PiP is disabled");
+        if (S.ready !== !0 || S.protocolVersion !== PIP_SESSION_PROTOCOL_VERSION || S.runtimeId !== CUA_PIP_SESSION_PROTOCOL) {
+            let k = mismatchError("PiP session handshake returned a different protocol/runtime; Auto-PiP is disabled");
             throw (p(k), k);
         }
         s = !0;
@@ -628,8 +638,8 @@ export function S$(e) {
         },
     };
 }
-S$;
-export function Wi(e) {
+createPipSessionClient;
+export function eventLogContext(e) {
     return e.kind === "focus-changed"
         ? {
             kind: e.kind,

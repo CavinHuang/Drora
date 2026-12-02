@@ -27,6 +27,8 @@ function adaptApp2(app) {
     executable_path:
       executablePath && !isApplicationFrameHostPath(executablePath) ? executablePath : null,
     icon_png: app.icon_png ?? null,
+    // (pid, aumid) 拆分后身份来自具体 HWND；presentation 需要它才能往下传。
+    window_id: typeof app.window_id === "number" && app.window_id > 0 ? app.window_id : null,
   };
 }
 function adaptElement2(el) {
@@ -58,10 +60,158 @@ function adaptSnapshot2(snap) {
     elements: snap.elements.map(adaptElement2),
   };
 }
+// 还原自发行 bundle（官方 0.6.5 win32 entry :30227-30263）：把 frame surface
+// 枚举报告（enumerateSurfacesForFrame）接到快照上——surfaces（actual/presentation/
+// kind/relation/owner/layer/class_name + 身份增强 tid/start_time/generation/
+// producer）、independent_candidates、decorative_summaries；菜单域经
+// observeWindowsOperationMenus 产出 windows_operation_associations。ABI 缺失
+//（enumerateSurfacesForFrame 不可用 / rootHwnd 无效）返回 null，快照无 surface 域。
+function attachFrameSurfaceReport(native, pid, rootHwnd, adapted) {
+  if (
+    typeof native.enumerateSurfacesForFrame !== "function" ||
+    rootHwnd === null ||
+    !Number.isSafeInteger(rootHwnd) ||
+    rootHwnd <= 0
+  ) {
+    return null;
+  }
+  let report = null;
+  try {
+    report = native.enumerateSurfacesForFrame(pid, rootHwnd);
+  } catch {
+    return null;
+  }
+  if (!report || !Array.isArray(report.surfaces)) return null;
+  adapted.windows_operation_associations = observeWindowsOperationMenus(
+    native,
+    report,
+    rootHwnd,
+    currentWindowsOperationContext(),
+  );
+  const presentationWindowId = rootHwnd;
+  adapted.surfaces = report.surfaces
+    .filter((s) => Number.isSafeInteger(s.window_id) && s.window_id > 0)
+    .map((s) => ({
+      actual_window_id: s.window_id,
+      presentation_window_id: presentationWindowId,
+      surface_kind: s.surface_kind,
+      relation: s.relation,
+      owner_pid: s.pid,
+      bounds: s.bounds,
+      layer: s.layer,
+      class_name: s.class_name,
+      ...(s.relation === "operation_association"
+        ? {
+            operation_association: adapted.windows_operation_associations?.find(
+              (proof) => proof.candidate.window_id === s.window_id,
+            ),
+          }
+        : {}),
+    }));
+  for (const surface of adapted.surfaces) {
+    const context = native.frameWindowContext?.(surface.actual_window_id);
+    if (context?.pid === surface.owner_pid) {
+      if (context.tid) surface.owner_tid = context.tid;
+      if (context.process_start_time) surface.process_start_time = context.process_start_time;
+      if (context.window_generation) surface.window_generation = context.window_generation;
+      if (context.producer_id) surface.producer_id = context.producer_id;
+    }
+  }
+  adapted.independent_candidates = Array.isArray(report.independent_candidates)
+    ? report.independent_candidates
+    : [];
+  adapted.decorative_summaries = Array.isArray(report.decorative_summaries)
+    ? report.decorative_summaries
+    : [];
+  return report;
+}
 function windowsIdentityKey(value) {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   return trimmed.replace(/\//gu, "\\").toLowerCase();
+}
+// 还原自发行 bundle（官方 0.6.5 win32 entry :30265-30294）：复合抓图的 popup 选择。
+// 仅 owned_popup/menu_popup 且 bounds 与 root 相交的进 popups（layer 降序）；
+// 相离的记 gaps（reason=outside_root_bounds，不含进合成也不丢弃事实）。
+function selectCompositePopups(report, rootBounds) {
+  const popups = [];
+  const gaps = [];
+  if (!rootBounds) return { popups, gaps };
+  const [rx, ry, rw, rh] = rootBounds;
+  for (const surface of report.surfaces) {
+    if (surface.surface_kind !== "owned_popup" && surface.surface_kind !== "menu_popup") {
+      continue;
+    }
+    if (
+      !Number.isSafeInteger(surface.window_id) ||
+      surface.window_id <= 0 ||
+      !Number.isSafeInteger(surface.pid) ||
+      surface.pid <= 0 ||
+      !Array.isArray(surface.bounds) ||
+      surface.bounds.length !== 4 ||
+      !surface.bounds.every((part) => typeof part === "number" && Number.isFinite(part))
+    ) {
+      continue;
+    }
+    const [x, y, w, h] = surface.bounds;
+    if (x >= rx + rw || y >= ry + rh || x + w <= rx || y + h <= ry) {
+      gaps.push({ window_id: surface.window_id, reason: "outside_root_bounds" });
+      continue;
+    }
+    popups.push({
+      windowId: surface.window_id,
+      pid: surface.pid,
+      expectedBounds: [x, y, w, h],
+      layer: surface.layer,
+    });
+  }
+  popups.sort((a, b) => b.layer - a.layer);
+  return { popups, gaps };
+}
+// 还原自发行 bundle（官方 0.6.5 win32 entry :30296-30339）：合成截图回执组装。
+// root surface 块缺失即拒绝（合成图不可用）；popups 按 captured 顺序、gaps 合并
+// native gaps 与选择 gaps（去重）。method 字面量即 WSF 契约
+// root_wgc_plus_popup_wgc_premultiplied_composite。
+function buildScreenshotComposition(report, composited, selectionGaps) {
+  const byId = new Map<any, any>(report.surfaces.map((s) => [s.window_id, s]));
+  const entry = (windowId) => {
+    const surface = byId.get(windowId);
+    const captured = composited.captured.find((c) => c.window_id === windowId);
+    if (!captured || !surface) return null;
+    return {
+      window_id: windowId,
+      pid: captured.pid,
+      owner_bundle_id: captured.owner_bundle_id,
+      bounds: captured.bounds,
+      layer: surface.layer,
+      surface_kind: surface.surface_kind,
+      relation: surface.relation,
+    };
+  };
+  const rootSurface = report.surfaces.find((s) => s.surface_kind === "window");
+  const root = rootSurface ? entry(rootSurface.window_id) : null;
+  if (!root) {
+    throw elementUnavailable(
+      "capture_app: composite capture receipt is missing the root surface block; treat this raster as unusable and re-observe.",
+    );
+  }
+  const popups = [];
+  for (const captured of composited.captured) {
+    if (captured.window_id === rootSurface.window_id) continue;
+    const composed = entry(captured.window_id);
+    if (composed) popups.push(composed);
+  }
+  const gapIds = new Set(composited.gaps.map((g) => g.window_id));
+  const gaps = [
+    ...composited.gaps,
+    ...selectionGaps.filter((g) => !gapIds.has(g.window_id)),
+  ];
+  return {
+    method: "root_wgc_plus_popup_wgc_premultiplied_composite",
+    root,
+    popups,
+    gaps,
+  };
 }
 function windowsIdentitiesEqual(left, right) {
   const leftKey = windowsIdentityKey(left);
@@ -79,6 +229,21 @@ function readLiveApp(native, pid) {
     return native.applicationInfo(pid) ?? null;
   }
   return native.listApplications().find((app) => app.pid === pid) ?? null;
+}
+// 还原自官方 4.0.0 Windows 发行包（src/native/win.ts，台账 98）：已安装应用的别名键集——显示名、
+// 无启动参数时追加可执行文件基名（去扩展名）、有描述时追加描述。全部小写。
+function aliasKeysFor(app) {
+  const keys = [app.name.trim().toLowerCase()];
+  if (app.arguments?.trim()) return keys;
+  const target = app.target_path?.trim();
+  if (target) {
+    const withoutExtension = target.replace(/\.[^./\\]+$/u, "");
+    const base = withoutExtension.split(/[\\/]/u).pop() ?? "";
+    if (base) keys.push(base.toLowerCase());
+  }
+  const description = app.description?.trim();
+  if (description) keys.push(description.toLowerCase());
+  return [...new Set(keys)];
 }
 function createInstalledAppIndex(native) {
   let cache = null;
@@ -98,11 +263,26 @@ function createInstalledAppIndex(native) {
     inflight = pending;
     return pending;
   };
-  const pick2 = (apps, wanted) =>
-    apps.find((app) => app.name.trim().toLowerCase() === wanted) ?? null;
+  const aliasIndex = (apps) => {
+    const byAlias = /* @__PURE__ */ new Map();
+    for (const app of apps) {
+      for (const key of aliasKeysFor(app)) {
+        const bucket = byAlias.get(key) ?? [];
+        bucket.push(app);
+        byAlias.set(key, bucket);
+      }
+    }
+    return byAlias;
+  };
   return {
+    /** 缓存的安装清单（load 完成后）。displayNameFor 的数据源。 */
+    records() {
+      return load(false);
+    },
     /**
-     * 按显示名精确匹配（大小写无关）。故意不做模糊匹配 —— 拉起是有副作用的操作。
+     * 按别名集精确匹配（显示名或 exe 基名，大小写无关）。故意不做子串/模糊——
+     * 拉起是有副作用的操作。同别名命中多条记录时 fail-closed 抛错列出候选，
+     * 不静默择一启动（对齐 mac resolver 歧义返回 null 的口径）。
      *
      * `force` 由调用方决定何时重枚举：常见情况是"名字其实是窗口标题"，那时清单里
      * 本就没有它，每次 miss 都强制重枚举会让常见路径白付一次 ~340ms。只有在所有解析
@@ -111,7 +291,14 @@ function createInstalledAppIndex(native) {
     async find(name, force) {
       const wanted = name.trim().toLowerCase();
       if (!wanted) return null;
-      return pick2(await load(force), wanted);
+      const candidates = aliasIndex(await load(force)).get(wanted) ?? [];
+      if (candidates.length === 0) return null;
+      if (candidates.length > 1) {
+        throw elementUnavailable(
+          `app_ref.name ${JSON.stringify(name)} is ambiguous: it matched ${candidates.length} installed applications ${JSON.stringify(candidates.map((c) => ({ name: c.name, target_path: c.target_path })))}. Retry with the full Start-menu display name.`
+        );
+      }
+      return candidates[0] ?? null;
     },
   };
 }
@@ -248,154 +435,6 @@ function resolveTarget(native, appRef) {
 function adaptOutcome(o) {
   return { ok: o.ok, axError: o.axError };
 }
-// 还原自发行 bundle（官方 0.6.5 win32 entry :30227-30263）：把 frame surface
-// 枚举报告（enumerateSurfacesForFrame）接到快照上——surfaces（actual/presentation/
-// kind/relation/owner/layer/class_name + 身份增强 tid/start_time/generation/
-// producer）、independent_candidates、decorative_summaries；菜单域经
-// observeWindowsOperationMenus 产出 windows_operation_associations。ABI 缺失
-//（enumerateSurfacesForFrame 不可用 / rootHwnd 无效）返回 null，快照无 surface 域。
-function attachFrameSurfaceReport(native, pid, rootHwnd, adapted) {
-  if (
-    typeof native.enumerateSurfacesForFrame !== "function" ||
-    rootHwnd === null ||
-    !Number.isSafeInteger(rootHwnd) ||
-    rootHwnd <= 0
-  ) {
-    return null;
-  }
-  let report = null;
-  try {
-    report = native.enumerateSurfacesForFrame(pid, rootHwnd);
-  } catch {
-    return null;
-  }
-  if (!report || !Array.isArray(report.surfaces)) return null;
-  adapted.windows_operation_associations = observeWindowsOperationMenus(
-    native,
-    report,
-    rootHwnd,
-    currentWindowsOperationContext(),
-  );
-  const presentationWindowId = rootHwnd;
-  adapted.surfaces = report.surfaces
-    .filter((s) => Number.isSafeInteger(s.window_id) && s.window_id > 0)
-    .map((s) => ({
-      actual_window_id: s.window_id,
-      presentation_window_id: presentationWindowId,
-      surface_kind: s.surface_kind,
-      relation: s.relation,
-      owner_pid: s.pid,
-      bounds: s.bounds,
-      layer: s.layer,
-      class_name: s.class_name,
-      ...(s.relation === "operation_association"
-        ? {
-            operation_association: adapted.windows_operation_associations?.find(
-              (proof) => proof.candidate.window_id === s.window_id,
-            ),
-          }
-        : {}),
-    }));
-  for (const surface of adapted.surfaces) {
-    const context = native.frameWindowContext?.(surface.actual_window_id);
-    if (context?.pid === surface.owner_pid) {
-      if (context.tid) surface.owner_tid = context.tid;
-      if (context.process_start_time) surface.process_start_time = context.process_start_time;
-      if (context.window_generation) surface.window_generation = context.window_generation;
-      if (context.producer_id) surface.producer_id = context.producer_id;
-    }
-  }
-  adapted.independent_candidates = Array.isArray(report.independent_candidates)
-    ? report.independent_candidates
-    : [];
-  adapted.decorative_summaries = Array.isArray(report.decorative_summaries)
-    ? report.decorative_summaries
-    : [];
-  return report;
-}
-// 还原自发行 bundle（官方 0.6.5 win32 entry :30265-30294）：复合抓图的 popup 选择。
-// 仅 owned_popup/menu_popup 且 bounds 与 root 相交的进 popups（layer 降序）；
-// 相离的记 gaps（reason=outside_root_bounds，不含进合成也不丢弃事实）。
-function selectCompositePopups(report, rootBounds) {
-  const popups = [];
-  const gaps = [];
-  if (!rootBounds) return { popups, gaps };
-  const [rx, ry, rw, rh] = rootBounds;
-  for (const surface of report.surfaces) {
-    if (surface.surface_kind !== "owned_popup" && surface.surface_kind !== "menu_popup") {
-      continue;
-    }
-    if (
-      !Number.isSafeInteger(surface.window_id) ||
-      surface.window_id <= 0 ||
-      !Number.isSafeInteger(surface.pid) ||
-      surface.pid <= 0 ||
-      !Array.isArray(surface.bounds) ||
-      surface.bounds.length !== 4 ||
-      !surface.bounds.every((part) => typeof part === "number" && Number.isFinite(part))
-    ) {
-      continue;
-    }
-    const [x, y, w, h] = surface.bounds;
-    if (x >= rx + rw || y >= ry + rh || x + w <= rx || y + h <= ry) {
-      gaps.push({ window_id: surface.window_id, reason: "outside_root_bounds" });
-      continue;
-    }
-    popups.push({
-      windowId: surface.window_id,
-      pid: surface.pid,
-      expectedBounds: [x, y, w, h],
-      layer: surface.layer,
-    });
-  }
-  popups.sort((a, b) => b.layer - a.layer);
-  return { popups, gaps };
-}
-// 还原自发行 bundle（官方 0.6.5 win32 entry :30296-30339）：合成截图回执组装。
-// root surface 块缺失即拒绝（合成图不可用）；popups 按 captured 顺序、gaps 合并
-// native gaps 与选择 gaps（去重）。method 字面量即 WSF 契约
-// root_wgc_plus_popup_wgc_premultiplied_composite。
-function buildScreenshotComposition(report, composited, selectionGaps) {
-  const byId = new Map<any, any>(report.surfaces.map((s) => [s.window_id, s]));
-  const entry = (windowId) => {
-    const surface = byId.get(windowId);
-    const captured = composited.captured.find((c) => c.window_id === windowId);
-    if (!captured || !surface) return null;
-    return {
-      window_id: windowId,
-      pid: captured.pid,
-      owner_bundle_id: captured.owner_bundle_id,
-      bounds: captured.bounds,
-      layer: surface.layer,
-      surface_kind: surface.surface_kind,
-      relation: surface.relation,
-    };
-  };
-  const rootSurface = report.surfaces.find((s) => s.surface_kind === "window");
-  const root = rootSurface ? entry(rootSurface.window_id) : null;
-  if (!root) {
-    throw elementUnavailable(
-      "capture_app: composite capture receipt is missing the root surface block; treat this raster as unusable and re-observe.",
-    );
-  }
-  const popups = [];
-  for (const captured of composited.captured) {
-    if (captured.window_id === rootSurface.window_id) continue;
-    const composed = entry(captured.window_id);
-    if (composed) popups.push(composed);
-  }
-  const gapIds = new Set(composited.gaps.map((g) => g.window_id));
-  const gaps = [
-    ...composited.gaps,
-    ...selectionGaps.filter((g) => !gapIds.has(g.window_id)),
-  ];
-  return {
-    method: "root_wgc_plus_popup_wgc_premultiplied_composite",
-    root,
-    popups,
-    gaps,
-  };
-}
 export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
   // 还原自发行 bundle（官方 0.6.5 win32 entry :30555）：源级 instrument——mutations
   // 集方法经 windows-operation-request 的 Proxy（操作关联守卫 + evidence 采集），
@@ -404,29 +443,58 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
   if (!native.isInteractiveSession()) {
     return null;
   }
-  // 还原自发行 bundle（官方 0.6.5 win32 entry :30724-30725）：元素强引用桥——
-  // token（ref 字符串）→ 原生 element 句柄（winAxElementFromToken）与释放
-  //（winAxElementRelease）。additive ABI：缺导出为 undefined，UIA 梯/读回链
-  //（axReadOnly element_perform_action/element_set_value）判能力缺失走降级。
-  const winAxElementFromToken =
-    typeof native.winAxElementFromToken === "function" ? (ref) => native.winAxElementFromToken(ref) : void 0;
-  const winAxElementRelease =
-    typeof native.winAxElementRelease === "function" ? (element) => native.winAxElementRelease(element) : void 0;
+  const installedIndex = createInstalledAppIndex(native);
+  // 还原自官方 4.0.0 Windows 发行包（src/native/win.ts，台账 98）：已安装应用清单 → 显示名回填。
+  // 解析序：AUMID 精确 → 可执行路径精确（唯一且无启动参数时取 name，否则取 description）→ 无 AUMID 时
+  // 按打包应用族（packagedAppMatchesExe）匹配且唯一才取。全部落空返回 null，app.name 维持窗口枚举名。
+  const displayNameFor = async (app) => {
+    const records: any = await installedIndex.records();
+    if (records.length === 0) return null;
+    const aumid = app.aumid?.trim().toLowerCase();
+    if (aumid) {
+      const byAumid = records.find((record2) => record2.aumid?.trim().toLowerCase() === aumid);
+      if (byAumid) return byAumid.name;
+    }
+    const exe = windowsIdentityKey(app.executable_path ?? app.bundle_id);
+    if (exe) {
+      const byTarget = records.filter(
+        (record2) => windowsIdentitiesEqual(record2.target_path, exe)
+      );
+      const labelEligible = byTarget.length === 1 && !byTarget[0].arguments?.trim();
+      if (labelEligible && byTarget[0].name.trim()) return byTarget[0].name;
+      const described = byTarget.find((record2) => record2.description?.trim());
+      if (described?.description?.trim()) return described.description.trim();
+      if (!aumid) {
+        const names = [
+          ...new Set(
+            records.flatMap((record2) => {
+              const recordAumid = record2.aumid?.trim();
+              return recordAumid && packagedAppMatchesExe(recordAumid, exe) ? [record2.name.trim()] : [];
+            })
+          )
+        ].filter((name: any) => name.length > 0);
+        if (names.length === 1) return names[0];
+      }
+    }
+    return null;
+  };
   const iconCache = /* @__PURE__ */ new Map();
   const enrichPresentation = async (app) => {
     const adapted = adaptApp2(app);
-    if (typeof native.applicationIconPngAsync !== "function") return adapted;
-    const key = adapted.aumid?.trim().toLowerCase() || adapted.executable_path?.toLowerCase();
-    if (!key) return adapted;
+    const displayName = await displayNameFor(adapted);
+    const named = displayName ? { ...adapted, name: displayName } : adapted;
+    if (typeof native.applicationIconPngAsync !== "function") return named;
+    const key = named.aumid?.trim().toLowerCase() || named.executable_path?.toLowerCase();
+    if (!key) return named;
     let icon = iconCache.get(key);
     if (!icon) {
-      icon = native.applicationIconPngAsync(app.pid).catch(() => null);
+      // 官方 4.0.0 契约为双参 (pid, window_id)：窗口级图标（同一应用多窗口可各取各的 HWND HICON）。
+      icon = native.applicationIconPngAsync(app.pid, named.window_id ?? void 0).catch(() => null);
       iconCache.set(key, icon);
       if (iconCache.size > 256) iconCache.delete(iconCache.keys().next().value);
     }
-    return { ...adapted, icon_png: await icon };
+    return { ...named, icon_png: await icon };
   };
-  const installedIndex = createInstalledAppIndex(native);
   const sleep = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms));
   const resolveTargetForRead = async (appRef) => {
     const requestedName = appRef.name?.trim() ?? "";
@@ -529,8 +597,16 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
     if (windowId === void 0) {
       return { windowId: void 0, minimized: false };
     }
-    const readWindow = () =>
-      (native.listWindows(pid) ?? []).find((w) => w.window_id === windowId) ?? null;
+    // 还原自官方 4.0.0（台账 98）：listWindows 未命中时回退 frameWindowContext——最小化窗口
+    // 不在 listWindows 列表里但上下文仍可读；pid 不符视为不是该窗口。
+    const readWindow = () => {
+      const listed = (native.listWindows(pid) ?? []).find((window) => window.window_id === windowId);
+      if (listed) return listed;
+      const context = native.frameWindowContext?.(windowId);
+      return context?.pid === pid && context.minimized
+        ? { window_id: windowId, minimized: true }
+        : null;
+    };
     let win = readWindow();
     if (win?.cloaked === true) {
       const aumid = provenAumid ?? aumidForWindow(pid, windowId);
@@ -562,15 +638,35 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
       minimized: win?.minimized === true,
     };
   };
+  // 还原自发行 bundle（官方 0.6.5 win32 entry :30724-30725）：元素强引用桥——
+  // token（ref 字符串）→ 原生 element 句柄（winAxElementFromToken）与释放
+  //（winAxElementRelease）。additive ABI：缺导出为 undefined，UIA 梯/读回链
+  //（axReadOnly element_perform_action/element_set_value）判能力缺失走降级。
+  // 官方 4.0.0 的声明位置在 source 对象之前（台账 98 对齐）。
+  const winAxElementFromToken =
+    typeof native.winAxElementFromToken === "function" ? (ref) => native.winAxElementFromToken(ref) : void 0;
+  const winAxElementRelease =
+    typeof native.winAxElementRelease === "function" ? (element) => native.winAxElementRelease(element) : void 0;
   // any：elementScroll 桥在对象字面量之后按能力探测 attach（官方 31073-31076 形态）。
   const source: any = {
     listApplications: async () =>
       Promise.all(native.listApplications().slice(0, 128).map(enrichPresentation)),
     applicationInfo: async (appRef) => {
       const pid = (await resolveTargetForRead(appRef))?.pid ?? null;
-      if (pid === null) return null;
-      const info = native.applicationInfo?.(pid);
-      return info ? enrichPresentation(info) : null;
+      const info = pid === null ? null : native.applicationInfo?.(pid);
+      if (!info) {
+        // 还原自官方 4.0.0（台账 98）：listApplications 未列出的子进程（如多进程应用的子窗口归属）
+        // 回退 processExecutablePath 取身份；bundle_id 不符则视为不是该应用。
+        const childPid = appRef.pid;
+        const executable =
+          typeof childPid === "number" && Number.isSafeInteger(childPid) && childPid > 0
+            ? native.processExecutablePath?.(childPid)
+            : null;
+        return executable && (!appRef.bundle_id || windowsIdentitiesEqual(executable, appRef.bundle_id))
+          ? enrichPresentation({ pid: childPid, bundle_id: executable, name: "", active: false })
+          : null;
+      }
+      return enrichPresentation(info);
     },
     applicationInfoByAumid:
       typeof native.applicationInfoByAumid === "function"
@@ -833,10 +929,10 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
           }
         }
       }
-      // 官方 0.6.5 win entry :30901-30924 此处有 displayNameFor 段（installed-index
-      // 别名索引回填 app.name）。我方 installedIndex 为早期还原版（无 records()/
-      // displayNameFor，属 installed-index 别名域，非本批 delivery/provenance/uia/
-      // composite 机械域），该段不在此批还原，app.name 维持窗口枚举名。
+      // 还原自官方 4.0.0（台账 98）：已安装应用清单的显示名回填 app.name（如「记事本」而非
+      // 窗口标题）。解析失败保持窗口枚举名。
+      const snapshotDisplayName = await displayNameFor(adapted.app);
+      if (snapshotDisplayName) adapted.app.name = snapshotDisplayName;
       if (!includeScreenshot || !sourceOptions.captureWindowPngVerified) {
         return adapted;
       }
@@ -1034,11 +1130,13 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
       const length = textRange ? textRange[1] : 0;
       return adaptOutcome(native.selectText(ref, start, length));
     },
-    // 还原自官方发行 bundle（win32 0.6.5 dist/windows-helper.js:31044-31053）：
-    // 元素 → 宿主根窗接缝。falsy 且 ref 带 :generation:\d+ 后缀（强引用代际标记）
-    // 时抛 elementUnavailable(window_identity_unverified)——宁可拒绝也不把 nullptr
-    // 宿主喂给后续派发。消费方：axReadOnly.ts 的 element 诊断（:308）与
-    // element_set_value strategy=event 的 windowId（:875）。
+    // 元素强引用桥（additive ABI：旧 addon 缺导出时为 undefined，
+    // 调用方按能力缺失 fail-closed）。
+    winAxElementFromToken,
+    winAxElementRelease,
+    // 元素 → 宿主根窗接缝。此前声明在 AxReadOnlySource 却未接线，broker 的
+    // `?? 0` 回退把 nullptr 喂给 set_value/pattern 守卫，两层守卫整体空转
+    // （13 格焦点违规根因之一，2026-10-19 矩阵取证）。
     elementWindowId: native.getWindowId
       ? (ref) => {
           const host = native.getWindowId(ref);
@@ -1051,18 +1149,15 @@ export function createAxWinReadOnlySource(native, sourceOptions: any = {}) {
           return host;
         }
       : void 0,
-    // 还原自发行 bundle（官方 0.6.5 win32 entry :31039-31072，定义 :30724-30725）：
-    // 元素强引用桥与 UIA 梯/读回/classify/postMessage 元素级桥（全部 additive——
-    // native 缺导出时 undefined，消费方按能力缺失降级：element_set_value 裸写、
-    // element_perform_action 退回同步 elementPerformAction、type_text 无后台插入）。
-    winAxElementFromToken,
-    winAxElementRelease,
     elementDispatchWindowId: native.getDispatchWindowId
       ? (ref) => native.getDispatchWindowId(ref)
       : void 0,
+    // 此接线曾遗漏，导致 broker 永远退回同步动作，shield 与超时门闩均未生效。
     elementPatternCallAsync: native.elementPatternCallAsync
       ? (element, host, pattern) => native.elementPatternCallAsync(element, host, pattern)
       : void 0,
+    // 读回裁决原语（additive：旧 addon 缺导出时 undefined，读回降级为
+    // 兼容路径——element_set_value 裸写、type(event) 无元素读回）。
     setValueReadbackAsync: native.setValueReadbackAsync
       ? (element, host, value) => native.setValueReadbackAsync(element, host, value)
       : void 0,

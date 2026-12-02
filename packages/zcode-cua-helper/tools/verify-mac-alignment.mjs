@@ -4,7 +4,7 @@
 //   --fast：跳过 .app 重建（复用上一次产物）。
 // 串行执行各段验收，任一失败即非零退出；跳过段逐条打印原因并在末行计数，不计入通过
 // （2026-11-25：addon 溯源门基线改定版产物、embeddedBuildId 对象改我方构建产物、
-// 双 broker parity 移出阻断路径，spec §四.3-5）。
+// 双 broker parity 移出阻断路径，spec §四.3-5；2026-11-30：5b 段接入 Helper JS 静态对照，台账 94）。
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -138,12 +138,90 @@ runSettled("launch contract (R10 版)", process.execPath, [
   builtApp,
 ]);
 
-// 6. 双 broker parity：已移出阻断路径（spec §四.3 状态，2026-11-25）。harness 仍以 R10 退役的
-//    token-file 配方拉起 broker、行为锚是 3.11.2、场景零与形态锚断言钉在官方字节与 3.14.3——
-//    本机实跑 4 MATCH / 96 DIFF，全是口径漂移而非产品回归。要看现状直接跑
-//    tools/parity-mac-helper.mjs（如实报 DIFF）。这里显式记跳过，不计入通过。
-skipped.push("dual-broker parity（harness 漂移待处置：仍用 R10 已退役的 token 链、行为锚 3.11.2）");
-console.log("[SKIP] dual-broker parity（harness 漂移待处置，见 spec §四.3；不计入通过）\n");
+// 5b. Helper JS 静态对照（spec §四.3 静态段，台账 94）：本仓 Helper 源码按 build-cua-helper-app.mjs 同样的
+//     esbuild 选项打成非压缩 bundle，与官方 4.0.0 Helper SEA 载荷逐模块做规范化 token 对照；非 EQUAL 的自有
+//     模块必须登记在 tools/parity-helper-js-baseline.json 且指纹一致。本机没有官方发行包时工具打 [SKIP]
+//     并以 0 退出（CI 无此前提）——这里如实记跳过，不计入通过。只打印汇总行，逐模块清单直接跑工具看。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs")], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  const stdout = result.stdout ?? "";
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
+    console.log(`\n[FAIL] helper js static parity (${seconds}s)\n`);
+    process.exit(1);
+  }
+  if (/^\[SKIP\]/m.test(stdout)) {
+    skipped.push("helper js static parity（本机无官方 Helper 发行包）");
+    console.log(`[SKIP] ${stdout.trim()}\n`);
+  } else {
+    console.log(
+      `${stdout
+        .split("\n")
+        .filter((line) => /^自有模块：|^第三方模块 |静态对照通过/.test(line))
+        .join("\n")}\n`,
+    );
+    console.log(`[PASS] helper js static parity (${seconds}s)\n`);
+  }
+}
+
+// 5c. Helper JS 静态对照——Windows 发行包入口（台账 98）：参照物换成官网 ZCode-<ver>-win-{arm64,x64}.exe 解包出的
+//     resources/tools/cua-helper/dist/windows-helper.js（明文 ESM，arm64 与 x64 逐字节相同），本仓入口换成
+//     src/windows-helper.ts（build.mjs 同选项）。Windows 专属模块（native/win.js、broker/server/windowsSystemSurface.js）
+//     只在这条入口下装配，基线独立为 tools/parity-helper-js-windows-baseline.json。本机没有解包产物时同样 [SKIP]。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs"), "--windows"], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  const stdout = result.stdout ?? "";
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
+    console.log(`\n[FAIL] helper js static parity (windows) (${seconds}s)\n`);
+    process.exit(1);
+  }
+  if (/^\[SKIP\]/m.test(stdout)) {
+    skipped.push("helper js static parity windows 入口（本机无官网 Windows 包解包产物）");
+    console.log(`[SKIP] ${stdout.trim()}\n`);
+  } else {
+    console.log(
+      `${stdout
+        .split("\n")
+        .filter((line) => /^官方 Helper |^自有模块：|^第三方模块 |静态对照通过/.test(line))
+        .join("\n")}\n`,
+    );
+    console.log(`[PASS] helper js static parity windows 入口 (${seconds}s)\n`);
+  }
+}
+
+// 6. Helper 动态对照（spec §四.3 动态段，2026-12-01 落地：tools/parity-helper-wire.mjs）。
+//    段 A 启动门两侧对照（官方 4.0.0 Helper 与本仓产物用同一产品发射向量 --launcher-pid 1 拉起，两侧都必须
+//    fail-closed，退出码／stderr／exit-log JSONL 形态一致）；段 B wire 矩阵只跑本仓 Helper（产品分发 profile，
+//    逃生旗放行未签名测试进程），期望值从官方 SEA 载荷解析（IPC 版本、invalid_request 文案、43 方法表、
+//    version_mismatch 文案）。官方 Helper 的 wire 面本身不可质询：peer 门只放行 Team 8A5X4JJ39T 签名对端
+//    （发行形态硬边界）。本机没有官方发行包时段 A 记 SKIP、段 B 用回退期望值冒烟。
+{
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-wire.mjs")], {
+    cwd: packageRoot,
+    stdio: "inherit",
+    env: { ...process.env },
+  });
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  if (result.status !== 0) {
+    console.log(`\n[FAIL] helper wire parity (${seconds}s)\n`);
+    process.exit(1);
+  }
+  console.log(`\n[PASS] helper wire parity (${seconds}s)\n`);
+}
 
 console.log(
   `mac CUA 对齐验收通过 ✓（通过段之外跳过 ${skipped.length} 段${skipped.length ? "：" + skipped.join("；") : ""}）`,

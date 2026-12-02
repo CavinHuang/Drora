@@ -13,7 +13,10 @@
 //   G6 hit-test 并发指引 @85360793（uia_ 前缀 reason 族）
 // 运行：node test/r8-input-guards.mjs（需先 tsc -p tsconfig.json 产出 dist）。
 import { strict as assert } from "node:assert";
-import { createElectronInputHandlers, windowsForegroundWindowGate } from "../dist/broker/server/electronInputHandlers.js";
+import { createElectronInputHandlers } from "../dist/broker/server/electronInputHandlers.js";
+// 官方 4.0.0 Helper SEA 把 windowsForegroundWindowGate 拆到了 broker/server/windowsInputDispatch.js
+// （electronInputHandlers 只 import 不再导出），随官方改引新模块（台账 94）。
+import { windowsForegroundWindowGate } from "../dist/broker/server/windowsInputDispatch.js";
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const APP = { pid: 4242, bundle_id: "com.example.app", name: "Example", active: true };

@@ -12,6 +12,7 @@ import { createElectronDisplayTopology } from "./electronDisplayTopology.js";
 import {
   createElectronInputHandlers,
   replaceTextValueWithVerifiedInput,
+  tryResolvePointerAppPid,
 } from "./electronInputHandlers.js";
 import {
   FAIL_CLOSED_REASON,
@@ -176,6 +177,7 @@ function buildStableAppFrameSurfaceSet(snapshot, before, after) {
 // layer 排序组集，并回填快照 surface 域的身份增强（tid/start_time/generation/
 // producer/operation_association）。两者皆无（mac 或无截图）返回 {}，surface 事实
 // 不虚构。
+var MAC_BACKGROUND_WINDOW_SETTLE_ATTEMPTS = 30;
 function buildWindowsAppFrameSurfaceSet(snapshot) {
   const composition = snapshot.screenshot_composition;
   if (!composition && snapshot.windows_capture_root) {
@@ -261,7 +263,6 @@ function buildWindowsAppFrameSurfaceSet(snapshot) {
     },
   };
 }
-var MAC_BACKGROUND_WINDOW_SETTLE_ATTEMPTS = 30;
 function hasOnscreenWindow(windows) {
   return Array.isArray(windows) && windows.some((window) => window?.onscreen !== false);
 }
@@ -616,7 +617,10 @@ export function createElectronNativeBackend(options) {
         // paste_provided 诊断的 reader_* 字段按方案记档不在本批（paste reader 钉扎
         // 待官方语义生效证据再随线）。
         return await runPasteSerial(async () => {
-          const begun = await providedPaste.begin(text, format);
+          // 还原自官方 4.0.0 Helper SEA（electronNativeBackend.js）：begin 的第三参是读取方 pid——
+          // 由 app_ref 解析出的应用身份；mac addon 的 pasteboardBeginProvidedPaste 只校验前两参，补第三参无行为风险。
+          const readerIdentity = params.app_ref ? await tryResolvePointerAppPid(axSource, params.app_ref, "paste") : null;
+          const begun = await providedPaste.begin(text, format, readerIdentity?.pid);
           if (!begun.ok) {
             throw new BrokerError(
               "internal",
@@ -644,7 +648,13 @@ export function createElectronNativeBackend(options) {
                 reads: read.reads,
                 reads_before_dispatch: read.readsBeforeDispatch ?? null,
                 hold_ms: read.holdMs ?? null,
+                // 读取方核验回执（Windows WM_RENDERFORMAT）：谁是读者、几次被拒、
+                // 几次无法核验——排障读取方核验链的唯一窗口。
+                reader_pid: read.readerPid ?? null,
+                refused_reads: read.refusedReads ?? null,
+                unverified_reads: read.unverifiedReads ?? null,
                 dispatch_marked: marked,
+                expected_reader_pid: readerIdentity?.pid ?? null,
                 format,
                 text_utf16_units: text.length,
                 key_post_ms: keyPostedAt - dispatchedAt,
@@ -785,6 +795,7 @@ export function createElectronNativeBackend(options) {
             return x >= dx && y >= dy && x + width <= dx + dw && y + height <= dy + dh;
           });
           const display = containing.length === 1 ? containing[0] : null;
+          // win32 分支走 buildWindowsAppFrameSurfaceSet（windows_capture_root / screenshot_composition 两源，见函数头）。
           const captureSurfaceEvidence =
             brokerInfo.platform === "darwin"
               ? buildStableAppFrameSurfaceSet(
@@ -793,9 +804,7 @@ export function createElectronNativeBackend(options) {
                   captureScreenshotWindows(adapter, topologyDesktopBounds(after.entries)),
                 )
               : brokerInfo.platform === "win32"
-                ? // 还原自官方 :28729-28731：win32 走 buildWindowsAppFrameSurfaceSet
-                  //（windows_capture_root / screenshot_composition 两源，见函数头）。
-                  buildWindowsAppFrameSurfaceSet(snapshot)
+                ? buildWindowsAppFrameSurfaceSet(snapshot)
                 : {};
           return {
             coordinate_contract: "frame_pixel_projection_v1",

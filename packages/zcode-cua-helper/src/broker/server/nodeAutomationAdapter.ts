@@ -211,9 +211,6 @@ export function createNodeAutomationAdapter(options) {
   const pasteboardFinishProvidedPaste = wrapOptionalNativeMethod(
     native.pasteboardFinishProvidedPaste,
   );
-  const readClipboardTextAsync = wrapOptionalNativeMethod(native.readClipboardTextAsync);
-  const dpiAwarenessInfo = wrapOptionalNativeMethod(native.dpiAwarenessInfo);
-  const writeClipboardTextAsync = wrapOptionalNativeMethod(native.writeClipboardTextAsync);
   let nativeClipboardSessionReady = false;
   if (platform2 === "win32" && typeof native.isInteractiveSession === "function") {
     try {
@@ -239,6 +236,9 @@ export function createNodeAutomationAdapter(options) {
         nativeClipboardSessionReady &&
         hasProvidedPasteExports &&
         typeof pasteboardMarkProvidedPasteDispatched === "function";
+  const readClipboardTextAsync = wrapOptionalNativeMethod(native.readClipboardTextAsync);
+  const dpiAwarenessInfo = wrapOptionalNativeMethod(native.dpiAwarenessInfo);
+  const writeClipboardTextAsync = wrapOptionalNativeMethod(native.writeClipboardTextAsync);
   const hasNativeClipboard =
     platform2 === "win32" &&
     nativeClipboardSessionReady &&

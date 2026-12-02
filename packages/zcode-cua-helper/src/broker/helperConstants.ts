@@ -1,4 +1,7 @@
+// 常量声明顺序随官方 4.0.0 Helper SEA（packages/zcode-cua/dist/broker/helperConstants.js，
+// 载荷偏移见 specs/mac-cua-helper-app-alignment.md §九）；取值是 Drora 身份（specs/drora-rename.md 豁免 2）。
 export var HELPER_APP_NAME = "Drora Computer Use.app";
+export var DEV_HELPER_APP_NAME = "Drora Computer Use Dev.app";
 export var HELPER_DISPLAY_NAME = "Drora Computer Use";
 export var HELPER_BUNDLE_ID = "dev.drora.cua-helper";
 var DEV_CUA_HELPER_BUNDLE_ID = "dev.drora.cua-helper.dev";
@@ -6,8 +9,9 @@ export var CUA_HELPER_BUNDLE_IDS = /* @__PURE__ */ new Set([
   HELPER_BUNDLE_ID,
   DEV_CUA_HELPER_BUNDLE_ID,
 ]);
-export var HELPER_ADDON_ENV = "ZCODE_CUA_HELPER_ADDON";
-export var DEV_HELPER_APP_NAME = "Drora Computer Use Dev.app";
+export function isCuaHelperBundleId(bundleId) {
+  return typeof bundleId === "string" && CUA_HELPER_BUNDLE_IDS.has(bundleId);
+}
 export var HELPER_TEAM_ID = "8A5X4JJ39T";
 export var CUA_HELPER_INSTALL_VARIANT_ENV = "ZCODE_CUA_HELPER_INSTALL_VARIANT";
 export var CUA_HELPER_INSTALL_VARIANTS = ["stable", "preview", "dev-desktop", "standalone"];
@@ -26,11 +30,9 @@ export var HELPER_GHOST_CURSOR_OVERLAY_ARG = "--ghost-cursor-overlay";
 export var HELPER_BACKGROUND_MODE_ARG = "--background-mode";
 export var HELPER_PIP_MODE_ARG = "--pip-mode";
 export var HELPER_PIP_LIVE_PROBE_ARG = "--pip-live-probe";
+export var HELPER_ADDON_ENV = "ZCODE_CUA_HELPER_ADDON";
 export var HELPER_GHOST_CURSOR_CAPTURE_ARG = "--ghost-cursor-capture";
 export var HELPER_PERMISSION_REQUEST_DEADLINE_ARG = "--permission-request-deadline-epoch-ms";
 export var HELPER_PERMISSION_REQUEST_CANCEL_FILE_ARG = "--permission-request-cancel-file";
 export var HELPER_PERMISSION_PREFLIGHT_ARG = "--permission-preflight";
 export var HELPER_PERMISSION_PREFLIGHT_RESULT_FILE_ARG = "--permission-preflight-result-file";
-export function isCuaHelperBundleId(bundleId) {
-  return typeof bundleId === "string" && CUA_HELPER_BUNDLE_IDS.has(bundleId);
-}

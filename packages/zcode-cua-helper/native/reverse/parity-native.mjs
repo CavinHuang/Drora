@@ -12,6 +12,7 @@ import process from "node:process";
 
 // 对照原版:优先 AX_NATIVE_ORIG 环境变量,其次本机发行物,最后回退入库副本
 // (build/Release/ax_native.node 与发行物字节一致,CI 上以入库副本为基准)。
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve as pathResolve } from "node:path";
 const shippedCopy = pathResolve(import.meta.dirname, "../../../build/Release/ax_native.node");
@@ -19,7 +20,9 @@ const ORIG =
   process.env.AX_NATIVE_ORIG ??
   "D:/software/zcode/resources/tools/cua-helper/build/Release/ax_native.node";
 const ORIG_FINAL = existsSync(ORIG) ? ORIG : shippedCopy;
-const REBUILT = "./build/Release/ax_native_win.node";
+const REBUILT = process.env.AX_NATIVE_REBUILT
+  ? pathResolve(process.env.AX_NATIVE_REBUILT)
+  : pathResolve(import.meta.dirname, "./build/Release/ax_native_win.node");
 const base = pathToFileURL(import.meta.dirname + "/").href;
 const req = createRequire(base);
 
@@ -111,10 +114,21 @@ const shape = (v) =>
     orig.isScreenCaptureSupported() === rest.isScreenCaptureSupported(),
   );
   check("screenCaptureStatus", orig.screenCaptureStatus() === rest.screenCaptureStatus());
-  check(
-    "dpiAwarenessInfo",
-    JSON.stringify(orig.dpiAwarenessInfo()) === JSON.stringify(rest.dpiAwarenessInfo()),
-  );
+  // 修复：SetProcessDpiAwarenessContext 是进程级一次性调用。原实现在同一 node 进程里先
+  // 加载 orig 再加载 rest，orig 抢占进程级 DPI 锁定（scope:"process"）后，rest 同进程再次
+  // 调用必然 ERROR_ACCESS_DENIED 回退到线程级（scope:"thread"），造成测试污染假红（台账 98）。
+  // 改为各起独立干净子进程读取 dpiAwarenessInfo，与 parity-native-matrix.mjs 隔离口径一致。
+  {
+    const probeDpi = (addonPath) =>
+      execFileSync(
+        process.execPath,
+        ["-e", "const a=require(process.argv[1]);process.stdout.write(JSON.stringify(a.dpiAwarenessInfo()))", addonPath],
+        { encoding: "utf8" },
+      );
+    const origDpi = probeDpi(ORIG_FINAL);
+    const restDpi = probeDpi(REBUILT);
+    check("dpiAwarenessInfo", origDpi === restDpi, `orig=${origDpi} rest=${restDpi}`);
+  }
   check(
     "startupError",
     JSON.stringify(orig.startupError()) === JSON.stringify(rest.startupError()),

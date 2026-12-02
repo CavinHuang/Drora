@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "official": {
+    "sha256": "df1923cb7d58af6e220df99ce84c7520f9969e0faceb515891b631c13d492b97",
+    "size": 111837440,
+    "version": "4.0.0",
+    "buildId": "pipeline-347905-3bc8a247"
+  },
+  "modules": {
+    "broker/server/helperAddonLoader.js": {
+      "verdict": "DIFF",
+      "category": "intentional",
+      "reason": "darwin 开发态 addon 解析回退（IN_TREE_ADDON_REL_DARWIN + resolveDarwinRepoAddonPath）：官方只认打包路径，跟随官方会让仓库内开发态取不到 mac addon，属会丢本仓特性；spec §五／§九",
+      "fingerprint": "84403252937d1786de56dab9c769a3d7edf9b7ffc8538e1ee7f51c77510de2fa"
+    },
+    "helper-sea-entry.js": {
+      "verdict": "DIFF",
+      "category": "packaging",
+      "reason": "SEA 入口装配差：本仓入口多 createRequire／path／url／process 四个 require 头，构建期常量用 typeof < \"u\" 守卫（tsc 直出的 ESM dist 与测试不经 esbuild define 也要能跑），版本回落字面量 3.11.2；spec §五「打包」",
+      "fingerprint": "2484f8dd6a6ed9ceb2261b76508d85200072c76a3aafa3d3693aac432b2dd4b4"
+    },
+    "lib/load-sharp.js": {
+      "verdict": "DIFF",
+      "category": "build-profile",
+      "reason": "官方 bundle 多一行 var import_meta = { url: require(\"url\").pathToFileURL(process.execPath).href }：esbuild 任何版本都不生成这行（0.14–0.25 源码核对），是官方构建管线注入；本仓源码写 import.meta.url，esbuild cjs 输出成 import_meta = {}，第二解析基被过滤，落到第三基 __filename（SEA 下＝process.execPath，同一文件，解析目录相同）；照抄 require 字面量会让 tsc 直出的 ESM dist 在模块求值时 ReferenceError（require 未定义）。解析基集合已与官方 4.0.0 相同（5 基）",
+      "fingerprint": "28ad8823faf48ff6a5479a4f2264b2cc108b84f8b1f4e80b2589b1f4f28269eb"
+    }
+  }
+}

@@ -16,8 +16,8 @@ import process from "node:process";
 export var BROKER_SOCKET_ENV = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
 export var BROKER_SOCKET_FILENAME = "broker.sock";
 export var WINDOWS_NAMED_PIPE_PREFIX = "\\\\.\\pipe\\zcode-cua-helper-";
-export function resolveBrokerSocketPath(options?) {
-  const env = options?.env ?? process.env;
+export function resolveBrokerSocketPath(options: any = {}) {
+  const env = options.env ?? process.env;
   const explicit = env[BROKER_SOCKET_ENV];
   if (typeof explicit === "string" && explicit.trim().length > 0) {
     return explicit;
@@ -25,7 +25,7 @@ export function resolveBrokerSocketPath(options?) {
   if (process.platform === "win32") {
     return `${WINDOWS_NAMED_PIPE_PREFIX}default`;
   }
-  if (options?.dir) {
+  if (options.dir) {
     return join(options.dir, BROKER_SOCKET_FILENAME);
   }
   return join(brokerRuntimeDir(env), BROKER_SOCKET_FILENAME);
@@ -36,7 +36,7 @@ export var STALE_SOCKET_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
  * → darwin /tmp/zcode-cua-<uid> → 其余 ~/.zcode/cua-broker。
  * （还原自 payload dist/broker/socketPath.js）
  */
-export function brokerRuntimeDir(env = process.env) {
+export function brokerRuntimeDir(env) {
   const xdg = env.XDG_RUNTIME_DIR;
   if (typeof xdg === "string" && xdg.trim().length > 0) {
     return join(xdg, "zcode-cua");

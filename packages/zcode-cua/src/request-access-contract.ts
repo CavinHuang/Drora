@@ -4,8 +4,20 @@ import { z } from "zod";
 
 export const CUA_REQUEST_ACCESS_STATUS_META_KEY = "zcode.cua/request-access-status-v1";
 
-// zod schema 的 safeParse 结构与 request-access-contract.d.ts 的
-// CuaRequestAccessStatusSchema 接口逐字段兼容（error 为 ZodError extends Error）。
+// 开源占位包契约（a4b444514 request-access-contract.d.ts）里的两个类型名：status 的形状与 schema 的
+// safeParse 面。只做类型导出，运行时无产出；error 为 ZodError（extends Error），逐字段兼容。
+export interface CuaRequestAccessStatus {
+  schemaVersion: 1;
+  platform: "darwin";
+  grantOwner: string;
+  accessibility: "granted" | "stale" | "denied";
+  screenRecording: "unknown" | "granted" | "denied";
+}
+export interface CuaRequestAccessStatusSchema {
+  safeParse(input: unknown):
+    | { success: true; data: CuaRequestAccessStatus }
+    | { success: false; error: Error };
+}
 export var cuaRequestAccessStatusSchema = z
   .object({
     schemaVersion: z.literal(1),

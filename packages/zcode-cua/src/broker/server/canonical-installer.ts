@@ -1,11 +1,11 @@
-// oxlint-disable-file
-// 还原草稿：仅供继续手工重建参考，不参与编译
-import { Oh } from "./helper-verifier.js";
-import { qu } from "./helper-installer.js";
 
-// 还原草稿（块级切分，待手工修正导入与类型）
+import { createCuaHelperInstaller } from "./helperInstaller.js";
+import { defaultCuaHelperVerifierDependencies } from "./helperVerifier.js";// oxlint-disable-file
 
-export function k$(e) {
+
+
+
+export function normalizeCuaHelperArch(e) {
   switch (e.trim().toLowerCase()) {
     case "amd64":
     case "x86_64":
@@ -19,27 +19,27 @@ export function k$(e) {
   }
 }
 
-k$;
+normalizeCuaHelperArch;
 
-export function P$(e) {
-  return [...new Set(e.map(k$).filter(Boolean))];
+export function normalizeCuaHelperArchs(e) {
+  return [...new Set(e.map(normalizeCuaHelperArch).filter(Boolean))];
 }
 
-P$;
+normalizeCuaHelperArchs;
 
-export function C$(e) {
-  let t = e.dependencies?.readExecutableArchs ?? Oh.readExecutableArchs;
+export function canonicalizeCuaHelperInstallerOptions(e) {
+  let t = e.dependencies?.readExecutableArchs ?? defaultCuaHelperVerifierDependencies.readExecutableArchs;
   return {
     ...e,
     dependencies: {
       ...e.dependencies,
-      readExecutableArchs: async (n) => P$(await t(n)),
+      readExecutableArchs: async (n) => normalizeCuaHelperArchs(await t(n)),
     },
   };
 }
 
-C$;
+canonicalizeCuaHelperInstallerOptions;
 
-export function Hb(e, t = qu) {
-  return t(C$(e));
+export function createCanonicalCuaHelperInstaller(e, t = createCuaHelperInstaller) {
+  return t(canonicalizeCuaHelperInstallerOptions(e));
 }

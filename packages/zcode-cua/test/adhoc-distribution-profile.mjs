@@ -2,18 +2,18 @@
 // 路线 A 分发 profile 验收（第五十轮，spec: specs/mac-cua-helper-app-alignment.md §七.0a）。
 // 用法：node test/adhoc-distribution-profile.mjs
 // 覆盖：
-//   A. vse live 复核 requirement 三分支（严格 TeamID 锚 / dev 隔离 id / adhoc 分发产品 id）。
+//   A. resolveCuaHelperLiveCodeRequirement live 复核 requirement 三分支（严格 TeamID 锚 / dev 隔离 id / adhoc 分发产品 id）。
 //   B. 发射参数：allowUnsignedLauncherLocalDev 才携带 --allow-unsigned-launcher-local-dev。
 //   C. 生产形态 E2E：NODE_ENV=production、无 dev env、DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1，
 //      CuaHelperHost 全链 launch（LS + token 文件）→ health → live 复核（adhoc 分支）→
 //      permission_status 应答 → stop；对照组（严格门，无分发标记）必须 fail-closed。
 //      E2E 需折叠构建的 Helper（CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1），缺失时自动重建；
 //      CI/无前置环境可设 CUA_ADHOC_PROFILE_E2E=0 只跑离线段（A/B）。
-import { spawn, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
@@ -21,11 +21,13 @@ const packageRoot = new URL("..", import.meta.url).pathname;
 // 必须先置 production 再动态 import，模拟打包态 host 进程。
 process.env.NODE_ENV = "production";
 
-const launcherMod = await import("../broker/server/helper-launcher.js");
+const launcherMod = await import("../broker/server/helperLauncher.js");
+// createLaunchServicesLauncher 在 R3 宿主段还原稿 helper-launcher.ts（官方同名），不在 R1 的 helperLauncher.ts
+const { createLaunchServicesLauncher } = await import("../broker/server/helper-launcher.js");
 const hostMod = await import("../broker/server/helper-host.js");
 
-// —— A. vse 三分支 ——
-const { vse } = hostMod;
+// —— A. resolveCuaHelperLiveCodeRequirement 三分支 ——
+const { resolveCuaHelperLiveCodeRequirement: vse } = hostMod;
 assert.equal(
   vse({ expectedBundleId: "dev.drora.cua-helper", env: {} }),
   'anchor apple generic and identifier "dev.drora.cua-helper" and certificate leaf[subject.OU] = "8A5X4JJ39T"',
@@ -60,7 +62,7 @@ assert.throws(
   /isolated dev bundle identifier/,
   "adhoc distribution branch rejects dev bundle id",
 );
-console.log("A. vse requirement branches OK");
+console.log("A. resolveCuaHelperLiveCodeRequirement branches OK");
 
 // —— B. 发射参数折叠 ——
 const { randomUUID } = await import("node:crypto");
@@ -80,7 +82,7 @@ const baseLaunchInput = {
     ),
   },
 };
-const flagArgs = launcherMod.JC(
+const flagArgs = launcherMod.buildHelperOpenArgs(
   { ...baseLaunchInput, allowUnsignedLauncherLocalDev: true },
   process.pid,
 );
@@ -88,13 +90,29 @@ assert.ok(
   flagArgs.includes("--allow-unsigned-launcher-local-dev"),
   "launcher carries --allow-unsigned-launcher-local-dev when allowed",
 );
-const strictArgs = launcherMod.JC(baseLaunchInput, process.pid);
+const strictArgs = launcherMod.buildHelperOpenArgs(baseLaunchInput, process.pid);
 assert.ok(
   !strictArgs.includes("--allow-unsigned-launcher-local-dev"),
   "strict launcher omits --allow-unsigned-launcher-local-dev",
 );
 rmSync(launchArgsHome, { recursive: true, force: true });
 console.log("B. launcher arg fold OK");
+
+// —— B2. 引擎 runtime.ts 懒复活链路（路线 A 对称校验，2026-12-01 全栈审查补齐）——
+// 静态钉死 runtime.js 的两处路线 A 透传，避免后续同步官方 runtime 时再次丢失，导致打包态
+// Helper 300s 闲置自灭后 agent 侧懒复活必败（ensureInstalled 验签失败 / launchHelperApp exit 2）。
+{
+  const { readFileSync } = await import("node:fs");
+  const runtimeSrc = readFileSync(resolve(packageRoot, "runtime.js"), "utf8");
+  assert.ok(
+    runtimeSrc.includes('env.DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1"') &&
+      runtimeSrc.includes("allowUnsignedDistribution: true") &&
+      runtimeSrc.includes("DRORA_CUA_HELPER_EMBEDDED_BUILD_ID") &&
+      runtimeSrc.includes("DRORA_CUA_HELPER_EMBEDDED_VERSION"),
+    "runtime.js ensureStandaloneHelperLaunched & launchHelperApp carry Route-A adhoc passthrough",
+  );
+  console.log("B2. runtime lazy-revival Route-A passthrough OK");
+}
 
 // —— C. 生产形态 E2E ——
 const runE2E = process.env.CUA_ADHOC_PROFILE_E2E !== "0";
@@ -159,7 +177,7 @@ if (runE2E) {
 
     const makeHost = (env) =>
       new hostMod.CuaHelperHost({
-        launcher: launcherMod.Bz(),
+        launcher: createLaunchServicesLauncher(),
         helperAppCandidates: [helperApp],
         env,
         healthTimeoutMs: 20000,
@@ -176,7 +194,10 @@ if (runE2E) {
     const handle = await adhocHost.start();
     try {
       assert.equal(handle.bundleId, "dev.drora.cua-helper", "claimed bundle id matches");
-      assert.ok(handle.token, "broker token minted (mac token-file chain)");
+      // R10 认证模型换代：token 文件链已退役（官方 0.6.5+ 无 token 门），handle 携带的是 host 铸造的
+      // pluginAuthority 与预留 socketPath——此前的 `handle.token` 断言是换代前遗留，已过期。
+      assert.ok(handle.pluginAuthority, "host 铸造 pluginAuthority（R10 认证模型）");
+      assert.ok(handle.socketPath, "handle 携带预留 socketPath");
       const status = await adhocHost.queryPermissionStatus(5000);
       assert.ok(status && typeof status === "object", "permission_status responds");
     } finally {

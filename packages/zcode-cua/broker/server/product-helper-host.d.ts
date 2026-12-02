@@ -1,4 +1,4 @@
-export declare function JW(e: any): {
+export declare function createProductCuaHelperHost(e: any): {
     options: any;
     handle: any;
     resolverPluginAuthority: any;
@@ -61,16 +61,16 @@ export declare function JW(e: any): {
     queryScreenRecordingPreflight(t: any): Promise<any>;
     queryScreenCaptureProbe(t?: number): Promise<any>;
 };
-export declare function Eb(e: any, t?: () => void): any;
-export declare var Kse: number, Gu: WeakMap<WeakKey, any>;
-export declare function qse(e: any): any;
-export declare function zi(e: any): any;
-export declare function YW(e: any): any;
-export declare function Gse(e: any, t: any): boolean;
-export declare function Rr(e: any): boolean;
-export declare function XW(e: any): void;
-export declare function Vu(e: any, t?: number): Promise<any>;
-export declare function QW(e: any, t?: {
+export declare function restartCuaHelperPreservingTransport(e: any, t?: () => void): any;
+export declare var DEFAULT_HELPER_STARTUP_WAIT_MS: number, productHelperRecoveryStates: WeakMap<WeakKey, any>;
+export declare function recoveryStateFor(e: any): any;
+export declare function markCuaProductHelperAgentEnvUnavailable(e: any): any;
+export declare function pendingCuaProductHelperRecoveryGeneration(e: any): any;
+export declare function commitCuaProductHelperRecoveryGeneration(e: any, t: any): boolean;
+export declare function hasCuaProductHelperAgentEnvUnavailable(e: any): boolean;
+export declare function clearCuaProductHelperAgentEnvUnavailable(e: any): void;
+export declare function waitForCuaHelperStartup(e: any, t?: number): Promise<any>;
+export declare function createCuaProductMcpServerResolver(e: any, t?: {
     hasActiveTurn?: () => boolean;
 }): {
     resolveMcpServers(M: any): Promise<any>;
@@ -78,7 +78,7 @@ export declare function QW(e: any, t?: {
     restartAfterPermissionGrant(M: any): Promise<void>;
     reconcileRecoveredHelper(): Promise<void>;
 };
-export declare var Jh: {
+export declare var CuaHelperLifecycleManager: {
     new (t: any): {
         stopInstance: any;
         current: any;
@@ -97,15 +97,15 @@ export declare var Jh: {
         enqueue(t: any): Promise<void>;
     };
 };
-export declare var Qse: string[], eae: string;
-export declare function tae(e: any): string[];
-export declare function t$(e: any): boolean;
-export declare function nae(e: any): {
+export declare var ZCODE_PROJECT_CONFIG_FILES: string[], GIT_WORKTREE_MARKER: string;
+export declare function discoverZCodeProjectConfigPaths(e: any): string[];
+export declare function resolveOfficialCuaPluginEnablement(e: any): boolean;
+export declare function resolveOfficialCuaPluginEnablementState(e: any): {
     configured: boolean;
     enabled: boolean;
 };
-export declare function rae(e: any): any[];
-export declare function oae(e: any): boolean;
-export declare function iae(e: any): any;
-export declare function Yh(e: any): any;
-export declare function Vc(e: any, t: any): any;
+export declare function getProjectConfigDirectories(e: any): any[];
+export declare function hasWorktreeMarker(e: any): boolean;
+export declare function readJsonObject(e: any): any;
+export declare function readObject(e: any): any;
+export declare function hasOwn(e: any, t: any): any;

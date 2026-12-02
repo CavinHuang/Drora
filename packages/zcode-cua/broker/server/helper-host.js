@@ -1,25 +1,31 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import { CUA_DEV_TIMEOUT_MS, CUA_HEALTH_POLL_MS, CUA_PIP_NO_ACTIVE_SESSION_PENDING, dn, } from "./region-constants.js";
-import { chmod as HW, chmod as UW, lstat, mkdir as Ese, mkdir as kse, mkdir as zse, rename as Pse, rename as WW, stat as Tse, unlink as Mse, writeFile as Cse, } from "node:fs/promises";
+import { CUA_DEV_TIMEOUT_MS, CUA_HEALTH_POLL_MS, CUA_PIP_NO_ACTIVE_SESSION_PENDING } from "./region-constants.js";
+import { chmod as HW, chmod as UW, lstat, mkdir as Ese, mkdir as kse, mkdir as zse, rename as Pse, rename as WW, stat as Tse, unlink as Mse, writeFile as Cse } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname as Ose, dirname as qW, isAbsolute as OW, join as Ib, join as Wse, relative as mse, resolve as gse, } from "node:path";
 import { execFile as pse } from "node:child_process";
 import { existsSync as fse, realpathSync as xW } from "node:fs";
 import { randomBytes as Sse, randomUUID } from "node:crypto";
-import { Cb, Dse, bb, jW, qc } from "./helper-installer.js";
+import { captureCuaHelperBundleAttestation, HOST_RESERVATION_FILENAME, assertCuaHelperBundleAttestationUnchanged, HELPER_RUNTIME_VERSION } from "./helper-installer.js";
 import { CuaHelperError, callBrokerMethod, probeHelperHealth } from "../index.js";
-import { $z } from "./helper-verifier.js";
-import { Ez, Fz, Hc, Mz, Tz, YC, ha, qC, xz, disableMultiCursorOverlayRequested } from "./helper-launcher.js";
-import { Hr, bn } from "./trust-policy.js";
-import { NC, jU } from "./cua-spec.js";
-import { Ps, cb, db, lb, sb } from "./orphan-reaper.js";
-import { Uu, ma } from "../socket-path.js";
-import { Vz } from "./helper-verifier.js";
-import { XU } from "./refresh-marker.js";
-import { sz } from "./permission-broker-config.js";
+import { resolveHelperAppPath } from "./helper-verifier.js";
+import { prepareCuaHelperBrokerLaunchGuard, readHelperScreenRecordingPreflightViaLaunchServices, scheduleCuaHelperBrokerLaunchGuardCleanup, publishCuaHelperBrokerLaunchCancellation, cleanupCuaHelperBrokerLaunchGuard, multiCursorOverlayDisableRequested } from "./helper-launcher.js";
+import { NOOP_LOGGER, BROKER_CONNECT_TIMEOUT_MS } from "./cua-spec.js";
+import { rowLooksLikeHelperProcess, parsePsProcessRows, createDefaultHelperPidEvidenceProvider, helperExecutablePathForApp } from "./orphan-reaper.js";
+import { mintBrokerSocketPath, isWindowsNamedPipePath } from "../socket-path.js";
+import { isForeignWindowScreenCaptureProbeSuccess } from "./helper-verifier.js";
+import { publishCuaBrokerRefreshMarker } from "./refresh-marker.js";
+import { injectPermissionBrokerConfig } from "./permission-broker-config.js";
+import { HELPER_TEAM_ID, cpsActivationDisableRequested } from "../helperConstants.js";
+import { execFileText } from "./execFileHelpers.js";
+import { currentUid } from "./helperInstaller.js";
+import { resolveCuaHelperInstallVariant, resolveZcodeHome } from "./helperLauncher.js";
+import { isUnsignedHelperLocalDevRequested } from "./helperLocalDevAuthorization.js";
+import { isCuaLocalDevelopmentRuntime } from "./helperRuntimeTrustPolicy.js";
+import { MACOS_SYSTEM_COMMANDS } from "./macosSystemCommands.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
-export var MW = /^[A-Za-z0-9.-]+$/, qn = class extends CuaHelperError {
+export var BUNDLE_ID_PATTERN = /^[A-Za-z0-9.-]+$/, CuaHelperLiveProcessIdentityError = class extends CuaHelperError {
     static { }
     observedSocketOwnerPid;
     constructor(t, n = null, r) {
@@ -28,10 +34,10 @@ export var MW = /^[A-Za-z0-9.-]+$/, qn = class extends CuaHelperError {
             (this.observedSocketOwnerPid = n));
     }
 };
-export async function DW(e) {
+export async function listUnixSocketOwnerPids(e) {
     return new Promise((t, n) => {
         let r = ["-n", "-P", "-Fpcfn", "--", e];
-        pse(dn.lsof, r, {
+        pse(MACOS_SYSTEM_COMMANDS.lsof, r, {
             encoding: "utf8",
         }, (o, s, a) => {
             let c = [...s.matchAll(/^p([0-9]+)$/gmu)]
@@ -47,24 +53,24 @@ export async function DW(e) {
                 return;
             }
             // 修复还原错误：lsof 失败错误消息 stderr 前缀官方为单换行——官方 app.asar listUnixSocketOwnerPids（Q9，i(Q9,"listUnixSocketOwnerPids") 字节偏移 318321000）字节偏移 318320951 原文为 failed: ${o.message}${a?`\n${a}`:""}（内层模板仅单个换行，无空行、无尾随换行），还原本误写成两个换行（\n\n），此处改回单换行。
-            n(new Error(`${dn.lsof} ${r.join(" ")} failed: ${o.message}${a
+            n(new Error(`${MACOS_SYSTEM_COMMANDS.lsof} ${r.join(" ")} failed: ${o.message}${a
                 ? `
 ${a}`
                 : ""}`));
         });
     });
 }
-export async function hse() {
-    let { stdout: e } = await Hr(dn.ps, ["-awwxo", "pid=,ppid=,uid=,command="]);
-    return db(e);
+export async function listProcesses() {
+    let { stdout: e } = await execFileText(MACOS_SYSTEM_COMMANDS.ps, ["-awwxo", "pid=,ppid=,uid=,command="]);
+    return parsePsProcessRows(e);
 }
-export var yse = {
-    listUnixSocketOwnerPids: DW,
+export var DEFAULT_LIVE_IDENTITY_VERIFIER_DEPS = {
+    listUnixSocketOwnerPids: listUnixSocketOwnerPids,
     async verifyProcessCodeSignature(e, t) {
-        await Hr(dn.codesign, ["--verify", "--strict", `-R=${t}`, String(e)]);
+        await execFileText(MACOS_SYSTEM_COMMANDS.codesign, ["--verify", "--strict", `-R=${t}`, String(e)]);
     },
     async readProcessHostingPaths(e) {
-        let { stdout: t, stderr: n } = await Hr(dn.codesign, ["--hosting", String(e)]);
+        let { stdout: t, stderr: n } = await execFileText(MACOS_SYSTEM_COMMANDS.codesign, ["--hosting", String(e)]);
         // 修复还原错误：codesign --hosting 的 stdout/stderr 拼接官方为单换行——官方 app.asar
         // readProcessHostingPaths（cNe 内，位于字节偏移 318321298）字节偏移 318321394 原文为
         // return`${t}\n${n}`.split(/\r?\n/u).map(r=>r.trim()).filter(r=>X9(r))（模板内仅单个换行），
@@ -76,13 +82,13 @@ ${n}`
             .filter((r) => OW(r));
     },
     canonicalize: xW,
-}, wse = {
-    listUnixSocketOwnerPids: DW,
-    listProcesses: hse,
+}, DEFAULT_DISCOVERY_DEPS = {
+    listUnixSocketOwnerPids: listUnixSocketOwnerPids,
+    listProcesses: listProcesses,
     currentUid: () => (typeof process.getuid == "function" ? process.getuid() : null),
     canonicalize: xW,
 };
-export async function NW(e, t = wse) {
+export async function discoverCuaHelperLaunchProcesses(e, t = DEFAULT_DISCOVERY_DEPS) {
     let n = t.currentUid();
     if (n === null)
         return {
@@ -114,7 +120,7 @@ export async function NW(e, t = wse) {
         a.push(t.canonicalize(e.helperAppPath));
     }
     catch { }
-    let c = [...new Set(a.map(sb))], d = s.filter((l) => cb(l, n, c, e.socketPath)).map((l) => l.pid);
+    let c = [...new Set(a.map(helperExecutablePathForApp))], d = s.filter((l) => rowLooksLikeHelperProcess(l, n, c, e.socketPath)).map((l) => l.pid);
     if (d.length > 0) {
         let l = new Set(r);
         return {
@@ -144,10 +150,10 @@ export async function NW(e, t = wse) {
                 pids: [],
             };
 }
-export function vse(e) {
+export function resolveCuaHelperLiveCodeRequirement(e) {
     let t = e.expectedBundleId.trim();
-    if (!MW.test(t))
-        throw new qn("ZCode Computer Use live verification received an unsafe bundle identifier");
+    if (!BUNDLE_ID_PATTERN.test(t))
+        throw new CuaHelperLiveProcessIdentityError("ZCode Computer Use live verification received an unsafe bundle identifier");
     if (e.allowAdHocLocalDev) {
         // 路线 A 分发（第五十轮）：adhoc 包的自建 Helper 以产品 bundle id 分发
         // （build-cua-helper-app.mjs --identifier 签名、无证书链），复核放宽到产品
@@ -158,37 +164,37 @@ export function vse(e) {
         // Drora 常量树走（rootDir 折叠故内联，test/restored-smoke.mjs 钉一致性）。
         let n = e.adhocDistribution === true ? "dev.drora.cua-helper" : "dev.drora.cua-helper.dev";
         if (t !== n)
-            throw new qn("Ad-hoc Computer Use Helper live verification is restricted to the isolated dev bundle identifier");
+            throw new CuaHelperLiveProcessIdentityError("Ad-hoc Computer Use Helper live verification is restricted to the isolated dev bundle identifier");
         return `identifier "${t}"`;
     }
-    let n = e.env ?? process.env, o = (bn(n) ? n.ZCODE_CUA_HELPER_TEAM_ID?.trim() : void 0) || ha;
-    if (!MW.test(o))
-        throw new qn("ZCode Computer Use live verification received an unsafe TeamIdentifier");
+    let n = e.env ?? process.env, o = (isCuaLocalDevelopmentRuntime(n) ? n.ZCODE_CUA_HELPER_TEAM_ID?.trim() : void 0) || HELPER_TEAM_ID;
+    if (!BUNDLE_ID_PATTERN.test(o))
+        throw new CuaHelperLiveProcessIdentityError("ZCode Computer Use live verification received an unsafe TeamIdentifier");
     return `anchor apple generic and identifier "${t}" and certificate leaf[subject.OU] = "${o}"`;
 }
-export async function LW(e, t = yse) {
+export async function verifyCuaHelperLiveProcessIdentity(e, t = DEFAULT_LIVE_IDENTITY_VERIFIER_DEPS) {
     if (e.reportedPid === null || !Number.isInteger(e.reportedPid) || e.reportedPid <= 1)
-        throw new qn("ZCode Computer Use broker_info did not report a valid process id");
+        throw new CuaHelperLiveProcessIdentityError("ZCode Computer Use broker_info did not report a valid process id");
     let n;
     try {
         n = [...new Set(await t.listUnixSocketOwnerPids(e.socketPath))];
     }
     catch (l) {
-        throw new qn("Could not resolve the live process listening on the ZCode Computer Use socket", null, {
+        throw new CuaHelperLiveProcessIdentityError("Could not resolve the live process listening on the ZCode Computer Use socket", null, {
             cause: l,
         });
     }
     if (n.length !== 1)
-        throw new qn(`ZCode Computer Use socket has ${n.length} live owners; expected exactly one`, n.length === 1 ? n[0] : null);
+        throw new CuaHelperLiveProcessIdentityError(`ZCode Computer Use socket has ${n.length} live owners; expected exactly one`, n.length === 1 ? n[0] : null);
     let r = n[0];
     if (r !== e.reportedPid)
-        throw new qn(`ZCode Computer Use broker_info pid ${e.reportedPid} does not own its broker socket`, r);
-    let o = vse(e);
+        throw new CuaHelperLiveProcessIdentityError(`ZCode Computer Use broker_info pid ${e.reportedPid} does not own its broker socket`, r);
+    let o = resolveCuaHelperLiveCodeRequirement(e);
     try {
         await t.verifyProcessCodeSignature(r, o);
     }
     catch (l) {
-        throw new qn("The live ZCode Computer Use process does not satisfy the expected code-signing identity", r, {
+        throw new CuaHelperLiveProcessIdentityError("The live ZCode Computer Use process does not satisfy the expected code-signing identity", r, {
             cause: l,
         });
     }
@@ -197,7 +203,7 @@ export async function LW(e, t = yse) {
         s = await t.readProcessHostingPaths(r);
     }
     catch (l) {
-        throw new qn("Could not resolve the live ZCode Computer Use process hosting path", r, {
+        throw new CuaHelperLiveProcessIdentityError("Could not resolve the live ZCode Computer Use process hosting path", r, {
             cause: l,
         });
     }
@@ -214,43 +220,43 @@ export async function LW(e, t = yse) {
             return !1;
         }
     }))
-        throw new qn("The live ZCode Computer Use process is not hosted by the verified Helper bundle", r);
+        throw new CuaHelperLiveProcessIdentityError("The live ZCode Computer Use process is not hosted by the verified Helper bundle", r);
     let d;
     try {
         d = [...new Set(await t.listUnixSocketOwnerPids(e.socketPath))];
     }
     catch (l) {
-        throw new qn("Could not re-confirm the live ZCode Computer Use socket owner after code-signature verification", r, {
+        throw new CuaHelperLiveProcessIdentityError("Could not re-confirm the live ZCode Computer Use socket owner after code-signature verification", r, {
             cause: l,
         });
     }
     if (d.length !== 1 || d[0] !== r)
-        throw new qn("ZCode Computer Use socket ownership changed during live process verification", d.length === 1 ? d[0] : null);
+        throw new CuaHelperLiveProcessIdentityError("ZCode Computer Use socket ownership changed during live process verification", d.length === 1 ? d[0] : null);
     return {
         pid: r,
     };
 }
-export function FW(e) {
-    return Vz(e);
+export function isScreenCaptureProbeSuccess(e) {
+    return isForeignWindowScreenCaptureProbeSuccess(e);
 }
-export function BW() {
+export function mintRandomSecret() {
     return Sse(32).toString("hex");
 }
-export var bse = "ZCODE_CUA_DEV_EXPOSE_BROKER", Ise = "broker-credentials.json", _se = Ib("computer-use", "run");
-export function _b(e) {
-    if (!bn(e ?? {}))
+export var DEV_EXPOSE_BROKER_ENV = "ZCODE_CUA_DEV_EXPOSE_BROKER", DEV_BROKER_CREDENTIALS_FILENAME = "broker-credentials.json", DEV_BROKER_RUN_SUBDIR = Ib("computer-use", "run");
+export function isDevBrokerExposureEnabled(e) {
+    if (!isCuaLocalDevelopmentRuntime(e ?? {}))
         return !1;
-    let t = e?.[bse], n = typeof t == "string" ? t.trim().toLowerCase() : "";
+    let t = e?.[DEV_EXPOSE_BROKER_ENV], n = typeof t == "string" ? t.trim().toLowerCase() : "";
     return n === "1" || n === "true" || n === "on";
 }
-export function Rse(e = process.env) {
-    let t = Hc(e);
-    return t ? Ib(t, _se, Ise) : null;
+export function resolveDevBrokerCredentialsFilePath(e = process.env) {
+    let t = resolveZcodeHome(e);
+    return t ? Ib(t, DEV_BROKER_RUN_SUBDIR, DEV_BROKER_CREDENTIALS_FILENAME) : null;
 }
-export async function zW(e) {
-    if (!_b(e.env))
+export async function writeDevBrokerCredentialsFile(e) {
+    if (!isDevBrokerExposureEnabled(e.env))
         return;
-    let t = Rse(e.env ?? process.env);
+    let t = resolveDevBrokerCredentialsFilePath(e.env ?? process.env);
     if (!t) {
         e.logger?.warn(void 0, "ZCODE_CUA_DEV_EXPOSE_BROKER=1 but ZCODE_HOME/HOME is not resolvable; skipping broker credential exposure (no path to write to).");
         return;
@@ -274,21 +280,21 @@ export async function zW(e) {
         await Pse(s, t),
         e.logger?.warn(void 0, `ZCODE_CUA_DEV_EXPOSE_BROKER=1: wrote broker socket path to ${t} for the external test harness. NEVER enable this in production.`));
 }
-export function Lse(e, t) {
-    let n = jW();
+export function assertCurrentUserOwner(e, t) {
+    let n = currentUid();
     if (n !== null && t !== n)
         throw new Error(`refusing to use broker path not owned by current user: ${e}`);
 }
-export async function Fse(e) {
+export async function ensureSocketDirectory(e) {
     let t = Ose(e);
     await Ese(t, {
         recursive: !0,
         mode: 448,
     });
     let n = await Tse(t);
-    (Lse(t, n.uid), (n.mode & 511) !== 448 && (await HW(t, 448)));
+    (assertCurrentUserOwner(t, n.uid), (n.mode & 511) !== 448 && (await HW(t, 448)));
 }
-export async function Gh(e) {
+export async function unlinkIfOwnedSocket(e) {
     let t;
     try {
         t = await lstat(e);
@@ -298,10 +304,10 @@ export async function Gh(e) {
     }
     if (!t.isSocket())
         return;
-    let n = jW();
+    let n = currentUid();
     (n !== null && t.uid !== n) || (await Mse(e).catch(() => { }));
 }
-export function Bse(e, t) {
+export function listenOn(e, t) {
     return new Promise((n, r) => {
         let o = (a) => {
             (e.removeListener("listening", s), r(a));
@@ -311,36 +317,36 @@ export function Bse(e, t) {
         (e.once("error", o), e.once("listening", s), e.listen(t));
     });
 }
-export function Rb(e) {
+export function closeServer(e) {
     return new Promise((t) => {
         e.close(() => t());
     });
 }
-export async function KW(e) {
-    let { socketPath: t } = e, n = e.logger ?? NC;
-    if (ma(t))
+export async function createTransportReservation(e) {
+    let { socketPath: t } = e, n = e.logger ?? NOOP_LOGGER;
+    if (isWindowsNamedPipePath(t))
         return null;
-    let r = `${t}${Dse}`, o = `${t}${CUA_PIP_NO_ACTIVE_SESSION_PENDING}`;
+    let r = `${t}${HOST_RESERVATION_FILENAME}`, o = `${t}${CUA_PIP_NO_ACTIVE_SESSION_PENDING}`;
     if (r.length > CUA_HEALTH_POLL_MS)
         return (n.warn(void 0, `cua transport rendezvous disabled: socket path budget exceeded (${r.length} > ${CUA_HEALTH_POLL_MS})`),
             null);
     let s = null;
     try {
-        (await Fse(t),
-            await Gh(r),
+        (await ensureSocketDirectory(t),
+            await unlinkIfOwnedSocket(r),
             (s = createServer((p) => {
                 p.destroy();
             })),
             s.on("error", (p) => {
                 n.warn(void 0, `cua transport reservation listener error: ${p instanceof Error ? p.message : String(p)}`);
             }),
-            await Bse(s, r),
+            await listenOn(s, r),
             await HW(r, 384),
             await WW(r, t));
     }
     catch (p) {
-        return (s && (await Rb(s).catch(() => { })),
-            await Gh(r),
+        return (s && (await closeServer(s).catch(() => { })),
+            await unlinkIfOwnedSocket(r),
             n.warn(void 0, `cua transport rendezvous disabled: reservation failed (${p instanceof Error ? p.message : String(p)})`),
             null);
     }
@@ -355,25 +361,25 @@ export async function KW(e) {
         },
         publish() {
             return l(async () => {
-                c === "reserved" && (await WW(o, t), (c = "published"), await Rb(a));
+                c === "reserved" && (await WW(o, t), (c = "published"), await closeServer(a));
             });
         },
         release() {
             return l(async () => {
-                c === "reserved" && ((c = "released"), await Rb(a), await Gh(t));
+                c === "reserved" && ((c = "released"), await closeServer(a), await unlinkIfOwnedSocket(t));
             });
         },
         unlinkPublishedIfOwned() {
             return l(async () => {
-                c === "published" && (await Gh(t));
+                c === "published" && (await unlinkIfOwnedSocket(t));
             });
         },
     };
 }
-// 修复原因（2026-11-09）：2026-09-28 改名裁定漏网点（同 vse/Nh）——host 期望 id 兜底
+// 修复原因（2026-11-09）：2026-09-28 改名裁定漏网点（同 resolveCuaHelperLiveCodeRequirement／orphan-reaper 的期望 id）——host 期望 id 兜底
 // 随 Drora 常量树（dev.drora.cua-helper，单一出处 broker-helper-constants.js；
 // rootDir 折叠故内联，test/restored-smoke.mjs 钉一致性）。
-export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".screen-recording-preflight", CuaHelperHost = class {
+export var DEFAULT_HELPER_BUNDLE_ID = "dev.drora.cua-helper", DEFAULT_HELPER_HEALTH_TIMEOUT_MS = BROKER_CONNECT_TIMEOUT_MS + 2e3, DEFAULT_HELPER_TERMINATION_TIMEOUT_MS = 5e3, SCREEN_RECORDING_PREFLIGHT_DIR_NAME = ".screen-recording-preflight", CuaHelperHost = class {
     static { }
     options;
     handle = null;
@@ -395,7 +401,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
         ((this.options = t),
             (this.collectHelperPidEvidence =
                 t.collectHelperPidEvidence ??
-                    lb({
+                    createDefaultHelperPidEvidenceProvider({
                         env: t.env,
                         logger: t.logger,
                     })));
@@ -421,7 +427,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
         if (this.pluginAuthorityMintError)
             throw this.pluginAuthorityMintError;
         try {
-            return ((this.resolverPluginAuthority = (this.options.mintPluginAuthority ?? BW)()),
+            return ((this.resolverPluginAuthority = (this.options.mintPluginAuthority ?? mintRandomSecret)()),
                 this.resolverPluginAuthority);
         }
         catch (t) {
@@ -463,10 +469,10 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
     async doStart(t, n, r = "restart") {
         let o = n?.socketPath ??
             (this.options.mintSocketPath ??
-                (() => Uu({
+                (() => mintBrokerSocketPath({
                     env: this.options.env,
                 })))(), s = this.resolveResolverPluginAuthority(), a = r === "cold-start" && !n
-            ? await (this.options.createTransportReservation ?? KW)({
+            ? await (this.options.createTransportReservation ?? createTransportReservation)({
                 socketPath: o,
                 logger: this.options.logger,
             })
@@ -478,15 +484,15 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                     pluginAuthority: s,
                 }
                 : null));
-        let c = a?.pendingSocketPath ?? o, d = n ? void 0 : await this.options.helperInstaller?.ensureInstalled(), l = n ? [n.helperAppPath] : [...(d ? [d] : []), ...this.options.helperAppCandidates], p = n?.helperAppPath ?? $z(l);
+        let c = a?.pendingSocketPath ?? o, d = n ? void 0 : await this.options.helperInstaller?.ensureInstalled(), l = n ? [n.helperAppPath] : [...(d ? [d] : []), ...this.options.helperAppCandidates], p = n?.helperAppPath ?? resolveHelperAppPath(l);
         if (!p)
             throw new CuaHelperError("helper_missing", `ZCode Computer Use is not ready (${l.length} internal candidate(s) checked). Restart ZCode or reinstall the Computer Use component.`);
-        let u = this.options.helperInstaller ? Cb(p) : null, f = d !== void 0 && p === d;
+        let u = this.options.helperInstaller ? captureCuaHelperBundleAttestation(p) : null, f = d !== void 0 && p === d;
         (await this.options.helperInstaller?.verifyInstalled(p, {
             skipGatekeeperAssessment: f,
         }),
-            u && bb(p, u));
-        let g = this.options.ghostCursorOverlay === !0, v = this.options.pipMode === !0, S = this.options.pipLiveProbe === !0, k = YC(this.options.env ?? process.env), C = this.options.healthTimeoutMs ?? 5e3, A = this.options.failedLaunchCleanupNow ?? Date.now, D = Math.max(0, this.options.brokerLaunchDeadlineSlackMs ?? 5e3), U = await (this.options.prepareBrokerLaunchGuard ?? Ez)({
+            u && assertCuaHelperBundleAttestationUnchanged(p, u));
+        let g = this.options.ghostCursorOverlay === !0, v = this.options.pipMode === !0, S = this.options.pipLiveProbe === !0, k = resolveCuaHelperInstallVariant(this.options.env ?? process.env), C = this.options.healthTimeoutMs ?? 5e3, A = this.options.failedLaunchCleanupNow ?? Date.now, D = Math.max(0, this.options.brokerLaunchDeadlineSlackMs ?? 5e3), U = await (this.options.prepareBrokerLaunchGuard ?? prepareCuaHelperBrokerLaunchGuard)({
             socketPath: c,
             deadlineEpochMs: A() + C + D,
             now: A(),
@@ -501,7 +507,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                         controllerVariant: k,
                     }
                     : {}),
-                ...(xz()
+                ...(cpsActivationDisableRequested()
                     ? {
                         disableCpsActivation: !0,
                     }
@@ -510,7 +516,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                 // G29 还原修复：官方 doStart 发射向量处为无参 GQ()（默认 process.env），与同向量
                 // 的 KQ() 一致（官方 app.asar 偏移 ≈318332646：`...KQ()?{disableCpsActivation:!0}:{},...GQ()?{disableMultiCursorOverlay:!0}:{}`）。
                 // 此前误传 this.options.env 属还原笔误；生产两者同源，仅测试向量可分叉。
-                ...(disableMultiCursorOverlayRequested()
+                ...(multiCursorOverlayDisableRequested()
                     ? {
                         disableMultiCursorOverlay: !0,
                     }
@@ -519,7 +525,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                 brokerLaunchGuard: U,
                 ...(u
                     ? {
-                        assertHelperUnchangedBeforeLaunch: () => bb(p, u),
+                        assertHelperUnchangedBeforeLaunch: () => assertCuaHelperBundleAttestationUnchanged(p, u),
                     }
                     : {}),
                 env: this.options.env,
@@ -527,10 +533,18 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                 // 未签名 launcher（token 文件与 peer 祖先链验证仍生效）。
                 // env 取 options.env ?? process.env：生产两者同源（LSEnvironment 注入
                 // main/host），测试可经 options.env 精确注入（第五十轮）。
-                allowUnsignedLauncherLocalDev: Ps(this.options.env) ||
+                allowUnsignedLauncherLocalDev: isUnsignedHelperLocalDevRequested(this.options.env) ||
                     (this.options.env ?? process.env).DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1",
-                allowExternalBrokerClientLocalDev: Ps(this.options.env) || _b(this.options.env),
-                version: bn(this.options.env) ? this.options.env?.ZCODE_VERSION?.trim() || qc : qc,
+                // 路线 A 分发 profile（修复原因 2026-12-01）：官方 4.0.0 的 launcher 旗与 broker-client 旗对称
+                //（R3 doStart：allowUnsignedLauncherLocalDev: yl(env)，allowExternalBrokerClientLocalDev: yl(env)||d0(env)）。
+                // 此前本仓只给 launcher 旗加了分发分支、broker-client 旗没加——adhoc 包的桌面宿主自身也过不了 Team
+                // 签名门，Helper 拉起后把宿主的 health 探针当未签名对端拒掉（exit-log 200+ 条 peer verification failed，
+                // 表现 health_timeout），路线 A 的产品态 E2E（adhoc-distribution-profile C1）在 HEAD 上就过不了。
+                // 分发标记对两旗同等生效，与官方的对称关系一致。
+                allowExternalBrokerClientLocalDev: isUnsignedHelperLocalDevRequested(this.options.env) ||
+                    isDevBrokerExposureEnabled(this.options.env) ||
+                    (this.options.env ?? process.env).DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1",
+                version: isCuaLocalDevelopmentRuntime(this.options.env) ? this.options.env?.ZCODE_VERSION?.trim() || HELPER_RUNTIME_VERSION : HELPER_RUNTIME_VERSION,
                 ghostCursorOverlay: g,
                 pipMode: v,
                 pipLiveProbe: S,
@@ -556,19 +570,19 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                     timeoutMs: L,
                     // R10：探针免 token（authenticate 走身份声明，官方 0.6.5 形态）。
                 })))(c, C);
-            let M = this.options.expectedBundleId ?? $se;
+            let M = this.options.expectedBundleId ?? DEFAULT_HELPER_BUNDLE_ID;
             // 路线 A 分发（第五十轮）：live 进程复核此前只接 dev 线（Ps），生产 adhoc 包
             // 对自建 Helper 走 TeamID 锚必杀。补分发门：非 dev runtime 且
             // DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1 时按 adhocDistribution 放宽
-            // （vse 以产品 id identifier 锚复核），token/peer 链不变。
-            let adhocDistributionLiveVerify = !Ps(this.options.env) &&
+            // （resolveCuaHelperLiveCodeRequirement 以产品 id identifier 锚复核），token/peer 链不变。
+            let adhocDistributionLiveVerify = !isUnsignedHelperLocalDevRequested(this.options.env) &&
                 (this.options.env ?? process.env).DRORA_CUA_HELPER_ADHOC_DISTRIBUTION === "1";
-            if (((B = (await (this.options.verifyLiveProcessIdentity ?? LW)({
+            if (((B = (await (this.options.verifyLiveProcessIdentity ?? verifyCuaHelperLiveProcessIdentity)({
                 socketPath: c,
                 reportedPid: j.pid,
                 helperAppPath: p,
                 expectedBundleId: M,
-                allowAdHocLocalDev: Ps(this.options.env) || adhocDistributionLiveVerify,
+                allowAdHocLocalDev: isUnsignedHelperLocalDevRequested(this.options.env) || adhocDistributionLiveVerify,
                 adhocDistribution: adhocDistributionLiveVerify,
                 env: this.options.env,
             })).pid),
@@ -584,7 +598,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                     helperAppPath: p,
                 }),
                     new CuaHelperError("launch_failed", "ZCode Computer Use start aborted by stop()"));
-            if ((await (this.options.cleanupBrokerLaunchGuard ?? qC)(U), this.stopGeneration !== t))
+            if ((await (this.options.cleanupBrokerLaunchGuard ?? cleanupCuaHelperBrokerLaunchGuard)(U), this.stopGeneration !== t))
                 throw (await this.terminateHelperPid(B, "stopped-during-launch-guard-cleanup", {
                     socketPath: c,
                     helperAppPath: p,
@@ -593,13 +607,13 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
             await this.reservation?.publish();
         }
         catch (W) {
-            let M = W instanceof qn ? W.observedSocketOwnerPid : null;
+            let M = W instanceof CuaHelperLiveProcessIdentityError ? W.observedSocketOwnerPid : null;
             throw (await this.recordAndCleanupFailedLaunch({
                 socketPath: c,
                 helperAppPath: p,
                 guard: U,
             }, W, M),
-                W instanceof CuaHelperError || W instanceof qn
+                W instanceof CuaHelperError || W instanceof CuaHelperLiveProcessIdentityError
                     ? W
                     : new CuaHelperError("verification_failed", `Failed to verify the live ZCode Computer Use process identity: ${W instanceof Error ? W.message : String(W)}`, {
                         cause: W,
@@ -615,7 +629,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
         }),
             (this.pendingReservedTuple = null));
         try {
-            await zW({
+            await writeDevBrokerCredentialsFile({
                 socketPath: o,
                 env: this.options.env,
                 logger: this.options.logger,
@@ -631,7 +645,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
     injectInto(t) {
         if (!this.handle)
             throw new Error("CuaHelperHost.injectInto called before start(); start the helper first");
-        return sz(t, {
+        return injectPermissionBrokerConfig(t, {
             socketPath: this.handle.socketPath,
         });
     }
@@ -719,11 +733,11 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
             if (s && s.socketPath !== n.socketPath)
                 throw new CuaHelperError("termination_failed", "Cannot replace a pending CUA permission refresh marker with a different transport");
             let a = s?.handle ??
-                (await XU(n.socketPath, {
-                    deadlineMs: (this.options.terminationTermGraceMs ?? GW) +
+                (await publishCuaBrokerRefreshMarker(n.socketPath, {
+                    deadlineMs: (this.options.terminationTermGraceMs ?? DEFAULT_HELPER_HEALTH_TIMEOUT_MS) +
                         CUA_DEV_TIMEOUT_MS +
                         (this.options.healthTimeoutMs ?? 5e3) +
-                        Zse,
+                        DEFAULT_HELPER_TERMINATION_TIMEOUT_MS,
                 })), c = s ?? {
                 socketPath: n.socketPath,
                 handle: a,
@@ -733,7 +747,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
                 this.assertNotExternallyStopped(t),
                 await this.stopCurrentHandle("permission refresh", {
                     allowSigkill: !1,
-                    termGraceMs: this.options.terminationTermGraceMs ?? GW,
+                    termGraceMs: this.options.terminationTermGraceMs ?? DEFAULT_HELPER_HEALTH_TIMEOUT_MS,
                 }),
                 (c.oldTransportRetired = !0),
                 this.assertNotExternallyStopped(t));
@@ -810,7 +824,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
         ((this.failedLaunchCleanupInFlight = o), await o);
     }
     async runFailedLaunchCleanup(t, n) {
-        let r = this.options.discoverLaunchedHelperProcesses ?? NW, o = Math.max(1, this.options.failedLaunchCleanupPollIntervalMs ?? 100), s = Math.max(1, Math.ceil(Math.max(0, this.options.failedLaunchCleanupQuietMs ?? 500) / o)), a = this.options.failedLaunchCleanupDelay ?? VW, c = this.options.failedLaunchCleanupNow ?? Date.now, d = 0, l = t.cancellationPublished ? 0 : Math.ceil(Math.max(0, t.guard.deadlineEpochMs - c()) / o), p = Math.max(32, s + 8, l + s + 8);
+        let r = this.options.discoverLaunchedHelperProcesses ?? discoverCuaHelperLaunchProcesses, o = Math.max(1, this.options.failedLaunchCleanupPollIntervalMs ?? 100), s = Math.max(1, Math.ceil(Math.max(0, this.options.failedLaunchCleanupQuietMs ?? 500) / o)), a = this.options.failedLaunchCleanupDelay ?? defaultTerminationDelay, c = this.options.failedLaunchCleanupNow ?? Date.now, d = 0, l = t.cancellationPublished ? 0 : Math.ceil(Math.max(0, t.guard.deadlineEpochMs - c()) / o), p = Math.max(32, s + 8, l + s + 8);
         for (let u = 0; u < p; u += 1) {
             let f = await r({
                 socketPath: t.socketPath,
@@ -842,11 +856,11 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
     ensureFailedLaunchRevoked(t) {
         if (!t.cancellationPublished)
             try {
-                ((this.options.publishBrokerLaunchCancellation ?? Tz)(t.socketPath, t.guard),
+                ((this.options.publishBrokerLaunchCancellation ?? publishCuaHelperBrokerLaunchCancellation)(t.socketPath, t.guard),
                     (t.cancellationPublished = !0),
                     (t.cancellationPublishError = void 0));
                 try {
-                    (this.options.scheduleBrokerLaunchGuardCleanup ?? Mz)(t.guard);
+                    (this.options.scheduleBrokerLaunchGuardCleanup ?? scheduleCuaHelperBrokerLaunchGuardCleanup)(t.guard);
                 }
                 catch (n) {
                     this.options.logger?.warn(void 0, `failed to schedule cua helper launch-cancel cleanup: ${n instanceof Error ? n.message : String(n)}`);
@@ -916,7 +930,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
             return !1;
         }
         try {
-            (this.options.killProcess ?? jse)(t, n);
+            (this.options.killProcess ?? defaultKillProcess)(t, n);
         }
         catch (a) {
             this.options.logger?.warn(void 0, `failed to send ${n} to cua helper pid ${t} (${r}): ${a instanceof Error ? a.message : String(a)}`);
@@ -924,7 +938,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
         return !0;
     }
     async waitForHelperDeparture(t, n, r, o) {
-        let s = Math.max(1, this.options.terminationPollIntervalMs ?? 100), a = Math.max(1, Math.ceil(Math.max(0, n) / s)), c = this.options.terminationDelay ?? VW;
+        let s = Math.max(1, this.options.terminationPollIntervalMs ?? 100), a = Math.max(1, Math.ceil(Math.max(0, n) / s)), c = this.options.terminationDelay ?? defaultTerminationDelay;
         for (let d = 0; d < a; d += 1) {
             await c(s);
             let l = this.readHelperPidEvidence(t, o);
@@ -1028,7 +1042,7 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
     async queryScreenRecordingPreflight(t) {
         if (!this.handle)
             return null;
-        let n = this.options.screenRecordingPreflight ?? Fz, r = Wse(qW(this.handle.socketPath), Hse, `.screen-recording-preflight-${randomUUID()}.json`);
+        let n = this.options.screenRecordingPreflight ?? readHelperScreenRecordingPreflightViaLaunchServices, r = Wse(qW(this.handle.socketPath), SCREEN_RECORDING_PREFLIGHT_DIR_NAME, `.screen-recording-preflight-${randomUUID()}.json`);
         try {
             await zse(qW(r), {
                 recursive: !0,
@@ -1059,9 +1073,9 @@ export var $se = "dev.drora.cua-helper", GW = jU + 2e3, Zse = 5e3, Hse = ".scree
             })))(this.handle.socketPath, t);
     }
 };
-export function jse(e, t) {
+export function defaultKillProcess(e, t) {
     process.kill(e, t);
 }
-export function VW(e) {
+export function defaultTerminationDelay(e) {
     return new Promise((t) => setTimeout(t, e));
 }

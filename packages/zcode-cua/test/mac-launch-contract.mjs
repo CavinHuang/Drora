@@ -37,7 +37,7 @@ const packageRoot = new URL("..", import.meta.url).pathname;
 const helperApp =
   process.argv[2] ??
   resolve(packageRoot, "../zcode-cua-helper/dist-cua-helper/Drora Computer Use.app");
-const mod = await import("../broker/server/helper-launcher.js");
+const mod = await import("../broker/server/helperLauncher.js");
 
 const home = join(tmpdir(), `cua-launch-${Date.now()}`);
 mkdirSync(home, { recursive: true });
@@ -46,7 +46,7 @@ const exitLogPath = `${socketPath}.exit.log`;
 
 // —— A. token 链退役（负契约）——
 assert.equal(typeof mod.writeOneShotHelperTokenFile, "undefined", "one-shot token writer retired");
-const probeArgs = mod.JC(
+const probeArgs = mod.buildHelperOpenArgs(
   { appPath: helperApp, socketPath, version: "3.17.2" },
   process.pid,
 );
@@ -59,7 +59,7 @@ const argsDeadline = String(Date.now() + 30000);
 const cancelDir = join(home, ".launch-cancel");
 mkdirSync(cancelDir, { recursive: true });
 const cancelSentinel = join(cancelDir, `.broker-launch-cancel-${randomUUID()}.sentinel`);
-const args = mod.JC(
+const args = mod.buildHelperOpenArgs(
   {
     appPath: helperApp,
     socketPath,
@@ -241,7 +241,7 @@ if (runE2E) {
   // G. 真实 LaunchServices 发射（opt-in；免 token，身份轮询认领）。
   if (process.env.MAC_LAUNCH_CONTRACT_OPEN === "1") {
     const openSocketPath = join(home, "open-broker.sock");
-    const openArgs = mod.JC(
+    const openArgs = mod.buildHelperOpenArgs(
       {
         appPath: helperApp,
         socketPath: openSocketPath,

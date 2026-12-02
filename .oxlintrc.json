@@ -284,7 +284,8 @@
     "packages/zcode-cua/mcp",
     "packages/zcode-cua/upstream",
     "packages/zcode-cua-helper/native/reverse",
-    "packages/zcode-cua-helper/tools",
+    "packages/zcode-cua-helper/tools/**",
+    "!packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs",
     "packages/desktop/scripts/prepare-agent-node-bundle.mjs",
     ".tmp-work",
     "**/.tmp-*"

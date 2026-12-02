@@ -1,13 +1,13 @@
 // oxlint-disable-file
 // 发行 bundle 还原稿（结构级）（本文件已随包编译进 broker/server dist，且被 protocol.js 引用——
 // 「不参与编译」的旧注释与事实不符，勿据此跳过审查）
-export var NC = {
+export var NOOP_LOGGER = {
     debug: () => { },
     info: () => { },
     warn: () => { },
     error: () => { },
 };
-export var ZU = [
+export var BROKER_METHODS = [
     "broker_info",
     "controller_status",
     "controller_takeover",
@@ -53,17 +53,17 @@ export var ZU = [
     "pip_clear_dismissed",
     "pip_session_handshake",
     "pip_session_event",
-], oHe = new Set(ZU);
-export var UHe = 16 * 1024 * 1024;
-export var jU = 8e3;
-export var LC = "ZCODE_PLUGIN_ID", Lu = "computer-use@zcode-plugins-official", qU = "ZCODE_CUA_PLUGIN_AUTHORITY", lre = "computer-use", FC = "plugin:computer-use:computer-use";
-export function BC(e) {
+], BROKER_METHOD_SET = new Set(BROKER_METHODS);
+export var MAX_BROKER_FRAME_BYTES = 16 * 1024 * 1024;
+export var BROKER_CONNECT_TIMEOUT_MS = 8e3;
+export var ZCODE_PLUGIN_ID_ENV = "ZCODE_PLUGIN_ID", OFFICIAL_CUA_PLUGIN_ID = "computer-use@zcode-plugins-official", CUA_PLUGIN_AUTHORITY_ENV = "ZCODE_CUA_PLUGIN_AUTHORITY", CUA_MCP_SERVER_NAME = "computer-use", OFFICIAL_CUA_PLUGIN_MCP_NAME = "plugin:computer-use:computer-use";
+export function zcodeCuaArgLeaf(e) {
     return (e
         .replace(/[\\/]+$/, "")
         .split(/[\\/]/)
         .pop() ?? e);
 }
-export function hh(e) {
+export function matchesZCodeCuaSpec(e) {
     let t = e.replace(/_/g, "-");
     return (t === "zcode-cua" ||
         t.startsWith("zcode-cua[") ||
@@ -71,40 +71,40 @@ export function hh(e) {
         t.startsWith("zcode-cua==") ||
         t.startsWith("zcode-cua."));
 }
-export function KU(e) {
+export function hasZCodeCuaPackageBoundary(e) {
     return (e === "zcode-cua" ||
         e.startsWith("zcode-cua[") ||
         e.startsWith("zcode-cua@") ||
         e.startsWith("zcode-cua==") ||
         e.startsWith("zcode-cua."));
 }
-export function ure(e) {
+export function matchesZCodeCuaSpecBroad(e) {
     let t = e.toLowerCase().replace(/_/g, "-");
-    if (KU(t))
+    if (hasZCodeCuaPackageBoundary(t))
         return !0;
     let n = t.replace(/([a-z0-9])\.(?=[a-z0-9])/g, "$1-");
-    return KU(n);
+    return hasZCodeCuaPackageBoundary(n);
 }
-export function UC(e, t) {
+export function isZCodeCuaMcpServerName(e, t) {
     let n = e.trim().toLowerCase();
-    return n === lre ? !0 : n === FC && t?.trim().toLowerCase() === Lu;
+    return n === CUA_MCP_SERVER_NAME ? !0 : n === OFFICIAL_CUA_PLUGIN_MCP_NAME && t?.trim().toLowerCase() === OFFICIAL_CUA_PLUGIN_ID;
 }
-export function GU(e) {
-    return hh(e) || hh(BC(e));
+export function isZCodeCuaMcpCommand(e) {
+    return matchesZCodeCuaSpec(e) || matchesZCodeCuaSpec(zcodeCuaArgLeaf(e));
 }
-export function zC(e) {
-    return hh(e) || hh(BC(e));
+export function isZCodeCuaMcpPackageArg(e) {
+    return matchesZCodeCuaSpec(e) || matchesZCodeCuaSpec(zcodeCuaArgLeaf(e));
 }
-export function VU(e) {
+export function resolvesToZCodeCuaPackage(e) {
     let t = [], n = (r) => {
         if (!r)
             return;
         t.push(r);
-        let o = BC(r);
+        let o = zcodeCuaArgLeaf(r);
         o !== r && t.push(o);
     };
     if ((n(e.command), e.args))
         for (let r of e.args)
             n(r);
-    return (n(e.packageSpec), t.some(ure));
+    return (n(e.packageSpec), t.some(matchesZCodeCuaSpecBroad));
 }

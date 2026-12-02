@@ -1,122 +1,30 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import { CUA_DEV_TIMEOUT_MS, dn } from "./region-constants.js";
-import { basename as Bre, dirname as kz, isAbsolute as Pz, join as KC, join as ks, resolve as Cz, } from "node:path";
-import { chmod as yz, mkdir as wz, open as Tre, realpath as vz, rm as Fre, } from "node:fs/promises";
+import { CUA_DEV_TIMEOUT_MS } from "./region-constants.js";
+import { join as KC, join as ks } from "node:path";
+import { chmod as yz, mkdir as wz, realpath as vz, rm as Fre } from "node:fs/promises";
 import { execFile as Nz } from "node:child_process";
-import { existsSync as Lz, existsSync as Nre, readFileSync as jre, realpathSync as Sz, rmSync as Kre, writeFileSync as Lre, } from "node:fs";
+import { existsSync as Lz, existsSync as Nre, readFileSync as jre, rmSync as Kre, writeFileSync as Lre } from "node:fs";
 import { randomUUID as Dre } from "node:crypto";
 import { CuaHelperError } from "../client.js";
-import { bn } from "./trust-policy.js";
-import { fa, ma } from "../socket-path.js";
-import { yh } from "./refresh-marker.js";
+import { CUA_HELPER_INSTALL_VARIANTS } from "../helperConstants.js";
+import { LAUNCH_CANCEL_DIR_NAME, canonicalGuardDirectoryForSocket, guardAnchorDirectory, hasAnchorableSocketPath, isSafeCuaHelperBrokerLaunchGuard } from "./helperLaunchGuard.js";
+import { buildHelperOpenArgs, resolveLauncherPid, resolveZcodeHome, standaloneHelperCandidatePaths } from "./helperLauncher.js";
+import { MACOS_SYSTEM_COMMANDS } from "./macosSystemCommands.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
-export var lz = "/usr/bin:/bin:/usr/sbin:/sbin";
-export var uz = 4096, pz = 4277009102, fz = 4277009103, mz = 3405691582, jC = 3405691583, Mre = 4278190080, xre = new Map([
-    ["7:3", "i386"],
-    ["16777223:3", "x86_64"],
-    ["16777223:8", "x86_64h"],
-    ["12:6", "armv6"],
-    ["12:9", "armv7"],
-    ["12:11", "armv7s"],
-    ["12:12", "armv7k"],
-    ["16777228:0", "arm64"],
-    ["16777228:1", "arm64v8"],
-    ["16777228:2", "arm64e"],
-    // macOS 27 系统二进制新增的切片；otool 显示为 E.X1，lipo -archs 报 arm64e.x1。
-    // 还原修复：我方还原稿漏落该条，arm64e.x1 切片会被渲染成 unknown(...)，
-    // 供给安装校验的 arch 名与官方不符。官方证据：upstream/zcode-cua-0.6.5.index.js:7094-7095
-    // （官方 app.asar @≈318271150 与 arm64e/arm64_32 同段并存）。
-    ["16777228:12", "arm64e.x1"],
-    ["33554444:1", "arm64_32"],
-]);
-export function gz(e, t) {
-    let n = (t & ~Mre) >>> 0, r = xre.get(`${e >>> 0}:${n}`);
-    return (r ||
-        `unknown(0x${(e >>> 0).toString(16).padStart(8, "0")},0x${n.toString(16).padStart(8, "0")})`);
-}
-export function Ore(e) {
-    if (e.length < 8)
-        throw new Error("not a Mach-O file: header shorter than 8 bytes");
-    let t = e.readUInt32BE(0), n = e.readUInt32LE(0), r = t === mz || t === jC;
-    if (r || n === mz || n === jC) {
-        let c = r ? t : n, d = (g) => (r ? e.readUInt32BE(g) : e.readUInt32LE(g)), l = d(4), p = c === jC ? 32 : 20, u = 8 + l * p;
-        // 还原修复：fat 头长度不足的拒绝文案误写为 "relative header"，官方为 "fat header"；
-        // 其余参数（切片数、所需字节与实有字节的计算）与官方一致，仅纠正用词。
-        // 官方证据：upstream/zcode-cua-0.6.5.index.js:7034
-        // （`not a Mach-O file: fat header declares ${count} slices (needs ${needed} bytes, have ${header.length})`）。
-        if (u > e.length)
-            throw new Error(`not a Mach-O file: fat header declares ${l} slices (needs ${u} bytes, have ${e.length})`);
-        let f = [];
-        for (let g = 0; g < l; g += 1) {
-            let v = 8 + g * p;
-            f.push(gz(d(v), d(v + 4)));
-        }
-        return f;
-    }
-    let s = t === pz || t === fz;
-    if (s || n === pz || n === fz) {
-        if (e.length < 12)
-            throw new Error("not a Mach-O file: thin header truncated before cpusubtype");
-        let c = (d) => (s ? e.readUInt32BE(d) : e.readUInt32LE(d));
-        return [gz(c(4), c(8))];
-    }
-    throw new Error(`not a Mach-O file: unrecognized magic 0x${t.toString(16).padStart(8, "0")}`);
-}
-export async function hz(e) {
-    let t = await Tre(e, "r");
-    try {
-        let n = Buffer.alloc(uz), { bytesRead: r } = await t.read(n, 0, uz, 0);
-        return Ore(n.subarray(0, r));
-    }
-    finally {
-        await t.close();
-    }
-}
-export var bz = "--broker-launch-deadline-epoch-ms", Iz = "--broker-launch-cancel-file", _z = ".launch-cancel", Ure = /^\.broker-launch-cancel-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.sentinel$/u, zre = 3e5, Wre = 5e3;
-export function Rz(e) {
-    return ma(e) ? fa(process.env) : kz(Cz(e));
-}
-export function Az(e) {
-    return ma(e) || Pz(e);
-}
-export function $re(e) {
-    if (!Az(e))
-        return null;
-    try {
-        return KC(Sz(Rz(e)), _z);
-    }
-    catch {
-        return null;
-    }
-}
-$re;
-export function vh(e, t) {
-    if (!Number.isSafeInteger(t.deadlineEpochMs) ||
-        t.deadlineEpochMs <= 0 ||
-        !Pz(t.cancelFilePath) ||
-        !Ure.test(Bre(t.cancelFilePath)))
-        return !1;
-    let n = $re(e);
-    if (!n)
-        return !1;
-    try {
-        return Sz(kz(Cz(t.cancelFilePath))) === n;
-    }
-    catch {
-        return !1;
-    }
-}
-export async function Ez(e) {
+export var SAFE_HELPER_LAUNCH_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+var LAUNCH_GUARD_DEFAULT_TTL_MS = 3e5, LAUNCH_GUARD_CLEANUP_GRACE_MS = 5e3;
+canonicalGuardDirectoryForSocket;
+export async function prepareCuaHelperBrokerLaunchGuard(e) {
     let t = e.now ?? Date.now();
-    if (!Az(e.socketPath) ||
+    if (!hasAnchorableSocketPath(e.socketPath) ||
         !Number.isSafeInteger(e.deadlineEpochMs) ||
         e.deadlineEpochMs <= t ||
-        e.deadlineEpochMs - t > zre)
+        e.deadlineEpochMs - t > LAUNCH_GUARD_DEFAULT_TTL_MS)
         throw new CuaHelperError("launch_failed", "Refusing to prepare an unsafe Computer Use Helper broker launch guard");
     let n;
     try {
-        let s = Rz(e.socketPath);
+        let s = guardAnchorDirectory(e.socketPath);
         (await wz(s, {
             recursive: !0,
             mode: 448,
@@ -129,7 +37,7 @@ export async function Ez(e) {
             cause: s,
         });
     }
-    let r = KC(n, _z);
+    let r = KC(n, LAUNCH_CANCEL_DIR_NAME);
     if ((await wz(r, {
         recursive: !0,
         mode: 448,
@@ -143,13 +51,13 @@ export async function Ez(e) {
             cancelFilePath: KC(r, `.broker-launch-cancel-${a}.sentinel`),
             deadlineEpochMs: e.deadlineEpochMs,
         };
-        if (vh(e.socketPath, c) && !Nre(c.cancelFilePath))
+        if (isSafeCuaHelperBrokerLaunchGuard(e.socketPath, c) && !Nre(c.cancelFilePath))
             return c;
     }
     throw new CuaHelperError("launch_failed", "Failed to allocate a unique Computer Use Helper broker launch guard");
 }
-export function Tz(e, t) {
-    if (!vh(e, t))
+export function publishCuaHelperBrokerLaunchCancellation(e, t) {
+    if (!isSafeCuaHelperBrokerLaunchGuard(e, t))
         throw new CuaHelperError("termination_failed", "Refusing to publish an unsafe Computer Use Helper broker launch cancellation sentinel");
     try {
         // 还原修复：哨兵落盘内容官方为单换行 `canceled\n`，还原稿误写成 `canceled\n\n`，
@@ -168,15 +76,15 @@ export function Tz(e, t) {
         throw n;
     }
 }
-export async function qC(e) {
+export async function cleanupCuaHelperBrokerLaunchGuard(e) {
     await Fre(e.cancelFilePath, {
         force: !0,
     });
 }
-export function Mz(e, t = {}) {
-    let n = t.now ?? Date.now, r = t.setTimer ?? setTimeout, o = Math.max(1e3, e.deadlineEpochMs - n() + Wre);
+export function scheduleCuaHelperBrokerLaunchGuardCleanup(e, t = {}) {
+    let n = t.now ?? Date.now, r = t.setTimer ?? setTimeout, o = Math.max(1e3, e.deadlineEpochMs - n() + LAUNCH_GUARD_CLEANUP_GRACE_MS);
     r(() => {
-        qC(e).catch(() => { });
+        cleanupCuaHelperBrokerLaunchGuard(e).catch(() => { });
     }, o).unref?.();
 }
 // 修复原因（2026-11-10 第二轮 R7.3）：2026-09-28 Helper 身份 Drora 化裁定
@@ -184,23 +92,15 @@ export function Mz(e, t = {}) {
 // 新装 Helper 落 "ZCode Computer Use.app"（TCC 显示 ZCode），而发现侧（cuaStandaloneStatusLaunch/
 // drora-helper-locations）只找 Drora 名，bundled 缺席场景自相矛盾。随 Drora 常量树走
 // （本机现存 ~/.drora/computer-use/Drora Computer Use.app 同名）。
-export var xt = "Drora Computer Use.app", DEV_HELPER_APP_NAME_APP = "Drora Computer Use Dev.app";
-export var Ss = "dev.zcode.cua-helper", DEV_CUA_HELPER_BUNDLE_ID_VALUE = "dev.zcode.cua-helper.dev";
-export var ha = "8A5X4JJ39T", GC = "ZCODE_CUA_LAUNCHER_PID", HELPER_INSTALL_VARIANT_ENV = "ZCODE_CUA_HELPER_INSTALL_VARIANT", $u = ["stable", "preview", "dev-desktop", "standalone"], Sh = "--controller-variant", kh = "--disable-cps-activation";
-export function xz(e = process.env) {
-    let t = e.ZCODE_CUA_DISABLE_CPS_ACTIVATION?.trim().toLowerCase();
-    return t === "1" || t === "true" || t === "on" || t === "yes";
-}
 // 第二轮 R7.4：官方 out/host zx @~743300 有 e.disableMultiCursorOverlay && n.push(Hg,"1")
 // （Hg="--disable-multi-cursor-overlay"，0.6.5 切段 :7176-7177/:45046 同款；env
 // ZCODE_CUA_DISABLE_MULTI_CURSOR_OVERLAY）。此前 JC 缺该参，Helper 端消费（R3.2）接不上。
-export function disableMultiCursorOverlayRequested(e = process.env) {
+export function multiCursorOverlayDisableRequested(e = process.env) {
     let t = e.ZCODE_CUA_DISABLE_MULTI_CURSOR_OVERLAY?.trim().toLowerCase();
     return t === "1" || t === "true" || t === "on" || t === "yes";
 }
-export var Ph = "--allow-unsigned-launcher-local-dev", Ch = "--allow-external-broker-client-local-dev", bh = "--ghost-cursor-overlay", Ih = "--background-mode", _h = "--pip-mode", Rh = "--pip-live-probe", HELPER_ADDON_ENV_VALUE = "ZCODE_CUA_HELPER_ADDON", Ah = "--ghost-cursor-capture", Hg = "--disable-multi-cursor-overlay";
-export var Eh = "--permission-preflight", Th = "--permission-preflight-result-file";
-export var VC = class extends CuaHelperError {
+export var HELPER_PERMISSION_PREFLIGHT_ARG = "--permission-preflight", HELPER_PERMISSION_PREFLIGHT_RESULT_FILE_ARG = "--permission-preflight-result-file";
+export var CuaHelperLaunchAttemptError = class extends CuaHelperError {
     static { }
     constructor(t) {
         let n = t instanceof CuaHelperError
@@ -214,56 +114,11 @@ export var VC = class extends CuaHelperError {
             (this.name = "CuaHelperLaunchAttemptError"));
     }
 };
-export function qre(e) {
-    if (!bn(e))
-        return !1;
-    let t = e.ZCODE_CUA_HELPER_ALLOW_UNSIGNED_LOCAL?.trim().toLowerCase();
-    return t === "1" || t === "true" || t === "on" || yh(e);
+export function buildHelperScreenRecordingPreflightOpenArgs(e, t) {
+    return ["-W", "-n", "-g", e, "--args", HELPER_PERMISSION_PREFLIGHT_ARG, "screen_recording", HELPER_PERMISSION_PREFLIGHT_RESULT_FILE_ARG, t];
 }
-export function xh(e = process.env) {
-    return qre(e) ? DEV_HELPER_APP_NAME_APP : xt;
-}
-export function Gre(e = process.env) {
-    let t = e[GC];
-    if (typeof t == "string") {
-        let n = Number.parseInt(t.trim(), 10);
-        if (Number.isInteger(n) && n > 1)
-            return n;
-    }
-    return process.pid;
-}
-export function JC(e, t) {
-    let n = ["-n", "-g", e.appPath, "--args", "--socket", e.socketPath], r = e.version?.trim();
-    // R10 认证模型换代（2026-11-10）：官方 0.6.5 producer 零 token（切段 token 族
-    // 0 出现；官方 LS 发射向量 buildHelperOpenArgs @切段:7161 无 token 参数）——
-    // 3.11.2 血统的 token 文件推参退役，向量与官方对齐。
-    r && n.push("--version", r);
-    let o = e.expectedAppBundlePath?.trim();
-    if ((o && n.push("--expected-app-bundle-path", o),
-        e.controllerVariant && n.push(Sh, e.controllerVariant),
-        e.disableCpsActivation && n.push(kh, "1"),
-        e.disableMultiCursorOverlay && n.push(Hg, "1"),
-        e.brokerLaunchGuard)) {
-        if (!vh(e.socketPath, e.brokerLaunchGuard))
-            throw new CuaHelperError("launch_failed", "Refusing to pass an unsafe Computer Use Helper broker launch guard to LaunchServices");
-        n.push(bz, String(e.brokerLaunchGuard.deadlineEpochMs), Iz, e.brokerLaunchGuard.cancelFilePath);
-    }
-    return (n.push("--exit-log", e.exitLogPath?.trim() || `${e.socketPath}.exit.log`),
-        typeof t == "number" && Number.isInteger(t) && t > 0 && n.push("--launcher-pid", String(t)),
-        e.allowUnsignedLauncherLocalDev === !0 && n.push(Ph),
-        e.allowExternalBrokerClientLocalDev === !0 && n.push(Ch),
-        e.ghostCursorOverlay === !0 && n.push(bh),
-        e.backgroundMode === !0 && n.push(Ih),
-        e.pipMode === !0 && n.push(_h),
-        e.pipLiveProbe === !0 && n.push(Rh),
-        e.ghostCursorCapture === !0 && n.push(Ah),
-        n);
-}
-export function Vre(e, t) {
-    return ["-W", "-n", "-g", e, "--args", Eh, "screen_recording", Th, t];
-}
-export var Jre = 8e3, Yre = new Set(["granted", "denied", "unknown"]);
-export function Xre(e) {
+export var DEFAULT_PREFLIGHT_TIMEOUT_MS = 8e3, VALID_PREFLIGHT_STATUSES = new Set(["granted", "denied", "unknown"]);
+export function parseHelperScreenRecordingPreflightResult(e) {
     if (!e)
         return null;
     let t;
@@ -279,15 +134,15 @@ export function Xre(e) {
     if (n.permission !== "screen_recording")
         return null;
     let r = n.state;
-    return typeof r == "string" && Yre.has(r) ? r : null;
+    return typeof r == "string" && VALID_PREFLIGHT_STATUSES.has(r) ? r : null;
 }
-export var Qre = {
-    launchOpen: (e, t, n, r) => Nz(dn.open, e, {
+export var DEFAULT_PREFLIGHT_DEPENDENCIES = {
+    launchOpen: (e, t, n, r) => Nz(MACOS_SYSTEM_COMMANDS.open, e, {
         env: t,
         timeout: n,
     }, (o) => r(o)),
 };
-export function eoe(e) {
+export function readHelperPreflightResultFile(e) {
     try {
         return Lz(e) ? jre(e, "utf8") : null;
     }
@@ -295,7 +150,7 @@ export function eoe(e) {
         return null;
     }
 }
-export function toe(e) {
+export function removeHelperPreflightResultFile(e) {
     try {
         Kre(e, {
             force: !0,
@@ -303,14 +158,14 @@ export function toe(e) {
     }
     catch { }
 }
-export async function Fz(e) {
-    let t = e.dependencies ?? Qre, n = t.readResult ?? eoe, r = t.removeResult ?? toe, o = e.timeoutMs ?? Jre;
+export async function readHelperScreenRecordingPreflightViaLaunchServices(e) {
+    let t = e.dependencies ?? DEFAULT_PREFLIGHT_DEPENDENCIES, n = t.readResult ?? readHelperPreflightResultFile, r = t.removeResult ?? removeHelperPreflightResultFile, o = e.timeoutMs ?? DEFAULT_PREFLIGHT_TIMEOUT_MS;
     try {
         return (await new Promise((a) => {
-            t.launchOpen(Vre(e.appPath, e.resultFilePath), Uz(void 0), o, a);
+            t.launchOpen(buildHelperScreenRecordingPreflightOpenArgs(e.appPath, e.resultFilePath), sanitizeHelperLaunchEnv(void 0), o, a);
         }))
             ? null
-            : Xre(n(e.resultFilePath));
+            : parseHelperScreenRecordingPreflightResult(n(e.resultFilePath));
     }
     finally {
         r(e.resultFilePath);
@@ -318,20 +173,19 @@ export async function Fz(e) {
 }
 // R10：一次性 token 文件链（writeOneShotHelperTokenFile/receipt/cleanup，
 // 3.11.2 发射器 F9/Xxe/Yxe 还原）随 token 模型退役整体移除——官方 0.6.5 无此链。
-export function Bz() {
+export function createLaunchServicesLauncher() {
     return {
         launch: async (e) => {
-            // R10：token 免铸造直发（官方 0.6.5 形态）。
             try {
-                await ooe(e);
+                await openHelperApp(e);
             }
             catch (r) {
-                throw r instanceof VC ? r : new VC(r);
+                throw new CuaHelperLaunchAttemptError(r);
             }
         },
     };
 }
-export var noe = new Set([
+export var ALLOWED_HELPER_LAUNCH_ENV_KEYS = new Set([
     "HOME",
     "TMPDIR",
     "TMP",
@@ -346,27 +200,27 @@ export var noe = new Set([
     "__CF_USER_TEXT_ENCODING",
     "ZCODE_CUA_PIP_DEBUG",
 ]);
-export function roe(e) {
+export function isAllowedHelperLaunchEnvKey(e) {
     let t = e.toUpperCase();
-    return noe.has(t) || t.startsWith("LC_");
+    return ALLOWED_HELPER_LAUNCH_ENV_KEYS.has(t) || t.startsWith("LC_");
 }
-export function Uz(e) {
+export function sanitizeHelperLaunchEnv(e) {
     let t = e ?? process.env, n = {};
     for (let [r, o] of Object.entries(t))
-        o !== void 0 && roe(r) && (n[r] = o);
-    return ((n.PATH = lz), n);
+        o !== void 0 && isAllowedHelperLaunchEnvKey(r) && (n[r] = o);
+    return ((n.PATH = SAFE_HELPER_LAUNCH_PATH), n);
 }
-export async function ooe(e) {
+export async function openHelperApp(e) {
     return new Promise((t, n) => {
         try {
             (e.assertHelperUnchangedBeforeLaunch?.(),
-                Nz(dn.open, JC(e, Gre()), {
-                    env: Uz(e.env),
+                Nz(MACOS_SYSTEM_COMMANDS.open, buildHelperOpenArgs(e, resolveLauncherPid()), {
+                    env: sanitizeHelperLaunchEnv(e.env),
                     timeout: CUA_DEV_TIMEOUT_MS,
                     killSignal: "SIGKILL",
                 }, (r) => {
                     if (r) {
-                        n(new CuaHelperError("launch_failed", ioe(e.appPath, r), {
+                        n(new CuaHelperError("launch_failed", formatLaunchServicesErrorMessage(e.appPath, r), {
                             cause: r,
                         }));
                         return;
@@ -381,17 +235,17 @@ export async function ooe(e) {
         }
     });
 }
-export function ioe(e, t) {
+export function formatLaunchServicesErrorMessage(e, t) {
     let n = t instanceof Error ? t.message : String(t), r = `Failed to launch ${e} via LaunchServices (open): ${n}`;
     // 还原修复：LaunchServices 超时文案中 `${r}` 与后句之间官方为单换行，还原稿误写成两个换行，
     // 用户可见错误文案与官方不一致。官方证据：官方 app.asar @318280435 ZMe（formatLaunchServicesErrorMessage）
     // 原文 `return HMe(t,n)?`${r}\nLaunchServices timed out after ${tb}ms while dispa…`（\n 为单个换行字节）。
-    return soe(t, n)
+    return isLaunchServicesTimeout(t, n)
         ? `${r}
 LaunchServices timed out after ${CUA_DEV_TIMEOUT_MS}ms while dispatching ZCode Computer Use. This usually means macOS is still verifying the helper, Gatekeeper blocked first launch, the installed bundle still carries a quarantine attribute, or a stale running Helper instance prevented fresh broker arguments from being delivered. Ask the user to open ZCode's CUA readiness panel, reveal the helper, repair the helper install, or fully quit ZCode and retry; diagnostic command: xattr -dr com.apple.quarantine ${JSON.stringify(e)}`
         : r;
 }
-export function soe(e, t) {
+export function isLaunchServicesTimeout(e, t) {
     if (/(?:_LSOpenURLsWithCompletionHandler|LaunchServices|AppleEvent).*(?:-1712|timed out)/iu.test(t))
         return !0;
     if (typeof e != "object" || e === null)
@@ -399,45 +253,13 @@ export function soe(e, t) {
     let n = e;
     return n.code === "ETIMEDOUT" || (n.killed === !0 && n.signal === "SIGKILL");
 }
-export function Hc(e) {
-    return e.ZCODE_HOME?.trim() || (e.HOME?.trim() ? ks(e.HOME.trim(), ".zcode") : null);
-}
-export function YC(e) {
-    let t = e[HELPER_INSTALL_VARIANT_ENV]?.trim();
-    return t && $u.includes(t)
-        ? t
-        : t
-            ? null
-            : bn(e)
-                ? "dev-desktop"
-                : e.ZCODE_ENV?.trim().toLowerCase() === "test"
-                    ? "preview"
-                    : "stable";
-}
-export function XC(e) {
-    let t = Hc(e);
-    if (!t)
-        return null;
-    let n = ks(t, "computer-use"), r = YC(e);
-    return r
-        ? r === "dev-desktop" || xh(e) === DEV_HELPER_APP_NAME_APP
-            ? ks(n, "dev")
-            : r === "preview"
-                ? ks(n, "preview")
-                : n
-        : null;
-}
-export function zz(e = process.env) {
-    let t = Hc(e);
+export function recognizedCuaHelperInstallRoots(e = process.env) {
+    let t = resolveZcodeHome(e);
     if (!t)
         return [];
     let n = ks(t, "computer-use");
-    return [n, ks(n, "dev"), ...$u.map((r) => ks(n, r))];
+    return [n, ks(n, "dev"), ...CUA_HELPER_INSTALL_VARIANTS.map((r) => ks(n, r))];
 }
-export function QC(e = process.env) {
-    let t = XC(e);
-    return t ? [ks(t, xh(e))] : [];
-}
-export function Wz(e = process.env) {
-    return QC(e);
+export function productHelperCandidatePaths(e = process.env) {
+    return standaloneHelperCandidatePaths(e);
 }

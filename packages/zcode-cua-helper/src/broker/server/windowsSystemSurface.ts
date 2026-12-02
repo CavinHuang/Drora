@@ -1,60 +1,12 @@
-import { spawn } from "node:child_process";
+// 还原自官方 4.0.0 Windows 发行包（ZCode-4.0.0-win-{arm64,x64}.exe 内 resources/tools/cua-helper/dist/windows-helper.js，
+// 模块 src/broker/server/windowsSystemSurface.ts，arm64 与 x64 逐字节相同）：台账 98 起整模块按官方原文还原。
+// 官方 4.0.0 的 Windows 系统面是占位面（无屏幕捕获／剪贴板），openApplication 不在本模块——Windows 的应用启动
+// 整条路在 src/native/win.ts 的 captureApp 内走原生 launchApplicationAsync（见 nodeAutomationAdapter 对
+// system.openApplication 的装配注释）。此前本仓在此用 node:child_process spawn 自研启动器，与官方形态不符。
+// 逐 token 对照见 tools/parity-helper-js.mjs --windows（specs/drora-divergence-ledger.md 台账 98）。
 import { notAuthorized } from "../types.js";
 
-var WINDOWS_OPEN_APPLICATION_IDENTITY_ERROR =
-  "openApplication requires an explicit application name on Windows";
-var WINDOWS_AUMID_ACTIVATOR_ERROR =
-  "openApplication requires the native AUMID activator for Windows packaged apps";
-var WINDOWS_AUMID_URL_ERROR =
-  "openApplication cannot open URL(s) with a Windows AUMID in this build";
-var WINDOWS_CALCULATOR_AUMID = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
-var WINDOWS_PACKAGED_APP_ALIASES = /* @__PURE__ */ new Map([
-  ["calculator", WINDOWS_CALCULATOR_AUMID],
-  ["windows calculator", WINDOWS_CALCULATOR_AUMID],
-  ["calc", WINDOWS_CALCULATOR_AUMID],
-  ["calc.exe", WINDOWS_CALCULATOR_AUMID],
-  ["计算器", WINDOWS_CALCULATOR_AUMID],
-]);
-function failedWindowsOpenApplicationError(name) {
-  return new Error(`open_application failed: could not launch "${name}"`);
-}
-function isWindowsAppUserModelId(value) {
-  const trimmed = value?.trim();
-  return Boolean(
-    trimmed && trimmed.length <= 512 && /^[A-Za-z0-9._-]+![A-Za-z0-9._-]+$/u.test(trimmed),
-  );
-}
-function resolveWindowsPackagedAppAlias(value) {
-  const normalized = value?.trim().toLowerCase();
-  if (!normalized) return void 0;
-  return WINDOWS_PACKAGED_APP_ALIASES.get(normalized);
-}
-async function defaultWindowsOpenRunner(argv) {
-  const [command, ...args] = argv;
-  if (!command) return void 0;
-  return new Promise((resolve2, reject) => {
-    try {
-      const child = spawn(command, args, {
-        detached: true,
-        shell: false,
-        stdio: "ignore",
-        // 根因：windowsHide 会把现代 Notepad 的首个 GUI 窗口一并以 SW_HIDE
-        // 启动，进程虽成功但 UIA 永远看不到窗口；这里没有控制台需要隐藏。
-        windowsHide: false,
-      });
-      child.once("error", reject);
-      child.once("spawn", () => {
-        child.unref();
-        resolve2(child.pid);
-      });
-    } catch (error51) {
-      reject(error51);
-    }
-  });
-}
-export function createWindowsNodeSystemSurface(options: any = {}) {
-  const openRunner = options.openRunner ?? defaultWindowsOpenRunner;
-  const activateApplicationByAumid = options.activateApplicationByAumid;
+export function createWindowsNodeSystemSurface(_options: any = {}) {
   return {
     supportsScreenCapture: false,
     supportsClipboard: false,
@@ -69,42 +21,6 @@ export function createWindowsNodeSystemSurface(options: any = {}) {
       throw notAuthorized(
         "write_clipboard is unavailable on Windows until the native clipboard adapter is installed.",
       );
-    },
-    openApplication: async (params: any) => {
-      const bundleId = params.bundleId?.trim();
-      if (isWindowsAppUserModelId(bundleId)) {
-        if (params.urls && params.urls.length > 0) {
-          throw new Error(WINDOWS_AUMID_URL_ERROR);
-        }
-        if (!activateApplicationByAumid) {
-          throw new Error(WINDOWS_AUMID_ACTIVATOR_ERROR);
-        }
-        try {
-          const pid = await activateApplicationByAumid(bundleId);
-          if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) {
-            throw failedWindowsOpenApplicationError(bundleId);
-          }
-          return {
-            pid,
-            name: bundleId,
-            bundleId,
-            active: false,
-          };
-        } catch {
-          throw failedWindowsOpenApplicationError(bundleId);
-        }
-      }
-      const name = params.name?.trim();
-      if (!name) throw new Error(WINDOWS_OPEN_APPLICATION_IDENTITY_ERROR);
-      try {
-        const pid = await openRunner([name, ...(params.urls ?? [])]);
-        if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) {
-          throw failedWindowsOpenApplicationError(name);
-        }
-        return { pid, name, bundleId: null, active: false };
-      } catch {
-        throw failedWindowsOpenApplicationError(name);
-      }
     },
   };
 }

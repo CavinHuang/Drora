@@ -8,12 +8,8 @@ export declare class BrokerError extends Error {
         details?: unknown;
     });
 }
-export declare class CuaHelperError extends Error {
-    code: string;
-    constructor(code: string, message?: string, options?: {
-        cause?: unknown;
-    });
-}
+import { CuaHelperError } from "./helperErrors.js";
+export { CuaHelperError };
 export declare class BrokerAuthRejectedError extends Error {
 }
 export declare function isCuaHelperError(value: unknown): value is CuaHelperError;

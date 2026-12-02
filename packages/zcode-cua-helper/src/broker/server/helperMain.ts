@@ -6,10 +6,9 @@ import { dirname, isAbsolute, join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 // R3.3（specs/cua-gap-remediation-2026-11-09.md）：主入口 socket 解析的第三兜底
-// resolveBrokerSocketPath + env 键常量（BROKER_SOCKET_ENV 单一出处，消费方即本文件
-// main() 的 socket 三段解析），还原自官方 SEA（官方 helperMain 字面量直写，我方按
-// 契约键单一出处改为引用常量，先例=同文件 BROKER_TOKEN_ENV 的既有还原形态）。
-import { BROKER_SOCKET_ENV, resolveBrokerSocketPath } from "../socketPath.js";
+// resolveBrokerSocketPath，还原自官方 SEA（官方 helperMain 的 env 键为字面量直写，
+// 见 main() 的 socket 三段解析处注记；台账 94 起与官方同形）。
+import { resolveBrokerSocketPath } from "../socketPath.js";
 import { createDefaultHelperPidEvidenceProvider } from "./helperReaper.js";
 import { withGhostCursorSessionLifecycle } from "./ghostCursorTurnLifecycle.js";
 import { withGhostRequestSessionScope } from "./nativeAxSource.js";
@@ -527,11 +526,6 @@ export async function runHelper(options: any) {
             "Drora Computer Use startup-timeout shutdown failed",
             error51,
           );
-          // 第五十八轮：最后手段退出。认领超时的 Helper 是孤儿授权主体（上方告警
-          // 原文），优雅停机在原生清理失败时抛错——此前只记日志不退出，进程被原生
-          // 句柄撑住事件循环成为僵尸（实测 14/47 分钟存活直至手杀，且占全局租约
-          // 堵死其它 broker）。与官方 startup-claim-timeout 语义一致：无条件退。
-          options.onStartupClaimTimeout?.();
         });
     }, startupTtlMs);
     startupTimer.unref?.();
@@ -731,10 +725,11 @@ export async function main(argv, runtimePolicy: any = {}) {
   // 还原自发行 bundle（官方 SEA @ 86554300：`argOf(argv, "--socket") ??
   // process.env.ZCODE_CUA_PERMISSION_BROKER_SOCKET ?? resolveBrokerSocketPath()`）。
   // R3.3：补第三兜底——裸启动（无 --socket 无 env）不再 exit(2)，落到
-  // resolveBrokerSocketPath 的 runtime 默认路径。env 键改引 BROKER_SOCKET_ENV
-  // 常量（契约键单一出处；官方此处为字面量直写，值相同）。
+  // resolveBrokerSocketPath 的 runtime 默认路径。env 键按官方 4.0.0 Helper SEA
+  // （packages/zcode-cua/dist/broker/server/helperMain.js）字面量直写；常量
+  // BROKER_SOCKET_ENV 仍由 ../socketPath.js 单一出处定义（官方同形，台账 94）。
   const socketPath =
-    argOf(argv, "--socket") ?? process.env[BROKER_SOCKET_ENV] ?? resolveBrokerSocketPath();
+    argOf(argv, "--socket") ?? process.env.ZCODE_CUA_PERMISSION_BROKER_SOCKET ?? resolveBrokerSocketPath();
   if (!socketPath) {
     process.stderr.write(
       "Drora Computer Use requires --socket <path> (or ZCODE_CUA_PERMISSION_BROKER_SOCKET)\n",
@@ -743,6 +738,9 @@ export async function main(argv, runtimePolicy: any = {}) {
     return;
   }
   const brokerLaunchAllowed = () => !shouldCancelCuaHelperBrokerLaunch(argv, socketPath);
+  // 还原自官方 4.0.0 Helper SEA（helperMain.js）：定义后立即复查一次启动许可——launch-cancel 哨兵
+  // 可能在上一次检查之后才出现（桌面侧取消启动）；旧稿缺这一道（台账 94）。
+  if (!brokerLaunchAllowed()) return;
 
   const version2 = resolveHelperRuntimeVersion(argv, runtimePolicy);
   const bundleId = resolveHelperRuntimeBundleId(runtimePolicy);
@@ -797,6 +795,9 @@ export async function main(argv, runtimePolicy: any = {}) {
   if (argv.includes(HELPER_BACKGROUND_MODE_ARG) && typeof native.preventActivation === "function") {
     native.preventActivation();
   }
+  // 还原自官方 4.0.0 Helper SEA（helperMain.js）：后台模式之后连续两次复查启动许可（官方原文即两次，
+  // launch-cancel 哨兵可能在 preventActivation 期间才出现）；旧稿缺这两道（台账 94）。
+  if (!brokerLaunchAllowed()) return;
   if (!brokerLaunchAllowed()) return;
   const launcherPid = parseLauncherPid(argOf(argv, "--launcher-pid"));
   const unsignedLauncherLocalDev = isUnsignedLauncherLocalDevAllowed(

@@ -4,11 +4,11 @@ declare var PermissionBrokerClient: {
     new (socketPath: any, options: any): {
         socketPath: any;
         timeoutMs: any;
-        authenticateParams: any;
         peerChecker: any;
         maxFrameBytes: any;
         cancelSignal: any;
         onPresentation: any;
+        authenticateParams: any;
         _nextId: number;
         /**
          * Allocate the next request id. Mirror Python `_request_id()` (broker.py:484-487):
@@ -242,8 +242,8 @@ declare var BrokerClient: {
         refreshCheck: any;
         refreshGate: any;
         ensureBrokerAvailable: any;
-        operationHooks: any;
         ensureBrokerCooldownUntil: number;
+        operationHooks: any;
         screenshot(options?: any): Promise<{
             capture_windows?: any;
             coordinate_contract?: any;

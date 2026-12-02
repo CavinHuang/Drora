@@ -12,6 +12,8 @@ export var permissionDenied = (message, details?) =>
   new BrokerError("permission_denied", message, details);
 export var notAuthorized = (message, details?) =>
   new BrokerError("not_authorized", message, details);
+export var controllerBusy = (message, details?) =>
+  new BrokerError("controller_busy", message, details);
 export var elementUnavailable = (message, details?) =>
   new BrokerError("element_unavailable", message, details);
 export var notSettable = (message, details) => new BrokerError("not_settable", message, details);
@@ -22,11 +24,6 @@ export var actionUnavailable = (message, details) =>
 export var foregroundRequired = (message, details) =>
   new BrokerError("foreground_required", message, details);
 export var launchFailed = (message, details?) => new BrokerError("launch_failed", message, details);
-// 原版 63 表 open_application 的参数/身份冲突错误构造器（第十一轮补齐）
-export var invalidRequest = (message, details?) =>
-  new BrokerError("invalid_request", message, details);
-export var controllerBusy = (message, details?) =>
-  new BrokerError("controller_busy", message, details);
 export var BROKER_METHODS = [
   // 官方 0.6.5 / 3.17.2 双平台同表（43 面）逐字还原（2026-11-10 R10 归一）：
   // mac SEA @ 84310036 表提取与官方 win32 entry 表提取完全一致（含 pip 六方法）。

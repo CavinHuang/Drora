@@ -6,10 +6,20 @@
     {
       "target_name": "ax_native_win",
       "sources": [
-        "src/ax_native_win.cc"
+        "src/win/ax_win_state.cc",
+        "src/win/guids_win.cc",
+        "src/win/ax_win_module.cc",
+        "src/win/ax_win_uia.cc",
+        "src/win/screen_capture_win.cc",
+        "src/win/surface_menu_win.cc",
+        "src/win/input_hook_win.cc",
+        "src/win/clipboard_win.cc",
+        "src/win/ghost_cursor_win.cc",
+        "src/win/app_launch_win.cc"
       ],
       "include_dirs": [
         "node_modules/node-addon-api",
+        "src/win",
         "<(win_sdk)/cppwinrt",
         "<(win_sdk)/um",
         "<(win_sdk)/shared"
@@ -21,9 +31,21 @@
       "msvs_settings": {
         "VCCLCompilerTool": {
           "ExceptionHandling": 1,
+          # 修复（W10，CI run 46739641966 x64 轨实证 22 条 D9025）：Electron 44.7.0 的
+          # common.gypi 已在 target_defaults 给出 WarningLevel=3（/W3）与 AdditionalOptions
+          # 里的 -std:c++20。此前把 /W4、/std:c++17 追加进 AdditionalOptions 会排在其后形成
+          # 「overriding '/W3' with '/W4'」「overriding '/std:c++20' with '/std:c++17'」。
+          # 改用同名字段覆盖（WarningLevel / LanguageStandard 为 MSBuild 属性，先于
+          # AdditionalOptions 下发且只出现一次），并用 gyp 排除表摘掉继承的 -std:c++20；
+          # 规格 §2 要求 C++17，语言标准本身不变。
+          "WarningLevel": "4",
+          "LanguageStandard": "stdcpp17",
           "AdditionalOptions": [
             "/utf-8",
             "/permissive-"
+          ],
+          "AdditionalOptions!": [
+            "-std:c++20"
           ]
         }
       },
@@ -35,17 +57,18 @@
               "VCLinkerTool": {
                 "AdditionalDependencies": [
                   "user32.lib",
-                  "shell32.lib",
+                  "gdi32.lib",
+                  "dwmapi.lib",
                   "advapi32.lib",
+                  "shell32.lib",
                   "ole32.lib",
                   "oleaut32.lib",
-                  "uiautomationcore.lib",
-                  "gdi32.lib",
-                  "d3d11.lib",
-                  "dxgi.lib",
                   "version.lib",
-                  "windowsapp.lib",
-                  "runtimeobject.lib"
+                  "d3d11.lib",
+                  "windowscodecs.lib",
+                  "runtimeobject.lib",
+                  "uiautomationcore.lib",
+                  "uuid.lib"
                 ]
               }
             }

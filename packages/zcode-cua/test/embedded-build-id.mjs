@@ -77,12 +77,12 @@ console.log(`A. identity read: bundleId=${bundleId} buildId=${embeddedBuildId} v
 if (isDevVariant && process.env.NODE_ENV === "production") process.env.NODE_ENV = "development";
 
 // —— B. 路线 A 安装链（接线契约）——
-const mod = await import("../broker/server/helper-installer.js");
+const mod = await import("../broker/server/helperInstaller.js");
 const home = join(tmpdir(), `cua-wiring-${Date.now()}`);
 mkdirSync(home, { recursive: true });
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 try {
-  const installer = mod.qu({
+  const installer = mod.createCuaHelperInstaller({
     // 安装期望随产物实际身份构造（spec §四.4"身份变体跟随"）：stable 产物按
     // production 形态取 Nh() 兜底 stable id；.dev 产物走 dev runtime env +
     // ZCODE_CUA_HELPER_BUNDLE_ID 覆盖（Nh() 唯一期望 id env 通道）。

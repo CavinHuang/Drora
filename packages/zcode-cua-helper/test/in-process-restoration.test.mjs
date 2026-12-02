@@ -73,6 +73,11 @@ test("logger body matches the private helperMain copy after type erasure and for
     // Type erasure also pads parameter annotations with spaces. Keep all other text, including comments.
     return fn.body
       .getText()
+      // 修复（W10，CI run 46729796775 x64 轨实证）：两份 .ts 源在 .gitattributes 未声明 eol，
+      // Windows CI 以 core.autocrlf=true 检出为 CRLF，getText() 带 \r\n，下面两条按 \n 字面量
+      // 书写的归一化替换全部落空，仅空白不同的两份源被判不等。先统一行尾为 LF 再归一化，
+      // 断言语义不变（本机 LF 原样、CRLF 复现、CRLF 修复后三态实测 true/false/true）。
+      .replace(/\r\n/gu, "\n")
       .replace(
         /const write = \(level *, args *\)/u,
         "const write = (level, args)",

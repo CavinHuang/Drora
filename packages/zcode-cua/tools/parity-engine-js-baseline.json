@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "anchorSha256": "a4266d0fc59a9736980e6bb953526d7179a9d806ca294538399f3be361010e6a",
+  "declarations": {
+    "DIFF:ZCODE_CUA_HELPER_BUILD_ID": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（build-id）：官方 bundle 里已折叠成字面量；本仓由宿主构建注入 __ZCODE_CUA_HELPER_BUILD_ID__（dev 为空串）",
+      "fingerprint": "a3a9e88868d387dbb2943f0d20cdcb075afd70f1a1cf57356a9f63bddf3b28e0"
+    },
+    "DIFF:resolveCuaHelperInstallPlan": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：显式 allowUnsignedDistribution 让 adhoc 签名的随包 Helper 在产品态走 local_dev_unsigned 校验",
+      "fingerprint": "101d16b9efca315ee99d089c229075ae1ea4026ef145b4781872d6bf75d94600"
+    },
+    "DIFF:resolveCuaHelperRuntimeVersion": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（version）：打包态优先取显式注入的随包 Helper 版本，缺省回退 ZCODE_VERSION（Drora 的 Helper 版本与应用版本不一定相同）",
+      "fingerprint": "044db9bdd36c84e17cbda38e1866c29f321f21eb0af0cc7182c55acc7269e499"
+    },
+    "DIFF:createCuaHelperInstaller": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（passthrough）：embeddedBuildId／version／allowUnsignedDistribution 透传进默认安装计划（specs/mac-cua-helper-app-alignment.md §六、§七.0 路线 A）；官方 4.0.0 两份发行包里都只传 env 与 bundledAppPath",
+      "fingerprint": "1091901c3e3637f59bb38f2fd59ef5918ba89ca840bf984c5fbf242c780d7168"
+    },
+    "DIFF:expandVarsAndUser": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧：官方源码写 CJS 的 require(\"os\")，靠宿主 bundle 顶部注入的 require；本仓包的 ESM 产物要能被直接 import，写成等价的 createRequire(import.meta.url)(\"os\")",
+      "fingerprint": "be06ad1ca8ef9a253cca5eed9836a9172594791523f610713dc8990b1cfd348a"
+    },
+    "DIFF:ensureStandaloneHelperLaunched": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，agent 侧懒复活同样须把 allowUnsignedDistribution 与随包构建身份（DRORA_CUA_HELPER_EMBEDDED_BUILD_ID／_VERSION）透传给 createCuaHelperInstaller，否则 ZCODE_RUNTIME_ENV=production 下 ensureInstalled() 按官方 TeamID 门验签必败；specs/mac-cua-helper-app-alignment.md §七.0 路线 A",
+      "fingerprint": "383bd8d4d9bb59b74d3f66b977fb639b917c7afd46c05588e4d7b4af28b6e217"
+    },
+    "DIFF:launchHelperApp": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：打包态 adhoc 分发（DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1）下，agent 侧懒复活与 CuaHelperHost.doStart／buildStandaloneCuaHelperLaunchArgs 同口径，必须成对带上 allowUnsignedLauncherLocalDev 与 allowExternalBrokerClientLocalDev 逃生旗，否则 Helper 闲置自灭后 agent 懒复活必 exit(2)；specs/mac-cua-helper-app-alignment.md §七.0 路线 A",
+      "fingerprint": "30b80efcfd361d84d20544e3a1ee260d9866b5f453890a10370267a2576c5ad0"
+    }
+  }
+}

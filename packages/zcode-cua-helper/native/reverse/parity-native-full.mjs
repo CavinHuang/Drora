@@ -21,8 +21,11 @@ const ORIG = existsSync(ORIG_DIST)
   : pathResolve(import.meta.dirname, "../../../build/Release/ax_native.node");
 const base = pathToFileURL(import.meta.dirname + "/").href;
 const req = createRequire(base);
+const REBUILT = process.env.AX_NATIVE_REBUILT
+  ? pathResolve(process.env.AX_NATIVE_REBUILT)
+  : "./build/Release/ax_native_win.node";
 const orig = req(ORIG);
-const rest = req("./build/Release/ax_native_win.node");
+const rest = req(REBUILT);
 
 const results = [];
 const check = (name, ok, detail) => {

@@ -1,10 +1,12 @@
-export var UNPORTED_CODEX_STAGES = Object.freeze([
-  "associateTitleUIElements",
-  "flattenIntoSelectableAncestor",
-  "pruneEmptyDisabledElements",
-  "mergeSingleItemGroups",
-  "flattenRepetitiveStaticText",
-  "flattenLinksIntoMarkdownText",
+// 还原自官方 4.0.0 Helper SEA（targeting/treeNormalization.js）：阶段表的常量名与六个取值都是官方
+// 现行形态（kebab-case）；旧稿是 0.6.3 世代的 camelCase 取值（台账 64 已甄别未修项，台账 94 修复）。
+export var UNPORTED_NORMALIZATION_STAGES = Object.freeze([
+  "associate-title-elements",
+  "flatten-into-selectable-ancestor",
+  "prune-empty-disabled-elements",
+  "merge-single-item-groups",
+  "flatten-repetitive-static-text",
+  "flatten-links-into-text",
 ]);
 function hasNodeDescriptiveAttributes(node) {
   if (nonEmpty(node.title) || nonEmpty(node.description) || nonEmpty(node.value)) {

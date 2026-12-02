@@ -1,7 +1,11 @@
-export const HELPER_APP_NAME = "Drora Computer Use.app";
-export const DEV_HELPER_APP_NAME = "Drora Computer Use Dev.app";
+// broker/helperConstants 子路径公共出口（契约见 ./broker-helper-constants.d.ts）。常量单一出处是官方模块
+// src/broker/helperConstants.ts（Helper 身份串按 specs/drora-rename.md 豁免区 2 取 Drora 值）；
+// HELPER_DISPLAY_NAME 只在开源占位包的契约里，官方模块没有，就地定义。
+export {
+  HELPER_APP_NAME,
+  DEV_HELPER_APP_NAME,
+  HELPER_BUNDLE_ID,
+  DEV_CUA_HELPER_BUNDLE_ID,
+  HELPER_GHOST_CURSOR_OVERLAY_ARG,
+} from "./broker/helperConstants.js";
 export const HELPER_DISPLAY_NAME = "Drora Computer Use";
-export const HELPER_BUNDLE_ID = "dev.drora.cua-helper";
-export const DEV_CUA_HELPER_BUNDLE_ID = "dev.drora.cua-helper.dev";
-// 上游 v3.17.2 新增（ghost overlay argv）；值与上游一致，Helper 身份常量保持本仓 Drora 裁定。
-export const HELPER_GHOST_CURSOR_OVERLAY_ARG = "--ghost-cursor-overlay";

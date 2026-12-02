@@ -1,8 +1,8 @@
-import { Uu } from "../socket-path.js";
-export declare var RXe: Readonly<Set<string>>;
-export declare var iy: string, p$: string, f$: {
+import { mintBrokerSocketPath } from "../socket-path.js";
+export declare var REFRESH_MARKER_ALLOWED_KEYS: Readonly<Set<string>>;
+export declare var WINDOWS_DEV_CONTROL_PROTOCOL_LOCAL: string, WINDOWS_HELPER_ADDON_ENV: string, DEFAULT_WINDOWS_FORK_DRIVER: {
     fork(e: any, t: any, n: any): import("node:child_process").ChildProcess;
-}, m$: typeof Uu, g$: (e: any, t: any) => Promise<import("../index.js").HelperHealth>, sy: {
+}, DEFAULT_WINDOWS_MINT_SOCKET_PATH: typeof mintBrokerSocketPath, DEFAULT_WINDOWS_PROBE_HEALTH: (e: any, t: any) => Promise<import("../index.js").HelperHealth>, WindowsCuaChildLifecycle: {
     new (t: any): {
         logger: any;
         terminate(t: any, n: any, r: any): Promise<void>;
@@ -14,7 +14,7 @@ export declare var iy: string, p$: string, f$: {
         waitForExit(t: any, n: any, r: any): Promise<unknown>;
     };
 };
-export declare function h$(e: any): "ignore" | {
+export declare function parseReadyMessage(e: any): "ignore" | {
     protocol: string;
     type: string;
     message: any;
@@ -27,9 +27,9 @@ export declare function h$(e: any): "ignore" | {
     pid: any;
     message?: undefined;
 };
-export declare function y$(e: any, t: any): boolean;
-export declare function ay(e: any): Error;
-export declare var Eae: () => string, w$: number, v$: number, ep: {
+export declare function isExactHealthPid(e: any, t: any): boolean;
+export declare function asError(e: any): Error;
+export declare var defaultMintAuthority: () => string, DEFAULT_WINDOWS_HEALTH_TIMEOUT_MS: number, DEFAULT_WINDOWS_STOP_TIMEOUT_MS: number, WindowsCuaHelperHost: {
     new (t: any): {
         options: any;
         childProcess: any;
@@ -80,7 +80,7 @@ export declare var Eae: () => string, w$: number, v$: number, ep: {
         invalidateForExternalStop(t: any): any;
     };
 };
-export declare function Tae(e: any): {
+export declare function mismatchError(e: any): {
     code: any;
     details: any;
     permissionError: any;
@@ -89,13 +89,13 @@ export declare function Tae(e: any): {
     stack?: string;
     cause?: unknown;
 };
-export declare function S$(e: any): {
+export declare function createPipSessionClient(e: any): {
     connect: () => Promise<void>;
     send: (v: any) => Promise<void>;
     readonly enabled: boolean;
     close(): void;
 };
-export declare function Wi(e: any): {
+export declare function eventLogContext(e: any): {
     kind: any;
     revision: any;
     sessionId: any;

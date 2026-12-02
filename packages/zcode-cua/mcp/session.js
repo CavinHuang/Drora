@@ -9,11 +9,7 @@ import {
   callBrokerControl,
   recordTargetAppDisplayEvidence
 } from "./client.js";
-import {
-  currentBrokerCancelSignal,
-  isBrokerUnavailableException,
-  shouldPropagateToWrapper
-} from "./errors.js";
+import { currentBrokerCancelSignal, isBrokerUnavailableException, shouldPropagateToWrapper } from "./errors.js";
 var KillSwitch = class {
   stopped = false;
   stopReason = null;
@@ -265,8 +261,7 @@ var DEFAULT_MAX_STATES = 8;
 var DEFAULT_MAX_FRAMES = 16;
 var DEFAULT_FRAME_TTL_MS = 10 * 60 * 1e3;
 var MAX_EMPTY_TREE_WARMUPS = 32;
-var MAX_MODEL_VISIBLE_TREES = 16;
-var AccessibilitySession = class {
+class AccessibilitySession {
   // 还原补齐（2026-11-18，G7）：win32 操作证据状态机三字段——还原稿此前只还原了
   // client 侧调用面（client.ts call() 的 windows_operation_context 注入与回执证据
   // 剥离），会话侧状态机整体缺失，win32 上每次 broker 调用都会因方法不存在抛
@@ -276,57 +271,6 @@ var AccessibilitySession = class {
   windowsOperationGeneration = 0;
   windowsOperationPending;
   windowsOperationAssociations = [];
-  /** Insertion-ordered map — `Map` iteration is insertion order, so the
-   * first entry is the least-recently-used. Re-touching on `get` moves an
-   * entry to the end (most-recently-used). */
-  entries = /* @__PURE__ */ new Map();
-  maxStates;
-  counter = 0;
-  frameRegistry;
-  frameSessionId;
-  issuedFrameIds = /* @__PURE__ */ new Set();
-  frameGeneration = 0;
-  /** Stable native display id selected by this MCP transport. */
-  // 还原修正（2026-11-19）：官方此孤立注释后无任何字段（upstream/zcode-cua-0.6.5.
-  // index.js:39428-39431，直连 observation 注释）。还原稿曾据此注释复活会话粘滞
-  // display 选择面（本注释所指的稳定 display id 字段、其设置/读取/清除三方法、
-  // clear() 复位、screenshot 粘滞传参与 cursor_position 的所选 display 输出键）。
-  // 官方唯一显示选择通道是逐调用传参（:38546 `options.displayId ?? null`），官方
-  // 全文件对上述粘滞选择符号 rg 零命中，整面已退役。
-  /** Consecutive observation state is transport-scoped just like state ids
-   * and visual frames. One HTTP client must not nudge another client to act. */
-  lastObservationKey = null;
-  observationRepeatCount = 0;
-  /** App/window identities that already received the one-shot empty AX-tree warmup. */
-  emptyTreeWarmups = /* @__PURE__ */ new Set();
-  // 还原修正（2026-11-18）：此处原有一句孤立注释「动作进入原生调用后，本次引用的
-  // 旧观察不再具有执行权限。」+ `supersededStateIds` Set——还原稿把官方已删除的
-  // 0.5.x 主动作废机制复活了。官方 0.6.5 字段表无此 Set，且官方自己的注释明言该
-  // 孤立注释是「某个被移除机制的残留」。整套机制（含 remember/get/has 与各查询
-  // 方法里的过滤）已删除，依据见下方 requiresRefresh 处墓碑。
-  // 证据：upstream/zcode-cua-0.6.5.index.js:39433-39451。
-  /** 模型可见树台账（官方 dist:116425-116490，2026-11-18 元素位移防护）：
-   * 只在树真的跨越到模型时记录（publicAppState 处），供 resolveElement 把
-   * 「模型看到的第 N 项」与当前树同位置对照。LRU 上限 MAX_MODEL_VISIBLE_TREES。 */
-  modelVisibleTrees = /* @__PURE__ */ new Map();
-  /**
-   * app/窗口 → 「上一次以 return_state=none 派发的动作，其动作前观察的指纹」。
-   * 由下一次观察取出比较，见 recordPendingEffectBaseline（官方 dist:116244-116246）。
-   */
-  pendingEffectBaselines = /* @__PURE__ */ new Map();
-  constructor(maxStates = DEFAULT_MAX_STATES) {
-    if (!Number.isInteger(maxStates) || maxStates < 1) {
-      throw new Error(
-        `AccessibilitySession maxStates must be a positive integer (got ${maxStates})`
-      );
-    }
-    this.maxStates = maxStates;
-    this.frameSessionId = `session-${randomUUID()}`;
-    this.frameRegistry = new FrameRegistry({
-      session_id: this.frameSessionId,
-      max_frames: DEFAULT_MAX_FRAMES
-    });
-  }
   // 还原补齐（2026-11-18，G7）：win32 操作上下文构造器——每次 broker 调用前由
   // client.ts call() 在 win32 上取用（mutation=动作类调用），把会话侧已证明的根
   // 窗口/独立根/待判定证据/菜单关联随请求带给 Helper；依赖 frame_surfaces 与
@@ -398,6 +342,58 @@ var AccessibilitySession = class {
       ];
       if (packet.windows_operation_associations.length > 0) this.windowsOperationPending = void 0;
     }
+  }
+  /** Insertion-ordered map — `Map` iteration is insertion order, so the
+   * first entry is the least-recently-used. Re-touching on `get` moves an
+   * entry to the end (most-recently-used). */
+  entries = /* @__PURE__ */ new Map();
+  maxStates;
+  counter = 0;
+  frameRegistry;
+  frameSessionId;
+  issuedFrameIds = /* @__PURE__ */ new Set();
+  frameGeneration = 0;
+  /** Stable native display id selected by this MCP transport. */
+  // 还原修正（2026-11-19）：官方此孤立注释后无任何字段（upstream/zcode-cua-0.6.5.
+  // index.js:39428-39431，直连 observation 注释）。还原稿曾据此注释复活会话粘滞
+  // display 选择面（本注释所指的稳定 display id 字段、其设置/读取/清除三方法、
+  // clear() 复位、screenshot 粘滞传参与 cursor_position 的所选 display 输出键）。
+  // 官方唯一显示选择通道是逐调用传参（:38546 `options.displayId ?? null`），官方
+  // 全文件对上述粘滞选择符号 rg 零命中，整面已退役。
+  /** Consecutive observation state is transport-scoped just like state ids
+   * and visual frames. One HTTP client must not nudge another client to act. */
+  lastObservationKey = null;
+  observationRepeatCount = 0;
+  /** App/window identities that already received the one-shot empty AX-tree warmup. */
+  emptyTreeWarmups = /* @__PURE__ */ new Set();
+  // 还原修正（2026-11-18）：此处原有一句孤立注释「动作进入原生调用后，本次引用的
+  // 旧观察不再具有执行权限。」+ `supersededStateIds` Set——还原稿把官方已删除的
+  // 0.5.x 主动作废机制复活了。官方 0.6.5 字段表无此 Set，且官方自己的注释明言该
+  // 孤立注释是「某个被移除机制的残留」。整套机制（含 remember/get/has 与各查询
+  // 方法里的过滤）已删除，依据见下方 requiresRefresh 处墓碑。
+  // 证据：upstream/zcode-cua-0.6.5.index.js:39433-39451。
+  /** 模型可见树台账（官方 dist:116425-116490，2026-11-18 元素位移防护）：
+   * 只在树真的跨越到模型时记录（publicAppState 处），供 resolveElement 把
+   * 「模型看到的第 N 项」与当前树同位置对照。LRU 上限 MAX_MODEL_VISIBLE_TREES。 */
+  modelVisibleTrees = /* @__PURE__ */ new Map();
+  /**
+   * app/窗口 → 「上一次以 return_state=none 派发的动作，其动作前观察的指纹」。
+   * 由下一次观察取出比较，见 recordPendingEffectBaseline（官方 dist:116244-116246）。
+   */
+  pendingEffectBaselines = /* @__PURE__ */ new Map();
+  static MAX_MODEL_VISIBLE_TREES = 16;
+  constructor(maxStates = DEFAULT_MAX_STATES) {
+    if (!Number.isInteger(maxStates) || maxStates < 1) {
+      throw new Error(
+        `AccessibilitySession maxStates must be a positive integer (got ${maxStates})`
+      );
+    }
+    this.maxStates = maxStates;
+    this.frameSessionId = `session-${randomUUID()}`;
+    this.frameRegistry = new FrameRegistry({
+      session_id: this.frameSessionId,
+      max_frames: DEFAULT_MAX_FRAMES
+    });
   }
   issueFrame(input) {
     const createdAt = Date.now();
@@ -515,9 +511,7 @@ var AccessibilitySession = class {
    */
   lastStateId() {
     let last = null;
-    for (const id of this.entries.keys()) {
-      last = id;
-    }
+    for (const id of this.entries.keys()) last = id;
     return last;
   }
   /**
@@ -574,11 +568,6 @@ var AccessibilitySession = class {
     }
     return this.observationRepeatCount;
   }
-  /** Reset only the repeat-observation streak (test/diagnostic helper). */
-  resetObservationFingerprint() {
-    this.lastObservationKey = null;
-    this.observationRepeatCount = 0;
-  }
   /**
    * 记下这棵树的元素身份——**只在树真的跨越到模型时调用**（observation.ts 的
    * publicAppState 处），否则台账会把模型没看过的树当成看过的，校验反而失真。
@@ -597,7 +586,7 @@ var AccessibilitySession = class {
         displayTitle: element.title ?? ""
       }))
     );
-    while (this.modelVisibleTrees.size > MAX_MODEL_VISIBLE_TREES) {
+    while (this.modelVisibleTrees.size > AccessibilitySession.MAX_MODEL_VISIBLE_TREES) {
       const oldest = this.modelVisibleTrees.keys().next();
       if (oldest.done) break;
       this.modelVisibleTrees.delete(oldest.value);
@@ -655,7 +644,7 @@ var AccessibilitySession = class {
    */
   recordPendingEffectBaseline(state, fingerprint, kind) {
     this.pendingEffectBaselines.set(modelVisibleKey(state), { fingerprint, kind });
-    while (this.pendingEffectBaselines.size > MAX_MODEL_VISIBLE_TREES) {
+    while (this.pendingEffectBaselines.size > AccessibilitySession.MAX_MODEL_VISIBLE_TREES) {
       const oldest = this.pendingEffectBaselines.keys().next();
       if (oldest.done) break;
       this.pendingEffectBaselines.delete(oldest.value);
@@ -671,6 +660,11 @@ var AccessibilitySession = class {
     const pending = this.pendingEffectBaselines.get(key);
     this.pendingEffectBaselines.delete(key);
     return pending;
+  }
+  /** Reset only the repeat-observation streak (test/diagnostic helper). */
+  resetObservationFingerprint() {
+    this.lastObservationKey = null;
+    this.observationRepeatCount = 0;
   }
   /**
    * Claim the one allowed empty-tree warmup for this app/window in this
@@ -705,7 +699,8 @@ var AccessibilitySession = class {
   get size() {
     return this.entries.size;
   }
-};
+}
+;
 function mutationScopeFrom(appRef2, fallback) {
   const ref = appRef2 && typeof appRef2 === "object" && !Array.isArray(appRef2) ? appRef2 : {};
   return {
@@ -872,11 +867,30 @@ function parseWindowsMenuAssociation(value) {
 function validTarget(target) {
   return !!target && (typeof target.native === "string" && target.native.length > 0 || !!target.point && Number.isFinite(target.point.x) && Number.isFinite(target.point.y) || typeof target.key === "string" && target.key.length > 0 && Number.isSafeInteger(target.window_id) && target.window_id > 0);
 }
+const SURFACE_KINDS = [
+  "window",
+  "attached_dialog",
+  "open_panel",
+  "save_panel",
+  "popover",
+  "owned_popup",
+  "menu_popup",
+  "child_window"
+];
+const SURFACE_RELATIONS = [
+  "presentation_root",
+  "ax_descendant",
+  "owner_chain",
+  "menu_thread_parent",
+  "uia_ancestor",
+  "parent_chain",
+  "operation_association"
+];
 function asSurfaceKind(value) {
-  return value === "window" || value === "attached_dialog" || value === "open_panel" || value === "save_panel" || value === "popover" || value === "owned_popup" || value === "menu_popup" || value === "child_window" ? value : null;
+  return SURFACE_KINDS.includes(value) ? value : null;
 }
 function asSurfaceRelation(value) {
-  return value === "presentation_root" || value === "ax_descendant" || value === "owner_chain" || value === "menu_thread_parent" || value === "uia_ancestor" || value === "parent_chain" || value === "operation_association" ? value : null;
+  return SURFACE_RELATIONS.includes(value) ? value : null;
 }
 function asBounds4(value) {
   if (!Array.isArray(value) || value.length !== 4 || !value.every(Number.isFinite)) {
@@ -893,9 +907,8 @@ function parseAppFrameObservationSurfaces(value) {
     const kind = asSurfaceKind(entry.surface_kind);
     const relation = asSurfaceRelation(entry.relation);
     const bounds = asBounds4(entry.bounds);
-    if (!kind || !relation || !bounds || !Number.isSafeInteger(entry.window_id) || entry.window_id <= 0 || !Number.isSafeInteger(entry.owner_pid) || entry.owner_pid <= 0 || entry.layer !== void 0 && !Number.isSafeInteger(entry.layer) || entry.class_name !== void 0 && typeof entry.class_name !== "string") {
+    if (!kind || !relation || !bounds || !Number.isSafeInteger(entry.window_id) || entry.window_id <= 0 || !Number.isSafeInteger(entry.owner_pid) || entry.owner_pid <= 0 || entry.layer !== void 0 && !Number.isSafeInteger(entry.layer) || entry.class_name !== void 0 && typeof entry.class_name !== "string")
       return void 0;
-    }
     result.push({
       window_id: entry.window_id,
       surface_kind: kind,
@@ -1037,7 +1050,17 @@ function asElements(raw) {
   });
 }
 function asSurfaceKind2(value) {
-  return value === "window" || value === "attached_dialog" || value === "open_panel" || value === "save_panel" || value === "popover" || value === "owned_popup" || value === "menu_popup" || value === "child_window" ? value : null;
+  const kinds = [
+    "window",
+    "attached_dialog",
+    "open_panel",
+    "save_panel",
+    "popover",
+    "owned_popup",
+    "menu_popup",
+    "child_window"
+  ];
+  return kinds.includes(value) ? value : null;
 }
 async function probeScreenshotSize(screenshot) {
   if (!screenshot) return null;
@@ -2162,31 +2185,6 @@ function stringifiedJsonArray(schema) {
     }
   }, schema);
 }
-var applicationName = z.string().describe(
-  'For an app that is not running, copy the user-provided name character-for-character, including script, case, spaces, punctuation, and suffixes such as app. For example, use {"name":"\u7F51\u6613\u4E91\u97F3\u4E50app"}, not {"name":"\u7F51\u6613\u4E91\u97F3\u4E50"}; use {"name":"\u65E5\u5386"}, not {"name":"Calendar"}. Do not translate, localize, normalize, shorten, or remove a suffix.'
-);
-var sharedAppProperties = {
-  bundle_id: z.string().optional(),
-  name: applicationName.optional(),
-  pid: z.number().int().optional(),
-  window_id: z.number().int().positive().optional().describe(
-    "Only copy a fresh actual_window_id from an observed macOS open/save panel. Omit for ordinary launch or activation; never guess a placeholder such as 1."
-  ),
-  url: z.string().optional(),
-  urls: stringifiedJsonArray(z.array(z.string())).optional()
-};
-var bundleBranch = z.object({
-  ...sharedAppProperties,
-  bundle_id: z.string()
-}).strict();
-var nameBranch = z.object({
-  ...sharedAppProperties,
-  name: applicationName
-}).strict();
-var pidBranch = z.object({
-  ...sharedAppProperties,
-  pid: z.number().int()
-}).strict();
 var listAppsSchema = z.object({}).strict();
 var listWindowsSchema = z.object({ app_ref: appRef }).strict();
 var getAppStateSchema = z.object({
@@ -3041,9 +3039,8 @@ function actionDispatchReceiptFromError(error51) {
   const details = error51?.details;
   if (error51?.code === "action_unavailable" && details?.action_sent === false && !details.delivery?.attempts?.some(
     (attempt) => attempt.dispatch_status === "possibly_sent"
-  )) {
+  ))
     return null;
-  }
   const refusal = (value) => {
     const message = error51?.message;
     return !value.action_sent ? {
@@ -3059,9 +3056,8 @@ function actionDispatchReceiptFromError(error51) {
       details.action_sent !== false && !attempts?.length ? { ...receipt, action_sent: true, dispatch_status: "possibly_sent" } : receipt
     );
   }
-  if (details?.action_sent === true) {
+  if (details?.action_sent === true)
     return normalizeActionDispatchReceipt({ ...details, dispatch_status: "possibly_sent" });
-  }
   if (error51?.code === "broker_unavailable") {
     if (details?.request_delivery_state === "possibly_sent") {
       return { action_sent: true, dispatch_status: "possibly_sent" };
@@ -3515,7 +3511,7 @@ async function callPointerAction(deps, method, params, targets) {
 }
 function elementPointerProvenance(...resolved) {
   const records = process.platform === "win32" ? resolved.flatMap(
-    (target, endpoint_index) => target?.native && target?.fingerprint ? [{ native: target.native, bounds: target.fingerprint.bounds, endpoint_index }] : []
+    (target, endpoint_index) => target.native && target.fingerprint ? [{ native: target.native, bounds: target.fingerprint.bounds, endpoint_index }] : []
   ) : [];
   return records.length ? { element_provenance: records } : {};
 }
@@ -3903,7 +3899,7 @@ var scrollTool = {
       point = resolved.point;
       targetAppRef = resolved.app_ref;
       targetIsElement = resolved.isElement;
-      targetNative = resolved.native ?? null;
+      targetNative = resolved.native;
       elementProvenance = elementPointerProvenance(resolved);
       if (strategy === "a11y" && !targetNative) {
         return toolError2(
@@ -4327,7 +4323,7 @@ function brokerErrorDetails(error51) {
   const details = error51?.details;
   return details && typeof details === "object" ? details : void 0;
 }
-function toolError3(text, details, _cause, _meta) {
+function toolError3(text, details) {
   const structuredContent = details === void 0 ? void 0 : { ...stripDeliveryForModelText(details) };
   return structuredContent === void 0 ? { isError: true, content: [textBlock3(text)] } : {
     isError: true,
@@ -4516,10 +4512,7 @@ var typeTool = {
         args.text,
         args.return_state,
         args.app_ref ?? null,
-        args.strategy,
-        // 官方 dist server.js:120316-120321：无 target 的纯 app/焦点链路不带
-        // element_native（无元素锚点），第六参保持 void 0。
-        void 0
+        args.strategy
       );
     } catch (e) {
       if (shouldPropagateToWrapper(e)) throw e;
@@ -5286,9 +5279,9 @@ var REMOVED_TOOL_GUIDANCE = Object.freeze({
   open_application: "It no longer exists on any platform: get_app_state binds an app and transparently launches it in the background when it is not running, so there is nothing to open first. Nothing in this surface fronts a window or takes the user's focus."
 });
 export {
+  AccessibilitySession,
   AGENT_B64_BUDGET,
   APP_INSTRUCTIONS,
-  AccessibilitySession,
   ActionSettler,
   ActionTier,
   REMOVED_TOOL_GUIDANCE,
@@ -5344,7 +5337,6 @@ export {
   appRefHasIdentity,
   appRefMatchesFrame,
   appRefNullable,
-  applicationName,
   asBounds,
   asBounds2,
   asElements,
@@ -5361,7 +5353,6 @@ export {
   boundsNear,
   brokerErrorDetails,
   buildFromElement,
-  bundleBranch,
   callPointerAction,
   cancelHeldKeys,
   captureFingerprint,
@@ -5441,7 +5432,6 @@ export {
   mimeTypeFor,
   mutationScopeFrom,
   mutationScopeHasAppIdentity,
-  nameBranch,
   norm,
   normalizeActionDispatchReceipt,
   normalizeCandidate,
@@ -5463,7 +5453,6 @@ export {
   pasteTool,
   performActionSchema,
   performActionTool,
-  pidBranch,
   pointerActionError,
   pointerDispatchErrorResult,
   pointerResolveError,
@@ -5515,7 +5504,6 @@ export {
   sessionContext,
   setValueSchema,
   setValueTool,
-  sharedAppProperties,
   sharpPromise,
   softError,
   splitsUtf16SurrogatePair,

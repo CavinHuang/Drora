@@ -2708,6 +2708,12 @@ exceptions:
       - packages/zcode-cua-helper/src/**
       - packages/zcode-cua-helper/tools/**
       - packages/zcode-cua/upstream/**
+      # 分歧台账 95：引擎对齐入库的对照／反打包／E2E 工具，以及 src 下新增官方模块（broker/shared、
+      # vendor-shared、broker/server 的 Helper 安装拉起校验模块）经 tsc 产到包根的构建产物——与既有 src/**
+      # 同属还原权威区，不改变模块边界。
+      - packages/zcode-cua/tools/**
+      - packages/zcode-cua/broker/**
+      - packages/zcode-cua/vendor-shared/**
       # 自建 ax_native 逆向对齐的生成器、补丁脚本、行为矩阵与证据文档（native/reverse，2026-11-25）：
       # 只在开发机离线运行的工具与证据，不是产品代码路径；接入模块边界需单独梳理，不并入对齐批。
       - packages/zcode-cua-helper/native/reverse/**

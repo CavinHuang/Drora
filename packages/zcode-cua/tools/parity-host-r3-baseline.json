@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "official": {
+    "entry": "out/host/index.js",
+    "sha256": "1786210866423edbedabd8a1961411b59dafd0a832d3cd2b7f9f934e0ea86c81",
+    "source": "/Applications/ZCode.app 4.0.0 app.asar"
+  },
+  "declarations": {
+    "DIFF:resolveCuaHelperLiveCodeRequirement": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：adhoc 分发的随包 Helper 以产品 bundle id 走 live 复核（官方 4.0.0 只认严格 TeamID 锚与隔离 dev id）；specs/mac-cua-helper-app-alignment.md §七.0 路线 A",
+      "fingerprint": "3491d370f126bfeaee21459bf8004e0f6410f329a40c23e8afb6a5cfac29d774"
+    },
+    "DIFF:CuaHelperHost": {
+      "category": "intentional",
+      "reason": "Drora 有意分歧（route-a）：CuaHelperHost.doStart 读 DRORA_CUA_HELPER_ADHOC_DISTRIBUTION 同时决定 allowUnsignedLauncherLocalDev 与 allowExternalBrokerClientLocalDev（两旗对称，与官方 R3 yl(env)／yl(env)||d0(env) 的对称关系一致）及 adhocDistribution；官方 4.0.0 无此 env（随包 Helper 是 Developer ID 签名）；specs/mac-cua-helper-app-alignment.md §七.0 路线 A。2026-12-01 修复：此前 broker-client 旗漏加分发分支，adhoc 宿主的 health 探针被 Helper peer 门拒掉",
+      "fingerprint": "3bde36be52b2dfd38d9d06922d1406aea415a6636ffc9394ba3d2f521f83bd74"
+    },
+    "ONLY-IN-OURS:clearCuaProductHelperAgentEnvUnavailable": {
+      "category": "intentional",
+      "reason": "Drora 自有：pending recovery generation 的显式清除（packages/services cuaAgentEnvironment 消费）；官方 4.0.0 R3 段无此导出",
+      "fingerprint": "5277694e877dbdd7bad3968502e97846682feb6b7711cb0f637a8181b00094e8"
+    },
+    "ONLY-IN-OURS:createScopedLogger": {
+      "category": "intentional",
+      "reason": "还原稿占位：官方 Windows 宿主用 Electron 主进程的 scoped logger 工厂（不在 CUA 段）；本仓以静默实现保持默认行为",
+      "fingerprint": "3aec818e057790dfa7f2b8eacce1f84ed5e2a7d180f00f7e5655644e8f9f6179"
+    }
+  }
+}

@@ -35,8 +35,9 @@ const TOOL_DIR = __dirname;
 const PKG_DIR = path.resolve(TOOL_DIR, "..");
 const DEFAULT_OFFICIAL = path.join(
   PKG_DIR, "native", "reverse", "reference", "win32-0.6.5", "build", "Release", "ax_native.node");
-const DEFAULT_REBUILT = path.join(
-  PKG_DIR, "native", "reverse", "build", "Release", "ax_native_win.node");
+const DEFAULT_REBUILT = process.env.AX_NATIVE_REBUILT
+  ? path.resolve(process.env.AX_NATIVE_REBUILT)
+  : path.join(PKG_DIR, "native", "reverse", "build", "Release", "ax_native_win.node");
 const DEFAULT_ELECTRON = path.resolve(
   PKG_DIR, "..", "..", "node_modules", "electron", "dist", "electron.exe");
 

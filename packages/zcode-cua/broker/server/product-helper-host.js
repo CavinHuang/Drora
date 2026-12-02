@@ -1,29 +1,29 @@
 // oxlint-disable-file
 // 还原草稿：仅供继续手工重建参考，不参与编译
-import { dirname as Yse, join as Tb, resolve as Xse, } from "node:path";
-import { existsSync as e$, readFileSync as Vse, statSync as Jse, } from "node:fs";
-import { Bz, Wz } from "./helper-launcher.js";
+import { dirname as Yse, join as Tb, resolve as Xse } from "node:path";
+import { existsSync as e$, readFileSync as Vse, statSync as Jse } from "node:fs";
+import { createLaunchServicesLauncher, productHelperCandidatePaths } from "./helper-launcher.js";
 import { CuaHelperError } from "../client.js";
-import { Nh } from "./orphan-reaper.js";
 import { CuaHelperHost } from "./helper-host.js";
-import { ZC, cz, dz, ga, wh } from "./permission-broker-config.js";
-import { qu } from "./helper-installer.js";
+import { isOfficialZCodeCuaPluginCandidate, injectPermissionBrokerAgentMcpServers, omitUnbrokeredZCodeCuaAgentMcpServers, isPotentialZCodeCuaAgentMcpServer, isAuthorizedOfficialZCodeCuaPluginServer } from "./permission-broker-config.js";
+import { createCuaHelperInstaller } from "./helperInstaller.js";
+import { resolveExpectedCuaHelperBundleId } from "./helperLocalDevAuthorization.js";
 // 还原草稿（块级切分，待手工修正导入与类型）
-export function JW(e) {
+export function createProductCuaHelperHost(e) {
     let t = e.env ?? process.env, n = e.helperInstaller === !1
         ? void 0
         : (e.helperInstaller ??
-            qu({
+            createCuaHelperInstaller({
                 logger: e.logger,
                 env: t,
                 bundledAppPath: e.bundledHelperAppPath,
             }));
     return new CuaHelperHost({
-        launcher: e.launcher ?? Bz(),
-        helperAppCandidates: Wz(t),
+        launcher: e.launcher ?? createLaunchServicesLauncher(),
+        helperAppCandidates: productHelperCandidatePaths(t),
         helperInstaller: n,
         healthTimeoutMs: e.healthTimeoutMs,
-        expectedBundleId: Nh(t),
+        expectedBundleId: resolveExpectedCuaHelperBundleId(t),
         logger: e.logger,
         env: t,
         ghostCursorOverlay: !0,
@@ -36,7 +36,7 @@ export function JW(e) {
         pipMode: !0,
     });
 }
-export function Eb(e, t = () => { }) {
+export function restartCuaHelperPreservingTransport(e, t = () => { }) {
     let n = !1, r = () => {
         n || ((n = !0), t());
     };
@@ -54,36 +54,36 @@ export function Eb(e, t = () => { }) {
         return s;
     });
 }
-export var Kse = 1e4, Gu = new WeakMap();
-export function qse(e) {
-    let t = Gu.get(e);
+export var DEFAULT_HELPER_STARTUP_WAIT_MS = 1e4, productHelperRecoveryStates = new WeakMap();
+export function recoveryStateFor(e) {
+    let t = productHelperRecoveryStates.get(e);
     return (t ||
         ((t = {
             generation: 0,
             pendingGeneration: null,
         }),
-            Gu.set(e, t)),
+            productHelperRecoveryStates.set(e, t)),
         t);
 }
-export function zi(e) {
-    let t = qse(e);
+export function markCuaProductHelperAgentEnvUnavailable(e) {
+    let t = recoveryStateFor(e);
     return ((t.generation += 1), (t.pendingGeneration = t.generation), t.generation);
 }
-export function YW(e) {
-    return Gu.get(e)?.pendingGeneration ?? null;
+export function pendingCuaProductHelperRecoveryGeneration(e) {
+    return productHelperRecoveryStates.get(e)?.pendingGeneration ?? null;
 }
-export function Gse(e, t) {
-    let n = Gu.get(e);
+export function commitCuaProductHelperRecoveryGeneration(e, t) {
+    let n = productHelperRecoveryStates.get(e);
     return !n || n.pendingGeneration !== t ? !1 : ((n.pendingGeneration = null), !0);
 }
-export function Rr(e) {
-    return YW(e) !== null;
+export function hasCuaProductHelperAgentEnvUnavailable(e) {
+    return pendingCuaProductHelperRecoveryGeneration(e) !== null;
 }
-export function XW(e) {
-    let t = Gu.get(e);
+export function clearCuaProductHelperAgentEnvUnavailable(e) {
+    let t = productHelperRecoveryStates.get(e);
     t && (t.pendingGeneration = null);
 }
-export async function Vu(e, t = Kse) {
+export async function waitForCuaHelperStartup(e, t = DEFAULT_HELPER_STARTUP_WAIT_MS) {
     let n;
     try {
         return await Promise.race([
@@ -99,7 +99,7 @@ export async function Vu(e, t = Kse) {
         n && clearTimeout(n);
     }
 }
-export function QW(e, t = {}) {
+export function createCuaProductMcpServerResolver(e, t = {}) {
     let n = null, r = null, o = null, s = null, a = 0, c = Promise.resolve(), d = new Map(), l = new Set();
     function p() {
         if (o)
@@ -114,7 +114,7 @@ export function QW(e, t = {}) {
     function u() {
         if (r)
             return r;
-        let M = o, O = (async () => (M && (await M.catch(() => { })), (await Eb(e, () => zi(e))).handle))().finally(() => {
+        let M = o, O = (async () => (M && (await M.catch(() => { })), (await restartCuaHelperPreservingTransport(e, () => markCuaProductHelperAgentEnvUnavailable(e))).handle))().finally(() => {
             r === O && (r = null);
         });
         return ((r = O), O);
@@ -122,7 +122,7 @@ export function QW(e, t = {}) {
     function f() {
         if (o)
             return o;
-        let M = r, O = (async () => (M && (await M.catch(() => { })), Eb(e, () => zi(e))))().finally(() => {
+        let M = r, O = (async () => (M && (await M.catch(() => { })), restartCuaHelperPreservingTransport(e, () => markCuaProductHelperAgentEnvUnavailable(e))))().finally(() => {
             o === O && (o = null);
         });
         return ((o = O), O);
@@ -169,26 +169,26 @@ export function QW(e, t = {}) {
     async function D() {
         for (;;) {
             if (!s) {
-                if (!Rr(e))
+                if (!hasCuaProductHelperAgentEnvUnavailable(e))
                     return;
                 s = (async () => {
                     for (;;) {
                         let M = g();
                         if (M) {
-                            await Vu(M);
+                            await waitForCuaHelperStartup(M);
                             continue;
                         }
-                        let F = YW(e);
+                        let F = pendingCuaProductHelperRecoveryGeneration(e);
                         if (F === null)
                             return;
-                        C() && Gse(e, F);
+                        C() && commitCuaProductHelperRecoveryGeneration(e, F);
                         return;
                     }
                 })().finally(() => {
                     s = null;
                 });
             }
-            if ((await s, !Rr(e)))
+            if ((await s, !hasCuaProductHelperAgentEnvUnavailable(e)))
                 return;
         }
     }
@@ -197,19 +197,19 @@ export function QW(e, t = {}) {
             let M = g();
             if (M) {
                 try {
-                    await Vu(M);
+                    await waitForCuaHelperStartup(M);
                 }
                 catch (O) {
-                    throw (Rr(e) || zi(e), O);
+                    throw (hasCuaProductHelperAgentEnvUnavailable(e) || markCuaProductHelperAgentEnvUnavailable(e), O);
                 }
                 continue;
             }
-            if ((await D(), g() || Rr(e)))
+            if ((await D(), g() || hasCuaProductHelperAgentEnvUnavailable(e)))
                 continue;
             let F = C();
             if (F)
                 return F;
-            throw (zi(e),
+            throw (markCuaProductHelperAgentEnvUnavailable(e),
                 new CuaHelperError("launch_failed", "ZCode Computer Use lifecycle completed without a live broker credential tuple"));
         }
     }
@@ -228,16 +228,11 @@ export function QW(e, t = {}) {
             !g() && !M && p();
         return U();
     }
-    function B() {
-        if (e.running || g())
-            return;
-        p().catch(() => { });
-    }
     async function W(M) {
-        let F = M?.filter(ga);
+        let F = M?.filter(isPotentialZCodeCuaAgentMcpServer);
         if (!M || !F?.length) {
             if (!e.running)
-                return (B(), M);
+                return M;
             try {
                 await j();
             }
@@ -245,22 +240,22 @@ export function QW(e, t = {}) {
             return M;
         }
         let O = e.pluginAuthority ?? void 0;
-        if (!F.some((Y) => ZC(Y) && wh(Y, O)))
-            return M.filter((Y) => !ga(Y));
+        if (!F.some((Y) => isOfficialZCodeCuaPluginCandidate(Y) && isAuthorizedOfficialZCodeCuaPluginServer(Y, O)))
+            return M.filter((Y) => !isPotentialZCodeCuaAgentMcpServer(Y));
         let L;
         try {
             L = await j();
         }
         catch {
-            return (Rr(e) || zi(e), M.filter((Y) => !ga(Y)));
+            return (hasCuaProductHelperAgentEnvUnavailable(e) || markCuaProductHelperAgentEnvUnavailable(e), M.filter((Y) => !isPotentialZCodeCuaAgentMcpServer(Y)));
         }
-        let q = M.filter((Y) => !ga(Y) || wh(Y, L.pluginAuthority));
-        return cz(q, L);
+        let q = M.filter((Y) => !isPotentialZCodeCuaAgentMcpServer(Y) || isAuthorizedOfficialZCodeCuaPluginServer(Y, L.pluginAuthority));
+        return injectPermissionBrokerAgentMcpServers(q, L);
     }
     return {
         async resolveMcpServers(M) {
             let F = await W(M);
-            return dz(F);
+            return omitUnbrokeredZCodeCuaAgentMcpServers(F);
         },
         async restart() {
             await v();
@@ -269,7 +264,7 @@ export function QW(e, t = {}) {
             await k(M);
         },
         async reconcileRecoveredHelper() {
-            g() || (Rr(e) && C() && (await D()));
+            g() || (hasCuaProductHelperAgentEnvUnavailable(e) && C() && (await D()));
         },
     };
 }
@@ -278,7 +273,7 @@ export function QW(e, t = {}) {
 // pruneDisabled 双键零命中，3.18.2 同位能力为纯配置判定的 isCuaEnabledForContext，字节
 // 2106059）；3.11.2（/Applications/ZCode_副本.app asar 字节 957172）虽存在但多出 revision+
 // recycleUntilStable 两成员且官方随后删除；本仓源码零消费者。时间线见 specs/drora-divergence-ledger.md。
-export var Jh = class {
+export var CuaHelperLifecycleManager = class {
     static { }
     stopInstance;
     current;
@@ -354,37 +349,37 @@ export var Jh = class {
             n);
     }
 };
-export var Qse = ["zcode.json", Tb(".zcode", "config.json")], eae = ".git";
-export function tae(e) {
+export var ZCODE_PROJECT_CONFIG_FILES = ["zcode.json", Tb(".zcode", "config.json")], GIT_WORKTREE_MARKER = ".git";
+export function discoverZCodeProjectConfigPaths(e) {
     let t = Xse(e ?? process.cwd());
-    return rae(t).flatMap((n) => Qse.map((r) => Tb(n, r)).filter((r) => e$(r)));
+    return getProjectConfigDirectories(t).flatMap((n) => ZCODE_PROJECT_CONFIG_FILES.map((r) => Tb(n, r)).filter((r) => e$(r)));
 }
-export function t$(e) {
-    return nae(e).enabled;
+export function resolveOfficialCuaPluginEnablement(e) {
+    return resolveOfficialCuaPluginEnablementState(e).enabled;
 }
-t$;
-export function nae(e) {
+resolveOfficialCuaPluginEnablement;
+export function resolveOfficialCuaPluginEnablementState(e) {
     let t = !0, n = !0, r = !1, o = !1, s = [
         ...(e.userConfigPath ? [e.userConfigPath] : []),
-        ...tae(e.workingDirectory),
+        ...discoverZCodeProjectConfigPaths(e.workingDirectory),
         ...(e.projectConfigPath ? [e.projectConfigPath] : []),
     ];
     for (let a of s) {
-        let c = iae(a);
+        let c = readJsonObject(a);
         if (c) {
-            if (Vc(c, "features")) {
-                let d = Yh(c.features);
-                d ? Vc(d, "mcp") && (t = d.mcp === !0) : (t = !1);
+            if (hasOwn(c, "features")) {
+                let d = readObject(c.features);
+                d ? hasOwn(d, "mcp") && (t = d.mcp === !0) : (t = !1);
             }
-            if (Vc(c, "plugins")) {
-                let d = Yh(c.plugins);
+            if (hasOwn(c, "plugins")) {
+                let d = readObject(c.plugins);
                 if (!d) {
                     ((n = !1), (r = !1), (o = !0));
                     continue;
                 }
-                if ((Vc(d, "enabled") && (n = d.enabled === !0), Vc(d, "enabledPlugins"))) {
-                    let l = Yh(d.enabledPlugins);
-                    l ? Vc(l, e.pluginId) && ((r = l[e.pluginId] === !0), (o = !0)) : ((r = !1), (o = !0));
+                if ((hasOwn(d, "enabled") && (n = d.enabled === !0), hasOwn(d, "enabledPlugins"))) {
+                    let l = readObject(d.enabledPlugins);
+                    l ? hasOwn(l, e.pluginId) && ((r = l[e.pluginId] === !0), (o = !0)) : ((r = !1), (o = !0));
                 }
             }
         }
@@ -394,10 +389,10 @@ export function nae(e) {
         enabled: t && n && r,
     };
 }
-export function rae(e) {
+export function getProjectConfigDirectories(e) {
     let t = [], n = e;
     for (;;) {
-        if ((t.push(n), oae(n)))
+        if ((t.push(n), hasWorktreeMarker(n)))
             return t.reverse();
         let r = Yse(n);
         if (r === n)
@@ -406,8 +401,8 @@ export function rae(e) {
     }
     return [e];
 }
-export function oae(e) {
-    let t = Tb(e, eae);
+export function hasWorktreeMarker(e) {
+    let t = Tb(e, GIT_WORKTREE_MARKER);
     try {
         if (!e$(t))
             return !1;
@@ -418,17 +413,17 @@ export function oae(e) {
         return !1;
     }
 }
-export function iae(e) {
+export function readJsonObject(e) {
     try {
-        return Yh(JSON.parse(Vse(e, "utf8")));
+        return readObject(JSON.parse(Vse(e, "utf8")));
     }
     catch {
         return;
     }
 }
-export function Yh(e) {
+export function readObject(e) {
     return typeof e == "object" && e !== null && !Array.isArray(e) ? e : void 0;
 }
-export function Vc(e, t) {
+export function hasOwn(e, t) {
     return Object.prototype.hasOwnProperty.call(e, t);
 }

@@ -2,7 +2,6 @@
 // 还原自原版 helper SEA payload（未混淆 esbuild bundle，模块边界注释保留原始路径）。
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import process from "node:process";
 // helper broker launch guard（.launch-cancel 哨兵目录）安全性校验与取消判定。
 
 import { isWindowsNamedPipePath, brokerRuntimeDir } from "../socketPath.js";

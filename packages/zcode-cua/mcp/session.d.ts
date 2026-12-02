@@ -91,162 +91,162 @@ declare var DEFAULT_MAX_STATES: number;
 declare var DEFAULT_MAX_FRAMES: number;
 declare var DEFAULT_FRAME_TTL_MS: number;
 declare var MAX_EMPTY_TREE_WARMUPS: number;
-declare var AccessibilitySession: {
-    new (maxStates?: number): {
-        windowsOperationGeneration: number;
-        windowsOperationPending: any;
-        windowsOperationAssociations: any[];
-        /** Insertion-ordered map — `Map` iteration is insertion order, so the
-         * first entry is the least-recently-used. Re-touching on `get` moves an
-         * entry to the end (most-recently-used). */
-        entries: Map<any, any>;
-        maxStates: any;
-        counter: number;
-        frameRegistry: any;
-        frameSessionId: any;
-        issuedFrameIds: Set<unknown>;
-        frameGeneration: number;
-        /** Stable native display id selected by this MCP transport. */
-        /** Consecutive observation state is transport-scoped just like state ids
-         * and visual frames. One HTTP client must not nudge another client to act. */
-        lastObservationKey: any;
-        observationRepeatCount: number;
-        /** App/window identities that already received the one-shot empty AX-tree warmup. */
-        emptyTreeWarmups: Set<unknown>;
-        /** 模型可见树台账（官方 dist:116425-116490，2026-11-18 元素位移防护）：
-         * 只在树真的跨越到模型时记录（publicAppState 处），供 resolveElement 把
-         * 「模型看到的第 N 项」与当前树同位置对照。LRU 上限 MAX_MODEL_VISIBLE_TREES。 */
-        modelVisibleTrees: Map<any, any>;
-        /**
-         * app/窗口 → 「上一次以 return_state=none 派发的动作，其动作前观察的指纹」。
-         * 由下一次观察取出比较，见 recordPendingEffectBaseline（官方 dist:116244-116246）。
-         */
-        pendingEffectBaselines: Map<any, any>;
-        windowsOperationContext(params: any, mutation: any): {
-            associations: any[];
-            operation_surface_ids: any[];
-            pending?: any;
-            independent_root?: boolean;
-            presentation_independent_root?: boolean;
-            presentation_window_id?: any;
-            session_id: any;
-            session_generation: number;
-            root_window_id: any;
-        };
-        acceptWindowsOperationResult(context: any, result: any): void;
-        issueFrame(input: any): any;
-        /** Next monotonic state_id `s-N`, matching Python's `f"s-{self._counter}"`. */
-        nextStateId(): string;
-        /** Cache a freshly observed state. Re-inserting an existing state_id
-         * refreshes its LRU position (mirrors `_states[state_id] = state` followed
-         * by the move_to_end in Python's per-app LRU). Evicts the oldest entry
-         * when over capacity. */
-        remember(state: any): void;
-        /** Look up a cached state. Returns null if unknown/evicted (mirrors
-         * Python's `StateError` path — callers surface that as a soft MCP error
-         * so the model re-runs `get_app_state`). Touches the entry to refresh its
-         * LRU position on hit. */
-        get(state_id: any): any;
-        has(state_id: any): boolean;
-        /** 在原生调用前冻结基线，不改变任何可执行状态。 */
-        beginMutation(appRef2: any, preStateId: any): {
-            scope: {
-                pid: any;
-                bundle_id: any;
-                name: any;
-                window_id: any;
-            };
-            preActionState: any;
-        };
-        requiresRefresh(appRef2: any): boolean;
-        /** 会话里最近一次观察（不限 app）。元素索引在调用方完全没给 app_ref 时退到这里。
-         * 还原自官方 dist server.js:116359-116365（observationForIndex 的 fallback）。 */
-        latestState(): any;
-        /**
-         * The most-recently-used state_id (last key — `Map` iteration is touch
-         * order, so the last key is MRU), or null when no state is cached. Used to
-         * tell the model which state_id to reuse for a delta/no_change response,
-         * which does not ingest a fresh tree and therefore does not assign a new
-         * session id. Never surface the broker's own snapshot counter id — the
-         * resolver only knows session-assigned ids.
-         */
-        lastStateId(): any;
-        /**
-         * Return the newest cached state that belongs to the observed app/window.
-         * Incremental broker replies carry no element tree, so their frontend
-         * state_id may only reuse a baseline with the same ownership boundary.
-         */
-        lastStateIdFor(app: any, window2: any, options?: any): any;
-        /**
-         * Return the newest cached pre-action state matching an app_ref. Action
-         * verification uses this immutable observation as its baseline; the broker
-         * may successfully accept an input event while the target UI ignores it.
-         */
-        latestStateForAppRef(appRef2: any, options?: any): any;
-        /** Record a fingerprint and return its consecutive count in this session. */
-        noteObservation(key: any): number;
-        /** Reset only the repeat-observation streak (test/diagnostic helper). */
-        resetObservationFingerprint(): void;
-        /**
-         * 记下这棵树的元素身份——**只在树真的跨越到模型时调用**（observation.ts 的
-         * publicAppState 处），否则台账会把模型没看过的树当成看过的，校验反而失真。
-         * 还原自官方 dist server.js:116425-116443（2026-11-18 元素位移防护）。
-         */
-        recordModelVisibleTree(state: any): void;
-        /** 模型上次在这个 app/窗口 的第 index 项看到的**完整指纹**（重取判据）。
-         * 还原自官方 dist server.js:116444-116447。 */
-        modelVisibleFingerprintAt(state: any, index: any): any;
-        /** 模型上次在该位置看到的**原样**标题（仅用于面向模型的文案）。
-         * 还原自官方 dist server.js:116448-116451。 */
-        modelVisibleDisplayTitleAt(state: any, index: any): any;
-        /**
-         * 模型看到的那棵树里，该身份出现过几次。
-         *
-         * 用途是「重取无从开始」那一档：判据在**原始树**里就已经不唯一时，重取无从开始，
-         * 应该直接告诉模型
-         * 「你选的这个锚点从一开始就不唯一」，而不是先去当前树里捞一把再报歧义。
-         * 真机地图树实测：可按元素里有 20% 落在重复身份组，所以这一档不是理论情况。
-         * 还原自官方 dist server.js:116452-116464。
-         */
-        modelVisibleIdentityCount(state: any, identity: any): number;
-        /**
-         * 模型上次在这个 app/窗口 看到的第 index 项是什么身份。undefined = 无从对照
-         * （没记录过，或该位置当时不存在），此时调用方**不得**据此拒绝：证明不了就别拦。
-         * 还原自官方 dist server.js:116465-116470。
-         */
-        modelVisibleIdentityAt(state: any, index: any): string;
-        /**
-         * 以 return_state=none 派发的动作，把动作前的观察指纹寄存到这里，等**下一次**观察
-         * 取出比较 —— 那次观察本来就要做全量 capture，所以效果证据是零额外开销的。
-         * 还原自官方 dist server.js:116472-116485（2026-11-18 #12）。
-         *
-         * 为什么必须推迟（2026-09-15 真机）：模型面的 SDK 恒不传 return_state，工具默认
-         * `none`，于是动作自己那一步没有观察、算不出效果；而回执又只是个纯文本块，
-         * projectToHost 只转发媒体/错误/structured，纯文本到不了模型。两条一起导致
-         * 「按了没生效」在模型侧完全不可见 —— 而这正是文档教模型写的
-         * `click(n); getAXState()` 写法。把判定挂到下一次观察上，信息就落在模型必读的树文本里。
-         *
-         * 每个 app/窗口只保留最近一条：更早的没被观察过的动作已经无从归因。
-         */
-        recordPendingEffectBaseline(state: any, fingerprint: any, kind: any): void;
-        /**
-         * 取出并清除该 app/窗口 待判定的动作前指纹。一次性：判过就不再重复提醒，
-         * 否则同一次没生效的动作会在后续每一次观察里反复出现。
-         * 还原自官方 dist server.js:116497-116503。
-         */
-        takePendingEffectBaseline(state: any): any;
-        /**
-         * Claim the one allowed empty-tree warmup for this app/window in this
-         * transport session. Stable canvas/video windows may legitimately expose
-         * no AX nodes, so repeated observations must not pay another capture.
-         */
-        claimEmptyTreeWarmup(app: any, window2: any): boolean;
-        /** Test hook — drop every cached state and reset the counter. */
-        clear(): void;
-        /** Current cache size (test/diagnostic helper). */
-        get size(): number;
+declare class AccessibilitySession {
+    windowsOperationGeneration: number;
+    windowsOperationPending: any;
+    windowsOperationAssociations: any[];
+    windowsOperationContext(params: any, mutation: any): {
+        associations: any[];
+        operation_surface_ids: any[];
+        pending?: any;
+        independent_root?: boolean;
+        presentation_independent_root?: boolean;
+        presentation_window_id?: any;
+        session_id: any;
+        session_generation: number;
+        root_window_id: any;
     };
-};
+    acceptWindowsOperationResult(context: any, result: any): void;
+    /** Insertion-ordered map — `Map` iteration is insertion order, so the
+     * first entry is the least-recently-used. Re-touching on `get` moves an
+     * entry to the end (most-recently-used). */
+    entries: Map<any, any>;
+    maxStates: any;
+    counter: number;
+    frameRegistry: any;
+    frameSessionId: any;
+    issuedFrameIds: Set<unknown>;
+    frameGeneration: number;
+    /** Stable native display id selected by this MCP transport. */
+    /** Consecutive observation state is transport-scoped just like state ids
+     * and visual frames. One HTTP client must not nudge another client to act. */
+    lastObservationKey: any;
+    observationRepeatCount: number;
+    /** App/window identities that already received the one-shot empty AX-tree warmup. */
+    emptyTreeWarmups: Set<unknown>;
+    /** 模型可见树台账（官方 dist:116425-116490，2026-11-18 元素位移防护）：
+     * 只在树真的跨越到模型时记录（publicAppState 处），供 resolveElement 把
+     * 「模型看到的第 N 项」与当前树同位置对照。LRU 上限 MAX_MODEL_VISIBLE_TREES。 */
+    modelVisibleTrees: Map<any, any>;
+    /**
+     * app/窗口 → 「上一次以 return_state=none 派发的动作，其动作前观察的指纹」。
+     * 由下一次观察取出比较，见 recordPendingEffectBaseline（官方 dist:116244-116246）。
+     */
+    pendingEffectBaselines: Map<any, any>;
+    static MAX_MODEL_VISIBLE_TREES: number;
+    constructor(maxStates?: number);
+    issueFrame(input: any): any;
+    /** Next monotonic state_id `s-N`, matching Python's `f"s-{self._counter}"`. */
+    nextStateId(): string;
+    /** Cache a freshly observed state. Re-inserting an existing state_id
+     * refreshes its LRU position (mirrors `_states[state_id] = state` followed
+     * by the move_to_end in Python's per-app LRU). Evicts the oldest entry
+     * when over capacity. */
+    remember(state: any): void;
+    /** Look up a cached state. Returns null if unknown/evicted (mirrors
+     * Python's `StateError` path — callers surface that as a soft MCP error
+     * so the model re-runs `get_app_state`). Touches the entry to refresh its
+     * LRU position on hit. */
+    get(state_id: any): any;
+    has(state_id: any): boolean;
+    /** 在原生调用前冻结基线，不改变任何可执行状态。 */
+    beginMutation(appRef2: any, preStateId: any): {
+        scope: {
+            pid: any;
+            bundle_id: any;
+            name: any;
+            window_id: any;
+        };
+        preActionState: any;
+    };
+    requiresRefresh(appRef2: any): boolean;
+    /** 会话里最近一次观察（不限 app）。元素索引在调用方完全没给 app_ref 时退到这里。
+     * 还原自官方 dist server.js:116359-116365（observationForIndex 的 fallback）。 */
+    latestState(): any;
+    /**
+     * The most-recently-used state_id (last key — `Map` iteration is touch
+     * order, so the last key is MRU), or null when no state is cached. Used to
+     * tell the model which state_id to reuse for a delta/no_change response,
+     * which does not ingest a fresh tree and therefore does not assign a new
+     * session id. Never surface the broker's own snapshot counter id — the
+     * resolver only knows session-assigned ids.
+     */
+    lastStateId(): any;
+    /**
+     * Return the newest cached state that belongs to the observed app/window.
+     * Incremental broker replies carry no element tree, so their frontend
+     * state_id may only reuse a baseline with the same ownership boundary.
+     */
+    lastStateIdFor(app: any, window2: any, options?: any): any;
+    /**
+     * Return the newest cached pre-action state matching an app_ref. Action
+     * verification uses this immutable observation as its baseline; the broker
+     * may successfully accept an input event while the target UI ignores it.
+     */
+    latestStateForAppRef(appRef2: any, options?: any): any;
+    /** Record a fingerprint and return its consecutive count in this session. */
+    noteObservation(key: any): number;
+    /**
+     * 记下这棵树的元素身份——**只在树真的跨越到模型时调用**（observation.ts 的
+     * publicAppState 处），否则台账会把模型没看过的树当成看过的，校验反而失真。
+     * 还原自官方 dist server.js:116425-116443（2026-11-18 元素位移防护）。
+     */
+    recordModelVisibleTree(state: any): void;
+    /** 模型上次在这个 app/窗口 的第 index 项看到的**完整指纹**（重取判据）。
+     * 还原自官方 dist server.js:116444-116447。 */
+    modelVisibleFingerprintAt(state: any, index: any): any;
+    /** 模型上次在该位置看到的**原样**标题（仅用于面向模型的文案）。
+     * 还原自官方 dist server.js:116448-116451。 */
+    modelVisibleDisplayTitleAt(state: any, index: any): any;
+    /**
+     * 模型看到的那棵树里，该身份出现过几次。
+     *
+     * 用途是「重取无从开始」那一档：判据在**原始树**里就已经不唯一时，重取无从开始，
+     * 应该直接告诉模型
+     * 「你选的这个锚点从一开始就不唯一」，而不是先去当前树里捞一把再报歧义。
+     * 真机地图树实测：可按元素里有 20% 落在重复身份组，所以这一档不是理论情况。
+     * 还原自官方 dist server.js:116452-116464。
+     */
+    modelVisibleIdentityCount(state: any, identity: any): number;
+    /**
+     * 模型上次在这个 app/窗口 看到的第 index 项是什么身份。undefined = 无从对照
+     * （没记录过，或该位置当时不存在），此时调用方**不得**据此拒绝：证明不了就别拦。
+     * 还原自官方 dist server.js:116465-116470。
+     */
+    modelVisibleIdentityAt(state: any, index: any): string;
+    /**
+     * 以 return_state=none 派发的动作，把动作前的观察指纹寄存到这里，等**下一次**观察
+     * 取出比较 —— 那次观察本来就要做全量 capture，所以效果证据是零额外开销的。
+     * 还原自官方 dist server.js:116472-116485（2026-11-18 #12）。
+     *
+     * 为什么必须推迟（2026-09-15 真机）：模型面的 SDK 恒不传 return_state，工具默认
+     * `none`，于是动作自己那一步没有观察、算不出效果；而回执又只是个纯文本块，
+     * projectToHost 只转发媒体/错误/structured，纯文本到不了模型。两条一起导致
+     * 「按了没生效」在模型侧完全不可见 —— 而这正是文档教模型写的
+     * `click(n); getAXState()` 写法。把判定挂到下一次观察上，信息就落在模型必读的树文本里。
+     *
+     * 每个 app/窗口只保留最近一条：更早的没被观察过的动作已经无从归因。
+     */
+    recordPendingEffectBaseline(state: any, fingerprint: any, kind: any): void;
+    /**
+     * 取出并清除该 app/窗口 待判定的动作前指纹。一次性：判过就不再重复提醒，
+     * 否则同一次没生效的动作会在后续每一次观察里反复出现。
+     * 还原自官方 dist server.js:116497-116503。
+     */
+    takePendingEffectBaseline(state: any): any;
+    /** Reset only the repeat-observation streak (test/diagnostic helper). */
+    resetObservationFingerprint(): void;
+    /**
+     * Claim the one allowed empty-tree warmup for this app/window in this
+     * transport session. Stable canvas/video windows may legitimately expose
+     * no AX nodes, so repeated observations must not pay another capture.
+     */
+    claimEmptyTreeWarmup(app: any, window2: any): boolean;
+    /** Test hook — drop every cached state and reset the counter. */
+    clear(): void;
+    /** Current cache size (test/diagnostic helper). */
+    get size(): number;
+}
 declare function mutationScopeFrom(appRef2: any, fallback: any): {
     pid: any;
     bundle_id: any;
@@ -765,39 +765,6 @@ declare var scrollDirectionEnum: z.ZodEnum<{
     right: "right";
 }>;
 declare function stringifiedJsonArray(schema: any): z.ZodPreprocess<any, unknown>;
-declare var applicationName: z.ZodString;
-declare var sharedAppProperties: {
-    bundle_id: z.ZodOptional<z.ZodString>;
-    name: z.ZodOptional<z.ZodString>;
-    pid: z.ZodOptional<z.ZodNumber>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-};
-declare var bundleBranch: z.ZodObject<{
-    bundle_id: z.ZodString;
-    name: z.ZodOptional<z.ZodString>;
-    pid: z.ZodOptional<z.ZodNumber>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>;
-declare var nameBranch: z.ZodObject<{
-    name: z.ZodString;
-    bundle_id: z.ZodOptional<z.ZodString>;
-    pid: z.ZodOptional<z.ZodNumber>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>;
-declare var pidBranch: z.ZodObject<{
-    pid: z.ZodNumber;
-    bundle_id: z.ZodOptional<z.ZodString>;
-    name: z.ZodOptional<z.ZodString>;
-    window_id: z.ZodOptional<z.ZodNumber>;
-    url: z.ZodOptional<z.ZodString>;
-    urls: z.ZodOptional<z.ZodPreprocess<any, unknown>>;
-}, z.core.$strict>;
 declare var listAppsSchema: z.ZodObject<{}, z.core.$strict>;
 declare var listWindowsSchema: z.ZodObject<{
     app_ref: z.ZodPipe<z.ZodUnknown, z.ZodTransform<any, unknown>>;
@@ -1087,20 +1054,12 @@ declare function textResult(text: any): {
         text: any;
     }[];
 };
-declare function toolError(text: any, details?: unknown): {
+declare function toolError(text: any): {
     isError: boolean;
     content: {
         type: string;
         text: any;
     }[];
-    structuredContent?: undefined;
-} | {
-    isError: boolean;
-    content: {
-        type: string;
-        text: any;
-    }[];
-    structuredContent: any;
 };
 declare function toText(value: any): string;
 declare function mapAppStateResult(result: any): {
@@ -1477,7 +1436,7 @@ declare var pointerToolsByName: Map<any, {
     buildHandler: (deps: any) => (input: any) => Promise<any>;
 }>;
 declare function closePipForEndedSession(_deps: any): Promise<void>;
-declare function cleanupStdioSession(deps: any, lifecycleCleanup: any): Promise<void>;
+declare function cleanupStdioSession(deps: any, lifecycleCleanup?: any): Promise<void>;
 declare function cancelHeldKeys(deps: any): Promise<boolean>;
 declare function softError(message: any): {
     isError: boolean;
@@ -1578,7 +1537,7 @@ declare function textResult3(text: any): {
     }[];
 };
 declare function brokerErrorDetails(error51: any): any;
-declare function toolError3(text: any, details?: unknown, _cause?: unknown, _meta?: unknown): {
+declare function toolError3(text: any, details?: unknown): {
     isError: boolean;
     content: {
         type: string;
@@ -1597,7 +1556,7 @@ declare function keyboardDispatchErrorResult(deps: any, error51: any, options: a
 declare function appRefHasIdentity(appRef2: any): boolean;
 declare function toText3(value: any): string;
 declare function typedTextNote(text: any): string;
-declare function typeViaAppOrFocus(deps: any, text: any, returnState: any, appRef2: any, strategy: any, elementNative: any): Promise<any>;
+declare function typeViaAppOrFocus(deps: any, text: any, returnState: any, appRef2: any, strategy: any, elementNative?: any): Promise<any>;
 declare function coordinateHitTestPreflight(deps: any, target: any, resolved: any): Promise<{
     native: any;
     app_ref: any;
@@ -1928,4 +1887,4 @@ declare function appIdFromAppRef(appRef: any): string;
 declare var REMOVED_TOOL_GUIDANCE: Readonly<{
     open_application: "It no longer exists on any platform: get_app_state binds an app and transparently launches it in the background when it is not running, so there is nothing to open first. Nothing in this surface fronts a window or takes the user's focus.";
 }>;
-export { AGENT_B64_BUDGET, APP_INSTRUCTIONS, AccessibilitySession, ActionSettler, ActionTier, REMOVED_TOOL_GUIDANCE, BLANK_CANDIDATE, CAPTURE_APP_TIMEOUT_MS, CUA_REQUEST_ACCESS_STATUS_META_KEY, DEFAULT_FRAME_TTL_MS, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STATES, DEFAULT_MCP_SESSION_KEY, DRAG_NOTE, EMPTY_CAPTURE_GUIDANCE, FINITE_BOOL_MSG, FINITE_MSG, FINITE_STRING_MSG, FRAME_PIXEL_TRANSFORM_VERSION, FrameRegistry, FrameRegistryError, HEAL_MAX_DISPLACEMENT_PX, InputHoldRegistry, InvalidTextRangeError, JFIF_APP0, KEY_REPEAT_MAX, KEY_REPEAT_MIN, KillSwitch, MAX_EDGE, MAX_EMPTY_TREE_WARMUPS, MIN_QUALITY, NUM_INT_BOOL_MSG, NUM_INT_INT_MSG, NUM_INT_STRING_MSG, NegativeDurationError, OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY, PNG_SIG, POINTER_MODIFIER_ALIASES, PUBLIC_KEY_TOKENS, QUALITY_STEP, READ_ONLY_TOOLS, RESTRICTED_MODE_TIERS, SAFETY_CONTROL_TOOLS, SCROLL_AMOUNT_MAX, SCROLL_AMOUNT_MIN, SHRINK_FACTOR, SHRINK_MIN_EDGE, SKILL_REF, SKILL_REF2, TIER_TABLE, TargetResolveError, actionDispatchReceiptFromError, actionReceiptBlock, appRef, appRefFromState, appRefHasIdentity, appRefMatchesFrame, appRefNullable, applicationName, asBounds, asBounds2, asElements, asSnapshotMode, asRgbRawFromBuffer, asSurfaceKind, asSurfaceKind2, attachCuaRequestAccessStatusMeta, b64Len, bindFramePixelTarget, bindPointerTarget, boundDuration, boundsCenter, boundsNear, brokerErrorDetails, buildFromElement, bundleBranch, callPointerAction, cancelHeldKeys, captureFingerprint, captureFreshElements, captureFreshFingerprintMatch, clampKeyRepeat, clampScrollAmount, classifyTier, cleanupStdioSession, clickShape, clickToolDef, cloneAndFreeze, closePipForEndedSession, coercePixel, composeSourceCrop, compositeAlphaOntoWhite, computeAgentSize, coordinateHitTestPreflight, coordinateTargetJSONSchema, cuaRequestAccessStatusSchema, deepFreeze, defaultKillSwitch, defaultSession, displayActionTools, elementCenter, elementPriority, elementRow, elementTargetJSONSchema, encodeJpegFromSharp, encodeScreenshotFromPng, encodeScreenshotRaw, encodeUnderBudget, explicitElementStateId, explicitElementTarget, extractAppRefPid, findAppInstruction, findFingerprintMatch, findUnsupportedKeyToken, finiteFloat, flag, formatAppInstructions, formatAppStateTree, frameActionProvenance, frameBindingKind, frameDispatchIdentityError, frameScopedAppRef, freshSurfaceMatches, getAppStateSchema, getAppStateTool, getDefaultKillSwitch, getDefaultSession, imageBlock, imageRefBlock, imageWithRef, implicitFrameBindings, ingestCaptureAppResult, injectJfifApp0, isOfficialCuaImageRefText, issueCaptureFrame, keySchema, keyTool, keyboardDispatchErrorResult, keyboardIdentityConstraints, keyboardRuntimeTools, leftClickDragSchema, leftClickDragTool, leftClickSchema, leftClickTool, listAppsSchema, listAppsTool, listWindowsSchema, listWindowsTool, loadRgbaRawFromBuffer, loadSharp, mapAppStateResult, mapRawCaptureAppResult, mimeTypeFor, mutationScopeFrom, mutationScopeHasAppIdentity, nameBranch, norm, normalizeActionDispatchReceipt, normalizeCandidate, mouseButtonEnum, normalizeImageFormat, normalizePointerModifiers, normalizeTitle, normalizeValue, noteObservation, numInt, observationFingerprint, observationTools, observationToolsByName, parseAppFrameSurfaceSet, parseAppRef, publicAppState, parseTarget, pasteSchema, pasteTool, performActionSchema, performActionTool, pidBranch, pointerActionError, pointerDispatchErrorResult, pointerResolveError, pointerTools, pointerToolsByName, postActionObserve, present, probeScreenshotSize, processScopedKeyboardAppRef, projectFramePixelToPointer, readCuaRequestAccessStatus, renderInstructionBlock, requestAccessSchema, requestAccessTool, resizeLanczos, resolveActionAlias, observationForIndex, resolveCoordinate, resolveCoordinateFrame, resolveShiftedIndex, resolveCoordinateToNative, resolveElement, resolveExpectedPid, resolveFramePixelTarget, resolveTarget, resolveTargetForClick, resolveTargetOrSoftError, resolvedActionAppRef, returnStateEnum, rgbRawToSharp, appRefFromInput, appIdFromAppRef, currentAccessibilitySession, toolSettler, roundHalfToEven, runKeyHold, runClick, runWithSession, settleTargetKey, settlerForSession, sameApp, sameWindow, scrollDirectionEnum, scrollNote, scrollSchema, scrollTool, selectTextSchema, selectTextTool, sessionContext, setValueSchema, setValueTool, sharedAppProperties, sharpPromise, softError, splitsUtf16SurrogatePair, stateUnavailableBlock, stopComputerControlSchema, stopComputerControlTool, strategyEnum, stripDeliveryForModelText, stringifiedJsonArray, stripPngIcc, targetArg, targetArgJSONSchema, targetArgNullable, targetHasFrameAuthority, textBlock, textBlock2, textBlock3, textRangeSplitsUtf16SurrogatePair, textResult, textResult2, textResult3, toText, toText2, toText3, toolAnnotationsFor, toolError, toolError2, toolError3, toolKillSwitch, toolSession, toolSessionKey, truncate, typeSchema, typeTool, typeViaAppOrFocus, typedTextNote, unsentPointerIdentityError, unwrapStringifiedObject, validateTextRange, verifiedPointerAppRef, verifyCompoundKeyboardAppRef, visibleElementCenter, withOfficialFrameIntegrity, };
+export { AccessibilitySession, AGENT_B64_BUDGET, APP_INSTRUCTIONS, ActionSettler, ActionTier, REMOVED_TOOL_GUIDANCE, BLANK_CANDIDATE, CAPTURE_APP_TIMEOUT_MS, CUA_REQUEST_ACCESS_STATUS_META_KEY, DEFAULT_FRAME_TTL_MS, DEFAULT_MAX_FRAMES, DEFAULT_MAX_STATES, DEFAULT_MCP_SESSION_KEY, DRAG_NOTE, EMPTY_CAPTURE_GUIDANCE, FINITE_BOOL_MSG, FINITE_MSG, FINITE_STRING_MSG, FRAME_PIXEL_TRANSFORM_VERSION, FrameRegistry, FrameRegistryError, HEAL_MAX_DISPLACEMENT_PX, InputHoldRegistry, InvalidTextRangeError, JFIF_APP0, KEY_REPEAT_MAX, KEY_REPEAT_MIN, KillSwitch, MAX_EDGE, MAX_EMPTY_TREE_WARMUPS, MIN_QUALITY, NUM_INT_BOOL_MSG, NUM_INT_INT_MSG, NUM_INT_STRING_MSG, NegativeDurationError, OFFICIAL_CUA_FRAME_INTEGRITY_META_KEY, PNG_SIG, POINTER_MODIFIER_ALIASES, PUBLIC_KEY_TOKENS, QUALITY_STEP, READ_ONLY_TOOLS, RESTRICTED_MODE_TIERS, SAFETY_CONTROL_TOOLS, SCROLL_AMOUNT_MAX, SCROLL_AMOUNT_MIN, SHRINK_FACTOR, SHRINK_MIN_EDGE, SKILL_REF, SKILL_REF2, TIER_TABLE, TargetResolveError, actionDispatchReceiptFromError, actionReceiptBlock, appRef, appRefFromState, appRefHasIdentity, appRefMatchesFrame, appRefNullable, asBounds, asBounds2, asElements, asSnapshotMode, asRgbRawFromBuffer, asSurfaceKind, asSurfaceKind2, attachCuaRequestAccessStatusMeta, b64Len, bindFramePixelTarget, bindPointerTarget, boundDuration, boundsCenter, boundsNear, brokerErrorDetails, buildFromElement, callPointerAction, cancelHeldKeys, captureFingerprint, captureFreshElements, captureFreshFingerprintMatch, clampKeyRepeat, clampScrollAmount, classifyTier, cleanupStdioSession, clickShape, clickToolDef, cloneAndFreeze, closePipForEndedSession, coercePixel, composeSourceCrop, compositeAlphaOntoWhite, computeAgentSize, coordinateHitTestPreflight, coordinateTargetJSONSchema, cuaRequestAccessStatusSchema, deepFreeze, defaultKillSwitch, defaultSession, displayActionTools, elementCenter, elementPriority, elementRow, elementTargetJSONSchema, encodeJpegFromSharp, encodeScreenshotFromPng, encodeScreenshotRaw, encodeUnderBudget, explicitElementStateId, explicitElementTarget, extractAppRefPid, findAppInstruction, findFingerprintMatch, findUnsupportedKeyToken, finiteFloat, flag, formatAppInstructions, formatAppStateTree, frameActionProvenance, frameBindingKind, frameDispatchIdentityError, frameScopedAppRef, freshSurfaceMatches, getAppStateSchema, getAppStateTool, getDefaultKillSwitch, getDefaultSession, imageBlock, imageRefBlock, imageWithRef, implicitFrameBindings, ingestCaptureAppResult, injectJfifApp0, isOfficialCuaImageRefText, issueCaptureFrame, keySchema, keyTool, keyboardDispatchErrorResult, keyboardIdentityConstraints, keyboardRuntimeTools, leftClickDragSchema, leftClickDragTool, leftClickSchema, leftClickTool, listAppsSchema, listAppsTool, listWindowsSchema, listWindowsTool, loadRgbaRawFromBuffer, loadSharp, mapAppStateResult, mapRawCaptureAppResult, mimeTypeFor, mutationScopeFrom, mutationScopeHasAppIdentity, norm, normalizeActionDispatchReceipt, normalizeCandidate, mouseButtonEnum, normalizeImageFormat, normalizePointerModifiers, normalizeTitle, normalizeValue, noteObservation, numInt, observationFingerprint, observationTools, observationToolsByName, parseAppFrameSurfaceSet, parseAppRef, publicAppState, parseTarget, pasteSchema, pasteTool, performActionSchema, performActionTool, pointerActionError, pointerDispatchErrorResult, pointerResolveError, pointerTools, pointerToolsByName, postActionObserve, present, probeScreenshotSize, processScopedKeyboardAppRef, projectFramePixelToPointer, readCuaRequestAccessStatus, renderInstructionBlock, requestAccessSchema, requestAccessTool, resizeLanczos, resolveActionAlias, observationForIndex, resolveCoordinate, resolveCoordinateFrame, resolveShiftedIndex, resolveCoordinateToNative, resolveElement, resolveExpectedPid, resolveFramePixelTarget, resolveTarget, resolveTargetForClick, resolveTargetOrSoftError, resolvedActionAppRef, returnStateEnum, rgbRawToSharp, appRefFromInput, appIdFromAppRef, currentAccessibilitySession, toolSettler, roundHalfToEven, runKeyHold, runClick, runWithSession, settleTargetKey, settlerForSession, sameApp, sameWindow, scrollDirectionEnum, scrollNote, scrollSchema, scrollTool, selectTextSchema, selectTextTool, sessionContext, setValueSchema, setValueTool, sharpPromise, softError, splitsUtf16SurrogatePair, stateUnavailableBlock, stopComputerControlSchema, stopComputerControlTool, strategyEnum, stripDeliveryForModelText, stringifiedJsonArray, stripPngIcc, targetArg, targetArgJSONSchema, targetArgNullable, targetHasFrameAuthority, textBlock, textBlock2, textBlock3, textRangeSplitsUtf16SurrogatePair, textResult, textResult2, textResult3, toText, toText2, toText3, toolAnnotationsFor, toolError, toolError2, toolError3, toolKillSwitch, toolSession, toolSessionKey, truncate, typeSchema, typeTool, typeViaAppOrFocus, typedTextNote, unsentPointerIdentityError, unwrapStringifiedObject, validateTextRange, verifiedPointerAppRef, verifyCompoundKeyboardAppRef, visibleElementCenter, withOfficialFrameIntegrity, };

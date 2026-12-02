@@ -1,0 +1,20 @@
+export declare const MACOS_SYSTEM_COMMANDS: {
+    codesign: string;
+    ditto: string;
+    lsof: string;
+    mdfind: string;
+    open: string;
+    osascript: string;
+    pbcopy: string;
+    pbpaste: string;
+    pgrep: string;
+    plist: string;
+    plistBuddy: string;
+    ps: string;
+    screencapture: string;
+    sh: string;
+    spctl: string;
+    syspolicyCheck: string;
+    unzip: string;
+    xattr: string;
+};

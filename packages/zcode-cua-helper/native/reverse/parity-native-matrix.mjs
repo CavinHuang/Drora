@@ -19,10 +19,13 @@ function runMatrix(addonPath, outPath) {
     throw new Error(`matrix probe failed for ${addonPath}: ${r.stderr?.slice(0, 300)}`);
 }
 
+const rebuilt = process.env.AX_NATIVE_REBUILT
+  ? resolve(process.env.AX_NATIVE_REBUILT)
+  : resolve(root, "./build/Release/ax_native_win.node");
 const tmpA = resolve(root, ".matrix-a.json");
 const tmpB = resolve(root, ".matrix-b.json");
 runMatrix(orig, tmpA);
-runMatrix(resolve(root, "./build/Release/ax_native_win.node"), tmpB);
+runMatrix(rebuilt, tmpB);
 
 const a = JSON.parse(readFileSync(tmpA, "utf8"));
 const b = JSON.parse(readFileSync(tmpB, "utf8"));

@@ -2196,7 +2196,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - `win-broker-full-e2e`（干净桌面）：双端 **23/23 MATCH / 0 DIFF**；
   - `probe-win-startup-state --compare`：双端 **Session 1 `30/30` + Session 0 `29/29`** 全绿；
   - `probe-win-env-cleanup`：**8 组全部 `20/20`**（零崩溃零挂起）；
-  - `probe-win-clipboard-multiformat`（W13 专项）：唯一 1 条 `refusedReads` 假红（Parallels 常驻剪贴板同步进程 `prl_cc.exe` 随机窥探引发偶发 `refusedReads > 0`），经 rerun 复测证实 official 与 rebuilt 角色对称反转、属环境噪声而非实现差异；已在 W14d 探针（v2：常规场景改类型保真 + 原始数值写 `info`、新增 S3 3d 确定性异 pid 读者严格断言）一并收口，随台账 104 真机批次完成 5/5（93/93）复测闭环。
+  - `probe-win-clipboard-multiformat`（W13 专项）：r3 唯一 1 条 `refusedReads` 假红（Parallels 常驻剪贴板同步进程 `prl_cc.exe` 随机窥探引发偶发 `refusedReads > 0`），经 rerun 复测证实 official 与 rebuilt 角色对称反转、属环境噪声而非实现差异；经 W14d 探针（v2：常规场景改类型保真 + 原始数值写 `info`、新增 S3-3d 确定性异 pid 读者严格断言）收口后，已于 W14 双架构真机复测 **5/5 场景 PASS、102/102 checks PASS**（含原 93 项硬校验全绿 + 新增 S3-3d 9 项确定性异 pid 拒读硬校验，0 FAIL、0 官方基线违反、`aligned=true`），台账 103 全部验收彻底闭环收官（详见台账 104 落地与终验）。
 
 ## 台账 104：Windows `ax_native.node` W14——Surface 5 路归属、11 类名 54 格宿主矩阵、21 字段 `frameWindowContext`、双层防抢焦护盾、PostMessage/UIA 10 Worker 异步梯与 4s 看门狗（2026-12-03 登记）
 
@@ -2227,5 +2227,28 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   2. GitHub Actions：5 个 CUA 作业（`Win32 addon rebuild + parity (x64)` / `(arm64)`、`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain`）全部 success，两条 addon 轨 MSBuild `0 Warning(s)` / `0 Error(s)`，CI PE 门禁 `--stage=w14` 通过，x64 轨 Parity 57/57、矩阵 0 差、Fork chain E2E 双模式 PASS（既有主线 `lucide-1.17.0.js` 非 CUA 红点口径同台账 102/103）；
   3. 下载 `ax-native-win-rebuilt-{x64,arm64}` 至 `/tmp/zcode-official-400/ci-w14-addon/{x64,arm64}/`，执行 `check-win-pe-baseline.mjs --stage=w14 --official <官方同架构>` 双架构全项通过，并 ff-only 同步主检出；
   4. Parallels Win11 24H2 ARM64 真机双架构 Session 1 验收：`probe-win-surface-host-matrix.mjs`、`probe-win-async-uia-postmessage.mjs`、`probe-win-clipboard-multiformat.mjs`（v2 5/5 93/93 复测）、`probe-matrix-win97.mjs`（预期收敛 W14 11 项 DIFF 至 95/97）、`win-broker-full-e2e` 与 `probe-win-env-cleanup`。
+
+### 落地与终验（2026-12-03，集成分支；台账 104）
+
+- **代码提交与 CI（代码终版提交 `9717b0071`，CI run `47038887619`）**：
+  - **5 个 CUA 作业一次全绿**：`Win32 addon rebuild + parity (x64)` 与 `(arm64)` MSBuild 均为 **`0 Warning(s)` / `0 Error(s)`**、CI PE 门禁 `--stage=w14` 双轨 **18/18 PASS**、x64 轨 Parity **57/57**、矩阵 **123 格 / 0 结构差**、Fork chain E2E 默认与 `--ghost-flags` 双模式 `pass:true`（`list_applications → 7 个应用`）；`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain` 全部 `success`。（注：同 run 其余 4 个非 CUA 作业均因父提交 `5cbe38e9f` 既有 `lucide-1.17.0.js` Gen UI vendor 哈希失配失败，`Typecheck / Lint` 中的 Typecheck 与 Lint 步本身均通过，口径同台账 102/103。）
+  - **W14 终版双架构产物（run `47038887619`）**：
+    - `x64`：`/tmp/zcode-official-400/ci-w14-addon/x64/ax_native_win.node`，**649,216 B**，sha256 `5e50f10b74a9856c2261ec7c9ce1605acf76226e373d8d89ccbe874e608fbc28`，PE Machine `0x8664`；本机 `check-win-pe-baseline.mjs --arch x64 --stage=w14 --official <官方 ad498f44…>` **19/19 PASS**（12/12 标准 DLL、`SHELL32.dll === 2`、`dwmapi.dll` 仅 `DwmFlush`、无 `shcore`/`dxgi`/`windowsapp`/`combase`、21/21 APIs 含全部 6 个 W14 新导入、20/20 required Workers 累计 20/22）。
+    - `arm64`：`/tmp/zcode-official-400/ci-w14-addon/arm64/ax_native_win.node`，**774,144 B**，sha256 `06a33bcbde776d0da141af10f1ef59cb4a6e4bda91633fd31428ce539ba3f797`，PE Machine `0xaa64`；本机 `check-win-pe-baseline.mjs --arch arm64 --stage=w14 --official <官方 2a36eb15…>` **19/19 PASS**（同上全部 PE 红线、21/21 APIs、20/20 required Workers 全项通过）。
+- **Parallels Win11 24H2 ARM64 真机双架构全量验收（x64 Prism + arm64 原生，Session 1 交互桌面 + Session 0，对照官方 4.0.0 x64 `ad498f44…` / arm64 `2a36eb15…`，全部 JSON/日志落盘 `/tmp/zcode-official-400/win-live/w14-json/r1/`）**：
+  - **既有全套件（双架构全绿）**：`win-broker-full-e2e` **23/23 MATCH / 0 DIFF**；`parity-native` **57/57**；`parity-native-full` **39/39**；`parity-native-matrix` **123/123（0 结构差）**；
+  - **`probe-matrix-win97 --mode=diff`（全 97 导出）**：双端 **95/97 MATCH / 2 DIFF**——相对 W12+W13 r3 基线（84/97）**`REGRESSIONS 0`、`CONVERGED 11`**（原 11 项 W14 DIFF 全部收敛）；**W14 组 18/18 MATCH（0 DIFF**，128/128 executed / 2 `both_skipped dyn_unavailable`），全目录总用例 351/353 executed MATCH；仅剩 W15 2 项（`holdKeyGlobalAsync`、`typeTextGlobalAsync`）；`POST_WIN97` 仅保留夹具窗口 `C:\Windows`（`cabinet=1`），零新增回收站窗口；
+  - **`probe-win-surface-host-matrix.mjs`（W14a 专项，双端 `aligned=true`）**：x64 与 arm64 均为 **4/4 PASS、207/207 checks PASS、0 FAIL、0 官方基线违反、12 INFO**——
+    - M1 `classifyPostMessageDelivery` 宿主矩阵（121 PASS + 2 INFO）：覆盖全部 11 类名/前缀 × 6 kind（含后台置前与纯 WPF 根窗前景切换两套完整 54+ 格矩阵、内嵌 Chromium 顶层普通窗与 `HwndWrapper` 子窗，及 `yChrome_WidgetWin_1` 观测格双端均返 `unknown`）逐格 **0 DIFF**；
+    - M2 真实记事本 4 态（无弹窗 / 右键 `#32768` / Alt+F `#32768` / Ctrl+F `#32770`，55 PASS + 8 INFO）：`enumerateSurfacesForFrame` 0-based Z-order `layer` 同基数与 `menu_thread_parent` / `owner_chain` 归属 0 DIFF；`frameWindowContext` 非菜单窗 20 字段（16 顶层 + 4 `input`）与 `#32768` 菜单窗 21 字段（含 `is_menu===true` 与 `menu_foreground_host_window_id`）双端键集与值 **0 DIFF**；
+    - M3 合成靶窗装饰过滤链与模态对话框（30 PASS + 2 INFO）0 DIFF；M4 靶窗零残留清理（1/1 PASS）；
+  - **`probe-win-async-uia-postmessage.mjs`（W14b+W14c 专项，双端 `aligned=true`）**：x64 与 arm64 均为 **5/5 PASS、143/143 checks PASS、0 FAIL、0 官方基线违反、12 INFO**——
+    - A1 后台防抢焦（48 PASS + 4 INFO）：后台记事本与系统设置（`ApplicationFrameWindow` UWP）串行与并发突发调用下全程 `GetForegroundWindow` 不变、settle 后 `IsWindowEnabled === TRUE`（零护盾残留），调用中双端均观测到一致的瞬时 `WS_DISABLED` 护盾采样；
+    - A2 UIA 4s 看门狗（16 PASS + 2 INFO）：8s 假死靶窗上 `elementValueReadAsync`（x64 orig 4021.3ms / rebuilt 4015.7ms；arm64 orig 4016.7ms / rebuilt 4013.2ms）均干净返 `{ok:false, value:null}`，`setValueReadbackAsync`（x64 orig 4009.9ms / rebuilt 4024.2ms；arm64 orig 4012.1ms / rebuilt 4023.8ms）均干净返 `{ok:false, writeOk:false, path:"ax", focus_unchanged:false, dispatch_status:"possibly_sent", before:null, after:null}`，宿主主线程事件循环心跳全程无卡顿（`maxLag` 14–43ms）；
+    - A3 `hitTestInvokeAtPointAsync` 假句柄零副作用（5/5 PASS）：`[999999123, 999999, 10, 10]` 调用前后 `explorer`/`cabinet`/`all`/`fg` 全不变（`cabinet=[0,0]`），彻底闭合台账 101 误点桌面回收站问题；
+    - A4 RichEdit（`RICHEDIT50W`）/ Edit / 只读 Edit / 记事本读写回、12 pattern、动作别名全集、11 区间 `selectText` + `EM_GETSEL`、`invokeAcceleratorAsync("ctrl+f")` 与 PostMessage 5 路真实投递（73 PASS + 6 INFO）双端 **0 DIFF**；A5 零残留（1/1 PASS）；
+  - **`probe-win-clipboard-multiformat.mjs`（v2，W13 复测彻底闭环，双端 `aligned=true`）**：x64 与 arm64 均为 **5/5 场景 PASS（S1=12、S2=9、S3=22+1 INFO、S4=39、S5=20+1 INFO）、102/102 checks PASS**（原 93 项硬校验全绿 + W14d 新增 S3-3d 独立异 PID 进程确定性拒读后再合法读 9 项硬校验：双端精确返回 `ok=true, reads=1, refusedReads=1, readerPid===外部子进程 PID`；S3-3b 无合法读取时双端精确全 `0`）、0 FAIL、0 官方基线违反；
+  - **启动态与卸载稳定性**：`probe-win-startup-state --compare` 双端 **Session 1 `30/30` + Session 0 `29/29`**（0 realDiff）；`probe-win-env-cleanup`（20 轮 × `process`/`worker` × 双架构 × 官方/我方）**8 组全 `20/20`**（0 crash / 0 hang）；
+  - **VM 清理**：全部 6 个 `w14-e2e-*` 临时计划任务已删除（`TASKS_CLEAN`），残余靶窗与 Explorer 清空（`cabinet=0, notepad=0`）。本条之后仅剩本段台账收口文档提交，原生源码与 CI 配置不再变化。
 
 

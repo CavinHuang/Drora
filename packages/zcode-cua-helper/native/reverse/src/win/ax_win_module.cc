@@ -265,12 +265,16 @@ void TeardownGlobalResources() {
   ax_win::g_shutting_down.store(true, std::memory_order_release);
   // [2] 取消全部活跃 HoldKey 并发送带 tag 的 KEYUP，防止宿主退出后卡键
   ax_win::ShutdownInputHolds();
-  // [3][4][5] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
+  // [3] 摘除低级输入钩子线程（官方 0x180012ac0 经 napi_add_env_cleanup_hook 注册：WM_QUIT → 等待 → 关句柄）；
+  //     必须晚于 [1]（线程以 g_shutting_down 收敛）与 [2]（在途 hold 先行抬键，此时不再有自身注入需要被
+  //     钩子识别），且早于任何 COM Release。
+  ax_win::ShutdownInputMonitorHooks();
+  // [4][5][6] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
   ax_win::ShutdownGhostOverlay();
   ax_win::ShutdownProvidedPaste();
-  // [6] 恢复全部在途防抢焦护盾（先 EnableWindow 再 WS_EX_NOACTIVATE，避免残留禁交互/无激活样式）
+  // [7] 恢复全部在途防抢焦护盾（先 EnableWindow 再 WS_EX_NOACTIVATE，避免残留禁交互/无激活样式）
   ax_win::RestoreAllFocusShields();
-  // [7] 清空 RAII 元素缓存（其内部锁内只做摘链，ComPtr 的 Release 在解锁后随析构进行）
+  // [8] 清空 RAII 元素缓存（其内部锁内只做摘链，ComPtr 的 Release 在解锁后随析构进行）
   ax_win::ClearElementCache();
   // 释放 g_uia：锁内只摘指针，Release 在锁外——跨进程 UIA 代理的 Release 可能触发 RPC，
   // 持 g_uia_mutex 期间调用存在锁内重入死锁风险。
@@ -375,7 +379,13 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
     ax_win::g_self_integrity_queried.store(true, std::memory_order_release);
   }
 
-  // ④ RAII 元素缓存无需启动期初始化（首次登记时建立，上限 512）。
+  // ④ 低级输入钩子线程（WH_MOUSE_LL / WH_KEYBOARD_LL）：官方在模块入口最前（0x180047fb2–0x180048016）
+  //    无条件起线程并 INFINITE 等就绪；本仓同为无条件启动（Session 0 / 启动失败态亦挂装，monitor_ready 与
+  //    官方同为 true），仅「正在关停则不起」且等待有界，见 spec §11.3。
+  //    dwExtraInfo tag 在此一并初始化，晚于 ② 的全部输入面、早于任何导出调用。
+  ax_win::InitInputMonitorHooks();
+
+  // ⑤ RAII 元素缓存无需启动期初始化（首次登记时建立，上限 512）。
 
   auto reg = [&exports, env](const char* name, Napi::Function::Callback cb) {
     exports.Set(name, Napi::Function::New(env, cb, name));

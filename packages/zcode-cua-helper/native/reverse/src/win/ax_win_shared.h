@@ -458,6 +458,42 @@ void ShutdownProvidedPaste();   // clipboard_win.cc：结束全部 ProvidedPaste
 uint64_t RegisterHeldChord(const AxChord& chord);
 void ReleaseHeldChord(uint64_t hold_id);
 
+// —— W15 低级输入钩子线程启停与前台回退点击（唯一实现在 input_hook_win.cc） ——
+// 未在关停时起 WH_MOUSE_LL / WH_KEYBOARD_LL 消息线程，并初始化 dwExtraInfo tag；幂等（已有线程则直接返回）。
+// 与官方一致为无条件启动（不设启动态门禁：Session 0 / 启动失败态亦挂装，monitor_ready = true）；若恰有一次
+// 停止在进行，则有界陪等其结束再启动（起 / 停串行）。
+void InitInputMonitorHooks();
+// 向钩子线程投递 WM_QUIT 并有界等待其退出（超时则自行摘钩），随后关闭线程句柄；幂等（并发调用陪等先到者）。
+// 等待期间不持生命周期锁：尚未完成发布的线程见到「停止进行中」即不发布直接退出，不会与停止方互等。
+// 官方在 env 清理钩子与 cancelPendingInputHolds 中共用同一停机例程（0x180012ac0）。
+void ShutdownInputMonitorHooks();
+// setFocused 尾部回退点击（官方 0x18003ca20）：PerformClick(x, y, "left", 1, 无修饰, 无目标窗口, 空关联
+// 证明)——仅经前台存在性与完整性门控，点击后光标归位。
+bool PerformForegroundClick(double x, double y);
+
+// —— W15 原生输入 → Ghost 光标叠加层回放端口（调用点与注册槽的唯一实现在 input_hook_win.cc） ——
+// 官方在各输入成功点直接调用 Ghost 域的回放 helper：MoveAbs 尾部 0x18001b797 → 0x18005f0f0（moveTo / scrollAt
+// 定位 / drag 每一步插值）；PerformClick 尾部 0x18001c30e → 0x18005f8e0（无会话）/ 0x18005fd70（有会话）；
+// PostMessage 点击 0x180015d66 / 0x180015f9c / 0x18001611d 与拖动 0x18001a816 → 0x18005f390 / 0x18005fba0 /
+// 0x18005f0f0。helper 的实现属 Ghost 域（门控 flagA || ZCODE_CUA_CURSOR_OVERLAY、requestSession 读取、
+// EnqueueCommand 命令体），由 ghost_cursor_win.cc 经 SetNativeInputReplay 注册；未注册时全部回放为空操作。
+// 回调在 input_hook_win.cc 的锁内被调用（MoveAbs 尾部持按住表锁，PerformClick 尾部持发送串行锁），
+// 实现方不得回调任何 input_hook_win.cc 导出，也不得阻塞。
+struct NativeInputReplay {
+  void (*tracked_move)(double x, double y);  // 0x18005f0f0：原生光标移动落点（屏幕坐标）
+  // 0x18005f8e0（session_utf8 == nullptr）/ 0x18005fd70（非空）：原生点击全部击中且修饰键全部抬起后的动作回放。
+  // modifier_vk 为 10（无修饰键）或最后按下的修饰键 VK；pid 即 clickAtPoint 的第 6 参。
+  void (*action)(double x, double y, int32_t pid, uint32_t modifier_vk, const char* session_utf8);
+  // PostMessage 点击的三种结算（possibly_failed / sent / possibly_failed_target_changed）与拖动的每个插值点。
+  // 官方在此按「session 非空 → 0x18005fba0(x, y, pid, hwnd)；否则 hwnd 非零 → 0x18005f390(x, y, pid, hwnd)；
+  // 否则 pid 非零 → 0x18005f390(x, y, pid, 0)；否则 0x18005f0f0(x, y)」选择入口，该选择由实现方在回调内完成。
+  // 本仓 PostMessage 导出不解析会话实参，session_utf8 恒为 nullptr（官方该路径的任务结构体带有会话串）。
+  void (*post_message)(double x, double y, int32_t pid, int64_t window, const char* session_utf8);
+};
+// 注册回调表（传 nullptr 或重复调用即替换）。replay 须指向静态存储期对象、运行期不注销——读侧为无锁原子
+// 指针，读到替换前后的任一值都必须有效。须在 Ghost 初始化路径调用一次；未调用即视为无回放。
+void SetNativeInputReplay(const NativeInputReplay* replay) noexcept;
+
 // screen_capture_win.cc
 // W12 截图错误码（与官方 0x18006c430 跳转表及 windowsScreenCapture.ts 10 枚举逐项对齐）
 enum class WgcCaptureError : int {

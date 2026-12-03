@@ -14,11 +14,19 @@
  *      动态解析用的字面量）、ole32.dll 必含 CoCreateFreeThreadedMarshaler、严禁链接
  *      dxgi/shcore/windowsapp/combase、截图 10 错误码与复合截图契约键在场；
  *   7. w13+：官方 user32 剪贴板族 10 项在场、ProvidedPaste Owner 窗口类名与 CF_HTML 模板、
- *      剪贴板 5 态错误码与 awaitRead 返回字段字符串在场。
+ *      剪贴板 5 态错误码与 awaitRead 返回字段字符串在场；
+ *   8. w15+：LL 钩子 6 项 Win32 API、WinBoolWorker / TypeTextOutcomeWorker 与 windowsOperationScene 动态指标键、
+ *      clickAtPoint(Async) 第 8 参操作关联证明键、typeTextGlobalAsync 截断进度键在场；
+ *   9. w16+：Ghost 9 项 Win32 API（RegisterClassW 替代 RegisterClassExW）、dwmapi.dll 严格仅 DwmFlush、
+ *      Regular Import 精确 12 DLL、36 条 expects、Ghost 状态机键 / 调色板自检键 / 建窗失败日志格式与
+ *      L"ZcodeGhostCursorOverlay" / L"Zcode Ghost Cursor" / L"Microsoft YaHei UI" 三条宽字面量在场，
+ *      且不得残留过渡期旧类名宽字面量 L"ZCODE_CUA_CURSOR_OVERLAY"。
  *
  * 用法：
  *   node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs \
  *     --addon <path> --arch x64|arm64 [--stage w10..w17|strict] [--official <path>] [--json]
+ *   --arch 缺省（且未设 WIN_ADDON_ARCH）按 x64 解析：arm64 产物必须显式传 --arch arm64，否则 pe.machine 项必败
+ *   （CI 矩阵步骤须保留 --arch ${{ matrix.arch }}）。
  */
 
 import fs from "node:fs";
@@ -69,6 +77,13 @@ const FORBIDDEN_SHELL32_SYMBOLS = ["SHGetFileInfoW", "SHGetFileInfoA"];
 //   - windowsapp.lib → api-ms-win-core-* / windowsapp 一族：WGC 只经 C++/WinRT 头 + RoGetActivationFactory 走 2 个 WinRT api-set；
 //   - combase.dll：官方 CoIncrementMTAUsage 经 combase.dll + GetProcAddress 动态取用，不静态导入。
 const FORBIDDEN_W12_DLLS = ["dxgi.dll", "shcore.dll", "windowsapp.dll", "combase.dll"];
+
+// w16+ 严禁残留的宽字面量：W10–W14 过渡期 Ghost 覆盖窗使用的旧窗口类名 L"ZCODE_CUA_CURSOR_OVERLAY"。
+// 依据：官方 4.0.0 x64/arm64 映像内该串的 UTF-16LE 字节序列均不存在（ASCII 形式仅作环境变量名
+// ZCODE_CUA_CURSOR_OVERLAY 读取），官方覆盖窗类名 / 标题固定为 L"ZcodeGhostCursorOverlay" /
+// L"Zcode Ghost Cursor"（蓝图 W16 覆盖缺口项 1）。W14 产物 x64/arm64 映像内该宽字面量均在场（旧桩
+// RegisterClassExW + 旧类名），故本条同时是「W14 产物在 --stage=w16 下确定性 FAIL」的判别项之一。
+const FORBIDDEN_W16_UTF16_LITERALS = ["ZCODE_CUA_CURSOR_OVERLAY"];
 
 // 官方 4.0.0 user32 静态导入的剪贴板族（x64/arm64 实证一致，10 项）：W13 多格式快照/恢复与
 // WM_RENDERFORMAT 读者核验（GetOpenClipboardWindow → 读者 pid）的最小 API 集，缺任一项即无法对齐官方口径。
@@ -132,9 +147,58 @@ const STAGE_ASCII_STRINGS = {
     "<!--StartFragment-->",
     "<!--EndFragment-->",
   ],
-  w14: [],
-  w15: [],
-  w16: [],
+  // W15（x64/arm64 官方映像原始字节子串查找均实证在场，2026-12 扫描）：
+  //   - windowsOperationScene 动态指标键 9 项（own 仅 3 字符且是 window/owner* 的子串，作为子串门禁无判别力，不单列）；
+  //   - clickAtPoint / clickAtPointAsync 第 8 参操作关联证明键 5 项（官方 JS windows-operation-request.ts 改写
+  //     args[7] = {host_window_id, host_pid, host_tid, host_start, menu_start, producer_id, mutation_sequence,
+  //     external_input_sequence}，后 3 项与场景键共用字面量）；
+  //   - typeTextGlobalAsync（TypeTextOutcomeWorker）截断进度 {ok, sent, total} 的 total 键。
+  // 明确不加入 competing_input：它是官方 JS windows-operation-association.ts 的拒绝码，官方原生 .node
+  // x64/arm64 映像内 ASCII / UTF-16 全文扫描均不存在，加入即必然误判。
+  w15: [
+    "monitor_ready",
+    "mutation_sequence",
+    "external_input_sequence",
+    "input_monitor_counters",
+    "other_injected",
+    "unmarked",
+    "truncated_tag",
+    "root_input",
+    "input_roots",
+    "host_window_id",
+    "host_pid",
+    "host_tid",
+    "host_start",
+    "menu_start",
+    "total",
+  ],
+  // W16（同上口径双端实证在场）：
+  //   - 环境变量门控名 ZCODE_CUA_CURSOR_OVERLAY；ghostState 顶层键 4 项与 groups 每组字段 8 项；
+  //   - ghostPaletteSelftest 的 palette / samples 与样本键 agent-3，以及调色板十六进制格式 #%02X%02X%02X；
+  //   - 覆盖窗建窗失败 stderr 日志格式串（蓝图 W16 覆盖缺口项 1「建窗失败 stderr 日志」）。
+  // 明确不加入的环境变量取值 true / on / auto / always：arm64 映像内为连续字面量，x64 映像被编译器折叠成
+  // 立即数比较而不存在连续字面量（x64 仅 ZCODE_CUA_CURSOR_OVERLAY 与 default 在场），不满足「双端均在场」；
+  // ready / enabled / shown / default / multi 过于泛化（multi 是 multiCursorEnabled 的子串），不作判别项。
+  w16: [
+    "ZCODE_CUA_CURSOR_OVERLAY",
+    "multiCursorEnabled",
+    "sessionCount",
+    "ripples",
+    "displayGeneration",
+    "groups",
+    "idleAlpha",
+    "occlusionAlpha",
+    "feedbackAlpha",
+    "placed",
+    "animating",
+    "badgeText",
+    "fillHex",
+    "palette",
+    "agent-3",
+    "samples",
+    "#%02X%02X%02X",
+    "[cua-ghost] CreateWindowExW failed err=%lu virt=%ld,%ld %ldx%ld",
+  ],
   w17: [],
   strict: [],
 };
@@ -150,13 +214,21 @@ const STAGE_UTF16_STRINGS = {
   w13: [{ s: "ZCodeCuaProvidedPasteOwner" }, { s: "HTML Format" }],
   w14: [],
   w15: [],
-  w16: [],
+  // W16 Ghost 覆盖窗：窗口类名 / 窗口标题 / 徽章字体族（官方 x64/arm64 映像内 UTF-16LE 字节序列均实证在场；
+  // 字体串在映像里紧邻 ASCII "default" 且落在奇数偏移，按字节序列查找与对齐无关）
+  w16: [{ s: "ZcodeGhostCursorOverlay" }, { s: "Zcode Ghost Cursor" }, { s: "Microsoft YaHei UI" }],
   w17: [],
   strict: [],
 };
 
 // 官方 4.0.0 ole32.dll 8 项导入中由 CreateFreeThreaded（MTA 帧池线程）伴生的一项；必须落在 ole32.dll 而非其它 DLL。
 const OLE32_FREE_THREADED_API = "CoCreateFreeThreadedMarshaler";
+
+// w16+ Ghost 覆盖窗窗口类注册口径（蓝图 W16 覆盖缺口项 1「使用 RegisterClassW」）：user32.dll 严禁静态导入
+// RegisterClassExW。依据：官方 4.0.0 x64/arm64 user32 静态导入（各 85 项）均含 RegisterClassW 且不含
+// RegisterClassExW；W14 产物 x64 同时静态导入两者（Ghost 过渡桩 RegisterClassExW(&wc)），故本条在 --stage=w16 下
+// 对 W14 产物确定性 FAIL，属预期。
+const USER32_FORBIDDEN_W16_APIS = ["RegisterClassExW"];
 
 // 各阶段增量必需 Win32 Regular Import API（随 stage 累加）。
 const STAGE_APIS = {
@@ -207,6 +279,7 @@ const STAGE_APIS = {
     "GetTextMetricsW",
     "SetTimer",
     "KillTimer",
+    // Ghost 覆盖窗以 RegisterClassW 注册（见 USER32_FORBIDDEN_W16_APIS：RegisterClassExW 严禁静态导入）
     "RegisterClassW",
   ],
   w17: [],
@@ -491,6 +564,11 @@ export function parsePe32Plus(filePath) {
     (sym) => ascii.includes(sym) || buf.includes(Buffer.from(sym, "utf16le")),
   );
 
+  // w16+ 严禁残留的过渡期旧窗口类名宽字面量（见 FORBIDDEN_W16_UTF16_LITERALS；按 UTF-16LE 字节序列查找，与对齐无关）
+  const forbiddenW16Utf16Hits = FORBIDDEN_W16_UTF16_LITERALS.filter((s) =>
+    buf.includes(Buffer.from(s, "utf16le")),
+  );
+
   const allRegularApis = new Set();
   for (const entry of regularImports.values()) {
     for (const fn of entry.funcs) allRegularApis.add(fn);
@@ -508,6 +586,7 @@ export function parsePe32Plus(filePath) {
     contractAscii,
     contractUtf16,
     shell32ForbiddenHits,
+    forbiddenW16Utf16Hits,
   };
 }
 
@@ -535,11 +614,16 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
     checks.push({ id, pass, detail });
   };
 
-  // 1. PE Machine 精确匹配
+  // 1. PE Machine 精确匹配。失配时点名实际架构并提示 --arch 缺省口径（复核意见 #2：arm64 产物漏传 --arch arm64 时只败在这一项，
+  //    其余 22 项照常通过，容易误判成「只差一点」；实际是整份检查都按错误的架构期望在跑）
+  const actualArch = Object.entries(ARCH_MACHINE).find(([, machine]) => machine === pe.machine)?.[0] ?? "unknown";
+  const machineOk = pe.machine === expectedMachine;
   record(
     "pe.machine",
-    pe.machine === expectedMachine,
-    `expected=0x${expectedMachine.toString(16)} (${arch}), actual=0x${pe.machine.toString(16)}`,
+    machineOk,
+    `expected=0x${expectedMachine.toString(16)} (${arch}), actual=0x${pe.machine.toString(16)}${machineOk ? "" : ` (${actualArch})`}${
+      machineOk ? "" : "；--arch 缺省按 x64 解析，arm64 产物必须显式传 --arch arm64"
+    }`,
   );
 
   // 2. 非 WinRT api-ms-win-core-* 导入数为 0
@@ -695,6 +779,29 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
       missingClip.length === 0
         ? `${OFFICIAL_USER32_CLIPBOARD_APIS.length}/${OFFICIAL_USER32_CLIPBOARD_APIS.length} user32 clipboard APIs present`
         : `missing ${missingClip.length}/${OFFICIAL_USER32_CLIPBOARD_APIS.length}: ${missingClip.join(", ")}`,
+    );
+  }
+
+  // 8h. w16+ Ghost 覆盖窗口径（蓝图 W16 覆盖缺口项 1）：
+  //     a. user32.dll 严禁静态导入 RegisterClassExW（官方双架构均以 RegisterClassW 注册覆盖窗类）；
+  //     b. 映像内不得残留过渡期旧窗口类名宽字面量 L"ZCODE_CUA_CURSOR_OVERLAY"（官方双架构映像内均不存在）。
+  if (stageIdx >= STAGE_ORDER.indexOf("w16")) {
+    const user32Ghost = pe.regularImports.get("user32.dll");
+    const user32GhostFuncs = user32Ghost ? user32Ghost.funcs : new Set();
+    const classExHits = USER32_FORBIDDEN_W16_APIS.filter((fn) => user32GhostFuncs.has(fn));
+    record(
+      "pe.user32-registerclassw-not-exw",
+      classExHits.length === 0,
+      classExHits.length === 0
+        ? "user32.dll does not statically import RegisterClassExW"
+        : `FORBIDDEN static import(s): ${classExHits.join(", ")}`,
+    );
+    record(
+      "pe.no-retired-ghost-class-literal",
+      pe.forbiddenW16Utf16Hits.length === 0,
+      pe.forbiddenW16Utf16Hits.length === 0
+        ? "no retired ghost class literal in image"
+        : `FORBIDDEN UTF-16 literal(s) in image: ${pe.forbiddenW16Utf16Hits.join(", ")}`,
     );
   }
 

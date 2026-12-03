@@ -843,15 +843,13 @@ PerformActionKind ClassifyPerformAction(const std::string& raw_action) {
   return PerformActionKind::kUnknown;
 }
 
-// setFocused 编辑控件物理点击回退（经打标通道 SetTaggedCursorPos + SendTaggedInput 发送左键单击）。
+// setFocused 编辑控件物理点击回退（官方 setFocused 尾部 0x18003ce23）：
+// PerformClick(x, y, "left", 1, 空修饰, pid 0, window 0, menu_flag 0, host 0, 空关联证明, session null)。
+// W15 起统一委托 input_hook_win.cc 的 PerformForegroundClick：与 clickAtPoint 共用点击前门控（前台存在且
+// 完整性放行）、发送串行锁、5/80/120ms 节拍与光标归位；原先 SetTaggedCursorPos + SendTaggedInput 直发
+// 形态既无门控，也会经 ax_win_state 的发送路径重复计入 g_mutation_sequence（破坏关联证明的 +1 口径）。
 bool ClickPointLeftPhysical(int x, int y) {
-  if (!SetTaggedCursorPos(x, y)) return false;
-  INPUT inputs[2]{};
-  inputs[0].type = INPUT_MOUSE;
-  inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-  inputs[1].type = INPUT_MOUSE;
-  inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-  return SendTaggedInput(2, inputs) == 2;
+  return PerformForegroundClick(static_cast<double>(x), static_cast<double>(y));
 }
 
 }  // namespace

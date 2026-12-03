@@ -27,6 +27,12 @@
  *   - consistency（同一侧连续两次调用结果必须相同）、invariants（同一侧多步之间的不变量）与 census（采样得到的
  *     role 词表两侧集合相等）是跨步骤判据，用于暴露「单次返回相同但状态机不同」的差异；
  *   - 报告里每个 DIFF 用例带首个差异路径与两侧类型保真值（steps[].origTyped / rebuiltTyped），不再只给可见摘要。
+ *
+ * W15/W16 深度用例口径（官方 4.0.0 x64 + arm64 真机实证）：
+ *   - W15：参数校验矩阵 + 状态转移（hold 被 cancelInputHoldsForSession 取消、自然到期、cancelPendingInputHolds 终端闩锁），
+ *     真实输入只落记事本安全点或仅按放 Shift，用完即还原；闩锁用例必须 fresh；
+ *   - W16：16 导出完整参数校验矩阵（未就绪态）+ 就绪态状态机（fresh + ZCODE_CUA_CURSOR_OVERLAY=always）；
+ *     像素级与截图采集极性见 probe-win-ghost-render.mjs，输入钩子与操作关联见 probe-win-input-hook-association.mjs。
  */
 
 import fs from "node:fs";
@@ -102,6 +108,9 @@ const VOLATILE_SCENE_KEYS = new Set([
   "independent_candidates",
 ]);
 
+// ghostState 里随时刻漂移的键（官方 4.0.0 光标组 11 键：x / y 落位后才出现且落位动画期间为小数插值；
+// 三种 alpha 与 animating 随动画变化；displayGeneration 随显示拓扑变化）。
+// W16 升级：移除官方二进制中不存在的 occlusionUncertainMisses / screenIdx。
 const VOLATILE_GHOST_KEYS = new Set([
   "x",
   "y",
@@ -109,8 +118,6 @@ const VOLATILE_GHOST_KEYS = new Set([
   "idleAlpha",
   "occlusionAlpha",
   "feedbackAlpha",
-  "occlusionUncertainMisses",
-  "screenIdx",
 ]);
 
 // -----------------------------------------------------------------------------
@@ -449,6 +456,379 @@ function editChain(tailSteps) {
   ];
 }
 const HOST_H = LIVE.notepadH;
+
+// -----------------------------------------------------------------------------
+// W15 / W16 E2E 深度探针公共件（官方 4.0.0 x64 + arm64 真机实证：win-live/w1516-json/explore*）
+// -----------------------------------------------------------------------------
+
+// windowsOperationScene(rootWindowId, hostWindowId) 形状：顶层 11 键 / 窗口身份 11 键 / 输入态 4 键 / 计数器 4 键。
+const sortedKeys = (keys) => [...keys].sort();
+// 修复：原实现只对 actual 排序、keys 保持传入顺序，键集为 "0".."10" 时（Object.keys 为数值序、sort 为字典序）
+// 把官方 11 色 palette 误判为键集不符；两侧统一排序后再逐位比较。
+const hasExactKeys = (obj, keys) => {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  const actual = Object.keys(obj).sort();
+  const want = [...keys].sort();
+  return actual.length === want.length && want.every((k, i) => actual[i] === k);
+};
+const isSafeInt = (n) => typeof n === "number" && Number.isSafeInteger(n);
+const SCENE_TOP_KEYS = Object.freeze(
+  sortedKeys([
+    "root",
+    "host",
+    "producer_id",
+    "monitor_ready",
+    "mutation_sequence",
+    "external_input_sequence",
+    "input_monitor_counters",
+    "input",
+    "root_input",
+    "input_roots",
+    "windows",
+  ]),
+);
+const SCENE_IDENTITY_KEYS = Object.freeze(
+  sortedKeys([
+    "window_id",
+    "pid",
+    "tid",
+    "root_window_id",
+    "owner_window_id",
+    "bundle_id",
+    "window_generation",
+    "visible",
+    "bounds",
+    "process_start_time",
+    "decorative",
+  ]),
+);
+const SCENE_INPUT_KEYS = Object.freeze(sortedKeys(["active", "focus", "capture", "menu_owner"]));
+const SCENE_COUNTER_KEYS = Object.freeze(sortedKeys(["own", "other_injected", "unmarked", "truncated_tag"]));
+const isSceneIdentity = (v) =>
+  hasExactKeys(v, SCENE_IDENTITY_KEYS) &&
+  isSafeInt(v.window_id) &&
+  isSafeInt(v.pid) &&
+  isSafeInt(v.tid) &&
+  isSafeInt(v.root_window_id) &&
+  isSafeInt(v.owner_window_id) &&
+  typeof v.bundle_id === "string" &&
+  isSafeInt(v.window_generation) &&
+  typeof v.visible === "boolean" &&
+  Array.isArray(v.bounds) &&
+  v.bounds.length === 4 &&
+  typeof v.process_start_time === "string" &&
+  typeof v.decorative === "boolean";
+const isSceneInput = (v) => hasExactKeys(v, SCENE_INPUT_KEYS) && SCENE_INPUT_KEYS.every((k) => isSafeInt(v[k]));
+function isOperationScene(v) {
+  if (!hasExactKeys(v, SCENE_TOP_KEYS)) return false;
+  if (!isSceneIdentity(v.root) || !isSceneIdentity(v.host)) return false;
+  if (typeof v.producer_id !== "string" || typeof v.monitor_ready !== "boolean") return false;
+  if (!isSafeInt(v.mutation_sequence) || !isSafeInt(v.external_input_sequence)) return false;
+  if (
+    !hasExactKeys(v.input_monitor_counters, SCENE_COUNTER_KEYS) ||
+    !SCENE_COUNTER_KEYS.every((k) => isSafeInt(v.input_monitor_counters[k]) && v.input_monitor_counters[k] >= 0)
+  ) {
+    return false;
+  }
+  if (!isSceneInput(v.input) || !isSceneInput(v.root_input)) return false;
+  if (!v.input_roots || typeof v.input_roots !== "object" || Array.isArray(v.input_roots)) return false;
+  if (!Object.values(v.input_roots).every(isSafeInt)) return false;
+  return Array.isArray(v.windows) && v.windows.every(isSceneIdentity);
+}
+// diff 口径：进程级计数器 / producer_id / 焦点态随两侧进程与时刻漂移，只比类型；窗口身份与结构逐值精确。
+const SCENE_COMPARE = Object.freeze({ volatileKeys: VOLATILE_SCENE_KEYS });
+
+// 常用单边契约
+// W15 官方 TypeError 文案（x64 / arm64 一致；Async 的 clickAtPointAsync 与同步 clickAtPoint 同文）
+const W15_MSG = Object.freeze({
+  holdSync: "holdKeyGlobal(text, durationMs) expects a key chord and a duration",
+  holdAsync: "holdKeyGlobalAsync(text, durationMs) expects a key chord and a duration",
+  keyDown: "keyDownGlobal(text) expects a key chord string",
+  keyUp: "keyUpGlobal(text) expects a key chord string",
+  pressKey: "pressKeyGlobal(text) expects a key chord string",
+  typeSync: "typeTextGlobal(text) expects a string",
+  typeAsync: "typeTextGlobalAsync(text) expects a string",
+  moveTo: "moveTo(x, y) expects two finite numbers",
+  mouseDown: "mouseDown(button) expects a button string",
+  mouseUp: "mouseUp(button) expects a button string",
+  click: "clickAtPoint(x, y, button, clicks, modifiers?) expects two numbers, a button string, a click count, and an optional modifiers chord",
+  drag: "drag(fromX, fromY, toX, toY, button) expects four numbers and a button",
+  scroll: "scrollAt(x, y, delta, direction) expects three numbers and a direction",
+});
+const RETURN_STRING = (want) => ({ kind: "sync_return", check: (v) => v === want });
+// 键排序后的稳定 JSON（同侧多步快照的逐值一致性）
+function stableStringify(v) {
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "undefined";
+}
+
+const RETURN_NULL = Object.freeze({ kind: "sync_return", check: (v) => v === null });
+const RETURN_BOOL = (want) => ({ kind: "sync_return", check: (v) => v === want });
+const RESOLVE_BOOL = (want) => ({ kind: "promise_resolved", check: (v) => v === want });
+const THROW_TYPE = (errorContains) => ({ kind: "sync_throw", errorName: "TypeError", errorContains });
+// typeTextGlobalAsync 空文本 / 非法实参统一返回 {ok:false,sent:0,total:0}
+const TYPE_RESULT_NONE = Object.freeze({
+  kind: "promise_resolved",
+  check: (v) => Boolean(v) && v.ok === false && v.sent === 0 && v.total === 0 && Object.keys(v).sort().join(",") === "ok,sent,total",
+});
+// 主屏全屏截图仅用作 W16 就绪态状态机之间的「确定性落稳等待」（0.6–1.9 s），只校验返回有效 PNG。
+const SETTLE_CAPTURE_STEP = Object.freeze({
+  label: "settle-wait(captureMonitorPngAsync)",
+  method: "captureMonitorPngAsync",
+  args: [{ $live: "primaryBounds" }],
+  asyncCapMs: 15000,
+  compare: { shapeOnlyBuffer: true },
+  expect: {
+    kind: "promise_resolved",
+    check: (v) => Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data)),
+  },
+});
+
+// 闩锁态可用的「落稳等待」步：captureMonitorPngAsync 在 cancelPendingInputHolds 之后立即返回 unavailable（官方 4.0.0 实测 4ms），
+// 改用只读的 enumerateSurfacesForFrame（官方 x64 实测约 100ms/次，不产生输入副作用）；hold 的 key-up 由工作线程异步发出，
+// 取消后数毫秒到数十毫秒内完成，加上 hold 自身的短时长自然到期兜底，三次枚举后 hasActiveInputHolds 是确定态。
+const LATCH_WAIT_STEPS = Object.freeze([1, 2, 3].map((n) =>
+  Object.freeze({
+    label: `settle-wait#${n}(enumerateSurfacesForFrame)`,
+    method: "enumerateSurfacesForFrame",
+    args: [LIVE.notepadPid, LIVE.notepadH],
+    compare: SURFACES_COMPARE,
+    expect: { kind: "sync_return", check: (v) => Boolean(v) && typeof v === "object" && Array.isArray(v.surfaces) },
+  }),
+));
+// 强制释放步：hold 仍 pending 时进程退出会把按键永久卡在按下态（官方 4.0.0 实测，x64/arm64 一致）；
+// keyUpGlobal 属释放类，闩锁后仍返回 true。注意 hold 仍活跃时 keyUpGlobal 被拒绝返回 false（官方实测），
+// 故强制释放必须放在取消 + 落稳等待之后：此时返回 true，并保证一次性进程退出前按键一定已抬起。
+const FORCED_KEY_UP_SHIFT = Object.freeze({ label: "keyUpGlobal(shift) forced release", method: "keyUpGlobal", args: ["shift"], expect: RETURN_BOOL(true) });
+
+// hold 活跃期间的即时拒绝 / 不受影响口径（官方 4.0.0 x64 + arm64 真机实测；复核意见 #1 固化为用例——此前只写在 W15 段注释里，
+// 用例刻意避开 hold 期间调用 keyUp）。常驻宿主内先发起 800ms hold（250ms 截口时仍 pending），紧接着调用目标导出，再以
+// hasActiveInputHolds 复核 hold 未被打断，用例内确定性收尾（本会话取消 → 两次截图落稳 → keyUpGlobal 兜底 → holds 归零），零残留。
+// 异步目标给 100ms 截口：等待 hold 结束才返回的实现会得到 promise_pending 而失配；单边模式的 expect 同时校验耗时 < 100ms。
+// 会话名逐用例唯一：官方把取消过的会话名登记进只增不删的集合，同名再次 hold 立即 resolve(false)（探索 #8 K7 实测），
+// 常驻宿主里复用同名会让第 2 个用例起 hold 根本不进入活跃态。
+let holdBusySeq = 0;
+const HOLD_BUSY_MAX_MS = 100;
+const holdBusyExpect = (kind) => ({ kind, check: (v, res) => v === false && typeof res?.ms === "number" && res.ms < HOLD_BUSY_MAX_MS });
+const holdBusySteps = (target, { restoreCursor = false, session = `w97-busy-${(holdBusySeq += 1)}` } = {}) => {
+  const lead = restoreCursor ? [{ label: "cursorPoint(before)", method: "cursorPoint", args: [] }] : [];
+  return [
+    ...lead,
+    { label: `hold(shift,800,${session})`, method: "holdKeyGlobalAsync", args: ["shift", 800, session], asyncCapMs: 250, expect: { kind: "promise_pending" } },
+    target,
+    { label: "hasActiveInputHolds(during)", method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(true) },
+    { label: `cancelInputHoldsForSession(${session})`, method: "cancelInputHoldsForSession", args: [session], expect: RETURN_BOOL(true) },
+    SETTLE_CAPTURE_STEP,
+    SETTLE_CAPTURE_STEP,
+    FORCED_KEY_UP_SHIFT,
+    { label: "hasActiveInputHolds(after)", method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+    // restoreCursor：把真实光标移回第 0 步 cursorPoint(before) 读到的位置（{ $step: 0, $path } 回引，下标必须是 0）
+    ...(restoreCursor
+      ? [{ label: "moveTo(restore)", method: "moveTo", args: [{ $step: 0, $path: "x" }, { $step: 0, $path: "y" }], expect: RETURN_BOOL(true) }]
+      : []),
+  ];
+};
+// 下标按标签查找，避免增删步骤后错位（W14/W15 曾因下标漂移造成连锁误判）
+const holdBusyInvariants = (steps) => {
+  const during = steps.findIndex((st) => st.label === "hasActiveInputHolds(during)");
+  const after = steps.findIndex((st) => st.label === "hasActiveInputHolds(after)");
+  if (during < 0 || after < 0) throw new Error("holdBusyInvariants: settle labels missing");
+  return [
+    { label: "hold still active right after target call", check: (vals) => vals[during] === true },
+    { label: "hold cleared after cancel", check: (vals) => vals[after] === false },
+  ];
+};
+// 用例片段：以 {...holdBusyCase(target, opts)} 展开进用例，invariants 与 steps 同源，避免二者下标脱节
+const holdBusyCase = (target, opts) => {
+  const steps = holdBusySteps(target, opts);
+  return { invariants: holdBusyInvariants(steps), steps };
+};
+
+// Ghost 状态形状（官方 ghostState）：顶层 8 键；光标组 9 个必备键 + 落位后才出现的 x / y。
+const GHOST_STATE_KEYS = Object.freeze(
+  sortedKeys(["ready", "enabled", "shown", "ripples", "multiCursorEnabled", "sessionCount", "displayGeneration", "groups"]),
+);
+const GHOST_GROUP_REQUIRED_KEYS = Object.freeze(
+  sortedKeys(["multi", "shown", "idleAlpha", "occlusionAlpha", "feedbackAlpha", "placed", "animating", "badgeText", "fillHex"]),
+);
+const GHOST_GROUP_OPTIONAL_KEYS = Object.freeze(["x", "y"]);
+const isUnitAlpha = (a) => typeof a === "number" && a >= 0 && a <= 1;
+function isGhostGroup(g) {
+  if (!g || typeof g !== "object") return false;
+  if (!GHOST_GROUP_REQUIRED_KEYS.every((k) => k in g)) return false;
+  if (!Object.keys(g).every((k) => GHOST_GROUP_REQUIRED_KEYS.includes(k) || GHOST_GROUP_OPTIONAL_KEYS.includes(k))) return false;
+  return (
+    typeof g.multi === "boolean" &&
+    typeof g.shown === "boolean" &&
+    typeof g.placed === "boolean" &&
+    typeof g.animating === "boolean" &&
+    typeof g.badgeText === "string" &&
+    typeof g.fillHex === "string" &&
+    isUnitAlpha(g.idleAlpha) &&
+    isUnitAlpha(g.occlusionAlpha) &&
+    isUnitAlpha(g.feedbackAlpha)
+  );
+}
+function isGhostState(v) {
+  return (
+    hasExactKeys(v, GHOST_STATE_KEYS) &&
+    typeof v.ready === "boolean" &&
+    typeof v.enabled === "boolean" &&
+    typeof v.shown === "boolean" &&
+    isSafeInt(v.ripples) &&
+    typeof v.multiCursorEnabled === "boolean" &&
+    isSafeInt(v.sessionCount) &&
+    isSafeInt(v.displayGeneration) &&
+    Boolean(v.groups) &&
+    typeof v.groups === "object" &&
+    !Array.isArray(v.groups) &&
+    Object.values(v.groups).every(isGhostGroup)
+  );
+}
+// 未注入 ZCODE_CUA_CURSOR_OVERLAY（常驻宿主态）：ghostInit 恒 false，状态机停在未就绪。
+const isGhostNotReady = (v) =>
+  isGhostState(v) &&
+  v.ready === false &&
+  v.enabled === false &&
+  v.shown === false &&
+  v.ripples === 0 &&
+  v.multiCursorEnabled === true &&
+  v.sessionCount === 0 &&
+  Object.keys(v.groups).length === 0;
+// ghostPaletteSelftest 官方逐色精确值（x64 与 arm64 一致）：palette "0".."10" + samples.default / "agent-3"
+const OFFICIAL_GHOST_PALETTE = Object.freeze({
+  "0": [255, 228, 133],
+  "1": [246, 152, 219],
+  "2": [205, 222, 130],
+  "3": [255, 211, 228],
+  "4": [146, 209, 255],
+  "5": [255, 208, 88],
+  "6": [175, 223, 238],
+  "7": [255, 189, 180],
+  "8": [247, 41, 103],
+  "9": [70, 198, 215],
+  "10": [188, 172, 221],
+});
+const OFFICIAL_GHOST_SAMPLES = Object.freeze({ default: [31, 140, 255], "agent-3": [205, 222, 130] });
+function isOfficialGhostPalette(v) {
+  if (!hasExactKeys(v, ["palette", "samples"])) return false;
+  if (!hasExactKeys(v.palette, Object.keys(OFFICIAL_GHOST_PALETTE)) || !hasExactKeys(v.samples, Object.keys(OFFICIAL_GHOST_SAMPLES))) {
+    return false;
+  }
+  const rgb = (c, want) => hasExactKeys(c, ["b", "g", "r"]) && c.r === want[0] && c.g === want[1] && c.b === want[2];
+  return (
+    Object.entries(OFFICIAL_GHOST_PALETTE).every(([k, want]) => rgb(v.palette[k], want)) &&
+    Object.entries(OFFICIAL_GHOST_SAMPLES).every(([k, want]) => rgb(v.samples[k], want))
+  );
+}
+// 就绪态只在子进程注入 ZCODE_CUA_CURSOR_OVERLAY=always 时出现（必须与 fresh 搭配，见 verifyCatalogIntegrity）
+const GHOST_READY_ENV = Object.freeze({ ZCODE_CUA_CURSOR_OVERLAY: "always" });
+// 就绪态 ghostState 的 diff 口径：动画 / 透明度 / 显示代数随时序漂移，只比类型；结构、位置与颜色逐值精确。
+const GHOST_READY_STATE_COMPARE = Object.freeze({ volatileKeys: new Set([...VOLATILE_GHOST_KEYS, "animating"]) });
+// 光标位移动画口径（官方 4.0.0 探索 #7 F 实测）：ghostMove 是缓动动画，首次移动约 1.3s 后精确落位，再次移动约 0.6s 后仍在
+// 目标 1px 内；动画进行中两侧进度随时序漂移，故 diff 比对时 x / y 只比类型，落位精度改由同侧 invariant 以 ±2px 容差断言。
+const GHOST_READY_STATE_COMPARE_MOVING = Object.freeze({ volatileKeys: new Set([...VOLATILE_GHOST_KEYS, "animating", "x", "y"]) });
+const OFFICIAL_GHOST_PALETTE_HEX = Object.freeze(Object.values(OFFICIAL_GHOST_PALETTE).map(([r, g, b]) => `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase()}`));
+const isNearPoint = (g, x, y, tol = 2) => Boolean(g) && Number.isFinite(g.x) && Number.isFinite(g.y) && Math.abs(g.x - x) <= tol && Math.abs(g.y - y) <= tol;
+const ghostGroupAt = (state, key) => (state && state.groups && state.groups[key]) || null;
+
+// 就绪态「ghostHide → ghostMove」用例（官方 4.0.0 x64 + arm64 实测；探索 #14 V1–V6；复核意见 #1 固化为用例）：
+//   · ghostHide 只隐藏调用时已存在的光标组——之后 ghostMove 仍返回 true 并把 default 组缓动落位到新坐标（placed / x / y 更新），
+//     但顶层与 default 组 shown 保持 false（idleAlpha 被移动重置为 1，occlusionAlpha 保持 0），移动不得把隐藏态重新显示；
+//     idle 归零后的「再次 ghostMove 重新显示」是另一条路径，两者不可混淆；
+//   · hide 时没有任何光标组（刚 ghostInit）则随后的 ghostMove 新建 default 组并正常显示——隐藏是逐组状态，不是全局闩锁。
+// 在 ghostSetEnabled(false) 之前验证，否则禁用态会掩盖重显问题；像素级验证见 probe-win-ghost-render.mjs G4。
+// 取值下标一律按步骤标签查找（本轮曾因手写下标指向截图步而误判官方）。
+const ghostHideMoveCase = ({ label, moveFirst }) => {
+  const hidden = moveFirst === true;
+  const steps = [
+    { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+    ...(moveFirst
+      ? [
+          { method: "ghostMove", args: [300, 400], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(visible)", method: "ghostState", args: [], compare: GHOST_READY_STATE_COMPARE_MOVING, expect: { kind: "sync_return", check: isGhostState } },
+        ]
+      : []),
+    { label: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+    { label: "ghostMove(310,410) after hide", method: "ghostMove", args: [310, 410], expect: RETURN_BOOL(true) },
+    SETTLE_CAPTURE_STEP,
+    SETTLE_CAPTURE_STEP,
+    {
+      label: "ghostState(after move)",
+      method: "ghostState",
+      args: [],
+      compare: GHOST_READY_STATE_COMPARE_MOVING,
+      expect: {
+        kind: "sync_return",
+        check: (v) => isGhostState(v) && v.shown === !hidden && ghostGroupAt(v, "default")?.shown === !hidden && ghostGroupAt(v, "default")?.placed === true,
+      },
+    },
+    { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+  ];
+  const after = stepIndex(steps, "ghostState(after move)");
+  const invariants = [
+    {
+      label: hidden ? "hidden after hide+move, default placed near (310,410)" : "new default group shows after hide-without-groups + move, placed near (310,410)",
+      check: (vals) => {
+        const st = vals[after];
+        const g = ghostGroupAt(st, "default");
+        return st?.shown === !hidden && Boolean(g) && g.shown === !hidden && g.placed === true && isNearPoint(g, 310, 410);
+      },
+    },
+  ];
+  if (moveFirst) {
+    const visible = stepIndex(steps, "ghostState(visible)");
+    invariants.unshift({ label: "visible before hide", check: (vals) => vals[visible]?.shown === true && ghostGroupAt(vals[visible], "default")?.shown === true });
+  }
+  return { label, fresh: true, env: GHOST_READY_ENV, compare: GHOST_READY_STATE_COMPARE, invariants, steps };
+};
+
+// 就绪态 ghostSetMultiCursorEnabled（官方 4.0.0 x64 + arm64 实测；复核意见 #2）：命令经 UI 线程翻转 ghostState.multiCursorEnabled。
+// 落稳用两次全屏截图（合计 ≥0.6s，覆盖 UI 线程空闲定时器周期），快照逐值断言；无需任何光标组；用完恢复 true 并关闭。
+const ghostMultiToggleCase = () => {
+  const stateStep = (label, want) => ({ label, method: "ghostState", args: [], expect: { kind: "sync_return", check: (v) => isGhostState(v) && v.ready === true && v.multiCursorEnabled === want } });
+  const steps = [
+    { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+    { args: [false], expect: RETURN_BOOL(true) },
+    SETTLE_CAPTURE_STEP,
+    SETTLE_CAPTURE_STEP,
+    stateStep("ghostState(multiOff)", false),
+    { args: [true], expect: RETURN_BOOL(true) },
+    SETTLE_CAPTURE_STEP,
+    SETTLE_CAPTURE_STEP,
+    stateStep("ghostState(multiOn)", true),
+    { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+    { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+  ];
+  const off = stepIndex(steps, "ghostState(multiOff)");
+  const on = stepIndex(steps, "ghostState(multiOn)");
+  return {
+    label: "ready-toggle-state",
+    fresh: true,
+    env: GHOST_READY_ENV,
+    compare: GHOST_READY_STATE_COMPARE,
+    invariants: [
+      { label: "multiCursorEnabled false after ghostSetMultiCursorEnabled(false)", check: (vals) => vals[off]?.ready === true && vals[off]?.multiCursorEnabled === false },
+      { label: "multiCursorEnabled true again after ghostSetMultiCursorEnabled(true)", check: (vals) => vals[on]?.ready === true && vals[on]?.multiCursorEnabled === true },
+    ],
+    steps,
+  };
+};
+
+// 多步用例的取值下标按步骤标签查找（找不到即抛错，宁可构建期失败也不静默读错步）
+const stepIndex = (steps, label) => {
+  const i = steps.findIndex((st) => st.label === label);
+  if (i < 0) throw new Error(`stepIndex: label not found: ${label}`);
+  return i;
+};
 
 /**
  * 全部 97 个 Win32 导出函数的完整测试规范（与 ax-native-expected-win.txt 严格 1:1）。
@@ -3740,44 +4120,118 @@ export const WIN97_SPECS = [
 
   // =========================================================================
   // W15 — 全局低级输入钩子 / 操作场景 / 按住键取消 / 物理输入（18 项）
+  // 口径（官方 4.0.0 x64 + arm64 真机实证）：
+  //   · 真实输入只落在记事本编辑区安全点（{$live} realWindowCenter），或仅按 / 放 Shift（任意前台窗口均无副作用）；
+  //   · hold 用完即 cancelInputHoldsForSession，末态 hasActiveInputHolds === false 零残留；
+  //   · cancelPendingInputHolds 是进程级终端闩锁：之后 moveTo / pressKey / hold / click / drag / scroll 一律 false，
+  //     captureMonitorPngAsync 转为 unavailable —— 只能放在 fresh 一次性进程里跑，严禁污染常驻宿主；
+  //   · cancelInputHoldsForSession：返回「该会话名是否为新登记」——取消过的会话名进入只增不删的集合，同名再次调用一律 false、
+  //     同名再次 hold 立即 resolve(false)；有活跃 hold 时照常取消（新会话名返回 true），所以每个 hold 用例的会话名都必须唯一；
+  //     同进程有活跃 hold 期间 keyDown / keyUp / pressKey / hold / click / drag 一律即时 false（moveTo / scrollAt / mouseDown / mouseUp 不受影响），
+  //     该口径已固化为各导出的 rejected-during-active-hold / unaffected-during-active-hold 用例（holdBusySteps，复核意见 #1），
+  //     所以每个 hold 序列都必须在用例内确定性收尾（取消 + 落稳 + keyUpGlobal 兜底），否则会连锁污染后续用例；
+  //   · hold 仍 pending 时进程退出会把按键卡在按下态：取消后先等待落稳，再 keyUpGlobal 强制释放（hold 活跃时 keyUp 被拒绝）；
+  //   · 不做双击 / 拖选 / 真实打字（安全点若被资源管理器窗口覆盖会产生真实副作用），这些路径由
+  //     probe-win-input-hook-association.mjs 在合成靶窗上覆盖；
+  //   · 以上 hold / cancel / 第 8 参口径均为官方 4.0.0 x64 + arm64 探索 #7–#13 实测。
   // =========================================================================
   {
     name: "windowsOperationScene",
     milestone: "W15",
     cases: [
       {
-        // 修复：真实签名为 (rootWindowId, hostWindowId)，缺参或无效窗口对返回 null（input_hook_win.cc:784）。
-        label: "bogus-windows",
-        args: [999999123, 999999124],
-        compare: { compareMode: "keys_only", volatileKeys: VOLATILE_SCENE_KEYS },
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => v === null || typeof v === "object",
-        },
+        label: "real-window-pair",
+        args: [HOST_H, HOST_H],
+        compare: SCENE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isOperationScene },
       },
+      {
+        // 无自身动作 / 无外部输入时两次快照必须一致（计数器 / producer_id 只比类型）
+        label: "stable-across-calls",
+        consistency: true,
+        compare: SCENE_COMPARE,
+        singleExpect: { kind: "sync_return", check: isOperationScene },
+        steps: [{ args: [HOST_H, HOST_H] }, { args: [HOST_H, HOST_H] }],
+      },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_NULL },
+      { label: "single-arg", args: [HOST_H], compare: {}, singleExpect: RETURN_NULL },
+      { label: "wrong-types", args: ["x", 1], compare: {}, singleExpect: RETURN_NULL },
+      { label: "host-wrong-type", args: [HOST_H, "y"], compare: {}, singleExpect: RETURN_NULL },
+      // 修复：缺参 / 类型错 / 无效窗口对一律返回 null（官方 4.0.0 实证），不再放宽成「对象或 null」
+      { label: "bogus-windows", args: [999999123, 999999124], compare: {}, singleExpect: RETURN_NULL },
     ],
   },
   {
     name: "hasActiveInputHolds",
     milestone: "W15",
     cases: [
+      { label: "initial", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "initial",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // 修复：未知会话的 cancel 返回 true 且不改变空闲态（官方 4.0.0 实证）
+        label: "unaffected-by-unknown-session-cancel",
+        invariants: [
+          { label: "idle before", check: (vals) => vals[0] === false },
+          { label: "idle after cancel(unknown)", check: (vals) => vals[2] === false },
+        ],
+        steps: [
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+          { method: "cancelInputHoldsForSession", args: ["w97-none"], expect: RETURN_BOOL(true) },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+        ],
       },
     ],
   },
+  // =========================================================================
+  // cancelPendingInputHolds 是进程级终端闩锁：全部用例 fresh（一次性进程），全目录只允许本规格调用它
+  // （verifyCatalogIntegrity 守卫），避免常驻宿主被闩锁后污染后续用例。
+  // =========================================================================
   {
     name: "cancelPendingInputHolds",
     milestone: "W15",
     cases: [
       {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 终端闩锁：本进程此后所有「发起输入」一律 false，只有释放类（keyUpGlobal / mouseUp）与空文本仍可用。
+        // 必须 fresh：闩锁一旦落下在进程生命周期内不可恢复。
+        label: "terminal-latch",
+        fresh: true,
+        steps: [
+          { expect: RETURN_BOOL(true) },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+          { method: "moveTo", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(false) },
+          { method: "pressKeyGlobal", args: ["shift"], expect: RETURN_BOOL(false) },
+          { method: "keyDownGlobal", args: ["shift"], expect: RETURN_BOOL(false) },
+          { method: "holdKeyGlobalAsync", args: ["shift", 300, "w97"], expect: RESOLVE_BOOL(false) },
+          { method: "clickAtPoint", args: [LIVE.cx, LIVE.cy, "left", 1, ""], expect: RETURN_BOOL(false) },
+          { method: "drag", args: [LIVE.cx, LIVE.cy, LIVE.cx, LIVE.cy, "left"], expect: RETURN_BOOL(false) },
+          { method: "scrollAt", args: [LIVE.cx, LIVE.cy, 1, "down"], expect: RETURN_BOOL(false) },
+          { method: "keyUpGlobal", args: ["shift"], expect: RETURN_BOOL(true) },
+          { method: "mouseUp", args: ["left"], expect: RETURN_BOOL(true) },
+          { method: "cancelInputHoldsForSession", args: ["w97"], expect: RETURN_BOOL(true) },
+          { method: "typeTextGlobalAsync", args: [""], expect: TYPE_RESULT_NONE },
+          { method: "screenCaptureStatus", args: [], expect: RETURN_STRING("unknown") },
+        ],
+      },
+      {
+        // 活跃 hold 被 cancelPendingInputHolds 取消：key-up 由工作线程异步发出；hold 时长取 400ms（250ms 截口时仍 pending），
+        // 这样即使取消未生效，自然到期也落在等待窗口内，断言确定；闩锁态下用只读枚举等待落稳，再 keyUpGlobal 兜底释放
+        //（hold 仍 pending 时进程退出会把按键卡在按下态，官方 4.0.0 x64/arm64 实测），最后复核闩锁生效
+        label: "cancels-active-hold-then-latches",
+        fresh: true,
+        invariants: [
+          { label: "hold active before cancelPending", check: (vals) => vals[1] === true },
+          { label: "hold cleared", check: (vals) => vals[7] === false },
+        ],
+        steps: [
+          { method: "holdKeyGlobalAsync", args: ["shift", 400, "w97-b"], asyncCapMs: 250 },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(true) },
+          { expect: RETURN_BOOL(true) },
+          ...LATCH_WAIT_STEPS,
+          FORCED_KEY_UP_SHIFT,
+          { label: "hasActiveInputHolds(after)", method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+          { method: "holdKeyGlobalAsync", args: ["shift", 100, "w97-c"], expect: RESOLVE_BOOL(false) },
+          { method: "moveTo", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(false) },
+          { method: "pressKeyGlobal", args: ["shift"], expect: RETURN_BOOL(false) },
+        ],
       },
     ],
   },
@@ -3786,10 +4240,41 @@ export const WIN97_SPECS = [
     milestone: "W15",
     cases: [
       {
-        label: "empty-session",
-        args: ["nonexistent-session-97"],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // 官方 4.0.0 实证（x64 探索 #10 E/F；arm64 探索 #7 H/I 同口径）：对无活跃 hold 的会话，进程内「首次」cancel
+        // 返回 true、之后一律 false；常驻宿主的首次 cancel 已被 hasActiveInputHolds 规格用掉，所以本用例放到一次性进程里验证
+        label: "unknown-session",
+        fresh: true,
+        invariants: [
+          { label: "first cancel without holds returns true and stays idle", check: (vals) => vals[0] === true && vals[1] === false },
+          { label: "repeat cancel returns false and stays idle", check: (vals) => vals[2] === false && vals[3] === false },
+        ],
+        steps: [
+          { args: ["w97-none"], expect: RETURN_BOOL(true) },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+          { label: "cancel(unknown) again", args: ["w97-none"], expect: RETURN_BOOL(false) },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+        ],
+      },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "non-string", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "empty-string", args: [""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      {
+        // 活跃 hold 被本会话取消：hold 步在 250ms 截口时仍 pending；cancel 后 key-up 由工作线程异步发出（数毫秒到数十毫秒），
+        // hold 时长取 800ms 使自然到期也成为等待窗口内的兜底；两次全屏截图（≥1.1s）落稳后 keyUpGlobal 兜底释放并断言 holds 归零
+        label: "cancels-active-hold",
+        invariants: [
+          { label: "hold active before cancel", check: (vals) => vals[1] === true },
+          { label: "hold cleared after cancel", check: (vals) => vals[6] === false },
+        ],
+        steps: [
+          { method: "holdKeyGlobalAsync", args: ["shift", 800, "w97-hold"], asyncCapMs: 250 },
+          { method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(true) },
+          { args: ["w97-hold"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          SETTLE_CAPTURE_STEP,
+          FORCED_KEY_UP_SHIFT,
+          { label: "hasActiveInputHolds(after)", method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+        ],
       },
     ],
   },
@@ -3797,15 +4282,19 @@ export const WIN97_SPECS = [
     name: "holdKeyGlobal",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdSync) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdSync) },
+      { label: "missing-duration", args: ["shift"], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdSync) },
+      { label: "non-number-duration", args: ["shift", "x"], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdSync) },
+      { label: "natural-expiry", args: ["shift", 200], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "invalid-chord", args: ["__nonexistent_key_97__", 50], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 修复：零时长是一次「立即按下并抬起」的合法 hold，返回 true（官方 4.0.0 探索 #10 F 实测）；负时长才是 false
+      { label: "zero-duration", args: ["shift", 0], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "negative-duration", args: ["shift", -5], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bad-args",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "holdKeyGlobal(text, durationMs) expects a key chord and a duration",
-        },
+        // hold 活跃期间同步 hold 被即时拒绝（false，<100ms，不阻塞到 hold 结束）
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ method: "holdKeyGlobal", args: ["shift", 100], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -3813,24 +4302,43 @@ export const WIN97_SPECS = [
     name: "holdKeyGlobalAsync",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdAsync) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdAsync) },
+      { label: "missing-duration", args: ["shift"], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdAsync) },
+      { label: "non-number-duration", args: ["shift", "x"], compare: {}, singleExpect: THROW_TYPE(W15_MSG.holdAsync) },
       {
-        label: "bad-args",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "holdKeyGlobalAsync(text, durationMs) expects a key chord and a duration",
-        },
-      },
-      {
+        // 修复：非法键返回已 resolve 的 false（不是任意布尔），自然到期返回 true
         label: "invalid-chord-returns-promise",
         args: ["__nonexistent_key_97__", 10],
         compare: {},
-        singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => typeof v === "boolean",
-        },
+        singleExpect: RESOLVE_BOOL(false),
+      },
+      { label: "natural-expiry", args: ["shift", 250], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      // 修复：零时长 → Promise<true>；非字符串 / 空会话按默认会话照常 hold → Promise<true>（官方 4.0.0 探索 #10 F 实测）；
+      // 负时长 → Promise<false>
+      { label: "zero-duration", args: ["shift", 0], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      { label: "negative-duration", args: ["shift", -5], compare: {}, singleExpect: RESOLVE_BOOL(false) },
+      { label: "non-string-session", args: ["shift", 50, 42], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      { label: "empty-session", args: ["shift", 50, ""], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      {
+        label: "cancel-by-session",
+        invariants: [
+          { label: "cancel returns true", check: (vals) => vals[1] === true },
+          { label: "hold cleared", check: (vals) => vals[5] === false },
+        ],
+        steps: [
+          { args: ["shift", 800, "w97-a"], asyncCapMs: 250 },
+          { method: "cancelInputHoldsForSession", args: ["w97-a"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          SETTLE_CAPTURE_STEP,
+          FORCED_KEY_UP_SHIFT,
+          { label: "hasActiveInputHolds(after)", method: "hasActiveInputHolds", args: [], expect: RETURN_BOOL(false) },
+        ],
+      },
+      {
+        // hold 活跃期间再次 hold 被即时拒绝：Promise<false> 且在 100ms 截口内 resolve（等待 hold 结束的实现会得到 pending）
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "holdKeyGlobalAsync(shift,100) during hold", args: ["shift", 100], asyncCapMs: HOLD_BUSY_MAX_MS, expect: holdBusyExpect("promise_resolved") }),
       },
     ],
   },
@@ -3838,15 +4346,20 @@ export const WIN97_SPECS = [
     name: "keyDownGlobal",
     milestone: "W15",
     cases: [
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.keyDown) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.keyDown) },
+      { label: "empty-chord", args: [""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "bogus-chord", args: ["__nonexistent_key_97__"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "keyDownGlobal(text) expects a key chord string",
-        },
+        // 用完即放：Shift 必须在同序列内释放
+        label: "shift-press-release",
+        invariants: [{ label: "down then up", check: (vals) => vals[0] === true && vals[1] === true }],
+        steps: [{ args: ["shift"], expect: RETURN_BOOL(true) }, { method: "keyUpGlobal", args: ["shift"], expect: RETURN_BOOL(true) }],
+      },
+      {
+        // hold 活跃期间 keyDownGlobal 被即时拒绝（同步 false，<100ms），hold 不受影响
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "keyDownGlobal(shift) during hold", args: ["shift"], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -3854,15 +4367,20 @@ export const WIN97_SPECS = [
     name: "keyUpGlobal",
     milestone: "W15",
     cases: [
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.keyUp) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.keyUp) },
+      { label: "release-without-down", args: ["shift"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "empty-chord", args: [""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "bogus-chord", args: ["__nonexistent_key_97__"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "keyUpGlobal(text) expects a key chord string",
-        },
+        label: "shift-press-release",
+        invariants: [{ label: "down then up", check: (vals) => vals[0] === true && vals[1] === true }],
+        steps: [{ method: "keyDownGlobal", args: ["shift"], expect: RETURN_BOOL(true) }, { args: ["shift"], expect: RETURN_BOOL(true) }],
+      },
+      {
+        // hold 活跃期间 keyUpGlobal 被即时拒绝（同步 false，<100ms）——不会提前释放被 hold 的 Shift；取消后才返回 true（兜底步）
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "keyUpGlobal(shift) during hold", args: ["shift"], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -3870,21 +4388,15 @@ export const WIN97_SPECS = [
     name: "pressKeyGlobal",
     milestone: "W15",
     cases: [
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.pressKey) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.pressKey) },
+      { label: "empty-chord", args: [""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "bogus-chord", args: ["__nonexistent_key_97__"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "shift-tap", args: ["shift"], compare: {}, singleExpect: RETURN_BOOL(true) },
       {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "pressKeyGlobal(text) expects a key chord string",
-        },
-      },
-      {
-        label: "empty-chord",
-        args: [""],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // hold 活跃期间 pressKeyGlobal 被即时拒绝（同步 false，<100ms），hold 不受影响
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "pressKeyGlobal(shift) during hold", args: ["shift"], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -3892,59 +4404,61 @@ export const WIN97_SPECS = [
     name: "typeTextGlobal",
     milestone: "W15",
     cases: [
-      {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "typeTextGlobal(text) expects a string",
-        },
-      },
-      {
-        label: "empty-text",
-        args: [""],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
-      },
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.typeSync) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.typeSync) },
+      // 修复：空文本返回 false（官方 4.0.0 探索 #7 健康态实测；此前记为 true 系被前序闩锁用例污染的常驻宿主读数）
+      { label: "empty-text", args: [""], compare: {}, singleExpect: RETURN_BOOL(false) },
     ],
   },
   {
     name: "typeTextGlobalAsync",
     milestone: "W15",
     cases: [
-      {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "typeTextGlobalAsync(text) expects a string",
-        },
-      },
-      {
-        label: "empty-text",
-        args: [""],
-        compare: {},
-        singleExpect: { kind: "promise_resolved" },
-      },
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.typeAsync) },
+      { label: "null-text", args: [null], compare: {}, singleExpect: THROW_TYPE(W15_MSG.typeAsync) },
+      // 修复：空文本 / 多余实参返回 {ok:false,sent:0,total:0}（官方 4.0.0 实证），不再只断言「已 resolve」
+      { label: "empty-text", args: [""], compare: {}, singleExpect: TYPE_RESULT_NONE },
+      { label: "extra-args", args: ["", "b"], compare: {}, singleExpect: TYPE_RESULT_NONE },
     ],
   },
   {
     name: "moveTo",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: ["x", 1], compare: {}, singleExpect: THROW_TYPE(W15_MSG.moveTo) },
+      { label: "one-arg", args: [1], compare: {}, singleExpect: THROW_TYPE(W15_MSG.moveTo) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.moveTo) },
+      { label: "nan-x", args: [NaN, 10], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "nan-y", args: [10, NaN], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "infinite-x", args: [Infinity, 10], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "offscreen", args: [-5000, -5000], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bad-args",
-        args: ["x", 1],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "moveTo(x, y) expects two finite numbers",
-        },
+        // 安全点 + 还原：移到记事本编辑区 → cursorPoint 复核 → 移回原位 → cursorPoint 复核
+        label: "safe-point-and-restore",
+        invariants: [
+          { label: "moveTo true", check: (vals) => vals[1] === true },
+          {
+            label: "cursor at safe point",
+            check: (vals, liveFacts) => {
+              const want = resolveLivePicker(liveFacts, "realWindowCenter");
+              return Boolean(want) && vals[2]?.x === want[0] && vals[2]?.y === want[1];
+            },
+          },
+          { label: "restore true", check: (vals) => vals[3] === true },
+          { label: "cursor restored", check: (vals) => vals[4]?.x === vals[0]?.x && vals[4]?.y === vals[0]?.y },
+        ],
+        steps: [
+          { label: "cursorPoint(before)", method: "cursorPoint", args: [] },
+          { label: "moveTo(safePoint)", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(true) },
+          { label: "cursorPoint(at)", method: "cursorPoint", args: [] },
+          { label: "moveTo(restore)", args: [{ $step: 0, $path: "x" }, { $step: 0, $path: "y" }], expect: RETURN_BOOL(true) },
+          { label: "cursorPoint(restored)", method: "cursorPoint", args: [] },
+        ],
+      },
+      {
+        // hold 活跃期间 moveTo 不受影响（true）：移到安全点后还原光标
+        label: "unaffected-during-active-hold",
+        ...holdBusyCase({ label: "moveTo(safePoint) during hold", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(true) }, { restoreCursor: true }),
       },
     ],
   },
@@ -3952,21 +4466,20 @@ export const WIN97_SPECS = [
     name: "mouseDown",
     milestone: "W15",
     cases: [
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.mouseDown) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.mouseDown) },
+      { label: "bogus-button", args: ["bogus"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 修复：空按钮串返回 true（官方 4.0.0 探索 #7 健康态实测），未知按钮才是 false
+      { label: "empty-button", args: [""], compare: {}, singleExpect: RETURN_BOOL(true) },
       {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "mouseDown(button) expects a button string",
-        },
-      },
-      {
-        label: "bogus-button",
-        args: ["bogus"],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // 用完即放：左键必须在同序列内 mouseUp
+        label: "left-press-release",
+        invariants: [{ label: "down then up", check: (vals) => vals[1] === true && vals[2] === true }],
+        steps: [
+          { method: "moveTo", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(true) },
+          { args: ["left"], expect: RETURN_BOOL(true) },
+          { method: "mouseUp", args: ["left"], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -3974,21 +4487,21 @@ export const WIN97_SPECS = [
     name: "mouseUp",
     milestone: "W15",
     cases: [
+      { label: "bad-arg", args: [42], compare: {}, singleExpect: THROW_TYPE(W15_MSG.mouseUp) },
+      { label: "no-args", args: [], compare: {}, singleExpect: THROW_TYPE(W15_MSG.mouseUp) },
+      { label: "bogus-button", args: ["bogus"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 修复：空按钮串返回 true（官方 4.0.0 探索 #7 健康态实测），未知按钮才是 false
+      { label: "empty-button", args: [""], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "release-without-down", args: ["left"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "middle-release", args: ["middle"], compare: {}, singleExpect: RETURN_BOOL(true) },
       {
-        label: "bad-arg",
-        args: [42],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "mouseUp(button) expects a button string",
-        },
-      },
-      {
-        label: "bogus-button",
-        args: ["bogus"],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        label: "left-press-release",
+        invariants: [{ label: "down then up", check: (vals) => vals[1] === true && vals[2] === true }],
+        steps: [
+          { method: "moveTo", args: [LIVE.cx, LIVE.cy], expect: RETURN_BOOL(true) },
+          { method: "mouseDown", args: ["left"], expect: RETURN_BOOL(true) },
+          { args: ["left"], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -3996,15 +4509,52 @@ export const WIN97_SPECS = [
     name: "clickAtPoint",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: [1, 2, 3], compare: {}, singleExpect: THROW_TYPE(W15_MSG.click) },
       {
-        label: "bad-args",
-        args: [1, 2, 3],
+        label: "non-number-clicks",
+        args: [LIVE.cx, LIVE.cy, "left", "2", ""],
         compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "clickAtPoint(x, y, button, clicks, modifiers?) expects two numbers, a button string, a click count, and an optional modifiers chord",
-        },
+        singleExpect: THROW_TYPE(W15_MSG.click),
+      },
+      { label: "ungated-safe-point", args: [LIVE.cx, LIVE.cy, "left", 1, ""], compare: {}, singleExpect: RETURN_BOOL(true) },
+      {
+        label: "pid-hwnd-gated",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H],
+        compare: {},
+        singleExpect: RETURN_BOOL(true),
+      },
+      {
+        label: "pid-mismatch",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", 1234, HOST_H],
+        compare: {},
+        singleExpect: RETURN_BOOL(false),
+      },
+      {
+        label: "hwnd-mismatch",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, 999999123],
+        compare: {},
+        singleExpect: RETURN_BOOL(false),
+      },
+      { label: "bogus-button", args: [LIVE.cx, LIVE.cy, "bogus", 1, ""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "zero-clicks", args: [LIVE.cx, LIVE.cy, "left", 0, ""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 第 8 参操作关联门控（须补齐第 6/7 参 pid+hwnd）：缺字段对象同步拒绝；非对象按未传门控处理（放行）
+      //（官方 4.0.0 探索 #13：x64 / arm64、监控激活与否，同步与异步变体口径一致）
+      {
+        label: "association-rejected",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H, { host_window_id: 1 }],
+        compare: {},
+        singleExpect: RETURN_BOOL(false),
+      },
+      {
+        label: "association-non-object-ignored",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H, 42],
+        compare: {},
+        singleExpect: RETURN_BOOL(true),
+      },
+      {
+        // hold 活跃期间同步点击被即时拒绝（false，<100ms）：安全点上不会产生按下 / 抬起
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "clickAtPoint(safePoint) during hold", args: [LIVE.cx, LIVE.cy, "left", 1, ""], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -4013,13 +4563,59 @@ export const WIN97_SPECS = [
     milestone: "W15",
     cases: [
       {
+        // 修复：官方 Async 变体的 TypeError 文案与同步变体同文（均为 clickAtPoint(...) 前缀）
         label: "bad-args",
         args: ["x", 1, 2, "left", 1, ""],
         compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-        },
+        singleExpect: THROW_TYPE(W15_MSG.click),
+      },
+      {
+        label: "non-number-clicks",
+        args: [LIVE.cx, LIVE.cy, "left", "2", ""],
+        compare: {},
+        singleExpect: THROW_TYPE(W15_MSG.click),
+      },
+      { label: "ungated-safe-point", args: [LIVE.cx, LIVE.cy, "left", 1, ""], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      {
+        label: "pid-hwnd-gated",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H],
+        compare: {},
+        singleExpect: RESOLVE_BOOL(true),
+      },
+      {
+        label: "pid-mismatch",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", 1234, HOST_H],
+        compare: {},
+        singleExpect: RESOLVE_BOOL(false),
+      },
+      {
+        label: "hwnd-mismatch",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, 999999123],
+        compare: {},
+        singleExpect: RESOLVE_BOOL(false),
+      },
+      { label: "bogus-button", args: [LIVE.cx, LIVE.cy, "bogus", 1, ""], compare: {}, singleExpect: RESOLVE_BOOL(false) },
+      // clicks=0 是同步 false（未进入异步梯）
+      { label: "zero-clicks", args: [LIVE.cx, LIVE.cy, "left", 0, ""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "modifier-chord", args: [LIVE.cx, LIVE.cy, "left", 1, "ctrl"], compare: {}, singleExpect: RESOLVE_BOOL(true) },
+      // 第 8 参操作关联门控（须补齐第 6/7 参 pid+hwnd）：缺字段对象同步返回 false（不进异步梯）；非对象按未传门控处理
+      //（放行，官方 4.0.0 探索 #13 实测 Promise<true>，与同步变体一致；合法 / 篡改 / 过期关联由专项探针用真实场景构造覆盖）
+      {
+        label: "association-rejected",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H, { host_window_id: 1 }],
+        compare: {},
+        singleExpect: RETURN_BOOL(false),
+      },
+      {
+        label: "association-non-object-ignored",
+        args: [LIVE.cx, LIVE.cy, "left", 1, "", LIVE.notepadPid, HOST_H, 42],
+        compare: {},
+        singleExpect: RESOLVE_BOOL(true),
+      },
+      {
+        // hold 活跃期间异步点击被即时拒绝：Promise<false> 且在 100ms 截口内 resolve（等待 hold 结束的实现会得到 pending）
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "clickAtPointAsync(safePoint) during hold", args: [LIVE.cx, LIVE.cy, "left", 1, ""], asyncCapMs: HOLD_BUSY_MAX_MS, expect: holdBusyExpect("promise_resolved") }),
       },
     ],
   },
@@ -4027,21 +4623,21 @@ export const WIN97_SPECS = [
     name: "drag",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: [1, 2, 3], compare: {}, singleExpect: THROW_TYPE(W15_MSG.drag) },
+      { label: "four-args", args: [1, 2, 3, 4], compare: {}, singleExpect: THROW_TYPE(W15_MSG.drag) },
+      { label: "bogus-button", args: [1, 2, 3, 4, "bogus"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 零位移拖拽 = 安全点上的一次按下 / 抬起，不产生选区
       {
-        label: "bad-args",
-        args: [1, 2, 3],
+        label: "zero-distance-safe-point",
+        args: [LIVE.cx, LIVE.cy, LIVE.cx, LIVE.cy, "left"],
         compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "drag(fromX, fromY, toX, toY, button) expects four numbers and a button",
-        },
+        singleExpect: RETURN_BOOL(true),
       },
+      { label: "nan-coords", args: [NaN, 2, 3, 4, "left"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bogus-button",
-        args: [1, 2, 3, 4, "bogus"],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // hold 活跃期间零位移拖拽被即时拒绝（同步 false，<100ms）——空闲态同参返回 true（见上），所以 false 是被拒绝而非参数无效
+        label: "rejected-during-active-hold",
+        ...holdBusyCase({ label: "drag(zero-distance) during hold", args: [LIVE.cx, LIVE.cy, LIVE.cx, LIVE.cy, "left"], expect: holdBusyExpect("sync_return") }),
       },
     ],
   },
@@ -4049,37 +4645,57 @@ export const WIN97_SPECS = [
     name: "scrollAt",
     milestone: "W15",
     cases: [
+      { label: "bad-args", args: [1, 2, "x"], compare: {}, singleExpect: THROW_TYPE(W15_MSG.scroll) },
+      { label: "three-args", args: [1, 2, 3], compare: {}, singleExpect: THROW_TYPE(W15_MSG.scroll) },
+      { label: "bogus-dir", args: [10, 10, 1, "sideways"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "empty-dir", args: [10, 10, 1, ""], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "scroll-down-safe-point", args: [LIVE.cx, LIVE.cy, 1, "down"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "scroll-up-safe-point", args: [LIVE.cx, LIVE.cy, 1, "up"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "nan-coords", args: [NaN, 2, 1, "down"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "bad-args",
-        args: [1, 2, "x"],
-        compare: {},
-        singleExpect: {
-          kind: "sync_throw",
-          errorName: "TypeError",
-          errorContains: "scrollAt(x, y, delta, direction) expects three numbers and a direction",
-        },
-      },
-      {
-        label: "bogus-dir",
-        args: [10, 10, 1, "sideways"],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => v === false },
+        // hold 活跃期间 scrollAt 不受影响（true）：安全点滚一格
+        label: "unaffected-during-active-hold",
+        ...holdBusyCase({ label: "scrollAt(safePoint) during hold", args: [LIVE.cx, LIVE.cy, 1, "down"], expect: RETURN_BOOL(true) }),
       },
     ],
   },
 
   // =========================================================================
   // W16 — Ghost 像素级覆盖窗与 16 导出（16 项）
+  // 未就绪态（常驻宿主，未注入 ZCODE_CUA_CURSOR_OVERLAY）：16 导出的完整参数校验矩阵；
+  // 就绪态（fresh + env=always）：init / 开关 / 会话光标生命周期 / 落稳后的 ghostState 结构。
+  // 像素级与 WDA_EXCLUDEFROMCAPTURE 极性由 probe-win-ghost-render.mjs 覆盖。
   // =========================================================================
   {
     name: "ghostInit",
     milestone: "W16",
     cases: [
+      // 修复：未就绪态恒 false（官方 4.0.0 实证），原断言放宽成任意布尔
+      { label: "default", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "with-number-arg", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "with-string-arg", args: ["x"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return", check: (v) => typeof v === "boolean" },
+        // 注入 ZCODE_CUA_CURSOR_OVERLAY=always 的一次性进程：init 置就绪、状态机归零，用完即关闭
+        label: "ready-with-env",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        invariants: [
+          {
+            label: "ready / enabled / empty after init",
+            check: (vals) =>
+              isGhostState(vals[1]) && vals[1].ready === true && vals[1].enabled === true && vals[1].shown === false && vals[1].sessionCount === 0,
+          },
+          // 修复：官方 4.0.0 就绪态下 ghostHide + ghostSetEnabled(false) 只隐藏覆盖窗，ghostState.enabled 仍为 true（探索 #7 F 实测）
+          { label: "hidden after cleanup", check: (vals) => isGhostState(vals[4]) && vals[4].shown === false && Object.keys(vals[4].groups).length === 0 },
+        ],
+        steps: [
+          { expect: RETURN_BOOL(true) },
+          { label: "ghostState(ready)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { label: "ghostHide", method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { label: "ghostSetEnabled(false)", method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+          { label: "ghostState(cleanup)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+        ],
       },
     ],
   },
@@ -4087,11 +4703,21 @@ export const WIN97_SPECS = [
     name: "ghostShow",
     milestone: "W16",
     cases: [
+      // 修复：无参 / 单参 false，双坐标 true（官方 4.0.0 未就绪态实证）
+      { label: "default", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "one-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "two-args", args: [1, 2], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "string-arg", args: ["x"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        label: "ready-two-args",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { args: [300, 400], expect: RETURN_BOOL(true) },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4099,23 +4725,37 @@ export const WIN97_SPECS = [
     name: "ghostHide",
     milestone: "W16",
     cases: [
-      {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
-      },
+      { label: "default", args: [], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "with-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(true) },
+      // 粘滞隐藏：hide 时已有可见的 default 组 → 之后再 ghostMove 只落位不重显（复核意见 #1 固化为用例）
+      ghostHideMoveCase({ label: "ready-hide-then-move-stays-hidden", moveFirst: true }),
+      // 边界：hide 时没有任何光标组（刚 ghostInit）→ 随后的 ghostMove 新建 default 组并正常显示（隐藏不是全局闩锁）
+      ghostHideMoveCase({ label: "ready-hide-before-any-cursor-then-move-shows", moveFirst: false }),
     ],
   },
   {
     name: "ghostSetEnabled",
     milestone: "W16",
     cases: [
+      { label: "disable", args: [false], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "enable", args: [true], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-bool", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "string-true", args: ["true"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "null", args: [null], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "disable",
-        args: [false],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 开关必须立即反映到 ghostState，用完即关
+        label: "toggle-state",
+        invariants: [
+          { label: "enabled after true", check: (vals) => vals[1]?.enabled === true && vals[1]?.ready === false },
+          { label: "disabled after false", check: (vals) => vals[3]?.enabled === false && vals[3]?.ready === false },
+        ],
+        steps: [
+          { args: [true], expect: RETURN_BOOL(true) },
+          { method: "ghostState", args: [], expect: { kind: "sync_return", check: (v) => isGhostState(v) && v.enabled === true } },
+          { args: [false], expect: RETURN_BOOL(true) },
+          { method: "ghostState", args: [], expect: { kind: "sync_return", check: (v) => isGhostState(v) && v.enabled === false } },
+        ],
       },
     ],
   },
@@ -4123,23 +4763,53 @@ export const WIN97_SPECS = [
     name: "ghostSetMultiCursorEnabled",
     milestone: "W16",
     cases: [
+      { label: "false", args: [false], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "true", args: [true], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-bool", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "false",
-        args: [false],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 修复：未就绪态（常驻宿主，未注入 ZCODE_CUA_CURSOR_OVERLAY）下官方 4.0.0 的 ghostSetMultiCursorEnabled 不反映到
+        // ghostState.multiCursorEnabled，恒 true（探索 #7 F 实测；UI 线程未启动，命令被丢弃）；就绪态则经 UI 线程命令翻转
+        //（probe-win-ghost-render G2 state.multiOff / state.multiOn，x64 + arm64 实测），由该探针与下方 ready-toggle-state 断言。
+        // 本用例只在未就绪宿主验证「两份快照结构合法且逐值不变」，原断言（未就绪态也翻转）与官方相反；用完即恢复 true
+        label: "toggle-state",
+        invariants: [
+          { label: "ghostState unchanged by multi toggle", check: (vals) => isGhostState(vals[1]) && isGhostState(vals[3]) && stableStringify(vals[1]) === stableStringify(vals[3]) },
+        ],
+        steps: [
+          { args: [false], expect: RETURN_BOOL(true) },
+          { method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { args: [true], expect: RETURN_BOOL(true) },
+          { method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+        ],
       },
+      ghostMultiToggleCase(),
     ],
   },
   {
     name: "ghostSetCapture",
     milestone: "W16",
     cases: [
+      { label: "false", args: [false], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "true", args: [true], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-bool", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      // 用完即还原为默认（false = 覆盖窗可被截图采集）
       {
-        label: "false",
-        args: [false],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        label: "toggle-twice",
+        steps: [{ args: [true], expect: RETURN_BOOL(true) }, { args: [false], expect: RETURN_BOOL(true) }],
+      },
+      {
+        label: "ready-toggle",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { args: [true], expect: RETURN_BOOL(true) },
+          { args: [false], expect: RETURN_BOOL(true) },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4147,11 +4817,38 @@ export const WIN97_SPECS = [
     name: "ghostMove",
     milestone: "W16",
     cases: [
+      { label: "coords", args: [100, 200], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "fractional", args: [1.5, 2.5], compare: {}, singleExpect: RETURN_BOOL(true) },
+      // 修复：null 坐标返回 false（官方 4.0.0 实测），非法类型不再放行
+      { label: "null-x", args: [null, 1], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "one-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "string-x", args: ["x", 1], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "coords",
-        args: [100, 200],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 就绪态：ghostMove 移动 default 组；落稳后 placed / 颜色 / 无徽章精确，坐标以 ±2px 容差断言（缓动动画）
+        label: "ready-default-group-settled",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        invariants: [
+          {
+            label: "default placed near (300,400) with #1F8CFF and no badge",
+            check: (vals) => {
+              const g = ghostGroupAt(vals[4], "default");
+              return Boolean(g) && g.placed === true && isNearPoint(g, 300, 400) && g.fillHex === "#1F8CFF" && g.badgeText === "" && g.multi === false && g.shown === true;
+            },
+          },
+          { label: "only default group after plain move", check: (vals) => vals[4]?.shown === true && vals[4]?.ready === true && vals[4]?.sessionCount === 1 && Object.keys(vals[4]?.groups ?? {}).join(",") === "default" },
+        ],
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { args: [300, 400], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(settled)", method: "ghostState", args: [], compare: GHOST_READY_STATE_COMPARE_MOVING, expect: { kind: "sync_return", check: isGhostState } },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4159,11 +4856,33 @@ export const WIN97_SPECS = [
     name: "ghostClickRipple",
     milestone: "W16",
     cases: [
+      { label: "coords", args: [150, 250], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "one-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "strings", args: ["x", "y"], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "coords",
-        args: [150, 250],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 就绪态涟漪：feedbackAlpha 先抬升后衰减（时序漂移只比类型），结构不变
+        label: "ready-ripple-feedback",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        invariants: [
+          {
+            label: "state intact after ripple settles",
+            check: (vals) => isGhostState(vals[6]) && vals[6].ready === true && vals[6].shown === true && ghostGroupAt(vals[6], "default")?.placed === true,
+          },
+        ],
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostMove", args: [300, 400], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { args: [300, 400], expect: RETURN_BOOL(true) },
+          { label: "ghostState(afterRipple)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(settled)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4171,35 +4890,74 @@ export const WIN97_SPECS = [
     name: "ghostBeginAction",
     milestone: "W16",
     cases: [
-      {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
-      },
+      // 修复：无参 false、带参 true（官方 4.0.0 未就绪态实证），原断言放宽成任意返回
+      { label: "default", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "with-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(true) },
     ],
   },
   {
     name: "ghostEndAction",
     milestone: "W16",
     cases: [
-      {
-        label: "default",
-        args: [],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
-      },
+      { label: "default", args: [], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "with-arg", args: [1], compare: {}, singleExpect: RETURN_BOOL(true) },
     ],
   },
   {
     name: "ghostBeginActionWithTitle",
     milestone: "W16",
     cases: [
+      { label: "session-w97", args: [0, "w97", "W97 Title"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "one-arg", args: [0], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "two-args", args: [0, "w97"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "string-index", args: ["0", "w97", "t"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "non-string-title", args: [0, "w97", 42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "non-string-session", args: [0, 42, "t"], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "index-5", args: [5, "w97", "t"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "index-negative", args: [-1, "w97", "t"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "index-fractional", args: [1.5, "w97", "t"], compare: {}, singleExpect: RETURN_BOOL(true) },
       {
-        label: "session-s1",
-        args: [0, "s1", "Probe Title"],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 就绪态会话光标生命周期：建组（badge）→ 落稳 → removeSession 异步移除
+        // （官方 4.0.0 探索 #7 F / #8 L 实测：beginActionWithTitle 后约一个落稳周期才建组（立即快照仍为空），组未落位
+        //   placed=false / shown=false、带会话标题徽章、填充色取自官方 palette；sessionCount 只计已建组（未 ghostMove 时无 default 组）；
+        //   ghostMove 只移动 default 组，不落位会话组；ghostRemoveSession 异步移除）
+        label: "ready-session-group-lifecycle",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        invariants: [
+          {
+            label: "session group carries badge, official palette fill and stays unplaced",
+            check: (vals) => {
+              const g = ghostGroupAt(vals[4], "w97");
+              return (
+                Boolean(g) &&
+                g.badgeText === "W97" &&
+                g.placed === false &&
+                g.shown === false &&
+                g.multi === true &&
+                OFFICIAL_GHOST_PALETTE_HEX.includes(g.fillHex) &&
+                isGhostState(vals[4]) &&
+                vals[4].sessionCount === 1
+              );
+            },
+          },
+          { label: "session group removed after ghostRemoveSession", check: (vals) => isGhostState(vals[7]) && ghostGroupAt(vals[7], "w97") === null && vals[7].sessionCount === 0 },
+        ],
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetRequestSession", args: ["w97"], expect: RETURN_BOOL(true) },
+          { args: [1, "w97", "W97"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(settled)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { method: "ghostRemoveSession", args: ["w97"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(afterRemove)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { method: "ghostSetRequestSession", args: [null], expect: RETURN_BOOL(true) },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4207,11 +4965,31 @@ export const WIN97_SPECS = [
     name: "ghostSessionTurnEnd",
     milestone: "W16",
     cases: [
+      { label: "session-w97", args: ["w97"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "empty-string", args: [""], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-string", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "null", args: [null], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        label: "session-s1",
-        args: ["s1"],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 就绪态 turn end（官方 4.0.0 探索 #7 F 实测）：会话组保留、徽章不变，仅 occlusionAlpha 归零（时序量不比）
+        label: "ready-turn-end",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        invariants: [{ label: "session group kept with badge after turn end", check: (vals) => ghostGroupAt(vals[6], "w97")?.badgeText === "W97" && vals[6]?.sessionCount === 1 }],
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetRequestSession", args: ["w97"], expect: RETURN_BOOL(true) },
+          { method: "ghostBeginActionWithTitle", args: [1, "w97", "W97"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { args: ["w97"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(afterTurnEnd)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { method: "ghostRemoveSession", args: ["w97"], expect: RETURN_BOOL(true) },
+          { method: "ghostSetRequestSession", args: [null], expect: RETURN_BOOL(true) },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4220,10 +4998,28 @@ export const WIN97_SPECS = [
     milestone: "W16",
     cases: [
       {
-        label: "session-s1",
-        args: ["s1"],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
+        // 用完即清空请求会话，避免后续用例的 default 组被挂起
+        label: "session-then-clear",
+        steps: [{ args: ["w97"], expect: RETURN_BOOL(true) }, { args: [null], expect: RETURN_BOOL(true) }],
+      },
+      { label: "null", args: [null], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "empty-string", args: [""], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-string", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
+      {
+        label: "ready-request-and-clear",
+        fresh: true,
+        env: GHOST_READY_ENV,
+        compare: GHOST_READY_STATE_COMPARE,
+        steps: [
+          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+          { args: ["w97"], expect: RETURN_BOOL(true) },
+          SETTLE_CAPTURE_STEP,
+          { label: "ghostState(request=w97)", method: "ghostState", args: [], expect: { kind: "sync_return", check: isGhostState } },
+          { args: [null], expect: RETURN_BOOL(true) },
+          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+        ],
       },
     ],
   },
@@ -4231,12 +5027,11 @@ export const WIN97_SPECS = [
     name: "ghostRemoveSession",
     milestone: "W16",
     cases: [
-      {
-        label: "session-s1",
-        args: ["s1"],
-        compare: {},
-        singleExpect: { kind: "sync_return" },
-      },
+      { label: "session-w97", args: ["w97"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "default", args: ["default"], compare: {}, singleExpect: RETURN_BOOL(true) },
+      { label: "non-string", args: [42], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "null", args: [null], compare: {}, singleExpect: RETURN_BOOL(false) },
+      { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
     ],
   },
   {
@@ -4244,13 +5039,36 @@ export const WIN97_SPECS = [
     milestone: "W16",
     cases: [
       {
+        // 修复：未就绪态为精确的 {ready:false,enabled:false,shown:false,ripples:0,multiCursorEnabled:true,sessionCount:0,groups:{}}
         label: "snapshot",
         args: [],
-        compare: { volatileKeys: VOLATILE_GHOST_KEYS },
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => v && typeof v === "object" && typeof v.enabled === "boolean",
-        },
+        compare: {},
+        singleExpect: { kind: "sync_return", check: isGhostNotReady },
+      },
+      {
+        label: "with-arg",
+        consistency: true,
+        compare: {},
+        invariants: [{ label: "both snapshots not ready", check: (vals) => isGhostNotReady(vals[0]) && isGhostNotReady(vals[1]) }],
+        steps: [{ args: [] }, { args: [1] }],
+      },
+      {
+        // 未就绪态下 setRequestSession 不改变状态机：三份快照必须完全一致（一致性不能交给 consistency——它会拿布尔步一并比对）
+        label: "stable-under-session-calls",
+        compare: {},
+        invariants: [
+          {
+            label: "three snapshots not ready and identical",
+            check: (vals) => [vals[0], vals[2], vals[4]].every(isGhostNotReady) && stableStringify(vals[0]) === stableStringify(vals[2]) && stableStringify(vals[0]) === stableStringify(vals[4]),
+          },
+        ],
+        steps: [
+          { args: [] },
+          { method: "ghostSetRequestSession", args: ["w97"] },
+          { args: [] },
+          { method: "ghostSetRequestSession", args: [null] },
+          { args: [] },
+        ],
       },
     ],
   },
@@ -4258,23 +5076,17 @@ export const WIN97_SPECS = [
     name: "ghostPaletteSelftest",
     milestone: "W16",
     cases: [
+      // 修复：官方 4.0.0 与 ghost_cursor_win.cc:219 返回的 palette 为键 "0".."10" 的 11 色对象而非数组；
+      // 升级为逐色精确（palette 11 色 + samples 2 色，x64 / arm64 一致）
+      { label: "default", args: [], compare: {}, singleExpect: { kind: "sync_return", check: isOfficialGhostPalette } },
       {
-        label: "default",
-        args: [],
+        label: "with-arg",
+        consistency: true,
         compare: {},
-        // 修复：官方 4.0.0 与 ghost_cursor_win.cc:219 返回的 palette 为键 "0".."10" 的 11 色对象而非数组。
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) =>
-            Boolean(
-              v &&
-                typeof v === "object" &&
-                v.palette &&
-                typeof v.palette === "object" &&
-                !Array.isArray(v.palette) &&
-                Object.keys(v.palette).length === 11,
-            ),
-        },
+        invariants: [
+          { label: "both official palette", check: (vals) => isOfficialGhostPalette(vals[0]) && isOfficialGhostPalette(vals[1]) },
+        ],
+        steps: [{ args: [] }, { args: [1] }],
       },
     ],
   },
@@ -4297,8 +5109,50 @@ function verifyCatalogIntegrity() {
   const missing = expected.filter((n) => !definedSet.has(n));
   const extra = defined.filter((n) => !expectedSet.has(n));
   const dupes = defined.filter((n, i) => i > 0 && defined[i - 1] === n);
+  // W15/W16 用例结构自检：标签唯一；env 必须搭配 fresh（常驻宿主无法事后注入环境变量）；
+  // cancelPendingInputHolds 是进程级终端闩锁，其用例必须 fresh，且只能在该规格内调用，否则会污染常驻宿主的后续全部用例。
+  const badCases = [];
+  for (const spec of WIN97_SPECS) {
+    const labels = new Set();
+    for (const tc of spec.cases ?? []) {
+      if (!tc.label || labels.has(tc.label)) badCases.push(`${spec.name}:${tc.label ?? "<no-label>"}(label)`);
+      labels.add(tc.label);
+      if (tc.env && !tc.fresh) badCases.push(`${spec.name}:${tc.label}(env-without-fresh)`);
+      if (spec.name === "cancelPendingInputHolds" && !tc.fresh) badCases.push(`${spec.name}:${tc.label}(latch-not-fresh)`);
+      for (const st of tc.steps ?? []) {
+        if (st.method === "cancelPendingInputHolds" && tc.fresh !== true) badCases.push(`${spec.name}:${tc.label}(latch-step-not-fresh)`);
+      }
+      if (tc.steps !== undefined && (!Array.isArray(tc.steps) || tc.steps.length === 0)) badCases.push(`${spec.name}:${tc.label}(empty-steps)`);
+      // invariants 必须是 [{ label, check(vals, liveFacts) }]：写成函数 / 非数组会在运行时才暴露（本轮复核补用例时实际踩到）
+      if (tc.invariants !== undefined) {
+        if (!Array.isArray(tc.invariants) || tc.invariants.length === 0) badCases.push(`${spec.name}:${tc.label}(invariants-not-array)`);
+        else if (tc.invariants.some((inv) => !inv || typeof inv.label !== "string" || typeof inv.check !== "function")) badCases.push(`${spec.name}:${tc.label}(invariant-shape)`);
+      }
+      // hold 步必须在本用例内被取消并落稳：hold 仍 pending 时进程退出会把按键卡在按下态（官方 4.0.0 实测）
+      // 步内未写 method 时沿用规格名（normalizeSteps 同口径）
+      const methodsOf = (tc.steps ?? []).map((st) => st.method ?? spec.name);
+      const pendingHold = methodsOf.findIndex((m, i) => m === "holdKeyGlobalAsync" && ((tc.steps[i].asyncCapMs ?? 5000) < (tc.steps[i].args?.[1] ?? 0) || tc.steps[i].method === undefined));
+      if (pendingHold >= 0) {
+        const tail = methodsOf.slice(pendingHold + 1);
+        const cancelled = tail.includes("cancelInputHoldsForSession") || tail.includes("cancelPendingInputHolds");
+        if (!cancelled || !tail.includes("keyUpGlobal")) badCases.push(`${spec.name}:${tc.label}(pending-hold-without-cancel-and-release)`);
+      }
+      for (const st of tc.steps ?? []) {
+        if (st.method !== undefined && !expectedSet.has(st.method)) badCases.push(`${spec.name}:${tc.label}(unknown-step-method=${st.method})`);
+      }
+    }
+  }
+  // 闩锁调用（步骤里显式调用 cancelPendingInputHolds）只允许出现在闩锁规格内，且该规格的每个用例都必须 fresh
+  //（一次性进程），否则常驻宿主会被闩锁污染后续用例。
+  WIN97_SPECS.forEach((spec) => {
+    (spec.cases ?? []).forEach((tc) => {
+      const latchStep = tc.steps?.some((st) => st.method === "cancelPendingInputHolds") ?? false;
+      if (latchStep && spec.name !== "cancelPendingInputHolds") badCases.push(`${spec.name}:${tc.label}(latch-step-outside-latch-spec)`);
+    });
+  });
   return {
-    ok: missing.length === 0 && extra.length === 0 && dupes.length === 0 && defined.length === 97,
+    ok: missing.length === 0 && extra.length === 0 && dupes.length === 0 && defined.length === 97 && badCases.length === 0,
+    badCases,
     expectedCount: expected.length,
     definedCount: defined.length,
     missing,
@@ -4466,6 +5320,8 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     steps.push({ ...s, args: resolved.value });
   }
   const opts = { asyncCapMs: tc.asyncCapMs ?? 5000 };
+  // W16：就绪态用例在一次性子进程里注入 ZCODE_CUA_CURSOR_OVERLAY（tc.env 必须搭配 tc.fresh，见 verifyCatalogIntegrity）
+  if (tc.env) opts.env = tc.env;
   const usesRefs = steps.some((s) => s.args.some(isPassthroughArg)) || steps.length > 1;
   let pair;
   if (tc.fresh) pair = await engine.freshSequence(steps, opts);
@@ -4676,7 +5532,7 @@ async function main() {
   const catalog = verifyCatalogIntegrity();
   if (!catalog.ok) {
     console.error(
-      `[probe-matrix-win97] 97 导出清单不一致: expected=${catalog.expectedCount} defined=${catalog.definedCount} missing=[${catalog.missing}] extra=[${catalog.extra}] dupes=[${catalog.dupes}]`,
+      `[probe-matrix-win97] 97 导出清单不一致: expected=${catalog.expectedCount} defined=${catalog.definedCount} missing=[${catalog.missing}] extra=[${catalog.extra}] dupes=[${catalog.dupes}] badCases=[${catalog.badCases ?? []}]`,
     );
     process.exit(2);
   }
@@ -4859,6 +5715,24 @@ async function main() {
       } catch {
         // 恢复失败不影响收尾关闭
       }
+    }
+    // W15/W16 安全网：无论中途成败都释放可能残留的按键 / 鼠标按下态并关闭覆盖层（对已闩锁的进程这些调用无副作用）
+    try {
+      await engine.sequence(
+        [
+          { method: "keyUpGlobal", args: ["shift"], asyncCapMs: 2000 },
+          { method: "keyUpGlobal", args: ["ctrl"], asyncCapMs: 2000 },
+          { method: "keyUpGlobal", args: ["alt"], asyncCapMs: 2000 },
+          { method: "mouseUp", args: ["left"], asyncCapMs: 2000 },
+          { method: "mouseUp", args: ["right"], asyncCapMs: 2000 },
+          { method: "mouseUp", args: ["middle"], asyncCapMs: 2000 },
+          { method: "ghostSetEnabled", args: [false], asyncCapMs: 2000 },
+          { method: "ghostHide", args: [], asyncCapMs: 2000 },
+        ],
+        { asyncCapMs: 2000 },
+      );
+    } catch {
+      // 安全网失败不阻塞收尾关闭
     }
     if (liveTool) await liveTool.close().catch(() => {});
     await engine.close();

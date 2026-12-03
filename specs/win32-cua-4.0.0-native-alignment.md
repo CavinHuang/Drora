@@ -1,6 +1,6 @@
 # Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
 
-> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12 WGC 截图/复合截图/STA 图标实现已落地（见 §8，待 CI 双架构实编与真机双端验收）；W13 异步剪贴板读写与常驻 ProvidedPaste 延迟渲染引擎实现已落地（见 §9，待 CI 双架构实编与真机双端验收）  
+> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14a（Surface 枚举 / 21 字段 `frameWindowContext` / 54 格 `classifyPostMessageDelivery` / 双层防抢焦 RAII 护盾）实现已落地（见 §10，待 W14 合流后 CI 双架构实编与真机双端验收）  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
 > **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
 
@@ -51,7 +51,7 @@
 | `src/win/ax_win_module.cc`                   | `InitModule`（W11 启动状态机 ①DPI → ②COM/Session/桌面/UIA → ③Integrity → ④缓存 → ⑤`env.AddCleanupHook` 与 `NODE_API_MODULE(ax_native_win, InitModule)`）、`CleanupAddon`（env 清理钩子：按 env 配对 COM、仅最后一个活跃 env 回收全局资源）、97 导出注册表、健康探针（5 导出，只读直返）、DPI/显示器（动态 `Shcore.dll`）、进程路径、相对提权判定、按进程合并的应用列表与主窗口查询（14 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `src/win/ax_win_uia.cc`                      | UIA COM 访问（`AcquireUia`/`IsUiaReady` 唯一入口）与 RAII 双索引元素缓存（`RegisterElementRef`/`LookupElementRef`/`LookupElementByHostKey`/`ResolveElementByRefString`/`ClearElementCache`）、`ParseRef`/`ElementHostKey`/`ResolveRefToElement`、ControlType 角色映射（含 50039/50040）、全 Pattern 读写、`captureApp`/`elementAtPoint`/`readElement`/`performAction`/`setValue`/`selectText`/`setFocused`/`scrollElement`/`getWindowId`/`getDispatchWindowId`/`winAxElement*` 及 5 路 UIA 异步导出（17 导出）                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/win/screen_capture_win.cc`              | WinRT `Graphics.Capture` 截图引擎、WIC PNG 编码、复合截图、`screenCaptureProbeWindows`/`isScreenCaptureSupported`/`screenCaptureStatus` 与应用图标 PNG 提取（8 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `src/win/surface_menu_win.cc`                | `EnumTopWindows`/`AppEntryToJs`、`frameWindowContext`、`getForegroundRootWindowId`、`restoreForegroundWindow`、`classifyPostMessageDelivery`、`enumerateSurfacesForFrame` 与后续双层防抢焦盾（5 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/win/surface_menu_win.cc`                | `EnumTopWindows`/`AppEntryToJs`/`BuildWindowObject`、双层防抢焦 RAII 护盾（`ScopedBackgroundFocusShield` / `RestoreAllFocusShields` / `IsUwpOrWinUi3Window` / `IsChromiumTopWindow`）、W14/W15 共享装饰与身份辅助（`QueryWindowIdentityGeneration`/`FocusedInputWindowOf`/`FindMenuForegroundHostWindow`/`IsSystemSurfaceClass`/`HasFocusedDescendantInWindow`）、21 字段 `frameWindowContext`、`getForegroundRootWindowId`、`restoreForegroundWindow`、54 格 `classifyPostMessageDelivery` 与全量 12 过滤 5 路归属 `enumerateSurfacesForFrame`（5 导出，见 §10） |
 | `src/win/input_hook_win.cc`                  | 全局输入（`SendInput`/`ParseChord`/按住键追踪与取消）、PostMessage 5 路投递、`windowsOperationScene` 与后续 LL 钩子线程及点击关联门控（26 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/win/clipboard_win.cc`                   | 异步剪贴板读写与延迟渲染 ProvidedPaste 宿主窗（`ZCodeCuaProvidedPasteOwner`）及 3 路 `SafeAsyncWorker`（6 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/win/ghost_cursor_win.cc`                | Ghost 16 导出（含 `ghostPaletteSelftest` 消费 `ghost_palette_generated.h`）与覆盖窗线程（保留唯一静态 `dwmapi.dll!DwmFlush` 调用点）（16 导出）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -59,7 +59,7 @@
 
 ### 2.3 环境卸载清理钩子顺序契约（W11 启用 `env.AddCleanupHook`）
 
-> 落地进度（W11）：[1] [2]（键盘 HoldKey）[4]（WM_CLOSE 投递，线程为 detached 消息循环不 join）[5] [7] 已由 `ax_win_module.cc` 的 `CleanupAddon` 实现；[3] LL Hook 线程回收与 [6] 双层防抢焦护盾分别随 W15、W14 接入同一钩子，届时只需在 `TeardownGlobalResources` 对应位置追加调用，不改变既有顺序。
+> 落地进度（W14a）：[1] [2]（键盘 HoldKey）[4]（WM_CLOSE 投递，线程为 detached 消息循环不 join）[5]（`ShutdownProvidedPaste`）[6]（`RestoreAllFocusShields`，W14a 接入）[7] 已由 `ax_win_module.cc` 的 `CleanupAddon` 实现；[3] LL Hook 线程回收随 W15 接入同一钩子，不改变既有顺序。
 >
 > 生命周期与并发契约（W11 复核后确立）：
 >
@@ -603,3 +603,109 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 - 本机 macOS 无 MSVC / Windows SDK，无法执行 MSVC `/W4 /permissive-` 双架构实编、`check-win-pe-baseline.mjs --stage=w13 --official` 与 Win11 双架构真机探针；已基于官方 4.0.0 x64 反汇编与自写 Win32 桩头完成 `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow` 等严格告警的静态校验（`clipboard_win.cc` 自身 0 诊断），PE 门禁 `w13` 阶段条款（user32 剪贴板族 10 项、gdi32 `GetEnhMetaFileBits` / `SetEnhMetaFileBits` / `DeleteEnhMetaFile`、契约字符串与 UTF-16 字面量、2 个 Worker 名）已逐条静态比对在场，全文件 Win32 调用仅落在 `kernel32.dll` / `user32.dll` / `gdi32.dll`。
 - 真机对齐口径：`probe-win-clipboard-multiformat.mjs` 以官方为基线比较 `readsBeforeDispatch` 的 `>0` 折叠值与全部拒返计数的 `>0` 折叠值；本仓实现须使 S3（未派发拦截 / pid 钉扎 / 未验证读）三条比较与官方一致。
 - CF_BITMAP / CF_PALETTE / CF_METAFILEPICT 不进入快照（与官方一致），位图类剪贴板内容在 begin → finish 后不保证恢复。
+
+---
+
+## 10. W14a：Surface 宿主策略、21 字段窗口上下文与双层防抢焦 RAII 护盾
+
+### 10.1 双层防抢焦 RAII 护盾与跨 TU 契约
+
+- **官方锚点**：Layer 1 `WS_EX_NOACTIVATE`（`0x180073db0` 构造 / `0x180073f70` 析构 / `0x180073bc0` 摘表）；Layer 2 `EnableWindow(FALSE)`（`0x180074240` 构造 / `0x180074400` 析构 / `0x180074070` 摘表）；宿主识别 `IsUwpOrWinUi3Window`（`0x180073390`）、`IsChromiumTopWindow`（`0x180073580`）。
+- **跨 TU 唯一声明与实现边界**：
+  - 唯一声明位于 `src/win/ax_win_shared.h`：`ScopedBackgroundFocusShield`、`RestoreAllFocusShields()`、`IsUwpOrWinUi3Window(HWND)`、`IsChromiumTopWindow(HWND)`；
+  - 唯一实现位于 `src/win/surface_menu_win.cc`（两张引用计数表、互斥量、条件变量与单调令牌计数器均收口于匿名命名空间，头文件零可变静态）；
+  - `ax_win_module.cc` 的 `TeardownGlobalResources()` 第 [6] 步调用 `ax_win::RestoreAllFocusShields()`（对应 spec B2 防御性清理）。
+- **构造与析构不变量**：
+  1. `root_hwnd == nullptr` 直接空操作返回；否则经 `GetAncestor(root_hwnd, GA_ROOT)` 归一化并校验 `IsWindow` 与 `pid != 0`。
+  2. **Layer 1（`WS_EX_NOACTIVATE`）**：所有有效根窗均参与引用计数；首次进入若原样式不含 `WS_EX_NOACTIVATE` 则置位并记 `restore_clear_flag = true`，已含则不触碰且析构时不误清。
+  3. **Layer 2（`EnableWindow(FALSE)`）**：仅当 `allow_disable_enable && (force_disable_enable || IsUwpOrWinUi3Window(root) || IsChromiumTopWindow(root))` 时启用（构造第三参 `bool allow_disable_enable = true`，传 `false` 时等价于官方独立 Layer 1 护盾 `0x180073db0`，供 `PostMessage{Key,Char,Scroll,Drag}` 在 UWP/Chromium 上仅挂 `WS_EX_NOACTIVATE` 而不触发 `EnableWindow(FALSE)`）；首次进入记录 `was_enabled = IsWindowEnabled(root)` 后 `EnableWindow(root, FALSE)`。
+  4. **锁外恢复与逆序析构**：析构严格先解 Layer 2 再解 Layer 1；计数归零时先置 `removing = true`（并发入栈者经 `condition_variable` 等待）并**释放互斥量后再执行** `EnableWindow` / `SetWindowLongPtrW`（校验 `IsWindow && cur_pid == saved_pid` 防 HWND 复用误伤），防止跨线程 `WM_ENABLE` 重入死锁；随后重锁摘表并 `notify_all()`。
+  5. **租约令牌隔离**：每层表项附单调 `uint64_t token`，`RestoreAllFocusShields()` 清空两张表后在途未析构护盾的迟到析构因令牌不再命中而安全退化为空操作。
+
+### 10.2 `classifyPostMessageDelivery`：zero-hwnd 实证与 11 类名 54 格策略矩阵
+
+- **官方锚点**：N-API 入口 `0x1800491c0..0x1800498b0`，核心策略 `0x180073720..0x1800739c0`。
+- **win97 `zero-hwnd` DIFF 根因实证**：
+  - 官方 `0x1800493e6` 对 `info[0]` 数值执行 `comisd xmm7(0.0), xmm6; jae → napi_get_boolean(env, 0)`，要求 `std::isfinite(x) && std::floor(x) == x && x > 0.0 && x <= 2^64`。
+  - 因此 `[0, "mouse_click"]`、负数、小数、`NaN`/`Infinity`、未知 `kind`、非 `(number, string)` 参数一律同步返回 **`false`**（与 W12/W13 真机基线 `orig:"false"` 100% 一致）；仅当数值等于边界 `2^64`（截断后 `hwnd == nullptr`）时进入核心函数并返 `{delivery: "dropped", host: "invalid_hwnd"}`。
+- **11 类名（9 宿主类 × 6 动作 = 54 格）完整策略矩阵**（已移除 W10 误写前缀 `yChrome_WidgetWin_`）：
+
+| 宿主分类（`host`）      | 窗口类名匹配口径（缓冲 256 wchar）                                                                      | `mouse_click` | `mouse_move` | `mouse_scroll` | `keystroke`  | `key_combo`  | `text_input` |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ------------- | ------------ | -------------- | ------------ | ------------ | ------------ |
+| `chromium`              | 顶层前缀 `Chrome_WidgetWin_` / `CefBrowser`                                                             | dropped       | dropped      | dropped        | dropped      | dropped      | dropped      |
+| `embedded_chromium_wpf` | 非 Chromium 顶层 + `EnumChildWindows` 含 Chromium 子窗 + 顶层前缀 `HwndWrapper`                         | deliverable   | dropped      | dropped        | deliverable  | dropped      | deliverable  |
+| `embedded_chromium`     | 非 Chromium 顶层 + `EnumChildWindows` 含 Chromium 子窗 + 非 `HwndWrapper`                               | deliverable   | dropped      | dropped        | deliverable  | dropped      | deliverable  |
+| `wpf`                   | 顶层前缀 `HwndWrapper`（无内嵌 Chromium 子窗）                                                          | dropped       | dropped      | deliverable    | 前台同根可投 | 前台同根可投 | dropped      |
+| `tk`                    | 精确 `TkTopLevel` 或前缀 `TkTopLevel.`                                                                  | deliverable   | deliverable  | deliverable    | dropped      | dropped      | dropped      |
+| `gtk`                   | 前缀 `gdkWindow` / `gdkSurface`                                                                         | dropped       | deliverable  | deliverable    | deliverable  | deliverable  | deliverable  |
+| `vcl`                   | 前缀 `SAL`                                                                                              | deliverable   | deliverable  | deliverable    | dropped      | dropped      | deliverable  |
+| `winui3_exempt`         | 精确 `ApplicationFrameWindow` / `Windows.UI.Core.CoreWindow` / `WinUIDesktopWin32WindowClass`           | deliverable   | deliverable  | deliverable    | deliverable  | deliverable  | deliverable  |
+| `unknown`               | 其余全部类名（含无效但非空句柄）                                                                        | deliverable   | deliverable  | deliverable    | deliverable  | deliverable  | deliverable  |
+
+> 注：`wpf` 的 `keystroke` / `key_combo` 可投条件为 `GetAncestor(hwnd, GA_ROOT) != nullptr && GetForegroundWindow() != nullptr && GetAncestor(fg, GA_ROOT) == target_root`。
+
+### 10.3 `frameWindowContext`（全 21 字段）
+
+- **官方锚点**：`0x1800291e0..0x18002a95a`（辅助：`0x18000b6f0` 身份代次、`0x180014a50` `GetMenuBarInfo(OBJID_CLIENT)+IsMenu`、`0x180014ad0` + `0x18000b8f0` UIA 菜单验证、`0x180014e40` + `0x180023db0` 菜单前台宿主、`0x180016c00` 跨子线程最深聚焦子窗）。
+- **前置门禁**（无 `IsUiaReady()` 硬门禁；任一不满足返 `null`）：非 number / 非有限正整数或 `> 2^53 - 1` → `!IsWindow` → `GetAncestor(hwnd, GA_ROOT) != hwnd`（拒绝子窗）→ `pid == 0` 或 `QueryProcessImagePath(pid)` 为空 → `TryGetValidWindowRect` 失败。
+- **全 21 字段（17 顶层 + 4 嵌套 `input`，键序与官方一致）**：
+  1. `window_id`
+  2. `window_generation`（按 `(pid, tid, GW_OWNER, IsWindow&&IsWindowVisible, processCreationFiletime)` 5 元组追踪；无变更复用，任一变化递增）
+  3. `producer_id`（复用 `GetProducerId()`）
+  4. `minimized`（`IsIconic`）
+  5. `pid`
+  6. `tid`
+  7. `bundle_id`（`Narrow(QueryProcessImagePath(pid))`）
+  8. `owner_window_id`（`GetWindow(hwnd, GW_OWNER)`）
+  9. `focused_input_window_id`（跨窗口主线程与全部子窗线程收集 `GetGUIThreadInfo.hwndFocus`，筛选自身或 `IsChild`，沿 `GA_PARENT` 上溯至 `hwnd` 上限 64 取最深者）
+  10. `enabled`（`IsWindowEnabled`）
+  11. `visible`（`IsWindowVisible && !IsIconic && QueryCloakedMask == 0`）
+  12. `is_modal`（经 `IUIAutomation::ElementFromHandle` → `GetCurrentPatternAs(UIA_WindowPatternId, __uuidof(IUIAutomationWindowPattern))` → `get_CurrentIsModal`；无论 `is_menu` 真假均在 UIA 元素可用时查询）
+  13. `is_menu`（先 `GetMenuBarInfo(hwnd, OBJID_CLIENT /*-4*/, 0, &mbi) && mbi.hMenu && IsMenu(mbi.hMenu)`；未命中再走 UIA：`Menu`/`MenuBar`，或 `Pane`/`Group` 含 `EqualRect` 且经 `RuntimeId` + `CompareElements` 验真的 `Menu`/`MenuBar` 后代）
+  14. `menu_foreground_host_window_id`（**仅 `is_menu == true` 时输出**；三路反查 `fg_root`：`GetGUIThreadInfo(tid).hwndMenuOwner` 根窗 → `GW_OWNER` 链 ≤ 8 跳 → UIA `RawViewWalker` ≤ 64 跳最高原生窗口祖先）
+  15. `bounds`（`[x, y, w, h]`，来自 `TryGetValidWindowRect`）
+  16. `process_start_time`（**仅 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + GetProcessTimes` 成功时输出**十进制 FILETIME 字符串；失败省略键而非写 `"0"`）
+  17. `input`（**仅 `GetGUIThreadInfo(tid, &gti)` 成功时输出**，直接输出原始句柄不做 `GA_ROOT` 裁零）：
+      - 18. `input.active`（`gti.hwndActive`）
+      - 19. `input.focus`（`gti.hwndFocus`）
+      - 20. `input.capture`（`gti.hwndCapture`）
+      - 21. `input.menu_owner`（`gti.hwndMenuOwner`）
+
+### 10.4 `enumerateSurfacesForFrame`（全量 Z-order `layer` / 12 过滤规则 / 5 路归属）
+
+- **官方锚点**：`0x1800240e0..0x180028329`（辅助：`0x180023b60` `IsSystemSurfaceClass`、`0x180023c50` `#32768/#32770` 豁免、`0x180023cc0` `HasFocusedDescendantInWindow`、`0x180023d60` `OwnerChainReaches`、`0x180023db0` `HighestNativeWindowAncestor`）。
+- **门禁与参数**：`!IsUiaReady()` **先于**参数校验返 `null`；非双 number 抛 `TypeError("enumerateSurfacesForFrame(pid, rootHwnd) expects two numbers")`；`pid <= 0` / `rootHwnd` 非 `(0, 2^53-1]` 整数 / `!IsWindow` / `PidOf(root) != pid` 返 `null`；通过后挂 `ScopedDpiAwareness`。
+- **全量 Z-order `layer`**：首遍 `EnumWindows` **不过滤可见性**，0-based 序号写入每个幸存窗记录，随后同时落入 `surfaces[i].layer` 与 `independent_candidates[i].layer`（根除 W10 仅枚举可见窗导致 `layer` 偏小及 candidate 恒 0 的失配）。
+- **12 条过滤规则（严格按官方顺序）**：
+  1. `mandatory:invisible`（`!IsWindowVisible`）
+  2. `mandatory:child`（`GWL_STYLE & WS_CHILD`）
+  3. `mandatory:no_client`（`GetClientRect` 宽或高 `<= 0`）
+  4. `cloaked:<mask>`（`DynamicDwmGetWindowAttribute(kDwmwaCloaked) != 0`）
+  5. `minimized`（`IsIconic`）
+  6. `mandatory:no_geometry`（`!TryGetValidWindowRect`）
+  - （至此若 `hwnd == root`，标记豁免并保留，跳过第 7–12 条）
+  7. `system_class`（精确匹配 6 类：`SysShadow`、`Ghost`、`tooltips_class32`、`#32769`、`#32771`、`#32772`；**不**计入 `decorative_summaries`）
+  - （以下第 8–12 条对 `#32768` / `#32770` 或 `HasFocusedDescendantInWindow(hwnd)` 豁免；被过滤者全部计入按**首次出现类名保序**的 `decorative_summaries`，`label = "<class> ×<count>"`）
+  8. `decorative:layered_clickthrough`（`WS_EX_LAYERED && WS_EX_TRANSPARENT`）
+  9. `decorative:shadow_geometry`（`WS_EX_LAYERED` + 可见 owner 为 root 或 owner 链可达 root + 与 owner Z 序紧邻 `GW_HWNDNEXT`/`GW_HWNDPREV` + 四边外扩差值全在 `[0, 32]` 且至少一边 `> 0`）
+  10. `decorative:offscreen`（与虚拟屏幕 `[SM_XVIRTUALSCREEN..+CX, SM_YVIRTUALSCREEN..+CY]` 无交集）
+  11. `decorative:shadow_owner_form`（`WS_EX_LAYERED && GW_OWNER != root`）
+  12. `decorative:keytip_cluster`（Pass 2：同 `(class_name, title, GW_OWNER)` 簇全员 `WS_EX_NOACTIVATE` 且 client `<= 40×40` 且成员数 `>= 2` 时，仅保留包围盒面积首个最大者，其余滤除）
+- **5 路归属与同 exe 切分**：
+  1. `window` / `presentation_root`（`hwnd == root`）
+  2. `owned_popup` / `owner_chain`（`OwnerChainReaches(hwnd, root)` ≤ 8 跳）
+  3. `menu_popup` / `menu_thread_parent`（汇总 `root` 与已归属 `owner_chain` 弹窗的全部主/子线程 ID，查 `GetGUIThreadInfo.hwndMenuOwner`，匹配同 `tid` + `IsMenuWindowFast` + `GA_ROOT(hwndMenuOwner) ∈ frame_hwnds`）
+  4. `menu_popup` / `uia_ancestor`（`IUIAutomation::get_RawViewWalker` 向上 ≤ 64 跳不动点迭代，总 UIA 查询预算 64 次；最高原生窗口祖先根窗为 `root` 或自身位于 `frame_hwnds` 且异于自身）
+  5. `child_window` / `parent_chain`（`EnumChildWindows(root)` 中 `GA_PARENT == root && IsWindowVisible && pid != 0 && pid != root_pid` 且 `TryGetValidWindowRect` 有效，`layer = -1`）
+  - 未归属窗口经 `CompareStringOrdinal(..., TRUE) == CSTR_EQUAL` 与 `root_pid` 及已归属跨进程 surface 的映像路径集合比对：命中入 `independent_candidates`（`attribution_failure: "no_owner_no_uia_no_menu_state"`，保留全量 `layer`），否则入 `filtered`（`reason: "unattributed_other_exe"`）。
+- **供 W15 `windowsOperationScene` 复用的共享辅助**：经官方二进制交叉引用核实，`0x18002a960`（`windowsOperationScene`）直接调用 `0x180023b60`（`IsSystemSurfaceClass`）、`0x180023cc0`（`HasFocusedDescendantInWindow`）与 `0x18000b6f0`（`QueryWindowIdentityGeneration`），已统一声明于 `ax_win_shared.h` 并在 `surface_menu_win.cc` 实现，供 W15 直接复用。
+
+### 10.5 W14a 本机验证边界与下游注意事项
+
+- **本机验证（macOS）**：无 MSVC / Windows SDK，未执行 MSVC `/W4 /permissive-` 双架构实编、PE `--stage=w14` 扫描与 Win11 双架构真机探针；已基于官方 4.0.0 x64 反汇编与 W14 Win32/UIA 桩头完成：
+  1. `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow` 对 `surface_menu_win.cc`、`ax_win_module.cc`、`ax_win_state.cc` 均 **0 警告 0 错误**；
+  2. 编译真 `surface_menu_win.cc` 为可 `dlopen` 的模拟 N-API 台架（`/tmp/wf-land/w14-harness/w14a_harness.node`），经钉版 Node 24.14.0 运行 5 组行为测试（54 格策略矩阵 + `zero-hwnd → false` + `2^64 → invalid_hwnd` + 双层护盾引用计数/逆序析构/`RestoreAllFocusShields` + 21 字段 `frameWindowContext` + 12 过滤 5 路归属全量 `layer` `enumerateSurfacesForFrame`）全部通过。
+- **跨 TU 已知后续协同点（超出 W14a 文件边界，记录备查）**：
+  - `ax_win_state.cc` 的 `GetProducerId()` 当前使用首次调用 `GetSystemTimeAsFileTime`，而官方 `0x18000b6f0`/`0x1800291e0` 使用自身进程 `GetProcessTimes` 创建 FILETIME（格式均为 `<pid>:<uint64>`，不影响结构断言，W15 统一收敛）；
+  - `ax_win_uia.cc:566` 的旧 `QueryWindowGeneration(HWND)` 与 `input_hook_win.cc` 的菜单 `GetMenuBarInfo(OBJID_MENU)` 可在后续阶段复用 W14a 新增的 `QueryWindowIdentityGeneration` 与 `OBJID_CLIENT` 口径。
+

@@ -11,6 +11,9 @@
  *     error:"pasteboard_changed_during_paste" 且 finish 绝不覆写 "EXTERNAL_OVERRIDE"；
  *   - S3-undispatched-and-pid-guard：未调 markDispatched 前外部子进程读取被拒绝且 readsBeforeDispatch >= 1，
  *     另覆盖 expectedReaderPid 失配（refusedReads）与 OpenClipboard(NULL) 未验证读取（unverifiedReads）；
+ *     3d「异 pid 读者被拒 + 随后合法读成功」以探针自己的第二个外部助手进程做确定性异 pid 读取，使
+ *     refusedReads >= 1 在 awaitRead 返回包里可观测并严格断言（3b 钉扎到不存在 pid 时永远没有合法读取，
+ *     官方仅在至少一次合法读取后才把拒读计数拷入返回包，故 3b 返回包的 refusedReads 恒为 0）；
  *   - S4-formats-cfhtml-and-errors："text" / "md" / "html" / "bad" 逐字节比对（含 CF_HTML 头字段、精确字节偏移、
  *     不含 <html><body> 包装）、非法参数 TypeError、未知 token（unknown_paste_token）与无读取超时（pasteboard_read_timed_out）；
  *   - S5-async-clipboard-concurrency：基础往返（空串/ASCII/Unicode/超限 too_large/非法参数）+ 10 路并发
@@ -44,7 +47,8 @@ import { deser } from "./parity/parity-typed.mjs";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const PROBE = "probe-win-clipboard-multiformat";
-const PROBE_VERSION = 1;
+// v2：拒读计数口径收口（常规场景类型保真 + 专用确定性场景严格断言），见 shapePasteResult 注释。
+const PROBE_VERSION = 2;
 
 const CLIPBOARD_FIVE_ERRORS = new Set(["busy", "unavailable", "too_large", "invalid_data", "write_failed"]);
 const CUSTOM_FORMAT_NAME = "DroraW13ProbeCustomBinary";
@@ -798,20 +802,30 @@ const CLIPBOARD_WORKER_SCENARIOS = {
 // 比较器与检查项工具
 // =============================================================================
 
-function checkEqual(id, official, rebuilt, note = null) {
+// info：仅供观测的原始数值（不参与 pass 判定）。用于把被归一化掉的环境相关计数（如 refusedReads 实际取值）
+// 原样写进报告，使「两侧类型保真一致」与「这一轮监听进程有没有来」在报告里都可事后核对。
+function checkEqual(id, official, rebuilt, note = null, info = null) {
   const pass = same(official, rebuilt);
-  return { id, kind: "equal", status: pass ? "PASS" : "FAIL", side: "both", official, rebuilt, ...(note ? { note } : {}) };
+  return { id, kind: "equal", status: pass ? "PASS" : "FAIL", side: "both", official, rebuilt, ...(note ? { note } : {}), ...(info ? { info } : {}) };
 }
 
 function checkInfo(id, official, rebuilt, note = null) {
   return { id, kind: "info", status: "INFO", side: "both", official, rebuilt, ...(note ? { note } : {}) };
 }
 
-function expectBoth(id, pick, pred, expected) {
+/**
+ * 单边契约断言：official / rebuilt 各一行。ready(data) 返回 false 表示该侧的前置夹具未成立（如外部异 pid 读者进程
+ * 未能打开剪贴板），该侧记 INFO（不计 PASS/FAIL）而不是把夹具失败误判成行为违约。
+ */
+function expectBoth(id, pick, pred, expected, ready = null) {
   return (off, reb) => {
     const out = [];
     for (const [side, data] of [["official", off], ["rebuilt", reb]]) {
       if (!data) continue;
+      if (ready && !ready(data)) {
+        out.push({ id, kind: "info", status: "INFO", side, official: null, rebuilt: null, expected, note: "SKIPPED: 前置夹具未成立（见本场景 setup 备注）" });
+        continue;
+      }
       const got = pick(data);
       const ok = Boolean(pred(got));
       out.push({
@@ -828,8 +842,24 @@ function expectBoth(id, pick, pred, expected) {
   };
 }
 
-/** 归一化 ProvidedPaste 单步返回：剔除自增 token、实际耗时 holdMs、真实子进程 pid 等易变数，仅保留类型/状态/字段集合与精确错误码。 */
-function shapePasteResult(entry) {
+/**
+ * 归一化 ProvidedPaste 单步返回：剔除自增 token、实际耗时 holdMs、真实子进程 pid 等易变数，仅保留类型/状态/字段集合与精确错误码。
+ *
+ * 拒读计数（refusedReads / unverifiedReads）口径 —— 修复 W12+W13 r3 真机 rerun 暴露的对称假 FAIL：
+ *   这两个计数是「环境相关计数」。Windows / Parallels 常驻剪贴板监听进程（如 prl_cc.exe）会在 awaitRead 窗口内
+ *   随机嗅探一次：它以自身 HWND OpenClipboard，读者 pid 与钉扎的 expectedReaderPid 不符 → 被拒并计数
+ *   （r3 四轮落盘 JSON 里官方与我方两侧都出现过 refusedReads = 2，另一侧同为 0；角色每次随机）。旧口径把它折成
+ *   refusedReadsGt0 布尔做精确相等断言，等于把「监听进程这一次有没有来」当成被测行为，必然随机假红。
+ *   - mode = "type"（常规场景默认）：只校验类型保真（refusedReadsType / unverifiedReadsType === "number"），
+ *     键集仍逐键精确比对；实际取值经 pasteCountersInfo 记入 check 的 info 字段供观测，不参与判定。
+ *   - mode = "exact"：返回包取值逐值精确相等——只用于计数由官方门禁逻辑决定、与外部进程无关的确定性场景。
+ *   - mode = "gt0"：断言 > 0——只用于计数由本探针自己的外部读取动作保证的确定性场景（S3 3c / 3d）。
+ * 真实行为断言（是否泄密、reads、ok / error、载荷逐字节、恢复无损）全部不放松。
+ *
+ * @param {object} entry callOne 返回的单步结果
+ * @param {{refused?: "type"|"exact"|"gt0", unverified?: "type"|"exact"|"gt0"}} [opts]
+ */
+export function shapePasteResult(entry, opts = {}) {
   if (!entry) return null;
   const v = entry.value;
   if (!v || typeof v !== "object") {
@@ -842,16 +872,49 @@ function shapePasteResult(entry) {
     ok: v.ok ?? null,
     error: v.error ?? null,
   };
+  const counter = (key, mode) => {
+    const raw = v[key];
+    if (mode === "exact") return { [`${key}Exact`]: raw };
+    if (mode === "gt0") return { [`${key}Gt0`]: typeof raw === "number" ? raw > 0 : typeof raw };
+    return { [`${key}Type`]: typeof raw };
+  };
   if ("token" in v) out.tokenShape = typeof v.token === "number" ? (v.token > 0 ? "positive_int" : v.token) : typeof v.token;
   if ("restored" in v) out.restored = v.restored;
   if ("reads" in v) out.readsGt0 = typeof v.reads === "number" ? v.reads > 0 : typeof v.reads;
   if ("readsExact" in v) out.readsExact = v.readsExact;
-  if ("refusedReads" in v) out.refusedReadsGt0 = typeof v.refusedReads === "number" ? v.refusedReads > 0 : typeof v.refusedReads;
-  if ("unverifiedReads" in v) out.unverifiedReadsGt0 = typeof v.unverifiedReads === "number" ? v.unverifiedReads > 0 : typeof v.unverifiedReads;
+  if ("refusedReads" in v) Object.assign(out, counter("refusedReads", opts.refused ?? "type"));
+  if ("unverifiedReads" in v) Object.assign(out, counter("unverifiedReads", opts.unverified ?? "type"));
   if ("readsBeforeDispatch" in v) out.readsBeforeDispatchGt0 = typeof v.readsBeforeDispatch === "number" ? v.readsBeforeDispatch > 0 : typeof v.readsBeforeDispatch;
   if ("holdMs" in v) out.holdMsType = typeof v.holdMs;
   if ("readerPid" in v) out.readerPidPresent = typeof v.readerPid === "number" && v.readerPid > 0;
   return out;
+}
+
+/**
+ * awaitRead 返回包里被归一化掉的字段原值（reads / refusedReads / unverifiedReads / readsBeforeDispatch / holdMs /
+ * readerPid），写进 check 的 info 字段供观测；非返回包（begin / mark / finish 或抛错）返回 null。
+ */
+export function pasteCountersInfo(entry) {
+  const v = entry?.value;
+  if (!v || typeof v !== "object") return null;
+  const out = {};
+  for (const k of ["ok", "error", "reads", "readsBeforeDispatch", "refusedReads", "unverifiedReads", "holdMs", "readerPid"]) {
+    if (k in v) out[k] = v[k];
+  }
+  return out;
+}
+
+/** 结构等值比对 + 把两侧 awaitRead 返回包的计数原值记入 info（official / rebuilt 各一组，顺序与入参一致）。 */
+function checkEqualPaste(id, offEntries, rebEntries, { note = null, ...modes } = {}) {
+  const shape = (entries) => (Array.isArray(entries) ? entries : [entries]).map((e) => shapePasteResult(e, modes));
+  const info = (entries) => (Array.isArray(entries) ? entries : [entries]).map(pasteCountersInfo);
+  const o = shape(offEntries);
+  const r = shape(rebEntries);
+  const isArr = Array.isArray(offEntries) || Array.isArray(rebEntries);
+  const hasPacket = [...(Array.isArray(offEntries) ? offEntries : [offEntries]), ...(Array.isArray(rebEntries) ? rebEntries : [rebEntries])].some(
+    (e) => pasteCountersInfo(e) !== null && "reads" in (e.value ?? {}),
+  );
+  return checkEqual(id, isArr ? o : o[0], isArr ? r : r[0], note, hasPacket ? { official: info(offEntries), rebuilt: info(rebEntries) } : null);
 }
 
 /** 归一化 readClipboardTextAsync / writeClipboardTextAsync 单步返回。 */
@@ -935,7 +998,8 @@ async function runHostScenario(host, scenario, payload, timeoutMs) {
   return res.value;
 }
 
-function buildScenarios(ctx) {
+// 导出仅供离线回放（把历史落盘报告里的 official / rebuilt 原始结果喂给 compare，验证断言口径）；ctx 仅在 run 阶段使用。
+export function buildScenarios(ctx) {
   const { helper, opTimeoutMs } = ctx;
   const { htmlFmt, pid: helperPid } = helper.info;
   const call = (host, method, args, asyncCapMs = opTimeoutMs) =>
@@ -1007,13 +1071,25 @@ function buildScenarios(ctx) {
         checks.push(checkEqual("markDispatched(token) 结构", shapePasteResult(off.mark), shapePasteResult(reb.mark)));
         checks.push(checkEqual("外部子进程读到的延迟载荷文本", off.deliveredText, reb.deliveredText));
         checks.push(...expectBoth("外部子进程真读拿到精确载荷 \"hello\"", (s) => s.deliveredText, (v) => v === "hello", "\"hello\"")(off, reb));
-        checks.push(checkEqual("awaitRead(token) 结构（含 reads/readerPid/holdMs 字段）", shapePasteResult(off.awaitRes), shapePasteResult(reb.awaitRes)));
+        checks.push(checkEqualPaste("awaitRead(token) 结构（含 reads/readerPid/holdMs 字段）", off.awaitRes, reb.awaitRes, {
+          note: "refusedReads / unverifiedReads 仅类型保真（常驻剪贴板监听进程随机嗅探属环境噪声），实际取值见 info",
+        }));
         checks.push(
           ...expectBoth(
-            "awaitRead ok===true 且 reads>=1 且 readerPid === 外部子进程 PID",
+            // readerPid 是「首个合法读者」的 pid。本用例 expectedReaderPid = 0（不钉扎），任一持 HWND 的读者都是合法读者：
+            // 若常驻监听进程（如 prl_cc.exe）抢在探针助手之前读取，readerPid 就是它的 pid（与 refusedReads 噪声同源，
+            // r3 四轮未出现但机制相同）。故仅在探针助手是唯一合法读者（reads === 1）时要求 readerPid === helperPid；
+            // 出现额外合法读者（reads > 1）时仍要求上报正整数 pid，不把监听进程的到达时序当成被测行为。
+            "awaitRead ok===true 且 reads>=1；探针助手为唯一合法读者时 readerPid === 外部子进程 PID（否则为正整数 pid）",
             (s) => ({ ok: s.awaitRes?.value?.ok, reads: s.awaitRes?.value?.reads, readerPid: s.awaitRes?.value?.readerPid, wantPid: s.helperPid }),
-            (v) => v.ok === true && typeof v.reads === "number" && v.reads >= 1 && v.readerPid === v.wantPid,
-            "ok:true, reads>=1, readerPid===helperPid",
+            (v) =>
+              v.ok === true &&
+              typeof v.reads === "number" &&
+              v.reads >= 1 &&
+              Number.isInteger(v.readerPid) &&
+              v.readerPid > 0 &&
+              (v.reads > 1 || v.readerPid === v.wantPid),
+            "ok:true, reads>=1, readerPid===helperPid when reads===1 else positive int",
           )(off, reb),
         );
         checks.push(checkEqual("finish(token) 结构", shapePasteResult(off.finish), shapePasteResult(reb.finish)));
@@ -1064,7 +1140,9 @@ function buildScenarios(ctx) {
         const checks = [];
         checks.push(checkEqual("begin 结构", shapePasteResult(off.begin), shapePasteResult(reb.begin)));
         checks.push(checkEqual("markDispatched 结构", shapePasteResult(off.mark), shapePasteResult(reb.mark)));
-        checks.push(checkEqual("awaitRead 外部篡改返回结构", shapePasteResult(off.awaitRes), shapePasteResult(reb.awaitRes)));
+        checks.push(checkEqualPaste("awaitRead 外部篡改返回结构", off.awaitRes, reb.awaitRes, {
+          note: "refusedReads / unverifiedReads 仅类型保真（环境噪声），实际取值见 info",
+        }));
         checks.push(
           ...expectBoth(
             "awaitRead 返回 ok:false 且 error === \"pasteboard_changed_during_paste\"",
@@ -1090,7 +1168,7 @@ function buildScenarios(ctx) {
     // ③ 未派发拦截 + expectedReaderPid / unverifiedReads 防护
     {
       id: "S3-undispatched-and-pid-guard",
-      title: "未派发拦截（不调 markDispatched 拒返载荷）+ expectedReaderPid 失配与 OpenClipboard(NULL) 未验证读防护",
+      title: "未派发拦截（不调 markDispatched 拒返载荷）+ expectedReaderPid 失配（3b 全拒超时 / 3d 异 pid 读者被拒并计数 refusedReads>=1）与 OpenClipboard(NULL) 未验证读防护",
       async run({ host }) {
         // 3a: 未调 markDispatched 直接由外部子进程真读（按官方 4.0.0 实测：WM_RENDERFORMAT 拒返数据 ptr=0，未泄露载荷）
         await helper.request({ op: "writeText", text: "PRE_UNDISPATCHED_SENTINEL", useHwnd: true });
@@ -1163,7 +1241,60 @@ function buildScenarios(ctx) {
         const unverifiedText = unverifiedRead?.results?.[0]?.gotData ? decodeUtf16Z(b64ToU8(unverifiedRead.results[0].b64)).text : null;
         const verifiedText = verifiedRead?.results?.[0]?.gotData ? decodeUtf16Z(b64ToU8(verifiedRead.results[0].b64)).text : null;
 
+        // 3d: 异 pid 读者被拒并计数 + 随后合法读成功 —— refusedReads >= 1 的确定性可观测用例。
+        // 修复依据（W12+W13 r3 真机 rerun）：3b 把 expectedReaderPid 钉到不存在的 pid 999999，任何读者都非法 → 永远没有
+        // 合法读取；而官方仅在至少一次合法读取之后才把拒读计数拷入 awaitRead 返回包（3b 返回包 refusedReads 恒为 0，
+        // r3 四轮官方与我方 8/8 一致），因此 3b 无法对返回包断言 refusedReads >= 1。本子用例把 token 钉扎到主助手 pid，
+        // 由探针自己拉起的第二个外部助手进程（不同 pid、持真实 HWND）先读一次（必被拒并计数），再由主助手合法读一次，
+        // 使 refusedReads >= 1 在返回包里可观测——不依赖常驻监听进程（prl_cc.exe）是否恰好到来。
+        // 外部监听进程若也来读只会让计数更大（仍 > 0），故 > 0 口径是确定性的；取值原样记入 info。
+        const wrongPidThenValid = { performed: false, begin: null, mark: null, foreignOpenOk: false, foreignAttempts: 0, foreignGotData: null, foreignText: null, validText: null, awaitRes: null, finish: null, foreignHelper: null, setupError: null };
+        let foreignHelper = null;
+        let tokD = 0;
+        try {
+          foreignHelper = new WinClipboardHelper();
+          const finfo = await foreignHelper.start();
+          if (finfo.pid === helperPid) throw new Error("foreign helper pid collides with primary helper pid");
+          wrongPidThenValid.foreignHelper = { pid: finfo.pid, hwnd: finfo.hwnd };
+          wrongPidThenValid.begin = await call(host, "pasteboardBeginProvidedPaste", ["SECRET_WRONG_PID_THEN_VALID", "text", helperPid]);
+          tokD = wrongPidThenValid.begin.value?.ok === true ? wrongPidThenValid.begin.value.token : 0;
+          if (tokD > 0) {
+            wrongPidThenValid.mark = await call(host, "pasteboardMarkProvidedPasteDispatched", [tokD]);
+            const pD = call(host, "pasteboardAwaitProvidedRead", [tokD, 4000, 150, 200], 10000);
+            // 防御：后续夹具步骤抛错时 pD 不得成为未处理的 rejection（Node 默认会因 unhandledRejection 终止驱动进程）；
+            // 先挂 noop catch，正常路径仍由下方 await 取值。
+            pD.catch(() => {});
+            await sleep(60);
+            // 异 pid 读取：最多重试 3 次（剪贴板被别的进程短暂占用时 OpenRetry 会失败），成功打开即计一次拒读。
+            let foreignRead = null;
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+              wrongPidThenValid.foreignAttempts += 1;
+              foreignRead = await foreignHelper.request({ op: "readFormats", formats: [13], useHwnd: true }).catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
+              if (foreignRead?.ok) break;
+              await sleep(60);
+            }
+            wrongPidThenValid.foreignOpenOk = Boolean(foreignRead?.ok);
+            const fr = foreignRead?.results?.[0] ?? null;
+            wrongPidThenValid.foreignGotData = foreignRead?.ok ? Boolean(fr?.gotData) : null;
+            wrongPidThenValid.foreignText = fr?.gotData ? decodeUtf16Z(b64ToU8(fr.b64)).text : null;
+            if (foreignRead?.ok) {
+              await sleep(40);
+              const validRead = await helper.request({ op: "readFormats", formats: [13], useHwnd: true });
+              const vr = validRead?.results?.[0] ?? null;
+              wrongPidThenValid.validText = vr?.gotData ? decodeUtf16Z(b64ToU8(vr.b64)).text : null;
+              wrongPidThenValid.performed = true;
+            }
+            wrongPidThenValid.awaitRes = await pD;
+          }
+        } catch (err) {
+          wrongPidThenValid.setupError = String(err?.stack ?? err).slice(0, 400);
+        } finally {
+          wrongPidThenValid.finish = await safeFinish(host, tokD);
+          await foreignHelper?.close().catch(() => {});
+        }
+
         return {
+          helperPid,
           undispatched: { begin: beginA, preReadGotData: Boolean(preReadA?.results?.[0]?.gotData), preReadText: preReadTextA, awaitRes: awaitA, finish: finishA, afterText: afterTextA },
           wrongPid: { begin: beginB, mark: markB, readGotData: Boolean(wrongPidRead?.results?.[0]?.gotData), readText: wrongPidText, awaitRes: awaitB, finish: finishB },
           unverifiedThenValid: {
@@ -1176,10 +1307,12 @@ function buildScenarios(ctx) {
             awaitRes: awaitC,
             finish: finishC,
           },
+          wrongPidThenValid,
         };
       },
       compare(off, reb) {
         const checks = [];
+        // 计数口径：门禁一（未派发）在任何计数之前返回，3a 两个计数恒为 0 → 与外部进程无关，继续逐值精确（exact）。
         checks.push(checkEqual("未派发：外部读是否拿到载荷", [off.undispatched.preReadGotData, off.undispatched.preReadText], [reb.undispatched.preReadGotData, reb.undispatched.preReadText]));
         checks.push(
           ...expectBoth(
@@ -1189,7 +1322,11 @@ function buildScenarios(ctx) {
             "got:false, no secret leak",
           )(off, reb),
         );
-        checks.push(checkEqual("未派发：awaitRead 结构（含 reads / readsBeforeDispatch / error）", shapePasteResult(off.undispatched.awaitRes), shapePasteResult(reb.undispatched.awaitRes)));
+        checks.push(checkEqualPaste("未派发：awaitRead 结构（含 reads / readsBeforeDispatch / error）", off.undispatched.awaitRes, reb.undispatched.awaitRes, {
+          refused: "exact",
+          unverified: "exact",
+          note: "未派发拒返不递增任何计数（门禁一先于全部计数），refusedReads / unverifiedReads 逐值精确",
+        }));
         checks.push(
           ...expectBoth(
             "未派发：awaitRead 返 ok:false 且 reads === 0 且 error === \"pasteboard_read_timed_out\"",
@@ -1201,7 +1338,17 @@ function buildScenarios(ctx) {
         checks.push(checkInfo("未派发：readsBeforeDispatch 计数对照（官方 4.0.0 实测未派发拒返时不递增，返回 0）", off.undispatched.awaitRes?.value?.readsBeforeDispatch, reb.undispatched.awaitRes?.value?.readsBeforeDispatch));
         checks.push(checkEqual("未派发：finish 恢复原剪贴板", off.undispatched.afterText, reb.undispatched.afterText));
 
-        checks.push(checkEqual("wrongPid：外部读是否拿到载荷 + awaitRead 结构", [off.wrongPid.readGotData, off.wrongPid.readText, shapePasteResult(off.wrongPid.awaitRes)], [reb.wrongPid.readGotData, reb.wrongPid.readText, shapePasteResult(reb.wrongPid.awaitRes)]));
+        // 3b：expectedReaderPid 钉到不存在的 pid → 任何读者都非法、永远没有合法读取。官方仅在至少一次合法读取之后才把
+        // 拒读计数拷入 awaitRead 返回包，故此处返回包计数恒为 0（与外部进程是否嗅探无关）→ 逐值精确（exact）。
+        checks.push(
+          checkEqual(
+            "wrongPid：外部读是否拿到载荷 + awaitRead 结构",
+            [off.wrongPid.readGotData, off.wrongPid.readText, shapePasteResult(off.wrongPid.awaitRes, { refused: "exact", unverified: "exact" })],
+            [reb.wrongPid.readGotData, reb.wrongPid.readText, shapePasteResult(reb.wrongPid.awaitRes, { refused: "exact", unverified: "exact" })],
+            "无合法读取时返回包不携带拒读计数（refusedReads / unverifiedReads 逐值精确）",
+            { official: pasteCountersInfo(off.wrongPid.awaitRes), rebuilt: pasteCountersInfo(reb.wrongPid.awaitRes) },
+          ),
+        );
         checks.push(
           ...expectBoth(
             "wrongPid：拒返载荷且 awaitRead 超时（reads === 0）",
@@ -1210,12 +1357,27 @@ function buildScenarios(ctx) {
             "got:false, ok:false, reads===0, pasteboard_read_timed_out",
           )(off, reb),
         );
+        checks.push(
+          ...expectBoth(
+            "wrongPid：无合法读取 → 返回包 reads / readerPid / refusedReads / unverifiedReads 均为 0（官方仅在合法读取后才拷入计数）",
+            (s) => {
+              const v = s.wrongPid.awaitRes?.value ?? {};
+              return { reads: v.reads, readerPid: v.readerPid, refusedReads: v.refusedReads, unverifiedReads: v.unverifiedReads };
+            },
+            (v) => v.reads === 0 && v.readerPid === 0 && v.refusedReads === 0 && v.unverifiedReads === 0,
+            "reads===0, readerPid===0, refusedReads===0, unverifiedReads===0",
+          )(off, reb),
+        );
 
+        // 3c：未验证读（OpenClipboard(NULL)）由探针自己触发 → unverifiedReads >= 1 确定性严格断言；
+        // refusedReads 在本用例属环境噪声（监听进程随机嗅探）→ 仅类型保真，取值记入 info。
         checks.push(
           checkEqual(
             "unverified→valid：未验证读拒返 + 合法读拿到载荷 + awaitRead 结构（含 unverifiedReads）",
-            [off.unverifiedThenValid.unverifiedGotData, off.unverifiedThenValid.verifiedText, shapePasteResult(off.unverifiedThenValid.awaitRes)],
-            [reb.unverifiedThenValid.unverifiedGotData, reb.unverifiedThenValid.verifiedText, shapePasteResult(reb.unverifiedThenValid.awaitRes)],
+            [off.unverifiedThenValid.unverifiedGotData, off.unverifiedThenValid.verifiedText, shapePasteResult(off.unverifiedThenValid.awaitRes, { unverified: "gt0" })],
+            [reb.unverifiedThenValid.unverifiedGotData, reb.unverifiedThenValid.verifiedText, shapePasteResult(reb.unverifiedThenValid.awaitRes, { unverified: "gt0" })],
+            "unverifiedReads > 0 确定性；refusedReads 仅类型保真（环境噪声），实际取值见 info",
+            { official: pasteCountersInfo(off.unverifiedThenValid.awaitRes), rebuilt: pasteCountersInfo(reb.unverifiedThenValid.awaitRes) },
           ),
         );
         checks.push(
@@ -1232,6 +1394,62 @@ function buildScenarios(ctx) {
             "unvGot:false, verText:\"SECRET_UNVERIFIED\", ok:true, reads>=1, unvReads>=1",
           )(off, reb),
         );
+
+        // 3d：异 pid 读者（探针自己的第二个外部助手进程）被拒并计数，随后合法读成功 → refusedReads >= 1 确定性严格断言。
+        const d = (s) => (s && typeof s.wrongPidThenValid === "object" ? s.wrongPidThenValid : null);
+        const dReady = (s) => d(s)?.performed === true;
+        if (!d(off) && !d(reb)) {
+          // 旧版报告回放（无 3d 数据）：不伪造通过，仅记 INFO。
+          checks.push(checkInfo("wrongPid→valid：报告不含 3d 数据（探针 v1），未验证", null, null));
+        } else {
+          const oD = d(off) ?? {};
+          const rD = d(reb) ?? {};
+          const bothPerformed = oD.performed === true && rD.performed === true;
+          const dShape = (x) => [x.foreignOpenOk, x.foreignGotData, x.foreignText, x.validText, shapePasteResult(x.awaitRes, { refused: "gt0" }), shapePasteResult(x.finish)];
+          const dInfo = (x) => ({ helper: x.foreignHelper ?? null, attempts: x.foreignAttempts ?? null, setupError: x.setupError ?? null, await: pasteCountersInfo(x.awaitRes) });
+          // 两侧夹具都成立才是有效的结构等值比对；任一侧异 pid 读者未能打开剪贴板时只记 INFO（不伪造通过、不误判违约）。
+          checks.push(
+            bothPerformed
+              ? checkEqual(
+                  "wrongPid→valid：异 pid 读取结果 + 合法读文本 + awaitRead 结构（refusedReads > 0）+ finish 结构",
+                  dShape(oD),
+                  dShape(rD),
+                  "refusedReads > 0 由探针自己的异 pid 读取保证；实际取值（含监听进程带来的增量）见 info",
+                  { official: dInfo(oD), rebuilt: dInfo(rD) },
+                )
+              : checkInfo("wrongPid→valid：异 pid 读者夹具未成立（记 SKIPPED，不计 PASS/FAIL）", dInfo(oD), dInfo(rD)),
+          );
+          checks.push(
+            ...expectBoth(
+              "wrongPid→valid：异 pid 读者被拒返（未泄露 SECRET_WRONG_PID_THEN_VALID）",
+              (s) => ({ got: d(s)?.foreignGotData, text: d(s)?.foreignText }),
+              (v) => v.got === false && v.text === null,
+              "got:false, text:null",
+              dReady,
+            )(off, reb),
+          );
+          checks.push(
+            ...expectBoth(
+              "wrongPid→valid：随后合法读者读到精确载荷 \"SECRET_WRONG_PID_THEN_VALID\"",
+              (s) => d(s)?.validText,
+              (v) => v === "SECRET_WRONG_PID_THEN_VALID",
+              "\"SECRET_WRONG_PID_THEN_VALID\"",
+              dReady,
+            )(off, reb),
+          );
+          checks.push(
+            ...expectBoth(
+              "wrongPid→valid：awaitRead ok===true 且 reads>=1 且 refusedReads>=1 且 readerPid === 外部子进程 PID",
+              (s) => {
+                const v = d(s)?.awaitRes?.value ?? {};
+                return { ok: v.ok, reads: v.reads, refusedReads: v.refusedReads, readerPid: v.readerPid, wantPid: s.helperPid ?? helperPid, error: v.error };
+              },
+              (v) => v.ok === true && v.reads >= 1 && v.refusedReads >= 1 && v.readerPid === v.wantPid && v.error === null,
+              "ok:true, reads>=1, refusedReads>=1, readerPid===helperPid, error:null",
+              dReady,
+            )(off, reb),
+          );
+        }
         return checks;
       },
     },
@@ -1349,7 +1567,11 @@ function buildScenarios(ctx) {
         for (const fmt of ["text", "md", "html"]) {
           const o = off.formats[fmt];
           const r = reb.formats[fmt];
-          checks.push(checkEqual(`format="${fmt}": begin/mark/await/finish 结构`, [shapePasteResult(o.begin), shapePasteResult(o.mark), shapePasteResult(o.awaitRes), shapePasteResult(o.finish)], [shapePasteResult(r.begin), shapePasteResult(r.mark), shapePasteResult(r.awaitRes), shapePasteResult(r.finish)]));
+          // r3 真机假红现场（x64 首跑 md、arm64 首跑 html、arm64 rerun md+html、x64 rerun html）：常驻监听进程在某一侧的
+          // awaitRead 窗口内嗅探 → 该侧 refusedReads = 2、另一侧 = 0。这里 refusedReads / unverifiedReads 仅类型保真。
+          checks.push(checkEqualPaste(`format="${fmt}": begin/mark/await/finish 结构`, [o.begin, o.mark, o.awaitRes, o.finish], [r.begin, r.mark, r.awaitRes, r.finish], {
+            note: "refusedReads / unverifiedReads 仅类型保真（常驻剪贴板监听进程随机嗅探属环境噪声），实际取值见 info[2]",
+          }));
           checks.push(checkEqual(`format="${fmt}": 剪贴板可用格式槽（CF_UNICODETEXT / CF_HTML）`, { hasUnicode: o.hasUnicode, hasHtml: o.hasHtml }, { hasUnicode: r.hasUnicode, hasHtml: r.hasHtml }));
           checks.push(checkEqual(`format="${fmt}": CF_UNICODETEXT 逐字节内容 sha256 与文本`, o.unicode ? { text: o.unicode.text, sha256Content: o.unicode.sha256Content, contentBytes: o.unicode.contentBytes } : null, r.unicode ? { text: r.unicode.text, sha256Content: r.unicode.sha256Content, contentBytes: r.unicode.contentBytes } : null));
           checks.push(checkEqual(`format="${fmt}": CF_HTML 逐字节内容 sha256 与头部解析`, o.html, r.html));
@@ -1400,7 +1622,9 @@ function buildScenarios(ctx) {
             "promise_resolved: true",
           )(off, reb),
         );
-        checks.push(checkEqual("无读取超时 awaitRead 结构", shapePasteResult(off.timeout.awaitRes), shapePasteResult(reb.timeout.awaitRes)));
+        checks.push(checkEqualPaste("无读取超时 awaitRead 结构", off.timeout.awaitRes, reb.timeout.awaitRes, {
+          note: "refusedReads / unverifiedReads 仅类型保真（环境噪声），实际取值见 info",
+        }));
         checks.push(
           ...expectBoth(
             "无读取超时 → error === \"pasteboard_read_timed_out\"",
@@ -1616,6 +1840,49 @@ function runSelftest() {
     ],
   });
   assert(badRestore.allExact === false && badRestore.formats.emf.match === false, "compareMultiFormatRestore detects 1-byte EMF corruption");
+
+  // 4. 拒读计数口径（W12+W13 r3 真机假红回归）：复刻 r3 落盘里的 awaitRead 返回包——一侧 refusedReads=0、另一侧=2。
+  const packet = (refusedReads, unverifiedReads = 0) => ({
+    kind: "promise_resolved",
+    settledWithinTick: false,
+    errorName: null,
+    errorMessage: null,
+    value: { ok: true, reads: 1, readsBeforeDispatch: 0, holdMs: 318, readerPid: 2220, refusedReads, unverifiedReads, error: null },
+  });
+  const regularA = shapePasteResult(packet(0));
+  const regularB = shapePasteResult(packet(2));
+  assert(regularA.refusedReadsType === "number" && regularB.refusedReadsType === "number", "shapePasteResult regular mode keeps refusedReadsType==='number'");
+  assert(!("refusedReadsGt0" in regularA) && !("refusedReadsExact" in regularA), "shapePasteResult regular mode emits no boolean/exact refusedReads key");
+  assert(same(regularA, regularB), "regular mode: refusedReads 0 vs 2 (prl_cc noise) compares EQUAL");
+  assert(!same(shapePasteResult(packet(0), { refused: "gt0" }), shapePasteResult(packet(2), { refused: "gt0" })), "gt0 mode still distinguishes refusedReads 0 vs 2");
+  assert(!same(shapePasteResult(packet(0), { refused: "exact" }), shapePasteResult(packet(2), { refused: "exact" })), "exact mode still distinguishes refusedReads 0 vs 2");
+  assert(same(shapePasteResult(packet(0), { refused: "exact" }), shapePasteResult(packet(0), { refused: "exact" })), "exact mode: 0 vs 0 EQUAL (wrongPid no-legit-read packet)");
+  assert(
+    same(shapePasteResult(packet(1), { refused: "gt0" }), shapePasteResult(packet(3), { refused: "gt0" })),
+    "gt0 mode: 1 vs 3 EQUAL (deterministic foreign-pid read plus listener noise)",
+  );
+  // 类型保真不得吞掉真实漂移：缺键、非 number、键集变化仍判不等
+  const nonNumber = packet(0);
+  nonNumber.value.refusedReads = undefined;
+  assert(!same(shapePasteResult(packet(0)), shapePasteResult(nonNumber)), "regular mode: number vs undefined refusedReads DIFFERS");
+  const missingKey = packet(0);
+  delete missingKey.value.refusedReads;
+  assert(!same(shapePasteResult(packet(0)), shapePasteResult(missingKey)), "regular mode: missing refusedReads key DIFFERS (key set exact)");
+  const okFlip = packet(0);
+  okFlip.value.ok = false;
+  okFlip.value.error = "pasteboard_read_timed_out";
+  assert(!same(shapePasteResult(packet(0)), shapePasteResult(okFlip)), "regular mode: ok/error drift still DIFFERS");
+  const unvA = packet(0, 0);
+  const unvB = packet(0, 1);
+  assert(same(shapePasteResult(unvA), shapePasteResult(unvB)), "regular mode: unverifiedReads 0 vs 1 compares EQUAL (type only)");
+  assert(!same(shapePasteResult(unvA, { unverified: "gt0" }), shapePasteResult(unvB, { unverified: "gt0" })), "gt0 mode still distinguishes unverifiedReads 0 vs 1");
+  assert(pasteCountersInfo(packet(2)).refusedReads === 2 && pasteCountersInfo({ value: true }) === null, "pasteCountersInfo reports raw counters and null for non-packets");
+  // S1 首个合法读者判据：助手为唯一读者时必须等于助手 pid；出现额外合法读者时只要求正整数 pid
+  const s1Ok = (v) => v.ok === true && typeof v.reads === "number" && v.reads >= 1 && Number.isInteger(v.readerPid) && v.readerPid > 0 && (v.reads > 1 || v.readerPid === v.wantPid);
+  assert(s1Ok({ ok: true, reads: 1, readerPid: 2220, wantPid: 2220 }), "S1 readerPid: sole reader must equal helper pid");
+  assert(!s1Ok({ ok: true, reads: 1, readerPid: 4242, wantPid: 2220 }), "S1 readerPid: sole reader with foreign pid is rejected");
+  assert(s1Ok({ ok: true, reads: 2, readerPid: 4242, wantPid: 2220 }), "S1 readerPid: extra legit reader (reads>1) only needs positive pid");
+  assert(!s1Ok({ ok: true, reads: 2, readerPid: 0, wantPid: 2220 }), "S1 readerPid: zero readerPid is rejected even with extra readers");
   console.log("SELFTEST OK");
 }
 

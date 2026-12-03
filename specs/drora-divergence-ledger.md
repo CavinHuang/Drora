@@ -2183,4 +2183,49 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   3. 下载 `ax-native-win-rebuilt-{x64,arm64}` 至独立空目录，执行 `check-win-pe-baseline.mjs --stage=w13 --official <官方同架构>` 双端全项通过；
   4. Parallels Win11 24H2 ARM64 真机双架构（x64 Prism + arm64 原生）Session 1 验收：`probe-win-capture-composite.mjs`、`probe-win-clipboard-multiformat.mjs`、win97 全矩阵、env-cleanup 与 W11 基线逐项对照，确认闭合差异且零退化。
 
+### 落地与终验（2026-12-03，集成分支；台账 103）
+
+- **代码提交与 CI（首推 `279d5064e` → 3 轮真机对齐修复 `1406da7f5` / `c11a50cbb` / `ef1876d87`，终版 CI run `46995274360`）**：
+  - 最终代码提交 `ef1876d87` 的 CI run `46995274360`：**5 个 CUA 作业全绿**——`Win32 addon rebuild + parity (x64)` 与 `(arm64)`、`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain` 全部 `success`；两条 addon 轨通过 PE `--stage=w13` 静态门禁（非 CUA 作业若因父提交 `5cbe38e9f` 既有 `lucide-1.17.0.js` vendor 哈希失配失败，口径同台账 102）。
+  - **W12+W13 终版双架构产物（run `46995274360`）**：
+    - `x64`：`/tmp/zcode-official-400/ci-w1213-addon/x64-r3/ax_native_win.node`，**544,768 B**，sha256 `1170702d952d6bb9c10b1f9cef9b0e1c0233114176235b989b2e75394ce1085c`，PE Machine `0x8664`；`check-win-pe-baseline.mjs --arch x64 --stage=w13 --official <官方 ad498f44…>` **19/19 PASS**。
+    - `arm64`：`/tmp/zcode-official-400/ci-w1213-addon/arm64-r3/ax_native_win.node`，**648,192 B**，sha256 `60f7c72676236edcccef599cdc5fd8cb295ddec5be65c60be0c10763ed543ef4`，PE Machine `0xaa64`；`check-win-pe-baseline.mjs --arch arm64 --stage=w13 --official <官方 2a36eb15…>` **19/19 PASS**。
+- **Parallels Win11 24H2 ARM64 真机双架构 r3 实测收官（x64 Prism + arm64 原生，基线 JSON 位于 `/tmp/zcode-official-400/win-live/w1213-json/r3/`）**：
+  - `probe-win-capture-composite`（W12 专项）：双端 **11/11 场景、244/244 检查项全绿**；
+  - `probe-matrix-win97 --mode=diff`（全 97 导出）：双端 **84/97 MATCH / 13 DIFF**——W10 `16/16`、W11 `15/15`、W12 `8/8`（闭合原 `screenCaptureProbeWindows` 无名窗标题差异）、W13 `6/6` 全绿；剩余 13 项 DIFF 全部归属后续批次（W14 11 项 + W15 2 项），零退化；
+  - `win-broker-full-e2e`（干净桌面）：双端 **23/23 MATCH / 0 DIFF**；
+  - `probe-win-startup-state --compare`：双端 **Session 1 `30/30` + Session 0 `29/29`** 全绿；
+  - `probe-win-env-cleanup`：**8 组全部 `20/20`**（零崩溃零挂起）；
+  - `probe-win-clipboard-multiformat`（W13 专项）：唯一 1 条 `refusedReads` 假红（Parallels 常驻剪贴板同步进程 `prl_cc.exe` 随机窥探引发偶发 `refusedReads > 0`），经 rerun 复测证实 official 与 rebuilt 角色对称反转、属环境噪声而非实现差异；已在 W14d 探针（v2：常规场景改类型保真 + 原始数值写 `info`、新增 S3 3d 确定性异 pid 读者严格断言）一并收口，随台账 104 真机批次完成 5/5（93/93）复测闭环。
+
+## 台账 104：Windows `ax_native.node` W14——Surface 5 路归属、11 类名 54 格宿主矩阵、21 字段 `frameWindowContext`、双层防抢焦护盾、PostMessage/UIA 10 Worker 异步梯与 4s 看门狗（2026-12-03 登记）
+
+- **承接**：台账 103（W12+W13 收官，win97 双端 84/97 MATCH，剩余 13 DIFF 中 11 项归属 W14）；蓝图 `specs/win32-cua-4.0.0-native-alignment.md` §10（W14）。
+- **参照物（官方 4.0.0 发行包，本机 `check-win-pe-baseline.mjs --stage=w14 --official <同架构>` 实测）**：`win32-x64`（839,576 B / `ad498f44…`）与 `win32-arm64`（966,040 B / `2a36eb15…`）均 **19/19 PASS**——新增 6 个 W14 Win32 静态导入（`EnableWindow`、`GetMenuBarInfo`、`IsMenu`、`WindowFromPoint`、`AttachThreadInput`、`GetClassLongPtrW`，累计 21/21）与 10 个新具名 `SafeAsyncWorker`（累计 20/22），同时保持 `SHELL32.dll === 2`、`dwmapi.dll` 仅 `DwmFlush`、无 `dxgi` / `shcore` / `windowsapp` / `combase` 导入。本机负向校验：W12+W13 r3 x64 产物（`1170702d…`）在 `--stage=w14` 下 **16/18 FAIL**（缺 5 个 W14 API 与全部 10 个 W14 Worker），确认门禁有效。
+- **本仓四路并行实现摘要（零重叠文件边界；`binding.gyp` 与 macOS 实现零改动）**：
+  1. **W14a（`surface_menu_win.cc`、`ax_win_shared.h`、`ax_win_module.cc`、`specs/win32-cua-4.0.0-native-alignment.md` §10）**：
+     - **双层防抢焦 RAII 护盾与跨 TU 契约**：唯一声明在 `ax_win_shared.h`（`ScopedBackgroundFocusShield` / `RestoreAllFocusShields()` / `IsUwpOrWinUi3Window` / `IsChromiumTopWindow`）、唯一实现在 `surface_menu_win.cc`（引用计数 + 租约令牌 + 锁外逆序释放防跨线程 `WM_ENABLE` 死锁），并接入 `ax_win_module.cc` 的 `CleanupAddon` / `TeardownGlobalResources()` 第 [6] 步（规格 §1.2 B2 / §2.3）；
+     - **`classifyPostMessageDelivery`（11 类名 / 9 宿主 × 6 动作 = 54 格策略矩阵）**：移除历史误写前缀 `yChrome_WidgetWin_`，补齐 `zero-hwnd` / 非正数 / 非法实参同步返回 `false`、`2^64` 边界返 `{delivery:"dropped", host:"invalid_hwnd"}` 与 `wpf` 前台同根条件；
+     - **`frameWindowContext`（全 21 字段）**：17 顶层字段 + 4 嵌套 `input` 子键（键序对齐官方），包含 5 元组 `window_generation`、跨子线程最深 `focused_input_window_id`、`is_modal`、`GetMenuBarInfo(OBJID_CLIENT) + IsMenu` 与 UIA 双路 `is_menu`、仅菜单输出的 `menu_foreground_host_window_id`、条件输出的 `process_start_time` / `input`；
+     - **`enumerateSurfacesForFrame`（全量 Z-order `layer` / 12 过滤规则 / 5 路归属）**：首遍全量 `EnumWindows` 计算 0-based `layer` 并贯穿 `surfaces` 与 `independent_candidates`；按官方顺序执行 12 条过滤规则与 `#32768/#32770`/聚焦后代豁免，输出 5 路归属（`presentation_root` / `owner_chain` / `menu_thread_parent` / `uia_ancestor` / `parent_chain`）与同 exe 切分。
+  2. **W14b（`input_hook_win.cc`）**：
+     - 5 路 PostMessage 后台投递异步导出全部升级为具名 `SafeAsyncWorker`（`PostMessageClickWorker`、`PostMessageKeyWorker`、`PostMessageCharWorker`、`PostMessageScrollWorker`、`PostMessageDragWorker`），入口同步完成参数/启动态/句柄与边界校验（非法时同步返 `false` / `{ok:false, error}` 或抛 `TypeError`，绝不误包 Promise），执行期挂载 `ScopedBackgroundFocusShield` 并在点击误顶前台时经 `AttachThreadInput` 最多两轮还原前台，异常由 `SafeAsyncWorker::OnError` 统一结算 `{ok:false, error:"worker_failed"}`。
+  3. **W14c（`ax_win_uia.cc`）**：
+     - 5 路 UIA 异步导出全部升级为具名 `SafeAsyncWorker`（`ElementValueReadWorker`、`SetValueReadbackWorker`、`PatternCallWorker`、`HitTestInvokeWorker`、`AccelInvokeWorker`），引入 **4000ms 看门狗隔离框架（`RunWithUiaWatchdog`）**：独立 detached MTA 线程执行 UIA 调用，外层 libuv 线程最多等待 4s，超时即置取消标志返回且由 `shared_ptr` 保障残留线程安全释放 COM 指针；`HitTestInvokeWorker` 增加并发闸门并先校验 `windowId`/`pid`（闭合台账 101 假句柄误点桌面回收站副作用）；对齐 RichEdit / `selectText` / `performAction` 别名 / 未知 pattern 同步返回 `false` 与全部 11 项 W14 导出同步 vs Promise 返回形态。
+  4. **W14d（`probe-matrix-win97.mjs`、`probe-win-clipboard-multiformat.mjs`、新建 `probe-win-surface-host-matrix.mjs` 与 `probe-win-async-uia-postmessage.mjs`）**：
+     - `probe-matrix-win97.mjs` 扩充 W14 矩阵（`--check-catalog` 实测 97/97 导出、全目录 355 用例，较台账 103 的 255 新增 100 条）；
+     - `probe-win-clipboard-multiformat.mjs`（v2）收口 Parallels 剪贴板监听噪声导致的 `refusedReads` 假红（常规场景类型保真 + 原始计数写 `info`，新增 S3 3d 确定性异 pid 读者严格断言）；
+     - 新增 W14a 专项探针 `probe-win-surface-host-matrix.mjs`（M1 114 格宿主策略矩阵 + 前/后台 WPF 切换、M2 真实记事本 4 态 Surface/21 字段、M3 合成装饰链与模态框、M4 零残留）与 W14b+W14c 专项探针 `probe-win-async-uia-postmessage.mjs`（A1 后台防抢焦、A2 8s 假死窗 4s 看门狗隔离、A3 假句柄零副作用、A4 RichEdit / 动作别名 / 选区 / 快捷键 / PostMessage 真实写回）。
+- **CI 门禁升级**：`.github/workflows/ci.yml` 两条 addon 轨（x64 / arm64）的 PE 静态基线门禁由 `--stage w13` 升级为 **`--stage w14`**。
+- **依据**：`specs/win32-cua-4.0.0-native-alignment.md` §1.1–1.2、§2.3、§3.1、§10（官方 4.0.0 x64 反汇编锚点逐项核对）；官方 4.0.0 双架构二进制 `--stage=w14` 实测 19/19 PASS。
+- **下次同步注意**：
+  - `ScopedBackgroundFocusShield` / `RestoreAllFocusShields` 的唯一声明与实现分别在 `ax_win_shared.h` 与 `surface_menu_win.cc`，严禁在头文件引入可变静态状态或破坏锁外逆序恢复契约；
+  - `ax_win_uia.cc` 4s 看门狗隔离线程必须先在 MTA 线程内释放 COM 资源再置 `done`，严禁把跨线程 COM 指针留到外层析构；
+  - CI PE 门禁已升至 `--stage w14`（累计 21 API + 20/22 Worker、`SHELL32.dll === 2`、`dwmapi.dll` 仅 `DwmFlush`），不得回退；`binding.gyp` 第 57 行之后的 macOS targets 仍属禁区。
+- **验收计划**：
+  1. 本地干净工作区 `pnpm verify:pre-push` 通过后推送 `origin/main`；
+  2. GitHub Actions：5 个 CUA 作业（`Win32 addon rebuild + parity (x64)` / `(arm64)`、`CUA smoke + helper bundle`、`CLI bundle`、`macOS helper .app build chain`）全部 success，两条 addon 轨 MSBuild `0 Warning(s)` / `0 Error(s)`，CI PE 门禁 `--stage=w14` 通过，x64 轨 Parity 57/57、矩阵 0 差、Fork chain E2E 双模式 PASS（既有主线 `lucide-1.17.0.js` 非 CUA 红点口径同台账 102/103）；
+  3. 下载 `ax-native-win-rebuilt-{x64,arm64}` 至 `/tmp/zcode-official-400/ci-w14-addon/{x64,arm64}/`，执行 `check-win-pe-baseline.mjs --stage=w14 --official <官方同架构>` 双架构全项通过，并 ff-only 同步主检出；
+  4. Parallels Win11 24H2 ARM64 真机双架构 Session 1 验收：`probe-win-surface-host-matrix.mjs`、`probe-win-async-uia-postmessage.mjs`、`probe-win-clipboard-multiformat.mjs`（v2 5/5 93/93 复测）、`probe-matrix-win97.mjs`（预期收敛 W14 11 项 DIFF 至 95/97）、`win-broker-full-e2e` 与 `probe-win-env-cleanup`。
+
 

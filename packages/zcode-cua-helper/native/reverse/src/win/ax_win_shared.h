@@ -383,6 +383,50 @@ Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active);
 // 置 *out_skip = true 并返回空对象；空标题输出 null，main 以 win_pid == fg_pid 判定。
 Napi::Object BuildWindowObject(Napi::Env env, HWND hwnd, uint32_t index, bool* out_skip);
 
+// —— W14 双层防抢焦 RAII 护盾跨 TU 契约（唯一声明，唯一实现在 surface_menu_win.cc） ——
+// 官方锚点：Layer 1 WS_EX_NOACTIVATE 0x180073db0 / 0x180073f70 / 0x180073bc0；
+// Layer 2 EnableWindow(FALSE) 0x180074240 / 0x180074400 / 0x180074070；
+// 宿主识别 0x180073390 (IsUwpOrWinUi3Window) / 0x180073580 (IsChromiumTopWindow)。
+// 原因与依据：后台 PostMessage 与异步 UIA 动作在不切前台前提下需要防止目标窗触发激活，
+// 两层均按 HWND 独立引用计数并用单调租约令牌隔离并发卸载/HWND 复用，析构按「先 Layer 2
+// 后 Layer 1」逆序恢复；env 卸载经 RestoreAllFocusShields()（spec B2 防御性回收）兜底。
+class ScopedBackgroundFocusShield {
+ public:
+  // allow_disable_enable=false 对应官方 Layer 1 独立护盾（0x180073db0，仅置 WS_EX_NOACTIVATE，
+  // 供 PostMessage Key/Char/Scroll/Drag 等在 UWP/Chromium 上也不叠加 EnableWindow(FALSE) 的场景使用）；
+  // allow_disable_enable=true（默认，保持与 W14c 既有调用点兼容）在满足 force_disable_enable 或
+  // UWP/WinUI3/Chromium 顶层窗时叠加 Layer 2 EnableWindow(FALSE)（0x180074240）。
+  explicit ScopedBackgroundFocusShield(HWND root_hwnd, bool force_disable_enable = false,
+                                       bool allow_disable_enable = true);
+  ~ScopedBackgroundFocusShield();
+  ScopedBackgroundFocusShield(const ScopedBackgroundFocusShield&) = delete;
+  ScopedBackgroundFocusShield& operator=(const ScopedBackgroundFocusShield&) = delete;
+
+ private:
+  HWND root_hwnd_ = nullptr;
+  bool applied_noactivate_ = false;
+  bool applied_disable_ = false;
+  uint64_t noactivate_token_ = 0;
+  uint64_t disable_token_ = 0;
+};
+void RestoreAllFocusShields();
+bool IsUwpOrWinUi3Window(HWND hwnd);
+bool IsChromiumTopWindow(HWND hwnd);
+
+// —— W14 Surface / 菜单 / 窗口身份代次共享辅助（供 W14/W15 windowsOperationScene 复用） ——
+// 官方 0x18000b6f0：按 (pid, tid, owner, visible, processCreationFiletime) 5 元组追踪窗口身份代次。
+uint32_t QueryWindowIdentityGeneration(HWND hwnd);
+// 官方 0x180016c00：跨主线程与子窗线程收集 GetGUIThreadInfo.hwndFocus，返回最深祖先深度的聚焦子窗。
+HWND FocusedInputWindowOf(HWND hwnd);
+// 官方 0x180014e40：菜单弹出窗反查前台宿主根窗（GetGUIThreadInfo.hwndMenuOwner → GW_OWNER 链≤8 → UIA RawViewWalker≤64）。
+HWND FindMenuForegroundHostWindow(HWND menu_hwnd);
+// 官方 0x180023b60（enumerateSurfacesForFrame 与 windowsOperationScene 0x18002a960 共用）：
+// 6 个系统装饰类名精确匹配（SysShadow / Ghost / tooltips_class32 / #32769 / #32771 / #32772）。
+bool IsSystemSurfaceClass(const std::wstring& class_name);
+// 官方 0x180023cc0（enumerateSurfacesForFrame 与 windowsOperationScene 0x18002a960 共用）：
+// 目标窗所属线程的 GetGUIThreadInfo.hwndFocus 其 GA_ROOT 等于该窗时返回 true。
+bool HasFocusedDescendantInWindow(HWND hwnd);
+
 // ax_win_uia.cc
 // 借出 UIA 单例的独立持有引用（清理钩子释放全局引用后，调用方已取得的 ComPtr 仍存活）。
 ComPtr<IUIAutomation> AcquireUia();

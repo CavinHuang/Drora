@@ -2,10 +2,19 @@
 
 #include "ax_win_shared.h"
 
+#include <oleauto.h>
+
 #include <cctype>
+#include <climits>
+#include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 namespace ax_win {
 
@@ -127,6 +136,8 @@ BOOL AbsoluteMove(double x, double y) {
   return SetTaggedCursorPos(static_cast<int>(x), static_cast<int>(y));
 }
 
+// {ok:false, error:"<code>"}：官方 5 个 PostMessage* 导出入口的同步拒绝对象
+// （Click 0x18003e471 / Key、Scroll、Drag 经 0x180038380 / Char 0x180036fc0）。
 Napi::Object PmError(Napi::Env env, const char* err) {
   auto obj = Napi::Object::New(env);
   obj.Set("ok", Napi::Boolean::New(env, false));
@@ -134,50 +145,404 @@ Napi::Object PmError(Napi::Env env, const char* err) {
   return obj;
 }
 
-Napi::Object PmOk(Napi::Env env) {
+// ============================================================================
+// PostMessage 5 路公共设施（W14b，逐分支对齐官方 4.0.0 x64 反汇编）
+// ============================================================================
+
+// —— 官方 .rdata 错误码字面量（0x1800ac920..0x1800aca48）——
+constexpr char kPmInvalidTarget[] = "invalid_target";
+constexpr char kPmRefused[] = "refused";
+constexpr char kPmInvalidCoordinates[] = "invalid_coordinates";
+constexpr char kPmInvalidButton[] = "invalid_button";
+constexpr char kPmInvalidChord[] = "invalid_chord";
+constexpr char kPmInvalidDirection[] = "invalid_direction";
+constexpr char kPmInvalidAmount[] = "invalid_amount";
+constexpr char kPmEmptyText[] = "empty_text";
+constexpr char kPmScreenToClientFailed[] = "screen_to_client_failed";
+constexpr char kPmOutOfRange[] = "out_of_range";
+constexpr char kPmFocusMissing[] = "focus_missing";
+constexpr char kPmMenuHitMismatch[] = "menu_hit_mismatch";
+constexpr char kPmForeignChild[] = "foreign_child";
+constexpr char kPmFailed[] = "failed";
+constexpr char kPmPossiblyFailed[] = "possibly_failed";
+constexpr char kPmPossiblyFailedTargetChanged[] = "possibly_failed_target_changed";
+constexpr char kPmWorkerFailed[] = "worker_failed";
+
+// Worker 线程内的投递结论（官方 run 函数的 {bool ok; std::string error} 返回结构）。
+struct PostOutcome {
+  bool ok = false;
+  std::string error;
+};
+
+// 官方 OnOK（Click 0x180016690、Char/Scroll 0x180017cd0、Key 0x180019160、Drag 0x18001b200）：
+// Promise 以普通对象结算——ok 取执行结论，error 仅在非空时挂载；绝不 reject。
+Napi::Object BuildPostOutcomeObject(Napi::Env env, const PostOutcome& outcome) {
   auto obj = Napi::Object::New(env);
-  obj.Set("ok", Napi::Boolean::New(env, true));
+  obj.Set("ok", Napi::Boolean::New(env, outcome.ok));
+  if (!outcome.error.empty()) {
+    obj.Set("error", Napi::String::New(env, outcome.error));
+  }
   return obj;
 }
 
-bool PmValidWindow(const Napi::CallbackInfo& info, size_t idx, HWND* out) {
-  if (idx >= info.Length() || !IsFiniteInt(info[idx])) {
-    *out = nullptr;
+// —— 入口同步校验（官方 Key 0x180037e8a..0x180037f22、Scroll 0x18003887d..0x180038918 同构）——
+// 数值形态：有限（指数位 != 0x7ff）、整值（取整后自等）、> 0、<= upper；常量 0x1800afe18 = 2^64，
+// 0x1800afe00 = 2^32-1。
+constexpr double kPmMaxWindowId = 18446744073709551616.0;
+constexpr double kPmMaxPid = 4294967295.0;
+
+bool PmIdInRange(double v, double upper) {
+  return std::isfinite(v) && std::trunc(v) == v && v > 0.0 && v <= upper;
+}
+
+// 官方 cvttsd2si + 2^63 修正（0x180037f41..0x180037f6b）的语义等价实现：避免 C++ 对越界 double
+// 直接转 uint64 的未定义行为（windowId == 2^64 时官方结果为 0）。
+uint64_t PmU64OfIntegral(double v) {
+  const double kTwoPow63 = 9223372036854775808.0;
+  if (v >= kTwoPow63) {
+    const double low = v - kTwoPow63;
+    return low >= kTwoPow63 ? 0u : (static_cast<uint64_t>(low) | 0x8000000000000000ull);
+  }
+  return static_cast<uint64_t>(v);
+}
+
+HWND PmHwndOf(double window_id) {
+  return reinterpret_cast<HWND>(static_cast<uintptr_t>(PmU64OfIntegral(window_id)));
+}
+
+DWORD PmPidOf(double pid) { return static_cast<DWORD>(PmU64OfIntegral(pid)); }
+
+// 修复：Win32 GetWindowThreadProcessId 返回值为线程 ID（TID），进程 ID（PID）通过第二出参返回。
+DWORD PmWindowPid(HWND hwnd) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  return pid;
+}
+
+// Key / Char / Scroll / Drag 入口（Key 0x180037f95..0x180037ffc）：句柄非空、IsWindow、属主 pid 一致、
+// 可见，且 exstyle & (WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW) != WS_EX_TOOLWINDOW（纯工具窗拒投）。
+bool PmTargetEntryValid(HWND hwnd, DWORD pid) {
+  if (!hwnd || !IsWindow(hwnd)) return false;
+  if (PmWindowPid(hwnd) != pid) return false;
+  if (!IsWindowVisible(hwnd)) return false;
+  const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+  return (static_cast<ULONG_PTR>(ex) & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW;
+}
+
+// Click 入口（0x18003e113..0x18003e16f）：句柄非空、IsWindow、属主 pid 一致、可见，且必须自身即根窗口；
+// 无 exstyle 约束。
+bool PmClickTargetEntryValid(HWND hwnd, DWORD pid) {
+  if (!hwnd || !IsWindow(hwnd)) return false;
+  if (PmWindowPid(hwnd) != pid) return false;
+  if (!IsWindowVisible(hwnd)) return false;
+  return GetAncestor(hwnd, GA_ROOT) == hwnd;
+}
+
+// Worker 线程内的目标复验（各 run 函数入口与收尾，如 0x18001537c..0x1800153b5、0x180015b20..0x180015b5c）：
+// 仅要求句柄非空、IsWindow、属主 pid 一致。
+bool PmTargetAlive(HWND hwnd, DWORD pid) {
+  return hwnd && IsWindow(hwnd) && PmWindowPid(hwnd) == pid;
+}
+
+// 官方 UIPI 相对提权门禁（0x1800153bb..0x180015451）：取窗口属主 pid → OpenProcess(
+// PROCESS_QUERY_LIMITED_INFORMATION) 读目标完整性 RID，再读自身 RID；任一步失败或 targetRid > selfRid
+// 即 refused（UIPI：低完整性进程向更高完整性窗口投递会被系统静默丢弃）。
+// 自身 RID 优先复用 W11 的 g_self_integrity_rid（InitModule 已读取），未读到时按官方现读自身令牌。
+bool PmUipiRefused(DWORD pid) {
+  DWORD self_rid = g_self_integrity_rid.load(std::memory_order_acquire);
+  if (!g_self_integrity_queried.load(std::memory_order_acquire) &&
+      !QueryProcessIntegrityRid(GetCurrentProcess(), &self_rid)) {
+    return true;
+  }
+  DWORD target_rid = 0;
+  return !QueryPidIntegrityRid(pid, &target_rid) || target_rid > self_rid;
+}
+
+// —— per-window 串行队列（官方 0x180015040 / 0x1800151d0）——
+// 以目标根 HWND 为键的进程级登记表：全局互斥量保护查表，队列内 mutex + 条件变量 + busy 标志实现
+// 「同一窗口同一时刻只有一个投递在途」，避免并发消息交错；登记项不随窗口销毁回收（官方同）。
+struct PmWindowQueue {
+  std::mutex mutex;
+  std::condition_variable wake;
+  bool busy = false;
+};
+
+std::mutex g_pm_queue_mutex;
+std::unordered_map<HWND, std::shared_ptr<PmWindowQueue>> g_pm_queues;
+
+std::shared_ptr<PmWindowQueue> AcquirePmWindowQueue(HWND root) {
+  std::lock_guard<std::mutex> lock(g_pm_queue_mutex);
+  std::shared_ptr<PmWindowQueue>& slot = g_pm_queues[root];
+  if (!slot) slot = std::make_shared<PmWindowQueue>();
+  return slot;
+}
+
+class ScopedPmWindowQueue {
+ public:
+  explicit ScopedPmWindowQueue(HWND hwnd)
+      : queue_(AcquirePmWindowQueue(hwnd ? GetAncestor(hwnd, GA_ROOT) : nullptr)) {
+    std::unique_lock<std::mutex> lock(queue_->mutex);
+    queue_->wake.wait(lock, [this] { return !queue_->busy; });
+    queue_->busy = true;
+  }
+  ~ScopedPmWindowQueue() {
+    {
+      std::lock_guard<std::mutex> lock(queue_->mutex);
+      queue_->busy = false;
+    }
+    queue_->wake.notify_all();
+  }
+  ScopedPmWindowQueue(const ScopedPmWindowQueue&) = delete;
+  ScopedPmWindowQueue& operator=(const ScopedPmWindowQueue&) = delete;
+
+ private:
+  std::shared_ptr<PmWindowQueue> queue_;
+};
+
+// 官方等待形态（如 0x180015a53..0x180015a9d）：以 GetTickCount64 轮询、单次 Sleep <= 10ms，
+// 关停标志（官方 0x1800c6070）置位即提前返回，避免 env 清理期间工作线程久睡。
+void PmWait(DWORD ms) {
+  const ULONGLONG deadline = GetTickCount64() + ms;
+  for (;;) {
+    if (g_shutting_down.load(std::memory_order_acquire)) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now >= deadline) return;
+    const ULONGLONG remaining = deadline - now;
+    Sleep(static_cast<DWORD>(remaining > 10 ? 10 : remaining));
+  }
+}
+
+// 官方各 run 函数逐条 PostMessageW 并以返回值驱动 sentCount 状态机。本工程约定（spec
+// win32-cua §284 / 台账 D1）：每次实际送达即 MarkMutation()——官方此处的送达记录是光标叠加层回放
+// （0x18005fba0 族，受 ZCODE_CUA_CURSOR_OVERLAY 门控）而非序号，g_mutation_sequence 只写不读，
+// 不改变任何对外形态。
+bool PmPost(HWND target, UINT msg, WPARAM wp, LPARAM lp) {
+  const BOOL posted = PostMessageW(target, msg, wp, lp);
+  if (posted) MarkMutation();
+  return posted != FALSE;
+}
+
+LPARAM PmMakeLParam(LONG x, LONG y) {
+  const UINT low_x = static_cast<UINT16>(x);
+  const UINT low_y = static_cast<UINT16>(y);
+  return static_cast<LPARAM>((low_y << 16) | low_x);
+}
+
+bool PmInInt16Range(LONG v) {
+  return (static_cast<uint32_t>(v) + 0x8000u) <= 0xffffu;
+}
+
+// 官方坐标取整与范围校验（Click 0x180015457..0x1800154d6、Drag 0x18001a136..0x18001a238）：
+// round 后须落在 [INT32_MIN, INT32_MAX]。
+bool PmRoundCoord(double v, LONG* out) {
+  if (!std::isfinite(v)) return false;
+  const double r = std::round(v);
+  if (r < -2147483648.0 || r > 2147483647.0) return false;
+  *out = static_cast<LONG>(r);
+  return true;
+}
+
+// 投递收尾复验（Click 0x180015b20、Char 0x18001778d、Key 0x180018aaf、Scroll 0x180019944、
+// Drag 0x18001aa20）：消息已全部送达后目标失效 → ok:true + possibly_failed_target_changed。
+PostOutcome PmFinish(PostOutcome out, HWND hwnd, DWORD pid) {
+  out.ok = true;
+  if (!PmTargetAlive(hwnd, pid)) out.error = kPmPossiblyFailedTargetChanged;
+  return out;
+}
+
+// 官方 0x180016c00：枚举 hwnd 全部子孙的线程 id，逐线程 GetGUIThreadInfo 取 hwndFocus，仅接受
+// 「是 hwnd 本身或其后代」的焦点窗，取树深最大者（同深取先到者）；无焦点窗返回 nullptr。
+struct PmChildThreadIds {
+  std::vector<DWORD> tids;
+};
+
+BOOL CALLBACK PmCollectChildThreadIds(HWND child, LPARAM lp) {
+  auto* ctx = reinterpret_cast<PmChildThreadIds*>(lp);
+  ctx->tids.push_back(GetWindowThreadProcessId(child, nullptr));
+  return TRUE;
+}
+
+HWND FindFocusTarget(HWND hwnd) {
+  if (!hwnd || !IsWindow(hwnd)) return nullptr;
+  PmChildThreadIds ctx;
+  ctx.tids.push_back(GetWindowThreadProcessId(hwnd, nullptr));
+  EnumChildWindows(hwnd, PmCollectChildThreadIds, reinterpret_cast<LPARAM>(&ctx));
+  HWND best = nullptr;
+  int best_depth = -1;
+  for (DWORD tid : ctx.tids) {
+    GUITHREADINFO gti{};
+    gti.cbSize = sizeof(gti);
+    if (!GetGUIThreadInfo(tid, &gti)) continue;
+    const HWND focus = gti.hwndFocus;
+    if (!focus) continue;
+    if (focus != hwnd && !IsChild(hwnd, focus)) continue;
+    int depth = 0;
+    HWND cur = focus;
+    while (cur != hwnd && depth < 0x40) {
+      depth++;
+      cur = GetAncestor(cur, GA_PARENT);
+      if (!cur) break;
+    }
+    if (depth > best_depth) {
+      best_depth = depth;
+      best = focus;
+    }
+  }
+  return best;
+}
+
+// 官方 0x1800144f0：自根窗口起沿 ChildWindowFromPointEx 逐层下探（最多 16 层）解析点击落点子窗。
+// 任一层 ScreenToClient 失败 → screen_to_client_failed；客户区坐标越出 int16 → out_of_range；
+// 命中非根窗口后代（外来子窗）→ foreign_child。
+bool ResolveClickTarget(HWND root, POINT pt, HWND* out_target, POINT* out_client,
+                        std::string* out_error) {
+  HWND cur = root;
+  if (!ScreenToClient(cur, &pt)) {
+    *out_error = kPmScreenToClientFailed;
     return false;
   }
-  double raw = info[idx].As<Napi::Number>().DoubleValue();
-  HWND h = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<int64_t>(raw)));
-  *out = (h && IsWindow(h)) ? h : nullptr;
-  return h != nullptr;
-}
-
-HWND FocusedChildTarget(HWND root) {
-  DWORD tid = GetWindowThreadProcessId(root, nullptr);
-  GUITHREADINFO gti{};
-  gti.cbSize = sizeof(gti);
-  if (!GetGUIThreadInfo(tid, &gti) || !gti.hwndFocus) return nullptr;
-  HWND f = gti.hwndFocus;
-  if (f == root || GetAncestor(f, GA_ROOT) == root) return f;
-  return root;
-}
-
-HWND ChildAtScreenPoint(HWND root, POINT screenPt, POINT* outClientPt) {
-  HWND cur = root;
+  if (!PmInInt16Range(pt.x) || !PmInInt16Range(pt.y)) {
+    *out_error = kPmOutOfRange;
+    return false;
+  }
   for (int depth = 0; depth < 16; depth++) {
-    POINT cpt = screenPt;
-    ScreenToClient(cur, &cpt);
-    HWND child = ChildWindowFromPointEx(
-        cur, cpt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
-    if (!child || child == cur) {
-      if (outClientPt) *outClientPt = cpt;
-      return cur;
+    const HWND child = ChildWindowFromPointEx(
+        cur, pt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+    if (!child || child == cur) break;
+    if (!IsChild(root, child)) {
+      *out_error = kPmForeignChild;
+      return false;
+    }
+    if (!ScreenToClient(child, &pt)) {
+      *out_error = kPmScreenToClientFailed;
+      return false;
+    }
+    if (!PmInInt16Range(pt.x) || !PmInInt16Range(pt.y)) {
+      *out_error = kPmOutOfRange;
+      return false;
     }
     cur = child;
   }
-  POINT cpt = screenPt;
-  ScreenToClient(cur, &cpt);
-  if (outClientPt) *outClientPt = cpt;
-  return cur;
+  *out_target = cur;
+  *out_client = pt;
+  return true;
+}
+
+// 官方 0x1800146a0：按钮名小写化后精确匹配 left / right / middle；空串按 left；其余 invalid_button。
+struct PmMouseButton {
+  UINT down = 0;
+  UINT up = 0;
+  UINT dbl_clk = 0;
+  WPARAM wparam = 0;
+};
+
+bool ParsePmMouseButton(const std::string& button, PmMouseButton* out) {
+  std::string name;
+  name.reserve(button.size());
+  for (char raw : button) {
+    const unsigned char c = static_cast<unsigned char>(raw);
+    // 官方仅把 'A'..'Z' 加 0x20（0x180014734..0x180014741），其余字节原样保留。
+    const unsigned char lowered =
+        (c >= static_cast<unsigned char>('A') && c <= static_cast<unsigned char>('Z'))
+            ? static_cast<unsigned char>(c + 0x20u)
+            : c;
+    name.push_back(static_cast<char>(lowered));
+  }
+  if (name.empty() || name == "left") {
+    *out = {WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, MK_LBUTTON};
+    return true;
+  }
+  if (name == "right") {
+    *out = {WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, MK_RBUTTON};
+    return true;
+  }
+  if (name == "middle") {
+    *out = {WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK, MK_MBUTTON};
+    return true;
+  }
+  return false;
+}
+
+// 官方原生菜单弹窗判定（0x180014a50 / 0x180014d50 / Click run 0x1800157f2）：以 OBJID_CLIENT（-4）调用
+// GetMenuBarInfo 且 hMenu 为有效菜单（修复：误用 OBJID_MENU(-3) 会将带顶部菜单栏的经典 Win32 窗如记事本
+// 错判为菜单宿主，引发跳过护盾/menu_hit_mismatch/屏幕坐标错投）。
+bool PmHasNativeMenuBar(HWND hwnd) {
+  MENUBARINFO mbi{};
+  mbi.cbSize = sizeof(mbi);
+  return GetMenuBarInfo(hwnd, static_cast<LONG>(OBJID_CLIENT), 0, &mbi) && mbi.hMenu &&
+                 IsMenu(mbi.hMenu);
+}
+
+// 官方 0x18000b8f0：菜单元素按 RuntimeId 在 hwnd 子树内可被定位，即菜单确属该窗口。
+bool PmMenuElementBelongsToWindow(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* menu_el) {
+  SAFEARRAY* runtime_id = nullptr;
+  if (FAILED(menu_el->GetRuntimeId(&runtime_id)) || !runtime_id) return false;
+  bool same = false;
+  VARIANT var{};
+  var.vt = VT_ARRAY | VT_I4;
+  var.parray = runtime_id;
+  ComPtr<IUIAutomationCondition> cond;
+  ComPtr<IUIAutomationElement> win_el;
+  ComPtr<IUIAutomationElement> found;
+  if (SUCCEEDED(uia->CreatePropertyCondition(UIA_RuntimeIdPropertyId, var, cond.Put())) && cond) {
+    if (SUCCEEDED(uia->ElementFromHandle(hwnd, win_el.Put())) && win_el) {
+      if (SUCCEEDED(win_el->FindFirst(TreeScope_Subtree, cond.Get(), found.Put())) && found) {
+        BOOL equal = FALSE;
+        if (SUCCEEDED(uia->CompareElements(found.Get(), menu_el, &equal))) same = equal != FALSE;
+      }
+    }
+  }
+  SafeArrayDestroy(runtime_id);
+  return same;
+}
+
+// 官方 0x180014ad0（0x180014c9c..0x180014cbc）：根元素 ControlType 为 MenuBar / Menu 即菜单宿主；为
+// Group / Pane 时在后代中查第一个 MenuBar|Menu 元素，要求 root_rect 非空且与 menu_rect 相等（EqualRect），
+// 并确属该窗口（修复：此前误写成 menu_rect 严格内缩且 !EqualRect，与官方语义相反）。
+bool PmIsMenuLikeElement(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* el) {
+  CONTROLTYPEID type = 0;
+  if (FAILED(el->get_CurrentControlType(&type))) return false;
+  if (type == UIA_MenuBarControlTypeId || type == UIA_MenuControlTypeId) return true;
+  if (type != UIA_PaneControlTypeId && type != UIA_GroupControlTypeId) return false;
+  ComPtr<IUIAutomationCondition> menu_bar_cond;
+  ComPtr<IUIAutomationCondition> menu_cond;
+  ComPtr<IUIAutomationCondition> or_cond;
+  ComPtr<IUIAutomationElement> menu_el;
+  bool result = false;
+  VARIANT bar_var{};
+  bar_var.vt = VT_I4;
+  bar_var.lVal = UIA_MenuBarControlTypeId;
+  VARIANT menu_var{};
+  menu_var.vt = VT_I4;
+  menu_var.lVal = UIA_MenuControlTypeId;
+  if (SUCCEEDED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, bar_var, menu_bar_cond.Put())) &&
+      menu_bar_cond &&
+      SUCCEEDED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, menu_var, menu_cond.Put())) &&
+      menu_cond &&
+      SUCCEEDED(uia->CreateOrCondition(menu_bar_cond.Get(), menu_cond.Get(), or_cond.Put())) && or_cond &&
+      SUCCEEDED(el->FindFirst(TreeScope_Descendants, or_cond.Get(), menu_el.Put())) && menu_el) {
+    RECT root_rect{};
+    RECT menu_rect{};
+    if (SUCCEEDED(el->get_CurrentBoundingRectangle(&root_rect)) &&
+        SUCCEEDED(menu_el->get_CurrentBoundingRectangle(&menu_rect)) && root_rect.right > root_rect.left &&
+        root_rect.bottom > root_rect.top && EqualRect(&root_rect, &menu_rect) != FALSE) {
+      result = PmMenuElementBelongsToWindow(uia, hwnd, menu_el.Get());
+    }
+  }
+  return result;
+}
+
+// 官方 0x180014d50（Click 入口同步预判，结论随 Worker 入队）：原生菜单栏窗口，或 UIA 暴露菜单栏的
+// 菜单宿主窗口。此类窗口的后台点击以屏幕坐标投递并须逐击校验 WindowFromPoint（menu_hit_mismatch），
+// 且不挂焦点护盾（菜单宿主依赖真实命中，禁用/NOACTIVATE 会破坏其命中路由）。
+bool PmIsMenuHostWindow(HWND hwnd) {
+  if (!hwnd) return false;
+  if (PmHasNativeMenuBar(hwnd)) return true;
+  const ComPtr<IUIAutomation> uia = AcquireUia();
+  if (!uia) return false;
+  ComPtr<IUIAutomationElement> el;
+  if (FAILED(uia->ElementFromHandle(hwnd, el.Put())) || !el) return false;
+  return PmIsMenuLikeElement(uia.Get(), hwnd, el.Get());
 }
 
 Napi::Object SceneWindowEntry(Napi::Env env, HWND hwnd) {
@@ -608,214 +973,707 @@ Napi::Value HasActiveInputHolds(const Napi::CallbackInfo& info) {
 }
 
 // ============================================================================
-// PostMessage 5 路后台投递导出
+// PostMessage 5 路后台投递导出（W14b）
+//
+// 官方形态（x64 反汇编实证）：5 个导出入口在入队前完成全部同步校验，拒绝时**同步返回**普通值——
+// 启动态未就绪 → false（布尔）；实参形态不符 → TypeError；Click 的数值越界 → false；其余句柄/数值/
+// 文本/数量/坐标非法 → {ok:false, error}。仅当校验全部通过才构造具名 AsyncWorker 并返回 Promise，
+// Worker 以 {ok, error?} 结算（绝不 reject），异常由 SafeAsyncWorker 隔离后经 OnError 结算为
+// {ok:false, error:"worker_failed"}。
 // ============================================================================
 
-Napi::Value PostMessageScrollAsync(const Napi::CallbackInfo& info) {
-  Napi::Env env = info.Env();
-  if (info.Length() < 4 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2]) ||
-      !IsNum(info[3])) {
-    return TypeErrorThrow(env,
-                          "postMessageScrollAsync(windowId, pid, direction, amount) expects "
-                          "numbers, a direction string, and an amount");
-  }
-  auto deferred = Napi::Promise::Deferred::New(env);
+namespace {
+
+// 5 个 Worker 的公共骨架：持 Promise::Deferred，OnOK 以执行结论结算，OnError 结算 worker_failed
+// （官方 Click 0x1800168a0 / Char、Scroll 0x180017ee0 / Key 0x180019370 / Drag 0x18001b410）。
+class PostMessageWorkerBase : public SafeAsyncWorker {
+ public:
+  PostMessageWorkerBase(Napi::Env env, const char* resource_name)
+      : SafeAsyncWorker(env, resource_name), deferred_(Napi::Promise::Deferred::New(env)) {}
+
+  Napi::Promise Promise() const { return deferred_.Promise(); }
+
+  void OnOK() override { deferred_.Resolve(BuildPostOutcomeObject(Env(), outcome_)); }
+
+  void OnError(const Napi::Error&) override { deferred_.Resolve(PmError(Env(), kPmWorkerFailed)); }
+
+ protected:
+  PostOutcome outcome_;
+
+ private:
+  Napi::Promise::Deferred deferred_;
+};
+
+// —— Click ——
+struct PmClickArgs {
   HWND hwnd = nullptr;
-  if (!PmValidWindow(info, 0, &hwnd) || !hwnd) {
-    deferred.Resolve(PmError(env, "invalid_target"));
-    return deferred.Promise();
+  DWORD pid = 0;
+  double x = 0.0;
+  double y = 0.0;
+  std::string button;
+  int clicks = 0;
+  bool menu_host = false;
+};
+
+// 官方 0x180015b62..0x180015f6b：后台点击把目标根窗顶到了前台、而投递前前台并非它时，最多两轮把
+// 前台还原为投递前窗口——目标线程与自身不同且可 AttachThreadInput 时附着后 SetForegroundWindow 再解附，
+// 否则直接 SetForegroundWindow。
+void PmRestoreForeground(HWND root, HWND foreground_before) {
+  const HWND current_root = GetAncestor(root, GA_ROOT);
+  const HWND target_root = current_root ? current_root : root;
+  if (!foreground_before || foreground_before == target_root) return;
+  if (GetForegroundWindow() != target_root) return;
+  const DWORD self_tid = GetCurrentThreadId();
+  for (int attempt = 0; attempt < 2; attempt++) {
+    // 第二轮前等 12ms（0x180015ba0..0x180015bec），给首轮 SetForegroundWindow 生效时间。
+    if (attempt > 0) PmWait(12);
+    const HWND current = GetForegroundWindow();
+    DWORD current_tid = current ? GetWindowThreadProcessId(current, nullptr) : self_tid;
+    if (current_tid != 0 && current_tid != self_tid &&
+        AttachThreadInput(self_tid, current_tid, TRUE)) {
+      SetForegroundWindow(foreground_before);
+      AttachThreadInput(self_tid, current_tid, FALSE);
+      continue;
+    }
+    SetForegroundWindow(foreground_before);
   }
-  std::string dir = info[2].As<Napi::String>().Utf8Value();
-  UINT msg = WM_VSCROLL;
-  WPARAM wp = SB_LINEDOWN;
-  if (dir == "down") {
-    msg = WM_VSCROLL;
-    wp = SB_LINEDOWN;
-  } else if (dir == "up") {
+}
+
+// 官方 PostMessageClickWorker::Execute（0x180015280）。
+PostOutcome RunPostMessageClick(const PmClickArgs& args) {
+  PostOutcome out;
+  ScopedPmWindowQueue queue(args.hwnd);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.error = kPmInvalidTarget;
+    return out;
+  }
+  if (PmUipiRefused(PmWindowPid(args.hwnd))) {
+    out.error = kPmRefused;
+    return out;
+  }
+  POINT screen{};
+  if (!PmRoundCoord(args.x, &screen.x) || !PmRoundCoord(args.y, &screen.y)) {
+    out.error = kPmInvalidCoordinates;
+    return out;
+  }
+  // 菜单宿主守卫（0x1800154df..0x180015518）：须可见，且屏幕落点 WindowFromPoint 的根窗口即目标。
+  const auto menu_hit_mismatch = [&]() {
+    if (!IsWindowVisible(args.hwnd)) return true;
+    const HWND hit = WindowFromPoint(screen);
+    return !hit || GetAncestor(hit, GA_ROOT) != args.hwnd;
+  };
+  if (args.menu_host && menu_hit_mismatch()) {
+    out.error = kPmMenuHitMismatch;
+    return out;
+  }
+  HWND target = nullptr;
+  POINT client{};
+  if (!ResolveClickTarget(args.hwnd, screen, &target, &client, &out.error)) return out;
+  PmMouseButton mb{};
+  if (!ParsePmMouseButton(args.button, &mb)) {
+    out.error = kPmInvalidButton;
+    return out;
+  }
+  // 双层防抢焦护盾：官方对普通窗口同时挂 WS_EX_NOACTIVATE 层（0x180073db0）与强制 EnableWindow 层
+  // （0x180074240，force=true），菜单宿主窗口不挂。
+  ScopedBackgroundFocusShield focus_shield(args.menu_host ? nullptr : args.hwnd, true);
+  const HWND foreground_before = GetForegroundWindow();
+  // 官方 0x1800157ad..0x1800157c9：clicks >= 2 且落点窗口类具备 CS_DBLCLKS 时，奇数击改发 WM_xBUTTONDBLCLK。
+  const bool double_click =
+      args.clicks >= 2 && (GetClassLongPtrW(target, GCL_STYLE) & CS_DBLCLKS) != 0;
+  // 菜单宿主且确有原生菜单栏时以屏幕坐标投递（菜单栏属非客户区），否则用落点子窗客户区坐标。
+  const POINT pos = (args.menu_host && PmHasNativeMenuBar(args.hwnd)) ? screen : client;
+  const LPARAM lp = PmMakeLParam(pos.x, pos.y);
+  if (!PmPost(target, WM_MOUSEMOVE, 0, lp)) {
+    out.error = kPmFailed;
+    return out;
+  }
+  int sent = 0;
+  for (int i = 0; i < args.clicks; i++) {
+    // 每击前重验（0x180015973..0x1800159f6）：目标失效或落点已不再命中 → 按已送达击数结算。
+    if (args.menu_host &&
+        (!PmTargetAlive(args.hwnd, args.pid) || !IsWindowVisible(args.hwnd) || menu_hit_mismatch())) {
+      out.ok = sent > 0;
+      out.error = sent > 0 ? kPmPossiblyFailedTargetChanged : kPmMenuHitMismatch;
+      return out;
+    }
+    const UINT msg = (double_click && (i % 2 == 1)) ? mb.dbl_clk : mb.down;
+    if (!PmPost(target, msg, mb.wparam, lp)) {
+      out.ok = sent > 0;
+      out.error = sent > 0 ? kPmPossiblyFailed : kPmFailed;
+      return out;
+    }
+    PmWait(35);
+    if (!PmPost(target, mb.up, 0, lp)) {
+      out.ok = true;
+      out.error = kPmPossiblyFailed;
+      return out;
+    }
+    sent++;
+  }
+  PmWait(50);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.ok = true;
+    out.error = kPmPossiblyFailedTargetChanged;
+    return out;
+  }
+  PmRestoreForeground(args.hwnd, foreground_before);
+  out.ok = true;
+  return out;
+}
+
+class PostMessageClickWorker final : public PostMessageWorkerBase {
+ public:
+  PostMessageClickWorker(Napi::Env env, PmClickArgs args)
+      : PostMessageWorkerBase(env, "PostMessageClickWorker"), args_(std::move(args)) {}
+
+ protected:
+  void ExecuteImpl() override { outcome_ = RunPostMessageClick(args_); }
+
+ private:
+  PmClickArgs args_;
+};
+
+// —— Key ——
+constexpr WORD kPmVkRangeFirst = 0x21;
+constexpr WORD kPmVkRangeHigh = 0x90;
+constexpr uint64_t kPmExtMaskModifier = 0x8000000000018ffull;  // 官方 0x1800185d2 / 0x18001a1d
+constexpr uint64_t kPmExtMaskMain = 0x8000000000038ffull;      // 官方 0x180018653 / 0x1800188d0
+constexpr uint32_t kPmExtMaskHighRange = 0x280001u;           // 官方 0x1800185f3 / 0x1800186b3
+
+// 官方扩展键判定：低段 (vk - 0x21) <= 0x3b 查位图，高段 (vk - 0x90) <= 0x15 查位图（均按 16 位无符号比较）。
+bool PmIsExtendedKey(WORD vk, uint64_t low_mask) {
+  const uint32_t low_index = static_cast<uint16_t>(vk - kPmVkRangeFirst);
+  if (low_index <= 0x3b && ((low_mask >> low_index) & 1u) != 0) return true;
+  const uint32_t high_index = static_cast<uint16_t>(vk - kPmVkRangeHigh);
+  return high_index <= 0x15 && ((kPmExtMaskHighRange >> high_index) & 1u) != 0;
+}
+
+// 官方 WM_KEYDOWN lParam：1 | (扫描码 << 16) | (扩展键 ? 1<<24 : 0)；WM_KEYUP 再或 0xC0000000。
+// 不补发 WM_CHAR——记事本 Edit 自行把回车翻译为换行，补发会造成双换行（W9b 实证）。
+LPARAM PmKeyDownLParam(WORD vk, bool modifier_phase) {
+  const UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+  const bool extended = (modifier_phase && vk == VK_DELETE) ||
+                        PmIsExtendedKey(vk, modifier_phase ? kPmExtMaskModifier : kPmExtMaskMain);
+  return (static_cast<LPARAM>(static_cast<UINT>(scan) << 16)) |
+         static_cast<LPARAM>(extended ? 0x01000001u : 0x00000001u);
+}
+
+LPARAM PmKeyUpLParam(WORD vk, bool modifier_phase) {
+  return PmKeyDownLParam(vk, modifier_phase) | static_cast<LPARAM>(0xC0000000u);
+}
+
+struct PmKeyArgs {
+  HWND hwnd = nullptr;
+  DWORD pid = 0;
+  std::string chord;
+};
+
+// 官方 PostMessageKeyWorker::Execute（0x1800181a0）。
+PostOutcome RunPostMessageKey(const PmKeyArgs& args) {
+  PostOutcome out;
+  ScopedPmWindowQueue queue(args.hwnd);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.error = kPmInvalidTarget;
+    return out;
+  }
+  if (PmUipiRefused(PmWindowPid(args.hwnd))) {
+    out.error = kPmRefused;
+    return out;
+  }
+  // 官方 0x180012230 + 0x18001836c..0x1800183cb：和弦按 '+' 拆 token 逐个转 VK，任一 token 非法即作废；
+  // 且必须包含至少一个非修饰主键——纯修饰键和弦（如 "shift"、"ctrl+shift"）在官方 r15==r14 直接跳
+  // 0x180018d5b 返回 invalid_chord（修复：此前把修饰键提升为主键导致 win97 与官方基线失配）。
+  const std::optional<AxChord> parsed = ParseChord(args.chord);
+  if (!parsed || parsed->keys.empty()) {
+    out.error = kPmInvalidChord;
+    return out;
+  }
+  // 官方 0x18001835b..0x18001845f：主键取最后一个非修饰键，修饰键按原序先按下后逆序释放。
+  const WORD main_vk = parsed->keys.back();
+  const std::vector<WORD>& mods = parsed->modifiers;
+  // 含 Alt（VK_MENU / VK_LMENU / VK_RMENU）时改发 WM_SYSKEYDOWN / WM_SYSKEYUP（0x180018465..0x1800184ad）。
+  bool has_alt = false;
+  for (WORD vk : mods) {
+    if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU) has_alt = true;
+  }
+  const UINT down_msg = has_alt ? WM_SYSKEYDOWN : WM_KEYDOWN;
+  const UINT up_msg = has_alt ? WM_SYSKEYUP : WM_KEYUP;
+  // 官方 0x1800184bb → 0x180073db0：仅挂 Layer 1（WS_EX_NOACTIVATE），不挂 Layer 2 EnableWindow。
+  ScopedBackgroundFocusShield focus_shield(args.hwnd, false, false);
+  const HWND target = FindFocusTarget(args.hwnd);
+  if (!target) {
+    out.error = kPmFocusMissing;
+    return out;
+  }
+  bool sent = false;
+  for (WORD vk : mods) {
+    if (!PmPost(target, down_msg, vk, PmKeyDownLParam(vk, true))) {
+      out.ok = sent;
+      out.error = sent ? kPmPossiblyFailed : kPmFailed;
+      return out;
+    }
+    sent = true;
+  }
+  if (!PmPost(target, down_msg, main_vk, PmKeyDownLParam(main_vk, false))) {
+    out.ok = sent;
+    out.error = sent ? kPmPossiblyFailed : kPmFailed;
+    return out;
+  }
+  PmWait(4);
+  if (!PmPost(target, up_msg, main_vk, PmKeyUpLParam(main_vk, false))) {
+    out.ok = true;
+    out.error = kPmPossiblyFailed;
+    return out;
+  }
+  for (auto it = mods.rbegin(); it != mods.rend(); ++it) {
+    if (!PmPost(target, up_msg, *it, PmKeyUpLParam(*it, true))) {
+      out.ok = true;
+      out.error = kPmPossiblyFailed;
+      return out;
+    }
+  }
+  PmWait(40);
+  return PmFinish(out, args.hwnd, args.pid);
+}
+
+class PostMessageKeyWorker final : public PostMessageWorkerBase {
+ public:
+  PostMessageKeyWorker(Napi::Env env, PmKeyArgs args)
+      : PostMessageWorkerBase(env, "PostMessageKeyWorker"), args_(std::move(args)) {}
+
+ protected:
+  void ExecuteImpl() override { outcome_ = RunPostMessageKey(args_); }
+
+ private:
+  PmKeyArgs args_;
+};
+
+// —— Char ——
+struct PmCharArgs {
+  HWND hwnd = nullptr;
+  DWORD pid = 0;
+  std::string text;
+  HWND element_host = nullptr;
+};
+
+// 官方 PostMessageCharWorker::Execute（0x180016e20）。
+PostOutcome RunPostMessageChar(const PmCharArgs& args) {
+  PostOutcome out;
+  if (args.text.empty()) {
+    out.error = kPmEmptyText;
+    return out;
+  }
+  ScopedPmWindowQueue queue(args.hwnd);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.error = kPmInvalidTarget;
+    return out;
+  }
+  if (PmUipiRefused(PmWindowPid(args.hwnd))) {
+    out.error = kPmRefused;
+    return out;
+  }
+  // 官方 0x180017021..0x18001714a：MultiByteToWideChar(CP_UTF8) 两段式转换，失败 → failed。
+  if (args.text.size() > static_cast<size_t>(INT_MAX)) {
+    out.error = kPmFailed;
+    return out;
+  }
+  const int utf8_len = static_cast<int>(args.text.size());
+  const int wide_len = MultiByteToWideChar(CP_UTF8, 0, args.text.data(), utf8_len, nullptr, 0);
+  if (wide_len <= 0) {
+    out.error = kPmFailed;
+    return out;
+  }
+  std::wstring wide(static_cast<size_t>(wide_len), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, args.text.data(), utf8_len, wide.data(), wide_len);
+  // 官方 0x180017186 → 0x180073db0：仅挂 Layer 1（WS_EX_NOACTIVATE），不挂 Layer 2 EnableWindow。
+  ScopedBackgroundFocusShield focus_shield(args.hwnd, false, false);
+  // 目标取焦点子窗；无焦点窗时回落到 elementRef 元素宿主窗口（0x18001718c..0x1800171af）。
+  HWND target = FindFocusTarget(args.hwnd);
+  if (!target) target = args.element_host;
+  if (!target) {
+    out.error = kPmFocusMissing;
+    return out;
+  }
+  // 官方 0x180017320..0x1800174a2：普通字符发 WM_CHAR(ch, 1)；'\r' / '\n' 改发回车键
+  // WM_KEYDOWN(VK_RETURN, 1) → 4ms → WM_KEYUP(VK_RETURN, 0xC0000001)（不发 WM_CHAR(13)），
+  // 紧随 '\r' 之后的 '\n' 跳过（CRLF 记一次回车）；遇内嵌 NUL 即停。
+  bool sent = false;
+  bool prev_cr = false;
+  for (wchar_t ch : wide) {
+    if (ch == L'\0') break;
+    if (ch == L'\n' && prev_cr) {
+      prev_cr = false;
+      continue;
+    }
+    prev_cr = ch == L'\r';
+    if (ch == L'\r' || ch == L'\n') {
+      if (!PmPost(target, WM_KEYDOWN, VK_RETURN, 1)) {
+        out.ok = sent;
+        out.error = sent ? kPmPossiblyFailed : kPmFailed;
+        return out;
+      }
+      PmWait(4);
+      if (!PmPost(target, WM_KEYUP, VK_RETURN, static_cast<LPARAM>(0xC0000001u))) {
+        out.ok = sent;
+        out.error = sent ? kPmPossiblyFailed : kPmFailed;
+        return out;
+      }
+      sent = true;
+      PmWait(24);
+    } else {
+      if (!PmPost(target, WM_CHAR, static_cast<WPARAM>(ch), 1)) {
+        out.ok = sent;
+        out.error = sent ? kPmPossiblyFailed : kPmFailed;
+        return out;
+      }
+      sent = true;
+      PmWait(4);
+    }
+  }
+  PmWait(40);
+  return PmFinish(out, args.hwnd, args.pid);
+}
+
+class PostMessageCharWorker final : public PostMessageWorkerBase {
+ public:
+  PostMessageCharWorker(Napi::Env env, PmCharArgs args)
+      : PostMessageWorkerBase(env, "PostMessageCharWorker"), args_(std::move(args)) {}
+
+ protected:
+  void ExecuteImpl() override { outcome_ = RunPostMessageChar(args_); }
+
+ private:
+  PmCharArgs args_;
+};
+
+// —— Scroll ——
+struct PmScrollArgs {
+  HWND hwnd = nullptr;
+  DWORD pid = 0;
+  std::string direction;
+  int amount = 0;
+};
+
+// 官方 PostMessageScrollWorker::Execute（0x180019620）。
+PostOutcome RunPostMessageScroll(const PmScrollArgs& args) {
+  PostOutcome out;
+  ScopedPmWindowQueue queue(args.hwnd);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.error = kPmInvalidTarget;
+    return out;
+  }
+  if (PmUipiRefused(PmWindowPid(args.hwnd))) {
+    out.error = kPmRefused;
+    return out;
+  }
+  // 官方 0x1800197c6..0x180019866：方向区分大小写精确匹配；行级滚动直接投给传入窗口。
+  UINT msg = 0;
+  WPARAM wp = 0;
+  if (args.direction == "up") {
     msg = WM_VSCROLL;
     wp = SB_LINEUP;
-  } else if (dir == "left") {
+  } else if (args.direction == "down") {
+    msg = WM_VSCROLL;
+    wp = SB_LINEDOWN;
+  } else if (args.direction == "left") {
     msg = WM_HSCROLL;
     wp = SB_LINELEFT;
-  } else if (dir == "right") {
+  } else if (args.direction == "right") {
     msg = WM_HSCROLL;
     wp = SB_LINERIGHT;
   } else {
-    deferred.Resolve(PmError(env, "invalid_direction"));
-    return deferred.Promise();
+    out.error = kPmInvalidDirection;
+    return out;
   }
-  HWND target = FocusedChildTarget(hwnd);
-  if (!target) target = hwnd;
-  int amount = info[3].As<Napi::Number>().Int32Value();
-  for (int i = 0; i < (amount > 0 ? amount : 1); i++) PostMessageW(target, msg, wp, 0);
-  deferred.Resolve(PmOk(env));
-  return deferred.Promise();
+  // 官方 0x180019876 → 0x180073db0：仅挂 Layer 1（WS_EX_NOACTIVATE），不挂 Layer 2 EnableWindow。
+  ScopedBackgroundFocusShield focus_shield(args.hwnd, false, false);
+  bool sent = false;
+  for (int i = 0; i < args.amount; i++) {
+    if (i > 0) PmWait(30);
+    if (!PmPost(args.hwnd, msg, wp, 0)) {
+      out.ok = sent;
+      out.error = sent ? kPmPossiblyFailed : kPmFailed;
+      return out;
+    }
+    sent = true;
+  }
+  PmWait(50);
+  return PmFinish(out, args.hwnd, args.pid);
+}
+
+class PostMessageScrollWorker final : public PostMessageWorkerBase {
+ public:
+  PostMessageScrollWorker(Napi::Env env, PmScrollArgs args)
+      : PostMessageWorkerBase(env, "PostMessageScrollWorker"), args_(std::move(args)) {}
+
+ protected:
+  void ExecuteImpl() override { outcome_ = RunPostMessageScroll(args_); }
+
+ private:
+  PmScrollArgs args_;
+};
+
+// —— Drag ——
+struct PmDragArgs {
+  HWND hwnd = nullptr;
+  DWORD pid = 0;
+  double from_x = 0.0;
+  double from_y = 0.0;
+  double to_x = 0.0;
+  double to_y = 0.0;
+};
+
+// 官方 PostMessageDragWorker::Execute（0x180019f40）。恒为左键拖拽。
+PostOutcome RunPostMessageDrag(const PmDragArgs& args) {
+  PostOutcome out;
+  ScopedPmWindowQueue queue(args.hwnd);
+  if (!PmTargetAlive(args.hwnd, args.pid)) {
+    out.error = kPmInvalidTarget;
+    return out;
+  }
+  if (PmUipiRefused(PmWindowPid(args.hwnd))) {
+    out.error = kPmRefused;
+    return out;
+  }
+  POINT from{};
+  POINT to{};
+  if (!PmRoundCoord(args.from_x, &from.x) || !PmRoundCoord(args.from_y, &from.y) ||
+      !PmRoundCoord(args.to_x, &to.x) || !PmRoundCoord(args.to_y, &to.y)) {
+    out.error = kPmInvalidCoordinates;
+    return out;
+  }
+  HWND target = nullptr;
+  POINT client_from{};
+  if (!ResolveClickTarget(args.hwnd, from, &target, &client_from, &out.error)) return out;
+  POINT client_to = to;
+  // 官方 0x18001a38b..0x18001a3d2：终点换算到同一落点子窗，失败或越出 int16 → out_of_range。
+  if (!ScreenToClient(target, &client_to) || !PmInInt16Range(client_to.x) ||
+      !PmInInt16Range(client_to.y)) {
+    out.error = kPmOutOfRange;
+    return out;
+  }
+  PmMouseButton mb{};
+  if (!ParsePmMouseButton("left", &mb)) {
+    out.error = kPmInvalidButton;
+    return out;
+  }
+  // 官方 0x18001a513 → 0x180073db0：仅挂 Layer 1（WS_EX_NOACTIVATE），不挂 Layer 2 EnableWindow。
+  ScopedBackgroundFocusShield focus_shield(args.hwnd, false, false);
+  const LPARAM lp_from = PmMakeLParam(client_from.x, client_from.y);
+  const LPARAM lp_to = PmMakeLParam(client_to.x, client_to.y);
+  if (!PmPost(target, WM_MOUSEMOVE, 0, lp_from)) {
+    out.error = kPmFailed;
+    return out;
+  }
+  if (!PmPost(target, mb.down, mb.wparam, lp_from)) {
+    out.ok = true;
+    out.error = kPmPossiblyFailed;
+    return out;
+  }
+  PmWait(35);
+  // 官方 0x18001a750..0x18001a8ec：12 步线性插值，每步坐标 = 起点 + round((终点 - 起点) * step / 12)
+  // （按落点子窗客户区坐标计算），步间 25ms。
+  constexpr int kDragSteps = 12;
+  for (int step = 1; step <= kDragSteps; step++) {
+    const double t = static_cast<double>(step) / static_cast<double>(kDragSteps);
+    const LONG x = static_cast<LONG>(static_cast<double>(client_from.x) +
+                                     std::round(static_cast<double>(client_to.x - client_from.x) * t));
+    const LONG y = static_cast<LONG>(static_cast<double>(client_from.y) +
+                                     std::round(static_cast<double>(client_to.y - client_from.y) * t));
+    if (!PmPost(target, WM_MOUSEMOVE, mb.wparam, PmMakeLParam(x, y))) {
+      out.ok = true;
+      out.error = kPmPossiblyFailed;
+      return out;
+    }
+    PmWait(25);
+  }
+  if (!PmPost(target, mb.up, 0, lp_to)) {
+    out.ok = true;
+    out.error = kPmPossiblyFailed;
+    return out;
+  }
+  PmWait(50);
+  return PmFinish(out, args.hwnd, args.pid);
+}
+
+class PostMessageDragWorker final : public PostMessageWorkerBase {
+ public:
+  PostMessageDragWorker(Napi::Env env, PmDragArgs args)
+      : PostMessageWorkerBase(env, "PostMessageDragWorker"), args_(std::move(args)) {}
+
+ protected:
+  void ExecuteImpl() override { outcome_ = RunPostMessageDrag(args_); }
+
+ private:
+  PmDragArgs args_;
+};
+
+}  // namespace
+
+Napi::Value PostMessageClickAsync(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  // 官方 0x18003db49：启动态门禁（g_uia && g_startup_ok）先于实参校验，未就绪同步返回 false。
+  if (!IsUiaReady()) return Napi::Boolean::New(env, false);
+  if (info.Length() < 6 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) || !IsNum(info[3]) ||
+      !IsStr(info[4]) || !IsNum(info[5])) {
+    return TypeErrorThrow(env,
+                          "postMessageClickAsync(windowId, pid, x, y, button, clicks) expects "
+                          "numbers, a button string, and a click count");
+  }
+  const double window_id = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_value = info[1].As<Napi::Number>().DoubleValue();
+  PmClickArgs args;
+  args.x = info[2].As<Napi::Number>().DoubleValue();
+  args.y = info[3].As<Napi::Number>().DoubleValue();
+  args.button = info[4].As<Napi::String>().Utf8Value();
+  const double clicks = info[5].As<Napi::Number>().DoubleValue();
+  // 官方 0x18003deab..0x18003dfd8：windowId / pid 须为合法标识；x、y 仅须有限；clicks 须为 1..3 的整值，
+  // 任一不满足同步返回 false（而非 invalid_target 对象）。
+  if (!PmIdInRange(window_id, kPmMaxWindowId) || !PmIdInRange(pid_value, kPmMaxPid) ||
+      !std::isfinite(args.x) || !std::isfinite(args.y) || !std::isfinite(clicks) ||
+      std::trunc(clicks) != clicks || clicks < 1.0 || clicks > 3.0) {
+    return Napi::Boolean::New(env, false);
+  }
+  args.hwnd = PmHwndOf(window_id);
+  args.pid = PmPidOf(pid_value);
+  args.clicks = static_cast<int>(clicks);
+  if (!PmClickTargetEntryValid(args.hwnd, args.pid)) return PmError(env, kPmInvalidTarget);
+  args.menu_host = PmIsMenuHostWindow(args.hwnd);
+  auto* worker = new PostMessageClickWorker(env, std::move(args));
+  Napi::Promise promise = worker->Promise();
+  worker->Queue();
+  return promise;
 }
 
 Napi::Value PostMessageKeyAsync(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return Napi::Boolean::New(env, false);
   if (info.Length() < 3 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
                           "postMessageKeyAsync(windowId, pid, chord) expects numbers and a string");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  HWND hwnd = nullptr;
-  if (!PmValidWindow(info, 0, &hwnd) || !hwnd) {
-    deferred.Resolve(PmError(env, "invalid_target"));
-    return deferred.Promise();
+  const double window_id = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_value = info[1].As<Napi::Number>().DoubleValue();
+  // 官方 0x180037e8a..0x180037f22：标识非法同步返回 invalid_target 对象。
+  if (!PmIdInRange(window_id, kPmMaxWindowId) || !PmIdInRange(pid_value, kPmMaxPid)) {
+    return PmError(env, kPmInvalidTarget);
   }
-  HWND target = FocusedChildTarget(hwnd);
-  if (!target) {
-    deferred.Resolve(PmError(env, "focus_missing"));
-    return deferred.Promise();
-  }
-  std::string chord = info[2].As<Napi::String>().Utf8Value();
-  std::string low;
-  low.reserve(chord.size());
-  for (unsigned char ch : chord) low.push_back(static_cast<char>(std::tolower(ch)));
-  size_t plus = low.rfind('+');
-  std::string key = (plus != std::string::npos) ? low.substr(plus + 1) : low;
-  UINT vk = 0;
-  if (key.size() == 1 && std::isalnum(static_cast<unsigned char>(key[0]))) {
-    vk = static_cast<UINT>(std::toupper(static_cast<unsigned char>(key[0])));
-  } else if (key == "enter" || key == "return") {
-    vk = VK_RETURN;
-  } else if (key == "tab") {
-    vk = VK_TAB;
-  } else if (key == "escape" || key == "esc") {
-    vk = VK_ESCAPE;
-  } else if (key == "space") {
-    vk = VK_SPACE;
-  } else if (key == "backspace") {
-    vk = VK_BACK;
-  } else if (key == "delete" || key == "del") {
-    vk = VK_DELETE;
-  } else if (key == "insert") {
-    vk = VK_INSERT;
-  } else if (key == "home") {
-    vk = VK_HOME;
-  } else if (key == "end") {
-    vk = VK_END;
-  } else if (key == "pageup") {
-    vk = VK_PRIOR;
-  } else if (key == "pagedown") {
-    vk = VK_NEXT;
-  } else if (key == "up" || key == "arrowup") {
-    vk = VK_UP;
-  } else if (key == "down" || key == "arrowdown") {
-    vk = VK_DOWN;
-  } else if (key == "left" || key == "arrowleft") {
-    vk = VK_LEFT;
-  } else if (key == "right" || key == "arrowright") {
-    vk = VK_RIGHT;
-  } else if (key.size() >= 2 && key[0] == 'f') {
-    int fn = std::atoi(key.c_str() + 1);
-    if (fn >= 1 && fn <= 24) vk = static_cast<UINT>(VK_F1 + (fn - 1));
-  }
-  if (!vk) {
-    deferred.Resolve(PmError(env, "invalid_key"));
-    return deferred.Promise();
-  }
-  UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
-  LPARAM lpDown = 1 | (static_cast<LPARAM>(scan) << 16);
-  LPARAM lpUp = 1 | (static_cast<LPARAM>(scan) << 16) | (static_cast<LPARAM>(1) << 30) |
-                (static_cast<LPARAM>(1) << 31);
-  // W9b 实证：仅发 WM_KEYDOWN + WM_KEYUP，禁止补发 WM_CHAR 避免 Notepad Edit Enter 双换行。
-  PostMessageW(target, WM_KEYDOWN, vk, lpDown);
-  PostMessageW(target, WM_KEYUP, vk, lpUp);
-  deferred.Resolve(PmOk(env));
-  return deferred.Promise();
+  PmKeyArgs args;
+  args.hwnd = PmHwndOf(window_id);
+  args.pid = PmPidOf(pid_value);
+  if (!PmTargetEntryValid(args.hwnd, args.pid)) return PmError(env, kPmInvalidTarget);
+  args.chord = info[2].As<Napi::String>().Utf8Value();
+  auto* worker = new PostMessageKeyWorker(env, std::move(args));
+  Napi::Promise promise = worker->Promise();
+  worker->Queue();
+  return promise;
 }
 
 Napi::Value PostMessageCharAsync(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return Napi::Boolean::New(env, false);
   if (info.Length() < 3 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
                           "postMessageCharAsync(windowId, pid, text, elementRef?) expects "
                           "numbers and strings");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  HWND hwnd = nullptr;
-  if (!PmValidWindow(info, 0, &hwnd) || !hwnd) {
-    deferred.Resolve(PmError(env, "invalid_target"));
-    return deferred.Promise();
+  const double window_id = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_value = info[1].As<Napi::Number>().DoubleValue();
+  PmCharArgs args;
+  args.text = info[2].As<Napi::String>().Utf8Value();
+  std::string element_ref;
+  // 官方 0x180036d4b..0x180036ddd：第 4 参存在且为 string 才作为 elementRef，其余（含 undefined）忽略。
+  if (info.Length() >= 4 && info[3].IsString()) {
+    element_ref = info[3].As<Napi::String>().Utf8Value();
   }
-  HWND target = FocusedChildTarget(hwnd);
-  if (!target) {
-    deferred.Resolve(PmError(env, "focus_missing"));
-    return deferred.Promise();
+  if (!PmIdInRange(window_id, kPmMaxWindowId) || !PmIdInRange(pid_value, kPmMaxPid)) {
+    return PmError(env, kPmInvalidTarget);
   }
-  std::wstring text = Widen(info[2].As<Napi::String>().Utf8Value());
-  for (wchar_t ch : text) PostMessageW(target, WM_CHAR, static_cast<WPARAM>(ch), 1);
-  deferred.Resolve(PmOk(env));
-  return deferred.Promise();
+  // 官方 0x180036e84..0x1800370f9：空文本同步返回 empty_text 对象。
+  if (args.text.empty()) return PmError(env, kPmEmptyText);
+  args.hwnd = PmHwndOf(window_id);
+  args.pid = PmPidOf(pid_value);
+  // 官方 0x180037178..0x1800371d7：elementRef 解析出的元素取 NativeWindowHandle，须是有效窗口且为目标
+  // 窗口后代才作为无焦点时的回落宿主；解析失败静默忽略。
+  if (!element_ref.empty()) {
+    const ComPtr<IUIAutomationElement> element(ResolveElementByRefString(element_ref));
+    if (element) {
+      UIA_HWND native = nullptr;
+      if (SUCCEEDED(element->get_CurrentNativeWindowHandle(&native)) && native &&
+          IsWindow(static_cast<HWND>(native)) && IsChild(args.hwnd, static_cast<HWND>(native))) {
+        args.element_host = static_cast<HWND>(native);
+      }
+    }
+  }
+  if (!PmTargetEntryValid(args.hwnd, args.pid)) return PmError(env, kPmInvalidTarget);
+  auto* worker = new PostMessageCharWorker(env, std::move(args));
+  Napi::Promise promise = worker->Promise();
+  worker->Queue();
+  return promise;
 }
 
-Napi::Value PostMessageClickAsync(const Napi::CallbackInfo& info) {
+Napi::Value PostMessageScrollAsync(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (info.Length() < 6 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) ||
-      !IsNum(info[3]) || !IsStr(info[4]) || !IsNum(info[5])) {
+  if (!IsUiaReady()) return Napi::Boolean::New(env, false);
+  if (info.Length() < 4 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2]) || !IsNum(info[3])) {
     return TypeErrorThrow(env,
-                          "postMessageClickAsync(windowId, pid, x, y, button, clicks) expects "
-                          "numbers, a button string, and a click count");
+                          "postMessageScrollAsync(windowId, pid, direction, amount) expects "
+                          "numbers, a direction string, and an amount");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  HWND hwnd = nullptr;
-  if (!PmValidWindow(info, 0, &hwnd) || !hwnd) {
-    deferred.Resolve(PmError(env, "invalid_target"));
-    return deferred.Promise();
+  const double window_id = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_value = info[1].As<Napi::Number>().DoubleValue();
+  PmScrollArgs args;
+  args.direction = info[2].As<Napi::String>().Utf8Value();
+  const double amount = info[3].As<Napi::Number>().DoubleValue();
+  if (!PmIdInRange(window_id, kPmMaxWindowId) || !PmIdInRange(pid_value, kPmMaxPid)) {
+    return PmError(env, kPmInvalidTarget);
   }
-  LONG x = static_cast<LONG>(info[2].As<Napi::Number>().Int32Value());
-  LONG y = static_cast<LONG>(info[3].As<Napi::Number>().Int32Value());
-  std::string button = info[4].As<Napi::String>().Utf8Value();
-  int clicks = info[5].As<Napi::Number>().Int32Value();
-  UINT down = button == "right" ? WM_RBUTTONDOWN : WM_LBUTTONDOWN;
-  UINT up = button == "right" ? WM_RBUTTONUP : WM_LBUTTONUP;
-  POINT p{};
-  HWND target = ChildAtScreenPoint(hwnd, POINT{x, y}, &p);
-  LPARAM lp = MAKELPARAM(p.x, p.y);
-  WPARAM downW = button == "right" ? MK_RBUTTON : MK_LBUTTON;
-  for (int i = 0; i < (clicks > 0 ? clicks : 1); i++) {
-    PostMessageW(target, down, downW, lp);
-    PostMessageW(target, up, 0, lp);
+  // 官方 0x18003891e..0x180038bbe：amount 须为 1..100 的整值，否则同步返回 invalid_amount 对象。
+  if (!std::isfinite(amount) || std::trunc(amount) != amount || amount < 1.0 || amount > 100.0) {
+    return PmError(env, kPmInvalidAmount);
   }
-  deferred.Resolve(PmOk(env));
-  return deferred.Promise();
+  args.hwnd = PmHwndOf(window_id);
+  args.pid = PmPidOf(pid_value);
+  args.amount = static_cast<int>(amount);
+  if (!PmTargetEntryValid(args.hwnd, args.pid)) return PmError(env, kPmInvalidTarget);
+  auto* worker = new PostMessageScrollWorker(env, std::move(args));
+  Napi::Promise promise = worker->Promise();
+  worker->Queue();
+  return promise;
 }
 
 Napi::Value PostMessageDragAsync(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  if (info.Length() < 6 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) ||
-      !IsNum(info[3]) || !IsNum(info[4]) || !IsNum(info[5])) {
+  if (!IsUiaReady()) return Napi::Boolean::New(env, false);
+  if (info.Length() < 6 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) || !IsNum(info[3]) ||
+      !IsNum(info[4]) || !IsNum(info[5])) {
     return TypeErrorThrow(env,
                           "postMessageDragAsync(windowId, pid, fromX, fromY, toX, toY) expects "
                           "numbers");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  HWND hwnd = nullptr;
-  if (!PmValidWindow(info, 0, &hwnd) || !hwnd) {
-    deferred.Resolve(PmError(env, "invalid_target"));
-    return deferred.Promise();
+  const double window_id = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_value = info[1].As<Napi::Number>().DoubleValue();
+  PmDragArgs args;
+  args.from_x = info[2].As<Napi::Number>().DoubleValue();
+  args.from_y = info[3].As<Napi::Number>().DoubleValue();
+  args.to_x = info[4].As<Napi::Number>().DoubleValue();
+  args.to_y = info[5].As<Napi::Number>().DoubleValue();
+  if (!PmIdInRange(window_id, kPmMaxWindowId) || !PmIdInRange(pid_value, kPmMaxPid)) {
+    return PmError(env, kPmInvalidTarget);
   }
-  POINT from{static_cast<LONG>(info[2].As<Napi::Number>().Int32Value()),
-             static_cast<LONG>(info[3].As<Napi::Number>().Int32Value())};
-  POINT to{static_cast<LONG>(info[4].As<Napi::Number>().Int32Value()),
-           static_cast<LONG>(info[5].As<Napi::Number>().Int32Value())};
-  POINT cFrom{};
-  HWND target = ChildAtScreenPoint(hwnd, from, &cFrom);
-  POINT cTo = to;
-  ScreenToClient(target, &cTo);
-  PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(cFrom.x, cFrom.y));
-  PostMessageW(target, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(cFrom.x, cFrom.y));
-  constexpr int steps = 8;
-  for (int i = 1; i <= steps; i++) {
-    LONG x = cFrom.x + (cTo.x - cFrom.x) * i / steps;
-    LONG y = cFrom.y + (cTo.y - cFrom.y) * i / steps;
-    PostMessageW(target, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y));
+  // 官方 0x1800394db..0x18003980c：四个坐标仅须有限，否则同步返回 invalid_coordinates 对象。
+  if (!std::isfinite(args.from_x) || !std::isfinite(args.from_y) || !std::isfinite(args.to_x) ||
+      !std::isfinite(args.to_y)) {
+    return PmError(env, kPmInvalidCoordinates);
   }
-  PostMessageW(target, WM_LBUTTONUP, 0, MAKELPARAM(cTo.x, cTo.y));
-  deferred.Resolve(PmOk(env));
-  return deferred.Promise();
+  args.hwnd = PmHwndOf(window_id);
+  args.pid = PmPidOf(pid_value);
+  if (!PmTargetEntryValid(args.hwnd, args.pid)) return PmError(env, kPmInvalidTarget);
+  auto* worker = new PostMessageDragWorker(env, std::move(args));
+  Napi::Promise promise = worker->Promise();
+  worker->Queue();
+  return promise;
 }
 
 // ============================================================================

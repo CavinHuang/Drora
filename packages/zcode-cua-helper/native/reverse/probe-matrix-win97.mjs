@@ -238,6 +238,13 @@ function resolveLivePicker(liveFacts, name) {
       pickLiveFact(liveFacts, "normalWindow")
     );
   }
+  // W14：真实靶窗客户区中下部采样点（记事本编辑区；顶部留出标签栏 / 菜单栏），x / y 以 $path:"0" / "1" 取用。
+  if (name === "realWindowCenter") {
+    const w = resolveLivePicker(liveFacts, "realWindow");
+    const exb = w ? w.exb : null;
+    if (!Array.isArray(exb) || exb[2] < 200 || exb[3] < 150) return undefined;
+    return [Math.round(exb[0] + exb[2] * 0.5), Math.round(exb[1] + exb[3] * 0.62)];
+  }
   return pickLiveFact(liveFacts, name);
 }
 
@@ -263,6 +270,8 @@ function resolveLiveValue(val, liveFacts) {
     if (Array.isArray(val.$delta) && Array.isArray(resolved) && resolved.length === val.$delta.length) {
       resolved = resolved.map((n, i) => n + val.$delta[i]);
     }
+    // W14：标量事实的常量偏移（如拖选终点 = 采样点 + 60px），与 $delta 互斥使用
+    if (typeof val.$add === "number" && typeof resolved === "number") resolved += val.$add;
     return { ok: true, value: resolved };
   }
   // 保留 {$dyn} / {$step} 供引擎原样处理
@@ -292,6 +301,154 @@ const POPUPS_OVER_64 = Array.from({ length: 65 }, (_, i) => ({
   pid: 1234,
   expectedBounds: [10, 10, 40, 40],
 }));
+
+// -----------------------------------------------------------------------------
+// W14 E2E 深度探针公共件（真实记事本窗口 / 编辑区元素句柄链 / 桌面瞬时态裁剪 / 夹具门控）
+// -----------------------------------------------------------------------------
+
+// {$live} 实参：官方与我方共用主控侧同一次桌面快照里的记事本窗口 / 任务栏事实（Session 0 等无交互桌面时两侧同跳过）。
+const LIVE = Object.freeze({
+  notepadH: { $live: "notepadWindow", $path: "h" },
+  notepadPid: { $live: "notepadWindow", $path: "pid" },
+  cx: { $live: "realWindowCenter", $path: "0" },
+  cy: { $live: "realWindowCenter", $path: "1" },
+  taskbarH: { $live: "taskbar", $path: "h" },
+});
+
+// classifyPostMessageDelivery 的 6 个 kind（官方 0..5 顺序：mouse_click / mouse_move / mouse_scroll / keystroke / key_combo / text_input）。
+const W14_KINDS = Object.freeze(["mouse_click", "mouse_move", "mouse_scroll", "keystroke", "key_combo", "text_input"]);
+
+const typedTagOf = (t) => (Array.isArray(t) ? t[0] : typeof t);
+
+// 把一张随桌面瞬时态漂移的整表降为「数组形态 + 首元素键集」：全桌面级列表（filtered / independent_candidates /
+// decorative_summaries）在官方与我方两次调用之间可能因某个无关顶层窗口出现/消失而变化，逐值比对会把桌面漂移
+// 误判成行为差异；裁剪后仍校验其为数组、是否为空与元素键集，其余路径（surfaces / 归属 / 装饰原因）照常逐值精确。
+function pruneArrayShape(t) {
+  if (!Array.isArray(t) || t[0] !== "arr") return ["pruned", "non_array", typedTagOf(t)];
+  const first = t[1][0];
+  const keys = Array.isArray(first) && first[0] === "obj" ? first[2].map(([k]) => k).sort() : null;
+  return ["pruned", "array", t[1].length > 0 ? "nonempty" : "empty", keys];
+}
+
+export function pruneTyped(t, rules, path = "$") {
+  if (!Array.isArray(t)) return t;
+  if (rules[path]) return pruneArrayShape(t);
+  if (t[0] === "arr") return ["arr", t[1].map((item, i) => pruneTyped(item, rules, `${path}[${i}]`))];
+  if (t[0] === "obj") return ["obj", t[1], t[2].map(([k, v]) => [k, pruneTyped(v, rules, `${path}.${k}`)])];
+  return t;
+}
+
+function pruneResult(res, rules) {
+  if (!res || res.value === undefined || !Array.isArray(res.value)) return res;
+  return { ...res, value: pruneTyped(res.value, rules) };
+}
+
+// enumerateSurfacesForFrame：window / surface 级字段里随进程与时刻变化的键（VOLATILE_WINDOW_KEYS）只比类型；
+// surface_kind / relation / class_name / attribution_failure / reason 等分类结论逐值精确；全桌面级三表裁剪为形态。
+const SURFACES_COMPARE = Object.freeze({
+  volatileKeys: VOLATILE_WINDOW_KEYS,
+  prune: Object.freeze({ "$.filtered": true, "$.independent_candidates": true, "$.decorative_summaries": true }),
+});
+
+// frameWindowContext 字段校验（官方 4.0.0 x64/arm64 真机实证）：
+// 非菜单窗口固定 16 顶层键 + input 4 子键 = 20 字段；菜单窗口（is_menu === true）额外附带
+// menu_foreground_host_window_id = 17 顶层键 + 4 子键 = 21 字段。
+const FRAME_CONTEXT_BASE_KEYS = Object.freeze([
+  "window_id",
+  "window_generation",
+  "producer_id",
+  "minimized",
+  "pid",
+  "tid",
+  "bundle_id",
+  "owner_window_id",
+  "focused_input_window_id",
+  "enabled",
+  "visible",
+  "is_modal",
+  "is_menu",
+  "bounds",
+  "process_start_time",
+  "input",
+]);
+const FRAME_CONTEXT_KEYS = Object.freeze([...FRAME_CONTEXT_BASE_KEYS, "menu_foreground_host_window_id"]);
+const FRAME_INPUT_KEYS = Object.freeze(["active", "focus", "capture", "menu_owner"]);
+function isFrameContext(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const keys = Object.keys(v);
+  if (!FRAME_CONTEXT_BASE_KEYS.every((k) => k in v)) return false;
+  if (!keys.every((k) => FRAME_CONTEXT_KEYS.includes(k))) return false;
+  if (v.is_menu === true && !("menu_foreground_host_window_id" in v)) return false;
+  const input = v.input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  return Object.keys(input).length === FRAME_INPUT_KEYS.length && FRAME_INPUT_KEYS.every((k) => k in input);
+}
+
+// 官方 4.0.0 .rdata 动作别名表（x64/arm64 一致）：axpress{press,click,invoke} / axtoggle{toggle} /
+// axexpand{expand,collapse} / axselect{select} / axscrollintoview{scroll_into_view,scrollintoview}；
+// 另附官方不认识的别名，两侧对每个别名的返回必须逐值一致（词表 census 必须相等）。
+const W14_ACTION_ALIASES = Object.freeze([
+  "press",
+  "click",
+  "invoke",
+  "toggle",
+  "expand",
+  "collapse",
+  "select",
+  "scroll_into_view",
+  "scrollintoview",
+  "focus",
+  "bogus_action_97",
+]);
+// elementPatternCallAsync 候选 pattern 名：官方认识的走异步 {ok,result,pattern_absent}，不认识的同步返 false，
+// 两侧对每个名字的同步/异步口径与返回必须逐值一致。
+const W14_PATTERN_NAMES = Object.freeze([
+  "invoke",
+  "toggle",
+  "expand",
+  "collapse",
+  "focus",
+  "select",
+  "scroll",
+  "value",
+  "legacy",
+  "unknown_pattern_97",
+]);
+
+const EXPECT_ELEMENT = { kind: "sync_return", check: isElementOrNull };
+const EXPECT_HANDLE = { kind: "sync_return", check: (v) => Boolean(v) && v.ok === true && typeof v.element === "bigint" };
+const EXPECT_RESULT_OBJECT = { check: (v) => Boolean(v) && typeof v === "object" && typeof v.ok === "boolean" };
+const EXPECT_FAIL_OBJECT = { check: (v) => Boolean(v) && typeof v === "object" && v.ok === false && typeof v.error === "string" };
+const EXPECT_AX_FAIL = { check: (v) => Boolean(v) && typeof v === "object" && v.ok === false && typeof v.axError === "string" };
+// 同步 UIA 写操作（performAction / setValue / selectText / setFocused / scrollElement）的单边契约：
+// 对真实元素返回 {ok:true} 或 {ok:false,axError}；对非法 ref 允许官方以布尔 false 表达拒绝。
+const EXPECT_AX_RESULT = {
+  check: (v) => v === false || EXPECT_AX_FAIL.check(v) || (Boolean(v) && typeof v === "object" && v.ok === true),
+};
+
+// 记事本编辑区元素句柄链：elementAtPoint(编辑区) → winAxElementFromToken(ref) → …目标调用… → winAxElementRelease。
+// fromToken 每次返回一个独立 AddRef 句柄，末尾必须配对 release，否则常驻宿主每轮泄漏一个元素引用。
+// fixture：elementAtPoint 在编辑区必须命中真实元素，否则该侧无法构造句柄（两侧同未命中 → SKIPPED，单侧 → DIFF）。
+const ELEMENT_FIXTURE = Object.freeze({
+  ok: (vals) => isElementOrNull(vals[0]) && vals[0] !== null,
+});
+// 需要 BigInt 句柄的链：还要求 winAxElementFromToken 真的签发了句柄，否则目标调用只会拿到 undefined 实参、
+// 两侧同为 TypeError —— 那是探针自己制造的无效调用，不是有效对照。
+const EDIT_FIXTURE = Object.freeze({
+  ok: (vals) => isElementOrNull(vals[0]) && vals[0] !== null && vals[1]?.ok === true && typeof vals[1]?.element === "bigint",
+});
+// elementAtPoint 仅作为取记事本编辑区元素句柄的前置夹具；setValue 等用例会修改编辑区文本，
+// 导致空白文本（UIA null）与非空文本（string）在两次顺序调用间类型翻转，故仅对本前置步骤裁剪 $.value。
+const EDIT_LOOKUP_COMPARE = Object.freeze({ ...ELEMENT_ROLE_COMPARE, prune: Object.freeze({ "$.value": true }) });
+function editChain(tailSteps) {
+  return [
+    { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+    { label: "winAxElementFromToken", method: "winAxElementFromToken", args: [refOf(0)], compare: TOKEN_COMPARE, expect: EXPECT_HANDLE },
+    ...tailSteps,
+    { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
+  ];
+}
+const HOST_H = LIVE.notepadH;
 
 /**
  * 全部 97 个 Win32 导出函数的完整测试规范（与 ax-native-expected-win.txt 严格 1:1）。
@@ -2323,6 +2480,12 @@ export const WIN97_SPECS = [
   // =========================================================================
   // W14 — Surface 归属 / 宿主矩阵 / 21 字段上下文 / PostMessage & UIA 10 Worker 梯（18 项）
   // =========================================================================
+  // W14 深度口径：真机 Session 1 由 runner 预先拉起记事本（notepad.exe），{$live} 在主控侧同一次桌面快照里取
+  // 记事本窗口 / 编辑区采样点，官方与我方各自在隔离进程内构造同一个编辑区元素的 BigInt 句柄后调用目标函数；
+  // Session 0（无交互桌面）时所有 live 用例两侧同跳过记 SKIPPED。所有「真实窗口」用例都设计成对同一桌面先后
+  // 执行（官方先、我方后）后返回值仍逐值可比：写值类用例先用同步 setValue 把文本复位到同一种子值。
+  // 54 格宿主矩阵 / 菜单与查找对话框 Surface / 防抢焦 / 4s 看门狗 / RichEdit 直投等需要受控夹具的场景，
+  // 由专项探针 probe-win-surface-host-matrix.mjs 与 probe-win-async-uia-postmessage.mjs 覆盖。
   {
     name: "enumerateSurfacesForFrame",
     milestone: "W14",
@@ -2347,6 +2510,94 @@ export const WIN97_SPECS = [
           check: (v) => v === null || typeof v === "object",
         },
       },
+      {
+        // 缺参：info.Length() < 2 → 与类型错误同一条 TypeError 文案
+        label: "missing-args",
+        args: [999999],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "enumerateSurfacesForFrame(pid, rootHwnd) expects two numbers",
+        },
+      },
+      {
+        // 根句柄为 0：!root 短路，null
+        label: "zero-root",
+        args: [999999, 0],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        // 负数 / 小数句柄：int64 截断后非有效窗口，null
+        label: "negative-fractional-root",
+        args: [-1, -1.5],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        // 真实记事本根窗：surfaces（归属链 / Z 序 layer / 分类结论）逐值精确，全桌面级三表只比形态
+        label: "notepad-root",
+        args: [LIVE.notepadPid, LIVE.notepadH],
+        compare: SURFACES_COMPARE,
+        asyncCapMs: 15000,
+        invariants: [
+          {
+            label: "surfaces[0] 为 presentation_root 且 layer 为非负整数",
+            check: (values) => {
+              const v = values[0];
+              const first = Array.isArray(v?.surfaces) ? v.surfaces[0] : null;
+              return Boolean(first && first.relation === "presentation_root" && Number.isInteger(first.layer) && first.layer >= 0);
+            },
+          },
+        ],
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) =>
+            Boolean(v) &&
+            typeof v === "object" &&
+            Array.isArray(v.surfaces) &&
+            Array.isArray(v.independent_candidates) &&
+            Array.isArray(v.decorative_summaries) &&
+            Array.isArray(v.filtered) &&
+            v.surfaces.every((s) => s && typeof s.surface_kind === "string" && typeof s.relation === "string" && Number.isInteger(s.layer) && s.layer >= 0) &&
+            v.filtered.every((f) => f && typeof f.reason === "string"),
+        },
+      },
+      {
+        // 任务栏根窗（系统壳窗口，同一 explorer.exe 还有大量其它顶层窗 → 同 exe 多进程 / 多候选分类路径）
+        label: "taskbar-root",
+        args: [{ $dyn: "explorerPid" }, LIVE.taskbarH],
+        compare: SURFACES_COMPARE,
+        asyncCapMs: 15000,
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => Boolean(v) && typeof v === "object" && Array.isArray(v.surfaces),
+        },
+      },
+      {
+        // pid 与根窗属主不符：两侧对「pid 不匹配的有效窗口」的归类必须一致
+        label: "notepad-root-foreign-pid",
+        args: [{ $dyn: "selfPid" }, LIVE.notepadH],
+        compare: SURFACES_COMPARE,
+        asyncCapMs: 15000,
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v === null || (Boolean(v) && typeof v === "object" && Array.isArray(v.surfaces)),
+        },
+      },
+      {
+        // 连续两次：同一桌面同一根窗的归属结果必须自洽（consistency 只比同一侧的两次返回）
+        label: "notepad-root-twice",
+        steps: [
+          { label: "enumerateSurfacesForFrame#1", args: [LIVE.notepadPid, LIVE.notepadH] },
+          { label: "enumerateSurfacesForFrame#2", args: [LIVE.notepadPid, LIVE.notepadH] },
+        ],
+        compare: SURFACES_COMPARE,
+        consistency: true,
+        asyncCapMs: 15000,
+        singleExpect: { kind: "sync_return", check: (v) => Boolean(v) && typeof v === "object" && Array.isArray(v.surfaces) },
+      },
     ],
   },
   {
@@ -2354,18 +2605,99 @@ export const WIN97_SPECS = [
     milestone: "W14",
     cases: [
       {
+        // 修复（W14d 真机基线核对）：官方 4.0.0 对 hwnd === 0 同步返回布尔 false（r3 win97 x64/arm64 两侧
+        // origTyped 均为 ["b",false]），不是 {delivery,host} 对象；旧 singleExpect 按「dropped 对象」断言会把
+        // 对齐官方的实现误判 FAIL。
         label: "zero-hwnd",
         args: [0, "mouse_click"],
         compare: {},
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => v && v.delivery === "dropped",
-        },
+        singleExpect: { kind: "sync_return", check: (v) => v === false },
       },
       {
         label: "bogus-hwnd",
         args: [999999123, "mouse_click"],
         compare: {},
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.delivery === "string" && typeof v.host === "string",
+        },
+      },
+      {
+        label: "missing-args",
+        args: [999999123],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false },
+      },
+      {
+        label: "bad-hwnd-type",
+        args: ["999999123", "mouse_click"],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false },
+      },
+      {
+        label: "bad-kind-type",
+        args: [999999123, 0],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false },
+      },
+      {
+        // 官方 kind 词表之外的字符串
+        label: "unknown-kind",
+        args: [999999123, "bogus_kind_97"],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false },
+      },
+      {
+        // bogus 句柄 × 全部 6 个 kind：两侧逐格一致（无窗口时类名为空 → 走 unknown / 默认分支）
+        label: "bogus-hwnd-all-kinds",
+        steps: W14_KINDS.map((kind) => ({ label: `bogus:${kind}`, args: [999999123, kind] })),
+        compare: {},
+        census: { path: "host" },
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.delivery === "string" && typeof v.host === "string",
+        },
+      },
+      {
+        // 真实记事本（Win11 24H2 新记事本 = WinUIDesktopWin32WindowClass）× 6 kind：逐格逐值精确，
+        // 两侧 host 词表（census）必须相等
+        label: "notepad-all-kinds",
+        steps: W14_KINDS.map((kind) => ({ label: `notepad:${kind}`, args: [LIVE.notepadH, kind] })),
+        compare: {},
+        census: { path: "host" },
+        invariants: [
+          {
+            label: "6 个 kind 全部返回 {delivery ∈ {deliverable,dropped}, host}",
+            check: (values) =>
+              values.length === W14_KINDS.length &&
+              values.every((v) => v && (v.delivery === "deliverable" || v.delivery === "dropped") && typeof v.host === "string"),
+          },
+        ],
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.delivery === "string" && typeof v.host === "string",
+        },
+      },
+      {
+        // 任务栏（Shell_TrayWnd，系统壳）× 6 kind
+        label: "taskbar-all-kinds",
+        steps: W14_KINDS.map((kind) => ({ label: `taskbar:${kind}`, args: [LIVE.taskbarH, kind] })),
+        compare: {},
+        census: { path: "host" },
+        singleExpect: {
+          kind: "sync_return",
+          check: (v) => v && typeof v.delivery === "string" && typeof v.host === "string",
+        },
+      },
+      {
+        // 连续两次：纯函数（类名 → 策略）必须自洽
+        label: "notepad-consistency",
+        steps: [
+          { label: "classify#1", args: [LIVE.notepadH, "mouse_click"] },
+          { label: "classify#2", args: [LIVE.notepadH, "mouse_click"] },
+        ],
+        compare: {},
+        consistency: true,
         singleExpect: {
           kind: "sync_return",
           check: (v) => v && typeof v.delivery === "string" && typeof v.host === "string",
@@ -2386,6 +2718,71 @@ export const WIN97_SPECS = [
           check: (v) => v === null || typeof v === "object",
         },
       },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "bad-hwnd-type",
+        args: ["999999123"],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "zero-hwnd",
+        args: [0],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        label: "negative-hwnd",
+        args: [-5],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === null },
+      },
+      {
+        // 真实记事本窗口：全部 21 字段键集逐键比对，布尔 / 分类字段逐值精确，句柄 / pid / 时间等易变键只比类型
+        label: "notepad-hwnd",
+        args: [LIVE.notepadH],
+        compare: { volatileKeys: VOLATILE_WINDOW_KEYS, normalizeDynamicStrings: true },
+        singleExpect: { kind: "sync_return", check: (v) => v === null || isFrameContext(v) },
+      },
+      {
+        // 任务栏窗口：可见、启用、非最小化、非菜单、非模态
+        label: "taskbar-hwnd",
+        args: [LIVE.taskbarH],
+        compare: { volatileKeys: VOLATILE_WINDOW_KEYS, normalizeDynamicStrings: true },
+        invariants: [
+          {
+            label: "任务栏 visible===true 且 enabled===true 且 minimized===false 且 is_menu===false",
+            check: (values) => {
+              const v = values[0];
+              return Boolean(v) && v.visible === true && v.enabled === true && v.minimized === false && v.is_menu === false;
+            },
+          },
+        ],
+        singleExpect: { kind: "sync_return", check: (v) => v === null || isFrameContext(v) },
+      },
+      {
+        // 最小化窗口（fixture：最小化的 powershell）：minimized===true 且 visible 仍为 true（IsWindowVisible 不排 iconic）
+        label: "minimized-window-hwnd",
+        args: [{ $live: "minimizedWindow", $path: "h" }],
+        compare: { volatileKeys: VOLATILE_WINDOW_KEYS, normalizeDynamicStrings: true },
+        singleExpect: { kind: "sync_return", check: (v) => v === null || isFrameContext(v) },
+      },
+      {
+        // 连续两次：同一窗口的上下文快照必须自洽
+        label: "notepad-twice",
+        steps: [
+          { label: "frameWindowContext#1", args: [LIVE.notepadH] },
+          { label: "frameWindowContext#2", args: [LIVE.notepadH] },
+        ],
+        compare: { volatileKeys: VOLATILE_WINDOW_KEYS, normalizeDynamicStrings: true },
+        consistency: true,
+        singleExpect: { kind: "sync_return", check: (v) => v === null || isFrameContext(v) },
+      },
     ],
   },
   {
@@ -2403,13 +2800,67 @@ export const WIN97_SPECS = [
         },
       },
       {
+        // 官方 4.0.0 真机基线（r3 x64/arm64 一致）：无效目标同步返回普通对象 {ok:false,error:"invalid_target"}，
+        // 不是 Promise。旧 singleExpect 写成 promise_resolved 会对齐官方的实现误判 FAIL。
         label: "bogus-hwnd",
         args: [999999123, 999999, 10, 10, "left", 1],
         compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999, 10, 10, "left"],
+        compare: {},
         singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageClickAsync(windowId, pid, x, y, button, clicks) expects numbers, a button string, and a click count",
         },
+      },
+      {
+        // 官方 4.0.0 真机实证：windowId === 0 同步返回 false
+        label: "zero-hwnd",
+        args: [0, 0, 10, 10, "left", 1],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "nan-coordinates",
+        args: [999999123, 999999, NaN, 10, "left", 1],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本：pid 与窗口属主不符 → 两侧的错误码必须一致
+        label: "notepad-foreign-pid",
+        args: [LIVE.notepadH, 999999, LIVE.cx, LIVE.cy, "left", 1],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本：非法键名 / 非法点击数（确定性错误路径）
+        label: "notepad-invalid-button",
+        args: [LIVE.notepadH, LIVE.notepadPid, LIVE.cx, LIVE.cy, "bogus_button_97", 1],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 官方 4.0.0 真机实证：clicks === 0 同步返回 false
+        label: "notepad-zero-clicks",
+        args: [LIVE.notepadH, LIVE.notepadPid, LIVE.cx, LIVE.cy, "left", 0],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本编辑区单击（左右中三键各一次）：返回结构逐值精确
+        label: "notepad-left-click",
+        args: [LIVE.notepadH, LIVE.notepadPid, LIVE.cx, LIVE.cy, "left", 1],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2431,10 +2882,63 @@ export const WIN97_SPECS = [
         label: "bogus-hwnd",
         args: [999999123, 999999, "enter"],
         compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999],
+        compare: {},
         singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageKeyAsync(windowId, pid, chord) expects numbers and a string",
         },
+      },
+      {
+        label: "zero-hwnd",
+        args: [0, 0, "enter"],
+        compare: {},
+        singleExpect: { check: EXPECT_FAIL_OBJECT.check },
+      },
+      {
+        label: "bad-chord-type",
+        args: [999999123, 999999, 13],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageKeyAsync(windowId, pid, chord) expects numbers and a string",
+        },
+      },
+      {
+        // 真实记事本：空 chord / 未知键名（确定性错误路径，不会向系统注入任何输入）
+        label: "notepad-empty-chord",
+        args: [LIVE.notepadH, LIVE.notepadPid, ""],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "notepad-unknown-key",
+        args: [LIVE.notepadH, LIVE.notepadPid, "bogus_key_97"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本：无副作用的单键 shift 与组合键 ctrl+shift
+        label: "notepad-shift",
+        args: [LIVE.notepadH, LIVE.notepadPid, "shift"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
+      },
+      {
+        label: "notepad-ctrl-shift",
+        args: [LIVE.notepadH, LIVE.notepadPid, "ctrl+shift"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2456,10 +2960,58 @@ export const WIN97_SPECS = [
         label: "bogus-hwnd",
         args: [999999123, 999999, "a"],
         compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999],
+        compare: {},
         singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageCharAsync(windowId, pid, text, elementRef?) expects numbers and strings",
         },
+      },
+      {
+        label: "bad-text-type",
+        args: [999999123, 999999, 65],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageCharAsync(windowId, pid, text, elementRef?) expects numbers and strings",
+        },
+      },
+      {
+        // 官方 4.0.0 真机实证：第 4 参为非字符串但 windowId 为假句柄时，先同步返回 {ok:false,error} 而非抛 TypeError
+        label: "bad-element-ref-type",
+        args: [999999123, 999999, "a", 42],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: EXPECT_FAIL_OBJECT.check },
+      },
+      {
+        // 真实记事本：空文本（确定性错误路径）
+        label: "notepad-empty-text",
+        args: [LIVE.notepadH, LIVE.notepadPid, ""],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本：投递 ASCII + 中文文本（两侧先后各投递一次，返回值与投递状态逐值精确）
+        label: "notepad-text",
+        args: [LIVE.notepadH, LIVE.notepadPid, "w14-probe-中文"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
+      },
+      {
+        // 真实记事本：未知 elementRef（官方对未知 ref 的拒绝口径两侧必须一致）
+        label: "notepad-unknown-element-ref",
+        args: [LIVE.notepadH, LIVE.notepadPid, "w14", "bogus-ref-97"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
       },
     ],
   },
@@ -2481,10 +3033,63 @@ export const WIN97_SPECS = [
         label: "bogus-hwnd",
         args: [999999123, 999999, "down", 1],
         compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999, "down"],
+        compare: {},
         singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageScrollAsync(windowId, pid, direction, amount) expects numbers, a direction string, and an amount",
         },
+      },
+      {
+        label: "bad-direction-type",
+        args: [999999123, 999999, 1, 1],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageScrollAsync(windowId, pid, direction, amount) expects numbers, a direction string, and an amount",
+        },
+      },
+      {
+        // 真实记事本：四方向 × 1 单位（确定性错误路径：未知方向 / 0 与负数幅度）
+        label: "notepad-unknown-direction",
+        args: [LIVE.notepadH, LIVE.notepadPid, "sideways_97", 1],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "notepad-zero-amount",
+        args: [LIVE.notepadH, LIVE.notepadPid, "down", 0],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        label: "notepad-negative-amount",
+        args: [LIVE.notepadH, LIVE.notepadPid, "down", -3],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        label: "notepad-down",
+        args: [LIVE.notepadH, LIVE.notepadPid, "down", 1],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
+      },
+      {
+        label: "notepad-up",
+        args: [LIVE.notepadH, LIVE.notepadPid, "up", 2],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2506,10 +3111,31 @@ export const WIN97_SPECS = [
         label: "bogus-hwnd",
         args: [999999123, 999999, 10, 10, 20, 20],
         compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999, 10, 10, 20],
+        compare: {},
         singleExpect: {
-          kind: "promise_resolved",
-          check: (v) => v && v.ok === false,
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "postMessageDragAsync(windowId, pid, fromX, fromY, toX, toY) expects numbers",
         },
+      },
+      {
+        label: "nan-coordinate",
+        args: [999999123, 999999, NaN, 10, 20, 20],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_FAIL_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本：编辑区内短距离拖选（起点终点都在编辑区，不会触碰菜单 / 标签栏）
+        label: "notepad-drag",
+        args: [LIVE.notepadH, LIVE.notepadPid, LIVE.cx, LIVE.cy, { $live: "realWindowCenter", $path: "0", $add: 60 }, { $live: "realWindowCenter", $path: "1", $add: 20 }],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2536,6 +3162,69 @@ export const WIN97_SPECS = [
           check: (v) => v === false,
         },
       },
+      {
+        // number 而非 bigint 的 elementRef → TypeError（官方严格 IsBigInt）
+        label: "number-ref",
+        args: [1, 999999123, "invoke"],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "elementPatternCallAsync(elementRef, hostWindowId, pattern) expects a bigint, a number, and a pattern string",
+        },
+      },
+      {
+        label: "bad-host-type",
+        args: [1n, "999999123", "invoke"],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "elementPatternCallAsync(elementRef, hostWindowId, pattern) expects a bigint, a number, and a pattern string",
+        },
+      },
+      {
+        label: "bad-pattern-type",
+        args: [1n, 999999123, 7],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "elementPatternCallAsync(elementRef, hostWindowId, pattern) expects a bigint, a number, and a pattern string",
+        },
+      },
+      {
+        // 空句柄 × 官方认识的 pattern 名：无元素可调用时的同步 / 异步口径与返回两侧必须一致
+        label: "zero-handle-known-pattern",
+        args: [0n, 999999123, "invoke"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        // 真实编辑区元素 × pattern 词表：官方认识的 pattern 异步返回 {ok,result,pattern_absent}，不认识的同步 false
+        label: "notepad-edit-patterns",
+        steps: editChain(
+          W14_PATTERN_NAMES.map((pattern, i) => ({
+            label: `elementPatternCallAsync:${pattern}`,
+            args: [handleOf(1), HOST_H, pattern],
+            asyncCapMs: 6000,
+            expect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+          })),
+        ),
+        compare: { volatileKeys: new Set(["element"]) },
+        fixture: EDIT_FIXTURE,
+        census: { path: "result" },
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        // 宿主窗口 id 与元素所属窗口不符
+        label: "notepad-edit-foreign-host",
+        steps: editChain([{ label: "elementPatternCallAsync:invoke@foreignHost", args: [handleOf(1), 999999123, "invoke"], asyncCapMs: 6000, expect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) } }]),
+        compare: { volatileKeys: new Set(["element"]) },
+        fixture: EDIT_FIXTURE,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
     ],
   },
   {
@@ -2553,10 +3242,42 @@ export const WIN97_SPECS = [
         },
       },
       {
+        // 官方 4.0.0 真机基线（r3 x64/arm64 一致）：空句柄同步返回 {ok:false,value:null}，不是 Promise。
         label: "zero-handle",
         args: [0n, 999999123],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        label: "missing-args",
+        args: [0n],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "elementValueReadAsync(elementRef, hostWindowId) expects a bigint and a number",
+        },
+      },
+      {
+        label: "number-ref",
+        args: [0, 999999123],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "elementValueReadAsync(elementRef, hostWindowId) expects a bigint and a number",
+        },
+      },
+      {
+        // 真实编辑区元素：先用同步 setValue 复位到同一文本，再异步读回 → 两侧 value 逐值一致
+        label: "notepad-edit-read",
+        steps: editChain([
+          { label: "setValue(seed)", method: "setValue", args: [refOf(0), "W14-read-seed"], compare: {}, expect: EXPECT_AX_RESULT },
+          { label: "elementValueReadAsync", args: [handleOf(1), HOST_H], asyncCapMs: 6000, expect: EXPECT_RESULT_OBJECT },
+        ]),
+        compare: {},
+        fixture: EDIT_FIXTURE,
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2575,10 +3296,56 @@ export const WIN97_SPECS = [
         },
       },
       {
+        // 官方 4.0.0 真机基线（r3 x64/arm64 一致）：空句柄同步返回 {ok:false,writeOk:false,before:null,after:null}。
         label: "zero-handle",
         args: [0n, 999999123, "x"],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "sync_return", check: (v) => Boolean(v) && v.ok === false && v.writeOk === false && "before" in v && "after" in v },
+      },
+      {
+        label: "missing-args",
+        args: [0n, 999999123],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "setValueReadbackAsync(elementRef, hostWindowId, value) expects a bigint, a number, and a string",
+        },
+      },
+      {
+        label: "bad-value-type",
+        args: [0n, 999999123, 42],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "setValueReadbackAsync(elementRef, hostWindowId, value) expects a bigint, a number, and a string",
+        },
+      },
+      {
+        // 真实编辑区元素：先 setValue 复位到 "W14-before"，再 setValueReadbackAsync 写 "W14-after" →
+        // before / after / writeOk / path / focus_unchanged / dispatch_status 逐值精确；随后读回必须等于写入值
+        label: "notepad-edit-write-readback",
+        steps: editChain([
+          { label: "setValue(seed-before)", method: "setValue", args: [refOf(0), "W14-before"], compare: {}, expect: EXPECT_AX_RESULT },
+          { label: "setValueReadbackAsync(W14-after)", args: [handleOf(1), HOST_H, "W14-after"], asyncCapMs: 6000, expect: EXPECT_RESULT_OBJECT },
+          { label: "elementValueReadAsync(after)", method: "elementValueReadAsync", args: [handleOf(1), HOST_H], asyncCapMs: 6000, expect: EXPECT_RESULT_OBJECT },
+        ]),
+        compare: {},
+        fixture: EDIT_FIXTURE,
+        invariants: [
+          {
+            // 写入成功时读回值必须等于写入值（写不进去时官方 / 我方同不满足才不算差异，故以 writeOk 为条件）
+            label: "writeOk===true 时 before===W14-before 且 after===W14-after 且随后读回 === W14-after",
+            check: (values) => {
+              const w = values[2];
+              if (!w || w.ok !== true || w.writeOk !== true) return true;
+              const r = values[3];
+              return w.before === "W14-before" && w.after === "W14-after" && Boolean(r) && r.ok === true && r.value === "W14-after";
+            },
+          },
+        ],
+        singleExpect: { check: EXPECT_RESULT_OBJECT.check },
       },
     ],
   },
@@ -2597,10 +3364,43 @@ export const WIN97_SPECS = [
         },
       },
       {
+        // 官方 4.0.0 真机基线（r3 x64/arm64 一致）：bogus 句柄同步返回 {ok:false,result:"unavailable"}。
         label: "bogus-hwnd",
         args: [999999123, 999999, 10, 10],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_RESULT_OBJECT.check(v) && typeof v.result === "string" },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999, 10],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "hitTestInvokeAtPointAsync(windowId, pid, x, y) expects numbers",
+        },
+      },
+      {
+        label: "zero-hwnd",
+        args: [0, 0, 10, 10],
+        compare: {},
+        singleExpect: { check: (v) => v === false || (EXPECT_RESULT_OBJECT.check(v) && typeof v.result === "string") },
+      },
+      {
+        // pid 与窗口属主不符
+        label: "notepad-foreign-pid",
+        args: [LIVE.notepadH, 999999, LIVE.cx, LIVE.cy],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        // 真实记事本编辑区：命中并可 Invoke 的元素（命中的是 RichEdit 文档，Invoke 不会打开任何对话框）
+        label: "notepad-edit-point",
+        args: [LIVE.notepadH, LIVE.notepadPid, LIVE.cx, LIVE.cy],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
       },
     ],
   },
@@ -2619,10 +3419,47 @@ export const WIN97_SPECS = [
         },
       },
       {
+        // 官方 4.0.0 真机基线（r3 x64/arm64 一致）：bogus 句柄同步返回 {ok:false,result:"unavailable"}。
         label: "bogus-hwnd",
         args: [999999123, 999999, "ctrl+s"],
         compare: {},
-        singleExpect: { kind: "promise_resolved" },
+        singleExpect: { kind: "sync_return", check: (v) => EXPECT_RESULT_OBJECT.check(v) && typeof v.result === "string" },
+      },
+      {
+        label: "missing-args",
+        args: [999999123, 999999],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "invokeAcceleratorAsync(windowId, pid, chord) expects numbers and a string",
+        },
+      },
+      {
+        label: "bad-chord-type",
+        args: [999999123, 999999, 13],
+        compare: {},
+        singleExpect: {
+          kind: "sync_throw",
+          errorName: "TypeError",
+          errorContains: "invokeAcceleratorAsync(windowId, pid, chord) expects numbers and a string",
+        },
+      },
+      {
+        // 真实记事本：不匹配任何 UIA AcceleratorKey 的 chord → 两侧的 miss / unavailable 口径必须一致，
+        // 且不会触发任何菜单动作（避免官方先执行打开对话框、我方后执行时桌面状态已变）
+        label: "notepad-unmatched-chord",
+        args: [LIVE.notepadH, LIVE.notepadPid, "ctrl+alt+shift+f12"],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
+      },
+      {
+        label: "notepad-empty-chord",
+        args: [LIVE.notepadH, LIVE.notepadPid, ""],
+        compare: {},
+        asyncCapMs: 6000,
+        singleExpect: { check: (v) => v === false || EXPECT_RESULT_OBJECT.check(v) },
       },
     ],
   },
@@ -2639,6 +3476,49 @@ export const WIN97_SPECS = [
           check: (v) => v && v.ok === false,
         },
       },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { kind: "sync_return", check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-ref-type",
+        args: [42, "press"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-action-type",
+        args: ["rt:999999:1-2-3", 42],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "empty-ref",
+        args: ["", "press"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef", "press"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        // 真实编辑区元素 × 官方动作别名词表（含不认识的别名）：每个别名的 ok / axError 逐值精确，
+        // 两侧 axError 词表（census）必须相等
+        label: "notepad-edit-alias-sweep",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          ...W14_ACTION_ALIASES.map((alias) => ({ label: `performAction:${alias}`, args: [refOf(0), alias], expect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) || (v && v.ok === true) } })),
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        census: { path: "axError" },
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) || (v && v.ok === true) },
+      },
     ],
   },
   {
@@ -2653,6 +3533,47 @@ export const WIN97_SPECS = [
           kind: "sync_return",
           check: (v) => v && v.ok === false,
         },
+      },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-value-type",
+        args: ["rt:999999:1-2-3", 42],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "empty-ref",
+        args: ["", "val"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        // 真实编辑区元素：写入 ASCII 文本后 readElement 回读（value 只比类型，ok / axError 逐值精确）
+        label: "notepad-edit-set",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "setValue(W14-set)", args: [refOf(0), "W14-set"], expect: EXPECT_AX_RESULT },
+          { label: "readElement(after)", method: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE, expect: EXPECT_ELEMENT },
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        singleExpect: { check: EXPECT_AX_RESULT },
+      },
+      {
+        // 空串写入（清空编辑区）
+        label: "notepad-edit-set-empty",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "setValue(empty)", args: [refOf(0), ""], expect: EXPECT_AX_RESULT },
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        singleExpect: { check: EXPECT_AX_RESULT },
       },
     ],
   },
@@ -2672,6 +3593,48 @@ export const WIN97_SPECS = [
           check: (v) => v && v.ok === false,
         },
       },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-range-types",
+        args: ["bogus-ref-97", "0", "1"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "reversed-range",
+        args: ["bogus-ref-97", 5, 2],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "negative-range",
+        args: ["bogus-ref-97", -1, 2],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef", 0, 1],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        // 真实编辑区元素：先写入 10 个字符再选区 [2,5) → 返回逐值精确
+        label: "notepad-edit-select",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "setValue(0123456789)", method: "setValue", args: [refOf(0), "0123456789"], expect: EXPECT_AX_RESULT },
+          { label: "selectText(2,5)", args: [refOf(0), 2, 5], expect: EXPECT_AX_RESULT },
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        singleExpect: { check: EXPECT_AX_RESULT },
+      },
     ],
   },
   {
@@ -2687,6 +3650,35 @@ export const WIN97_SPECS = [
           check: (v) => v && v.ok === false,
         },
       },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-ref-type",
+        args: [42],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        // 真实编辑区元素聚焦（记事本窗口由 fixture 拉起；两侧先后聚焦同一元素，返回逐值精确）
+        label: "notepad-edit-focus",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "setFocused", args: [refOf(0)], expect: EXPECT_AX_RESULT },
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        singleExpect: { check: EXPECT_AX_RESULT },
+      },
     ],
   },
   {
@@ -2701,6 +3693,47 @@ export const WIN97_SPECS = [
           kind: "sync_return",
           check: (v) => v && v.ok === false,
         },
+      },
+      {
+        label: "missing-args",
+        args: [],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-direction-type",
+        args: ["rt:999999:1-2-3", 1, 1],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "bad-amount-type",
+        args: ["rt:999999:1-2-3", "down", "x"],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "zero-amount",
+        args: ["rt:999999:1-2-3", "down", 0],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        label: "ptr-ref-dead",
+        args: ["ptr:1234:0xdeadbeef", "down", 1],
+        compare: {},
+        singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
+      },
+      {
+        // 真实编辑区元素：四方向滚动（编辑区内容不足一屏时为 no-op，返回逐值精确）
+        label: "notepad-edit-scroll",
+        steps: [
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          ...["down", "up", "left", "right"].map((dir) => ({ label: `scrollElement:${dir}`, args: [refOf(0), dir, 1], expect: EXPECT_AX_RESULT })),
+        ],
+        compare: {},
+        fixture: ELEMENT_FIXTURE,
+        singleExpect: { check: EXPECT_AX_RESULT },
       },
     ],
   },
@@ -3401,7 +4434,7 @@ function typedExcerpt(res) {
   return s.length > TYPED_EXCERPT ? `${s.slice(0, TYPED_EXCERPT)}…` : s;
 }
 
-async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
+export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
   const rawSteps = normalizeSteps(spec, tc);
   // 替换主控侧共享实时桌面事实（{$live}），确保官方与我方拿到同一实时窗口/主屏坐标；
   // 事实不可得时（如 Session 0 无可见窗、未开记事本）两侧同跳过，记三态 SKIPPED（不计 MATCH 也不计 DIFF）。
@@ -3454,7 +4487,12 @@ async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     const r = rebuiltSteps ? rebuiltSteps[i] : null;
     const row = { label: step.label, method: step.method };
     if (mode === "diff") {
-      const cmp = compareCallResults(o, r, step.compare ?? tc.compare ?? {});
+      // prune：把随桌面瞬时态漂移的全桌面级列表降为形态后再比对（规则随 compare 口径一并声明，见 W14 公共件），
+      // 其余路径仍逐值精确；引擎的 compareCallResults 忽略 opts.prune。
+      const stepPrune = step.compare?.prune ?? tc.compare?.prune ?? tc.prune ?? null;
+      const oC = stepPrune ? pruneResult(o, stepPrune) : o;
+      const rC = stepPrune ? pruneResult(r, stepPrune) : r;
+      const cmp = compareCallResults(oC, rC, step.compare ?? tc.compare ?? {});
       const isSkip = Boolean(cmp.skipped);
       row.status = isSkip ? "SKIPPED" : cmp.match === true ? "MATCH" : "DIFF";
       row.match = isSkip ? null : cmp.match === true;
@@ -3489,6 +4527,44 @@ async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     else values.rebuilt.push(undefined);
   }
 
+  // 夹具门控（W14）：用例依赖的前序步骤结果（如 elementAtPoint 必须命中真实编辑区元素）在某一侧不成立时，该侧的
+  // 目标调用无从构造。两侧同不成立 → SKIPPED（未验证，不计 MATCH 也不计 DIFF）；仅一侧不成立 → DIFF（会话态分歧）。
+  if (tc.fixture) {
+    const fixtureOk = (vals, resArr) => {
+      if (!Array.isArray(resArr) || resArr.length === 0) return null;
+      // 任一步被跳过（动态实参不可得的级联跳过）时夹具无从判定，交由三态跳过逻辑处理
+      if (resArr.some((x) => !x || x.kind === "skipped")) return null;
+      try {
+        return Boolean(tc.fixture.ok(vals));
+      } catch {
+        return false;
+      }
+    };
+    const fo = fixtureOk(values.official, origSteps);
+    const fr = fixtureOk(values.rebuilt, rebuiltSteps);
+    const badSides = [
+      ...(fo === false ? ["official"] : []),
+      ...(fr === false ? ["rebuilt"] : []),
+    ];
+    const anyGood = fo === true || fr === true;
+    if (badSides.length > 0 && !anyGood) {
+      const reason = "fixture_unavailable:real-element";
+      return {
+        label: tc.label,
+        status: "SKIPPED",
+        match: null,
+        skipped: true,
+        reason,
+        orig: "-",
+        rebuilt: "-",
+        steps: stepRows.map((st) => ({ ...st, status: "SKIPPED", match: null, skipped: true, reason })),
+      };
+    }
+    // 仅一侧夹具不成立（另一侧可构造）→ 会话态分歧，记 DIFF。夹具缺失是根因，覆盖逐步比对留下的
+    // value_mismatch 之类表层首因，让报告直接指出「哪一侧没能构造出真实元素」。
+    if (badSides.length > 0) firstFail = `fixture_unavailable(${badSides.join("+")}): real-element`;
+  }
+
   // 同一侧的跨步骤判据（consistency / invariants / census）：任一步被跳过或宿主失败时该侧不判
   const censuses = {};
   const sides =
@@ -3505,8 +4581,13 @@ async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
       resArr.every((x) => x && x.ok && x.kind !== "skipped" && x.kind !== "crashed" && x.kind !== "timeout");
     if (!usable) continue;
     if (tc.consistency && resArr.length > 1) {
+      const casePrune = tc.compare?.prune ?? tc.prune ?? null;
       for (let i = 1; i < resArr.length; i += 1) {
-        const cmp = compareCallResults(resArr[0], resArr[i], tc.compare ?? {});
+        const cmp = compareCallResults(
+          casePrune ? pruneResult(resArr[0], casePrune) : resArr[0],
+          casePrune ? pruneResult(resArr[i], casePrune) : resArr[i],
+          tc.compare ?? {},
+        );
         if (cmp.match === false) {
           fail(`self_inconsistent(${side}) step#0 vs step#${i}: ${cmp.reason}`);
           break;

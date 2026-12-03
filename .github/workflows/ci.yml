@@ -404,8 +404,8 @@ jobs:
       - name: Rebuild addon from source (${{ matrix.arch }}, MSVC + Windows SDK autodetect)
         run: node packages/zcode-cua-helper/native/reverse/build-rebuilt.mjs --arch=${{ matrix.arch }}
         shell: cmd
-      - name: PE 12-DLL static baseline gate (${{ matrix.arch }}, stage=w13)
-        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --stage w13
+      - name: PE 12-DLL static baseline gate (${{ matrix.arch }}, stage=w14)
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --stage w14
         shell: cmd
       - name: Native addon interface gate (97 exports)
         if: "!matrix.cross"

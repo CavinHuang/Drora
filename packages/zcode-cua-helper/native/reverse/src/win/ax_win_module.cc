@@ -265,9 +265,11 @@ void TeardownGlobalResources() {
   ax_win::g_shutting_down.store(true, std::memory_order_release);
   // [2] 取消全部活跃 HoldKey 并发送带 tag 的 KEYUP，防止宿主退出后卡键
   ax_win::ShutdownInputHolds();
-  // [3][4] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
+  // [3][4][5] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
   ax_win::ShutdownGhostOverlay();
   ax_win::ShutdownProvidedPaste();
+  // [6] 恢复全部在途防抢焦护盾（先 EnableWindow 再 WS_EX_NOACTIVATE，避免残留禁交互/无激活样式）
+  ax_win::RestoreAllFocusShields();
   // [7] 清空 RAII 元素缓存（其内部锁内只做摘链，ComPtr 的 Release 在解锁后随析构进行）
   ax_win::ClearElementCache();
   // 释放 g_uia：锁内只摘指针，Release 在锁外——跨进程 UIA 代理的 Release 可能触发 RPC，

@@ -4,8 +4,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <climits>
+#include <condition_variable>
 #include <cstdlib>
+#include <cwchar>
 #include <iterator>
+#include <limits>
+#include <memory>
+#include <thread>
 
 namespace ax_win {
 
@@ -89,22 +96,6 @@ std::string RuntimeIdKeyOrEmpty(DWORD pid, IUIAutomationElement* el) {
   }
   SafeArrayDestroy(sa);
   return ref;
-}
-
-bool AllDigits(const std::string& text) {
-  if (text.empty()) return false;
-  for (char ch : text) {
-    if (ch < '0' || ch > '9') return false;
-  }
-  return true;
-}
-
-bool AllHexDigits(const std::string& text) {
-  if (text.empty()) return false;
-  for (char ch : text) {
-    if (!std::isxdigit(static_cast<unsigned char>(ch))) return false;
-  }
-  return true;
 }
 
 // 官方 0x18000dec0：三层读取元素值（ValuePattern → TextPattern DocumentRange → LegacyIAccessible），
@@ -444,21 +435,6 @@ void EraseElementLocked(std::list<ElementCacheEntry>& graveyard,
   graveyard.splice(graveyard.end(), g_element_lru, node);
 }
 
-// ptr: 形态 ref 文本是否结构合法："ptr:<十进制 pid>:<十六进制指针>"（可带尾随 ":generation:<n>"）。
-// 只判形态、不触碰缓存。pid 须为非零数字（本模块以属主进程 pid 生成键，pid 0 的串不是合法引用）。
-bool IsPtrRefText(const std::string& ref) {
-  if (ref.compare(0, 4, "ptr:") != 0) return false;
-  const size_t second_colon = ref.find(':', 4);
-  if (second_colon == std::string::npos) return false;
-  const std::string pid_text = ref.substr(4, second_colon - 4);
-  if (!AllDigits(pid_text) || pid_text.find_first_not_of('0') == std::string::npos) return false;
-  std::string hex = ref.substr(second_colon + 1);
-  const size_t gen_mark = hex.find(":generation:");
-  if (gen_mark != std::string::npos) hex = hex.substr(0, gen_mark);
-  if (hex.compare(0, 2, "0x") == 0 || hex.compare(0, 2, "0X") == 0) hex.erase(0, 2);
-  return AllHexDigits(hex);
-}
-
 }  // namespace
 
 void RegisterElementRef(const std::string& ref, IUIAutomationElement* el) {
@@ -726,151 +702,307 @@ Napi::Value ReadElement(const Napi::CallbackInfo& info) {
   return result;
 }
 
+namespace {
+
+// ============================================================================
+// W14c 公共常量与辅助（与官方 4.0.0 x64 反汇编逐分支对齐）
+// ============================================================================
+
+constexpr double kMaxSafeInt = 9007199254740992.0;  // 2^53（官方 0x1800afe18）
+constexpr double kMaxPidDouble = 4294967295.0;      // UINT32_MAX
+constexpr size_t kMaxTextValueUnits = 0x10000;      // WriteValue / WM_GETTEXT 上限 65536
+constexpr auto kUiaWatchdogTimeout = std::chrono::milliseconds(4000);
+constexpr HRESULT kUiaENotSupported = static_cast<HRESULT>(0x80040204);
+constexpr double kScrollNoScrollPercent = -1.0;
+constexpr long kSelFlagTakeFocus = 1;               // SELFLAG_TAKEFOCUS（免引 <oleacc.h>）
+constexpr LONG kEditReadOnlyStyle = 0x0800L;        // ES_READONLY
+
+bool IsValidNonNegWindowId(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v >= 0.0 && v <= kMaxSafeInt;
+}
+
+bool IsValidPosWindowId(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxSafeInt;
+}
+
+bool IsValidPosPid(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxPidDouble;
+}
+
+bool IsValidNonNegInt32(double v, int* out) {
+  if (!std::isfinite(v) || std::floor(v) != v || v < 0.0 ||
+      v > static_cast<double>(INT_MAX)) {
+    return false;
+  }
+  if (out) *out = static_cast<int>(v);
+  return true;
+}
+
+std::string AsciiLowerCopy(const std::string& text) {
+  std::string out = text;
+  for (char& ch : out) {
+    if (ch >= 'A' && ch <= 'Z') {
+      ch = static_cast<char>(ch - 'A' + 'a');
+    }
+  }
+  return out;
+}
+
+std::string TrimAsciiSpaceTab(const std::string& text) {
+  size_t start = 0;
+  while (start < text.size() && (text[start] == ' ' || text[start] == '\t')) start++;
+  size_t end = text.size();
+  while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t')) end--;
+  return text.substr(start, end - start);
+}
+
+// 目标进程完整性门禁（fail-closed）：仅在成功查询目标 RID 且目标 RID <= 自身 RID 时放行。
+// 依据：官方 PatternCallWorker / HitTestInvokeWorker / AccelInvokeWorker / TryPostMessageWrite
+// 均以 PROCESS_QUERY_LIMITED_INFORMATION 校验目标完整性，拒绝向更高权限窗口注入或调用。
+bool IsTargetIntegrityAllowed(DWORD pid) {
+  if (pid == 0) return false;
+  DWORD target_rid = 0;
+  if (!QueryPidIntegrityRid(pid, &target_rid)) return false;
+  return target_rid <= g_self_integrity_rid.load(std::memory_order_acquire);
+}
+
+// 官方 0x180011200：WriteElementValue（同步 setValue 与异步 SetValueReadbackWorker 共用）。
+// 检查长度上限（UTF-16 <= 65536）、ValuePattern 在场与否、IsReadOnly==FALSE 后调用 SetValue。
+// out_pattern_unsupported 仅在 UIA_E_NOTSUPPORTED / E_NOINTERFACE / 返回空指针时置 true，
+// 供 SetValueReadbackWorker 决定是否走 Edit/RichEdit 的 SendMessageTimeoutW(WM_SETTEXT) 直投路径。
+bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
+                       bool* out_pattern_unsupported, bool* out_attempted) {
+  if (out_pattern_unsupported) *out_pattern_unsupported = false;
+  if (out_attempted) *out_attempted = false;
+  if (!el) return false;
+
+  const std::wstring wide = Widen(value_utf8);
+  if (wide.size() > kMaxTextValueUnits) return false;
+
+  IUIAutomationValuePattern* vp = nullptr;
+  const HRESULT pat_hr = el->GetCurrentPatternAs(
+      UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern), reinterpret_cast<void**>(&vp));
+  if (FAILED(pat_hr) || !vp) {
+    if (out_pattern_unsupported) {
+      *out_pattern_unsupported =
+          (pat_hr == kUiaENotSupported || pat_hr == E_NOINTERFACE || SUCCEEDED(pat_hr));
+    }
+    return false;
+  }
+
+  BOOL read_only = TRUE;
+  const HRESULT ro_hr = vp->get_CurrentIsReadOnly(&read_only);
+  if (FAILED(ro_hr) || read_only != FALSE) {
+    vp->Release();
+    return false;
+  }
+
+  if (out_attempted) *out_attempted = true;
+  BSTR b = SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
+  if (!b && !wide.empty()) {
+    vp->Release();
+    return false;
+  }
+  const HRESULT set_hr = vp->SetValue(b);
+  if (b) SysFreeString(b);
+  vp->Release();
+  return SUCCEEDED(set_hr);
+}
+
+// 官方 0x180011450：performAction 动作别名归一化（6 组 / 15 个小写别名）。
+enum class PerformActionKind : int {
+  kUnknown = 0,
+  kPress = 1,
+  kToggle = 2,
+  kExpand = 3,
+  kCollapse = 4,
+  kSelect = 5,
+  kScrollIntoView = 6,
+};
+
+PerformActionKind ClassifyPerformAction(const std::string& raw_action) {
+  const std::string lower = AsciiLowerCopy(raw_action);
+  if (lower == "axpress" || lower == "press" || lower == "click" || lower == "invoke") {
+    return PerformActionKind::kPress;
+  }
+  if (lower == "axtoggle" || lower == "toggle") {
+    return PerformActionKind::kToggle;
+  }
+  if (lower == "axexpand" || lower == "expand") {
+    return PerformActionKind::kExpand;
+  }
+  if (lower == "axcollapse" || lower == "collapse") {
+    return PerformActionKind::kCollapse;
+  }
+  if (lower == "axselect" || lower == "select") {
+    return PerformActionKind::kSelect;
+  }
+  if (lower == "axscrollintoview" || lower == "scroll_into_view" || lower == "scrollintoview") {
+    return PerformActionKind::kScrollIntoView;
+  }
+  return PerformActionKind::kUnknown;
+}
+
+// setFocused 编辑控件物理点击回退（经打标通道 SetTaggedCursorPos + SendTaggedInput 发送左键单击）。
+bool ClickPointLeftPhysical(int x, int y) {
+  if (!SetTaggedCursorPos(x, y)) return false;
+  INPUT inputs[2]{};
+  inputs[0].type = INPUT_MOUSE;
+  inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+  inputs[1].type = INPUT_MOUSE;
+  inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+  return SendTaggedInput(2, inputs) == 2;
+}
+
+}  // namespace
+
 Napi::Value PerformAction(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // 官方在参数校验之前检查 g_uia && g_startup_ok，不满足统一返回 {ok:false, axError:"api_disabled"}
-  // （performAction 0x18003c590 / setValue 0x18003c87b / selectText 0x18003d00f /
-  //   setFocused 0x18003ca56 / scrollElement 0x18003d3c0），启动失败态下不得落到 illegal_argument / invalid_element。
+  // 官方 0x18003c560：门禁在参数校验之前，启动失败态统一返回 api_disabled。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 2 || !IsStr(info[0]) || !IsStr(info[1])) {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string refStr = info[0].As<Napi::String>().Utf8Value();
+  const std::string refStr = info[0].As<Napi::String>().Utf8Value();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return AxErrorResult(env, "invalid_element");
-  std::string action = info[1].As<Napi::String>().Utf8Value();
-  Napi::Object result;
-  if (action == "AXPress") {
-    IUIAutomationInvokePattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->Invoke();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      // 官方 0x18003c6b0：无 InvokePattern 时回退 LegacyIAccessible::DoDefaultAction。
-      IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
-                                            __uuidof(IUIAutomationLegacyIAccessiblePattern),
-                                            reinterpret_cast<void**>(&leg))) &&
-          leg) {
-        HRESULT hr = leg->DoDefaultAction();
-        leg->Release();
-        result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-      } else {
-        result = AxErrorResult(env, "action_unsupported");
-      }
-    }
-  } else if (action == "AXToggle") {
-    IUIAutomationTogglePattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->Toggle();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  } else if (action == "AXSelect") {
-    IUIAutomationSelectionItemPattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
-                                          __uuidof(IUIAutomationSelectionItemPattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->Select();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  } else if (action == "AXExpand") {
-    IUIAutomationExpandCollapsePattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
-                                          __uuidof(IUIAutomationExpandCollapsePattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->Expand();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  } else if (action == "AXCollapse") {
-    IUIAutomationExpandCollapsePattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
-                                          __uuidof(IUIAutomationExpandCollapsePattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->Collapse();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  } else if (action == "AXScrollIntoView") {
-    IUIAutomationScrollItemPattern* p = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
-                                          __uuidof(IUIAutomationScrollItemPattern),
-                                          reinterpret_cast<void**>(&p))) &&
-        p) {
-      HRESULT hr = p->ScrollIntoView();
-      p->Release();
-      result = SUCCEEDED(hr) ? OkResult(env) : AxErrorResult(env, "action_failed");
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  } else {
-    result = AxErrorResult(env, "action_unsupported");
+
+  const std::string action = info[1].As<Napi::String>().Utf8Value();
+  const PerformActionKind kind = ClassifyPerformAction(action);
+  if (kind == PerformActionKind::kUnknown) {
+    el->Release();
+    return AxErrorResult(env, "action_unsupported");
   }
+
+  // 官方 0x18003c6c8–0x18003c7d7：识别到 6 组已知动作后执行对应 Pattern；
+  // 仅 kPress 缺失 InvokePattern 时回退 LegacyIAccessible::DoDefaultAction；
+  // Pattern 缺失或调用失败一律返回 action_failed，成功时登记 MarkMutation。
+  bool ok = false;
+  switch (kind) {
+    case PerformActionKind::kPress: {
+      IUIAutomationInvokePattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId,
+                                            __uuidof(IUIAutomationInvokePattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->Invoke());
+        p->Release();
+      } else {
+        IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
+        if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                              __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                              reinterpret_cast<void**>(&leg))) &&
+            leg) {
+          ok = SUCCEEDED(leg->DoDefaultAction());
+          leg->Release();
+        }
+      }
+      break;
+    }
+    case PerformActionKind::kToggle: {
+      IUIAutomationTogglePattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId,
+                                            __uuidof(IUIAutomationTogglePattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->Toggle());
+        p->Release();
+      }
+      break;
+    }
+    case PerformActionKind::kExpand: {
+      IUIAutomationExpandCollapsePattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                            __uuidof(IUIAutomationExpandCollapsePattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->Expand());
+        p->Release();
+      }
+      break;
+    }
+    case PerformActionKind::kCollapse: {
+      IUIAutomationExpandCollapsePattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                            __uuidof(IUIAutomationExpandCollapsePattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->Collapse());
+        p->Release();
+      }
+      break;
+    }
+    case PerformActionKind::kSelect: {
+      IUIAutomationSelectionItemPattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+                                            __uuidof(IUIAutomationSelectionItemPattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->Select());
+        p->Release();
+      }
+      break;
+    }
+    case PerformActionKind::kScrollIntoView: {
+      IUIAutomationScrollItemPattern* p = nullptr;
+      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
+                                            __uuidof(IUIAutomationScrollItemPattern),
+                                            reinterpret_cast<void**>(&p))) &&
+          p) {
+        ok = SUCCEEDED(p->ScrollIntoView());
+        p->Release();
+      }
+      break;
+    }
+    case PerformActionKind::kUnknown:
+      break;
+  }
+
   el->Release();
-  return result;
+  if (ok) {
+    MarkMutation();
+    return OkResult(env);
+  }
+  return AxErrorResult(env, "action_failed");
 }
 
 Napi::Value SetValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // 官方在参数校验之前检查 g_uia && g_startup_ok，不满足统一返回 {ok:false, axError:"api_disabled"}
-  // （performAction 0x18003c590 / setValue 0x18003c87b / selectText 0x18003d00f /
-  //   setFocused 0x18003ca56 / scrollElement 0x18003d3c0），启动失败态下不得落到 illegal_argument / invalid_element。
+  // 官方 0x18003c850：门禁 → 参数校验 → 缓存解析 → WriteElementValue（含 IsReadOnly / 长度检查）。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 2 || !IsStr(info[0]) || !IsStr(info[1])) {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string refStr = info[0].As<Napi::String>().Utf8Value();
+  const std::string refStr = info[0].As<Napi::String>().Utf8Value();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return AxErrorResult(env, "invalid_element");
-  IUIAutomationValuePattern* p = nullptr;
-  Napi::Object result;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
-                                        reinterpret_cast<void**>(&p))) &&
-      p) {
-    std::wstring v = Widen(info[1].As<Napi::String>().Utf8Value());
-    BSTR b = SysAllocStringLen(v.data(), static_cast<UINT>(v.size()));
-    p->SetValue(b);
-    SysFreeString(b);
-    p->Release();
-    result = OkResult(env);
-  } else {
-    result = AxErrorResult(env, "action_unsupported");
-  }
+
+  const std::string valStr = info[1].As<Napi::String>().Utf8Value();
+  const bool ok = WriteElementValue(el, valStr, nullptr, nullptr);
   el->Release();
-  return result;
+  if (ok) {
+    MarkMutation();
+    return OkResult(env);
+  }
+  return AxErrorResult(env, "action_unsupported");
 }
 
 Napi::Value SelectText(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // 官方在参数校验之前检查 g_uia && g_startup_ok，不满足统一返回 {ok:false, axError:"api_disabled"}
-  // （performAction 0x18003c590 / setValue 0x18003c87b / selectText 0x18003d00f /
-  //   setFocused 0x18003ca56 / scrollElement 0x18003d3c0），启动失败态下不得落到 illegal_argument / invalid_element。
+  // 官方 0x18003cfd0：门禁 → 参数类型与非负有限整数范围校验（在查 ref 缓存之前！）→
+  // 直接经 ResolveElementByRefString 查缓存（不做 ParseRef/IsPtrRefText 文本形态预拒，
+  // 此前多出的预拒把 selectText("bogus-ref-97", 0, 1) 误判成 illegal_argument，官方实为 invalid_element）。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !IsStr(info[0]) || !IsNum(info[1]) || !IsNum(info[2])) {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string refStr = info[0].As<Napi::String>().Utf8Value();
-  // 文本既非 rt: 形态也非结构合法的 ptr: 形态 → illegal_argument（官方对齐项，保持 W10 语义）；
-  // 结构合法但缓存未命中 → invalid_element。GetRuntimeId 失败降级的 ptr: ref 是合法引用，不得被 ParseRef（仅认 rt:）误拒。
-  if (!ParseRef(refStr) && !IsPtrRefText(refStr)) return AxErrorResult(env, "illegal_argument");
+  int start = 0;
+  int length = 0;
+  if (!IsValidNonNegInt32(info[1].As<Napi::Number>().DoubleValue(), &start) ||
+      !IsValidNonNegInt32(info[2].As<Napi::Number>().DoubleValue(), &length)) {
+    return AxErrorResult(env, "illegal_argument");
+  }
+  const std::string refStr = info[0].As<Napi::String>().Utf8Value();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return AxErrorResult(env, "invalid_element");
 
@@ -881,125 +1013,184 @@ Napi::Value SelectText(const Napi::CallbackInfo& info) {
     el->Release();
     return AxErrorResult(env, "action_unsupported");
   }
-  SupportedTextSelection selMode = SupportedTextSelection_None;
-  if (FAILED(tp->get_SupportedTextSelection(&selMode)) || selMode == SupportedTextSelection_None) {
-    tp->Release();
-    el->Release();
-    return AxErrorResult(env, "action_unsupported");
-  }
+
+  // 官方 0x18003d274–0x18003d345：不检查 SupportedTextSelection；取 DocumentRange 后先把
+  // End 折叠至 Start，再分别按 Character 推进 Start/End，最后 Select()；DocumentRange 或 Select
+  // 失败均返回 {ok:false, axError:"failure"}。
   IUIAutomationTextRange* range = nullptr;
-  if (FAILED(tp->get_DocumentRange(&range)) || !range) {
-    tp->Release();
-    el->Release();
-    return AxErrorResult(env, "action_unsupported");
+  bool ok = false;
+  if (SUCCEEDED(tp->get_DocumentRange(&range)) && range) {
+    int moved = 0;
+    range->MoveEndpointByRange(TextPatternRangeEndpoint_End, range,
+                               TextPatternRangeEndpoint_Start);
+    if (start > 0) {
+      range->MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, start, &moved);
+    }
+    if (length > 0) {
+      range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, length, &moved);
+    }
+    ok = SUCCEEDED(range->Select());
+    range->Release();
   }
-  int start = info[1].As<Napi::Number>().Int32Value();
-  int length = info[2].As<Napi::Number>().Int32Value();
-  int moved = 0;
-  range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Document, -1, &moved);
-  if (start > 0) {
-    range->MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, start, &moved);
-  }
-  range->MoveEndpointByRange(TextPatternRangeEndpoint_End, range, TextPatternRangeEndpoint_Start);
-  if (length > 0) {
-    range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, length, &moved);
-  }
-  HRESULT selHr = range->Select();
-  range->Release();
   tp->Release();
   el->Release();
-  if (FAILED(selHr)) return AxErrorResult(env, "action_unsupported");
-  return OkResult(env);
+  if (ok) {
+    MarkMutation();
+    return OkResult(env);
+  }
+  return AxErrorResult(env, "failure");
 }
 
 Napi::Value SetFocused(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // 官方在参数校验之前检查 g_uia && g_startup_ok，不满足统一返回 {ok:false, axError:"api_disabled"}
-  // （performAction 0x18003c590 / setValue 0x18003c87b / selectText 0x18003d00f /
-  //   setFocused 0x18003ca56 / scrollElement 0x18003d3c0），启动失败态下不得落到 illegal_argument / invalid_element。
+  // 官方 0x18003ca20：SetFocus 后验真 HasKeyboardFocus；未落焦则试 LegacyIAccessible::Select(TAKEFOCUS)
+  // 并再次验真；仍未落焦时，仅对 Edit/Document 且属主进程与当前前台窗口 PID 一致且包围盒有效者
+  // 走物理左键单击中心回退，其余一律返回 cannot_complete。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 1 || !IsStr(info[0])) {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string refStr = info[0].As<Napi::String>().Utf8Value();
+  const std::string refStr = info[0].As<Napi::String>().Utf8Value();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return AxErrorResult(env, "invalid_element");
-  el->SetFocus();
+
+  BOOL focused = FALSE;
+  if (SUCCEEDED(el->SetFocus()) && SUCCEEDED(el->get_CurrentHasKeyboardFocus(&focused)) &&
+      focused != FALSE) {
+    el->Release();
+    MarkMutation();
+    return OkResult(env);
+  }
+
+  IUIAutomationLegacyIAccessiblePattern* leg = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                        __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                        reinterpret_cast<void**>(&leg))) &&
+      leg) {
+    const HRESULT sel_hr = leg->Select(kSelFlagTakeFocus);
+    leg->Release();
+    focused = FALSE;
+    if (SUCCEEDED(sel_hr) && SUCCEEDED(el->get_CurrentHasKeyboardFocus(&focused)) &&
+        focused != FALSE) {
+      el->Release();
+      MarkMutation();
+      return OkResult(env);
+    }
+  }
+
+  CONTROLTYPEID control_type = UIA_CustomControlTypeId;
+  if (SUCCEEDED(el->get_CurrentControlType(&control_type)) &&
+      (control_type == UIA_EditControlTypeId || control_type == UIA_DocumentControlTypeId)) {
+    int el_pid = 0;
+    HWND fg = GetForegroundWindow();
+    DWORD fg_pid = 0;
+    if (fg) GetWindowThreadProcessId(fg, &fg_pid);
+    RECT rect{};
+    if (SUCCEEDED(el->get_CurrentProcessId(&el_pid)) && el_pid > 0 &&
+        fg_pid == static_cast<DWORD>(el_pid) &&
+        SUCCEEDED(el->get_CurrentBoundingRectangle(&rect)) && rect.right > rect.left &&
+        rect.bottom > rect.top) {
+      const int cx = static_cast<int>((static_cast<int64_t>(rect.left) + rect.right) / 2);
+      const int cy = static_cast<int>((static_cast<int64_t>(rect.top) + rect.bottom) / 2);
+      const bool clicked = ClickPointLeftPhysical(cx, cy);
+      el->Release();
+      return clicked ? OkResult(env) : AxErrorResult(env, "cannot_complete");
+    }
+  }
+
   el->Release();
-  return OkResult(env);
+  return AxErrorResult(env, "cannot_complete");
 }
 
 Napi::Value ScrollElement(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
-  // 官方在参数校验之前检查 g_uia && g_startup_ok，不满足统一返回 {ok:false, axError:"api_disabled"}
-  // （performAction 0x18003c590 / setValue 0x18003c87b / selectText 0x18003d00f /
-  //   setFocused 0x18003ca56 / scrollElement 0x18003d3c0），启动失败态下不得落到 illegal_argument / invalid_element。
+  // 官方 0x18003d3c0：方向 ∈ {up,down,left,right}、amount 须为 [1,100] 有限整数（0 须返 illegal_argument）；
+  // 沿 ControlViewWalker 最多上溯 32 层寻找支持 ScrollPattern 的容器，校验对应轴可滚动后按
+  // clamp(cur ± amount*10, 0..100) 调用 SetScrollPercent（不做 ScrollItem 回退）。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !IsStr(info[0]) || !IsStr(info[1]) || !IsNum(info[2])) {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string dir = info[1].As<Napi::String>().Utf8Value();
+  const std::string dir = info[1].As<Napi::String>().Utf8Value();
   if (dir != "up" && dir != "down" && dir != "left" && dir != "right") {
     return AxErrorResult(env, "illegal_argument");
   }
-  std::string refStr = info[0].As<Napi::String>().Utf8Value();
+  const double amount_d = info[2].As<Napi::Number>().DoubleValue();
+  if (!std::isfinite(amount_d) || std::floor(amount_d) != amount_d || amount_d < 1.0 ||
+      amount_d > 100.0) {
+    return AxErrorResult(env, "illegal_argument");
+  }
+  const std::string refStr = info[0].As<Napi::String>().Utf8Value();
   IUIAutomationElement* el = ResolveElementByRefString(refStr);
   if (!el) return AxErrorResult(env, "invalid_element");
 
-  int amount = info[2].As<Napi::Number>().Int32Value();
-  if (amount <= 0) amount = 1;
-  if (amount > 50) amount = 50;
+  const ComPtr<IUIAutomation> uia = AcquireUia();
+  IUIAutomationTreeWalker* walker = nullptr;
+  if (!uia || FAILED(uia->get_ControlViewWalker(&walker)) || !walker) {
+    el->Release();
+    return AxErrorResult(env, "failure");
+  }
 
-  Napi::Value result;
-  bool done = false;
   IUIAutomationScrollPattern* scrollPat = nullptr;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollPatternId, __uuidof(IUIAutomationScrollPattern),
-                                        reinterpret_cast<void**>(&scrollPat))) &&
-      scrollPat) {
-    BOOL canScroll = FALSE;
-    ScrollAmount hAmt = ScrollAmount_NoAmount;
-    ScrollAmount vAmt = ScrollAmount_NoAmount;
-    if (dir == "up") {
-      scrollPat->get_CurrentVerticallyScrollable(&canScroll);
-      vAmt = ScrollAmount_SmallDecrement;
-    } else if (dir == "down") {
-      scrollPat->get_CurrentVerticallyScrollable(&canScroll);
-      vAmt = ScrollAmount_SmallIncrement;
-    } else if (dir == "left") {
-      scrollPat->get_CurrentHorizontallyScrollable(&canScroll);
-      hAmt = ScrollAmount_SmallDecrement;
-    } else if (dir == "right") {
-      scrollPat->get_CurrentHorizontallyScrollable(&canScroll);
-      hAmt = ScrollAmount_SmallIncrement;
+  IUIAutomationElement* cur = el;
+  cur->AddRef();
+  for (int depth = 0; depth <= 32 && cur; ++depth) {
+    if (SUCCEEDED(cur->GetCurrentPatternAs(UIA_ScrollPatternId,
+                                           __uuidof(IUIAutomationScrollPattern),
+                                           reinterpret_cast<void**>(&scrollPat))) &&
+        scrollPat) {
+      break;
     }
-    if (canScroll) {
-      HRESULT hr = S_OK;
-      for (int i = 0; i < amount; i++) {
-        hr = scrollPat->Scroll(hAmt, vAmt);
-        if (FAILED(hr)) break;
-      }
-      if (SUCCEEDED(hr)) {
-        result = OkResult(env);
-        done = true;
-      }
+    IUIAutomationElement* parent = nullptr;
+    if (FAILED(walker->GetParentElement(cur, &parent)) || !parent) {
+      cur->Release();
+      cur = nullptr;
+      break;
     }
-    scrollPat->Release();
+    cur->Release();
+    cur = parent;
   }
-  if (!done) {
-    IUIAutomationScrollItemPattern* sp = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ScrollItemPatternId,
-                                          __uuidof(IUIAutomationScrollItemPattern),
-                                          reinterpret_cast<void**>(&sp))) &&
-        sp) {
-      sp->ScrollIntoView();
-      sp->Release();
-      result = OkResult(env);
-    } else {
-      result = AxErrorResult(env, "action_unsupported");
-    }
-  }
+  if (cur) cur->Release();
+  walker->Release();
   el->Release();
-  return result;
+
+  if (!scrollPat) {
+    return AxErrorResult(env, "action_unsupported");
+  }
+
+  const bool vertical = (dir == "up" || dir == "down");
+  BOOL scrollable = FALSE;
+  double cur_percent = 0.0;
+  HRESULT query_hr = S_OK;
+  if (vertical) {
+    query_hr = scrollPat->get_CurrentVerticallyScrollable(&scrollable);
+    if (SUCCEEDED(query_hr) && scrollable != FALSE) {
+      query_hr = scrollPat->get_CurrentVerticalScrollPercent(&cur_percent);
+    }
+  } else {
+    query_hr = scrollPat->get_CurrentHorizontallyScrollable(&scrollable);
+    if (SUCCEEDED(query_hr) && scrollable != FALSE) {
+      query_hr = scrollPat->get_CurrentHorizontalScrollPercent(&cur_percent);
+    }
+  }
+  if (FAILED(query_hr) || scrollable == FALSE || cur_percent < 0.0) {
+    scrollPat->Release();
+    return AxErrorResult(env, "action_unsupported");
+  }
+
+  const double delta = amount_d * 10.0;
+  const double target =
+      (dir == "down" || dir == "right") ? (cur_percent + delta) : (cur_percent - delta);
+  const double clamped = (std::max)(0.0, (std::min)(100.0, target));
+  const double h_pct = vertical ? kScrollNoScrollPercent : clamped;
+  const double v_pct = vertical ? clamped : kScrollNoScrollPercent;
+  const HRESULT set_hr = scrollPat->SetScrollPercent(h_pct, v_pct);
+  scrollPat->Release();
+  if (SUCCEEDED(set_hr)) {
+    MarkMutation();
+    return OkResult(env);
+  }
+  return AxErrorResult(env, "failure");
 }
 
 Napi::Value GetWindowId(const Napi::CallbackInfo& info) {
@@ -1046,254 +1237,1631 @@ Napi::Value WinAxElementRelease(const Napi::CallbackInfo& info) {
   return Napi::Boolean::New(env, true);
 }
 
-Napi::Value ElementValueReadAsync(const Napi::CallbackInfo& info) {
-  Napi::Env env = info.Env();
-  if (info.Length() < 2 || !info[0].IsBigInt() || !IsNum(info[1])) {
-    return TypeErrorThrow(
-        env, "elementValueReadAsync(elementRef, hostWindowId) expects a bigint and a number");
+namespace {
+
+// ============================================================================
+// W14c UIA 异步 Worker、隔离线程 + 4000ms 看门狗、目标校验与 RichEdit 直投
+// ============================================================================
+
+enum class UiaInvokeCode : int {
+  kInvoked = 0,
+  kPossiblySent = 1,
+  kMiss = 2,
+  kBusy = 3,
+  kTimeout = 4,
+  kUnavailable = 5,
+};
+
+const char* UiaInvokeCodeName(UiaInvokeCode code) noexcept {
+  switch (code) {
+    case UiaInvokeCode::kInvoked:
+      return "invoked";
+    case UiaInvokeCode::kPossiblySent:
+      return "possibly_sent";
+    case UiaInvokeCode::kMiss:
+      return "miss";
+    case UiaInvokeCode::kBusy:
+      return "busy";
+    case UiaInvokeCode::kTimeout:
+      return "timeout";
+    case UiaInvokeCode::kUnavailable:
+    default:
+      return "unavailable";
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  bool lossy = false;
-  auto* el = reinterpret_cast<IUIAutomationElement*>(
-      static_cast<uintptr_t>(info[0].As<Napi::BigInt>().Uint64Value(&lossy)));
-  auto result = Napi::Object::New(env);
-  if (!el) {
-    result.Set("ok", Napi::Boolean::New(env, false));
-    result.Set("value", env.Null());
-    deferred.Resolve(result);
-    return deferred.Promise();
-  }
+}
+
+Napi::Object MakeUnavailableObject(Napi::Env env) {
+  auto obj = Napi::Object::New(env);
+  obj.Set("ok", Napi::Boolean::New(env, false));
+  obj.Set("result", Napi::String::New(env, "unavailable"));
+  return obj;
+}
+
+Napi::Object MakeValueReadFailObject(Napi::Env env) {
+  auto obj = Napi::Object::New(env);
+  obj.Set("ok", Napi::Boolean::New(env, false));
+  obj.Set("value", env.Null());
+  return obj;
+}
+
+// 官方 0x18003b9fa / 0x1800359c0：setValueReadbackAsync 同步失败或 OnError 固定 4 键对象。
+Napi::Object MakeSetValueFailObject(Napi::Env env) {
+  auto obj = Napi::Object::New(env);
+  obj.Set("ok", Napi::Boolean::New(env, false));
+  obj.Set("writeOk", Napi::Boolean::New(env, false));
+  obj.Set("before", env.Null());
+  obj.Set("after", env.Null());
+  return obj;
+}
+
+std::shared_ptr<IUIAutomationElement> AddRefSharedElement(IUIAutomationElement* el) {
+  if (!el) return nullptr;
+  el->AddRef();
+  return std::shared_ptr<IUIAutomationElement>(
+      el, [](IUIAutomationElement* p) {
+        if (p) p->Release();
+      });
+}
+
+// 在隔离 MTA 子线程内创建独立 IUIAutomation 实例（严禁复用主线程全局 g_uia）。
+bool CreateThreadLocalUia(ComPtr<IUIAutomation>* out_uia) {
+  if (!out_uia) return false;
+  out_uia->Reset();
+  IUIAutomation* raw = nullptr;
+  const HRESULT hr = CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
+                                      __uuidof(IUIAutomation), reinterpret_cast<void**>(&raw));
+  if (FAILED(hr) || !raw) return false;
+  out_uia->Reset(raw);
+  return true;
+}
+
+// 官方 0x1800340e0：异步读值两层路径（ValuePattern → TextPattern DocumentRange）。
+bool ReadElementValueForAsync(IUIAutomationElement* el, std::string* out_utf8) {
+  if (out_utf8) out_utf8->clear();
+  if (!el) return false;
+
   IUIAutomationValuePattern* vp = nullptr;
-  std::wstring value;
-  bool ok = false;
   if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
                                         reinterpret_cast<void**>(&vp))) &&
       vp) {
     BSTR v = nullptr;
-    if (SUCCEEDED(vp->get_CurrentValue(&v))) {
-      value = v ? v : L"";
-      ok = true;
+    const HRESULT hr = vp->get_CurrentValue(&v);
+    vp->Release();
+    if (SUCCEEDED(hr)) {
+      if (out_utf8) *out_utf8 = v ? Narrow(v) : std::string();
+      if (v) SysFreeString(v);
+      return true;
+    }
+    if (v) SysFreeString(v);
+  }
+
+  IUIAutomationTextPattern* tp = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
+                                        reinterpret_cast<void**>(&tp))) &&
+      tp) {
+    IUIAutomationTextRange* range = nullptr;
+    const HRESULT dr_hr = tp->get_DocumentRange(&range);
+    tp->Release();
+    if (SUCCEEDED(dr_hr) && range) {
+      BSTR v = nullptr;
+      const HRESULT txt_hr = range->GetText(-1, &v);
+      range->Release();
+      if (SUCCEEDED(txt_hr)) {
+        if (out_utf8) *out_utf8 = v ? Narrow(v) : std::string();
+        if (v) SysFreeString(v);
+        return true;
+      }
       if (v) SysFreeString(v);
     }
-    vp->Release();
   }
-  result.Set("ok", Napi::Boolean::New(env, ok));
-  result.Set("value", ok ? Napi::Value(Napi::String::New(env, Narrow(value))) : env.Null());
-  deferred.Resolve(result);
+
+  return false;
+}
+
+// 沿 RawViewWalker 向上最多 64 层寻找元素的 NativeWindowHandle。
+HWND FindNativeHwnd(IUIAutomation* uia, IUIAutomationElement* el) {
+  if (!el) return nullptr;
+  UIA_HWND nh = nullptr;
+  if (SUCCEEDED(el->get_CurrentNativeWindowHandle(&nh)) && nh) {
+    return static_cast<HWND>(nh);
+  }
+  if (!uia) return nullptr;
+  IUIAutomationTreeWalker* walker = nullptr;
+  if (FAILED(uia->get_RawViewWalker(&walker)) || !walker) return nullptr;
+
+  HWND found = nullptr;
+  IUIAutomationElement* cur = el;
+  cur->AddRef();
+  for (int i = 0; i < 64 && cur; ++i) {
+    IUIAutomationElement* parent = nullptr;
+    if (FAILED(walker->GetParentElement(cur, &parent)) || !parent) {
+      cur->Release();
+      cur = nullptr;
+      break;
+    }
+    cur->Release();
+    cur = parent;
+    UIA_HWND ph = nullptr;
+    if (SUCCEEDED(cur->get_CurrentNativeWindowHandle(&ph)) && ph) {
+      found = static_cast<HWND>(ph);
+      break;
+    }
+  }
+  if (cur) cur->Release();
+  walker->Release();
+  return found;
+}
+
+// 目标归属校验（防止命中并 Invoke 桌面/回收站或其他窗口元素）：
+// 1) 沿 RawViewWalker 上溯最多 64 层，首个非空 NativeWindowHandle 的 GA_ROOT 须等于 root_hwnd；
+// 2) 若整条祖先链均无 NativeWindowHandle（如无窗控件/跨桥代理），则用 ElementFromHandle(root_hwnd)
+//    + RuntimeId 属性条件在目标窗口子树内反查确认。
+bool ElementBelongsToRoot(IUIAutomation* uia, IUIAutomationElement* el, HWND root_hwnd) {
+  if (!uia || !el || !root_hwnd || !IsWindow(root_hwnd)) return false;
+
+  UIA_HWND direct_nh = nullptr;
+  if (SUCCEEDED(el->get_CurrentNativeWindowHandle(&direct_nh)) && direct_nh) {
+    return GetAncestor(static_cast<HWND>(direct_nh), GA_ROOT) == root_hwnd;
+  }
+
+  IUIAutomationTreeWalker* walker = nullptr;
+  if (SUCCEEDED(uia->get_RawViewWalker(&walker)) && walker) {
+    bool resolved_hwnd = false;
+    bool matches = false;
+    IUIAutomationElement* cur = el;
+    cur->AddRef();
+    for (int i = 0; i < 64 && cur; ++i) {
+      IUIAutomationElement* parent = nullptr;
+      if (FAILED(walker->GetParentElement(cur, &parent)) || !parent) {
+        cur->Release();
+        cur = nullptr;
+        break;
+      }
+      cur->Release();
+      cur = parent;
+      UIA_HWND ph = nullptr;
+      if (SUCCEEDED(cur->get_CurrentNativeWindowHandle(&ph)) && ph) {
+        resolved_hwnd = true;
+        matches = (GetAncestor(static_cast<HWND>(ph), GA_ROOT) == root_hwnd);
+        break;
+      }
+    }
+    if (cur) cur->Release();
+    walker->Release();
+    if (resolved_hwnd) return matches;
+  }
+
+  // 回退：通过目标根窗子树按 RuntimeId 校验归属。
+  SAFEARRAY* rid = nullptr;
+  if (FAILED(el->GetRuntimeId(&rid)) || !rid) return false;
+  VARIANT var;
+  VariantInit(&var);
+  var.vt = static_cast<VARTYPE>(VT_ARRAY | VT_I4);
+  var.parray = rid;
+
+  bool in_tree = false;
+  ComPtr<IUIAutomationElement> root_el;
+  ComPtr<IUIAutomationCondition> cond;
+  ComPtr<IUIAutomationElement> matched;
+  if (SUCCEEDED(uia->ElementFromHandle(root_hwnd, root_el.Put())) && root_el &&
+      SUCCEEDED(uia->CreatePropertyCondition(UIA_RuntimeIdPropertyId, var, cond.Put())) && cond &&
+      SUCCEEDED(root_el->FindFirst(TreeScope_Subtree, cond.Get(), matched.Put())) && matched) {
+    in_tree = true;
+  }
+  VariantClear(&var);  // 同时释放 rid SAFEARRAY
+  return in_tree;
+}
+
+bool IsHitTestableControlType(CONTROLTYPEID ct) {
+  switch (ct) {
+    case UIA_ButtonControlTypeId:
+    case UIA_CheckBoxControlTypeId:
+    case UIA_HyperlinkControlTypeId:
+    case UIA_ListItemControlTypeId:
+    case UIA_MenuItemControlTypeId:
+    case UIA_RadioButtonControlTypeId:
+    case UIA_TabItemControlTypeId:
+    case UIA_TreeItemControlTypeId:
+    case UIA_SplitButtonControlTypeId:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool ElementSupportsExpandOrInvoke(IUIAutomationElement* el) {
+  if (!el) return false;
+  IUIAutomationExpandCollapsePattern* ep = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                        __uuidof(IUIAutomationExpandCollapsePattern),
+                                        reinterpret_cast<void**>(&ep))) &&
+      ep) {
+    ep->Release();
+    return true;
+  }
+  IUIAutomationInvokePattern* ip = nullptr;
+  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
+                                        reinterpret_cast<void**>(&ip))) &&
+      ip) {
+    ip->Release();
+    return true;
+  }
+  return false;
+}
+
+bool HitContainsPoint(IUIAutomationElement* el, POINT pt, int64_t* out_area) {
+  if (!el) return false;
+  CONTROLTYPEID ct = UIA_CustomControlTypeId;
+  if (FAILED(el->get_CurrentControlType(&ct)) || !IsHitTestableControlType(ct)) return false;
+
+  RECT rect{};
+  if (FAILED(el->get_CurrentBoundingRectangle(&rect))) return false;
+  const int64_t w = static_cast<int64_t>(rect.right) - rect.left;
+  const int64_t h = static_cast<int64_t>(rect.bottom) - rect.top;
+  if (w <= 0 || h <= 0) return false;
+  if (pt.x < rect.left || pt.x >= rect.right || pt.y < rect.top || pt.y >= rect.bottom) {
+    return false;
+  }
+  if (!ElementSupportsExpandOrInvoke(el)) return false;
+  if (out_area) *out_area = w * h;
+  return true;
+}
+
+// 官方 0x18000b8f0：验证 UIA 菜单后代确实归属 hwnd 子树（RuntimeId 重查 + CompareElements）。
+bool MenuChildInHwndSubtree(IUIAutomation* uia, IUIAutomationElement* child, HWND hwnd) {
+  if (!uia || !child || !hwnd) return false;
+  SAFEARRAY* runtime_id = nullptr;
+  if (FAILED(child->GetRuntimeId(&runtime_id)) || !runtime_id) return false;
+  VARIANT var{};
+  VariantInit(&var);
+  var.vt = static_cast<VARTYPE>(VT_I4 | VT_ARRAY);
+  var.parray = runtime_id;
+  ComPtr<IUIAutomationCondition> cond;
+  const HRESULT cond_hr = uia->CreatePropertyCondition(UIA_RuntimeIdPropertyId, var, cond.Put());
+  VariantClear(&var);  // 同时释放 runtime_id SAFEARRAY
+  if (FAILED(cond_hr) || !cond) return false;
+
+  ComPtr<IUIAutomationElement> root_elem;
+  if (FAILED(uia->ElementFromHandle(hwnd, root_elem.Put())) || !root_elem) return false;
+  ComPtr<IUIAutomationElement> found;
+  if (FAILED(root_elem->FindFirst(TreeScope_Subtree, cond.Get(), found.Put())) || !found) {
+    return false;
+  }
+  BOOL same = FALSE;
+  return SUCCEEDED(uia->CompareElements(child, found.Get(), &same)) && same != FALSE;
+}
+
+// 官方 0x180014ad0：UIA 菜单窗口探测（仅放行 Menu/MenuBar，或 Pane/Group 下存在同矩形的
+// Menu/MenuBar 后代且经 RuntimeId + CompareElements 确认归属 hwnd 子树；绝不放行 Window，
+// 防止记事本等带 MenuBar 的经典顶层主窗口被误判为菜单窗）。
+bool IsUiaMenuRoot(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* root_el) {
+  if (!uia || !hwnd || !root_el) return false;
+  CONTROLTYPEID ct = UIA_CustomControlTypeId;
+  if (FAILED(root_el->get_CurrentControlType(&ct))) return false;
+  if (ct == UIA_MenuControlTypeId || ct == UIA_MenuBarControlTypeId) return true;
+  if (ct != UIA_PaneControlTypeId && ct != UIA_GroupControlTypeId) return false;
+
+  VARIANT v_menu{};
+  VariantInit(&v_menu);
+  v_menu.vt = VT_I4;
+  v_menu.lVal = UIA_MenuControlTypeId;
+  VARIANT v_menubar{};
+  VariantInit(&v_menubar);
+  v_menubar.vt = VT_I4;
+  v_menubar.lVal = UIA_MenuBarControlTypeId;
+
+  ComPtr<IUIAutomationCondition> c_menu;
+  ComPtr<IUIAutomationCondition> c_menubar;
+  ComPtr<IUIAutomationCondition> c_or;
+  ComPtr<IUIAutomationElement> found;
+  if (FAILED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, v_menu, c_menu.Put())) ||
+      !c_menu ||
+      FAILED(
+          uia->CreatePropertyCondition(UIA_ControlTypePropertyId, v_menubar, c_menubar.Put())) ||
+      !c_menubar || FAILED(uia->CreateOrCondition(c_menu.Get(), c_menubar.Get(), c_or.Put())) ||
+      !c_or || FAILED(root_el->FindFirst(TreeScope_Descendants, c_or.Get(), found.Put())) ||
+      !found) {
+    return false;
+  }
+
+  RECT root_rect{};
+  RECT child_rect{};
+  if (FAILED(root_el->get_CurrentBoundingRectangle(&root_rect)) ||
+      FAILED(found->get_CurrentBoundingRectangle(&child_rect))) {
+    return false;
+  }
+  if (root_rect.right <= root_rect.left || root_rect.bottom <= root_rect.top) return false;
+  if (EqualRect(&root_rect, &child_rect) == FALSE) return false;
+  return MenuChildInHwndSubtree(uia, found.Get(), hwnd);
+}
+
+// 官方 0x180030160：先走 Win32 GetMenuBarInfo + IsMenu，未命中时走 UIA 菜单根回退。
+bool IsMenuWindow(HWND hwnd) {
+  if (!hwnd || !IsWindow(hwnd)) return false;
+  MENUBARINFO mbi{};
+  mbi.cbSize = sizeof(mbi);
+  if (GetMenuBarInfo(hwnd, OBJID_CLIENT, 0, &mbi) && mbi.hMenu && IsMenu(mbi.hMenu)) {
+    return true;
+  }
+  const ComPtr<IUIAutomation> uia = AcquireUia();
+  if (!uia) return false;
+  ComPtr<IUIAutomationElement> root_el;
+  if (FAILED(uia->ElementFromHandle(hwnd, root_el.Put())) || !root_el) return false;
+  return IsUiaMenuRoot(uia.Get(), hwnd, root_el.Get());
+}
+
+// ============================================================================
+// RichEdit / Edit SendMessageTimeoutW 直投路径（官方 0x180034410 / 0x180034670 / 0x180034a60）
+// ============================================================================
+
+bool ValidateEditTarget(HWND edit_hwnd, DWORD expected_pid) {
+  if (!edit_hwnd || expected_pid == 0 || !IsWindow(edit_hwnd)) return false;
+  DWORD win_pid = 0;
+  if (GetWindowThreadProcessId(edit_hwnd, &win_pid) == 0 || win_pid != expected_pid) return false;
+  HWND root = GetAncestor(edit_hwnd, GA_ROOT);
+  if (!root || (edit_hwnd != root && !IsChild(root, edit_hwnd))) return false;
+  if (!IsWindowVisible(edit_hwnd) || !IsWindowEnabled(edit_hwnd)) return false;
+
+  wchar_t cls[128]{};
+  if (GetClassNameW(edit_hwnd, cls, 128) <= 0) return false;
+  // 官方 0x180034b38..0x180034b66：大小写无关匹配 Edit / RichEdit 前缀，
+  // 覆盖 MsftEdit.dll 注册的全大写类名 "RICHEDIT50W"。
+  if (_wcsicmp(cls, L"Edit") != 0 && _wcsnicmp(cls, L"RichEdit", 8) != 0) {
+    return false;
+  }
+  const LONG style = GetWindowLongW(edit_hwnd, GWL_STYLE);
+  if ((style & kEditReadOnlyStyle) != 0) return false;
+  return IsTargetIntegrityAllowed(win_pid);
+}
+
+bool ReadEditTextViaTimeout(HWND edit_hwnd, std::string* out_utf8) {
+  if (out_utf8) out_utf8->clear();
+  if (!edit_hwnd) return false;
+
+  DWORD_PTR len_res = 0;
+  if (!SendMessageTimeoutW(edit_hwnd, WM_GETTEXTLENGTH, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG, 500,
+                           &len_res)) {
+    return false;
+  }
+  if (len_res > kMaxTextValueUnits) return false;
+  if (len_res == 0) {
+    if (out_utf8) out_utf8->clear();
+    return true;
+  }
+
+  std::wstring buf(static_cast<size_t>(len_res) + 1, L'\0');
+  DWORD_PTR copied = 0;
+  if (!SendMessageTimeoutW(edit_hwnd, WM_GETTEXT, static_cast<WPARAM>(buf.size()),
+                           reinterpret_cast<LPARAM>(buf.data()), SMTO_BLOCK | SMTO_ABORTIFHUNG, 500,
+                           &copied)) {
+    return false;
+  }
+  if (copied > len_res) return false;
+
+  DWORD_PTR verify_len = 0;
+  if (!SendMessageTimeoutW(edit_hwnd, WM_GETTEXTLENGTH, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG, 500,
+                           &verify_len)) {
+    return false;
+  }
+  if (verify_len != copied || verify_len > len_res) return false;
+
+  buf.resize(static_cast<size_t>(copied));
+  if (out_utf8) *out_utf8 = Narrow(buf);
+  return true;
+}
+
+// ============================================================================
+// PatternCallWorker 辅助（官方 0x180031240）
+// ============================================================================
+
+bool IsSupportedAsyncPattern(const std::string& pattern) {
+  return pattern == "invoke" || pattern == "invoke_double" || pattern == "toggle" ||
+         pattern == "select" || pattern == "expand" || pattern == "legacy";
+}
+
+bool CheckPatternAvailable(IUIAutomationElement* el, const std::string& effective_pattern,
+                           bool* out_not_supported) {
+  if (out_not_supported) *out_not_supported = false;
+  if (!el) return false;
+
+  HRESULT hr = E_FAIL;
+  void* raw = nullptr;
+  if (effective_pattern == "invoke") {
+    hr = el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern), &raw);
+  } else if (effective_pattern == "toggle") {
+    hr = el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern), &raw);
+  } else if (effective_pattern == "select") {
+    hr = el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+                                 __uuidof(IUIAutomationSelectionItemPattern), &raw);
+  } else if (effective_pattern == "expand") {
+    hr = el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                 __uuidof(IUIAutomationExpandCollapsePattern), &raw);
+  } else if (effective_pattern == "legacy") {
+    hr = el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                 __uuidof(IUIAutomationLegacyIAccessiblePattern), &raw);
+  } else {
+    if (out_not_supported) *out_not_supported = true;
+    return false;
+  }
+
+  if (SUCCEEDED(hr) && raw) {
+    static_cast<IUnknown*>(raw)->Release();
+    return true;
+  }
+  if (out_not_supported) {
+    *out_not_supported = (hr == kUiaENotSupported || hr == E_NOINTERFACE || SUCCEEDED(hr));
+  }
+  return false;
+}
+
+bool DoSinglePatternCall(IUIAutomationElement* el, const std::string& effective_pattern) {
+  if (!el) return false;
+  if (effective_pattern == "invoke") {
+    IUIAutomationInvokePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      const HRESULT hr = p->Invoke();
+      p->Release();
+      return SUCCEEDED(hr);
+    }
+  } else if (effective_pattern == "toggle") {
+    IUIAutomationTogglePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      const HRESULT hr = p->Toggle();
+      p->Release();
+      return SUCCEEDED(hr);
+    }
+  } else if (effective_pattern == "select") {
+    IUIAutomationSelectionItemPattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
+                                          __uuidof(IUIAutomationSelectionItemPattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      const HRESULT hr = p->Select();
+      p->Release();
+      return SUCCEEDED(hr);
+    }
+  } else if (effective_pattern == "expand") {
+    IUIAutomationExpandCollapsePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
+                                          __uuidof(IUIAutomationExpandCollapsePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      const HRESULT hr = p->Expand();
+      p->Release();
+      return SUCCEEDED(hr);
+    }
+  } else if (effective_pattern == "legacy") {
+    IUIAutomationLegacyIAccessiblePattern* p = nullptr;
+    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
+                                          __uuidof(IUIAutomationLegacyIAccessiblePattern),
+                                          reinterpret_cast<void**>(&p))) &&
+        p) {
+      const HRESULT hr = p->DoDefaultAction();
+      p->Release();
+      return SUCCEEDED(hr);
+    }
+  }
+  return false;
+}
+
+// ============================================================================
+// 快捷键和弦归一化（官方 0x1800138d0 / 0x180013d30 / 0x180014510 / 0x1800339b0）
+// ============================================================================
+
+std::string NormalizeAccelKeyName(const std::string& raw) {
+  std::string compact;
+  compact.reserve(raw.size());
+  for (char ch : raw) {
+    if (ch == ' ' || ch == '-' || ch == '\t') continue;
+    if (ch >= 'A' && ch <= 'Z') {
+      compact.push_back(static_cast<char>(ch - 'A' + 'a'));
+    } else {
+      compact.push_back(ch);
+    }
+  }
+  if (compact == "control") return "ctrl";
+  if (compact == "windows" || compact == "window" || compact == "meta" || compact == "cmd" ||
+      compact == "command") {
+    return "win";
+  }
+  if (compact == "return") return "enter";
+  if (compact == "escape") return "esc";
+  if (compact == "spacebar") return "space";
+  return compact;
+}
+
+bool NormalizeAccelChord(const std::string& raw, std::string* out_norm) {
+  if (out_norm) out_norm->clear();
+  std::vector<std::string> mods;
+  std::vector<std::string> keys;
+
+  size_t pos = 0;
+  while (pos <= raw.size()) {
+    const size_t plus = raw.find('+', pos);
+    const std::string part =
+        (plus == std::string::npos) ? raw.substr(pos) : raw.substr(pos, plus - pos);
+    const std::string token = NormalizeAccelKeyName(TrimAsciiSpaceTab(part));
+    if (!token.empty()) {
+      if (token == "ctrl" || token == "shift" || token == "alt" || token == "win") {
+        mods.push_back(token);
+      } else {
+        keys.push_back(token);
+      }
+    }
+    if (plus == std::string::npos) break;
+    pos = plus + 1;
+  }
+
+  if (keys.empty()) return false;
+  std::sort(mods.begin(), mods.end());
+  mods.erase(std::unique(mods.begin(), mods.end()), mods.end());
+
+  std::string joined;
+  for (const auto& m : mods) {
+    if (!joined.empty()) joined.push_back('+');
+    joined += m;
+  }
+  for (const auto& k : keys) {
+    if (!joined.empty()) joined.push_back('+');
+    joined += k;
+  }
+  if (out_norm) *out_norm = std::move(joined);
+  return true;
+}
+
+// 官方 0x180014510：AccessKey 含 "(Ctrl+S)" 之类括号和弦时提取括号内部串。
+std::string AccessKeyToChord(const std::string& access_key) {
+  const size_t open = access_key.rfind('(');
+  if (open == std::string::npos) return {};
+  const size_t close = access_key.find(')', open + 1);
+  if (close == std::string::npos || close <= open + 1) return {};
+  const std::string inner = TrimAsciiSpaceTab(access_key.substr(open + 1, close - open - 1));
+  if (inner.empty()) return {};
+
+  bool has_mod = false;
+  size_t pos = 0;
+  while (pos <= inner.size()) {
+    const size_t plus = inner.find('+', pos);
+    const std::string part =
+        (plus == std::string::npos) ? inner.substr(pos) : inner.substr(pos, plus - pos);
+    const std::string tok = NormalizeAccelKeyName(TrimAsciiSpaceTab(part));
+    if (tok == "ctrl" || tok == "shift" || tok == "alt" || tok == "win") {
+      has_mod = true;
+      break;
+    }
+    if (plus == std::string::npos) break;
+    pos = plus + 1;
+  }
+  return has_mod ? inner : std::string();
+}
+
+// 官方 0x1800336a1：优先 UIA_AcceleratorKeyPropertyId(30006)，为空时回退 UIA_NamePropertyId(30005)
+// 提取括号内和弦（如 "Save (Ctrl+S)"；AccessKey 为 30007 仅存助记符）。
+std::string ReadElementAcceleratorKey(IUIAutomationElement* el) {
+  if (!el) return {};
+  VARIANT v_accel;
+  VariantInit(&v_accel);
+  if (SUCCEEDED(el->GetCurrentPropertyValue(UIA_AcceleratorKeyPropertyId, &v_accel)) &&
+      v_accel.vt == VT_BSTR && v_accel.bstrVal) {
+    const std::string s = TrimAsciiSpaceTab(Narrow(v_accel.bstrVal));
+    VariantClear(&v_accel);
+    if (!s.empty()) return s;
+  } else {
+    VariantClear(&v_accel);
+  }
+
+  VARIANT v_name;
+  VariantInit(&v_name);
+  if (SUCCEEDED(el->GetCurrentPropertyValue(UIA_NamePropertyId, &v_name)) &&
+      v_name.vt == VT_BSTR && v_name.bstrVal) {
+    const std::string s = AccessKeyToChord(Narrow(v_name.bstrVal));
+    VariantClear(&v_name);
+    return s;
+  }
+  VariantClear(&v_name);
+  return {};
+}
+
+// ============================================================================
+// 4000ms 看门狗隔离执行框架与 HitTest 并发闸门（官方 0x1800569a0 / 0x1800c6078）
+// ============================================================================
+
+std::mutex g_hit_test_gate_mutex;
+bool g_hit_test_in_flight = false;
+
+enum class WatchdogWaitStatus : int {
+  kCompleted = 0,
+  kBusy = 1,
+  kTimeout = 2,
+  kSpawnFailed = 3,
+};
+
+struct WatchdogStateBase {
+  std::mutex mu;
+  std::condition_variable cv;
+  bool done = false;
+  std::atomic<bool> cancelled{false};
+};
+
+// 将 UIA 任务投递到独立 detached std::thread（自带 MTA COM + DPI 守卫），
+// 外层在 libuv 线程池等待至多 4000ms；超时立即置 cancelled 并返回，绝不阻塞事件循环。
+// 状态由 shared_ptr 托管：即使超时后 SafeAsyncWorker 被 Node 析构，残留子线程仍安全持有状态与
+// COM 引用，待阻塞调用返回后在 MTA 套间内有序 Release。
+template <typename StateT, typename Fn>
+WatchdogWaitStatus RunWithUiaWatchdog(const std::shared_ptr<StateT>& state, Fn&& work_fn,
+                                      bool use_hit_test_gate) {
+  if (use_hit_test_gate) {
+    std::lock_guard<std::mutex> gate_lock(g_hit_test_gate_mutex);
+    if (g_hit_test_in_flight) return WatchdogWaitStatus::kBusy;
+    g_hit_test_in_flight = true;
+  }
+
+  auto task_state = state;
+  auto fn = std::forward<Fn>(work_fn);
+  try {
+    std::thread worker_thread(
+        [task_state = std::move(task_state), fn = std::move(fn), use_hit_test_gate]() mutable {
+          ScopedDpiAwareness dpi_guard;
+          // 独立 MTA COM 套间：每个隔离线程自建自拆，遇 RPC_E_CHANGED_MODE 时不调用 CoUninitialize。
+          ScopedComInit com(COINIT_MULTITHREADED);
+          const bool com_ok = com.Succeeded() || com.Result() == RPC_E_CHANGED_MODE;
+          try {
+            fn(task_state, com_ok);
+          } catch (...) {
+            // 吞掉子线程内任何 C++ 异常，防止 detached 线程触发 std::terminate。
+          }
+          // 先释放业务状态可能持有的 COM 元素指针（确保在 CoUninitialize 之前完成），
+          // 再先释放 HitTest 并发闸门、最后置 done=true 并唤醒外层看门狗，
+          // 确保外层观察到 done==true 后紧接着发起的串行调用不会读到残留 busy。
+          task_state->ReleaseComResources();
+          if (use_hit_test_gate) {
+            std::lock_guard<std::mutex> gate_lock(g_hit_test_gate_mutex);
+            g_hit_test_in_flight = false;
+          }
+          {
+            std::lock_guard<std::mutex> lk(task_state->mu);
+            task_state->done = true;
+          }
+          task_state->cv.notify_all();
+        });
+    worker_thread.detach();
+  } catch (...) {
+    if (use_hit_test_gate) {
+      std::lock_guard<std::mutex> gate_lock(g_hit_test_gate_mutex);
+      g_hit_test_in_flight = false;
+    }
+    return WatchdogWaitStatus::kSpawnFailed;
+  }
+
+  const auto deadline = std::chrono::steady_clock::now() + kUiaWatchdogTimeout;
+  std::unique_lock<std::mutex> lk(state->mu);
+  if (state->cv.wait_until(lk, deadline, [&] { return state->done; })) {
+    return WatchdogWaitStatus::kCompleted;
+  }
+  state->cancelled.store(true, std::memory_order_release);
+  return WatchdogWaitStatus::kTimeout;
+}
+
+// ============================================================================
+// 1. ElementValueReadWorker（官方 0x1800ad468）
+// ============================================================================
+
+struct ElementValueReadState : WatchdogStateBase {
+  std::shared_ptr<IUIAutomationElement> element;
+  bool read_ok = false;
+  std::string value;
+
+  void ReleaseComResources() { element.reset(); }
+};
+
+class ElementValueReadWorker final : public SafeAsyncWorker {
+ public:
+  ElementValueReadWorker(Napi::Env env, Napi::Promise::Deferred deferred,
+                         std::shared_ptr<IUIAutomationElement> element)
+      : SafeAsyncWorker(env, "ElementValueReadWorker"),
+        deferred_(deferred),
+        element_(std::move(element)) {}
+
+ protected:
+  void ExecuteImpl() override {
+    auto state = std::make_shared<ElementValueReadState>();
+    state->element = std::move(element_);
+
+    const WatchdogWaitStatus ws = RunWithUiaWatchdog(
+        state,
+        [](const std::shared_ptr<ElementValueReadState>& st, bool com_ok) {
+          if (!com_ok || !st->element) return;
+          ComPtr<IUIAutomation> uia;
+          if (!CreateThreadLocalUia(&uia)) return;
+          st->read_ok = ReadElementValueForAsync(st->element.get(), &st->value);
+        },
+        false);
+
+    if (ws == WatchdogWaitStatus::kCompleted) {
+      completed_ = true;
+      read_ok_ = state->read_ok;
+      value_ = std::move(state->value);
+    } else {
+      completed_ = false;
+      read_ok_ = false;
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    auto obj = Napi::Object::New(env);
+    const bool ok = completed_ && read_ok_;
+    obj.Set("ok", Napi::Boolean::New(env, ok));
+    obj.Set("value", ok ? Napi::Value(Napi::String::New(env, value_)) : env.Null());
+    deferred_.Resolve(obj);
+  }
+
+  void OnError(const Napi::Error&) override {
+    deferred_.Resolve(MakeValueReadFailObject(Env()));
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  std::shared_ptr<IUIAutomationElement> element_;
+  bool completed_ = false;
+  bool read_ok_ = false;
+  std::string value_;
+};
+
+// ============================================================================
+// 2. SetValueReadbackWorker（官方 0x1800ad480）
+// ============================================================================
+
+struct SetValueReadbackState : WatchdogStateBase {
+  std::shared_ptr<IUIAutomationElement> element;
+  HWND host_hwnd = nullptr;
+  std::string input_value;
+
+  bool write_ok = false;
+  std::string path = "ax";
+  bool focus_unchanged = true;
+  bool attempted = false;
+  bool has_before = false;
+  std::string before;
+  bool has_after = false;
+  std::string after;
+
+  void ReleaseComResources() { element.reset(); }
+};
+
+void TryPostMessageEditWrite(IUIAutomationElement* el, SetValueReadbackState* st) {
+  if (!el || !st) return;
+  UIA_HWND nh = nullptr;
+  if (FAILED(el->get_CurrentNativeWindowHandle(&nh)) || !nh) return;
+  int el_pid = 0;
+  if (FAILED(el->get_CurrentProcessId(&el_pid)) || el_pid <= 0) return;
+  CONTROLTYPEID ct = UIA_CustomControlTypeId;
+  if (FAILED(el->get_CurrentControlType(&ct)) || ct != UIA_EditControlTypeId) return;
+
+  HWND edit_hwnd = static_cast<HWND>(nh);
+  const DWORD expected_pid = static_cast<DWORD>(el_pid);
+  if (!ValidateEditTarget(edit_hwnd, expected_pid)) return;
+
+  std::string before_pm;
+  if (ReadEditTextViaTimeout(edit_hwnd, &before_pm)) {
+    st->before = std::move(before_pm);
+    st->has_before = true;
+  }
+
+  HWND fg_before = GetForegroundWindow();
+  DWORD fg_tid = fg_before ? GetWindowThreadProcessId(fg_before, nullptr) : 0;
+  GUITHREADINFO gti_before{};
+  gti_before.cbSize = sizeof(gti_before);
+  if (fg_tid == 0 || !GetGUIThreadInfo(fg_tid, &gti_before)) return;
+
+  if (!ValidateEditTarget(edit_hwnd, expected_pid)) return;
+  if (st->cancelled.load(std::memory_order_acquire)) return;
+
+  const std::wstring wide = Widen(st->input_value);
+  if (wide.size() > kMaxTextValueUnits) return;
+
+  st->path = "post_message";
+  st->attempted = true;
+  DWORD_PTR sm_res = 0;
+  const BOOL sent =
+      SendMessageTimeoutW(edit_hwnd, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(wide.c_str()),
+                          SMTO_BLOCK | SMTO_ABORTIFHUNG, 500, &sm_res);
+  st->write_ok = (sent != FALSE && sm_res != 0);
+  if (st->write_ok) {
+    MarkMutation();
+  }
+
+  if (ValidateEditTarget(edit_hwnd, expected_pid)) {
+    std::string after_pm;
+    if (ReadEditTextViaTimeout(edit_hwnd, &after_pm)) {
+      st->after = std::move(after_pm);
+      st->has_after = true;
+    }
+  }
+
+  HWND fg_after = GetForegroundWindow();
+  GUITHREADINFO gti_after{};
+  gti_after.cbSize = sizeof(gti_after);
+  DWORD fg_after_tid = fg_after ? GetWindowThreadProcessId(fg_after, nullptr) : 0;
+  st->focus_unchanged = (fg_after == fg_before) && fg_after != nullptr && fg_after_tid != 0 &&
+                        GetGUIThreadInfo(fg_after_tid, &gti_after) != FALSE &&
+                        gti_after.hwndFocus == gti_before.hwndFocus &&
+                        gti_after.hwndActive == gti_before.hwndActive;
+}
+
+class SetValueReadbackWorker final : public SafeAsyncWorker {
+ public:
+  SetValueReadbackWorker(Napi::Env env, Napi::Promise::Deferred deferred,
+                         std::shared_ptr<IUIAutomationElement> element, HWND host_hwnd,
+                         std::string value_utf8)
+      : SafeAsyncWorker(env, "SetValueReadbackWorker"),
+        deferred_(deferred),
+        element_(std::move(element)),
+        host_hwnd_(host_hwnd),
+        value_utf8_(std::move(value_utf8)) {}
+
+ protected:
+  void ExecuteImpl() override {
+    auto state = std::make_shared<SetValueReadbackState>();
+    state->element = std::move(element_);
+    state->host_hwnd = host_hwnd_;
+    state->input_value = std::move(value_utf8_);
+
+    const WatchdogWaitStatus ws = RunWithUiaWatchdog(
+        state,
+        [](const std::shared_ptr<SetValueReadbackState>& st, bool com_ok) {
+          if (!com_ok || !st->element) return;
+          ComPtr<IUIAutomation> uia;
+          if (!CreateThreadLocalUia(&uia)) return;
+
+          st->has_before = ReadElementValueForAsync(st->element.get(), &st->before);
+          if (st->cancelled.load(std::memory_order_acquire)) return;
+
+          // 官方 0x180034d15..0x180034d42：优先使用调用方传入的非空 host_hwnd（保证 UWP
+          // ApplicationFrameWindow 等宿主根窗护盾不被子原生句柄架空）；仅 host_hwnd==0 时回退 FindNativeHwnd。
+          HWND root_hwnd = nullptr;
+          if (st->host_hwnd) {
+            root_hwnd = IsWindow(st->host_hwnd) ? GetAncestor(st->host_hwnd, GA_ROOT) : st->host_hwnd;
+            if (!root_hwnd) root_hwnd = st->host_hwnd;
+          } else {
+            HWND native_hwnd = FindNativeHwnd(uia.Get(), st->element.get());
+            root_hwnd = native_hwnd ? GetAncestor(native_hwnd, GA_ROOT) : nullptr;
+          }
+
+          ScopedBackgroundFocusShield shield(root_hwnd);
+
+          bool pattern_unsupported = false;
+          bool attempted = false;
+          const bool ok =
+              WriteElementValue(st->element.get(), st->input_value, &pattern_unsupported, &attempted);
+          st->write_ok = ok;
+          st->attempted = attempted;
+          if (ok) {
+            MarkMutation();
+          }
+
+          if (pattern_unsupported) {
+            TryPostMessageEditWrite(st->element.get(), st.get());
+          } else if (!st->cancelled.load(std::memory_order_acquire)) {
+            st->has_after = ReadElementValueForAsync(st->element.get(), &st->after);
+          }
+        },
+        false);
+
+    if (ws == WatchdogWaitStatus::kCompleted) {
+      completed_ = true;
+      write_ok_ = state->write_ok;
+      path_ = std::move(state->path);
+      focus_unchanged_ = state->focus_unchanged;
+      attempted_ = state->attempted;
+      has_before_ = state->has_before;
+      before_ = std::move(state->before);
+      has_after_ = state->has_after;
+      after_ = std::move(state->after);
+    } else {
+      completed_ = false;
+      write_ok_ = false;
+      focus_unchanged_ = false;
+      MarkMutation();
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    auto obj = Napi::Object::New(env);
+    obj.Set("ok", Napi::Boolean::New(env, completed_));
+    obj.Set("writeOk", Napi::Boolean::New(env, completed_ && write_ok_));
+    obj.Set("path", Napi::String::New(env, path_));
+    obj.Set("focus_unchanged", Napi::Boolean::New(env, completed_ && focus_unchanged_));
+    const char* dispatch_status = "possibly_sent";
+    if (completed_) {
+      if (!attempted_) {
+        dispatch_status = "not_sent";
+      } else {
+        dispatch_status = write_ok_ ? "sent" : "possibly_sent";
+      }
+    }
+    obj.Set("dispatch_status", Napi::String::New(env, dispatch_status));
+    obj.Set("before", (completed_ && has_before_) ? Napi::Value(Napi::String::New(env, before_))
+                                                  : env.Null());
+    obj.Set("after",
+            (completed_ && has_after_) ? Napi::Value(Napi::String::New(env, after_)) : env.Null());
+    deferred_.Resolve(obj);
+  }
+
+  void OnError(const Napi::Error&) override {
+    deferred_.Resolve(MakeSetValueFailObject(Env()));
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  std::shared_ptr<IUIAutomationElement> element_;
+  HWND host_hwnd_ = nullptr;
+  std::string value_utf8_;
+
+  bool completed_ = false;
+  bool write_ok_ = false;
+  std::string path_ = "ax";
+  bool focus_unchanged_ = false;
+  bool attempted_ = false;
+  bool has_before_ = false;
+  std::string before_;
+  bool has_after_ = false;
+  std::string after_;
+};
+
+// ============================================================================
+// 3. PatternCallWorker（官方 0x1800ad3f0）
+// ============================================================================
+
+struct PatternCallState : WatchdogStateBase {
+  std::shared_ptr<IUIAutomationElement> element;
+  HWND host_hwnd = nullptr;
+  std::string pattern;
+  UiaInvokeCode code = UiaInvokeCode::kUnavailable;
+  bool pattern_absent = false;
+
+  void ReleaseComResources() { element.reset(); }
+};
+
+class PatternCallWorker final : public SafeAsyncWorker {
+ public:
+  PatternCallWorker(Napi::Env env, Napi::Promise::Deferred deferred,
+                    std::shared_ptr<IUIAutomationElement> element, HWND host_hwnd,
+                    std::string pattern)
+      : SafeAsyncWorker(env, "PatternCallWorker"),
+        deferred_(deferred),
+        element_(std::move(element)),
+        host_hwnd_(host_hwnd),
+        pattern_(std::move(pattern)) {}
+
+ protected:
+  void ExecuteImpl() override {
+    auto state = std::make_shared<PatternCallState>();
+    state->element = std::move(element_);
+    state->host_hwnd = host_hwnd_;
+    state->pattern = std::move(pattern_);
+
+    const WatchdogWaitStatus ws = RunWithUiaWatchdog(
+        state,
+        [](const std::shared_ptr<PatternCallState>& st, bool com_ok) {
+          st->code = UiaInvokeCode::kUnavailable;
+          st->pattern_absent = false;
+          if (!com_ok || !st->element) return;
+
+          ComPtr<IUIAutomation> uia;
+          if (!CreateThreadLocalUia(&uia)) return;
+
+          // 官方 0x180031330..0x18003136a：优先使用调用方传入的非空 host_hwnd（存活窗口经 GA_ROOT
+          // 归一化，假/已销毁句柄保留原值令下方 !IsWindow 立即返回 unavailable 且 pattern_absent=false）；
+          // 仅 host_hwnd==0 时才回退 FindNativeHwnd，严禁绕过调用方施加的跨窗归属保护。
+          HWND root = nullptr;
+          if (st->host_hwnd) {
+            root = IsWindow(st->host_hwnd) ? GetAncestor(st->host_hwnd, GA_ROOT) : st->host_hwnd;
+            if (!root) root = st->host_hwnd;
+          } else {
+            HWND native_hwnd = FindNativeHwnd(uia.Get(), st->element.get());
+            root = native_hwnd ? GetAncestor(native_hwnd, GA_ROOT) : nullptr;
+          }
+          if (!root || !IsWindow(root)) return;
+
+          DWORD pid = 0;
+          if (GetWindowThreadProcessId(root, &pid) == 0 || !IsTargetIntegrityAllowed(pid)) return;
+          if (!ElementBelongsToRoot(uia.Get(), st->element.get(), root)) return;
+
+          const bool is_double = (st->pattern == "invoke_double");
+          if (is_double && !IsUwpOrWinUi3Window(root)) {
+            st->pattern_absent = true;
+            st->code = UiaInvokeCode::kMiss;
+            return;
+          }
+
+          const std::string effective = is_double ? std::string("invoke") : st->pattern;
+          bool not_supported = false;
+          if (!CheckPatternAvailable(st->element.get(), effective, &not_supported)) {
+            if (not_supported) {
+              st->pattern_absent = true;
+              st->code = UiaInvokeCode::kMiss;
+            } else {
+              st->code = UiaInvokeCode::kUnavailable;
+            }
+            return;
+          }
+
+          ScopedBackgroundFocusShield shield(root);
+          const int iterations = is_double ? 2 : 1;
+          for (int i = 0; i < iterations; ++i) {
+            if (i > 0) {
+              // 官方 0x180031240：双次 invoke 间隔 40ms（10ms 步进可取消等待）。
+              for (int step = 0; step < 4; ++step) {
+                if (st->cancelled.load(std::memory_order_acquire)) return;
+                Sleep(10);
+              }
+            }
+            if (st->cancelled.load(std::memory_order_acquire)) return;
+            // 官方 0x18003154f..0x180031625：实际派发 Pattern 调用前先置 possibly_sent 并登记
+            // MarkMutation（调用失败或双次调用中途取消均保留 possibly_sent，保护防重放语义）；
+            // 仅全部迭代成功完成后置 invoked。
+            st->code = UiaInvokeCode::kPossiblySent;
+            MarkMutation();
+            if (!DoSinglePatternCall(st->element.get(), effective)) {
+              return;
+            }
+          }
+          st->code = UiaInvokeCode::kInvoked;
+        },
+        false);
+
+    if (ws == WatchdogWaitStatus::kCompleted) {
+      code_ = state->code;
+      pattern_absent_ = state->pattern_absent;
+    } else if (ws == WatchdogWaitStatus::kTimeout) {
+      code_ = UiaInvokeCode::kTimeout;
+      pattern_absent_ = false;
+      MarkMutation();
+    } else {
+      code_ = UiaInvokeCode::kUnavailable;
+      pattern_absent_ = false;
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    auto obj = Napi::Object::New(env);
+    obj.Set("ok", Napi::Boolean::New(env, code_ == UiaInvokeCode::kInvoked));
+    obj.Set("result", Napi::String::New(env, UiaInvokeCodeName(code_)));
+    obj.Set("pattern_absent", Napi::Boolean::New(env, pattern_absent_));
+    deferred_.Resolve(obj);
+  }
+
+  void OnError(const Napi::Error&) override {
+    deferred_.Resolve(MakeUnavailableObject(Env()));
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  std::shared_ptr<IUIAutomationElement> element_;
+  HWND host_hwnd_ = nullptr;
+  std::string pattern_;
+  UiaInvokeCode code_ = UiaInvokeCode::kUnavailable;
+  bool pattern_absent_ = false;
+};
+
+// ============================================================================
+// 4. HitTestInvokeWorker（官方 0x1800ad378，带全局并发闸门 → busy）
+// ============================================================================
+
+struct HitTestInvokeState : WatchdogStateBase {
+  HWND target_hwnd = nullptr;
+  DWORD target_pid = 0;
+  double x = 0.0;
+  double y = 0.0;
+  bool is_menu = false;
+  UiaInvokeCode code = UiaInvokeCode::kUnavailable;
+
+  void ReleaseComResources() {}
+};
+
+// 构建 9 类可点击控件类型的 OrCondition，供子树命中扫描回退使用。
+bool BuildHitTestControlTypeOrCondition(IUIAutomation* uia,
+                                        ComPtr<IUIAutomationCondition>* out_or) {
+  static constexpr CONTROLTYPEID kTypes[] = {
+      UIA_ButtonControlTypeId,      UIA_MenuItemControlTypeId, UIA_HyperlinkControlTypeId,
+      UIA_TabItemControlTypeId,     UIA_ListItemControlTypeId, UIA_CheckBoxControlTypeId,
+      UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TreeItemControlTypeId,
+  };
+  constexpr size_t kCount = std::size(kTypes);
+  std::vector<ComPtr<IUIAutomationCondition>> owned;
+  std::vector<IUIAutomationCondition*> raw_ptrs;
+  owned.reserve(kCount);
+  raw_ptrs.reserve(kCount);
+
+  for (size_t i = 0; i < kCount; ++i) {
+    VARIANT v;
+    VariantInit(&v);
+    v.vt = VT_I4;
+    v.lVal = kTypes[i];
+    ComPtr<IUIAutomationCondition> c;
+    if (FAILED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, v, c.Put())) || !c) {
+      return false;
+    }
+    raw_ptrs.push_back(c.Get());
+    owned.push_back(std::move(c));
+  }
+
+  return SUCCEEDED(uia->CreateOrConditionFromNativeArray(
+             raw_ptrs.data(), static_cast<int>(raw_ptrs.size()), out_or->Put())) &&
+         static_cast<bool>(*out_or);
+}
+
+class HitTestInvokeWorker final : public SafeAsyncWorker {
+ public:
+  HitTestInvokeWorker(Napi::Env env, Napi::Promise::Deferred deferred, HWND target_hwnd,
+                      DWORD target_pid, double x, double y, bool is_menu)
+      : SafeAsyncWorker(env, "HitTestInvokeWorker"),
+        deferred_(deferred),
+        target_hwnd_(target_hwnd),
+        target_pid_(target_pid),
+        x_(x),
+        y_(y),
+        is_menu_(is_menu) {}
+
+ protected:
+  void ExecuteImpl() override {
+    auto state = std::make_shared<HitTestInvokeState>();
+    state->target_hwnd = target_hwnd_;
+    state->target_pid = target_pid_;
+    state->x = x_;
+    state->y = y_;
+    state->is_menu = is_menu_;
+
+    const WatchdogWaitStatus ws = RunWithUiaWatchdog(
+        state,
+        [](const std::shared_ptr<HitTestInvokeState>& st, bool com_ok) {
+          st->code = UiaInvokeCode::kUnavailable;
+          if (!com_ok) return;
+          if (!std::isfinite(st->x) || !std::isfinite(st->y) ||
+              st->x < static_cast<double>(LONG_MIN) || st->x > static_cast<double>(LONG_MAX) ||
+              st->y < static_cast<double>(LONG_MIN) || st->y > static_cast<double>(LONG_MAX)) {
+            return;
+          }
+          const POINT pt{static_cast<LONG>(st->x), static_cast<LONG>(st->y)};
+
+          ComPtr<IUIAutomation> uia;
+          if (!CreateThreadLocalUia(&uia)) return;
+
+          // 菜单窗路径：WindowFromPoint 归属校验未过直接 miss（绝不误击背后桌面/回收站）。
+          if (st->is_menu) {
+            HWND wfp = WindowFromPoint(pt);
+            if (!wfp || GetAncestor(wfp, GA_ROOT) != st->target_hwnd) {
+              st->code = UiaInvokeCode::kMiss;
+              return;
+            }
+          }
+
+          ComPtr<IUIAutomationElement> candidate;
+          {
+            ComPtr<IUIAutomationElement> pt_el;
+            if (SUCCEEDED(uia->ElementFromPoint(pt, pt_el.Put())) && pt_el) {
+              int64_t area = 0;
+              if (ElementBelongsToRoot(uia.Get(), pt_el.Get(), st->target_hwnd) &&
+                  HitContainsPoint(pt_el.Get(), pt, &area)) {
+                candidate = std::move(pt_el);
+              }
+            }
+          }
+
+          // ElementFromPoint 未命中本窗合法控件时，回退至目标窗子树扫描（官方 0x18002fb32 两遍：
+          // pass 0 筛 UIA_IsInvokePatternAvailablePropertyId(30031)==TRUE，
+          // pass 1 筛 UIA_IsExpandCollapsePatternAvailablePropertyId(30028)==TRUE），
+          // 取面积最小且包含 pt 的合法控件。
+          if (!candidate) {
+            ComPtr<IUIAutomationElement> root_el;
+            if (FAILED(uia->ElementFromHandle(st->target_hwnd, root_el.Put())) || !root_el) {
+              st->code = UiaInvokeCode::kUnavailable;
+              return;
+            }
+            ComPtr<IUIAutomationCondition> types_or;
+            if (BuildHitTestControlTypeOrCondition(uia.Get(), &types_or)) {
+              for (int pass = 0; pass < 2 && !candidate; ++pass) {
+                if (st->cancelled.load(std::memory_order_acquire)) return;
+                VARIANT v_true;
+                VariantInit(&v_true);
+                v_true.vt = VT_BOOL;
+                v_true.boolVal = VARIANT_TRUE;
+                const PROPERTYID filter_prop =
+                    (pass == 0) ? UIA_IsInvokePatternAvailablePropertyId
+                                : UIA_IsExpandCollapsePatternAvailablePropertyId;
+                ComPtr<IUIAutomationCondition> filter_cond;
+                ComPtr<IUIAutomationCondition> and_cond;
+                ComPtr<IUIAutomationElementArray> arr;
+                if (FAILED(uia->CreatePropertyCondition(filter_prop, v_true, filter_cond.Put())) ||
+                    !filter_cond ||
+                    FAILED(uia->CreateAndCondition(types_or.Get(), filter_cond.Get(),
+                                                   and_cond.Put())) ||
+                    !and_cond ||
+                    FAILED(root_el->FindAll(TreeScope_Subtree, and_cond.Get(), arr.Put())) ||
+                    !arr) {
+                  continue;
+                }
+                int count = 0;
+                if (FAILED(arr->get_Length(&count)) || count <= 0) continue;
+                int64_t best_area = (std::numeric_limits<int64_t>::max)();
+                for (int i = 0; i < count; ++i) {
+                  if (st->cancelled.load(std::memory_order_acquire)) return;
+                  ComPtr<IUIAutomationElement> item;
+                  if (FAILED(arr->GetElement(i, item.Put())) || !item) continue;
+                  int64_t area = 0;
+                  if (HitContainsPoint(item.Get(), pt, &area) && area < best_area) {
+                    best_area = area;
+                    candidate = std::move(item);
+                  }
+                }
+              }
+            }
+          }
+
+          if (!candidate) {
+            st->code = UiaInvokeCode::kMiss;
+            return;
+          }
+
+          // Invoke 前再次校验取消态、目标窗存活、PID 一致与进程完整性级别（双保险防漂移误击）。
+          if (st->cancelled.load(std::memory_order_acquire)) return;
+          if (!st->target_hwnd || !IsWindow(st->target_hwnd)) return;
+          DWORD cur_pid = 0;
+          if (GetWindowThreadProcessId(st->target_hwnd, &cur_pid) == 0 ||
+              cur_pid != st->target_pid || !IsTargetIntegrityAllowed(st->target_pid)) {
+            return;
+          }
+
+          ScopedBackgroundFocusShield shield(st->is_menu ? nullptr : st->target_hwnd);
+
+          // 官方 0x18002fe54–0x18002fed2：优先 ExpandCollapsePattern::Expand，缺失再退 InvokePattern::Invoke。
+          bool invoked_ok = false;
+          IUIAutomationExpandCollapsePattern* ep = nullptr;
+          if (SUCCEEDED(candidate->GetCurrentPatternAs(
+                  UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern),
+                  reinterpret_cast<void**>(&ep))) &&
+              ep) {
+            invoked_ok = SUCCEEDED(ep->Expand());
+            ep->Release();
+          } else {
+            IUIAutomationInvokePattern* ip = nullptr;
+            if (SUCCEEDED(candidate->GetCurrentPatternAs(UIA_InvokePatternId,
+                                                         __uuidof(IUIAutomationInvokePattern),
+                                                         reinterpret_cast<void**>(&ip))) &&
+                ip) {
+              invoked_ok = SUCCEEDED(ip->Invoke());
+              ip->Release();
+            }
+          }
+          MarkMutation();
+          st->code = invoked_ok ? UiaInvokeCode::kInvoked : UiaInvokeCode::kPossiblySent;
+        },
+        true);
+
+    if (ws == WatchdogWaitStatus::kCompleted) {
+      code_ = state->code;
+    } else if (ws == WatchdogWaitStatus::kBusy) {
+      code_ = UiaInvokeCode::kBusy;
+    } else if (ws == WatchdogWaitStatus::kTimeout) {
+      code_ = UiaInvokeCode::kTimeout;
+      MarkMutation();
+    } else {
+      code_ = UiaInvokeCode::kUnavailable;
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    auto obj = Napi::Object::New(env);
+    obj.Set("ok", Napi::Boolean::New(env, code_ == UiaInvokeCode::kInvoked));
+    obj.Set("result", Napi::String::New(env, UiaInvokeCodeName(code_)));
+    obj.Set("pattern_absent", Napi::Boolean::New(env, false));
+    deferred_.Resolve(obj);
+  }
+
+  void OnError(const Napi::Error&) override {
+    deferred_.Resolve(MakeUnavailableObject(Env()));
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  HWND target_hwnd_ = nullptr;
+  DWORD target_pid_ = 0;
+  double x_ = 0.0;
+  double y_ = 0.0;
+  bool is_menu_ = false;
+  UiaInvokeCode code_ = UiaInvokeCode::kUnavailable;
+};
+
+// ============================================================================
+// 5. AccelInvokeWorker（官方 0x1800ad418）
+// ============================================================================
+
+struct AccelInvokeState : WatchdogStateBase {
+  HWND target_hwnd = nullptr;
+  DWORD target_pid = 0;
+  std::string chord;
+  UiaInvokeCode code = UiaInvokeCode::kUnavailable;
+  bool pattern_absent = false;
+
+  void ReleaseComResources() {}
+};
+
+class AccelInvokeWorker final : public SafeAsyncWorker {
+ public:
+  AccelInvokeWorker(Napi::Env env, Napi::Promise::Deferred deferred, HWND target_hwnd,
+                    DWORD target_pid, std::string chord)
+      : SafeAsyncWorker(env, "AccelInvokeWorker"),
+        deferred_(deferred),
+        target_hwnd_(target_hwnd),
+        target_pid_(target_pid),
+        chord_(std::move(chord)) {}
+
+ protected:
+  void ExecuteImpl() override {
+    auto state = std::make_shared<AccelInvokeState>();
+    state->target_hwnd = target_hwnd_;
+    state->target_pid = target_pid_;
+    state->chord = std::move(chord_);
+
+    const WatchdogWaitStatus ws = RunWithUiaWatchdog(
+        state,
+        [](const std::shared_ptr<AccelInvokeState>& st, bool com_ok) {
+          st->code = UiaInvokeCode::kUnavailable;
+          st->pattern_absent = false;
+          if (!com_ok || !st->target_hwnd || !IsWindow(st->target_hwnd)) return;
+          DWORD cur_pid = 0;
+          if (GetWindowThreadProcessId(st->target_hwnd, &cur_pid) == 0 ||
+              cur_pid != st->target_pid) {
+            return;
+          }
+
+          std::string target_norm;
+          if (!NormalizeAccelChord(st->chord, &target_norm)) return;
+
+          if (!IsTargetIntegrityAllowed(st->target_pid)) return;
+
+          ComPtr<IUIAutomation> uia;
+          if (!CreateThreadLocalUia(&uia)) return;
+
+          ComPtr<IUIAutomationElement> root_el;
+          if (FAILED(uia->ElementFromHandle(st->target_hwnd, root_el.Put())) || !root_el) return;
+
+          ComPtr<IUIAutomationCondition> true_cond;
+          if (FAILED(uia->CreateTrueCondition(true_cond.Put())) || !true_cond) return;
+
+          ComPtr<IUIAutomationElementArray> arr;
+          if (FAILED(root_el->FindAll(TreeScope_Subtree, true_cond.Get(), arr.Put())) || !arr) {
+            return;
+          }
+
+          int count = 0;
+          if (FAILED(arr->get_Length(&count))) return;
+
+          for (int i = 0; i < count; ++i) {
+            if (st->cancelled.load(std::memory_order_acquire)) return;
+            ComPtr<IUIAutomationElement> item;
+            if (FAILED(arr->GetElement(i, item.Put())) || !item) continue;
+
+            const std::string raw_accel = ReadElementAcceleratorKey(item.Get());
+            if (raw_accel.empty()) continue;
+            std::string item_norm;
+            if (!NormalizeAccelChord(raw_accel, &item_norm) || item_norm != target_norm) continue;
+
+            ScopedBackgroundFocusShield shield(st->target_hwnd);
+
+            bool invoked_ok = false;
+            IUIAutomationInvokePattern* ip = nullptr;
+            if (SUCCEEDED(item->GetCurrentPatternAs(UIA_InvokePatternId,
+                                                    __uuidof(IUIAutomationInvokePattern),
+                                                    reinterpret_cast<void**>(&ip))) &&
+                ip) {
+              invoked_ok = SUCCEEDED(ip->Invoke());
+              ip->Release();
+            } else {
+              IUIAutomationTogglePattern* tp = nullptr;
+              if (SUCCEEDED(item->GetCurrentPatternAs(UIA_TogglePatternId,
+                                                      __uuidof(IUIAutomationTogglePattern),
+                                                      reinterpret_cast<void**>(&tp))) &&
+                  tp) {
+                invoked_ok = SUCCEEDED(tp->Toggle());
+                tp->Release();
+              }
+            }
+            MarkMutation();
+            st->code = invoked_ok ? UiaInvokeCode::kInvoked : UiaInvokeCode::kPossiblySent;
+            return;
+          }
+
+          st->code = UiaInvokeCode::kMiss;
+        },
+        false);
+
+    if (ws == WatchdogWaitStatus::kCompleted) {
+      code_ = state->code;
+      pattern_absent_ = state->pattern_absent;
+    } else if (ws == WatchdogWaitStatus::kTimeout) {
+      code_ = UiaInvokeCode::kTimeout;
+      pattern_absent_ = false;
+      MarkMutation();
+    } else {
+      code_ = UiaInvokeCode::kUnavailable;
+      pattern_absent_ = false;
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    auto obj = Napi::Object::New(env);
+    obj.Set("ok", Napi::Boolean::New(env, code_ == UiaInvokeCode::kInvoked));
+    obj.Set("result", Napi::String::New(env, UiaInvokeCodeName(code_)));
+    obj.Set("pattern_absent", Napi::Boolean::New(env, pattern_absent_));
+    deferred_.Resolve(obj);
+  }
+
+  void OnError(const Napi::Error&) override {
+    deferred_.Resolve(MakeUnavailableObject(Env()));
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  HWND target_hwnd_ = nullptr;
+  DWORD target_pid_ = 0;
+  std::string chord_;
+  UiaInvokeCode code_ = UiaInvokeCode::kUnavailable;
+  bool pattern_absent_ = false;
+};
+
+}  // namespace
+
+Napi::Value ElementValueReadAsync(const Napi::CallbackInfo& info) {
+  // 官方 0x18003a7a0：门禁未就绪 → null；类型错 → TypeError；
+  // 零句柄/lossy BigInt/非法 hostWindowId → 同步返回普通对象 {ok:false, value:null}（非 Promise）；
+  // 合法入参 → AddRef 元素后入队 ElementValueReadWorker。
+  Napi::Env env = info.Env();
+  if (!IsUiaReady()) return env.Null();
+  if (info.Length() < 2 || !info[0].IsBigInt() || !IsNum(info[1])) {
+    return TypeErrorThrow(
+        env, "elementValueReadAsync(elementRef, hostWindowId) expects a bigint and a number");
+  }
+  bool lossless = false;
+  const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
+  const double host = info[1].As<Napi::Number>().DoubleValue();
+  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host)) {
+    return MakeValueReadFailObject(env);
+  }
+  auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
+  auto deferred = Napi::Promise::Deferred::New(env);
+  auto* worker = new ElementValueReadWorker(env, deferred, AddRefSharedElement(el));
+  worker->Queue();
   return deferred.Promise();
 }
 
 Napi::Value SetValueReadbackAsync(const Napi::CallbackInfo& info) {
+  // 官方 0x18003b4b0：门禁未就绪 → {ok:false, axError:"api_disabled"}；类型错 → TypeError；
+  // 零句柄/lossy BigInt/非法 hostWindowId → 同步返回 4 键普通对象
+  // {ok:false, writeOk:false, before:null, after:null}（非 Promise）；
+  // 合法入参 → AddRef 元素后入队 SetValueReadbackWorker。
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !info[0].IsBigInt() || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
                           "setValueReadbackAsync(elementRef, hostWindowId, value) expects a "
                           "bigint, a number, and a string");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  bool lossy = false;
-  auto* el = reinterpret_cast<IUIAutomationElement*>(
-      static_cast<uintptr_t>(info[0].As<Napi::BigInt>().Uint64Value(&lossy)));
-  std::wstring value = Widen(info[2].As<Napi::String>().Utf8Value());
-  std::wstring before;
-  bool hasBefore = false;
-  IUIAutomationValuePattern* vp = nullptr;
-  if (el &&
-      SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
-                                        reinterpret_cast<void**>(&vp))) &&
-      vp) {
-    BSTR v = nullptr;
-    if (SUCCEEDED(vp->get_CurrentValue(&v))) {
-      before = v ? v : L"";
-      hasBefore = true;
-      if (v) SysFreeString(v);
-    }
-    BSTR b = SysAllocStringLen(value.data(), static_cast<UINT>(value.size()));
-    HRESULT writeHr = vp->SetValue(b);
-    SysFreeString(b);
-    vp->Release();
-
-    bool writeOk = SUCCEEDED(writeHr);
-    std::wstring after;
-    IUIAutomationValuePattern* vpAfter = nullptr;
-    if (writeOk &&
-        SUCCEEDED(el->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
-                                          reinterpret_cast<void**>(&vpAfter))) &&
-        vpAfter) {
-      BSTR v2 = nullptr;
-      if (SUCCEEDED(vpAfter->get_CurrentValue(&v2))) {
-        after = v2 ? v2 : L"";
-        if (v2) SysFreeString(v2);
-      }
-      vpAfter->Release();
-    }
-    auto result = Napi::Object::New(env);
-    result.Set("ok", Napi::Boolean::New(env, true));
-    result.Set("writeOk", Napi::Boolean::New(env, writeOk));
-    result.Set("path", Napi::String::New(env, "ax"));
-    result.Set("focus_unchanged", Napi::Boolean::New(env, true));
-    result.Set("dispatch_status", Napi::String::New(env, writeOk ? "sent" : "not_sent"));
-    result.Set("before", hasBefore ? Napi::Value(Napi::String::New(env, Narrow(before))) : env.Null());
-    result.Set("after", writeOk ? Napi::Value(Napi::String::New(env, Narrow(after))) : env.Null());
-    deferred.Resolve(result);
-    return deferred.Promise();
+  bool lossless = false;
+  const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
+  const double host = info[1].As<Napi::Number>().DoubleValue();
+  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host)) {
+    return MakeSetValueFailObject(env);
   }
-
-  auto result = Napi::Object::New(env);
-  result.Set("ok", Napi::Boolean::New(env, false));
-  result.Set("writeOk", Napi::Boolean::New(env, false));
-  result.Set("path", Napi::String::New(env, "ax"));
-  result.Set("focus_unchanged", Napi::Boolean::New(env, true));
-  result.Set("dispatch_status", Napi::String::New(env, "not_sent"));
-  result.Set("before", env.Null());
-  result.Set("after", env.Null());
-  deferred.Resolve(result);
+  auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
+  HWND host_hwnd =
+      (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(host)))
+                   : nullptr;
+  std::string value_utf8 = info[2].As<Napi::String>().Utf8Value();
+  auto deferred = Napi::Promise::Deferred::New(env);
+  auto* worker =
+      new SetValueReadbackWorker(env, deferred, AddRefSharedElement(el), host_hwnd,
+                                 std::move(value_utf8));
+  worker->Queue();
   return deferred.Promise();
 }
 
 Napi::Value ElementPatternCallAsync(const Napi::CallbackInfo& info) {
+  // 官方 0x180036020：门禁未就绪 → {ok:false, axError:"api_disabled"}；类型错 → TypeError；
+  // 零句柄/lossy BigInt/非法 hostWindowId 或未知 pattern → 同步返回布尔 false；
+  // 合法入参 → AddRef 元素后入队 PatternCallWorker。
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !info[0].IsBigInt() || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
                           "elementPatternCallAsync(elementRef, hostWindowId, pattern) expects "
                           "a bigint, a number, and a pattern string");
   }
+  bool lossless = false;
+  const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
+  const double host = info[1].As<Napi::Number>().DoubleValue();
   std::string pattern = info[2].As<Napi::String>().Utf8Value();
-  static const char* const kPatterns[] = {"invoke", "invoke_double", "expand",
-                                          "toggle", "select",        "legacy"};
-  bool known = false;
-  for (const char* p : kPatterns) {
-    if (pattern == p) {
-      known = true;
-      break;
-    }
+  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host) || !IsSupportedAsyncPattern(pattern)) {
+    return Napi::Boolean::New(env, false);
   }
-  // 未知 pattern 同步返回布尔 false（与官方契约一致）
-  if (!known) return Napi::Boolean::New(env, false);
-
+  auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
+  HWND host_hwnd =
+      (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(host)))
+                   : nullptr;
   auto deferred = Napi::Promise::Deferred::New(env);
-  bool lossy = false;
-  auto* el = reinterpret_cast<IUIAutomationElement*>(
-      static_cast<uintptr_t>(info[0].As<Napi::BigInt>().Uint64Value(&lossy)));
-  auto result = Napi::Object::New(env);
-  bool foundPattern = false;
-  bool invokedOk = false;
-  if (el) {
-    if (pattern == "invoke" || pattern == "invoke_double") {
-      IUIAutomationInvokePattern* ip = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId,
-                                            __uuidof(IUIAutomationInvokePattern),
-                                            reinterpret_cast<void**>(&ip))) &&
-          ip) {
-        foundPattern = true;
-        HRESULT hr = ip->Invoke();
-        if (SUCCEEDED(hr) && pattern == "invoke_double") hr = ip->Invoke();
-        invokedOk = SUCCEEDED(hr);
-        ip->Release();
-      }
-    } else if (pattern == "expand") {
-      IUIAutomationExpandCollapsePattern* ep = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
-                                            __uuidof(IUIAutomationExpandCollapsePattern),
-                                            reinterpret_cast<void**>(&ep))) &&
-          ep) {
-        foundPattern = true;
-        invokedOk = SUCCEEDED(ep->Expand());
-        ep->Release();
-      }
-    } else if (pattern == "toggle") {
-      IUIAutomationTogglePattern* tp = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_TogglePatternId,
-                                            __uuidof(IUIAutomationTogglePattern),
-                                            reinterpret_cast<void**>(&tp))) &&
-          tp) {
-        foundPattern = true;
-        invokedOk = SUCCEEDED(tp->Toggle());
-        tp->Release();
-      }
-    } else if (pattern == "select") {
-      IUIAutomationSelectionItemPattern* sp = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_SelectionItemPatternId,
-                                            __uuidof(IUIAutomationSelectionItemPattern),
-                                            reinterpret_cast<void**>(&sp))) &&
-          sp) {
-        foundPattern = true;
-        invokedOk = SUCCEEDED(sp->Select());
-        sp->Release();
-      }
-    } else if (pattern == "legacy") {
-      IUIAutomationLegacyIAccessiblePattern* lp = nullptr;
-      if (SUCCEEDED(el->GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId,
-                                            __uuidof(IUIAutomationLegacyIAccessiblePattern),
-                                            reinterpret_cast<void**>(&lp))) &&
-          lp) {
-        foundPattern = true;
-        invokedOk = SUCCEEDED(lp->DoDefaultAction());
-        lp->Release();
-      }
-    }
-  }
-  if (!foundPattern) {
-    result.Set("ok", Napi::Boolean::New(env, false));
-    result.Set("result", Napi::String::New(env, "miss"));
-    result.Set("pattern_absent", Napi::Boolean::New(env, true));
-  } else {
-    result.Set("ok", Napi::Boolean::New(env, invokedOk));
-    result.Set("result", Napi::String::New(env, invokedOk ? "invoked" : "unavailable"));
-    result.Set("pattern_absent", Napi::Boolean::New(env, false));
-  }
-  deferred.Resolve(result);
+  auto* worker = new PatternCallWorker(env, deferred, AddRefSharedElement(el), host_hwnd,
+                                       std::move(pattern));
+  worker->Queue();
   return deferred.Promise();
 }
 
 Napi::Value HitTestInvokeAtPointAsync(const Napi::CallbackInfo& info) {
+  // 官方 0x180030160：门禁未就绪 → null；类型错 → TypeError；
+  // 非法 windowId/pid（非正有限整数或超 2^53）→ 同步返回布尔 false；
+  // 假 HWND 或 PID 失配（!IsWindow || pid!=actual_pid）→ 同步返回 {ok:false, result:"unavailable"}
+  // （根治此前对假句柄直接 ElementFromPoint(10,10)+Invoke 导致双击桌面回收站的 bug）；
+  // 通过目标校验后才入队 HitTestInvokeWorker（受全局并发闸门与 4000ms 看门狗保护）。
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return env.Null();
   if (info.Length() < 4 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) ||
       !IsNum(info[3])) {
     return TypeErrorThrow(env, "hitTestInvokeAtPointAsync(windowId, pid, x, y) expects numbers");
   }
-  auto deferred = Napi::Promise::Deferred::New(env);
-  POINT p{static_cast<LONG>(info[2].As<Napi::Number>().Int32Value()),
-          static_cast<LONG>(info[3].As<Napi::Number>().Int32Value())};
-  auto result = Napi::Object::New(env);
-  const ComPtr<IUIAutomation> uia = AcquireUia();
-  IUIAutomationElement* el = nullptr;
-  if (uia && SUCCEEDED(uia->ElementFromPoint(p, &el)) && el) {
-    IUIAutomationInvokePattern* ip = nullptr;
-    if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
-                                          reinterpret_cast<void**>(&ip))) &&
-        ip) {
-      ip->Invoke();
-      ip->Release();
-      result.Set("ok", Napi::Boolean::New(env, true));
-      result.Set("result", Napi::String::New(env, "invoked"));
-    } else {
-      result.Set("ok", Napi::Boolean::New(env, false));
-      result.Set("result", Napi::String::New(env, "miss"));
-    }
-    result.Set("pattern_absent", Napi::Boolean::New(env, false));
-    el->Release();
-  } else {
-    result.Set("ok", Napi::Boolean::New(env, false));
-    result.Set("result", Napi::String::New(env, "miss"));
-    result.Set("pattern_absent", Napi::Boolean::New(env, false));
+  const double wid_d = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_d = info[1].As<Napi::Number>().DoubleValue();
+  const double x_d = info[2].As<Napi::Number>().DoubleValue();
+  const double y_d = info[3].As<Napi::Number>().DoubleValue();
+  if (!IsValidPosWindowId(wid_d) || !IsValidPosWindowId(pid_d)) {
+    return Napi::Boolean::New(env, false);
   }
-  deferred.Resolve(result);
+  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(wid_d)));
+  const DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_d));
+  DWORD actual_pid = 0;
+  if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, &actual_pid) == 0 || actual_pid != pid) {
+    return MakeUnavailableObject(env);
+  }
+  const bool is_menu = IsMenuWindow(hwnd);
+  auto deferred = Napi::Promise::Deferred::New(env);
+  auto* worker = new HitTestInvokeWorker(env, deferred, hwnd, pid, x_d, y_d, is_menu);
+  worker->Queue();
   return deferred.Promise();
 }
 
 Napi::Value InvokeAcceleratorAsync(const Napi::CallbackInfo& info) {
+  // 官方 0x180039c50：门禁未就绪 → null；类型错 → TypeError；
+  // 非法 windowId/pid 或假 HWND/PID 失配 → 同步返回 {ok:false, result:"unavailable"}（非 Promise）；
+  // 合法存活窗口 → 入队 AccelInvokeWorker（遍历子树匹配 UIA_AcceleratorKeyPropertyId(30006)
+  // 及 UIA_NamePropertyId(30005) 括号和弦）。
   Napi::Env env = info.Env();
+  if (!IsUiaReady()) return env.Null();
   if (info.Length() < 3 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
                           "invokeAcceleratorAsync(windowId, pid, chord) expects numbers and a string");
   }
+  const double wid_d = info[0].As<Napi::Number>().DoubleValue();
+  const double pid_d = info[1].As<Napi::Number>().DoubleValue();
+  std::string chord = info[2].As<Napi::String>().Utf8Value();
+  if (!IsValidPosWindowId(wid_d) || !IsValidPosPid(pid_d)) {
+    return MakeUnavailableObject(env);
+  }
+  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(wid_d)));
+  const DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_d));
+  DWORD actual_pid = 0;
+  if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, &actual_pid) == 0 || actual_pid != pid) {
+    return MakeUnavailableObject(env);
+  }
   auto deferred = Napi::Promise::Deferred::New(env);
-  auto result = Napi::Object::New(env);
-  result.Set("ok", Napi::Boolean::New(env, false));
-  result.Set("result", Napi::String::New(env, "miss"));
-  result.Set("pattern_absent", Napi::Boolean::New(env, false));
-  deferred.Resolve(result);
+  auto* worker = new AccelInvokeWorker(env, deferred, hwnd, pid, std::move(chord));
+  worker->Queue();
   return deferred.Promise();
 }
 

@@ -2879,7 +2879,10 @@ HWND SceneNativeWindowOfElement(uint64_t token) {
   for (int level = 0; level < 64; level++) {
     UIA_HWND native_handle = nullptr;
     if (SUCCEEDED(element->get_CurrentNativeWindowHandle(&native_handle)) && native_handle) {
-      found = native_handle;
+      // 真实 Windows SDK 的 UIA_HWND 是 void*（UIAutomationClient.h：typedef void *UIA_HWND），不是 HWND 的别名：
+      // 隐式转换在 MSVC 下报 C2440（CI 首编即在此失败），须与本文件 PostMessage 导出的 element 分支 /
+      // ax_win_uia.cc FindNativeHwnd 一致显式转换。
+      found = static_cast<HWND>(native_handle);
       break;
     }
     IUIAutomationElement* parent_raw = nullptr;

@@ -19844,6 +19844,10 @@ import { fileURLToPath } from "node:url";
 var PACKAGED_ADDON_BASENAME = "ax_native.node";
 var IN_TREE_ADDON_REL = join("build", "Release", "ax_native.node");
 var IN_TREE_ADDON_REL_DARWIN = join("native", "ax_native_mac.node");
+var IN_TREE_RUNTIME_ADDON_REL_WIN32 = {
+  arm64: join("runtime", "cua-helper", "build", "Release", "win32-arm64", "ax_native.node"),
+  x64: join("runtime", "cua-helper", "build", "Release", "ax_native.node")
+};
 function loaderModuleBase(moduleUrl) {
   if (moduleUrl) return moduleUrl;
   const argvEntry = process.argv[1];
@@ -19895,6 +19899,24 @@ function resolveDarwinRepoAddonPath(options = {}) {
   }
   return null;
 }
+function resolveWindowsRepoAddonPath(options = {}) {
+  const fileExists = options.fileExists ?? existsSync;
+  const arch = options.arch ?? process.arch;
+  const addonRel = IN_TREE_RUNTIME_ADDON_REL_WIN32[arch];
+  if (!addonRel) return null;
+  const startDir = dirname(
+    options.moduleUrl ? fileURLToPath(new URL(".", options.moduleUrl)) : loaderModuleBase()
+  );
+  let dir = startDir;
+  for (let i = 0; i < 8; i++) {
+    const candidate = join(dir, addonRel);
+    if (fileExists(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
 function loadRealNativeAddon(options = {}) {
   const platform2 = options.platform ?? process.platform;
   if (platform2 !== "darwin" && platform2 !== "linux" && platform2 !== "win32") {
@@ -19912,7 +19934,11 @@ function loadRealNativeAddon(options = {}) {
   if (packagedPath) {
     return require2(packagedPath);
   }
-  const inTreePath = (platform2 === "darwin" ? resolveDarwinRepoAddonPath({ fileExists: options.fileExists, moduleUrl: options.moduleUrl }) : null) ?? resolveInTreeAddonPath({
+  const inTreePath = (platform2 === "darwin" ? resolveDarwinRepoAddonPath({ fileExists: options.fileExists, moduleUrl: options.moduleUrl }) : platform2 === "win32" ? resolveWindowsRepoAddonPath({
+    fileExists: options.fileExists,
+    moduleUrl: options.moduleUrl,
+    arch: options.arch
+  }) : null) ?? resolveInTreeAddonPath({
     fileExists: options.fileExists,
     moduleUrl: options.moduleUrl
   });

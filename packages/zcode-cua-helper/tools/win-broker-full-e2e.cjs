@@ -3,8 +3,10 @@
  * Windows CUA Helper 23 项完整命名管道端到端双端对照（官方 4.0.0 vs 我方自建）。
  *
  * 迁自真机验收脚本，已清除全部私有机器硬编码路径，统一通过 CLI 参数或环境变量指定：
- *   --orig-addon <path>      官方 ax_native.node（回退 AX_NATIVE_ORIG → 仓内 build/Release/ax_native.node）
- *   --rebuilt-addon <path>   我方 ax_native_win.node（回退 AX_NATIVE_REBUILT → 位置参数 argv[2] → out/<arch>/Release → build/Release）
+ *   --orig-addon <path>      官方 ax_native.node（回退 AX_NATIVE_ORIG → 仓内 native/reverse/baseline/official-4.0.0-win-x64.node）
+ *   --rebuilt-addon <path>   我方定版产物（回退 AX_NATIVE_REBUILT → 位置参数 argv[2] → runtime/cua-helper/build/Release/
+ *                            {win32-arm64/,}ax_native.node（按 process.arch）→ native/reverse/out/<arch>/Release →
+ *                            native/reverse/build/Release 的 ax_native_win.node）
  *   --orig-helper <path>     官方 windows-helper.js（回退 ZCODE_ORIG_HELPER_ENTRY → 由 orig-addon 推导 → 仓内 runtime/cua-helper/dist/windows-helper.js）
  *   --rebuilt-helper <path>  我方 windows-helper.js（回退 ZCODE_REBUILT_HELPER_ENTRY → 仓内 runtime/cua-helper/dist/windows-helper.js）
  *   --electron <path>        Electron 宿主 exe（回退 PROBE_ELECTRON / ZCODE_ELECTRON_PATH → 仓内 electron.exe → process.execPath）
@@ -24,7 +26,55 @@ const PKG_DIR = path.resolve(TOOL_DIR, "..");
 const REPO_ROOT = path.resolve(PKG_DIR, "..", "..");
 const DEFAULT_ELECTRON = path.join(REPO_ROOT, "node_modules", "electron", "dist", "electron.exe");
 const DEFAULT_REPO_HELPER = path.join(PKG_DIR, "runtime", "cua-helper", "dist", "windows-helper.js");
-const DEFAULT_ORIG_ADDON = path.join(PKG_DIR, "build", "Release", "ax_native.node");
+// W17：官方参照物入库副本从 build/Release/ax_native.node 迁至专属非运行目录——旧位置会被
+// helperAddonLoader 的 in-tree 上溯误载（把官方旧版当成我方 dev 回退），迁出后此处的默认回退路径
+// 同步更新（与 ci.yml AX_NATIVE_ORIG 同源）。
+const DEFAULT_ORIG_ADDON = path.join(
+  PKG_DIR,
+  "native",
+  "reverse",
+  "baseline",
+  "official-4.0.0-win-x64.node",
+);
+// W17：我方定版产物的仓内唯一落位是 runtime/cua-helper（x64=build/Release/ax_native.node，
+// arm64=build/Release/win32-arm64/ax_native.node），路径口径与 tools/e2e-fork-win.cjs 同源：
+// runtime/cua-helper/package.json 的 droraCuaRuntime.windows.nativeAddonsByArch?.[process.arch] ?? nativeAddon。
+const RUNTIME_ROOT = path.join(PKG_DIR, "runtime", "cua-helper");
+const DEFAULT_RUNTIME_ADDON_REL_BY_ARCH = {
+  x64: "build/Release/ax_native.node",
+  arm64: "build/Release/win32-arm64/ax_native.node",
+};
+
+/** 契约里的相对产物路径必须是规范相对路径（非绝对、无空段/./..），否则视为不可用。 */
+function isCanonicalRelativeAddonPath(value) {
+  if (typeof value !== "string" || value.length === 0 || path.isAbsolute(value)) return false;
+  return !value
+    .split(/[\\/]+/)
+    .some((segment) => segment === "" || segment === "." || segment === "..");
+}
+
+/** 读取 runtime/cua-helper 契约里与当前 process.arch 匹配的定版产物相对路径；契约不可读时回退固定布局。 */
+function defaultRuntimeAddonRel() {
+  let contract;
+  try {
+    contract = JSON.parse(fs.readFileSync(path.join(RUNTIME_ROOT, "package.json"), "utf8"))
+      .droraCuaRuntime?.windows;
+  } catch {
+    contract = undefined;
+  }
+  const rel = contract?.nativeAddonsByArch?.[process.arch] ?? contract?.nativeAddon;
+  if (isCanonicalRelativeAddonPath(rel)) return rel;
+  return DEFAULT_RUNTIME_ADDON_REL_BY_ARCH[process.arch] ?? DEFAULT_RUNTIME_ADDON_REL_BY_ARCH.x64;
+}
+
+/** 我方 addon 的默认回退候选：runtime 定版（按架构）→ out/<arch>/Release 归档 → 本地单架构旧落位。 */
+function defaultRebuiltAddonCandidates() {
+  return [
+    path.join(RUNTIME_ROOT, defaultRuntimeAddonRel()),
+    path.join(PKG_DIR, "native", "reverse", "out", process.arch, "Release", "ax_native_win.node"),
+    path.join(PKG_DIR, "native", "reverse", "build", "Release", "ax_native_win.node"),
+  ];
+}
 
 function parseCli(argv) {
   const opts = {
@@ -280,8 +330,7 @@ async function main() {
     opts.rebuiltAddon,
     opts.positional[0],
     process.env.AX_NATIVE_REBUILT,
-    path.join(PKG_DIR, "native", "reverse", "out", process.arch, "Release", "ax_native_win.node"),
-    path.join(PKG_DIR, "native", "reverse", "build", "Release", "ax_native_win.node"),
+    ...defaultRebuiltAddonCandidates(),
   ]);
   const derivedOrigHelper = origAddon
     ? path.resolve(path.dirname(origAddon), "..", "..", "dist", "windows-helper.js")

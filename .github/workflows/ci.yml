@@ -333,12 +333,18 @@ jobs:
           - arch: x64
             runs-on: windows-2022
             cross: false
+            # W17（蓝图 §4.2，台账 106）：仓库已入库的定版 x64 产物，落位与
+            # runtime/cua-helper/package.json 的 droraCuaRuntime.windows.nativeAddonsByArch.x64
+            # 同一出处；PE 门禁对「源码编译产物」与「入库产物」双轨执行 --strict。
+            runtime_addon: packages/zcode-cua-helper/runtime/cua-helper/build/Release/ax_native.node
           - arch: arm64
             # W10 双架构前移（蓝图 §4.1）：优先走托管 windows-2022 校验/按需安装
             # MSVC ARM64 交叉工具链，规避仓库无 windows-11-arm 配额导致作业立即取消的风险，
             # 稳定产真 ARM64（PE 0xaa64）产物并过 PE 12-DLL 静态门禁；运行期由 Win11 ARM64 真机闭环。
             runs-on: windows-2022
             cross: true
+            # W17：入库的 win32-arm64 定版产物（droraCuaRuntime.windows.nativeAddonsByArch.arm64）。
+            runtime_addon: packages/zcode-cua-helper/runtime/cua-helper/build/Release/win32-arm64/ax_native.node
     runs-on: ${{ matrix.runs-on }}
     env:
       # 同 desktop-build 的修复与依据（W10，CI run 46729796775 两条 addon 轨在安装阶段即中招）：
@@ -404,8 +410,17 @@ jobs:
       - name: Rebuild addon from source (${{ matrix.arch }}, MSVC + Windows SDK autodetect)
         run: node packages/zcode-cua-helper/native/reverse/build-rebuilt.mjs --arch=${{ matrix.arch }}
         shell: cmd
-      - name: PE 12-DLL static baseline gate (${{ matrix.arch }}, stage=w16)
-        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --stage w16
+      - name: PE 12-DLL static baseline gate — source build (${{ matrix.arch }}, --strict)
+        # W17（蓝图 §4.1 B 轨 / spec §13）：门禁由 --stage w16 升级为终局 --strict（12 DLL /
+        # 22 具名 Worker / 36 必需 API / 36 条 expects 红线一次到位），并对两条轨分别执行：
+        #   轨 1：本次 CI 源码新编译产物 out/<arch>/Release/ax_native_win.node；
+        #   轨 2：仓库已入库的定版产物 runtime/cua-helper/build/Release/…（Desktop / CLI SEA 的
+        #         唯一物理包含源）。源码与入库二进制脱节时（如换装遗漏），仅轨 1 会绿，故双轨缺一不可。
+        # 纯静态 PE 解析，arm64 交叉轨（x64 runner）同样可跑。
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --strict
+        shell: cmd
+      - name: PE 12-DLL static baseline gate — repo-tracked runtime addon (${{ matrix.arch }}, --strict)
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon ${{ matrix.runtime_addon }} --arch ${{ matrix.arch }} --strict
         shell: cmd
       - name: Native addon interface gate (97 exports)
         if: "!matrix.cross"
@@ -426,14 +441,18 @@ jobs:
         run: node packages/zcode-cua-helper/native/reverse/parity-native.mjs
         shell: cmd
         env:
-          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\build\Release\ax_native.node
+          # W17（蓝图 §4.2）：官方 x64 参照物自 build/Release/ax_native.node 迁入非运行目录
+          # native/reverse/baseline/official-4.0.0-win-x64.node，消除被 Helper 加载器误载官方二进制的
+          # 风险。parity 的两个脚本在 AX_NATIVE_ORIG 缺失时会回退到已退役的旧路径（W17a 之后不存在），
+          # 故这里必须显式指到新位置，否则双端对照失去官方基准。
+          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.0.0-win-x64.node
           AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
       - name: Parity — input/output matrix (123 cells)
         if: "!matrix.cross"
         run: node packages/zcode-cua-helper/native/reverse/parity-native-matrix.mjs
         shell: cmd
         env:
-          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\build\Release\ax_native.node
+          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.0.0-win-x64.node
           AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
       - name: Fork chain E2E (default)
         if: "!matrix.cross"

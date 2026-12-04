@@ -8,7 +8,7 @@
   "entry": "dist/windows-helper.js",
   "addon": "build/Release/ax_native.node",
   "sha256": {
-    "entry": "48781dc3743260cee203ca73284e182d968cb001f64fd18c02a606d41d821fd4",
-    "addon": "8732ef56eb5246c240a2ed833f703ac2c328a3ab42aeea07954746ceca09ed71"
+    "entry": "bd95fb7adeb8f5e343ccc8cf99e02153ff8b26a01e4d98e69bd3856741e87ca8",
+    "addon": "2676e95a477fc43472bef474c4f85161c8ac46c1f9e1317f3a0a0581369d8756"
   }
 }

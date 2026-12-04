@@ -34,6 +34,15 @@ const PE_MACHINE_BY_ARCH = {
   x64: 0x8664,
   arm64: 0xaa64,
 };
+// W17：Windows 运行时契约允许声明的架构键必须与可验真的 PE Machine 同源。新增架构若只加
+// nativeAddonsByArch 键而不补 PE 校验，打包链就会接受一个无法验真的目标产物。
+const WINDOWS_RUNTIME_ARCHITECTURES = Object.freeze(Object.keys(PE_MACHINE_BY_ARCH));
+const WINDOWS_CONTRACT_KEYS = Object.freeze(["entry", "nativeAddon"]);
+const WINDOWS_CONTRACT_KEYS_WITH_ARCH_ADDONS = Object.freeze([
+  "entry",
+  "nativeAddon",
+  "nativeAddonsByArch",
+]);
 const ELECTRON_BUILDER_ARCH = {
   1: "x64",
   3: "arm64",
@@ -308,8 +317,13 @@ function describeRuntimeContractViolation(packageJson) {
   }
   const windowsContract = contract.windows;
   if (!isPlainRecord(windowsContract)) return "droraCuaRuntime.windows is not a JSON object";
-  if (!hasExactKeys(windowsContract, ["entry", "nativeAddon"])) {
-    return `droraCuaRuntime.windows must have exactly the keys {entry, nativeAddon}, got {${Object.keys(windowsContract).join(", ")}}`;
+  // W17：{entry, nativeAddon} 保持原样向后兼容；nativeAddonsByArch 只能作为可选的第三个键出现
+  // （键集必须精确等于二者之一），拼错的键名不会被当成「未声明」而静默回落。
+  if (
+    !hasExactKeys(windowsContract, WINDOWS_CONTRACT_KEYS) &&
+    !hasExactKeys(windowsContract, WINDOWS_CONTRACT_KEYS_WITH_ARCH_ADDONS)
+  ) {
+    return `droraCuaRuntime.windows must have exactly the keys {entry, nativeAddon} or {entry, nativeAddon, nativeAddonsByArch}, got {${Object.keys(windowsContract).join(", ")}}`;
   }
   if (!isCanonicalRelativeArtifactPath(windowsContract.entry)) {
     return `droraCuaRuntime.windows.entry is not a canonical relative artifact path: ${JSON.stringify(windowsContract.entry)}`;
@@ -320,10 +334,72 @@ function describeRuntimeContractViolation(packageJson) {
   if (windowsContract.entry === windowsContract.nativeAddon) {
     return "droraCuaRuntime.windows.entry and droraCuaRuntime.windows.nativeAddon must differ";
   }
+  if (windowsContract.nativeAddonsByArch !== undefined) {
+    const violation = describeNativeAddonsByArchViolation(
+      windowsContract.nativeAddonsByArch,
+      windowsContract.entry,
+    );
+    if (violation) return violation;
+  }
   return undefined;
 }
 
-function readProducerRuntimeContract(packageJson, sourceRoot) {
+// W17 双架构物理包含资产契约：nativeAddonsByArch 是向后兼容的可选键，dev/product/SEA 三条
+// 消费链共用同一口径（packages/services/.../windowsCuaDevRuntime.ts 的 requireExpectedPackage
+// 与本函数逐条等价）。必须是非空纯对象、键是 ["x64","arm64"] 的子集、每个值是 canonical
+// relative artifact path 且不等于 entry。
+// 根因：producer 写错一个键名（如 "arm64o"）或缺值时，目标架构会静默回落到 nativeAddon——
+// arm64 安装包就此装入 x64 addon。所以非法键、非字符串、绝对路径、反斜杠与 .. 越界一律按契约
+// 报错拒绝，而不是降级成「未声明」。
+function describeNativeAddonsByArchViolation(nativeAddonsByArch, entry) {
+  if (!isPlainRecord(nativeAddonsByArch)) {
+    return "droraCuaRuntime.windows.nativeAddonsByArch is not a JSON object";
+  }
+  const archKeys = Object.keys(nativeAddonsByArch);
+  if (archKeys.length === 0) {
+    return "droraCuaRuntime.windows.nativeAddonsByArch must declare at least one architecture";
+  }
+  for (const arch of archKeys) {
+    if (!WINDOWS_RUNTIME_ARCHITECTURES.includes(arch)) {
+      return `droraCuaRuntime.windows.nativeAddonsByArch has an unsupported architecture key ${JSON.stringify(arch)}; expected a subset of ${JSON.stringify(WINDOWS_RUNTIME_ARCHITECTURES)}`;
+    }
+    const archAddon = nativeAddonsByArch[arch];
+    if (!isCanonicalRelativeArtifactPath(archAddon)) {
+      return `droraCuaRuntime.windows.nativeAddonsByArch.${arch} is not a canonical relative artifact path: ${JSON.stringify(archAddon)}`;
+    }
+    if (archAddon === entry) {
+      return `droraCuaRuntime.windows.nativeAddonsByArch.${arch} and droraCuaRuntime.windows.entry must differ`;
+    }
+  }
+  return undefined;
+}
+
+// 只认自有属性：targetArch 来自调用方，nativeAddonsByArch[arch] 的原型链查找不得把
+// Object.prototype 成员当成 addon 路径返回。
+function selectWindowsSourceAddon(windowsContract, targetArch) {
+  const nativeAddonsByArch = windowsContract.nativeAddonsByArch;
+  if (isPlainRecord(nativeAddonsByArch) && Object.hasOwn(nativeAddonsByArch, targetArch)) {
+    return nativeAddonsByArch[targetArch];
+  }
+  return windowsContract.nativeAddon;
+}
+
+/**
+ * W17 双架构物理包含资产契约：把「从源包读哪个 addon」与「安装包里 addon 落在哪」拆成两个
+ * 独立字段，避免 x64/arm64 安装包内路径随架构分叉。
+ *
+ * - sourceAddon = nativeAddonsByArch?.[targetArch] ?? nativeAddon：只供读取源 addon、
+ *   assertPhysicalContainment 与 parsePeMachine 校验——两种架构各取各的源产物，PE Machine
+ *   不匹配即在 staging 前拒绝（防混装）。
+ * - packagedAddon = nativeAddon（build/Release/ax_native.node）：只供 staging 落盘、
+ *   runtime-manifest.json 的 addon 字段与单架构 staged package.json——x64 与 arm64 安装包内
+ *   路径严格同构于官方 4.0.0，Host 产品态解析（resolveWindowsCuaRuntime）无需感知架构差异。
+ *
+ * 根因：若只按 nativeAddon 读源，arm64 包会装入 x64 addon；若让 arm64 包沿用源路径
+ * build/Release/win32-arm64/ax_native.node，安装目录又与官方布局不再同构。两个字段各自是
+ * 唯一事实源，契约（runtime/cua-helper/package.json）保持向后兼容的 schema: 1。
+ */
+export function readProducerRuntimeContract(packageJson, sourceRoot, targetArch) {
   const violation = describeRuntimeContractViolation(packageJson);
   if (violation) {
     const identity = isPlainRecord(packageJson)
@@ -337,7 +413,8 @@ function readProducerRuntimeContract(packageJson, sourceRoot) {
   return {
     packageVersion: packageJson.version,
     entry: windowsContract.entry,
-    addon: windowsContract.nativeAddon,
+    sourceAddon: selectWindowsSourceAddon(windowsContract, targetArch),
+    packagedAddon: windowsContract.nativeAddon,
   };
 }
 
@@ -865,7 +942,12 @@ export async function prepareWindowsCuaHelperAssets({
   }
   // 根因：消费端固定版本号和 artifact 目录会让生产者每次独立发版都必须同步改 Drora。
   // package.json 的严格契约才是兼容边界；version 只作为安装产物的来源追踪信息。
-  const producerContract = readProducerRuntimeContract(packageJson, sourceRoot);
+  // W17：按目标架构拆分 sourceAddon（读源 / 物理包含 / PE 校验）与 packagedAddon（落盘 / manifest）。
+  const producerContract = readProducerRuntimeContract(
+    packageJson,
+    sourceRoot,
+    targetPlatform.arch,
+  );
 
   const entryPath = resolveCanonicalPackagedArtifact(
     sourceRoot,
@@ -874,8 +956,8 @@ export async function prepareWindowsCuaHelperAssets({
   );
   const addonPath = resolveCanonicalPackagedArtifact(
     sourceRoot,
-    producerContract.addon,
-    "droraCuaRuntime.windows.nativeAddon",
+    producerContract.sourceAddon,
+    "droraCuaRuntime.windows source addon",
   );
   const [entryBytes, addonBytes] = await Promise.all([
     readRegularFileSnapshot(entryPath, "entry", {
@@ -917,7 +999,7 @@ export async function prepareWindowsCuaHelperAssets({
     );
     const stagedAddonPath = resolveCanonicalPackagedArtifact(
       stagedTempRoot,
-      producerContract.addon,
+      producerContract.packagedAddon,
       "addon",
     );
     await Promise.all([
@@ -972,7 +1054,7 @@ export async function prepareWindowsCuaHelperAssets({
       arch: targetPlatform.arch,
       electronVersion: electronVersion.trim(),
       entry: producerContract.entry,
-      addon: producerContract.addon,
+      addon: producerContract.packagedAddon,
       sha256: {
         entry: sha256(stagedEntryBytes),
         addon: sha256(stagedAddonBytes),
@@ -996,7 +1078,11 @@ export async function prepareWindowsCuaHelperAssets({
       main: producerContract.entry,
       droraCuaRuntime: {
         schema: 1,
-        windows: { entry: producerContract.entry, nativeAddon: producerContract.addon },
+        // W17：staged 树物理上只含目标架构的一个 addon，落位恒为 packagedAddon
+        // （build/Release/ax_native.node），因此不带 nativeAddonsByArch——保持与官方 4.0.0
+        // 一致的最小 {entry, nativeAddon} 形态；消费方按 nativeAddonsByArch?.[arch] ??
+        // nativeAddon 回落即命中正确产物。
+        windows: { entry: producerContract.entry, nativeAddon: producerContract.packagedAddon },
       },
     };
     await writeFile(

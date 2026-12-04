@@ -106,7 +106,13 @@ export async function resolveWindowsCuaRuntime(
 
   const configuredRoot = (options.env ?? process.env)[DEV_ROOT_ENV]?.trim();
   if (configuredRoot) {
-    return resolveDevelopmentRuntime(configuredRoot, options.fileSystem ?? defaultFileSystem);
+    // W17：dev 根（随仓 runtime/cua-helper）是双架构布局，addon 必须按目标架构选包；显式 arch
+    // 缺省时才回落到宿主 process.arch（见 requireExpectedPackage 的 nativeAddonsByArch）。
+    return resolveDevelopmentRuntime(
+      configuredRoot,
+      options.fileSystem ?? defaultFileSystem,
+      options.arch ?? process.arch,
+    );
   }
 
   return resolvePackagedRuntime(options, options.fileSystem ?? defaultFileSystem);
@@ -115,6 +121,7 @@ export async function resolveWindowsCuaRuntime(
 async function resolveDevelopmentRuntime(
   configuredRoot: string,
   fileSystem: WindowsCuaRuntimeFileSystem,
+  targetArch: NodeJS.Architecture,
 ): Promise<WindowsCuaRuntime> {
   const isHostAbsolute = isAbsolute(configuredRoot);
   const isWindowsAbsolute = windowsPath.isAbsolute(configuredRoot);
@@ -133,6 +140,7 @@ async function resolveDevelopmentRuntime(
     fileSystem,
     join(root, PACKAGE_JSON),
     rootRealPath,
+    targetArch,
   );
 
   const entryPath = resolveManifestArtifact(root, producerContract.entry, "entry");
@@ -563,10 +571,56 @@ function requireArtifactHash(
   );
 }
 
+// W17：Windows 运行时契约允许声明的架构键。与打包链（packages/desktop/scripts/
+// windows-cua-helper-assets.mjs 的 PE_MACHINE_BY_ARCH）保持同一集合。
+const WINDOWS_RUNTIME_ARCHITECTURES: readonly string[] = ["x64", "arm64"];
+
+// W17：{entry, nativeAddon} 向后兼容；nativeAddonsByArch 只能作为可选的第三个键出现
+// （键集必须精确等于二者之一）。
+function hasExpectedWindowsContractKeys(windows: Record<string, unknown>): boolean {
+  return (
+    hasExactKeys(windows, ["entry", "nativeAddon"]) ||
+    hasExactKeys(windows, ["entry", "nativeAddon", "nativeAddonsByArch"])
+  );
+}
+
+// W17：nativeAddonsByArch 的校验口径与 windows-cua-helper-assets.mjs 的
+// describeNativeAddonsByArchViolation 逐条一致（同一 producer 契约的两个消费方，drift 会让
+// 打包链接受的包在 dev 解析处被拒，或反之）：可选；出现时必须是非空纯对象、键是
+// ["x64","arm64"] 的子集、每个值是 canonical relative artifact path 且不等于 entry。
+// 非法键、非字符串、绝对路径或 .. 越界一律 invalid-package，不能降级成「未声明」后静默
+// 回落到 nativeAddon——否则 arm64 宿主会加载 x64 addon。
+function isValidNativeAddonsByArch(nativeAddonsByArch: unknown, entry: unknown): boolean {
+  if (nativeAddonsByArch === undefined) return true;
+  if (!isPlainRecord(nativeAddonsByArch)) return false;
+  const archKeys = Object.keys(nativeAddonsByArch);
+  if (archKeys.length === 0) return false;
+  return archKeys.every(
+    (arch) =>
+      WINDOWS_RUNTIME_ARCHITECTURES.includes(arch) &&
+      isCanonicalRelativeArtifactPath(nativeAddonsByArch[arch]) &&
+      nativeAddonsByArch[arch] !== entry,
+  );
+}
+
+// 只认自有属性：targetArch 来自调用方，原型链查找不得把 Object.prototype 成员当成 addon 路径。
+// 值已由 isValidNativeAddonsByArch 逐个验成 canonical 字符串。
+function selectDevelopmentAddon(
+  windows: Record<string, unknown>,
+  targetArch: NodeJS.Architecture,
+): string {
+  const nativeAddonsByArch = windows.nativeAddonsByArch;
+  if (isPlainRecord(nativeAddonsByArch) && Object.hasOwn(nativeAddonsByArch, targetArch)) {
+    return nativeAddonsByArch[targetArch] as string;
+  }
+  return windows.nativeAddon as string;
+}
+
 async function requireExpectedPackage(
   fileSystem: WindowsCuaRuntimeFileSystem,
   packagePath: string,
   rootRealPath: string,
+  targetArch: NodeJS.Architecture,
 ): Promise<{ packageVersion: string; entry: string; addon: string }> {
   try {
     const stats = await lstatFile(fileSystem, packagePath);
@@ -589,17 +643,20 @@ async function requireExpectedPackage(
       !hasExactKeys(contract, ["schema", "windows"]) ||
       contract.schema !== 1 ||
       !isPlainRecord(contract.windows) ||
-      !hasExactKeys(contract.windows, ["entry", "nativeAddon"]) ||
+      !hasExpectedWindowsContractKeys(contract.windows) ||
       !isCanonicalRelativeArtifactPath(contract.windows.entry) ||
       !isCanonicalRelativeArtifactPath(contract.windows.nativeAddon) ||
-      contract.windows.entry === contract.windows.nativeAddon
+      contract.windows.entry === contract.windows.nativeAddon ||
+      !isValidNativeAddonsByArch(contract.windows.nativeAddonsByArch, contract.windows.entry)
     ) {
       throw new Error("package runtime contract is incompatible");
     }
     return {
       packageVersion: pkg.version,
       entry: contract.windows.entry,
-      addon: contract.windows.nativeAddon,
+      // 按目标架构选包：nativeAddonsByArch?.[targetArch] ?? nativeAddon；缺文件由调用方报
+      // missing-native-addon，不会悄悄改用另一架构的 addon。
+      addon: selectDevelopmentAddon(contract.windows, targetArch),
     };
   } catch {
     // 解析和 I/O 失败共用稳定的 package 诊断，避免依赖底层错误文本。

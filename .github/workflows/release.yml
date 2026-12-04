@@ -8,6 +8,10 @@ name: Release
 #     Release 标记为 latest(非 prerelease),附 SHA256SUMS 与 latest.yml
 #     (electron-builder 自动更新通道清单)。
 #   - 手动 nightly:保留 _TEST 后缀与 prerelease 标记,便于区分。
+#
+# 架构覆盖(W17,specs/win32-cua-4.0.0-native-alignment.md §13):Desktop 四个矩阵位
+# (mac x64/arm64 + win x64/arm64),CLI SEA 四个矩阵位(darwin-arm64 / linux-x64 /
+# win-x64 / win-arm64);release job 以 7 项发布完整性断言逐项独立判定,缺任一项即失败。
 on:
   push:
     tags: ["v*"]
@@ -36,18 +40,29 @@ jobs:
           - os: macos-latest
             builder-os: mac
             builder-arch: arm64
+            pnpm_import_method: auto
           - os: macos-latest
             builder-os: mac
             builder-arch: x64
+            pnpm_import_method: auto
           - os: windows-2022
             builder-os: win
             builder-arch: x64
-          # windows-arm64 暂不上架（2026-10-13）：retained CUA helper 无 arm64
-          # 原生产物（sharp/ax_native 仅 x64），PE 校验必挂——补齐后按 spec 再启用。
+            pnpm_import_method: copy
+          # W17(2026-12-04):win / arm64 自 2026-10-13 暂缓后启用。当时搁置的原因是 retained CUA
+          # helper 无 arm64 原生产物(sharp / ax_native 仅 x64);现在 runtime/cua-helper 已按
+          # droraCuaRuntime.windows.nativeAddonsByArch 双架构物理包含。沿用 ci.yml addon-parity
+          # 的 W10 实证 B 轨:windows-2022 x64 runner 交叉打包,MSVC ARM64 工具链与 ARM64 SDK
+          # 由下方 Ensure 步骤校验 / 按需安装(runtime-host 与 preinstalled-entry-shim 两个 CMake
+          # -A ARM64 原生组件都依赖它)。
+          - os: windows-2022
+            builder-os: win
+            builder-arch: arm64
+            pnpm_import_method: copy
     runs-on: ${{ matrix.os }}
     env:
-      # secrets 不允许出现在 step 的 if 条件里（GitHub 编译期拒绝，run 秒败 0 job）；
-      # 提升到 job 级 env，签名步骤的 if 比较 env.*（secret 留空即维持 adhoc）。
+      # secrets 不允许出现在 step 的 if 条件里(GitHub 编译期拒绝,run 秒败 0 job);
+      # 提升到 job 级 env,签名步骤的 if 比较 env.*(secret 留空即维持 adhoc)。
       MAC_SIGNING_CERT_P12_BASE64: ${{ secrets.MAC_SIGNING_CERT_P12_BASE64 }}
       MAC_SIGNING_CERT_PASSWORD: ${{ secrets.MAC_SIGNING_CERT_PASSWORD }}
       # 桌面安装包不依赖 mock-cdn 的跨平台 remote 资产(node/pty 等,是远端部署
@@ -57,6 +72,12 @@ jobs:
       # 正式发布用生产后端身份:安装包名不带 _TEST 后缀,应用连接生产环境。
       # 手动 nightly(dispatch 无 tag)保持 test 后缀以示区分。
       ZCODE_ENV: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'test' }}
+      # 同 ci.yml desktop-build / addon-parity(W10,CI run 46729796775 与 46753144570 实证):
+      # 部分 hosted windows-2022 runner 的 pnpm store 所在盘是 ReFS Dev Drive,硬链接导入的
+      # node_modules 文件 realpath 会解析回 store blob 路径,下方 pnpm typecheck 对 @types/node
+      # 报 TS6231 而在构建前失败(时过时不过)。Windows 侧用 copy 导入规避(pnpm/pnpm#7186),
+      # macOS 维持 auto。发布链与 CI 同一口径,避免同一提交「CI 绿、Release 红」。
+      npm_config_package_import_method: ${{ matrix.pnpm_import_method }}
     steps:
       - uses: actions/checkout@v4
       # 版本单一真相源:tag(v*)构建时把 tag 版本写入根 package.json,
@@ -83,6 +104,44 @@ jobs:
         with:
           node-version: "24.14.0"
       - run: corepack enable
+      # W17:同 ci.yml addon-parity 的 Ensure 步骤(windows-2022 + MSVC ARM64 交叉工具链)。
+      # Desktop win/arm64 有三个原生环节要求 ARM64 工具链:prepare:windows-runtime-host 与
+      # prepare:preinstalled-entry-shim 两个 CMake -G "Visual Studio 17 2022" -A ARM64 组件,
+      # 以及 ax_native 定版产物的 PE 校验(产物已入库,不再现场编译)。缺 VC.Tools.ARM64 时
+      # CMake configure 直接报 "No CMAKE_CXX_COMPILER could be found"。
+      - name: Ensure MSVC ARM64 cross-compile toolset
+        if: matrix.builder-os == 'win' && matrix.builder-arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = (& $vswhere -latest -property installationPath).Trim()
+          if (-not $vsPath) { throw "Visual Studio installation not found" }
+          $arm64Cl = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Recurse -Filter "cl.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\arm64\\cl\.exe$' } |
+            Select-Object -First 1
+          if (-not $arm64Cl) {
+            Write-Host "Installing Microsoft.VisualStudio.Component.VC.Tools.ARM64 into $vsPath ..."
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            $p = Start-Process -FilePath $installer -ArgumentList @(
+              "modify", "--installPath", "`"$vsPath`"",
+              "--add", "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
+              "--quiet", "--norestart", "--wait"
+            ) -PassThru -Wait
+            if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {
+              throw "vs_installer failed with exit code $($p.ExitCode)"
+            }
+            $arm64Cl = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC") -Recurse -Filter "cl.exe" -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'Hostx64\\arm64\\cl\.exe$' } |
+              Select-Object -First 1
+          }
+          if (-not $arm64Cl) { throw "MSVC Hostx64\arm64 cl.exe still missing after install" }
+          Write-Host "ARM64 compiler ready: $($arm64Cl.FullName)"
+          $arm64SdkLib = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\Lib" -Recurse -Filter "user32.lib" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\um\\arm64\\user32\.lib$' } |
+            Select-Object -Last 1
+          if (-not $arm64SdkLib) { throw "Windows SDK ARM64 um/arm64/user32.lib missing" }
+          Write-Host "ARM64 Windows SDK lib ready: $($arm64SdkLib.FullName)"
       # Windows runner 的 Defender 实时监控会锁住 electron-builder 复制的
       # cua-helper 文件（EBUSY copyfile，v0.0.4-v0.0.6 四次发布三次命中）。
       # 产物随后有 SHA256SUMS 校验，关掉实时监控不降低可信度。
@@ -151,6 +210,15 @@ jobs:
           security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains | tr '\n' ' ' | sed 's/ *$//')
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
       - name: Build desktop production bundles
+        # W17(蓝图 §4.4):目标架构显式透传。prepare:runtime-assets / prepare:cua-helper /
+        # build:no-runtime-assets 只在本步骤按目标架构各执行 1 次;下方打包步骤以
+        # --skip-prepare --skip-build 复用这里的产物。此前 bundle.mjs 不带跳过旗,会在自己内部
+        # 再跑一遍 prepare:runtime-assets + pnpm build,叠加本步骤共 3 遍 prepare / 2 遍 build,
+        # 是此前 50/60 分钟步骤超时的主因(arm64 原生组件每遍都重新 CMake)。
+        env:
+          # 取值口径同 scripts/bundle.mjs createBundleProcessEnvs:OS 为 mac|win,arch 为 x64|arm64。
+          ZCODE_TARGET_OS: ${{ matrix.builder-os }}
+          ZCODE_TARGET_ARCH: ${{ matrix.builder-arch }}
         run: pnpm --filter @drora/desktop run build
         timeout-minutes: 50
       - name: Package desktop installer (electron-builder)
@@ -158,6 +226,8 @@ jobs:
         # (x64 Windows 用户装不上);矩阵显式覆盖两个架构。
         # Windows 上 electron-builder 复制 cua-helper 资产偶发 EBUSY(资源锁,
         # 禁 Defender 后仍复现,重跑必过=复制竞态);步骤级 3 次退避重试兜底。
+        # W17 起 bundle.mjs 只负责 electron-builder(--skip-prepare --skip-build),
+        # 每次重试仅重跑打包,不再连带重做 prepare / build。
         # macOS runner 默认 ulimit -n 256:mobile-web-official 海量小文件拷贝
         # 会 EMFILE 崩溃(v0.0.9 首跑实证)——每个 step 新 shell,须在本步内抬限。
         run: |
@@ -171,7 +241,7 @@ jobs:
             ulimit -n 65536
           fi
           for attempt in 1 2 3; do
-            if node scripts/bundle.mjs --os=${{ matrix.builder-os }} --arch=${{ matrix.builder-arch }}; then
+            if node scripts/bundle.mjs --os=${{ matrix.builder-os }} --arch=${{ matrix.builder-arch }} --skip-prepare --skip-build; then
               exit 0
             fi
             echo "bundle attempt ${attempt} failed; backing off and retrying"
@@ -210,6 +280,10 @@ jobs:
           # latest*.yml 是固定文件名,两个架构都上传会在 release 汇总时互相覆盖。
           # 非 arm64 构建位先改名带架构后缀,release job 再把双架构条目合并回
           # latest*.yml(electron-updater 按 files[].url 中的架构后缀选择资产)。
+          # W17 核实:electron-builder 的通道文件名只在 Linux 目标带架构后缀
+          # (app-builder-lib/out/publish/updateInfoBuilder.js getUpdateInfoFileName),
+          # Windows 恒为 latest.yml、macOS 恒为 latest-mac.yml,与架构无关 —— 所以
+          # mac/win 两个 x64 位改名,mac/win 两个 arm64 位保留 base 名,四个文件名互不冲突。
           if [ "${{ matrix.builder-arch }}" != "arm64" ]; then
             for f in "$dir"/latest.yml "$dir"/latest-mac.yml; do
               [ -f "$f" ] && mv "$f" "${f%.yml}-x64.yml"
@@ -232,11 +306,21 @@ jobs:
           retention-days: 14
 
   cli-sea:
-    name: CLI single-executable (${{ matrix.os }})
+    name: CLI single-executable (${{ matrix.sea-target || matrix.os }})
     strategy:
       fail-fast: false
+      # W17(蓝图 §4.4):单维 os 矩阵改为显式 include。Windows 需要双架构两条腿 —— win-x64
+      # (宿主可执行)与 win-arm64(x64 runner 交叉产出,只做静态验真);两者 runs-on 相同,
+      # 单维 os 矩阵无法表达。macOS / Linux 仍按 runner 宿主目标(不传 --target,build-sea.mjs
+      # 取 hostTarget),所以这两项没有 sea-target,产物名与 artifact 名里的空值回落到 os。
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-2022]
+        include:
+          - os: macos-latest
+          - os: ubuntu-latest
+          - os: windows-2022
+            sea-target: win-x64
+          - os: windows-2022
+            sea-target: win-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -302,22 +386,89 @@ jobs:
           done
         shell: bash
       - name: Build single-executable
-        run: node scripts/build-sea.mjs
+        # W17:显式 sea-target 的矩阵位按目标传 --target;macOS / Linux 位不传,取宿主目标。
+        run: node scripts/build-sea.mjs ${{ matrix.sea-target && format('--target {0}', matrix.sea-target) || '' }}
         working-directory: apps/drora-cli/packages/cli
       - name: Locate SEA binary
         id: out
         shell: bash
+        env:
+          SEA_TARGET: ${{ matrix.sea-target }}
         run: |
           set -e
-          bin=$(find apps/drora-cli/packages/cli/dist -maxdepth 1 -type f -name "drora-*" ! -name "*.blob" ! -name "*.cjs*" ! -name "*.json" | head -1 || true)
+          # W17:产物名由 build-sea.mjs 自己的命名函数 outputBinaryName() 给出,精确到目标文件名。
+          # 此前 find | head -1 取 dist 目录里第一个 drora-*,Windows 双架构共用 dist/ 时会拿错
+          # 文件(也会把中间文件当产物)。"是否宿主可执行"同样取自 sea-targets.mjs 的
+          # isHostTarget(),不在这里手写平台判断。
+          read -r name host_exec < <(node --input-type=module -e '
+            import { resolve } from "node:path";
+            import { pathToFileURL } from "node:url";
+            const { hostTarget, normalizeTarget, outputBinaryName, isHostTarget } = await import(
+              pathToFileURL(resolve("apps/drora-cli/packages/cli/scripts/sea-targets.mjs")).href
+            );
+            const target = process.argv[1] ? normalizeTarget(process.argv[1]) : hostTarget();
+            console.log(outputBinaryName(target) + " " + (isHostTarget(target) ? "1" : "0"));
+          ' "$SEA_TARGET")
+          bin="apps/drora-cli/packages/cli/dist/$name"
+          if [ ! -f "$bin" ]; then
+            echo "::error::SEA binary not found: $bin (target=${SEA_TARGET:-<host>})"
+            ls -la apps/drora-cli/packages/cli/dist || true
+            exit 1
+          fi
           echo "bin=$bin" >> "$GITHUB_OUTPUT"
+          echo "host_exec=$host_exec" >> "$GITHUB_OUTPUT"
           chmod +x "$bin" 2>/dev/null || true
-          "$bin" --version
+          echo "SEA binary: $bin (host-executable=$host_exec)"
+      - name: Smoke test host SEA binary (--version)
+        if: steps.out.outputs.host_exec == '1'
+        shell: bash
+        run: '"${{ steps.out.outputs.bin }}" --version'
+      - name: Verify cross-built SEA binary statically (PE machine + SEA fuse)
+        # W17:交叉目标(x64 runner 产 win-arm64)在宿主上不可执行,build-sea.mjs 对 foreign target
+        # 也会跳过 --version 冒烟。改为静态验真,证明「拿到的确实是注入过 SEA 的目标架构产物」:
+        #   1. PE Machine 精确等于目标架构(arm64=0xaa64,x64=0x8664);
+        #   2. 映像内恰有 1 个 NODE_SEA_FUSE_ 哨兵,且已翻为熔断态 :1 —— postject 注入成功后才把
+        #      哨兵冒号后的 '0' 翻为 '1'(postject dist/api.js 1.0.0-alpha.6),未注入的原版 node.exe
+        #      停在 :0,所以这一条能区分「真 SEA 产物」与「只是拷了一份 node.exe」。
+        # 哨兵在映像中必须唯一同样是 postject 的约束(多于一个即注入报错)。
+        if: steps.out.outputs.host_exec != '1'
+        shell: bash
+        env:
+          SEA_BIN: ${{ steps.out.outputs.bin }}
+          SEA_TARGET: ${{ matrix.sea-target }}
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const file = process.env.SEA_BIN;
+            const target = process.env.SEA_TARGET || "";
+            const fail = (message) => {
+              console.error(`::error::SEA static verification failed: ${message}`);
+              process.exit(1);
+            };
+            const arch = target.split("-")[1];
+            const expectedMachine = arch === "arm64" ? 0xaa64 : arch === "x64" ? 0x8664 : null;
+            if (!expectedMachine) fail(`cannot derive a PE machine from cross target "${target}"`);
+            const bytes = readFileSync(file);
+            if (bytes.length < 64 || bytes.toString("ascii", 0, 2) !== "MZ") fail(`not a PE image: ${file}`);
+            const peOffset = bytes.readUInt32LE(60);
+            if (peOffset + 6 > bytes.length || bytes.toString("ascii", peOffset, peOffset + 4) !== "PE\u0000\u0000") {
+              fail(`missing PE signature: ${file}`);
+            }
+            const machine = bytes.readUInt16LE(peOffset + 4);
+            if (machine !== expectedMachine) {
+              fail(`PE Machine 0x${machine.toString(16)} !== 0x${expectedMachine.toString(16)} (${target}): ${file}`);
+            }
+            const sentinels = [...bytes.toString("latin1").matchAll(/NODE_SEA_FUSE_[a-z0-9]+:[01]/gi)].map((m) => m[0]);
+            if (sentinels.length === 0) fail(`NODE_SEA_FUSE_ sentinel not found (postject did not run): ${file}`);
+            if (sentinels.length > 1) fail(`expected exactly one NODE_SEA_FUSE_ sentinel, found ${sentinels.length}`);
+            if (!sentinels[0].toLowerCase().endsWith(":1")) fail(`SEA sentinel is not fused: ${sentinels[0]}`);
+            console.log(`PASS cross-built SEA ${target}: PE Machine=0x${machine.toString(16)}, sentinel=${sentinels[0]}, size=${bytes.length} B`);
+          '
       - name: Upload SEA binary
         if: steps.out.outputs.bin != ''
         uses: actions/upload-artifact@v4
         with:
-          name: cli-sea-${{ matrix.os }}
+          name: cli-sea-${{ matrix.sea-target || matrix.os }}
           path: ${{ steps.out.outputs.bin }}
           retention-days: 14
 
@@ -336,87 +487,149 @@ jobs:
       - name: List release contents
         run: find release-assets -type f -exec ls -la {} \;
       - name: Merge per-arch update channel manifests
-        # 双架构各自产出 latest*.yml(仅含本架构资产);合并成单一清单,
-        # electron-updater 的 GitHub provider 按 files[].url 的架构后缀选资产。
+        # 双架构各自产出通道清单(只含本架构资产),合并成单一清单;electron-updater 的 GitHub
+        # provider 按 files[].url 的架构后缀选资产。
+        #
+        # W17 核实的命名链路(electron-builder 26.17.0,app-builder-lib/out/publish/
+        # updateInfoBuilder.js 的 getUpdateInfoFileName / getArchPrefixForUpdateFile):通道
+        # 文件名只在 Linux 目标带架构后缀,Windows 恒为 latest.yml、macOS 恒为 latest-mac.yml,
+        # x64 与 arm64 两个 job 写的是同一个文件名。因此 desktop job 的 Locate 步骤把 x64 构建位
+        # 的清单改名为 *-x64.yml,arm64 位保留 base 名;本步骤把 base(arm64)与 -x64 两份合并回
+        # base 名。mac 与 win 的 arm64 位分别是 latest-mac.yml 与 latest.yml,互不冲突。
+        #
+        # 四个 Desktop 矩阵位自 W17 起全部是发布必需项,所以合并是严格的:
+        #   - 每个通道的 arm64 / x64 两份来源缺任一即失败,不再做「base 缺失时用单一 per-arch
+        #     文件顶替」的静默回退 —— 那会发布出一个缺架构的更新通道而无人察觉;
+        #   - 合并后断言 files[] 同时含 x64 与 arm64 安装包条目,且每条 sha512 等于磁盘上对应
+        #     安装包的 SHA-512(base64,与 electron-builder hashFile 同口径,即 electron-updater
+        #     下载后校验所用的摘要)。
         run: |
           cd release-assets
           python3 - <<'PY'
+          import base64
+          import hashlib
+          import os
+          import re
           import sys
+
           try:
               import yaml
           except ImportError:
               sys.exit("PyYAML is required for channel manifest merge")
-          import os
 
-          # electron-builder 对带 arch 的产物名会产出 per-arch 通道文件
-          # （latest-x64.yml 等）；base 通道名（latest.yml/latest-mac.yml）缺失时
-          # 以唯一 per-arch 文件顶替——发布通道约定名恒为 latest.yml/latest-mac.yml。
-          if not os.path.exists("latest.yml") and os.path.exists("latest-x64.yml"):
-              os.replace("latest-x64.yml", "latest.yml")
-          if not os.path.exists("latest-mac.yml") and os.path.exists("latest-mac-arm64.yml"):
-              os.replace("latest-mac-arm64.yml", "latest-mac.yml")
+          # (通道 base 名, 各架构来源文件, 该架构安装包文件名)
+          CHANNELS = [
+              ("latest", {"arm64": "latest.yml", "x64": "latest-x64.yml"},
+               {"arm64": re.compile(r"^Drora-.*arm64.*\.exe$"), "x64": re.compile(r"^Drora-.*x64.*\.exe$")}),
+              ("latest-mac", {"arm64": "latest-mac.yml", "x64": "latest-mac-x64.yml"},
+               {"arm64": re.compile(r"^Drora-.*arm64.*\.(dmg|zip)$"),
+                "x64": re.compile(r"^Drora-.*x64.*\.(dmg|zip)$")}),
+          ]
 
-          def merge(base_name, extra_name):
-              if not os.path.exists(extra_name):
-                  return
-              with open(base_name, encoding="utf-8") as fh:
-                  merged = yaml.safe_load(fh)
-              with open(extra_name, encoding="utf-8") as fh:
-                  extra = yaml.safe_load(fh)
-              if merged.get("version") != extra.get("version"):
-                  sys.exit(f"channel version mismatch: {base_name}={merged.get('version')} {extra_name}={extra.get('version')}")
-              files = merged.get("files") or []
-              seen = {f.get("url") for f in files}
-              for f in extra.get("files") or []:
-                  if f.get("url") not in seen:
-                      files.append(f)
+          def load(name):
+              with open(name, encoding="utf-8") as fh:
+                  return yaml.safe_load(fh)
+
+          def sha512_base64(name):
+              digest = hashlib.sha512()
+              with open(name, "rb") as fh:
+                  for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              return base64.b64encode(digest.digest()).decode("ascii")
+
+          failures = 0
+
+          for base, sources, patterns in CHANNELS:
+              missing = [path for path in sources.values() if not os.path.exists(path)]
+              if missing:
+                  print(f"FAIL 通道合并 {base}: 缺少来源 {missing}(Desktop 四个矩阵位均为发布必需项)")
+                  failures += 1
+                  continue
+              docs = {arch: load(path) for arch, path in sources.items()}
+              versions = sorted({str(doc.get("version")) for doc in docs.values()})
+              if len(versions) != 1:
+                  print(f"FAIL 通道合并 {base}: 两份来源版本不一致 {versions}")
+                  failures += 1
+                  continue
+              merged = docs["arm64"]
+              files = list(merged.get("files") or [])
+              seen = {entry.get("url") for entry in files}
+              for entry in docs["x64"].get("files") or []:
+                  if entry.get("url") not in seen:
+                      files.append(entry)
+                      seen.add(entry.get("url"))
               merged["files"] = files
-              if (extra.get("releaseDate") or "") > (merged.get("releaseDate") or ""):
-                  merged["releaseDate"] = extra["releaseDate"]
-              with open(base_name, "w", encoding="utf-8") as fh:
+              x64_release_date = docs["x64"].get("releaseDate") or ""
+              if x64_release_date > (merged.get("releaseDate") or ""):
+                  merged["releaseDate"] = x64_release_date
+              with open(f"{base}.yml", "w", encoding="utf-8") as fh:
                   yaml.safe_dump(merged, fh, sort_keys=False, allow_unicode=True, width=4096)
-              os.remove(extra_name)
-              print(f"merged {extra_name} into {base_name}: {len(files)} file entries")
+              os.remove(sources["x64"])
+              print(f"merged {sources['x64']} into {base}.yml: {len(files)} file entries")
+              for arch, pattern in patterns.items():
+                  hits = [entry for entry in files if pattern.match(str(entry.get("url") or ""))]
+                  if not hits:
+                      print(f"FAIL 通道覆盖 {base}: files[] 缺少 {arch} 安装包条目")
+                      failures += 1
+                      continue
+                  for entry in hits:
+                      url = str(entry["url"])
+                      if not os.path.exists(url):
+                          print(f"FAIL 通道覆盖 {base}: {arch} 条目 {url} 对应的安装包不在 release-assets")
+                          failures += 1
+                          continue
+                      if entry.get("sha512") != sha512_base64(url):
+                          print(f"FAIL 通道覆盖 {base}: {arch} 条目 {url} 的 sha512 与安装包实际摘要不一致")
+                          failures += 1
+                          continue
+                      print(f"PASS 通道覆盖 {base}: {arch} {url} sha512 一致")
 
-          merge("latest.yml", "latest-x64.yml")
-          merge("latest-mac.yml", "latest-mac-x64.yml")
+          sys.exit(1 if failures else 0)
           PY
       - name: Integrity check on downloaded assets
-        # 离线校验:按"平台覆盖"断言(dmg/zip/exe 任一命名形态命中即算),不按
-        # 精确文件名 —— nightly 与 tag 正式的后缀不同(_TEST / 无)。SHA256SUMS
-        # 由下一步生成,此处只校验随包携带时的自洽性。
+        # 离线校验,按「架构 × 产物族」断言,不按精确文件名 —— nightly 与 tag 正式的后缀
+        # 不同(_TEST / 无)。SHA256SUMS 由下一步生成,此处只校验随包携带时的自洽性。
+        #
+        # W17:原先的覆盖断言把 arm64 dmg / zip 同时计入 dmg 与 zip,把任一 drora-windows*
+        # 都算作 Windows SEA 覆盖,x64 与 arm64 可以互相掩盖(只有一个 Windows SEA、只有一套
+        # macOS 架构也能全绿)。现拆成 7 项互不替代的断言,缺任一项即失败。
         run: |
           cd release-assets
           fail=0
-          # 安装包 exe 以 productName(Drora-)开头;Windows SEA 以 drora- 开头,
-          # 两者都叫 *.exe,必须分开断言,否则 SEA 会冒充安装包通过校验。
-          have_dmg=false; have_zip=false; have_installer=false; have_sea=false; have_sea_win=false
-          have_installer_arm64=false; have_installer_x64=false
-          for f in $(ls); do
+          have_installer_win_x64=false; have_installer_win_arm64=false
+          have_installer_mac_x64=false; have_installer_mac_arm64=false
+          have_sea_win_x64=false; have_sea_win_arm64=false; have_sea=false
+          for f in *; do
+            [ -f "$f" ] || continue
             case "$f" in
-              # 专项(带 arch)模式必须先于通用 *.dmg/*.zip——bash case 命中首个
-              # 模式即停,否则 arm64 dmg/zip 被通用模式吞掉、专项标志恒 false
-              # (v0.0.9 首个 arm64 覆盖发布实证)。
-              Drora-*arm64*.exe) have_installer=true; have_installer_arm64=true ;;
-              Drora-*x64*.exe) have_installer=true; have_installer_x64=true ;;
-              # 专项命中同时计入通用 dmg/zip 覆盖（专项前置后通用模式不再触达）。
-              Drora-*arm64*.dmg|Drora-*arm64*.zip) have_installer=true; have_installer_arm64=true; have_dmg=true; have_zip=true ;;
-              Drora-*x64*.dmg|Drora-*x64*.zip) have_installer=true; have_installer_x64=true; have_dmg=true; have_zip=true ;;
-              *.dmg) have_dmg=true ;;
-              *.zip) have_zip=true ;;
-              drora-windows*) have_sea_win=true ;;
+              # 安装包 exe 以 productName(Drora-)开头;Windows SEA 以 drora- 开头,两者都叫
+              # *.exe,必须分开断言,否则 SEA 会冒充安装包通过校验。*.exe.blockmap 不以
+              # .exe 结尾,不会被安装包模式命中。
+              Drora-*x64*.exe) have_installer_win_x64=true ;;
+              Drora-*arm64*.exe) have_installer_win_arm64=true ;;
+              Drora-*x64*.dmg|Drora-*x64*.zip) have_installer_mac_x64=true ;;
+              Drora-*arm64*.dmg|Drora-*arm64*.zip) have_installer_mac_arm64=true ;;
+              drora-windows-x64.exe) have_sea_win_x64=true ;;
+              drora-windows-arm64.exe) have_sea_win_arm64=true ;;
               drora-darwin*|drora-linux*) have_sea=true ;;
             esac
           done
-          for pair in "macOS dmg:$have_dmg" "macOS zip:$have_zip" "Windows 安装包 exe:$have_installer" "CLI SEA(mac/linux):$have_sea" "CLI SEA(windows):$have_sea_win" "安装包 arm64 覆盖:$have_installer_arm64" "安装包 x64 覆盖:$have_installer_x64"; do
+          for pair in \
+            "Windows 安装包 win-x64:$have_installer_win_x64" \
+            "Windows 安装包 win-arm64:$have_installer_win_arm64" \
+            "macOS 安装包 mac-x64 (dmg/zip):$have_installer_mac_x64" \
+            "macOS 安装包 mac-arm64 (dmg/zip):$have_installer_mac_arm64" \
+            "CLI SEA win-x64:$have_sea_win_x64" \
+            "CLI SEA win-arm64:$have_sea_win_arm64" \
+            "CLI SEA macOS/Linux:$have_sea"; do
             name="${pair%%:*}"; val="${pair##*:}"
-            if [ "$val" = "true" ]; then echo "PASS 平台覆盖 $name"; else echo "FAIL 平台覆盖 $name"; fail=1; fi
+            if [ "$val" = "true" ]; then echo "PASS 发布覆盖 $name"; else echo "FAIL 发布覆盖 $name"; fail=1; fi
           done
           for f in latest.yml latest-mac.yml; do
             if [ -f "$f" ]; then echo "PASS 通道清单 $f"; else echo "FAIL 缺 $f"; fail=1; fi
           done
           if [ -f SHA256SUMS.txt ]; then
-            python - <<'PY' || fail=1
+            python3 - <<'PY' || fail=1
           import hashlib, os, sys
           ok = True
           for line in open("SHA256SUMS.txt", encoding="utf-8"):
@@ -479,7 +692,7 @@ jobs:
             --notes "Automated multi-platform build.
 
           ## 桌面安装包(Desktop installers)
-          macOS dmg/zip、Windows nsis exe。安装后从开始菜单/启动台启动图形界面。
+          macOS dmg/zip、Windows nsis exe(Windows 提供 x64 与 ARM64 两个安装包,按 CPU 架构选择)。安装后从开始菜单/启动台启动图形界面。
 
           ## CLI 单可执行(drora-<os>-<arch>)
           命令行工具,必须在终端里运行(双击会闪退 —— 它不是 GUI 程序):

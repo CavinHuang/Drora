@@ -28,8 +28,10 @@ const shouldPrepareMacosWindowBounds = target.os === "darwin";
 const localRuntimeScripts = [
   "prepare:agent-bundle",
   // D3：windows-runtime-host.exe 构建挂 win32 目标（上游 v3.18.0 同款）。
-  // prepare:windows-cua-helper 保本仓 build 链单独调用（package.json build 序列），
-  // 不随本清单回加（ours 既定分流，避免双跑）。
+  // Windows CUA Helper staging 不在本清单内：build 链的唯一调用入口是上面的 prepare:agent-bundle
+  // （prepare-agent-node-bundle.mjs 的 stageCuaHelperRuntime → prepareWindowsCuaHelperAssets）。
+  // 独立脚本 prepare:windows-cua-helper 只是手工入口，不在 package.json 的 build 序列中，
+  // 也不得回加到本清单——同一个 staging owner 跑两遍只会互相覆盖。
   ...(target.os === "win32" ? ["prepare:windows-runtime-host"] : []),
   ...(nativeSearchReleasePlan.enabled ? ["prepare:native-search"] : []),
   ...(shouldPrepareWindowsBrowserImportHelper ? ["prepare:browser-import-helper"] : []),

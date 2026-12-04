@@ -73,9 +73,16 @@ packages/desktop/.e2e-network-capture/
 packages/desktop/resources/cua-helper/
 packages/desktop/resources/cua-helper-3.11.2-reference/
 packages/desktop/resources/glm-natives-3.14.3/
-# win32 原生插件是还原链的运行时资产(helperAddonLoader 的 in-tree 解析路径),
-# 必须入库;其余 build/Release/*.node 仍是 node-gyp 中间产物,保持忽略。
-!packages/zcode-cua-helper/build/Release/ax_native.node
+# win32 原生插件是还原链的运行时资产(W17 双架构定版: x64=build/Release/ax_native.node,
+# arm64=build/Release/win32-arm64/ax_native.node; helperAddonLoader 裸开发态按 process.arch
+# 回退解析 runtime/cua-helper 内对应架构产物),必须入库;其余 build/Release/*.node 仍是
+# node-gyp 中间产物,保持忽略。
+!packages/zcode-cua-helper/runtime/cua-helper/build/Release/ax_native.node
+!packages/zcode-cua-helper/runtime/cua-helper/build/Release/win32-arm64/ax_native.node
+# CI parity 官方参照物(仅作 AX_NATIVE_ORIG 对照,非运行时资产;W17 迁自
+# packages/zcode-cua-helper/build/Release/ax_native.node——该旧位置会被 helperAddonLoader
+# 的 in-tree 上溯误载,迁出运行时相邻目录消除风险)。
+!packages/zcode-cua-helper/native/reverse/baseline/official-4.0.0-win-x64.node
 # reverse 构建中间产物(node-gyp vcxproj 等)与端到端验收的运行时输出不入库
 packages/zcode-cua-helper/native/reverse/build/
 packages/zcode-cua-helper/native/reverse/.matrix-*.json

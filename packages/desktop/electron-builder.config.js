@@ -495,8 +495,10 @@ async function stripPackagedSourcemapReferences(context) {
         targetPlatformKey: targetPlatform.key,
         runAsarCommand,
       }),
+    // Windows x64 与 arm64 两个目标都必须按目标 os/cpu 剪掉 staging 里其它平台的原生包
+    // （supportedArchitectures 让工作区同时装有多平台依赖），不能只对 win32-x64 生效。
     pruneStagingDirectory:
-      targetPlatform.key === "win32-x64" &&
+      targetPlatform.os === "win32" &&
       process.env.ZCODE_PRUNE_PACKAGED_PLATFORM_DEPENDENCIES === "1"
         ? (stagingDir) => pruneIncompatiblePlatformPackages(stagingDir, targetPlatform)
         : null,
@@ -1064,6 +1066,10 @@ export default {
           {
             // 根因：electron-builder 会跳过 from 根目录下的 node_modules；主树与依赖树必须分开映射，
             // 否则安装包有 manifest/entry，却会在 Helper 启动时缺 express/Sharp。
+            // W17：resources/tools/cua-helper 只由这一对 staged 映射写入（唯一事实源）。不得再把
+            // packages/zcode-cua-helper/runtime/cua-helper 源树整目录映射到同一目标：源树是双架构
+            // 开发布局，会覆盖 staged 的 runtime-manifest.json/package.json，并把另一架构的 addon
+            // 带进安装包（见 prepareWindowsCuaHelperAssets 的 sourceAddon/packagedAddon 拆分）。
             from: `bundled-tools/${targetPlatform.key}/cua-helper`,
             to: "tools/cua-helper",
             filter: ["**/*", "!node_modules{,/**/*}"],
@@ -1097,20 +1103,6 @@ export default {
       to: `tools/${toolId}`,
       filter: ["**/*"],
     })),
-    // 本仓自建的 CUA helper 运行时（0.6.5 三件套：windows-helper.js + ax_native.node + 运行依赖）。
-    // resolveWindowsCuaRuntime 在产品模式只读 resources/tools/cua-helper，缺失时 Windows Computer Use
-    // fail-closed。它与官方映射（上方 bundled-tools/<platform>/cua-helper 两段）写同一目标，是官方
-    // 映射之外的最小自研增量：门控与官方一致（只在 Windows 且带 Computer Use 时入包，mac/linux 包
-    // 不再背 win32 运行时）。台账 76 R11②：Windows 实机验证官方映射能独立覆盖后删除本段。
-    ...(targetPlatform.os === "win32" && shouldPackageComputerUseHelper
-      ? [
-          {
-            from: "../zcode-cua-helper/runtime/cua-helper",
-            to: "tools/cua-helper",
-            filter: ["**/*", "!**/*.map"],
-          },
-        ]
-      : []),
   ],
   // pnpm 依赖图不完整时禁止仅记录警告并继续生成安装包；afterPack 只能补齐可解析依赖，
   // collector 已确认缺失的生产依赖必须在打包阶段停止。

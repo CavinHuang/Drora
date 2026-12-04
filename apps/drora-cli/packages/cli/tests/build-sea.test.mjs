@@ -32,6 +32,7 @@ import {
   officialSeaPlugins,
 } from "../scripts/sea-official-plugin-assets.mjs";
 import { collectCuaRuntimeFiles } from "../scripts/sea-cua-runtime-assets.mjs";
+import { CUA_HELPER_RUNTIME_PACKAGE_NAME } from "@drora/shared/cua-runtime-artifact-identity";
 import {
   bundledSkillPackRequiredPaths,
   collectSeaBundledSkillAssets,
@@ -84,15 +85,38 @@ const DATA_DIRECTORY_COUNT = 16;
 const PE_SIGNATURE = 0x00004550;
 const DOS_MAGIC = 0x5a4d;
 
-test("SEA stages the self-built CUA addons for matching targets", async () => {
+// 最小 PE 头（MZ + e_lfanew + PE\0\0 + Machine），供 W17 双架构契约夹具使用；tag 写在头部之后，
+// 用来断言 SEA 取到的是哪一份产物。readPeArchs 只读 Machine，不执行文件。
+const createPeAddonFixture = (machine, tag) => {
+  const tagBytes = Buffer.from(tag, "utf8");
+  const machineOffset = PE_FIXTURE_OFFSET + PE_SIGNATURE_SIZE;
+  const contents = Buffer.alloc(machineOffset + 2 + tagBytes.length);
+  contents.writeUInt16LE(DOS_MAGIC, 0);
+  contents.writeUInt32LE(PE_FIXTURE_OFFSET, 0x3c);
+  contents.writeUInt32LE(PE_SIGNATURE, PE_FIXTURE_OFFSET);
+  contents.writeUInt16LE(machine, machineOffset);
+  tagBytes.copy(contents, machineOffset + 2);
+  return contents;
+};
+
+const PE_MACHINE_X64 = 0x8664;
+const PE_MACHINE_ARM64 = 0xaa64;
+const WINDOWS_X64_ADDON = "build/Release/ax_native.node";
+const WINDOWS_ARM64_ADDON = "build/Release/win32-arm64/ax_native.node";
+
+const createStagedSharpRecorder =
+  (writeFile) =>
+  async ({ stagingDirectory: sharpStaging, os, arch }) => {
+    await writeFile(sharpStaging, "node_modules/sharp/target", `${os}-${arch}`);
+  };
+
+test("SEA stages the self-built CUA addons for matching targets", async (t) => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const stagingDirectory = await mkdtemp(join(tmpdir(), "drora-sea-cua-assets-"));
   const helperRoot = fileURLToPath(new URL("../../../../../packages/zcode-cua-helper/", import.meta.url));
-  const stageSharp = async ({ stagingDirectory: sharpStaging, os, arch }) => {
-    await writeTestFile(sharpStaging, "node_modules/sharp/target", `${os}-${arch}`);
-  };
-  const collect = (target, producerIsReal = () => true) =>
-    collectCuaRuntimeFiles({ root, stagingDirectory, target, producerIsReal, stageSharp });
+  const stageSharp = createStagedSharpRecorder(writeTestFile);
+  const collect = (target, { producerIsReal = () => true, ...options } = {}) =>
+    collectCuaRuntimeFiles({ root, stagingDirectory, target, producerIsReal, stageSharp, ...options });
 
   try {
     for (const [target, addonPath, sharpTarget] of [
@@ -107,10 +131,184 @@ test("SEA stages the self-built CUA addons for matching targets", async () => {
       assert.equal(files[0].sourcePath, join(helperRoot, addonPath));
       assert.equal(await readFile(files[1].sourcePath, "utf8"), sharpTarget);
     }
+
+    // W17 真实实体：随仓 win32-arm64 自建产物入库并由 droraCuaRuntime.windows.nativeAddonsByArch
+    // 声明后，win-arm64 取 runtime/cua-helper/build/Release/win32-arm64/ax_native.node 与
+    // win32-arm64 sharp。契约未声明 arm64 时显式 skip（不静默弱化断言）；合成夹具的正向闭环
+    // 见下一个用例，不依赖入库时序。
+    const retainedPackage = JSON.parse(
+      await readFile(join(helperRoot, "runtime/cua-helper/package.json"), "utf8"),
+    );
+    const retainedArm64Addon =
+      retainedPackage.droraCuaRuntime.windows.nativeAddonsByArch?.arm64;
+    await t.test(
+      "win-arm64",
+      { skip: retainedArm64Addon ? false : "retained runtime contract does not declare arm64" },
+      async () => {
+        const files = await collect("win-arm64");
+        assert.deepEqual(files.map((file) => file.path), [
+          "native/ax_native.node",
+          "node_modules/sharp/target",
+        ]);
+        assert.equal(files[0].sourcePath, join(helperRoot, "runtime/cua-helper", retainedArm64Addon));
+        assert.equal(
+          files[0].sourcePath,
+          join(helperRoot, "runtime/cua-helper", WINDOWS_ARM64_ADDON),
+        );
+        assert.equal(await readFile(files[1].sourcePath, "utf8"), "win32-arm64");
+      },
+    );
+
     await assert.rejects(collect("darwin-x64"), /darwin-x64 needs x64/);
-    await assert.rejects(collect("win-arm64"), /win-arm64 needs arm64/);
-    assert.equal(await collect("darwin-arm64", () => false), null);
+    // 防混装：显式把 x64 自建产物交给 win-arm64 目标，readPeArchs 必须拒绝。
+    await assert.rejects(
+      collect("win-arm64", {
+        addonPath: join(helperRoot, "runtime/cua-helper", WINDOWS_X64_ADDON),
+      }),
+      /is x64, but SEA target win-arm64 needs arm64/,
+    );
+    assert.equal(await collect("darwin-arm64", { producerIsReal: () => false }), null);
   } finally {
+    await rm(stagingDirectory, { recursive: true, force: true });
+  }
+});
+
+// W17 合成仓库夹具：<root> = <repo>/packages/desktop，Helper 运行时包位于
+// <repo>/packages/zcode-cua-helper/runtime/cua-helper。readArchs 用真实 readPeArchs，
+// 只把 producer 判定与 sharp staging 注入为夹具，独立验证契约选包与防混装。
+test("SEA Windows addons follow droraCuaRuntime.windows.nativeAddonsByArch and reject mismatched PE", async () => {
+  const repositoryRoot = await mkdtemp(join(tmpdir(), "drora-sea-cua-contract-"));
+  const stagingDirectory = await mkdtemp(join(tmpdir(), "drora-sea-cua-contract-staging-"));
+  const runtimeRoot = join(
+    repositoryRoot,
+    "packages",
+    "zcode-cua-helper",
+    "runtime",
+    "cua-helper",
+  );
+  const stageSharp = createStagedSharpRecorder(writeTestFile);
+  const collect = (target, options = {}) =>
+    collectCuaRuntimeFiles({
+      root: join(repositoryRoot, "packages", "desktop"),
+      stagingDirectory,
+      target,
+      producerIsReal: () => true,
+      stageSharp,
+      ...options,
+    });
+  const writeContract = (windows) =>
+    writeTestFile(
+      runtimeRoot,
+      "package.json",
+      JSON.stringify(
+        {
+          name: CUA_HELPER_RUNTIME_PACKAGE_NAME,
+          version: "0.0.0-fixture",
+          droraCuaRuntime: { schema: 1, windows },
+        },
+        null,
+        2,
+      ),
+    );
+  // 契约不合法时 fail closed，且原始契约诊断必须经 cause 透出（不吞成「文件缺失」）。
+  const rejectsContractViolation = (promise, target, violation) =>
+    assert.rejects(
+      promise,
+      (error) =>
+        error instanceof Error &&
+        error.message.startsWith(
+          `Cannot read the Drora Helper runtime contract for ${target} at `,
+        ) &&
+        violation.test(error.cause?.message),
+    );
+
+  try {
+    const entry = "dist/windows-helper.js";
+    const x64Bytes = createPeAddonFixture(PE_MACHINE_X64, "x64-addon");
+    const arm64Bytes = createPeAddonFixture(PE_MACHINE_ARM64, "arm64-addon");
+    await writeTestFile(runtimeRoot, WINDOWS_X64_ADDON, x64Bytes);
+    await writeTestFile(runtimeRoot, WINDOWS_ARM64_ADDON, arm64Bytes);
+
+    // 正向：双架构契约按目标架构各取各的产物，seed 路径不变、sharp 目标随架构切换。
+    await writeContract({
+      entry,
+      nativeAddon: WINDOWS_X64_ADDON,
+      nativeAddonsByArch: { x64: WINDOWS_X64_ADDON, arm64: WINDOWS_ARM64_ADDON },
+    });
+    for (const [target, expectedAddon, expectedSharp, expectedBytes] of [
+      ["win-x64", WINDOWS_X64_ADDON, "win32-x64", x64Bytes],
+      ["win-arm64", WINDOWS_ARM64_ADDON, "win32-arm64", arm64Bytes],
+    ]) {
+      const files = await collect(target);
+      assert.deepEqual(
+        files.map((file) => file.path),
+        ["native/ax_native.node", "node_modules/sharp/target"],
+      );
+      assert.equal(files[0].sourcePath, join(runtimeRoot, expectedAddon));
+      assert.deepEqual(await readFile(files[0].sourcePath), expectedBytes);
+      assert.equal(await readFile(files[1].sourcePath, "utf8"), expectedSharp);
+    }
+
+    // 防混装：契约指针不是信任依据，条目指向的 PE 架构与目标不符即拒绝。
+    await writeContract({
+      entry,
+      nativeAddon: WINDOWS_X64_ADDON,
+      nativeAddonsByArch: { x64: WINDOWS_X64_ADDON, arm64: WINDOWS_X64_ADDON },
+    });
+    await assert.rejects(
+      collect("win-arm64"),
+      /is x64, but SEA target win-arm64 needs arm64/,
+    );
+    await writeContract({
+      entry,
+      nativeAddon: WINDOWS_ARM64_ADDON,
+      nativeAddonsByArch: { x64: WINDOWS_ARM64_ADDON, arm64: WINDOWS_ARM64_ADDON },
+    });
+    await assert.rejects(
+      collect("win-x64"),
+      /is arm64, but SEA target win-x64 needs x64/,
+    );
+
+    // 向后兼容：旧契约（无 nativeAddonsByArch）回落 nativeAddon；只有 x64 产物时 win-arm64
+    // 不得静默装入 x64 addon。
+    await writeContract({ entry, nativeAddon: WINDOWS_X64_ADDON });
+    assert.equal(
+      (await collect("win-x64"))[0].sourcePath,
+      join(runtimeRoot, WINDOWS_X64_ADDON),
+    );
+    await assert.rejects(
+      collect("win-arm64"),
+      /is x64, but SEA target win-arm64 needs arm64/,
+    );
+
+    // 越界路径：条目声明 .. 越界时按契约拒绝，早于任何文件读取。
+    await writeTestFile(join(repositoryRoot, "packages", "zcode-cua-helper"), "ax_native.node", arm64Bytes);
+    await writeContract({
+      entry,
+      nativeAddon: WINDOWS_X64_ADDON,
+      nativeAddonsByArch: { arm64: "../../ax_native.node" },
+    });
+    await rejectsContractViolation(
+      collect("win-arm64"),
+      "win-arm64",
+      /invalid droraCuaRuntime Windows artifact path contract .*nativeAddonsByArch\.arm64 is not a canonical relative artifact path: "\.\.\/\.\.\/ax_native\.node"/,
+    );
+    // 非法架构键：即使当前目标不取该条目，契约整体仍被拒绝。
+    await writeContract({
+      entry,
+      nativeAddon: WINDOWS_X64_ADDON,
+      nativeAddonsByArch: { ia32: WINDOWS_X64_ADDON },
+    });
+    await rejectsContractViolation(
+      collect("win-x64"),
+      "win-x64",
+      /unsupported architecture key "ia32"/,
+    );
+    // 契约缺失：明确报错，不静默回退到固定路径。
+    await rm(join(runtimeRoot, "package.json"));
+    await assert.rejects(collect("win-x64"), /Cannot read the Drora Helper runtime contract for win-x64/);
+  } finally {
+    await rm(repositoryRoot, { recursive: true, force: true });
     await rm(stagingDirectory, { recursive: true, force: true });
   }
 });

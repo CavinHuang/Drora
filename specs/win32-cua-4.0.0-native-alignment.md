@@ -1,6 +1,6 @@
 # Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
 
-> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16（低级输入钩子与操作关联门控、最后 2 路具名 Worker、Ghost 像素级渲染覆盖窗与 16 导出对齐）实现已落地（见 §11–§12，PE 门禁升至 `--stage=w16`，待 CI 双架构实编与真机双端验收）  
+> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13，待 CI 实跑与全量双架构真机终验收口）  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
 > **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
 
@@ -1058,4 +1058,116 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 - **受控差异（唯一一项）**：覆盖窗线程回收由「投递 `WM_CLOSE`、线程 `detach` 不等待」改为 §12.10 的 **`join` 受控回收**——属规格 §1.2 B2 既定的防御性资源清理增强，对外无可观测行为分歧；替换条件同 B2。
 - **提交阶段已执行（macOS，2026-12-04）**：`check-win-pe-baseline.mjs --stage=w16` 对官方 x64 / arm64 自参照均 **23/23 PASS**（exit 0）；负向校验——W14 终版 x64 产物（`5e50f10b…`）在 `--stage=w16` 下 **16 PASS / 7 FAIL**（exit 1），FAIL 恰为 `RegisterClassExW` 静态导入、旧类名宽字面量 `ZCODE_CUA_CURSOR_OVERLAY`、14/69 条契约 ASCII 串、3/7 条契约 UTF-16 串、13/36 个必需 API、2/22 个具名 Worker 与官方 Worker 差集 2 项，证明 `--stage=w16` 门禁非空转。另以 `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wshadow`（及追加 `-Wconversion -Wsign-conversion`）在 macOS 上对 `ghost_cursor_win.cc` 复核（Win32 桩头由提交阶段另行补充）：**0 警告 0 错误**——只代表 clang 语法层面，不替代 MSVC 实编。
-- **未执行（如实记录，由 CI 与真机验收闭合）**：MSVC `/W4 /permissive-` x64 / arm64 实编、rebuilt 产物的 `--stage=w16` 双架构扫描、`probe-win-ghost-render.mjs` 与 `probe-matrix-win97.mjs` 的 Win11 双架构真机运行、原生输入回放真实链路（`input_hook_win.cc → ghost_cursor_win.cc`）与 `WM_DISPLAYCHANGE` 的真机取证，均在规格落笔时未运行；验收计划见台账 105。
+- **未执行（如实记录，由 CI 与真机验收闭合）**：MSVC `/W4 /permissive-` x64 / arm64 实编、rebuilt 产物的 `--stage=w16` 双架构扫描、`probe-win-ghost-render.mjs` 与 `probe-matrix-win97.mjs` 的 Win11 双架构真机运行、原生输入回放真实链路（`input_hook_win.cc → ghost_cursor_win.cc`）与 `WM_DISPLAYCHANGE` 的真机取证，均在规格落笔时未运行；验收计划见台账 105（上述项已于提交 `6df75fb1e` / CI run `47195016840` 收官闭合）。
+
+---
+
+## 13. W17：双架构资产治理、Desktop / CLI-SEA / Release 闭环与终验体系
+
+W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，双端 `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF）正式切换为全仓唯一物理包含资产源，并闭合 CI、Desktop、CLI SEA、Release 与自动化双层验收链路，同时严守 macOS 零退化（不动 `native/ax_native_mac.node`、`binding.gyp` 第 57 行之后及任何 darwin 行为）。
+
+### 13.1 唯一物理包含资产契约与旧副本治理
+
+1. **契约（`packages/zcode-cua-helper/runtime/cua-helper/package.json`，向后兼容 `schema: 1`）**：
+   ```json
+   {
+     "droraCuaRuntime": {
+       "schema": 1,
+       "windows": {
+         "entry": "dist/windows-helper.js",
+         "nativeAddon": "build/Release/ax_native.node",
+         "nativeAddonsByArch": {
+           "x64": "build/Release/ax_native.node",
+           "arm64": "build/Release/win32-arm64/ax_native.node"
+         }
+       }
+     }
+   }
+   ```
+   - `nativeAddon` 保持指向 x64 路径，兼容只读 `schema: 1` 旧字段的消费方；支持双架构的装配方与加载方按 `nativeAddonsByArch[arch]` 精确选件。
+   - Desktop 打包（`packages/desktop`）、本地开发态（`packages/services`）、CLI SEA 打包（`apps/drora-cli/packages/cli`）与 Helper 加载器（`packages/zcode-cua-helper/src/broker/server/helperAddonLoader.ts`）统一以此目录为唯一物理包含源，不再维护分散二进制副本。
+2. **W17 定版双架构产物（来源：CI run `47195016840`）**：
+   - `win32-x64`：`runtime/cua-helper/build/Release/ax_native.node`（774,144 B，PE Machine `0x8664`，SHA-256 `2676e95a477fc43472bef474c4f85161c8ac46c1f9e1317f3a0a0581369d8756`）；
+   - `win32-arm64`：`runtime/cua-helper/build/Release/win32-arm64/ax_native.node`（894,976 B，PE Machine `0xaa64`，SHA-256 `f307158c43fd3f0fd67d947c1f1ddafc144c98375a3098c76b77bfa20115c36c`）；
+   - `runtime/cua-helper/runtime-manifest.json` 同步刷新 `sha256.entry` 与 `sha256.addon`，与磁盘文件逐字节一致。
+3. **旧副本清理与官方对照参照归档**：
+   - 删除冗余副本 `packages/zcode-cua-helper/native/ax_native_win.node`；
+   - 将原 `packages/zcode-cua-helper/build/Release/ax_native.node` 迁至 `packages/zcode-cua-helper/native/reverse/baseline/official-4.0.0-win-x64.node`，仅作为 CI / 验收器官方 x64 参照基线使用（arm64 官方参照物不入库，真机对照时经 `--orig-arm64` / `-OrigAddonArm64` 显式传入）。
+   - **对照参照哈希说明（实证）**：仓内迁入的 `official-4.0.0-win-x64.node`（839,576 B，SHA-256 `07898827…`）与本机提取的官方 4.0.0 安装包映像（839,576 B，SHA-256 `ad498f44…`）字节长度完全一致，全文件仅 21 段共 1,215 字节不同（位于 PE `TimeDateStamp` 偏移 272–275、调试目录与尾部数字签名区），导出表、导入表、契约串与 22 个具名 Worker 完全一致，两者作为 `--official` 参照在 `check-win-pe-baseline.mjs --strict` 下均 23/23 PASS。
+
+### 13.2 CI 门禁终态升级（`.github/workflows/ci.yml`）
+
+`addon-parity` 作业（`x64` + `arm64` 双架构矩阵）在 W17 升级为两项硬门禁：
+
+1. **官方 x64 参照路径迁移**：`AX_NATIVE_ORIG` 由已退役的 `packages\zcode-cua-helper\build\Release\ax_native.node` 迁至 `${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.0.0-win-x64.node`。
+2. **PE 12-DLL 静态门禁升至 `--strict` 双轨**：矩阵新增 `runtime_addon` 字段（x64 → `build/Release/ax_native.node`，arm64 → `build/Release/win32-arm64/ax_native.node`），每架构串行执行两次 `check-win-pe-baseline.mjs --arch ${{ matrix.arch }} --strict`（校验 12 标准 DLL、22/22 具名 `SafeAsyncWorker`、36 项必需 Win32 API、36 条参数校验文案、69/7 契约串及 `SHELL32.dll === 2` / `dwmapi.dll` 仅 `DwmFlush` / 零 `shcore`·`windowsapp`·`dxgi`·`combase`）：
+   - 轨 1：校验本轮源码现编产物 `packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node`（拦截 C++ 源码回退）；
+   - 轨 2：校验仓内入库定版 `${{ matrix.runtime_addon }}`（拦截入库产物误替换或与源码漂移）。
+3. **非 CUA 作业零扰动**：不修改 `verify`、`smoke`、`cli-build`、`desktop-build`、`macos-helper` 等非目标作业，也不触碰父提交既有的 `visualize-plugin` `lucide-1.17.0.js` 红点。
+
+### 13.3 Desktop、CLI SEA 与 Release 闭环（`.github/workflows/release.yml`）
+
+| 流水线环节 | W17 变更要点 | 依据与验证机制 |
+| --- | --- | --- |
+| **Desktop 4 路矩阵** | `strategy.matrix.include` 启用第 4 路 `win/arm64`（`os: windows-2022`、`pnpm_import_method: copy`，与 `win/x64` 同避 Windows ReFS `TS6231`）；新增 `Ensure MSVC ARM64 cross-compile toolset` 步骤（复用 `ci.yml`，条件 `matrix.builder-os == 'win' && matrix.builder-arch == 'arm64'`） | 保证 `windows-2022` 上 `VC.Tools.ARM64` 与 `um\arm64\user32.lib` 就绪 |
+| **Desktop 去重构建与目标透传** | `Build desktop production bundles` 透传 `ZCODE_TARGET_OS: ${{ matrix.builder-os }}` 与 `ZCODE_TARGET_ARCH: ${{ matrix.builder-arch }}`；随后 `node scripts/bundle.mjs --os=... --arch=... --skip-prepare --skip-build` | 消除 `desktop run build` 与 `bundle.mjs` 之间的重复 `prepare:runtime-assets` / `prepare:cua-helper` / `vite` 构建，且确保 `prepare:cua-helper` 按目标架构挑选 `ax_native.node` |
+| **Desktop 通道清单命名链** | 经核查 `node_modules/app-builder-lib/out/publish/updateInfoBuilder.js`（`getUpdateInfoFileName` / `getArchPrefixForUpdateFile`），Windows 恒输出 `latest.yml`、macOS 恒输出 `latest-mac.yml`（仅 Linux 带架构前缀）；Locate 步骤继续将非 arm64 作业的清单重命名为 `latest-x64.yml` / `latest-mac-x64.yml` 防 artifact 覆盖 | 合并步骤在 `release` 作业内按 `latest` 与 `latest-mac` 两条通道严格聚合 |
+| **CLI SEA 4 路显式矩阵** | 改为显式 `include`：`macos-latest`、`ubuntu-latest`、`windows-2022 + sea-target: win-x64`、新增 `windows-2022 + sea-target: win-arm64`；构建命令按 `matrix.sea-target` 传 `--target`；artifact 名改为 `cli-sea-${{ matrix.sea-target || matrix.os }}` | 避免双 Windows 作业 artifact 同名冲突，同时不再用 `head -1` 盲捞产物 |
+| **CLI SEA 精确 Locate 与分流验真** | `Locate SEA binary` 复用 `apps/drora-cli/packages/cli/scripts/sea-targets.mjs` 的 `hostTarget` / `normalizeTarget` / `outputBinaryName` / `isHostTarget` 输出精确 `bin` 路径与 `host_exec`（`1`/`0`）；`host_exec == '1'` 跑 `--version` 冒烟；`host_exec != '1'`（`win-arm64` 交叉产物）跑静态验真：校验 PE `MZ`/`PE\0\0`、Machine `=== 0xaa64`（`win-x64` 为 `0x8664`）且镜像内恰含 1 个已翻转的 `NODE_SEA_FUSE_<hex>:1` 哨兵（对照 `postject` 注入规则） | `windows-2022` x64 runner 无法直接运行 ARM64 EXE，静态 PE+Fuse 验真提供零假绿的跨架构门禁 |
+| **通道清单合并严格化** | `Merge per-arch update channel manifests` 强制 `latest.yml` + `latest-x64.yml` 与 `latest-mac.yml` + `latest-mac-x64.yml` 四份源清单全齐、版本号一致；合并 `files[]` 去重后，逐条核对合并清单同时包含 `arm64` 与 `x64` 安装器且每项 `sha512` 严格等于磁盘对应安装器的 `Base64(SHA-512)`，最后清理临时 `*-x64.yml` | 防止单架构通道缺失、版本漂移或文件与清单摘要脱节 |
+| **7 项独立发布完整性断言** | `Integrity check on downloaded assets` 独立断言：`have_installer_win_x64`、`have_installer_win_arm64`、`have_installer_mac_x64`、`have_installer_mac_arm64`、`have_sea_win_x64`、`have_sea_win_arm64`、`have_sea`（darwin/linux），并核查 `latest.yml` / `latest-mac.yml` 存在及 `SHA256SUMS.txt` 全量自检 | 任何单架构安装器或 SEA 缺失即直接阻断发布 |
+
+### 13.4 统一一键 9 域验收器（`packages/zcode-cua-helper/tools/verify-win-alignment.mjs`）
+
+对标 macOS 侧 `verify-mac-alignment.mjs`，提供面向 Windows 双架构（`x64` / `arm64` / `both`）的单一入口：
+
+1. **CLI 与退出码契约**：
+   - 支持 `--arch=x64|arm64|both`、`--live`、`--static-only`（缺省）、`--dry-run`、`--orig-x64`、`--orig-arm64`、`--rebuilt-x64`、`--rebuilt-arm64`、`--electron-x64`、`--electron-arm64`、`--orig-helper-x64`、`--orig-helper-arm64`、`--rebuilt-helper`、`--out`、`--rounds`（缺省 20）、`--step-timeout-minutes`（缺省 30）、`--settle-seconds`（缺省 30）、`--no-desktop-reset`、`--no-fixtures`、`--require-full-coverage`、`--only <regex>`。
+   - 缺省待测产物 = 仓内已换装定版（`runtime/cua-helper/build/Release/{,win32-arm64/}ax_native.node`）；缺省 `x64` 官方参照 = `native/reverse/baseline/official-4.0.0-win-x64.node`。
+   - 退出码：`0` = 全部通过；`1` = 任一静态项或已执行真机域失败（或 `--require-full-coverage` 下存在 `SKIPPED`）；`2` = 参数错误 / 预检失败 / 编排致命错误。
+2. **静态段（跨平台可跑，macOS 本地门禁可用）**：
+   - `pe-strict.x64` / `pe-strict.arm64`：`check-win-pe-baseline.mjs --strict --json`（有官方参照时自动加 `--official`），并校验 PE Machine 与架构一致；
+   - `runtime-contract`：校验 `runtime/cua-helper/package.json` 的 `droraCuaRuntime` 精确匹配 §13.1 契约且磁盘双架构文件存在、PE Machine 正确；
+   - `runtime-manifest-hashes`：校验 `runtime-manifest.json` 的 `sha256.entry` / `sha256.addon` 与磁盘摘要一致；
+   - `ghost-palette-header`：`gen-ghost-palette-header.mjs --check`；
+   - `win97-catalog`：`probe-matrix-win97.mjs --check-catalog`（97/97 导出目录一致）。
+3. **真机段（`--live`，仅 Windows 交互桌面 Session 1）**：
+   - **预检**：校验 `process.platform === "win32"`、当前非 Session 0、包根目录非 UNC 共享（见下）、目标与官方 addon 存在、目标与宿主 Electron PE Machine 与架构一致；剥离 `AX_NATIVE_*` / `ZCODE_CUA_*` / `PROBE_ELECTRON` 等隐式环境变量。
+   - **每架构 22 步串行编排**（域 0 + 9 域，对应蓝图 §5.3）：
+     - 域 0（静态门禁复核）：① `pe-strict-official` + `ax-native-interface`（`AX_NATIVE_EXPECTED_WIN=1`）；
+     - 域 2（UIA 树与读写梯）：② `win97-diff`（`--mode=diff`，段前重置并拉起记事本 / 最小化 PowerShell / 资源管理器夹具）+ ③ `parity-native` / `parity-native-full` / `parity-native-matrix`；
+     - 域 1 / 6（④）：`probe-win-capture-composite.mjs`（W12）+ `probe-win-clipboard-multiformat.mjs`（W13）；
+     - 域 3 / 4（⑤）：`probe-win-surface-host-matrix.mjs`（W14a）+ `probe-win-async-uia-postmessage.mjs`（W14bc）；
+     - 域 5 / 7（⑥）：`probe-win-input-hook-association.mjs`（W15）+ `probe-win-ghost-render.mjs`（W16）；
+     - 域 8（⑦）：`probe-win-startup-state.mjs`（official / ours / `--compare`）+ `probe-win-env-cleanup.mjs` ×4（process/worker × official/ours，缺省 20 轮）；
+     - 域 9（⑧）：`win-broker-full-e2e.cjs`（23/23）+ `e2e-fork-win.cjs`（默认不传 `--addon` 验证 `nativeAddonsByArch[process.arch]` 自动选件；含常规与 `--ghost-flags` 两组）。
+   - **防静默空跑与证据门槛（实证加固）**：Win11 24H2 实测证实，Electron `ELECTRON_RUN_AS_NODE=1` 对 UNC 共享路径上的 `.mjs` 主脚本（如 `\\Mac\drora\...`）会静默退出 0 且无任何输出/报告。因此：`preflightLive` 显式拒绝从 UNC 共享启动 `--live`（引导通过 `run-win-privileged-matrix.ps1 -StageFrom ... -StageOnly` 暂存到本地盘）；同时 `evidenceProblem()` 要求每个真机步骤除退出码 0 外必须产出各自的可解析证据（报告 JSON 或统计行），否则一律判 FAIL。
+   - **段间清理与安全边界**：仅按运行前快照 `(pid, CreationDate)` 增量与资源管理器 `HWND` 增量清理本次运行新拉起的探针与夹具进程，不碰既有桌面应用；`try/finally` 保证异常中断也执行清理；输出 `<out>/summary.json` 与 `<out>/report.txt`（含人类可读 9 域对照表与覆盖率缺口标注）。
+
+### 13.5 Layer 3 受控管理员提权矩阵（`packages/zcode-cua-helper/tools/run-win-privileged-matrix.ps1`）
+
+覆盖 §6 Layer 3 的系统会话与跨完整性级别边界，**严格禁止调用 `LockWorkStation()` 或触发任何交互式 UAC 同意弹窗**（真实锁屏与 UAC 安全桌面仍归发版前人工专项）：
+
+1. **三段串行计划任务投递**（由管理员或 SYSTEM 登记，全部 `ELECTRON_RUN_AS_NODE=1`，官方与我方 addon 均在各自独立进程内加载）：
+   - **① S0（`SYSTEM` / `ServiceAccount` / Session 0）**：跑 `probe-win-startup-state.mjs` official / ours / `--compare`，断言 `compareOk === true`、`keysEqual >= 29`（缺省下限 `-Session0MinKeys 29`）、`realDiffs === 0`、`session === 0`，并逐字核对两侧 Session 0 自述（`startupError() === "process is in Session 0 (no interactive desktop)"`、`isInteractiveSession() === false`、`screenCaptureStatus() === "denied"`）。
+   - **② HIGH（交互用户 / `LogonType Interactive` / `RunLevel Highest` / Session 1 High IL）**：跑 `probe-win-startup-state.mjs --pids <explorer pid>` `--compare`，断言 `compareOk === true`、`keysEqual >= 32`（`-HighMinKeys 32`）、`realDiffs === 0`、`session === 1`；随后为每个「架构 × 侧」各拉起一扇全新的 High IL WinForms 靶窗（`DroraCuaUiPiTarget`，`Shown` 时激活并聚焦文本框，避免 Win11 记事本单实例复用与跨侧焦点污染），确认 `isTargetElevated(targetPid) === false` 且 `postMessageClickAsync` / `postMessageKeyAsync` 两侧均放行返回 `{ok: true}`；最后另留一扇高权靶窗供 MED 段使用。
+   - **③ MED（交互用户 / `LogonType Interactive` / `RunLevel Limited` / Session 1 Medium IL）**：对 HIGH 段保留的高权靶窗执行 official / rebuilt 双侧驱动，确认 `isTargetElevated(targetPid) === true` 且 `postMessageClickAsync` / `postMessageKeyAsync` 两侧均返回 `{ok: false, error: "refused"}`，且双侧结论完全一致。
+2. **UNC 自动暂存与收尾零残留**：检测到脚本或探针目录位于 UNC 共享时自动暂存最小闭包到 `<OutDir>\stage\zcode-cua-helper\`（另提供 `-StageFrom` + `-StageOnly` 专供 `verify-win-alignment.mjs` 复用）；`try/finally` 自动结束全部高权靶窗、残留输出目录关联进程并按前缀（缺省 `DroraCuaW17-*`）注销全部临时计划任务，结果落盘 `<OutDir>\summary.json`（退出码 `0` PASS / `1` FAIL / `2` 致命错误）。
+
+### 13.6 W17 终验口径与当前验证边界
+
+- **终验放行条件**：
+  1. `verify-win-alignment.mjs --static-only` 全项 PASS（双架构 PE `--strict`、资产契约、清单哈希、Ghost 调色板头、win97 97 导出目录）；
+  2. GitHub Actions CI 5 个 CUA 作业全绿（含 `addon-parity` x64 + arm64 双轨 `--strict`）；
+  3. macOS 零退化：`pnpm --filter @drora/drora-cua-helper-runtime run verify:mac` PASS；
+  4. Win11 双架构（x64 + arm64）真机：`verify-win-alignment.mjs --live --arch=both` 9 域全绿 + `run-win-privileged-matrix.ps1 -Arch both` S0/HIGH/UIPI 全绿且零任务/零靶窗残留；
+  5. Release 干跑/发版：Desktop 4 路 + CLI SEA 4 路产出齐备、通道清单合并及 7 项完整性断言全通过。
+- **本子任务已实际执行的验证（2026-12-04）**：
+  - **YAML 与 Release 内联脚本**：`python3 -I` + PyYAML 6.0.1 解析 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 通过；在临时目录实跑提取的 `Locate SEA binary`（`win-arm64` → `host_exec=0`）、`Verify cross-built SEA binary statically`（合法 arm64+`:1` PASS、`:0` 与 `0x8664` 均 FAIL）、`Merge per-arch update channel manifests`（四份清单合并 + sha512 校验 PASS，篡改 sha512 FAIL）与 7 项发布完整性断言脚本（全齐 PASS，逐一移除 7 类资产各自 FAIL）。
+  - **统一验收器静态段、行为测试与 Session 1 `--live` 子集冒烟**：`node --check` 通过；`verify-win-alignment.mjs --static-only` 在集成工作区实测 6/6 PASS（x64 23/23 对照仓内官方参照，arm64 21/21；传入外部官方双端参照时双端 23/23；负向用 W14 x64 产物 16/23 FAIL 退出 1）；54 项本地行为断言全通；另在 Win11 24H2 ARM64 VM Session 1 本地暂存副本上实跑 `--live --arch=arm64 --only "^pe-strict-official$|^ax-native-interface$"`，静态段 5/5 + 域 0（`pe-strict-official` 23/23、`ax-native-interface` 97/97）全绿 PASS 且 `REMAINING_TASKS=0`。
+  - **Layer 3 真机双架构全量实测（Parallels Win11 24H2 ARM64）**：`run-win-privileged-matrix.ps1 -Arch both`（`x64` 经 Prism 宿主 `ZCode.exe` + 仓内官方基线，`arm64` 经原生宿主 + 官方 arm64 参照）全绿退出 0：`S0` 双端 29/30（有效 29/29、REAL DIFF 0、session 0、自述三元组匹配），`HIGH` 双端 32/32（REAL DIFF 0、session 1），`UIPI` 双端 High→High `elevated=False click=ok key=ok`、Medium→High `elevated=True click=refused key=refused`，自动清理高权靶窗与全部 3 个 `DroraCuaW17-*` 计划任务（复核 `TASKS=0`），报告落盘 `/tmp/zcode-official-400/win-live/w17-json/privileged-both-r4/summary.json`。
+- **尚未在本子任务内执行（交由总控汇聚与 CI/终验阶段执行）**：
+  - 完整 9 域双架构 `verify-win-alignment.mjs --live --arch=both` 真机全量跑批；
+  - GitHub Actions 远端 CI 与 `release.yml` 实际运行（含 `windows-2022` Desktop `win/arm64` 与 CLI SEA `win-arm64` 实编）；
+  - `verify:mac`、Desktop/Services/CLI 单测与 `verify:pre-push`（待 W17a/W17b/W17c 三路汇总后统一验收）。
+

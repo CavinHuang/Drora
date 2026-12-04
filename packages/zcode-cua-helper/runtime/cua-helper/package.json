@@ -8,7 +8,11 @@
     "schema": 1,
     "windows": {
       "entry": "dist/windows-helper.js",
-      "nativeAddon": "build/Release/ax_native.node"
+      "nativeAddon": "build/Release/ax_native.node",
+      "nativeAddonsByArch": {
+        "x64": "build/Release/ax_native.node",
+        "arm64": "build/Release/win32-arm64/ax_native.node"
+      }
     }
   }
 }

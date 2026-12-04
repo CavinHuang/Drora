@@ -585,11 +585,53 @@ function runWorkerMode(addonPath) {
     return invokeMethod(method, args, asyncCapMs);
   }
 
+  // 落稳轮询（step.settle = { path, equals, minMs, intervalMs, maxMs }）：按 intervalMs 重复调用同一步，直到
+  // 返回值在 path 上的子值严格等于 equals 才采信，上限 maxMs。
+  // 修复（W17 终验第 1 轮）：此前「等命令异步生效」靠固定次数的全屏截图充当等待，截图耗时随显示几何变化
+  //（3024x1898 下两次不足 0.6s），W16 就绪态的 ±2px 落位不变量在官方与我方各失败过一次。Ghost 覆盖窗的
+  // UI 线程空闲时 250ms 才消费一拍命令，缓动落位最长约 1.3s——等待必须是「读到落稳」而不是「等够固定时间」。
+  // minMs：接受 equals 之前至少等满该时长，避免读到「命令尚未被 UI 线程消费」的入队前旧状态；轮询期间
+  // 一旦观察到过未落稳的值（sawUnsettled），之后再次等于 equals 即可立即接受。
+  async function settleStep(reinvoke, first, settle) {
+    if (!first || first.ok === false || first.kind === "skipped" || first.kind === "crashed" || first.kind === "timeout") {
+      return first;
+    }
+    const dotPath = String(settle.path ?? "").split(".").filter(Boolean);
+    const read = (res) => {
+      if (!res || res.value === undefined) return undefined;
+      let cur = deserValue(res.value);
+      for (const seg of dotPath) {
+        if (cur == null) return undefined;
+        cur = cur[seg];
+      }
+      return cur;
+    };
+    const intervalMs = Math.max(10, Number(settle.intervalMs) || 100);
+    const minMs = Math.max(0, Number(settle.minMs) || 0);
+    const maxMs = Math.max(minMs + intervalMs, Number(settle.maxMs) || 5000);
+    const startedAt = performance.now();
+    let res = first;
+    let value = read(res);
+    let sawUnsettled = value !== settle.equals;
+    let polls = 1;
+    while (!(value === settle.equals && (sawUnsettled || performance.now() - startedAt >= minMs))) {
+      if (performance.now() - startedAt >= maxMs) break;
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      res = await reinvoke();
+      polls += 1;
+      if (!res || res.ok === false || res.kind === "skipped" || res.kind === "crashed" || res.kind === "timeout") break;
+      value = read(res);
+      if (value !== settle.equals) sawUnsettled = true;
+    }
+    return { ...res, settle: { polls, waitedMs: Math.round(performance.now() - startedAt), settled: value === settle.equals } };
+  }
+
   async function runSequence(steps, defaultCapMs) {
     const results = [];
     const rawValues = [];
     for (const step of steps) {
-      const res = await invokeStep(step.method, step.args ?? [], step.asyncCapMs ?? defaultCapMs, rawValues);
+      const invoke = () => invokeStep(step.method, step.args ?? [], step.asyncCapMs ?? defaultCapMs, rawValues);
+      const res = step.settle ? await settleStep(invoke, await invoke(), step.settle) : await invoke();
       results.push({ label: step.label ?? step.method, method: step.method, ...res });
       if (res.kind === "skipped") rawValues.push(SKIPPED);
       else rawValues.push(res.value !== undefined ? deserValue(res.value) : undefined);
@@ -867,12 +909,15 @@ export class WinParityHost {
 
   async sequence(steps, opts = {}) {
     const asyncCapMs = opts.asyncCapMs ?? 5000;
-    const timeoutMs = opts.timeoutMs ?? Math.max(steps.length * asyncCapMs + 5000, this.defaultTimeoutMs);
+    // 落稳轮询步（step.settle）最长额外占用 maxMs，计入整段超时，避免轮询未结束先被控制器判超时。
+    const settleMs = steps.reduce((sum, s) => sum + (s.settle ? Math.max(0, Number(s.settle.maxMs) || 5000) : 0), 0);
+    const timeoutMs = opts.timeoutMs ?? Math.max(steps.length * asyncCapMs + settleMs + 5000, this.defaultTimeoutMs);
     const encodedSteps = steps.map((s) => ({
       label: s.label,
       method: s.method,
       asyncCapMs: s.asyncCapMs,
       args: (s.args ?? []).map((a) => (isPassthroughArg(a) ? a : ser(a))),
+      ...(s.settle ? { settle: { path: s.settle.path, equals: s.settle.equals, minMs: s.settle.minMs, intervalMs: s.settle.intervalMs, maxMs: s.settle.maxMs } } : {}),
     }));
     const res = await this._send({ op: "sequence", steps: encodedSteps, asyncCapMs }, timeoutMs);
     if (res.timeout || res.crashed) {

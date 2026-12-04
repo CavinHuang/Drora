@@ -1,6 +1,6 @@
 # Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
 
-> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13，待 CI 实跑与全量双架构真机终验收口）  
+> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13），第 1 轮终验暴露的验收器 / 探针假 DIFF 已根因修复并复测（见 §13.7），待 CI 实跑与全量双架构真机终验收口  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
 > **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
 
@@ -1135,12 +1135,12 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
    - **预检**：校验 `process.platform === "win32"`、当前非 Session 0、包根目录非 UNC 共享（见下）、目标与官方 addon 存在、目标与宿主 Electron PE Machine 与架构一致；剥离 `AX_NATIVE_*` / `ZCODE_CUA_*` / `PROBE_ELECTRON` 等隐式环境变量。
    - **每架构 22 步串行编排**（域 0 + 9 域，对应蓝图 §5.3）：
      - 域 0（静态门禁复核）：① `pe-strict-official` + `ax-native-interface`（`AX_NATIVE_EXPECTED_WIN=1`）；
-     - 域 2（UIA 树与读写梯）：② `win97-diff`（`--mode=diff`，段前重置并拉起记事本 / 最小化 PowerShell / 资源管理器夹具）+ ③ `parity-native` / `parity-native-full` / `parity-native-matrix`；
+     - 域 2（UIA 树与读写梯）：② `win97-diff`（`--mode=diff`，段前重置并按「资源管理器 → 最小化 PowerShell → 记事本最后拉起」拉起夹具并校验记事本采样点置顶，见 §13.7 第 1 条）+ ③ `parity-native` / `parity-native-full` / `parity-native-matrix`；
      - 域 1 / 6（④）：`probe-win-capture-composite.mjs`（W12）+ `probe-win-clipboard-multiformat.mjs`（W13）；
      - 域 3 / 4（⑤）：`probe-win-surface-host-matrix.mjs`（W14a）+ `probe-win-async-uia-postmessage.mjs`（W14bc）；
      - 域 5 / 7（⑥）：`probe-win-input-hook-association.mjs`（W15）+ `probe-win-ghost-render.mjs`（W16）；
      - 域 8（⑦）：`probe-win-startup-state.mjs`（official / ours / `--compare`）+ `probe-win-env-cleanup.mjs` ×4（process/worker × official/ours，缺省 20 轮）；
-     - 域 9（⑧）：`win-broker-full-e2e.cjs`（23/23）+ `e2e-fork-win.cjs`（默认不传 `--addon` 验证 `nativeAddonsByArch[process.arch]` 自动选件；含常规与 `--ghost-flags` 两组）。
+     - 域 9（⑧）：`win-broker-full-e2e.cjs`（23/23）+ `e2e-fork-win.cjs`（默认不传 `--addon` 验证 `nativeAddonsByArch[process.arch]` 自动选件；含常规与 `--ghost-flags` 两组）。`e2e-fork-win.cjs` 经 `await import("@drora/drora-cua/broker")` 依赖同仓兄弟包 `packages/zcode-cua`，故暂存闭包必须同时含该包及其 `node_modules\@drora\drora-cua` 解析入口（见 §13.7 第 5 条），`preflightLive` 对计划中的 `e2e-fork*` 步骤做入口可解析预检。
    - **防静默空跑与证据门槛（实证加固）**：Win11 24H2 实测证实，Electron `ELECTRON_RUN_AS_NODE=1` 对 UNC 共享路径上的 `.mjs` 主脚本（如 `\\Mac\drora\...`）会静默退出 0 且无任何输出/报告。因此：`preflightLive` 显式拒绝从 UNC 共享启动 `--live`（引导通过 `run-win-privileged-matrix.ps1 -StageFrom ... -StageOnly` 暂存到本地盘）；同时 `evidenceProblem()` 要求每个真机步骤除退出码 0 外必须产出各自的可解析证据（报告 JSON 或统计行），否则一律判 FAIL。
    - **段间清理与安全边界**：仅按运行前快照 `(pid, CreationDate)` 增量与资源管理器 `HWND` 增量清理本次运行新拉起的探针与夹具进程，不碰既有桌面应用；`try/finally` 保证异常中断也执行清理；输出 `<out>/summary.json` 与 `<out>/report.txt`（含人类可读 9 域对照表与覆盖率缺口标注）。
 
@@ -1152,7 +1152,7 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
    - **① S0（`SYSTEM` / `ServiceAccount` / Session 0）**：跑 `probe-win-startup-state.mjs` official / ours / `--compare`，断言 `compareOk === true`、`keysEqual >= 29`（缺省下限 `-Session0MinKeys 29`）、`realDiffs === 0`、`session === 0`，并逐字核对两侧 Session 0 自述（`startupError() === "process is in Session 0 (no interactive desktop)"`、`isInteractiveSession() === false`、`screenCaptureStatus() === "denied"`）。
    - **② HIGH（交互用户 / `LogonType Interactive` / `RunLevel Highest` / Session 1 High IL）**：跑 `probe-win-startup-state.mjs --pids <explorer pid>` `--compare`，断言 `compareOk === true`、`keysEqual >= 32`（`-HighMinKeys 32`）、`realDiffs === 0`、`session === 1`；随后为每个「架构 × 侧」各拉起一扇全新的 High IL WinForms 靶窗（`DroraCuaUiPiTarget`，`Shown` 时激活并聚焦文本框，避免 Win11 记事本单实例复用与跨侧焦点污染），确认 `isTargetElevated(targetPid) === false` 且 `postMessageClickAsync` / `postMessageKeyAsync` 两侧均放行返回 `{ok: true}`；最后另留一扇高权靶窗供 MED 段使用。
    - **③ MED（交互用户 / `LogonType Interactive` / `RunLevel Limited` / Session 1 Medium IL）**：对 HIGH 段保留的高权靶窗执行 official / rebuilt 双侧驱动，确认 `isTargetElevated(targetPid) === true` 且 `postMessageClickAsync` / `postMessageKeyAsync` 两侧均返回 `{ok: false, error: "refused"}`，且双侧结论完全一致。
-2. **UNC 自动暂存与收尾零残留**：检测到脚本或探针目录位于 UNC 共享时自动暂存最小闭包到 `<OutDir>\stage\zcode-cua-helper\`（另提供 `-StageFrom` + `-StageOnly` 专供 `verify-win-alignment.mjs` 复用）；`try/finally` 自动结束全部高权靶窗、残留输出目录关联进程并按前缀（缺省 `DroraCuaW17-*`）注销全部临时计划任务，结果落盘 `<OutDir>\summary.json`（退出码 `0` PASS / `1` FAIL / `2` 致命错误）。
+2. **UNC 自动暂存与收尾零残留**：检测到脚本或探针目录位于 UNC 共享时自动暂存最小闭包到 `<OutDir>\stage\zcode-cua-helper\`，并连带暂存兄弟包 `packages/zcode-cua` 到 `<OutDir>\stage\zcode-cua\` 与目录联接 `<OutDir>\stage\zcode-cua-helper\node_modules\@drora\drora-cua`（域 9 `e2e-fork` 的 `@drora/drora-cua/broker` 入口，见 §13.7 第 5 条；另提供 `-StageFrom` + `-StageOnly` 专供 `verify-win-alignment.mjs` 复用）；`try/finally` 自动结束全部高权靶窗、残留输出目录关联进程并按前缀（缺省 `DroraCuaW17-*`）注销全部临时计划任务，结果落盘 `<OutDir>\summary.json`（退出码 `0` PASS / `1` FAIL / `2` 致命错误）。
 
 ### 13.6 W17 终验口径与当前验证边界
 
@@ -1171,3 +1171,33 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
   - GitHub Actions 远端 CI 与 `release.yml` 实际运行（含 `windows-2022` Desktop `win/arm64` 与 CLI SEA `win-arm64` 实编）；
   - `verify:mac`、Desktop/Services/CLI 单测与 `verify:pre-push`（待 W17a/W17b/W17c 三路汇总后统一验收）。
 
+
+### 13.7 W17 第 1 轮终验缺陷根因修复（验收口径修订）
+
+W17 第 1 轮终验（Parallels Win11 24H2 ARM64，几何 3024×1898@192 与 5120×2880@192）暴露出 3 类与被测 addon 无关的验收器 / 探针缺陷。本节记录根因、修复口径与复测证据。修复仅涉及验收工具链（`tools/verify-win-alignment.mjs`、`tools/run-win-privileged-matrix.ps1`、`native/reverse/probe-matrix-win97.mjs`、`native/reverse/probe-win-capture-composite.mjs`、`native/reverse/parity/win-parity-engine.mjs`），未触碰任何 C++ 源码、入库产物与 macOS 路径。
+
+1. **夹具拉起次序与遮挡门控（win97 顺序型假 DIFF ①③ 的共同根因）**
+   - **根因**：验收器第 1 版 `fixturesUp` 把资源管理器夹具窗留在最后拉起，使其位于记事本之上 / 之前；`elementAtPoint(记事本采样点)` 因此命中 explorer.exe 自有的「Close」按钮 / 「Name」编辑框，W14 真实元素用例实际作用在外来窗口上。先跑的一侧扰动了资源管理器界面，后跑的一侧拿到不同的元素与返回值：`setFocused notepad-edit-focus` 先跑者 `{ok:false, axError:"cannot_complete"}`、后跑者 `{ok:true}`（角色互换后镜像）；`performAction notepad-edit-alias-sweep` 的 `elementAtPoint` 角色先跑者 `Button` / 后跑者 `Edit`；`captureApp[foreground-pid] $.elements[210].actions.length` 6 vs 5。
+   - **实证**（VM 诊断脚本按旧 / 新次序分别拉起同一组夹具后读取采样点元素）：旧次序 → `{"role":"Window","title":"Windows - File Explorer","ownerPid":2108,…}`，继而 `{"role":"Edit","title":"Name","ownerPid":2108,…}`；新次序 → `{"role":"Edit","title":"Text Editor","ownerPid":2620,"editable":true,"focused":true,…}`（记事本 pid 2620）。
+   - **修复（验收器）**：`fixturesUp` 改为「资源管理器 → 最小化 PowerShell → 等待 → 记事本最后拉起」，并新增 `topcheck`：取记事本最大可见、非最小化、未 cloaked、非工具窗口，按 `(x + w×0.5, y + h×0.62)` 取采样点，要求 `WindowFromPoint → GetAncestor(GA_ROOT)` 等于记事本 HWND；不等则 `SetWindowPos(HWND_TOP)` 提升并复查（最多 3 次），仍未置顶时输出 `⚠ 记事本采样点 (…) 最上层是 …：W14 真实元素用例将按「夹具被遮挡」记 SKIPPED`。
+   - **修复（win97 探针）**：记事本编辑区夹具门 `NOTEPAD_EDIT_FIXTURE` 按归属进程判遮挡——元素 `ownerPid !== notepadWindow.pid` 即夹具不成立（`why = occluded(ownerPid=…,role=…,notepadPid=…)`）：两侧同被遮挡记 `SKIPPED fixture_unavailable:<why>`，仅一侧记 `DIFF fixture_unavailable(<side>): <why>`。遮挡从此显式可见，不再伪装成行为差异。
+2. **Ghost 落稳读取（win97 假 DIFF ②）**
+   - **根因**：Ghost 覆盖窗的命令在 `WM_TIMER` tick 上消费（8 ms 动画 / 80 ms 遮挡检测 / 250 ms 空闲三级定时器），位移后弹簧动画需约 1.3 s 才落定；旧用例用「两次 `captureMonitorPngAsync`」充当固定等待，其墙钟时长随显示几何变化，落稳不变量（±2 px）因此对几何敏感。
+   - **修复**：`WinParityEngine.sequence` 的步骤新增可选 `settle: { path, equals, minMs, intervalMs, maxMs }`——首发后按 `intervalMs` 轮询重读，直到 `path` 处取值 `=== equals` 且（期间出现过未落稳值或已满 `minMs`），`maxMs` 计入整段超时。`ghostMove` / `ghostHide` 用例的 `ghostState(settled)` 步改为轮询 `groups.default.animating === false`（`minMs 400 / intervalMs 50 / maxMs 6000`），落稳不变量改为「`placed === true && animating === false`」，不再依赖抓图耗时与像素坐标容差。
+3. **`captureApp` 稳态采样（win97 假 DIFF ③）**
+   - 资源管理器是活的第三方夹具，其 UIA 树随激活 / 首次检视瞬变。`captureApp` 的 `explorer-pid` / `foreground-pid` 用例标记 `settled: true`：每侧经 `host.sequence` 连续采样（与常规路径同样解析 `{$dyn}` 实参），直到相邻两次按用例 `compare` 口径一致（上限 `settledMaxAttempts`，缺省 4），取稳定后的末次样本对齐。官方自身始终不稳 → `SKIPPED fixture_volatile(official)`（基线不可判，不算我方失败）；官方稳定而我方不稳 → `DIFF self_inconsistent(rebuilt)`。报告行附 `settled: { official: { attempts, stable }, rebuilt: { attempts, stable } }`。
+   - **实现备注**：`settled` 分支必须排在 `usesRefs` 分支之前——带 `{$dyn}` 实参的单步用例同样命中 `usesRefs`，后置会使稳态采样永远走不到（本轮复测中经报告行缺 `settled` 字段发现并修正）。`verifyCatalogIntegrity` 相应新增两条目录自检：`settled-requires-single-call`（`settled` 仅用于无前序引用、无夹具门控、非 `fresh` 的单步用例）与 `settle-shape`（`settle` 须给出非空 `path` 与 `equals`）。
+4. **W12 探针判据修订（`probe-win-capture-composite.mjs`）**
+   - `S2-composite-popup`：B（复合截图）结构比较时把弹窗 `window_id` 归一为 `<popup>`（弹窗两次重开的 HWND 必然不同，旧硬门禁是确定性假阴性）；「弹窗区相对无弹窗基线差异占比」旧阈值 `≥ 0.2` 连官方自身都不满足（arm64 实测官方 / 我方同为 0.065），改为两侧各自须 `≥ 0.03` 且高于弹窗区外漂移 `+0.03`，并新增两侧之差 `≤ max(0.05, 官方 × 0.6)`；旧阈值以 `INFO [历史阈值留痕]` 保留。
+   - `S1-concurrent-capture`：WGC 抓图受模块级互斥闸门串行化，6 路并发下哪一路抢到锁随时序变化，成功 / busy 计数不是对齐量。改为比较结果聚合形状（总路数、调用类型多重集、同侧同类成功路宽高一致、每路仅「成功或 busy」），两侧均须「至少 1 路成功」，并要求「最快一路成功抓图墙钟 ≤ max(50, 官方 × 1.5 + 25) ms」；计数仅以 INFO 记录。
+5. **域 9 暂存闭包（`run-win-privileged-matrix.ps1`）**
+   - **根因**：`Stage-PackageClosure` 第 1 版只暂存 `packages/zcode-cua-helper`；`tools/e2e-fork-win.cjs` 经 `await import("@drora/drora-cua/broker")` 依赖同仓兄弟包 `packages/zcode-cua`，暂存副本内没有解析目标，域 9 `broker-e2e` 23/23 PASS 而两步 `e2e-fork` 均 `Cannot find package '@drora/drora-cua'`。
+   - **修复**：暂存闭包同时暂存 `packages/zcode-cua`（顶层 `*.js` + `package.json`，以及 `broker/`、`mcp/`、`frame-contract/` 下的 `.js`）到 `<OutDir>\stage\zcode-cua\`，并在暂存包根建立目录联接 `node_modules\@drora\drora-cua` 指向它（重复暂存先删旧联接）；`-StageOnly` 输出 `STAGED <n> files` 与 `BROKER_ENTRY_OK`。验收器 `preflightLive` 新增域 9 预检：计划中的 `e2e-fork*` 步骤若无法自暂存包根解析出 `@drora/drora-cua/broker` 入口（`exports["./broker"].import`）即致命退出 `2`。
+6. **本轮复测结果（2026-12-04，Parallels Win11 24H2 ARM64，交互桌面 Session 1；被测 = 入库定版镜像，官方 = 官方 4.0.0 提取件；x64 经 Prism 宿主、arm64 经原生宿主；日志与 JSON 落盘 `/tmp/zcode-official-400/win-live/w17-json/fix1/`）**：
+   - **域 9（暂存副本）**：`run-win-privileged-matrix.ps1 -StageFrom … -StageOnly` → `STAGED 209 files`、`BROKER_ENTRY_OK`；暂存副本上的验收器 `--live --arch=arm64 --only "broker-e2e|e2e-fork"` → `broker-e2e` 23/23 MATCH、`e2e-fork-default` 通过（9 步）、`e2e-fork-ghost-flags` 通过（9 步）、`覆盖率: 完整（无 SKIPPED）`、`总结论: PASS`、`DOMAIN9_EXIT=0`。
+   - **W12 探针**：arm64 三组（official vs 我方 / official vs official / 我方 vs 我方）、x64（official vs 我方）与 arm64 终版文件复测（official vs 我方）均 `11 PASS, 0 FAIL, 0 SKIPPED, 0 SETUP_FAILED; checks 268/268 PASS (0 FAIL, 0 官方基线违反); aligned=true`。
+   - **win97 全量**：arm64 与 x64 各自 `verify-win-alignment.mjs --live --only "win97-diff" --require-full-coverage` @5120×2880@192 → `97/97 MATCH, 0 DIFF, 0 SKIPPED`、`覆盖率: 完整（无 SKIPPED）`、`总结论: PASS`、退出码 0（首轮与终版文件复测两轮一致）；`setFocused notepad-edit-focus`、`performAction notepad-edit-alias-sweep` 及全部 `ghostMove` / `ghostHide` 用例均 MATCH，`captureApp explorer-pid / foreground-pid` 报告行带 `settled = { official: { attempts: 2, stable: true }, rebuilt: { attempts: 2, stable: true } }`。
+   - **既有口径留痕（本轮未改）**：win97 的「97/97」是导出面级结论；用例级为 513/515，`enumerateSurfacesForFrame:taskbar-root` 与 `notepad-root-foreign-pid` 两例自 W16 起即因 `both_skipped (dyn_unavailable: …(unknown $dyn: explorerPid / selfPid))` 未执行（W15+W16 收官 JSON 与本轮 JSON 的 `casesSkipped: 2 / stepsSkipped: 2` 一致）。它与本轮三类缺陷无关，未在本轮修改，是否补齐这两个 `{$dyn}` 名另行决策。
+   - **Ghost 几何敏感项**：3024×1898@192 下 `--filter "ghostMove|ghostHide"`，arm64 与 x64 各跑 official vs 我方、official vs official，四组均 `2/2 MATCH`（11/11 用例，0 DIFF，0 SKIPPED）。
+   - **非空匹配证据**：新次序夹具下记事本采样点置顶（`onTop=True`），`arm64 / x64 × official / 我方` 四路各自在全新进程里首跑：`elementAtPoint` → `{"role":"Edit","title":"Text Editor","ownerPid":<记事本 pid>,…}`，`setFocused` → `{"ok":true,"axError":null}`，`performAction(invoke)` → `{"ok":true,"axError":null}`，`performAction(bogus_action_97)` → `{"ok":false,"axError":"action_unsupported"}`，四路逐值一致。
+7. **本轮未执行（交由总控汇聚与终验阶段执行）**：完整 9 域双架构 `verify-win-alignment.mjs --live --arch=both` 全量跑批（本轮仅按缺陷项分段复测 `win97-diff` 与域 9）；Layer 3 提权矩阵本轮未重跑（第 1 轮终验 `-Arch both` 已 PASS）；GitHub Actions 远端 CI 与 `release.yml` 实跑；`verify:mac` 与 `verify:pre-push`。

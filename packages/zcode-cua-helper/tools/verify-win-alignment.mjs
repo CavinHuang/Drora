@@ -44,6 +44,12 @@
  *     与目标架构不符时预检即失败，不会带着错配的宿主跑出一份「两侧同样 bootError」的假绿报告。
  *   - 退出码：0 = 全部通过；1 = 任一静态检查 / 真机域失败（或 --require-full-coverage 下覆盖不完整）；
  *     2 = 用法 / 预检致命错误。跳过（SKIPPED）不算失败，但如实计入覆盖率并在验收表标出。
+ *   - 夹具拉起顺序：资源管理器窗口 → 最小化窗口 → 记事本（最后出现、叠在最上层），随后校验记事本采样点
+ *     （probe-matrix-win97 realWindowCenter）最上层确实是记事本，被遮挡则提升 Z 序后复查；仍未置顶时 W14
+ *     真实元素用例由探针按「夹具被遮挡」记 SKIPPED（覆盖率缺口），不会在别人的窗口上得出假 DIFF / 假 MATCH。
+ *   - 域 9 的 fork 链步骤（tools/e2e-fork-win.cjs）要求 @drora/drora-cua/broker 可从本包解析：预检即校验，
+ *     暂存闭包须含 packages/zcode-cua 与 node_modules/@drora/drora-cua 联接
+ *     （run-win-privileged-matrix.ps1 -StageFrom 的闭包已包含）。
  *
  * 真机段仅限专用测试桌面：W12–W16 探针会向前台桌面注入真实输入并拉起 / 关闭记事本、设置等夹具窗口；
  * 本工具的段间清理只结束「本次运行开始之后新出现的」探针进程与夹具，不动运行前已存在的进程与窗口。
@@ -641,23 +647,35 @@ function runPowerShell(script, env = {}, timeoutMs = 120000) {
 }
 
 /**
- * 桌面夹具辅助（可见顶层窗口枚举 / 等待夹具就绪 / 关闭指定窗口）。测量仪器不依赖被测 addon：
- * 窗口事实直接走 user32 P/Invoke，与 W11/W14 真机脚本的 desktop-state / close-explorer 同口径，
- * 区别是这里只处理「传入的窗口句柄」或「基线之外新出现的窗口」，不整体关闭资源管理器窗口。
+ * 桌面夹具辅助（可见顶层窗口枚举 / 等待夹具就绪 / 记事本采样点遮挡校验与提升 / 关闭指定窗口）。
+ * 测量仪器不依赖被测 addon：窗口事实直接走 user32 P/Invoke，与 W11/W14 真机脚本的 desktop-state /
+ * close-explorer 同口径，区别是这里只处理「传入的窗口句柄」或「基线之外新出现的窗口」，不整体关闭资源管理器窗口。
  */
 const DESKTOP_PS = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
 $sig = @'
+public struct RECT { public int L; public int T; public int R; public int B; }
+public struct POINT { public int X; public int Y; }
 [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder sb, int n);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtrW(IntPtr h, int idx);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT v, int s);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 public delegate bool EnumProc(IntPtr h, IntPtr l);
 '@
 Add-Type -Namespace DroraWinVerify -Name U -MemberDefinition $sig
+Add-Type -Namespace DroraWinVerify -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+# 窗口矩形必须用物理像素采样（与 Per-Monitor V2 的被测 addon 同口径）：200% 缩放下不感知 DPI 的进程会拿到虚拟化的逻辑坐标
+[void][DroraWinVerify.Dpi]::SetProcessDPIAware()
 $script:all = New-Object System.Collections.ArrayList
 $cb = [DroraWinVerify.U+EnumProc] {
   param([IntPtr]$h, [IntPtr]$l)
@@ -666,7 +684,14 @@ $cb = [DroraWinVerify.U+EnumProc] {
     [void][DroraWinVerify.U]::GetClassNameW($h, $sb, 256)
     [uint32]$ownerPid = 0
     [void][DroraWinVerify.U]::GetWindowThreadProcessId($h, [ref]$ownerPid)
-    [void]$script:all.Add([pscustomobject]@{ h = $h.ToInt64(); pid = [int64]$ownerPid; cls = $sb.ToString(); iconic = [bool][DroraWinVerify.U]::IsIconic($h) })
+    $r = New-Object DroraWinVerify.U+RECT
+    [void][DroraWinVerify.U]::GetWindowRect($h, [ref]$r)
+    $cloaked = 0
+    [void][DroraWinVerify.U]::DwmGetWindowAttribute($h, 14, [ref]$cloaked, 4)
+    [void]$script:all.Add([pscustomobject]@{
+      h = $h.ToInt64(); pid = [int64]$ownerPid; cls = $sb.ToString(); iconic = [bool][DroraWinVerify.U]::IsIconic($h)
+      x = $r.L; y = $r.T; w = ($r.R - $r.L); hh = ($r.B - $r.T); ex = [DroraWinVerify.U]::GetWindowLongPtrW($h, -20).ToInt64(); cloaked = $cloaked
+    })
   }
   return $true
 }
@@ -674,6 +699,9 @@ function Get-VisibleWindows {
   $script:all.Clear()
   [void][DroraWinVerify.U]::EnumWindows($cb, [IntPtr]::Zero)
   $script:all
+}
+function Get-NotepadPids {
+  @(($env:DRORA_WINVERIFY_NOTEPAD_PIDS -split ',') | Where-Object { $_ -ne '' } | ForEach-Object { [int64]$_ })
 }
 $op = $env:DRORA_WINVERIFY_OP
 if ($op -eq 'close') {
@@ -690,7 +718,7 @@ if ($op -eq 'close') {
 }
 if ($op -eq 'wait') {
   $baseline = @(($env:DRORA_WINVERIFY_BASELINE -split ',') | Where-Object { $_ -ne '' } | ForEach-Object { [int64]$_ })
-  $notepadPids = @(($env:DRORA_WINVERIFY_NOTEPAD_PIDS -split ',') | Where-Object { $_ -ne '' } | ForEach-Object { [int64]$_ })
+  $notepadPids = Get-NotepadPids
   $deadline = (Get-Date).AddSeconds(25)
   $explorer = @(); $iconic = @(); $notepad = @()
   do {
@@ -698,10 +726,50 @@ if ($op -eq 'wait') {
     $explorer = @($wins | Where-Object { $_.cls -eq 'CabinetWClass' -and -not ($baseline -contains $_.h) })
     $iconic = @($wins | Where-Object { $_.iconic })
     $notepad = @($wins | Where-Object { $notepadPids -contains $_.pid })
-    if ($explorer.Count -gt 0 -and $iconic.Count -gt 0 -and $notepad.Count -gt 0) { break }
+    # 记事本在资源管理器窗口与最小化窗口就绪之后才拉起（保证它叠在最上层）：未给记事本 pid 时只等前两样
+    $notepadReady = ($notepadPids.Count -eq 0) -or ($notepad.Count -gt 0)
+    if ($explorer.Count -gt 0 -and $iconic.Count -gt 0 -and $notepadReady) { break }
     Start-Sleep -Milliseconds 700
   } while ((Get-Date) -lt $deadline)
   ConvertTo-Json -Compress -InputObject @{ op = 'wait'; explorer = $explorer.Count; iconic = $iconic.Count; notepad = $notepad.Count }
+  exit 0
+}
+if ($op -eq 'topcheck') {
+  # 记事本采样点遮挡校验：probe-matrix-win97 的 realWindowCenter 取记事本窗口「水平中点 / 竖向 62%」处，
+  # 该点最上层的根窗口必须是记事本自己；不是则把记事本提到 Z 序顶端（不激活）后复查，最多提升 3 次。
+  $notepadPids = Get-NotepadPids
+  $result = $null
+  $raised = 0
+  for ($attempt = 0; $attempt -lt 4; $attempt++) {
+    $wins = @(Get-VisibleWindows)
+    $cand = @($wins | Where-Object {
+      ($notepadPids -contains $_.pid) -and -not $_.iconic -and $_.cloaked -eq 0 -and ($_.ex -band 0x80) -eq 0 -and $_.w -gt 200
+    } | Sort-Object -Property { $_.w * $_.hh } -Descending)
+    if ($cand.Count -eq 0) { $result = @{ op = 'topcheck'; notepad = 0; onTop = $false; reason = 'no-notepad-window'; raised = $raised }; break }
+    $np = $cand[0]
+    $pt = New-Object DroraWinVerify.U+POINT
+    $pt.X = [int][math]::Round($np.x + $np.w * 0.5)
+    $pt.Y = [int][math]::Round($np.y + $np.hh * 0.62)
+    $hit = [DroraWinVerify.U]::WindowFromPoint($pt)
+    $root = [DroraWinVerify.U]::GetAncestor($hit, 2)
+    $sb = New-Object System.Text.StringBuilder 256
+    [void][DroraWinVerify.U]::GetClassNameW($root, $sb, 256)
+    [uint32]$topPid = 0
+    [void][DroraWinVerify.U]::GetWindowThreadProcessId($root, [ref]$topPid)
+    $onTop = ($root -eq [IntPtr][int64]$np.h)
+    $result = @{
+      op = 'topcheck'; notepad = $cand.Count; notepadH = $np.h; pid = $np.pid; rect = @($np.x, $np.y, $np.w, $np.hh)
+      point = @($pt.X, $pt.Y); topH = $root.ToInt64(); topPid = [int64]$topPid; topCls = $sb.ToString(); onTop = $onTop; raised = $raised
+    }
+    if ($onTop) { break }
+    if ($attempt -lt 3) {
+      # HWND_TOP + SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE：只改 Z 序，不挪窗口、不抢前台
+      [void][DroraWinVerify.U]::SetWindowPos([IntPtr][int64]$np.h, [IntPtr]::Zero, 0, 0, 0, 0, 0x0013)
+      $raised++
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  ConvertTo-Json -Compress -InputObject $result
   exit 0
 }
 $visible = @(Get-VisibleWindows)
@@ -830,8 +898,17 @@ async function fixturesUp(ctx) {
       .map((win) => win.h),
   );
   const systemRoot = process.env.SystemRoot || "C:\\Windows";
-  const notepad = spawn(path.join(systemRoot, "notepad.exe"), [], { detached: true, stdio: "ignore", windowsHide: false });
-  notepad.unref();
+  // 修复（W17 终验第 1 轮根因）：原先按「记事本 → 最小化窗口 → 资源管理器」的顺序拉起，最后出现的资源管理器
+  // 窗口叠在记事本之上并成为前台窗口（r1 x64 报告里 captureApp[foreground-pid] 的 app 即
+  // "Windows - File Explorer"、active=true）。probe-matrix-win97 的 realWindowCenter 取的是记事本窗口内的点，
+  // 被盖住后 elementAtPoint 命中的是资源管理器的元素（r4 报告：role=Button title="Close" /
+  // role=Edit title="Name"），W14 的 setFocused / performAction / setValue 全都作用在别人的窗口上——先跑的一侧
+  // 改变了资源管理器的界面状态，后跑的一侧拿到不同结果，形成与被测 addon 无关的假 DIFF。
+  // 改为：资源管理器窗口与最小化窗口先就绪，记事本最后拉起（叠在最上层），再核实记事本采样点未被遮挡。
+  // explorer.exe <目录> 通常把窗口交给已在运行的 shell 进程后立即退出：不记它的 pid（退出后 pid 可能被
+  // 复用），窗口靠下面记下的句柄用 WM_CLOSE 关闭。
+  const explorer = spawn(path.join(systemRoot, "explorer.exe"), [systemRoot], { detached: true, stdio: "ignore", windowsHide: false });
+  explorer.unref();
   const minimizedPid = Number(
     runPowerShell(
       `$ErrorActionPreference = 'Stop'
@@ -839,10 +916,14 @@ $p = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-NonIn
 [Console]::Out.Write([string]$p.Id)`,
     ),
   );
-  // explorer.exe <目录> 通常把窗口交给已在运行的 shell 进幕后立即退出：不记它的 pid（退出后 pid 可能被
-  // 复用），窗口靠下面记下的句柄用 WM_CLOSE 关闭。
-  const explorer = spawn(path.join(systemRoot, "explorer.exe"), [systemRoot], { detached: true, stdio: "ignore", windowsHide: false });
-  explorer.unref();
+  desktopQuery("wait", {
+    DRORA_WINVERIFY_BASELINE: [...explorerWindowsBefore].join(","),
+    DRORA_WINVERIFY_NOTEPAD_PIDS: "",
+  });
+  // 给资源管理器窗口留出完成导航与首帧激活的时间，避免它在记事本出现之后才把自己提到最前
+  await sleep(1500);
+  const notepad = spawn(path.join(systemRoot, "notepad.exe"), [], { detached: true, stdio: "ignore", windowsHide: false });
+  notepad.unref();
   await sleep(1500);
   // Win11 记事本经应用执行别名启动，窗口归属进程可能不是 spawn 返回的 pid：按「基线之外新出现的 notepad.exe」收齐。
   const processes = listProcesses();
@@ -855,19 +936,28 @@ $p = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-NonIn
     ctx.fixtures.pids.set(proc.pid, proc.created);
     if (proc.name.toLowerCase() === "notepad.exe") notepadPids.push(proc.pid);
   }
+  const notepadPidList = [...new Set([...notepadPids, notepad.pid].filter(Boolean))];
   const waited = desktopQuery("wait", {
     DRORA_WINVERIFY_BASELINE: [...explorerWindowsBefore].join(","),
-    DRORA_WINVERIFY_NOTEPAD_PIDS: [...new Set([...notepadPids, notepad.pid].filter(Boolean))].join(","),
+    DRORA_WINVERIFY_NOTEPAD_PIDS: notepadPidList.join(","),
   });
-  ctx.fixtures.last = waited;
   ctx.fixtures.explorerHwnds = listWindows()
     .filter((win) => win.cls === "CabinetWClass" && !explorerWindowsBefore.has(win.h))
     .map((win) => win.h);
+  // 遮挡校验：采样点最上层必须是记事本；不是则把记事本提到 Z 序顶端后复查（topcheck 内最多提升 3 次）。
+  const top = desktopQuery("topcheck", { DRORA_WINVERIFY_NOTEPAD_PIDS: notepadPidList.join(",") });
+  ctx.fixtures.last = { ...waited, ...top };
   if (waited.explorer === 0 || waited.iconic === 0 || waited.notepad === 0) {
     log(`⚠ 夹具未全部就绪（资源管理器窗口 ${waited.explorer} / 最小化窗口 ${waited.iconic} / 记事本窗口 ${waited.notepad}），相关用例可能记 SKIPPED`);
   }
+  if (top.onTop !== true) {
+    log(
+      `⚠ 记事本采样点 (${(top.point ?? []).join(",")}) 最上层是 ${top.topCls || "(无窗口)"}（pid ${top.topPid ?? "-"}），提升 Z 序 ${top.raised ?? 0} 次后仍未置顶：W14 真实元素用例将按「夹具被遮挡」记 SKIPPED`,
+    );
+  } else if (top.raised > 0) {
+    log(`记事本采样点曾被遮挡，提升 Z 序 ${top.raised} 次后已可见`);
+  }
 }
-
 /** 收夹具：只结束登记过的 (pid, 创建时间) 仍匹配的进程，并关闭夹具拉起的资源管理器窗口。返回动作清单。 */
 function fixturesDown(ctx) {
   const actions = [];
@@ -1576,8 +1666,31 @@ function describePlan(plan, arch) {
   for (const step of plan) console.log(`  域 ${step.domain}  ${pad(step.id, 36)} ${step.tool} ${step.args.join(" ")}`);
 }
 
+/**
+ * 域 9 的 fork 链步骤（tools/e2e-fork-win.cjs）在运行时 `await import("@drora/drora-cua/broker")`：按 Node 的
+ * 包解析规则从本包目录逐级向上找 node_modules/@drora/drora-cua，并取其 exports["./broker"] 的 import 入口。
+ * 解析不到就在预检阶段给出可操作的原因——留到真机段才失败只能得到一句 "Cannot find package"
+ * （W17 终验第 1 轮实测：暂存闭包缺 packages/zcode-cua 与 node_modules 联接，两条 fork 步骤 95ms 即 FAIL）。
+ */
+export function resolveBrokerEntry(packageRoot) {
+  let dir = path.resolve(packageRoot);
+  for (;;) {
+    const pkgDir = path.join(dir, "node_modules", "@drora", "drora-cua");
+    const manifest = readJsonQuiet(path.join(pkgDir, "package.json"));
+    if (manifest) {
+      const target = manifest.exports?.["./broker"];
+      const relative = typeof target === "string" ? target : (target?.import ?? target?.default ?? null);
+      const entry = typeof relative === "string" ? path.join(pkgDir, relative) : null;
+      return { pkgDir, entry, exists: Boolean(entry && fs.existsSync(entry)) };
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return { pkgDir: null, entry: null, exists: false };
+    dir = parent;
+  }
+}
+
 /** 真机段预检：全部在动手之前完成，任何一项不满足都不进入真机执行。 */
-function preflightLive(inputs, archs) {
+function preflightLive(inputs, archs, opts = {}) {
   const fatal = [];
   const warnings = [];
   if (process.platform !== "win32") {
@@ -1591,6 +1704,21 @@ function preflightLive(inputs, archs) {
       `当前工具位于 UNC 共享路径（${PACKAGE_ROOT}）：Electron 宿主会静默空跑 UNC 主脚本；` +
         `请先用 run-win-privileged-matrix.ps1 -StageFrom "${PACKAGE_ROOT}" -OutDir <本地盘目录> -StageOnly 暂存到本地后再运行`,
     );
+  }
+  // 域 9 的 fork 链步骤依赖 @drora/drora-cua/broker 可解析（见 resolveBrokerEntry）；--only 未选中时不预检。
+  const only = opts.only ? new RegExp(opts.only) : null;
+  const forkPlanned = buildLivePlan(archs[0], inputs[archs[0]], { archOutDir: "x", rounds: 20 }).some(
+    (step) => step.id.startsWith("e2e-fork") && (!only || only.test(step.id)),
+  );
+  if (forkPlanned) {
+    const broker = resolveBrokerEntry(PACKAGE_ROOT);
+    if (!broker.exists) {
+      fatal.push(
+        `域 9 的 fork 链步骤需要 @drora/drora-cua/broker（tools/e2e-fork-win.cjs 运行时动态 import），从 ${PACKAGE_ROOT} 逐级向上` +
+          `未解析到可用的 ./broker 入口（${broker.pkgDir ? `包目录 ${broker.pkgDir} 的 exports 或入口文件缺失` : "无 node_modules/@drora/drora-cua"}）。` +
+          `请用 run-win-privileged-matrix.ps1 -StageFrom 暂存完整闭包（含 packages/zcode-cua 与 node_modules 联接）后从暂存副本运行，或用 --only 排除 e2e-fork 步骤`,
+      );
+    }
   }
   let sessionId = null;
   try {
@@ -1689,7 +1817,7 @@ async function main() {
 
   let pre = { fatal: [], warnings: [], sessionId: null };
   if (opts.live) {
-    pre = preflightLive(inputs, archs);
+    pre = preflightLive(inputs, archs, opts);
     summary.sessionId = pre.sessionId;
     for (const warning of pre.warnings) log(`⚠ ${warning}`);
     for (const message of pre.fatal) console.error(`✗ 预检失败: ${message}`);

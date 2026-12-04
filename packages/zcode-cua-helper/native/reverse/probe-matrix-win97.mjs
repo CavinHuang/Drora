@@ -436,14 +436,28 @@ const EXPECT_AX_RESULT = {
 // 记事本编辑区元素句柄链：elementAtPoint(编辑区) → winAxElementFromToken(ref) → …目标调用… → winAxElementRelease。
 // fromToken 每次返回一个独立 AddRef 句柄，末尾必须配对 release，否则常驻宿主每轮泄漏一个元素引用。
 // fixture：elementAtPoint 在编辑区必须命中真实元素，否则该侧无法构造句柄（两侧同未命中 → SKIPPED，单侧 → DIFF）。
-const ELEMENT_FIXTURE = Object.freeze({
-  ok: (vals) => isElementOrNull(vals[0]) && vals[0] !== null,
-});
+// 「记事本编辑区元素」夹具：elementAtPoint 在记事本采样点命中的必须确实是记事本自己进程的元素。
+// 修复（W17 终验第 1 轮）：采样点被别的窗口盖住时（终验实证：资源管理器夹具窗盖住了记事本，两侧先后在
+// explorer.exe 的「Close」按钮 / 「Name」编辑框上做 setFocused / performAction / setValue），先跑的一侧改变了
+// 资源管理器的界面状态，后跑的一侧拿到不同的元素与返回值，形成与被测 addon 无关的假 DIFF。元素的归属进程
+// 与记事本窗口进程不符即判「夹具被遮挡」：两侧同被遮挡 → SKIPPED（未验证），仅一侧 → 会话态分歧记 DIFF。
+// 返回 { ok, why }；why 进入 SKIPPED / DIFF 的 reason，让报告直接指出是谁遮住了采样点。
+const NOTEPAD_EDIT_FIXTURE =
+  (handleRequired) =>
+  (vals, liveFacts) => {
+    const el = vals[0];
+    if (!isElementOrNull(el) || el === null) return { ok: false, why: "real-element" };
+    const notepad = pickLiveFact(liveFacts, "notepadWindow");
+    if (notepad && Number.isInteger(notepad.pid) && el.ownerPid !== notepad.pid) {
+      return { ok: false, why: `occluded(ownerPid=${el.ownerPid},role=${el.role},notepadPid=${notepad.pid})` };
+    }
+    if (handleRequired && !(vals[1]?.ok === true && typeof vals[1]?.element === "bigint")) return { ok: false, why: "handle" };
+    return { ok: true, why: "" };
+  };
+const ELEMENT_FIXTURE = Object.freeze({ ok: NOTEPAD_EDIT_FIXTURE(false) });
 // 需要 BigInt 句柄的链：还要求 winAxElementFromToken 真的签发了句柄，否则目标调用只会拿到 undefined 实参、
 // 两侧同为 TypeError —— 那是探针自己制造的无效调用，不是有效对照。
-const EDIT_FIXTURE = Object.freeze({
-  ok: (vals) => isElementOrNull(vals[0]) && vals[0] !== null && vals[1]?.ok === true && typeof vals[1]?.element === "bigint",
-});
+const EDIT_FIXTURE = Object.freeze({ ok: NOTEPAD_EDIT_FIXTURE(true) });
 // elementAtPoint 仅作为取记事本编辑区元素句柄的前置夹具；setValue 等用例会修改编辑区文本，
 // 导致空白文本（UIA null）与非空文本（string）在两次顺序调用间类型翻转，故仅对本前置步骤裁剪 $.value。
 const EDIT_LOOKUP_COMPARE = Object.freeze({ ...ELEMENT_ROLE_COMPARE, prune: Object.freeze({ "$.value": true }) });
@@ -589,6 +603,13 @@ const SETTLE_CAPTURE_STEP = Object.freeze({
     check: (v) => Boolean(v && v.ok === true && v.format === "png" && isPngBytes(v.data)),
   },
 });
+// 就绪态位置类读数的落稳轮询（引擎 settleStep 消费）：读到的 groups.default.animating === false 才采信。
+// 修复（W17 终验第 1 轮）：ghostMove / ghostHide 的 ±2px 落位不变量原先靠两次全屏截图充当固定等待，而截图耗时
+// 随显示几何变化——3024x1898 下不足 0.6s，官方与我方各失败过一次 invariant_failed；5120x2880 下又足够。覆盖窗 UI
+// 线程空闲时 250ms 才消费一拍命令，首次缓动落位最长约 1.3s，等待必须以「读到落稳」为准。minMs = 400ms 保证命令
+// 已被 UI 线程消费，不会把入队前的旧状态当成落稳。
+const GHOST_SETTLE = Object.freeze({ path: "groups.default.animating", equals: false, minMs: 400, intervalMs: 50, maxMs: 6000 });
+const ghostSettledIsStill = (group) => Boolean(group) && group.placed === true && group.animating === false;
 
 // 闩锁态可用的「落稳等待」步：captureMonitorPngAsync 在 cancelPendingInputHolds 之后立即返回 unavailable（官方 4.0.0 实测 4ms），
 // 改用只读的 enumerateSurfacesForFrame（官方 x64 实测约 100ms/次，不产生输入副作用）；hold 的 key-up 由工作线程异步发出，
@@ -747,28 +768,37 @@ const ghostGroupAt = (state, key) => (state && state.groups && state.groups[key]
 // 取值下标一律按步骤标签查找（本轮曾因手写下标指向截图步而误判官方）。
 const ghostHideMoveCase = ({ label, moveFirst }) => {
   const hidden = moveFirst === true;
+  // 位置类读数一律带 settle 轮询（GHOST_SETTLE）：读到落稳才取数，不再依赖截图耗时充当等待。
   const steps = [
     { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
     ...(moveFirst
       ? [
           { method: "ghostMove", args: [300, 400], expect: RETURN_BOOL(true) },
-          SETTLE_CAPTURE_STEP,
-          SETTLE_CAPTURE_STEP,
-          { label: "ghostState(visible)", method: "ghostState", args: [], compare: GHOST_READY_STATE_COMPARE_MOVING, expect: { kind: "sync_return", check: isGhostState } },
+          {
+            label: "ghostState(visible)",
+            method: "ghostState",
+            args: [],
+            settle: GHOST_SETTLE,
+            compare: GHOST_READY_STATE_COMPARE_MOVING,
+            expect: { kind: "sync_return", check: isGhostState },
+          },
         ]
       : []),
     { label: "ghostHide", args: [], expect: RETURN_BOOL(true) },
     { label: "ghostMove(310,410) after hide", method: "ghostMove", args: [310, 410], expect: RETURN_BOOL(true) },
-    SETTLE_CAPTURE_STEP,
-    SETTLE_CAPTURE_STEP,
     {
       label: "ghostState(after move)",
       method: "ghostState",
       args: [],
+      settle: GHOST_SETTLE,
       compare: GHOST_READY_STATE_COMPARE_MOVING,
       expect: {
         kind: "sync_return",
-        check: (v) => isGhostState(v) && v.shown === !hidden && ghostGroupAt(v, "default")?.shown === !hidden && ghostGroupAt(v, "default")?.placed === true,
+        check: (v) =>
+          isGhostState(v) &&
+          v.shown === !hidden &&
+          ghostGroupAt(v, "default")?.shown === !hidden &&
+          ghostGroupAt(v, "default")?.placed === true,
       },
     },
     { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
@@ -776,19 +806,65 @@ const ghostHideMoveCase = ({ label, moveFirst }) => {
   const after = stepIndex(steps, "ghostState(after move)");
   const invariants = [
     {
-      label: hidden ? "hidden after hide+move, default placed near (310,410)" : "new default group shows after hide-without-groups + move, placed near (310,410)",
+      label: hidden ? "hidden after hide+move, default settled near (310,410)" : "new default group shows after hide-without-groups + move, settled near (310,410)",
       check: (vals) => {
         const st = vals[after];
         const g = ghostGroupAt(st, "default");
-        return st?.shown === !hidden && Boolean(g) && g.shown === !hidden && g.placed === true && isNearPoint(g, 310, 410);
+        return st?.shown === !hidden && ghostSettledIsStill(g) && g.shown === !hidden && isNearPoint(g, 310, 410);
       },
     },
   ];
   if (moveFirst) {
     const visible = stepIndex(steps, "ghostState(visible)");
-    invariants.unshift({ label: "visible before hide", check: (vals) => vals[visible]?.shown === true && ghostGroupAt(vals[visible], "default")?.shown === true });
+    invariants.unshift({
+      label: "visible before hide",
+      check: (vals) => vals[visible]?.shown === true && ghostGroupAt(vals[visible], "default")?.shown === true,
+    });
   }
   return { label, fresh: true, env: GHOST_READY_ENV, compare: GHOST_READY_STATE_COMPARE, invariants, steps };
+};
+
+// 就绪态 ghostMove 落位用例（官方 4.0.0 x64 + arm64 实测）：移动 default 组，落稳后 placed / 颜色 / 无徽章精确，
+// 坐标以 ±2px 容差断言（缓动动画）。取值下标按步骤标签查找；读数带 settle 轮询（GHOST_SETTLE）。
+const ghostMoveSettledCase = () => {
+  const steps = [
+    { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
+    { args: [300, 400], expect: RETURN_BOOL(true) },
+    {
+      label: "ghostState(settled)",
+      method: "ghostState",
+      args: [],
+      settle: GHOST_SETTLE,
+      compare: GHOST_READY_STATE_COMPARE_MOVING,
+      expect: { kind: "sync_return", check: isGhostState },
+    },
+    { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
+    { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
+  ];
+  const settled = stepIndex(steps, "ghostState(settled)");
+  return {
+    label: "ready-default-group-settled",
+    fresh: true,
+    env: GHOST_READY_ENV,
+    compare: GHOST_READY_STATE_COMPARE,
+    invariants: [
+      {
+        label: "default settled near (300,400) with #1F8CFF and no badge",
+        check: (vals) => {
+          const g = ghostGroupAt(vals[settled], "default");
+          return ghostSettledIsStill(g) && isNearPoint(g, 300, 400) && g.fillHex === "#1F8CFF" && g.badgeText === "" && g.multi === false && g.shown === true;
+        },
+      },
+      {
+        label: "only default group after plain move",
+        check: (vals) => {
+          const st = vals[settled];
+          return st?.shown === true && st?.ready === true && st?.sessionCount === 1 && Object.keys(st?.groups ?? {}).join(",") === "default";
+        },
+      },
+    ],
+    steps,
+  };
 };
 
 // 就绪态 ghostSetMultiCursorEnabled（官方 4.0.0 x64 + arm64 实测；复核意见 #2）：命令经 UI 线程翻转 ghostState.multiCursorEnabled。
@@ -1483,11 +1559,14 @@ export const WIN97_SPECS = [
     cases: [
       {
         // 真实 pid：完整快照（app / window / elements 子树）——键集、树长、role / actions / enabled 逐值精确，
-        // pid / window_id / title / bounds / ref 只比类型
+        // pid / window_id / title / bounds / ref 只比类型。
+        // settled：资源管理器是活的第三方夹具，UIA 树随激活 / 首次检视瞬变（W17 终验第 1 轮实测
+        // $.elements[210].actions 在两次顺序抓取间 6→5），每侧采样到相邻两次一致再对齐（settledPair）。
         label: "explorer-pid",
         args: [DYN.explorerPid],
         compare: CAPTURE_COMPARE,
         asyncCapMs: 15000,
+        settled: true,
         singleExpect: { kind: "sync_return", check: isSnapshotOrNull },
       },
       {
@@ -1495,6 +1574,7 @@ export const WIN97_SPECS = [
         args: [DYN.fgPid],
         compare: CAPTURE_COMPARE,
         asyncCapMs: 15000,
+        settled: true,
         singleExpect: { kind: "sync_return", check: isSnapshotOrNull },
       },
       {
@@ -4825,30 +4905,9 @@ export const WIN97_SPECS = [
       { label: "no-args", args: [], compare: {}, singleExpect: RETURN_BOOL(false) },
       { label: "string-x", args: ["x", 1], compare: {}, singleExpect: RETURN_BOOL(false) },
       {
-        // 就绪态：ghostMove 移动 default 组；落稳后 placed / 颜色 / 无徽章精确，坐标以 ±2px 容差断言（缓动动画）
-        label: "ready-default-group-settled",
-        fresh: true,
-        env: GHOST_READY_ENV,
-        compare: GHOST_READY_STATE_COMPARE,
-        invariants: [
-          {
-            label: "default placed near (300,400) with #1F8CFF and no badge",
-            check: (vals) => {
-              const g = ghostGroupAt(vals[4], "default");
-              return Boolean(g) && g.placed === true && isNearPoint(g, 300, 400) && g.fillHex === "#1F8CFF" && g.badgeText === "" && g.multi === false && g.shown === true;
-            },
-          },
-          { label: "only default group after plain move", check: (vals) => vals[4]?.shown === true && vals[4]?.ready === true && vals[4]?.sessionCount === 1 && Object.keys(vals[4]?.groups ?? {}).join(",") === "default" },
-        ],
-        steps: [
-          { method: "ghostInit", args: [], expect: RETURN_BOOL(true) },
-          { args: [300, 400], expect: RETURN_BOOL(true) },
-          SETTLE_CAPTURE_STEP,
-          SETTLE_CAPTURE_STEP,
-          { label: "ghostState(settled)", method: "ghostState", args: [], compare: GHOST_READY_STATE_COMPARE_MOVING, expect: { kind: "sync_return", check: isGhostState } },
-          { method: "ghostHide", args: [], expect: RETURN_BOOL(true) },
-          { method: "ghostSetEnabled", args: [false], expect: RETURN_BOOL(true) },
-        ],
+        // 就绪态：ghostMove 移动 default 组；落稳后 placed / 颜色 / 无徽章精确，坐标以 ±2px 容差断言（缓动动画）。
+        // 读数带 settle 轮询（GHOST_SETTLE）：读到 animating === false 才取数，不再用截图耗时充当固定等待。
+        ...ghostMoveSettledCase(),
       },
     ],
   },
@@ -5123,6 +5182,20 @@ function verifyCatalogIntegrity() {
         if (st.method === "cancelPendingInputHolds" && tc.fresh !== true) badCases.push(`${spec.name}:${tc.label}(latch-step-not-fresh)`);
       }
       if (tc.steps !== undefined && (!Array.isArray(tc.steps) || tc.steps.length === 0)) badCases.push(`${spec.name}:${tc.label}(empty-steps)`);
+      // 稳态采样（settledPair）只适用于无前序引用的单步用例；多步 / 带夹具门控 / 一次性子进程（fresh，调度上
+      // fresh 优先、settled 永远走不到）的用例不得标记
+      if (
+        tc.settled !== undefined &&
+        (tc.settled !== true || tc.steps !== undefined || tc.fixture !== undefined || tc.fresh !== undefined)
+      ) {
+        badCases.push(`${spec.name}:${tc.label}(settled-requires-single-call)`);
+      }
+      // 落稳轮询声明：path 为非空点路径且必须给出目标值 equals
+      for (const st of tc.steps ?? []) {
+        if (st.settle !== undefined && (typeof st.settle?.path !== "string" || st.settle.path === "" || !("equals" in st.settle))) {
+          badCases.push(`${spec.name}:${tc.label}(settle-shape)`);
+        }
+      }
       // invariants 必须是 [{ label, check(vals, liveFacts) }]：写成函数 / 非数组会在运行时才暴露（本轮复核补用例时实际踩到）
       if (tc.invariants !== undefined) {
         if (!Array.isArray(tc.invariants) || tc.invariants.length === 0) badCases.push(`${spec.name}:${tc.label}(invariants-not-array)`);
@@ -5260,6 +5333,7 @@ function pad(str, len) {
 }
 
 // 把用例归一为多步序列：单步用例 = 只含当前函数一步的序列；步内未指定 method 时沿用当前函数
+// settle：落稳轮询声明（引擎 settleStep 消费），须原样透传给引擎。
 function normalizeSteps(spec, tc) {
   const raw = tc.steps ?? [{ args: tc.args ?? [] }];
   return raw.map((s, i) => ({
@@ -5269,6 +5343,7 @@ function normalizeSteps(spec, tc) {
     asyncCapMs: s.asyncCapMs ?? tc.asyncCapMs ?? 5000,
     compare: s.compare,
     expect: s.expect,
+    settle: s.settle,
   }));
 }
 
@@ -5286,6 +5361,48 @@ function typedExcerpt(res) {
   if (!res || res.value === undefined) return undefined;
   const s = JSON.stringify(res.value);
   return s.length > TYPED_EXCERPT ? `${s.slice(0, TYPED_EXCERPT)}…` : s;
+}
+
+/**
+ * 稳态采样（用例标记 settled: true，仅适用于无前序引用的单步用例）：活的第三方夹具（资源管理器）的 UIA 树会随
+ * 激活 / 首次检视瞬变——W17 终验第 1 轮实测 captureApp[foreground-pid] 的 $.elements[210].actions 在两次顺序
+ * 抓取间 6→5。官方与我方先后各抓一次会落在不同瞬态上，出现与被测 addon 无关的假 DIFF。
+ * 每侧连续采样，直到相邻两次按用例 compare 口径一致（上限 settled.maxAttempts，缺省 4），取稳定后的末次样本对齐。
+ * 判定的不对称性与 expectBoth 同理：官方自身始终不稳定 → 夹具抖动、基线不可判，记 SKIPPED（不算我方失败）；
+ * 官方稳定而我方不稳定 → 我方非确定性，记 DIFF。宿主崩溃 / 超时不是抖动，原样交回逐步比对判失败。
+ */
+async function settledPair(engine, steps, opts, tc) {
+  const maxAttempts = Math.max(2, Number(tc.settledMaxAttempts) || 4);
+  const compare = tc.compare ?? {};
+  const sample = async (host) => {
+    // 每次采样走 host.sequence（与 engine.sequence 同一路径解析 {$step} / {$dyn} 实参）：captureApp 的
+    // explorerPid / fgPid 就是 {$dyn}，若用 host.call 直呼会把它当普通值传入、永远采不到真实 pid 的快照。
+    // 单步序列取 steps[0]，与常驻 host.call 的单结果形态一致。
+    const once = async () => {
+      const res = await host.sequence(steps, opts);
+      return steps.length === 1 && res?.ok && Array.isArray(res.steps) ? res.steps[0] : res;
+    };
+    let prev = await once();
+    if (!prev || prev.kind === "crashed" || prev.kind === "timeout") return { res: prev, attempts: 1, stable: true };
+    for (let attempt = 2; attempt <= maxAttempts; attempt += 1) {
+      const cur = await once();
+      if (!cur || cur.kind === "crashed" || cur.kind === "timeout") return { res: cur, attempts: attempt, stable: true };
+      if (compareCallResults(prev, cur, compare).match === true) return { res: cur, attempts: attempt, stable: true };
+      prev = cur;
+    }
+    return { res: prev, attempts: maxAttempts, stable: false };
+  };
+  const official = engine.origHost ? await sample(engine.origHost) : null;
+  const rebuilt = await sample(engine.rebuiltHost);
+  return {
+    orig: official ? official.res : null,
+    rebuilt: rebuilt.res,
+    settled: {
+      maxAttempts,
+      official: official ? { attempts: official.attempts, stable: official.stable } : null,
+      rebuilt: { attempts: rebuilt.attempts, stable: rebuilt.stable },
+    },
+  };
 }
 
 export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
@@ -5324,7 +5441,10 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
   if (tc.env) opts.env = tc.env;
   const usesRefs = steps.some((s) => s.args.some(isPassthroughArg)) || steps.length > 1;
   let pair;
+  // 稳态采样（settled）必须排在 usesRefs 之前：带 {$dyn} 实参的单步用例（captureApp 的 explorerPid / fgPid）
+  // 同样会命中 usesRefs，若后置就永远走不到 settledPair（第 1 轮修复实测即如此，稳态采样形同未启用）。
   if (tc.fresh) pair = await engine.freshSequence(steps, opts);
+  else if (tc.settled === true) pair = await settledPair(engine, steps, opts, tc);
   else if (usesRefs || tc.steps) pair = await engine.sequence(steps, opts);
   else pair = await engine.call(spec.name, steps[0].args ?? [], opts);
   const origSteps = toStepResults(pair.orig, steps);
@@ -5391,20 +5511,28 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
       // 任一步被跳过（动态实参不可得的级联跳过）时夹具无从判定，交由三态跳过逻辑处理
       if (resArr.some((x) => !x || x.kind === "skipped")) return null;
       try {
-        return Boolean(tc.fixture.ok(vals));
-      } catch {
-        return false;
+        // fixture.ok 可返回布尔或 { ok, why }（why = 不成立的原因，如被遮挡时的归属进程）
+        const r = tc.fixture.ok(vals, liveFacts);
+        if (r && typeof r === "object") return { ok: Boolean(r.ok), why: String(r.why ?? "") };
+        return { ok: Boolean(r), why: "" };
+      } catch (e) {
+        return { ok: false, why: String(e?.message ?? e) };
       }
     };
     const fo = fixtureOk(values.official, origSteps);
     const fr = fixtureOk(values.rebuilt, rebuiltSteps);
     const badSides = [
-      ...(fo === false ? ["official"] : []),
-      ...(fr === false ? ["rebuilt"] : []),
+      ...(fo && fo.ok === false ? ["official"] : []),
+      ...(fr && fr.ok === false ? ["rebuilt"] : []),
     ];
-    const anyGood = fo === true || fr === true;
+    const whyOf = (sides) =>
+      sides
+        .map((side) => (side === "official" ? fo.why : fr.why))
+        .filter(Boolean)
+        .join(" | ");
+    const anyGood = (fo && fo.ok === true) || (fr && fr.ok === true);
     if (badSides.length > 0 && !anyGood) {
-      const reason = "fixture_unavailable:real-element";
+      const reason = `fixture_unavailable:${whyOf(badSides) || "real-element"}`;
       return {
         label: tc.label,
         status: "SKIPPED",
@@ -5418,7 +5546,34 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     }
     // 仅一侧夹具不成立（另一侧可构造）→ 会话态分歧，记 DIFF。夹具缺失是根因，覆盖逐步比对留下的
     // value_mismatch 之类表层首因，让报告直接指出「哪一侧没能构造出真实元素」。
-    if (badSides.length > 0) firstFail = `fixture_unavailable(${badSides.join("+")}): real-element`;
+    if (badSides.length > 0) firstFail = `fixture_unavailable(${badSides.join("+")}): ${whyOf(badSides) || "real-element"}`;
+  }
+
+  // 稳态采样结论（settledPair）：官方基线自身不稳 → 未验证（SKIPPED）；我方不稳 → 我方非确定性（DIFF / FAIL）。
+  let settleInfo = null;
+  if (pair.settled) {
+    const so = pair.settled.official;
+    const sr = pair.settled.rebuilt;
+    settleInfo = pair.settled;
+    if (so && so.stable === false) {
+      const reason = `fixture_volatile(official): 连续 ${so.attempts} 次快照互不一致，官方基线自身不稳，无法判定对齐`;
+      return {
+        label: tc.label,
+        status: "SKIPPED",
+        match: null,
+        skipped: true,
+        reason,
+        orig: stepRows[0]?.orig ?? "-",
+        rebuilt: stepRows[0]?.rebuilt ?? "-",
+        steps: stepRows.map((st) => ({ ...st, status: "SKIPPED", match: null, skipped: true, reason })),
+        settled: settleInfo,
+      };
+    }
+    if (sr.stable === false) {
+      // 与上方 fixture_unavailable 同理：稳态采样自身的结论是根因，覆盖逐步比对留下的 value_mismatch 表层首因，
+      // 让报告直接指出「我方连续 N 次快照互不一致」。
+      firstFail = `self_inconsistent(rebuilt): 连续 ${sr.attempts} 次快照互不一致（夹具抖动或我方返回非确定）`;
+    }
   }
 
   // 同一侧的跨步骤判据（consistency / invariants / census）：任一步被跳过或宿主失败时该侧不判
@@ -5524,6 +5679,7 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     steps: stepRows,
   };
   if (tc.census) row.census = censuses;
+  if (settleInfo) row.settled = settleInfo;
   return row;
 }
 

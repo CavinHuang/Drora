@@ -1291,7 +1291,7 @@ const CAPTURE_SCENARIOS = {
               (v) => ({ kind: "promise_resolved", outcome: outcomeSummary(v) }),
               (err) => ({ kind: "promise_rejected", thrown: { name: err?.name, message: String(err?.message).slice(0, 200) } }),
             );
-        jobs.push({ kind, syncMs, promise });
+        jobs.push({ kind, s0, syncMs, promise });
       };
       for (let i = 0; i < 3; i += 1) launch("monitor", () => addon.captureMonitorPngAsync(monitorBounds));
       for (let i = 0; i < 3; i += 1) {
@@ -1299,7 +1299,11 @@ const CAPTURE_SCENARIOS = {
           addon.captureWindowPngVerifiedAsync(root.windowId, root.pid, root.expectedCanonicalBundleId, root.expectedBounds),
         );
       }
-      const calls = await Promise.all(jobs.map(async (j, index) => ({ index, kind: j.kind, syncMs: j.syncMs, ...(await j.promise) })));
+      // 每路保留调用类型 callKind 并补记墙钟时长 ms：返回态的 kind（promise_resolved 等）会覆盖 launch 时的
+      // monitor / window 标签；成功路数随时序变化，两侧可比的是「每路只能是成功或 busy」与最快一路的抓图延迟。
+      const calls = await Promise.all(
+        jobs.map(async (j, index) => ({ index, callKind: j.kind, syncMs: j.syncMs, ms: round1(performance.now() - j.s0), ...(await j.promise) })),
+      );
       // 全部落定后再等两个定时周期：同步阻塞期间一个心跳样本都不会产生，停止前至少落 1 个样本才能把阻塞时长记进 maxLag
       await sleep(30);
       runs.push({ heartbeat: hb.stop(), totalMs: round1(performance.now() - t0), calls });
@@ -2171,21 +2175,56 @@ function buildScenarios(ctx) {
     },
     compare(off, reb) {
       const checks = [];
-      // 官方并发闸门下「哪一路抢到在飞名额」随时序变化（两次真机实测分别 monitor#0 / monitor#1 成功），
-      // 因此只比聚合：成功路数 + 错误码多重集 + 成功路的宽高，不比逐路下标。
+      // 修复（W17 终验第 1 轮）：官方并发闸门是模块级互斥量 + try_lock_for(250ms)，抢不到锁的一路立即返回 busy。
+      // 6 路同时发起时「几路成功」取决于每路抓图耗时与时序（终验 r1 arm64 实测 okCount 2 vs 3、busy 4 vs 3），
+      // 用例名早已声明「哪一路抢到随时序变化不比」，聚合里却仍逐值比较成功路数——那是时序量，不是对齐量。
+      // 可比的不变量：总路数与类型多重集、每路只能是「成功」或 busy（不得出现别的错误码或抛错）、成功路宽高按
+      // 类型一致；成功路数只留 INFO。抓图的快慢另以「最快一路成功抓图耗时」做有界对照（慢的一侧自然成功更少）。
+      const callsOf = (s) => (s.runs ?? []).flatMap((r) => r.calls ?? []);
+      const isBusy = (c) => c?.kind === "promise_resolved" && c.outcome?.ok === false && c.outcome?.error === "busy";
+      const isOk = (c) => c?.kind === "promise_resolved" && c.outcome?.ok === true && Number.isInteger(c.outcome.width) && Number.isInteger(c.outcome.height);
       const shape = (s) => {
-        const calls = (s.runs ?? []).flatMap((r) => r.calls);
-        const okCalls = calls.filter((c) => c.outcome?.ok === true);
-        return {
-          total: calls.length,
-          okCount: okCalls.length,
-          okDims: okCalls.map((c) => [c.outcome.width, c.outcome.height]).sort(),
-          okKinds: okCalls.map((c) => c.kind).sort(),
-          errors: calls.map((c) => c.outcome?.error ?? c.kind).sort(),
-          callKinds: calls.map((c) => c.kind).sort(),
-        };
+        const calls = callsOf(s);
+        const firstDims = {};
+        const violations = [];
+        for (const c of calls) {
+          if (isOk(c)) {
+            const dims = `${c.outcome.width}x${c.outcome.height}`;
+            if (firstDims[c.callKind] && firstDims[c.callKind] !== dims) violations.push(`${c.callKind}#${c.index}:dims=${dims}!=${firstDims[c.callKind]}`);
+            firstDims[c.callKind] = firstDims[c.callKind] ?? dims;
+          } else if (!isBusy(c)) {
+            violations.push(`${c.callKind ?? "?"}#${c.index}:${c.kind}:${c.outcome?.error ?? c.thrown?.message ?? ""}`);
+          }
+        }
+        return { total: calls.length, callKinds: calls.map((c) => c.callKind).sort(), violations };
       };
-      checks.push(checkEqual("6 路并发结果聚合（成功路数 / 错误码多重集 / 成功路宽高与类型；哪一路抢到随时序变化不比）", shape(off), shape(reb)));
+      checks.push(checkEqual("6 路并发结果聚合（总路数 / 类型多重集 / 同侧同类成功路宽高一致 / 每路仅「成功或 busy」；成功路数与哪一路抢到随时序变化不比）", shape(off), shape(reb)));
+      const dimsByKind = (s) => {
+        const out = {};
+        for (const c of callsOf(s).filter(isOk)) out[c.callKind] = out[c.callKind] ?? [c.outcome.width, c.outcome.height];
+        return out;
+      };
+      const dimsO = dimsByKind(off);
+      const dimsR = dimsByKind(reb);
+      const commonKinds = Object.keys(dimsO).filter((k) => k in dimsR);
+      const pickCommon = (d) => Object.fromEntries(commonKinds.map((k) => [k, d[k]]));
+      checks.push(checkEqual("成功路的宽高按类型跨侧一致（仅比较两侧都有成功路的类型）", pickCommon(dimsO), pickCommon(dimsR)));
+      const okCount = (s) => callsOf(s).filter(isOk).length;
+      checks.push(...expectBoth("6 路并发至少 1 路成功（互斥闸门容量 ≥ 1，首个持锁者必然完成）", okCount, (v) => v >= 1, ">=1")(off, reb));
+      const fastestOkMs = (s) => {
+        const ms = callsOf(s).filter(isOk).map((c) => c.ms).filter((v) => typeof v === "number");
+        return ms.length > 0 ? Math.min(...ms) : null;
+      };
+      const fastLimit = round1(Math.max(50, (fastestOkMs(off) ?? 0) * 1.5 + 25));
+      checks.push(
+        checkBounded(
+          "最快一路成功抓图墙钟耗时 ≤ max(50, 官方×1.5+25) ms（成功路的最小耗时，即首个持锁者的纯抓图时间）",
+          fastestOkMs(off),
+          fastestOkMs(reb),
+          fastLimit,
+          fastestOkMs(reb) !== null && fastestOkMs(reb) <= fastLimit,
+        ),
+      );
       const maxLag = (s) => Math.max(0, ...(s.runs ?? []).map((r) => r.heartbeat?.maxLagMs ?? 0));
       const p95 = (s) => Math.max(0, ...(s.runs ?? []).map((r) => r.heartbeat?.p95LagMs ?? 0));
       const maxSync = (s) => Math.max(0, ...(s.runs ?? []).flatMap((r) => r.calls.map((c) => c.syncMs ?? 0)));
@@ -2203,6 +2242,17 @@ function buildScenarios(ctx) {
       const p95Limit = Math.max(50, round1(p95(off) * 1.5 + 10));
       checks.push(checkBounded("并发期间 p95 心跳延迟 ≤ max(50, 官方×1.5+10) ms（蓝图 Layer 1 门禁 p95<50ms）", p95(off), p95(reb), p95Limit, p95(reb) <= p95Limit));
       checks.push(...expectBoth("每路调用 JS 线程同步占用 < 50ms（真 AsyncWorker，不同步跑 WGC）", maxSync, (v) => v < 50, "<50ms")(off, reb));
+      const tally = (s) => {
+        const calls = callsOf(s);
+        const okCalls = calls.filter(isOk);
+        return {
+          ok: okCalls.length,
+          busy: calls.filter(isBusy).length,
+          okByKind: okCalls.map((c) => c.callKind).sort(),
+          fastestOkMs: fastestOkMs(s),
+        };
+      };
+      checks.push(checkInfo("成功 / busy 路数与成功路类型（随时序变化，仅记录不比）", tally(off), tally(reb)));
       checks.push(checkInfo("空载 5ms 心跳最大延迟（校准）", off.idleHeartbeat, reb.idleHeartbeat));
       checks.push(checkInfo("并发期间主线程最大 / p95 心跳延迟（ms）", { max: maxLag(off), p95: p95(off) }, { max: maxLag(reb), p95: p95(reb) }));
       checks.push(checkInfo("每路 JS 线程同步占用（ms，按 monitor×3 / window×3 顺序）", (off.runs ?? [])[0]?.calls.map((c) => c.syncMs), (reb.runs ?? [])[0]?.calls.map((c) => c.syncMs)));
@@ -2270,7 +2320,12 @@ function buildScenarios(ctx) {
         }
         checks.push(checkEqual(`${kind}: 弹窗几何/类名/pid/owner/样式位（两侧各自采集）`, geomOf(o.popup), geomOf(r.popup)));
         checks.push(checkEqual(`${kind}: P（verified 单独抓弹窗）结构`, structuralOf(o.P), structuralOf(r.P)));
-        checks.push(checkEqual(`${kind}: B（复合截图 root+弹窗）结构（captured/gaps 逐值）`, structuralOf(o.B), structuralOf(r.B)));
+        // 修复（W17 终验第 1 轮）：弹窗由两侧各自的宿主进程先后重开，HWND 必然不同；structuralOf 只有传入
+        // popupHwnd 才把 captured/gaps 里的弹窗 window_id 归一为 "<popup>"（下方 INFO 对照早已归一）。此前硬门禁
+        // 漏传，官方 vs 官方也稳定复现 3 条结构 FAIL（除 popup window_id 外逐字段一致），是与被测 addon 无关的假阴性。
+        checks.push(
+          checkEqual(`${kind}: B（复合截图 root+弹窗）结构（captured/gaps 逐值，弹窗 window_id 归一为 <popup>）`, structuralOf(o.B, o.popup?.h), structuralOf(r.B, r.popup?.h)),
+        );
         checks.push(
           checkEqual(`${kind}: 调用期间弹窗存活/可见状态（打开时 / P 后 / B 后 / 关闭后）`, [o.stateOpen, o.stateAfterP, o.stateAfterB, o.stateClosed], [r.stateOpen, r.stateAfterP, r.stateAfterB, r.stateClosed]),
         );
@@ -2301,7 +2356,45 @@ function buildScenarios(ctx) {
           checks.push(
             ...expectBoth(`${kind}: B 的 PNG IHDR = 根窗扩展框宽高 = B.width/height`, (s) => [s.B?.decoded?.width, s.B?.decoded?.height, s.B?.outcome?.width, s.B?.outcome?.height, s.metrics?.popupRectInCanvas], (v) => v[0] === v[2] && v[1] === v[3] && Array.isArray(v[4]), "IHDR==(width,height)")(o, r),
           );
-          checks.push(...expectBoth(`${kind}: 弹窗区相对无弹窗基线差异占比 ≥ 0.2（弹窗像素真实合成）`, (s) => s.metrics?.insideDiffRatio, (v) => typeof v === "number" && v >= 0.2, ">=0.2")(o, r));
+          // 修复（W17 终验第 1 轮）：原门禁写死「弹窗区相对无弹窗基线差异占比 ≥ 0.2」，而官方对真实弹窗实测仅
+          // 0.063–0.15（浅色菜单 / 对话框叠在浅色编辑区上，逐像素差 >16 的像素本就不多），官方自身即违反该阈值
+          // （官方 vs 官方 3 条 OFFICIAL_BASELINE_VIOLATION + 3 条 FAIL 稳定复现）。阈值前提错误，不是对齐差异。
+          // 「弹窗像素真实合成」的可判据是相对量：弹窗区必须有可辨识的变化（≥ 0.03）且明显高于弹窗区外的漂移
+          //（≥ 区外 + 0.03）；两侧合成程度的一致性另由下方有界对照约束。原绝对阈值降为 INFO 留痕。
+          const compositeVisible = (s) => [s.metrics?.insideDiffRatio, s.metrics?.outsideDiffRatio];
+          const compositeVisibleOk = (v) =>
+            typeof v[0] === "number" && v[0] >= 0.03 && v[0] >= (typeof v[1] === "number" ? v[1] : 0) + 0.03;
+          checks.push(
+            ...expectBoth(
+              `${kind}: 弹窗区相对无弹窗基线差异占比 ≥ 0.03 且高于弹窗区外漂移 +0.03（弹窗像素真实合成）`,
+              compositeVisible,
+              compositeVisibleOk,
+              "inside>=0.03, inside>=outside+0.03",
+            )(o, r),
+          );
+          // 两侧合成程度对照：容差取 max(0.05, 官方占比 × 0.6)。菜单项高亮 / 悬停态会令占比在同一种弹窗上
+          // 小幅漂移，逐像素的一致性已由下方「整幅差异 ≤ 0.10」与贴片对齐把关，这里只拦「一侧合成、一侧没合成」。
+          const insideOf = (s) => (typeof s.metrics?.insideDiffRatio === "number" ? s.metrics.insideDiffRatio : null);
+          const insideDelta = insideOf(o) !== null && insideOf(r) !== null ? round3(Math.abs(insideOf(o) - insideOf(r))) : null;
+          const insideTolerance = round3(Math.max(0.05, 0.6 * (insideOf(o) ?? 0)));
+          checks.push(
+            checkBounded(
+              `${kind}: 我方与官方的弹窗区基线差异占比之差 ≤ max(0.05, 官方 × 0.6)（合成程度对齐）`,
+              insideOf(o),
+              insideOf(r),
+              insideTolerance,
+              insideDelta !== null && insideDelta <= insideTolerance,
+            ),
+          );
+          const legacy020 = (s) => ({ insideDiffRatio: insideOf(s), meets020: insideOf(s) !== null && insideOf(s) >= 0.2 });
+          checks.push(
+            checkInfo(
+              `${kind}: [历史阈值留痕] 弹窗区基线差异占比 ≥ 0.2`,
+              legacy020(o),
+              legacy020(r),
+              "W12 初版绝对阈值；官方对真实弹窗实测 0.063–0.15 不满足，仅记录不计判定",
+            ),
+          );
           checks.push(...expectBoth(`${kind}: 弹窗区外相对基线差异占比 ≤ 0.25`, (s) => s.metrics?.outsideDiffRatio, (v) => typeof v === "number" && v <= 0.25, "<=0.25")(o, r));
           if (o.P?.outcome?.ok === true && r.P?.outcome?.ok === true) {
             checks.push(
@@ -3107,6 +3200,17 @@ async function selftest() {
   // 贴片落位偏 1px：在 (x+1,y+1) 处比对时，最佳对齐偏移必须指向 (-1,-1) 而不是 (0,0)
   const shifted = patchAlign(c, patch, { x: patchRect[0] + 1, y: patchRect[1] + 1, w: patchRect[2], h: patchRect[3] });
   expect("patchAlign 1px 落位偏差被识别为 best=(-1,-1)", shifted.best.dx === -1 && shifted.best.dy === -1 && shifted.ratio00 < 1);
+  // W17 修复回归：传入 popupHwnd 时只归一弹窗的 window_id，根窗与其余字段原样保留；不传时不做任何归一
+  const sb = structuralOf(
+    { kind: "promise_resolved", outcome: { ok: true, width: 10, height: 20, captured: [{ window_id: 7, pid: 1 }, { window_id: 99, pid: 1 }], gaps: [] } },
+    99,
+  );
+  expect(
+    "structuralOf 归一弹窗 window_id（根窗不动）",
+    sb.captured[1].window_id === "<popup>" && sb.captured[0].window_id === 7 && sb.captured[0].pid === 1 && sb.ok === true && sb.width === 10,
+  );
+  const sbRaw = structuralOf({ kind: "promise_resolved", outcome: { ok: true, captured: [{ window_id: 99 }], gaps: [] } });
+  expect("structuralOf 未传 popupHwnd 不归一", sbRaw.captured[0].window_id === 99);
   console.log(failed === 0 ? "SELFTEST OK" : `SELFTEST FAILED (${failed})`);
   process.exit(failed === 0 ? 0 : 1);
 }

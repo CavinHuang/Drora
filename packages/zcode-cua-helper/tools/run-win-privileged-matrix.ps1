@@ -51,6 +51,10 @@
   指定本参数即把 verify-win-alignment.mjs 9 域所需的最小闭包（tools/、native/reverse 顶层脚本、
   parity/、baseline 官方 x64 参照物、runtime/cua-helper 清单与入库 addon）复制到
   <OutDir>\stage\zcode-cua-helper\；addon / 官方参照物等数据文件按 UNC 路径加载不受影响。
+  域 9 的 fork 链（tools/e2e-fork-win.cjs 运行时 import @drora/drora-cua/broker）另需同仓 packages/zcode-cua：
+  其 broker 入口的相对导入闭包（顶层 / broker/ / mcp/ / frame-contract/ 的 .js 与 package.json）复制到
+  <OutDir>\stage\zcode-cua\，并建立目录联接 <OutDir>\stage\zcode-cua-helper\node_modules\@drora\drora-cua
+  指向它（无需管理员）。
 .PARAMETER StageOnly
   只暂存并打印后续命令，不登记计划任务（无需管理员）。配合 -StageFrom 使用。
 .PARAMETER InteractiveUser
@@ -203,6 +207,53 @@ function Stage-PackageClosure([string]$Source, [string]$Destination) {
       & $copyFile $relative
     }
   }
+  # 域 9 的 fork 链（tools/e2e-fork-win.cjs）在运行时 `await import("@drora/drora-cua/broker")`：需要同仓的
+  # packages/zcode-cua 及其 node_modules/@drora/drora-cua 链接（pnpm workspace 软链）。修复（W17 终验第 1 轮）：
+  # 此前闭包只含 zcode-cua-helper，暂存后的两条 e2e-fork 步骤 95ms 即 "Cannot find package"。
+  # broker 入口的相对导入闭包只落在 zcode-cua 顶层、broker/、broker/server/ 与 mcp/ 的 .js（无第三方裸包依赖），
+  # 按目录整批带上 .js 与 package.json；upstream/、node_modules/、src/、test/、tools/ 不复制。
+  # 链接用目录联接（junction，无需管理员）：目标是暂存目录内的 zcode-cua，暂存副本因此可整体搬移后自洽。
+  $stageRoot = Split-Path -Parent $Destination
+  $cuaSource = Join-Path (Split-Path -Parent $Source) 'zcode-cua'
+  $cuaDest = Join-Path $stageRoot 'zcode-cua'
+  if (Test-Path -LiteralPath (Join-Path $cuaSource 'package.json') -PathType Leaf) {
+    $cuaCopy = {
+      param([string]$Relative)
+      $src = Join-Path $cuaSource $Relative
+      if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { return }
+      $dst = Join-Path $cuaDest $Relative
+      $parent = Split-Path -Parent $dst
+      if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+      Copy-Item -LiteralPath $src -Destination $dst -Force
+      $script:StagedFiles.Add('..\zcode-cua\' + $Relative)
+    }
+    & $cuaCopy 'package.json'
+    foreach ($file in @(Get-ChildItem -LiteralPath $cuaSource -File)) {
+      if ($file.Extension -eq '.js') { & $cuaCopy $file.Name }
+    }
+    foreach ($tree in @('broker', 'mcp', 'frame-contract')) {
+      $treeDir = Join-Path $cuaSource $tree
+      if (-not (Test-Path -LiteralPath $treeDir -PathType Container)) { continue }
+      foreach ($file in @(Get-ChildItem -LiteralPath $treeDir -File -Recurse)) {
+        if ($file.Extension -eq '.js') {
+          & $cuaCopy ($tree + '\' + $file.FullName.Substring($treeDir.Length).TrimStart('\'))
+        }
+      }
+    }
+    $junction = Join-Path $Destination 'node_modules\@drora\drora-cua'
+    $junctionParent = Split-Path -Parent $junction
+    if (-not (Test-Path -LiteralPath $junctionParent)) { New-Item -ItemType Directory -Path $junctionParent -Force | Out-Null }
+    # 已存在（重复暂存）时只解除联接本身：[IO.Directory]::Delete 对重解析点不递归，不会动到目标内容。
+    if (Test-Path -LiteralPath $junction) { [void][System.IO.Directory]::Delete($junction) }
+    New-Item -ItemType Junction -Path $junction -Value $cuaDest | Out-Null
+    $script:StagedBrokerEntry = Join-Path $junction 'broker.js'
+    if (-not (Test-Path -LiteralPath $script:StagedBrokerEntry -PathType Leaf)) {
+      Write-Output ("WARN 暂存的 @drora/drora-cua 缺少 ./broker 入口: $cuaSource（验收器域 9 的 e2e-fork 步骤预检会失败）")
+    }
+  } else {
+    $script:StagedBrokerEntry = $null
+    Write-Output ("WARN 未找到同仓的 packages/zcode-cua（$cuaSource）：未暂存 @drora/drora-cua，验收器域 9 的 e2e-fork 步骤需在带 node_modules 的副本中运行")
+  }
   return $script:StagedFiles.Count
 }
 
@@ -252,6 +303,7 @@ $OutDir = $script:OutDir
 # 探针目录在 UNC 共享上 → 暂存闭包到本地；显式 -StageFrom 时始终暂存。
 $script:StageDir = $null
 $script:StagedCount = 0
+$script:StagedBrokerEntry = $null
 if ($StageFrom) {
   $script:StageDir = Join-Path $OutDir 'stage\zcode-cua-helper'
   $script:StagedCount = Stage-PackageClosure $StageFrom $script:StageDir
@@ -271,8 +323,11 @@ $StartupProbe = Join-Path $ProbeRoot 'probe-win-startup-state.mjs'
 if (-not (Test-Path -LiteralPath $StartupProbe)) { Stop-Fatal "找不到 probe-win-startup-state.mjs: $StartupProbe（可用 -ProbeRoot 指定）" }
 if ($StageOnly) {
   Write-Output "STAGED $($script:StagedCount) files -> $script:StageDir"
+  if ($script:StagedBrokerEntry) {
+    Write-Output ("BROKER_ENTRY_OK " + $script:StagedBrokerEntry + "（域 9 e2e-fork 链所需的 @drora/drora-cua/broker 已随闭包暂存并建立 node_modules 联接）")
+  }
   $verifier = Join-Path $script:StageDir 'tools\verify-win-alignment.mjs'
-  Write-Output '后续（在交互桌面 Session 1 的普通 shell 中，先 set ELECTRON_RUN_AS_NODE=1）:'
+  Write-Output '后续（在交互桌面 Session 1 的普通 shell 中，先 set ELECTRON_RUN_AS_NODE=1）：'
   Write-Output ('  "<arm64 宿主 ZCode.exe>" "' + $verifier + '" --live --arch=arm64 --electron-arm64 "<arm64 宿主>" --orig-arm64 "<官方 arm64 ax_native.node>" --out "' + (Join-Path $OutDir 'verify-arm64') + '"')
   Write-Output ('  "<x64 宿主 ZCode.exe>" "' + $verifier + '" --live --arch=x64 --electron-x64 "<x64 宿主>" --orig-x64 "<官方 x64 ax_native.node>" --out "' + (Join-Path $OutDir 'verify-x64') + '"')
   Write-Output '  （--static-only 可在任意会话执行；x64 官方参照物缺省取暂存副本的 native/reverse/baseline/official-4.0.0-win-x64.node）'
@@ -906,6 +961,7 @@ $summary = [ordered]@{
   probeRoot = $ProbeRoot
   stageDir = $script:StageDir
   stagedFiles = $script:StagedCount
+  stagedBrokerEntry = $script:StagedBrokerEntry
   session0MinKeys = $Session0MinKeys
   highMinKeys = $HighMinKeys
   skipSession0 = [bool]$SkipSession0

@@ -48,7 +48,9 @@ import {
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const PROBE = "probe-win-surface-host-matrix";
-const PROBE_VERSION = 1;
+// 报告结构版本：2 = 场景状态新增 PARTIAL，summary 新增 partial / skippedChecks / skippedCheckIds（W17 补验复核第 1 条）。
+// 读报告时可据此区分「check 级 SKIPPED 会被静默吞掉」的旧版报告与新版报告。
+const PROBE_VERSION = 2;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round1 = (n) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n * 10) / 10 : n);
@@ -140,6 +142,70 @@ export function summarizeChecks(checks) {
     officialBaselineViolations: viol,
     info: checks.length - hard.length,
   };
+}
+
+const isHardCheck = (c) => c.status === "PASS" || c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION";
+
+/**
+ * check 级「未验证」行（W17 补验复核第 1 条）。
+ * 修复依据：夹具未成立时各 compare 分支只写一条 `status: INFO, note: SKIPPED` 的行并跳过该状态块，被跳过的硬检查
+ * 不会出现在 checks 里；`summary.skipped` 只数场景级 SKIPPED、`summary.info` 只数 status===INFO，于是 M3 模态块的
+ * 7 项硬检查消失后报告仍是「4/4 场景 PASS、200/200 checks、覆盖率完整」。这样的行统一在这里判定：
+ *   · status === "SKIPPED"；
+ *   · note 以 "SKIPPED" 开头（compare 分支的 "SKIPPED"，以及 expectBoth 就绪门写出的 "SKIPPED: 前置夹具未成立"）。
+ */
+export function isSkippedCheck(check) {
+  if (!check || typeof check !== "object") return false;
+  if (check.status === "SKIPPED") return true;
+  return typeof check.note === "string" && check.note.startsWith("SKIPPED");
+}
+
+/**
+ * 场景结论（纯函数，主流程 / 自测 / 回归测试共用）。
+ * 修复依据（W17 补验复核第 1 条）：原先只按「已产生的硬检查」定状态，夹具未成立的场景只要还有别的硬检查通过就记 PASS，
+ * 掩盖了未执行的检查项。现在：有硬检查失败 → FAIL；没有任何硬检查 → SKIPPED；存在 check 级 SKIPPED → PARTIAL；
+ * 否则 PASS。PASS 从此只表示「本场景的检查项全部执行且通过」。PARTIAL / SKIPPED 不改变探针退出码（未验证不是失败），
+ * 是否判失败由验收器的覆盖口径决定（verify-win-alignment 对 skippedChecks > 0 计覆盖缺口）。
+ */
+export function scenarioVerdict(checks) {
+  const list = Array.isArray(checks) ? checks : [];
+  const hard = list.filter((c) => c && (c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION"));
+  const skippedChecks = list.filter(isSkippedCheck).length;
+  let status;
+  if (hard.length > 0) status = "FAIL";
+  else if (!list.some(isHardCheck)) status = "SKIPPED";
+  else status = skippedChecks > 0 ? "PARTIAL" : "PASS";
+  return { status, reason: hard[0]?.id ?? "", skippedChecks };
+}
+
+/**
+ * 汇总（纯函数）：在既有字段之外给出 partial（PARTIAL 场景数）、skippedChecks（全部场景的 check 级 SKIPPED 行数）与
+ * skippedCheckIds（被跳过的检查项「场景 id: 检查项 id」，最多 8 条），验收器读 skippedChecks 计覆盖缺口。
+ * 恒等式：pass + partial + fail + skipped + setupFailed === scenarios。
+ */
+export function summarizeScenarioRows(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const count = (status) => list.filter((r) => r.status === status).length;
+  const checksAll = list.flatMap((r) => r.checks ?? []);
+  const skippedRows = list.flatMap((r) => (r.checks ?? []).filter(isSkippedCheck).map((c) => `${r.id}: ${c.id ?? "(无 id)"}`));
+  const summary = {
+    scenarios: list.length,
+    pass: count("PASS"),
+    partial: count("PARTIAL"),
+    fail: count("FAIL"),
+    skipped: count("SKIPPED"),
+    setupFailed: count("SETUP_FAILED"),
+    checksTotal: checksAll.filter(isHardCheck).length,
+    checksPass: checksAll.filter((c) => c.status === "PASS").length,
+    checksFail: checksAll.filter((c) => c.status === "FAIL").length,
+    officialBaselineViolations: checksAll.filter((c) => c.status === "OFFICIAL_BASELINE_VIOLATION").length,
+    info: checksAll.filter((c) => c.status === "INFO").length,
+    skippedChecks: skippedRows.length,
+    skippedCheckIds: skippedRows.slice(0, 8),
+  };
+  summary.aligned = summary.checksFail === 0 && summary.checksPass > 0 && summary.setupFailed === 0 && summary.fail === 0;
+  summary.verified = summary.checksPass > 0;
+  return summary;
 }
 
 // =============================================================================
@@ -1505,12 +1571,24 @@ async function runHelperState({ host, targets, H, state }) {
     const m = await targets.startModal();
     const dlg = m.dialog || (await targets.modalDialog())?.dialog || 0;
     out.modal = { owner: m.owner, dialog: dlg, error: m.error };
+    // 前置就绪门（W17 第 2 轮终验定因）：StartModal 只等到 FindDialogOnThread 找到 #32770 句柄就返回，此时对话框
+    // 可能「已创建、未显示」。终验实证——官方侧的 enumerateSurfacesForFrame 把对话框放进 filtered，原因
+    // mandatory:invisible，而随后的中性描述与 frameWindowContext(对话框) 都已是 visible: true：这是探针调用早于
+    // 前置成立的瞬态，不是被测缺陷。这里用中性来源（夹具辅助进程的 describe = Win32 IsWindowVisible /
+    // IsWindowEnabled）等到「对话框可见 且 owner 已被禁用」才调两侧；两侧各自的被测调用仍只有一次，不做任何重读。
+    if (dlg && !out.modal.error) {
+      const ready = await waitForModalReady(targets, m.owner, dlg);
+      out.modal.ready = { polls: ready.polls, waitedMs: ready.waitedMs, first: ready.first };
+      if (!ready.ok) out.modal.error = `modal-not-ready: ${ready.reason}`;
+    }
     try {
-      out.surfaces = await callAddon(host, "enumerateSurfacesForFrame", [targets.info.pid, m.owner]);
-      out.ctxOwner = await callAddon(host, "frameWindowContext", [m.owner]);
-      if (dlg) out.ctxDialog = await callAddon(host, "frameWindowContext", [dlg]);
-      out.zorder = await targets.zorder();
-      out.described = await targets.describe(collectHwnds(out.surfaces.value, out.ctxOwner.value, out.ctxDialog?.value));
+      if (!out.modal.error) {
+        out.surfaces = await callAddon(host, "enumerateSurfacesForFrame", [targets.info.pid, m.owner]);
+        out.ctxOwner = await callAddon(host, "frameWindowContext", [m.owner]);
+        if (dlg) out.ctxDialog = await callAddon(host, "frameWindowContext", [dlg]);
+        out.zorder = await targets.zorder();
+        out.described = await targets.describe(collectHwnds(out.surfaces.value, out.ctxOwner.value, out.ctxDialog?.value));
+      }
     } finally {
       if (dlg) await targets.closeWindow(dlg);
       await waitForModalGone(targets);
@@ -1520,6 +1598,46 @@ async function runHelperState({ host, targets, H, state }) {
   out.zorder = await targets.zorder();
   out.described = await targets.describe(collectHwnds(out.surfaces.value, out.ctxRoot.value));
   return out;
+}
+
+/**
+ * 模态对话框就绪（中性来源）：对话框 IsWindowVisible 且 owner IsWindowEnabled == false（模态循环已禁用 owner）。
+ * 上限 timeoutMs；首采样的状态与轮询次数返回给调用方写入报告备查（首采样即为未显示，即证明瞬态真实存在）。
+ * 导出仅供回归测试（test/probe-win-surface-host-matrix-ready.node-test.mjs）用假夹具回放「已创建未显示」瞬态。
+ */
+export async function waitForModalReady(targets, owner, dialog, timeoutMs = 3000) {
+  const t0 = Date.now();
+  let polls = 0;
+  let first = null;
+  let last = null;
+  let describeError = null;
+  do {
+    let windows = [];
+    try {
+      windows = await targets.describe([owner, dialog]);
+      describeError = null;
+    } catch (err) {
+      // 辅助进程单次应答失败不等于夹具失败：记下原因后继续轮询，到上限仍未就绪再按「夹具未成立」处理并带上原因。
+      describeError = String(err?.message ?? err);
+    }
+    const dlg = windows.find((w) => w.h === dialog);
+    const own = windows.find((w) => w.h === owner);
+    polls += 1;
+    last = { dialogVisible: dlg?.visible === true, ownerDisabled: own?.enabled === false };
+    if (!first) first = last;
+    if (last.dialogVisible && last.ownerDisabled) return { ok: true, polls, waitedMs: Date.now() - t0, first };
+    if (dlg && dlg.isWindow === false) return { ok: false, reason: "对话框窗口在就绪前已消失", polls, waitedMs: Date.now() - t0, first };
+    await sleep(25);
+  } while (Date.now() - t0 < timeoutMs);
+  return {
+    ok: false,
+    reason:
+      `${timeoutMs}ms 内未同时满足「对话框可见 且 owner 已禁用」（最后一次采样 dialogVisible=${last?.dialogVisible} ownerDisabled=${last?.ownerDisabled}）` +
+      (describeError ? `；夹具辅助进程 describe 报错: ${describeError}` : ""),
+    polls,
+    waitedMs: Date.now() - t0,
+    first,
+  };
 }
 
 async function waitForModalGone(targets, timeoutMs = 5000) {
@@ -1532,10 +1650,13 @@ async function waitForModalGone(targets, timeoutMs = 5000) {
   return false;
 }
 
-function buildScenarios(ctx) {
+// 导出供回归测试直接驱动 M3 的 compare（「模态未就绪 + 装饰链正常」必须得到 PARTIAL 并被验收器判缺口）。
+export function buildScenarios(ctx) {
   const { tool, targets, H, np, opTimeoutMs } = ctx;
   const eqFor = (single) => (id, o, r, note = null, info = null) =>
     single ? checkInfo(`${id}（单边模式未做双端比对）`, null, null, note) : checkEqual(id, o, r, note, info);
+  // 夹具未成立时写入的 check 级「未验证」行：status INFO + note SKIPPED。它表示「本状态块的检查项整体没有执行」，
+  // 由 isSkippedCheck / scenarioVerdict 计入 skippedChecks 并把场景记 PARTIAL，不再因别的检查项通过而记 PASS。
   const rowFor = (sideName, id, status, official, rebuilt, note = null) => ({ id, kind: "equal", status, side: sideName, official, rebuilt, ...(note ? { note } : {}) });
   return [
     {
@@ -1764,7 +1885,15 @@ function buildScenarios(ctx) {
         for (const state of ["decorations", "modal"]) {
           const o = single ? null : off.states?.[state];
           const r = reb.states?.[state];
-          if ((!single && !o) || !r || (state === "modal" && (!r.modal?.dialog || (!single && !o.modal?.dialog)))) {
+          // 夹具未成立：对话框句柄缺失、辅助进程报错，或就绪门未放行（modal-not-ready：超时 / 对话框消失 / describe 持续失败）。
+          // 不调被测，本状态块的硬检查整体不产生，只留下面这条 check 级 SKIPPED 行——场景因此记 PARTIAL（不再是 PASS），
+          // summary.skippedChecks 计数，验收器对 skippedChecks > 0 计覆盖缺口（--require-full-coverage 判失败）。
+          if (
+            (!single && !o) ||
+            !r ||
+            (state === "modal" &&
+              (!r.modal?.dialog || (!single && !o.modal?.dialog) || Boolean(r.modal?.error) || (!single && Boolean(o.modal?.error))))
+          ) {
             checks.push(rowFor("both", `M3 ${state}：夹具未成立`, "INFO", o?.modal ?? null, r?.modal ?? null, "SKIPPED"));
             continue;
           }
@@ -1814,7 +1943,13 @@ function buildScenarios(ctx) {
                 "owner disabled & !is_modal, dialog is_modal & visible",
               ),
             );
-            checks.push(checkInfo("M3 模态对话框：上下文原始值", { official: single ? null : { owner: o.ctxOwner.value ?? null, dialog: o.ctxDialog?.value ?? null }, rebuilt: { owner: r.ctxOwner.value ?? null, dialog: r.ctxDialog?.value ?? null } }));
+            // 就绪门信息（首采样状态 / 轮询次数 / 等待时长）随原始值一并留痕：首采样 dialogVisible=false 即瞬态实证
+            checks.push(
+              checkInfo("M3 模态对话框：上下文原始值", {
+                official: single ? null : { owner: o.ctxOwner.value ?? null, dialog: o.ctxDialog?.value ?? null, ready: o.modal.ready ?? null },
+                rebuilt: { owner: r.ctxOwner.value ?? null, dialog: r.ctxDialog?.value ?? null, ready: r.modal.ready ?? null },
+              }),
+            );
           }
         }
         return checks;
@@ -1936,6 +2071,31 @@ export function selftest() {
   assert(rowsSingle.length === 1 && rowsSingle[0].side === "rebuilt" && rowsSingle[0].status === "FAIL", "expectBoth single mode evaluates only the rebuilt side");
   const rowsNotReady = expectBoth("t", (s) => s.v, (v) => v === 1, "1", () => false)({ v: 2 }, { v: 2 });
   assert(rowsNotReady.every((x) => x.status === "INFO"), "expectBoth records INFO when the fixture is not ready");
+  // 7. check 级 SKIPPED 与场景结论（W17 补验复核第 1 条）：夹具未成立而未执行的检查项不得再让场景记 PASS
+  assert(isSkippedCheck({ status: "INFO", note: "SKIPPED" }) && isSkippedCheck({ status: "SKIPPED" }), "isSkippedCheck accepts status SKIPPED and note SKIPPED");
+  assert(isSkippedCheck(rowsNotReady[0]) && rowsNotReady[0].note.startsWith("SKIPPED"), "isSkippedCheck accepts the expectBoth readiness-gate row");
+  assert(!isSkippedCheck({ status: "INFO", note: "官方是否以 yChrome_WidgetWin_ 前缀参与判定以实测为准" }) && !isSkippedCheck({ status: "INFO" }), "isSkippedCheck leaves record-only INFO rows alone");
+  const passRow = { status: "PASS" };
+  assert(scenarioVerdict([passRow, { status: "INFO" }]).status === "PASS", "scenarioVerdict: all hard checks executed and passing -> PASS");
+  assert(scenarioVerdict([{ status: "PASS" }, { status: "FAIL" }, { status: "INFO", note: "SKIPPED" }]).status === "FAIL", "scenarioVerdict: a hard failure wins over skipped checks");
+  assert(scenarioVerdict([{ status: "INFO", note: "SKIPPED" }]).status === "SKIPPED", "scenarioVerdict: nothing executed -> SKIPPED");
+  const partial = scenarioVerdict([passRow, passRow, { status: "INFO", note: "SKIPPED" }]);
+  assert(partial.status === "PARTIAL" && partial.skippedChecks === 1, "scenarioVerdict: skipped checks among passing hard checks -> PARTIAL");
+  const summarized = summarizeScenarioRows([
+    { id: "a", status: "PASS", checks: [{ status: "PASS" }] },
+    { id: "b", status: "PARTIAL", checks: [{ status: "PASS" }, { status: "INFO", note: "SKIPPED" }] },
+    { id: "c", status: "SKIPPED", checks: [{ status: "SKIPPED" }] },
+    { id: "d", status: "SETUP_FAILED", checks: [] },
+    { id: "e", status: "FAIL", checks: [{ status: "FAIL" }] },
+  ]);
+  assert(
+    summarized.pass === 1 && summarized.partial === 1 && summarized.fail === 1 && summarized.skipped === 1 && summarized.setupFailed === 1 && summarized.scenarios === 5,
+    "summarizeScenarioRows keeps pass + partial + fail + skipped + setupFailed === scenarios",
+  );
+  assert(
+    summarized.skippedChecks === 2 && same(summarized.skippedCheckIds, ["b: (无 id)", "c: (无 id)"]) && summarized.checksTotal === 3 && summarized.checksPass === 2,
+    "summarizeScenarioRows counts every check-level SKIPPED row across scenarios",
+  );
   console.log("SELFTEST OK");
 }
 
@@ -2080,12 +2240,21 @@ async function runMain(opts) {
         } catch (err) {
           checks = [{ id: "compare", kind: "equal", status: "FAIL", side: "both", reason: String(err?.stack ?? err).slice(0, 600) }];
         }
-        const hard = checks.filter((c) => c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION");
-        const executed = checks.filter((c) => c.status === "PASS" || c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION");
-        status = hard.length > 0 ? "FAIL" : executed.length > 0 ? "PASS" : "SKIPPED";
-        reason = hard[0]?.id ?? "";
+        // 场景结论集中在 scenarioVerdict：有 check 级 SKIPPED（夹具未成立而未执行的检查项）时记 PARTIAL，不再记 PASS
+        ({ status, reason } = scenarioVerdict(checks));
       }
-      rows.push({ id: sc.id, title: sc.title, status, reason, attempts: pair.meta?.attempts ?? null, checks, official: off, rebuilt: reb, ms: Date.now() - t0 });
+      rows.push({
+        id: sc.id,
+        title: sc.title,
+        status,
+        reason,
+        attempts: pair.meta?.attempts ?? null,
+        skippedChecks: checks.filter(isSkippedCheck).length,
+        checks,
+        official: off,
+        rebuilt: reb,
+        ms: Date.now() - t0,
+      });
     }
     if (missingVisible.length > 0) notes.push(`合成窗在桌面上不可见（classify 仍按类名判定，Surface 夹具可能缺席）: ${missingVisible.join(",")}`);
   } catch (err) {
@@ -2133,6 +2302,7 @@ async function runMain(opts) {
     title: "零残留：合成靶窗 / 阻塞线程 / 模态框 / 记事本全部关闭后桌面无残留",
     status: m4Status,
     reason: m4Status === "FAIL" ? `residue=${residueCount}` : "",
+    skippedChecks: m4Status === "SKIPPED" ? 1 : 0,
     checks: [
       {
         id: "零残留：桌面无 W14Probe / DroraProbe 靶窗与记事本窗口",
@@ -2147,22 +2317,8 @@ async function runMain(opts) {
     cleanup: cleanupReport,
   });
 
-  const checksAll = rows.flatMap((r) => r.checks ?? []);
-  const summary = {
-    mode,
-    scenarios: rows.length,
-    pass: rows.filter((r) => r.status === "PASS").length,
-    fail: rows.filter((r) => r.status === "FAIL").length,
-    skipped: rows.filter((r) => r.status === "SKIPPED").length,
-    setupFailed: rows.filter((r) => r.status === "SETUP_FAILED").length,
-    checksTotal: checksAll.filter((c) => c.status === "PASS" || c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION").length,
-    checksPass: checksAll.filter((c) => c.status === "PASS").length,
-    checksFail: checksAll.filter((c) => c.status === "FAIL").length,
-    officialBaselineViolations: checksAll.filter((c) => c.status === "OFFICIAL_BASELINE_VIOLATION").length,
-    info: checksAll.filter((c) => c.status === "INFO").length,
-  };
-  summary.aligned = summary.checksFail === 0 && summary.checksPass > 0 && summary.setupFailed === 0 && summary.fail === 0;
-  summary.verified = summary.checksPass > 0;
+  // 汇总字段与恒等式见 summarizeScenarioRows：skippedChecks / partial 是验收器覆盖口径的输入。
+  const summary = summarizeScenarioRows(rows);
 
   const report = {
     probe: PROBE,
@@ -2197,6 +2353,9 @@ async function runMain(opts) {
       if (c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION") {
         const tag = c.status === "OFFICIAL_BASELINE_VIOLATION" ? "OFFICIAL≠" : "FAIL     ";
         console.log(`  ${tag} [${c.side}] ${c.id} :: official=${JSON.stringify(c.official)?.slice(0, 200)} rebuilt=${JSON.stringify(c.rebuilt)?.slice(0, 200)}`);
+      } else if (isSkippedCheck(c)) {
+        // 未执行的检查项逐条列出：控制台读者不必翻 JSON 就能看到哪些断言没有发生
+        console.log(`  SKIPPED   [${c.side}] ${c.id}${c.note ? `（${c.note}）` : ""}`);
       }
     }
     if (r.reason) console.log(`  reason: ${r.reason}`);
@@ -2204,8 +2363,9 @@ async function runMain(opts) {
   for (const n of notes) console.log(`note: ${n}`);
   console.log(`cleanup  : ${JSON.stringify(cleanupReport)}`);
   console.log(
-    `\n汇总: ${summary.pass} PASS, ${summary.fail} FAIL, ${summary.skipped} SKIPPED, ${summary.setupFailed} SETUP_FAILED; ` +
-      `checks ${summary.checksPass}/${summary.checksTotal} PASS (${summary.checksFail} FAIL, ${summary.officialBaselineViolations} 官方基线违反, ${summary.info} INFO); aligned=${summary.aligned}`,
+    `\n汇总: ${summary.pass} PASS, ${summary.partial} PARTIAL, ${summary.fail} FAIL, ${summary.skipped} SKIPPED, ${summary.setupFailed} SETUP_FAILED; ` +
+      `checks ${summary.checksPass}/${summary.checksTotal} PASS (${summary.checksFail} FAIL, ${summary.officialBaselineViolations} 官方基线违反, ${summary.info} INFO); ` +
+      `check 级 SKIPPED ${summary.skippedChecks}${summary.skippedChecks > 0 ? `（${summary.skippedCheckIds.join(" | ")}）` : ""}; aligned=${summary.aligned}`,
   );
   if (opts.out) console.log(`JSON 报告已写入: ${path.resolve(opts.out)}`);
   if (summary.setupFailed > 0 || summary.checksFail > 0 || summary.officialBaselineViolations > 0 || summary.fail > 0) process.exit(1);

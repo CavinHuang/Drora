@@ -44,9 +44,20 @@
  *     与目标架构不符时预检即失败，不会带着错配的宿主跑出一份「两侧同样 bootError」的假绿报告。
  *   - 退出码：0 = 全部通过；1 = 任一静态检查 / 真机域失败（或 --require-full-coverage 下覆盖不完整）；
  *     2 = 用法 / 预检致命错误。跳过（SKIPPED）不算失败，但如实计入覆盖率并在验收表标出。
- *   - 夹具拉起顺序：资源管理器窗口 → 最小化窗口 → 记事本（最后出现、叠在最上层），随后校验记事本采样点
- *     （probe-matrix-win97 realWindowCenter）最上层确实是记事本，被遮挡则提升 Z 序后复查；仍未置顶时 W14
- *     真实元素用例由探针按「夹具被遮挡」记 SKIPPED（覆盖率缺口），不会在别人的窗口上得出假 DIFF / 假 MATCH。
+ *   - 覆盖率口径：win97 的用例级 / 步级 SKIPPED（casesSkipped 或 stepsSkipped > 0）都计入覆盖缺口，验收表写明
+ *     「用例 已执行/总数」与跳过原因分类；带 --require-full-coverage 时据此判失败，不带时只标「覆盖率: 不完整」。
+ *     导出级「97/97 MATCH」不代表用例全部执行（W17 第 2 轮终验：503/515 已执行却报覆盖率完整）。
+ *     win97 报告缺用例级 / 步级执行汇总字段时同样计缺口（无法证明用例全部执行，fail-closed）。
+ *   - 探针口径（W12–W16 六个探针，kind=probe）：场景级 SKIPPED 与 check 级 SKIPPED 都计入覆盖缺口。check 级 SKIPPED =
+ *     夹具未成立而未执行的断言（status SKIPPED / note 以 SKIPPED 开头 / W12 的「未验证」「对双方跳过」INFO 行），
+ *     验收器直接扫描 scenarios[].checks[] 明细，不依赖探针汇总；明细条数与 summary.scenarios 不符判「无证据」。
+ *   - 夹具拉起顺序：资源管理器窗口 → 最小化窗口 → 等前台稳定 → 记事本（最后出现、叠在最上层），随后校验记事本
+ *     采样点（probe-matrix-win97 realWindowCenter，只取记事本窗口）最上层确实是记事本；被遮挡则做不依赖前台权限的
+ *     TOPMOST→NOTOPMOST 往返置顶并复核（最多 4 轮）。仍未置顶时报告显式写出遮挡者栈并计入 fixture_occluded
+ *     覆盖缺口，W14 真实元素用例由探针记 SKIPPED，不会在别人的窗口上得出假 DIFF / 假 MATCH。记事本窗口没出现时
+ *     计入 fixture_missing 覆盖缺口（探针不回退到资源管理器 / 普通窗口，用例跳过、不记 MATCH）。
+ *   - 覆盖率行的范围：--only 只跑子集、或有计划内步骤没执行时，覆盖率行带「仅覆盖已执行步骤 <arch> N/M」注记，
+ *     summary.json 记 planScope；「覆盖率: 完整」只对已执行的步骤成立。
  *   - 域 9 的 fork 链步骤（tools/e2e-fork-win.cjs）要求 @drora/drora-cua/broker 可从本包解析：预检即校验，
  *     暂存闭包须含 packages/zcode-cua 与 node_modules/@drora/drora-cua 联接
  *     （run-win-privileged-matrix.ps1 -StageFrom 的闭包已包含）。
@@ -138,7 +149,7 @@ const HELP = `用法: node verify-win-alignment.mjs [选项]
   --settle-seconds <n>         段间等待残留探针进程退出的上限（缺省 30）
   --no-desktop-reset           关闭段间夹具清理（只结束本次运行新出现的探针 / 记事本 / 设置进程与新开的资源管理器窗口）
   --no-fixtures                不为 win97 拉起夹具窗口（记事本 / 最小化窗口 / 资源管理器窗口）
-  --require-full-coverage      win97 或 W12–W16 探针出现 SKIPPED 时判失败
+  --require-full-coverage      win97（含用例级 / 步级 SKIPPED、夹具遮挡）或 W12–W16 探针出现 SKIPPED 时判失败
   --only <regex>               只跑 id 命中正则的真机步骤
 `;
 
@@ -670,6 +681,8 @@ public struct POINT { public int X; public int Y; }
 [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
 [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder sb, int n);
 public delegate bool EnumProc(IntPtr h, IntPtr l);
 '@
 Add-Type -Namespace DroraWinVerify -Name U -MemberDefinition $sig
@@ -734,42 +747,137 @@ if ($op -eq 'wait') {
   ConvertTo-Json -Compress -InputObject @{ op = 'wait'; explorer = $explorer.Count; iconic = $iconic.Count; notepad = $notepad.Count }
   exit 0
 }
+if ($op -eq 'fgsettle') {
+  # 前台稳定门（夹具就位前的确定性前置）：资源管理器窗口出现后还会在完成首帧导航时自我激活一次，若这次激活
+  # 发生在记事本出现之后，就会把记事本压在下面（W17 第 2 轮终验实证：遮挡者就是夹具资源管理器窗口且为前台）。
+  # 这里等到前台窗口连续稳定 >= 1200ms（上限 10000ms）才放行，让这次激活先发生完。
+  $need = 1200; $max = 10000
+  $t0 = Get-Date; $since = $t0; $last = [IntPtr]::Zero; $changes = 0
+  do {
+    $fg = [DroraWinVerify.U]::GetForegroundWindow()
+    if ($fg -ne $last) { $changes++; $last = $fg; $since = Get-Date }
+    $elapsed = ((Get-Date) - $t0).TotalMilliseconds
+    $stable = ((Get-Date) - $since).TotalMilliseconds
+    if ($elapsed -ge $need -and $stable -ge $need) { break }
+    Start-Sleep -Milliseconds 250
+  } while ($elapsed -lt $max)
+  $sb = New-Object System.Text.StringBuilder 256
+  [void][DroraWinVerify.U]::GetClassNameW($last, $sb, 256)
+  [uint32]$fgPid = 0
+  [void][DroraWinVerify.U]::GetWindowThreadProcessId($last, [ref]$fgPid)
+  ConvertTo-Json -Compress -InputObject @{
+    op = 'fgsettle'; changes = $changes; waitedMs = [int]((Get-Date) - $t0).TotalMilliseconds; stableMs = [int]$stable
+    fgH = $last.ToInt64(); fgPid = [int64]$fgPid; fgCls = $sb.ToString(); settled = ($stable -ge $need)
+  }
+  exit 0
+}
 if ($op -eq 'topcheck') {
-  # 记事本采样点遮挡校验：probe-matrix-win97 的 realWindowCenter 取记事本窗口「水平中点 / 竖向 62%」处，
-  # 该点最上层的根窗口必须是记事本自己；不是则把记事本提到 Z 序顶端（不激活）后复查，最多提升 3 次。
+  # 记事本采样点遮挡校验（夹具就位后的确定性前置）。probe-matrix-win97 的 realWindowCenter 取记事本窗口
+  # 「水平中点 / 竖向 62%」处，该点最上层的根窗口必须是记事本自己。
+  # 修复（W17 第 2 轮终验）：原先用 HWND_TOP 提升，且只提示不拦截。实测记事本由非前台进程拉起时未必被激活，
+  # 资源管理器窗口在前台；非前台进程的不激活 HWND_TOP 无法把别的窗口提到前台窗口之上（3 次提升全部无效）。
+  # 改为 HWND_TOPMOST -> HWND_NOTOPMOST 往返：先入顶置带（不受前台权限限制），再降回非顶置带最上层；全程不激活、
+  # 不挪窗口、不改变最终顶置属性。每次置顶后隔 800ms 复核一次采样点属主（捕获刚发生的再遮挡），最多 4 轮。
+  # 仍未置顶时输出遮挡者栈（Z 序在采样点之上、矩形覆盖采样点的可见顶层窗），供报告显式标出并计入覆盖缺口。
   $notepadPids = Get-NotepadPids
-  $result = $null
-  $raised = 0
-  for ($attempt = 0; $attempt -lt 4; $attempt++) {
+  $script:occFixtureExplorer = @(($env:DRORA_WINVERIFY_FIXTURE_EXPLORER -split ',') | Where-Object { $_ -ne '' } | ForEach-Object { [int64]$_ })
+  $noMove = 0x0013
+  $script:occ = New-Object System.Collections.ArrayList
+  $occCb = [DroraWinVerify.U+EnumProc] {
+    param([IntPtr]$h, [IntPtr]$l)
+    if ($h.ToInt64() -eq $script:occTarget) { return $false }
+    if ([DroraWinVerify.U]::IsWindowVisible($h)) {
+      $r = New-Object DroraWinVerify.U+RECT
+      [void][DroraWinVerify.U]::GetWindowRect($h, [ref]$r)
+      if ($r.L -le $script:occPoint.X -and $script:occPoint.X -lt $r.R -and $r.T -le $script:occPoint.Y -and $script:occPoint.Y -lt $r.B) {
+        $sb = New-Object System.Text.StringBuilder 256
+        [void][DroraWinVerify.U]::GetClassNameW($h, $sb, 256)
+        $tb = New-Object System.Text.StringBuilder 256
+        [void][DroraWinVerify.U]::GetWindowTextW($h, $tb, 256)
+        [uint32]$wpid = 0
+        [void][DroraWinVerify.U]::GetWindowThreadProcessId($h, [ref]$wpid)
+        $ex = [DroraWinVerify.U]::GetWindowLongPtrW($h, -20).ToInt64()
+        [void]$script:occ.Add(@{
+          h = $h.ToInt64(); pid = [int64]$wpid; cls = $sb.ToString(); title = $tb.ToString()
+          rect = @($r.L, $r.T, ($r.R - $r.L), ($r.B - $r.T)); topmost = [bool]($ex -band 0x8); toolwindow = [bool]($ex -band 0x80)
+          fixtureExplorer = ($script:occFixtureExplorer -contains $h.ToInt64())
+        })
+        if ($script:occ.Count -ge 6) { return $false }
+      }
+    }
+    return $true
+  }
+  function Read-TopState {
     $wins = @(Get-VisibleWindows)
     $cand = @($wins | Where-Object {
       ($notepadPids -contains $_.pid) -and -not $_.iconic -and $_.cloaked -eq 0 -and ($_.ex -band 0x80) -eq 0 -and $_.w -gt 200
     } | Sort-Object -Property { $_.w * $_.hh } -Descending)
-    if ($cand.Count -eq 0) { $result = @{ op = 'topcheck'; notepad = 0; onTop = $false; reason = 'no-notepad-window'; raised = $raised }; break }
+    if ($cand.Count -eq 0) { return $null }
     $np = $cand[0]
     $pt = New-Object DroraWinVerify.U+POINT
     $pt.X = [int][math]::Round($np.x + $np.w * 0.5)
     $pt.Y = [int][math]::Round($np.y + $np.hh * 0.62)
-    $hit = [DroraWinVerify.U]::WindowFromPoint($pt)
-    $root = [DroraWinVerify.U]::GetAncestor($hit, 2)
+    $root = [DroraWinVerify.U]::GetAncestor([DroraWinVerify.U]::WindowFromPoint($pt), 2)
     $sb = New-Object System.Text.StringBuilder 256
     [void][DroraWinVerify.U]::GetClassNameW($root, $sb, 256)
     [uint32]$topPid = 0
     [void][DroraWinVerify.U]::GetWindowThreadProcessId($root, [ref]$topPid)
-    $onTop = ($root -eq [IntPtr][int64]$np.h)
-    $result = @{
+    return @{
       op = 'topcheck'; notepad = $cand.Count; notepadH = $np.h; pid = $np.pid; rect = @($np.x, $np.y, $np.w, $np.hh)
-      point = @($pt.X, $pt.Y); topH = $root.ToInt64(); topPid = [int64]$topPid; topCls = $sb.ToString(); onTop = $onTop; raised = $raised
-    }
-    if ($onTop) { break }
-    if ($attempt -lt 3) {
-      # HWND_TOP + SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE：只改 Z 序，不挪窗口、不抢前台
-      [void][DroraWinVerify.U]::SetWindowPos([IntPtr][int64]$np.h, [IntPtr]::Zero, 0, 0, 0, 0, 0x0013)
-      $raised++
-      Start-Sleep -Milliseconds 500
+      point = @($pt.X, $pt.Y); topH = $root.ToInt64(); topPid = [int64]$topPid; topCls = $sb.ToString()
+      onTop = ($root -eq [IntPtr][int64]$np.h)
     }
   }
-  ConvertTo-Json -Compress -InputObject $result
+  $result = $null
+  $raised = 0
+  $method = 'none'
+  $recheckLost = 0
+  for ($attempt = 0; $attempt -lt 4; $attempt++) {
+    $result = Read-TopState
+    if ($null -eq $result) { $result = @{ op = 'topcheck'; notepad = 0; onTop = $false; reason = 'no-notepad-window' }; break }
+    if (-not $result.onTop) {
+      $npH = [IntPtr][int64]$result.notepadH
+      [void][DroraWinVerify.U]::SetWindowPos($npH, [IntPtr](-1), 0, 0, 0, 0, $noMove)
+      [void][DroraWinVerify.U]::SetWindowPos($npH, [IntPtr](-2), 0, 0, 0, 0, $noMove)
+      $raised++
+      $method = 'topmost-roundtrip'
+      Start-Sleep -Milliseconds 400
+      $result = Read-TopState
+      if ($null -eq $result) { break }
+    }
+    if ($result.onTop) {
+      # 复核：隔 800ms 再读一次采样点属主，捕获置顶之后立刻发生的再遮挡
+      Start-Sleep -Milliseconds 800
+      $again = Read-TopState
+      if ($null -eq $again) { $result = $again; break }
+      if ($again.onTop) { $result = $again; break }
+      $recheckLost++
+      $result = $again
+    }
+  }
+  if ($null -eq $result) { $result = @{ op = 'topcheck'; notepad = 0; onTop = $false; reason = 'no-notepad-window' } }
+  $result['raised'] = $raised
+  $result['method'] = $method
+  $result['recheckLost'] = $recheckLost
+  $result['occluders'] = @()
+  if (-not $result.onTop -and $result.notepad -gt 0) {
+    $script:occTarget = [int64]$result.notepadH
+    $script:occPoint = New-Object DroraWinVerify.U+POINT
+    $script:occPoint.X = [int]$result.point[0]
+    $script:occPoint.Y = [int]$result.point[1]
+    $script:occ.Clear()
+    [void][DroraWinVerify.U]::EnumWindows($occCb, [IntPtr]::Zero)
+    $result['occluders'] = @($script:occ)
+  }
+  $fg = [DroraWinVerify.U]::GetForegroundWindow()
+  $sb = New-Object System.Text.StringBuilder 256
+  [void][DroraWinVerify.U]::GetClassNameW($fg, $sb, 256)
+  [uint32]$fgPid = 0
+  [void][DroraWinVerify.U]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+  $result['foreground'] = @{ h = $fg.ToInt64(); pid = [int64]$fgPid; cls = $sb.ToString() }
+  # -Depth 6：occluders 是「数组 → 哈希表 → rect 数组」三层嵌套；Windows PowerShell 5.1 的 ConvertTo-Json 缺省深度为 2，
+  # 第三层的 rect 会被序列化成类型名字符串（实测 "1 2 3 4"），验收器侧拿不到矩形。
+  ConvertTo-Json -Compress -Depth 6 -InputObject $result
   exit 0
 }
 $visible = @(Get-VisibleWindows)
@@ -891,7 +999,8 @@ function desktopReset(ctx) {
  * 这组夹具；缺夹具时 win97 的 {$dyn} 用例两侧同跳过记 SKIPPED，拿不到「97/97 MATCH」。
  */
 async function fixturesUp(ctx) {
-  if (ctx.fixtures.pids.size > 0) return;
+  // 返回 { actions, diagnostic }：actions 进「段前处理」日志，diagnostic 在采样点仍被遮挡时为结构化诊断（否则 null）。
+  if (ctx.fixtures.pids.size > 0) return { actions: [], diagnostic: null };
   const explorerWindowsBefore = new Set(
     listWindows()
       .filter((win) => win.cls === "CabinetWClass")
@@ -920,13 +1029,15 @@ $p = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-NonIn
     DRORA_WINVERIFY_BASELINE: [...explorerWindowsBefore].join(","),
     DRORA_WINVERIFY_NOTEPAD_PIDS: "",
   });
-  // 给资源管理器窗口留出完成导航与首帧激活的时间，避免它在记事本出现之后才把自己提到最前
-  await sleep(1500);
+  // 前台稳定门（W17 第 2 轮终验）：原先固定等 1.5s。资源管理器窗口完成首帧导航时会自我激活一次，机器忙时这次激活
+  // 可能晚于记事本出现，把它压在下面。改为等前台窗口连续稳定 >= 1.2s（上限 10s）再拉记事本。
+  const fg = desktopQuery("fgsettle");
   const notepad = spawn(path.join(systemRoot, "notepad.exe"), [], { detached: true, stdio: "ignore", windowsHide: false });
   notepad.unref();
   await sleep(1500);
   // Win11 记事本经应用执行别名启动，窗口归属进程可能不是 spawn 返回的 pid：按「基线之外新出现的 notepad.exe」收齐。
   const processes = listProcesses();
+  const processNames = new Map(processes.map((proc) => [proc.pid, proc.name]));
   const isBaseline = (proc) => ctx.baselinePids.get(proc.pid) === proc.created;
   const notepadPids = [];
   for (const proc of processes) {
@@ -944,19 +1055,79 @@ $p = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-NonIn
   ctx.fixtures.explorerHwnds = listWindows()
     .filter((win) => win.cls === "CabinetWClass" && !explorerWindowsBefore.has(win.h))
     .map((win) => win.h);
-  // 遮挡校验：采样点最上层必须是记事本；不是则把记事本提到 Z 序顶端后复查（topcheck 内最多提升 3 次）。
-  const top = desktopQuery("topcheck", { DRORA_WINVERIFY_NOTEPAD_PIDS: notepadPidList.join(",") });
-  ctx.fixtures.last = { ...waited, ...top };
-  if (waited.explorer === 0 || waited.iconic === 0 || waited.notepad === 0) {
-    log(`⚠ 夹具未全部就绪（资源管理器窗口 ${waited.explorer} / 最小化窗口 ${waited.iconic} / 记事本窗口 ${waited.notepad}），相关用例可能记 SKIPPED`);
-  }
-  if (top.onTop !== true) {
-    log(
-      `⚠ 记事本采样点 (${(top.point ?? []).join(",")}) 最上层是 ${top.topCls || "(无窗口)"}（pid ${top.topPid ?? "-"}），提升 Z 序 ${top.raised ?? 0} 次后仍未置顶：W14 真实元素用例将按「夹具被遮挡」记 SKIPPED`,
+  // 遮挡校验 + 确定性置顶（topcheck 内：TOPMOST→NOTOPMOST 往返，最多 4 轮，每轮置顶后 800ms 复核）。
+  const top = desktopQuery("topcheck", {
+    DRORA_WINVERIFY_NOTEPAD_PIDS: notepadPidList.join(","),
+    DRORA_WINVERIFY_FIXTURE_EXPLORER: ctx.fixtures.explorerHwnds.join(","),
+  });
+  ctx.fixtures.last = { ...waited, ...top, fgSettle: fg };
+  const actions = [];
+  const notepadMissing = top.reason === "no-notepad-window" || waited.notepad === 0;
+  if (waited.explorer === 0 || waited.iconic === 0) {
+    actions.push(
+      `⚠ 夹具未全部就绪（资源管理器窗口 ${waited.explorer} / 最小化窗口 ${waited.iconic}），读这两项桌面事实的用例将记 SKIPPED，经用例级口径计入覆盖缺口`,
     );
-  } else if (top.raised > 0) {
-    log(`记事本采样点曾被遮挡，提升 Z 序 ${top.raised} 次后已可见`);
   }
+  if (!fg.settled) {
+    actions.push(`⚠ 前台窗口在 ${fg.waitedMs}ms 内持续变化（${fg.changes} 次切换），未等到稳定就拉起了记事本`);
+  }
+  const describeWindow = (win) =>
+    `${win.cls}${win.pid ? `（pid ${win.pid}${processNames.get(win.pid) ? `，${processNames.get(win.pid)}` : ""}）` : ""}`;
+  let diagnostic = null;
+  if (notepadMissing) {
+    // 修复（W17 补验复核第 2 条）：原先这里只写一句「依赖记事本的用例将记 SKIPPED 并计入覆盖缺口」，既没有留下诊断，
+    // 也不符合探针当时的行为——realWindowCenter 会回退到资源管理器 / 普通窗口，10 条 W14 真实记事本元素用例在别人的
+    // 窗口上执行并记 MATCH，夹具诊断为 null、没有缺口。现在：记结构化诊断（coverageGaps 对读采样点的步骤计 fixture_missing），
+    // 文案与探针行为一致（采样点只取记事本，缺窗即跳过、不记 MATCH、不回退）。
+    diagnostic = {
+      missing: "notepad",
+      reason: top.reason === "no-notepad-window" ? "topcheck=no-notepad-window" : "wait.notepad=0",
+      waited: { explorer: waited.explorer, iconic: waited.iconic, notepad: waited.notepad },
+    };
+    actions.push(
+      "⚠ 记事本窗口未出现（夹具缺失，fixture_missing）：依赖真实记事本元素的用例不会回退到别的窗口，按夹具不成立记 SKIPPED、不记 MATCH；" +
+        "读记事本采样点的步骤据此计覆盖缺口（--require-full-coverage 判失败）",
+    );
+  } else if (top.onTop === true) {
+    actions.push(
+      top.raised > 0
+        ? `记事本采样点 (${top.point.join(",")}) 曾被遮挡，TOPMOST→NOTOPMOST 往返置顶 ${top.raised} 次后复核属主为记事本`
+        : `记事本采样点 (${top.point.join(",")}) 属主为记事本（未被遮挡）`,
+    );
+  } else {
+    // 仍被遮挡：显式诊断（遮挡者栈按 Z 序自顶向下）+ 结构化诊断，交由 coverageGaps 计入缺口（依赖采样点的步骤）。
+    const occluders = Array.isArray(top.occluders) ? top.occluders : [];
+    const stack = occluders
+      .map(
+        (win) =>
+          `${win.cls}（pid ${win.pid}${processNames.get(win.pid) ? `，${processNames.get(win.pid)}` : ""}${win.fixtureExplorer ? "，夹具资源管理器窗口" : ""}${win.topmost ? "，TOPMOST" : ""}${win.title ? `，"${win.title}"` : ""}）`,
+      )
+      .join(" > ");
+    diagnostic = {
+      occluded: true,
+      point: top.point ?? [],
+      raised: top.raised ?? 0,
+      method: top.method ?? "none",
+      recheckLost: top.recheckLost ?? 0,
+      top: { cls: top.topCls ?? null, pid: top.topPid ?? null, exe: processNames.get(top.topPid) ?? null },
+      foreground: top.foreground ? { cls: top.foreground.cls, pid: top.foreground.pid, exe: processNames.get(top.foreground.pid) ?? null } : null,
+      occluders: occluders.map((win) => ({
+        cls: win.cls,
+        pid: win.pid,
+        exe: processNames.get(win.pid) ?? null,
+        title: win.title ?? "",
+        rect: win.rect ?? [],
+        topmost: win.topmost === true,
+        fixtureExplorer: win.fixtureExplorer === true,
+      })),
+    };
+    actions.push(
+      `⚠ 记事本采样点 (${(top.point ?? []).join(",")}) 仍被遮挡：最上层 ${describeWindow({ cls: top.topCls, pid: top.topPid })}，` +
+        `确定性置顶（${top.method ?? "none"}）${top.raised ?? 0} 次后复核未通过${top.recheckLost ? `（其中复核时再次被遮挡 ${top.recheckLost} 次）` : ""}` +
+        `${stack ? `；遮挡者栈 ${stack}` : ""}；前台 ${describeWindow({ cls: top.foreground?.cls, pid: top.foreground?.pid })}`,
+    );
+  }
+  return { actions, diagnostic };
 }
 /** 收夹具：只结束登记过的 (pid, 创建时间) 仍匹配的进程，并关闭夹具拉起的资源管理器窗口。返回动作清单。 */
 function fixturesDown(ctx) {
@@ -1209,6 +1380,65 @@ function countLines(text, pattern) {
   return (text.match(pattern) ?? []).length;
 }
 
+/**
+ * win97 被跳过用例的原因分类（按报告里每条 skipped 用例的 reason 归类）：
+ *   occluded  = 真实记事本元素夹具不成立（含采样点被遮挡：fixture_unavailable:occluded / real-element）
+ *   notepad   = 记事本窗口缺失（W17 补验复核第 2 条：采样点只取记事本，缺窗即跳过，不再回退到别的窗口）
+ *   livefact  = 桌面事实不可得（live_fact_unavailable，如没有资源管理器 / 最小化窗口）
+ *   dyn       = 进程内动态实参不可得（dyn_unavailable）
+ *   other     = 其它
+ * 让覆盖缺口一眼看出是「夹具被遮挡」「记事本没起来」还是「探针自身的问题」。
+ * 匹配顺序有讲究：夹具门写出的 reason 形如 fixture_unavailable:<why>，「记事本窗口缺失」（why = notepad-missing）必须先于
+ * 通用的 fixture_unavailable 匹配；遮挡的 reason 里带 notepadPid=<n>，不能被记事本缺失的 live_fact 规则误收。
+ */
+export function win97SkippedByReason(report) {
+  const tally = { occluded: 0, notepad: 0, livefact: 0, dyn: 0, other: 0 };
+  for (const fn of report?.functions ?? []) {
+    for (const tc of fn?.cases ?? []) {
+      if (!tc?.skipped) continue;
+      const reason = String(tc.reason ?? "");
+      if (/notepad-missing/u.test(reason)) tally.notepad += 1;
+      else if (/fixture_unavailable|fixture_volatile/u.test(reason)) tally.occluded += 1;
+      else if (/live_fact_unavailable:(?:realWindowCenter|notepadWindow)\b/u.test(reason)) tally.notepad += 1;
+      else if (/live_fact_unavailable/u.test(reason)) tally.livefact += 1;
+      else if (/dyn_unavailable|unknown \$dyn/u.test(reason)) tally.dyn += 1;
+      else tally.other += 1;
+    }
+  }
+  return tally;
+}
+
+/**
+ * 探针报告里 check 级「未验证」行的判定（W17 补验复核第 1 条）。
+ * 修复依据：探针的 compare 在夹具未成立时只写一条 `status: INFO, note: SKIPPED` 的行并跳过该状态块，被跳过的硬检查不会出现，
+ * 场景级 skipped 仍为 0——W14a 模态块 7 项硬检查消失后验收表仍是「4/4 场景·200/200 checks·覆盖率: 完整」。
+ * 这里不看 summary（未升级的探针没有 skippedChecks 字段），直接扫明细：
+ *   · status === "SKIPPED"；
+ *   · note 以 "SKIPPED" 开头（compare 分支的 "SKIPPED"、expectBoth 就绪门的 "SKIPPED: 前置夹具未成立"）；
+ *   · W12 探针（probe-win-capture-composite）的两条同类路径没有 note 标记，只以 INFO 行文案表达：弹窗夹具两侧都打不开 →
+ *     「…未验证」；官方复合截图未成功 → 像素合成断言「对双方跳过」。该探针不在修改范围内，按文案识别。
+ * 正常通过的报告里 INFO 行都是「原始值 / 落稳耗时 / 仅记录」类留痕行，文案不含这两段（r1fix 24 份报告实测）。
+ */
+const PROBE_SKIPPED_CHECK_ID = /未验证|对双方跳过/u;
+export function isProbeSkippedCheck(check) {
+  if (!check || typeof check !== "object") return false;
+  if (check.status === "SKIPPED") return true;
+  if (typeof check.note === "string" && check.note.startsWith("SKIPPED")) return true;
+  return check.status === "INFO" && PROBE_SKIPPED_CHECK_ID.test(String(check.id ?? ""));
+}
+
+/** 扫描探针报告的全部场景明细，返回明细条数、check 级 SKIPPED 行数与「场景 id: 检查项 id」清单。 */
+export function scanProbeSkippedChecks(report) {
+  const rows = Array.isArray(report?.scenarios) ? report.scenarios : [];
+  const ids = [];
+  for (const row of rows) {
+    for (const check of Array.isArray(row?.checks) ? row.checks : []) {
+      if (isProbeSkippedCheck(check)) ids.push(`${row.id ?? "?"}: ${String(check.id ?? "(无 id)").slice(0, 120)}`);
+    }
+  }
+  return { rows: rows.length, count: ids.length, ids };
+}
+
 /** 从步骤输出与落盘报告里提取可读指标。各工具的退出码已表达通过与否，这里只为验收表与 summary.json 取数。 */
 export function extractMetrics(step, run) {
   const metrics = {};
@@ -1246,6 +1476,13 @@ export function extractMetrics(step, run) {
         metrics.skipped = summary.skipped;
         metrics.casesExecuted = summary.casesExecuted;
         metrics.casesSkipped = summary.casesSkipped;
+        // 用例级 / 步级覆盖（W17 第 2 轮终验）：导出级「97/97 MATCH」会掩盖 12 条用例被跳过，
+        // 这里把用例总数、步级执行数与跳过原因分类一并取出来，供覆盖率口径与报告使用。
+        metrics.casesTotal = summary.cases;
+        metrics.stepsTotal = summary.steps;
+        metrics.stepsExecuted = summary.stepsExecuted;
+        metrics.stepsSkipped = summary.stepsSkipped;
+        metrics.skippedByReason = win97SkippedByReason(report);
       }
       break;
     }
@@ -1263,6 +1500,9 @@ export function extractMetrics(step, run) {
     }
     case "probe": {
       const summary = report?.summary;
+      // 明细扫描与 summary.skippedChecks 取较大值（W17 补验复核第 1 条）：未升级的探针没有该字段、或汇总与明细不一致时，
+      // 都不能让 check 级 SKIPPED 漏计；明细条数另留给证据门核对。
+      const scan = scanProbeSkippedChecks(report);
       if (summary) {
         metrics.scenarios = summary.scenarios;
         metrics.pass = summary.pass;
@@ -1273,6 +1513,9 @@ export function extractMetrics(step, run) {
         metrics.checksTotal = summary.checksTotal;
         metrics.aligned = summary.aligned;
       }
+      metrics.skippedChecks = Math.max(Number.isInteger(summary?.skippedChecks) ? summary.skippedChecks : 0, scan.count);
+      metrics.skippedCheckIds = scan.ids.slice(0, 5);
+      metrics.scenarioRows = scan.rows;
       break;
     }
     case "startup-compare": {
@@ -1331,21 +1574,32 @@ function readJsonText(text) {
   }
 }
 
-function summaryText(result) {
+/** 验收表单元格文案（纯函数，回归测试用）：win97 行必须带「用例 已执行/总数」与跳过数。 */
+export function summaryText(result) {
   const m = result.metrics ?? {};
   switch (result.kind) {
     case "pe":
       return Number.isInteger(m.passed) ? `${m.passed}/${m.total} checks` : null;
     case "interface":
       return Number.isInteger(m.exports) ? `${m.exports} 导出（预期 ${m.expected}）` : null;
-    case "win97":
-      return Number.isInteger(m.match) ? `${m.match}/${m.total} MATCH·${m.diff} DIFF·${m.skipped} SKIPPED` : null;
+    case "win97": {
+      if (!Number.isInteger(m.match)) return null;
+      // 「用例 已执行/总数」必须出现在验收表里：导出级 97/97 与用例级 503/515 曾同时出现而报告写「覆盖率完整」。
+      const cases = Number.isInteger(m.casesExecuted) && Number.isInteger(m.casesTotal) ? `·用例 ${m.casesExecuted}/${m.casesTotal}` : "";
+      const skippedCases = m.casesSkipped > 0 ? `（跳过 ${m.casesSkipped}）` : "";
+      const skippedSteps = m.stepsSkipped > 0 ? `（步跳过 ${m.stepsSkipped}）` : "";
+      // 报告没有用例级 / 步级执行汇总（旧格式）时如实写明，不能显示得像「全部执行」
+      const noSummary = win97CaseSummaryMissing(m).length > 0 ? "·无执行汇总" : "";
+      return `${m.match}/${m.total} MATCH·${m.diff} DIFF·${m.skipped} SKIPPED${cases}${skippedCases}${skippedSteps}${noSummary}`;
+    }
     case "parity":
       return `${m.match} MATCH·${m.diff} DIFF`;
     case "parity-matrix":
       return Number.isInteger(m.diff) ? `结构差异 ${m.diff}${Number.isInteger(m.cells) ? `（${m.cells} 格）` : ""}` : null;
     case "probe":
-      return Number.isInteger(m.scenarios) ? `${m.pass}/${m.scenarios} 场景·${m.checksPass}/${m.checksTotal} checks·${m.skipped} SKIPPED` : null;
+      return Number.isInteger(m.scenarios)
+        ? `${m.pass}/${m.scenarios} 场景·${m.checksPass}/${m.checksTotal} checks·${m.skipped} SKIPPED${m.skippedChecks > 0 ? `·${m.skippedChecks} 项检查 SKIPPED` : ""}`
+        : null;
     case "startup-compare":
       return Number.isInteger(m.keysEqual) ? `${m.keysEqual}/${m.keysCompared} keys·REAL DIFF ${m.realDiffs}` : null;
     case "startup-single":
@@ -1365,22 +1619,120 @@ function summaryText(result) {
 const KEY_LINES =
   /^(汇总|总计|用例收敛|里程碑收敛|COMPARE VERDICT|VERDICT|=== BROKER E2E SUMMARY|PE 基线门禁|导出面|输入×输出矩阵|\[e2e\] (?:PASS|FAIL))/u;
 
-function coverageGaps(result) {
-  const m = result.metrics ?? {};
-  if (result.kind === "win97" && m.skipped > 0) {
-    return [`${m.match}/${m.total} MATCH，${m.skipped} 个导出两侧同跳过（SKIPPED）`];
+/** win97 指标里缺少的用例级 / 步级执行汇总字段（旧格式报告没有这些字段）。空数组 = 齐全。 */
+export function win97CaseSummaryMissing(m) {
+  const missing = [];
+  for (const field of ["casesExecuted", "casesSkipped", "casesTotal", "stepsExecuted", "stepsSkipped", "stepsTotal"]) {
+    if (!Number.isInteger(m[field])) missing.push(field);
   }
-  if (result.kind === "probe" && m.skipped > 0) {
-    return [`${m.pass}/${m.scenarios} 场景通过，${m.skipped} 个场景 SKIPPED`];
-  }
-  return [];
+  return missing;
 }
 
 /**
- * 真机步骤的证据门槛：退出码 0 之外，每种步骤都必须留下自己的可解析证据（落盘报告或汇总行），
- * 否则按失败处理并给出原因。修复依据：W17 真机冒烟时探针经 UNC 共享路径拉起，Electron 宿主
- * 退出 0 且无任何输出 / 报告——只看退出码会把「什么都没跑」记成 PASS。
+ * 覆盖缺口（纯函数，回归测试直接喂入结果）。返回文案数组；空数组 = 覆盖完整。
+ * 修复（W17 第 2 轮终验）：win97 原先只看导出级 m.skipped > 0，而探针把「两侧同跳过」记在用例级与步级
+ * （verify-run1 arm64：casesExecuted 503/515、casesSkipped 12、stepsSkipped 57，报告却写覆盖率完整）。
+ * 现在 win97 的 casesSkipped 或 stepsSkipped 任一大于 0 都计入缺口，并写明已执行用例数与跳过原因分类。
+ * result.fixture.occluded 为真（夹具就位后采样点仍被遮挡）且步骤依赖采样点时另记一条夹具前置缺口。
+ * 修复（W17 补验复核）：
+ *   · 第 1 条：探针的 check 级 SKIPPED（夹具未成立而未执行的检查项）计入缺口——原先只数场景级 skipped，
+ *     W14a 模态块 7 项硬检查消失后报告仍是「4/4 场景·200/200 checks·覆盖率: 完整」。
+ *   · 第 2 条：记事本窗口没出现（fixture.missing === "notepad"）且步骤依赖采样点时记 fixture_missing 缺口。
+ *   · 第 3 条：win97 报告缺用例级 / 步级执行汇总字段时按证据缺失计缺口（原先 Number(x ?? 0) 当作 0，旧格式报告 fail-open）。
  */
+export function coverageGaps(result) {
+  const m = result.metrics ?? {};
+  const gaps = [];
+  if (result.kind === "win97") {
+    if (m.skipped > 0) gaps.push(`${m.match}/${m.total} MATCH，${m.skipped} 个导出两侧同跳过（SKIPPED）`);
+    const casesSkipped = Number.isInteger(m.casesSkipped) ? m.casesSkipped : 0;
+    const stepsSkipped = Number.isInteger(m.stepsSkipped) ? m.stepsSkipped : 0;
+    const parts = [];
+    if (casesSkipped > 0) {
+      const by = m.skippedByReason ?? {};
+      // 这里的 ? 只是显示占位：汇总字段是否齐全由下面的 win97CaseSummaryMissing 判定（缺失即计缺口）
+      parts.push(
+        `win97 用例级 SKIPPED ${casesSkipped}/${m.casesTotal ?? "?"}（已执行 ${m.casesExecuted ?? "?"}：` +
+          `真实元素夹具不成立 ${by.occluded ?? "?"} / 记事本窗口缺失 ${by.notepad ?? "?"} / 桌面事实不可得 ${by.livefact ?? "?"} / 动态实参不可得 ${by.dyn ?? "?"} / 其它 ${by.other ?? "?"}）`,
+      );
+    }
+    if (stepsSkipped > 0) parts.push(`win97 步级 SKIPPED ${stepsSkipped}/${m.stepsTotal ?? "?"}（已执行 ${m.stepsExecuted ?? "?"}）`);
+    if (parts.length > 0) gaps.push(parts.join("；"));
+    // fail-closed：汇总字段缺失时无法证明用例全部执行，按证据缺失计缺口（带 --require-full-coverage 即判失败）
+    const missing = win97CaseSummaryMissing(m);
+    if (missing.length > 0) {
+      gaps.push(`win97 报告缺少执行汇总字段 [${missing.join("、")}]：无法证明用例全部执行，按证据缺失计`);
+    }
+    if (result.fixture?.occluded && result.needsSamplePoint !== false) {
+      const fx = result.fixture;
+      const top = fx.top ? `${fx.top.cls ?? "?"}（pid ${fx.top.pid ?? "-"}${fx.top.exe ? `，${fx.top.exe}` : ""}）` : "(无窗口)";
+      // 遮挡者栈（Z 序自顶向下，最多 3 个）写进缺口文案：report.txt 的缺口行不经过「段前处理」控制台日志，
+      // 只读报告的人也必须看到是谁遮住了采样点。
+      const stack = (Array.isArray(fx.occluders) ? fx.occluders : [])
+        .slice(0, 3)
+        .map(
+          (win) =>
+            `${win.cls ?? "?"}（pid ${win.pid ?? "-"}${win.exe ? `，${win.exe}` : ""}${win.fixtureExplorer ? "，夹具资源管理器窗口" : ""}${win.topmost ? "，TOPMOST" : ""}）`,
+        )
+        .join(" > ");
+      gaps.push(
+        `夹具前置不成立（fixture_occluded）：记事本采样点 (${(fx.point ?? []).join(",")}) 被遮挡，最上层 ${top}` +
+          `${stack ? `；遮挡者栈 ${stack}` : ""}；确定性置顶（${fx.method ?? "none"}）${fx.raised ?? 0} 次后复核未通过；` +
+          `依赖真实记事本元素的用例不记 MATCH`,
+      );
+    }
+    if (result.fixture?.missing === "notepad" && result.needsSamplePoint !== false) {
+      // 验收器自己的桌面查询没找到记事本窗口：探针的采样点只取记事本（不回退到别的窗口），读采样点的用例无从执行。
+      const waited = result.fixture.waited ?? {};
+      gaps.push(
+        `夹具缺失（fixture_missing）：记事本窗口未出现（桌面查询 ${result.fixture.reason ?? "wait.notepad=0"}；夹具计数 ` +
+          `资源管理器 ${waited.explorer ?? "?"} / 最小化窗口 ${waited.iconic ?? "?"} / 记事本 ${waited.notepad ?? "?"}）；` +
+          `依赖真实记事本元素的用例无从执行、不记 MATCH`,
+      );
+    }
+  }
+  if (result.kind === "probe") {
+    const skippedChecks = Number.isInteger(m.skippedChecks) ? m.skippedChecks : 0;
+    if (m.skipped > 0 || skippedChecks > 0) {
+      const parts = [];
+      if (m.skipped > 0) parts.push(`${m.skipped} 个场景 SKIPPED`);
+      if (skippedChecks > 0) {
+        const ids = Array.isArray(m.skippedCheckIds) ? m.skippedCheckIds.slice(0, 5) : [];
+        parts.push(`${skippedChecks} 项检查 SKIPPED（夹具未成立而未执行的断言${ids.length > 0 ? `：${ids.join("；")}` : ""}）`);
+      }
+      gaps.push(`${m.pass}/${m.scenarios} 场景通过，${parts.join("；")}`);
+    }
+  }
+  return gaps;
+}
+
+/**
+ * 步骤的覆盖缺口：夹具诊断（采样点被遮挡 fixture_occluded、记事本窗口缺失 fixture_missing）只对读记事本采样点的步骤计缺口。
+ * 只有 win97（W14 真实元素用例读 realWindowCenter，探针只从记事本窗口取点）依赖采样点；启动态 startup-single 同样拉起
+ * 这组夹具但不读采样点。executeStep 与回归测试共用这一处判定，避免「日志说不计缺口、实际却计了」的不一致。
+ */
+export function stepCoverageGaps(step, metrics, fixture) {
+  return coverageGaps({ kind: step.kind, metrics, fixture, needsSamplePoint: step.kind === "win97" });
+}
+
+/** 覆盖率汇总：任一步骤留下缺口即不完整。 */
+export function collectCoverage(results) {
+  const gaps = [];
+  for (const result of results) {
+    for (const text of result.coverageGaps ?? []) gaps.push({ arch: result.arch, id: result.id, text });
+  }
+  return { complete: gaps.length === 0, gaps };
+}
+
+/**
+ * 终判（纯函数）：静态段、已执行真机域与致命错误决定通过与否；--require-full-coverage 时覆盖必须完整，
+ * 不带该开关时覆盖缺口只在报告里如实标出（coverage.complete = false），不改变结论。
+ */
+export function decidePass({ staticPass, livePass, fatalCount, coverageComplete, requireFullCoverage }) {
+  return staticPass && livePass && fatalCount === 0 && (!requireFullCoverage || coverageComplete === true);
+}
+
+/** 证据门（纯函数，回归测试直接喂入）：退出码 0 只是必要条件，没有留下可解析证据的步骤一律判「无证据」。 */
 export function evidenceProblem(step, run, metrics, report) {
   const text = `${run.stdout}\n${run.stderr}`;
   if (text.trim() === "" && !report && !fs.existsSync(step.report ?? "")) {
@@ -1405,11 +1757,18 @@ export function evidenceProblem(step, run, metrics, report) {
       );
     case "parity-matrix":
       return need(Number.isInteger(metrics.diff) && Number.isInteger(metrics.cells), "矩阵结构差异统计行");
-    case "probe":
-      return need(
+    case "probe": {
+      const summaryProblem = need(
         Number.isInteger(metrics.scenarios) && metrics.fail === 0 && metrics.checksTotal > 0,
         "探针报告 summary",
       );
+      if (summaryProblem) return summaryProblem;
+      // 明细条数必须等于 summary.scenarios（W17 补验复核第 1 条）：check 级 SKIPPED 靠扫描明细得出，明细缺失时
+      // 扫描结果恒为 0，等于默认「没有跳过」——这是 fail-open，按无证据处理。
+      return metrics.scenarioRows === metrics.scenarios
+        ? null
+        : `探针报告 scenarios 明细与 summary.scenarios 不符（明细 ${metrics.scenarioRows} 条 / 汇总 ${metrics.scenarios} 条），无法核对 check 级 SKIPPED（exit=${run.status}）`;
+    }
     case "startup-single":
       return need(Boolean(report?.calls), "启动态单侧报告（calls）");
     case "startup-compare":
@@ -1438,9 +1797,26 @@ async function executeStep(step, arch, ctx, seq) {
   console.log(`\n▶ [${arch}] 域 ${step.domain} ${step.id} — ${step.title}`);
   const beforeActions = await settle(ctx);
   if (step.resetBefore && ctx.opts.desktopReset) beforeActions.push(...desktopReset(ctx));
+  let fixtureDiagnostic = null;
   if (step.fixturesUp && ctx.opts.fixtures) {
-    await fixturesUp(ctx);
     beforeActions.push("夹具已拉起（记事本 / 最小化窗口 / 资源管理器窗口）");
+    const fixture = await fixturesUp(ctx);
+    beforeActions.push(...fixture.actions);
+    fixtureDiagnostic = fixture.diagnostic;
+    // 采样点只有 win97 的 W14 真实元素用例在读；启动态（域 8）步骤同样会拉起这组夹具，但遮挡 / 缺窗与它无关。
+    // 文案必须与探针行为一致：两种诊断下读采样点的用例都是「跳过、不记 MATCH」，由 coverageGaps 计缺口。
+    if (fixtureDiagnostic) {
+      const usesSamplePoint = step.kind === "win97";
+      beforeActions.push(
+        fixtureDiagnostic.missing === "notepad"
+          ? usesSamplePoint
+            ? "→ 依赖真实记事本元素的用例无从执行、不记 MATCH（fixture_missing，计入覆盖缺口）"
+            : "→ 本步骤不使用记事本采样点：记事本缺失只留档、不计覆盖缺口"
+          : usesSamplePoint
+            ? "→ 依赖真实记事本元素的用例将记 SKIPPED 并计入覆盖缺口（fixture_occluded），不会在别人的窗口上得出 MATCH"
+            : "→ 本步骤不使用记事本采样点，遮挡不影响执行、不计覆盖缺口",
+      );
+    }
   }
   if (beforeActions.length > 0) log(`  段前处理：${beforeActions.join("；")}`);
   const logPath = path.join(ctx.archOutDir, `${String(seq).padStart(2, "0")}-${step.id}.log`);
@@ -1507,7 +1883,12 @@ async function executeStep(step, arch, ctx, seq) {
     log: logPath,
     report: step.report ?? null,
     metrics,
-    coverageGaps: ok ? coverageGaps({ kind: step.kind, metrics }) : [],
+    // executeStep 的实际调用路径：夹具诊断（遮挡 / 记事本缺失）只对 win97 计缺口（判定集中在 stepCoverageGaps，回归测试直接覆盖）。
+    coverageGaps: ok ? stepCoverageGaps(step, metrics, fixtureDiagnostic) : [],
+    needsSamplePoint: step.kind === "win97",
+    // 依赖记事本采样点的步骤在夹具就位后仍被遮挡（occluded）、或记事本窗口没出现（missing: "notepad"）时为结构化诊断
+    // （否则 null）；summary.json 据此显式标出。
+    fixture: fixtureDiagnostic,
     beforeActions,
     afterActions,
   };
@@ -1574,6 +1955,25 @@ function shortDigest(digest) {
   return digest ? `${digest.slice(0, 16)}…` : "缺失";
 }
 
+/**
+ * 覆盖率的范围注记（纯函数）。--only 只跑子集时覆盖率行原样写「覆盖率: 完整（无 SKIPPED）」，读起来像 9 域完整
+ * （W17 补验复核第 6 条）：补跑单步 win97 的报告与全量报告在这一行上无法区分。summary.planScope 由 main 写入
+ * （only、各架构计划步数与已执行步数）；任一架构的已执行步数小于计划步数就写明「仅覆盖已执行步骤」。
+ * 返回空串 = 计划内的步骤全部执行。
+ */
+export function coverageScopeNote(summary) {
+  const scope = summary.planScope;
+  if (!scope) return "";
+  const archs = Array.isArray(summary.archs) ? summary.archs : [];
+  const perArch = archs.map((arch) => ({ arch, planned: scope.planned?.[arch], executed: scope.executed?.[arch] ?? 0 }));
+  const short = perArch.filter((item) => !Number.isInteger(item.planned) || item.executed < item.planned);
+  if (short.length === 0) return "";
+  const list = short.map((item) => `${item.arch} ${item.executed}/${Number.isInteger(item.planned) ? item.planned : "?"}`).join("、");
+  return scope.only
+    ? `；--only 生效：仅覆盖已执行步骤 ${list}，未执行步骤不在本结论内`
+    : `；仅覆盖已执行步骤 ${list}（计划内步骤未全部执行）`;
+}
+
 export function renderReport(summary) {
   const archs = summary.archs;
   const lines = [];
@@ -1612,7 +2012,8 @@ export function renderReport(summary) {
   }
   if (summary.liveEnabled) {
     const stepCol = 36;
-    const archCol = 38;
+    // win97 行多出「用例 已执行/总数」与跳过数，列宽随之放宽
+    const archCol = 62;
     lines.push("");
     lines.push("真机段（9 域）");
     for (const domain of summary.domains) {
@@ -1625,21 +2026,31 @@ export function renderReport(summary) {
           if (mine.length === 0) return "—";
           const result = mine[0];
           const text = summaryText(result);
-          return `${result.ok ? "✓" : "✗"}${text ?? (result.exitCode === 0 ? "通过" : `exit=${result.exitCode}`)}`;
+          // ◐ = 步骤自身通过，但有 SKIPPED（覆盖不完整）：不能与「全部执行并匹配」的 ✓ 混为一谈。
+          const mark = !result.ok ? "✗" : (result.coverageGaps ?? []).length > 0 ? "◐" : "✓";
+          return `${mark}${text ?? (result.exitCode === 0 ? "通过" : `exit=${result.exitCode}`)}`;
         };
         lines.push(`      ${pad(id, stepCol)}${pad(cell(archs[0]), archCol)}${archs[1] ? cell(archs[1]) : ""}`);
       }
       if (ids.length === 0) lines.push("      （未执行）");
     }
+    lines.push("      图例：✓ 通过且无 SKIPPED   ◐ 步骤通过但有 SKIPPED（覆盖不完整）   ✗ 失败   — 未执行");
     lines.push("");
-    lines.push(
-      `覆盖率: ${summary.coverage.complete ? "完整（无 SKIPPED）" : "不完整"}${summary.coverage.gaps.length > 0 ? "" : ""}`,
-    );
+    // 覆盖率结论行：不完整时写明缺口条数；逐条缺口紧随其后（arch / 步骤 / 文案）。
+    // 「完整」只针对已执行的步骤：--only 子集或有步骤没跑到时必须带范围注记，不能读成 9 域完整。
+    const gapCount = summary.coverage.gaps.length;
+    const scopeNote = coverageScopeNote(summary);
+    lines.push(`覆盖率: ${summary.coverage.complete ? `完整（无 SKIPPED${scopeNote}）` : `不完整（${gapCount} 项缺口${scopeNote}）`}`);
     for (const gap of summary.coverage.gaps) lines.push(`  ⚠ [${gap.arch}] ${gap.id}: ${gap.text}`);
   }
   lines.push("");
+  // 结论行带出覆盖率状态：不带 --require-full-coverage 时覆盖不完整不改变 PASS / FAIL，只读结论行的人也必须看得到。
+  const coverageNote =
+    summary.liveEnabled && !summary.coverage.complete
+      ? `   覆盖率 不完整（${summary.coverage.gaps.length} 项缺口${summary.options?.requireFullCoverage ? "，--require-full-coverage 判失败" : "，未要求完整：仅标注"}）`
+      : "";
   lines.push(
-    `总结论: ${summary.pass ? "PASS" : "FAIL"}   静态 ${summary.staticChecks.filter((c) => c.pass).length}/${summary.staticChecks.length} 通过` +
+    `总结论: ${summary.pass ? "PASS" : "FAIL"}${coverageNote}   静态 ${summary.staticChecks.filter((c) => c.pass).length}/${summary.staticChecks.length} 通过` +
       (summary.liveEnabled
         ? `   真机域 ${archs
             .map((arch) => {
@@ -1802,6 +2213,8 @@ async function main() {
     domains: [],
     cleanup: [],
     coverage: { complete: true, gaps: [] },
+    // { only, planned: {arch: 计划步数}, executed: {arch: 已执行步数} }；覆盖率行的范围注记依据（见 coverageScopeNote）
+    planScope: null,
     fatal: [],
     pass: false,
   };
@@ -1886,10 +2299,15 @@ async function main() {
       }
     }
     summary.domains = aggregateDomains(summary.liveResults, archs);
-    for (const result of summary.liveResults) {
-      for (const text of result.coverageGaps) summary.coverage.gaps.push({ arch: result.arch, id: result.id, text });
-    }
-    summary.coverage.complete = summary.coverage.gaps.length === 0;
+    summary.coverage = collectCoverage(summary.liveResults);
+    // 计划步数 vs 已执行步数：--only 子集或编排中断时，报告的「覆盖率」只对已执行步骤成立，覆盖率行据此带范围注记。
+    summary.planScope = {
+      only: opts.only ?? null,
+      planned: Object.fromEntries(
+        archs.map((arch) => [arch, buildLivePlan(arch, inputs[arch], { archOutDir: path.join(outDir, arch), rounds: opts.rounds }).length]),
+      ),
+      executed: Object.fromEntries(archs.map((arch) => [arch, summary.liveResults.filter((result) => result.arch === arch).length])),
+    };
   }
 
   const staticPass = summary.staticChecks.every((check) => check.pass);
@@ -1897,11 +2315,13 @@ async function main() {
   const livePass = liveEnabled
     ? summary.domains.filter((domain) => domain.status !== "not-run").every((domain) => domain.status === "pass")
     : true;
-  summary.pass =
-    staticPass &&
-    livePass &&
-    summary.fatal.length === 0 &&
-    (!opts.requireFullCoverage || summary.coverage.complete);
+  summary.pass = decidePass({
+    staticPass,
+    livePass,
+    fatalCount: summary.fatal.length,
+    coverageComplete: summary.coverage.complete,
+    requireFullCoverage: opts.requireFullCoverage,
+  });
   summary.finishedAt = new Date().toISOString();
   summary.durationMs = Date.parse(summary.finishedAt) - Date.parse(summary.startedAt);
 

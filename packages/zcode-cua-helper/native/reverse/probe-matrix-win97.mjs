@@ -236,7 +236,8 @@ function isPngBase6432(v) {
   return w === 32 && h === 32;
 }
 
-function resolveLivePicker(liveFacts, name) {
+// 导出供回归测试直接驱动「记事本窗口缺失」两条口径（采样点不回退 / 夹具门判不成立）。
+export function resolveLivePicker(liveFacts, name) {
   if (!liveFacts) return null;
   if (name === "realWindow") {
     return (
@@ -246,8 +247,13 @@ function resolveLivePicker(liveFacts, name) {
     );
   }
   // W14：真实靶窗客户区中下部采样点（记事本编辑区；顶部留出标签栏 / 菜单栏），x / y 以 $path:"0" / "1" 取用。
+  // 修复（W17 补验复核第 2 条）：采样点只取记事本窗口，不再经 realWindow 回退到资源管理器 / 普通窗口。
+  // 依据：读采样点的是 W14 真实记事本元素用例与真实输入的安全点（clickAtPoint / moveTo / drag / scrollAt），约定是
+  // 「真实输入只落在记事本编辑区安全点」；回退会让这些用例在别人的窗口上执行并记 MATCH（10 条夹具门控用例在拿不到
+  // 记事本事实时还判夹具成立）。现在没有记事本窗口（或窗口小于 200×150）时返回 undefined，用例按
+  // live_fact_unavailable:realWindowCenter.* 两侧同跳过、不调被测。realWindow（W12 截图类用例的「任意真实窗口」）不受影响。
   if (name === "realWindowCenter") {
-    const w = resolveLivePicker(liveFacts, "realWindow");
+    const w = pickLiveFact(liveFacts, "notepadWindow");
     const exb = w ? w.exb : null;
     if (!Array.isArray(exb) || exb[2] < 200 || exb[3] < 150) return undefined;
     return [Math.round(exb[0] + exb[2] * 0.5), Math.round(exb[1] + exb[3] * 0.62)];
@@ -442,13 +448,19 @@ const EXPECT_AX_RESULT = {
 // 资源管理器的界面状态，后跑的一侧拿到不同的元素与返回值，形成与被测 addon 无关的假 DIFF。元素的归属进程
 // 与记事本窗口进程不符即判「夹具被遮挡」：两侧同被遮挡 → SKIPPED（未验证），仅一侧 → 会话态分歧记 DIFF。
 // 返回 { ok, why }；why 进入 SKIPPED / DIFF 的 reason，让报告直接指出是谁遮住了采样点。
-const NOTEPAD_EDIT_FIXTURE =
+// 修复（W17 补验复核第 2 条）：拿不到 notepadWindow 事实（记事本窗口没出现）时原先直接判成立——配合 realWindowCenter
+// 回退到资源管理器 / 普通窗口，10 条 W14「真实记事本元素」用例会在别人的窗口上执行并记 MATCH。夹具的定义是「记事本自己
+// 进程的真实元素」，没有记事本窗口就无从成立：返回 why: notepad-missing（两侧同不成立 → SKIPPED，单侧 → DIFF）。
+export const NOTEPAD_EDIT_FIXTURE =
   (handleRequired) =>
   (vals, liveFacts) => {
     const el = vals[0];
     if (!isElementOrNull(el) || el === null) return { ok: false, why: "real-element" };
     const notepad = pickLiveFact(liveFacts, "notepadWindow");
-    if (notepad && Number.isInteger(notepad.pid) && el.ownerPid !== notepad.pid) {
+    if (!notepad) return { ok: false, why: "notepad-missing" };
+    // 归属进程无法核验（窗口记录没有整数 pid）时同样不判成立：夹具必须可验证
+    if (!Number.isInteger(notepad.pid)) return { ok: false, why: "notepad-pid-unknown" };
+    if (el.ownerPid !== notepad.pid) {
       return { ok: false, why: `occluded(ownerPid=${el.ownerPid},role=${el.role},notepadPid=${notepad.pid})` };
     }
     if (handleRequired && !(vals[1]?.ok === true && typeof vals[1]?.element === "bigint")) return { ok: false, why: "handle" };
@@ -3026,8 +3038,11 @@ export const WIN97_SPECS = [
       },
       {
         // 任务栏根窗（系统壳窗口，同一 explorer.exe 还有大量其它顶层窗 → 同 exe 多进程 / 多候选分类路径）
+        // 修复（W17 第 2 轮终验）：实参原写作字面量 { $dyn: "explorerPid" }——那是本文件 DYN 别名表的键名，不是引擎
+        // resolveDyn 认识的名称（引擎抛 unknown $dyn），本例自 W16 起一直两侧同跳过。改用别名 DYN.explorerPid
+        // （引擎名 pid_of + image: "explorer.exe"）；compare / singleExpect 未改动。
         label: "taskbar-root",
-        args: [{ $dyn: "explorerPid" }, LIVE.taskbarH],
+        args: [DYN.explorerPid, LIVE.taskbarH],
         compare: SURFACES_COMPARE,
         asyncCapMs: 15000,
         singleExpect: {
@@ -3037,8 +3052,10 @@ export const WIN97_SPECS = [
       },
       {
         // pid 与根窗属主不符：两侧对「pid 不匹配的有效窗口」的归类必须一致
+        // 修复（W17 第 2 轮终验）：实参原写作字面量 { $dyn: "selfPid" }（同上，别名键名而非引擎名），改用
+        // DYN.selfPid（引擎名 self_pid，即各隔离宿主自己的进程 pid，与记事本根窗属主必然不符）。
         label: "notepad-root-foreign-pid",
-        args: [{ $dyn: "selfPid" }, LIVE.notepadH],
+        args: [DYN.selfPid, LIVE.notepadH],
         compare: SURFACES_COMPARE,
         asyncCapMs: 15000,
         singleExpect: {
@@ -5160,24 +5177,161 @@ function loadExpectedWinExports() {
     .sort();
 }
 
-function verifyCatalogIntegrity() {
-  const expected = loadExpectedWinExports();
-  const defined = WIN97_SPECS.map((s) => s.name).sort();
+const ENGINE_SOURCE_PATH = path.resolve(SELF_DIR, "parity/win-parity-engine.mjs");
+
+/**
+ * 引擎 `switch (arg.$dyn) { … default: }` 的分支表：[{ name, body }]（名称 = 与首个 case 同一缩进的分支标签，
+ * body = 该分支体）。名称集合（loadEngineDynNames）与各分支读取的字段集合（loadEngineDynFields）都从这里派生，
+ * 保证两者永远同源同口径。入参是引擎源码文本（纯函数，便于回归测试喂入合成源码）；找不到 switch 或一个分支都没有时
+ * 返回空数组，由 verifyCatalogIntegrity 按 dyn-names-unresolved 拒绝（fail-closed，不允许「扫不到就全放行」）。
+ * 同缩进限定避免把嵌套在分支体里的 switch / case 误当成分支，也避免被嵌套 switch 的 default 提前截断。
+ */
+function splitEngineDynSwitch(source) {
+  const text = typeof source === "string" ? source : "";
+  const start = text.indexOf("switch (arg.$dyn) {");
+  if (start < 0) return [];
+  const firstCase = /\r?\n([ \t]*)case "[a-z0-9_]+":/.exec(text.slice(start));
+  if (!firstCase) return [];
+  const indent = firstCase[1];
+  const defaultArm = new RegExp(`\\r?\\n${indent}default:`).exec(text.slice(start));
+  const body = defaultArm ? text.slice(start, start + defaultArm.index) : "";
+  const labels = new RegExp(`^${indent}case "([a-z0-9_]+)":`, "gm");
+  const marks = [...body.matchAll(labels)];
+  return marks.map((mark, i) => ({
+    name: mark[1],
+    body: body.slice(mark.index + mark[0].length, i + 1 < marks.length ? marks[i + 1].index : body.length),
+  }));
+}
+
+/**
+ * 引擎认识的 {$dyn} 名称集合——直接从 parity/win-parity-engine.mjs 的 `switch (arg.$dyn) { … default: }` 分支读出，
+ * 不在探针里另抄一份常量表：引擎新增名称时探针自动跟随，不会出现「探针名单过期、合法用例被误拒」。
+ */
+export function loadEngineDynNames(source) {
+  return new Set(splitEngineDynSwitch(source).map((branch) => branch.name));
+}
+
+/**
+ * 引擎各 {$dyn} 分支读取的伴随字段集合（Map<名称, Set<字段>>）：从同一张分支表里取每个分支体内的 `arg.<字段>`。
+ * W17 补验复核第 4 条的依据：引擎对必填字段缺失的行为是静默 SKIPPED——
+ *   pid_of:   pidsOf(String(arg.image))         缺 image → 查 "undefined" 这个映像名 → 空表 → SKIPPED
+ *   point:    pts[String(arg.at)]               缺 at    → 取不到点 → SKIPPED
+ *   ptr_token / no_generation: rawStepValue(arg.from)  缺 from → 原值 undefined → SKIPPED
+ * 与两条恒定跳过用例（unknown $dyn）是同一类缺陷，所以必须在目录自检里按名称逐个校验，而不是只认名称。
+ */
+export function loadEngineDynFields(source) {
+  const fields = new Map();
+  for (const branch of splitEngineDynSwitch(source)) {
+    fields.set(branch.name, new Set([...branch.body.matchAll(/\barg\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1])));
+  }
+  return fields;
+}
+
+const isStepRef = (v) => Boolean(v) && typeof v === "object" && Number.isInteger(v.$step);
+
+/**
+ * 各名称的必填字段及其形状（键 = 字段名，值 = 形状谓词）。只列引擎缺失即静默 SKIPPED 的字段；可选字段
+ * （pid_of.crossSession、point.index / axis、ptr_token.pidFrom / style）不在此表，由 dyn-unknown-field 规则保证
+ * 它们至少是引擎会读取的字段。表与引擎脱节时 verifyCatalogIntegrity 以 dyn-fields-stale 拒绝。
+ */
+export const ENGINE_DYN_REQUIRED_FIELDS = Object.freeze({
+  pid_of: Object.freeze({ image: (v) => typeof v === "string" && v.length > 0 }),
+  point: Object.freeze({ at: (v) => typeof v === "string" && v.length > 0 }),
+  ptr_token: Object.freeze({ from: isStepRef }),
+  no_generation: Object.freeze({ from: isStepRef }),
+});
+
+/** 收集用例定义里出现的全部 {$dyn} 名称（args / steps[].args 及任意嵌套；函数与循环引用跳过）。 */
+export function collectDynNames(node, seen = new Set()) {
+  const names = new Set();
+  for (const dyn of collectDynNodes(node, seen)) names.add(dyn.$dyn);
+  return names;
+}
+
+/** 收集用例定义里出现的全部 {$dyn} 实参对象（去重；函数与循环引用跳过），供逐个校验伴随字段。 */
+export function collectDynNodes(node, seen = new Set()) {
+  const nodes = [];
+  const walk = (value) => {
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if ("$dyn" in value) nodes.push(value);
+    for (const item of Array.isArray(value) ? value : Object.values(value)) walk(item);
+  };
+  walk(node);
+  return nodes;
+}
+
+function countCases(specs) {
+  return specs.reduce((n, s) => n + (s.cases?.length ?? 0), 0);
+}
+
+/**
+ * 目录自检。缺省对真实目录（WIN97_SPECS）执行；回归测试可传入改动过的目录副本、期望导出清单与引擎源码。
+ * 返回 ok 与全部违规项（badCases），`--check-catalog` 与每次真机运行前都会调用，ok 为假即拒绝运行。
+ */
+export function verifyCatalogIntegrity({
+  specs = WIN97_SPECS,
+  expectedExports = loadExpectedWinExports(),
+  engineSource = fs.readFileSync(ENGINE_SOURCE_PATH, "utf8"),
+} = {}) {
+  const expected = [...expectedExports].sort();
+  const defined = specs.map((s) => s.name).sort();
   const expectedSet = new Set(expected);
   const definedSet = new Set(defined);
   const missing = expected.filter((n) => !definedSet.has(n));
   const extra = defined.filter((n) => !expectedSet.has(n));
   const dupes = defined.filter((n, i) => i > 0 && defined[i - 1] === n);
+  // {$dyn} 名称契约：用例里出现的每个名称都必须是引擎 resolveDyn 认识的名称。W17 第 2 轮终验实证——两条用例把
+  // DYN 别名表的键名当成了 {$dyn} 名称写进实参，引擎抛 unknown $dyn，探针按「动态实参不可得」让两侧同跳过，
+  // 自 W16 起从未执行却没有任何自检报错。引擎源码读不出任何名称时同样拒绝（fail-closed）。
+  const engineDynNames = loadEngineDynNames(engineSource);
+  const dynNamesUnresolved = engineDynNames.size === 0;
+  // {$dyn} 伴随字段契约（W17 补验复核第 4 条）：只认名称不够——引擎对必填字段缺失的行为是静默 SKIPPED，
+  // 与 unknown $dyn 是同一类「恒定跳过」缺陷。各分支读取的字段集合与名称集合同源解析（同一个 switch 分支表）；
+  // 必填字段表（ENGINE_DYN_REQUIRED_FIELDS）与引擎脱节时拒绝：表过期不能变成「全放行」。
+  const engineDynFields = loadEngineDynFields(engineSource);
+  const staleFields = [];
+  const unresolvedFields = [];
+  if (engineDynNames.size === 0) unresolvedFields.push(...Object.keys(ENGINE_DYN_REQUIRED_FIELDS));
+  else {
+    for (const [name, required] of Object.entries(ENGINE_DYN_REQUIRED_FIELDS)) {
+      if (!engineDynNames.has(name)) staleFields.push(`${name}（引擎已无此名称）`);
+      else for (const field of Object.keys(required)) if (!engineDynFields.get(name).has(field)) staleFields.push(`${name}.${field}`);
+    }
+  }
   // W15/W16 用例结构自检：标签唯一；env 必须搭配 fresh（常驻宿主无法事后注入环境变量）；
   // cancelPendingInputHolds 是进程级终端闩锁，其用例必须 fresh，且只能在该规格内调用，否则会污染常驻宿主的后续全部用例。
   const badCases = [];
-  for (const spec of WIN97_SPECS) {
+  if (dynNamesUnresolved) badCases.push(`__catalog__(dyn-names-unresolved: 在引擎源码里找不到任何 switch (arg.$dyn) 分支)`);
+  if (staleFields.length > 0) badCases.push(`__catalog__(dyn-fields-stale: 必填字段表与引擎不符 ${staleFields.join(", ")})`);
+  if (unresolvedFields.length > 0) badCases.push(`__catalog__(dyn-fields-unresolved: 解析不出分支读取的字段 ${unresolvedFields.join(", ")})`);
+  for (const spec of specs) {
     const labels = new Set();
     for (const tc of spec.cases ?? []) {
       if (!tc.label || labels.has(tc.label)) badCases.push(`${spec.name}:${tc.label ?? "<no-label>"}(label)`);
       labels.add(tc.label);
       if (tc.env && !tc.fresh) badCases.push(`${spec.name}:${tc.label}(env-without-fresh)`);
       if (spec.name === "cancelPendingInputHolds" && !tc.fresh) badCases.push(`${spec.name}:${tc.label}(latch-not-fresh)`);
+      // 每个 {$dyn} 实参逐个校验：名称 → 必填字段（缺失 / 形状不符）→ 其余字段必须是引擎该分支会读取的字段（拼写错误在此暴露）
+      for (const dyn of collectDynNodes(tc)) {
+        const name = dyn.$dyn;
+        if (typeof name !== "string") {
+          badCases.push(`${spec.name}:${tc.label}(dyn-name-not-string:${String(name)})`);
+          continue;
+        }
+        if (!engineDynNames.has(name)) {
+          badCases.push(`${spec.name}:${tc.label}(unknown-dyn:${name})`);
+          continue;
+        }
+        for (const [field, shapeOk] of Object.entries(ENGINE_DYN_REQUIRED_FIELDS[name] ?? {})) {
+          if (!(field in dyn)) badCases.push(`${spec.name}:${tc.label}(dyn-missing-field:${name}.${field})`);
+          else if (!shapeOk(dyn[field])) badCases.push(`${spec.name}:${tc.label}(dyn-field-shape:${name}.${field})`);
+        }
+        // 其余字段必须是引擎该分支会读取的字段（拼写错误在此暴露）；分支体一个字段都不读时（self_pid 等）任何伴随字段都是未知字段
+        for (const key of Object.keys(dyn)) {
+          if (key !== "$dyn" && !engineDynFields.get(name).has(key)) badCases.push(`${spec.name}:${tc.label}(dyn-unknown-field:${name}.${key})`);
+        }
+      }
       for (const st of tc.steps ?? []) {
         if (st.method === "cancelPendingInputHolds" && tc.fresh !== true) badCases.push(`${spec.name}:${tc.label}(latch-step-not-fresh)`);
       }
@@ -5217,17 +5371,24 @@ function verifyCatalogIntegrity() {
   }
   // 闩锁调用（步骤里显式调用 cancelPendingInputHolds）只允许出现在闩锁规格内，且该规格的每个用例都必须 fresh
   //（一次性进程），否则常驻宿主会被闩锁污染后续用例。
-  WIN97_SPECS.forEach((spec) => {
+  specs.forEach((spec) => {
     (spec.cases ?? []).forEach((tc) => {
       const latchStep = tc.steps?.some((st) => st.method === "cancelPendingInputHolds") ?? false;
       if (latchStep && spec.name !== "cancelPendingInputHolds") badCases.push(`${spec.name}:${tc.label}(latch-step-outside-latch-spec)`);
     });
   });
+  const dynArgs = specs.flatMap((spec) => (spec.cases ?? []).flatMap((tc) => [...collectDynNodes(tc)]));
   return {
     ok: missing.length === 0 && extra.length === 0 && dupes.length === 0 && defined.length === 97 && badCases.length === 0,
     badCases,
     expectedCount: expected.length,
     definedCount: defined.length,
+    caseCount: countCases(specs),
+    engineDynNames: [...engineDynNames].sort(),
+    usedDynNames: [...new Set(dynArgs.map((dyn) => dyn.$dyn))].sort(),
+    // 伴随字段自检的规模：被逐个校验的 {$dyn} 实参个数，其中带必填字段的个数
+    dynArgCount: dynArgs.length,
+    dynArgsWithRequired: dynArgs.filter((dyn) => typeof dyn.$dyn === "string" && ENGINE_DYN_REQUIRED_FIELDS[dyn.$dyn]).length,
     missing,
     extra,
     dupes,
@@ -5694,7 +5855,7 @@ async function main() {
   }
   if (opts.checkCatalog) {
     console.log(
-      `[probe-matrix-win97] catalog verified ✓ (${catalog.definedCount}/${catalog.expectedCount} exports, milestones W10–W16, cases=${WIN97_SPECS.reduce((n, s) => n + s.cases.length, 0)})`,
+      `[probe-matrix-win97] catalog verified ✓ (${catalog.definedCount}/${catalog.expectedCount} exports, milestones W10–W16, cases=${catalog.caseCount}, \`$dyn\` names ${catalog.usedDynNames.length}/${catalog.engineDynNames.length} in engine contract, \`$dyn\` args ${catalog.dynArgCount} field-checked (${catalog.dynArgsWithRequired} with required fields))`,
     );
     process.exit(0);
   }

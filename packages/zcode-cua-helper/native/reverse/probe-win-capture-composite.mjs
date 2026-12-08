@@ -14,10 +14,13 @@
  *
  * 场景（对应蓝图 W12 验收脚本 1–4 与任务书 2 ①–⑤）：
  *   S1 concurrent-capture   并发 3 路 captureMonitorPngAsync + 3 路 captureWindowPngVerifiedAsync 期间 5ms 心跳
- *                           测主线程最大延迟与同步占用（验证真 AsyncWorker 不再同步阻塞 ~600ms）
+ *                           测主线程最大延迟与同步占用（验证真 AsyncWorker 不再同步阻塞 ~600ms）；六路结果形状、
+ *                           至少 1 路成功、busy 路数（官方出现争用超时才要求我方也出现）、busy 路落定耗时的上下界、
+ *                           相邻成功路落定间隔（判并发抓图）、最快成功路落定耗时（规格 §13.10）
  *   S2 composite-popup      记事本 + 右键菜单弹窗（#32768）：返回结构（ok/width/height/bounds/captured/gaps）两侧
  *                           逐值相等；解码 PNG 验证弹窗区真实像素合成（与无弹窗基线对比、与单独抓取的弹窗逐像素
- *                           对齐，最佳偏移必须为 (0,0)）
+ *                           对齐，最佳偏移必须为 (0,0)）；两侧复合截图在弹窗矩形内逐像素一致（R/G/B/A、容差 2，
+ *                           另有矩形内平均绝对差上界）、两侧弹窗贴片逐像素一致（规格 §13.10）
  *   S3 composite-drift      菜单仍开着时故意传错 popup bounds / popup pid，以及关闭弹窗后再调用，
  *                           比对 gaps / target_changed 行为
  *   S4 composite-matrix     纯参数矩阵：非法参数、缺失 expectedCanonicalBundleId、popups > 64、64 个伪 popup、
@@ -38,6 +41,9 @@
  *   node probe-win-capture-composite.mjs --selftest   # 纯 JS 部件自检（PNG 解码 / 像素度量 / 事实选取）
  *
  * 退出码：0 = 无对齐 FAIL 且至少 1 项真实执行；1 = 存在对齐 FAIL；2 = 用法 / 致命错误 / 全部 SKIPPED（未验证）。
+ * 场景级 PARTIAL（有检查项因前置不成立而未执行，即 check 级 SKIPPED）不改退出码：summary.skippedChecks 计数，
+ * 由验收器计覆盖缺口（与 probe-win-surface-host-matrix.mjs 同口径）；验收器不带 --require-full-coverage 时缺口
+ * 只标注、不改结论，收官验收须带该开关（规格 §13.10 第 4 条）。
  *
  * 本文件同时是 W12/W13 探针与 probe-matrix-win97.mjs 的共享底座（见「共享探针底座」各导出）：
  * PowerShell 投递、常驻桌面事实工具（WinDesktopTool）、Electron 隔离宿主（ElectronAddonHost / runProbeWorker）、
@@ -64,7 +70,9 @@ import { ser, deser } from "./parity/parity-typed.mjs";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const PROBE = "probe-win-capture-composite";
-const PROBE_VERSION = 1;
+// 报告结构版本：2 = 场景状态新增 PARTIAL，summary 新增 partial / skippedChecks / skippedCheckIds，场景行带 skippedChecks
+//（W12 验收口径收紧，规格 §13.10 第 4 条；与 probe-win-surface-host-matrix.mjs 的版本 2 同义）。
+const PROBE_VERSION = 3;
 const execFileP = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(SELF_PATH), "../../../../..");
 const DEFAULT_ELECTRON_WIN = path.join(REPO_ROOT, "node_modules", "electron", "dist", "electron.exe");
@@ -1060,12 +1068,27 @@ export function decodePngRgba(bytes) {
   return { width, height, rgba, info };
 }
 
+/**
+ * 矩形裁剪到画幅内。除裁剪后的矩形外，还返回可见部分在原矩形里的起点（ox / oy）。
+ * 修复依据（独立复核，规格 §13.11 第 2 条）：原实现只把负的原点抬到 0、宽高不减。弹窗越过根窗左 / 上边缘时
+ * （矩形 [-8, 4, 16, 12] 在 96×72 画布上）可见面积 8×12 = 96 px 被记成 192 px，画布列 8–15 不在弹窗内却进了
+ * 弹窗矩形门禁，贴片对齐的取样列也整体错位。
+ */
 function clipRect(rect, width, height) {
-  const x = Math.max(0, Math.trunc(rect.x ?? rect[0] ?? 0));
-  const y = Math.max(0, Math.trunc(rect.y ?? rect[1] ?? 0));
-  const w = Math.max(0, Math.min(Math.trunc(rect.w ?? rect[2] ?? 0), width - x));
-  const h = Math.max(0, Math.min(Math.trunc(rect.h ?? rect[3] ?? 0), height - y));
-  return { x, y, w, h };
+  const rx = Math.trunc(rect.x ?? rect[0] ?? 0);
+  const ry = Math.trunc(rect.y ?? rect[1] ?? 0);
+  const rw = Math.trunc(rect.w ?? rect[2] ?? 0);
+  const rh = Math.trunc(rect.h ?? rect[3] ?? 0);
+  const x = Math.max(0, rx);
+  const y = Math.max(0, ry);
+  return {
+    x,
+    y,
+    w: Math.max(0, Math.min(rw - (x - rx), width - x)),
+    h: Math.max(0, Math.min(rh - (y - ry), height - y)),
+    ox: x - rx,
+    oy: y - ry,
+  };
 }
 
 function pixelDiffers(a, b, ia, ib, threshold) {
@@ -1076,11 +1099,22 @@ function pixelDiffers(a, b, ia, ib, threshold) {
   );
 }
 
-function diffCount(a, b, rect, threshold) {
+/**
+ * 四通道版：alpha 也参与。修复依据（独立复核）：pixelDiffers 只比 RGB，我方弹窗区 alpha 置 0（RGB 不变）时跨侧门禁
+ * 42/42 通过，与检查项名「逐像素一致」不符。既有门禁（整幅 ≤ 0.10、本侧贴片对齐）沿用 HEAD 的 RGB 口径不动；
+ * 新增的跨侧弹窗矩形 / 贴片门禁用四通道。
+ */
+function pixelDiffersRGBA(a, b, ia, ib, threshold) {
+  return pixelDiffers(a, b, ia, ib, threshold) || Math.abs(a[ia + 3] - b[ib + 3]) > threshold;
+}
+
+function diffCount(a, b, rect, threshold, rgba = false) {
+  const differs = rgba ? pixelDiffersRGBA : pixelDiffers;
   let diff = 0;
   for (let y = rect.y; y < rect.y + rect.h; y += 1) {
     for (let x = rect.x; x < rect.x + rect.w; x += 1) {
-      if (pixelDiffers(a.rgba, b.rgba, (y * a.width + x) * 4, (y * b.width + x) * 4, threshold)) diff += 1;
+      if (differs(a.rgba, b.rgba, (y * a.width + x) * 4, (y * b.width + x) * 4, threshold))
+        diff += 1;
     }
   }
   return diff;
@@ -1092,6 +1126,60 @@ export function diffRatio(a, b, rect, threshold = 16) {
   const r = clipRect(rect, a.width, a.height);
   if (!(r.w > 0 && r.h > 0)) return null;
   return diffCount(a, b, r, threshold) / (r.w * r.h);
+}
+
+/**
+ * 区域内差异像素数（整数；占比按 3 位小数落盘时分不清 0 与千分之几，门禁需要像素级分辨率）；无效返回 null。
+ * alpha: true 时 alpha 通道也参与（跨侧「逐像素一致」门禁用）。
+ */
+export function diffPx(a, b, rect, threshold = 16, { alpha = false } = {}) {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  const r = clipRect(rect, a.width, a.height);
+  if (!(r.w > 0 && r.h > 0)) return null;
+  return diffCount(a, b, r, threshold, alpha);
+}
+
+/** 区域内四通道（R/G/B/A）平均绝对差（0–255）；区域无效或两图尺寸不同返回 null。 */
+export function meanAbsDiffRgba(a, b, rect) {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  const r = clipRect(rect, a.width, a.height);
+  if (!(r.w > 0 && r.h > 0)) return null;
+  let sum = 0;
+  for (let y = r.y; y < r.y + r.h; y += 1) {
+    for (let x = r.x; x < r.x + r.w; x += 1) {
+      const ia = (y * a.width + x) * 4;
+      const ib = (y * b.width + x) * 4;
+      sum +=
+        Math.abs(a.rgba[ia] - b.rgba[ib]) +
+        Math.abs(a.rgba[ia + 1] - b.rgba[ib + 1]) +
+        Math.abs(a.rgba[ia + 2] - b.rgba[ib + 2]) +
+        Math.abs(a.rgba[ia + 3] - b.rgba[ib + 3]);
+    }
+  }
+  return sum / (r.w * r.h * 4);
+}
+
+/** 区域内 alpha 通道差异像素数（|ΔA| > threshold），只用于解释差异像素里有多少来自 alpha；无效返回 null。 */
+export function alphaDiffPx(a, b, rect, threshold = 2) {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  const r = clipRect(rect, a.width, a.height);
+  if (!(r.w > 0 && r.h > 0)) return null;
+  let diff = 0;
+  for (let y = r.y; y < r.y + r.h; y += 1) {
+    for (let x = r.x; x < r.x + r.w; x += 1) {
+      if (
+        Math.abs(a.rgba[(y * a.width + x) * 4 + 3] - b.rgba[(y * b.width + x) * 4 + 3]) > threshold
+      )
+        diff += 1;
+    }
+  }
+  return diff;
+}
+
+/** 区域内有效像素数（rect 裁剪到画幅后）。 */
+export function rectArea(rect, width, height) {
+  const r = clipRect(rect, width, height);
+  return r.w > 0 && r.h > 0 ? r.w * r.h : 0;
 }
 
 /** 区域外（整幅减去 rect）差异像素占比。 */
@@ -1123,11 +1211,17 @@ export function meanAbsDiff(a, b) {
  * 弹窗贴片对齐：把 patch 与 canvas 在 rect 区域内按 (dx,dy) 平移逐像素比对，返回各偏移下的一致率最佳者与
  * (0,0) 处的一致率。一致 = RGB 各通道差 ≤ tol（alpha 不参与：菜单弹窗不透明）。
  * 官方与我方的最佳偏移都必须是 (0,0)：证明合成按物理像素偏移 (popup.left-root.left, popup.top-root.top) 落位。
+ * alpha: true 时 alpha 也参与（跨侧贴片门禁用）；既有调用方不传，行为不变。
+ * 矩形越过画布左 / 上边缘时，可见部分对应贴片里被裁掉 ox / oy 之后的区域，取样起点随之下移（规格 §13.11 第 2 条）。
+ * ratio00 与 best.ratio 是 3 位小数的落盘值；ratio00Exact 与 bestRatioExact 是未舍入的值，阈值比较一律用后者
+ * （规格 §13.11 第 4 条：2939 / 3000 = 0.97967 舍入成 0.980 后曾按 ≥ 0.98 放行）。
  */
-export function patchAlign(canvas, patch, rect, search = 2, tol = 2) {
+export function patchAlign(canvas, patch, rect, search = 2, tol = 2, { alpha = false } = {}) {
   const r = clipRect(rect, canvas.width, canvas.height);
-  if (!(r.w > 0 && r.h > 0) || patch.width < r.w || patch.height < r.h) return null;
+  if (!(r.w > 0 && r.h > 0) || patch.width < r.w + r.ox || patch.height < r.h + r.oy) return null;
+  const differs = alpha ? pixelDiffersRGBA : pixelDiffers;
   let best = null;
+  let bestExact = null;
   let ratio00 = null;
   for (let dy = -search; dy <= search; dy += 1) {
     for (let dx = -search; dx <= search; dx += 1) {
@@ -1140,17 +1234,29 @@ export function patchAlign(canvas, patch, rect, search = 2, tol = 2) {
           const cx = r.x + x + dx;
           if (cx < 0 || cx >= canvas.width) continue;
           seen += 1;
-          if (!pixelDiffers(canvas.rgba, patch.rgba, (cy * canvas.width + cx) * 4, (y * patch.width + x) * 4, tol)) {
+          if (
+            !differs(
+              canvas.rgba,
+              patch.rgba,
+              (cy * canvas.width + cx) * 4,
+              ((y + r.oy) * patch.width + (x + r.ox)) * 4,
+              tol,
+            )
+          ) {
             same += 1;
           }
         }
       }
       const ratio = seen > 0 ? same / seen : 0;
       if (dx === 0 && dy === 0) ratio00 = ratio;
-      if (!best || ratio > best.ratio) best = { dx, dy, ratio: round3(ratio) };
+      // 严格大于才替换：并列时保留先遍历到的偏移
+      if (bestExact === null || ratio > bestExact) {
+        best = { dx, dy, ratio: round3(ratio) };
+        bestExact = ratio;
+      }
     }
   }
-  return { best, ratio00: round3(ratio00) };
+  return { best, ratio00: round3(ratio00), ratio00Exact: ratio00, bestRatioExact: bestExact };
 }
 
 
@@ -1263,7 +1369,89 @@ function summarizeIcon(v) {
   return out;
 }
 
-const CAPTURE_SCENARIOS = {
+// —— S1 并发闸门的计时口径（W12 验收口径收紧，规格 §13.10 第 5–8 条）——
+/** 官方并发闸门：模块级 std::timed_mutex 的 try_lock_for(250ms)，抢不到即回 busy（规格 §8.3）。 */
+export const CAPTURE_GATE_WAIT_MS = 250;
+/** N-API AsyncWorker 跑在 libuv 线程池，默认 4 线程（UV_THREADPOOL_SIZE 可改）。 */
+export const LIBUV_THREADPOOL_DEFAULT = 4;
+/**
+ * busy 落定下界的余量（规格 §13.10 第 7 条）。依据：每条 busy 都来自等满闸门 250ms 的超时（源码
+ * screen_capture_win.cc 的 try_lock_for(kCaptureGateTimeout)，官方闸门同口径，规格 §8.3），落定耗时不应明显低于 250ms；
+ * 不等锁、立即回 busy 的实现（等待上限 0ms）在这一条上直接暴露。线程池派发与主线程回调只会让落定更晚，可能让实测值
+ * 偏低的只有系统定时器提前唤醒（最多一个调度量子，Windows 默认 15.6ms），取 25ms（10%）。
+ */
+export const BUSY_SETTLE_LOWER_MARGIN_MS = 25;
+/** 首批路落定上界的固定余量：线程池派发 + 定时器粒度。 */
+export const BUSY_FIRST_BATCH_SLOP_MS = 25;
+/** 首批路落定上界的最小总余量（主线程很空闲时也要留的底线）。 */
+export const BUSY_FIRST_BATCH_MIN_SLACK_MS = 50;
+/**
+ * 排队批落定上界的余量：与本场景「并发期间最大心跳延迟 < 150ms」同一常数；排队批的开始时刻还取决于哪个线程先空出来。
+ */
+export const BUSY_MAIN_THREAD_SLACK_MS = 150;
+/**
+ * 同侧相邻成功路落定间隔的下界（规格 §13.10 第 6 条）。容量 1 的闸门下，后一路要等前一路放锁才能开始抓图，相邻成功路
+ * 的落定间隔就是后一路的纯抓图耗时（整窗抓图 + PNG 编码 + 跨线程回传，百万像素级）；两路同刻落定只能是并发抓图。
+ * 这是未经真机校准的保守下界，真机回填 okSettleGapsMs 后再校准。
+ */
+export const SERIAL_SETTLE_GAP_MIN_MS = 25;
+
+/** 线程池线程数：libuv 读 UV_THREADPOOL_SIZE 的规则（atoi；0 → 1；超过或绕过上限 → 1024）；未设置按缺省 4。 */
+export function libuvThreadPoolSize(threadPoolSize = null) {
+  if (threadPoolSize === null || threadPoolSize === undefined) return LIBUV_THREADPOOL_DEFAULT;
+  const parsed = Number.parseInt(String(threadPoolSize), 10);
+  let pool = Number.isNaN(parsed) ? 0 : parsed;
+  if (pool === 0) pool = 1;
+  if (pool < 0 || pool > 1024) pool = 1024;
+  return pool;
+}
+
+/**
+ * 一条 busy 路的落定耗时应落在的区间 [lower, upper]（纯函数）。
+ * lower：闸门等待 250ms 减余量，各路相同。
+ * upper：250ms × (批序号 + 1) + 余量，批序号 = ⌊下标 / 线程池线程数⌋。并发各路同刻入队、线程池按入队顺序取走：
+ *   - 首批（下标 < 线程数）立即开始等，最晚 250ms + 余量落定。余量 = 线程池派发与定时器粒度（25ms）+ 主线程回调延迟
+ *     （不超过本轮实测的最大心跳延迟 maxLagMs），且不小于 50ms；
+ *   - 排队批要等有线程空出来才开始等：首批最晚在 250ms 超时返回，所以最晚再 +250ms；线程交接时刻不稳定，余量取 150ms。
+ * 旧口径只有一个单边上界 ⌈路数 / 线程数⌉ × 250 + 150：等待上限 0ms / 300ms / 400ms 的实现都能通过。
+ */
+export function busySettleBand({ index, threadPoolSize = null, maxLagMs = null }) {
+  const pool = libuvThreadPoolSize(threadPoolSize);
+  const batch = Math.floor(Math.max(0, Number(index) || 0) / pool);
+  const lag = Number.isFinite(Number(maxLagMs)) ? Number(maxLagMs) : 0;
+  const slack =
+    batch === 0
+      ? Math.max(BUSY_FIRST_BATCH_MIN_SLACK_MS, round1(lag + BUSY_FIRST_BATCH_SLOP_MS))
+      : BUSY_MAIN_THREAD_SLACK_MS;
+  return {
+    pool,
+    batch,
+    lower: CAPTURE_GATE_WAIT_MS - BUSY_SETTLE_LOWER_MARGIN_MS,
+    upper: CAPTURE_GATE_WAIT_MS * (batch + 1) + slack,
+  };
+}
+
+/**
+ * 同侧一轮里相邻成功路的落定间隔（纯函数）：按落定时刻排序后逐对相减。成功路不足 2 条或缺少落定时刻时 gaps 为空。
+ */
+export function okSettleGapsMs(calls) {
+  const ends = (Array.isArray(calls) ? calls : [])
+    .filter(
+      (c) =>
+        c?.kind === "promise_resolved" && c.outcome?.ok === true && Number.isFinite(c.settledAtMs),
+    )
+    .map((c) => ({ call: `${c.callKind}#${c.index}`, settledAtMs: c.settledAtMs }))
+    .sort((a, b) => a.settledAtMs - b.settledAtMs);
+  const gaps = ends.slice(1).map((c, i) => ({
+    from: ends[i].call,
+    to: c.call,
+    gapMs: round1(c.settledAtMs - ends[i].settledAtMs),
+  }));
+  return { ends, gaps };
+}
+
+// 导出供回归测试用假 addon 直接驱动 S1 的 worker 场景（断言逐路计时的真实代码路径）。
+export const CAPTURE_SCENARIOS = {
   /** S1：并发 3 路抓屏 + 3 路抓窗期间的主线程心跳与同步占用。 */
   async concurrentCapture(params, { addon }) {
     const { monitorBounds, root, rounds = 1 } = params;
@@ -1284,14 +1472,13 @@ const CAPTURE_SCENARIOS = {
         } catch (err) {
           thrown = err;
         }
-        const syncMs = round1(performance.now() - s0);
-        const promise = thrown
-          ? Promise.resolve({ kind: "sync_throw", thrown: { name: thrown.name, message: String(thrown.message).slice(0, 200) } })
-          : Promise.resolve(ret).then(
-              (v) => ({ kind: "promise_resolved", outcome: outcomeSummary(v) }),
-              (err) => ({ kind: "promise_rejected", thrown: { name: err?.name, message: String(err?.message).slice(0, 200) } }),
-            );
-        jobs.push({ kind, s0, syncMs, promise });
+        jobs.push({
+          kind,
+          s0,
+          syncMs: round1(performance.now() - s0),
+          promise: thrown ? null : Promise.resolve(ret),
+          thrown,
+        });
       };
       for (let i = 0; i < 3; i += 1) launch("monitor", () => addon.captureMonitorPngAsync(monitorBounds));
       for (let i = 0; i < 3; i += 1) {
@@ -1299,16 +1486,62 @@ const CAPTURE_SCENARIOS = {
           addon.captureWindowPngVerifiedAsync(root.windowId, root.pid, root.expectedCanonicalBundleId, root.expectedBounds),
         );
       }
-      // 每路保留调用类型 callKind 并补记墙钟时长 ms：返回态的 kind（promise_resolved 等）会覆盖 launch 时的
-      // monitor / window 标签；成功路数随时序变化，两侧可比的是「每路只能是成功或 busy」与最快一路的抓图延迟。
+      // 计时修正（规格 §13.10 第 5 条）：原写法把耗时写在对象字面量 `{ …, ms: now - s0, ...(await promise) }` 里，ms 在 await
+      // 之前求值，量到的是「该路发起到六路全部发起完」的偏移（17 份报告 busy 路记 0.1–7.7ms，而同轮运行总时长 556–1501ms）。
+      // 现在先等承诺落定再取时间，逐路记发起时刻 / 落定时刻 / 两者之差；字段改名 settleMs，不与旧报告里歧义的 ms 混用。
+      // 每路保留调用类型 callKind：返回态的 kind（promise_resolved 等）会覆盖 launch 时的 monitor / window 标签。
+      //
+      // 落定时刻在承诺兑现的第一时间取，结果摘要（PNG sha256 等同步工作）挪到全部落定之后（规格 §13.10 第 6 条）：
+      // 原先摘要夹在每路的 then 回调里，同刻完成的两路会被主线程上的摘要工作人为隔开，相邻成功路落定间隔就判不出并发抓图。
       const calls = await Promise.all(
-        jobs.map(async (j, index) => ({ index, callKind: j.kind, syncMs: j.syncMs, ms: round1(performance.now() - j.s0), ...(await j.promise) })),
+        jobs.map(async (j, index) => {
+          const settled = (settledAt) => ({
+            index,
+            callKind: j.kind,
+            launchMs: round1(j.s0 - t0),
+            syncMs: j.syncMs,
+            settledAtMs: round1(settledAt - t0),
+            settleMs: round1(settledAt - j.s0),
+          });
+          if (j.thrown) {
+            return {
+              ...settled(performance.now()),
+              kind: "sync_throw",
+              thrown: { name: j.thrown.name, message: String(j.thrown.message).slice(0, 200) },
+            };
+          }
+          try {
+            const value = await j.promise;
+            const settledAt = performance.now();
+            return { ...settled(settledAt), raw: value };
+          } catch (err) {
+            const settledAt = performance.now();
+            return {
+              ...settled(settledAt),
+              rejected: { name: err?.name, message: String(err?.message).slice(0, 200) },
+            };
+          }
+        }),
       );
+      for (const c of calls) {
+        if (Object.hasOwn(c, "raw")) {
+          const value = c.raw;
+          delete c.raw;
+          c.kind = "promise_resolved";
+          c.outcome = outcomeSummary(value);
+        } else if (c.rejected) {
+          const thrown = c.rejected;
+          delete c.rejected;
+          c.kind = "promise_rejected";
+          c.thrown = thrown;
+        }
+      }
       // 全部落定后再等两个定时周期：同步阻塞期间一个心跳样本都不会产生，停止前至少落 1 个样本才能把阻塞时长记进 maxLag
       await sleep(30);
       runs.push({ heartbeat: hb.stop(), totalMs: round1(performance.now() - t0), calls });
     }
-    return { idleHeartbeat, runs };
+    // busy 落定上界要按线程池线程数分批：回报宿主的 UV_THREADPOOL_SIZE（未设置为 null，按 libuv 缺省 4）
+    return { idleHeartbeat, runs, threadPoolSize: process.env.UV_THREADPOOL_SIZE ?? null };
   },
 
   /** 单次抓图调用（驱动在两次调用之间采集夹具事实，判断弹窗是否被抓图动作顶掉）。 */
@@ -1496,6 +1729,75 @@ function expectBoth(id, pick, ok, expected) {
     }
     return out;
   };
+}
+
+// check 级「未执行」行与场景结论（W12 验收口径收紧，规格 §13.10 第 4 条；口径与字段名同 probe-win-surface-host-matrix.mjs）。
+// 修复依据：官方复合截图未成功 / 弹窗夹具两侧都打不开 / 贴片 P 未成功抓取时，原实现只写一条 INFO（或什么都不写）就跳过
+// 该组断言，场景状态只由「已产生的硬检查」决定，于是仍记 PASS；验收器对探针原先只数场景级 SKIPPED。
+function checkSkipped(id, official, rebuilt, note, side = "both") {
+  return { id, kind: "info", status: "SKIPPED", side, official, rebuilt, note };
+}
+
+/** check 级「未验证」行：status === "SKIPPED"，或 note 以 "SKIPPED" 开头（验收器 isProbeSkippedCheck 对两种写法都识别）。 */
+export function isSkippedCheck(check) {
+  if (!check || typeof check !== "object") return false;
+  if (check.status === "SKIPPED") return true;
+  return typeof check.note === "string" && check.note.startsWith("SKIPPED");
+}
+
+/**
+ * 场景结论（纯函数，主流程 / 自测 / 回归测试共用）：有硬检查 FAIL → FAIL；没有任何已执行并通过的硬检查 → SKIPPED；
+ * 存在 check 级 SKIPPED → PARTIAL；否则 PASS。PASS 只表示「本场景的检查项全部执行且通过」。
+ * W12 对 OFFICIAL_BASELINE_VIOLATION 的既有语义不变：不计场景 FAIL（它是官方自身违反探针假设，不是对齐失败）。
+ */
+export function scenarioVerdict(checks) {
+  const list = Array.isArray(checks) ? checks : [];
+  const failed = list.filter((c) => c?.status === "FAIL");
+  const skippedChecks = list.filter(isSkippedCheck).length;
+  let status;
+  if (failed.length > 0) status = "FAIL";
+  else if (!list.some((c) => c?.status === "PASS")) status = "SKIPPED";
+  else status = skippedChecks > 0 ? "PARTIAL" : "PASS";
+  return { status, reason: failed[0]?.id ?? "", skippedChecks };
+}
+
+/**
+ * 汇总（纯函数）：既有字段之外给出 partial（PARTIAL 场景数）、skippedChecks（全部场景的 check 级 SKIPPED 行数）与
+ * skippedCheckIds（被跳过的检查项「场景 id: 检查项 id」，最多 8 条），验收器读 skippedChecks 计覆盖缺口。
+ * 恒等式：pass + partial + fail + skipped + setupFailed === scenarios。
+ */
+export function summarizeScenarioRows(rows, { mode = null } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const count = (status) => list.filter((r) => r.status === status).length;
+  const checksAll = list.flatMap((r) => (Array.isArray(r?.checks) ? r.checks : []));
+  const skippedRows = list.flatMap((r) =>
+    (Array.isArray(r?.checks) ? r.checks : [])
+      .filter(isSkippedCheck)
+      .map((c) => `${r.id}: ${c.id ?? "(无 id)"}`),
+  );
+  const summary = {
+    mode,
+    scenarios: list.length,
+    pass: count("PASS"),
+    partial: count("PARTIAL"),
+    fail: count("FAIL"),
+    skipped: count("SKIPPED"),
+    setupFailed: count("SETUP_FAILED"),
+    checksTotal: checksAll.filter(
+      (c) =>
+        c?.status === "PASS" || c?.status === "FAIL" || c?.status === "OFFICIAL_BASELINE_VIOLATION",
+    ).length,
+    checksPass: checksAll.filter((c) => c?.status === "PASS").length,
+    checksFail: checksAll.filter((c) => c?.status === "FAIL").length,
+    officialBaselineViolations: checksAll.filter((c) => c?.status === "OFFICIAL_BASELINE_VIOLATION")
+      .length,
+    info: checksAll.filter((c) => c?.status === "INFO").length,
+    skippedChecks: skippedRows.length,
+    skippedCheckIds: skippedRows.slice(0, 8),
+  };
+  summary.aligned = summary.checksFail === 0 && summary.checksPass > 0;
+  summary.verified = summary.checksPass > 0;
+  return summary;
 }
 
 const isCode = (c) => typeof c === "string" && CAPTURE_ERROR_CODES.has(c);
@@ -2021,19 +2323,170 @@ function decodeB64(b64) {
 }
 
 // 弹窗区像素合成证据：B(复合) 对 A(无弹窗基线) 的区域内/外差异占比；B 的弹窗贴片对 P(单独抓弹窗) 的对齐。
-function compositeMetrics(kind, root, popup, baselineA = null) {
+// 导出供回归测试用合成 PNG 走与 run() 相同的 metrics 计算路径。
+export function compositeMetrics(kind, root, popup, baselineA = null) {
   const A = decodeB64((baselineA ?? kind.A)?.pngB64);
   const B = decodeB64(kind.B?.pngB64);
   const P = decodeB64(kind.P?.pngB64);
   const metrics = {};
   const rect = compositeRect(root.expectedBounds, popup.exb);
   metrics.popupRectInCanvas = [rect.x, rect.y, rect.w, rect.h];
+  // 弹窗矩形占画幅的比例 = 整幅差异门禁对弹窗区的分辨力上限（24 份报告实测 2.9%–5.3%，规格 §13.10 证据基线）
+  if (B)
+    metrics.popupShareOfCanvas = round4(rectArea(rect, B.width, B.height) / (B.width * B.height));
   if (A && B && A.width === B.width && A.height === B.height) {
     metrics.insideDiffRatio = round3(diffRatio(A, B, rect, 16));
     metrics.outsideDiffRatio = round3(diffRatioOutside(A, B, rect, 16));
   }
   if (B && P) metrics.patchAlign = patchAlign(B, P, rect);
   return metrics;
+}
+
+// —— 跨侧像素门禁（W12 验收口径收紧，规格 §13.10 第 1–3 条）——
+// 修复依据（独立复核）：整幅差异占比 ≤ 0.10 对弹窗区没有分辨力——弹窗只占画幅 2.9%–5.3%，弹窗 100% 不同时整幅占比
+// 也 ≤ 0.053；本侧占比带 max(0.05, 官方 × 0.6) 在官方占比 0.063–0.093 时由 0.05 下限主导，弹窗内变化像素少一半或多六成
+// 都能通过。两侧是否合成了同样的像素，只能直接比两侧的像素。
+/**
+ * 弹窗矩形内跨侧差异像素占比上限（未在真实像素上验证，待真机回填校准，规格 §13.10 第 2 条）：24 份报告 72 行跨侧整幅
+ * 差异像素 < 2 906 px，其中 25 行两侧 B 字节相同；0.005 折合 1 527 / 843 / 1 036 px，比证据能排除的上界更紧。
+ */
+export const CROSS_POPUP_DIFF_RATIO_LIMIT = 0.005;
+/**
+ * 跨侧弹窗像素门禁的通道容差：2，与贴片门禁同一口径。修复依据（独立复核）：原取 24，我方弹窗区按 90% 不透明度合成时
+ * 墨迹像素每通道只差约 20，diffPx = 0，42/42 硬检查全部通过；72 行里 25 行两侧 B 字节相同，说明零偏差可达。
+ */
+export const CROSS_PIXEL_TOLERANCE = 2;
+/** 整幅门禁仍按 HEAD 的口径（RGB、容差 24、占比 ≤ 0.10），不随弹窗矩形门禁收紧。 */
+const CROSS_WHOLE_TOLERANCE = 24;
+/**
+ * 弹窗矩形内跨侧平均绝对差上限（R/G/B/A 四通道）。依据：24 份报告跨侧整幅平均绝对差最大 0.008（3 位小数，真值 < 0.0085）；
+ * 即便整幅差异全部落在最小的 altFMenu 矩形（占画幅 2.90%）内，四通道均值也只有 0.0085 × 3/4 ÷ 0.029 ≈ 0.22。
+ * 像素计数门禁对「很多像素各差一点」不敏感，这条补上（90% 不透明度合成的矩形内均值约 0.6）。
+ */
+export const CROSS_POPUP_MEAN_ABS_LIMIT = 0.2;
+/**
+ * 跨侧弹窗贴片一致率下限（未在真实像素上验证，待真机回填校准）：跨侧 P 字节相同的 67 行一致率为 1；另外 5 行都是
+ * findDialog、两侧 P 字节不同，像素不在盘上、一致率无从得知。0.98 是给这类行的余量，数值上与本侧 B 对 P 的实测最小值
+ *（findDialog 0.98）相同，但依据是跨侧实测：其余 67 行都为 1。
+ */
+export const CROSS_PATCH_MIN_RATIO00 = 0.98;
+/** 本侧弹窗区基线差异占比的下限与带宽：max(0.02, 官方 × 0.3)。 */
+export const INSIDE_FLOOR = 0.02;
+export const INSIDE_REL = 0.3;
+const round4 = (n) => Math.round(n * 1e4) / 1e4;
+const round5 = (n) => Math.round(n * 1e5) / 1e5;
+
+/** 本侧弹窗区占比的下限 max(0.02, 官方 × 0.3)；官方占比不可得时只剩绝对下限。 */
+export function insideLowerBound(officialInside) {
+  return round3(
+    Math.max(INSIDE_FLOOR, INSIDE_REL * (typeof officialInside === "number" ? officialInside : 0)),
+  );
+}
+
+/** 两侧占比之差的容差带（纯函数）：带宽与下限同式；lower / upper 是我方占比的允许区间（下限与带宽两条约束的交集）。 */
+export function insideBand(officialInside, rebuiltInside) {
+  if (typeof officialInside !== "number" || typeof rebuiltInside !== "number") {
+    return { tolerance: null, delta: null, lower: null, upper: null, ok: false };
+  }
+  const tolerance = insideLowerBound(officialInside);
+  const delta = round3(Math.abs(officialInside - rebuiltInside));
+  const lower = round3(Math.max(insideLowerBound(officialInside), officialInside - tolerance));
+  return {
+    tolerance,
+    delta,
+    lower,
+    upper: round3(officialInside + tolerance),
+    ok: delta <= tolerance,
+  };
+}
+
+/**
+ * 跨侧像素门禁的实测值（纯函数，入参是已解码的像素）：b = 两侧复合截图在弹窗矩形内的差异，p = 两侧弹窗贴片的对齐。
+ * state：ok（已比较）| undecodable（某侧没有像素，side 指明哪一侧）| size_mismatch | rect_mismatch | rect_invalid。
+ */
+export function crossSideImages({ bo, br, po, pr, rectO, rectR }) {
+  let b;
+  if (!bo && !br) b = { state: "undecodable", side: "both" };
+  else if (!bo) b = { state: "undecodable", side: "official" };
+  else if (!br) b = { state: "undecodable", side: "rebuilt" };
+  else if (bo.width !== br.width || bo.height !== br.height)
+    b = { state: "size_mismatch", official: [bo.width, bo.height], rebuilt: [br.width, br.height] };
+  else if (!Array.isArray(rectO) || !Array.isArray(rectR) || !same(rectO, rectR))
+    b = { state: "rect_mismatch", official: rectO ?? null, rebuilt: rectR ?? null };
+    else {
+      // 矩形越过画布边缘时按可见部分比较与计数（规格 §13.11 第 2 条）；落盘同时保留完整矩形与裁剪后的 visibleRect
+      const visible = clipRect(rectO, bo.width, bo.height);
+      const visibleRect = [visible.x, visible.y, visible.w, visible.h];
+      const area = rectArea(visibleRect, bo.width, bo.height);
+      if (area <= 0) b = { state: "rect_invalid", rect: rectO };
+      else {
+        // 弹窗矩形门禁：四通道（含 alpha）、容差 2。像素计数与矩形内平均绝对差各是一条门禁（ok 只表示像素计数在限内）。
+        const px = diffPx(bo, br, visibleRect, CROSS_PIXEL_TOLERANCE, { alpha: true });
+        const rectMean = meanAbsDiffRgba(bo, br, visibleRect);
+        const whole = diffPx(bo, br, [0, 0, bo.width, bo.height], CROSS_WHOLE_TOLERANCE);
+        b = {
+          state: "ok",
+          tolerance: CROSS_PIXEL_TOLERANCE,
+          canvas: [bo.width, bo.height],
+          rect: rectO,
+          visibleRect,
+          area,
+        diffPx: px,
+        alphaDiffPx: alphaDiffPx(bo, br, visibleRect, CROSS_PIXEL_TOLERANCE),
+        ratio: round5(px / area),
+        limit: CROSS_POPUP_DIFF_RATIO_LIMIT,
+        ok: px / area <= CROSS_POPUP_DIFF_RATIO_LIMIT,
+        rectMeanAbsDiff: round5(rectMean),
+        meanLimit: CROSS_POPUP_MEAN_ABS_LIMIT,
+        meanOk: rectMean <= CROSS_POPUP_MEAN_ABS_LIMIT,
+        wholeDiffPx: whole,
+        wholeRatio: round5(whole / (bo.width * bo.height)),
+        wholeMeanAbsDiff: round5(meanAbsDiff(bo, br)),
+      };
+    }
+  }
+  let p;
+  if (!po && !pr) p = { state: "undecodable", side: "both" };
+  else if (!po) p = { state: "undecodable", side: "official" };
+  else if (!pr) p = { state: "undecodable", side: "rebuilt" };
+  else if (po.width !== pr.width || po.height !== pr.height)
+    p = { state: "size_mismatch", official: [po.width, po.height], rebuilt: [pr.width, pr.height] };
+  else {
+    // 与本侧贴片对齐同口径：±2px 搜索、通道容差 2，另加 alpha；(0,0) 须是最佳偏移。patchAlign 遇到并列取先遍历到的偏移
+    //（纯色贴片下所有偏移一致率相同），所以判「没有偏移比 (0,0) 更好」（并列即可），不要求 best 字面等于 (0,0)。
+    const align = patchAlign(po, pr, [0, 0, po.width, po.height], 2, 2, { alpha: true });
+    p = align
+      ? {
+          state: "ok",
+          size: [po.width, po.height],
+          search: 2,
+          tolerance: 2,
+          alpha: true,
+          best: align.best,
+          ratio00: align.ratio00,
+          ratio00Exact: align.ratio00Exact,
+          bestRatioExact: align.bestRatioExact,
+          limit: CROSS_PATCH_MIN_RATIO00,
+          // 阈值与「没有偏移严格好于 (0,0)」都用未舍入的值比较（规格 §13.11 第 4 条）
+          ok:
+            align.ratio00Exact >= CROSS_PATCH_MIN_RATIO00 &&
+            align.bestRatioExact <= align.ratio00Exact,
+        }
+      : { state: "rect_invalid", size: [po.width, po.height] };
+  }
+  return { b, p };
+}
+
+/** 从两侧的场景结果取像素并做跨侧门禁（pngB64 只在 compare 时的内存里，落盘前被 stripPngB64 换成占位串）。 */
+export function crossSidePopupMetrics(o, r) {
+  return crossSideImages({
+    bo: decodeB64(o?.B?.pngB64),
+    br: decodeB64(r?.B?.pngB64),
+    po: decodeB64(o?.P?.pngB64),
+    pr: decodeB64(r?.P?.pngB64),
+    rectO: o?.metrics?.popupRectInCanvas ?? null,
+    rectR: r?.metrics?.popupRectInCanvas ?? null,
+  });
 }
 
 let dumpDir = null;
@@ -2051,7 +2504,8 @@ function dumpEntry(prefix, entry) {
   writeDump(`${prefix}.png`, Buffer.from(entry.pngB64, "base64"));
 }
 
-function buildScenarios(ctx) {
+// 导出供回归测试直接驱动 S1 / S2 的 compare（合成图像经探针自己的 PNG 解码与像素度量）。
+export function buildScenarios(ctx) {
   const { fx, tool, opTimeoutMs, dump } = ctx;
   const scenarios = [];
   const rootTarget = () => {
@@ -2175,11 +2629,14 @@ function buildScenarios(ctx) {
     },
     compare(off, reb) {
       const checks = [];
-      // 修复（W17 终验第 1 轮）：官方并发闸门是模块级互斥量 + try_lock_for(250ms)，抢不到锁的一路立即返回 busy。
+      // 修复（W17 终验第 1 轮）：官方并发闸门是模块级互斥量 + try_lock_for(250ms)，抢不到锁的一路返回 busy。
       // 6 路同时发起时「几路成功」取决于每路抓图耗时与时序（终验 r1 arm64 实测 okCount 2 vs 3、busy 4 vs 3），
       // 用例名早已声明「哪一路抢到随时序变化不比」，聚合里却仍逐值比较成功路数——那是时序量，不是对齐量。
       // 可比的不变量：总路数与类型多重集、每路只能是「成功」或 busy（不得出现别的错误码或抛错）、成功路宽高按
-      // 类型一致；成功路数只留 INFO。抓图的快慢另以「最快一路成功抓图耗时」做有界对照（慢的一侧自然成功更少）。
+      // 类型一致；成功路数只留 INFO。
+      // 收紧（W12 验收口径收紧，规格 §13.10 第 6、7 条）：独立复核指出只比聚合形状约束不了闸门容量——放行更多路抓图、
+      // 从不等锁或等待更久的实现都能通过。补成硬检查的是与成功路数无关的时序不变量：相邻成功路落定间隔（判并发抓图）、
+      // busy 路落定耗时的上下界（判不等锁 / 等待更久）；busy 路数只在官方出现 busy 时要求我方也出现。
       const callsOf = (s) => (s.runs ?? []).flatMap((r) => r.calls ?? []);
       const isBusy = (c) => c?.kind === "promise_resolved" && c.outcome?.ok === false && c.outcome?.error === "busy";
       const isOk = (c) => c?.kind === "promise_resolved" && c.outcome?.ok === true && Number.isInteger(c.outcome.width) && Number.isInteger(c.outcome.height);
@@ -2211,21 +2668,206 @@ function buildScenarios(ctx) {
       checks.push(checkEqual("成功路的宽高按类型跨侧一致（仅比较两侧都有成功路的类型）", pickCommon(dimsO), pickCommon(dimsR)));
       const okCount = (s) => callsOf(s).filter(isOk).length;
       checks.push(...expectBoth("6 路并发至少 1 路成功（互斥闸门容量 ≥ 1，首个持锁者必然完成）", okCount, (v) => v >= 1, ">=1")(off, reb));
+      // 公式不变；耗时改用 worker 修正后的逐路落定耗时 settleMs（旧字段 calls[].ms 是发起偏移，见 concurrentCapture）。
+      const settleOf = (c) => (Number.isFinite(c?.settleMs) ? c.settleMs : null);
       const fastestOkMs = (s) => {
-        const ms = callsOf(s).filter(isOk).map((c) => c.ms).filter((v) => typeof v === "number");
+        const ms = callsOf(s)
+          .filter(isOk)
+          .map(settleOf)
+          .filter((v) => v !== null);
         return ms.length > 0 ? Math.min(...ms) : null;
       };
       const fastLimit = round1(Math.max(50, (fastestOkMs(off) ?? 0) * 1.5 + 25));
       checks.push(
         checkBounded(
-          "最快一路成功抓图墙钟耗时 ≤ max(50, 官方×1.5+25) ms（成功路的最小耗时，即首个持锁者的纯抓图时间）",
+          "最快一路成功抓图墙钟耗时 ≤ max(50, 官方×1.5+25) ms（成功路的最小落定耗时，即首个持锁者的纯抓图时间）",
           fastestOkMs(off),
           fastestOkMs(reb),
           fastLimit,
           fastestOkMs(reb) !== null && fastestOkMs(reb) <= fastLimit,
         ),
       );
+      // —— busy 路数（规格 §13.10 第 7 条）——
+      // 修复依据（独立复核）：「两侧各至少 1 路 busy」不是无条件的不变量——容量 1 + 250ms 等待 + 4 线程池在单路抓图约 ≤ 80ms
+      // 时 6 路都会成功（3 倍抓图耗时 < 250ms，等待中的路都能在超时前拿到锁），原先官方侧记基线违反、我方同值记 FAIL，是假红。
+      // 改为以官方为前提：官方本轮出现 busy，才要求我方也出现（从不返回 busy = 放行并发抓图）；官方 6 路全部成功时两侧都记
+      // SKIPPED——本轮没有争用超时，闸门容量无从判定，不判任何一侧失败。
+      const busyCount = (s) => callsOf(s).filter(isBusy).length;
+      const busyMinId =
+        "6 路并发至少 1 路 busy（官方出现争用超时时我方也必须出现；从不返回 busy 即放行并发抓图）";
+      if (busyCount(off) === 0) {
+        checks.push(
+          checkSkipped(
+            busyMinId,
+            busyCount(off),
+            busyCount(reb),
+            `SKIPPED: 官方 6 路全部成功、没有 busy（单路抓图耗时短到 250ms 内能排完 6 路），本轮没有争用超时，闸门容量无从判定（我方 busy ${busyCount(reb)} 路）`,
+          ),
+        );
+      } else {
+        checks.push(...expectBoth(busyMinId, busyCount, (v) => v >= 1, ">=1")(off, reb));
+      }
       const maxLag = (s) => Math.max(0, ...(s.runs ?? []).map((r) => r.heartbeat?.maxLagMs ?? 0));
+      // —— busy 路落定耗时的上下界（规格 §13.10 第 7 条，区间见 busySettleBand）——
+      // 修复依据（独立复核）：原先只有单边上界 ⌈路数 / 线程数⌉ × 250 + 150 = 650ms。我方不等锁、立即回 busy（等待上限 0ms）
+      // 10/10 通过；等待上限 300ms 三种几何通过、400ms 两种几何通过。现在：下界 250 − 25（每条 busy 都来自等满 250ms 的超时），
+      // 上界分两档（首批 ≤ 250 + 余量，排队批 ≤ 500 + 150）。计时缺失（旧版 worker）或本侧没有 busy 路时记 SKIPPED，不记 PASS。
+      const busyStat = (s) => {
+        const busy = callsOf(s).filter(isBusy);
+        const pool = libuvThreadPoolSize(s?.threadPoolSize);
+        const bandOf = (index) =>
+          busySettleBand({ index, threadPoolSize: s?.threadPoolSize, maxLagMs: maxLag(s) });
+        const rows = busy.map((c) => ({
+          call: `${c.callKind}#${c.index}`,
+          settleMs: settleOf(c),
+          ...bandOf(c.index),
+        }));
+        const timed = rows.filter((r) => r.settleMs !== null);
+        const outOfBand = timed.filter((r) => r.settleMs < r.lower || r.settleMs > r.upper);
+        return {
+          busy: busy.length,
+          timed: timed.length,
+          untimed: busy.length - timed.length,
+          pool,
+          minMs: timed.length > 0 ? round1(Math.min(...timed.map((r) => r.settleMs))) : null,
+          maxMs: timed.length > 0 ? round1(Math.max(...timed.map((r) => r.settleMs))) : null,
+          lower: bandOf(0).lower,
+          firstBatchUpper: bandOf(0).upper,
+          queuedBatchUpper: bandOf(pool).upper,
+          outOfBandTotal: outOfBand.length,
+          outOfBand: outOfBand.slice(0, 3).map((r) => ({
+            call: r.call,
+            batch: r.batch,
+            settleMs: r.settleMs,
+            lower: r.lower,
+            upper: r.upper,
+          })),
+        };
+      };
+      const busyBandId =
+        "busy 路落定耗时在 [闸门等待 250ms − 25ms, 250ms × (批序号 + 1) + 余量] 内（首批 ≤ 250ms + 余量、排队批 ≤ 500ms + 150ms；不等锁立即回 busy 或等待更久都在这一条暴露）";
+      for (const [side, s, label] of [
+        ["official", off, "官方"],
+        ["rebuilt", reb, "我方"],
+      ]) {
+        const st = busyStat(s);
+        const untimed = st.busy - st.timed;
+        if (st.busy === 0) {
+          checks.push(
+            checkSkipped(
+              busyBandId,
+              busyStat(off),
+              busyStat(reb),
+              `SKIPPED: ${label}无 busy 路，没有落定耗时可判`,
+              side,
+            ),
+          );
+        } else if (untimed > 0 && st.outOfBandTotal === 0) {
+          checks.push(
+            checkSkipped(
+              busyBandId,
+              busyStat(off),
+              busyStat(reb),
+              `SKIPPED: ${label}的 busy 路缺少落定耗时（旧版 worker 的 calls[].ms 是发起偏移，不是落定耗时）`,
+              side,
+            ),
+          );
+        } else {
+          // 已观测到的越界优先于缺计时（规格 §13.11 第 3 条）：原先只要有一路缺计时就整行记 SKIPPED，
+          // 报告里写着「0 < 225」却记 SKIPPED、场景 PARTIAL。现在已计时的部分有越界就按越界判定，缺计时的路数写明。
+          checks.push({
+            id: busyBandId,
+            kind: "expect",
+            status:
+              st.outOfBandTotal === 0
+                ? "PASS"
+                : side === "official"
+                  ? "OFFICIAL_BASELINE_VIOLATION"
+                  : "FAIL",
+            side,
+            official: busyStat(off),
+            rebuilt: busyStat(reb),
+            expected: `${st.lower}<=busySettleMs<=upper(按批)`,
+            ...(untimed > 0
+              ? {
+                  note: `已计时的 busy 路里有 ${st.outOfBandTotal} 条越界，按越界判定；另有 ${untimed} 条 busy 路缺少落定耗时，未计入`,
+                }
+              : {}),
+          });
+        }
+      }
+      // —— 相邻成功路落定间隔（规格 §13.10 第 6 条）——
+      // 修复依据（独立复核）：只比聚合形状判不出「我方闸门容量更大」——容量 2 的闸门（等待仍 250ms）在三种几何下 10/10 通过。
+      // 容量 1 的闸门下后一路要等前一路放锁才能开始抓图，相邻成功路的落定间隔就是后一路的纯抓图耗时；容量 ≥ 2 时同刻
+      // 开始的两路会同刻落定。每轮只有 ≤ 1 路成功时检查不适用（记 INFO）：每路只能成功或 busy（另有检查约束），容量 ≥ 2
+      // 的闸门在同刻入队的 6 路里必然让 ≥ 2 路同时持锁并完成，所以「恰 1 路成功」本身就排除了本轮出现并发抓图。
+      const gapId = `同侧相邻成功路落定间隔 ≥ ${SERIAL_SETTLE_GAP_MIN_MS}ms（容量 1 的闸门下后一路须等前一路放锁才能开始抓图；同刻落定即并发抓图）`;
+      for (const [side, s, label] of [
+        ["official", off, "官方"],
+        ["rebuilt", reb, "我方"],
+      ]) {
+        const perRun = (s.runs ?? []).map((r) => {
+          const gaps = okSettleGapsMs(r.calls ?? []);
+          const ok = (r.calls ?? []).filter(isOk).length;
+          return {
+            ok,
+            timedOk: gaps.ends.length,
+            gaps: gaps.gaps,
+            untimedOk: ok - gaps.ends.length,
+          };
+        });
+        // 已计时的相邻间隔里有没有越界、缺落定时刻的成功路有几条（规格 §13.11 第 3 条：已观测到的越界优先于缺计时）
+        const timedGaps = perRun.flatMap((run) => run.gaps);
+        const minTimedGapMs =
+          timedGaps.length > 0 ? round1(Math.min(...timedGaps.map((g) => g.gapMs))) : null;
+        const timedViolation = minTimedGapMs !== null && minTimedGapMs < SERIAL_SETTLE_GAP_MIN_MS;
+        const untimedOk = perRun.reduce((n, run) => n + run.untimedOk, 0);
+        if (perRun.every((run) => run.ok <= 1)) {
+          const notApplicable = { okPerRun: perRun.map((run) => run.ok), minGapMs: null };
+          checks.push({
+            ...checkInfo(
+              gapId,
+              side === "official" ? notApplicable : null,
+              side === "rebuilt" ? notApplicable : null,
+              `${label}每轮只有 ≤ 1 路成功：只有一路拿到锁并完成，本轮没有并发抓图，检查不适用`,
+            ),
+            side,
+          });
+        } else if (!timedViolation && perRun.some((run) => run.ok >= 2 && run.timedOk < run.ok)) {
+          const missingTiming = { okPerRun: perRun.map((run) => run.ok) };
+          checks.push(
+            checkSkipped(
+              gapId,
+              side === "official" ? missingTiming : null,
+              side === "rebuilt" ? missingTiming : null,
+              `SKIPPED: ${label}有成功路缺少落定时刻（旧版 worker），相邻落定间隔无从计算`,
+              side,
+            ),
+          );
+        } else {
+          const gaps = timedGaps;
+          const minGapMs = minTimedGapMs;
+          checks.push({
+            id: gapId,
+            kind: "expect",
+            status:
+              minGapMs >= SERIAL_SETTLE_GAP_MIN_MS
+                ? "PASS"
+                : side === "official"
+                  ? "OFFICIAL_BASELINE_VIOLATION"
+                  : "FAIL",
+            side,
+            official: side === "official" ? { minGapMs, gaps: gaps.slice(0, 6) } : null,
+            rebuilt: side === "rebuilt" ? { minGapMs, gaps: gaps.slice(0, 6) } : null,
+            expected: `minGapMs>=${SERIAL_SETTLE_GAP_MIN_MS}`,
+            ...(timedViolation && untimedOk > 0
+              ? {
+                  note: `已计时的相邻成功路间隔最小 ${minGapMs}ms，低于 ${SERIAL_SETTLE_GAP_MIN_MS}ms，按越界判定；另有 ${untimedOk} 条成功路缺少落定时刻，未计入`,
+                }
+              : {}),
+          });
+        }
+      }
       const p95 = (s) => Math.max(0, ...(s.runs ?? []).map((r) => r.heartbeat?.p95LagMs ?? 0));
       const maxSync = (s) => Math.max(0, ...(s.runs ?? []).flatMap((r) => r.calls.map((c) => c.syncMs ?? 0)));
       const limit = Math.max(150, round1(maxLag(off) * 1.5 + 25));
@@ -2242,17 +2884,71 @@ function buildScenarios(ctx) {
       const p95Limit = Math.max(50, round1(p95(off) * 1.5 + 10));
       checks.push(checkBounded("并发期间 p95 心跳延迟 ≤ max(50, 官方×1.5+10) ms（蓝图 Layer 1 门禁 p95<50ms）", p95(off), p95(reb), p95Limit, p95(reb) <= p95Limit));
       checks.push(...expectBoth("每路调用 JS 线程同步占用 < 50ms（真 AsyncWorker，不同步跑 WGC）", maxSync, (v) => v < 50, "<50ms")(off, reb));
+      // 计数与时序留痕（随时序变化，不比）：供真机阶段做成功 / busy 分布统计。
       const tally = (s) => {
         const calls = callsOf(s);
         const okCalls = calls.filter(isOk);
+        const tag = (c) => `${c.callKind}#${c.index}`;
         return {
           ok: okCalls.length,
           busy: calls.filter(isBusy).length,
+          okByIndex: okCalls.map(tag).sort(),
           okByKind: okCalls.map((c) => c.callKind).sort(),
+          okSettleMs: okCalls.map((c) => [tag(c), settleOf(c)]),
+          busySettleMs: calls.filter(isBusy).map((c) => [tag(c), settleOf(c)]),
           fastestOkMs: fastestOkMs(s),
+          maxBusyMs: busyStat(s).maxMs,
+          threadPoolSize: s?.threadPoolSize ?? null,
         };
       };
-      checks.push(checkInfo("成功 / busy 路数与成功路类型（随时序变化，仅记录不比）", tally(off), tally(reb)));
+      checks.push(
+        checkInfo(
+          "成功 / busy 路数、成功路下标与类型、各路落定耗时（随时序变化，仅记录不比；供真机分布统计）",
+          tally(off),
+          tally(reb),
+        ),
+      );
+      // 成功路的 [发起, 落定] 墙钟区间只留痕：区间含等锁与线程池排队，6 路同刻发起时后成功路的区间必然包住先成功路的
+      // 落定时刻，重叠对数 > 0 是正常形态，不能拿它判串行；判定并发用的是上面的相邻落定间隔。相邻间隔原值一并落盘，
+      // 供真机校准下界（规格 §13.10 第 6 条：24 份报告都没有落定时刻，下界 25ms 尚未经真机校准）。
+      const intervalStats = (s) => {
+        const timeline = callsOf(s)
+          .filter(isOk)
+          .map((c) => ({
+            call: `${c.callKind}#${c.index}`,
+            launchMs: c.launchMs ?? null,
+            settledAtMs: c.settledAtMs ?? null,
+            settleMs: settleOf(c),
+          }));
+        let overlapPairs = 0;
+        for (let i = 0; i < timeline.length; i += 1) {
+          for (let j = i + 1; j < timeline.length; j += 1) {
+            const a = timeline[i];
+            const b = timeline[j];
+            if (
+              [a.launchMs, a.settledAtMs, b.launchMs, b.settledAtMs].every(
+                (v) => typeof v === "number",
+              ) &&
+              a.launchMs < b.settledAtMs &&
+              b.launchMs < a.settledAtMs
+            ) {
+              overlapPairs += 1;
+            }
+          }
+        }
+        return {
+          intervals: timeline,
+          overlapPairs,
+          okSettleGapsMs: (s.runs ?? []).flatMap((r) => okSettleGapsMs(r.calls ?? []).gaps),
+        };
+      };
+      checks.push(
+        checkInfo(
+          "成功路的 [发起, 落定] 墙钟区间、两两重叠与相邻落定间隔（区间含等锁与线程池排队；判定用相邻落定间隔，这里只留痕供真机校准）",
+          intervalStats(off),
+          intervalStats(reb),
+        ),
+      );
       checks.push(checkInfo("空载 5ms 心跳最大延迟（校准）", off.idleHeartbeat, reb.idleHeartbeat));
       checks.push(checkInfo("并发期间主线程最大 / p95 心跳延迟（ms）", { max: maxLag(off), p95: p95(off) }, { max: maxLag(reb), p95: p95(reb) }));
       checks.push(checkInfo("每路 JS 线程同步占用（ms，按 monitor×3 / window×3 顺序）", (off.runs ?? [])[0]?.calls.map((c) => c.syncMs), (reb.runs ?? [])[0]?.calls.map((c) => c.syncMs)));
@@ -2305,17 +3001,59 @@ function buildScenarios(ctx) {
       const kindsOf = (s) => new Map((s.kinds ?? []).map((k) => [k.kind, k]));
       const ko = kindsOf(off);
       const kr = kindsOf(reb);
-      let anyPixel = false;
+      // 跨侧像素门禁的实测值，按弹窗汇总到场景行 crossMetrics（规格 §13.10 第 1 条：新指标写进 metrics 与 checks）
+      const crossMetrics = {};
       for (const kind of POPUP_KINDS.map((p) => p.kind)) {
         const o = ko.get(kind);
         const r = kr.get(kind);
         if (!o || !r) {
-          checks.push(checkEqual(`${kind}: 两侧均执行`, Boolean(o), Boolean(r)));
+          // 场景记录缺失不得记 PASS（规格 §13.11 第 1 条）：原先写一行 checkEqual(false, false)，两侧都没有记录时通过，
+          // 三种弹窗的记录全部缺失，场景得 6 PASS / 0 SKIPPED。
+          if (!o && !r) {
+            checks.push(
+              checkSkipped(
+                `${kind}: 两侧都没有场景记录，未验证`,
+                null,
+                null,
+                `SKIPPED: 两侧的 S2 结果里都没有 ${kind} 的记录，该种弹窗的结构、像素合成与跨侧门禁整体未执行`,
+              ),
+            );
+          } else {
+            // 只有一侧没有：是两侧结果的差异，判该侧（我方 FAIL / 官方基线违反）；跨侧断言没有执行，另记 SKIPPED
+            checks.push(
+              ...expectBoth(
+                `${kind}: 两侧都有该种弹窗的场景记录`,
+                (s) => kindsOf(s).has(kind),
+                (v) => v === true,
+                "两侧都有记录",
+              )(off, reb),
+            );
+            checks.push(
+              checkSkipped(
+                `${kind}: 一侧没有场景记录，未验证`,
+                Boolean(o),
+                Boolean(r),
+                `SKIPPED: ${o ? "我方" : "官方"}的 S2 结果里没有 ${kind} 的记录，该种弹窗的几何、结构、像素与跨侧断言整体未执行`,
+                o ? "rebuilt" : "official",
+              ),
+            );
+          }
           continue;
         }
         if (o.setupFailed || r.setupFailed) {
           checks.push(checkEqual(`${kind}: 弹窗夹具可打开`, o.setupFailed ?? "opened", r.setupFailed ?? "opened"));
-          if (o.setupFailed && r.setupFailed) checks.push(checkInfo(`${kind}: 两侧都未能打开弹窗夹具，未验证`, o.setupFailed, r.setupFailed));
+          if (o.setupFailed && r.setupFailed) {
+            // 两侧都打不开时结构检查两侧同值而 PASS，这种弹窗的其余断言整体没有执行：记显式 SKIPPED，场景记 PARTIAL
+            //（规格 §13.10 第 4 条；原先是一条 INFO「未验证」，场景仍可记 PASS）
+            checks.push(
+              checkSkipped(
+                `${kind}: 两侧都未能打开弹窗夹具，未验证`,
+                o.setupFailed,
+                r.setupFailed,
+                `SKIPPED: 两侧都未能打开弹窗夹具（${o.setupFailed}），本种弹窗的结构与像素合成断言整体未执行`,
+              ),
+            );
+          }
           continue;
         }
         checks.push(checkEqual(`${kind}: 弹窗几何/类名/pid/owner/样式位（两侧各自采集）`, geomOf(o.popup), geomOf(r.popup)));
@@ -2349,7 +3087,6 @@ function buildScenarios(ctx) {
           ),
         );
         if (o.B?.outcome?.ok === true) {
-          anyPixel = true;
           checks.push(
             ...expectBoth(`${kind}: B.ok 且 captured >= 2 且 gaps = []`, (s) => s.B?.outcome, (v) => Boolean(v && v.ok === true && Array.isArray(v.captured) && v.captured.length >= 2 && Array.isArray(v.gaps) && v.gaps.length === 0), "ok:true, captured>=2, gaps=[]")(o, r),
           );
@@ -2358,34 +3095,41 @@ function buildScenarios(ctx) {
           );
           // 修复（W17 终验第 1 轮）：原门禁写死「弹窗区相对无弹窗基线差异占比 ≥ 0.2」，而官方对真实弹窗实测仅
           // 0.063–0.15（浅色菜单 / 对话框叠在浅色编辑区上，逐像素差 >16 的像素本就不多），官方自身即违反该阈值
-          // （官方 vs 官方 3 条 OFFICIAL_BASELINE_VIOLATION + 3 条 FAIL 稳定复现）。阈值前提错误，不是对齐差异。
-          // 「弹窗像素真实合成」的可判据是相对量：弹窗区必须有可辨识的变化（≥ 0.03）且明显高于弹窗区外的漂移
-          //（≥ 区外 + 0.03）；两侧合成程度的一致性另由下方有界对照约束。原绝对阈值降为 INFO 留痕。
-          const compositeVisible = (s) => [s.metrics?.insideDiffRatio, s.metrics?.outsideDiffRatio];
+          //（官方 vs 官方 3 条 OFFICIAL_BASELINE_VIOLATION + 3 条 FAIL 稳定复现）。阈值前提错误，不是对齐差异。
+          // 收紧（W12 验收口径收紧，规格 §13.10 第 3 条）：独立复核指出上一版相对口径的容差 max(0.05, 官方 × 0.6) 在官方
+          // 占比 0.063–0.093 时由 0.05 下限主导，我方弹窗内变化像素少一半或多六成都能通过。下限与带宽都改为以官方占比为
+          // 基准：下限 max(0.02, 官方 × 0.3)，两侧之差 ≤ max(0.02, 官方 × 0.3)。「高于弹窗区外漂移 +0.03」不变；
+          // 原绝对阈值降为 INFO 留痕。
+          const insideOf = (s) =>
+            typeof s.metrics?.insideDiffRatio === "number" ? s.metrics.insideDiffRatio : null;
+          const insideO = insideOf(o);
+          const insideR = insideOf(r);
+          const lowerBound = insideLowerBound(insideO);
+          const compositeVisible = (s) => [insideOf(s), s.metrics?.outsideDiffRatio];
           const compositeVisibleOk = (v) =>
-            typeof v[0] === "number" && v[0] >= 0.03 && v[0] >= (typeof v[1] === "number" ? v[1] : 0) + 0.03;
+            typeof v[0] === "number" &&
+            v[0] >= lowerBound &&
+            v[0] >= (typeof v[1] === "number" ? v[1] : 0) + 0.03;
           checks.push(
             ...expectBoth(
-              `${kind}: 弹窗区相对无弹窗基线差异占比 ≥ 0.03 且高于弹窗区外漂移 +0.03（弹窗像素真实合成）`,
+              `${kind}: 弹窗区相对无弹窗基线差异占比 ≥ max(0.02, 官方 × 0.3) 且高于弹窗区外漂移 +0.03（弹窗像素真实合成）`,
               compositeVisible,
               compositeVisibleOk,
-              "inside>=0.03, inside>=outside+0.03",
+              "inside>=max(0.02,0.3×官方), inside>=outside+0.03",
             )(o, r),
           );
-          // 两侧合成程度对照：容差取 max(0.05, 官方占比 × 0.6)。菜单项高亮 / 悬停态会令占比在同一种弹窗上
-          // 小幅漂移，逐像素的一致性已由下方「整幅差异 ≤ 0.10」与贴片对齐把关，这里只拦「一侧合成、一侧没合成」。
-          const insideOf = (s) => (typeof s.metrics?.insideDiffRatio === "number" ? s.metrics.insideDiffRatio : null);
-          const insideDelta = insideOf(o) !== null && insideOf(r) !== null ? round3(Math.abs(insideOf(o) - insideOf(r))) : null;
-          const insideTolerance = round3(Math.max(0.05, 0.6 * (insideOf(o) ?? 0)));
-          checks.push(
-            checkBounded(
-              `${kind}: 我方与官方的弹窗区基线差异占比之差 ≤ max(0.05, 官方 × 0.6)（合成程度对齐）`,
-              insideOf(o),
-              insideOf(r),
-              insideTolerance,
-              insideDelta !== null && insideDelta <= insideTolerance,
+          const band = insideBand(insideO, insideR);
+          checks.push({
+            ...checkBounded(
+              `${kind}: 我方与官方的弹窗区基线差异占比之差 ≤ max(0.02, 官方 × 0.3)（合成程度对齐；我方允许区间见 lower / upper）`,
+              insideO,
+              insideR,
+              band.tolerance,
+              band.ok,
             ),
-          );
+            lower: band.lower,
+            upper: band.upper,
+          });
           const legacy020 = (s) => ({ insideDiffRatio: insideOf(s), meets020: insideOf(s) !== null && insideOf(s) >= 0.2 });
           checks.push(
             checkInfo(
@@ -2396,23 +3140,165 @@ function buildScenarios(ctx) {
             ),
           );
           checks.push(...expectBoth(`${kind}: 弹窗区外相对基线差异占比 ≤ 0.25`, (s) => s.metrics?.outsideDiffRatio, (v) => typeof v === "number" && v <= 0.25, "<=0.25")(o, r));
-          if (o.P?.outcome?.ok === true && r.P?.outcome?.ok === true) {
+          // 贴片对齐（本侧 B 对 P）与跨侧贴片门禁（官方 P 对我方 P）都以两侧 P 都抓成功为前提；否则显式 SKIPPED
+          //（规格 §13.10 第 4 条：原先 P 不成功时整组贴片断言静默消失）。
+          const pErrOf = (s) => s.P?.outcome?.error ?? s.P?.kind ?? null;
+          const patchReady = o.P?.outcome?.ok === true && r.P?.outcome?.ok === true;
+          if (patchReady) {
             checks.push(
-              ...expectBoth(`${kind}: 合成弹窗区与单独抓取的弹窗逐像素对齐：最佳偏移 (0,0) 且一致率 ≥ 0.9`, (s) => s.metrics?.patchAlign, (v) => Boolean(v && v.best.dx === 0 && v.best.dy === 0 && v.ratio00 >= 0.9), "best=(0,0), ratio00>=0.9")(o, r),
+              ...expectBoth(`${kind}: 合成弹窗区与单独抓取的弹窗逐像素对齐：最佳偏移 (0,0) 且一致率 ≥ 0.9`, (s) => s.metrics?.patchAlign, (v) => Boolean(v && v.best.dx === 0 && v.best.dy === 0 && v.ratio00Exact >= 0.9), "best=(0,0), ratio00>=0.9")(o, r),
+            );
+          } else {
+            checks.push(
+              checkSkipped(
+                `${kind}: 贴片 P 未成功抓取（官方 ${pErrOf(o)} / 我方 ${pErrOf(r)}），本侧贴片对齐与跨侧贴片门禁未执行`,
+                pErrOf(o),
+                pErrOf(r),
+                `SKIPPED: 贴片 P 须两侧都抓取成功才能做本侧贴片对齐与跨侧贴片逐像素比较；官方 ${pErrOf(o)} / 我方 ${pErrOf(r)}`,
+              ),
             );
           }
-          if (r.B?.outcome?.ok === true) {
-            const bo = decodeB64(o.B.pngB64);
-            const br = decodeB64(r.B.pngB64);
-            if (bo && br && bo.width === br.width && bo.height === br.height) {
-              const ratio = round3(diffRatio(bo, br, [0, 0, bo.width, bo.height], 24));
-              checks.push(checkBounded(`${kind}: 官方 vs 我方复合截图整幅差异占比 ≤ 0.10`, ratio, ratio, 0.1, ratio <= 0.1));
-              checks.push(checkInfo(`${kind}: 官方 vs 我方复合截图平均绝对差`, round3(meanAbsDiff(bo, br)), null));
+          // 跨侧像素门禁（规格 §13.10 第 1–3 条）：直接比两侧在弹窗矩形内的像素。整幅差异占比 ≤ 0.10 对弹窗区没有
+          // 分辨力（弹窗只占画幅 2.9%–5.3%，100% 不同时整幅占比也 ≤ 0.053），本侧占比带也拦不住「两侧都合成了、但像素不同」。
+          // 修复依据（独立复核）：像素计数的通道容差原为 24，我方弹窗区按 90% 不透明度合成时墨迹像素每通道只差约 20，
+          // 整块合成偏差被放过（42/42 硬检查通过）；度量又只比 RGB，我方弹窗区 alpha 置 0 同样通过。现在容差降到 2
+          //（与贴片门禁同口径）并计入 alpha，另加矩形内平均绝对差上界，补像素计数对「很多像素各差一点」的不敏感。
+          const cross = crossSidePopupMetrics(o, r);
+          crossMetrics[kind] = cross;
+          const b = cross.b;
+          const rectGateId = `${kind}: 官方 vs 我方复合截图在弹窗矩形内逐像素一致：差异像素占比 ≤ 0.005（容差 2，含 alpha）`;
+          const meanGateId = `${kind}: 官方 vs 我方复合截图在弹窗矩形内的平均绝对差 ≤ 0.2（R/G/B/A 四通道）`;
+          const rectGates = [
+            [rectGateId, CROSS_POPUP_DIFF_RATIO_LIMIT],
+            [meanGateId, CROSS_POPUP_MEAN_ABS_LIMIT],
+          ];
+          if (b.state === "ok") {
+            const fields = {
+              rect: b.rect,
+              visibleRect: b.visibleRect,
+              area: b.area,
+              diffPx: b.diffPx,
+              alphaDiffPx: b.alphaDiffPx,
+              ratio: b.ratio,
+              tolerance: b.tolerance,
+            };
+            const meanFields = { rect: b.rect, meanAbsDiff: b.rectMeanAbsDiff };
+            const whole = {
+              diffPx: b.wholeDiffPx,
+              area: b.canvas[0] * b.canvas[1],
+              ratio: round3(b.wholeRatio),
+            };
+            checks.push({
+              ...checkBounded(rectGateId, fields, fields, CROSS_POPUP_DIFF_RATIO_LIMIT, b.ok),
+              whole,
+            });
+            checks.push(
+              checkBounded(
+                meanGateId,
+                meanFields,
+                meanFields,
+                CROSS_POPUP_MEAN_ABS_LIMIT,
+                b.meanOk,
+              ),
+            );
+            // 整幅门禁只拦弹窗区外的大面积差异，不再充当弹窗区的像素把关（弹窗区的把关是弹窗矩形门禁与下面的贴片门禁）。
+            checks.push(
+              checkBounded(
+                `${kind}: 官方 vs 我方复合截图整幅差异占比 ≤ 0.10（整幅门禁；对弹窗区无分辨力，弹窗区由弹窗矩形门禁把关）`,
+                whole,
+                whole,
+                0.1,
+                whole.ratio <= 0.1,
+              ),
+            );
+            checks.push(
+              checkInfo(`${kind}: 官方 vs 我方复合截图平均绝对差`, b.wholeMeanAbsDiff, null),
+            );
+          } else if (b.state === "undecodable" && b.side !== "rebuilt") {
+            // 官方像素不可得：门禁无从执行，记 SKIPPED（我方像素不可得、画幅或弹窗矩形两侧不同则是对齐差异，记 FAIL）
+            for (const [id] of rectGates) {
+              checks.push(
+                checkSkipped(
+                  id,
+                  { state: b.state, side: b.side },
+                  { state: b.state, side: b.side },
+                  "SKIPPED: 官方复合截图像素不可解码，跨侧弹窗矩形门禁（像素计数与平均绝对差）与整幅门禁未执行",
+                ),
+              );
+            }
+          } else {
+            const why =
+              b.state === "undecodable"
+                ? "我方复合截图像素不可得"
+                : b.state === "size_mismatch"
+                  ? `两侧画幅尺寸不同（官方 ${b.official.join("×")} / 我方 ${b.rebuilt.join("×")}）`
+                  : b.state === "rect_mismatch"
+                    ? "两侧弹窗矩形不同"
+                    : "弹窗矩形无效";
+            const detail = {
+              state: b.state,
+              official: b.official ?? b.side ?? null,
+              rebuilt: b.rebuilt ?? null,
+            };
+            for (const [id, limit] of rectGates) {
+              checks.push({
+                ...checkBounded(id, detail, detail, limit, false),
+                note: `${why}，无法逐像素比较`,
+              });
+            }
+          }
+          if (patchReady) {
+            // 跨侧贴片门禁：官方 P 对我方 P，±2px 搜索、容差 2（与本侧贴片对齐同口径）并计入 alpha，(0,0) 须是最佳偏移
+            const p = cross.p;
+            const patchGateId = `${kind}: 官方 vs 我方的弹窗贴片 P 逐像素一致：(0,0) 是最佳偏移且一致率 ≥ 0.98（±2px 搜索，容差 2，含 alpha）`;
+            if (p.state === "ok") {
+              const patchFields = {
+                size: p.size,
+                best: p.best,
+                ratio00: p.ratio00,
+                ratio00Exact: p.ratio00Exact,
+              };
+              checks.push(
+                checkBounded(patchGateId, patchFields, patchFields, CROSS_PATCH_MIN_RATIO00, p.ok),
+              );
+            } else if (p.state === "undecodable" && p.side !== "rebuilt") {
+              checks.push(
+                checkSkipped(
+                  patchGateId,
+                  { state: p.state, side: p.side },
+                  { state: p.state, side: p.side },
+                  "SKIPPED: 官方弹窗贴片 P 的像素不可解码，跨侧贴片门禁未执行",
+                ),
+              );
+            } else {
+              const detail = {
+                state: p.state,
+                official: p.official ?? p.side ?? null,
+                rebuilt: p.rebuilt ?? null,
+              };
+              const why =
+                p.state === "size_mismatch"
+                  ? `两侧贴片尺寸不同（官方 ${p.official.join("×")} / 我方 ${p.rebuilt.join("×")}）`
+                  : p.state === "undecodable"
+                    ? "我方弹窗贴片像素不可得"
+                    : "贴片尺寸无效";
+              checks.push({
+                ...checkBounded(patchGateId, detail, detail, CROSS_PATCH_MIN_RATIO00, false),
+                note: `${why}，无法逐像素比较`,
+              });
             }
           }
         } else {
+          // 不再静默跳过（规格 §13.10 第 4 条）：官方复合截图未成功时，上面分支里的全部像素断言都没有执行。原先只留一条
+          // INFO、场景仍可记 PASS；现在写显式 SKIPPED 行，场景记 PARTIAL，summary.skippedChecks 计数。
+          const errOf = (s) => s.B?.outcome?.error ?? s.B?.kind ?? null;
           checks.push(
-            checkInfo(`${kind}: 官方复合截图未成功（${o.B?.outcome?.error ?? o.B?.kind}），像素合成断言对双方跳过，仅做结构逐值对齐`, o.B?.outcome?.error ?? o.B?.kind, r.B?.outcome?.error ?? r.B?.kind),
+            checkSkipped(
+              `${kind}: 官方复合截图未成功（${errOf(o)}），像素合成断言未执行`,
+              errOf(o),
+              errOf(r),
+              `SKIPPED: 官方复合截图未成功（${errOf(o)}），B.ok / IHDR / 弹窗区占比 / 贴片对齐 / 跨侧像素门禁整体未执行，仅做了结构逐值对齐`,
+            ),
           );
         }
         if (dump) {
@@ -2423,7 +3309,8 @@ function buildScenarios(ctx) {
           }
         }
       }
-      void anyPixel;
+      // 挂在数组上的非下标属性：JSON 序列化 checks 数组时不会出现，由主流程抄到场景行的 crossMetrics
+      checks.crossMetrics = crossMetrics;
       return checks;
     },
   });
@@ -2968,33 +3855,31 @@ async function main() {
         } catch (err) {
           checks = [{ id: "compare", kind: "equal", status: "FAIL", side: "both", reason: String(err?.stack ?? err).slice(0, 400) }];
         }
-        const hard = checks.filter((c) => c.status === "FAIL");
-        const executed = checks.filter((c) => c.status === "PASS" || c.status === "FAIL");
-        status = hard.length > 0 ? "FAIL" : executed.length > 0 ? "PASS" : "SKIPPED";
-        reason = hard[0]?.id ?? "";
+        // 场景结论集中在 scenarioVerdict（规格 §13.10 第 4 条）：有 check 级 SKIPPED（前置不成立而未执行的检查项）时
+        // 记 PARTIAL，不再因别的检查项通过而记 PASS。
+        ({ status, reason } = scenarioVerdict(checks));
       }
-      rows.push({ id: sc.id, title: sc.title, status, reason, checks, official: stripPngB64(off), rebuilt: stripPngB64(reb) });
+      // 跨侧像素门禁的实测值挂在 checks 数组的非下标属性上，抄到场景行的 crossMetrics（JSON 序列化数组时不会带上它）
+      const crossMetrics = Array.isArray(checks) ? (checks.crossMetrics ?? null) : null;
+      rows.push({
+        id: sc.id,
+        title: sc.title,
+        status,
+        reason,
+        skippedChecks: checks.filter(isSkippedCheck).length,
+        ...(crossMetrics ? { crossMetrics } : {}),
+        checks,
+        official: stripPngB64(off),
+        rebuilt: stripPngB64(reb),
+      });
     }
   } finally {
     cleanup = await fx.down();
     for (const { host } of sides) await host.close().catch(() => {});
     await tool.close().catch(() => {});
   }
-  const checksAll = rows.flatMap((r) => r.checks ?? []);
-  const summary = {
-    mode,
-    scenarios: rows.length,
-    pass: rows.filter((r) => r.status === "PASS").length,
-    fail: rows.filter((r) => r.status === "FAIL").length,
-    skipped: rows.filter((r) => r.status === "SKIPPED").length,
-    setupFailed: rows.filter((r) => r.status === "SETUP_FAILED").length,
-    checksTotal: checksAll.filter((c) => c.status === "PASS" || c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION").length,
-    checksPass: checksAll.filter((c) => c.status === "PASS").length,
-    checksFail: checksAll.filter((c) => c.status === "FAIL").length,
-    officialBaselineViolations: checksAll.filter((c) => c.status === "OFFICIAL_BASELINE_VIOLATION").length,
-  };
-  summary.aligned = summary.checksFail === 0 && summary.checksPass > 0;
-  summary.verified = summary.checksPass > 0;
+  // 汇总字段与恒等式见 summarizeScenarioRows：skippedChecks / partial 是验收器覆盖口径的输入。
+  const summary = summarizeScenarioRows(rows, { mode });
   const report = {
     probe: PROBE,
     probeVersion: PROBE_VERSION,
@@ -3027,13 +3912,31 @@ async function main() {
   for (const row of rows) {
     console.log(`${row.status.padEnd(12)} ${row.id}`);
     for (const c of row.checks ?? []) {
-      if (c.kind === "info") continue;
-      const tag = c.status === "OFFICIAL_BASELINE_VIOLATION" ? "OFFICIAL≠" : c.status === "FAIL" ? "FAIL" : "PASS";
-      console.log(`  ${tag.padEnd(9)} ${c.id}${c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION" ? ` :: official=${brief(c.official ?? c.value)} rebuilt=${brief(c.rebuilt)}` : ""}`);
+      // 留痕类 INFO 行不上控制台；check 级 SKIPPED 逐条列出，读者不必翻 JSON 就能看到哪些断言没有发生
+      if (c.kind === "info" && c.status !== "SKIPPED") continue;
+      const tag =
+        c.status === "OFFICIAL_BASELINE_VIOLATION"
+          ? "OFFICIAL≠"
+          : c.status === "FAIL"
+            ? "FAIL"
+            : c.status === "SKIPPED"
+              ? "SKIPPED"
+              : "PASS";
+      const detail =
+        c.status === "SKIPPED" && c.note
+          ? `（${c.note}）`
+          : c.status === "FAIL" || c.status === "OFFICIAL_BASELINE_VIOLATION"
+            ? ` :: official=${brief(c.official ?? c.value)} rebuilt=${brief(c.rebuilt)}`
+            : "";
+      console.log(`  ${tag.padEnd(9)} ${c.id}${detail}`);
     }
     if (row.reason && row.status !== "PASS") console.log(`  reason: ${row.reason}`);
   }
-  console.log(`\n汇总: ${summary.pass} PASS, ${summary.fail} FAIL, ${summary.skipped} SKIPPED, ${summary.setupFailed} SETUP_FAILED; checks ${summary.checksPass}/${summary.checksTotal} PASS (${summary.checksFail} FAIL, ${summary.officialBaselineViolations} 官方基线违反); aligned=${summary.aligned}`);
+  console.log(
+    `\n汇总: ${summary.pass} PASS, ${summary.partial} PARTIAL, ${summary.fail} FAIL, ${summary.skipped} SKIPPED, ${summary.setupFailed} SETUP_FAILED; ` +
+      `checks ${summary.checksPass}/${summary.checksTotal} PASS (${summary.checksFail} FAIL, ${summary.officialBaselineViolations} 官方基线违反, ${summary.info} INFO); ` +
+      `check 级 SKIPPED ${summary.skippedChecks}${summary.skippedChecks > 0 ? `（${summary.skippedCheckIds.join(" | ")}）` : ""}; aligned=${summary.aligned}`,
+  );
   if (opts.out) console.log(`JSON 报告已写入: ${path.resolve(opts.out)}`);
   process.exit(summary.aligned ? 0 : summary.checksFail > 0 ? 1 : 2);
 }
@@ -3211,6 +4114,465 @@ async function selftest() {
   );
   const sbRaw = structuralOf({ kind: "promise_resolved", outcome: { ok: true, captured: [{ window_id: 99 }], gaps: [] } });
   expect("structuralOf 未传 popupHwnd 不归一", sbRaw.captured[0].window_id === 99);
+  // W12 验收口径收紧（规格 §13.10）回归：check 级 SKIPPED / 场景结论 / 汇总
+  expect(
+    "isSkippedCheck：status SKIPPED 与 note 前缀 SKIPPED 都算跳过，留痕 INFO 不算",
+    isSkippedCheck({ status: "SKIPPED" }) &&
+      isSkippedCheck({ status: "INFO", note: "SKIPPED: x" }) &&
+      !isSkippedCheck({ status: "INFO", note: "仅记录" }) &&
+      !isSkippedCheck(null),
+  );
+  expect(
+    "scenarioVerdict：有 SKIPPED 记 PARTIAL，硬检查失败优先，全部通过才 PASS",
+    scenarioVerdict([{ status: "PASS" }, { status: "SKIPPED" }]).status === "PARTIAL" &&
+      scenarioVerdict([{ status: "PASS" }, { status: "FAIL" }, { status: "SKIPPED" }]).status ===
+        "FAIL" &&
+      scenarioVerdict([{ status: "PASS" }, { status: "INFO" }]).status === "PASS" &&
+      scenarioVerdict([{ status: "SKIPPED" }]).status === "SKIPPED",
+  );
+  const sumRows = summarizeScenarioRows([
+    { id: "a", status: "PASS", checks: [{ status: "PASS" }] },
+    { id: "b", status: "PARTIAL", checks: [{ status: "PASS" }, { status: "SKIPPED", id: "s1" }] },
+    { id: "c", status: "SKIPPED", checks: [] },
+    { id: "d", status: "SETUP_FAILED", checks: [] },
+  ]);
+  expect(
+    "summarizeScenarioRows：skippedChecks 计明细、恒等式成立、aligned 不受 PARTIAL 影响",
+    sumRows.skippedChecks === 1 &&
+      sumRows.skippedCheckIds[0] === "b: s1" &&
+      sumRows.pass + sumRows.partial + sumRows.fail + sumRows.skipped + sumRows.setupFailed ===
+        sumRows.scenarios &&
+      sumRows.aligned === true,
+  );
+  // 弹窗区占比带：24 份报告实测值全部在带内；我方占比掉到旧口径也能通过的 0.03 必须判出
+  expect(
+    "insideBand：实测值在带内，0.065 / 0.03 越界",
+    insideBand(0.065, 0.065).ok &&
+      insideBand(0.093, 0.092).ok &&
+      insideBand(0.15, 0.15).ok &&
+      insideBand(0.065, 0.065).lower === 0.045 &&
+      !insideBand(0.065, 0.03).ok &&
+      insideLowerBound(0.065) === 0.02,
+  );
+  expect(
+    "busySettleBand：首批 [225, 250+余量]、排队批 [225, 650]；首批余量随实测心跳延迟上浮；UV_THREADPOOL_SIZE=8 时 6 路全是首批",
+    busySettleBand({ index: 0, maxLagMs: 20 }).lower === 225 &&
+      busySettleBand({ index: 0, maxLagMs: 20 }).upper === 300 &&
+      busySettleBand({ index: 3, maxLagMs: 20 }).upper === 300 &&
+      busySettleBand({ index: 4, maxLagMs: 20 }).upper === 650 &&
+      busySettleBand({ index: 0, maxLagMs: 120 }).upper === 395 &&
+      busySettleBand({ index: 0, maxLagMs: null }).upper === 300 &&
+      busySettleBand({ index: 5, threadPoolSize: "8" }).batch === 0 &&
+      busySettleBand({ index: 5, threadPoolSize: "8" }).upper === 300 &&
+      busySettleBand({ index: 2, threadPoolSize: "3" }).batch === 0 &&
+      busySettleBand({ index: 5, threadPoolSize: "3" }).batch === 1 &&
+      busySettleBand({ index: 5, threadPoolSize: "abc" }).upper === 250 * 6 + 150,
+  );
+  expect(
+    "okSettleGapsMs：按落定时刻排序逐对相减，busy 路不参与；成功路不足 2 条为空",
+    JSON.stringify(
+      okSettleGapsMs([
+        {
+          kind: "promise_resolved",
+          outcome: { ok: true },
+          callKind: "window",
+          index: 4,
+          settledAtMs: 690.2,
+        },
+        {
+          kind: "promise_resolved",
+          outcome: { ok: false, error: "busy" },
+          callKind: "monitor",
+          index: 1,
+          settledAtMs: 250.3,
+        },
+        {
+          kind: "promise_resolved",
+          outcome: { ok: true },
+          callKind: "monitor",
+          index: 0,
+          settledAtMs: 540.1,
+        },
+      ]).gaps,
+    ) === JSON.stringify([{ from: "monitor#0", to: "window#4", gapMs: 150.1 }]) &&
+      okSettleGapsMs([
+        {
+          kind: "promise_resolved",
+          outcome: { ok: true },
+          callKind: "monitor",
+          index: 0,
+          settledAtMs: 540,
+        },
+      ]).gaps.length === 0,
+  );
+  // 跨侧像素门禁（已解码像素层）：64×48 画布上 16×12 的贴片（占画幅 6.25%）——整块不同时整幅占比 0.0625 < 0.10，
+  // 整幅门禁拦不住，矩形内门禁与贴片门禁必须判失败；两侧相同时三条都是 0 差异。
+  const img = (iw, ih, v) => ({ width: iw, height: ih, rgba: new Uint8Array(iw * ih * 4).fill(v) });
+  const tex = (iw, ih, bias) => {
+    const out = new Uint8Array(iw * ih * 4);
+    for (let i = 0; i < iw * ih; i += 1)
+      out.set(
+        [(i * 37 + bias) & 255, (255 - i * 13 + bias) & 255, (i * 3 + bias) & 255, 255],
+        i * 4,
+      );
+    return out;
+  };
+  const blit = (dst, src, x, y) => {
+    for (let yy = 0; yy < src.height; yy += 1)
+      dst.rgba.set(
+        src.rgba.subarray(yy * src.width * 4, (yy + 1) * src.width * 4),
+        ((y + yy) * dst.width + x) * 4,
+      );
+  };
+  // 带纹理的贴片：各偏移一致率不同，(0,0) 严格最佳
+  const popTex = { width: 16, height: 12, rgba: tex(16, 12, 40) };
+  const popB = { width: 16, height: 12, rgba: tex(16, 12, 90) };
+  const compA = img(64, 48, 200);
+  blit(compA, popTex, 10, 8);
+  const compB = img(64, 48, 200);
+  blit(compB, popB, 10, 8);
+  const rect16 = [10, 8, 16, 12];
+  const crossSame = crossSideImages({
+    bo: compA,
+    br: { ...compA, rgba: new Uint8Array(compA.rgba) },
+    po: popTex,
+    pr: popTex,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：两侧相同 → 矩形内差异 0、贴片对齐 (0,0)",
+    crossSame.b.state === "ok" &&
+      crossSame.b.diffPx === 0 &&
+      crossSame.b.ok &&
+      crossSame.p.state === "ok" &&
+      crossSame.p.ok &&
+      crossSame.p.ratio00 === 1,
+  );
+  const crossDiff = crossSideImages({
+    bo: compA,
+    br: compB,
+    po: popTex,
+    pr: popB,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：弹窗整块不同 → 整幅占比 0.0625 < 0.10 而矩形内占比 = 1，两条门禁判失败",
+    crossDiff.b.state === "ok" &&
+      crossDiff.b.ratio === 1 &&
+      !crossDiff.b.ok &&
+      crossDiff.b.wholeRatio === 0.0625 &&
+      !crossDiff.p.ok &&
+      crossDiff.p.ratio00 === 0,
+  );
+  // 纯色贴片：所有偏移并列最佳，(0,0) 并列即通过（patchAlign 的 best 取先遍历到的偏移，不能按字面比较）
+  const flat = img(16, 12, 60);
+  const crossFlat = crossSideImages({
+    bo: compA,
+    br: compA,
+    po: flat,
+    pr: flat,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect("crossSideImages：纯色贴片并列最佳不误判", crossFlat.p.ok && crossFlat.p.best.dx !== 0);
+  // W12 复核修复回归：alpha 与小幅合成偏差。
+  // 1) 我方弹窗区 alpha 置 0（RGB 不变）：四通道门禁必须判失败，差异全部来自 alpha；只比 RGB 的整幅计数看不见
+  const rectPx = (image, i) => ((8 + Math.floor(i / 16)) * 64 + 10 + (i % 16)) * 4;
+  const compAlpha = { ...compA, rgba: new Uint8Array(compA.rgba) };
+  for (let i = 0; i < 16 * 12; i += 1) compAlpha.rgba[rectPx(compAlpha, i) + 3] = 0;
+  const crossAlpha = crossSideImages({
+    bo: compA,
+    br: compAlpha,
+    po: popTex,
+    pr: popTex,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：弹窗区 alpha 置 0（RGB 不变）→ 矩形门禁判失败，差异全部来自 alpha",
+    crossAlpha.b.diffPx === 192 &&
+      crossAlpha.b.alphaDiffPx === 192 &&
+      !crossAlpha.b.ok &&
+      crossAlpha.b.meanOk === false,
+  );
+  const popAlpha = { ...popTex, rgba: new Uint8Array(popTex.rgba) };
+  for (let i = 0; i < 16 * 12; i += 1) popAlpha.rgba[i * 4 + 3] = 0;
+  const crossPatchAlpha = crossSideImages({
+    bo: compA,
+    br: compA,
+    po: popTex,
+    pr: popAlpha,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：贴片 P 的 alpha 置 0（RGB 不变）→ 贴片门禁判失败",
+    crossPatchAlpha.p.state === "ok" && !crossPatchAlpha.p.ok && crossPatchAlpha.p.alpha === true,
+  );
+  // 2) 我方弹窗区按 90% 不透明度合成（0.9 × 贴片 + 0.1 × 底色）：每通道差 ≤ 20，容差 24 下像素计数为 0；
+  //    容差 2 的矩形门禁与矩形内平均绝对差门禁都要判失败，整幅门禁（容差 24）仍然看不见
+  const compBlend = img(64, 48, 200);
+  for (let i = 0; i < 16 * 12; i += 1) {
+    const o = rectPx(compBlend, i);
+    for (let c = 0; c < 3; c += 1)
+      compBlend.rgba[o + c] = Math.round(0.9 * popTex.rgba[i * 4 + c] + 0.1 * 200);
+  }
+  const crossBlend = crossSideImages({
+    bo: compA,
+    br: compBlend,
+    po: popTex,
+    pr: popTex,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：弹窗区 90% 不透明度合成 → 整幅门禁看不见，矩形门禁（容差 2）与平均绝对差门禁判失败",
+    crossBlend.b.wholeDiffPx === 0 &&
+      crossBlend.b.diffPx === 192 &&
+      !crossBlend.b.ok &&
+      !crossBlend.b.meanOk &&
+      crossBlend.b.rectMeanAbsDiff > 0.2,
+  );
+  // 3) 矩形内每通道 +1：低于容差 2，像素计数为 0，平均绝对差门禁补上
+  const compPlus1 = { ...compA, rgba: new Uint8Array(compA.rgba) };
+  for (let i = 0; i < 16 * 12; i += 1) {
+    const o = rectPx(compPlus1, i);
+    for (let c = 0; c < 3; c += 1) if (compPlus1.rgba[o + c] < 255) compPlus1.rgba[o + c] += 1;
+  }
+  const crossPlus1 = crossSideImages({
+    bo: compA,
+    br: compPlus1,
+    po: popTex,
+    pr: popTex,
+    rectO: rect16,
+    rectR: rect16,
+  });
+  expect(
+    "crossSideImages：矩形内每通道 +1 低于容差 → 像素计数为 0，平均绝对差门禁判失败",
+    crossPlus1.b.diffPx === 0 && crossPlus1.b.ok && !crossPlus1.b.meanOk,
+  );
+  // 4) 接管复审修正回归（规格 §13.11）。
+  //    a. 弹窗越过画布左边缘：[-6, 2, 16, 12] 在 64×48 画布上的可见部分是 [0, 2, 10, 12] = 120 px（原实现记 160）；
+  //       本侧贴片对齐从贴片第 6 列起取样；弹窗外的 (14, 2) 改 1 px 不进门禁，弹窗内可见的 (4, 9) 改 1 px 判失败
+  const edgeRect = [-6, 2, 16, 12];
+  const popTail = { width: 10, height: 12, rgba: new Uint8Array(10 * 12 * 4) };
+  const popHead = { width: 10, height: 12, rgba: new Uint8Array(10 * 12 * 4) };
+  for (let yy = 0; yy < 12; yy += 1) {
+    popTail.rgba.set(popTex.rgba.subarray((yy * 16 + 6) * 4, (yy * 16 + 16) * 4), yy * 10 * 4);
+    popHead.rgba.set(popTex.rgba.subarray(yy * 16 * 4, (yy * 16 + 10) * 4), yy * 10 * 4);
+  }
+  const compEdge = img(64, 48, 200);
+  blit(compEdge, popTail, 0, 2);
+  const edgeRectObj = { x: edgeRect[0], y: edgeRect[1], w: edgeRect[2], h: edgeRect[3] };
+  const edgeAlign = patchAlign(compEdge, popTex, edgeRectObj);
+  expect(
+    "patchAlign：弹窗左越界时贴片从第 6 列起取样，最佳偏移 (0,0)、一致率 1",
+    edgeAlign.best.dx === 0 && edgeAlign.best.dy === 0 && edgeAlign.ratio00 === 1,
+  );
+  const compEdgeWrong = img(64, 48, 200);
+  blit(compEdgeWrong, popHead, 0, 2);
+  expect(
+    "patchAlign：可见部分贴的是贴片列 0–9（没有按裁剪偏移取样）→ 不再对齐",
+    patchAlign(compEdgeWrong, popTex, edgeRectObj).ratio00 < 1,
+  );
+  const xorPx = (image, x, y) => {
+    const o = (y * image.width + x) * 4;
+    for (let c = 0; c < 3; c += 1) image.rgba[o + c] ^= 0x80;
+  };
+  const edgeOf = (mutate = () => {}) => {
+    const br = { ...compEdge, rgba: new Uint8Array(compEdge.rgba) };
+    mutate(br);
+    return crossSideImages({
+      bo: compEdge,
+      br,
+      po: popTex,
+      pr: popTex,
+      rectO: edgeRect,
+      rectR: edgeRect,
+    }).b;
+  };
+  const edgeSame = edgeOf();
+  expect(
+    "crossSideImages：弹窗左越界 → 按可见部分 [0, 2, 10, 12] = 120 px 比较",
+    same(edgeSame.visibleRect, [0, 2, 10, 12]) &&
+      edgeSame.area === 120 &&
+      rectArea(edgeRect, 64, 48) === 120 &&
+      edgeSame.diffPx === 0 &&
+      edgeSame.ok &&
+      rectArea([50, 40, 16, 12], 64, 48) === 112,
+  );
+  const edgeOutside = edgeOf((image) => xorPx(image, 14, 2));
+  expect(
+    "crossSideImages：弹窗左越界时弹窗外的 (14, 2) 改 1 px 不进矩形门禁（原实现把画布列 10–15 也算进弹窗）",
+    edgeOutside.diffPx === 0 && edgeOutside.ok && edgeOutside.meanOk,
+  );
+  const edgeInside = edgeOf((image) => xorPx(image, 4, 9));
+  expect(
+    "crossSideImages：弹窗左越界时弹窗内可见的 (4, 9) 改 1 px → 1 / 120 判失败",
+    edgeInside.diffPx === 1 && !edgeInside.ok,
+  );
+  //    b. 一致率先舍入再比较：3000 px 里 61 px 只差 alpha → 2939 / 3000 = 0.97967，落盘 0.980，不得按 ≥ 0.98 放行；
+  //       (0,0) 与另一偏移只差 1 px 时不是并列
+  const flatPatch = img(60, 50, 60);
+  const flat61 = { ...flatPatch, rgba: new Uint8Array(flatPatch.rgba) };
+  for (let i = 0; i < 61; i += 1) {
+    const [x, y] = i < 53 ? [5 + i, 5] : [5 + (i - 53), 6];
+    flat61.rgba[(y * 60 + x) * 4 + 3] = 0;
+  }
+  const fullRect = [0, 0, 60, 50];
+  const crossRound = crossSideImages({
+    bo: null,
+    br: null,
+    po: flatPatch,
+    pr: flat61,
+    rectO: fullRect,
+    rectR: fullRect,
+  });
+  expect(
+    "crossSideImages：贴片 2939 / 3000 = 0.97967 舍入成 0.980 → 不按 ≥ 0.98 放行",
+    crossRound.p.ratio00 === 0.98 &&
+      crossRound.p.best.dx === 0 &&
+      crossRound.p.best.dy === 0 &&
+      !crossRound.p.ok,
+  );
+  const flatBig = img(100, 100, 60);
+  const flatOne = { ...flatBig, rgba: new Uint8Array(flatBig.rgba) };
+  flatOne.rgba[3] = 0;
+  const fullBig = [0, 0, 100, 100];
+  const crossOne = crossSideImages({
+    bo: null,
+    br: null,
+    po: flatBig,
+    pr: flatOne,
+    rectO: fullBig,
+    rectR: fullBig,
+  });
+  expect(
+    "crossSideImages：(0,0) 与偏移 (-2,-2) 只差 1 px → 不是并列，贴片门禁判失败",
+    crossOne.p.ratio00Exact === 0.9999 && crossOne.p.bestRatioExact === 1 && !crossOne.p.ok,
+  );
+  //    c. S2 场景记录缺失不得记 PASS：两侧三种弹窗的记录全部缺失 → 3 行 SKIPPED、场景 PARTIAL（原为 6 PASS / 0 SKIPPED）
+  const builtSelf = buildScenarios({ fx: {}, tool: null, opTimeoutMs: 0, dump: false });
+  const s2Self = builtSelf.find((s) => s.id === "S2-composite-popup");
+  const sideNoKinds = {
+    root: {
+      windowId: 7,
+      pid: 1,
+      expectedCanonicalBundleId: "C:\\\\x\\\\y.exe",
+      expectedBounds: [0, 0, 64, 48],
+    },
+    A: { kind: "promise_resolved", outcome: { ok: true, width: 64, height: 48, format: "png" } },
+    C0: {
+      kind: "promise_resolved",
+      outcome: {
+        ok: true,
+        width: 64,
+        height: 48,
+        format: "png",
+        captured: [{ window_id: 7, pid: 1 }],
+        gaps: [],
+      },
+    },
+    kinds: [],
+  };
+  const noKindChecks = s2Self.compare(structuredClone(sideNoKinds), structuredClone(sideNoKinds));
+  expect(
+    "S2 场景记录缺失：两侧都没有记录 → 3 行 SKIPPED、场景 PARTIAL、只剩 3 行硬检查",
+    noKindChecks.filter(isSkippedCheck).length === 3 &&
+      noKindChecks.filter((c) => ["PASS", "FAIL", "OFFICIAL_BASELINE_VIOLATION"].includes(c.status))
+        .length === 3 &&
+      scenarioVerdict(noKindChecks).status === "PARTIAL",
+  );
+  //    d. S1 已观测到的越界优先于缺计时：busy 一条 0ms 落定、另一条缺计时 → 判 FAIL；
+  //       已计时两路的落定间隔 10ms、另一路成功缺落定时刻 → 判 FAIL（原先两处都记 SKIPPED）
+  const s1Self = builtSelf.find((s) => s.id === "S1-concurrent-capture");
+  const callSelf = (index, callKind, ok, settledAtMs) => ({
+    index,
+    callKind,
+    launchMs: 0,
+    syncMs: 0.2,
+    settledAtMs,
+    settleMs: settledAtMs,
+    kind: "promise_resolved",
+    outcome: ok
+      ? {
+          ok: true,
+          width: callKind === "monitor" ? 5120 : 3032,
+          height: callKind === "monitor" ? 2880 : 1917,
+        }
+      : { ok: false, error: "busy" },
+  });
+  const hb = { samples: 60, maxLagMs: 20, p95LagMs: 18, p50LagMs: 12 };
+  const sideSelf = (calls) => ({
+    idleHeartbeat: hb,
+    runs: [{ heartbeat: hb, totalMs: 600, calls }],
+    threadPoolSize: null,
+  });
+  const goodCalls = () => [
+    callSelf(0, "monitor", true, 400),
+    callSelf(1, "monitor", false, 250),
+    callSelf(2, "monitor", false, 250.2),
+    callSelf(3, "window", false, 250.4),
+    callSelf(4, "window", true, 550),
+    callSelf(5, "window", false, 500.6),
+  ];
+  const rowSelf = (checks, prefix, side) =>
+    checks.filter((c) => c.id.startsWith(prefix) && c.side === side);
+  const hardRowSelf = (checks, prefix, side, status) =>
+    rowSelf(checks, prefix, side).length === 1 &&
+    rowSelf(checks, prefix, side)[0].status === status;
+  const goodSelf = sideSelf(goodCalls());
+  expect(
+    "S1（自检基准数据）：官方与我方的 busy 上下界、落定间隔都通过",
+    hardRowSelf(
+      s1Self.compare(goodSelf, sideSelf(goodCalls())),
+      "busy 路落定耗时在 [",
+      "rebuilt",
+      "PASS",
+    ) &&
+      hardRowSelf(
+        s1Self.compare(goodSelf, sideSelf(goodCalls())),
+        "同侧相邻成功路落定间隔 ≥",
+        "rebuilt",
+        "PASS",
+      ),
+  );
+  const badBusy = goodCalls();
+  badBusy[1].settleMs = 0;
+  delete badBusy[2].settleMs;
+  const busyRow = rowSelf(
+    s1Self.compare(goodSelf, sideSelf(badBusy)),
+    "busy 路落定耗时在 [",
+    "rebuilt",
+  );
+  expect(
+    "S1 busy 越界优先于缺计时：一条 0ms 落定、另一条缺计时 → FAIL 并写明缺计时的路数",
+    busyRow.length === 1 &&
+      busyRow[0].status === "FAIL" &&
+      busyRow[0].rebuilt.outOfBandTotal === 1 &&
+      busyRow[0].rebuilt.untimed === 1 &&
+      /另有 1 条 busy 路缺少落定耗时/u.test(busyRow[0].note ?? ""),
+  );
+  const badGap = [
+    callSelf(0, "monitor", true, 300),
+    callSelf(1, "monitor", false, 250),
+    callSelf(2, "monitor", false, 250.2),
+    callSelf(3, "window", false, 250.4),
+    callSelf(4, "window", true, 310),
+    callSelf(5, "window", true, 490),
+  ];
+  delete badGap[5].settledAtMs;
+  const gapRow = rowSelf(
+    s1Self.compare(goodSelf, sideSelf(badGap)),
+    "同侧相邻成功路落定间隔 ≥",
+    "rebuilt",
+  );
+  expect(
+    "S1 相邻成功路落定间隔越界优先于缺计时：已计时两路只差 10ms、另一路缺落定时刻 → FAIL",
+    gapRow.length === 1 && gapRow[0].status === "FAIL" && gapRow[0].rebuilt.minGapMs === 10,
+  );
   console.log(failed === 0 ? "SELFTEST OK" : `SELFTEST FAILED (${failed})`);
   process.exit(failed === 0 ? 0 : 1);
 }

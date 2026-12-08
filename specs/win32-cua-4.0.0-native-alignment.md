@@ -1,6 +1,6 @@
 # Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
 
-> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13），第 1 轮终验暴露的验收器 / 探针假 DIFF 已根因修复并复测（见 §13.7），第 2 轮真机终验回报的 4 项验收工具链缺陷（恒定跳过用例、覆盖率口径、记事本夹具遮挡、W14a 前置时序）已修复并复测（见 §13.8）；补验独立复核指出的 6 项验收工具链问题（探针 check 级 SKIPPED 静默通过、记事本窗口缺失不计缺口且回退到别的窗口、覆盖口径对缺失字段 fail-open、`{$dyn}` 伴生字段无自检、收官证据先于工具链改动、`--only` 覆盖率行易误读）已修正（见 §13.9）  
+> **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13），第 1 轮终验暴露的验收器 / 探针假 DIFF 已根因修复并复测（见 §13.7），第 2 轮真机终验回报的 4 项验收工具链缺陷（恒定跳过用例、覆盖率口径、记事本夹具遮挡、W14a 前置时序）已修复并复测（见 §13.8）；补验独立复核指出的 6 项验收工具链问题（探针 check 级 SKIPPED 静默通过、记事本窗口缺失不计缺口且回退到别的窗口、覆盖口径对缺失字段 fail-open、`{$dyn}` 伴生字段无自检、收官证据先于工具链改动、`--only` 覆盖率行易误读）已修正（见 §13.9）；W12 探针 S1 / S2 两处判据经两轮独立复核后收紧（跨侧弹窗区与贴片像素门禁、相对带、显式 SKIPPED、相邻成功路落定间隔、busy 前提与落定上下界、计时修正；真机回填校准未做，见 §13.10）  
 > **收官证据的时序（§13.9 第 5 条）**：台账 106 的收官证据（`r1fix/verify-run1`、`verify-run2`）由 §13.8 / §13.9 修复**之前**的工具链产生，只对被测产物成立；「覆盖率完整」必须用 §13.9 之后的工具链重跑完整矩阵重新取证。  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
 > **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
@@ -1070,6 +1070,7 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
 ### 13.1 唯一物理包含资产契约与旧副本治理
 
 1. **契约（`packages/zcode-cua-helper/runtime/cua-helper/package.json`，向后兼容 `schema: 1`）**：
+
    ```json
    {
      "droraCuaRuntime": {
@@ -1085,8 +1086,10 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
      }
    }
    ```
+
    - `nativeAddon` 保持指向 x64 路径，兼容只读 `schema: 1` 旧字段的消费方；支持双架构的装配方与加载方按 `nativeAddonsByArch[arch]` 精确选件。
    - Desktop 打包（`packages/desktop`）、本地开发态（`packages/services`）、CLI SEA 打包（`apps/drora-cli/packages/cli`）与 Helper 加载器（`packages/zcode-cua-helper/src/broker/server/helperAddonLoader.ts`）统一以此目录为唯一物理包含源，不再维护分散二进制副本。
+
 2. **W17 定版双架构产物（来源：CI run `47195016840`）**：
    - `win32-x64`：`runtime/cua-helper/build/Release/ax_native.node`（774,144 B，PE Machine `0x8664`，SHA-256 `2676e95a477fc43472bef474c4f85161c8ac46c1f9e1317f3a0a0581369d8756`）；
    - `win32-arm64`：`runtime/cua-helper/build/Release/win32-arm64/ax_native.node`（894,976 B，PE Machine `0xaa64`，SHA-256 `f307158c43fd3f0fd67d947c1f1ddafc144c98375a3098c76b77bfa20115c36c`）；
@@ -1108,15 +1111,15 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
 
 ### 13.3 Desktop、CLI SEA 与 Release 闭环（`.github/workflows/release.yml`）
 
-| 流水线环节 | W17 变更要点 | 依据与验证机制 |
-| --- | --- | --- |
-| **Desktop 4 路矩阵** | `strategy.matrix.include` 启用第 4 路 `win/arm64`（`os: windows-2022`、`pnpm_import_method: copy`，与 `win/x64` 同避 Windows ReFS `TS6231`）；新增 `Ensure MSVC ARM64 cross-compile toolset` 步骤（复用 `ci.yml`，条件 `matrix.builder-os == 'win' && matrix.builder-arch == 'arm64'`） | 保证 `windows-2022` 上 `VC.Tools.ARM64` 与 `um\arm64\user32.lib` 就绪 |
-| **Desktop 去重构建与目标透传** | `Build desktop production bundles` 透传 `ZCODE_TARGET_OS: ${{ matrix.builder-os }}` 与 `ZCODE_TARGET_ARCH: ${{ matrix.builder-arch }}`；随后 `node scripts/bundle.mjs --os=... --arch=... --skip-prepare --skip-build` | 消除 `desktop run build` 与 `bundle.mjs` 之间的重复 `prepare:runtime-assets` / `prepare:cua-helper` / `vite` 构建，且确保 `prepare:cua-helper` 按目标架构挑选 `ax_native.node` |
-| **Desktop 通道清单命名链** | 经核查 `node_modules/app-builder-lib/out/publish/updateInfoBuilder.js`（`getUpdateInfoFileName` / `getArchPrefixForUpdateFile`），Windows 恒输出 `latest.yml`、macOS 恒输出 `latest-mac.yml`（仅 Linux 带架构前缀）；Locate 步骤继续将非 arm64 作业的清单重命名为 `latest-x64.yml` / `latest-mac-x64.yml` 防 artifact 覆盖 | 合并步骤在 `release` 作业内按 `latest` 与 `latest-mac` 两条通道严格聚合 |
-| **CLI SEA 4 路显式矩阵** | 改为显式 `include`：`macos-latest`、`ubuntu-latest`、`windows-2022 + sea-target: win-x64`、新增 `windows-2022 + sea-target: win-arm64`；构建命令按 `matrix.sea-target` 传 `--target`；artifact 名改为 `cli-sea-${{ matrix.sea-target || matrix.os }}` | 避免双 Windows 作业 artifact 同名冲突，同时不再用 `head -1` 盲捞产物 |
-| **CLI SEA 精确 Locate 与分流验真** | `Locate SEA binary` 复用 `apps/drora-cli/packages/cli/scripts/sea-targets.mjs` 的 `hostTarget` / `normalizeTarget` / `outputBinaryName` / `isHostTarget` 输出精确 `bin` 路径与 `host_exec`（`1`/`0`）；`host_exec == '1'` 跑 `--version` 冒烟；`host_exec != '1'`（`win-arm64` 交叉产物）跑静态验真：校验 PE `MZ`/`PE\0\0`、Machine `=== 0xaa64`（`win-x64` 为 `0x8664`）且镜像内恰含 1 个已翻转的 `NODE_SEA_FUSE_<hex>:1` 哨兵（对照 `postject` 注入规则） | `windows-2022` x64 runner 无法直接运行 ARM64 EXE，静态 PE+Fuse 验真提供零假绿的跨架构门禁 |
-| **通道清单合并严格化** | `Merge per-arch update channel manifests` 强制 `latest.yml` + `latest-x64.yml` 与 `latest-mac.yml` + `latest-mac-x64.yml` 四份源清单全齐、版本号一致；合并 `files[]` 去重后，逐条核对合并清单同时包含 `arm64` 与 `x64` 安装器且每项 `sha512` 严格等于磁盘对应安装器的 `Base64(SHA-512)`，最后清理临时 `*-x64.yml` | 防止单架构通道缺失、版本漂移或文件与清单摘要脱节 |
-| **7 项独立发布完整性断言** | `Integrity check on downloaded assets` 独立断言：`have_installer_win_x64`、`have_installer_win_arm64`、`have_installer_mac_x64`、`have_installer_mac_arm64`、`have_sea_win_x64`、`have_sea_win_arm64`、`have_sea`（darwin/linux），并核查 `latest.yml` / `latest-mac.yml` 存在及 `SHA256SUMS.txt` 全量自检 | 任何单架构安装器或 SEA 缺失即直接阻断发布 |
+| 流水线环节                         | W17 变更要点                                                                                                                                                                                                                                                                                                                                                                                                                                                | 依据与验证机制                                                                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------------------------------------- |
+| **Desktop 4 路矩阵**               | `strategy.matrix.include` 启用第 4 路 `win/arm64`（`os: windows-2022`、`pnpm_import_method: copy`，与 `win/x64` 同避 Windows ReFS `TS6231`）；新增 `Ensure MSVC ARM64 cross-compile toolset` 步骤（复用 `ci.yml`，条件 `matrix.builder-os == 'win' && matrix.builder-arch == 'arm64'`）                                                                                                                                                                     | 保证 `windows-2022` 上 `VC.Tools.ARM64` 与 `um\arm64\user32.lib` 就绪                                                                                                          |
+| **Desktop 去重构建与目标透传**     | `Build desktop production bundles` 透传 `ZCODE_TARGET_OS: ${{ matrix.builder-os }}` 与 `ZCODE_TARGET_ARCH: ${{ matrix.builder-arch }}`；随后 `node scripts/bundle.mjs --os=... --arch=... --skip-prepare --skip-build`                                                                                                                                                                                                                                      | 消除 `desktop run build` 与 `bundle.mjs` 之间的重复 `prepare:runtime-assets` / `prepare:cua-helper` / `vite` 构建，且确保 `prepare:cua-helper` 按目标架构挑选 `ax_native.node` |
+| **Desktop 通道清单命名链**         | 经核查 `node_modules/app-builder-lib/out/publish/updateInfoBuilder.js`（`getUpdateInfoFileName` / `getArchPrefixForUpdateFile`），Windows 恒输出 `latest.yml`、macOS 恒输出 `latest-mac.yml`（仅 Linux 带架构前缀）；Locate 步骤继续将非 arm64 作业的清单重命名为 `latest-x64.yml` / `latest-mac-x64.yml` 防 artifact 覆盖                                                                                                                                  | 合并步骤在 `release` 作业内按 `latest` 与 `latest-mac` 两条通道严格聚合                                                                                                        |
+| **CLI SEA 4 路显式矩阵**           | 改为显式 `include`：`macos-latest`、`ubuntu-latest`、`windows-2022 + sea-target: win-x64`、新增 `windows-2022 + sea-target: win-arm64`；构建命令按 `matrix.sea-target` 传 `--target`；artifact 名改为 `cli-sea-${{ matrix.sea-target                                                                                                                                                                                                                        |                                                                                                                                                                                | matrix.os }}` | 避免双 Windows 作业 artifact 同名冲突，同时不再用 `head -1` 盲捞产物 |
+| **CLI SEA 精确 Locate 与分流验真** | `Locate SEA binary` 复用 `apps/drora-cli/packages/cli/scripts/sea-targets.mjs` 的 `hostTarget` / `normalizeTarget` / `outputBinaryName` / `isHostTarget` 输出精确 `bin` 路径与 `host_exec`（`1`/`0`）；`host_exec == '1'` 跑 `--version` 冒烟；`host_exec != '1'`（`win-arm64` 交叉产物）跑静态验真：校验 PE `MZ`/`PE\0\0`、Machine `=== 0xaa64`（`win-x64` 为 `0x8664`）且镜像内恰含 1 个已翻转的 `NODE_SEA_FUSE_<hex>:1` 哨兵（对照 `postject` 注入规则） | `windows-2022` x64 runner 无法直接运行 ARM64 EXE，静态 PE+Fuse 验真提供零假绿的跨架构门禁                                                                                      |
+| **通道清单合并严格化**             | `Merge per-arch update channel manifests` 强制 `latest.yml` + `latest-x64.yml` 与 `latest-mac.yml` + `latest-mac-x64.yml` 四份源清单全齐、版本号一致；合并 `files[]` 去重后，逐条核对合并清单同时包含 `arm64` 与 `x64` 安装器且每项 `sha512` 严格等于磁盘对应安装器的 `Base64(SHA-512)`，最后清理临时 `*-x64.yml`                                                                                                                                           | 防止单架构通道缺失、版本漂移或文件与清单摘要脱节                                                                                                                               |
+| **7 项独立发布完整性断言**         | `Integrity check on downloaded assets` 独立断言：`have_installer_win_x64`、`have_installer_win_arm64`、`have_installer_mac_x64`、`have_installer_mac_arm64`、`have_sea_win_x64`、`have_sea_win_arm64`、`have_sea`（darwin/linux），并核查 `latest.yml` / `latest-mac.yml` 存在及 `SHA256SUMS.txt` 全量自检                                                                                                                                                  | 任何单架构安装器或 SEA 缺失即直接阻断发布                                                                                                                                      |
 
 ### 13.4 统一一键 9 域验收器（`packages/zcode-cua-helper/tools/verify-win-alignment.mjs`）
 
@@ -1172,7 +1175,6 @@ W17 将 W15+W16 收官产出的双架构原生插件（CI run `47195016840`，�
   - GitHub Actions 远端 CI 与 `release.yml` 实际运行（含 `windows-2022` Desktop `win/arm64` 与 CLI SEA `win-arm64` 实编）；
   - `verify:mac`、Desktop/Services/CLI 单测与 `verify:pre-push`（待 W17a/W17b/W17c 三路汇总后统一验收）。
 
-
 ### 13.7 W17 第 1 轮终验缺陷根因修复（验收口径修订）
 
 W17 第 1 轮终验（Parallels Win11 24H2 ARM64，几何 3024×1898@192 与 5120×2880@192）暴露出 3 类与被测 addon 无关的验收器 / 探针缺陷。本节记录根因、修复口径与复测证据。修复仅涉及验收工具链（`tools/verify-win-alignment.mjs`、`tools/run-win-privileged-matrix.ps1`、`native/reverse/probe-matrix-win97.mjs`、`native/reverse/probe-win-capture-composite.mjs`、`native/reverse/parity/win-parity-engine.mjs`），未触碰任何 C++ 源码、入库产物与 macOS 路径。
@@ -1191,6 +1193,7 @@ W17 第 1 轮终验（Parallels Win11 24H2 ARM64，几何 3024×1898@192 与 512
 4. **W12 探针判据修订（`probe-win-capture-composite.mjs`）**
    - `S2-composite-popup`：B（复合截图）结构比较时把弹窗 `window_id` 归一为 `<popup>`（弹窗两次重开的 HWND 必然不同，旧硬门禁是确定性假阴性）；「弹窗区相对无弹窗基线差异占比」旧阈值 `≥ 0.2` 连官方自身都不满足（arm64 实测官方 / 我方同为 0.065），改为两侧各自须 `≥ 0.03` 且高于弹窗区外漂移 `+0.03`，并新增两侧之差 `≤ max(0.05, 官方 × 0.6)`；旧阈值以 `INFO [历史阈值留痕]` 保留。
    - `S1-concurrent-capture`：WGC 抓图受模块级互斥闸门串行化，6 路并发下哪一路抢到锁随时序变化，成功 / busy 计数不是对齐量。改为比较结果聚合形状（总路数、调用类型多重集、同侧同类成功路宽高一致、每路仅「成功或 busy」），两侧均须「至少 1 路成功」，并要求「最快一路成功抓图墙钟 ≤ max(50, 官方 × 1.5 + 25) ms」；计数仅以 INFO 记录。
+   - **后续修订（§13.10）**：本条两处判据未经独立复核，复核判「存疑」后已收紧——S2 改为以跨侧弹窗区 / 贴片像素门禁把关、相对带改为 `max(0.02, 官方 × 0.3)`，官方复合截图未成功不再静默跳过；S1 的逐路计时当时在 `await` 之前求值（不是落定耗时），已修正并新增 busy 不变量。第二次复核后再修正：S1 新增相邻成功路落定间隔（判并发抓图）与 busy 路落定耗时的上下界，busy 路数改为以官方出现争用超时为前提；弹窗矩形门禁的通道容差降到 2 并计入 alpha。
 5. **域 9 暂存闭包（`run-win-privileged-matrix.ps1`）**
    - **根因**：`Stage-PackageClosure` 第 1 版只暂存 `packages/zcode-cua-helper`；`tools/e2e-fork-win.cjs` 经 `await import("@drora/drora-cua/broker")` 依赖同仓兄弟包 `packages/zcode-cua`，暂存副本内没有解析目标，域 9 `broker-e2e` 23/23 PASS 而两步 `e2e-fork` 均 `Cannot find package '@drora/drora-cua'`。
    - **修复**：暂存闭包同时暂存 `packages/zcode-cua`（顶层 `*.js` + `package.json`，以及 `broker/`、`mcp/`、`frame-contract/` 下的 `.js`）到 `<OutDir>\stage\zcode-cua\`，并在暂存包根建立目录联接 `node_modules\@drora\drora-cua` 指向它（重复暂存先删旧联接）；`-StageOnly` 输出 `STAGED <n> files` 与 `BROKER_ENTRY_OK`。验收器 `preflightLive` 新增域 9 预检：计划中的 `e2e-fork*` 步骤若无法自暂存包根解析出 `@drora/drora-cua/broker` 入口（`exports["./broker"].import`）即致命退出 `2`。
@@ -1209,12 +1212,12 @@ W17 第 1 轮终验（Parallels Win11 24H2 ARM64，几何 3024×1898@192 与 512
 
 **现状数字**（只读解析 r1fix 落盘的 `win97-diff.json` 与 `summary.json`；两次运行都带 `--require-full-coverage`）：
 
-| 运行 | 架构 | 导出级 | 用例级（已执行 / 总数） | 跳过用例 | 步级（已执行 / 总数） | 跳过步 | `coverage.complete` | 总结论 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| run1 | x64 | 97/97 MATCH | 513 / 515 | 2 | 942 / 944 | 2 | true（gaps 空） | FAIL（W14a，`LIVE_EXIT=1`） |
-| run1 | arm64 | 97/97 MATCH | 503 / 515 | 12 | 887 / 944 | 57 | true（gaps 空） | 同上 |
-| run2 | x64 | 97/97 MATCH | 513 / 515 | 2 | 942 / 944 | 2 | true（gaps 空） | PASS |
-| run2 | arm64 | 97/97 MATCH | 513 / 515 | 2 | 942 / 944 | 2 | true（gaps 空） | PASS |
+| 运行 | 架构  | 导出级      | 用例级（已执行 / 总数） | 跳过用例 | 步级（已执行 / 总数） | 跳过步 | `coverage.complete` | 总结论                      |
+| ---- | ----- | ----------- | ----------------------- | -------- | --------------------- | ------ | ------------------- | --------------------------- |
+| run1 | x64   | 97/97 MATCH | 513 / 515               | 2        | 942 / 944             | 2      | true（gaps 空）     | FAIL（W14a，`LIVE_EXIT=1`） |
+| run1 | arm64 | 97/97 MATCH | 503 / 515               | 12       | 887 / 944             | 57     | true（gaps 空）     | 同上                        |
+| run2 | x64   | 97/97 MATCH | 513 / 515               | 2        | 942 / 944             | 2      | true（gaps 空）     | PASS                        |
+| run2 | arm64 | 97/97 MATCH | 513 / 515               | 2        | 942 / 944             | 2      | true（gaps 空）     | PASS                        |
 
 run1 arm64 的 12 条跳过 = 2 条恒定跳过（第 1 条）+ 10 条 W14 真实记事本元素用例（第 3 条）。导出级「97/97 MATCH」掩盖了用例级缺口，而验收器当时只判导出级。
 
@@ -1259,7 +1262,7 @@ run1 arm64 的 12 条跳过 = 2 条恒定跳过（第 1 条）+ 10 条 W14 真�
 W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、4 项 minor），共同形态是**失败分支被写成静默跳过**：就绪门或夹具不成立时，报告仍写「全部通过 / 覆盖率完整」。本节记录现状、修正口径与验证。修改范围与 §13.8 相同（`native/reverse/probe-matrix-win97.mjs`、`native/reverse/probe-win-surface-host-matrix.mjs`、`tools/verify-win-alignment.mjs`、`test/` 回归与本节）；W12–W16 的其余探针源码不在修改范围内，它们由验收器的通用口径覆盖。
 
 1. **探针的 check 级 SKIPPED 不得再是静默跳过（major）**
-   - **现状**：W14a 探针 `M3-synthetic-surfaces-decor-modal` 的模态块在「就绪门超时 / 对话框在就绪前消失 / 辅助进程报错 / 对话框句柄缺失」时只写一条 `status: INFO, note: SKIPPED` 的行并跳过该状态块，该块的 7 项硬检查（`enumerateSurfacesForFrame` 签名、owner 与对话框两份 `frameWindowContext`、对话框归属 `owner_chain` ×2 侧、模态标志 ×2 侧）不再产生。场景状态只由「已产生的硬检查」决定，所以仍记 `PASS`；`summary.skipped` 只数场景级 `SKIPPED`，`summary.info` 只数 `status === INFO`；验收器对探针只判场景级 `skipped > 0`。净效果：207 → 200 项硬检查消失，验收表写「4/4 场景·200/200 checks·0 SKIPPED」「覆盖率: 完整」，带 `--require-full-coverage` 也 PASS。`M1` 的 classify 相位、`M2` 的弹窗状态与 `expectBoth` 的 `ready` 门（`SKIPPED: 前置夹具未成立`）是同一形态；W12 探针另有两条同类路径（弹窗夹具两侧都打不开 → INFO「未验证」；官方复合截图未成功 → 像素断言「对双方跳过」），且这两条连 `note: SKIPPED` 标记都没有。
+   - **现状**：W14a 探针 `M3-synthetic-surfaces-decor-modal` 的模态块在「就绪门超时 / 对话框在就绪前消失 / 辅助进程报错 / 对话框句柄缺失」时只写一条 `status: INFO, note: SKIPPED` 的行并跳过该状态块，该块的 7 项硬检查（`enumerateSurfacesForFrame` 签名、owner 与对话框两份 `frameWindowContext`、对话框归属 `owner_chain` ×2 侧、模态标志 ×2 侧）不再产生。场景状态只由「已产生的硬检查」决定，所以仍记 `PASS`；`summary.skipped` 只数场景级 `SKIPPED`，`summary.info` 只数 `status === INFO`；验收器对探针只判场景级 `skipped > 0`。净效果：207 → 200 项硬检查消失，验收表写「4/4 场景·200/200 checks·0 SKIPPED」「覆盖率: 完整」，带 `--require-full-coverage` 也 PASS。`M1` 的 classify 相位、`M2` 的弹窗状态与 `expectBoth` 的 `ready` 门（`SKIPPED: 前置夹具未成立`）是同一形态；W12 探针另有两条同类路径（弹窗夹具两侧都打不开 → INFO「未验证」；官方复合截图未成功 → 像素断言「对双方跳过」），且这两条连 `note: SKIPPED` 标记都没有（§13.10 已在 W12 探针内改为显式 SKIPPED 行并接入同一口径）。
    - **探针口径**（`native/reverse/probe-win-surface-host-matrix.mjs`）：
      1. check 级 SKIPPED 的判定（`isSkippedCheck`）：`status === "SKIPPED"`，或 `note` 以 `SKIPPED` 开头。
      2. 场景结论（`scenarioVerdict`，纯函数）：有硬检查失败 → `FAIL`；没有任何硬检查 → `SKIPPED`；存在 check 级 SKIPPED → **`PARTIAL`**（新增）；否则 `PASS`。`PASS` 从此只表示「该场景的检查项全部执行且通过」。每个场景行带 `skippedChecks`。
@@ -1302,3 +1305,114 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
      - **收尾**：临时计划任务（前缀 `DroraCuaW17R3Fix-`）全部注销，`notepad.exe` / `ZCode.exe` / `SystemSettings.exe` / 忙循环 / 监视器进程无残留，资源管理器窗口 0；记事本重新拉起为单个 `Untitled - Notepad` 窗口、无未保存标签状态目录；显示几何还原为 3024×1898（本轮开始时的模式）。
    - **未执行 / 边界**：(a) 终验几何 5120×2880@192 下的完整矩阵仍未用新工具链重跑（虚拟显示适配器当前不提供该模式）——第 5 条的收官条件尚未满足；(b) 就绪门「等待 / 超时」分支的真机自然触发；(c) Layer 3 提权矩阵未重跑（`run-win-privileged-matrix.ps1` 的 Session 0 段不经过本轮改动的探针口径，验收器侧只有 `startup-compare` 一种步骤类型与本次改动无关）；(d) GitHub Actions 与 `verify:pre-push` 未执行（改动尚未提交）；(e) 台账 106 的时序标注不在本节修改范围内。
 
+### 13.10 W12 验收口径收紧（S1 并发抓图 / S2 弹窗区像素）
+
+§13.7 第 4 条对 `native/reverse/probe-win-capture-composite.mjs` 的两处判据修订（S2 弹窗区占比由绝对 `≥ 0.2` 改为相对阈值；S1 不再比较成功计数）当时没有独立复核。第一次独立复核对两条结论均判「存疑」；按复核意见落实后，第二次复核又指出 5 处判据缺口（S1 判不出「我方闸门容量更大」、「两侧各至少 1 路 busy」会假红、busy 落定只有单边上界、弹窗矩形门禁的通道容差 24 放过小幅合成偏差、两条跨侧像素门禁的阈值证据不全且从未在真实像素上执行）与 2 处口径问题（像素度量不看 alpha、场景 PARTIAL 不改探针退出码）；第 8 条（探针整件 `oxfmt --check` 不通过，全部来自 HEAD 既有行）按复核意见不处理，见第 9 条 (f)。本节记录两轮修正后的口径。凡标注「未在真实像素 / 真机落定耗时上验证」的阈值都只有模型或落盘间接证据，须按第 9 条回填校准；校准前它们是可能假红的保守值，不得为了让真机通过而就地放宽。修改范围只有该探针、`test/` 下的回归测试、`package.json` 的 `test` 脚本（追加两个测试文件）与本节；不触碰任何 C++、入库产物、`parity/win-parity-engine.mjs`、其它探针、`tools/verify-win-alignment.mjs` 与 macOS 路径。
+
+**证据基线**（只读解析 `/tmp/zcode-official-400/win-live/w17-json/` 下 24 份 W12 报告：`final/` 7、`fix1/` 5、`r1fix/` 4、`r3fix/` 4、`supplement/` 4；`r1fix/verify-run1`、`verify-run2` 是 `verify`、`verify-2` 的符号链接，不重复计。报告里 `pngB64` 只存占位串，像素不在盘上）：
+
+| 量                                        | 实测                                                                                                                                                         | 说明                                                                                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S2 跨侧复合截图 B 整幅差异像素（容差 24） | 72/72 行记为 `0`                                                                                                                                             | 记录值经 3 位小数舍入，真值 < 0.0005，即全画幅差异像素 < 2 906 px（画布 3032×1917 = 5 812 344 px）；只是容差 24 下的上界                                                                  |
+| S2 跨侧 B 的 PNG sha256                   | 25 行两侧相同、47 行不同                                                                                                                                     | 相同即字节相同；不同的 47 行在容差 2 下有多少像素不同无从得知                                                                                                                             |
+| S2 跨侧整幅平均绝对差（RGB）              | 0（28 行）/ 0.001（7）/ 0.003（20）/ 0.004（5）/ 0.006（9）/ 0.008（3）                                                                                      | 3 位小数，最大 0.008（真值 < 0.0085）                                                                                                                                                     |
+| S2 弹窗矩形占画幅                         | contextMenu 510×599 = 5.26 %；altFMenu 439×384 = 2.90 %；findDialog 712×291 = 3.56 %                                                                         | 弹窗 100 % 不同时整幅占比也只有 0.029–0.053，低于整幅门禁 0.10——整幅门禁对弹窗区没有分辨力                                                                                                |
+| S2 本侧弹窗区基线差异占比（官方 / 我方）  | contextMenu `0.065 / 0.065`（24/24）；altFMenu `0.092 / 0.092`（9 行）、`0.093 / 0.092`（15 行）；findDialog `0.063 / 0.063`（21 行）、`0.15 / 0.15`（3 行） | 同一份报告内两侧之差 ≤ 0.001；区外占比两种菜单恒为 0、查找对话框恒为 0.001                                                                                                                |
+| S2 本侧贴片对齐（B 对 P，容差 2）         | 最佳偏移 (0,0)；一致率两种菜单 1、查找对话框 0.98；48 侧相同                                                                                                 | 本侧口径，不是跨侧证据                                                                                                                                                                    |
+| S2 跨侧 P 的 PNG sha256                   | 67 行两侧相同、5 行不同                                                                                                                                      | 跨侧可证的 67 行一致率为 1；不同的 5 行都是 findDialog：`final/diag/w12-arm64-off-vs-ours`、`final/verify-r2/arm64`、`final/verify/x64`、`fix1/w12-arm64-off-vs-ours`、`r1fix/verify/x64` |
+| S2 PNG 的 alpha                           | 报告不落盘 alpha 信息                                                                                                                                        | 官方复合截图 / 贴片的 alpha 取值未知，所以 alpha 门禁按「跨侧相等」而不是「恒为 255」                                                                                                     |
+| S1 六路结果（48 侧）                      | ok=1 / busy=5：28 侧（抓屏 5120×2880）；ok=2 / busy=4：17 侧（3600×2338 的 14 侧与 3024×1898 的 3 侧）；ok=3 / busy=3：3 侧（3024×1898）                     | 每侧 busy ≥ 3、成功 ≥ 1                                                                                                                                                                   |
+| S1 成功路的位置（48 侧）                  | 首批（下标 0–3）都恰 1 路成功且是抓屏路，同批其余 3 路 busy；第 2、3 路成功都是排队批的抓窗路（w#4 / w#5）                                                   | 容量 1 下相邻成功路是「抓屏 → 抓窗」，相邻落定间隔 = 抓窗的纯抓图耗时                                                                                                                     |
+| S1 运行总时长                             | 555.8–1501.2 ms                                                                                                                                              | —                                                                                                                                                                                         |
+| S1 主线程最大心跳延迟                     | 最小 14.7 ms、中位 24.1 ms、最大 135.8 ms（1 侧，其余 ≤ 69.7 ms）                                                                                            | 旧 worker 在落定回调里同步算 PNG sha256；首批 busy 上界的余量取「实测最大心跳延迟 + 25ms」                                                                                                |
+| S1 逐路计时                               | 48 侧都没有落定耗时                                                                                                                                          | `final/` 7 份没有 `calls[].ms`；其余 17 份有，busy 路记 0.1–7.7 ms，是发起偏移（第 5 条）                                                                                                 |
+
+1. **S2 跨侧弹窗区像素门禁（新增，两条硬检查，未在真实像素上验证）**：直接比两侧复合截图 B 在弹窗矩形内的像素，R/G/B/A 任一通道差 > 2 即算差异像素。
+   - **像素计数**：差异像素占比 ≤ **0.005**，通道容差 **2**（与贴片门禁同口径）。第二次复核指出原容差 24 放过整块小幅合成偏差：我方弹窗区按 90% 不透明度合成时墨迹像素每通道只差 13–20，像素计数为 0，42/42 硬检查通过。依据与限度：25 行两侧 B 字节相同（0 px，兼容）；其余 47 行只有容差 24 下的上界（折合矩形 0.95%–1.72%，高于 0.005），容差 2 下的像素数无从得知，是否假红只能真机回填。alpha 计入（原只比 RGB：我方弹窗区 alpha 置 0、RGB 不变时同样通过）。分辨力边界：墨迹对比度 128 时 2% 不透明度偏差（每通道差 4）判出，1%（每通道差 1）落在容差之下、两条门禁都不判出。整幅门禁 ≤ 0.10 仍按 HEAD 口径（RGB、容差 24），只拦弹窗区外的大面积差异。
+   - **矩形内平均绝对差 ≤ 0.2**（R/G/B/A 四通道）：像素计数对「很多像素各差一点」不敏感（矩形内每通道 +1 时计数为 0）。依据：跨侧整幅平均绝对差最大 0.008（真值 < 0.0085），即便全部落在最小的 altFMenu 矩形（占画幅 2.90%）内，四通道均值也只有 0.0085 × 3/4 ÷ 0.029 ≈ 0.22；0.2 比这个极端上界略紧。90% 不透明度合成的矩形内均值约 0.6。
+   - 实测值（`diffPx`、`alphaDiffPx`、`ratio`、`rectMeanAbsDiff`、`wholeMeanAbsDiff`）写进检查项，并按弹窗汇总到场景行的 `crossMetrics`，供真机回填。两侧矩形不同、画幅尺寸不同、我方像素不可解码都记 FAIL；官方像素不可解码两条都记 SKIPPED（第 4 条）。
+2. **S2 跨侧弹窗贴片门禁（新增，硬检查，未在真实像素上验证）**：官方 P 对我方 P 用 `patchAlign` 比较（±2 px 搜索、通道容差 2、含 alpha，与本侧贴片对齐相同），(0,0) 须是最佳偏移（`patchAlign` 遇到并列取先遍历到的偏移，纯色贴片下所有偏移一致率相同，所以判「没有偏移比 (0,0) 更好」）且一致率 ≥ **0.98**。依据是跨侧实测：67 行两侧 P 字节相同，一致率为 1；其余 5 行 findDialog 两侧 P 字节不同，像素不在盘上，一致率无从得知——0.98 是给这类行的余量（数值上与本侧 B 对 P 的实测最小值相同），真机回填 `crossMetrics[kind].p.ratio00` 后校准。
+3. **S2 相对阈值收紧**：下限与带宽都以官方占比为基准——下限 `max(0.02, 官方 × 0.3)`，两侧之差 `≤ max(0.02, 官方 × 0.3)`（原为 `≥ 0.03` 与 `≤ max(0.05, 官方 × 0.6)`）；「高于弹窗区外漂移 +0.03」不变；旧绝对阈值 `≥ 0.2` 仍以 INFO 留痕。按 72 行逐份核对，我方占比全部落在新带内：
+
+   | 弹窗        | 官方占比      | 新口径我方允许区间              | 旧口径我方允许区间            | 实测我方                     |
+   | ----------- | ------------- | ------------------------------- | ----------------------------- | ---------------------------- |
+   | contextMenu | 0.065         | [0.045, 0.085]                  | [0.03, 0.115]                 | 0.065（24 行）               |
+   | altFMenu    | 0.093 / 0.092 | [0.065, 0.121] / [0.064, 0.120] | [0.03, 0.149] / [0.03, 0.147] | 0.092（24 行）               |
+   | findDialog  | 0.063 / 0.15  | [0.043, 0.083] / [0.105, 0.195] | [0.03, 0.113] / [0.03, 0.240] | 0.063（21 行）/ 0.15（3 行） |
+
+4. **S2 静默跳过改为显式 SKIPPED**：官方复合截图未成功时，原来只写一条 INFO 就跳过全部像素断言，场景仍可记 PASS；弹窗夹具两侧都打不开、贴片 P 未成功抓取是同一形态（§13.9 第 1 条点名 W12 的两条路径）。现在都写显式的 check 级 SKIPPED 行（`status: "SKIPPED"`、`note` 以 `SKIPPED` 开头），口径与 W14a 探针一致：`isSkippedCheck`、`scenarioVerdict`（有 check 级 SKIPPED 的场景记 `PARTIAL`，不记 `PASS`；硬检查失败仍记 `FAIL`）、`summary.skippedChecks`、`summary.skippedCheckIds`、`summary.partial`，场景行带 `skippedChecks`；`probeVersion` 升为 2。验收器不改也能识别：`isProbeSkippedCheck` 对 `status === "SKIPPED"` 与 `note` 前缀 `SKIPPED` 都判跳过，`skippedChecks > 0` 计覆盖缺口（`probeVersion` 在 §13.11 再升为 3）。W12 对 `OFFICIAL_BASELINE_VIOLATION` 的既有语义不变（不计场景 FAIL、不改退出码）。
+   - **PARTIAL 不改探针退出码**：`summary.aligned` 只看硬检查，场景 PARTIAL 时探针仍退出 0、步骤 `ok = true`。验收器不带 `--require-full-coverage` 时只在验收表标 ◐ 与 `覆盖率: 不完整（N 项缺口）`，`decidePass` 仍为 true、总结论 PASS（`tools/verify-win-alignment.mjs` 的 `decidePass`，§13.9 既有口径，验收器不在本次改动范围）。**收官验收命令必须带 `--require-full-coverage`**，否则「官方复合截图未成功」这类未验证不会被判失败。
+5. **S1 计时修正**：`concurrentCapture` 把逐路耗时写在对象字面量 `{ …, ms: performance.now() - s0, ...(await promise) }` 里，`ms` 在 `await` 之前求值，得到的是「该路发起时刻到六路全部发起完」的偏移，不是落定耗时（17 份报告 busy 路记 0.1–7.7 ms，而同一轮运行总时长 555.8–1501.2 ms；node 24.14.0 最小复现：承诺 100/150/200 ms 后落定，旧写法记 1/0/0 ms）。第一次复核意见里「busy 在启动后 0.1–4 ms 返回」「并发争用是退化的」即由此而来，不成立：24 份报告 48 侧全部出现 busy（最少 3 路）。现在先 `await` 承诺再取时间，逐路记 `launchMs`（发起时刻）、`settledAtMs`（落定时刻）、`settleMs`（两者之差），不再写有歧义的 `ms`；「最快一路成功抓图耗时」改用 `settleMs`，公式 `≤ max(50, 官方 × 1.5 + 25) ms` 不变。落定时刻在承诺兑现的第一时间取，结果摘要（PNG sha256 等同步工作）挪到全部落定之后：摘要原先夹在每路的回调里，同刻完成的两路会被主线程上的摘要工作人为隔开，第 6 条的落定间隔就判不出并发。
+6. **S1 相邻成功路落定间隔（新增硬检查，未经真机校准）**：容量 1 的闸门下，后一路要等前一路放锁才能开始抓图，相邻成功路的落定间隔就是后一路的纯抓图耗时；容量 ≥ 2 时同刻开始的两路会同刻落定。每侧一行：相邻成功路的最小落定间隔 ≥ **25 ms**，否则判失败（官方侧记基线违反）。第二次复核指出只比聚合形状判不出「我方闸门容量更大」：容量 2 的闸门（等待仍 250 ms）在三种几何下 10/10 通过。25 ms 是保守下界——一路整窗抓图 + PNG 编码 + 跨线程回传的耗时远大于此；真机回填 `okSettleGapsMs` 后可上调到实测最小值以下。回归测试用线程池 + 闸门模型复现落盘报告的形态（5120×2880：抓屏 950 ms / 抓窗 200 ms → ok=1 / busy=5；3600×2338：400 / 150 → ok=2 / busy=4；3024×1898：300 / 95 → ok=3 / busy=3），容量 1 全部通过，容量 2、容量 3 在三种几何下都判失败。
+   - **每轮只有 ≤ 1 路成功时检查不适用，记 INFO**（不是 SKIPPED）：每路只能成功或 busy（另有检查约束），容量 ≥ 2 的闸门在同刻入队的 6 路里必然让 ≥ 2 路同时持锁并完成，所以「恰 1 路成功」本身就排除了本轮出现并发抓图。5120×2880 落盘报告两侧都是 ok=1，这一几何下 S1 的这一行是 INFO。
+   - **已知缺口**：容量 ≥ 2 但并发各路落定彼此错开 ≥ 25 ms 的闸门判不出——例如同刻持锁的两路耗时 950 ms 与 300 ms，三路成功落在 300 / 600 / 950 ms，busy 也等满 250 ms 才回，落定时刻与容量 1 无法区分（回归测试里有一条用例固定这个缺口）。落盘报告里首批其余路都是 busy、后成功路都是排队批抓窗路，实测的相邻间隔数据要等真机回填后再定更细的判据。
+7. **S1 busy 路数与落定耗时**：
+   - **至少 1 路 busy 以官方为前提**。原先无条件要求两侧各 ≥ 1，不是不变量：容量 1 + 250 ms 等待 + 4 线程池在单路抓图约 ≤ 80 ms 时 6 路都会成功（3 倍抓图耗时 < 250 ms，等待中的路都能在超时前拿到锁），两侧相同实现也会官方记基线违反、我方同值记 FAIL，是假红。现在官方本轮出现 busy，才要求我方也出现（从不返回 busy = 放行并发抓图）；官方 6 路全部成功时两侧都记 SKIPPED（本轮没有争用超时，闸门容量无从判定），场景 PARTIAL。落盘报告 48 侧 busy 均为 3–5，这一前提在三种几何下都成立。下界只要求 ≥ 1，没有做成实测下界 3。
+   - **busy 路落定耗时的上下界**（每侧一行）。第二次复核指出原先只有单边上界 ⌈路数 / 线程数⌉ × 250 + 150 = 650 ms：我方不等锁、立即回 busy（等待上限 0 ms）10/10 通过，等待上限 300 ms 三种几何通过、400 ms 两种几何通过。现在：
+     - 下界：每条 busy 的落定耗时 ≥ 250 − 25 = **225 ms**。每条 busy 都来自等满闸门 250 ms 的超时（官方闸门是模块级 `std::timed_mutex` 的 `try_lock_for(250ms)`，§8.3；我方源码 `screen_capture_win.cc` 的 `try_lock_for(kCaptureGateTimeout)`），不等锁立即回 busy 在这一条上直接暴露。25 ms 余量留给系统定时器提前唤醒（最多一个调度量子，Windows 默认 15.6 ms）；线程池派发与主线程回调只会让落定更晚。
+     - 上界分两档：批序号 = ⌊下标 / 线程池线程数⌋。首批（同刻被线程取走）≤ 250 + max(50, 本轮实测最大心跳延迟 + 25) ms，缺省 4 线程、心跳延迟 20 ms 时是 300 ms；排队批（要等有线程空出来才开始等，首批最晚 250 ms 超时返回）≤ 500 + 150 ms。worker 回报 `UV_THREADPOOL_SIZE`，非默认值时按实际值分批。
+     - 分辨上限与限度：等待上限落在 (225, 300] 内的实现分不出来（回归测试里 300 ms 一例固定这个边界）。下界与两档上界在 24 份报告里没有任何落定耗时可核对（48 侧都没有 `settleMs`），只有闸门常数与线程池模型的依据；首批余量里的心跳延迟是实测的（14.7–135.8 ms）。busy 路缺少落定耗时时记 SKIPPED，不记 PASS。
+8. **回归测试**（`packages/zcode-cua-helper/test/`，node:test，两个文件都接入 `package.json` 的 `test` 脚本；按场景拆成两个文件，格式化后都在仓库单文件 800 行的 lint 上限之内）。断言全部走探针真实代码路径：合成图像编成 PNG、经探针自己的解码器与像素度量进真实的 `compare()`，worker 计时用假 addon 直接驱动真实的 `concurrentCapture`，闸门容量 / 等待上限的反例由测试夹具里的线程池 + 闸门模型生成数据后进真实的 `compare()`。
+   - `probe-win-capture-composite-popup.node-test.mjs`（13 项）：两侧像素相同全部通过（45 硬 + 9 INFO）；弹窗区大面积像素差时整幅门禁通过而三条新门禁判失败；阈值内的小噪声通过、矩形内 2 px 越界；贴片 12/384 ≈ 3% 不同判失败而本侧 `≥ 0.9` 放行；相对带对 0.031 / 0.065 判失败而旧口径放行；`insideBand` 以 24 份报告的实测值逐对核对；官方复合截图未成功 → 显式 SKIPPED 行、场景 `PARTIAL`，经验收器真实的 `extractMetrics` → `coverageGaps` 判出缺口、`--require-full-coverage` 判失败而不带该开关判通过；贴片 P 未成功 / 弹窗夹具两侧都打不开同样显式 SKIPPED；跨侧门禁的失败分支；`crossSideImages` 的各状态；二次复核的反例——90% 不透明度合成（容差 24 的整幅计数为 0，容差 2 的像素计数与平均绝对差都判失败）、97% 判出与 1% 不判出的分辨力边界、弹窗区 / 贴片 alpha 置 0 判失败而既有 RGB 口径照常通过、矩形内每通道 +1 由平均绝对差门禁判出。
+   - `probe-win-capture-composite-concurrent.node-test.mjs`（10 项）：容量 1 在三种几何下既有 7 项硬检查逐条在位并新增 busy 前提、上下界、落定间隔（12 硬 + 5 INFO；恰 1 路成功时 10 硬 + 7 INFO），计数与区间只作 INFO；容量 2 / 容量 3 在三种几何下由落定间隔判失败；官方有 busy 而我方没有判失败、我方无 busy 时上下界记 SKIPPED；官方 6 路全部成功（80/70 ms、60/50 ms）不假红——busy 前提与上下界记 SKIPPED、场景 PARTIAL、无 FAIL；立即回 busy（等待上限 0 ms）与等待上限 400 ms 判失败、官方侧违反记基线违反、300 ms 在分辨上限内；已知缺口（容量 2 且落定错开 ≥ 25 ms 判不出）；旧格式数据计时类检查不放行；真实 worker 的输出 `settleMs` 是真实等待时间、不再写 `ms`、不泄漏原始返回值，带闸门的假 addon 12 项硬检查全过，没有闸门的假 addon 由落定间隔判失败；主流程走 `scenarioVerdict` / `summarizeScenarioRows` 的源码守卫与汇总恒等式。
+9. **验证（2026-12-07，本地 macOS arm64，`source /tmp/wf-land/r88-env.sh` 后 node 24.14.0；未跑 Windows 真机）**：
+   - **行数对照**（通过路径；改动前取自 17 份由 HEAD 探针产出的落盘报告——`final/` 的 7 份产自更早的探针，是 S1 7 行 = 4 硬、S2 42 行 = 36 硬、全部场景 265 硬；改动后取自回归测试）：
+
+     | 场景                    | HEAD                   | 第一次收紧后           | 第二次修正后                            | 变化                                                                |
+     | ----------------------- | ---------------------- | ---------------------- | --------------------------------------- | ------------------------------------------------------------------- |
+     | `S2-composite-popup`    | 45 行 = 36 硬 + 9 INFO | 51 行 = 42 硬 + 9 INFO | 54 行 = 45 硬 + 9 INFO                  | 每种弹窗 3 条跨侧门禁：像素计数、平均绝对差、贴片                   |
+     | `S1-concurrent-capture` | 11 行 = 7 硬 + 4 INFO  | 15 行 = 10 硬 + 5 INFO | 17 行 = 12 硬 + 5 INFO（成功路 ≥ 2 时） | +1 硬 busy 前提、+2 硬上下界（每侧一行）、+2 硬落定间隔（每侧一行） |
+     | 全部 11 个场景          | 268 硬                 | 277 硬                 | 282 硬                                  | +14                                                                 |
+
+     恰 1 路成功时（5120×2880）S1 是 17 行 = 10 硬 + 7 INFO（落定间隔每侧一行是 INFO）；官方 6 路全部成功时（单路抓图很快的机器）是 17 行 = 9 硬 + 5 INFO + 3 行 SKIPPED（busy 前提 1 行、上下界 2 行）。
+
+   - **本地命令与结果**：见本节末「自证记录」。
+   - **真机回填校准步骤**（校准前本节的阈值与缺口标注保持不变）：
+     1. 在 5120×2880、3600×2338、3024×1898 三种几何下用 `probeVersion` 3 的探针（§13.11）各跑一轮官方 vs 我方，验收器带 `--require-full-coverage`。
+     2. 从报告 `scenarios[].crossMetrics[kind]` 取 `b.diffPx`、`b.alphaDiffPx`、`b.rectMeanAbsDiff`、`p.ratio00` 回填第 1、2 条的证据；从 S1 的 INFO 行取 `okSettleMs`、`busySettleMs`、`okSettleGapsMs` 回填第 6、7 条。
+     3. 按回填值校准：跨侧像素门禁若在真实像素上假红，按实测值重定并记录依据；相邻成功路落定间隔的实测最小值远大于 25 ms 时把下界上调到它以下；busy 上下界按实测落定耗时收紧；第 6 条的已知缺口若在真机上有可区分的落定形态，补判据。
+   - **未执行 / 边界**：(a) Windows 真机未跑，两条跨侧像素门禁的三个阈值、落定间隔下界、busy 上下界都未在真实数据上执行过；(b) 排队批上界 500 + 150 ms 与「最快一路成功抓图」的真实落定耗时从未被记录过（间接证据只有两侧均 ok=1 的 10 份跨侧报告里运行总时长减 30 ms 的我方 / 官方比值 0.783–1.053）；(c) 等待上限在 (225, 300] 内、容量 ≥ 2 且落定错开 ≥ 25 ms 的闸门是已知判不出的缺口；(d) 本侧贴片对齐仍按 HEAD 的 `≥ 0.9`，没有按实测最小值 0.98 收紧——查找对话框的 0.98 没有余量，而跨侧矩形门禁已经把关合成偏差；(e) `verify:mac` 未执行（未触碰任何 macOS 文件）；(f) 探针文件在 HEAD 上本就不满足 `oxfmt --check`（CI 的 `fmt:check` 已注释停用），只对新增 / 改写的行套用 oxfmt 结果、HEAD 既有行一字不动（`oxfmt` 对一处链式调用不幂等，按第二次格式化的不动点取值），没有整件格式化；(g) 本节所在的 spec 在 HEAD 上同样不满足 `oxfmt --check`，整件格式化，§13.3 / §13.8 的表格只有空白变化。
+
+**自证记录**（2026-12-07，命令在仓库根目录或 `packages/zcode-cua-helper` 下执行）：
+
+- `node --check native/reverse/probe-win-capture-composite.mjs` 退出 0；`node native/reverse/probe-win-capture-composite.mjs --selftest` → 48 PASS / 0 FAIL、`SELFTEST OK`（HEAD 为 35 项）。
+- `node --test test/probe-win-capture-composite-popup.node-test.mjs test/probe-win-capture-composite-concurrent.node-test.mjs` → 23/23 通过。
+- 变异检查（对探针最终文件逐个施加、每次只跑两个回归测试文件，改完还原并核对 sha256）：24 种全部被捕获——弹窗矩形门禁占比阈值 → 1 / → 0.05、通道容差 → 24、不计 alpha；平均绝对差上界取消；相对带基准 → 0.6、下限 → 0.03 / → 0.05；整幅门禁 → 0；贴片门禁一致率下限 → 0 / → 0.9、不计 alpha；官方复合截图未成功改回 INFO；主流程改回「有 PASS 就记 PASS」；场景结论把 SKIPPED 记成 PASS；汇总 `skippedChecks` 恒 0；落定间隔下界 → 0、恒记 PASS；busy 下界取消、首批余量 50 → 5000、排队批余量 150 → 15000；至少 1 路 busy 放宽为 `>= 0`、busy 前提取消；逐路计时改回 `await` 之前求值。
+- 包 `test` 脚本的完整 `node --test` 清单（既有 6 个文件 + 新增 2 个）→ 99 项 98 通过 / 1 失败，失败项是 `test/in-process-restoration.test.mjs:38`（读本机 `/Applications/ZCode.app` 4.1.2 与 4.0.0 的哈希不符，§13.8 第 7 条已记录的环境性失败，该文件不引用本轮改动的任何文件）；`pnpm --filter @drora/drora-cua-helper-runtime test` 因同一项退出 1；`node test/native-link-integrity.mjs` → `native-link-integrity: OK`。
+- 引用本探针的其余 5 个探针 `--selftest` 均 `SELFTEST OK`；`probe-matrix-win97.mjs --check-catalog` → `catalog verified ✓ (97/97 exports … cases=515 …)`；`node tools/verify-win-alignment.mjs --static-only` → 静态 6/6 通过；`pnpm lint`（既有告警，0 错误）、`pnpm typecheck`、`pnpm architecture:check --changed`（violations 0 / new 0）均退出 0；两个测试文件 oxfmt 已格式化（792 / 685 行）、oxlint 0 告警 0 错误。
+- 离线回放（把 24 份报告的 `official` / `rebuilt` 场景结果喂给真实的 `compare()`）：S2 相对带 72/72 PASS、下限 72/72 PASS，像素不在盘上，9 条跨侧像素门禁只能记 SKIPPED；S1「至少 1 路 busy」24/24 PASS，旧报告没有落定耗时，上下界与落定间隔记 SKIPPED、最快成功路判失败（计时缺失不放行）。
+
+### 13.11 W12 验收口径的接管复审修正（2026-12-08）
+
+§13.10 的收紧改动在「口径收紧后的独立复核」一步停住，没有出结论。接管后的定向复审（只读）对现有改动给出 1 项阻断、3 项重大问题，另有 1 项回归夹具误报；本地首次回归 23 项里 22 项通过、1 项失败（首败留档，见文末「接管复审后的自证记录」）。本节记录修正口径。`probeVersion` 升为 **3**；§13.10「真机回填校准步骤」与一切收官证据都以 `probeVersion` 3 的报告为准（`probeVersion` 2 没有在任何真机运行上产生过报告）。
+
+1. **S2 场景记录缺失不得记 PASS（阻断）**：`compare()` 对每种弹窗从两侧结果里取记录，原先两侧都没有记录时写一行 `checkEqual(false, false)`，通过。两侧三种弹窗的记录全部缺失时场景得 6 PASS、0 SKIPPED。现在：
+   - 两侧都没有该种弹窗的记录：一行 check 级 SKIPPED（`<kind>: 两侧都没有场景记录，未验证`），场景 `PARTIAL`，验收器计覆盖缺口。
+   - 只有一侧没有：`expectBoth` 判该侧（我方缺记录 `FAIL`；官方缺记录记基线违反），并追加一行 SKIPPED（该种弹窗的几何、结构、像素与跨侧断言整体未执行）。官方缺记录时如果不追加 SKIPPED，场景会在跨侧门禁没有执行的情况下记 PASS。
+   - 记录带 `setupFailed` 的既有路径（§13.10 第 4 条）不变。
+2. **弹窗矩形按可见部分取（重大）**：`clipRect` 是 HEAD 既有代码，原先只把负的原点抬到 0、宽高不减。弹窗矩形 `[-8, 4, 16, 12]` 在 96×72 画布上可见面积是 8 × 12 = 96 px，探针记成 192 px；画布列 8–15 不在弹窗内却进了弹窗矩形门禁，只改弹窗外 (12,4) 一个像素，像素计数与平均绝对差两条门禁都判失败（假红）；贴片对齐的取样列也整体错位 8 列。现在裁剪同时减去被裁掉的宽高，并返回可见部分在原矩形里的起点（`ox` / `oy`）；`patchAlign` 的前置条件改为贴片不小于可见部分加上被裁掉的起点（`patch.width < r.w + r.ox` 或 `patch.height < r.h + r.oy` 时返回 `null`），取样下标按该起点偏移。跨侧复合截图门禁的报告行新增 `visibleRect`（裁剪后的矩形），`rect` 仍是完整的弹窗矩形。右、下越界的既有行为不变。
+3. **已观测到的越界优先于缺计时（重大）**：S1 的 busy 落定上下界与相邻成功路落定间隔两条检查，原先只要本侧有路缺计时就整行记 SKIPPED。反例：我方一条 busy 在 0 ms 落定（低于下界 225 ms，越界已被观测到），同侧另一条 busy 缺计时，报告里写着 `0 < 225` 却记 SKIPPED、场景 `PARTIAL`。现在先判已计时的部分：有越界即按越界判定（我方 `FAIL`、官方记基线违反），行里加注「另有 N 条缺少落定耗时，未计入」；已计时部分没有越界而仍有缺计时才记 SKIPPED。`busyStat` 新增 `untimed` 与 `outOfBandTotal`。
+4. **一致率用未舍入值比较（重大）**：`patchAlign` 的 `ratio00` 与 `best.ratio` 是 3 位小数的落盘值，原先直接参与阈值比较。反例：两侧贴片 9799 / 10000 = 0.9799，舍入成 0.980 后满足 `≥ 0.98`。现在判定用未舍入的值（`ratio00Exact`、`bestRatioExact`），落盘值不变，跨侧贴片门禁的报告行新增 `ratio00Exact`。同一处的「(0,0) 是最佳偏移」也改为未舍入比较：原先两个偏移的一致率只差 1 px（1 / 10000）时被舍入成并列而放行。本侧贴片对齐的 `≥ 0.9` 同样改用未舍入值，阈值不变。
+5. **回归夹具的次序（S1 worker 用例误报）**：`probe-win-capture-composite-concurrent.node-test.mjs` 的假 addon 用 `sleep(5)` 轮询一把布尔锁，没有次序保证；用例却无条件要求两条成功路的落定间隔 ≥ 抓屏耗时 − 10 ms。先抓屏后抓窗是合法的串行序列（间隔约等于抓窗耗时 100 ms，满足探针的 ≥ 25 ms），首跑实测间隔 100.6 ms 即由此误报。现在假 addon 的闸门按发起次序排队（FIFO），用例分成两条：抓屏 → 抓屏（间隔 ≥ 抓屏耗时）与抓屏 → 抓窗（间隔约等于抓窗耗时且 ≥ 25 ms）；没有闸门的假 addon 由落定间隔判失败的反例保留。
+6. **回归测试**（`packages/zcode-cua-helper/test/`，node:test）：
+   - `probe-win-capture-composite-popup-review.node-test.mjs`（新增文件，3 项）：场景记录缺失、弹窗越过左边缘、一致率舍入（含 (0,0) 差 1 px 的「并列」）。
+   - `probe-win-capture-composite-concurrent.node-test.mjs` 加 3 项：busy 越界优先、落定间隔越界优先、抓屏 → 抓窗次序；原「带闸门的假 addon」用例限定为抓屏 → 抓屏。
+   - `probe-win-capture-composite-fixtures.mjs`（新增文件）：S2 的合成图像与场景结果夹具，从 `probe-win-capture-composite-popup.node-test.mjs` 原样抽出（代码未改，只加了 `export`），供两个 S2 测试文件共用。拆分的原因是仓库单文件 800 行的 lint 上限：三条反例并入原文件后该文件有效行数 935，`oxlint` 报 `max-lines` 错误。
+   - `package.json` 的 `test` 脚本追加复审测试文件；`third-party/inventory.json` 里该 `package.json` 的哈希随之更新。
+   - 探针 `--selftest` 从 48 项加到 59 项（第 1–4 条各有对应的纯函数级与 `compare()` 级自检），真机上不依赖 node:test 也能就地验证。
+7. **未执行 / 边界**：Windows 真机未跑；真实像素与落定耗时上的阈值仍未校准，按 §13.10「真机回填校准步骤」回填。相邻成功路落定间隔的比较对象是 1 位小数的 `gapMs`（边界宽度 0.05 ms），25 ms 是保守下界，没有为它改动 `okSettleGapsMs` 的落盘格式。
+8. **格式**：三个测试文件与夹具模块整件过了 `oxfmt`；探针只对本次新增、改写的行套用 `oxfmt` 结果，HEAD 既有行不动（同 §13.10 第 9 条 (f)）。
+
+**接管复审后的自证记录**（2026-12-08，本地 macOS arm64，`source ~/zcode-ref/r88-env.sh` 后 node 24.14.0；未跑 Windows 真机。原始日志在主检出 `out/cua-native-alignment/e2e-evidence/S0/fb9b63cb3…/host/` 下的各时间戳目录）：
+
+- **接管时的首次回归**（未改任何文件）：两个测试文件 23 项里 22 项通过、1 项失败——`probe-win-capture-composite-concurrent.node-test.mjs` 的「S1 worker 逐路计时」用例，断言「相邻成功路间隔 ≥ 190 ms」而实测 100.6 ms，即第 5 条的夹具误报（`20261208-215836/regression.log`）。同一批里 `pnpm typecheck` 退出 0，`pnpm lint` 0 错误、711 警告。
+- **先红**：六条反例用例写完、探针未改时 `node --test` 29 项里 23 项通过、6 项失败（`20261208-222249-red/regression-red.log`）：两条「越界优先」用例实际 `SKIPPED`、期望 `FAIL`；「两侧像素相同」缺 `visibleRect`；「场景记录缺失」实际 6 行硬检查、期望 3 行；「左边缘」实际面积 192、期望 96；「一致率舍入」没有未舍入值。改夹具后的两条次序用例不依赖探针改动，在这一轮已经通过。
+- **后绿**：探针修改后 29 / 29（`20261208-222432-fix1/regression.log`）。
+- **最终态**（`20261208-223304-gates/`，以 `results.json` 里带 `-final`、`-2`、`-4` 后缀的记录为准；同目录更早的 `w12-regression.log`、`package-test.log` 与带 `-2`、`-3` 后缀的记录是拆分测试文件时四处导入遗漏的中间态，如实保留，目录内的 `FINAL.md` 列明对应关系）：
+  - `node --test` 三个测试文件：29 / 29（`popup` 13、`popup-review` 3、`concurrent` 13）。
+  - `probe-win-capture-composite.mjs --selftest`：59 PASS / 0 FAIL、`SELFTEST OK`（接管前 48 项）。引用本探针的 5 个探针（`clipboard-multiformat`、`input-hook-association`、`surface-host-matrix`、`ghost-render`、`async-uia-postmessage`）`--selftest` 均 `SELFTEST OK`；`probe-matrix-win97.mjs` 没有自检入口（传 `--selftest` 报未知参数），它的 `--check-catalog` 通过（97 / 97 导出、515 用例）。
+  - `tools/verify-win-alignment.mjs --static-only`：静态 6 / 6、`总结论: PASS`；`test/native-link-integrity.mjs`：OK。
+  - 包的 `test` 脚本（`tsc -p tsconfig.json`、既有入口与 `node --test` 全清单）：105 项里 104 项通过、1 项失败，脚本退出 1。失败项是 `in-process-restoration.test.mjs` 的「restored assembly and logger match the two official 4.0.0 slices token for token」：它读本机 `/Applications/ZCode.app`（已是 4.1.2），与 4.0.0 的哈希不符，是 §13.8 第 7 条已记录的环境性失败，该文件不引用本轮改动的任何文件。
+  - `pnpm typecheck` 退出 0；`pnpm lint` 0 错误、711 警告（与接管时数量相同）；`pnpm architecture:check --changed` violations 0 / new 0；四个测试相关文件 `oxfmt --check` 通过，`oxlint` 0 警告 0 错误。
+- **独立复审**：返修后的定向复审结论是「可以收口（离线部分）」——五处返修逐项在真实代码路径上验证，未发现新的假绿或假红；提出的 3 项次要问题（第 2 条补全前置条件、补文末归档、证据目录注明中间态）已处理。
+- **仍未执行**：Windows 真机。第 7 条的边界不变。

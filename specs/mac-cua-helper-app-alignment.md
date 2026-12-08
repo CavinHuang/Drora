@@ -590,3 +590,22 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 - **未做**：注入输入的真机行为验证（点击／键入／拖拽走转写后的 `electronInputHandlers`）与
   ax_native 行为矩阵没有在本次产物上复跑——addon 二进制逐字节未变，转写模块与官方逐 token 相等；
   双 broker 动态段仍是设计稿。
+
+## 十、S1：macOS Mach-O 严格门禁与验收工具链双口径契约（2026-12-09）
+
+1. **7 件测试双口径契约**（`packages/zcode-cua/test/{restored-smoke,mac-launch-contract,adhoc-distribution-profile,lazy-discovery-bridge}.mjs`、`packages/zcode-cua-helper/test/{r3-behavior-restoration.mjs,in-process-restoration.test.mjs}`、`packages/zcode-cua-helper/tools/parity-helper-js.mjs`）：
+   - **默认模式**：禁止静默吞跳过；任何因平台、开关或参照物缺失而跳过的段必须显式打印 `SKIPPED` 与 `coverageGaps` 计数。`restored-smoke.mjs` 任一 `check()` 失败必须以非零退出码结束（移除无条件 `process.exit(0)`，非 darwin/win32 平台仅标注 `installer interface` 平台不适用）。
+   - **严格模式**（`--require-full-coverage` 或环境变量 `CUA_REQUIRE_FULL_COVERAGE=1`）：遇任何 `SKIPPED` 直接以非零退出码结束。
+   - `in-process-restoration.test.mjs` 新增环境变量 `ZCODE_OFFICIAL_400_SERVER_JS`（允许显式指向官方 4.0.0 `server.js` 参照，解绑易自动升级的 `/Applications/ZCode.app`）。
+2. **macOS 工具链去假绿**：
+   - `native/reverse/parity/parity-matrix.mjs` 移除恒 `exit(0)`，双挂/双超时/双错/双 pending/双 guard 判 `FAIL` 而非 `same`，修复 `userPresent(NaN)` 改为 fail-closed（返回 `true`），保留首败与复跑记录。
+   - `tools/parity-helper-wire.mjs` 遇 `SKIP` 或缺 Helper 非零退出（不再打印「通过 ✓」），收紧 D4（仅探测只读方法表）与 D7 断言口径。
+   - `packages/zcode-cua/tools/parity-{e2e,host-r3,engine-js}.mjs` 去除静默跳过与恒 `exit(0)`。
+   - `apps/drora-cli/packages/cli/package.json` 清理 `test` 脚本中 3 个已不存在的测试文件引用。
+3. **零依赖 Mach-O 严格门禁（`packages/zcode-cua-helper/tools/check-mac-macho-baseline.mjs`）**：
+   - 纯 Node.js 解析 Mach-O 64-bit（arm64 / x86_64），正确区分 `LC_LOAD_DYLIB` 与 `LC_LOAD_WEAK_DYLIB`，正确解码 `LC_FUNCTION_STARTS` ULEB128 列表。
+   - `--strict` 校验导出符号表可见性（拦截额外泄漏的 `_OBJC_IVAR_$_` / 内部 C++ 符号）、依赖库清单（含强/弱链接属性）、`__TEXT`/`__DATA` 节布局，以及（提供 `--official` 时）与官方 4.0.0 Mach-O 的逐项比对。
+   - 提供 `--self-test` 内存变异体负向自检（篡改魔数/导出符号/弱链改强链/节清零均必红）。
+4. **统一验收器改造（`packages/zcode-cua-helper/tools/verify-mac-alignment.mjs`）**：
+   - 移除对 `native/ax_native_mac.node` 的自指 sha256 钉死，支持 `--static-only`（默认）/ `--live` / `--require-full-coverage` 并拒收未知 CLI 参数（退出码 2）。
+

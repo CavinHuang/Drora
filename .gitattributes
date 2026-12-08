@@ -36,6 +36,7 @@ packages/mobile-web/public/** -text -whitespace
 # 会让 Windows 本地打包/测试全部 fail-closed（分叉侧仅因 CI LF checkout 幸免）。
 packages/zcode-cua-helper/runtime/** -text -whitespace
 packages/zcode-cua-helper/native/*.node -text -whitespace
+packages/zcode-cua-helper/native/reverse/baseline/*.node -text -whitespace
 packages/zcode-cua/upstream/** -text -whitespace
 
 # Gen UI runtime/vendor/license 由 manifest 钉住 SHA256；Windows autocrlf 不能改写发行字节。

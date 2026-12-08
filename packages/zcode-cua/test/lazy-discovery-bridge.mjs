@@ -27,13 +27,19 @@ const stagedHelperApp = join(
 );
 const stagedAvailable = existsSync(join(stagedHelperApp, "Contents/Info.plist"));
 
+const requireFullCoverage =
+  process.argv.includes("--require-full-coverage") ||
+  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+
 if (process.platform !== "darwin") {
-  console.log("SKIP lazy-discovery-bridge: non-darwin platform");
-  process.exit(0);
+  console.log("SKIPPED lazy-discovery-bridge: non-darwin platform");
+  console.log("SUMMARY lazy-discovery-bridge: skipped=1 coverageGaps=1");
+  process.exit(requireFullCoverage ? 1 : 0);
 }
 if (!stagedAvailable) {
-  console.log("SKIP lazy-discovery-bridge: dist-cua-helper staging absent (CI)");
-  process.exit(0);
+  console.log("SKIPPED lazy-discovery-bridge: dist-cua-helper staging absent (CI)");
+  console.log("SUMMARY lazy-discovery-bridge: skipped=1 coverageGaps=1");
+  process.exit(requireFullCoverage ? 1 : 0);
 }
 
 // 切段 import：冻结资产只读引用。切段本体是 CJS bundle，与包 "type":"module" 冲突，

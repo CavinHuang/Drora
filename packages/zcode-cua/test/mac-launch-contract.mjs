@@ -92,6 +92,7 @@ assert.deepEqual(args, expectedVector);
 console.log("B. arg vector matches official 0.6.5 order (token-free)");
 
 // —— C. E2E（官方向量直启；需可执行 helper，CI 可 MAC_LAUNCH_CONTRACT_E2E=0 跳过）——
+const skipped = [];
 const runE2E =
   process.env.MAC_LAUNCH_CONTRACT_E2E !== "0" &&
   existsSync(join(helperApp, "Contents", "MacOS", "Drora Computer Use"));
@@ -316,6 +317,13 @@ if (runE2E) {
   child.stderr.destroy();
   await new Promise((r) => setTimeout(r, 300));
   console.log(existsSync(exitLogPath) ? "   exit-log file written" : "   exit-log not yet flushed (non-fatal)");
+} else {
+  const reason =
+    process.env.MAC_LAUNCH_CONTRACT_E2E === "0"
+      ? "MAC_LAUNCH_CONTRACT_E2E=0"
+      : `helper executable absent: ${exe}`;
+  skipped.push(`e2e: ${reason}`);
+  console.log(`SKIPPED C/F/H E2E 段（${reason}）`);
 } // end runE2E
 
 // —— D. services 侧 agent env：token 键退役（fake host 走 transport 分支）——
@@ -338,8 +346,23 @@ if (services?.buildCuaProductHelperAgentEnv) {
   assert.equal(env.ZCODE_CUA_PERMISSION_BROKER_SOCKET, socketPath, "agent env carries socket (ZCODE_ face)");
   console.log("D. agent spawn env: token-free / socket ZCODE_ face OK");
 } else {
-  console.log("D. services dist 未构建，跳过（agent env 分支由 typecheck+人工覆盖）");
+  skipped.push("services dist absent");
+  console.log("SKIPPED D. services dist 未构建，跳过（agent env 分支未运行）");
 }
 
 rmSync(home, { recursive: true, force: true });
-console.log("\nmac 发射契约验收通过 ✓（R10 认证模型换代版）");
+const requireFullCoverage =
+  process.argv.includes("--require-full-coverage") ||
+  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+console.log(
+  `\nSUMMARY mac-launch-contract: skipped=${skipped.length} coverageGaps=${skipped.length}`,
+);
+if (requireFullCoverage && skipped.length > 0) {
+  console.error(`FAIL mac-launch-contract: strict mode rejects ${skipped.length} skipped segment(s)`);
+  process.exit(1);
+}
+console.log(
+  skipped.length > 0
+    ? `\nmac 发射契约验收 PARTIAL（${skipped.length} skipped；R10 认证模型换代版）`
+    : "\nmac 发射契约验收通过 ✓（R10 认证模型换代版）",
+);

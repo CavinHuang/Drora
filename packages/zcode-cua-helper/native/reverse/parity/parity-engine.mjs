@@ -111,6 +111,8 @@ export function latestForeignTap(events, tapAlive) {
 export function userPresent({ foreignInputAt, lastSyntheticInputAt, idleSec, now, quiet, idleWindow = 20, foreignTapAt = 0 }) {
   if (foreignTapAt > 0 && (now - foreignTapAt) / 1000 < quiet) return true; // tap 看到过别人的事件，且还没安静满门槛
   if (foreignInputAt > 0 && (now - foreignInputAt) / 1000 < quiet) return true; // 0 = 没抓到过
+  // idleSec 为 NaN / 非有限值时 fail-closed：无法证实系统空闲，必须按用户在场处理，与入口门口径一致。
+  if (!Number.isFinite(idleSec)) return true;
   if (!(idleSec < idleWindow)) return false;
   // 本矩阵从没投过输入时 lastSyntheticInputAt = 0：按「很久以前」处理
   const sinceOurs = lastSyntheticInputAt > 0 ? (now - lastSyntheticInputAt) / 1000 : Infinity;

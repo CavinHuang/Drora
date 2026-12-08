@@ -325,8 +325,13 @@ async function main() {
   const officialPath = args.official ?? (args.windows ? DEFAULT_OFFICIAL_WINDOWS_HELPER : DEFAULT_OFFICIAL_HELPER);
   const baselinePath = args.windows ? WINDOWS_BASELINE_PATH : BASELINE_PATH;
   if (!existsSync(officialPath)) {
-    console.log(`[SKIP] Helper JS 静态对照：官方 Helper 不在 ${officialPath}（静态段依赖本机官方发行包；不计入通过）`);
-    return 0;
+    const requireFullCoverage =
+      process.argv.includes("--require-full-coverage") ||
+      process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+    console.log(
+      `SKIPPED Helper JS 静态对照：官方 Helper 不在 ${officialPath}（静态段依赖本机官方发行包；coverageGaps=1）`,
+    );
+    return requireFullCoverage ? 1 : 0;
   }
   const binary = readFileSync(officialPath);
   const officialInfo = {

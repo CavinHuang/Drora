@@ -165,7 +165,7 @@ async function runHelperScenario(label, electronHost, helperEntry, addonPath, pi
         ZCODE_CUA_NATIVE_ADDON: addonPath,
         ZCODE_CUA_HELPER_ADDON: addonPath,
       },
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
       windowsHide: true,
     },
   );
@@ -180,14 +180,19 @@ async function runHelperScenario(label, electronHost, helperEntry, addonPath, pi
       () => reject(new Error(`${label} ready timeout; stderr=${stderr.slice(0, 300)}`)),
       20000,
     );
+    const onReady = () => {
+      if (ready) return;
+      ready = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    child.on("message", (msg) => {
+      if (msg && msg.type === "ready") onReady();
+    });
     let buf = "";
     child.stdout.on("data", (d) => {
       buf += d.toString();
-      if (buf.includes('"type":"ready"')) {
-        ready = true;
-        clearTimeout(timer);
-        resolve();
-      }
+      if (buf.includes('"type":"ready"')) onReady();
     });
     child.once("exit", (c) => {
       if (!ready) {
@@ -295,18 +300,21 @@ async function runHelperScenario(label, electronHost, helperEntry, addonPath, pi
     }
   } finally {
     sock.end();
+    const exited = new Promise((r) => child.once("exit", (code) => r(code)));
     try {
-      child.stdin.write(
-        JSON.stringify({ protocol: "zcode-cua-windows-dev/v1", type: "shutdown" }) + "\n",
-      );
+      if (child.connected) {
+        child.send({ protocol: "zcode-cua-windows-dev/v1", type: "shutdown" });
+      }
     } catch {
       // ignore
     }
-    await sleep(400);
-    try {
-      child.kill();
-    } catch {
-      // ignore
+    const code = await Promise.race([exited, sleep(5000).then(() => null)]);
+    if (code === null) {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
     }
   }
   return out;

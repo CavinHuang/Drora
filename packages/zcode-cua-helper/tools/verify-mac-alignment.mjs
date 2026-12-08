@@ -13,9 +13,34 @@ import process from "node:process";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
 const workspaceRoot = resolve(packageRoot, "../..");
-const fast = process.argv.includes("--fast");
+
+const cliArgs = process.argv.slice(2);
+let fast = false;
+let staticOnly = false;
+let live = false;
+let requireFullCoverage = process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+let officialAddon = undefined;
+for (let i = 0; i < cliArgs.length; i += 1) {
+  const a = cliArgs[i];
+  if (a === "--fast") fast = true;
+  else if (a === "--static-only") staticOnly = true;
+  else if (a === "--live") live = true;
+  else if (a === "--require-full-coverage") requireFullCoverage = true;
+  else if (a === "--official") officialAddon = cliArgs[++i];
+  else if (a.startsWith("--official=")) officialAddon = a.slice("--official=".length);
+  else {
+    console.error(`未知参数: ${a}`);
+    process.exit(2);
+  }
+}
+if (staticOnly && live) {
+  console.error("--static-only 与 --live 互斥");
+  process.exit(2);
+}
+
 const builtApp = resolve(packageRoot, "dist-cua-helper/Drora Computer Use.app");
 const builtExe = join(builtApp, "Contents", "MacOS", "Drora Computer Use");
+const repoMacAddon = resolve(packageRoot, "native/ax_native_mac.node");
 const stagedApp = resolve(
   workspaceRoot,
   "packages/desktop/resources/cua-helper/ZCode Computer Use.app",
@@ -66,6 +91,34 @@ const runSettled = (label, cmd, args, env) => {
   settleBetweenSections();
   run(label, cmd, args, env);
 };
+
+if (staticOnly) {
+  const machoArgs = [
+    join(packageRoot, "tools/check-mac-macho-baseline.mjs"),
+    "--addon",
+    repoMacAddon,
+  ];
+  if (officialAddon) machoArgs.push("--official", officialAddon);
+  run("Mach-O baseline (static)", process.execPath, machoArgs);
+  run("probe ax_native (136 exports)", process.execPath, [
+    join(packageRoot, "tools/probe-ax-native.mjs"),
+    repoMacAddon,
+  ]);
+  run("check ax_native interface drift", process.execPath, [
+    join(packageRoot, "tools/check-ax-native-interface.mjs"),
+    repoMacAddon,
+  ]);
+  run("native link integrity", process.execPath, [
+    join(packageRoot, "tools/check-native-link-integrity.mjs"),
+    repoMacAddon,
+  ]);
+  run("restored-smoke (mock broker)", process.execPath, [
+    join(packageRoot, "../zcode-cua/test/restored-smoke.mjs"),
+    ...(requireFullCoverage ? ["--require-full-coverage"] : []),
+  ]);
+  console.log("mac CUA 静态对齐验收通过 ✓（--static-only，零跳过）");
+  process.exit(0);
+}
 
 // 1. 构建 .app（--fast 跳过）。按产品分发 profile 构建：CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1——与
 //    packages/desktop/scripts/prepare-cua-helper.mjs 的缺省一致（路线 A 恒折叠）。裸 `build:darwin-app`
@@ -223,6 +276,12 @@ runSettled("launch contract (R10 版)", process.execPath, [
   console.log(`\n[PASS] helper wire parity (${seconds}s)\n`);
 }
 
+if (requireFullCoverage && skipped.length > 0) {
+  console.error(
+    `FAIL verify-mac-alignment: --require-full-coverage 拒绝 ${skipped.length} 个跳过段（${skipped.join("；")}）`,
+  );
+  process.exit(1);
+}
 console.log(
   `mac CUA 对齐验收通过 ✓（通过段之外跳过 ${skipped.length} 段${skipped.length ? "：" + skipped.join("；") : ""}）`,
 );

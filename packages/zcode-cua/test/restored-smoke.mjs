@@ -5,10 +5,16 @@
 import { createServer } from "node:net";
 import assert from "node:assert/strict";
 
+const requireFullCoverage =
+  process.argv.includes("--require-full-coverage") ||
+  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+let passed = 0;
 const failures = [];
+const skipped = [];
 const check = (name, ok) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
-  if (!ok) failures.push(name);
+  if (ok) passed += 1;
+  else failures.push(name);
 };
 
 const broker = await import("@drora/drora-cua/broker");
@@ -128,8 +134,9 @@ check(
 );
 if (process.platform !== "win32" && process.platform !== "darwin") {
   // 原版 installer 的自动安装仅支持 macOS：非 darwin 平台构造时求值 plan 即抛
-  // install_failed（发行物行为）。linux CI 上该面不可用，跳过断言。
-  console.log("SKIP installer interface (linux: original throws install_failed by design)");
+  // install_failed（发行物行为）。linux CI 上该面不可用，显式记入跳过。
+  skipped.push("installer interface (platform not applicable on linux)");
+  console.log("SKIPPED installer interface (linux: original throws install_failed by design)");
 } else
   check(
     "installer interface",
@@ -224,9 +231,13 @@ const rtList = await runtime.execute({
   arguments: {},
   context: { sessionId: "s", runtimeScope: "main", workspaceKey: "w" },
 });
-const rtItems = Array.isArray(rtList?.structuredContent?.items)
+const rtHasStructuredItems = Array.isArray(rtList?.structuredContent?.items);
+const rtHasTextContent = typeof rtList?.content?.[0]?.text === "string";
+const rtItems = rtHasStructuredItems
   ? rtList.structuredContent.items
-  : JSON.parse(rtList?.content?.[0]?.text ?? "[]");
+  : rtHasTextContent
+    ? JSON.parse(rtList.content[0].text)
+    : null;
 check("runtime.execute → 工具面 → broker（list_apps→list_applications）", Array.isArray(rtItems));
 check(
   "runtime 结果形态 = MCP CallToolResult（content 数组；_meta 为官方条件附加——mock 无 presentation 时键应缺失，dist:115255-115265）",
@@ -250,8 +261,19 @@ check(
   "stdio 14 工具 MCP server 已退役（官方 0.6.5 唯一导出 createComputerUseRuntime，2026-11-18 终裁）",
   root.main === undefined && root.parseServerArgs === undefined,
 );
-check("MCP tools 数量（源码注册表）", true);
+check("createComputerUseRuntime 为函数导出", typeof root.createComputerUseRuntime === "function");
 
 srv.close();
-console.log("\n全部断言通过 ✓");
+console.log(
+  `\nSUMMARY restored-smoke: passed=${passed} failed=${failures.length} skipped=${skipped.length} coverageGaps=${skipped.length}`,
+);
+if (failures.length > 0) {
+  console.error(`FAIL restored-smoke: ${failures.length} assertion(s) failed: ${failures.join(", ")}`);
+  process.exit(1);
+}
+if (requireFullCoverage && skipped.length > 0) {
+  console.error(`FAIL restored-smoke: strict mode rejects ${skipped.length} skipped check(s)`);
+  process.exit(1);
+}
+console.log(skipped.length > 0 ? "\n断言通过（含平台跳过项）" : "\n全部断言通过 ✓");
 process.exit(0);

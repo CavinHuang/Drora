@@ -29,16 +29,24 @@
  *   （CI 矩阵步骤须保留 --arch ${{ matrix.arch }}）。
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import {
+  OFFICIAL_36_EXPECTS,
+  evaluateAlign400Checks,
+  parseExportAndSectionMetrics,
+  parsePeCliArgs,
+  runPeBaselineSelfTest,
+} from "./check-win-pe-align.mjs";
 
 const ARCH_MACHINE = {
   x64: 0x8664,
   arm64: 0xaa64,
 };
 
-const STAGE_ORDER = ["w10", "w11", "w12", "w13", "w14", "w15", "w16", "w17", "strict"];
+const STAGE_ORDER = ["w10", "w11", "w12", "w13", "w14", "w15", "w16", "w17", "strict", "align-4.0.0"];
 
 // 官方 ZCode 4.0.0（x64 + arm64 实证一致）12 个标准 Regular Import DLL（小写规范化）。
 const OFFICIAL_12_DLLS = [
@@ -317,82 +325,10 @@ const STAGE_WORKERS = {
 };
 
 // 官方 ZCode 4.0.0 全部 36 条参数校验 TypeError expects 文案（从官方二进制实证提取）。
-const OFFICIAL_36_EXPECTS = [
-  "applicationInfo(pid) expects a number",
-  "applicationInfoByAumid(aumid) expects a string",
-  "captureApp(pid) expects a number",
-  "clickAtPoint(x, y, button, clicks, modifiers?) expects two numbers, a button string, a click count, and an optional modifiers chord",
-  "drag(fromX, fromY, toX, toY, button) expects four numbers and a button",
-  "elementAtPoint(x, y) expects two numbers",
-  "elementPatternCallAsync(elementRef, hostWindowId, pattern) expects a bigint, a number, and a pattern string",
-  "elementValueReadAsync(elementRef, hostWindowId) expects a bigint and a number",
-  "enumerateSurfacesForFrame(pid, rootHwnd) expects two numbers",
-  "getWindowId(ref) expects a string",
-  "hitTestInvokeAtPointAsync(windowId, pid, x, y) expects numbers",
-  "holdKeyGlobal(text, durationMs) expects a key chord and a duration",
-  "holdKeyGlobalAsync(text, durationMs) expects a key chord and a duration",
-  "invokeAcceleratorAsync(windowId, pid, chord) expects numbers and a string",
-  "keyDownGlobal(text) expects a key chord string",
-  "keyUpGlobal(text) expects a key chord string",
-  "mouseDown(button) expects a button string",
-  "mouseUp(button) expects a button string",
-  "moveTo(x, y) expects two finite numbers",
-  "pasteboardAwaitProvidedRead(token, timeoutMs, graceMs, minHoldMs) expects a token",
-  "pasteboardBeginProvidedPaste(text, format) expects two strings",
-  "pasteboardFinishProvidedPaste(token) expects a token",
-  "pasteboardMarkProvidedPasteDispatched(token) expects a token",
-  "postMessageCharAsync(windowId, pid, text, elementRef?) expects numbers and strings",
-  "postMessageClickAsync(windowId, pid, x, y, button, clicks) expects numbers, a button string, and a click count",
-  "postMessageDragAsync(windowId, pid, fromX, fromY, toX, toY) expects numbers",
-  "postMessageKeyAsync(windowId, pid, chord) expects numbers and a string",
-  "postMessageScrollAsync(windowId, pid, direction, amount) expects numbers, a direction string, and an amount",
-  "pressKeyGlobal(text) expects a key chord string",
-  "readElement(ref) expects a string",
-  "scrollAt(x, y, delta, direction) expects three numbers and a direction",
-  "setValueReadbackAsync(elementRef, hostWindowId, value) expects a bigint, a number, and a string",
-  "typeTextGlobal(text) expects a string",
-  "typeTextGlobalAsync(text) expects a string",
-  "winAxElementFromToken(ref) expects a string",
-  "writeClipboardTextAsync(text) expects one string",
-];
+// OFFICIAL_36_EXPECTS 已抽至 ./check-win-pe-align.mjs 统一维护。
 
 function parseArgs(argv) {
-  const opts = {
-    addon: undefined,
-    arch: undefined,
-    stage: "w10",
-    official: undefined,
-    json: false,
-  };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--strict") {
-      opts.stage = "strict";
-    } else if (arg === "--json") {
-      opts.json = true;
-    } else if (arg === "--addon") {
-      opts.addon = argv[++i];
-    } else if (arg.startsWith("--addon=")) {
-      opts.addon = arg.slice("--addon=".length);
-    } else if (arg === "--arch") {
-      opts.arch = argv[++i];
-    } else if (arg.startsWith("--arch=")) {
-      opts.arch = arg.slice("--arch=".length);
-    } else if (arg === "--stage") {
-      opts.stage = argv[++i];
-    } else if (arg.startsWith("--stage=")) {
-      opts.stage = arg.slice("--stage=".length);
-    } else if (arg === "--official") {
-      opts.official = argv[++i];
-    } else if (arg.startsWith("--official=")) {
-      opts.official = arg.slice("--official=".length);
-    } else if (!arg.startsWith("--") && !opts.addon) {
-      opts.addon = arg;
-    } else {
-      throw new Error(`未知参数: ${arg}`);
-    }
-  }
-  return opts;
+  return parsePeCliArgs(argv);
 }
 
 function readCString(buf, offset) {
@@ -471,8 +407,11 @@ function parseImportTable(buf, sections, dirRva, isDelay) {
   return imports;
 }
 
-export function parsePe32Plus(filePath) {
-  const buf = fs.readFileSync(filePath);
+export function parsePe32Plus(filePathOrMem) {
+  const isMem = typeof filePathOrMem === "object" && filePathOrMem !== null && Buffer.isBuffer(filePathOrMem.buf);
+  const filePath = isMem ? filePathOrMem.filePath : filePathOrMem;
+  const buf = isMem ? filePathOrMem.buf : fs.readFileSync(filePath);
+  const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
   if (buf.length < 0x40 || buf.readUInt16LE(0) !== 0x5a4d) {
     throw new Error(`非法 PE 文件（缺少 MZ 头）: ${filePath}`);
   }
@@ -501,14 +440,18 @@ export function parsePe32Plus(filePath) {
     return { rva: buf.readUInt32LE(o), size: buf.readUInt32LE(o + 4) };
   };
 
+  const exportDir = getDataDir(0);
   const importDir = getDataDir(1);
+  const securityDir = getDataDir(4);
   const delayImportDir = getDataDir(13);
 
   const secTableOffset = optOffset + optHeaderSize;
   const sections = [];
+  const sectionList = [];
   for (let i = 0; i < numSections; i += 1) {
     const so = secTableOffset + i * 40;
     if (so + 40 > buf.length) break;
+    const name = buf.subarray(so, so + 8).toString("ascii").replace(/\0+$/u, "");
     const virtualSize = buf.readUInt32LE(so + 8);
     const virtualAddress = buf.readUInt32LE(so + 12);
     const rawSize = buf.readUInt32LE(so + 16);
@@ -518,7 +461,19 @@ export function parsePe32Plus(filePath) {
       span: Math.max(virtualSize, rawSize),
       rawPointer,
     });
+    sectionList.push({ name, virtualSize, virtualAddress, rawSize, rawPointer });
   }
+
+  const { exportInfo, authenticode, sectionMetrics } = parseExportAndSectionMetrics({
+    buf,
+    machine,
+    sections,
+    sectionList,
+    exportDir,
+    securityDir,
+    rvaToOffset,
+    readCString,
+  });
 
   const regularImports = parseImportTable(buf, sections, importDir.rva, false);
   const delayImports = parseImportTable(buf, sections, delayImportDir.rva, true);
@@ -574,13 +529,23 @@ export function parsePe32Plus(filePath) {
     for (const fn of entry.funcs) allRegularApis.add(fn);
   }
 
+  const allDelayApis = new Set();
+  for (const entry of delayImports.values()) {
+    for (const fn of entry.funcs) allDelayApis.add(fn);
+  }
+
   return {
     filePath,
+    sha256,
     size: buf.length,
     machine,
+    exportInfo,
+    authenticode,
+    sectionMetrics,
     regularImports,
     delayImports,
     allRegularApis,
+    allDelayApis,
     workers,
     expectsPresent,
     contractAscii,
@@ -599,7 +564,7 @@ function collectCumulative(table, stageIndex) {
   return out;
 }
 
-export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
+export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned = false }) {
   const stageIdx = STAGE_ORDER.indexOf(stage);
   if (stageIdx < 0) {
     throw new Error(`不支持的 stage: ${stage}（允许 ${STAGE_ORDER.join("|")}）`);
@@ -892,14 +857,31 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
     }
   }
 
+  // 13. align-4.0.0 终局分轨：封堵 8 类变异体（导出目录、NAPI_VERSION=7、延迟导入、节区、逐函数导入）
+  if (stage === "align-4.0.0") {
+    evaluateAlign400Checks({ pe, officialPe, record });
+  }
+
+  // 14. Authenticode 状态（仅 --require-signed 时阻断）
+  const auth = pe.authenticode ?? { signed: false, certSize: 0 };
+  if (requireSigned) {
+    record(
+      "pe.authenticode-signed",
+      auth.signed,
+      auth.signed ? `Authenticode present (${auth.certSize} B)` : "unsigned (no certificate table)",
+    );
+  }
+
   const failed = checks.filter((c) => !c.pass);
   return {
     pass: failed.length === 0,
     addon: pe.filePath,
+    sha256: pe.sha256,
     size: pe.size,
     arch,
     stage,
     machine: `0x${pe.machine.toString(16)}`,
+    authenticode: auth,
     regularDllCount: pe.regularImports.size,
     delayDlls: [...pe.delayImports.keys()].sort(),
     workerCount: pe.workers.size,
@@ -908,11 +890,27 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe }) {
   };
 }
 
+export function runSelfTest() {
+  return runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline });
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.selfTest) {
+    const st = runSelfTest();
+    if (opts.json) {
+      console.log(JSON.stringify(st, null, 2));
+    } else {
+      for (const r of st.results) {
+        console.log(`  ${r.caught ? "PASS" : "FAIL"} ${r.name}: caught=${r.caught} [${r.failedIds.join(", ")}]`);
+      }
+      console.log(`\nPE 门禁自检${st.pass ? "通过 ✓" : "失败 ✗"} (${st.caught}/${st.total} 变异体必红)`);
+    }
+    process.exit(st.pass ? 0 : 1);
+  }
   if (!opts.addon) {
     console.error(
-      "用法: node check-win-pe-baseline.mjs --addon <path> --arch x64|arm64 [--stage w10..w17|strict] [--official <path>] [--json]",
+      "用法: node check-win-pe-baseline.mjs --addon <path> --arch x64|arm64 [--stage w10..w17|strict|align-4.0.0] [--require-signed] [--official <path>] [--json] | --self-test",
     );
     process.exit(2);
   }
@@ -935,7 +933,13 @@ function main() {
     officialPe = parsePe32Plus(officialPath);
   }
 
-  const report = evaluatePeBaseline({ pe, arch, stage, officialPe });
+  const report = evaluatePeBaseline({
+    pe,
+    arch,
+    stage,
+    officialPe,
+    requireSigned: opts.requireSigned,
+  });
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2));
   } else {

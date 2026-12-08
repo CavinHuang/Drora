@@ -1781,15 +1781,17 @@ export function evidenceProblem(step, run, metrics, report) {
         Number.isInteger(metrics.ok) && metrics.ok === metrics.rounds && metrics.crash === 0 && metrics.hang === 0,
         "env-cleanup 报告（ours 轮次）",
       );
-    case "broker":
+    case "broker": {
+      const rowsOk = !Number.isInteger(metrics.rows) || metrics.rows === BROKER_METHODS;
       return need(
-        Number.isInteger(metrics.match) && metrics.diff === 0 && metrics.match === BROKER_METHODS,
-        `broker 端到端报告（应为 ${BROKER_METHODS}/${BROKER_METHODS} MATCH）`,
+        Number.isInteger(metrics.match) && metrics.diff === 0 && metrics.match === BROKER_METHODS && rowsOk,
+        `broker 端到端报告（应为 ${BROKER_METHODS}/${BROKER_METHODS} MATCH 且明细行数一致）`,
       );
+    }
     case "e2e-fork":
       return need(metrics.pass === true, "fork 链的 __E2E_JSON__ 通过标记");
     default:
-      return null;
+      return `未知步骤 kind=${String(kind)} 缺少证据门（fail-closed）`;
   }
 }
 

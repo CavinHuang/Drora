@@ -246,10 +246,13 @@ async function main() {
   }
   const workDir = mkdtempSync(join(tmpdir(), "cua-wire-"));
   const report = { startedAt: new Date().toISOString(), results };
+  let exitCode = 0;
   try {
     if (!existsSync(join(OURS_APP, "Contents", "Info.plist"))) {
-      console.log(`[SKIP] 本仓 Helper 产物不存在：${OURS_APP}（先按 verify:mac 的口径构建）`);
-      return 0;
+      record("0 前置：本仓 Helper 产物存在", "SKIP", { note: `本仓 Helper 产物不存在：${OURS_APP}` });
+      console.log(`SKIPPED 本仓 Helper 产物不存在：${OURS_APP}（先按 verify:mac 的口径构建）`);
+      exitCode = 1;
+      return exitCode;
     }
     const haveOfficial = existsSync(join(OFFICIAL_APP, "Contents", "Info.plist"));
     let contract = null;
@@ -285,13 +288,14 @@ async function main() {
     writeFileSync(jsonOut, `${JSON.stringify(report, null, 2)}\n`);
     console.log(`\n报告：${jsonOut}`);
     console.log(`Helper 动态对照：MATCH ${match} / DIFF ${diff} / SKIP ${skip}`);
-    if (diff) {
-      console.log("Helper 动态对照未通过");
-      return diff ? 1 : 0;
+    if (diff > 0 || skip > 0 || match === 0) {
+      console.log(diff > 0 ? "Helper 动态对照未通过（存在 DIFF）" : "Helper 动态对照未通过（存在 SKIP 或 0 MATCH）");
+      exitCode = 1;
+    } else {
+      console.log("Helper 动态对照通过 ✓");
     }
-    console.log("Helper 动态对照通过 ✓");
   }
-  return 0;
+  return exitCode;
 }
 
 // 没有官方发行包时（CI）的回退期望值：与官方 4.0.0 SEA 载荷同值，仅作冒烟

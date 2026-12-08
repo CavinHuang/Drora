@@ -102,10 +102,11 @@ async function main() {
   step(`recipe: command=${path.basename(command)} entry=${contract.entry} addon=${addonPath} v${pkg.version}`);
 
   // fork：argv 契约 = [entry, (--ghost 双旗…), --socket, pipe, --parent-pid, pid]（positional 恰 4）
-  // W10 对齐生产 Host（windowsCuaDevHelperHost.ts:327）：无论是否传 --addon，均显式注入 ZCODE_CUA_HELPER_ADDON。
+  // W10 对齐生产 Host（windowsCuaDevHelperHost.ts:327）：无论是否传 --addon，均显式注入 ZCODE_CUA_HELPER_ADDON；
+  // S1 对齐生产 IPC 通道：使用 stdio[3]="ipc" + child.send(shutdown)，不再向不监听的 stdin 写入。
   const child = spawn(command, [entryPath, ...ghostFlags, "--socket", pipe, "--parent-pid", String(process.pid)], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ZCODE_CUA_HELPER_ADDON: addonPath },
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
     windowsHide: true,
   });
   step(`argv-fork: pid=${child.pid} --socket <pipe> --parent-pid ${process.pid}`);
@@ -113,6 +114,13 @@ async function main() {
   let stdoutBuf = "";
   let stderrBuf = "";
   const controlMessages = [];
+  const recordControl = (msg) => {
+    if (msg && msg.protocol === CONTROL_PROTOCOL && typeof msg.type === "string") {
+      controlMessages.push(msg.type);
+      step(`control-message: ${msg.type}`);
+    }
+  };
+  child.on("message", recordControl);
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
     stdoutBuf += chunk;
@@ -122,11 +130,7 @@ async function main() {
       stdoutBuf = stdoutBuf.slice(idx + 1);
       if (!line) continue;
       try {
-        const msg = JSON.parse(line);
-        if (msg && msg.protocol === CONTROL_PROTOCOL) {
-          controlMessages.push(msg.type);
-          step(`control-message: ${msg.type}`);
-        }
+        recordControl(JSON.parse(line));
       } catch { /* 非 JSON 行忽略（普通日志） */ }
     }
   });
@@ -181,18 +185,20 @@ async function main() {
     step(`tool-smoke: list_applications → ${apps.length} 个应用`);
   }
 
-  // —— shutdown 控制消息（stdin JSON 行）→ 期待干净退出 ——
-  child.stdin.write(JSON.stringify({ protocol: CONTROL_PROTOCOL, type: "shutdown" }) + "\n");
-  step("shutdown: 已发 shutdown 控制消息");
+  // —— shutdown 控制消息（生产 IPC 通道）→ 断言自然退出且 exit.code === 0 ——
+  child.send({ protocol: CONTROL_PROTOCOL, type: "shutdown" });
+  step("shutdown: 已经 IPC 发送 shutdown 控制消息");
   const exit = await Promise.race([exited, sleep(10000).then(() => null)]);
   if (!exit) {
     child.kill("SIGKILL");
-    step("exit: 10s 未自然退出，已 kill（非致命：管道冒烟已过）");
-  } else {
-    step(`exit: code=${exit.code} signal=${exit.signal ?? "none"}`);
+    throw new Error("exit: 发送 IPC shutdown 后 10s 内未自然退出，已 kill");
+  }
+  step(`exit: code=${exit.code} signal=${exit.signal ?? "none"}`);
+  if (exit.code !== 0) {
+    throw new Error(`exit: 期望退出码 0，实际 code=${exit.code} signal=${exit.signal ?? "none"}`);
   }
 
-  console.log("__E2E_JSON__" + JSON.stringify({ pass: true, steps, controlMessages }));
+  console.log("__E2E_JSON__" + JSON.stringify({ pass: true, exitCode: exit.code, steps, controlMessages }));
   process.exit(0);
 }
 

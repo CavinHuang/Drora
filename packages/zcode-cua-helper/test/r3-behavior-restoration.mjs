@@ -311,15 +311,21 @@ console.log("R3.5 paste 收尾协议：restored/告警/延迟 rethrow/paste_erro
 }
 console.log("R3.6 exit-log 管道：helperLogLines 重写 + pruneHelperLogs 保留 7 天 OK");
 
-// —— spawn 断言（需构建产物 .app；缺失则 SKIP）——
+// —— spawn 断言（需构建产物 .app；缺失则 SKIPPED，严格模式判失败）——
+const skipped = [];
+const requireFullCoverage =
+  process.argv.includes("--require-full-coverage") ||
+  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
 const helperApp = resolve(
   packageRoot,
   "dist-cua-helper/Drora Computer Use.app/Contents/MacOS/Drora Computer Use",
 );
 if (!existsSync(helperApp)) {
-  console.log("SKIP spawn 断言（R3.3 裸启动 / R3.6 --exit-log）：未构建 dist-cua-helper .app");
+  skipped.push("spawn: dist-cua-helper .app absent");
+  console.log("SKIPPED spawn 断言（R3.3 裸启动 / R3.6 --exit-log）：未构建 dist-cua-helper .app");
 } else if (process.platform !== "darwin") {
-  console.log("SKIP spawn 断言：仅 darwin 产物");
+  skipped.push("spawn: non-darwin platform");
+  console.log("SKIPPED spawn 断言：仅 darwin 产物");
 } else {
   const cleanEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: mkdtempSync(join(tmpdir(), "r36-home-")) };
   delete cleanEnv.ZCODE_CUA_PERMISSION_BROKER_SOCKET;
@@ -372,4 +378,15 @@ if (!existsSync(helperApp)) {
   console.log("R3.6 --exit-log：mkdir + JSON 重写落盘（launcher 门路径）OK");
 }
 
-console.log("ALL R3 regression checks passed");
+console.log(
+  `SUMMARY r3-behavior-restoration: skipped=${skipped.length} coverageGaps=${skipped.length}`,
+);
+if (requireFullCoverage && skipped.length > 0) {
+  console.error(`FAIL r3-behavior-restoration: strict mode rejects ${skipped.length} skipped segment(s)`);
+  process.exit(1);
+}
+console.log(
+  skipped.length > 0
+    ? `R3 regression checks PARTIAL (${skipped.length} skipped)`
+    : "ALL R3 regression checks passed",
+);

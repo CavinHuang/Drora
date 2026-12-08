@@ -1238,7 +1238,16 @@ async function runCases(M, tier) {
 }
 
 main().then(
-  () => process.exit(0),
+  (summary) => {
+    const hasFailure = Boolean(
+      summary &&
+        (summary.hasStableDiff ||
+          summary.hasBlocked ||
+          summary.hasError ||
+          summary.exitCode > 0),
+    );
+    process.exit(hasFailure ? 1 : 0);
+  },
   (e) => {
     console.error("FATAL", e?.stack ?? e);
     process.exit(1);

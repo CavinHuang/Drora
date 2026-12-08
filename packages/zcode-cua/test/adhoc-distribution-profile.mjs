@@ -115,6 +115,7 @@ console.log("B. launcher arg fold OK");
 }
 
 // —— C. 生产形态 E2E ——
+const skipped = [];
 const runE2E = process.env.CUA_ADHOC_PROFILE_E2E !== "0";
 const helperApp = resolve(
   packageRoot,
@@ -223,8 +224,26 @@ if (runE2E) {
 
     rmSync(home, { recursive: true, force: true });
   } else {
-    console.log("[adhoc-profile] 折叠 Helper 不可得，E2E 段跳过（离线段 A/B 已通过）");
+    skipped.push("e2e: folded helper app absent");
+    console.log("SKIPPED [adhoc-profile] 折叠 Helper 不可得，E2E 段跳过（离线段 A/B 已通过）");
   }
+} else {
+  skipped.push("e2e: CUA_ADHOC_PROFILE_E2E=0");
+  console.log("SKIPPED [adhoc-profile] CUA_ADHOC_PROFILE_E2E=0，E2E 段跳过");
 }
 
-console.log("adhoc-distribution-profile: ALL OK");
+const requireFullCoverage =
+  process.argv.includes("--require-full-coverage") ||
+  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+console.log(
+  `SUMMARY adhoc-distribution-profile: skipped=${skipped.length} coverageGaps=${skipped.length}`,
+);
+if (requireFullCoverage && skipped.length > 0) {
+  console.error(`FAIL adhoc-distribution-profile: strict mode rejects ${skipped.length} skipped segment(s)`);
+  process.exit(1);
+}
+console.log(
+  skipped.length > 0
+    ? `adhoc-distribution-profile: PARTIAL (${skipped.length} skipped)`
+    : "adhoc-distribution-profile: ALL OK",
+);

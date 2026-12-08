@@ -14,7 +14,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs && node test/w3-delivery-machinery.mjs && node --test test/in-process.node-test.mjs test/parity-helper-js.node-test.mjs test/probe-win97-catalog.node-test.mjs test/verify-win-alignment-coverage.node-test.mjs test/verify-win-alignment-coverage-review.node-test.mjs test/probe-win-surface-host-matrix-ready.node-test.mjs test/probe-win-capture-composite-popup.node-test.mjs test/probe-win-capture-composite-popup-review.node-test.mjs test/probe-win-capture-composite-concurrent.node-test.mjs && node test/native-link-integrity.mjs",
+    "test": "tsc -p tsconfig.json && node test/r3-behavior-restoration.mjs && node test/r8-input-guards.mjs && node test/win-entry-065-face.mjs && node test/w3-delivery-machinery.mjs && node --test test/in-process.node-test.mjs test/parity-helper-js.node-test.mjs test/probe-win97-catalog.node-test.mjs test/verify-win-alignment-coverage.node-test.mjs test/verify-win-alignment-coverage-review.node-test.mjs test/probe-win-surface-host-matrix-ready.node-test.mjs test/probe-win-capture-composite-popup.node-test.mjs test/probe-win-capture-composite-popup-review.node-test.mjs test/probe-win-capture-composite-concurrent.node-test.mjs test/s1-gates-and-parity.node-test.mjs && node test/native-link-integrity.mjs",
     "clean": "node ../../scripts/clean-dist.mjs",
     "build:darwin-app": "node build-cua-helper-app.mjs",
     "check:helper-js": "node tools/parity-helper-js.mjs",

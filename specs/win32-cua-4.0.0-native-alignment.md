@@ -1416,3 +1416,20 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
   - `pnpm typecheck` 退出 0；`pnpm lint` 0 错误、711 警告（与接管时数量相同）；`pnpm architecture:check --changed` violations 0 / new 0；四个测试相关文件 `oxfmt --check` 通过，`oxlint` 0 警告 0 错误。
 - **独立复审**：返修后的定向复审结论是「可以收口（离线部分）」——五处返修逐项在真实代码路径上验证，未发现新的假绿或假红；提出的 3 项次要问题（第 2 条补全前置条件、补文末归档、证据目录注明中间态）已处理。
 - **仍未执行**：Windows 真机。第 7 条的边界不变。
+
+## 14. S1：Windows 验收工具链去假绿与 PE `align-4.0.0` 分轨契约（2026-12-09）
+
+1. **PE 门禁分轨（`tools/check-win-pe-baseline.mjs`）**：
+   - 保留 `--strict` 承接既有 W17 21/23 项静态基线（CI `addon-parity` 既有的 `--strict` 双轨不降级、不自锁）。
+   - 新增终局档位 `--stage=align-4.0.0`：在 `--strict` 基础上额外校验 ① 常规导入逐函数集合（对照官方同架构时须 0 仅官方 / 0 仅我方；自参照时校验必选导入函数集与禁用旧过渡符号）、② 导出目录内部名（`ax_native.node`）、③ 导出函数表（含 `napi_register_module_v1` 与 `node_api_module_get_api_version_v1`，且 `node_api_module_get_api_version_v1` 返回常量 `7`）、④ 节区基线（节名序列、禁止尾部异常填充、`.text` 非零校验）、⑤ 延迟导入表（仅 `node.exe` 且含必需 N-API 符号）。
+   - 新增独立开关 `--require-signed`：校验 Authenticode 证书表存在且 PE 镜像摘要匹配；不带该开关时仅输出签名状态（`signed`/`unsigned`），不伪装已签也不误杀无证 CI 构建。
+   - 新增 `--self-test`：基于入库或官方二进制在内存中构造 8 类变异体（M1 导出名篡改、M2 延迟导入名篡改、M3 尾部 64 KiB 追加、M4 `.text` 首 4 KiB 清零、M5/M8 `KERNEL32` 导入篡改、M6 arm64 导出名篡改、M7 `USER32` `SetThreadDpiAwarenessContext` 导入篡改与签名失配），断言 `--stage=align-4.0.0`（及 M7 配合 `--require-signed`）8/8 必红，并接入包 `test` 脚本。
+2. **Fork / Broker 优雅退出与夹具隔离（`tools/e2e-fork-win.cjs`、`tools/win-broker-full-e2e.cjs`）**：
+   - 拉起 Helper 改用 `stdio: ["ignore", "pipe", "pipe", "ipc"]`，关闭阶段通过 `child.send({ protocol, type: "shutdown" })` 发送控制帧，并断言自然退出 `code === 0`（取消 10 s SIGKILL 记「非致命」的假绿）。
+   - `win-broker-full-e2e.cjs` 为官方与我方各自拉起独立记事本靶窗并在收尾仅清理自建进程，消除跨侧状态污染。
+3. **Parity 与 Win97 去假绿**：
+   - `native/reverse/parity-native.mjs` 拆分为双隔离进程分别加载官方与我方 addon；修复 `isTargetElevated(self)` 同义反复断言；不再静默跳过 `probeWindows` / `elementAtPoint`。
+   - `native/reverse/parity-native-full.mjs` 去除静默 `SKIP` 与只调官方侧的单边兜底，清理仅限自建记事本 PID。
+   - `tools/verify-win-alignment.mjs` 补齐 `evidenceProblem` 对未知 `kind` 的 fail-closed、`broker` 逐行核对与 `startup-compare` 覆盖门；`native/reverse/probe-matrix-win97.mjs` 保留 MATCH 原始值并收紧过宽掩码。
+   - `.gitattributes` 增加 `packages/zcode-cua-helper/native/reverse/baseline/*.node -text -whitespace` 防止 Windows `autocrlf` 破坏官方参照二进制。
+

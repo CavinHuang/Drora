@@ -7,7 +7,9 @@ import ts from "typescript";
 
 const broker = new URL("../src/broker/", import.meta.url);
 const officialPath =
+  process.env.ZCODE_OFFICIAL_400_SERVER_JS ||
   "/Applications/ZCode.app/Contents/Resources/glm/packages/node-repl-host/dist/mcp/server.js";
+const requireFullCoverage = process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
 
 function parse(source) {
   return ts.createSourceFile(
@@ -33,7 +35,12 @@ test("restored assembly and logger match the two official 4.0.0 slices token for
     official = await readFile(officialPath);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    return t.skip(`Official ZCode 4.0.0 bundle is absent at ${officialPath}`);
+    const msg = `Official ZCode 4.0.0 bundle is absent at ${officialPath}`;
+    if (requireFullCoverage) {
+      assert.fail(`STRICT_COVERAGE_GAP: ${msg}`);
+    }
+    console.log(`SKIPPED in-process-restoration: ${msg} (coverageGaps=1)`);
+    return t.skip(msg);
   }
   assert.equal(
     createHash("sha256").update(official).digest("hex"),

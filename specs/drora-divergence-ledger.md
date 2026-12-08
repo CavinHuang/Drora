@@ -2462,7 +2462,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **S2–S7（含新增弹窗可见矩形与未舍入贴片硬检查）**：全部 7×2 = **14 份报告 100% PASS、0 DIFF、0 SKIPPED**。
 - **S0 收口与后续去向**：W17 补验至此收口；#41 全量复核归 S2b，#57 / #74 归 S1，#43 归 S5，后续按 `phased-plan-v2.md` 进入 S1（验收工具链去假绿）。
 
-## 台账 107：S1——双端验收工具链去假绿与严格 Mach-O / PE（`align-4.0.0` 分轨）门禁（2026-12-09 候选登记，待 CI 验证）
+## 台账 107：S1——双端验收工具链去假绿与严格 Mach-O / PE（`align-4.0.0` 分轨）门禁（2026-12-09 收口）
 
 - **承接**：`out/cua-native-alignment/phased-plan-v2.md`（v2.2）S1 阶段；对应矩阵缺口 `#22, #37, #57, #70, #71, #72, #73, #74, #75, #79, #81`（工具链侧）。不修改任何原生 C++/ObjC 源码或入库 `.node` 二进制。
 - **规格先行**：`specs/win32-cua-4.0.0-native-alignment.md` 新增 §14（PE `align-4.0.0` 分轨、`--require-signed`、8 变异体自检、IPC shutdown 与证据门 fail-closed）；`specs/mac-cua-helper-app-alignment.md` 新增 §十（7 件测试双口径契约、零依赖 Mach-O 门禁、`verify-mac-alignment.mjs` 静态模式与参数校验）。
@@ -2472,7 +2472,8 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   3. **7 件静默 `exit 0` 测试双口径改造**（`restored-smoke.mjs`、`mac-launch-contract.mjs`、`adhoc-distribution-profile.mjs`、`lazy-discovery-bridge.mjs`、`r3-behavior-restoration.mjs`、`in-process-restoration.test.mjs`、`parity-helper-js.mjs`）：默认显式打印 `SKIPPED` 与 `coverageGaps`，严格模式（`--require-full-coverage` / `CUA_REQUIRE_FULL_COVERAGE=1`）遇跳过非零退出；`restored-smoke.mjs` 任一 `check()` 失败必非零退出；`in-process-restoration.test.mjs` 新增 `ZCODE_OFFICIAL_400_SERVER_JS` 解绑 `/Applications/ZCode.app`。
   4. **macOS 与 Windows 工具链去假绿**：`parity-engine.mjs` 修复 `userPresent(NaN)` fail-closed；`parity-matrix.mjs` 移除恒 `exit(0)`；`parity-helper-wire.mjs` 缺产物/SKIP 必非零；`verify-mac-alignment.mjs` 支持 `--static-only` / `--live` / `--require-full-coverage` 并拒收未知参数（rc=2）；`e2e-fork-win.cjs` 与 `win-broker-full-e2e.cjs` 改用生产 IPC 通道发送 `shutdown` 并断言优雅退出 `code === 0`；`verify-win-alignment.mjs` 对未知 `kind` 改为 fail-closed；`.gitattributes` 补 `native/reverse/baseline/*.node -text -whitespace`；`apps/drora-cli/packages/cli/package.json` 清理 3 个已不存在的测试引用。
   5. **回归测试与清单**：新增 `packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs`（4/4 PASS）并接入 `packages/zcode-cua-helper/package.json` `test` 脚本，同步更新 `third-party/inventory.json`。
-- **本地门禁**：`node --test packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs` 4/4 PASS；`verify-mac-alignment.mjs --static-only` 5/5 PASS；`pnpm typecheck` 0；`pnpm lint` 0 错误（711 既有警告）；`pnpm architecture:check --changed` 0/0。待推送后核对 CI 5 个 CUA 作业与后续阶段。
+- **本地门禁**：`node --test packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs` 4/4 PASS；`verify-mac-alignment.mjs --static-only` 5/5 PASS；`pnpm typecheck` 0；`pnpm lint` 0 错误（711 既有警告）；`pnpm architecture:check --changed` 0/0；`pnpm verify:pre-push` 0。
+- **CI 实证**（候选 `eb8ee14af07414f2c535dc56011652266d97a426`，run **`48156216994`**，落盘 `out/cua-native-alignment/e2e-evidence/S1/eb8ee14a/ci/run.json`）：**5 个 CUA 作业全部 success**（`Win32 addon rebuild + parity (x64)` 实跑新接入的 `s1-gates-and-parity.node-test.mjs` 与 IPC shutdown `exit.code === 0` 断言通过；`Win32 addon rebuild + parity (arm64)`、`CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)` 全绿）；4 个非 CUA 作业维持既有红，不称「CI 全绿」。S1 至此收口，下一步进入 **S2a（Windows 原生源码全量修复）**。
 
 
 

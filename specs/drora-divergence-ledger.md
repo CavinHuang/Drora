@@ -2440,5 +2440,28 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **官方侧瞬时漏列无重试**：W14a 探针对官方参照侧的瞬时读数无重试 / 复核，单点即令整轮 `LIVE_EXIT=1`（即运行 1）；本批共 8 次 W14a 执行，7 次全绿、1 次官方侧漏列。
 - **判定与证据落盘**：`passed=true`，依据 = 运行 2 的完整通过（`LIVE_EXIT=0`，双端 9/9，覆盖率按验收器口径完整）+ 提权矩阵 PASS + `-StageOnly` 闭包 PASS；`regressions=[]`、`assetIssues=[]`、`packagingIssues=[]`。运行 1 的单点失败已如实披露（官方参照侧瞬时读数，非我方产物缺陷）。证据目录 `/tmp/zcode-official-400/win-live/w17-json/r1fix/`：`verify-run2/`、`verify-run1/`（各含 `summary.json`、`report.txt`、x64/ 与 arm64/ 的 22 步日志 + JSON）、`privileged/`（`summary.json`、`startup-{x64,arm64}-{s0,high}-{official,ours,compare}.json`、`uipi-{x64,arm64}-{high,medium}-{official,rebuilt}.json` 等）、`logs-run1/`、`logs-run2/`（`verify.done`：`LIVE_EXIT=1` / `LIVE_EXIT=0`）、`diag/`（W14a 4 组）、`stageonly/`、`static-mac/`、`logs/`（`00-vmstate-start` … `81-vm-disp-restore`、`90-vm-final-state`、`91-vm-final-state-recheck`）、`manifest/`（`stage-src-commit.txt`、`stage-src-sha256.txt` 1093 行）、`scripts/`、`peek/`、`stage-src/`。
 
+### 补验（2026-12-08，S0 接管 W17 补验并入 v2.2 计划；台账 106）
+
+- **背景与接管范围**：`fb9b63cb3`（2026-12-05）激活 `taskbar-root` / `notepad-root-foreign-pid` 并将用例级 SKIPPED 计入覆盖率缺口后，原补验工作流 `dwfrun-3771806c…` 因额度停在 `stopped(provider)`，在集成工作区留下 6 个未提交文件。2026-12-08 经用户授权直接接管并并入 `out/cua-native-alignment/phased-plan-v2.md`（v2.2）S0 阶段；独立复审发现 1 阻断（S2 两侧缺弹窗记录得 6 PASS）+ 3 重大（`clipRect` 负原点、busy 越界被缺计时遮成 SKIPPED、贴片一致率先舍入再比较）+ S1 夹具轮询锁无 FIFO 误报，全部按先红（23/29）后绿（29/29）返修，探针 `probeVersion` 升至 `3`，`--selftest` 扩至 59 项，规格 `specs/win32-cua-4.0.0-native-alignment.md` 新增 §13.11，并拆分弹窗回归测试以过 oxlint `max-lines` 门禁。
+- **候选提交与 CI**：
+  - 候选提交 **`900d650ec0df329038346862e2bd160eeefc28e1`**（推至 `origin/main`，`fb9b63cb3..900d650ec`），推送前干净工作区 `pnpm verify:pre-push` rc=0（24.9 s）；`pnpm typecheck` 0、`pnpm lint` 0 错误 / 711 既有警告、`pnpm architecture:check --changed` 0/0。
+  - GitHub Actions run **`48084586414`**（headSha `900d650ec`）：**5 个 CUA 作业全部 success**（`Win32 addon rebuild + parity (x64)`、`(arm64)`、`CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)`）；4 个非 CUA 作业（`Typecheck / Lint (ubuntu)` 的 step 13 `Gen UI asset checkout integrity (autocrlf)` 及 `Desktop bundles` ×3）维持既有红，与本批无关，不称「CI 全绿」。CI 明细落盘 `out/cua-native-alignment/e2e-evidence/S0/900d650e/ci/run.json`。
+  - 包级 `test` 脚本本机实跑 **105 项 104 过 1 败**：唯一失败为 `in-process-restoration.test.mjs` 读本机 `/Applications/ZCode.app`（已升级 4.1.2，见 §13.8 第 7 条既登记的环境性失败），留 S1 环境变量化参照路径。
+- **历史补验与基线独立核对**：
+  - **旧补验 `fb9b63cb3` 两轮九域报告**（独立重解析落盘 `out/cua-native-alignment/e2e-evidence/S0/fb9b63cb3…/host/20261208-215836/historical-win97-reparsed.json`）：`verify-run{1,2}` × x64 / arm64 均导出 **97/97 MATCH**、用例 **515/515**、步 **944**，两条激活用例 `taskbar-root` 与 `notepad-root-foreign-pid` 均为 MATCH；Layer 3 提权矩阵沿用 `0059e644b` 实测结果（本轮未触及原生二进制与提权代码）。
+  - **`e2e-fork` 10s 未自然退出定因**：已确认为探针 `tools/e2e-fork-win.cjs` 把 shutdown 写进 stdin 而非 IPC 通道（双端一致，非原生插件差异），遗留缺陷归 S1 修复。
+  - **x64 两个官方基线核对**：仓内 `native/reverse/baseline/official-4.0.0-win-x64.node`（`07898827…`）与 CDN 提取件（`ad498f44…`）同为 839,576 B，仅 21 段 1,215 B 不同（PE 时间戳 / CheckSum / 调试目录 / 尾部签名区），代码节一致，属同一源码的两次链接/签名。
+  - **台账 103–105 像素断言核对**：W12 之前仅校验基础尺寸与非空；本轮 `probeVersion=3` 已补齐可见矩形裁切（`visibleRect`）、未舍入贴片一致率（`ratio00Exact` / `bestRatioExact`）、S2 记录缺失不得记 PASS、S1 已观测越界优先于缺计时。
+- **Parallels Win11 定向补验（`900d650ec`，W12 域 7 次运行，含两次连续；证据目录 `out/cua-native-alignment/e2e-evidence/S0/900d650e/win11/`）**：
+  - **环境与几何**：Session 1 Interactive（`DRORA-WIN11\drora`，Limited IL），暂存源 1,101 文件清单 0 差错；显示由 `5120×2880@192` 切至 `3600×2338@192`（与旧补验几何一致，非 W17 初验的 `5120×2880`），3 秒周期监视器共 **432 个采样 100% 为 `3600x2338 dpi=192 freq=60 bpp=32`**，零几何跳变；跑完已恢复 `5120×2880@192` 并清理全部 `DroraCuaW12C-*` 计划任务。
+  - **两次连续运行（run1、run2）及 run3 / run4 / run5 / run7**：双架构全部 `probeVersion=3`、**11/11 场景 PASS**、**0 场景跳过**、**0 检查级跳过**、**0 官方基线违反**（x64 280–282/280–282 checks；arm64 282/282 checks）。
+  - **S1 并发抓图分布（每架构 7 样本，两侧每次均观测到 busy）**：
+    - `x64`（7/7 PASS）：官方 `ok=1–2 / busy=4–5`（最快成功 `495.1–1487 ms`，最大 busy `518.1–531.6 ms`）；我方 `ok=1–2 / busy=4–5`（最快成功 `431.8–660.5 ms`，最大 busy `501.6–528.3 ms`）。
+    - `arm64`（6/7 PASS）：官方 `ok=2 / busy=4`（最快成功 `398.8–511.9 ms`，最大 busy `513.8–525.3 ms`）；我方 run1–5 / run7 `ok=2 / busy=4`（最快成功 `364.1–433.9 ms`，最大 busy `507.3–530.7 ms`）。
+    - **run6 arm64 延迟抖动（完整保留，不删除）**：`pass=10/11`、`fail=1`（`S1-concurrent-capture` 3 条延迟阈值 FAIL：`最快一路成功抓图墙钟耗时` off `398.8 ms` vs reb `737.8 ms`、`并发期间 p95 心跳延迟` off `14.9 ms` vs reb `74.3 ms`、`每路调用 JS 线程同步占用 < 50ms` off `1.5 ms` vs reb `73.8 ms`），系同一次 VM 调度 73.8 ms 卡顿所致，其余 10 场景全过；同期 x64 11/11 PASS。
+  - **S2–S7（含新增弹窗可见矩形与未舍入贴片硬检查）**：全部 7×2 = **14 份报告 100% PASS、0 DIFF、0 SKIPPED**。
+- **S0 收口与后续去向**：W17 补验至此收口；#41 全量复核归 S2b，#57 / #74 归 S1，#43 归 S5，后续按 `phased-plan-v2.md` 进入 S1（验收工具链去假绿）。
+
+
 
 

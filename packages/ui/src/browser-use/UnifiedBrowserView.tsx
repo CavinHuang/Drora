@@ -4,7 +4,7 @@ import type {
   BrowserViewScreenshotSurfacePreparePayload,
   EmbeddedBrowserViewportPreference,
 } from "@drora/shared";
-import { browserPreviewSourceUrl, EmbeddedBrowserWebviewChannels } from "@drora/shared";
+import { EmbeddedBrowserWebviewChannels } from "@drora/shared";
 import { cn } from "@/components/lib/utils.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useWebElementPicker } from "@/hooks/useWebElementPicker.js";
@@ -1132,10 +1132,25 @@ export function UnifiedBrowserView({
   const handleOpenExternal = useCallback(() => {
     if (!webview || !browserState.isReady) return;
     runWebviewAction(() => {
-      const currentUrl = browserPreviewSourceUrl(webview.getURL());
+      const pageUrl = webview.getURL();
       // 安全边界：系统默认浏览器入口只允许 Web URL 和 file URL，仍禁止 about/data 等内联协议。
-      if (!isDefaultBrowserOpenableUrl(currentUrl)) return;
-      platform.openExternal(currentUrl);
+      if (!isDefaultBrowserOpenableUrl(pageUrl)) return;
+      if (/^https?:/i.test(pageUrl)) {
+        platform.openExternal(pageUrl);
+        return;
+      }
+      // ZP-20261117-05：以前按页面当前地址解码出本地文件，页面用 history.replaceState 改写地址后，
+      // 会打开目录外的 .command 等文件。本地文件只认 main 验签还原的 HTML，还原不了就不打开。
+      void platform
+        .resolveBrowserPreviewSource?.(pageUrl)
+        .then((sourceUrl) => {
+          if (sourceUrl) platform.openExternal(sourceUrl);
+        })
+        .catch((error: unknown) => {
+          logger.warn("[browser-use] 还原预览源文件失败", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
     });
   }, [browserState.isReady, platform, runWebviewAction, webview]);
 

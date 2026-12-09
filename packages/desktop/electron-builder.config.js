@@ -324,7 +324,6 @@ function runAsarCommand(args) {
   });
 }
 
-
 function runAsarCommandAndReadStdout(args) {
   return runCommandAndReadStdout(process.execPath, [asarCliPath, ...args], {
     cwd: import.meta.dirname,

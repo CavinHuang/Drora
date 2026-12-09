@@ -350,7 +350,7 @@ export function handleDeepLink(
     const targetWindow = options.resolveApplicationWindow
       ? options.resolveApplicationWindow()
       : (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null);
-    // drora://workspace/open 来自浏览器/IM 等外部应用，不能等同于用户在
+    // zcode://workspace/open 来自浏览器/IM 等外部应用，不能等同于用户在
     // Drora 内部选择目录；确认必须发生在 statSync 之前，避免项目配置被静默信任。
     if (
       !confirmExternalWorkspaceOpen(workspacePath, logger, targetWindow, options.confirmationCopy)
@@ -480,6 +480,8 @@ export function registerDeepLinkProtocol(
   // 与原版应用共存时同 scheme 最后注册者生效，这与原版行为一致。
   const schemes = ["zcode", "drora"];
 
+  // 外部 URL 必须位于 -- 后；否则 Windows 引号拆分可把 URL 内容变成 Electron 启动参数。
+  // Inspector 早于应用 JS 和单实例锁启动，不能依赖后续 handleDeepLink 校验拦截。
   if (process.defaultApp && process.argv.length >= 2) {
     const entry = resolve(process.argv[1]!);
     for (const scheme of schemes) {

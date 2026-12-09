@@ -186,4 +186,6 @@ Squirrel 的安装任务异步执行，失败经 `error` 事件迟到（实测 ~
 2. `test:auto-update-rollback-pending-smoke` 4 个场景全过，重复 10 次全过。
 3. `test:auto-update-ca-constraints-smoke` 34 / 34、`test:project-token-retry-after-smoke` 6 / 6、`test:auto-update-install-reentry-smoke` 通过，各重复 3 次全过。
    `test:installer-nsh-smoke` 只在 Windows 运行，本机跳过。
-4. 没有验证的部分：Windows 真机上的安装入口验签（原生查询器与 PowerShell 后备）、真实的 GitHub Release 升级。`auto-update-network-smoke.mjs` 在本机 macOS 上既有失败（`pss-sha256` 场景），与本次适配无关：它的输入本次合并没有改动，原因没有查实。
+4. 没有验证的部分：Windows 真机上的安装入口验签（原生查询器与 PowerShell 后备）、真实的 GitHub Release 升级。`auto-update-network-smoke.mjs` 在本机 macOS 上既有失败（`pss-sha256` 场景），与本次适配无关：它的输入自合并前 `d313c45bd` 逐字节未改，原因没有查实。
+5. 通道偏好在 GitHub 通道下的实际效果（S5 独立复核的提示，合并前就是这样）：设置里的「接收预览更新」（`receivePreviewUpdates`）只影响应用侧的通道分桶——跳过的版本按 stable / preview 分别记录、更新状态里显示的通道名、清单结果带的通道与期望不符时丢弃。GitHub provider 没有被设置 `allowPrerelease` 或 `channel`（全仓没有赋值处），electron-updater 6.8.10 的默认是只取正式版 Release，只有当前运行的版本自身带预发布段时才自动放开；所以这个开关现在不会让用户切到预览版。要支持真正的预览通道，需要在 provider 上接 `allowPrerelease` / `channel`，并用正式 Release 的元数据验收后再声明支持。本机的 generic 冒烟验证不了这一项。
+6. S5 返修（2026-12-09，第二轮独立复核后）：`autoUpdater.ts`、冒烟脚本与更新通道配置在返修里都没有改动，更新器冒烟没有重跑，沿用上面的结果。补齐的留档在 `out/upstream-v4.2/gates/S5/fix/`：`auto-update-network-smoke.mjs` 两次运行的 `result.json` 与离线复算（按冒烟同一组断言逐条复算，只有 `pss-sha256` 一条不符，34 个边界里其余 33 个一致）。判定为既有失败的依据是被测输入逐字节未改、Electron 版本未变；没有在合并前的提交上实跑。

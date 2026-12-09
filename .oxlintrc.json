@@ -196,7 +196,10 @@
         "src/tool/executor/call-runner.ts",
         "src/runtime/methods/compact-active.ts",
         "src/team/hub.ts",
-        "**/packages/ui/src/remote-connection-flow/index.ts"
+        "**/packages/ui/src/remote-connection-flow/index.ts",
+        // v4.2.0 合并（2026-12-09）：会话分享公开投影随上游增长到有效 806 行（物理 866 行），
+        // 超限部分是上游自己的代码；不为行数机械拆分上游文件，照既有先例降为只 warn。
+        "**/packages/services/src/conversation-share/conversationSharePublicProjection.ts"
       ],
       "rules": {
         "max-lines": ["warn", { "max": 800, "skipBlankLines": true, "skipComments": true }]

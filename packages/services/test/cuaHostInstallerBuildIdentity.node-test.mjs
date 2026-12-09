@@ -17,8 +17,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+// 上游 v4.2.0 删除了 services 侧的 cua-permission-broker/cuaHelperInstaller.ts
+// （createCanonicalCuaHelperInstaller 等 4 个导出），所有调用点改为直接使用闭源包出口
+// createCuaHelperInstaller；官方 4.2.0 发行包里 Helper 架构名归一已挪进包内校验器
+// （app.asar 内 canonicalizeCuaHelperArch），本用例随调用点改走同一出口。
+import { createCuaHelperInstaller } from "@drora/drora-cua/broker/server";
 import {
-  createCanonicalCuaHelperInstaller,
   readEmbeddedCuaHelperBuildIdentityFromEnv,
   DRORA_CUA_HELPER_EMBEDDED_BUILD_ID_ENV,
 } from "../src/node.ts";
@@ -53,7 +57,7 @@ test("readEmbeddedCuaHelperBuildIdentityFromEnv 解析并裁剪", () => {
 runIfStaged("注入随包真实 buildId → 安装校验通过", async () => {
   const home = mkdtempSync(join(tmpdir(), "cua-host-bid-"));
   try {
-    const installer = createCanonicalCuaHelperInstaller({
+    const installer = createCuaHelperInstaller({
       env: {
         ...process.env,
         NODE_ENV: "production",
@@ -80,7 +84,7 @@ runIfStaged("身份回落 WC 常量与自建 buildId 失配 → fail-closed（�
   try {
     // 模拟修复前形态：不注入 embeddedBuildId（期望回落 WC 官方 pipeline id），
     // 对一个 buildId=drora-* 的 bundled Helper 必然失配。
-    const installer = createCanonicalCuaHelperInstaller({
+    const installer = createCuaHelperInstaller({
       env: { ...process.env, NODE_ENV: "production", ZCODE_RUNTIME_ENV: "production", ZCODE_HOME: home },
       bundledAppPath: stagedHelperApp,
       embeddedBuildId: "drora-0.0.1",

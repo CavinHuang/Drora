@@ -70,6 +70,24 @@ flowchart LR
 - **S8 架构快照**：apply 前记录当前提交为 `S8_HEAD`；apply 后仅暂存快照以外已核对的 S8 变更，再运行下方命令，由 finish 暂存生成物。
 - **段外责任**：各段为跨段依赖而提前落位的路径，登记在对应 `allowlists/<段号>.txt`，并在本规格实施记录里写明责任块。
 
+### 段外路径登记
+
+| 段 | 路径 | 责任块 |
+| --- | --- | --- |
+| S1 | `packages/services/test/cuaHostInstallerBuildIdentity.node-test.mjs` | D7：路线 A 回归测试是上游已删导出的消费方，随上游调用点改走 `createCuaHelperInstaller`，断言不变。 |
+| S1 | `.oxlintrc.json` | 上游 `conversationSharePublicProjection.ts` 增长到有效 806 行，超过根配置 `max-lines` 800。按既有先例降为只 warn，不拆上游文件，不调上限。 |
+| S1 | `specs/upstream-v4.2.0-migration.md`、`specs/drora-divergence-ledger.md` | 本规格实施记录与台账 108、109。 |
+
+### 跨段倾斜台账（终段必须清零）
+
+上游是单个整包同步提交，切段后「上游改了导出，消费方的上游适配排在后面的段」是预期现象。口径：每段取完整 typecheck 报错清单（`tsc -b` 的输出，加根命令 `&&` 链后半截三条单独执行）逐条归段；本段范围与合并清单之外必须为 0，落在之后各段的条数记入下表。后续段落位后相应条数必须减少，终段全量 `pnpm typecheck` 退出码 0。
+
+| 时点 | 合计 | S4 | S5 | S6 | S7 | 本段或清单外 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| S1 收口 | 36 | 2 | 8 | 23 | 3 | 0 |
+
+S1 收口时的成因：S4 是 CLI bootstrap 的 `subagents.ts` 与 `contract.example.ts` 缺 S1 在 shared 新增的必填字段 `builtInModelInheritParent`。S5 是 `desktopCuaHelperInstaller.ts` 仍引用上游已删的 services 包装层（D7）、`host/index.ts` 的 `quitBlockerReporter` 改名 `worktreeActivityReporter`、两处按九语种 Record 的本地化文案缺新语种。S6 是新语种与 `google-*` 接口格式的 Record 缺键、`CONVERSATION_SELECTION_MAX_COUNT` 被上游删除（选择数量上限取消）、受管 worktree 契约拆分后的类型与服务方法面、会话分享错误码与 `source-server-release-dns-failed`。S7 是 E2E helper 的 `apiFormat` 联合类型与缺省返回。
+
 ```bash
 # S8 已暂存审过的变更后重生成
 node scripts/upstream/regenerate-architecture-snapshot.mjs --upstream 82a618d43 \
@@ -83,12 +101,13 @@ node scripts/upstream/golden-compare.mjs --tree "$RUN/theirs-transformed" --ours
 
 | 编号 | 裁定 | 落点 |
 | --- | --- | --- |
-| D1 | 对齐基线改为官方 4.2.0（2026-12-09 用户裁定）。CUA 闭源件在 4.0.0→4.2.0 之间代码未变：macOS 原生插件 37 节逐节相同、Helper SEA 163 模块仅入口模块不同、node-repl-host `server.js` 的 72 个 `zcode-cua` 模块仅 `dist/index.js` 不同；Windows x64 / arm64 原生插件 `.text` 与全部功能数据相同（`.rdata` 只差构建时间戳与 PDB GUID），`windows-helper.js` 逐字节相同。差异只有版本与构建标识。 | 不属本次合并的施工面。CUA 参照重钉、Helper 版本标识跟随由 CUA 对齐战役在合并后处理；在途的 S1 工具链停在 `wip/cua-s1-rework-400`（`275e1c01c`），合并后接回并把钉值换成 4.2.0。 |
+| D1 | 对齐基线改为官方 4.2.0（2026-12-09 用户裁定）。已比对且代码未变的闭源发行件有五件：macOS 原生插件（37 节逐节相同）、Helper SEA（163 模块仅入口模块不同）、node-repl-host `server.js`（72 个 `zcode-cua` 模块仅 `dist/index.js` 不同）、Windows x64 / arm64 原生插件（`.text` 与全部功能数据相同，`.rdata` 只差构建时间戳与 PDB GUID）、`windows-helper.js`（逐字节相同）。这五件的差异只有版本与构建标识。桌面宿主 bundle（`app.asar` 内）的 CUA 宿主库不在已比对范围内，且已确认有变化，见 D7。 | 不属本次合并的施工面。CUA 参照重钉、Helper 版本标识跟随由 CUA 对齐战役在合并后处理；在途的 S1 工具链停在 `wip/cua-s1-rework-400`（`275e1c01c`），合并后接回并把钉值换成 4.2.0。 |
 | D2 | 上游删除 `apps/drora-cli/packages/bootstrap/tests/dynamic-workflow-run-service-fixture.ts`，本仓有 11 行分叉。 | S4：合并后无人引用即跟随删除；有引用则保留并登记。 |
 | D3 | 发行通道保留 GitHub 更新源（台账既有裁定）。 | S5：以上游 v4.2.0 更新器为基准补回接线，冒烟同步。 |
 | D4 | CUA 路线 A 分发 profile 与数据根路由保留。 | S5：`desktopCuaHelperInstaller.ts` 取上游入口结构，补回三项接线；services 侧 `cuaHelperInstaller.ts` 随上游删除，消费方改走上游新入口。 |
 | D5 | 多标签侧栏等自研 UI 接线按台账保留。 | S6：上游侧栏结构为底补回。 |
 | D6 | 四件逐字区生成物 keep-ours 后重跑；架构快照由生成器重生成。 | S8。 |
+| D7 | 官方 4.2.0 把 Helper 架构名归一挪进闭源校验器 `verifyCuaHelperBundle`（新增 `canonicalizeCuaHelperArch`，架构校验由 `includes` 改为归一后比对）；上游开源随之删除等价的 services 包装层 `cua-permission-broker/cuaHelperInstaller.ts`，全部调用点改用闭源包出口 `createCuaHelperInstaller`。只跟随开源侧的删除，本仓还原稿（仍是 4.0.0 形态，校验器不归一）会让 Intel mac 的 Helper（Mach-O 读出 `x86_64`，期望 `x64`）校验失败。 | S1：消费方改走新出口（路线 A 回归测试）。S5：桌面安装器随上游去掉包装层并补回路线 A 三项接线。紧跟 S1 的缝合提交把本仓还原的 `helperVerifier` 同步为官方 4.2.0 形态并附发行包证据；宿主库其余部分对 4.2.0 的逐声明重核由 CUA 对齐战役在合并后完成（台账 109）。 |
 
 ## 6. 契约字面量对账框架
 
@@ -120,3 +139,4 @@ node scripts/upstream/golden-compare.mjs --tree "$RUN/theirs-transformed" --ours
 | 段 | 实测及证据 |
 | --- | --- |
 | S0 | 2026-12-09。Node v24.14.0、pnpm 10.33.2。段驱动参数化：运行配置路径由 `UPSTREAM_RUN_CONFIG` 指定，提交说明的版本区间取配置里的 `LABEL`；引擎回归 48/48（架构准入 13、台账应用 10、S0 引擎 25）。两棵变换树 19355 / 19604 文件。初次预演覆盖 1316，漏分段与映射碰撞均为 0，预演 stderr 0 行。合并前黄金对照（变换后的 v4.2.0 树 × `d313c45bd`）：SAME 17940、DIFF 1388、UPSTREAM-ONLY 276、DRORA-ONLY 7963，等价率 65.08%。合并前基线：根与 CLI frozen 安装、11 条前置构建全部退出码 0；CLI 测试 18 个包 6 条既有失败（见 §4 验收口径），node 单测基线日志留档。 |
+| S1 | 2026-12-09。apply 145 条：取上游 111、新增 16、干净合并 16、删除 2，冲突 0、决策 0。保全核对：我方有分叉且被改动的 16 个文件，我方相对变换基线新增的 654 行合并后全部在位；我方删除的 39 行无一被带回。段门：根锁与 CLI 锁 frozen 安装退出码 0；`pnpm lint` 退出码 0，诊断与合并前基线逐条做差（告警 711 → 712、错误 0 → 0），唯一新增是本段登记的 max-lines 降级条目，另 4 条只是既有降级文件的行数文案随上游变化，`react-hooks` 两规则无新增；`pnpm architecture:check` 退出码 0；11 条前置构建退出码全 0；`pnpm test:drora` 248 个文件 1714 条用例通过，既有跳过 2 个文件 9 条；node 单测 469 项，pass 460、fail 6、skipped 3，与合并前基线逐条相同，新增失败 0（路线 A 回归测试改走新出口后 4 条真实执行、0 跳过）。`pnpm typecheck` 退出码 2：完整清单 36 条，全部是跨段倾斜，本段范围 0、合并清单外 0，见「跨段倾斜台账」。 |

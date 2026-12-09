@@ -27,7 +27,7 @@ const app = await createDroraApp({
     toolAllowlist: [
       "Read",
       "ToolSearch",
-      "TaskOutput",
+      "TaskStop",
       "TodoRead",
       "DeferredToolCall",
       ...(options.recording ? [recordingTool] : []),

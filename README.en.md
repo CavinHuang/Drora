@@ -39,7 +39,9 @@ All artifacts are built from source by GitHub Actions; `SHA256SUMS.txt` provides
 
 ## Updates
 
-- **2026-11-23**: Updated to Drora v4.0.0.
+- **2026-12-07**: Updated to Drora v4.2.0.
+- 2026-12-07: Updated to Drora v4.1.2.
+- 2026-11-23: Updated to Drora v4.0.0.
 - 2026-11-12: Updated to Drora v3.18.2.
 - 2026-11-12: Updated to Drora v3.18.1.
 - 2026-11-11: Updated to Drora v3.18.0.

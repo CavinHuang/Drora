@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "inputHashEncoding": "UTF-8 with CRLF normalized to LF; notice and source snapshot hashes remain byte-exact",
   "scope": "Production dependency union across current workspace projects, copied source/assets and native tools; not a per-installer SBOM or a certification of all licensing obligations.",
-  "noticesSha256": "7d196a248ab547cb53a5a0da655254bfd6941f2f75845c5f2e6df9bbd3da3bbd",
+  "noticesSha256": "105eff8955c51ca45b9b419910f310a888f0dc3185f310d67e8c28187b2f9b07",
   "inputs": {
     ".agents/skills/agent-browser/references/authentication.md": "90508a47e92250ef28086740061c849d31e908a753f4ee4bc3fac5d73434aba9",
     ".agents/skills/agent-browser/references/commands.md": "f659f6fb905f6c1da7235d02aa7731748487707622ab5f775cbfeb9d16425a63",
@@ -790,10 +790,10 @@
     "docs/knip/docs/src/styles/theme-light.css": "e2e85900fd43b5b563f56b9ce7e2a09f07d7420a78e80f0133efffeb8fce2aa0",
     "docs/knip/docs/src/util/post.ts": "6d7c45bd29035a73f1b67d24524760c7e317f367d32216de2c9a240dda7a40d1",
     "docs/knip/docs/tsconfig.json": "662b1f10a5e572b49a45669e4be9ee46c22f987dcf277c204948777b367df1cd",
-    "package.json": "30b563b4591359fa22ab3bb4720c917b6de2b9579d6235c532f84d243be0637d",
+    "package.json": "dee1422e4a171c568b2facabde0f842ddffa11d13e6ec44e42d3f0fbfb6823d2",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
-    "packages/desktop/package.json": "9b403140969b6c0158db683fe61e2092698246ba2318ff91d7e060d46c9d6d2e",
+    "packages/desktop/package.json": "c7fbdebe04af799890cd8ce531a60ec51ccbc7f6b359455c4a87e77ad688c65b",
     "packages/desktop/src/renderer/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
     "packages/desktop/src/renderer/public/material-icons/abap.svg": "1335bd7eb9a0ed49deb622330d680c2e97731726a7a5eee8e4f46dc1e5db4de4",
     "packages/desktop/src/renderer/public/material-icons/abc.svg": "d1a68020e8f020ef29dca5f94dc8613b7ae8fb5b212d8b1cc23b0f975ac7acda",
@@ -2006,8 +2006,8 @@
     "packages/ui/src/components/ai-elements/markdown-image.tsx": "3cbf53f67bab77b9a348ec6c333508cd1395737cb440b19461507d81596cbeda",
     "packages/ui/src/components/ai-elements/markdown-list.tsx": "ecf50ad4f48cd460ddcf90db7b463671f915d8c22c7cb8e7760ff3b02282c7f1",
     "packages/ui/src/components/ai-elements/markdown-table.tsx": "056ad5ee5a79f53ef9457f969105ca12ac5a5e71ee3b2319cfd44218cb593f75",
-    "packages/ui/src/components/ai-elements/mermaid-block.tsx": "fa80c75e3b545274b1478f39d8e7613c9b956fc60908fa91deec30146178f6f2",
-    "packages/ui/src/components/ai-elements/message.tsx": "5bce3d27208bf0b0766538f29ecbd6c0d70431bc2a6dbee4ee20ac0a782640fa",
+    "packages/ui/src/components/ai-elements/mermaid-block.tsx": "b2c17651e8baecd03292cb30e88a634e15c243e855244be7d41bbf33ef69c5e9",
+    "packages/ui/src/components/ai-elements/message.tsx": "a60eaad7ad63488b561cff12268c97c9f26fd7297cce09f70e34241cdc1fad8a",
     "packages/ui/src/components/ai-elements/mic-selector.tsx": "e6249c6380a9aa768a411b7fc05e57388b7dc8a6e2afae687250d33ce9bb54db",
     "packages/ui/src/components/ai-elements/model-selector.tsx": "745414195be63160ab61efadc8352c2c6a28d3ba53107896c146a499c0847b99",
     "packages/ui/src/components/ai-elements/node.tsx": "1724efd654884669979afda4e433d0c629f6ee0ecd6ade48c2947316844e849f",
@@ -2051,24 +2051,25 @@
     "packages/ui/src/components/ui/carousel.tsx": "fa1b2536dddfde5cbe3803049bf5b6c5001ae0bbc06c0b0e08baf366685890e4",
     "packages/ui/src/components/ui/chart.tsx": "272efec5aa60d34665104b45341d9f2b8cad4480070bca91e9d5409713b6fecd",
     "packages/ui/src/components/ui/checkbox.tsx": "5b3cb5612ed7654218e1cdd86fc41c7b490475721948d50a603996133245bace",
-    "packages/ui/src/components/ui/code-viewer.tsx": "70b2e628c10103873ea118f1a8599f0626623df2dd2149ea5ae5b72717feb7dd",
+    "packages/ui/src/components/ui/code-viewer.tsx": "f6df3340a34799c4f738a1504441f147c50d840b5160a28970984c275de4b555",
     "packages/ui/src/components/ui/collapsible.tsx": "de5d260ee1a27086c5b4998029aa857b1445cdade9ec4c3f77d9fa370242fcef",
     "packages/ui/src/components/ui/command.tsx": "7c754bc80704163ce505d08d961a5a4b3e57107e7d53ea319483a896d448cbdb",
-    "packages/ui/src/components/ui/context-menu.tsx": "3820461fd68ca7a345fc919ab356bdefbbead23abb3ac0f4e8d46898f7522a6f",
+    "packages/ui/src/components/ui/context-menu.tsx": "0424129160f29d6e7ad7c34731fab5ac57912928a76109873f4a5d09af1da990",
     "packages/ui/src/components/ui/dialog.tsx": "caf66f228480d6adf1110204952b27c85f25c905e7d147da5ab6500a9c626740",
     "packages/ui/src/components/ui/diff-viewer.tsx": "f02208b316e6dc4043ed1794455422bc74cdd521285fcac5a2c0d589c2eb9af2",
-    "packages/ui/src/components/ui/dropdown-menu.tsx": "61fb51b98cf76207dfe5e86e6baf6e2d5ef0f77698377b2c332066a4b9e2da60",
+    "packages/ui/src/components/ui/dropdown-menu.tsx": "eecb543369d7b726682bf0ef0eb6193fa5cd404e7010c984271a487a93492da6",
     "packages/ui/src/components/ui/DroraAboutLogo.tsx": "9e0601e02d16653a140b24342cf40c8651996e73b853833551811a0877642d1a",
     "packages/ui/src/components/ui/flip-metric-value.tsx": "ce2d6cf063003e1023191b0fa4e3eb9b365e04a14eb0d498b897326600bf4071",
     "packages/ui/src/components/ui/floating-particles.tsx": "88250e9104721c35f6119e9ffadac4c9795c798976cf06c0e4f4e584e8195fd2",
     "packages/ui/src/components/ui/GlmMonochromeIcon.tsx": "9e3fc08944f4695bfa10c6f061aa311d6624d2c2324f1859d2590f7e7d16255a",
     "packages/ui/src/components/ui/highlighted-lightweight-diff-preview.tsx": "c04bb6009683ab74cb72ff8f1e1157ffbdd06be4a46dc3c725c63e0bc43fea72",
-    "packages/ui/src/components/ui/hover-card.tsx": "d202699fb339c78ba96d4ca1816ba8e46d6b27dc1963f441cdafa0155ce5e804",
+    "packages/ui/src/components/ui/hover-card.tsx": "a8faaffac59c9270aa388841321fc72eb3c79d46f7b7df2e1cd338f5bb6a5c27",
     "packages/ui/src/components/ui/input-group.tsx": "72e8c0775e55525efe49dfa42ecba7b9244836a78c31be0dd576d52640d4c3c9",
     "packages/ui/src/components/ui/input.tsx": "946d37bdf07c81e70ad13242b904c27618d5d09f7c17a74f6b6c8cb613fa93dc",
     "packages/ui/src/components/ui/kbd.tsx": "f8bd1d5a51f991d60781f62a8bd7f1db06a237f2a7a7bb39f0127bd1ba067066",
     "packages/ui/src/components/ui/label.tsx": "717bd1167a7c8c136abfe0b3e23e8cfcb38abbe51b04c74d6d01ba1ea0b53fa5",
     "packages/ui/src/components/ui/lightweight-diff-preview.tsx": "582d3bda0fe02ac55d26b51b7a62cc0251817bc09bb1010f6a67714560506c21",
+    "packages/ui/src/components/ui/menuLayoutShiftGuard.ts": "d0b8521ea71a6f5d0c4fc691f62d852958e3d52ec4267345cdef7915e5e0ab8e",
     "packages/ui/src/components/ui/pdf-viewer.tsx": "19ba82ab97a84599bb99178de85a4d5c6a89da6924ba55a0dc14f33286187fdc",
     "packages/ui/src/components/ui/popover.tsx": "e23c9238865ba7e85965ebed89e7328cfbdbbdcc2264156c775d51e9e264b484",
     "packages/ui/src/components/ui/pptx-preview-viewer.tsx": "36cbf4b2a582ded090262aebc9032e988ed795f0b503b7d86d5d9e637bee4495",
@@ -2090,7 +2091,7 @@
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
     "packages/ui/src/lib/builtinSkillI18n.ts": "d4b7160966a0bea99dbcb124fea0c96a6d6e1d30806bb05526958e0c4ea4100e",
-    "packages/ui/src/styles.css": "332b5a8198601372246093f37bf3e5e8c92b2908bf8ee68ee2577d112ff9a4e1",
+    "packages/ui/src/styles.css": "74481392d0a63e6aaa0bac8065b3da8f94b88bf03531de1963490a0081c79ab9",
     "packages/web-share/package.json": "16238ea4fc4d01a9d7576d18a59c7d76b914aa2dc3708280cf33efb2e75eed72",
     "packages/web/package.json": "0c6f34424d9342703c12209348b5eaecd281f1c2fed7a7974ba0382f4c52eee3",
     "packages/web/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
@@ -3248,9 +3249,10 @@
     "patches/@extend-ai__react-xlsx@0.16.0.patch": "b2fc5fcfa1aab1271d20fd539d2a367f06aac08a191425885cf8f1125b7c6bc8",
     "patches/@radix-ui__react-collapsible@1.1.12.patch": "4b7b3781f603e111bb33aef9c4b1694ac9bacd3dff47692606de9876d4631164",
     "patches/@radix-ui__react-menu@2.1.16.patch": "4b05eae73074149ac453ee047d9f48707df7d5c9ddedeab8d514f9b9fa097a6c",
+    "patches/chokidar@4.0.3.patch": "f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807",
     "patches/vitest@4.1.7.patch": "11fdb66aa985e1d77e68752deeb7c1130ae33c9a4e2968f23aae8adaf8bc9ba0",
     "patches/wdio-electron-service@9.2.1.patch": "52481dae5e76772fcb8c2a9ff42feb3d0e1478e28815a4b975c81b9287e3385f",
-    "pnpm-lock.yaml": "82bd0eaeac31eeeba68ec9a656f883d68dafa1b730dfc073080f8a8dd26bd212",
+    "pnpm-lock.yaml": "e5a1c19dfaf5a6b69c629debeef18da45250f63d5e6fe249e949da74f45814b6",
     "pnpm-workspace.yaml": "8bfb73cdcbc2eb794c621e0dbb69a7716fe9022322195480989ed72671b5d733",
     "scripts/license-texts/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "scripts/native-search-tools-config.mjs": "f0a9b98cf7cc00b099b52204d65134c599f0f44224b2958b9294acc616c72a16",
@@ -19346,7 +19348,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/code-viewer.tsx",
-          "sha256": "70b2e628c10103873ea118f1a8599f0626623df2dd2149ea5ae5b72717feb7dd"
+          "sha256": "f6df3340a34799c4f738a1504441f147c50d840b5160a28970984c275de4b555"
         },
         {
           "file": "packages/ui/src/components/ui/collapsible.tsx",
@@ -19358,7 +19360,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/context-menu.tsx",
-          "sha256": "3820461fd68ca7a345fc919ab356bdefbbead23abb3ac0f4e8d46898f7522a6f"
+          "sha256": "0424129160f29d6e7ad7c34731fab5ac57912928a76109873f4a5d09af1da990"
         },
         {
           "file": "packages/ui/src/components/ui/dialog.tsx",
@@ -19370,7 +19372,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/dropdown-menu.tsx",
-          "sha256": "61fb51b98cf76207dfe5e86e6baf6e2d5ef0f77698377b2c332066a4b9e2da60"
+          "sha256": "eecb543369d7b726682bf0ef0eb6193fa5cd404e7010c984271a487a93492da6"
         },
         {
           "file": "packages/ui/src/components/ui/flip-metric-value.tsx",
@@ -19386,7 +19388,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/hover-card.tsx",
-          "sha256": "d202699fb339c78ba96d4ca1816ba8e46d6b27dc1963f441cdafa0155ce5e804"
+          "sha256": "a8faaffac59c9270aa388841321fc72eb3c79d46f7b7df2e1cd338f5bb6a5c27"
         },
         {
           "file": "packages/ui/src/components/ui/input-group.tsx",
@@ -19407,6 +19409,10 @@
         {
           "file": "packages/ui/src/components/ui/lightweight-diff-preview.tsx",
           "sha256": "582d3bda0fe02ac55d26b51b7a62cc0251817bc09bb1010f6a67714560506c21"
+        },
+        {
+          "file": "packages/ui/src/components/ui/menuLayoutShiftGuard.ts",
+          "sha256": "d0b8521ea71a6f5d0c4fc691f62d852958e3d52ec4267345cdef7915e5e0ab8e"
         },
         {
           "file": "packages/ui/src/components/ui/pdf-viewer.tsx",
@@ -19486,7 +19492,7 @@
         },
         {
           "file": "packages/ui/src/styles.css",
-          "sha256": "332b5a8198601372246093f37bf3e5e8c92b2908bf8ee68ee2577d112ff9a4e1"
+          "sha256": "74481392d0a63e6aaa0bac8065b3da8f94b88bf03531de1963490a0081c79ab9"
         }
       ]
     },
@@ -19760,11 +19766,11 @@
         },
         {
           "file": "packages/ui/src/components/ai-elements/mermaid-block.tsx",
-          "sha256": "fa80c75e3b545274b1478f39d8e7613c9b956fc60908fa91deec30146178f6f2"
+          "sha256": "b2c17651e8baecd03292cb30e88a634e15c243e855244be7d41bbf33ef69c5e9"
         },
         {
           "file": "packages/ui/src/components/ai-elements/message.tsx",
-          "sha256": "5bce3d27208bf0b0766538f29ecbd6c0d70431bc2a6dbee4ee20ac0a782640fa"
+          "sha256": "a60eaad7ad63488b561cff12268c97c9f26fd7297cce09f70e34241cdc1fad8a"
         },
         {
           "file": "packages/ui/src/components/ai-elements/mic-selector.tsx",
@@ -33263,6 +33269,11 @@
       "package": "@radix-ui/react-menu@2.1.16",
       "file": "patches/@radix-ui__react-menu@2.1.16.patch",
       "sha256": "4b05eae73074149ac453ee047d9f48707df7d5c9ddedeab8d514f9b9fa097a6c"
+    },
+    {
+      "package": "chokidar@4.0.3",
+      "file": "patches/chokidar@4.0.3.patch",
+      "sha256": "f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807"
     }
   ],
   "exceptions": [

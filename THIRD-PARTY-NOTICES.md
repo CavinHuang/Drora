@@ -2366,6 +2366,8 @@ Electron/Chromium target-specific notices are shipped separately under Resources
 
 - @radix-ui/react-menu@2.1.16: modified by Drora; the changes are recorded in patches/@radix-ui__react-menu@2.1.16.patch in the source repository.
 
+- chokidar@4.0.3: modified by Drora; the changes are recorded in patches/chokidar@4.0.3.patch in the source repository.
+
 ## License and NOTICE texts
 
 ### Notice 6ed4f049cce59e05197d585bdf8a39980b45d546d6ea718ee344555f3a867c3a

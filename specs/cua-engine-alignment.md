@@ -297,8 +297,9 @@ R3 是压缩产物，不能逐 token 对照；`tools/parity-host-r3.mjs`（`pnpm
 ### 8.2 官方事实（R1，逐行差分）
 
 node-repl-host 0.7.2 的 `dist/mcp/server.js`（5,081,055 字节，sha256
-`014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0`）相对 0.7.1：72 个 `zcode-cua` 模块里 71 个相同，只有内嵌的引擎
-`packages/zcode-cua/dist/index.js` 不同，共 10 个变更块、+53 / −35 行。
+`014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0`）相对 0.7.1：按横幅切出的 `packages/zcode-cua/dist/` 模块有 77 段、70 个路径，逐路径比对 67 个路径（74 段）逐字节相同；不同的 3 个路径里
+只有内嵌的引擎 `packages/zcode-cua/dist/index.js` 是 CUA 引擎自身的变化（共 10 个变更块、+53 / −35 行），另两个差在切到段尾的
+node-repl-host 产品代码，不是 CUA 模块的变化。
 
 | 变化 | 0.7.2 bundle 行号 | 本仓落点 |
 | --- | --- | --- |
@@ -312,7 +313,7 @@ node-repl-host 0.7.2 的 `dist/mcp/server.js`（5,081,055 字节，sha256
 | 打包噪声：`socketPath` 模块块整体后移到 `helperErrors` 之后（原文不变）、`BrokerClient` 之前补 `init_helperErrors()`、esbuild 标识符后缀重排（`error622`） | — | 无需落位（本仓是未打包的 ESM 源） |
 
 桌面宿主 bundle（`app.asar`，sha256 `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b`）是同一形态：压缩后的
-`i(_0,"canonicalizeCuaHelperArch")` 出现 2 处（字节偏移 318397024、320236133），校验写作
+`i(_0,"canonicalizeCuaHelperArch")` 出现 2 处（注解起点字节偏移 318397298、320236404；初稿写成了 `readExecutableArchs` 的命中位置 318397024、320236133，已更正），校验写作
 `if(!c.some(l=>_0(l)===t.arch))`；`createCanonicalCuaHelperInstaller` 出现 0 处。
 
 ### 8.3 本仓改动

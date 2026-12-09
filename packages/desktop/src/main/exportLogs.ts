@@ -1461,6 +1461,7 @@ export async function createFeedbackLogArchiveFromExportLogs(
       {
         directory: join(getDroraCliDir(), "rollout"),
         archivePrefix: ".drora/cli/rollout",
+        contentPolicy: "model-io",
       },
       {
         directory: getCuaHelperRunDir(),

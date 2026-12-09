@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # 在集成工作区根目录运行：bash scripts/upstream/stage-driver.sh <preview|apply|conflicts|finish> <S1..S9>
+# 运行配置的位置可由 UPSTREAM_RUN_CONFIG 指定（缺省沿用 v4.0.0 轮的位置）；每轮同步各用一个运行目录，
+# 提交说明里的版本区间取配置里的 LABEL（缺省不带）。
 set -euo pipefail
 export GIT_OPTIONAL_LOCKS=0 LC_ALL=C
 
@@ -11,8 +13,9 @@ if [[ $# != 2 || ! "$mode" =~ ^(preview|apply|conflicts|finish)$ || ! "$seg" =~ 
 fi
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
-source out/upstream-v4/run/config.env
+source "${UPSTREAM_RUN_CONFIG:-out/upstream-v4/run/config.env}"
 : "${BASE:?}" "${TARGET:?}" "${OURS:?}" "${W:?}" "${RUN:?}"
+label=${LABEL:-}
 cd "$W"
 root=$(git rev-parse --show-toplevel)
 [[ $(pwd -P) == "$(cd "$root" && pwd -P)" ]] || { echo "W 必须指向工作区根目录" >&2; exit 1; }
@@ -133,7 +136,7 @@ case "$mode" in
     if git diff --cached --quiet; then
       echo "[$seg] 无暂存改动，跳过提交"
     else
-      git commit -m "feat(upstream): $seg 段合并（v3.18.2→v4.0.0）"
+      git commit -m "feat(upstream): ${seg} 段合并${label:+（${label}）}"
     fi
     require_clean
     ;;

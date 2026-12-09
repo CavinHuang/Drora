@@ -1,0 +1,66 @@
+{
+  "target": "82a618d43",
+  "base": "a4b444514",
+  "ours": "d313c45bd",
+  "touched": 1316,
+  "segments": {
+    "S1": {
+      "clean-merge": 16,
+      "take-theirs": 111,
+      "delete": 2,
+      "new": 16
+    },
+    "S2": {
+      "delete": 1,
+      "take-theirs": 1
+    },
+    "S4": {
+      "take-theirs": 300,
+      "new": 30,
+      "clean-merge": 40,
+      "delete": 15,
+      "conflict": 6,
+      "delete-decision": 1
+    },
+    "S5": {
+      "take-theirs": 35,
+      "conflict": 6,
+      "clean-merge": 7,
+      "new": 32
+    },
+    "S6": {
+      "conflict": 8,
+      "clean-merge": 22,
+      "take-theirs": 168,
+      "new": 37,
+      "delete": 2
+    },
+    "S7": {
+      "take-theirs": 157,
+      "conflict": 1,
+      "new": 127,
+      "clean-merge": 2
+    },
+    "S8": {
+      "new": 28,
+      "clean-merge": 9,
+      "zone-decision": 4,
+      "take-theirs": 129,
+      "conflict": 3
+    }
+  },
+  "totals": {
+    "new": 270,
+    "clean-merge": 96,
+    "zone-decision": 4,
+    "take-theirs": 901,
+    "delete": 20,
+    "conflict": 24,
+    "delete-decision": 1
+  },
+  "statusTotals": {
+    "A": 270,
+    "M": 1025,
+    "D": 21
+  }
+}

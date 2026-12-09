@@ -512,6 +512,56 @@ test("分段驱动校验预演、决策、冲突及暂存范围后提交", (t) =
   assert.equal(f.git("status", "--porcelain"), "");
 });
 
+test("分段驱动的运行目录与提交说明标签由配置决定", (t) => {
+  const f = fixture(t);
+  initRepository(f);
+  f.write(".gitignore", "/out/\n");
+  f.write("file.txt", "base\n");
+  // S1 收口固定做频道键重复检查，夹具里要有被检查的文件。
+  f.write("packages/shared/src/channels.ts", 'export const Channels = {\r\n  key: "one",\r\n};\r\n');
+  const base = f.commit("base");
+  f.write("file.txt", "theirs\n");
+  const target = f.commit("target");
+  f.git("checkout", "-q", "--detach", base);
+  f.write("ours-only.txt", "drora\n");
+  const ours = f.commit("ours");
+  // 本轮同步自己的运行目录：不落在上一轮的 out/upstream-v4/run。
+  const run = "out/upstream-v4.2/run";
+  const runPath = f.file(run);
+  f.write(
+    `${run}/config.env`,
+    `BASE=${base}\nTARGET=${target}\nOURS=${ours}\nW='${f.file(".")}'\nRUN='${runPath}'\nLABEL='v4.0.0→v4.2.0'\n`,
+  );
+  f.write(`${run}/03-segment-rules.json`, '{"segments":[{"id":"S1","prefixes":["file.txt"]}]}');
+  for (const [dir, ref] of [
+    ["base-transformed", base],
+    ["theirs-transformed", target],
+  ]) {
+    ok(f.node("transform-upstream-tree.mjs", "--ref", ref, "--out", `${run}/${dir}`));
+  }
+  const driver = (mode) =>
+    spawnSync("bash", [path.join(tools, "stage-driver.sh"), mode, "S1"], {
+      cwd: f.file("."),
+      encoding: "utf8",
+      env: { ...process.env, UPSTREAM_RUN_CONFIG: `${run}/config.env` },
+    });
+  ok(driver("preview"));
+  ok(driver("apply"));
+  ok(driver("finish"));
+  assert.equal(f.git("log", "-1", "--format=%s"), "feat(upstream): S1 段合并（v4.0.0→v4.2.0）");
+  assert.equal(fs.readFileSync(f.file("file.txt"), "utf8"), "theirs\n");
+  assert.equal(fs.existsSync(f.file("out/upstream-v4")), false);
+  assert.equal(f.git("status", "--porcelain"), "");
+  // 不给 UPSTREAM_RUN_CONFIG 时仍读缺省位置；缺省位置没有配置就明确失败，不静默换目录。
+  const missing = spawnSync("bash", [path.join(tools, "stage-driver.sh"), "preview", "S1"], {
+    cwd: f.file("."),
+    encoding: "utf8",
+    env: { ...process.env, UPSTREAM_RUN_CONFIG: "" },
+  });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /out\/upstream-v4\/run\/config\.env/);
+});
+
 for (const scenario of ["已暂存删除", "孤立冲突分隔线"]) {
   test(`finish 处理${scenario}`, (t) => {
     const f = fixture(t);

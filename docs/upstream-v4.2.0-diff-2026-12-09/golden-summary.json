@@ -1,0 +1,74 @@
+{
+  "tree": "theirs-transformed (82a618d43)",
+  "ours": "d313c45bd",
+  "upstreamTreeFiles": 19604,
+  "oursFiles": 27291,
+  "universe": 27567,
+  "SAME": 17940,
+  "DIFF": 1388,
+  "UPSTREAM-ONLY": 276,
+  "DRORA-ONLY": 7963,
+  "equivalenceRate": "65.08%",
+  "DIFFByAreaTop": [
+    [
+      "apps/drora-cli",
+      492
+    ],
+    [
+      "packages/ui",
+      240
+    ],
+    [
+      "packages/desktop",
+      229
+    ],
+    [
+      "packages/services",
+      73
+    ],
+    [
+      "packages/shared",
+      72
+    ],
+    [
+      "docs/testing",
+      28
+    ],
+    [
+      "docs/ui",
+      22
+    ],
+    [
+      "packages/zcode-cua",
+      20
+    ],
+    [
+      "packages/web",
+      15
+    ],
+    [
+      "docs/desktop",
+      12
+    ],
+    [
+      "public/logo",
+      11
+    ],
+    [
+      "packages/drora-server-cli",
+      8
+    ],
+    [
+      "docs/builtin-provider-maintenance",
+      7
+    ],
+    [
+      "docs/browser-use",
+      6
+    ],
+    [
+      "docs/chat",
+      6
+    ]
+  ]
+}

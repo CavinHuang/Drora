@@ -2475,7 +2475,18 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **本地门禁**：`node --test packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs` 4/4 PASS；`verify-mac-alignment.mjs --static-only` 5/5 PASS；`pnpm typecheck` 0；`pnpm lint` 0 错误（711 既有警告）；`pnpm architecture:check --changed` 0/0；`pnpm verify:pre-push` 0。
 - **CI 实证**（候选 `eb8ee14af07414f2c535dc56011652266d97a426`，run **`48156216994`**，落盘 `out/cua-native-alignment/e2e-evidence/S1/eb8ee14a/ci/run.json`）：**5 个 CUA 作业全部 success**（`Win32 addon rebuild + parity (x64)` 实跑新接入的 `s1-gates-and-parity.node-test.mjs` 与 IPC shutdown `exit.code === 0` 断言通过；`Win32 addon rebuild + parity (arm64)`、`CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)` 全绿）；4 个非 CUA 作业维持既有红，不称「CI 全绿」。S1 至此收口，下一步进入 **S2a（Windows 原生源码全量修复）**。
 
+## 台账 108：上游 ZCode v4.2.0 合并（v4.0.0→v4.2.0）与 CUA 对齐基线改向 4.2.0（2026-12-09 登记）
 
-
-
-
+- **起因与裁定**：本机官方 ZCode 于 2026-12-07 自动升级到 4.2.0，多个验收工具的缺省参照指向 `/Applications/ZCode.app` 而漂移。用户 2026-12-09 裁定（原话）「直接用最新的，并且上游的zcode开源版本已经更新了4.2.0」——**CUA 原生插件对齐基线由官方 4.0.0 改为 4.2.0**；顺序按既有规矩「先合并上游再谈对齐」。
+- **上游事实**：`upstream/main` = `82a618d43`（2026-12-07，「chore: sync ZCode source v4.2.0」，整包同步单提交，1315 文件 +137,744/−14,719；没有 v4.1.x 独立提交与 v4.1 / v4.2 标签）。`a4b444514` 已是 main 祖先。上游增量里路径含 cua / computer-use 的只有 3 件（`desktopCuaHelperInstaller.ts`、services 侧 `cuaHelperInstaller.ts` 删除、一份文档）；`packages/zcode-cua` 两版树哈希相同，上游没有 `packages/zcode-cua-helper`。**CUA 的 v4.2.0 增量全部在闭源发行件里。**
+- **官方闭源件 4.0.0 → 4.2.0（逐节 / 逐模块 / 逐字节实测，代码未变）**：
+  - macOS `ax_native.node`：整件哈希 `cfb4cd98…` → `724caf2b…`，长度同为 1,088,928；37 个节逐节内容相同、导出符号集相同（152）、函数起始数相同（1146）；整件只差 1,462 字节且全部在节区之外（头部 / 签名区）。
+  - macOS Helper SEA：163 个模块 162 个逐字节相同，仅 `helper-sea-entry.js` 不同（版本 4.0.0 → 4.2.0、构建标识 `pipeline-347905-3bc8a247` → `pipeline-364708-f472766a`）。
+  - node-repl-host `dist/mcp/server.js`（0.7.1 → 0.7.2）：72 个 `zcode-cua` 模块 71 个相同，仅 `packages/zcode-cua/dist/index.js` 不同（版本常量）。
+  - Windows x64 / arm64 `ax_native.node`：`.text`（643,584 / 730,112 字节）、`.data`、`.pdata`、`.fptable`、`.rsrc`、`.reloc` 逐字节相同；导出（内部名 `ax_native.node`、N-API 7）、12 个常规导入 DLL 与 245 / 237 个 API、延迟导入 54 个 API、22 个 Worker、36 条 expects 全部相同；`.rdata` 只差 32 / 28 字节＝4 处构建时间戳（`0x6af592a4` → `0x6b166fe6`）＋ `RSDS` 后 16 字节的 PDB GUID。两版 Authenticode 均有效（映像摘要 x64 `6301df6e…` → `2b95a345…`，arm64 `178d26f9…` → `2f8e551e…`）。
+  - Windows `windows-helper.js`：两版逐字节相同（`4e7577a0…`），运行时清单 `packageVersion` 同为 0.6.6。
+  - 结论：**换基线到 4.2.0 只是重钉哈希与跟版本 / 构建标识，已有对齐结论不变。** 整件哈希：x64 `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c`、arm64 `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb`。
+- **参照物来源**：官方 Windows 更新源是版本化平台目录 `https://cdn-zcode.z.ai/zcode/electron/releases/4.2.0/windows-{x64,arm64}/latest.yml`（旧的 `/update/win/<arch>/latest-<arch>.yml` 已不存在）；安装包 SHA-512 与清单一致（x64 `996d06d8…`、arm64 `19a90728…`），持久副本在 `~/zcode-ref/official-4.2.0-win/`。
+- **在途工作的处置**：按 4.0.0 钉值做的 S1 工具链返修（PE / Mach-O 门禁与可归因自检、win97 与 parity 去假绿、官方参照登记表 `packages/zcode-cua/tools/official-reference.mjs`）不再往 main 落 4.0.0 钉值，停放在本地分支 `wip/cua-s1-rework-400`（`275e1c01c`，未推送、未评审）；合并后接回、钉值换成 4.2.0 再收尾。台账 107 的「S1 至此收口」一句不成立：第一轮有未完成项（见该分支提交说明），在本条收口前以本条为准。
+- **合并前基线的既有失败（`d313c45bd`，本机实测，不是合并引入）**：CLI 18 个包 6 条（adapters `builtin-mcs-search-wire` ×4；bootstrap `bundled-plugins-resilience` 与 `workflow-fault-matrix.retry` B1 W4 各 1 条，已登记的负载敏感用例）。node 单测 6 条，**全部是本机参照漂移造成**：5 条「与官方 4.0.0 发行包逐字面量对得上」（客户端签名、shared 策略层、UI 安全版、desktop main 安全版、CLI 重试模块）与 1 条 Helper 进程内还原校验，都读 `/Applications/ZCode.app`；CI 上没有官方应用，这些用例是跳过的。重钉 4.2.0 时一并处理。
+- **合并方案**：见 `specs/upstream-v4.2.0-migration.md`（S0 → S1 → S2 → S4 → S5 → S6 → S7 → S8 → 终段；S3、S9 本轮零变更）。差分三件套在 `docs/upstream-v4.2.0-diff-2026-12-09/`。初次预演：1316 路径全覆盖，取上游 901、新增 270、干净合并 96、冲突 24、删除 20、删除决策 1、保护区决策 4。

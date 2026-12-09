@@ -1,9 +1,3 @@
-import {
-  workspace,
-  requestResult,
-  attachSessionRuntimePreferencesResponder,
-  createShellRecordingFakeApp,
-} from "./drora-protocol-fixture.js";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -67,6 +61,7 @@ import {
   type LoggerFactory,
   type McpPort,
   type McpServerConfig,
+  type ExecutionShellSelection,
 } from "@drora/contracts";
 import { InMemoryWorkspaceHookPolicyProvider } from "@drora/core";
 import {
@@ -98,6 +93,11 @@ import type { DroraApp, DroraAppOptions } from "../src/app/types.js";
 import { answerReplyLanguageRequest } from "./helpers/fake-host-requests.js";
 import { createFakeApp } from "./helpers/fake-drora-app.js";
 import { createApiKeyProviderConfig } from "./provider-config-fixtures.js";
+
+const workspace = {
+  workspacePath: "/workspace/app",
+  workspaceKey: "/workspace/app",
+};
 
 function currentOnlyModelOption() {
   return {
@@ -4036,6 +4036,7 @@ describe("DroraProtocolAgentServer", () => {
                 },
               ],
               builtInModelSelectionOverrides: {},
+              builtInModelInheritParent: [],
               pluginAgentModelSelectionOverrides: {},
             },
           });
@@ -4409,6 +4410,62 @@ describe("DroraProtocolAgentServer", () => {
         source: "user-config",
       },
     ]);
+  });
+
+  it("does not initialize an unavailable configured integrated terminal shell as the effective snapshot", async () => {
+    const createdAppOptions: DroraAppOptions[] = [];
+    const shellInitializations: unknown[] = [];
+    const unavailablePath = "Z:\\Missing\\Git\\bin\\bash.exe";
+    const server = new DroraProtocolAgentServer({
+      createDroraApp: (options) =>
+        createShellRecordingFakeApp(options, shellInitializations, createdAppOptions),
+      cwd: workspace.workspacePath,
+      env: { PATH: "" },
+      platform: "win32",
+      version: "test-version",
+    });
+    attachSessionRuntimePreferencesResponder(server, (scope) => ({
+      nativeSearchEnhancementsEnabled: true,
+      ...(scope === "user-execution"
+        ? {
+            integratedTerminalShell: {
+              mode: "shell" as const,
+              dialect: "git-bash" as const,
+              id: `git-bash:${unavailablePath}`,
+              label: "Git Bash",
+              path: unavailablePath,
+            },
+          }
+        : {}),
+    }));
+
+    const created = droraSessionStateSnapshotSchema.parse(
+      await requestResult(server, {
+        id: 1,
+        method: droraProtocolMethods.sessionCreate,
+        params: {
+          workspace,
+        },
+      }),
+    );
+
+    await requestResult(server, {
+      id: 2,
+      method: droraProtocolMethods.sessionSend,
+      params: {
+        sessionId: created.session.sessionId,
+        inputId: "input_unavailable_shell",
+        content: "first prompt",
+      },
+    });
+
+    expect(createdAppOptions[0]?.runtimeConfig?.bashShellSelection).toBeUndefined();
+    expect(shellInitializations[0]).toMatchObject({
+      source: expect.not.stringMatching(/^user-config$/u),
+    });
+    expect((shellInitializations[0] as { path?: string } | undefined)?.path).not.toBe(
+      unavailablePath,
+    );
   });
 
   it("keeps an existing session on its first prompt shell when later sends carry a newer shell setting", async () => {
@@ -8138,6 +8195,14 @@ function messageTexts(
   );
 }
 
+async function requestResult(server: DroraProtocolAgentServer, message: DroraProtocolMessage) {
+  const response = await server.handleMessage(message);
+  if (!response || !("result" in response)) {
+    throw new Error(`Expected protocol success response: ${JSON.stringify(response)}`);
+  }
+  return response.result;
+}
+
 function setTestNotificationSink(
   server: DroraProtocolAgentServer,
   sink: Parameters<DroraProtocolAgentServer["setNotificationSink"]>[0],
@@ -8156,6 +8221,48 @@ function setTestNotificationSink(
     }
     sink(message);
   });
+}
+
+function attachSessionRuntimePreferencesResponder(
+  server: DroraProtocolAgentServer,
+  resolvePreferences: (scope: "runtime-materialization" | "user-execution") => {
+    nativeSearchEnhancementsEnabled: boolean;
+    toolSearchMode?: "auto" | "local" | "off";
+    totalTokensReminderEnabled?: boolean;
+    agentAlwaysBackgroundEnabled?: boolean;
+    memoryEnabled?: boolean;
+    subagentRuntimeConfigEnabled?: boolean;
+    modelContextBudgetStrategy?: "legacy" | "preflight-v1";
+    integratedTerminalShell?:
+      | {
+          mode: "auto";
+        }
+      | {
+          mode: "shell";
+          dialect: "git-bash" | "cmd";
+          id: string;
+          label: string;
+          path: string;
+        };
+  },
+): DroraProtocolMessage[] {
+  const requests: DroraProtocolMessage[] = [];
+  server.setNotificationSink((message) => {
+    if (answerReplyLanguageRequest(server, message)) return;
+    if (
+      "id" in message &&
+      message.method === droraProtocolMethods.sessionRequestRuntimePreferences
+    ) {
+      requests.push(message);
+      const scope = (message.params as { scope: "runtime-materialization" | "user-execution" })
+        .scope;
+      void server.handleMessage({
+        id: message.id,
+        result: resolvePreferences(scope),
+      });
+    }
+  });
+  return requests;
 }
 
 interface RecordedLog {
@@ -8367,6 +8474,66 @@ function createProtocolPendingAuthorizationMcpPort(
     },
     async status() {
       return statuses;
+    },
+  };
+}
+
+type ShellInitializationCandidate = Parameters<
+  DroraApp["runtime"]["initializeSessionShellEnvironmentIfNeeded"]
+>[0];
+
+function resolveShellInitializationCandidate(
+  candidate: ShellInitializationCandidate,
+): ExecutionShellSelection {
+  return typeof candidate === "function" ? candidate() : candidate;
+}
+
+function createShellRecordingFakeApp(
+  options: DroraAppOptions,
+  shellInitializations: unknown[],
+  createdAppOptions?: DroraAppOptions[],
+): DroraApp {
+  createdAppOptions?.push(options);
+  const app = createFakeApp(options);
+  let effectiveShellSelection = options.runtimeConfig?.bashShellSelection;
+  let shellInitialized = effectiveShellSelection !== undefined;
+  let shellInitializationPromise: Promise<void> | undefined;
+  const recordShellInitialization = (selection: ShellInitializationCandidate) => {
+    if (shellInitialized) {
+      return false;
+    }
+    const resolvedSelection = resolveShellInitializationCandidate(selection);
+    effectiveShellSelection = resolvedSelection;
+    shellInitialized = true;
+    shellInitializations.push(resolvedSelection);
+    return true;
+  };
+  const initializeFromStartupPreferences = async () => {
+    if (shellInitialized) {
+      return;
+    }
+    shellInitializationPromise ??= (async () => {
+      const selection = await options.resolveInitialBashShellSelection?.();
+      if (selection) {
+        recordShellInitialization(selection);
+      }
+    })();
+    await shellInitializationPromise;
+  };
+  return {
+    ...app,
+    resume: async (resumeOptions) => {
+      await initializeFromStartupPreferences();
+      return app.resume(resumeOptions);
+    },
+    runtime: {
+      ...app.runtime,
+      getSessionShellSelection: () => effectiveShellSelection,
+      initializeSessionShellEnvironmentIfNeeded: recordShellInitialization,
+    } as never,
+    sendInput: async (input, sendOptions) => {
+      await initializeFromStartupPreferences();
+      return app.sendInput(input, sendOptions);
     },
   };
 }

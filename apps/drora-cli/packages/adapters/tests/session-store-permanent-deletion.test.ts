@@ -15,12 +15,18 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-// 台账 24：v4.0.0 解除跳过复验仍失败。0025 的当前 SQL 摘要 1e83… 与已发布摘要
-// 608f… 不同，六条旧库兼容用例均在 legacyFixture 校验处失败。上游修复后恢复用例。
+// 修复原因（2026-12-09，分歧台账 108，更正台账 24 的归因）：这组旧库兼容用例此前整组跳过，
+// 台账 24 把失败归因为「上游未发布树自带 SQL 与常量漂移」。对纯上游 4.2.0 树实测不成立：
+// 上游 0025 的摘要就是它测试里钉的常量。本仓摘要不同的唯一原因是 0025 的发布 SQL 里带着
+// 产品改名后的 artifact scheme 字面量（44 处；把字面量换回去，摘要恰为上游常量），而历史
+// SQL 是 checksum 输入、发布后不可修改，已升级的数据库记的是本仓摘要。夹具改按本仓的发布
+// 摘要校验后，下面六条与上游 4.2.0 新增的一条全部通过，解除跳过。
 describe("永久删除迁移兼容", () => {
   const migrationId = "0025_session_permanent_deletion";
+  const released = SQLITE_MIGRATIONS.filter((migration) => migration.id <= migrationId);
   // 固定已发布 SQL 的摘要，防止测试夹具随实现一起变化而漏掉旧库 checksum 不兼容。
-  const publishedChecksum = "608f3ea3aad458679a4b377968413575749f2231c88133765a088564fc20691e";
+  // 本仓 0025 的发布 SQL 含 drora-artifact://（上游为 zcode-artifact://），摘要因此与上游不同。
+  const publishedChecksum = "1e83a43e64bd02d743e50529bd843a4dde93e62b8762157f61cf341c53327da5";
 
   function contentHashes(db: DatabaseSync) {
     return Object.fromEntries(
@@ -55,7 +61,7 @@ describe("永久删除迁移兼容", () => {
       // 旧版 025 直接执行 SQL；夹具必须绕过新增 apply，真实模拟已升级的数据库。
       await sqliteMigrations.migrate(
         db,
-        SQLITE_MIGRATIONS.map((migration) =>
+        released.map((migration) =>
           migration.id === migrationId ? { ...migration, apply: undefined } : migration,
         ),
         options,
@@ -79,12 +85,12 @@ describe("永久删除迁移兼容", () => {
     }
   }
 
-  it.skip("已按旧 SQL 记账的数据库跳过 025，保留账本和全部数据", async () => {
+  it("已按旧 SQL 记账的数据库跳过 025，保留账本和全部数据", async () => {
     const { db, options } = await legacyFixture();
     try {
       const before = contentHashes(db);
       const journal = db.prepare("select * from schema_migration order by id").all();
-      expect((await sqliteMigrations.migrate(db, SQLITE_MIGRATIONS, options)).applied).toEqual([]);
+      expect((await sqliteMigrations.migrate(db, released, options)).applied).toEqual([]);
       expect(contentHashes(db)).toEqual(before);
       expect(db.prepare("select * from schema_migration order by id").all()).toEqual(journal);
     } finally {
@@ -92,7 +98,7 @@ describe("永久删除迁移兼容", () => {
     }
   });
 
-  it.skip.each([
+  it.each([
     { name: "尚无 025 结构", keep: [] },
     { name: "只有删除凭据表", keep: ["session_purge"] },
     { name: "只有运行态表", keep: ["session_runtime_presence"] },
@@ -130,7 +136,7 @@ describe("永久删除迁移兼容", () => {
         session_runtime_presence: emptyHash,
         ...contentHashes(db),
       };
-      expect((await sqliteMigrations.migrate(db, SQLITE_MIGRATIONS, options)).applied).toEqual([
+      expect((await sqliteMigrations.migrate(db, released, options)).applied).toEqual([
         migrationId,
       ]);
       expect(schema()).toEqual(expectedSchema);
@@ -150,8 +156,31 @@ describe("永久删除迁移兼容", () => {
         ),
       ).toThrow("session-data.deleting");
       const journal = db.prepare("select * from schema_migration order by id").all();
-      expect((await sqliteMigrations.migrate(db, SQLITE_MIGRATIONS, options)).applied).toEqual([]);
+      expect((await sqliteMigrations.migrate(db, released, options)).applied).toEqual([]);
       expect(db.prepare("select * from schema_migration order by id").all()).toEqual(journal);
+    } finally {
+      db.close();
+    }
+  });
+  it("升级旧删除凭据不猜测所有者或改写历史，再次启动不重复迁移", async () => {
+    const { db, options } = await legacyFixture();
+    try {
+      await sqliteMigrations.migrate(db, SQLITE_MIGRATIONS, options);
+      expect(
+        db.prepare("select title,owner_project_path from session where id='kept'").get(),
+      ).toEqual({ title: "保留会话", owner_project_path: null });
+      expect(
+        db
+          .prepare(
+            "select state,owner_project_path,retained_artifacts from session_purge where session_id='deleting'",
+          )
+          .get(),
+      ).toEqual({
+        state: "deleting",
+        owner_project_path: null,
+        retained_artifacts: '["artifact"]',
+      });
+      expect((await sqliteMigrations.migrate(db, SQLITE_MIGRATIONS, options)).applied).toEqual([]);
     } finally {
       db.close();
     }

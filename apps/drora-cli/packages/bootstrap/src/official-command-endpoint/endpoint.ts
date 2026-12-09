@@ -150,6 +150,8 @@ export function createOfficialCommandEndpoint(
     // rename 规则 0 豁免区），此处此前写的是 Drora 化名——drora-server 侧从不识别，
     // 端点测试（official-command-endpoint :202，HEAD 即同败）如实拦下。对齐 wire 名。
     if (options.appVersion) headers.set("X-ZCode-App-Version", options.appVersion);
+    // 建站所在的会话：drora-site 在 createSite 时记成站点的 sessionId（契约 0.23.0），面板据此跳回会话。
+    headers.set("X-Drora-Session-Id", sessionId);
 
     const method = (req.method ?? "GET").toUpperCase();
     const hasBody = method !== "GET" && method !== "HEAD";

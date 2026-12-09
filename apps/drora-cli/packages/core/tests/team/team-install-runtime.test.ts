@@ -71,6 +71,33 @@ const TEST_MODEL_RESULT = {
   usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
 };
 
+function collectText(value: unknown, into: string[]): void {
+  if (typeof value === "string") into.push(value);
+  else if (Array.isArray(value)) for (const item of value) collectText(item, into);
+  else if (value !== null && typeof value === "object")
+    for (const item of Object.values(value)) collectText(item, into);
+}
+
+/**
+ * 模型请求里最近一条 user 消息的纯文本（上游 4.2.0 合并适配引入，2026-12-09，见 specs/agents-team.md
+ * 「上游 v4.2.0 合并适配」）：成员首回合的 user 消息是欢迎语，复活回合的 user 消息是来信或自动派发
+ * 提示词。模型替身按它识别回合，不按调用次序——4.2.0 的后台成员首回合可以在花名册激活前结束，
+ * lead 消费成员完成通知的独立轮可能排在另一份欢迎回合之前，调用次序随运行器时序变化。
+ * 只看最近一条 user 消息而不看整份请求：录制型消息存储不按会话过滤，复活回合的请求里带着
+ * 其它会话的欢迎语。
+ */
+function lastUserPromptText(request: { messages?: unknown }): string {
+  const messages = (request.messages as { role?: string; content?: unknown }[] | undefined) ?? [];
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role !== "user") continue;
+    const parts: string[] = [];
+    collectText(message.content, parts);
+    return parts.join("\n");
+  }
+  return "";
+}
+
 async function createLeadWithTeam(
   options: {
     enabled?: boolean;
@@ -266,17 +293,23 @@ describe("agents team runtime reachability (PR-1.1′d)", () => {
   it("⑥ member terminal edge drives auto-dispatch through the real send channel", async () => {
     const { lead, installed, respond } = await createLeadWithTeam();
     const hub = installed!.hub;
-    // 复活回合（第 2 次模型调用）用 gate 挂起：working 态可被确定性断言。
+    // 复活回合（自动派发提示词到达的那一次模型调用）用 gate 挂起：working 态可被确定性断言。
     let releaseRevivedTurn!: (value: typeof TEST_MODEL_RESULT) => void;
     const revivedTurnGate = new Promise<typeof TEST_MODEL_RESULT>((resolve) => {
       releaseRevivedTurn = resolve;
     });
-    let modelCalls = 0;
-    respond.mockImplementation(async () => {
-      modelCalls += 1;
-      // §22：manager 是首个 spawn（欢迎回合第 1 次调用）、alice 第 2 次——两次欢迎
-      // 都放行（自然终态触发认领边缘），挂起第 3 次（alice 复活认领回合）供断言。
-      return modelCalls <= 2 ? TEST_MODEL_RESULT : revivedTurnGate;
+    // 上游 4.2.0 合并适配（2026-12-09，specs/agents-team.md「上游 v4.2.0 合并适配」）：
+    // 后台成员的首回合可以在花名册激活前结束，lead 消费首个成员完成通知的独立轮因此
+    // 可能排在第二份欢迎回合之前——原来按「前两次调用是两份欢迎回合」计数，第 3 次
+    // （alice 的欢迎回合）会被当成复活回合挂起，成员永远到不了终态。改为按请求内容
+    // 识别：自动派发提示词到达的那一次才是 alice 的复活认领回合。
+    const isAutoAssignment = (request: { messages?: unknown }) =>
+      lastUserPromptText(request).startsWith(
+        "Agents Team automatic task assignment from the shared task list.",
+      );
+    respond.mockImplementation(async (request: { messages?: unknown }) => {
+      if (isAutoAssignment(request)) return revivedTurnGate;
+      return TEST_MODEL_RESULT;
     });
 
     const leadPort = hub.leadPort(lead.sessionId);
@@ -304,12 +337,15 @@ describe("agents team runtime reachability (PR-1.1′d)", () => {
         const task = hub.board()?.tasks[0];
         expect(task?.status).toBe("claimed");
         expect(task?.assignee).toBe("alice");
+        // 复活回合在飞（gate 挂起）：运行态接线把 roster 从 terminal 翻回 working
+        //（§22：members[0]=manager；alice 是 [1]）。认领与成员转 working 不是同一步：票先
+        // 认领，派发被运行器接受后成员才转 working（派发被拒则票回滚 pending）。两个条件
+        // 放进同一次轮询一起等——原来 working 是在轮询返回后单独断言，30 次重复跑有 1 次
+        // 恰好落在「已认领、派发在飞」的窗口里（2026-12-09 实测）。
+        expect(hub.snapshot()?.members[1]?.state).toBe("working");
       },
       { timeout: 10_000 },
     );
-    // 复活回合在飞（gate 挂起）：运行态接线把 roster 从 terminal 翻回 working
-    //（§22：members[0]=manager；alice 是 [1]）。
-    expect(hub.snapshot()?.members[1]?.state).toBe("working");
 
     releaseRevivedTurn(TEST_MODEL_RESULT);
     // 复活回合结束的终态边缘同样收敛（park 驻留 attempt，成员回 terminal）
@@ -502,11 +538,14 @@ describe("agents team lead mailbox + cold recovery (2026-10-21 收口施工批�
     // "failed"。通知未分诊前保持失败（成员回合的重试同样命中），分诊后放行后续
     // 模型调用（lead 消费通知的独立轮）。
     const failureEdge = vi.spyOn(hub, "handleMemberFailed");
-    let failureModelCalls = 0;
-    respond.mockImplementation(async () => {
-      failureModelCalls += 1;
-      // §22：第 1 次调用是 manager 欢迎（放行），第 2 次 alice 回合失败进分诊。
-      if (failureModelCalls === 2) {
+    // 上游 4.2.0 合并适配（2026-12-09，specs/agents-team.md「上游 v4.2.0 合并适配」）：模型调用的
+    // 次序随运行器时序变化（lead 消费 manager 完成通知的独立轮可以排在 alice 的欢迎回合之前），
+    // 原来按「第 2 次调用」注入失败会打错调用。改为按请求内容识别 alice 的欢迎回合；断言一字不改。
+    respond.mockImplementation(async (request: { messages?: unknown }) => {
+      const isAliceWelcome = lastUserPromptText(request).startsWith(
+        'You are "alice", a member of an Agents Team.',
+      );
+      if (isAliceWelcome) {
         throw new Error("429 from provider; retries exhausted");
       }
       return TEST_MODEL_RESULT;

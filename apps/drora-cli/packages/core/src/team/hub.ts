@@ -121,6 +121,13 @@ export interface TeamHubDeps {
     }[],
     permissionMode: TeamPermissionMode | undefined,
   ) => Promise<readonly { memberName: string; agentId: string; childSessionId: string }[]>;
+  /**
+   * 花名册由 staged 激活为 active、写下 approved 事实之后调用（runApprove 单一出处；
+   * 冷恢复不调用）。上游 4.2.0 合并适配（2026-12-09，specs/agents-team.md「上游 v4.2.0
+   * 合并适配」）：成员的运行态边缘可能在 spawn 回调期间就已到达，而下面的成员回填会把状态
+   * 置回 spawning——接线方借此按运行时注册表的当前快照重放一次边缘。
+   */
+  onTeamActivated?: () => void;
   membersMax?: number;
   limits?: TeamInternalLimits;
   /** 状态变化通知(β 接缝):install 借此向 v4 投影发 TeamStateChanged 会话事件。 */
@@ -265,6 +272,7 @@ export class TeamHub {
     | "interruptAndSettle"
     | "persistMailboxEntry"
     | "spawnMembers"
+    | "onTeamActivated"
     | "deliverLeadMail"
     | "interruptLead"
   >;
@@ -699,6 +707,10 @@ export class TeamHub {
         // §10 增补六：自动批准（会话免问）路径的审计标记；人工批准缺省缺席。
         ...(cause === undefined ? {} : { cause }),
       });
+      // 激活后对账：spawn 回调期间到达的运行态边缘不消费（上面的成员回填会把成员置回
+      // spawning），这里由接线方按注册表当前快照重放。只在本路径调用；冷恢复的成员状态
+      // 由 journal 重放语义决定。
+      this.deps.onTeamActivated?.();
       return { status: "ok", spawnedMembers: spawned.map((row) => row.memberName) };
     } catch {
       // 原子性：spawn 失败 → 草案原样保留（staged，零真实成员），可修订后重批。

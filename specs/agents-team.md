@@ -3674,3 +3674,36 @@ manager——草案 manager 名与 assignee=manager 的任务重指派随名字�
 - 本轮修复未动的条目（如 C L18 体验缺位、A2 L8 的 history 半边 reason 透出、B L16
   的 wire 枚举裁剪、C 测试通道的 team*.test.tsx 收敛）均已在对应批次条目登记去向，
   后续批次按登记承接。
+
+## 上游 v4.2.0 合并适配：成员运行态边缘在花名册激活前到达（2026-12-09 登记，先于实现）
+
+来源：上游 v4.2.0 合并的 S4 段门（分歧台账 108），`team-install-runtime.test.ts` ⑥⑩ 两条相对合并前基线新增失败；同机纯上游 4.2.0 树上不存在这两条（本仓自研用例），属本仓接线与上游行为变化的组合。
+
+- 触发场景：Approve & Run 串行 launch 多名后台成员。上游 4.2.0 的后台 `launch()` 在 child 会话就绪时即返回，成员的欢迎回合在整批 launch 返回前就已结束：两成员团队的重复观察里，manager 的欢迎回合在 `approveStage()` 返回之前终态，第二名成员在返回瞬间处于 running。合并前基线这两条用例通过。
+- 根因（两层）：(a) `TeamHub.runApprove` 在 spawn 回调返回后无条件把全部成员置回 `spawning` 再激活，回调期间由运行态接线写入的 working / terminal 被覆盖；(b) install 的订阅回调在回调期间已把该成员的 lastSeen 记为终态，激活后的同态通知全部被去重丢弃。后果：manager 永久停在 spawning，终态边缘触发的 kick 不认领任务；failed 边缘同理丢失。原实现靠「首回合晚于激活」的时序成立，没有契约保证。
+- 规则（状态所有者不变，只改消费时机）：
+  1. 花名册 `staged` 期间运行态接线不消费任何边缘：不改成员状态、不记 lastSeen。staged 期间成员状态只有 `spawning` 一个合法值，由 `runApprove` 的成员回填循环单一写入。
+  2. `runApprove` 置 `active` 并写下 approved 事实之后，调用新增的可选依赖 `onTeamActivated`；install 在其中对全部已确认成员清掉 lastSeen，按注册表当前快照各重放一次边缘（running → `markMemberWorking`；终态 → `handleMemberTerminal`，此时 team 已 active，kick 照常；failed / lost → `handleMemberFailed`）。
+  3. spawn 回调里不再做「确认后补一次同步」：它翻出的 working 会被回填循环覆盖，且在 staged 期间写状态违反第 1 条。`confirmMemberSpawned` 只回填身份。
+
+```
+staged ── spawn 回调：launch×N、confirmMemberSpawned×N（边缘到达，不消费）──→ runApprove 回填 spawning → active
+                                                                              │ onTeamActivated
+                                                                              ▼
+                                                              清 lastSeen，按注册表快照重放边缘
+```
+
+- 第二处（同一次定因里查出）：终态边缘触发的派发被运行器拒绝——`Cannot resume local agent …: its previous run is still stopping`。上游 4.2.0 起「注册表标终态」先于「这一轮在 agentId 名下的全部工作结束」（认领终态 → 写产物 → 终态事件；`07-subagent.md`「SendMessage 当前范围」：执行结果、终态、通知不等收尾，SendMessage 恢复要等收尾），收尾结束前 `sendMessage` 一律返回这项结构化失败并要求稍后重发。4.0.0 没有这道门。表现为自动认领一度成功、随即因派发未被接受而回滚成 pending。
+- 规则 4（唯一出入口）：`createTeamMemberPort` 返回的端口包装 `sendMessage`——目标成员在注册表里是终态、且它这一轮的收尾信号还没到时，先等信号再交给运行器；运行中的成员（steer）不等。收尾信号由本仓自有的两处产生：`runExploreAgent` 被调用时为该 agentId 建立信号；端口自己的 `emitParentEvent` 包装转发完本轮 `SubagentStopped` 后的下一个宏任务里解除信号（上游两份收尾函数在发出该事件后没有新的 await，所以此时这一轮在 agentId 名下的工作已经结束）。
+- 存活保护：等待上限 30 秒（与 install `settleMemberTask` 的既有上限同值）。到期只记 warn 并照常交给运行器——运行器仍会按它自己的判定拒绝，结果与适配前相同，不会比原来更坏。信号本身不靠这个上限。
+- 耦合声明：规则 4 依赖「上游收尾在 `SubagentStopped` 之后没有新的 await」。上游若改了这个顺序，⑥ 会在下一次合并的段门里重新失败，届时随上游调整信号来源。另一条耦合：本仓成员运行时每轮结束不关闭 child runtime、不调用 `registerCleanup`（上游 `runExploreAgent` 会关闭并交给运行器记在 agentId 名下），所以 agentId 名下的工作只包含上游收尾；将来对齐这一点时，收尾信号要一并覆盖关闭。
+- 不做：不改上游运行器的 launch 时序与收尾顺序；不按失败文案做字符串匹配后重试；不在 hub 里加轮询。冷恢复路径（journal 重放直接置 active）不调用 `onTeamActivated`，成员状态仍由重放语义决定。
+- 验收与证据（2026-12-09，集成工作区，逐次重建 core / bootstrap 后运行；每次对照后核对构建产物与源码一致）：
+  - 规则 1–3 ＋ 规则 4 全部生效：`team-install-runtime.test.ts` 16/16，重复 60 ＋ 20 ＋ 40 次全过，输出里没有 `previous run is still stopping`、收尾超时或边缘失败告警；core `tests/team` 整目录 224/224，bootstrap 团队相关 5 个文件 21/21。
+  - 去掉规则 4 的等待（规则 1–3 保留）：⑥⑩ 20/20 失败（`expected 'pending' to be 'claimed'`、终报指令 0 条）。
+  - 换回适配前的接线（规则 1–3 全无，规则 4 保留）：⑥⑩ 20/20 失败。
+  - 规则 2 的独立作用：只保留规则 1（staged 不消费、激活后不重放）时 ⑥⑩ 仍通过——后续成员的边缘会让订阅回调重扫全部成员，属于「最终一致」。对照：只有 manager、空板的团队 5/5 卡在 active——激活后的第一次通知让团队进入 idle 并派发终报指令，此时成员正在起步，成员 sink 的 `no_active_turn` 重试把这次派发拖住约 200ms，成员终态边缘到达时该条邮件在飞不重投，派发失败后也没有新的投递边缘。保留规则 2 时同一场景 5/5 收敛（激活瞬间的重放把派发提前到 sink 登记之前，立即失败并释放，终态边缘照常重投）。这组对照用的是即时返回的模型替身；生产面的差别主要是激活瞬间成员状态与注册表一致，不依赖「之后还有别的成员边缘」。
+- 用例改动（`team-install-runtime.test.ts`）：
+  - ⑥⑩ 的模型替身原来按调用次序识别回合（⑥「前两次调用是两份欢迎回合」，⑩「第 2 次调用是 alice 的欢迎回合」）。4.2.0 下 lead 消费成员完成通知的独立轮可以排在另一份欢迎回合之前，次序不再固定；⑥ 的旧计数还会把第 3 次（alice 的欢迎回合）当成复活回合挂起，成员永远到不了终态。两条都改为按「最近一条 user 消息」识别（新增 `lastUserPromptText`）：成员首回合的 user 消息是欢迎语，复活回合的 user 消息是来信或自动派发提示词。只看最近一条而不看整份请求，是因为测试的录制型消息存储不按会话过滤，复活回合的请求里带着其它会话的欢迎语；也不能用 `JSON.stringify` 后再匹配，引号会被转义。
+  - ⑥ 的 `working` 断言并入认领条件的同一次轮询（两个条件必须同时成立）：票先认领，派发被运行器接受后成员才转 working，原来单独断言有 1/30 的次数恰好落在「已认领、派发在飞」的窗口里（`expected 'terminal' to be 'working'`）。断言强度不变。⑩ 的断言未动。
+- 已知边界（本次不改，待裁定）：hub 的派发在飞时到达的终态边缘不会重投，派发失败后条目回到 queued，若之后没有新的投递边缘就不会再试。适配前同样存在，上面「只有 manager 的团队卡在 active」是这个形态的一个实例。

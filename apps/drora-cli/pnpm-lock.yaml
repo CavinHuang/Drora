@@ -65,6 +65,9 @@ importers:
       '@ai-sdk/anthropic':
         specifier: 3.0.81
         version: 3.0.81(patch_hash=e7de52af28ec7a205e5697e64703343b14c00110e263eb4b1553bddf89a6c91b)(zod@4.6.5)
+      '@ai-sdk/google':
+        specifier: 3.0.152
+        version: 3.0.152(zod@4.6.5)
       '@ai-sdk/openai':
         specifier: ^3.0.58
         version: 3.0.136(zod@4.6.5)
@@ -874,6 +877,12 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/google@3.0.152':
+    resolution: {integrity: sha512-T61nXuTWG1rk8OLRMqP0UGR1pbVCn1o/B3OWNHP5whY4rPdni8Sx/TeqqOaI/BggI78mMvASkGfApngEe/ZeIA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/openai-compatible@2.0.60':
     resolution: {integrity: sha512-803At7y2fQ/FT6vSedCFbcWlW9JsP2AZHUPZsAYUO9idiIePIgiqcLonhbIm/kMp6wRbVzPtmb8TeXOF/4bTdA==}
     engines: {node: '>=18'}
@@ -900,6 +909,12 @@ packages:
 
   '@ai-sdk/provider-utils@4.0.64':
     resolution: {integrity: sha512-NQp/xAFHZbnWLHNjm8EjwUILgEpURsQnE416aO/PS3XrZ/PGfghEcXEcHXkXmIvB5Jem/9SPQxXnm/0wu7Emsg==}
+    engines: {node: '>=18.17'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider-utils@4.0.69':
+    resolution: {integrity: sha512-j4coUNodGSDug1pGqmBOdRJKSoJ+QwbVs+gsfufLUx6YPuO87b3Q5ryUfsk1G5xL7IvGLFH+SNih26Oh8Ucv2Q==}
     engines: {node: '>=18.17'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -4647,6 +4662,12 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.6.5
 
+  '@ai-sdk/google@3.0.152(zod@4.6.5)':
+    dependencies:
+      '@ai-sdk/provider': 3.0.19
+      '@ai-sdk/provider-utils': 4.0.69(zod@4.6.5)
+      zod: 4.6.5
+
   '@ai-sdk/openai-compatible@2.0.60(patch_hash=9182206529689dd9c3bece9d5ae977824bfbe9ee6db2f297f0f9f65e158d366f)(zod@4.6.5)':
     dependencies:
       '@ai-sdk/provider': 3.0.14
@@ -4674,6 +4695,14 @@ snapshots:
       zod: 4.6.5
 
   '@ai-sdk/provider-utils@4.0.64(zod@4.6.5)':
+    dependencies:
+      '@ai-sdk/provider': 3.0.19
+      '@standard-schema/spec': 1.1.0
+      eventsource-parser: 3.1.1
+      undici: 6.29.1
+      zod: 4.6.5
+
+  '@ai-sdk/provider-utils@4.0.69(zod@4.6.5)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@standard-schema/spec': 1.1.0

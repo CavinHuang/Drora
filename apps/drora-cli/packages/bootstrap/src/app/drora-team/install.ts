@@ -236,8 +236,14 @@ export function installDroraAgentsTeam(input: AgentsTeamInstallInput): AgentsTea
   //（spec §2.4：感知成员转 idle 用既有 registry 通道，不新增端口方法）：running 边缘
   // → working；终态边缘 → handleMemberTerminal（内部刷新状态并 kick：邮箱优先/自动
   // 认领下一任务）。lastSeen 去重同态边缘，防 terminal→terminal 重复触发循环。
+  //
+  // 上游 4.2.0 合并适配（2026-12-09，specs/agents-team.md「上游 v4.2.0 合并适配」）：
+  // 后台成员的首回合可能在 Approve & Run 的 spawn 回调返回前就终态，而 hub.runApprove
+  // 在回调返回后把全部成员置回 spawning 再激活。所以 staged 期间这里不消费任何边缘
+  // （不改状态、不记 lastSeen），激活后由 onTeamActivated 按注册表快照统一重放。
   const lastSeenRuntimeStatusByAgentId = new Map<string, string>();
   const syncMemberRuntimeState = (agentId: string, memberName: string): void => {
+    if (hub.snapshot()?.status === "staged") return;
     const snapshot = taskRegistry.get(agentId);
     if (snapshot === undefined || lastSeenRuntimeStatusByAgentId.get(agentId) === snapshot.status)
       return;
@@ -303,10 +309,21 @@ export function installDroraAgentsTeam(input: AgentsTeamInstallInput): AgentsTea
       syncMemberRuntimeState(member.agentId, member.memberName);
     }
   });
+  // 激活后对账：清掉 lastSeen，让每个已确认成员按注册表当前快照重放一次边缘（含
+  // spawn 回调期间已到达的 running / 终态 / failed 边缘）。此时 team 已 active，
+  // handleMemberTerminal 内的 kick 照常派发。
+  const resyncMemberRuntimeStates = (): void => {
+    for (const member of hub.snapshot()?.members ?? []) {
+      if (member.state === "removed" || member.agentId.startsWith("pending_")) continue;
+      lastSeenRuntimeStatusByAgentId.delete(member.agentId);
+      syncMemberRuntimeState(member.agentId, member.memberName);
+    }
+  };
 
   const hub = new TeamHub({
     leadPermissionMode: input.leadPermissionMode,
     membersMax: input.membersMax ?? TEAM_MEMBERS_MAX_DEFAULT,
+    onTeamActivated: resyncMemberRuntimeStates,
     onChange: () => {
       const current = installedHub;
       if (current !== undefined && current.teamId !== undefined)
@@ -485,10 +502,10 @@ export function installDroraAgentsTeam(input: AgentsTeamInstallInput): AgentsTea
           row.childSessionId,
           hub.memberPort({ agentId: row.agentId, memberName: row.memberName }),
         );
-        // launch 期间 registry 已 register(running) 且 subscribe 边缘早于 roster 确认——
-        // 确认后补一次同步，成员立即从 spawning 翻到 working（不待下一次 registry 变更）。
-        syncMemberRuntimeState(row.agentId, row.memberName);
       }
+      // 这里不再补运行态同步：hub.runApprove 在本回调返回后把成员置回 spawning 再激活，
+      // 回调期间写入的 working 会被覆盖；成员的当前运行态由激活后的 onTeamActivated
+      // 按注册表快照重放（见 syncMemberRuntimeState 上方注释）。
       return spawned;
     },
   });

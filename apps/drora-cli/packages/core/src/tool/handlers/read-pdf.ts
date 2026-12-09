@@ -17,7 +17,9 @@ import {
   PdfDocumentPortError,
   createCoreError,
   formatInvalidReadPdfPagesMessage,
+  isPdfPath,
   parseReadPdfPageRange,
+  rejectsPdfPagesForImages,
   type JsonSchema,
   type ModelMessageContent,
   type PdfDocumentErrorCode,
@@ -57,16 +59,8 @@ function toModelPath(filePath: string): string {
   return filePath.replaceAll("\\", "/");
 }
 
-export function isPdfPath(filePath: string): boolean {
-  return filePath.toLowerCase().endsWith(".pdf");
-}
-
 export function supportsPdfForExecution(context: ToolExecutionModelContext): boolean {
   return context.model?.properties.inputFormat.supportsPdf === true;
-}
-
-function supportsImagesForExecution(context: ToolExecutionModelContext): boolean | undefined {
-  return context.model?.properties.inputFormat.supportsImage;
 }
 
 export function resolveReadInputSchema(context: ToolExecutionModelContext): JsonSchema {
@@ -102,7 +96,10 @@ export async function readPdfFile(
   input: Pick<ReadInput, "pages"> & { filePath: string },
   context: ToolExecutionContext,
 ): Promise<ReadOutput | ToolHandlerFailure> {
-  if (input.pages !== undefined && supportsImagesForExecution(context) === false) {
+  if (
+    input.pages !== undefined &&
+    rejectsPdfPagesForImages(context.model?.properties.inputFormat ?? {})
+  ) {
     return failure(
       ReadErrorCode.PDF_PAGES_IMAGES_UNSUPPORTED,
       "The current model supports PDF input but does not support image input; remove the pages parameter.",

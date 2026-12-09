@@ -1110,6 +1110,13 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
     sql: `create index if not exists dwf_run_parent_session_idx on dwf_run(parent_session_id);`,
   },
   {
+    id: "0027_session_owner_project_path",
+    appVersion: "0.17.3",
+    touchedTables: ["session", "session_purge"],
+    sql: `alter table session add column owner_project_path text;
+          alter table session_purge add column owner_project_path text;`,
+  },
+  {
     // 本仓专属（分歧台账 77「工件链接协议」）：旧版 Drora 把官方的 zcode-artifact:// 改名成了
     // drora-artifact://，已存会话历史里全是旧写法。协议回官方后，按会话永久删除的引用扫描
     // （repositories/sessions.ts 的 artifactReferenceQueries）与 0025 的引用触发器都只认官方

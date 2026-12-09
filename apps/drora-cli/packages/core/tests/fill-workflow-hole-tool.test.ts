@@ -551,6 +551,9 @@ describe("FillWorkflowHole — handler", () => {
     );
     expect(output.diagnostics).toEqual([]);
     expect(output.response).toContain("joined run dwfrun-1");
+    // main 没有 TaskOutput（07-subagent.md「Drora 当前实现」）：只劝阻轮询，不点名它。
+    expect(output.response).toContain("Do not poll the run");
+    expect(output.response).not.toContain("TaskOutput");
     expect(output.response).toContain("决定分组");
     expect(output.response).toContain("判定, 复核");
     // 修复：模型面脚本路径已归一为正斜杠，期望值与之一致。

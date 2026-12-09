@@ -2,7 +2,7 @@
 
 agents-team 技能的灰度门（specs/agents-team.md §17 契约 1）：bundled agents-team 技能教模型
 调用 TeamSpawn 等团队工具，工具由 hub 装配注册并受同一道灰度门控制。门关时若技能仍可发现，
-模型会拿到「调 TeamSpawn」的说明书却没有工具，只能即兴扮演团队（session_76d145bb 实证）。
+模型会拿到「调 TeamSpawn」的说明书却没有工具，只能即兴扮演团队（2026-10-21 线上实证）。
 本模块在 skillPort 组装处（bootstrap skills.ts，单一咽喉点）把发现与加载双侧一并关死——
 「教工具的技能与工具同生共死」。
 

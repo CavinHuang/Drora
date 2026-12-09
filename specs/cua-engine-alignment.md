@@ -313,7 +313,7 @@ node-repl-host 产品代码，不是 CUA 模块的变化。
 | 打包噪声：`socketPath` 模块块整体后移到 `helperErrors` 之后（原文不变）、`BrokerClient` 之前补 `init_helperErrors()`、esbuild 标识符后缀重排（`error622`） | — | 无需落位（本仓是未打包的 ESM 源） |
 
 桌面宿主 bundle（`app.asar`，sha256 `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b`）是同一形态：压缩后的
-`i(_0,"canonicalizeCuaHelperArch")` 出现 2 处（注解起点字节偏移 318397298、320236404；初稿写成了 `readExecutableArchs` 的命中位置 318397024、320236133，已更正），校验写作
+`canonicalizeCuaHelperArch` 的调用出现 2 处：`i(_0,"canonicalizeCuaHelperArch")` 与 `r($c,"canonicalizeCuaHelperArch")`（名称首字节偏移 318397299、320236405，调用起点 318397293、320236399，均从零起算；初稿写成了 `readExecutableArchs` 的命中位置 318397024、320236133，第一版更正又把开引号 318397298、320236404 写成了注解起点，S4 独立复核后更正为名称首字节并分别记录两处调用），校验写作
 `if(!c.some(l=>_0(l)===t.arch))`；`createCanonicalCuaHelperInstaller` 出现 0 处。
 
 ### 8.3 本仓改动

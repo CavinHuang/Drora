@@ -1897,7 +1897,7 @@ build（tsc）与 core/bootstrap `tsc --noEmit` 均过；core `oxlint` 0 错误�
 
 ## 17. 灰度关三缝修复：技能同门 + /team 未开启提示 + 开关生效语义（2026-10-22 登记，先于实现）
 
-背景（session_76d145bb250bd0afa5e09e0617cb00ef 实证）：灰度关时 `/team` 原文透传进模型；
+背景（2026-10-21 的一次线上会话实证，会话标识不入库）：灰度关时 `/team` 原文透传进模型；
 模型自行加载 bundled agents-team 技能（技能注册不受灰度门），按正文指示尝试调用
 TeamSpawn——工具因同一灰度门未装配而缺席——随即用 AskUserQuestion 即兴模拟「方案审批」
 并以普通任务完成请求：伪团队（零实体、零投影、零 UI）且指令-能力不匹配。本节三契约
@@ -3706,4 +3706,5 @@ staged ── spawn 回调：launch×N、confirmMemberSpawned×N（边缘到达�
 - 用例改动（`team-install-runtime.test.ts`）：
   - ⑥⑩ 的模型替身原来按调用次序识别回合（⑥「前两次调用是两份欢迎回合」，⑩「第 2 次调用是 alice 的欢迎回合」）。4.2.0 下 lead 消费成员完成通知的独立轮可以排在另一份欢迎回合之前，次序不再固定；⑥ 的旧计数还会把第 3 次（alice 的欢迎回合）当成复活回合挂起，成员永远到不了终态。两条都改为按「最近一条 user 消息」识别（新增 `lastUserPromptText`）：成员首回合的 user 消息是欢迎语，复活回合的 user 消息是来信或自动派发提示词。只看最近一条而不看整份请求，是因为测试的录制型消息存储不按会话过滤，复活回合的请求里带着其它会话的欢迎语；也不能用 `JSON.stringify` 后再匹配，引号会被转义。
   - ⑥ 的 `working` 断言并入认领条件的同一次轮询（两个条件必须同时成立）：票先认领，派发被运行器接受后成员才转 working，原来单独断言有 1/30 的次数恰好落在「已认领、派发在飞」的窗口里（`expected 'terminal' to be 'working'`）。断言强度不变。⑩ 的断言未动。
+  - ⑥ 的收尾断言由观察 `members[0]`（manager）改为按 memberName 观察 alice 进入 terminal（2026-12-09 独立复核 D1）：manager 在 alice 的复活回合结束前就已经是 terminal，观察 manager 锁不住 alice 的 working → terminal。改后重复 40 次全过，逐次日志留档在集成工作区 `out/upstream-v4.2/gates/S4/review-evidence/`（不入库）。
 - 已知边界（本次不改，待裁定）：hub 的派发在飞时到达的终态边缘不会重投，派发失败后条目回到 queued，若之后没有新的投递边缘就不会再试。适配前同样存在，上面「只有 manager 的团队卡在 active」是这个形态的一个实例。

@@ -5,7 +5,7 @@ import { AGENTS_TEAM_SKILL_NAME, type SkillLoadOutcome, type SkillPort } from "@
  *
  * bundled agents-team 技能教模型调用 TeamSpawn/TeamSendMessage 等团队工具，而这些工具
  * 由 hub 装配注册、受同一道灰度门（resolveAgentsTeamEnabled）控制。门关时若技能仍可发现，
- * 模型会拿到「调 TeamSpawn」的说明书却没有工具，只能即兴扮演团队（session_76d145bb 实证：
+ * 模型会拿到「调 TeamSpawn」的说明书却没有工具，只能即兴扮演团队（2026-10-21 线上实证：
  * AskUserQuestion 假审批 + 谎称建队）。skillPort 有两个装配面，都要包门——bootstrap
  * skills.ts 覆盖 CLI/目录清单面（skills list/inspect、引用目录、草稿态 $ 目录），
  * create-app.ts 覆盖模型会话内的运行时端口（discoverSkillsForContext/loadSkill）；

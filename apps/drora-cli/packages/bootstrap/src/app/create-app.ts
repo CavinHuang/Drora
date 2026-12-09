@@ -1113,7 +1113,7 @@ export async function createDroraApp(options: DroraAppOptions): Promise<DroraApp
             // 本仓 agents-team 技能门（specs/agents-team.md §17 契约 1）：与 skills.ts 目录清单面
             // 同门同裁决值（上方 agentsTeamEnabled）——门关时团队工具缺席，会话内模型的
             // 说明书（bundled agents-team 技能）也必须缺席，否则「说明书在、工具不在」
-            // （session_76d145bb 实证）。只剔 bundled 来源，同名用户/项目/插件技能不误伤。
+            // （2026-10-21 线上实证）。只剔 bundled 来源，同名用户/项目/插件技能不误伤。
             // skillOverrides 与 dynamic-workflow 剔除已由上游 catalog source 内部处理
             // （adapters/skills/catalog.ts skillOverrides 合并、dynamic-skill-catalog.ts fixedDisabledPaths）。
             (catalogSkillPort && gateAgentsTeamSkillPort(catalogSkillPort, agentsTeamEnabled)))

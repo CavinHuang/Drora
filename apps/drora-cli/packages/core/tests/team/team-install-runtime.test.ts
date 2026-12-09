@@ -348,10 +348,16 @@ describe("agents team runtime reachability (PR-1.1′d)", () => {
     );
 
     releaseRevivedTurn(TEST_MODEL_RESULT);
-    // 复活回合结束的终态边缘同样收敛（park 驻留 attempt，成员回 terminal）
-    await vi.waitFor(() => expect(hub.snapshot()?.members[0]?.state).toBe("terminal"), {
-      timeout: 10_000,
-    });
+    // 复活回合结束的终态边缘同样收敛（park 驻留 attempt，成员回 terminal）。
+    // 按 memberName 找 alice：members[0] 是 manager，它在 alice 的复活回合结束前就已经是
+    // terminal，观察 manager 锁不住 alice 的 working → terminal（2026-12-09 独立复核 D1）。
+    await vi.waitFor(
+      () => {
+        const alice = hub.snapshot()?.members.find((member) => member.memberName === "alice");
+        expect(alice?.state).toBe("terminal");
+      },
+      { timeout: 10_000 },
+    );
     expect(lead.sessionId).toBeTruthy();
   });
 

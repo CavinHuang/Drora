@@ -78,7 +78,7 @@ export function resolveDroraBuiltinPromptCommandInvocation(
     // 2026-10-21）：显式值优先，缺省回落 env DRORA_AGENTS_TEAM=1。
     if (!resolveAgentsTeamEnabled(options.agentsTeamEnabled)) {
       // 2026-10-22（specs/agents-team.md §17 契约 2）：不再「undefined=不存在同形」透传——
-      // 透传曾让模型拿着 agents-team 技能即兴扮演团队（session_76d145bb 实证）。改为确定性
+      // 透传曾让模型拿着 agents-team 技能即兴扮演团队（2026-10-21 线上实证）。改为确定性
       // 未开启提示。workflow 保持 DWG-03 透传不变（有意分歧，仅 team，分歧理由见 §17）。
       return {
         name: BUILTIN_TEAM_COMMAND_NAME,

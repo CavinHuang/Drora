@@ -159,6 +159,10 @@ vi.mock("@/v4/composer/useDraftConfigControl.js", () => ({
     composerDraft: { text: "", updatedAt: 0 },
     modelSelectionRead: { state: { status: "loading" }, reload: vi.fn() },
     captureAcceptedModelSelection: () => vi.fn(),
+    // 对齐上游 v4.2.0（specs/upstream-v4.2.0-migration.md 裁定表 D15）：SessionPane 反馈单的「当前模型」
+    // 改读 draftConfig.modelSelection（真实 hook 恒返回对象），旧桩缺该成员会渲染期崩溃；与
+    // draftConfigRef.current 同形补上。
+    draftConfig: {},
     draftConfigRef: { current: {} },
     resolveInitialDraftConfig: () => undefined,
     handleDraftSelectModel: vi.fn(),

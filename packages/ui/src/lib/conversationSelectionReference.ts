@@ -4,7 +4,6 @@
 import {
   createUuid,
   CONVERSATION_SELECTION_MAX_TEXT_LENGTH,
-  CONVERSATION_SELECTION_MAX_COUNT,
   CONVERSATION_SELECTION_MAX_TOTAL_LENGTH,
   type ConversationSelectionText,
 } from "@drora/shared";
@@ -14,7 +13,6 @@ export {
   buildPromptWithConversationSelections,
   CONVERSATION_SELECTION_MAX_COMMENT_LENGTH,
   CONVERSATION_SELECTION_MAX_TEXT_LENGTH,
-  CONVERSATION_SELECTION_MAX_COUNT,
   CONVERSATION_SELECTION_MAX_TOTAL_LENGTH,
   type ConversationSelectionText,
 } from "@drora/shared";
@@ -74,7 +72,7 @@ interface ConversationSelectionAddEventDetail {
   result?: ConversationSelectionAppendResult;
 }
 
-export type ConversationSelectionLimitReason = "count" | "single" | "total";
+export type ConversationSelectionLimitReason = "single" | "total";
 export type ConversationSelectionAppendResult =
   | {
       ok: true;
@@ -325,9 +323,6 @@ export function appendConversationSelectionReference(
       index === existingIndex ? { ...item, comment: reference.comment } : item,
     );
     return { ok: true, references, duplicate: true };
-  }
-  if (current.length >= CONVERSATION_SELECTION_MAX_COUNT) {
-    return { ok: false, reason: "count" };
   }
   const totalLength = current.reduce((sum, item) => sum + item.text.length, 0);
   if (totalLength + reference.text.length > CONVERSATION_SELECTION_MAX_TOTAL_LENGTH) {

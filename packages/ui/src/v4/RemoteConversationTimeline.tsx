@@ -1,6 +1,6 @@
 // 远控展示适配层：复用 v4 实时消息列表，不在 UI 包里持有 relay 或会话状态。
 import { useMemo, type ReactNode } from "react";
-import type { GitChangeSourceId, GitRepositorySummary, Locale } from "@drora/shared";
+import type { Locale } from "@drora/shared";
 import type {
   CommandAck,
   ConversationRow,
@@ -23,7 +23,7 @@ import type { AssistantFeedbackHandler } from "@/v4/ConversationRowView.js";
 
 export type RemoteStatusSnapshot = Pick<
   ConversationSnapshot,
-  "goal" | "plan" | "backgroundWorks" | "subagents" | "availability" | "team"
+  "goal" | "plan" | "backgroundWorks" | "subagents" | "availability" | "team" | "activityAvatarDismissed"
 >;
 
 export interface RemoteConversationTimelineProps {
@@ -37,11 +37,11 @@ export interface RemoteConversationTimelineProps {
   sessionPhase?: SessionPhase;
   modelSelectionView?: ModelSelectionView | null;
   statusSnapshot?: RemoteStatusSnapshot | null;
-  gitSummary?: GitRepositorySummary | null;
-  gitDirtyFileCount?: number;
-  gitWorktreeChangeSummary?: { added: number; removed: number } | null;
-  onRefreshGit?: () => void;
-  onOpenGitReview?: (sourceId?: GitChangeSourceId) => void;
+  // 适配原因（上游 v4.2.0）：状态面板删掉了 gitSummary / gitDirtyFileCount / gitWorktreeChangeSummary /
+  // onRefreshGit / onOpenGitReview 这组属性，Git 概览并入「文件变更」胶囊，由快照的 latestFileChanges 加
+  // fileChangesContext 驱动。本适配层在工作区服务 Provider 之外渲染（见文件头），而那个胶囊一挂载就读
+  // 工作区服务（useWorkspaceServices），所以这里既不收这组属性、也不传 fileChangesContext：面板据此不渲染
+  // 变更胶囊，而不是在没有服务的地方抛错。
   onPauseGoal?: () => void;
   onResumeGoal?: () => void;
   onCancelBackgroundWork?: (workId: string) => void;
@@ -78,11 +78,6 @@ export function RemoteConversationTimeline({
   sessionPhase,
   modelSelectionView,
   statusSnapshot,
-  gitSummary,
-  gitDirtyFileCount,
-  gitWorktreeChangeSummary,
-  onRefreshGit,
-  onOpenGitReview,
   onPauseGoal,
   onResumeGoal,
   onCancelBackgroundWork,
@@ -142,14 +137,11 @@ export function RemoteConversationTimeline({
               <ConversationStatusPanel
                 workspacePath={workspacePath}
                 workspaceIdentity={workspaceIdentity}
-                gitSummary={gitSummary}
-                gitDirtyFileCount={gitDirtyFileCount}
-                gitWorktreeChangeSummary={gitWorktreeChangeSummary}
-                onRefreshGit={onRefreshGit}
-                onOpenGitReview={onOpenGitReview}
                 goal={statusSnapshot?.goal ?? null}
                 plan={statusSnapshot?.plan ?? null}
                 backgroundWorks={statusSnapshot?.backgroundWorks ?? []}
+                // 与上游 SessionPane 的接线一致：活动头像的「已收起」状态随快照下发。
+                activityAvatarDismissed={statusSnapshot?.activityAvatarDismissed}
                 runningSubagents={statusSnapshot?.subagents?.running ?? []}
                 // §21 A4（2026-10-24，specs/agents-team.md）：手机远控状态面此前漏传 team
                 // prop——team 分区整体缺席，与 §19 契约 6B 登记的「不可点事实行」退化形态

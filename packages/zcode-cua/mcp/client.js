@@ -25,6 +25,7 @@ import {
   parseErrorPayload,
   permissionBrokerPermissionError
 } from "./errors.js";
+import { isCuaHelperError } from "../broker/helperErrors.js";
 var CUA_BROKER_IPC_VERSION = 3;
 var PermissionBrokerClient = class {
   socketPath;
@@ -1107,13 +1108,19 @@ var BrokerClient = class {
    * through its own warmup-retry layer) and `claimPromise` cleared so the next
    * call re-attempts.
    */
+  // 官方 4.2.0（node-repl-host 0.7.2 dist/mcp/server.js :102190-102200；仓内锚
+  // upstream/zcode-cua-0.6.6.r1-4.2.0.index.js:34738 起）：捕获到 Helper 校验失败（verification_failed）时
+  // 清掉 claimPromise 后重新抛出，不再吞掉；其余失败照旧吞掉。台账 109。
   async claim() {
     if (this.claimPromise) return this.claimPromise;
     this.claimPromise = (async () => {
       try {
         await this.invoke("broker_info", {}, { kind: "read", timeoutMs: 5e3 });
-      } catch {
+      } catch (error) {
         this.claimPromise = void 0;
+        if (isCuaHelperError(error) && error.code === "verification_failed") {
+          throw error;
+        }
       }
     })();
     return this.claimPromise;
@@ -1199,7 +1206,7 @@ var BrokerClient = class {
     });
     return result;
   }
-  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误），Helper 校验失败除外。 */
   async ensureBrokerForRetry() {
     if (!this.ensureBrokerAvailable) return false;
     const now = Date.now();
@@ -1207,7 +1214,11 @@ var BrokerClient = class {
     this.ensureBrokerCooldownUntil = now + ENSURE_BROKER_COOLDOWN_MS;
     try {
       await this.ensureBrokerAvailable();
-    } catch {
+    } catch (error) {
+      if (isCuaHelperError(error) && error.code === "verification_failed") {
+        this.ensureBrokerCooldownUntil = 0;
+        throw error;
+      }
     }
     return true;
   }

@@ -300,7 +300,7 @@ declare var BrokerClient: {
          */
         call(method: any, params: any, opts: any): Promise<any>;
         invoke(method: any, params: any, opts: any): Promise<any>;
-        /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+        /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误），Helper 校验失败除外。 */
         ensureBrokerForRetry(): Promise<boolean>;
         /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */
         resolveTargetAppDisplay(appRef2: any): Promise<any>;

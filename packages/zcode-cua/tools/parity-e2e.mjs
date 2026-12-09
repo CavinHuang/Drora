@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CUA 引擎 E2E 功能对比（spec：specs/cua-engine-alignment.md §六.4）。
 //
-// 两边引擎＝官方锚（upstream/zcode-cua-0.6.6.index.js，standalone 可加载）与本仓包根 index.js，各自
+// 两边引擎＝官方锚（upstream/zcode-cua-0.6.6.r1-4.2.0.index.js，standalone 可加载；对齐基线 4.2.0，台账 109）与本仓包根 index.js，各自
 // createComputerUseRuntime()，接同一个 Helper broker（本仓 dev 产物、私有 socket）——这样比出来的差异只来自引擎。
 //
 // 分层：
@@ -33,7 +33,7 @@ const opt = (name, fallback) => {
 };
 const layer = opt("--layer", "L1");
 const helperApp = opt("--helper-app", join(packageRoot, "../zcode-cua-helper/dist-cua-helper/Drora Computer Use.app"));
-const officialPath = opt("--official", join(packageRoot, "upstream/zcode-cua-0.6.6.index.js"));
+const officialPath = opt("--official", join(packageRoot, "upstream/zcode-cua-0.6.6.r1-4.2.0.index.js"));
 const minIdleMinutes = Number(opt("--min-idle", "10"));
 const targetBundleId = opt("--target-bundle-id");
 const jsonOut = opt("--json", join(workspaceRoot, "out/parity-e2e/report.json"));

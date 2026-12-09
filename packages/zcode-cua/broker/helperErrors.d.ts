@@ -4,3 +4,4 @@ export declare class CuaHelperError extends Error {
         cause?: unknown;
     });
 }
+export declare function isCuaHelperError(value: any): value is CuaHelperError;

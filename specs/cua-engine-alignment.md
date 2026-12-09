@@ -4,7 +4,9 @@
 
 承接 `specs/mac-cua-helper-app-alignment.md` §九续（台账 94：Helper JS 69 个自有模块 63 个逐 token 相等）。
 本 spec 管引擎侧：SDK 包 `packages/zcode-cua`（Computer Use runtime、工具面、broker 客户端、Helper
-安装／拉起／校验、宿主侧 helper host），目标是与官方 4.0.0 发行版的同部分能力对齐、实现逐声明对齐。
+安装／拉起／校验、宿主侧 helper host），目标是与官方发行版的同部分能力对齐、实现逐声明对齐。
+2026-12-01 完成时对的是官方 4.0.0；2026-12-09 起对齐基线改为官方 4.2.0（用户裁定，台账 108），
+R1 引擎已按 4.2.0 重对齐（§八、台账 109），R2、R3 的重钉在后续战役里做。
 
 ## 一、参照物
 
@@ -21,6 +23,8 @@
   0.7.0，standalone 化三处适配见文件头）。与 4.0.0 的 R1 只差两处：`ZCODE_CUA_HELPER_BUILD_ID` 钉扎
   `pipeline-346289-60f20117` → `pipeline-347905-3bc8a247`，一处标识符改名 `digest2` → `digest`（打包噪声）。
   对照一律用仓内锚；本仓侧把 `__ZCODE_CUA_HELPER_BUILD_ID__` define 成锚里的值。
+  **2026-12-09 起对照改用 `upstream/zcode-cua-0.6.6.r1-4.2.0.index.js`**（官方 4.2.0 随包 node-repl-host 0.7.2
+  的同一段，三处适配同口径）；旧锚原样保留，只作历史对照与差分依据，见 §八。
 - R1 里引擎自己代码之外还打进了第三方：zod v4 两份、zod v3（给 MCP SDK 用）、`@modelcontextprotocol/sdk`、
   ajv、ajv-formats、fast-uri、hono。对照时按位置段与名字排除。
 - R1 末尾的服务端模块副本（`BROKER_METHODS`、`UNPORTED_NORMALIZATION_STAGES`、`ensureWindowsHelperForked`
@@ -279,3 +283,80 @@ R3 是压缩产物，不能逐 token 对照；`tools/parity-host-r3.mjs`（`pnpm
     C 层（ghost／PiP 真实开窗）默认不跑。
   - `packages/zcode-cua` `pnpm test` 通过（含新增 adhoc 离线段与工具单测 13 项）；`packages/zcode-cua-helper` `pnpm test` 通过；根 `pnpm typecheck` 0 错；lint 0 错误、新文件 0 警告；`architecture:check --changed` 0 违规；`licenses check` 通过（两个 `package.json` 改脚本后重生成声明）。
 - **未做**：Windows／Linux 实机的 E2E。
+
+## 八、对齐基线改向官方 4.2.0（2026-12-09，台账 108、109）
+
+### 8.1 起因
+
+上游 v4.2.0 合并的 S1 段（`specs/upstream-v4.2.0-migration.md` D7）删除了 services 侧的
+`cua-permission-broker/cuaHelperInstaller.ts`（`createCanonicalCuaHelperInstaller` 等 4 个导出），全部调用点改用闭源包出口
+`createCuaHelperInstaller`。被删的包装层做的是 Helper 架构名归一。本仓还原稿当时仍是官方 4.0.0 形态（校验器用
+`includes` 直接比对），只跟随开源侧的删除，Intel mac 的 Helper（Mach-O 读出 `x86_64`，期望 `x64`）会被判
+`verification_failed`。官方 4.2.0 把归一挪进了闭源引擎，所以引擎必须同步。
+
+### 8.2 官方事实（R1，逐行差分）
+
+node-repl-host 0.7.2 的 `dist/mcp/server.js`（5,081,055 字节，sha256
+`014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0`）相对 0.7.1：72 个 `zcode-cua` 模块里 71 个相同，只有内嵌的引擎
+`packages/zcode-cua/dist/index.js` 不同，共 10 个变更块、+53 / −35 行。
+
+| 变化 | 0.7.2 bundle 行号 | 本仓落点 |
+| --- | --- | --- |
+| 新增 `isCuaHelperError(value)`，即 `value instanceof CuaHelperError` | 74270 | `src/broker/helperErrors.ts` |
+| 新增 `canonicalizeCuaHelperArch`：`x64` / `x86_64` / `x86_64h` / `amd64` 归 `x64`，`arm64` / `aarch64` 归 `arm64`，其余返回裁剪后的原值 | 74723 | `src/broker/server/helperVerifier.ts` |
+| `verifyCuaHelperBundle` 的可执行文件架构校验由 `archs.includes(plan.arch)` 改为 `archs.some((arch) => canonicalizeCuaHelperArch(arch) === plan.arch)` | 74772 | 同上 |
+| `normalizeHelperArch` 改为委托 `canonicalizeCuaHelperArch`，结果不是 `arm64` / `x64` 时照旧 `install_failed` | 75632 | `src/broker/server/helperInstaller.ts` |
+| `BrokerClient.claim`：捕获到 `verification_failed` 时清掉 `claimPromise` 后重新抛出，其余失败照旧吞掉 | 102190 | `src/mcp/client.ts` |
+| `BrokerClient.ensureBrokerForRetry`：同类失败把冷却时间清零后重新抛出 | 102287 | 同上 |
+| `ZCODE_CUA_HELPER_BUILD_ID` 钉扎 `pipeline-347905-3bc8a247` → `pipeline-364708-f472766a` | 74405 | 反打包工具的 build-id 补丁锚、对照工具的 `ANCHOR_BUILD_ID` |
+| 打包噪声：`socketPath` 模块块整体后移到 `helperErrors` 之后（原文不变）、`BrokerClient` 之前补 `init_helperErrors()`、esbuild 标识符后缀重排（`error622`） | — | 无需落位（本仓是未打包的 ESM 源） |
+
+桌面宿主 bundle（`app.asar`，sha256 `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b`）是同一形态：压缩后的
+`i(_0,"canonicalizeCuaHelperArch")` 出现 2 处（字节偏移 318397024、320236133），校验写作
+`if(!c.some(l=>_0(l)===t.arch))`；`createCanonicalCuaHelperInstaller` 出现 0 处。
+
+### 8.3 本仓改动
+
+1. **新锚** `upstream/zcode-cua-0.6.6.r1-4.2.0.index.js`（整文件 sha256
+   `029709d1ec04cbd510d3cbb285668271f1799c393ccf0330d6ee0c40efdcfd23`）。派生口径与 0.6.6 锚逐行反推一致：正文 = runtime helper 块
+   （36 行，取自同一 bundle `[:124, :1939)`，与旧锚逐行相同）+ 模块横幅 + 模块段（去掉段尾空行，express 行改
+   `__require("express")`）+ `export { createComputerUseRuntime };`。两项反向验证：旧锚按此口径与 0.7.1 的段只差 4 行
+   （构建标识 1 行、`digest2` → `digest` 3 行），helper 块与新 bundle 顶部逐行相同。旧锚原样保留。
+2. **对照与反打包工具换锚**：`tools/parity-engine-js.mjs` 的 `ANCHOR_FILE`、`ANCHOR_BUILD_ID`；`tools/debundle-engine.mjs` 的
+   build-id 补丁锚与生成文件头；`tools/parity-e2e.mjs` 的官方侧缺省路径；基线 `tools/parity-engine-js-baseline.json` 的
+   `anchorSha256` 与 `ZCODE_CUA_HELPER_BUILD_ID` 一条指纹（其余 6 条有意分歧指纹不变）。
+3. **源码**：反打包工具按新锚重跑整段，21 个生成文件里 18 个只变文件头的出处行，3 个带官方增量
+   （`helperErrors.ts`、`helperVerifier.ts`、`helperInstaller.ts`）；`src/mcp/client.ts` 不在懒模块范围，两处按 8.2 的原文
+   手工同步，逐声明对照判 EQUAL。Drora 有意分歧（补丁表 `DRORA_PATCHES`、身份串）原样保留。
+4. **编译产物**：`tsc -p tsconfig.json` 的 js twin 43 个、`tsc --declaration --emitDeclarationOnly` 的 d.ts twin 47 个、esbuild 的
+   `mcp` 四入口 4 个，按与 `build` 脚本相同的命令重建；改动前后各做一次可复现核对，都是逐字节相同。
+5. **回归测试** `test/engine-420-delta.node-test.mjs`（11 条，接入包 `test` 脚本）：归一函数、`verifyCuaHelperBundle` 的架构
+   判定、`normalizeHelperArch`、`isCuaHelperError`、`claim` 与 `ensureBrokerForRetry` 对 `verification_failed` 与其它失败的
+   两种走向、成功缓存与冷却语义。
+
+### 8.4 验证记录（2026-12-09，门禁环境剥离 `ZCODE_*` 与官方预装工具目录）
+
+- **逐声明对照** `node tools/parity-engine-js.mjs` 通过：官方自有声明 615 个（4.0.0 时 613，新增的两个函数），EQUAL 600 /
+  DIFF 7（全是既有登记的 `intentional`，指纹钉基线）/ ONLY-IN-OFFICIAL 0 / ONLY-IN-OURS 0。换锚而不改源码时工具如实报出
+  7 项未登记差异（新增函数 2、DIFF 3、构建标识指纹、锚哈希），同步后才转绿。
+- **反打包可复现**：工具重跑整段，21 个生成文件与盘上逐字节一致。
+- **先红后绿**：同一份新测试在缝合前的引擎（HEAD 导出）上加载即失败（缺 `canonicalizeCuaHelperArch` 导出）；行为级前后对照——
+  读出 `x86_64`、期望 `x64`，缝合前拒绝（`verification_failed … do not include x64`），缝合后通过。
+- **引擎包**：`typecheck` 0 错；`pnpm test` 退出码 0（8 个测试脚本与 2 个 `node --test` 文件：工具单测 13 条、新增 11 条）。
+- **下游**：node-repl-host `build` 通过、`vitest` 11 个文件 80 条通过；根 `pnpm lint` 退出码 0，新测试文件 0 警告；
+  `pnpm test:architecture` 62 / 62；`pnpm architecture:check` 0 违规；`node scripts/licenses.mjs check` 通过（包 `package.json`
+  改了测试脚本，第三方声明已重生成）；根 node 单测相对合并前基线新增失败 0；全量 typecheck 的 36 条仍是上游合并的跨段倾斜，
+  无新增。
+- **Helper 包 `pnpm test`**：`node --test` 部分 109 条，108 通过、1 失败。失败的是 `in-process-restoration.test.mjs` 的参照钉值
+  （钉 4.0.0 的 `server.js` 哈希，本机官方应用已是 4.2.0），属合并前就有的本机参照漂移。已核对它比的两段切片在 0.7.2 里逐行
+  相同、只是整体后移 18 行（`helperRuntimeLogger` :122017–122032，`inProcessBroker` :122035–122079）；钉值随在途的官方参照登记表
+  （`wip/cua-s1-rework-400`）重钉，本提交不动该测试，避免与停放分支冲突。
+
+### 8.5 未做
+
+- R3 宿主库对 4.2.0 的逐声明重核，以及 `tools/parity-host-r3.mjs` 重锚：它的切片终点锚 `createCanonicalCuaHelperInstaller` 在
+  4.2.0 的 `app.asar` 里已不存在。
+- 包内 `broker/server/canonical-installer.*`（4.0.0 时镜像开源包装层的还原稿）在官方 4.2.0 里没有对应物、现已无消费方，随 R3
+  重锚一并删除。
+- Helper JS 对照基线的 Helper 构建标识、`in-process-restoration` 测试钉值，随官方参照登记表重钉。
+- 引擎 L1 功能对比（`check:e2e`）对 4.2.0 锚重跑；Windows／Linux 实机。

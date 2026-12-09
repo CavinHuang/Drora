@@ -101,13 +101,13 @@ node scripts/upstream/golden-compare.mjs --tree "$RUN/theirs-transformed" --ours
 
 | 编号 | 裁定 | 落点 |
 | --- | --- | --- |
-| D1 | 对齐基线改为官方 4.2.0（2026-12-09 用户裁定）。已比对且代码未变的闭源发行件有五件：macOS 原生插件（37 节逐节相同）、Helper SEA（163 模块仅入口模块不同）、node-repl-host `server.js`（72 个 `zcode-cua` 模块仅 `dist/index.js` 不同）、Windows x64 / arm64 原生插件（`.text` 与全部功能数据相同，`.rdata` 只差构建时间戳与 PDB GUID）、`windows-helper.js`（逐字节相同）。这五件的差异只有版本与构建标识。桌面宿主 bundle（`app.asar` 内）的 CUA 宿主库不在已比对范围内，且已确认有变化，见 D7。 | 不属本次合并的施工面。CUA 参照重钉、Helper 版本标识跟随由 CUA 对齐战役在合并后处理；在途的 S1 工具链停在 `wip/cua-s1-rework-400`（`275e1c01c`），合并后接回并把钉值换成 4.2.0。 |
+| D1 | 对齐基线改为官方 4.2.0（2026-12-09 用户裁定）。已比对且代码未变的闭源发行件有四件：macOS 原生插件（37 节逐节相同）、Helper SEA（163 模块仅入口模块的版本与构建标识不同）、Windows x64 / arm64 原生插件（`.text` 与全部功能数据相同，`.rdata` 只差构建时间戳与 PDB GUID）、`windows-helper.js`（逐字节相同）；这四件的差异只有版本与构建标识。node-repl-host `dist/mcp/server.js`（0.7.1 → 0.7.2）里 72 个 `zcode-cua` 模块有 71 个相同，但内嵌的引擎 `dist/index.js` 有 5 处实质变化（初稿误记为「只有版本常量」，已更正）；桌面宿主 bundle（`app.asar` 内）的 CUA 宿主库同样有变化。引擎的变化见 D7。 | 四件未变发行物的参照重钉、Helper 版本标识跟随由 CUA 对齐战役在合并后处理；在途的 S1 工具链停在 `wip/cua-s1-rework-400`（`275e1c01c`），合并后接回并把钉值换成 4.2.0。 |
 | D2 | 上游删除 `apps/drora-cli/packages/bootstrap/tests/dynamic-workflow-run-service-fixture.ts`，本仓有 11 行分叉。 | S4：合并后无人引用即跟随删除；有引用则保留并登记。 |
 | D3 | 发行通道保留 GitHub 更新源（台账既有裁定）。 | S5：以上游 v4.2.0 更新器为基准补回接线，冒烟同步。 |
 | D4 | CUA 路线 A 分发 profile 与数据根路由保留。 | S5：`desktopCuaHelperInstaller.ts` 取上游入口结构，补回三项接线；services 侧 `cuaHelperInstaller.ts` 随上游删除，消费方改走上游新入口。 |
 | D5 | 多标签侧栏等自研 UI 接线按台账保留。 | S6：上游侧栏结构为底补回。 |
 | D6 | 四件逐字区生成物 keep-ours 后重跑；架构快照由生成器重生成。 | S8。 |
-| D7 | 官方 4.2.0 把 Helper 架构名归一挪进闭源校验器 `verifyCuaHelperBundle`（新增 `canonicalizeCuaHelperArch`，架构校验由 `includes` 改为归一后比对）；上游开源随之删除等价的 services 包装层 `cua-permission-broker/cuaHelperInstaller.ts`，全部调用点改用闭源包出口 `createCuaHelperInstaller`。只跟随开源侧的删除，本仓还原稿（仍是 4.0.0 形态，校验器不归一）会让 Intel mac 的 Helper（Mach-O 读出 `x86_64`，期望 `x64`）校验失败。 | S1：消费方改走新出口（路线 A 回归测试）。S5：桌面安装器随上游去掉包装层并补回路线 A 三项接线。紧跟 S1 的缝合提交把本仓还原的 `helperVerifier` 同步为官方 4.2.0 形态并附发行包证据；宿主库其余部分对 4.2.0 的逐声明重核由 CUA 对齐战役在合并后完成（台账 109）。 |
+| D7 | 官方 4.2.0 把 Helper 架构名归一挪进闭源校验器 `verifyCuaHelperBundle`（新增 `canonicalizeCuaHelperArch`，架构校验由 `includes` 改为归一后比对）；上游开源随之删除等价的 services 包装层 `cua-permission-broker/cuaHelperInstaller.ts`，全部调用点改用闭源包出口 `createCuaHelperInstaller`。只跟随开源侧的删除，本仓还原稿（仍是 4.0.0 形态，校验器不归一）会让 Intel mac 的 Helper（Mach-O 读出 `x86_64`，期望 `x64`）校验失败。 | S1：消费方改走新出口（路线 A 回归测试）。S5：桌面安装器随上游去掉包装层并补回路线 A 三项接线。紧跟 S1 的缝合提交把 R1 引擎整体按官方 4.2.0 重对齐（新锚、逐声明对照 EQUAL 600 / DIFF 7 既有有意分歧 / 0 / 0，规格 `specs/cua-engine-alignment.md` §八、台账 109）；官方 4.2.0 在同一模块还有 4 处与包装层无关的实质变化（`verification_failed` 不再被 `claim` 与 `ensureBrokerForRetry` 吞掉等），一并对齐。R3 宿主库的逐声明重核与 `parity-host-r3` 重锚由 CUA 对齐战役在合并后完成。 |
 
 ## 6. 契约字面量对账框架
 

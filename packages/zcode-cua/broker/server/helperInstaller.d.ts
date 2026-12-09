@@ -19,7 +19,7 @@ export declare function createDownloadSizeLimiter(maxBytes: any): Transform;
 export declare function resolveCuaHelperInstallPlan(options?: {}): {
     version: any;
     platform: any;
-    arch: string;
+    arch: any;
     platformKey: string;
     installRoot: string;
     appPath: string;
@@ -78,7 +78,7 @@ export declare function stageDownloadedHelperApp(context: any, workDir: any, sou
 export declare function resolveCuaHelperDownloadBaseUrl(version22: any, buildId: any, env: any): any;
 export declare function normalizeHelperBuildId(raw: any): any;
 export declare function normalizeHelperPlatform(raw: any): any;
-export declare function normalizeHelperArch(raw: any): "arm64" | "x64";
+export declare function normalizeHelperArch(raw: any): any;
 export declare function assertSafeHelperDownloadUrl(rawUrl: any): void;
 export declare function defaultDownloadFile(url22: any, destinationPath: any): Promise<void>;
 export declare function resolveDownloadTimeoutMs(env: any): number;

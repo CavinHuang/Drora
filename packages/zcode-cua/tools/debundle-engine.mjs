@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 引擎反打包（spec：specs/cua-engine-alignment.md §四.2「整块转写」）：把官方锚（upstream/zcode-cua-0.6.6.index.js）
+// 引擎反打包（spec：specs/cua-engine-alignment.md §四.2「整块转写」）：把官方锚（upstream/zcode-cua-0.6.6.r1-4.2.0.index.js，
+// 由 parity-engine-js.mjs 的 ANCHOR_FILE 指定）
 // 里带 __esm 路径标签的懒模块及其被 esbuild 提到外层的平铺声明，机械还原成 ESM 模块源。
 //
 // esbuild 对懒模块的输出形态：模块里不依赖模块级状态的 function 声明被提到懒包装外面（放在上一个包装之后、
@@ -82,7 +83,7 @@ export const DRORA_PATCHES = [
   {
     module: "src/broker/shared/cua-version.ts",
     kind: "build-id",
-    search: 'export const ZCODE_CUA_HELPER_BUILD_ID = true ? "pipeline-346289-60f20117" : "";',
+    search: 'export const ZCODE_CUA_HELPER_BUILD_ID = true ? "pipeline-364708-f472766a" : "";',
     replacement:
       "// Drora 有意分歧（build-id）：官方 bundle 里这里是构建期 define 折叠后的字面量；本仓由宿主构建注入同名 define，dev 构建为空串。\n" +
       'export const ZCODE_CUA_HELPER_BUILD_ID = typeof __ZCODE_CUA_HELPER_BUILD_ID__ < "u" ? __ZCODE_CUA_HELPER_BUILD_ID__ : "";',
@@ -392,7 +393,7 @@ export async function main(argv = process.argv.slice(2)) {
     const header =
       `// oxlint-disable-file\n` +
       `// @ts-nocheck\n` +
-      `// 还原自官方 4.0.0 引擎 bundle（packages/zcode-cua/${m.label}；仓内锚 upstream/zcode-cua-0.6.6.index.js）：\n` +
+      `// 还原自官方 4.2.0 引擎 bundle（packages/zcode-cua/${m.label}；仓内锚 upstream/zcode-cua-0.6.6.r1-4.2.0.index.js）：\n` +
       `// 由 tools/debundle-engine.mjs 机械反打包，逐声明对照见 tools/parity-engine-js.mjs（specs/cua-engine-alignment.md）。\n` +
       `// 声明名、参数名、局部名是官方原名；正文是无类型标注的 JavaScript（跳过类型检查：按别处猜出的类型标注检查官方\n` +
       `// 调用形状只会出假错，正确性由逐声明对照保证）。Drora 有意分歧（身份串、数据目录、DRORA_PATCHES）见该 spec §四.3。\n`;

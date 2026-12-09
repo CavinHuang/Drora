@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "anchorSha256": "a4266d0fc59a9736980e6bb953526d7179a9d806ca294538399f3be361010e6a",
+  "anchorSha256": "f5ff3fe4c0c426cde5d4e0e768cd93ea3111decb45eaad065c0b61e8096bf570",
   "declarations": {
     "DIFF:ZCODE_CUA_HELPER_BUILD_ID": {
       "category": "intentional",
       "reason": "Drora 有意分歧（build-id）：官方 bundle 里已折叠成字面量；本仓由宿主构建注入 __ZCODE_CUA_HELPER_BUILD_ID__（dev 为空串）",
-      "fingerprint": "a3a9e88868d387dbb2943f0d20cdcb075afd70f1a1cf57356a9f63bddf3b28e0"
+      "fingerprint": "d07c19357bac1a41ccf676742ffa66dc7d144122bfcbf45be00b05ee124e97e2"
     },
     "DIFF:resolveCuaHelperInstallPlan": {
       "category": "intentional",

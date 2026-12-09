@@ -2,8 +2,9 @@
 // CUA 引擎 JS 逐声明静态对照（spec：specs/cua-engine-alignment.md §四.1）。
 //
 // 官方引擎是 node-repl-host 内嵌的 packages/zcode-cua/dist/index.js（未压缩 esbuild bundle，ESM；21 个
-// __esm 懒模块带 src/…ts 路径标签，其余平铺），仓内锚是 upstream/zcode-cua-0.6.6.index.js（与 4.0.0 只差
-// Helper build id 钉扎与一处标识符改名，见 spec §一）。本仓侧把包根入口 index.js 按 node-repl-host
+// __esm 懒模块带 src/…ts 路径标签，其余平铺）。对齐基线是官方 4.2.0（台账 109）：仓内锚是
+// upstream/zcode-cua-0.6.6.r1-4.2.0.index.js（node-repl-host 0.7.2 的段）；旧锚 upstream/zcode-cua-0.6.6.index.js
+// （0.7.0 的段）保留作历史对照与差分依据，见 spec §一。本仓侧把包根入口 index.js 按 node-repl-host
 // scripts/build.mjs 同样的选项打成非压缩 bundle（第三方与 Helper 包 external）。两侧过同一 esbuild 打印器，
 // 切成顶层声明（懒模块下钻到内部声明；import、__export 接线、esbuild 助手、前置声明不算），规范化 token
 // 后按声明名（去掉 esbuild 改名序号）配对。
@@ -30,9 +31,9 @@ const { scanTokens, canonTokens, normalizeBrand, diffOps } = await import(
   "../../zcode-cua-helper/tools/parity-helper-js.mjs"
 );
 
-export const ANCHOR_FILE = join(packageRoot, "upstream", "zcode-cua-0.6.6.index.js");
-/** 仓内锚里 ZCODE_CUA_HELPER_BUILD_ID 已折叠成的字面量（4.0.0 发行包是 pipeline-347905-3bc8a247，构建期注入）。 */
-export const ANCHOR_BUILD_ID = "pipeline-346289-60f20117";
+export const ANCHOR_FILE = join(packageRoot, "upstream", "zcode-cua-0.6.6.r1-4.2.0.index.js");
+/** 仓内锚里 ZCODE_CUA_HELPER_BUILD_ID 已折叠成的字面量（4.2.0 发行包，构建期注入）。 */
+export const ANCHOR_BUILD_ID = "pipeline-364708-f472766a";
 const BASELINE_PATH = join(packageRoot, "tools", "parity-engine-js-baseline.json");
 
 export const CATEGORIES = {

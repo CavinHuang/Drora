@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CUA 引擎对照工具（tools/parity-engine-js.mjs）与反打包工具（tools/debundle-engine.mjs）的回归测试
 //（spec：specs/cua-engine-alignment.md §四.1／§四.2）。纯函数部分不依赖官方锚；反打包一段读仓内锚
-// upstream/zcode-cua-0.6.6.index.js（随仓库入库，CI 可跑）。
+// upstream/zcode-cua-0.6.6.r1-4.2.0.index.js（随仓库入库，CI 可跑）。
 // 运行：node --test test/parity-engine-js.node-test.mjs
 import { strict as assert } from "node:assert";
 import { createRequire } from "node:module";

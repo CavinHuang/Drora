@@ -9,6 +9,7 @@ export declare const defaultCuaHelperVerifierDependencies: {
     inspectCodesignDetails: typeof defaultInspectCodesignDetails;
     assessGatekeeper: typeof defaultAssessGatekeeper;
 };
+export declare function canonicalizeCuaHelperArch(raw: any): any;
 export declare function verifyCuaHelperBundle(appPath: any, plan: any, dependencies: any, options?: {}): Promise<{
     bundleInfo: any;
     codesign: any;

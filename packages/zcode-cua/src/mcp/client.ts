@@ -25,6 +25,7 @@ import {
   parseErrorPayload,
   permissionBrokerPermissionError,
 } from "./errors.js";
+import { isCuaHelperError } from "../broker/helperErrors.js";
 // R10（2026-11-10，manifest 七十七轮）：官方 0.6.5 客户端零 token——token 字段整体
 // 替换为 authenticateParams（切段 upstream/zcode-cua-0.6.5.index.js:37503-37522），
 // authenticate 载荷 = clientApiVersion + 身份字段（:37551-37556）；鉴权由 Helper 侧
@@ -1189,13 +1190,19 @@ var BrokerClient = class {
    * through its own warmup-retry layer) and `claimPromise` cleared so the next
    * call re-attempts.
    */
+  // 官方 4.2.0（node-repl-host 0.7.2 dist/mcp/server.js :102190-102200；仓内锚
+  // upstream/zcode-cua-0.6.6.r1-4.2.0.index.js:34738 起）：捕获到 Helper 校验失败（verification_failed）时
+  // 清掉 claimPromise 后重新抛出，不再吞掉；其余失败照旧吞掉。台账 109。
   async claim() {
     if (this.claimPromise) return this.claimPromise;
     this.claimPromise = (async () => {
       try {
         await this.invoke("broker_info", {}, { kind: "read", timeoutMs: 5e3 });
-      } catch {
+      } catch (error) {
         this.claimPromise = void 0;
+        if (isCuaHelperError(error) && error.code === "verification_failed") {
+          throw error;
+        }
       }
     })();
     return this.claimPromise;
@@ -1299,7 +1306,7 @@ var BrokerClient = class {
     });
     return result;
   }
-  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误）。 */
+  /** 官方 dist:115473-115487：5s 冷却内只真正拉起一次；钩子失败吞掉（重试环给出真实错误），Helper 校验失败除外。 */
   async ensureBrokerForRetry() {
     if (!this.ensureBrokerAvailable) return false;
     const now = Date.now();
@@ -1307,7 +1314,15 @@ var BrokerClient = class {
     this.ensureBrokerCooldownUntil = now + ENSURE_BROKER_COOLDOWN_MS;
     try {
       await this.ensureBrokerAvailable();
-    } catch {}
+    } catch (error) {
+      // 官方 4.2.0（node-repl-host 0.7.2 dist/mcp/server.js :102287-102297；仓内锚
+      // upstream/zcode-cua-0.6.6.r1-4.2.0.index.js:34835 起）：Helper 校验失败是确定性失败，清零冷却后
+      // 立即抛出，不让 5s 冷却把真实原因压成静默的 true。台账 109。
+      if (isCuaHelperError(error) && error.code === "verification_failed") {
+        this.ensureBrokerCooldownUntil = 0;
+        throw error;
+      }
+    }
     return true;
   }
   /** 只由真实 Helper adapter 提供的宿主展示身份解析；测试 fake 未实现时保持原调用顺序。 */

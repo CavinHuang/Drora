@@ -2479,15 +2479,36 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 
 - **起因与裁定**：本机官方 ZCode 于 2026-12-07 自动升级到 4.2.0，多个验收工具的缺省参照指向 `/Applications/ZCode.app` 而漂移。用户 2026-12-09 裁定（原话）「直接用最新的，并且上游的zcode开源版本已经更新了4.2.0」——**CUA 原生插件对齐基线由官方 4.0.0 改为 4.2.0**；顺序按既有规矩「先合并上游再谈对齐」。
 - **上游事实**：`upstream/main` = `82a618d43`（2026-12-07，「chore: sync ZCode source v4.2.0」，整包同步单提交，1315 文件 +137,744/−14,719；没有 v4.1.x 独立提交与 v4.1 / v4.2 标签）。`a4b444514` 已是 main 祖先。上游增量里路径含 cua / computer-use 的只有 3 件（`desktopCuaHelperInstaller.ts`、services 侧 `cuaHelperInstaller.ts` 删除、一份文档）；`packages/zcode-cua` 两版树哈希相同，上游没有 `packages/zcode-cua-helper`。上游开源里 CUA 的 v4.2.0 增量只有这 3 件，其余差异在闭源发行件（见下一条）。
-- **官方闭源发行件 4.0.0 → 4.2.0（五件已比对；逐节 / 逐模块 / 逐字节实测，代码未变）**：
+- **官方闭源发行件 4.0.0 → 4.2.0（五件已比对；逐节 / 逐模块 / 逐字节实测。初稿写「代码未变」，对 node-repl-host 那件不成立，见该条与台账 109）**：
   - macOS `ax_native.node`：整件哈希 `cfb4cd98…` → `724caf2b…`，长度同为 1,088,928；37 个节逐节内容相同、导出符号集相同（152）、函数起始数相同（1146）；整件只差 1,462 字节且全部在节区之外（头部 / 签名区）。
   - macOS Helper SEA：163 个模块 162 个逐字节相同，仅 `helper-sea-entry.js` 不同（版本 4.0.0 → 4.2.0、构建标识 `pipeline-347905-3bc8a247` → `pipeline-364708-f472766a`）。
-  - node-repl-host `dist/mcp/server.js`（0.7.1 → 0.7.2）：72 个 `zcode-cua` 模块 71 个相同，仅 `packages/zcode-cua/dist/index.js` 不同（版本常量）。
+  - node-repl-host `dist/mcp/server.js`（0.7.1 → 0.7.2）：72 个 `zcode-cua` 模块 71 个相同，只有内嵌的引擎 `packages/zcode-cua/dist/index.js` 不同。**更正（同日 S1 段逐行核实）**：初稿在这里写「版本常量」，是错的——该模块有 5 处实质变化，见台账 109。
   - Windows x64 / arm64 `ax_native.node`：`.text`（643,584 / 730,112 字节）、`.data`、`.pdata`、`.fptable`、`.rsrc`、`.reloc` 逐字节相同；导出（内部名 `ax_native.node`、N-API 7）、12 个常规导入 DLL 与 245 / 237 个 API、延迟导入 54 个 API、22 个 Worker、36 条 expects 全部相同；`.rdata` 只差 32 / 28 字节＝4 处构建时间戳（`0x6af592a4` → `0x6b166fe6`）＋ `RSDS` 后 16 字节的 PDB GUID。两版 Authenticode 均有效（映像摘要 x64 `6301df6e…` → `2b95a345…`，arm64 `178d26f9…` → `2f8e551e…`）。
   - Windows `windows-helper.js`：两版逐字节相同（`4e7577a0…`），运行时清单 `packageVersion` 同为 0.6.6。
-  - 结论（只覆盖上述五件）：这五件换基线到 4.2.0 只是重钉哈希与跟版本 / 构建标识。整件哈希：x64 `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c`、arm64 `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb`。**更正（同日 S1 段）**：初稿在此写「已有对齐结论不变」，范围说大了。桌面宿主 bundle（`app.asar` 内）的 CUA 宿主库当时没有比对，S1 段已确认它有变化，见台账 109。
+  - 结论：原生插件、Helper SEA、Windows 件这四件换基线到 4.2.0 只是重钉哈希与跟版本 / 构建标识；node-repl-host 里内嵌的引擎那一件有实质增量。整件哈希：x64 `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c`、arm64 `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb`。**更正（同日 S1 段）**：初稿在此写「已有对齐结论不变」，范围说大了。桌面宿主 bundle（`app.asar` 内）的 CUA 宿主库当时没有比对，S1 段已确认它有变化，见台账 109。
 - **参照物来源**：官方 Windows 更新源是版本化平台目录 `https://cdn-zcode.z.ai/zcode/electron/releases/4.2.0/windows-{x64,arm64}/latest.yml`（旧的 `/update/win/<arch>/latest-<arch>.yml` 已不存在）；安装包 SHA-512 与清单一致（x64 `996d06d8…`、arm64 `19a90728…`），持久副本在 `~/zcode-ref/official-4.2.0-win/`。
 - **在途工作的处置**：按 4.0.0 钉值做的 S1 工具链返修（PE / Mach-O 门禁与可归因自检、win97 与 parity 去假绿、官方参照登记表 `packages/zcode-cua/tools/official-reference.mjs`）不再往 main 落 4.0.0 钉值，停放在本地分支 `wip/cua-s1-rework-400`（`275e1c01c`，未推送、未评审）；合并后接回、钉值换成 4.2.0 再收尾。台账 107 的「S1 至此收口」一句不成立：第一轮有未完成项（见该分支提交说明），在本条收口前以本条为准。
 - **合并前基线的既有失败（`d313c45bd`，本机实测，不是合并引入）**：CLI 18 个包 6 条（adapters `builtin-mcs-search-wire` ×4；bootstrap `bundled-plugins-resilience` 与 `workflow-fault-matrix.retry` B1 W4 各 1 条，已登记的负载敏感用例）。node 单测 6 条，**全部是本机参照漂移造成**：5 条「与官方 4.0.0 发行包逐字面量对得上」（客户端签名、shared 策略层、UI 安全版、desktop main 安全版、CLI 重试模块）与 1 条 Helper 进程内还原校验，都读 `/Applications/ZCode.app`；CI 上没有官方应用，这些用例是跳过的。重钉 4.2.0 时一并处理。
 - **合并方案**：见 `specs/upstream-v4.2.0-migration.md`（S0 → S1 → S2 → S4 → S5 → S6 → S7 → S8 → 终段；S3、S9 本轮零变更）。差分三件套在 `docs/upstream-v4.2.0-diff-2026-12-09/`。初次预演：1316 路径全覆盖，取上游 901、新增 270、干净合并 96、冲突 24、删除 20、删除决策 1、保护区决策 4。
-- **合并进度**：S0 已提交 `9d06ae53b`（集成分支 `codex/upstream-v4.2.0-integration`，未推送）。S1 段门、跨段倾斜基线与段外路径登记见该规格的实施记录与「跨段倾斜台账」；后续各段的提交坐标随段落入时补记在本条。各段验收口径：本段范围 typecheck 零错、lint 与基线逐条做差、node 单测与 CLI 测试相对合并前基线不新增失败；全量 typecheck 的跨段倾斜在终段必须清零。
+- **合并进度**：S0 已提交 `9d06ae53b`、S1 已提交 `6e7a86f3a`（集成分支 `codex/upstream-v4.2.0-integration`，未推送）。S1 段门、跨段倾斜基线与段外路径登记见该规格的实施记录与「跨段倾斜台账」；后续各段的提交坐标随段落入时补记在本条。各段验收口径：本段范围 typecheck 零错、lint 与基线逐条做差、node 单测与 CLI 测试相对合并前基线不新增失败；全量 typecheck 的跨段倾斜在终段必须清零。S1 之后紧跟一个缝合提交（台账 109），不属于任何上游段。
+
+## 台账 109：CUA 引擎（R1）按官方 4.2.0 重对齐——Helper 架构归一进校验器、校验失败不再被吞（2026-12-09 登记）
+
+- **起因**：上游 v4.2.0 合并的 S1 段删除了 services 侧的 `cua-permission-broker/cuaHelperInstaller.ts`（`createCanonicalCuaHelperInstaller` 等 4 个导出），路线 A 回归测试 `packages/services/test/cuaHostInstallerBuildIdentity.node-test.mjs` 因引用被删的名字而失败。追查被删包装层的职责（Helper 架构名归一，`x86_64` 对 `x64`）时发现：官方 4.2.0 已把归一挪进闭源引擎，上游开源因此删掉包装层。本仓还原稿当时仍是 4.0.0 形态，只跟随开源侧的删除，Intel mac 的 Helper 会被判 `verification_failed`。
+- **对台账 108 的更正**：初稿把 node-repl-host `dist/mcp/server.js` 0.7.1 → 0.7.2 的差异记成「仅 `dist/index.js` 不同（版本常量）」，并据此写「换基线只是重钉哈希」。对 `dist/index.js` 这个模块，两句话都不成立：逐行差分 10 个变更块、+53 / −35 行。原生插件、Helper SEA、Windows 件的结论不变。
+- **官方事实**（行号是 node-repl-host 0.7.2 `dist/mcp/server.js`，sha256 `014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0`）：
+  1. `:74270` 新增 `isCuaHelperError(value)`。
+  2. `:74723` 新增 `canonicalizeCuaHelperArch(raw)`：`x64` / `x86_64` / `x86_64h` / `amd64` 归 `x64`，`arm64` / `aarch64` 归 `arm64`，其余返回裁剪后的原值。
+  3. `:74772` `verifyCuaHelperBundle` 的可执行文件架构校验由 `archs.includes(plan.arch)` 改为 `archs.some((arch) => canonicalizeCuaHelperArch(arch) === plan.arch)`。
+  4. `:75632` `normalizeHelperArch` 改为委托上面的归一函数，结果不是 `arm64` / `x64` 时照旧 `install_failed`。
+  5. `:102190` `BrokerClient.claim` 捕获到 `verification_failed` 时清掉 `claimPromise` 后重新抛出；`:102287` `ensureBrokerForRetry` 的同类失败把冷却时间清零后重新抛出。其余失败照旧吞掉。
+  6. `:74405` Helper 构建标识 `pipeline-347905-3bc8a247` → `pipeline-364708-f472766a`。其余是打包噪声（`socketPath` 模块块后移、`init_helperErrors()` 前置、标识符后缀重排）。
+  - 桌面宿主 bundle（`app.asar`）同形态：`canonicalizeCuaHelperArch` 出现 2 处（字节偏移 318397024、320236133），`createCanonicalCuaHelperInstaller` 出现 0 处。
+- **本仓改动**（规格 `specs/cua-engine-alignment.md` §八）：
+  1. 新锚 `packages/zcode-cua/upstream/zcode-cua-0.6.6.r1-4.2.0.index.js`，派生口径与 0.6.6 锚逐行反推一致；旧锚保留作差分依据。
+  2. 对照与反打包工具换锚并更新构建标识：`tools/parity-engine-js.mjs`、`tools/debundle-engine.mjs`、`tools/parity-e2e.mjs`、`tools/parity-engine-js-baseline.json`。
+  3. 还原源码：反打包工具按新锚重跑整段，21 个生成文件里 18 个只变文件头的出处行，3 个带官方增量；`src/mcp/client.ts` 的两处按原文手工同步。编译产物按 `build` 脚本同款命令重建。
+  4. 回归测试 `packages/zcode-cua/test/engine-420-delta.node-test.mjs`（11 条），接入包 `test` 脚本。
+- **性质**：还原稿按新的对齐基线（用户 2026-12-09 裁定「直接用最新的」）同步到官方 4.2.0 形态，不是 Drora 自有分歧；修改到的还原文件都附了发行包行号。Drora 有意分歧（反打包补丁表、身份串）没有动，基线里 7 条 `intentional` 的指纹 6 条不变，只有 `ZCODE_CUA_HELPER_BUILD_ID` 一条随官方字面量变化。
+- **验证**：`node tools/parity-engine-js.mjs` 通过，EQUAL 600 / DIFF 7（既有 `intentional`）/ ONLY-IN 0 / 0，官方自有声明 615 个；反打包重跑与盘上 21 / 21 逐字节一致；编译产物改动前后都可复现（js 43、d.ts 47、esbuild 4）。新测试在缝合前的引擎上加载即失败，缝合后 11 / 11；行为级前后对照——读出 `x86_64`、期望 `x64`，缝合前拒绝、缝合后通过。引擎包 `typecheck` 0 错、`pnpm test` 退出码 0；node-repl-host 构建通过、测试 11 个文件 80 条通过；根 lint 退出码 0，`test:architecture` 62 / 62，`architecture:check` 0 违规，`licenses check` 通过，node 单测相对合并前基线新增失败 0，全量 typecheck 仍是上游合并的 36 条跨段倾斜、无新增。Helper 包 `pnpm test` 的 `node --test` 部分 109 条里 108 通过、1 失败：`in-process-restoration.test.mjs` 的参照钉值是 4.0.0 的哈希，本机官方应用已是 4.2.0，属合并前既有的本机参照漂移；它比的两段切片在 0.7.2 里逐行相同、只后移 18 行，钉值随官方参照登记表重钉。
+- **未做**：R3 宿主库对 4.2.0 的逐声明重核与 `parity-host-r3` 重锚（切片终点锚 `createCanonicalCuaHelperInstaller` 已不存在）；包内 `canonical-installer.*` 现无消费方、官方 4.2.0 无对应物，随 R3 重锚删除；Helper JS 对照基线的构建标识；引擎 L1 功能对比对 4.2.0 锚重跑；Windows／Linux 实机。

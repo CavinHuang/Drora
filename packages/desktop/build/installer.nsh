@@ -80,77 +80,356 @@
   !macro customRemoveFilesDiagnosticsComplete
     !insertmacro DroraReportUninstallerStage "cleanup-completed"
   !macroend
-!endif
 
-!macro customRemoveFiles
-  ; Bugfix：electron-builder 默认在更新时递归删除整个 $INSTDIR，用户放入的无关文件也会被清掉。
-  ; 只按上一版本随包生成的所有权清单删除，清单缺失时迁移旧版本采用 fail-open 保留策略。
-  ${if} ${isUpdated}
-    !ifdef BUILD_UNINSTALLER
-      !insertmacro customRemoveFilesDiagnosticsStart
-    !endif
+  ; $R1 为清单相对路径；$R3 返回 present、missing 或失败原因，$R2 为 Win32 错误码。
+  Function ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraCheckOwnedPath
+    StrCpy $R3 "invalid-path"
+    StrCpy $R2 0
+    StrCpy $0 $R1 1
+    StrCmp $0 "" droraCheckPathDone
+    StrCmp $0 "\" droraCheckPathDone
+    StrCpy $1 0
+    StrCpy $3 ""
+    droraCheckPathChar:
+      StrCpy $0 $R1 1 $1
+      StrCmp $0 "" droraCheckPathEndComponent
+      StrCmp $0 ":" droraCheckPathDone
+      StrCmp $0 "/" droraCheckPathDone
+      StrCmp $0 "*" droraCheckPathDone
+      StrCmp $0 "?" droraCheckPathDone
+      StrCmp $0 '"' droraCheckPathDone
+      StrCmp $0 "<" droraCheckPathDone
+      StrCmp $0 ">" droraCheckPathDone
+      StrCmp $0 "|" droraCheckPathDone
+      StrCmp $0 "$\r" droraCheckPathDone
+      StrCmp $0 "$\n" droraCheckPathDone
+      StrCmp $0 "$\t" droraCheckPathDone
+      StrCmp $0 "\" 0 droraCheckPathAdvance
+    droraCheckPathEndComponent:
+      StrCmp $3 "." droraCheckPathDone
+      StrCmp $3 " " droraCheckPathDone
+      StrCmp $3 "\" droraCheckPathDone
+      StrCmp $0 "" droraCheckPathAbsolute
+    droraCheckPathAdvance:
+      StrCpy $3 $0
+      IntOp $1 $1 + 1
+      Goto droraCheckPathChar
+    droraCheckPathAbsolute:
+      StrCpy $0 "$INSTDIR\$R1"
+      StrLen $1 $INSTDIR
+      StrLen $3 $R1
+      IntOp $1 $1 + $3
+      IntOp $1 $1 + 1
+      StrLen $3 $0
+      StrCmp $1 $3 0 droraCheckPathDone
+      ; GetFullPathName 会因已被删除的条目失败；用字面组件约束路径，再检查实际属性。
+      ; 逐级检查实际属性，防止词法上在树内、实际却经过 junction 的路径被清理。
+      ${GetRoot} $0 $2
+      StrCmp $2 "" droraCheckPathDone
+      StrCpy $R3 "present"
+      StrCpy $4 "file"
+    droraCheckPathAttributes:
+      System::Call 'kernel32::GetFileAttributesW(w r0) i.r1 ?e'
+      Pop $R2
+      ${If} $1 == -1
+        ${If} $R2 != 2
+        ${AndIf} $R2 != 3
+          StrCpy $R3 "unsafe-path"
+          Goto droraCheckPathDone
+        ${EndIf}
+        ${If} $4 == "file"
+          StrCpy $R3 "missing"
+        ${EndIf}
+      ${Else}
+        IntOp $3 $1 & 0x400
+        ${If} $3 != 0
+          StrCpy $R3 "reparse-point"
+          Goto droraCheckPathDone
+        ${EndIf}
+        IntOp $3 $1 & 0x10
+        ${If} $4 == "file"
+        ${AndIf} $3 != 0
+          StrCpy $R3 "unsafe-path"
+          Goto droraCheckPathDone
+        ${EndIf}
+      ${EndIf}
+      ${GetParent} $0 $1
+      StrCmp $1 "" droraCheckPathDone
+      StrCmp $1 $0 droraCheckPathDone
+      ; 路径根以上没有安装目录；不能把裸盘符当成当前驱动器目录读取。
+      StrCmp $1 $2 droraCheckPathDone
+      StrCmp $1 "$2\" droraCheckPathDone
+      StrCpy $0 $1
+      StrCpy $4 "directory"
+      Goto droraCheckPathAttributes
+    droraCheckPathDone:
+  FunctionEnd
+
+  Var DroraOwnedCleanupIsUpdate
+
+  !macro customRemoveFiles
+    ; 修复：electron-builder 的 isUpdated 会覆盖 $R9；先保存模式，随后 $R9 专用于清单解码缓冲区。
+    StrCpy $DroraOwnedCleanupIsUpdate "0"
+    ${if} ${isUpdated}
+      StrCpy $DroraOwnedCleanupIsUpdate "1"
+    ${endIf}
+    ${if} $DroraOwnedCleanupIsUpdate == "0"
+      SetOutPath $TEMP
+    ${endIf}
+    !insertmacro customRemoveFilesDiagnosticsStart
+    StrCpy $R0 ""
+    StrCpy $R4 "validate"
+    StrCpy $R8 0
+    StrCpy $R9 0
+    StrCpy $R1 "${ZCODE_INSTALL_MANIFEST_NAME}"
+    StrCpy $R5 0
     ClearErrors
-    FileOpen $R0 "$INSTDIR\${ZCODE_INSTALL_MANIFEST_NAME}" r
-    IfErrors droraManifestMissing
-
-    droraManifestRead:
-      ClearErrors
-      FileRead $R0 $R1
-      IfErrors droraManifestClose
-      ; NSIS FileRead 保留行尾 CRLF；打包清单统一使用换行结尾，先去掉两个行尾字符。
-      StrCpy $R1 $R1 -2
-      StrCmp $R1 "" droraManifestRead
-
-      ; 拒绝绝对路径和 .. 前缀，避免损坏或篡改清单越界删除。
-      StrCpy $R2 $R1 1
-      StrCmp $R2 "\\" droraManifestRead
-      StrCmp $R2 "/" droraManifestRead
-      StrCpy $R2 $R1 2
-      StrCmp $R2 ".." droraManifestRead
-      StrCmp $R1 "${UNINSTALL_FILENAME}" droraManifestRead
-      ; 清单是当前打开的元数据，自引用条目不能当作普通载荷删除。
-      StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraManifestRead
-      GetFullPathName $R2 "$INSTDIR\$R1"
-      StrCmp $R2 "$INSTDIR\$R1" 0 droraManifestRead
-
-      ; 当前版本卸载器与外层安装器是两个进程；逐项记录到卸载器日志，便于核对真正尝试删除的文件。
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro DroraReportUninstallerStage "cleanup-file path=$R1"
-      !endif
-      ClearErrors
-      Delete "$INSTDIR\$R1"
-      IfErrors droraManifestDeleteFailed
-      Goto droraManifestRead
-
-    droraManifestDeleteFailed:
-      System::Call 'kernel32::GetLastError() i.R2'
-      FileClose $R0
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro DroraReportUninstallerStage "cleanup-failed reason=delete-failed path=$R1 win32-error=$R2"
-      !endif
-      Abort "无法删除旧版本文件：$INSTDIR\$R1（Win32 错误 $R2）"
-
-    droraManifestClose:
-      FileClose $R0
-      Goto droraManifestDone
-
-    droraManifestMissing:
-      ; 首次从旧版本升级时没有清单，不能猜测所有权并删除用户文件。
-      !ifdef BUILD_UNINSTALLER
+    GetFullPathName $0 "$INSTDIR"
+    IfErrors droraOwnedBadManifest
+    StrCmp $0 "$INSTDIR" 0 droraOwnedBadManifest
+    ${GetRoot} "$INSTDIR" $0
+    StrCmp $0 "" droraOwnedBadManifest
+    StrCmp $0 "$INSTDIR" droraOwnedBadManifest
+    StrCmp "$0\" "$INSTDIR" droraOwnedBadManifest
+    StrCpy $0 $INSTDIR 1 -1
+    StrCmp $0 "\" droraOwnedBadManifest
+    Call ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraCheckOwnedPath
+    ${If} $R3 == "missing"
+      ${if} $DroraOwnedCleanupIsUpdate == "1"
+        ; 仅确实缺少清单时保留历史安装的兼容行为。
         !insertmacro DroraReportUninstallerStage "cleanup-skipped reason=manifest-missing action=preserve"
-      !endif
-      ClearErrors
+        Goto droraOwnedCleanupComplete
+      ${endIf}
+      StrCpy $R3 "manifest-missing"
+    ${EndIf}
+    StrCmp $R3 "present" 0 droraOwnedCleanupFailed
+    ; 两遍共用同一个只读句柄；只共享读访问，防止验证后清单被修改或替换。
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\$R1", i 0x80000000, i 1, p 0, i 3, i 0, p 0) p.r0 ?e'
+    Pop $R2
+    ${If} $0 == -1
+      Goto droraOwnedBadManifestWithError
+    ${EndIf}
+    StrCpy $R0 $0
+    ClearErrors
+    FileSeek $R0 0 END $R6
+    IfErrors droraOwnedBadManifest
+    IntOp $0 ${NSIS_MAX_STRLEN} * 4
+    System::Alloc $0
+    Pop $R8
+    IntOp $0 ${NSIS_MAX_STRLEN} * 2
+    System::Alloc $0
+    Pop $R9
+    ${If} $R8 == 0
+    ${OrIf} $R9 == 0
+      Goto droraOwnedBadManifest
+    ${EndIf}
+    StrCpy $R5 ""
+    StrCpy $R7 0
 
-    droraManifestDone:
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro customRemoveFilesDiagnosticsComplete
-      !endif
-  ${else}
-    ; 普通卸载仍保持 electron-builder 的全量删除语义；ownership 清单只约束覆盖更新。
-    SetOutPath $TEMP
-    RMDir /r $INSTDIR
-  ${endIf}
-!macroend
+    ; 修复：旧更新边读边删并跳过坏条目，可能带着部分清理的旧版本继续安装。
+    ; 两种模式都完整校验后才删除；只有普通卸载会再移除空目录和卸载元数据。
+    droraOwnedPass:
+      ClearErrors
+      FileSeek $R0 0 SET
+      IfErrors droraOwnedBadManifest
+    droraOwnedRead:
+      ClearErrors
+      FileSeek $R0 0 CUR $5
+      IfErrors droraOwnedBadManifest
+      FileRead $R0 $R1
+      IfErrors droraOwnedEndPass
+      FileSeek $R0 0 CUR $6
+      IfErrors droraOwnedBadManifest
+      ; FileRead 按系统代码页解码，只用它定位行尾，再按打包约定解码原始 UTF-8 字节。
+      IntOp $6 $6 - $5
+      IntOp $0 ${NSIS_MAX_STRLEN} * 4
+      ${If} $6 < 3
+      ${OrIf} $6 > $0
+        Goto droraOwnedBadManifest
+      ${EndIf}
+      FileSeek $R0 $5 SET
+      IfErrors droraOwnedBadManifest
+      System::Call 'kernel32::ReadFile(p R0, p R8, i r6, *i .r5, p 0) i.r0'
+      StrCmp $0 0 droraOwnedBadManifest
+      StrCmp $5 $6 0 droraOwnedBadManifest
+      IntOp $0 ${NSIS_MAX_STRLEN} - 1
+      System::Call 'kernel32::MultiByteToWideChar(i 65001, i 8, p R8, i r6, p R9, i r0) i.r5'
+      StrCmp $5 0 droraOwnedBadManifest
+      IntOp $6 $5 * 2
+      IntOp $6 $R9 + $6
+      System::Call '*$6(&i2 0)'
+      System::Call '*$R9(&w${NSIS_MAX_STRLEN} .R1)'
+      StrLen $0 $R1
+      StrCmp $0 $5 0 droraOwnedBadManifest
+      StrCpy $0 $R1 2 -2
+      StrCmp $0 "$\r$\n" 0 droraOwnedBadManifest
+      StrCpy $R1 $R1 -2
+      Call ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraCheckOwnedPath
+      StrCmp $R3 "present" droraOwnedChecked
+      StrCmp $R3 "missing" 0 droraOwnedCleanupFailed
+    droraOwnedChecked:
+      StrCmp $R1 "${APP_EXECUTABLE_FILENAME}" 0 +2
+      StrCpy $R5 "1"
+      ; 卸载入口和清单留到最后；受管文件失败时用户可以重试。
+      StrCmp $R1 "${UNINSTALL_FILENAME}" droraOwnedRead
+      StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraOwnedRead
+      StrCmp $R4 "validate" droraOwnedRead
+      StrCmp $R4 "prune" droraOwnedPrune
+      StrCmp $R3 "missing" droraOwnedRead
+      !insertmacro DroraReportUninstallerStage "cleanup-file path=$R1"
+      ${if} $DroraOwnedCleanupIsUpdate == "1"
+        ; 条目已拒绝通配符；保留更新时 NSIS 对只读受管文件的删除行为。
+        ClearErrors
+        Delete "$INSTDIR\$R1"
+        IfErrors 0 droraOwnedRead
+        System::Call 'kernel32::GetLastError() i.R2'
+        Goto droraOwnedDeleteFailed
+      ${endIf}
+      System::Call 'kernel32::DeleteFileW(w "$INSTDIR\$R1") i.r0 ?e'
+      Pop $R2
+      StrCmp $0 0 droraOwnedDeleteFailed
+      Goto droraOwnedRead
+    droraOwnedPrune:
+      StrCpy $0 "$INSTDIR\$R1"
+    droraOwnedPruneParent:
+      ${GetParent} $0 $1
+      StrCmp $1 "" droraOwnedRead
+      StrCmp $1 "$INSTDIR" droraOwnedRead
+      RMDir "$1"
+      StrCpy $0 $1
+      Goto droraOwnedPruneParent
+    droraOwnedEndPass:
+      ClearErrors
+      FileSeek $R0 0 CUR $0
+      IfErrors droraOwnedBadManifest
+      StrCmp $0 $R6 0 droraOwnedBadManifest
+      ${If} $R4 == "validate"
+        StrCmp $R5 "1" 0 droraOwnedBadManifest
+        ${if} $DroraOwnedCleanupIsUpdate == "1"
+          StrCpy $R4 "delete"
+          Goto droraOwnedPass
+        ${endIf}
+        Goto droraOwnedArtifact
+      ${ElseIf} $R4 == "delete"
+        ${if} $DroraOwnedCleanupIsUpdate == "0"
+          StrCpy $R4 "prune"
+          Goto droraOwnedPass
+        ${endIf}
+      ${EndIf}
+      FileClose $R0
+      StrCpy $R0 ""
+      System::Free $R8
+      System::Free $R9
+      StrCpy $R8 0
+      StrCpy $R9 0
+      StrCpy $R5 0
+      ${if} $DroraOwnedCleanupIsUpdate == "1"
+        Goto droraOwnedCleanupComplete
+      ${endIf}
+
+      ; 这些名称由 NSIS 在打包清单生成后写入安装树，不扫描其余内容。
+    droraOwnedArtifact:
+      ${Select} $R7
+        ${Case} 0
+          StrCpy $R1 "uninstallerIcon.ico"
+        ${Case} 1
+          StrCpy $R1 "resources\elevate.exe"
+        ${Case} 2
+          StrCpy $R1 "${ZCODE_INSTALL_MANIFEST_NAME}"
+        ${Case} 3
+          StrCpy $R1 "${UNINSTALL_FILENAME}"
+        ${Default}
+          ${If} $R4 == "validate"
+            StrCpy $R7 0
+            StrCpy $R4 "delete"
+            Goto droraOwnedPass
+          ${EndIf}
+          Goto droraOwnedCleanupDone
+      ${EndSelect}
+      Call ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraCheckOwnedPath
+      StrCmp $R3 "missing" droraOwnedNextArtifact
+      StrCmp $R3 "present" 0 droraOwnedCleanupFailed
+      StrCmp $R4 "validate" droraOwnedNextArtifact
+      ${If} $R7 == 2
+        ; 卸载器自身可能仍被占用；先备份小型清单，失败时保留原卸载入口可重试。
+        InitPluginsDir
+        System::Call 'kernel32::CopyFileW(w "$INSTDIR\$R1", w "$PLUGINSDIR\$R1", i 1) i.r0 ?e'
+        Pop $R2
+        ${If} $0 == 0
+          StrCpy $R3 "manifest-copy-failed"
+          Goto droraOwnedCleanupFailed
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::DeleteFileW(w "$INSTDIR\$R1") i.r0 ?e'
+      Pop $R2
+      StrCmp $0 0 droraOwnedDeleteFailed
+      ${If} $R7 == 2
+        StrCpy $R5 1
+      ${EndIf}
+    droraOwnedNextArtifact:
+      ${If} $R4 != "validate"
+      ${AndIf} $R7 == 1
+        ; 只有已通过文件/父路径检查才尝试移除该目录；非空属于正常情况。
+        RMDir "$INSTDIR\resources"
+      ${EndIf}
+      IntOp $R7 $R7 + 1
+      Goto droraOwnedArtifact
+    droraOwnedDeleteFailed:
+      StrCpy $R3 "delete-failed"
+      Goto droraOwnedCleanupFailed
+    droraOwnedBadManifest:
+      StrCpy $R2 0
+    droraOwnedBadManifestWithError:
+      StrCpy $R3 "invalid-manifest"
+    droraOwnedCleanupFailed:
+      ${if} $DroraOwnedCleanupIsUpdate == "1"
+      ${andIf} $R4 == "validate"
+        StrCpy $R3 "invalid-manifest"
+      ${endIf}
+      ${If} $R0 != ""
+        FileClose $R0
+      ${EndIf}
+      ${If} $R8 != 0
+        System::Free $R8
+      ${EndIf}
+      ${If} $R9 != 0
+        System::Free $R9
+      ${EndIf}
+      !insertmacro DroraReportUninstallerStage "cleanup-failed reason=$R3 path=$R1 win32-error=$R2"
+      ${If} $R4 == "prune"
+      ${AndIf} $R5 == 1
+        ; 保留失败路径的诊断；仅在原路径仍安全且缺失时恢复清单。
+        Push $R1
+        Push $R2
+        Push $R3
+        StrCpy $R1 "${ZCODE_INSTALL_MANIFEST_NAME}"
+        Call ${ZCODE_UNINSTALLER_FUNCTION_PREFIX}DroraCheckOwnedPath
+        ${If} $R3 == "missing"
+          System::Call 'kernel32::CopyFileW(w "$PLUGINSDIR\$R1", w "$INSTDIR\$R1", i 1) i.r0 ?e'
+          Pop $R2
+          ${If} $0 == 0
+            !insertmacro DroraReportUninstallerStage "cleanup-manifest-restore-failed win32-error=$R2"
+          ${EndIf}
+        ${ElseIf} $R3 != "present"
+          !insertmacro DroraReportUninstallerStage "cleanup-manifest-restore-failed reason=$R3"
+        ${EndIf}
+        Pop $R3
+        Pop $R2
+        Pop $R1
+      ${EndIf}
+      SetErrorLevel 2
+      ${If} $LANGUAGE == 2052
+        Abort "无法安全卸载 Drora：$R1（$R3，Win32 错误 $R2）"
+      ${Else}
+        Abort "Drora could not uninstall safely: $R1 ($R3, Win32 error $R2)"
+      ${EndIf}
+    droraOwnedCleanupDone:
+      RMDir "$INSTDIR"
+    droraOwnedCleanupComplete:
+      ClearErrors
+      !insertmacro customRemoveFilesDiagnosticsComplete
+  !macroend
+!endif
 
 !ifndef BUILD_UNINSTALLER
   Var DroraInstallerLogPath
@@ -351,6 +630,12 @@
     Push $R3
     Push $R4
     Push $R5
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrCpy $4 0
     StrCpy $R5 ""
     StrCpy $DroraCleanupFailed "0"
     StrCmp $DroraCleanupMode "restore" droraSnapshotRead
@@ -371,23 +656,55 @@
     IfErrors droraSnapshotFailed
     FileOpen $R5 "$DroraCleanupManifest" w
     IfErrors droraSnapshotFailed
+    IntOp $0 ${NSIS_MAX_STRLEN} * 4
+    System::Alloc $0
+    Pop $4
+    StrCmp $4 0 droraSnapshotFailed
 
     droraSnapshotRead:
       StrCmp $DroraCleanupBackup "" droraSnapshotDone
       ClearErrors
       FileOpen $R0 "$DroraCleanupBackup\${ZCODE_INSTALL_MANIFEST_NAME}" r
       IfErrors droraSnapshotFailed
+      FileSeek $R0 0 END $3
+      IfErrors droraSnapshotFailedClose
+      FileSeek $R0 0 SET
+      IfErrors droraSnapshotFailedClose
     droraSnapshotNext:
       ClearErrors
+      FileSeek $R0 0 CUR $1
+      IfErrors droraSnapshotFailedClose
       FileRead $R0 $R1
-      IfErrors droraSnapshotClose
+      IfErrors droraSnapshotEof
+      ; 兼容旧清单时只移除自引用，不能补齐坏行或按系统代码页改写 UTF-8 文件名。
+      StrCpy $R2 $R1 2 -2
+      StrCmp $R2 "$\r$\n" 0 droraSnapshotFailedClose
       StrCpy $R1 $R1 -2
-      StrCmp $R1 "" droraSnapshotNext
+      StrCmp $R1 "" droraSnapshotFailedClose
       StrCmp $DroraCleanupMode "restore" droraSnapshotValidateEntry
       StrCmp $R1 "${ZCODE_INSTALL_MANIFEST_NAME}" droraSnapshotSelfEntry
-      FileWrite $R5 "$R1$\r$\n"
+      FileSeek $R0 0 CUR $2
       IfErrors droraSnapshotFailedClose
+      IntOp $2 $2 - $1
+      IntOp $0 ${NSIS_MAX_STRLEN} * 4
+      ${If} $2 < 3
+      ${OrIf} $2 > $0
+        Goto droraSnapshotFailedClose
+      ${EndIf}
+      FileSeek $R0 $1 SET
+      IfErrors droraSnapshotFailedClose
+      System::Call 'kernel32::ReadFile(p R0, p r4, i r2, *i .r1, p 0) i.r0'
+      StrCmp $0 0 droraSnapshotFailedClose
+      StrCmp $1 $2 0 droraSnapshotFailedClose
+      System::Call 'kernel32::WriteFile(p R5, p r4, i r2, *i .r1, p 0) i.r0'
+      StrCmp $0 0 droraSnapshotFailedClose
+      StrCmp $1 $2 0 droraSnapshotFailedClose
       Goto droraSnapshotValidateEntry
+    droraSnapshotEof:
+      ClearErrors
+      FileSeek $R0 0 CUR $0
+      IfErrors droraSnapshotFailedClose
+      StrCmp $0 $3 droraSnapshotClose droraSnapshotFailedClose
     droraSnapshotSelfEntry:
       StrCpy $DroraCleanupManifestHasSelf "1"
       Goto droraSnapshotNext
@@ -471,7 +788,14 @@
     droraSnapshotDone:
       StrCmp $R5 "" +2
         FileClose $R5
+      StrCmp $4 0 +2
+        System::Free $4
       !insertmacro DroraReportInstallerStage "cleanup-$DroraCleanupMode-completed failed=$DroraCleanupFailed backup=$DroraCleanupBackup"
+      Pop $4
+      Pop $3
+      Pop $2
+      Pop $1
+      Pop $0
       Pop $R5
       Pop $R4
       Pop $R3

@@ -153,3 +153,37 @@ Squirrel 的安装任务异步执行，失败经 `error` 事件迟到（实测 ~
 1. 单测：请求安装后收到 error → 恰好一次触发回调且常规收敛不再改写状态；
    未请求安装时 error 不触发回调。
 2. `pnpm typecheck`、`pnpm lint` 回基线。
+
+---
+
+## 上游 v4.2.0 更新器合并适配（2026-12-09）
+
+### 背景
+
+上游 v4.2.0 重构了更新器的安装入口（`autoUpdater.ts` +205 / −35 行）：
+
+- Windows 打包版的安装包验签从下载回调挪到安装入口。`quitAndInstallUpdate` 在退出准备之前，用随包的原生查询器（`resources/windows-update-signature/`）验证 NSIS 实际会启动的文件；原生查询没有可用结果时，才对同一个包用 Windows 默认信任策略试一次。验签结果通过 `update-downloaded` 状态上的 `installVerification`（`verifying` / `invalid` / `unavailable`）暴露给界面。
+- `onBeforeQuitAndInstall` 可以返回 `false`，表示这次推迟安装（数据目录迁移或退出确认在进行），已下载的包保留；新增 `onInstallVerificationFailed` 回调。
+- 修复更新源回滚后 pending 包的死循环：待安装状态是从持久化的版本说明恢复出来的时候，安装前先向更新源确认。仍提供则命中缓存，已回滚则撤掉提示并清除 pending。
+
+### 决策（随 D3 / D5，台账既有裁定；登记在 `specs/upstream-v4.2.0-migration.md` 裁定表 D3、D10、D12）
+
+- 以上游 4.2.0 的 `autoUpdater.ts` 为基准，发行通道仍是 GitHub Release（打包产物的 `app-update.yml` 为 `provider: github`）。manifest provider、JWT Bearer 鉴权、`deviceMid` / `resolveEndpointOrigin` 遥测参数、启动参数覆盖更新源这一条链继续不回接；`InitAutoUpdaterOptions` 上残留的三个可选字段保持上游形状（无传参方）。
+- 本仓的安装失败恢复（`onQuitAndInstallFailed` → `createAutoUpdateInstallRecovery`）保留在原位：`markInstallRequested()` 仍紧跟在 `autoUpdater.quitAndInstall()` 之前。上游新增的早退路径（验签失败、推迟安装、安装目标变化）都在它之前返回，不会误触发。
+- 冒烟夹具随通道适配，断言不变：
+  - `auto-update-source-security-smoke.mjs`：按台账 27 的 D5 语义（场景全部期望 trusted、鉴权断言 8×null、夹具不传 manifest 链选项）。台账 27 的平台修复④（重设 `updateConfigPath`）随上游重写验签流程而删除。
+  - `auto-update-rollback-pending-smoke.mjs`（上游 4.2.0 新增）：更新源地址写进夹具的 `app-update.yml`，夹具调用不传 manifest 链选项，包请求按路径判定；macOS 上把更新缓存指到场景目录内。
+
+### 不变量
+
+- 更新检查的用户入口、启动轮询、下载流程不变；`autoInstallOnAppQuit = false`、所有平台只允许显式安装入口接管不变。
+- 任何启动参数、环境变量、后端 origin 都不能改写更新源（D5 通道安全不变量）；登录态不进更新通道。
+- Windows 打包版的安装包必须带有效的 Authenticode 签名，验签在安装入口做；验签不过时 IPC 明确拒绝，不返回成功 ACK。
+
+### 验收（2026-12-09 实测；逐次日志留档在集成工作区 `out/upstream-v4.2/gates/S5/`，不入库）
+
+1. `test:auto-update-source-security-smoke` 三变体 25 PASS（8 个场景 × 3，NSIS 变体多 1 个上游新场景 `packaged-fallback-invalid`），重复 10 次全过。
+2. `test:auto-update-rollback-pending-smoke` 4 个场景全过，重复 10 次全过。
+3. `test:auto-update-ca-constraints-smoke` 34 / 34、`test:project-token-retry-after-smoke` 6 / 6、`test:auto-update-install-reentry-smoke` 通过，各重复 3 次全过。
+   `test:installer-nsh-smoke` 只在 Windows 运行，本机跳过。
+4. 没有验证的部分：Windows 真机上的安装入口验签（原生查询器与 PowerShell 后备）、真实的 GitHub Release 升级。`auto-update-network-smoke.mjs` 在本机 macOS 上既有失败（`pss-sha256` 场景），与本次适配无关：它的输入本次合并没有改动，原因没有查实。

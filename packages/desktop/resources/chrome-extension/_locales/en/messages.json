@@ -1,0 +1,18 @@
+{
+  "extensionName": { "message": "Drora Browser Bridge" },
+  "extensionDescription": {
+    "message": "Lets the Drora desktop app control the Chrome tabs it opens, using this Chrome profile's sign-ins."
+  },
+  "popupTitle": { "message": "Drora Browser Bridge" },
+  "statusConnected": { "message": "Connected to Drora" },
+  "statusDisconnected": { "message": "Drora is not running" },
+  "statusConnecting": { "message": "Looking for Drora…" },
+  "controlledTabs": {
+    "message": "Tabs controlled by Drora: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "popupHint": {
+    "message": "Drora opens its tabs in a \"Drora\" tab group. Chrome shows a debugging bar while Drora controls a tab; click Cancel there to stop it."
+  },
+  "reconnect": { "message": "Reconnect" }
+}

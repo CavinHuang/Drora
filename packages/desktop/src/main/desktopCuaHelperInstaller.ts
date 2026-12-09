@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { app } from "electron";
 import { HELPER_APP_NAME } from "@drora/drora-cua/broker/helperConstants";
 import {
-  canonicalizeCuaHelperInstallerOptions,
   createCuaHelperInstaller,
   isDroraCuaAdhocDistributionEnv,
   type CuaHelperInstaller,
@@ -12,8 +11,6 @@ import { readBundledHelperBuildIdentity } from "./desktopCuaHelperBuildIdentity.
 import { resolveDroraHome } from "./desktopRuntimeEnv.js";
 
 type InstallerFactory = (options: CuaHelperInstallerOptions) => CuaHelperInstaller;
-
-export { normalizeCuaHelperArch, normalizeCuaHelperArchs } from "@drora/services/node";
 
 export interface DesktopCuaHelperInstallerOptions extends Pick<
   CuaHelperInstallerOptions,
@@ -63,13 +60,13 @@ export function createDesktopCuaHelperInstaller(
   // local_dev_unsigned（由打包配置注入 DRORA_CUA_HELPER_ADHOC_DISTRIBUTION=1；
   // 判定统一走 services 的 isDroraCuaAdhocDistributionEnv，host 托管安装器同源）
   const adhocDistribution = isDroraCuaAdhocDistributionEnv();
-  return createInstaller(
-    canonicalizeCuaHelperInstallerOptions({
-      env,
-      logger: options.logger,
-      bundledAppPath,
-      ...(adhocDistribution ? { allowUnsignedDistribution: true } : {}),
-      ...buildIdentity,
-    }),
-  );
+  // 上游 4.2.0 起架构归一（canonicalizeCuaHelperArch）在引擎安装器内部完成，services 侧的
+  // 包装层与 normalizeCuaHelperArch 再导出已随之删除，这里把选项直接交给安装器。
+  return createInstaller({
+    env,
+    logger: options.logger,
+    bundledAppPath,
+    ...(adhocDistribution ? { allowUnsignedDistribution: true } : {}),
+    ...buildIdentity,
+  });
 }

@@ -7,7 +7,7 @@
 // 分层：
 //   L0 不依赖 Helper 的纯函数面（暂未开放：锚不导出内部函数）；
 //   L1 只读工具（list_apps / list_windows / get_app_state 与错误路径）——不注入输入、不激活应用、不弹 TCC，用户在场可跑；
-//   L2 注入类工具——只走 app 定向的 type_text_to_app／press_key_to_app（不碰前台焦点），按 HIDIdleTime 空闲守卫，
+//   L2 注入类工具——以 app_ref 调用 MCP type／key（不碰前台焦点），按 HIDIdleTime 空闲守卫，
 //      机器有人用时不开跑（--layer L2 --min-idle <分钟> --target-bundle-id <可随便打字的 app>）。
 //
 // 判级：结果去掉动态字段（时间戳、base64、socket 路径、session id）后逐字段比：MATCH / DIFF（列出字段路径）/ SKIP（原因）。
@@ -22,6 +22,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+
+import { coverageSummary as summarizeCoverage, fullCoverage } from "../../zcode-cua-helper/native/reverse/parity/parity-coverage.mjs";
+
+export function coverageSummary(counts, argv, env) {
+  return summarizeCoverage("parity-e2e", counts, fullCoverage(argv, env));
+}
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceRoot = resolve(packageRoot, "../..");
@@ -47,9 +53,9 @@ function idleSeconds() {
 const screenLocked = () => {
   try {
     const out = execFileSync("/usr/bin/python3", ["-c", 'import Quartz; print(Quartz.CGSessionCopyCurrentDictionary().get("CGSSessionScreenIsLocked", 0))'], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    return out.trim() === "1";
+    return !["0", "False"].includes(out.trim());
   } catch {
-    return false;
+    return true; // 无法证明已解锁时不发输入。
   }
 };
 
@@ -65,12 +71,16 @@ async function startHelper() {
     "--expected-app-bundle-path", helperApp, "--exit-log", `${socketPath}.exit.log`,
     "--allow-unsigned-launcher-local-dev", "--allow-external-broker-client-local-dev",
   ], { stdio: ["ignore", "pipe", "pipe"] });
-  let stdout = "";
-  child.stdout.on("data", (d) => (stdout += d));
+  let output = "", spawnError;
+  const collect = (d) => { output = (output + d).slice(-16384); };
+  child.stdout.on("data", collect);
+  child.stderr.on("data", collect);
+  child.on("error", (error) => { spawnError = error; });
   const ready = await new Promise((res) => {
     const deadline = Date.now() + 30000;
     const poll = () => {
-      if (stdout.includes('"ready":true') || child.exitCode !== null || Date.now() > deadline) return res(stdout.includes('"ready":true'));
+      if (spawnError || child.exitCode !== null || child.signalCode !== null || Date.now() > deadline) return res(false);
+      if (output.includes('"ready":true')) return res(true);
       setTimeout(poll, 150);
     };
     poll();
@@ -121,125 +131,145 @@ export function diffPaths(a, b, path = "$", out = []) {
   return out;
 }
 
+const TCC = /Accessibility not granted|screen recording (is )?not granted|not_authorized|errno 1[0-9]{3}|promptTrust/i;
+const failedTool = (value) => value == null || typeof value !== "object" || "thrown" in value || value.isError === true;
+export function classifyScenario(out, paths, expectError) {
+  const official = JSON.stringify(out.official) ?? "";
+  const ours = JSON.stringify(out.ours) ?? "";
+  const tccOff = TCC.test(official), tccOurs = TCC.test(ours);
+  if (tccOff || tccOurs) {
+    return { verdict: "SKIP", skipReason: "授权态阻止预期场景执行" };
+  }
+  const bad = [out.official, out.ours].some((value) => value == null || failedTool(value) !== Boolean(expectError))
+    || (expectError instanceof RegExp && (!expectError.test(official) || !expectError.test(ours)));
+  return { verdict: bad || paths.length ? "DIFF" : "MATCH" };
+}
+
 const E2E_WORKSPACE = join(tmpdir(), "cua-parity-e2e-workspace");
 async function main() {
   const layers = layer === "all" ? ["L1", "L2"] : [layer];
-  if (layers.includes("L2")) {
-    const idle = idleSeconds();
-    if (!Number.isFinite(idle) || idle < minIdleMinutes * 60 || screenLocked() || !targetBundleId) {
-      console.log(`[SKIP] L2 需要机器空闲 ≥${minIdleMinutes} 分钟、屏幕解锁、且给了 --target-bundle-id；当前空闲 ${Number.isFinite(idle) ? Math.round(idle) : "?"}s，locked=${screenLocked()}，target=${targetBundleId ?? "none"}`);
-      layers.splice(layers.indexOf("L2"), 1);
+  if (layers.some((id) => !["L1", "L2"].includes(id))) throw new Error(`未知 E2E 层：${layer}`);
+  if (!Number.isFinite(minIdleMinutes) || minIdleMinutes < 0) throw new Error("--min-idle 须为非负有限值");
+  const report = { startedAt: new Date().toISOString(), results: [] };
+  const skip = (label, skipReason) => {
+    console.log(`[SKIP] ${label}：${skipReason}`);
+    report.results.push({ label, skipReason, verdict: "SKIP" });
+  };
+  const run = async () => {
+    if (layer === "all") skip("L0", "官方锚未导出内部函数");
+    if (process.platform !== "darwin" || !existsSync(officialPath)) {
+      const reason = process.platform !== "darwin" ? "非 darwin" : "官方锚缺失";
+      for (const id of layers) skip(id, reason);
+      return;
     }
-  }
-  if (!layers.length) return 0;
-  const helper = await startHelper();
-  const report = { startedAt: new Date().toISOString(), helperSocket: helper.socketPath, results: [] };
-  let failed = 0;
-  try {
-    // 官方锚：切段里的 require("express") 在裸 ESM 加载时走全局 require
-    const req = createRequire(import.meta.url);
-    globalThis.require ??= req;
-    const official = await import(officialPath);
-    const ours = await import(join(packageRoot, "index.js"));
-    const env = { ...process.env, ZCODE_CUA_PERMISSION_BROKER_SOCKET: helper.socketPath };
-    const runtimes = {
-      official: official.createComputerUseRuntime({ env, brokerSocketPath: helper.socketPath }),
-      ours: ours.createComputerUseRuntime({ env, brokerSocketPath: helper.socketPath }),
-    };
-    const call = async (name, argsObj) => {
-      const out = {};
-      for (const [side, runtime] of Object.entries(runtimes)) {
-        try {
-          // 两侧各用自己的会话键（workspaceKey + sessionId）：Helper 按会话键记观察基线，共用会让后跑的一侧
-          // 拿到 no_change——那是执行顺序的产物，不是引擎差异。
-          out[side] = await runtime.execute({
-            toolName: name,
-            arguments: argsObj,
-            context: { workspaceKey: E2E_WORKSPACE, sessionId: `parity-e2e-${side}` },
-          });
-        } catch (error) {
-          out[side] = { thrown: String(error?.message ?? error) };
-        }
+    const l2Block = () => {
+      const idle = idleSeconds(), locked = screenLocked();
+      if (!Number.isFinite(idle) || idle < minIdleMinutes * 60 || locked || !targetBundleId) {
+        return `需要机器空闲 ≥${minIdleMinutes} 分钟、屏幕解锁且指定 --target-bundle-id（idle=${idle}，locked=${locked}）`;
       }
-      return out;
-    };
-    const judge = async (label, name, argsObj) => {
-      const out = await call(name, argsObj);
-      const a = normalize(out.official);
-      const b = normalize(out.ours);
-      const paths = diffPaths(a, b);
-      // 会话 id 两侧不同，state id（s-1…）与树文本里引用的会话键不参与比对
-      for (const p of paths.slice()) {
-        if (/state_id|\bs-\d+\b|parity-e2e-(official|ours)/.test(p) && JSON.stringify(a).replace(/parity-e2e-(official|ours)/g, "parity-e2e") === JSON.stringify(b).replace(/parity-e2e-(official|ours)/g, "parity-e2e")) paths.splice(paths.indexOf(p), 1);
-      }
-      const skipReason = detectSkip(out, paths);
-      const verdict = skipReason ? "SKIP" : paths.length ? "DIFF" : "MATCH";
-      if (verdict === "DIFF") failed += 1;
-      report.results.push({ label, name, verdict, paths, skipReason, official: a, ours: b });
-      console.log(`${verdict.padEnd(6)} ${label}${skipReason ? `  (${skipReason})` : ""}${paths.length ? `\n         ${paths.slice(0, 6).join("；")}${paths.length > 6 ? ` … 共 ${paths.length} 处` : ""}` : ""}`);
-      return out;
-    };
-    // 两侧结果相同（含都抛同样的错、都返回同样的 isError）算 MATCH——错误路径也是契约。
-    // 只有两侧不同、且差异来自授权态（一侧拿到了权限另一侧没有）时才记 SKIP。
-    const detectSkip = (out, paths) => {
-      if (!paths.length) return null;
-      const a = JSON.stringify(out.official);
-      const b = JSON.stringify(out.ours);
-      const tcc = /Accessibility not granted|screen recording (is )?not granted|not_authorized|errno 1[0-9]{3}|promptTrust/i;
-      if (tcc.test(a) !== tcc.test(b)) return "两侧授权态不一致";
       return null;
     };
-
-    if (layers.includes("L1")) {
-      console.log(`\n== L1 只读工具（同一个 Helper：${helper.socketPath}）`);
-      await judge("list_apps", "list_apps", {});
-      await judge("list_windows(Finder)", "list_windows", { app_ref: { bundle_id: "com.apple.finder" } });
-      // Helper 的快照基线缓存按 (pid, window) 记、不分会话：两侧先后跑同一窗口，后跑的一侧必然拿到 no_change。
-      // 所以「首次观察」用 disable_diffing 两侧都强制整树来比；再比一次普通观察（两侧都是重复观察 → no_change）。
-      await judge("get_app_state(Finder, 整树, 无截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false, disable_diffing: true });
-      await judge("get_app_state(Finder, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false });
-      // 勘误（2026-12-01）：此前这里有一条 `capture_app` 场景——它不是 MCP 工具而是 broker 方法，官方 14 工具面里没有，
-      // 两侧都抛 "Unknown Computer Use tool" 才被判 MATCH，并没有真的比到截图。截图能力由下面带 include_screenshot 的
-      // get_app_state 两条（整树／重复观察）覆盖。
-      await judge("get_app_state(Finder, 带截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true, disable_diffing: true });
-      await judge("get_app_state(Finder, 带截图, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true });
-      await judge("未知工具名", "no_such_tool", {});
-      await judge("list_windows(不存在的 bundle)", "list_windows", { app_ref: { bundle_id: "dev.example.nonexistent" } });
-      await judge("get_app_state(缺 app_ref)", "get_app_state", {});
-      await judge("list_apps(多余参数)", "list_apps", { unexpected: true });
-    }
     if (layers.includes("L2")) {
-      // 只用 app 定向的注入工具：按键/文本发给目标 app（按 bundle id），不依赖也不改变前台焦点。
-      // 目标必须是一个可以随便打字的 app（比如空白的 TextEdit 文稿），由调用方用 --target-bundle-id 指定。
-      console.log(`\n== L2 注入类（目标 ${targetBundleId}；空闲 ${Math.round(idleSeconds())}s）`);
-      const ref = { app_ref: { bundle_id: targetBundleId } };
-      await judge("type_text_to_app(drora parity)", "type_text_to_app", { ...ref, text: "drora parity " });
-      await judge("press_key_to_app(a)", "press_key_to_app", { ...ref, text: "a" });
-      await judge("press_key_to_app(Backspace)", "press_key_to_app", { ...ref, text: "Backspace" });
-      await judge("type_text_to_app(空串校验)", "type_text_to_app", { ...ref, text: "" });
+      const reason = l2Block();
+      if (reason) {
+        skip("L2", reason);
+        layers.splice(layers.indexOf("L2"), 1);
+      }
     }
-    await Promise.all(Object.values(runtimes).map((r) => r.dispose()));
-  } finally {
-    helper.stop();
-    report.finishedAt = new Date().toISOString();
-    report.failed = failed;
-    mkdirSync(dirname(jsonOut), { recursive: true });
-    writeFileSync(jsonOut, `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`\n报告：${jsonOut}`);
+    if (!layers.length) return;
+    const helper = await startHelper();
+    let runtimes;
+    report.helperSocket = helper.socketPath;
+    try {
+      // 官方锚：切段里的 require("express") 在裸 ESM 加载时走全局 require
+      const req = createRequire(import.meta.url);
+      globalThis.require ??= req;
+      const official = await import(resolve(officialPath));
+      const ours = await import(join(packageRoot, "index.js"));
+      const env = { ...process.env, ZCODE_CUA_PERMISSION_BROKER_SOCKET: helper.socketPath };
+      runtimes = {};
+      runtimes.official = official.createComputerUseRuntime({ env, brokerSocketPath: helper.socketPath });
+      runtimes.ours = ours.createComputerUseRuntime({ env, brokerSocketPath: helper.socketPath });
+      const call = async (name, argsObj) => {
+        const out = {};
+        for (const [side, runtime] of Object.entries(runtimes)) {
+          try {
+            // 两侧各用自己的会话键（workspaceKey + sessionId）：Helper 按会话键记观察基线，共用会让后跑的一侧
+            // 拿到 no_change——那是执行顺序的产物，不是引擎差异。
+            out[side] = await runtime.execute({
+              toolName: name,
+              arguments: argsObj,
+              context: { workspaceKey: E2E_WORKSPACE, sessionId: `parity-e2e-${side}` },
+            });
+          } catch (error) {
+            out[side] = { thrown: String(error?.message ?? error) };
+          }
+        }
+        return out;
+      };
+      const judge = async (label, name, argsObj, expectError = false) => {
+        const out = await call(name, argsObj);
+        const a = normalize(out.official);
+        const b = normalize(out.ours);
+        const paths = diffPaths(a, b);
+        const { verdict, skipReason } = classifyScenario(out, paths, expectError);
+        report.results.push({ label, name, verdict, paths, skipReason, official: a, ours: b });
+        console.log(`${verdict.padEnd(6)} ${label}${skipReason ? `  (${skipReason})` : ""}${paths.length ? `\n         ${paths.slice(0, 6).join("；")}${paths.length > 6 ? ` … 共 ${paths.length} 处` : ""}` : ""}`);
+        return out;
+      };
+      if (layers.includes("L1")) {
+        console.log(`\n== L1 只读工具（同一个 Helper：${helper.socketPath}）`);
+        await judge("list_apps", "list_apps", {});
+        await judge("list_windows(Finder)", "list_windows", { app_ref: { bundle_id: "com.apple.finder" } });
+        // Helper 的快照基线缓存按 (pid, window) 记、不分会话：两侧先后跑同一窗口，后跑的一侧必然拿到 no_change。
+        // 所以「首次观察」用 disable_diffing 两侧都强制整树来比；再比一次普通观察（两侧都是重复观察 → no_change）。
+        await judge("get_app_state(Finder, 整树, 无截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false, disable_diffing: true });
+        await judge("get_app_state(Finder, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: false });
+        // 勘误（2026-12-01）：此前这里有一条 `capture_app` 场景——它不是 MCP 工具而是 broker 方法，官方 14 工具面里没有，
+        // 两侧都抛 "Unknown Computer Use tool" 才被判 MATCH，并没有真的比到截图。截图能力由下面带 include_screenshot 的
+        // get_app_state 两条（整树／重复观察）覆盖。
+        await judge("get_app_state(Finder, 带截图)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true, disable_diffing: true });
+        await judge("get_app_state(Finder, 带截图, 重复观察)", "get_app_state", { app_ref: { bundle_id: "com.apple.finder" }, include_screenshot: true });
+        await judge("未知工具名", "no_such_tool", {}, /Unknown Computer Use tool: no_such_tool/);
+        await judge("list_windows(不存在的 bundle)", "list_windows", { app_ref: { bundle_id: "dev.example.nonexistent" } }, true);
+        await judge("get_app_state(缺 app_ref)", "get_app_state", {}, /app_ref/);
+        await judge("list_apps(多余参数)", "list_apps", { unexpected: true }, /unrecognized_keys|Unrecognized key/i);
+      }
+      if (layers.includes("L2")) {
+        const reason = l2Block();
+        if (reason) { skip("L2", reason); return; }
+        // 只用 app 定向的注入工具：按键/文本发给目标 app（按 bundle id），不依赖也不改变前台焦点。
+        // 目标必须是一个可以随便打字的 app（比如空白的 TextEdit 文稿），由调用方用 --target-bundle-id 指定。
+        console.log(`\n== L2 注入类（目标 ${targetBundleId}；空闲 ${Math.round(idleSeconds())}s）`);
+        const ref = { app_ref: { bundle_id: targetBundleId } };
+        // runtime.execute 接受 MCP 工具名。broker 内部方法名会让两侧都在派发前报未知工具。
+        await judge("type(drora parity)", "type", { ...ref, text: "drora parity " });
+        await judge("key(a)", "key", { ...ref, text: "a" });
+        await judge("key(Backspace)", "key", { ...ref, text: "Backspace" });
+        await judge("type(空串无动作)", "type", { ...ref, text: "" });
+      }
+    } finally {
+      try { await Promise.all(Object.values(runtimes ?? {}).map((r) => r.dispose())); }
+      finally { helper.stop(); }
+    }
+  };
+  try {
+    await run();
+  } catch (error) {
+    report.error = String(error?.message ?? error);
+    console.error(report.error);
   }
+  if (!report.error && !report.results.length) skip("E2E", "没有执行场景");
+  report.finishedAt = new Date().toISOString();
+  report.failed = report.results.filter((r) => r.verdict === "DIFF").length;
   const skipped = report.results.filter((r) => r.verdict === "SKIP").length;
-  const matched = report.results.filter((r) => r.verdict === "MATCH").length;
-  if (!report.results.length) {
-    console.log("\nE2E 功能对比：没有跑任何场景（[SKIP]）");
-    return 0;
-  }
-  if (failed) console.log(`\nE2E 功能对比未通过：DIFF ${failed} 项（MATCH ${matched}，SKIP ${skipped}）`);
-  else if (matched) console.log(`\nE2E 功能对比通过 ✓（MATCH ${matched}，SKIP ${skipped}${skipped ? "——跳过项不计入通过" : ""}）`);
-  else {
-    console.log(`\nE2E 功能对比：全部 ${skipped} 项跳过，不计入通过（[SKIP]）`);
-    return 0;
-  }
-  return failed ? 1 : 0;
+  report.summary = coverageSummary({ skipped, diff: report.failed, error: Number(Boolean(report.error)) });
+  mkdirSync(dirname(jsonOut), { recursive: true });
+  writeFileSync(jsonOut, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(`报告：${jsonOut}`);
+  console.log(report.summary.line);
+  if (report.summary.exitCode) console.log("E2E 功能对比未通过");
+  return report.summary.exitCode;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -249,6 +279,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     (error) => {
       console.error(error);
+      console.log(coverageSummary({ error: 1 }).line);
       process.exitCode = 1;
     },
   );

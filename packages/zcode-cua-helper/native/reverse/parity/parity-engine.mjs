@@ -182,7 +182,12 @@ export function norm(t, vars) {
       const b = Buffer.from(t[2], "base64");
       return ["ta", t[1], b.length, sha8(b)];
     }
-    case "ab": return typeof t[1] === "number" ? t : ["ab", Buffer.from(t[1], "base64").length];
+    case "ab": {
+      if (typeof t[1] === "number") return t;
+      // 同长度的 ArrayBuffer 可能携带不同证据，和 TypedArray 一样按字节比较。
+      const b = Buffer.from(t[1], "base64");
+      return ["ab", b.length, crypto.createHash("sha256").update(b).digest("hex")];
+    }
     case "str": return ["str", substVars(t[1], vars)];
     case "arr": return ["arr", t[1].map((x) => norm(x, vars))];
     case "obj": return ["obj", t[1], t[2].map(([k, v]) => [k, norm(v, vars)])];
@@ -339,11 +344,38 @@ export function isTimePath(pathItem) {
   const last = pathItem.path.split(/[.\[]/).filter(Boolean).pop() ?? "";
   return TIME_KEY.test(last);
 }
+// 树中可混入已序列化的原生调用证据。普通的 thrown 是被测返回值，宿主和用例自身的错误另计。
+export function evidenceStatus(tree) {
+  if (!Array.isArray(tree)) return undefined;
+  let children;
+  if (tree[0] === "obj") {
+    const fields = new Map(tree[2]);
+    const kind = fields.get("__parityUnexecuted")?.[1] ?? fields.get("kind")?.[1];
+    if (fields.has("__caseError") || kind === "crash" || kind === "error") return "error";
+    if (kind === "guard") return "blocked";
+    if (kind === "hang" || kind === "skipped" || fields.get("settled")?.[1] === "pending") return "unexecuted";
+    children = [...fields.values()];
+  } else if (tree[0] === "arr" || tree[0] === "set") children = tree[1];
+  else if (tree[0] === "map") children = tree[1].flat();
+  else if (tree[0] === "err") children = tree[3].map(([, value]) => value);
+  else if (["pending", "missing", "deep", "threw"].includes(tree[0])) return "unexecuted";
+  else return undefined;
+  const statuses = new Set(children.map(evidenceStatus));
+  return ["error", "blocked", "unexecuted"].find((status) => statuses.has(status));
+}
+
 // 观测值分类比较：exact / order-only / timing-only / value
 export function classifyObs(a, b, varsA, varsB) {
   const na = norm(a, varsA), nb = norm(b, varsB);
-  if (JSON.stringify(na) === JSON.stringify(nb)) return { cls: "exact", paths: [] };
-  const paths = diffTree(na, nb, "", [], 80);
+  const off = evidenceStatus(na), our = evidenceStatus(nb);
+  const equal = JSON.stringify(na) === JSON.stringify(nb);
+  const paths = equal ? [] : diffTree(na, nb, "", [], 80);
+  if (off === "error" || our === "error") return { cls: "error", paths };
+  if (off || our) {
+    // 双侧门禁相同仍是覆盖缺口；单侧未执行至少保留这条不对称。
+    return { cls: off === our ? off : "value", paths };
+  }
+  if (equal) return { cls: "exact", paths };
   if (paths.length && paths.every((x) => x.kind === "order")) return { cls: "order-only", paths };
   // 键序差（同键集、仅顺序不同）
   const ka = JSON.stringify(sortKeys(na)), kb = JSON.stringify(sortKeys(nb));
@@ -444,6 +476,8 @@ export class Side {
   async start() {
     if (this.alive()) return;
     this.generation++;
+    this.fatal = null;
+    this.lastExit = null;
     const errFd = fs.openSync(this.stderrPath, "a");
     const spawnOpts = {
       stdio: ["pipe", "pipe", errFd], // 宿主 stderr 落盘（native 侧日志/uncaughtException 取证）
@@ -466,15 +500,14 @@ export class Side {
     this.hostPid = child.pid;
     this.child = child;
     this.child.on("exit", (code, signal) => {
-      this.lastExit = { code, signal, at: Date.now(), reason: this.lastExit?.reason };
-      // 上一代宿主的迟到 exit：调试器包装下其 stdout 被子进程续持，exit 事件可能晚于新一代的就绪等待
-      // 登记——此时 this.pending 已属于新宿主，不能拿旧进程的退出信息去拒绝新宿主
+      // 上一代迟到的 exit 不得覆盖现在的宿主状态，或结算新一代的 pending。
       if (this.child !== child) return;
+      this.lastExit = { code, signal, at: Date.now(), reason: this.lastExit?.reason };
       for (const p of this.pending.values()) p.exit?.({ code, signal });
       this.pending.clear();
     });
     const rl = createInterface({ input: this.child.stdout });
-    rl.on("line", (line) => this.onLine(line));
+    rl.on("line", (line) => { if (this.child === child) this.onLine(line); });
     // 包装启动（lldb）多 1–2 秒：就绪上限放宽
     await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`${this.tag} host ready timeout`)), this.launcher ? 20000 : 10000);
@@ -487,6 +520,12 @@ export class Side {
     try {
       m = JSON.parse(line);
     } catch {
+      return;
+    }
+    if (m.id === 0 && m.op === "fatal") {
+      this.fatal = { code: 1, error: m.error };
+      for (const pending of this.pending.values()) pending.exit?.(this.fatal);
+      this.pending.clear();
       return;
     }
     if (m.id === 0) { this.pending.get(0)?.line?.(m); return; }
@@ -529,6 +568,7 @@ export class Side {
     await this.start();
   }
   call(method, args = [], { asyncCapMs = 800, stallMs = 6000 } = {}) {
+    if (this.fatal) return Promise.resolve({ crash: this.fatal });
     if (!this.alive()) return Promise.resolve({ crash: { code: null, signal: "dead", lastExit: this.lastExit ?? null } });
     const id = ++this.seq;
     return new Promise((resolve) => {
@@ -541,8 +581,8 @@ export class Side {
         resolve(r);
       };
       const timer = setTimeout(() => {
-        this.kill("stall");
         fin({ hang: true, stallMs });
+        this.kill("stall");
       }, stallMs);
       this.pending.set(id, {
         line: (m) => fin({ v: Typed.of(m.v), thrown: Typed.of(m.thrown), ms: m.ms, settled: m.settled, missing: m.missing }),
@@ -569,9 +609,10 @@ export class Side {
       };
       const bump = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => { this.kill("stall"); finish({ stall: true }); }, stallMs);
+        timer = setTimeout(() => { finish({ stall: true }); this.kill("stall"); }, stallMs);
       };
       bump();
+      if (this.fatal) return finish({ exit: this.fatal });
       if (!this.alive()) return finish({ exit: { code: null, signal: "dead" } });
       this.pending.set(id, {
         line: (m) => {

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // Computer Use 复原验收冒烟（无外部依赖，mock broker 内置）。
-// 覆盖：broker 客户端、MCP 引擎、helper 侧模块、frame-contract 完整性门、
-// pip-session 客户端、runtime 入口。运行：node packages/zcode-cua/test/restored-smoke.mjs
+// 覆盖：broker 客户端、runtime 入口（官方工具面装配）、helper 侧 server 面、mock broker 全链路、
+// 健康探测超时 fail-closed。运行：node packages/zcode-cua/test/restored-smoke.mjs
+// 退出码（S1，specs/mac-cua-helper-app-alignment.md §十.1）：任一 check() 失败必非零；没执行的段计入
+// coverageGaps 并落盘；--require-full-coverage / CUA_REQUIRE_FULL_COVERAGE=1 时遇跳过非零。
+// 历史注记：文件头曾声称覆盖「frame-contract 完整性门、pip-session 客户端」，但对应导入自 stdio
+// MCP server 面退役（e11a32ef4）起从未被调用——此处如实改写覆盖范围，不再保留未被执行的声明。
 import { createServer } from "node:net";
-import assert from "node:assert/strict";
+import { finishCoverage } from "./coverage-summary.mjs";
 
-const requireFullCoverage =
-  process.argv.includes("--require-full-coverage") ||
-  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
 let passed = 0;
 const failures = [];
 const skipped = [];
+const platformNa = [];
 const check = (name, ok) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
   if (ok) passed += 1;
@@ -19,10 +21,9 @@ const check = (name, ok) => {
 
 const broker = await import("@drora/drora-cua/broker");
 const server = await import("@drora/drora-cua/broker/server");
-const fc = await import("@drora/drora-cua/frame-contract");
-const { createPipSessionClient } = await import("@drora/drora-cua/pip-session/node");
 const root = await import("@drora/drora-cua");
 const { createComputerUseRuntime } = root;
+const { TOOL_NAMES } = await import("../mcp/tools.js");
 const { resolveBrokerSocketPath } = await import("@drora/drora-cua/broker/socketPath");
 const { HELPER_APP_NAME } = await import("@drora/drora-cua/broker/helperConstants");
 
@@ -134,8 +135,8 @@ check(
 );
 if (process.platform !== "win32" && process.platform !== "darwin") {
   // 原版 installer 的自动安装仅支持 macOS：非 darwin 平台构造时求值 plan 即抛
-  // install_failed（发行物行为）。linux CI 上该面不可用，显式记入跳过。
-  skipped.push("installer interface (platform not applicable on linux)");
+  // install_failed（发行物行为）。linux CI 上该面不可能执行，记为平台不适用（汇总行单列，不算环境缺失）。
+  platformNa.push("installer interface (linux: original throws install_failed by design)");
   console.log("SKIPPED installer interface (linux: original throws install_failed by design)");
 } else
   check(
@@ -256,24 +257,20 @@ check(
 );
 await runtime.dispose();
 
-// —— MCP 引擎（源码版） ——
+// —— 官方工具面（源码注册表） ——
+// 此处原为恒真断言 check("MCP tools 数量（源码注册表）", true)。改为真实对账：官方 4.0.0 工具面 14 个，
+// 注册序即官方序（dist:121680-121788 的 TOOL_REGISTRY）。
 check(
   "stdio 14 工具 MCP server 已退役（官方 0.6.5 唯一导出 createComputerUseRuntime，2026-11-18 终裁）",
   root.main === undefined && root.parseServerArgs === undefined,
 );
+check(
+  "工具注册表 = 官方 14 工具面（名字与注册序）",
+  TOOL_NAMES.length === 14 &&
+    TOOL_NAMES.join(",") ===
+      "list_apps,list_windows,get_app_state,left_click,scroll,left_click_drag,type,set_value,select_text,key,perform_action,paste,request_access,stop_computer_control",
+);
 check("createComputerUseRuntime 为函数导出", typeof root.createComputerUseRuntime === "function");
 
 srv.close();
-console.log(
-  `\nSUMMARY restored-smoke: passed=${passed} failed=${failures.length} skipped=${skipped.length} coverageGaps=${skipped.length}`,
-);
-if (failures.length > 0) {
-  console.error(`FAIL restored-smoke: ${failures.length} assertion(s) failed: ${failures.join(", ")}`);
-  process.exit(1);
-}
-if (requireFullCoverage && skipped.length > 0) {
-  console.error(`FAIL restored-smoke: strict mode rejects ${skipped.length} skipped check(s)`);
-  process.exit(1);
-}
-console.log(skipped.length > 0 ? "\n断言通过（含平台跳过项）" : "\n全部断言通过 ✓");
-process.exit(0);
+process.exit(finishCoverage({ tool: "restored-smoke", passed, failures, skipped, platformNa }));

@@ -12,9 +12,10 @@
  *       无官方参照时（如托管 ARM64 CI），对全部 97 个导出执行单边契约断言与返回形态校验。
  *
  * 用法：
- *   node probe-matrix-win97.mjs --mode=diff --orig <official.node> --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>] [--filter <regex>] [--milestone W11] [--no-fail]
+ *   node probe-matrix-win97.mjs --mode=diff --orig <official.node> --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>] [--filter <regex>] [--milestone W11] [--require-full-coverage] [--no-fail]
  *   node probe-matrix-win97.mjs --mode=single --rebuilt <rebuilt.node> [--out report.json] [--electron <exe>]
  *   node probe-matrix-win97.mjs --check-catalog   # 离线校验 97 函数清单与 ax-native-expected-win.txt 一致性
+ *   --fixture-notepad-pid <pid> # 专用桌面当前运行的记事本夹具；启用 W10 前台切换与应用启动
  *
  * W11 E2E 深度探针口径（自 W11 起每个函数都有「同一台真机、同一会话、同时调用官方与我方并逐值比对」的真实调用）：
  *   - 用例可写成 steps 多步状态序列（同一隔离进程内），{$step,$path} 引用前序返回值（如 elementAtPoint → readElement）；
@@ -23,10 +24,10 @@
  *     事实值；当前会话态不可得（如无 ApplicationFrameHost.exe、Session 0 无前台窗口）时两侧同跳过记 SKIPPED
  *     （match=null、skipped=true，不计入 MATCH 也不计入 DIFF），一侧跳过一侧执行记 DIFF；
  *   - 比较一律类型保真：默认口径 = 顶层键集逐键比对 + 逐值精确；exactKeys 列出的键逐字精确、其余键只比类型；
- *     volatileKeys 列出的键只比类型标签（pid / window_id / title / bounds 等随进程与时刻变化，但 null 与 "" 仍判不等）；
+ *     volatileKeys 列出的键只比类型标签（各宿主分配的代数、计数器等，但 null 与 "" 仍判不等）；
  *   - consistency（同一侧连续两次调用结果必须相同）、invariants（同一侧多步之间的不变量）与 census（采样得到的
  *     role 词表两侧集合相等）是跨步骤判据，用于暴露「单次返回相同但状态机不同」的差异；
- *   - 报告里每个 DIFF 用例带首个差异路径与两侧类型保真值（steps[].origTyped / rebuiltTyped），不再只给可见摘要。
+ *   - 报告里每个用例保存各步的两侧观测（steps[].observations）；实际掩码及依据记录在 steps[].masks。
  *
  * W15/W16 深度用例口径（官方 4.0.0 x64 + arm64 真机实证）：
  *   - W15：参数校验矩阵 + 状态转移（hold 被 cancelInputHoldsForSession 取消、自然到期、cancelPendingInputHolds 终端闩锁），
@@ -54,58 +55,22 @@ import {
   WS_EX,
 } from "./probe-win-capture-composite.mjs";
 
+import { boundEvidence, maskRecorder, observation, shortNote, win97Coverage, WIN97_EVIDENCE_LIMITS } from "./win97-observations.mjs";
+import { NOTEPAD_AUMID, STRICT_READ_EXPECTS, W10_FIXTURE_CASES } from "./win97-w10-cases.mjs";
+
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EXPECTED_WIN_PATH = path.resolve(SELF_DIR, "../../tools/ax-native-expected-win.txt");
 
+// 两侧用同一份桌面夹具，窗口身份、几何、焦点与目标进程启动时间必须逐值相等。
 const VOLATILE_WINDOW_KEYS = new Set([
-  "pid",
-  "tid",
-  "ownerPid",
-  "windowId",
-  "window_id",
-  "bounds",
-  "title",
-  "layer",
-  "producer_id",
-  "window_generation",
-  "process_start_time",
-  "focused_input_window_id",
-  "menu_foreground_host_window_id",
-  "active",
-  "focus",
-  "capture",
-  "menu_owner",
-  "input",
-  "ownerActive",
-  "ownerName",
-  "ownerBundleId",
-  "bundle_id",
-  "name",
-  "aumid",
-  "target_path",
-  "id",
-  "scale_factor",
+  "producer_id", // 隔离宿主各有自己的 producer 标识。
+  "window_generation", // 窗口代数由对应宿主独立分配。
 ]);
-
 const VOLATILE_SCENE_KEYS = new Set([
+  ...VOLATILE_WINDOW_KEYS,
   "mutation_sequence",
   "external_input_sequence",
   "input_monitor_counters",
-  "producer_id",
-  "process_start_time",
-  "window_generation",
-  "foreground_root_window_id",
-  "root_window_id",
-  "active",
-  "focus",
-  "input",
-  "root_input",
-  "input_roots",
-  "surfaces",
-  "decorative",
-  "decorative_summaries",
-  "filtered",
-  "independent_candidates",
 ]);
 
 // ghostState 里随时刻漂移的键（官方 4.0.0 光标组 11 键：x / y 落位后才出现且落位动画期间为小数插值；
@@ -124,18 +89,15 @@ const VOLATILE_GHOST_KEYS = new Set([
 // W11 E2E 深度探针公共件
 // -----------------------------------------------------------------------------
 
-// UIA 元素返回对象里随宿主进程与调用时刻变化的键：只比类型标签；role / actions / enabled / editable /
-// has_menu 逐值精确，完整键集逐键比对（甄别被 JSON.stringify 丢弃的 undefined 值键与条件键）。
-const VOLATILE_ELEMENT_KEYS = new Set(["ref", "title", "value", "bounds", "focused", "ownerPid"]);
-const ELEMENT_ROLE_COMPARE = { exactKeys: ["role"] };
-const ELEMENT_FULL_COMPARE = { volatileKeys: VOLATILE_ELEMENT_KEYS };
-const APP_ENTRY_COMPARE = { volatileKeys: VOLATILE_WINDOW_KEYS };
+// UIA 元素也比较窗口归属和值；仅指针形态 ref 的地址与进程内代数在引擎中归一。
+const ELEMENT_COMPARE = { normalizeDynamicStrings: true };
 // winAxElementFromToken：仅 element 指针（两侧各自进程内的地址）只比类型；ok、reason 等其余键与键集全部精确比对。
 // 不能写 exactKeys:["ok"]——exactKeys 的语义是「不在列表里的顶层键全部降为只比类型」，会把
 // reason:"token_unknown" vs reason:"别的错误码" 脱敏成同类型而静默判等（复核实测）。
 const TOKEN_COMPARE = { volatileKeys: new Set(["element"]) };
 const CAPTURE_COMPARE = {
-  volatileKeys: new Set([...VOLATILE_WINDOW_KEYS, ...VOLATILE_ELEMENT_KEYS]),
+  volatileKeys: VOLATILE_WINDOW_KEYS,
+  ...ELEMENT_COMPARE,
 };
 
 // {$dyn} 进程内动态实参（在隔离宿主内、调用发生的那一刻解析；定义见 parity/win-parity-engine.mjs 1b 节）
@@ -258,6 +220,17 @@ export function resolveLivePicker(liveFacts, name) {
     if (!Array.isArray(exb) || exb[2] < 200 || exb[3] < 150) return undefined;
     return [Math.round(exb[0] + exb[2] * 0.5), Math.round(exb[1] + exb[3] * 0.62)];
   }
+  if (name === "foregroundHwnd") return liveFacts.fg > 0 ? liveFacts.fg : undefined;
+  if (name === "packagedNotepad") {
+    const exe = pickLiveFact(liveFacts, "notepadWindow")?.exe;
+    return typeof exe === "string" && /[\\/]Microsoft\.WindowsNotepad_[^\\/]+_8wekyb3d8bbwe[\\/]/iu.test(exe)
+      ? NOTEPAD_AUMID : undefined;
+  }
+  if (name === "taskbarCenter" || name === "explorerCenter") {
+    const win = pickLiveFact(liveFacts, name === "taskbarCenter" ? "taskbar" : "explorerWindow");
+    if (win?.w > 0 && win?.hh > 0) return [Math.round(win.x + win.w / 2), Math.round(win.y + win.hh / 2)];
+    return undefined;
+  }
   return pickLiveFact(liveFacts, name);
 }
 
@@ -316,7 +289,7 @@ const POPUPS_OVER_64 = Array.from({ length: 65 }, (_, i) => ({
 }));
 
 // -----------------------------------------------------------------------------
-// W14 E2E 深度探针公共件（真实记事本窗口 / 编辑区元素句柄链 / 桌面瞬时态裁剪 / 夹具门控）
+// W14 E2E 深度探针公共件（真实记事本窗口 / 编辑区元素句柄链 / 夹具门控）
 // -----------------------------------------------------------------------------
 
 // {$live} 实参：官方与我方共用主控侧同一次桌面快照里的记事本窗口 / 任务栏事实（Session 0 等无交互桌面时两侧同跳过）。
@@ -331,37 +304,8 @@ const LIVE = Object.freeze({
 // classifyPostMessageDelivery 的 6 个 kind（官方 0..5 顺序：mouse_click / mouse_move / mouse_scroll / keystroke / key_combo / text_input）。
 const W14_KINDS = Object.freeze(["mouse_click", "mouse_move", "mouse_scroll", "keystroke", "key_combo", "text_input"]);
 
-const typedTagOf = (t) => (Array.isArray(t) ? t[0] : typeof t);
-
-// 把一张随桌面瞬时态漂移的整表降为「数组形态 + 首元素键集」：全桌面级列表（filtered / independent_candidates /
-// decorative_summaries）在官方与我方两次调用之间可能因某个无关顶层窗口出现/消失而变化，逐值比对会把桌面漂移
-// 误判成行为差异；裁剪后仍校验其为数组、是否为空与元素键集，其余路径（surfaces / 归属 / 装饰原因）照常逐值精确。
-function pruneArrayShape(t) {
-  if (!Array.isArray(t) || t[0] !== "arr") return ["pruned", "non_array", typedTagOf(t)];
-  const first = t[1][0];
-  const keys = Array.isArray(first) && first[0] === "obj" ? first[2].map(([k]) => k).sort() : null;
-  return ["pruned", "array", t[1].length > 0 ? "nonempty" : "empty", keys];
-}
-
-export function pruneTyped(t, rules, path = "$") {
-  if (!Array.isArray(t)) return t;
-  if (rules[path]) return pruneArrayShape(t);
-  if (t[0] === "arr") return ["arr", t[1].map((item, i) => pruneTyped(item, rules, `${path}[${i}]`))];
-  if (t[0] === "obj") return ["obj", t[1], t[2].map(([k, v]) => [k, pruneTyped(v, rules, `${path}.${k}`)])];
-  return t;
-}
-
-function pruneResult(res, rules) {
-  if (!res || res.value === undefined || !Array.isArray(res.value)) return res;
-  return { ...res, value: pruneTyped(res.value, rules) };
-}
-
-// enumerateSurfacesForFrame：window / surface 级字段里随进程与时刻变化的键（VOLATILE_WINDOW_KEYS）只比类型；
-// surface_kind / relation / class_name / attribution_failure / reason 等分类结论逐值精确；全桌面级三表裁剪为形态。
-const SURFACES_COMPARE = Object.freeze({
-  volatileKeys: VOLATILE_WINDOW_KEYS,
-  prune: Object.freeze({ "$.filtered": true, "$.independent_candidates": true, "$.decorative_summaries": true }),
-});
+// W14 桌面列表与窗口归属字段都进入值判据，消除裁剪后的形态假绿。
+const SURFACES_COMPARE = Object.freeze({ volatileKeys: VOLATILE_WINDOW_KEYS });
 
 // frameWindowContext 字段校验（官方 4.0.0 x64/arm64 真机实证）：
 // 非菜单窗口固定 16 顶层键 + input 4 子键 = 20 字段；菜单窗口（is_menu === true）额外附带
@@ -470,12 +414,10 @@ const ELEMENT_FIXTURE = Object.freeze({ ok: NOTEPAD_EDIT_FIXTURE(false) });
 // 需要 BigInt 句柄的链：还要求 winAxElementFromToken 真的签发了句柄，否则目标调用只会拿到 undefined 实参、
 // 两侧同为 TypeError —— 那是探针自己制造的无效调用，不是有效对照。
 const EDIT_FIXTURE = Object.freeze({ ok: NOTEPAD_EDIT_FIXTURE(true) });
-// elementAtPoint 仅作为取记事本编辑区元素句柄的前置夹具；setValue 等用例会修改编辑区文本，
-// 导致空白文本（UIA null）与非空文本（string）在两次顺序调用间类型翻转，故仅对本前置步骤裁剪 $.value。
-const EDIT_LOOKUP_COMPARE = Object.freeze({ ...ELEMENT_ROLE_COMPARE, prune: Object.freeze({ "$.value": true }) });
+// 编辑区的值与归属一并核对，夹具顺序造成的差异也必须可见。
 function editChain(tailSteps) {
   return [
-    { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+    { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
     { label: "winAxElementFromToken", method: "winAxElementFromToken", args: [refOf(0)], compare: TOKEN_COMPARE, expect: EXPECT_HANDLE },
     ...tailSteps,
     { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {}, expect: EXPECT_BOOL },
@@ -561,7 +503,7 @@ function isOperationScene(v) {
   if (!Object.values(v.input_roots).every(isSafeInt)) return false;
   return Array.isArray(v.windows) && v.windows.every(isSceneIdentity);
 }
-// diff 口径：进程级计数器 / producer_id / 焦点态随两侧进程与时刻漂移，只比类型；窗口身份与结构逐值精确。
+// 两侧独立累计事件与分配 producer/代数，窗口身份、输入归属与结构逐值精确。
 const SCENE_COMPARE = Object.freeze({ volatileKeys: VOLATILE_SCENE_KEYS });
 
 // 常用单边契约
@@ -930,7 +872,7 @@ const stepIndex = (steps, label) => {
  *     - consistency: 同一侧各步返回结果必须相同（连续两次调用口径）
  *     - invariants: [{ label, check(values) }] 同一侧多步之间的不变量（values 为各步返回值的数组）
  *     - census: { path } 同一侧各步返回值在 path 上的取值集合，两侧集合必须相等（如 role 词表）
- *     - singleExpect: --mode=single 下的单边契约断言：{ kind?, errorName?, errorContains?, check?(val, res) }
+ *     - singleExpect: 对实际有观测的每一侧执行的契约断言：{ kind?, errorName?, errorContains?, check?(val, res) }
  */
 export const WIN97_SPECS = [
   // =========================================================================
@@ -943,8 +885,7 @@ export const WIN97_SPECS = [
       {
         label: "default",
         args: [],
-        compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
-        singleExpect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+        singleExpect: STRICT_READ_EXPECTS.displays,
       },
     ],
   },
@@ -955,11 +896,7 @@ export const WIN97_SPECS = [
       {
         label: "default",
         args: [],
-        compare: { compareMode: "keys_only" },
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => v && typeof v.x === "number" && typeof v.y === "number",
-        },
+        singleExpect: STRICT_READ_EXPECTS.cursorPoint,
       },
     ],
   },
@@ -970,8 +907,7 @@ export const WIN97_SPECS = [
       {
         label: "default",
         args: [],
-        compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
-        singleExpect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+        singleExpect: STRICT_READ_EXPECTS.listApplications,
       },
     ],
   },
@@ -995,8 +931,7 @@ export const WIN97_SPECS = [
         label: "default",
         args: [],
         asyncCapMs: 15000,
-        compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
-        singleExpect: { kind: "promise_resolved", check: (v) => Array.isArray(v) },
+        singleExpect: STRICT_READ_EXPECTS.listInstalledApplicationsAsync,
       },
     ],
   },
@@ -1108,11 +1043,7 @@ export const WIN97_SPECS = [
       {
         label: "default",
         args: [],
-        compare: { compareMode: "type_only" },
-        singleExpect: {
-          kind: "sync_return",
-          check: (v) => v === null || typeof v === "number",
-        },
+        singleExpect: STRICT_READ_EXPECTS.getForegroundRootWindowId,
       },
     ],
   },
@@ -1351,8 +1282,7 @@ export const WIN97_SPECS = [
           {
             method: "displays",
             label: "displays",
-            compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
-            expect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+            expect: STRICT_READ_EXPECTS.displays,
           },
           { label: "dpiAwarenessInfo" },
         ],
@@ -1518,20 +1448,17 @@ export const WIN97_SPECS = [
         // name 为 null（官方，explorer 无 FileDescription）还是 ""（我方 W10）属于类型级差异：volatile 只放行值、不放行类型
         label: "explorer-pid",
         args: [DYN.explorerPid],
-        compare: APP_ENTRY_COMPARE,
         singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
       },
       {
         label: "foreground-pid",
         args: [DYN.fgPid],
-        compare: APP_ENTRY_COMPARE,
         singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
       },
       {
         // UWP 宿主进程（若存在）：验证 ApplicationFrameHost 的归属与 bundle_id 口径
         label: "application-frame-host-pid",
         args: [DYN.frameHostPid],
-        compare: APP_ENTRY_COMPARE,
         singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
       },
       {
@@ -1544,7 +1471,6 @@ export const WIN97_SPECS = [
         // 蓝图 W11 ⑦：官方「跳过最小化」→ 仅拥有最小化窗口的进程必须返回 null
         label: "minimized-window-pid",
         args: [DYN.minimizedPid],
-        compare: APP_ENTRY_COMPARE,
         singleExpect: { kind: "sync_return", check: isAppEntryOrNull },
       },
       {
@@ -1571,7 +1497,7 @@ export const WIN97_SPECS = [
     cases: [
       {
         // 真实 pid：完整快照（app / window / elements 子树）——键集、树长、role / actions / enabled 逐值精确，
-        // pid / window_id / title / bounds / ref 只比类型。
+        // PID、HWND、标题和位置逐值，ref 只归一进程内地址和代数。
         // settled：资源管理器是活的第三方夹具，UIA 树随激活 / 首次检视瞬变（W17 终验第 1 轮实测
         // $.elements[210].actions 在两次顺序抓取间 6→5），每侧采样到相邻两次一致再对齐（settledPair）。
         label: "explorer-pid",
@@ -1630,7 +1556,7 @@ export const WIN97_SPECS = [
       {
         label: "point-10-10",
         args: [10, 10],
-        compare: { compareMode: "keys_only" },
+        compare: ELEMENT_COMPARE,
         singleExpect: {
           kind: "sync_return",
           check: isElementOrNull,
@@ -1640,57 +1566,57 @@ export const WIN97_SPECS = [
         // 任务栏空区：Win11 任务栏 XAML 岛的 ControlType 50040 → 官方 "AppBar"，我方 W10 映射表缺项 → "Unknown"
         label: "taskbar-left",
         args: pt("taskbar_left"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "taskbar-center",
         args: pt("taskbar_center"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "taskbar-start",
         args: pt("taskbar_start"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "taskbar-right",
         args: pt("taskbar_right"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         // 桌面图标：回收站（首个图标）图标的图标区
         label: "desktop-icon",
         args: [70, 55],
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "explorer-window",
         args: pt("explorer_window"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "explorer-nav",
         args: pt("explorer_nav"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         // 命令栏（WinUI CommandBar，ControlType 50040）：官方 "AppBar"，映射表缺项的一方会暴露为 "Unknown"/"Custom"
         label: "explorer-commandbar",
         args: pt("explorer_commandbar"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "explorer-appbar-left",
         args: pt("explorer_appbar_left"),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
@@ -1700,18 +1626,18 @@ export const WIN97_SPECS = [
           label: `explorer-grid[${i}]`,
           args: pt("explorer_grid", i),
         })),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         census: { path: "role" },
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
-        // 整条任务栏逐点扫描：role 逐字 + 完整键集；两侧 role 词表（census）必须相等
+        // 整条任务栏逐点扫描：各字段比较，另核对两侧 role 词表（census）。
         label: "taskbar-sweep",
         steps: Array.from({ length: TASKBAR_SWEEP_POINTS }, (_, i) => ({
           label: `taskbar-sweep[${i}]`,
           args: pt("taskbar_sweep", i),
         })),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         census: { path: "role" },
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
@@ -1721,7 +1647,7 @@ export const WIN97_SPECS = [
           label: `desktop-icon-grid[${i}](${x},${y})`,
           args: [x, y],
         })),
-        compare: ELEMENT_ROLE_COMPARE,
+        compare: ELEMENT_COMPARE,
         census: { path: "role" },
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
@@ -1782,48 +1708,48 @@ export const WIN97_SPECS = [
         // 真实 ref：同一隔离进程内 elementAtPoint → readElement(ref)，完整键集 + 除易变键外逐值精确
         label: "real-ref-taskbar-center",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "real-ref-taskbar-left",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "real-ref-desktop-icon",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         label: "real-ref-explorer-window",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
-          { label: "readElement-again", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
+          { label: "readElement-again", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         // 命令栏 AppBar 元素经 readElement 回读：role 必须与 elementAtPoint 一致（全量键 + 除易变键外逐值精确）
         label: "real-ref-explorer-commandbar",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
@@ -1831,22 +1757,22 @@ export const WIN97_SPECS = [
         // （见真机落盘基线 win97-*-w10baseline-full.json；此前注释引用蓝图双索引措辞易误导为可解析，已更正）。
         label: "ref-no-generation",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
-          { label: "readElement", args: [{ $dyn: "no_generation", from: refOf(0) }], compare: ELEMENT_FULL_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_COMPARE },
+          { label: "readElement", args: [{ $dyn: "no_generation", from: refOf(0) }], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return", check: isElementOrNull },
       },
       {
         // 元素生命周期：fromToken → release 后再 readElement(同 ref)，两侧缓存语义必须一致
         label: "read-after-release",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_left"), compare: ELEMENT_COMPARE },
           { label: "winAxElementFromToken", method: "winAxElementFromToken", args: [refOf(0)], compare: TOKEN_COMPARE },
           { label: "winAxElementRelease", method: "winAxElementRelease", args: [handleOf(1)], compare: {} },
-          { label: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE },
+          { label: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE },
         ],
-        compare: ELEMENT_FULL_COMPARE,
+        compare: ELEMENT_COMPARE,
         singleExpect: { kind: "sync_return" },
       },
     ],
@@ -1896,7 +1822,7 @@ export const WIN97_SPECS = [
         // 同一桌面同一元素 → 顶层窗口句柄逐值精确
         label: "real-ref-taskbar-center",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("taskbar_center"), compare: ELEMENT_COMPARE },
           { label: "getWindowId", args: [refOf(0)], compare: {} },
         ],
         compare: {},
@@ -1905,7 +1831,7 @@ export const WIN97_SPECS = [
       {
         label: "real-ref-desktop-icon",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_ROLE_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: [70, 55], compare: ELEMENT_COMPARE },
           { label: "getWindowId", args: [refOf(0)], compare: {} },
         ],
         compare: {},
@@ -1914,7 +1840,7 @@ export const WIN97_SPECS = [
       {
         label: "real-ref-explorer-window",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_window"), compare: ELEMENT_COMPARE },
           { label: "getWindowId", args: [refOf(0)], compare: {} },
         ],
         compare: {},
@@ -1923,7 +1849,7 @@ export const WIN97_SPECS = [
       {
         label: "real-ref-explorer-commandbar",
         steps: [
-          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_ROLE_COMPARE },
+          { label: "elementAtPoint", method: "elementAtPoint", args: pt("explorer_commandbar"), compare: ELEMENT_COMPARE },
           { label: "getWindowId", args: [refOf(0)], compare: {} },
         ],
         compare: {},
@@ -2011,7 +1937,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_center"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2034,7 +1960,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_left"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2057,7 +1983,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_center"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2084,7 +2010,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_start"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2112,7 +2038,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_right"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2170,7 +2096,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_center"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2195,7 +2121,7 @@ export const WIN97_SPECS = [
             label: "elementAtPoint",
             method: "elementAtPoint",
             args: pt("taskbar_left"),
-            compare: ELEMENT_ROLE_COMPARE,
+            compare: ELEMENT_COMPARE,
             expect: { kind: "sync_return", check: isElementOrNull },
           },
           {
@@ -2272,8 +2198,7 @@ export const WIN97_SPECS = [
       {
         label: "default",
         args: [],
-        compare: { shapeOnlyArray: true, volatileKeys: VOLATILE_WINDOW_KEYS },
-        singleExpect: { kind: "sync_return", check: (v) => Array.isArray(v) },
+        singleExpect: STRICT_READ_EXPECTS.screenCaptureProbeWindows,
         invariants: [
           {
             label: "完整 10 键集 + 无名窗 title 为 null 非空串 + layer 按 WS_EX_TOPMOST 赋 1/0",
@@ -2975,8 +2900,7 @@ export const WIN97_SPECS = [
       {
         label: "bogus-frame",
         args: [999999, 12345],
-        compare: { compareMode: "keys_only" },
-        // 修复：官方 4.0.0 与 surface_menu_win.cc:220 对无效 HWND 返回 null，允许 null 或对象。
+        // 修复：无效 HWND 若意外返回对象，字段仍须逐值对拍。
         singleExpect: {
           kind: "sync_return",
           check: (v) => v === null || typeof v === "object",
@@ -3008,7 +2932,7 @@ export const WIN97_SPECS = [
         singleExpect: { kind: "sync_return", check: (v) => v === null },
       },
       {
-        // 真实记事本根窗：surfaces（归属链 / Z 序 layer / 分类结论）逐值精确，全桌面级三表只比形态
+        // 根窗归属、Z 序和整张桌面列表一起比较。
         label: "notepad-root",
         args: [LIVE.notepadPid, LIVE.notepadH],
         compare: SURFACES_COMPARE,
@@ -3220,7 +3144,7 @@ export const WIN97_SPECS = [
         singleExpect: { kind: "sync_return", check: (v) => v === null },
       },
       {
-        // 真实记事本窗口：全部 21 字段键集逐键比对，布尔 / 分类字段逐值精确，句柄 / pid / 时间等易变键只比类型
+        // 真实记事本窗口：句柄、PID、目标进程启动时间逐值；宿主 producer 与窗口代数留痕。
         label: "notepad-hwnd",
         args: [LIVE.notepadH],
         compare: { volatileKeys: VOLATILE_WINDOW_KEYS, normalizeDynamicStrings: true },
@@ -3988,7 +3912,7 @@ export const WIN97_SPECS = [
         // 两侧 axError 词表（census）必须相等
         label: "notepad-edit-alias-sweep",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           ...W14_ACTION_ALIASES.map((alias) => ({ label: `performAction:${alias}`, args: [refOf(0), alias], expect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) || (v && v.ok === true) } })),
         ],
         compare: {},
@@ -4030,12 +3954,12 @@ export const WIN97_SPECS = [
         singleExpect: { check: (v) => v === false || EXPECT_AX_FAIL.check(v) },
       },
       {
-        // 真实编辑区元素：写入 ASCII 文本后 readElement 回读（value 只比类型，ok / axError 逐值精确）
+        // 真实编辑区元素：写入 ASCII 文本后逐值核对 readElement。
         label: "notepad-edit-set",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           { label: "setValue(W14-set)", args: [refOf(0), "W14-set"], expect: EXPECT_AX_RESULT },
-          { label: "readElement(after)", method: "readElement", args: [refOf(0)], compare: ELEMENT_FULL_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "readElement(after)", method: "readElement", args: [refOf(0)], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
         ],
         compare: {},
         fixture: ELEMENT_FIXTURE,
@@ -4045,7 +3969,7 @@ export const WIN97_SPECS = [
         // 空串写入（清空编辑区）
         label: "notepad-edit-set-empty",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           { label: "setValue(empty)", args: [refOf(0), ""], expect: EXPECT_AX_RESULT },
         ],
         compare: {},
@@ -4104,7 +4028,7 @@ export const WIN97_SPECS = [
         // 真实编辑区元素：先写入 10 个字符再选区 [2,5) → 返回逐值精确
         label: "notepad-edit-select",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           { label: "setValue(0123456789)", method: "setValue", args: [refOf(0), "0123456789"], expect: EXPECT_AX_RESULT },
           { label: "selectText(2,5)", args: [refOf(0), 2, 5], expect: EXPECT_AX_RESULT },
         ],
@@ -4149,7 +4073,7 @@ export const WIN97_SPECS = [
         // 真实编辑区元素聚焦（记事本窗口由 fixture 拉起；两侧先后聚焦同一元素，返回逐值精确）
         label: "notepad-edit-focus",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           { label: "setFocused", args: [refOf(0)], expect: EXPECT_AX_RESULT },
         ],
         compare: {},
@@ -4205,7 +4129,7 @@ export const WIN97_SPECS = [
         // 真实编辑区元素：四方向滚动（编辑区内容不足一屏时为 no-op，返回逐值精确）
         label: "notepad-edit-scroll",
         steps: [
-          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: EDIT_LOOKUP_COMPARE, expect: EXPECT_ELEMENT },
+          { label: "elementAtPoint(notepad-edit)", method: "elementAtPoint", args: [LIVE.cx, LIVE.cy], compare: ELEMENT_COMPARE, expect: EXPECT_ELEMENT },
           ...["down", "up", "left", "right"].map((dir) => ({ label: `scrollElement:${dir}`, args: [refOf(0), dir, 1], expect: EXPECT_AX_RESULT })),
         ],
         compare: {},
@@ -5168,6 +5092,8 @@ export const WIN97_SPECS = [
   },
 ];
 
+for (const spec of WIN97_SPECS) spec.cases.push(...(W10_FIXTURE_CASES[spec.name] ?? []));
+
 function loadExpectedWinExports() {
   return fs
     .readFileSync(EXPECTED_WIN_PATH, "utf8")
@@ -5405,12 +5331,22 @@ function parseCliArgs(argv) {
     filter: undefined,
     milestone: undefined,
     noFail: false,
+    requireFullCoverage: process.env.CUA_REQUIRE_FULL_COVERAGE === "1",
+    fixtureActions: false,
+    fixtureNotepadPid: undefined,
     checkCatalog: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--check-catalog") opts.checkCatalog = true;
     else if (a === "--no-fail") opts.noFail = true;
+    else if (a === "--require-full-coverage") opts.requireFullCoverage = true;
+    else if (a === "--fixture-notepad-pid") {
+      const pid = Number(argv[++i]);
+      if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("--fixture-notepad-pid 需要正整数");
+      opts.fixtureNotepadPid = pid;
+      opts.fixtureActions = true;
+    }
     else if (a === "--mode") opts.mode = argv[++i];
     else if (a.startsWith("--mode=")) opts.mode = a.slice("--mode=".length);
     else if (a === "--orig") opts.orig = argv[++i];
@@ -5454,6 +5390,15 @@ function evaluateSingleCase(res, expect) {
   // 动态实参在当前会话态不可得（如 Session 0 无前台窗口、无 ApplicationFrameHost.exe）：
   // 单边契约无从验证，记 SKIPPED（pass:null, skipped:true），不计入 PASS/MATCH 也不计入 FAIL。
   if (res.kind === "skipped") return { pass: null, skipped: true, reason: `skipped: ${res.reason ?? ""}` };
+  if ((res.kind === "sync_return" || res.kind === "promise_resolved") && !Array.isArray(res.value)) {
+    return { pass: false, reason: "missing_return_value" };
+  }
+  if ((res.kind === "sync_throw" || res.kind === "promise_rejected") && res.thrown?.[0] !== "err") {
+    return { pass: false, reason: "missing_exception" };
+  }
+  if (res.kind === "promise_pending" && expect?.kind !== "promise_pending") {
+    return { pass: false, reason: "promise_not_settled" };
+  }
   if (!expect) return { pass: true, reason: "ok" };
   if (expect.kind && res.kind !== expect.kind) {
     return { pass: false, reason: `kind_mismatch (expected=${expect.kind}, actual=${res.kind})` };
@@ -5471,12 +5416,14 @@ function evaluateSingleCase(res, expect) {
         reason: `error_msg_mismatch (expected~=${JSON.stringify(expect.errorContains)}, actual=${JSON.stringify(errMsg)})`,
       };
     }
+    if (typeof expect.check === "function") return { pass: false, reason: "contract_failed (call threw before returning a value)" };
     return { pass: true, reason: "ok" };
   }
+  if (expect.errorName || expect.errorContains) return { pass: false, reason: "expected_exception" };
   if (typeof expect.check === "function") {
-    const val = res.value !== undefined ? deserValue(res.value) : undefined;
     let ok = false;
     try {
+      const val = res.value !== undefined ? deserValue(res.value) : undefined;
       ok = Boolean(expect.check(val, res));
     } catch (e) {
       return { pass: false, reason: `predicate_threw: ${String(e?.message ?? e)}` };
@@ -5514,14 +5461,6 @@ function toStepResults(res, steps) {
   if (!res) return null;
   if (Array.isArray(res.steps)) return res.steps;
   return steps.map(() => res);
-}
-
-const TYPED_EXCERPT = 2400;
-// DIFF 步骤附两侧类型保真值原文（typed 树 JSON），供事后甄别「可见 JSON 相同」的差异
-function typedExcerpt(res) {
-  if (!res || res.value === undefined) return undefined;
-  const s = JSON.stringify(res.value);
-  return s.length > TYPED_EXCERPT ? `${s.slice(0, TYPED_EXCERPT)}…` : s;
 }
 
 /**
@@ -5566,36 +5505,52 @@ async function settledPair(engine, steps, opts, tc) {
   };
 }
 
-export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
+export async function runSpecCase(engine, spec, tc, mode, liveFacts = null, options = {}) {
   const rawSteps = normalizeSteps(spec, tc);
   // 替换主控侧共享实时桌面事实（{$live}），确保官方与我方拿到同一实时窗口/主屏坐标；
   // 事实不可得时（如 Session 0 无可见窗、未开记事本）两侧同跳过，记三态 SKIPPED（不计 MATCH 也不计 DIFF）。
-  const steps = [];
-  for (const s of rawSteps) {
-    const resolved = resolveLiveValue(s.args, liveFacts);
-    if (!resolved.ok) {
-      const reason = `live_fact_unavailable:${resolved.missing}`;
-      return {
-        label: tc.label,
-        status: "SKIPPED",
-        match: null,
-        skipped: true,
-        reason,
-        orig: "-",
-        rebuilt: "-",
-        steps: rawSteps.map((st) => ({
-          label: st.label,
-          method: st.method,
-          status: "SKIPPED",
-          match: null,
-          skipped: true,
-          reason,
-          orig: "-",
-          rebuilt: "-",
-        })),
-      };
+  const metadata = tc.group ? { group: tc.group, sideEffect: tc.sideEffect ?? "read-only" } : {};
+  const skippedCase = (reason) => ({
+    label: tc.label,
+    ...metadata,
+    status: "SKIPPED",
+    match: null,
+    skipped: true,
+    reason,
+    orig: "-",
+    rebuilt: "-",
+    steps: rawSteps.map((step) => ({
+      label: step.label,
+      method: step.method,
+      status: "SKIPPED",
+      match: null,
+      skipped: true,
+      reason,
+      orig: "-",
+      rebuilt: "-",
+      observations: { official: observation(null), rebuilt: observation(null) },
+      masks: [],
+      expect: (step.expect ?? tc.singleExpect) ? {
+        official: mode === "diff" ? { pass: null, skipped: true, reason } : null,
+        rebuilt: { pass: null, skipped: true, reason },
+      } : undefined,
+    })),
+  });
+  if (tc.sideEffect && !options.fixtureActions) return skippedCase("fixture_unavailable:W10-fixture-actions-disabled");
+  if (tc.sideEffect && tc.sideEffect !== "process-state") {
+    const fixture = resolveLivePicker(liveFacts, "notepadWindow");
+    if (!options.fixtureNotepadPid || fixture?.pid !== options.fixtureNotepadPid) {
+      return skippedCase("fixture_unavailable:notepad-missing (未确认记事本 PID 属于本轮夹具)");
     }
-    steps.push({ ...s, args: resolved.value });
+  }
+  for (const fact of tc.requiresFacts ?? []) {
+    if (resolveLivePicker(liveFacts, fact) == null) return skippedCase(`live_fact_unavailable:${fact}`);
+  }
+  const steps = [];
+  for (const step of rawSteps) {
+    const resolved = resolveLiveValue(step.args, liveFacts);
+    if (!resolved.ok) return skippedCase(`live_fact_unavailable:${resolved.missing}`);
+    steps.push({ ...step, args: resolved.value });
   }
   const opts = { asyncCapMs: tc.asyncCapMs ?? 5000 };
   // W16：就绪态用例在一次性子进程里注入 ZCODE_CUA_CURSOR_OVERLAY（tc.env 必须搭配 tc.fresh，见 verifyCatalogIntegrity）
@@ -5622,41 +5577,41 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     const step = steps[i];
     const o = origSteps ? origSteps[i] : null;
     const r = rebuiltSteps ? rebuiltSteps[i] : null;
-    const row = { label: step.label, method: step.method };
+    const expect = step.expect ?? tc.singleExpect;
+    const official = mode === "diff" ? evaluateSingleCase(o, expect) : null;
+    const rebuilt = evaluateSingleCase(r, expect);
+    const row = {
+      label: step.label,
+      method: step.method,
+      ...(tc.group === "W10-fixture" ? { args: boundEvidence(step.args) } : {}),
+      observations: { official: observation(o), rebuilt: observation(r) },
+      masks: [],
+      orig: o ? shortNote(summarizeCallResult(o)) : "-",
+      rebuilt: shortNote(summarizeCallResult(r)),
+    };
+    if (expect) row.expect = {
+      official: official && { ...official, reason: shortNote(official.reason) },
+      rebuilt: { ...rebuilt, reason: shortNote(rebuilt.reason) },
+    };
     if (mode === "diff") {
-      // prune：把随桌面瞬时态漂移的全桌面级列表降为形态后再比对（规则随 compare 口径一并声明，见 W14 公共件），
-      // 其余路径仍逐值精确；引擎的 compareCallResults 忽略 opts.prune。
-      const stepPrune = step.compare?.prune ?? tc.compare?.prune ?? tc.prune ?? null;
-      const oC = stepPrune ? pruneResult(o, stepPrune) : o;
-      const rC = stepPrune ? pruneResult(r, stepPrune) : r;
-      const cmp = compareCallResults(oC, rC, step.compare ?? tc.compare ?? {});
-      const isSkip = Boolean(cmp.skipped);
-      row.status = isSkip ? "SKIPPED" : cmp.match === true ? "MATCH" : "DIFF";
-      row.match = isSkip ? null : cmp.match === true;
-      row.skipped = isSkip;
-      row.reason = cmp.reason;
-      row.orig = o ? summarizeCallResult(o) : "-";
-      row.rebuilt = summarizeCallResult(r);
-      if (cmp.match === false) {
-        fail(`[${step.label}] ${cmp.reason}`);
-        row.origTyped = typedExcerpt(o);
-        row.rebuiltTyped = typedExcerpt(r);
-        row.diffs = cmp.diffs;
-      }
+      const recorder = maskRecorder();
+      const cmp = compareCallResults(o, r, { ...(step.compare ?? tc.compare), recordMask: recorder.record });
+      const contractFail = official.pass === false ? `official: ${official.reason}` :
+        rebuilt.pass === false ? `rebuilt: ${rebuilt.reason}` : null;
+      row.masks = recorder.entries();
+      row.skipped = Boolean(cmp.skipped) && !contractFail;
+      row.match = row.skipped ? null : cmp.match === true && !contractFail;
+      row.status = row.skipped ? "SKIPPED" : row.match ? "MATCH" : "DIFF";
+      row.reason = cmp.match === false ? cmp.reason : contractFail ?? cmp.reason;
+      if (cmp.diffs) row.diffs = boundEvidence(cmp.diffs);
     } else {
-      const ev = evaluateSingleCase(r, step.expect ?? tc.singleExpect);
-      const isSkip = Boolean(ev.skipped);
-      row.status = isSkip ? "SKIPPED" : ev.pass === true ? "PASS" : "FAIL";
-      row.match = isSkip ? null : ev.pass === true;
-      row.skipped = isSkip;
-      row.reason = ev.reason;
-      row.orig = "-";
-      row.rebuilt = summarizeCallResult(r);
-      if (ev.pass === false) {
-        fail(`[${step.label}] ${ev.reason}`);
-        row.rebuiltTyped = typedExcerpt(r);
-      }
+      row.skipped = Boolean(rebuilt.skipped);
+      row.match = rebuilt.pass;
+      row.status = row.skipped ? "SKIPPED" : row.match ? "PASS" : "FAIL";
+      row.reason = rebuilt.reason;
     }
+    row.reason = shortNote(row.reason);
+    if (row.match === false) fail(`[${step.label}] ${row.reason}`);
     stepRows.push(row);
     if (mode === "diff" && o && o.value !== undefined) values.official.push(deserValue(o.value));
     else values.official.push(undefined);
@@ -5692,10 +5647,11 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
         .filter(Boolean)
         .join(" | ");
     const anyGood = (fo && fo.ok === true) || (fr && fr.ok === true);
-    if (badSides.length > 0 && !anyGood) {
+    if (badSides.length > 0 && !anyGood && !firstFail) {
       const reason = `fixture_unavailable:${whyOf(badSides) || "real-element"}`;
       return {
         label: tc.label,
+        ...metadata,
         status: "SKIPPED",
         match: null,
         skipped: true,
@@ -5716,10 +5672,11 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     const so = pair.settled.official;
     const sr = pair.settled.rebuilt;
     settleInfo = pair.settled;
-    if (so && so.stable === false) {
+    if (so && so.stable === false && !firstFail && sr.stable !== false) {
       const reason = `fixture_volatile(official): 连续 ${so.attempts} 次快照互不一致，官方基线自身不稳，无法判定对齐`;
       return {
         label: tc.label,
+        ...metadata,
         status: "SKIPPED",
         match: null,
         skipped: true,
@@ -5739,6 +5696,7 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
 
   // 同一侧的跨步骤判据（consistency / invariants / census）：任一步被跳过或宿主失败时该侧不判
   const censuses = {};
+  const unchecked = [];
   const sides =
     mode === "diff"
       ? [
@@ -5751,15 +5709,22 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
       Array.isArray(resArr) &&
       resArr.length > 0 &&
       resArr.every((x) => x && x.ok && x.kind !== "skipped" && x.kind !== "crashed" && x.kind !== "timeout");
-    if (!usable) continue;
+    if (!usable) {
+      const checks = [
+        ...(tc.consistency ? ["consistency"] : []),
+        ...(tc.invariants ?? []).map((inv) => inv.label),
+        ...(tc.census ? [`census:${tc.census.path}`] : []),
+      ];
+      if (checks.length) unchecked.push({ side, checks });
+      continue;
+    }
     if (tc.consistency && resArr.length > 1) {
-      const casePrune = tc.compare?.prune ?? tc.prune ?? null;
       for (let i = 1; i < resArr.length; i += 1) {
-        const cmp = compareCallResults(
-          casePrune ? pruneResult(resArr[0], casePrune) : resArr[0],
-          casePrune ? pruneResult(resArr[i], casePrune) : resArr[i],
-          tc.compare ?? {},
-        );
+        const recorder = maskRecorder();
+        const cmp = compareCallResults(resArr[0], resArr[i], { ...tc.compare, recordMask: recorder.record });
+        for (const mask of recorder.entries()) {
+          stepRows[i].masks.push({ ...mask, comparison: `self:${side}:0:${i}` });
+        }
         if (cmp.match === false) {
           fail(`self_inconsistent(${side}) step#0 vs step#${i}: ${cmp.reason}`);
           break;
@@ -5769,8 +5734,8 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     for (const inv of tc.invariants ?? []) {
       let ok = false;
       try {
-        ok = Boolean(inv.check(vals, liveFacts));
-      } catch (e) {
+        ok = Boolean(inv.check(vals, liveFacts, resolveLivePicker));
+      } catch {
         ok = false;
       }
       if (!ok) fail(`invariant_failed(${side}): ${inv.label}`);
@@ -5800,21 +5765,11 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     }
   }
 
-  // 用例级三态判定（修复 W11 验收第 1 轮探针缺陷：不得把两侧同跳过记成 MATCH）：
-  //  · 任一步失败或跨步判据失败 → DIFF/FAIL（match=false, skipped=false）；
-  //  · 无失败但针对目标函数的步骤全部被跳过（未验证）→ SKIPPED（match=null, skipped=true）；
-  //  · 至少有一真实执行步且无失败 → MATCH/PASS（match=true, skipped=false）。
+  // 依赖步骤跳过时跨步判据无法成立，整条用例也不得计 MATCH；已观察到的失败优先。
   const firstBad = stepRows.find((s) => s.match === false);
   const hasFail = Boolean(firstFail) || Boolean(firstBad);
-  const targetSteps = stepRows.filter((s) => s.method === spec.name);
-  const effectiveSteps = targetSteps.length > 0 ? targetSteps : stepRows;
-  const caseSkipped =
-    !hasFail && effectiveSteps.length > 0 && effectiveSteps.every((s) => s.skipped === true);
-  const match = hasFail
-    ? false
-    : caseSkipped
-      ? null
-      : Boolean(stepRows.length) && stepRows.every((s) => s.match === true || s.skipped === true);
+  const caseSkipped = !hasFail && stepRows.some((s) => s.skipped);
+  const match = hasFail ? false : caseSkipped ? null : true;
   const status = hasFail
     ? mode === "diff"
       ? "DIFF"
@@ -5824,9 +5779,10 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
       : mode === "diff"
         ? "MATCH"
         : "PASS";
-  const skippedReason = effectiveSteps.find((s) => s.skipped)?.reason ?? stepRows[0]?.reason ?? "both_skipped";
+  const skippedReason = stepRows.find((s) => s.skipped)?.reason ?? stepRows[0]?.reason ?? "both_skipped";
   const row = {
     label: tc.label,
+    ...metadata,
     status,
     match,
     skipped: caseSkipped,
@@ -5839,13 +5795,21 @@ export async function runSpecCase(engine, spec, tc, mode, liveFacts = null) {
     rebuilt: (firstBad ?? stepRows[0])?.rebuilt ?? "-",
     steps: stepRows,
   };
+  if (unchecked.length) row.unchecked = unchecked;
   if (tc.census) row.census = censuses;
   if (settleInfo) row.settled = settleInfo;
   return row;
 }
 
+export function win97ExitCode(summary, exportsOk, opts) {
+  const ok = summary.diff === 0 && exportsOk && summary.casesExecuted > 0 &&
+    (!opts.requireFullCoverage || summary.coverageGaps === 0);
+  return ok || opts.noFail ? 0 : 1;
+}
+
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.noFail) console.warn("⚠ --no-fail：结果不阻断（DIFF / 覆盖缺口只记录）");
   const catalog = verifyCatalogIntegrity();
   if (!catalog.ok) {
     console.error(
@@ -5885,6 +5849,10 @@ async function main() {
   const specs = WIN97_SPECS.filter(
     (s) => (!filterRe || filterRe.test(s.name)) && (!milestoneRe || milestoneRe.test(s.milestone)),
   );
+  if (opts.requireFullCoverage && specs.length !== WIN97_SPECS.length) {
+    console.error("完整覆盖要求执行全目录：--filter / --milestone 排除了部分导出");
+    process.exit(2);
+  }
   if (specs.length === 0) {
     console.error("筛选结果为空：--filter / --milestone 没有匹配到任何导出函数");
     process.exit(2);
@@ -5925,6 +5893,7 @@ async function main() {
       rebuiltMissing: expectedList.filter((k) => !rebuiltSet.has(k)),
       rebuiltExtra: (rebuiltKeys?.sortedKeys ?? []).filter((k) => !expectedList.includes(k)),
       origMissing: origKeys ? expectedList.filter((k) => !origSet.has(k)) : null,
+      origExtra: origKeys ? origKeys.sortedKeys.filter((k) => !expectedList.includes(k)) : null,
     };
 
     // 独立桌面事实（会话号 / 前台窗口 pid / 任务栏矩形 / explorer 窗口 / 采样点）：写进报告，
@@ -5970,7 +5939,9 @@ async function main() {
       let rebuiltSummary = "";
 
       for (const tc of spec.cases) {
-        const row = await runSpecCase(engine, spec, tc, opts.mode, liveFacts);
+        // 前台写入之后重新采样，避免拿运行开始时已过期的 HWND / Z 序为新用例作证。
+        if (liveTool && tc.group === "W10-fixture") liveFacts = await liveTool.facts().catch(() => null);
+        const row = await runSpecCase(engine, spec, tc, opts.mode, liveFacts, opts);
         caseResults.push(row);
         if (row.match === false) {
           fnHasDiff = true;
@@ -6080,15 +6051,17 @@ async function main() {
   const allCases = functionRows.flatMap((r) => r.cases);
   const casesMatch = allCases.filter((c) => c.match === true).length;
   const casesDiff = allCases.filter((c) => c.match === false).length;
-  const casesSkipped = allCases.filter((c) => c.skipped === true).length;
+  const coverage = win97Coverage(allCases);
+  const { casesSkipped, stepsSkipped } = coverage;
   const casesExecuted = allCases.length - casesSkipped;
   const allSteps = allCases.flatMap((c) => c.steps ?? []);
   const stepsMatch = allSteps.filter((s) => s.match === true).length;
   const stepsDiff = allSteps.filter((s) => s.match === false).length;
-  const stepsSkipped = allSteps.filter((s) => s.skipped === true).length;
   const stepsExecuted = allSteps.length - stepsSkipped;
   const report = {
-    probeSchemaVersion: 2,
+    probeSchemaVersion: 3,
+    evidenceLimits: WIN97_EVIDENCE_LIMITS,
+    noFail: opts.noFail,
     startedAt,
     mode: opts.mode,
     electron: electronPath,
@@ -6105,12 +6078,11 @@ async function main() {
       casesExecuted,
       casesMatch,
       casesDiff,
-      casesSkipped,
+      ...coverage,
       steps: allSteps.length,
       stepsExecuted,
       stepsMatch,
       stepsDiff,
-      stepsSkipped,
       byMilestone,
     },
     functions: functionRows,
@@ -6164,15 +6136,16 @@ async function main() {
   console.log(
     `总计: ${totalMatch}/${functionRows.length} ${opts.mode === "diff" ? "MATCH" : "PASS"}, ${totalDiff} ${opts.mode === "diff" ? "DIFF" : "FAIL"}, ${totalSkipped} SKIPPED`,
   );
+  console.log(`SKIPPED ${casesSkipped} 用例 / ${stepsSkipped} 步 / coverageGaps ${coverage.coverageGaps}（掩码 ${coverage.masked} / 跨步判据未执行 ${coverage.unchecked}）`);
   if (opts.out) {
     console.log(`JSON 报告已写入: ${path.resolve(opts.out)}`);
   }
 
-  const exportsOk =
-    keysReport.rebuiltMissing.length === 0 && keysReport.rebuiltExtra.length === 0;
-  // 退出码：无 DIFF、导出完整且至少有 1 条真实执行用例（全量 SKIPPED 不得假绿）
-  const ok = totalDiff === 0 && exportsOk && casesExecuted > 0;
-  process.exit(ok || opts.noFail ? 0 : 1);
+  const exportsOk = keysReport.rebuiltCount === keysReport.expectedCount &&
+    keysReport.rebuiltMissing.length === 0 && keysReport.rebuiltExtra.length === 0 &&
+    (opts.mode === "single" || (keysReport.origCount === keysReport.expectedCount &&
+      keysReport.origMissing?.length === 0 && keysReport.origExtra?.length === 0));
+  process.exit(win97ExitCode(report.summary, exportsOk, opts));
 }
 
 const isEntry =

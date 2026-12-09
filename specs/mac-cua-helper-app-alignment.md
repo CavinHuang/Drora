@@ -596,7 +596,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 1. **7 件测试双口径契约**（`packages/zcode-cua/test/{restored-smoke,mac-launch-contract,adhoc-distribution-profile,lazy-discovery-bridge}.mjs`、`packages/zcode-cua-helper/test/{r3-behavior-restoration.mjs,in-process-restoration.test.mjs}`、`packages/zcode-cua-helper/tools/parity-helper-js.mjs`）：
    - **默认模式**：禁止静默吞跳过；任何因平台、开关或参照物缺失而跳过的段必须显式打印 `SKIPPED` 与 `coverageGaps` 计数。`restored-smoke.mjs` 任一 `check()` 失败必须以非零退出码结束（移除无条件 `process.exit(0)`，非 darwin/win32 平台仅标注 `installer interface` 平台不适用）。
    - **严格模式**（`--require-full-coverage` 或环境变量 `CUA_REQUIRE_FULL_COVERAGE=1`）：遇任何 `SKIPPED` 直接以非零退出码结束。
-   - `in-process-restoration.test.mjs` 新增环境变量 `ZCODE_OFFICIAL_400_SERVER_JS`（允许显式指向官方 4.0.0 `server.js` 参照，解绑易自动升级的 `/Applications/ZCode.app`）。
+   - `in-process-restoration.test.mjs` 新增环境变量 `CUA_OFFICIAL_400_SERVER_JS`（允许显式指向官方 4.0.0 `server.js` 参照，解绑易自动升级的 `/Applications/ZCode.app`）。
 2. **macOS 工具链去假绿**：
    - `native/reverse/parity/parity-matrix.mjs` 移除恒 `exit(0)`，双挂/双超时/双错/双 pending/双 guard 判 `FAIL` 而非 `same`，修复 `userPresent(NaN)` 改为 fail-closed（返回 `true`），保留首败与复跑记录。
    - `tools/parity-helper-wire.mjs` 遇 `SKIP` 或缺 Helper 非零退出（不再打印「通过 ✓」），收紧 D4（仅探测只读方法表）与 D7 断言口径。

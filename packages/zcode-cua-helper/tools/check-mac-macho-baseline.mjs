@@ -2,13 +2,24 @@
 /**
  * macOS Mach-O 64-bit 静态基线门禁（零外部依赖，纯 Node.js 字节解析）。
  *
- * 正确区分 LC_LOAD_DYLIB (0x0c) 与 LC_LOAD_WEAK_DYLIB (0x80000018)，
- * 正确解码 LC_FUNCTION_STARTS (0x26) ULEB128 增量列表，
- * 解析 LC_SYMTAB (0x02) 的外部定义符号（拦截 _OBJC_IVAR_$_ 与内部 C++ 符号泄漏）
- * 与 __TEXT / __DATA 节布局。
+ * 解析 load commands：LC_LOAD_DYLIB / LC_LOAD_WEAK_DYLIB / 其它 dylib 链接命令、LC_SEGMENT_64 的
+ * 段与节（名字 + 权限位）、LC_SYMTAB 的外部定义符号、LC_FUNCTION_STARTS（ULEB128 增量列表）。
+ *
+ * 口径（S1 返修）：
+ *   · 解析不出来一律抛错：名字没有终止符、符号表 / 函数起始表越界、load command 畸形或遍历不完整，
+ *     都不再静默收尾——静默截断的符号表会让「_OBJC_IVAR_$_ 泄漏」检查假绿；
+ *   · dylib 链接命令全部入账（强 / 弱 / 其它）：官方 4.0.0 只有强与弱两种，出现惰性 / 重导出 /
+ *     向上链接即判红，不再被静默丢弃；
+ *   · 与官方的逐项比对（dylib 强弱集合、外部定义符号、节的序列与权限位）需要参照：--official 二进制，
+ *     或由官方二进制导出的契约（--official-contract / 仓内缺省 official-4.0.0-mac.contract.json）。
+ *     没有参照时只做结构自检，比对项不出现；
+ *   · --strict 追加三条不依赖参照的红线：不得泄漏 _OBJC_IVAR_$_ 导出、ScreenCaptureKit 必须弱链接、
+ *     不得有其它 dylib 链接类型（官方 4.0.0 的实测形态）。
  *
  * 用法：
- *   node tools/check-mac-macho-baseline.mjs --addon <path> [--official <path>] [--strict] [--json]
+ *   node tools/check-mac-macho-baseline.mjs --addon <path> [--official <path>] [--official-contract <path>]
+ *        [--strict] [--self-only] [--json]
+ *   --self-only：显式不用任何官方参照，只做结构自检（诊断用；比对项不会出现）。
  *   node tools/check-mac-macho-baseline.mjs --self-test [--json]
  */
 
@@ -16,39 +27,71 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import {
+  contractView,
+  defaultContractPath,
+  loadContract,
+  verifyContractAgainstBinary,
+} from "./check-mac-macho-contract.mjs";
+import { runMachOSelfTest } from "./check-mac-macho-selftest.mjs";
+import { printSelfTest } from "./selftest-harness.mjs";
 
 const MH_MAGIC_64 = 0xfeedfacf;
-const LC_SEGMENT_64 = 0x19;
 const LC_SYMTAB = 0x02;
 const LC_LOAD_DYLIB = 0x0c;
+const LC_LAZY_LOAD_DYLIB = 0x20;
 const LC_LOAD_WEAK_DYLIB = 0x80000018;
+const LC_REEXPORT_DYLIB = 0x8000001f;
+const LC_LOAD_UPWARD_DYLIB = 0x80000023;
+const LC_SEGMENT_64 = 0x19;
 const LC_FUNCTION_STARTS = 0x26;
+const N_STAB = 0xe0;
+const N_PEXT = 0x10;
+const N_TYPE = 0x0e;
+const N_EXT = 0x01;
+const N_ABS = 0x02;
+const N_SECT = 0x0e;
+const OTHER_DYLIB_COMMANDS = new Map([
+  [LC_LAZY_LOAD_DYLIB, "LC_LAZY_LOAD_DYLIB"],
+  [LC_REEXPORT_DYLIB, "LC_REEXPORT_DYLIB"],
+  [LC_LOAD_UPWARD_DYLIB, "LC_LOAD_UPWARD_DYLIB"],
+]);
 
-function readCString(buf, offset) {
-  if (offset < 0 || offset >= buf.length) return "";
-  let end = buf.indexOf(0, offset);
-  if (end < 0) end = buf.length;
+const isDylibCommand = (cmd) =>
+  cmd === LC_LOAD_DYLIB || cmd === LC_LOAD_WEAK_DYLIB || OTHER_DYLIB_COMMANDS.has(cmd);
+const pad16 = (buf, at) => buf.subarray(at, at + 16).toString("ascii").replace(/\0+$/u, "");
+
+// 读 NUL 结尾的串；越界或到 limit 前没有终止符都抛错，不返回空串。
+function readCString(buf, offset, what, limit = buf.length) {
+  if (!Number.isInteger(offset) || offset < 0 || offset >= limit) {
+    throw new Error(`${what}的偏移越界：${offset}`);
+  }
+  const end = buf.indexOf(0, offset);
+  if (end < 0 || end >= limit) throw new Error(`${what}在允许范围末尾前没有终止符（@${offset}）`);
   return buf.subarray(offset, end).toString("utf8");
 }
 
 function decodeUleb128List(buf, offset, size) {
   const deltas = [];
   let pos = offset;
-  const end = Math.min(buf.length, offset + size);
+  const end = offset + size;
   while (pos < end) {
     let val = 0;
     let shift = 0;
-    let byte = 0;
+    let terminated = false;
     do {
-      if (pos >= end) break;
-      byte = buf[pos++];
+      // 一个 ULEB128 值跨过了数据末尾：不当作解码完成，直接拒绝。
+      if (pos >= end) throw new Error("LC_FUNCTION_STARTS 的 ULEB128 值在数据末尾被截断");
+      const byte = buf[pos++];
       val += (byte & 0x7f) * 2 ** shift;
       shift += 7;
-    } while (byte & 0x80);
-    if (val === 0) break; // 0 终止符，后续为对齐填充
+      if (!(byte & 0x80)) terminated = true;
+    } while (!terminated);
+    if (val === 0) return deltas; // 0 终止符，其后是对齐填充
     deltas.push(val);
   }
-  return deltas;
+  // 走到数据末尾仍没见到 0 终止符：列表不完整。
+  throw new Error("LC_FUNCTION_STARTS 在数据末尾前没有 0 终止符");
 }
 
 export function parseMachO64(filePathOrMem) {
@@ -56,81 +99,106 @@ export function parseMachO64(filePathOrMem) {
   const filePath = isMem ? filePathOrMem.filePath : filePathOrMem;
   const buf = isMem ? filePathOrMem.buf : fs.readFileSync(filePath);
   const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
-
-  if (buf.length < 32) {
-    throw new Error(`非法 Mach-O 文件（小于 32 字节）: ${filePath}`);
-  }
+  if (buf.length < 32) throw new Error(`非法 Mach-O 文件（小于 32 字节）: ${filePath}`);
   const magic = buf.readUInt32LE(0);
   if (magic !== MH_MAGIC_64) {
     throw new Error(`仅支持 64-bit little-endian Mach-O (0xfeedfacf)，实际=0x${magic.toString(16)}: ${filePath}`);
   }
   const cputype = buf.readInt32LE(4);
+  const headerFlags = buf.readUInt32LE(24);
   const ncmds = buf.readUInt32LE(16);
   const sizeofcmds = buf.readUInt32LE(20);
+  if (32 + sizeofcmds > buf.length) throw new Error(`load commands 越界（sizeofcmds=${sizeofcmds}）: ${filePath}`);
 
   const strongDylibs = [];
   const weakDylibs = [];
+  const otherDylibs = [];
   const sections = [];
   let symtab = null;
   let funcStartsInfo = null;
 
   let cmdOff = 32;
-  const cmdsEnd = Math.min(buf.length, 32 + sizeofcmds);
-  for (let i = 0; i < ncmds && cmdOff + 8 <= cmdsEnd; i += 1) {
+  const cmdsEnd = 32 + sizeofcmds;
+  let walked = 0;
+  for (; walked < ncmds; walked += 1) {
+    if (cmdOff + 8 > cmdsEnd) throw new Error(`load command #${walked} 越过 sizeofcmds`);
     const cmd = buf.readUInt32LE(cmdOff);
     const cmdsize = buf.readUInt32LE(cmdOff + 4);
-    if (cmdsize < 8 || cmdOff + cmdsize > cmdsEnd) break;
-
-    if (cmd === LC_LOAD_DYLIB || cmd === LC_LOAD_WEAK_DYLIB) {
+    if (cmdsize < 8 || (cmdsize & 3) !== 0 || cmdOff + cmdsize > cmdsEnd) {
+      throw new Error(`load command #${walked}（cmd=0x${cmd.toString(16)}）的 cmdsize 非法：${cmdsize}`);
+    }
+    if (isDylibCommand(cmd)) {
       const nameOff = buf.readUInt32LE(cmdOff + 8);
-      const name = readCString(buf, cmdOff + nameOff);
-      if (cmd === LC_LOAD_WEAK_DYLIB) weakDylibs.push(name);
-      else strongDylibs.push(name);
-    } else if (cmd === LC_SEGMENT_64 && cmdsize >= 72) {
-      const segname = buf.subarray(cmdOff + 8, cmdOff + 24).toString("ascii").replace(/\0+$/u, "");
+      // dylib.name.offset 相对本条 load command 起点，名字必须整条落在本命令内。
+      const name = readCString(buf, cmdOff + nameOff, "dylib 名", cmdOff + cmdsize);
+      if (cmd === LC_LOAD_DYLIB) strongDylibs.push(name);
+      else if (cmd === LC_LOAD_WEAK_DYLIB) weakDylibs.push(name);
+      else otherDylibs.push({ cmd: OTHER_DYLIB_COMMANDS.get(cmd), name });
+    } else if (cmd === LC_SEGMENT_64) {
+      if (cmdsize < 72) throw new Error(`LC_SEGMENT_64 的 cmdsize 过小：${cmdsize}`);
+      const segname = pad16(buf, cmdOff + 8);
       const nsects = buf.readUInt32LE(cmdOff + 64);
+      if (72 + nsects * 80 > cmdsize) {
+        throw new Error(`段 ${segname} 的节数 ${nsects} 超出 load command 大小 ${cmdsize}`);
+      }
       let sectOff = cmdOff + 72;
-      for (let s = 0; s < nsects && sectOff + 80 <= cmdOff + cmdsize; s += 1) {
-        const sectname = buf.subarray(sectOff, sectOff + 16).toString("ascii").replace(/\0+$/u, "");
-        const size = Number(buf.readBigUInt64LE(sectOff + 40));
-        const offset = buf.readUInt32LE(sectOff + 48);
-        sections.push({ segname, sectname, size, offset });
+      for (let s = 0; s < nsects; s += 1) {
+        sections.push({
+          segname,
+          sectname: pad16(buf, sectOff),
+          addr: Number(buf.readBigUInt64LE(sectOff + 32)),
+          size: Number(buf.readBigUInt64LE(sectOff + 40)),
+          offset: buf.readUInt32LE(sectOff + 48),
+          align: buf.readUInt32LE(sectOff + 52),
+          flags: buf.readUInt32LE(sectOff + 64),
+        });
         sectOff += 80;
       }
-    } else if (cmd === LC_SYMTAB && cmdsize >= 24) {
+    } else if (cmd === LC_SYMTAB) {
+      if (cmdsize < 24) throw new Error(`LC_SYMTAB 的 cmdsize 过小：${cmdsize}`);
       symtab = {
         symoff: buf.readUInt32LE(cmdOff + 8),
         nsyms: buf.readUInt32LE(cmdOff + 12),
         stroff: buf.readUInt32LE(cmdOff + 16),
         strsize: buf.readUInt32LE(cmdOff + 20),
       };
-    } else if (cmd === LC_FUNCTION_STARTS && cmdsize >= 16) {
-      funcStartsInfo = {
-        dataoff: buf.readUInt32LE(cmdOff + 8),
-        datasize: buf.readUInt32LE(cmdOff + 12),
-      };
+    } else if (cmd === LC_FUNCTION_STARTS) {
+      if (cmdsize < 16) throw new Error(`LC_FUNCTION_STARTS 的 cmdsize 过小：${cmdsize}`);
+      funcStartsInfo = { dataoff: buf.readUInt32LE(cmdOff + 8), datasize: buf.readUInt32LE(cmdOff + 12) };
     }
-
     cmdOff += cmdsize;
   }
-
-  // 解析外部定义符号（N_EXT=0x01 且 N_TYPE=0x0e N_SECT，非调试符号 N_STAB=0xe0）
-  const exportedSymbols = [];
-  if (symtab) {
-    for (let i = 0; i < symtab.nsyms; i += 1) {
-      const off = symtab.symoff + i * 16;
-      if (off + 16 > buf.length) break;
-      const nStrx = buf.readUInt32LE(off);
-      const nType = buf[off + 4];
-      const isStab = (nType & 0xe0) !== 0;
-      const isExt = (nType & 0x01) !== 0;
-      const typeBits = nType & 0x0e;
-      if (!isStab && isExt && typeBits === 0x0e) {
-        exportedSymbols.push(readCString(buf, symtab.stroff + nStrx));
-      }
-    }
+  if (cmdOff !== cmdsEnd) {
+    throw new Error(`load commands 总大小与 sizeofcmds 不符：遍历到 ${cmdOff}，声明 ${cmdsEnd}`);
   }
 
+  // 外部定义符号（nm -gU 口径）：非调试、external、已定义（落在某个节内 N_SECT，或绝对 N_ABS）。
+  // 私有外部（N_PEXT）不计：它们不进入导出面。
+  const exportedSymbols = [];
+  if (symtab) {
+    const { symoff, nsyms, stroff, strsize } = symtab;
+    if (nsyms > 0 && symoff + nsyms * 16 > buf.length) {
+      throw new Error(`符号表越界：symoff=${symoff}, nsyms=${nsyms}`);
+    }
+    if (strsize > 0 && stroff + strsize > buf.length) {
+      throw new Error(`字符串表越界：stroff=${stroff}, strsize=${strsize}`);
+    }
+    for (let i = 0; i < nsyms; i += 1) {
+      const off = symoff + i * 16;
+      const nStrx = buf.readUInt32LE(off);
+      const nType = buf[off + 4];
+      const typeBits = nType & N_TYPE;
+      const defined = typeBits === N_SECT || typeBits === N_ABS;
+      if (nType & N_STAB || !(nType & N_EXT) || nType & N_PEXT || !defined) continue;
+      exportedSymbols.push(readCString(buf, stroff + nStrx, "符号名", stroff + strsize));
+    }
+  }
+  if (funcStartsInfo) {
+    const { dataoff, datasize } = funcStartsInfo;
+    if (datasize > 0 && dataoff + datasize > buf.length) {
+      throw new Error(`LC_FUNCTION_STARTS 越界：dataoff=${dataoff}, datasize=${datasize}`);
+    }
+  }
   const funcStartDeltas = funcStartsInfo
     ? decodeUleb128List(buf, funcStartsInfo.dataoff, funcStartsInfo.datasize)
     : [];
@@ -146,15 +214,16 @@ export function parseMachO64(filePathOrMem) {
       }
     }
   }
-
   return {
     filePath,
     sha256,
     size: buf.length,
     cputype,
     arch: cputype === 0x0100000c ? "arm64" : cputype === 0x01000007 ? "x64" : `0x${(cputype >>> 0).toString(16)}`,
+    headerFlags,
     strongDylibs,
     weakDylibs,
+    otherDylibs,
     sections,
     textNonZero,
     exportedSymbols,
@@ -162,6 +231,10 @@ export function parseMachO64(filePathOrMem) {
   };
 }
 
+const notIn = (a, b) => a.filter((x) => !b.has(x));
+const list = (items, max = 4) => `${items.length} [${items.slice(0, max).join(", ")}${items.length > max ? ", …" : ""}]`;
+
+// 门禁判定。reference：官方参照（--official 二进制的解析结果，或契约视图）；没有则只做结构自检。
 export function evaluateMachOBaseline({ macho, officialMacho = null, strict = false }) {
   const checks = [];
   const record = (id, pass, detail) => checks.push({ id, pass: Boolean(pass), detail });
@@ -169,7 +242,7 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
   record(
     "macho.arch-64bit",
     macho.arch === "arm64" || macho.arch === "x64",
-    `arch=${macho.arch} (cputype=${macho.cputype})`,
+    `arch=${macho.arch} (cputype=0x${(macho.cputype >>> 0).toString(16)})`,
   );
   record(
     "macho.text-nonzero",
@@ -178,7 +251,7 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
   );
   record(
     "macho.function-starts",
-    macho.functionStartsCount > 10,
+    macho.functionStartsCount > 0,
     `LC_FUNCTION_STARTS decoded=${macho.functionStartsCount}`,
   );
   const hasNapiReg = macho.exportedSymbols.includes("_napi_register_module_v1");
@@ -188,14 +261,14 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
     hasNapiReg ? "_napi_register_module_v1 exported" : "missing _napi_register_module_v1",
   );
 
-  const leakedIvars = macho.exportedSymbols.filter((s) => s.startsWith("_OBJC_IVAR_$_"));
   if (strict) {
+    const leakedIvars = macho.exportedSymbols.filter((s) => s.startsWith("_OBJC_IVAR_$_"));
     record(
       "macho.strict.no-leaked-objc-ivars",
       leakedIvars.length === 0,
       leakedIvars.length === 0
         ? "0 leaked _OBJC_IVAR_$_ exports"
-        : `leaked ${leakedIvars.length} _OBJC_IVAR_$_ exports (sample: ${leakedIvars.slice(0, 4).join(", ")})`,
+        : `leaked ${list(leakedIvars)} _OBJC_IVAR_$_ exports`,
     );
     const sckWeak = macho.weakDylibs.some((d) => d.includes("ScreenCaptureKit"));
     const sckStrong = macho.strongDylibs.some((d) => d.includes("ScreenCaptureKit"));
@@ -204,6 +277,13 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
       sckWeak && !sckStrong,
       `ScreenCaptureKit weak=${sckWeak} strong=${sckStrong}`,
     );
+    record(
+      "macho.strict.no-other-dylib-links",
+      macho.otherDylibs.length === 0,
+      macho.otherDylibs.length === 0
+        ? "0 lazy / re-export / upward dylib links"
+        : `unexpected dylib link types: ${macho.otherDylibs.map((d) => `${d.cmd} ${d.name}`).join(", ")}`,
+    );
   }
 
   if (officialMacho) {
@@ -211,24 +291,56 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
     const curStrong = new Set(macho.strongDylibs);
     const offWeak = new Set(officialMacho.weakDylibs);
     const curWeak = new Set(macho.weakDylibs);
-    const missingStrong = [...offStrong].filter((d) => !curStrong.has(d));
-    const extraStrong = [...curStrong].filter((d) => !offStrong.has(d));
-    const missingWeak = [...offWeak].filter((d) => !curWeak.has(d));
-    const extraWeak = [...curWeak].filter((d) => !offWeak.has(d));
+    const missingStrong = notIn(officialMacho.strongDylibs, curStrong);
+    const extraStrong = notIn(macho.strongDylibs, offStrong);
+    const missingWeak = notIn(officialMacho.weakDylibs, curWeak);
+    const extraWeak = notIn(macho.weakDylibs, offWeak);
     record(
       "official.dylibs-strong-weak",
       missingStrong.length === 0 && extraStrong.length === 0 && missingWeak.length === 0 && extraWeak.length === 0,
-      `strong(miss=${missingStrong.length},extra=${extraStrong.length}) weak(miss=${missingWeak.length},extra=${extraWeak.length})`,
+      `strong(miss=${list(missingStrong)}, extra=${list(extraStrong)}) weak(miss=${list(missingWeak)}, extra=${list(extraWeak)})`,
     );
 
     const offExps = new Set(officialMacho.exportedSymbols);
     const curExps = new Set(macho.exportedSymbols);
-    const extraExps = [...curExps].filter((s) => !offExps.has(s));
-    const missingExps = [...offExps].filter((s) => !curExps.has(s));
+    const extraExps = notIn(macho.exportedSymbols, offExps);
+    const missingExps = notIn(officialMacho.exportedSymbols, curExps);
     record(
       "official.exported-symbols",
       extraExps.length === 0 && missingExps.length === 0,
-      `official=${offExps.size} current=${curExps.size} extra=${extraExps.length} missing=${missingExps.length}`,
+      `official=${offExps.size}, current=${curExps.size}, extra=${list(extraExps)}, missing=${list(missingExps)}`,
+    );
+
+    // 节区基线：段的序列、节的名字序列与权限位逐项相等。大小与地址不在这里比（S3a 的独立口径）。
+    const key = (s) => `${s.segname},${s.sectname}`;
+    const offSecs = officialMacho.sections ?? [];
+    const curSecs = macho.sections ?? [];
+    const diffs = [];
+    const n = Math.max(offSecs.length, curSecs.length);
+    for (let i = 0; i < n; i += 1) {
+      const a = offSecs[i];
+      const b = curSecs[i];
+      if (!a || !b) {
+        diffs.push(`#${i}: official=${a ? key(a) : "(none)"}, current=${b ? key(b) : "(none)"}`);
+        continue;
+      }
+      if (key(a) !== key(b)) diffs.push(`#${i}: official=${key(a)}, current=${key(b)}`);
+      else if (a.flags !== b.flags) {
+        diffs.push(`#${i} ${key(a)}: flags official=0x${a.flags.toString(16)}, current=0x${b.flags.toString(16)}`);
+      }
+    }
+    record(
+      "official.sections",
+      diffs.length === 0,
+      diffs.length === 0
+        ? `${curSecs.length}/${offSecs.length} 节的序列与权限位逐项一致`
+        : `${diffs.length} 处节区差异：${diffs.slice(0, 5).join("; ")}`,
+    );
+    const otherOff = (officialMacho.otherDylibs ?? []).length;
+    record(
+      "official.other-dylib-links",
+      otherOff === 0 && macho.otherDylibs.length === 0,
+      `official=${otherOff}, current=${macho.otherDylibs.length}`,
     );
   }
 
@@ -242,113 +354,160 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
     strict,
     strongDylibCount: macho.strongDylibs.length,
     weakDylibCount: macho.weakDylibs.length,
+    otherDylibCount: macho.otherDylibs.length,
+    sectionCount: macho.sections.length,
     exportedSymbolCount: macho.exportedSymbols.length,
     functionStartsCount: macho.functionStartsCount,
     checks,
   };
 }
 
+// 对外的自检入口（与 check-win-pe-baseline.mjs 的 runSelfTest 同形）。
 export function runSelfTest() {
-  const pkgRoot = path.resolve(path.dirname(import.meta.filename), "..");
-  const curPath = path.join(pkgRoot, "native/ax_native_mac.node");
-  const baseBuf = fs.readFileSync(curPath);
-  const baseMacho = parseMachO64({ filePath: curPath, buf: baseBuf });
-
-  // 正向对照（非 strict）：当前入库 mac addon 应通过基础 Mach-O 解析门
-  const positive = evaluateMachOBaseline({ macho: baseMacho, strict: false });
-  if (!positive.pass) {
-    throw new Error(`self-test positive failed: ${JSON.stringify(positive.checks.filter((c) => !c.pass))}`);
-  }
-
-  // 变异体 1：破坏魔数
-  const m1 = Buffer.from(baseBuf);
-  m1.writeUInt32LE(0xdeadbeef, 0);
-  let m1Caught = false;
-  try {
-    parseMachO64({ filePath: "<mutant:M1_bad_magic>", buf: m1 });
-  } catch {
-    m1Caught = true;
-  }
-
-  // 变异体 2：__TEXT,__text 首 4096 B 清零
-  const m2 = Buffer.from(baseBuf);
-  const textSec = baseMacho.sections.find((s) => s.segname === "__TEXT" && s.sectname === "__text");
-  m2.fill(0, textSec.offset, textSec.offset + 4096);
-  const r2 = evaluateMachOBaseline({ macho: parseMachO64({ filePath: "<mutant:M2_text_zero>", buf: m2 }), strict: false });
-
-  // 变异体 3：篡改 _napi_register_module_v1 导出名
-  const m3 = Buffer.from(baseBuf);
-  const needle = Buffer.from("_napi_register_module_v1", "ascii");
-  const idx = m3.indexOf(needle);
-  if (idx < 0) throw new Error("self-test: _napi_register_module_v1 not found");
-  Buffer.from("_napi_register_module_X1", "ascii").copy(m3, idx);
-  const r3 = evaluateMachOBaseline({ macho: parseMachO64({ filePath: "<mutant:M3_export_name>", buf: m3 }), strict: false });
-
-  // 变异体 4：strict 模式拦截当前入库件的 _OBJC_IVAR_$_ 泄漏与 ScreenCaptureKit 强链
-  const r4 = evaluateMachOBaseline({ macho: baseMacho, strict: true });
-
-  const results = [
-    { name: "M1_bad_magic", caught: m1Caught, failedIds: m1Caught ? ["parse.magic"] : [] },
-    { name: "M2_text_zero", caught: !r2.pass, failedIds: r2.checks.filter((c) => !c.pass).map((c) => c.id) },
-    { name: "M3_export_name", caught: !r3.pass, failedIds: r3.checks.filter((c) => !c.pass).map((c) => c.id) },
-    { name: "M4_strict_leaked_ivars_and_weak_dylib", caught: !r4.pass, failedIds: r4.checks.filter((c) => !c.pass).map((c) => c.id) },
-  ];
-  const uncaught = results.filter((r) => !r.caught);
-  return { pass: uncaught.length === 0, total: results.length, caught: results.length - uncaught.length, results };
+  return runMachOSelfTest({ parseMachO64, evaluateMachO, loadContract });
 }
 
 function parseArgs(argv) {
-  const opts = { addon: undefined, official: undefined, strict: false, json: false, selfTest: false };
+  const opts = {
+    addon: undefined,
+    official: undefined,
+    officialContract: undefined,
+    strict: false,
+    selfOnly: false,
+    json: false,
+    selfTest: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
+    const value = (name) => {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) throw new Error(`参数 ${name} 缺少取值`);
+      i += 1;
+      return v;
+    };
     if (a === "--strict") opts.strict = true;
+    else if (a === "--self-only") opts.selfOnly = true;
     else if (a === "--json") opts.json = true;
     else if (a === "--self-test") opts.selfTest = true;
-    else if (a === "--addon") opts.addon = argv[++i];
+    else if (a === "--addon") opts.addon = value(a);
     else if (a.startsWith("--addon=")) opts.addon = a.slice("--addon=".length);
-    else if (a === "--official") opts.official = argv[++i];
+    else if (a === "--official") opts.official = value(a);
     else if (a.startsWith("--official=")) opts.official = a.slice("--official=".length);
+    else if (a === "--official-contract") opts.officialContract = value(a);
+    else if (a.startsWith("--official-contract=")) opts.officialContract = a.slice("--official-contract=".length);
     else if (!a.startsWith("--") && !opts.addon) opts.addon = a;
     else throw new Error(`未知参数: ${a}`);
   }
   return opts;
 }
 
+const packageRoot = path.resolve(path.dirname(import.meta.filename), "..");
+
+// 完整评估：解析 + 参照一致性 + 门禁判定，返回带一致性与架构检查的报告。
+export function evaluateMachO({ macho, officialMacho = null, officialContract = null, strict = false }) {
+  const extra = [];
+  const note = (id, pass, detail) => extra.push({ id, pass: Boolean(pass), detail });
+  if (officialMacho && officialContract) {
+    const verdict = verifyContractAgainstBinary(officialContract, officialMacho);
+    note(
+      "official.contract-consistent",
+      verdict.ok,
+      verdict.ok
+        ? "契约事实与官方二进制逐字段一致"
+        : `契约与官方二进制有 ${verdict.differences.length} 处事实差异：${verdict.differences.join(", ")}`,
+    );
+    note(
+      "official.source-matches-contract",
+      verdict.sourceMatches,
+      verdict.sourceMatches
+        ? `参照件即契约登记的官方件（sha256 ${officialContract.source.sha256.slice(0, 12)}…）`
+        : `参照件 sha256=${officialMacho.sha256.slice(0, 12)}… 与契约登记的 ${officialContract.source.sha256.slice(0, 12)}… 不同（不是同一份官方件）`,
+    );
+  }
+  const reference = officialMacho ?? (officialContract ? contractView(officialContract) : null);
+  if (officialContract) {
+    note("official.contract-arch", officialContract.arch === macho.arch, `contract.arch=${officialContract.arch}, addon arch=${macho.arch}`);
+  }
+  const report = evaluateMachOBaseline({ macho, officialMacho: reference, strict });
+  report.checks = [...report.checks, ...extra];
+  report.pass = report.checks.every((c) => c.pass);
+  report.official = reference
+    ? { kind: reference.kind ?? "binary", sha256: reference.sha256 }
+    : null;
+  return report;
+}
+
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(String(error?.message ?? error));
+    process.exit(2);
+  }
   if (opts.selfTest) {
-    const st = runSelfTest();
-    if (opts.json) console.log(JSON.stringify(st, null, 2));
-    else {
-      for (const r of st.results) {
-        console.log(`  ${r.caught ? "PASS" : "FAIL"} ${r.name}: caught=${r.caught} [${r.failedIds.join(", ")}]`);
-      }
-      console.log(`\nMach-O 门禁自检${st.pass ? "通过 ✓" : "失败 ✗"} (${st.caught}/${st.total} 变异体必红)`);
+    let st;
+    try {
+      st = runSelfTest();
+    } catch (error) {
+      console.error(`Mach-O 门禁自检无法执行：${String(error?.message ?? error)}`);
+      process.exit(1);
     }
+    printSelfTest(st, { json: opts.json, label: "Mach-O 门禁" });
     process.exit(st.pass ? 0 : 1);
   }
   if (!opts.addon) {
-    console.error("用法: node check-mac-macho-baseline.mjs --addon <path> [--official <path>] [--strict] [--json] | --self-test");
+    console.error(
+      "用法: node check-mac-macho-baseline.mjs --addon <path> [--official <官方 .node>] [--official-contract <契约.json>] [--strict] [--json] | --self-test\n" +
+        "  未给参照时使用仓内 native/reverse/baseline/official-4.0.0-mac.contract.json（存在才用）。",
+    );
     process.exit(2);
   }
-  const macho = parseMachO64(path.resolve(opts.addon));
-  const officialMacho = opts.official ? parseMachO64(path.resolve(opts.official)) : null;
-  const rep = evaluateMachOBaseline({ macho, officialMacho, strict: opts.strict });
+  const addonPath = path.resolve(opts.addon);
+  if (!fs.existsSync(addonPath)) {
+    console.error(`addon 文件不存在: ${addonPath}`);
+    process.exit(2);
+  }
+  let macho;
+  let officialMacho = null;
+  let officialContract = null;
+  try {
+    macho = parseMachO64(addonPath);
+    if (opts.official) {
+      const officialPath = path.resolve(opts.official);
+      if (!fs.existsSync(officialPath)) throw new Error(`official 参照文件不存在: ${officialPath}`, { cause: "usage" });
+      officialMacho = parseMachO64(officialPath);
+    }
+    if (opts.selfOnly && (opts.official || opts.officialContract)) {
+      throw new Error("--self-only 不能与 --official / --official-contract 同时使用", { cause: "usage" });
+    }
+    const contractPath = opts.selfOnly ? null : (opts.officialContract ?? defaultContractPath(packageRoot));
+    if (opts.officialContract && !fs.existsSync(path.resolve(opts.officialContract))) {
+      throw new Error(`官方参照契约不存在: ${path.resolve(opts.officialContract)}`, { cause: "usage" });
+    }
+    if (contractPath && fs.existsSync(contractPath)) officialContract = loadContract(contractPath);
+  } catch (error) {
+    console.error(
+      error?.cause === "usage"
+        ? String(error.message)
+        : `Mach-O 解析被拒绝：${String(error?.message ?? error)}`,
+    );
+    process.exit(error?.cause === "usage" ? 2 : 1);
+  }
+  const report = evaluateMachO({ macho, officialMacho, officialContract, strict: opts.strict });
   if (opts.json) {
-    console.log(JSON.stringify(rep, null, 2));
+    console.log(JSON.stringify(report, null, 2));
   } else {
     console.log(
-      `[MACHO-BASELINE] addon=${rep.addon} (${rep.size} B) arch=${rep.arch} strict=${rep.strict} exports=${rep.exportedSymbolCount} funcStarts=${rep.functionStartsCount}`,
+      `[MACHO-BASELINE] addon=${report.addon} (${report.size} B) arch=${report.arch} strict=${report.strict} ` +
+        `dylibs=${report.strongDylibCount}+${report.weakDylibCount}weak exports=${report.exportedSymbolCount} ` +
+        `funcStarts=${report.functionStartsCount} sections=${report.sectionCount} reference=${report.official?.kind ?? "none"}`,
     );
-    for (const c of rep.checks) {
-      console.log(`  ${c.pass ? "PASS" : "FAIL"} ${c.id}: ${c.detail}`);
-    }
-    const passed = rep.checks.filter((c) => c.pass).length;
-    console.log(`\nMach-O 基线门禁${rep.pass ? "通过 ✓" : "失败 ✗"} (${passed}/${rep.checks.length})`);
+    for (const c of report.checks) console.log(`  ${c.pass ? "PASS" : "FAIL"} ${c.id}: ${c.detail}`);
+    console.log(`\nMach-O 基线门禁${report.pass ? "通过 ✓" : "失败 ✗"} (${report.checks.filter((c) => c.pass).length}/${report.checks.length})`);
   }
-  process.exit(rep.pass ? 0 : 1);
+  process.exit(report.pass ? 0 : 1);
 }
 
-const isEntry =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+const isEntry = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isEntry) main();

@@ -11,7 +11,8 @@
 //   R3.6 exit-log 管道：helperLogLines 逐行 JSON 重写 + pruneHelperLogs 保留清理 +
 //        --exit-log 落盘（mkdir + 重写）
 // 运行：node test/r3-behavior-restoration.mjs（需先 tsc -p tsconfig.json 产出 dist；
-// 裸启动/exit-log 两个 spawn 断言需 dist-cua-helper 的 .app，缺省跳过并标注 SKIP）。
+// 裸启动/exit-log 两个 spawn 断言需 dist-cua-helper 的 .app 与 darwin，不满足时记为未执行：
+// 汇总行打印并落盘 coverageGaps，--require-full-coverage / CUA_REQUIRE_FULL_COVERAGE=1 时非零）。
 import { spawn, spawnSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +20,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+// 覆盖汇总的唯一出处（S1）：与 zcode-cua 的 4 件验收测试共用，相对路径同 tools/parity-engine-js.mjs 的既有先例。
+import { finishCoverage } from "../../zcode-cua/test/coverage-summary.mjs";
 
 // fileURLToPath 而非 URL.pathname：win 宿主 pathname 形如 /D:/... 不是 fs 路径
 // （join 后成 D:\D:\... 双盘符，readFileSync 即崩——mac 上 pathname 恰可用，win 机 W1 首跑暴露）
@@ -311,21 +314,19 @@ console.log("R3.5 paste 收尾协议：restored/告警/延迟 rethrow/paste_erro
 }
 console.log("R3.6 exit-log 管道：helperLogLines 重写 + pruneHelperLogs 保留 7 天 OK");
 
-// —— spawn 断言（需构建产物 .app；缺失则 SKIPPED，严格模式判失败）——
+// —— spawn 断言（需构建产物 .app 与 darwin；任一不满足即记为未执行并落盘，严格模式非零）——
 const skipped = [];
-const requireFullCoverage =
-  process.argv.includes("--require-full-coverage") ||
-  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
+const platformNa = [];
 const helperApp = resolve(
   packageRoot,
   "dist-cua-helper/Drora Computer Use.app/Contents/MacOS/Drora Computer Use",
 );
-if (!existsSync(helperApp)) {
+if (process.platform !== "darwin") {
+  platformNa.push("spawn assertions: darwin-only artifact");
+  console.log("SKIPPED spawn 断言：仅 darwin 产物");
+} else if (!existsSync(helperApp)) {
   skipped.push("spawn: dist-cua-helper .app absent");
   console.log("SKIPPED spawn 断言（R3.3 裸启动 / R3.6 --exit-log）：未构建 dist-cua-helper .app");
-} else if (process.platform !== "darwin") {
-  skipped.push("spawn: non-darwin platform");
-  console.log("SKIPPED spawn 断言：仅 darwin 产物");
 } else {
   const cleanEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: mkdtempSync(join(tmpdir(), "r36-home-")) };
   delete cleanEnv.ZCODE_CUA_PERMISSION_BROKER_SOCKET;
@@ -379,14 +380,8 @@ if (!existsSync(helperApp)) {
 }
 
 console.log(
-  `SUMMARY r3-behavior-restoration: skipped=${skipped.length} coverageGaps=${skipped.length}`,
-);
-if (requireFullCoverage && skipped.length > 0) {
-  console.error(`FAIL r3-behavior-restoration: strict mode rejects ${skipped.length} skipped segment(s)`);
-  process.exit(1);
-}
-console.log(
   skipped.length > 0
-    ? `R3 regression checks PARTIAL (${skipped.length} skipped)`
+    ? `R3 regression checks PARTIAL（${skipped.length} 段未执行）`
     : "ALL R3 regression checks passed",
 );
+process.exit(finishCoverage({ tool: "r3-behavior-restoration", skipped, platformNa }));

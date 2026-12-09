@@ -1223,27 +1223,36 @@ export function formatTypedDiffs(diffs) {
     .join(" | ");
 }
 
-function normalizeTyped(t, opts = {}, depth = 0) {
+function normalizeTyped(t, opts, observe, at = "$", depth = 0) {
   if (!Array.isArray(t)) return t;
   const tag = t[0];
-  if (tag === "buf" && opts.shapeOnlyBuffer) return ["buf", "<bytes>"];
-  if (tag === "big" && opts.normalizeBigInt) return ["big", "<bigint>"];
+  if (tag === "buf" && opts.shapeOnlyBuffer) {
+    // 原来连字节长度也归一成常量，截短的截图会被当成等价。
+    observe?.(at, "buffer", t);
+    return ["buf_len", Buffer.from(t[1], "base64").length];
+  }
+  if (tag === "big" && opts.normalizeBigInt) {
+    observe?.(at, "bigint", t);
+    return ["big", "<bigint>"];
+  }
   if (tag === "str") {
     let s = t[1];
-    if (opts.normalizeDynamicStrings) {
-      s = s.replace(/:generation:\d+/g, ":generation:<n>");
-      s = s.replace(/^ptr:\d+:[0-9a-fA-F]+$/, "ptr:<pid>:<ptr>");
-      s = s.replace(/^rt:\d+:[\w-]+$/, "rt:<pid>:<id>");
-      if (/^\d+:\d+$/.test(s)) s = "<pid>:<filetime>";
+    if (opts.normalizeDynamicStrings && (at === "$" || at.endsWith(".ref")) &&
+      /^(?:ptr:\d+:(?:0x)?[\da-f]+|rt:\d+:[\d-]+)(?::generation:\d+)?$/iu.test(s)) {
+      s = s.replace(/:generation:\d+$/, ":generation:<n>");
+      // ref 内的 PID 仍是同一机器上的元素属主，只有地址与进程内代数可放开。
+      s = s.replace(/^(ptr:\d+:)(?:0x)?[0-9a-fA-F]+(?=:generation:<n>$|$)/, "$1<ptr>");
+      if (s !== t[1]) observe?.(at, "string", t);
     }
     return ["str", s];
   }
   if (tag === "arr") {
     if (opts.shapeOnlyArray) {
-      const sample = t[1].length > 0 ? normalizeTyped(t[1][0], opts) : null;
+      observe?.(at, "array", t);
+      const sample = t[1].length > 0 ? normalizeTyped(t[1][0], opts, observe, `${at}[0]`, depth + 1) : null;
       return ["arr_shape", t[1].length > 0 ? "nonempty" : "empty", sample];
     }
-    return ["arr", t[1].map((item) => normalizeTyped(item, opts, depth + 1))];
+    return ["arr", t[1].map((item, i) => normalizeTyped(item, opts, observe, `${at}[${i}]`, depth + 1))];
   }
   if (tag === "obj") {
     // exactKeys 口径：仅列出的顶层键逐值精确比对，其余顶层键只比类型标签（volatile）。
@@ -1252,9 +1261,10 @@ function normalizeTyped(t, opts = {}, depth = 0) {
     const entries = t[2]
       .map(([k, v]) => {
         if (opts.volatileKeys?.has(k) || (exactOnly && !exactOnly.has(k))) {
+          observe?.(`${at}.${k}`, opts.volatileKeys?.has(k) ? "key" : "exact", v, k);
           return [k, ["volatile", Array.isArray(v) ? v[0] : typeof v]];
         }
-        return [k, normalizeTyped(v, opts, depth + 1)];
+        return [k, normalizeTyped(v, opts, observe, `${at}.${k}`, depth + 1)];
       })
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return ["obj", t[1], entries];
@@ -1366,6 +1376,8 @@ export function compareCallResults(origRes, rebuiltRes, opts = {}) {
   }
 
   if (opts.compareMode === "type_only") {
+    opts.recordMask?.("official", "$", "type", origRes.value);
+    opts.recordMask?.("rebuilt", "$", "type", rebuiltRes.value);
     const ot = Array.isArray(origRes.value) ? origRes.value[0] : typeof origRes.value;
     const rt = Array.isArray(rebuiltRes.value) ? rebuiltRes.value[0] : typeof rebuiltRes.value;
     if (ot !== rt) {
@@ -1391,6 +1403,8 @@ export function compareCallResults(origRes, rebuiltRes, opts = {}) {
             diffs: firstTypedDiff(origRes.value, rebuiltRes.value),
           };
     }
+    opts.recordMask?.("official", "$", "keys", origRes.value);
+    opts.recordMask?.("rebuilt", "$", "keys", rebuiltRes.value);
     const keyReason = keySetDiffReason(ok, rk);
     if (keyReason) return { match: false, reason: keyReason, diffs: keySetDiffRecord(ok, rk) };
     return { match: true, reason: "match(keys)" };
@@ -1407,8 +1421,9 @@ export function compareCallResults(origRes, rebuiltRes, opts = {}) {
     }
   }
 
-  const normOrig = normalizeTyped(origRes.value, opts);
-  const normRebuilt = normalizeTyped(rebuiltRes.value, opts);
+  const observe = (side) => opts.recordMask?.bind(null, side);
+  const normOrig = normalizeTyped(origRes.value, opts, observe("official"));
+  const normRebuilt = normalizeTyped(rebuiltRes.value, opts, observe("rebuilt"));
   if (JSON.stringify(normOrig) !== JSON.stringify(normRebuilt)) {
     const diffs = firstTypedDiff(normOrig, normRebuilt);
     return {

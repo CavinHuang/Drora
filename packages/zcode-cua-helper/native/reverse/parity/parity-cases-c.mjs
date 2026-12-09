@@ -5,6 +5,7 @@
 //   ② 按窗口号中立截图 ctx.shotWindow(wid)（screencapture -l）：覆盖层/面板的真实像素
 // 另有 ghost 自己的 ghostRenderPng（把图层树渲染成 PNG）做光标精灵的像素级对照。
 // 每例 fresh（新宿主=无残留窗口），need=bg（诱饵在前台）；截图缓冲由引擎自动做像素差。
+import { notExecuted } from "./parity-coverage.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -488,10 +489,10 @@ export function registerDisplayCases(M) {
   const posted = (r) => String(r).startsWith("posted");
   const postEvents = (evs, topPid, underPid) => {
     const wl = winList();
-    for (const [, x, y] of evs) { const g = zGuard({ x, y }, topPid, underPid, wl); if (g) return "guard-skip:" + JSON.stringify(g); }
+    for (const [, x, y] of evs) { const g = zGuard({ x, y }, topPid, underPid, wl); if (g) return notExecuted("guard", g); }
     C().noteSyntheticInput();  // 外部进程发的也是合成 HID 事件：登记，否则后续用例的「用户在用」判据会误报
     const r = spawnSync("python3", ["-c", PY_POST, JSON.stringify(evs)], { encoding: "utf8", timeout: 20000 });
-    return r.status === 0 ? "posted:" + evs.length : "post-fail:" + r.status + ":" + (r.stderr ?? "").slice(-160);
+    return r.status === 0 ? "posted:" + evs.length : notExecuted("error", "post-fail:" + r.status + ":" + (r.stderr ?? "").slice(-160));
   };
   const PY_CURSOR = [
     "import Quartz, json, sys",
@@ -642,13 +643,13 @@ export function registerDisplayCases(M) {
       // ③ 第二次真实用户拖拽（面板已移到新位置）：看手势结束后交互监控是否仍接管下一次手势
       const n2 = s.under.kinds().length;
       const c2 = center(p4 ?? p3);
-      const dragPost2 = posted(clickPost) ? postEvents([["down", c2.x, c2.y], ["drag", c2.x + 20, c2.y], ["drag", c2.x + 40, c2.y], ["up", c2.x + 40, c2.y]], h.pid, U) : "skipped";
+      const dragPost2 = posted(clickPost) ? postEvents([["down", c2.x, c2.y], ["drag", c2.x + 20, c2.y], ["drag", c2.x + 40, c2.y], ["up", c2.x + 40, c2.y]], h.pid, U) : notExecuted("skipped", "第二次拖拽前的点击未投递");
       let p5 = null, k3 = [];
       if (posted(dragPost2)) { await sleep(1200); p5 = panelOf(C().sysWindows(h.pid) ?? [], s.b1); k3 = s.under.kinds().slice(n2); }
       return {
         ...head, dragPost, dragMoved: rel(p3, p), leakedOnDrag: k1, readyAfterDrag,
-        clickPost, outsideKinds: k2, panelAfterOutside: p4 ? rel(p4, p3) : "skipped",
-        dragPost2, drag2Moved: p5 ? rel(p5, p4 ?? p3) : "skipped", leakedOnDrag2: k3, readyAfterDrag2: await h.js("pipIsInteractionReady"), stop: await ev(h, "pipStop"),
+        clickPost, outsideKinds: k2, panelAfterOutside: p4 ? rel(p4, p3) : notExecuted("skipped", "未观测到点击后的面板"),
+        dragPost2, drag2Moved: p5 ? rel(p5, p4 ?? p3) : notExecuted("skipped", "未观测到第二次拖拽后的面板"), leakedOnDrag2: k3, readyAfterDrag2: await h.js("pipIsInteractionReady"), stop: await ev(h, "pipStop"),
       };
     } finally { try { process.kill(s.under.pid, "SIGTERM"); } catch {} cursor(s.cur0); }
   });
@@ -661,7 +662,7 @@ export function registerDisplayCases(M) {
       await sleep(400);
       // ① 宿主自己（合成握手）点面板中心：clickAtPoint 应 true；事件带令牌被 tap 吞掉，垫底靶收不到
       const g1 = zGuard(c, h.pid, U);
-      const r1 = g1 ? "guard-skip:" + JSON.stringify(g1) : await ev(h, "clickAtPoint", [c.x, c.y, "left", 1]);
+      const r1 = g1 ? notExecuted("guard", g1) : await ev(h, "clickAtPoint", [c.x, c.y, "left", 1]);
       await sleep(900);
       const k1 = s.under.kinds().slice(n0);
       const p3 = panelOf(C().sysWindows(h.pid) ?? [], s.b1);
@@ -669,7 +670,7 @@ export function registerDisplayCases(M) {
       // ② 宿主点面板之外：握手不接管（prepare 返回 0），事件 userData=0 → 走真实用户路径 → 透传到垫底靶
       const n1 = s.under.kinds().length;
       const g2 = o ? zGuard(o, U, U) : { pt: null, stack: "no-outside-point" };
-      const r2 = g2 ? "guard-skip:" + JSON.stringify(g2) : await ev(h, "clickAtPoint", [o.x, o.y, "left", 1]);
+      const r2 = g2 ? notExecuted("guard", g2) : await ev(h, "clickAtPoint", [o.x, o.y, "left", 1]);
       await sleep(900);
       const k2 = s.under.kinds().slice(n1);
       return {

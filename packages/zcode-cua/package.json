@@ -64,7 +64,7 @@
     "build": "tsc -p tsconfig.json && esbuild src/mcp/errors.ts src/mcp/client.ts src/mcp/session.ts src/mcp/tools.ts --outdir=. --outbase=src && node test/dts-export-parity.mjs",
     "typecheck": "tsc --noEmit",
     "clean": "node ../../scripts/clean-dist.mjs",
-    "test": "node test/restored-smoke.mjs && node test/embedded-build-id.mjs && node test/mac-launch-contract.mjs && node test/cua-tool-layer-smoke.mjs && node test/tool-surface-065.mjs && node test/lazy-discovery-bridge.mjs && node test/dts-export-parity.mjs && CUA_ADHOC_PROFILE_E2E=${CUA_ADHOC_PROFILE_E2E:-0} node test/adhoc-distribution-profile.mjs && node --test test/parity-engine-js.node-test.mjs && node --test test/engine-420-delta.node-test.mjs",
+    "test": "node test/restored-smoke.mjs && node test/embedded-build-id.mjs && node test/mac-launch-contract.mjs && node test/cua-tool-layer-smoke.mjs && node test/tool-surface-065.mjs && node test/lazy-discovery-bridge.mjs && node test/dts-export-parity.mjs && CUA_ADHOC_PROFILE_E2E=${CUA_ADHOC_PROFILE_E2E:-0} node test/adhoc-distribution-profile.mjs && node --test test/parity-engine-js.node-test.mjs test/engine-420-delta.node-test.mjs test/s1-tools-parity.node-test.mjs test/official-reference.node-test.mjs",
     "check:engine-js": "node tools/parity-engine-js.mjs",
     "check:host-r3": "node tools/parity-host-r3.mjs",
     "check:e2e": "node tools/parity-e2e.mjs --layer L1"

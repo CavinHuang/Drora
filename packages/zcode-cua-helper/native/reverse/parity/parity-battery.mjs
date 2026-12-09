@@ -6,7 +6,7 @@
 //              只给测试靶窗口内的点或非有限值——任何通过校验的调用都只会落在
 //              受控测试靶上，绝不落到用户窗口。开启类布尔在 A 层只给假值（真值归 C 层）。
 import { ser, brief } from "./parity-typed.mjs";
-import { sleep, norm, sameNorm } from "./parity-engine.mjs";
+import { sameNorm } from "./parity-engine.mjs";
 
 function namedFn() {}
 
@@ -336,7 +336,7 @@ export function fallbackSig(name) {
 // 流式电池 + 卡死/崩溃定位：两侧并发跑同一 form 列表；任一侧卡死/崩溃 → 该 form 记
 // special、两侧宿主全部重启、整段电池从头重放（跳过已知坏 form）。最后对坏 form 做
 // 单 form 隔离复跑，得到「隔离态」结果。
-export async function runBatteryPair(sides, method, forms, { asyncCapMs = 800, stallMs = 3500, maxPasses = 10, restartAll, afterRestart, materialize, isolateLimit = 80 } = {}) {
+export async function runBatteryPair(sides, method, forms, { asyncCapMs = 800, stallMs = 3500, maxPasses = 10, restartAll, afterRestart, materialize } = {}) {
   const n = forms.length;
   const res = { off: Array(n).fill(null), our: Array(n).fill(null) };
   const special = { off: {}, our: {} }; // idx -> "hang" | "crash:<signal|code>"
@@ -359,14 +359,15 @@ export async function runBatteryPair(sides, method, forms, { asyncCapMs = 800, s
       todo.forEach((idx, k) => { if (r.results[k] !== null) res[tag][idx] = r.results[k]; });
       if (r.stuck >= 0) {
         const idx = todo[r.stuck];
-        special[tag][idx] = r.stall ? "hang" : `crash:${r.exit?.signal ?? r.exit?.code ?? "?"}`;
+        special[tag][idx] = r.stall ? "hang" : crashEvidence(r.exit);
         newly.add(idx);
       }
     }
     if (!newly.size) break;
     for (const i of newly) bad.add(i);
   }
-  const timedOut = passes >= maxPasses && res.off.some((x) => x === null); // 重放次数耗尽仍有未得结果
+  const streamSpecial = { off: { ...special.off }, our: { ...special.our } };
+  const streamResults = { off: res.off.slice(), our: res.our.slice() };
   // 坏 form 隔离复跑：每 form 一对全新宿主
   for (const idx of [...bad].sort((x, y) => x - y)) {
     await restartAll();
@@ -377,11 +378,19 @@ export async function runBatteryPair(sides, method, forms, { asyncCapMs = 800, s
     ]);
     for (const [tag, r] of [["off", a], ["our", b]]) {
       if (r.hang) special[tag][idx] = "hang(isolated)";
-      else if (r.crash) special[tag][idx] = `crash:${r.crash.signal ?? r.crash.code ?? "?"}(isolated)`;
-      else res[tag][idx] = { v: r.v, thrown: r.thrown, ms: r.ms, settled: r.settled, missing: r.missing, isolated: true };
+      else if (r.crash) special[tag][idx] = crashEvidence(r.crash);
+      else {
+        // 隔离成功后，流式失败仅作为首轮证据，不能遮蔽隔离结果。
+        delete special[tag][idx];
+        res[tag][idx] = { ...r, isolated: true };
+      }
     }
   }
-  return { res, special, bad: [...bad], passes, timedOut, isolateLimit };
+  const timedOut = passes >= maxPasses && Object.values(res).some((side) => side.includes(null));
+  return { res, special, streamSpecial, streamResults, bad: [...bad], passes, timedOut };
+}
+function crashEvidence(crash) {
+  return `crash:${crash?.error ?? crash?.signal ?? crash?.code ?? "?"}`;
 }
 
 // 单 form 隔离复跑（差异复核用）：一对全新宿主、两侧各调一次
@@ -395,7 +404,7 @@ export async function isolateForm(sides, method, form, { asyncCapMs = 800, stall
   const sp = {};
   for (const [tag, r] of [["off", a], ["our", b]]) {
     if (r.hang) sp[tag] = "hang(isolated)";
-    else if (r.crash) sp[tag] = `crash:${r.crash.signal ?? r.crash.code ?? "?"}(isolated)`;
+    else if (r.crash) sp[tag] = crashEvidence(r.crash);
   }
   return { a, b, sp };
 }
@@ -403,10 +412,15 @@ export async function isolateForm(sides, method, form, { asyncCapMs = 800, stall
 // form 级比较：same / diff / special-asym / timing
 export function compareForm(off, our, offSpecial, ourSpecial, varsOff, varsOur) {
   if (offSpecial || ourSpecial) {
-    if (offSpecial === ourSpecial) return { cls: "same-special" };
-    return { cls: "special-asym", offS: offSpecial ?? brief(pick(off), 120), ourS: ourSpecial ?? brief(pick(our), 120) };
+    return {
+      cls: offSpecial === ourSpecial ? "same-special" : "special-asym",
+      off: offSpecial ?? (off ? brief(pick(off), 120) : "unexecuted"),
+      our: ourSpecial ?? (our ? brief(pick(our), 120) : "unexecuted"),
+      error: [offSpecial, ourSpecial].some((value) => value?.startsWith("crash:")),
+    };
   }
   if (!off || !our) return { cls: "unknown" };
+  if ([off, our].every((r) => r.missing || r.settled === "pending")) return { cls: "unexecuted" };
   const shapeA = [off.thrown ? "thrown" : "v", off.settled ?? "sync", off.missing ? "missing" : ""];
   const shapeB = [our.thrown ? "thrown" : "v", our.settled ?? "sync", our.missing ? "missing" : ""];
   if (JSON.stringify(shapeA) !== JSON.stringify(shapeB)) {

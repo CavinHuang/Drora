@@ -9,12 +9,15 @@
 //      permission_status 应答 → stop；对照组（严格门，无分发标记）必须 fail-closed。
 //      E2E 需折叠构建的 Helper（CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1），缺失时自动重建；
 //      CI/无前置环境可设 CUA_ADHOC_PROFILE_E2E=0 只跑离线段（A/B）。
+// 退出码（S1，spec §十.1）：没执行的段计入 coverageGaps 并落盘；--require-full-coverage /
+//      CUA_REQUIRE_FULL_COVERAGE=1 时遇跳过非零（此前无论 E2E 是否执行都以 0 退出并打印 ALL OK）。
 import { execFileSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { finishCoverage } from "./coverage-summary.mjs";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
 // helper-host 的编译期 dev 折叠在模块加载时求值（NODE_ENV !== "production"）；
@@ -116,8 +119,7 @@ console.log("B. launcher arg fold OK");
 
 // —— C. 生产形态 E2E ——
 const skipped = [];
-const runE2E = process.env.CUA_ADHOC_PROFILE_E2E !== "0";
-const helperApp = resolve(
+const runE2E = process.env.CUA_ADHOC_PROFILE_E2E !== "0";const helperApp = resolve(
   packageRoot,
   "../zcode-cua-helper/dist-cua-helper/Drora Computer Use.app",
 );
@@ -141,6 +143,7 @@ async function ensureFoldedHelper() {
 
 if (runE2E) {
   let folded = await ensureFoldedHelper();
+  let buildFailure = null;
   if (folded === false || folded === null) {
     console.log("[adhoc-profile] 构建/重建折叠 Helper（CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1）…");
     try {
@@ -157,7 +160,9 @@ if (runE2E) {
       });
       folded = (await ensureFoldedHelper()) === true;
     } catch (error) {
-      console.warn(`[adhoc-profile] Helper 构建失败，E2E 段降级跳过：${error.message}`);
+      // 构建失败以前只 warn 一句就以 0 退出；现在计入覆盖缺口并带原因落盘（严格模式非零）。
+      buildFailure = String(error?.message ?? error).split("\n")[0];
+      console.warn(`[adhoc-profile] Helper 构建失败，E2E 段未执行：${buildFailure}`);
     }
   }
 
@@ -224,26 +229,20 @@ if (runE2E) {
 
     rmSync(home, { recursive: true, force: true });
   } else {
-    skipped.push("e2e: folded helper app absent");
-    console.log("SKIPPED [adhoc-profile] 折叠 Helper 不可得，E2E 段跳过（离线段 A/B 已通过）");
+    skipped.push(
+      buildFailure
+        ? `e2e: folded helper build failed (${buildFailure})`
+        : "e2e: folded helper app absent",
+    );
+    console.log(
+      buildFailure
+        ? `SKIPPED [adhoc-profile] Helper 构建失败，E2E 段未执行（离线段 A/B 已通过）`
+        : "SKIPPED [adhoc-profile] 折叠 Helper 不可得，E2E 段未执行（离线段 A/B 已通过）",
+    );
   }
 } else {
   skipped.push("e2e: CUA_ADHOC_PROFILE_E2E=0");
-  console.log("SKIPPED [adhoc-profile] CUA_ADHOC_PROFILE_E2E=0，E2E 段跳过");
+  console.log("SKIPPED [adhoc-profile] CUA_ADHOC_PROFILE_E2E=0，E2E 段未执行（离线段 A/B 已通过）");
 }
 
-const requireFullCoverage =
-  process.argv.includes("--require-full-coverage") ||
-  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
-console.log(
-  `SUMMARY adhoc-distribution-profile: skipped=${skipped.length} coverageGaps=${skipped.length}`,
-);
-if (requireFullCoverage && skipped.length > 0) {
-  console.error(`FAIL adhoc-distribution-profile: strict mode rejects ${skipped.length} skipped segment(s)`);
-  process.exit(1);
-}
-console.log(
-  skipped.length > 0
-    ? `adhoc-distribution-profile: PARTIAL (${skipped.length} skipped)`
-    : "adhoc-distribution-profile: ALL OK",
-);
+process.exit(finishCoverage({ tool: "adhoc-distribution-profile", skipped }));

@@ -2,7 +2,7 @@
 // 背景：enumerateSurfacesForFrame 的 taskbar-root / notepad-root-foreign-pid 两例把 DYN 别名表的键名当成 {$dyn} 名称
 // 写进实参（{ $dyn: "explorerPid" } / { $dyn: "selfPid" }），引擎对未知名称抛 unknown $dyn，探针按「动态实参不可得」
 // 让两侧同跳过——自 W16 起从未执行，而目录自检没有任何报错。这里钉住两件事：
-//   1) 真实目录 97 导出 / 515 用例自检通过，两条用例的实参是引擎认识的名称；
+//   1) 真实目录 97 导出 / 531 用例自检通过，两条用例的实参是引擎认识的名称；
 //   2) 任何用例里出现引擎不认识的 $dyn 名称，自检必须以 unknown-dyn:<名称> 拒绝；引擎源码读不出名称时 fail-closed。
 // 规格：specs/win32-cua-4.0.0-native-alignment.md §13.8 第 1 条。
 //
@@ -65,12 +65,12 @@ function caseOf(specs, name, label) {
   return tc;
 }
 
-test("真实目录：97 个导出、515 条用例，自检通过", () => {
+test("真实目录：97 个导出、531 条用例，自检通过", () => {
   const result = verifyCatalogIntegrity();
   assert.equal(result.ok, true, `badCases=${JSON.stringify(result.badCases)}`);
   assert.equal(result.definedCount, 97);
   assert.equal(result.expectedCount, 97);
-  assert.equal(result.caseCount, 515);
+  assert.equal(result.caseCount, 531);
   assert.deepEqual(result.badCases, []);
   assert.deepEqual(result.missing, []);
   assert.deepEqual(result.extra, []);
@@ -190,11 +190,11 @@ test("两条补齐用例：实参是引擎认识的名称，compare 与 singleEx
   assert.equal(checkForeign(undefined), false);
 });
 
-test("--check-catalog 入口：通过时退出码 0，并报告 97 导出 / 515 用例", () => {
+test("--check-catalog 入口：通过时退出码 0，并报告 97 导出 / 531 用例", () => {
   const res = spawnSync(process.execPath, [PROBE, "--check-catalog"], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /catalog verified ✓ \(97\/97 exports/u);
-  assert.match(res.stdout, /cases=515/u);
+  assert.match(res.stdout, /cases=531/u);
 });
 
 // ── {$dyn} 伴随字段（复核第 4 条）：只认名称不够，引擎对必填字段缺失的行为是静默 SKIPPED ──

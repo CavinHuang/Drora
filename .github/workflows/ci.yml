@@ -422,6 +422,14 @@ jobs:
       - name: PE 12-DLL static baseline gate — repo-tracked runtime addon (${{ matrix.arch }}, --strict)
         run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon ${{ matrix.runtime_addon }} --arch ${{ matrix.arch }} --strict
         shell: cmd
+      - name: PE gate self-test (attributable mutants, pure byte parsing)
+        # S1（台账 107）：门禁自检必须可归因——每个变异体由针对它的检查拦下，且未变异的底件通过该项；
+        # 另配阳性 / 阴性对照。纯字节解析、不加载原生模块，arm64 交叉轨同样执行。
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --self-test
+        shell: cmd
+      - name: Mach-O gate self-test (attributable mutants, pure byte parsing)
+        run: node packages/zcode-cua-helper/tools/check-mac-macho-baseline.mjs --self-test
+        shell: cmd
       - name: Native addon interface gate (97 exports)
         if: "!matrix.cross"
         run: node packages/zcode-cua-helper/tools/check-ax-native-interface.mjs packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node

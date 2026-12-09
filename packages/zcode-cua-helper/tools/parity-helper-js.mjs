@@ -15,7 +15,8 @@
 // 用法：node tools/parity-helper-js.mjs [--official <官方 Helper 可执行文件>] [--update-baseline]
 //       [--hunks [模块名…]] [--max-hunks N] [--hunk-width N] [--json <文件>]
 //       [--windows [--official <官方 Windows 包内 dist/windows-helper.js>]]
-//   缺省官方路径是本机 /Applications/ZCode.app 随包 Helper；不在时打印 SKIP 并以 0 退出（CI 无此前提）。
+//   官方参照走登记表（official-reference.mjs）：不在本机时打印 SKIP 并以 0 退出（CI 无此前提）；
+//   找到的不是登记的官方 4.0.0 那一份（随包位置随官方升级漂移）时判失败，不拿来对照。
 //   --hunks 不带模块名时打印全部非 EQUAL 模块的差异 hunk。
 //   --windows 对照 Windows 发行包（ZCode-<ver>-win-{arm64,x64}.exe 解包出的 resources/tools/cua-helper/dist/
 //   windows-helper.js，明文 ESM，不走 SEA 提取）：本仓入口换成 src/windows-helper.ts、与 build.mjs 同选项
@@ -27,6 +28,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { OFFICIAL_400, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(packageRoot, "package.json"));
@@ -41,9 +44,24 @@ export const CATEGORIES = {
   "pending-ruling": "待裁定：--update-baseline 新登记的缺省类别，入库前必须人工复核并改类",
 };
 
-export const DEFAULT_OFFICIAL_HELPER =
-  "/Applications/ZCode.app/Contents/Resources/cua-helper/ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use";
-export const DEFAULT_OFFICIAL_WINDOWS_HELPER = "/tmp/zcode-official-400/arm64-extract/resources/tools/cua-helper/dist/windows-helper.js";
+// 官方参照走登记表（../../zcode-cua/tools/official-reference.mjs）。缺省位置过去写死 /Applications/ZCode.app
+// （随官方自动升级漂移——2026-12-07 本机已到 4.2.0）与 /tmp 解包件（宿主机重启即清空），现在只有哈希等于
+// 登记值的官方 4.0.0 那一份才会被采用。移植工具（port-official-helper-module.mjs）也从这里取路径。
+export function officialReference(windows, explicit) {
+  return resolveOfficialReference(windows ? "windowsHelper" : "macHelper", { explicit });
+}
+// 官方件的版本元数据（名字由登记表给）：包内布局在上两级（<app>/Contents/Info.plist、
+// cua-helper/runtime-manifest.json）；持久参照目录里是裸二进制，元数据与它并排。
+export function officialMetaFile(officialPath, name) {
+  const inBundle = resolve(officialPath, "..", "..", name);
+  return existsSync(inBundle) ? inBundle : resolve(officialPath, "..", name);
+}
+// 只要钉版的那一份的路径：不在本机、放着别的版本都抛错（移植源绝不能是别的版本）。
+export function pinnedOfficialHelper(windows, explicit) {
+  const reference = officialReference(windows, explicit);
+  if (reference.status !== "pinned") throw new Error(`官方参照不可用——${reference.problem}`);
+  return reference.path;
+}
 const BASELINE_PATH = join(packageRoot, "tools", "parity-helper-js-baseline.json");
 const WINDOWS_BASELINE_PATH = join(packageRoot, "tools", "parity-helper-js-windows-baseline.json");
 const MODULE_HEADER = /^\/\/ (\S+\.(?:js|mjs|cjs|ts|mts))\s*$/;
@@ -322,17 +340,28 @@ function verdictOf(officialTokens, oursTokens) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const officialPath = args.official ?? (args.windows ? DEFAULT_OFFICIAL_WINDOWS_HELPER : DEFAULT_OFFICIAL_HELPER);
   const baselinePath = args.windows ? WINDOWS_BASELINE_PATH : BASELINE_PATH;
-  if (!existsSync(officialPath)) {
+  // 参照必须是登记的官方 4.0.0 那一份（显式 --official 却不存在时解析器直接抛错）：
+  //   不在本机 → 如实记 [SKIP]（严格模式判失败）；
+  //   找到的不是登记的那一份（随包位置随官方升级漂移，或路径上放着别的文件）→ 失败，不拿来对照，
+  //   更不得用 --update-baseline 把基线里的官方钉值改成别的版本。
+  const reference = officialReference(args.windows, args.official);
+  if (reference.status === "absent") {
+    // 行首必须是 `[SKIP]`：tools/verify-mac-alignment.mjs 以 /^\[SKIP\]/m 识别跳过段并计数；
+    // 改掉前缀会让跳过被记成 PASS（S1 返修时发现并纠正）。
     const requireFullCoverage =
       process.argv.includes("--require-full-coverage") ||
       process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
     console.log(
-      `SKIPPED Helper JS 静态对照：官方 Helper 不在 ${officialPath}（静态段依赖本机官方发行包；coverageGaps=1）`,
+      `[SKIP] Helper JS 静态对照：${reference.problem}（静态段依赖本机官方发行包；coverageGaps=1${requireFullCoverage ? "；严格模式判失败" : ""}）`,
     );
     return requireFullCoverage ? 1 : 0;
   }
+  if (reference.status !== "pinned") {
+    console.log(`\nHelper JS 静态对照未通过：1 项\n  - 官方参照不可用——${reference.problem}`);
+    return 1;
+  }
+  const officialPath = reference.path;
   const binary = readFileSync(officialPath);
   const officialInfo = {
     sha256: createHash("sha256").update(binary).digest("hex"),
@@ -342,7 +371,7 @@ async function main() {
   };
   try {
     if (args.windows) throw new Error("windows: no plist");
-    const plist = resolve(officialPath, "../../Info.plist");
+    const plist = officialMetaFile(officialPath, OFFICIAL_400.macHelper.meta);
     const read = (key) => execFileSync("plutil", ["-extract", key, "raw", "-o", "-", plist], { encoding: "utf8" }).trim();
     officialInfo.version = read("CFBundleShortVersionString");
     officialInfo.buildId = read("ZCodeCUAHelperBuildId");
@@ -352,7 +381,7 @@ async function main() {
   if (args.windows) {
     // Windows 发行包没有 plist；版本取同目录 runtime-manifest.json 的 packageVersion（官方 4.0.0 = 0.6.6）。
     try {
-      const manifest = JSON.parse(readFileSync(resolve(officialPath, "../../runtime-manifest.json"), "utf8"));
+      const manifest = JSON.parse(readFileSync(officialMetaFile(officialPath, OFFICIAL_400.windowsHelper.meta), "utf8"));
       officialInfo.version = `${manifest.packageVersion ?? ""}`.trim();
       officialInfo.buildId = `win32-${manifest.arch ?? "?"}`;
     } catch {
@@ -437,7 +466,9 @@ async function main() {
     if (!rows.some((row) => row.name === name)) failures.push(`${name}: 基线登记的模块已不存在`);
   }
   if (baseline.official && baseline.official.sha256 !== officialInfo.sha256) {
-    failures.push(`官方 Helper 二进制已变化（基线 ${baseline.official.sha256.slice(0, 12)}… ≠ 本机 ${officialInfo.sha256.slice(0, 12)}…）：重新复核差异后 --update-baseline`);
+    // 走到这里说明基线里的官方钉值与登记表（official-reference.mjs）不一致：登记表是唯一出处，
+    // 基线值由回归测试对着登记表核对。不要用 --update-baseline 把基线改成别的版本。
+    failures.push(`基线的官方钉值与参照登记表不一致（基线 ${baseline.official.sha256.slice(0, 12)}… ≠ 登记的官方 4.0.0 件 ${officialInfo.sha256.slice(0, 12)}…）`);
   }
 
   if (args.updateBaseline) {

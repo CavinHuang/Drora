@@ -1,6 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
+import { verifyAuthenticode } from "./check-win-pe-authenticode.mjs";
 
+// 官方 ZCode 4.0.0 的 36 条参数校验 TypeError expects 文案（从官方二进制实证提取），
+// check-win-pe-baseline.mjs 的 strict / align-4.0.0 档位共用这一份清单。
 export const OFFICIAL_36_EXPECTS = [
   "applicationInfo(pid) expects a number",
   "applicationInfoByAumid(aumid) expects a string",
@@ -46,30 +47,43 @@ export function parsePeCliArgs(argv) {
     arch: undefined,
     stage: "w10",
     official: undefined,
+    officialContract: undefined,
     json: false,
     requireSigned: false,
     selfTest: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    // 带取值的参数必须真的带着取值：`--official --json` 这类漏写不得把下一个开关当成文件名。
+    const value = (name) => {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) throw new Error(`参数 ${name} 缺少取值`);
+      i += 1;
+      return v;
+    };
     if (arg === "--strict") opts.stage = "strict";
     else if (arg === "--require-signed") opts.requireSigned = true;
     else if (arg === "--self-test") opts.selfTest = true;
     else if (arg === "--json") opts.json = true;
-    else if (arg === "--addon") opts.addon = argv[++i];
+    else if (arg === "--addon") opts.addon = value(arg);
     else if (arg.startsWith("--addon=")) opts.addon = arg.slice("--addon=".length);
-    else if (arg === "--arch") opts.arch = argv[++i];
+    else if (arg === "--arch") opts.arch = value(arg);
     else if (arg.startsWith("--arch=")) opts.arch = arg.slice("--arch=".length);
-    else if (arg === "--stage") opts.stage = argv[++i];
+    else if (arg === "--stage") opts.stage = value(arg);
     else if (arg.startsWith("--stage=")) opts.stage = arg.slice("--stage=".length);
-    else if (arg === "--official") opts.official = argv[++i];
+    else if (arg === "--official") opts.official = value(arg);
     else if (arg.startsWith("--official=")) opts.official = arg.slice("--official=".length);
-    else if (!arg.startsWith("--") && !opts.addon) opts.addon = arg;
+    else if (arg === "--official-contract") opts.officialContract = value(arg);
+    else if (arg.startsWith("--official-contract=")) {
+      opts.officialContract = arg.slice("--official-contract=".length);
+    } else if (!arg.startsWith("--") && !opts.addon) opts.addon = arg;
     else throw new Error(`未知参数: ${arg}`);
   }
   return opts;
 }
 
+// 导出目录、节区度量与 Authenticode 状态。解析不出来一律抛错——静默返回空结果会让坏掉的导出表
+// 在早期档位（w10..w17 / strict 不查导出）下表现为「一切正常」。
 export function parseExportAndSectionMetrics({
   buf,
   machine,
@@ -77,46 +91,51 @@ export function parseExportAndSectionMetrics({
   sectionList,
   exportDir,
   securityDir,
+  optOffset,
+  dataDirOffset,
   rvaToOffset,
   readCString,
 }) {
   let exportDllName = "";
   const exportNames = [];
   let napiVersion = null;
+  const need = (rva, what) => {
+    const off = rvaToOffset(sections, rva);
+    if (off === null) throw new Error(`${what}的 RVA 0x${rva.toString(16)} 不落在任何节区的原始数据内`);
+    return off;
+  };
   if (exportDir.rva) {
-    const expOff = rvaToOffset(sections, exportDir.rva);
-    if (expOff !== null && expOff + 40 <= buf.length) {
-      const nameRva = buf.readUInt32LE(expOff + 12);
-      const numFuncs = buf.readUInt32LE(expOff + 20);
-      const numNames = buf.readUInt32LE(expOff + 24);
-      const funcsRva = buf.readUInt32LE(expOff + 28);
-      const namesRva = buf.readUInt32LE(expOff + 32);
-      const ordsRva = buf.readUInt32LE(expOff + 36);
-      exportDllName = readCString(buf, rvaToOffset(sections, nameRva));
-      const funcsOff = rvaToOffset(sections, funcsRva);
-      const namesOff = rvaToOffset(sections, namesRva);
-      const ordsOff = rvaToOffset(sections, ordsRva);
-      if (funcsOff !== null && namesOff !== null && ordsOff !== null) {
-        for (let i = 0; i < numNames; i += 1) {
-          const nRva = buf.readUInt32LE(namesOff + i * 4);
-          const nm = readCString(buf, rvaToOffset(sections, nRva));
-          exportNames.push(nm);
-          if (nm === "node_api_module_get_api_version_v1") {
-            const ord = buf.readUInt16LE(ordsOff + i * 2);
-            if (ord < numFuncs) {
-              const fnRva = buf.readUInt32LE(funcsOff + ord * 4);
-              const fnOff = rvaToOffset(sections, fnRva);
-              if (fnOff !== null && fnOff + 8 <= buf.length) {
-                if (machine === 0x8664 && buf[fnOff] === 0xb8) {
-                  napiVersion = buf.readUInt32LE(fnOff + 1);
-                } else if (machine === 0xaa64) {
-                  const insn = buf.readUInt32LE(fnOff);
-                  if ((insn & 0xffe0001f) === 0x52800000) {
-                    napiVersion = (insn >>> 5) & 0xffff;
-                  }
-                }
-              }
-            }
+    const expOff = need(exportDir.rva, "导出目录");
+    if (expOff + 40 > buf.length) throw new Error("导出目录越界");
+    const nameRva = buf.readUInt32LE(expOff + 12);
+    const numFuncs = buf.readUInt32LE(expOff + 20);
+    const numNames = buf.readUInt32LE(expOff + 24);
+    const funcsRva = buf.readUInt32LE(expOff + 28);
+    const namesRva = buf.readUInt32LE(expOff + 32);
+    const ordsRva = buf.readUInt32LE(expOff + 36);
+    // 数量上限按目录大小兜底：被写坏的计数字段不得驱动一次巨量循环。
+    if (numFuncs > 0x10000 || numNames > 0x10000) {
+      throw new Error(`导出目录计数异常：numFuncs=${numFuncs}, numNames=${numNames}`);
+    }
+    exportDllName = readCString(buf, need(nameRva, "导出目录内部名"), "导出目录内部名");
+    const funcsOff = need(funcsRva, "导出函数表");
+    const namesOff = need(namesRva, "导出名表");
+    const ordsOff = need(ordsRva, "导出序号表");
+    for (let i = 0; i < numNames; i += 1) {
+      const nRva = buf.readUInt32LE(namesOff + i * 4);
+      const nm = readCString(buf, need(nRva, "导出名"), "导出名");
+      exportNames.push(nm);
+      if (nm === "node_api_module_get_api_version_v1") {
+        const ord = buf.readUInt16LE(ordsOff + i * 2);
+        if (ord >= numFuncs) throw new Error(`导出序号 ${ord} 越界（numFuncs=${numFuncs}）`);
+        const fnOff = need(buf.readUInt32LE(funcsOff + ord * 4), "导出函数");
+        if (fnOff + 8 > buf.length) throw new Error("导出函数体越界");
+        if (machine === 0x8664 && buf[fnOff] === 0xb8) {
+          napiVersion = buf.readUInt32LE(fnOff + 1);
+        } else if (machine === 0xaa64) {
+          const insn = buf.readUInt32LE(fnOff);
+          if ((insn & 0xffe0001f) === 0x52800000) {
+            napiVersion = (insn >>> 5) & 0xffff;
           }
         }
       }
@@ -133,16 +152,66 @@ export function parseExportAndSectionMetrics({
       }
     }
   }
+  // 节区原始数据之外的文件字节分两段计量，含义不同：
+  //   betweenSectionsAndCertBytes：最后一个节末尾到证书表之间（官方件为 0；非 0 即存在来历不明的 overlay）；
+  //   trailingBytes：证书表之后（未签名时为最后一个节之后）的尾巴——任何口径下都是追加物。
+  // 两段都钉死为 0，不设容差：官方 x64/arm64 与我方 x64/arm64 四份文件实测均为 0 / 0。
   const maxSectionEnd = sectionList.reduce((mx, s) => Math.max(mx, s.rawPointer + s.rawSize), 0);
   const certSize = securityDir.size || 0;
-  const trailingBytes = Math.max(0, buf.length - maxSectionEnd - certSize);
+  const hasCertTable = Boolean(securityDir.rva) && certSize > 0;
+  const betweenSectionsAndCertBytes = hasCertTable
+    ? Math.max(0, securityDir.rva - maxSectionEnd)
+    : 0;
+  const trailingBytes = Math.max(0, buf.length - (hasCertTable ? securityDir.rva + certSize : maxSectionEnd));
+  // 证书表起点落在节区范围内（畸形）时，上面两段都量不出来，单独拦。
+  const certTableInsideSections = hasCertTable && securityDir.rva < maxSectionEnd;
+  // Authenticode：无证书表 → absent；有则复算映像摘要并验签，valid 仅当逐项全过。
+  const signature = verifyAuthenticode(buf, { optOffset, dataDirOffset, securityDir });
   return {
     exportInfo: { dllName: exportDllName, exports: exportNames, napiVersion },
-    authenticode: { signed: certSize > 0, certSize },
-    sectionMetrics: { textNonZero, trailingBytes, names: sectionList.map((s) => s.name) },
+    exportDirSize: exportDir.size || 0,
+    authenticode: {
+      signed: signature.status !== "absent",
+      certSize,
+      status: signature.status,
+      digestAlgorithm: signature.digestAlgorithm,
+      declaredDigest: signature.declaredDigest ? Buffer.from(signature.declaredDigest).toString("hex") : null,
+      failedChecks: signature.checks.filter((c) => !c.pass).map((c) => c.id),
+      signerSubject: signature.signer?.subject ?? null,
+    },
+    sectionMetrics: {
+      textNonZero,
+      trailingBytes,
+      betweenSectionsAndCertBytes,
+      certTableInsideSections,
+      names: sectionList.map((s) => s.name),
+    },
+    sections: sectionList.map((s) => ({ name: s.name, characteristics: s.characteristics })),
   };
 }
 
+// 逐 DLL 的导入函数集差分，返回 onlyOfficial / onlyCurrent 两列 `dll!func`（两列内部各自排序，输出确定）。
+export function importSetDiff(officialImports, currentImports) {
+  const onlyOfficial = [];
+  const onlyCurrent = [];
+  const dlls = new Set([...officialImports.keys(), ...currentImports.keys()]);
+  for (const dll of [...dlls].sort()) {
+    const offSet = officialImports.get(dll)?.funcs ?? new Set();
+    const curSet = currentImports.get(dll)?.funcs ?? new Set();
+    for (const fn of [...offSet].sort()) if (!curSet.has(fn)) onlyOfficial.push(`${dll}!${fn}`);
+    for (const fn of [...curSet].sort()) if (!offSet.has(fn)) onlyCurrent.push(`${dll}!${fn}`);
+  }
+  return { onlyOfficial, onlyCurrent };
+}
+
+const SECTION_EXECUTE = 0x20000000;
+const SECTION_WRITE = 0x80000000;
+const count = (imports) => [...imports.values()].reduce((n, e) => n + e.funcs.size, 0);
+const brief = (list) => `${list.length} [${list.slice(0, 6).join(", ")}${list.length > 6 ? ", …" : ""}]`;
+
+// align-4.0.0 终局档位：把「与官方 4.0.0 逐项相等」钉到具体字段上。
+// 有参照（--official 二进制，或由官方二进制导出的契约）时做逐项比对；没有参照时只做结构自检，
+// 自检项的 id 带 -self 后缀、明细写明「未与官方比对」——没比过就不算对齐。
 export function evaluateAlign400Checks({ pe, officialPe, record }) {
   const exp = pe.exportInfo ?? { dllName: "", exports: [], napiVersion: null };
   record(
@@ -158,6 +227,7 @@ export function evaluateAlign400Checks({ pe, officialPe, record }) {
     exp.napiVersion === 7,
     `node_api_module_get_api_version_v1=${exp.napiVersion} (expect 7)`,
   );
+  // 官方 4.0.0 两架构的延迟导入 node.exe 共 54 个函数，N-API 异步三件在其中；这一条不依赖参照。
   const requiredDelayNapi = ["napi_create_promise", "napi_resolve_deferred", "napi_create_async_work"];
   const missingDelay = requiredDelayNapi.filter((fn) => !pe.allDelayApis?.has(fn));
   record(
@@ -167,105 +237,101 @@ export function evaluateAlign400Checks({ pe, officialPe, record }) {
       ? `delay-import N-API core present (${pe.allDelayApis?.size ?? 0} funcs)`
       : `missing delay-import N-API: ${missingDelay.join(", ")}`,
   );
+  const metrics = pe.sectionMetrics ?? {};
   record(
     "align.section-text-nonzero",
-    Boolean(pe.sectionMetrics?.textNonZero),
-    pe.sectionMetrics?.textNonZero ? ".text head 4096 B non-zero" : ".text head 4096 B is all zeros",
+    Boolean(metrics.textNonZero),
+    metrics.textNonZero ? ".text head 4096 B non-zero" : ".text head 4096 B is all zeros",
   );
+  // 夹层与尾巴都不设容差：官方 x64/arm64 与我方 x64/arm64 四份实测均为 0 / 0。
+  const between = metrics.betweenSectionsAndCertBytes ?? 0;
+  const trailing = metrics.trailingBytes ?? 0;
+  const inside = Boolean(metrics.certTableInsideSections);
   record(
     "align.section-no-trailing-junk",
-    (pe.sectionMetrics?.trailingBytes ?? 0) <= 1024,
-    `trailingBytes=${pe.sectionMetrics?.trailingBytes ?? 0} (limit 1024)`,
+    trailing === 0 && between === 0 && !inside,
+    `betweenSectionsAndCert=${between}, trailing=${trailing}, certTableInsideSections=${inside} (expect 0 / 0 / false)`,
   );
+  const secs = pe.sections ?? [];
   if (officialPe) {
-    const onlyOff = [];
-    const onlyCur = [];
-    const allDlls = new Set([...officialPe.regularImports.keys(), ...pe.regularImports.keys()]);
-    for (const dll of [...allDlls].sort()) {
-      const offSet = officialPe.regularImports.get(dll)?.funcs ?? new Set();
-      const curSet = pe.regularImports.get(dll)?.funcs ?? new Set();
-      for (const fn of offSet) if (!curSet.has(fn)) onlyOff.push(`${dll}!${fn}`);
-      for (const fn of curSet) if (!offSet.has(fn)) onlyCur.push(`${dll}!${fn}`);
-    }
+    const regular = importSetDiff(officialPe.regularImports, pe.regularImports);
     record(
       "align.regular-import-exact",
-      onlyOff.length === 0 && onlyCur.length === 0,
-      `onlyOfficial=${onlyOff.length} [${onlyOff.slice(0, 6).join(", ")}], onlyCurrent=${onlyCur.length} [${onlyCur.slice(0, 6).join(", ")}]`,
+      regular.onlyOfficial.length === 0 && regular.onlyCurrent.length === 0,
+      `official=${count(officialPe.regularImports)}, current=${count(pe.regularImports)}, ` +
+        `onlyOfficial=${brief(regular.onlyOfficial)}, onlyCurrent=${brief(regular.onlyCurrent)}`,
     );
-  } else {
-    const user32 = pe.regularImports.get("user32.dll")?.funcs ?? new Set();
-    const k32 = pe.regularImports.get("kernel32.dll")?.funcs ?? new Set();
-    const hasDpi = user32.has("SetThreadDpiAwarenessContext");
-    const badK32 = ["InitOnceBeginInitialize", "InitOnceComplete"].filter((f) => k32.has(f));
+    const delay = importSetDiff(officialPe.delayImports, pe.delayImports);
     record(
-      "align.regular-import-self",
-      hasDpi && badK32.length === 0,
-      `user32!SetThreadDpiAwarenessContext=${hasDpi}, forbiddenKernel32=[${badK32.join(", ")}]`,
+      "align.delay-import-exact",
+      delay.onlyOfficial.length === 0 && delay.onlyCurrent.length === 0,
+      `official=${count(officialPe.delayImports)}, current=${count(pe.delayImports)}, ` +
+        `onlyOfficial=${brief(delay.onlyOfficial)}, onlyCurrent=${brief(delay.onlyCurrent)}`,
     );
-  }
-}
-
-export function runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline }) {
-  const pkgRoot = path.resolve(path.dirname(import.meta.filename), "..");
-  const x64OffPath = path.join(pkgRoot, "native/reverse/baseline/official-4.0.0-win-x64.node");
-  const arm64CurPath = path.join(pkgRoot, "runtime/cua-helper/build/Release/win32-arm64/ax_native.node");
-  const x64Buf = fs.readFileSync(x64OffPath);
-  const arm64Buf = fs.readFileSync(arm64CurPath);
-  const x64OffPe = parsePe32Plus({ filePath: x64OffPath, buf: x64Buf });
-
-  const mutateAscii = (src, from, to) => {
-    const out = Buffer.from(src);
-    const needle = Buffer.from(from, "ascii");
-    const repl = Buffer.from(to, "ascii");
-    let count = 0;
-    let pos = 0;
-    while ((pos = out.indexOf(needle, pos)) >= 0) {
-      repl.copy(out, pos);
-      pos += needle.length;
-      count += 1;
+    // 节区基线：名字序列与权限位逐项相等。节大小不在这里比（体积归因是 S2a 的独立口径）。
+    const offSecs = officialPe.sections ?? [];
+    const diffs = [];
+    const n = Math.max(offSecs.length, secs.length);
+    for (let i = 0; i < n; i += 1) {
+      const a = offSecs[i];
+      const b = secs[i];
+      if (!a || !b) {
+        diffs.push(`#${i}: official=${a?.name ?? "(none)"}, current=${b?.name ?? "(none)"}`);
+        continue;
+      }
+      if (a.name !== b.name) diffs.push(`#${i}: name official=${a.name}, current=${b.name}`);
+      if (a.characteristics !== b.characteristics) {
+        diffs.push(
+          `#${i} ${a.name}: characteristics official=0x${a.characteristics.toString(16)}, current=0x${b.characteristics.toString(16)}`,
+        );
+      }
     }
-    if (count === 0) throw new Error(`self-test needle not found: ${from}`);
-    return out;
-  };
-  const zeroText4k = (src) => {
-    const out = Buffer.from(src);
-    const peOff = out.readUInt32LE(0x3c);
-    const optSize = out.readUInt16LE(peOff + 20);
-    const secOff = peOff + 24 + optSize;
-    const rawPtr = out.readUInt32LE(secOff + 20);
-    out.fill(0, rawPtr, rawPtr + 4096);
-    return out;
-  };
-
-  const positive = evaluatePeBaseline({
-    pe: x64OffPe,
-    arch: "x64",
-    stage: "align-4.0.0",
-    officialPe: x64OffPe,
-    requireSigned: true,
-  });
-  if (!positive.pass) {
-    throw new Error(`self-test positive baseline failed: ${JSON.stringify(positive.checks.filter((c) => !c.pass))}`);
+    record(
+      "align.sections",
+      diffs.length === 0,
+      diffs.length === 0
+        ? `${secs.length}/${offSecs.length} 节的名字与权限位逐项一致`
+        : `${diffs.length} 处节区差异：${diffs.slice(0, 4).join("; ")}`,
+    );
+    // 导出目录大小由「函数表 + 名表 + 序号表 + 导出名 + DLL 内部名」决定，官方两架构均为 136。
+    record(
+      "align.export-dir-size",
+      pe.exportDirSize === officialPe.exportDirSize,
+      `official=${officialPe.exportDirSize}, current=${pe.exportDirSize}`,
+    );
+    // Worker 集合双向相等：既有 strict 档只查「官方的都在」，多出来的具名 Worker 不会红。
+    const onlyOffWorkers = [...officialPe.workers].filter((w) => !pe.workers.has(w)).sort();
+    const onlyCurWorkers = [...pe.workers].filter((w) => !officialPe.workers.has(w)).sort();
+    record(
+      "align.workers-exact",
+      onlyOffWorkers.length === 0 && onlyCurWorkers.length === 0,
+      `official=${officialPe.workers.size}, current=${pe.workers.size}, ` +
+        `onlyOfficial=${brief(onlyOffWorkers)}, onlyCurrent=${brief(onlyCurWorkers)}`,
+    );
+    return;
   }
-
-  const mutants = [
-    ["M1_export_name_x64", "x64", mutateAscii(x64Buf, "napi_register_module_v1", "napi_register_module_X1"), x64OffPe, false],
-    ["M2_delay_import_x64", "x64", mutateAscii(x64Buf, "napi_create_promise", "napi_create_promisX"), x64OffPe, false],
-    ["M3_tail_64k_x64", "x64", Buffer.concat([x64Buf, Buffer.alloc(65536)]), x64OffPe, false],
-    ["M4_text_wipe_4k_x64", "x64", zeroText4k(x64Buf), x64OffPe, false],
-    ["M5_k32_import_x64", "x64", mutateAscii(x64Buf, "GetCurrentProcessId", "GetCurrentProcessIX"), x64OffPe, false],
-    ["M6_export_name_arm64", "arm64", mutateAscii(arm64Buf, "napi_register_module_v1", "napi_register_module_X1"), null, false],
-    ["M7_user32_dpi_x64", "x64", mutateAscii(x64Buf, "SetThreadDpiAwarenessContext", "SetThreadDpiAwarenessContexX"), x64OffPe, false],
-    ["M8_unsigned_arm64", "arm64", arm64Buf, null, true],
-  ];
-
-  const results = [];
-  for (const [name, arch, buf, officialPe, requireSigned] of mutants) {
-    const pe = parsePe32Plus({ filePath: `<mutant:${name}>`, buf });
-    const rep = evaluatePeBaseline({ pe, arch, stage: "align-4.0.0", officialPe, requireSigned });
-    const failedIds = rep.checks.filter((c) => !c.pass).map((c) => c.id);
-    results.push({ name, caught: !rep.pass, failedIds });
-  }
-  const uncaught = results.filter((r) => !r.caught);
-  return { pass: uncaught.length === 0, total: results.length, caught: results.length - uncaught.length, results };
+  // —— 无参照：结构自检 ——
+  const user32 = pe.regularImports.get("user32.dll")?.funcs ?? new Set();
+  const k32 = pe.regularImports.get("kernel32.dll")?.funcs ?? new Set();
+  const hasDpi = user32.has("SetThreadDpiAwarenessContext");
+  // 官方两架构都不导入 InitOnce*（我方因 5 处 std::call_once 引入，台账 107 / 盘点 win-surface §4.1）。
+  const badK32 = ["InitOnceBeginInitialize", "InitOnceComplete"].filter((f) => k32.has(f));
+  record(
+    "align.regular-import-self",
+    hasDpi && badK32.length === 0,
+    `user32!SetThreadDpiAwarenessContext=${hasDpi}, forbiddenKernel32=[${badK32.join(", ")}]`,
+  );
+  const names = secs.map((s) => s.name);
+  const dup = names.filter((nm, i) => names.indexOf(nm) !== i);
+  const writableExecutable = secs.filter(
+    (s) => (s.characteristics & SECTION_EXECUTE) !== 0 && (s.characteristics & SECTION_WRITE) !== 0,
+  );
+  const hasExecutable = secs.some((s) => (s.characteristics & SECTION_EXECUTE) !== 0);
+  record(
+    "align.sections-self",
+    dup.length === 0 && writableExecutable.length === 0 && hasExecutable,
+    dup.length === 0 && writableExecutable.length === 0 && hasExecutable
+      ? "结构自检通过（节名唯一 / 无同时可写可执行节 / 存在可执行节）；未与官方节区比对"
+      : `duplicate=[${dup.join(", ")}], writableExecutable=[${writableExecutable.map((s) => s.name).join(", ")}], hasExecutable=${hasExecutable}`,
+  );
 }

@@ -7,7 +7,7 @@
 //   2. 本仓 src/broker/server 的宿主侧模块（R3 还原稿）逐个顶层函数／类算同一结构指纹；
 //   3. 按声明名配对：EQUAL（指纹相同）/ DIFF（指纹不同，打印官方 R3 行号）/ ONLY-IN-*。
 // 结构指纹＝丢弃标识符、保留关键字/运算符/属性名/数值/品牌归一后的字符串的 token 序列。
-// 本机没有官方发行包时打 [SKIP] 并以 0 退出（CI 无此前提）。非 EQUAL 项须登记在
+// 缺发行包或核对文件时记录覆盖缺口，严格模式失败。非 EQUAL 项须登记在
 // tools/parity-host-r3-baseline.json 且指纹一致。
 //
 // 用法：node tools/parity-host-r3.mjs [--official <app.asar>] [--hunks <声明名>]
@@ -17,6 +17,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { coverageSummary as summarizeCoverage, fullCoverage } from "../../zcode-cua-helper/native/reverse/parity/parity-coverage.mjs";
+import { OFFICIAL_400, resolveOfficialReference } from "./official-reference.mjs";
+
+export function coverageSummary(counts, argv, env) {
+  return summarizeCoverage("parity-host-r3", counts, fullCoverage(argv, env));
+}
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceRoot = resolve(packageRoot, "../..");
@@ -28,7 +35,10 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 
-export const DEFAULT_OFFICIAL = "/Applications/ZCode.app/Contents/Resources/app.asar";
+// 官方参照走登记表（./official-reference.mjs）：缺省位置过去写死 /Applications/ZCode.app（随官方自动升级漂移），
+// 现在只有哈希等于登记值的才会被采用；app.asar 没有整件哈希登记（4.0.0 的 mac 桌面包没有持久副本），
+// 钉的是载荷——见 officialPayloadPinned。
+export const DEFAULT_OFFICIAL = OFFICIAL_400.macAppAsar.bundled;
 export const R3_HOST_ENTRY = "out/host/index.js";
 // R3 宿主侧还原稿（桌面主进程压缩 bundle 反混淆而来）
 export const HOST_SIDE_FILES = [
@@ -63,7 +73,6 @@ export const R1_OFFICIAL_MODULES = [
   "src/broker/server/helperVerifier.ts",
   "src/broker/server/helperLocalDevAuthorization.ts",
   "src/broker/server/helperInstaller.ts",
-  "src/broker/server/cpsActivation.ts",
   "src/vendor-shared/version.ts",
   "src/vendor-shared/env.ts",
   "src/vendor-shared/intranetDefaults.ts",
@@ -71,6 +80,12 @@ export const R1_OFFICIAL_MODULES = [
   "src/vendor-shared/index.ts",
 ];
 export const BASELINE_FILE = join(packageRoot, "tools/parity-host-r3-baseline.json");
+
+// 官方载荷必须与基线钉的是同一份：基线 official.sha256 是从官方 4.0.0 app.asar 的 out/host/index.js 取的。
+// app.asar 没有整件哈希登记，钉的就是这份载荷——对不上就不是对 4.0.0 的结论。
+export function officialPayloadPinned(payloadSha256, baseline) {
+  return typeof baseline?.official?.sha256 === "string" && baseline.official.sha256 === payloadSha256;
+}
 
 // ---- R3 载荷提取（经桌面包的 @electron/asar；包路径按 desktop 包解析） ----
 export function extractOfficialPayload(asarPath) {
@@ -357,13 +372,44 @@ function shaToks(toks) {
 }
 
 export async function main() {
-  const official = opt("--official", DEFAULT_OFFICIAL);
+  const gaps = [];
+  const skip = (reason) => {
+    gaps.push(reason);
+    console.log(`[SKIP] ${reason}`);
+  };
+  const finish = (diff = 0) => {
+    const summary = coverageSummary({ skipped: gaps.length, diff });
+    console.log(summary.line);
+    return summary.exitCode;
+  };
   const hunksName = opt("--hunks", null);
-  if (!existsSync(official)) {
-    console.log(`[SKIP] 本机没有官方桌面发行包（${official}），无法做 R3 宿主侧对照`);
-    return 0;
+  let reference;
+  try {
+    reference = resolveOfficialReference("macAppAsar", { explicit: opt("--official", undefined) });
+  } catch (error) {
+    // 显式 --official 却不存在：配置错误。
+    console.error(error.message);
+    console.log(coverageSummary({ error: 1 }).line);
+    return 1;
   }
+  if (reference.status === "absent") {
+    skip(`本机没有官方 4.0.0 桌面包（${reference.problem}），无法做 R3 宿主侧对照`);
+    return finish();
+  }
+  const official = reference.path;
   const { pretty, sha256 } = extractOfficialPayload(official);
+  const haveBaseline = existsSync(BASELINE_FILE);
+  if (!haveBaseline) skip(`缺少差异基线：${BASELINE_FILE}`);
+  const baseline = haveBaseline ? JSON.parse(readFileSync(BASELINE_FILE, "utf8")) : { declarations: {} };
+  // 载荷钉先于一切比对：对不上就不是对 4.0.0 的结论，后面的 EQUAL / DIFF 都不必看。
+  // 修复前这里只把载荷哈希打印在「通过 ✓」那一行、从不核对——随包位置漂到 4.2.0 之后照样出结论
+  // （S1 返修实测：当时只是因为 4.2.0 的 bundle 形态变了、找不到宿主段锚点才碰巧抛错）。
+  if (!officialPayloadPinned(sha256, baseline)) {
+    console.log(
+      `  ✗ 官方载荷与基线不是同一份（基线 ${String(baseline.official?.sha256 ?? "缺").slice(0, 12)}… ≠ 现载荷 ${sha256.slice(0, 12)}…）：参照漂移或放错文件，本次 R3 结论不成立`,
+    );
+    return finish(1);
+  }
   const officialList = officialUnits(pretty);
   const ours = [];
   for (const fn of HOST_SIDE_FILES) {
@@ -374,7 +420,7 @@ export async function main() {
   const r1Names = new Set();
   for (const rel of R1_OFFICIAL_MODULES) {
     const p = join(packageRoot, rel);
-    if (!existsSync(p)) continue;
+    if (!existsSync(p)) { skip(`缺少用于存在性核对的源码：${p}`); continue; }
     for (const u of oursUnits(readFileSync(p, "utf8"), rel)) r1Names.add(u.name);
   }
   // 把 R1 模块的声明并入 ours，但不参与结构比对（toks 置空表示「来自 R1，已由 parity-engine-js 对照」）
@@ -388,13 +434,15 @@ export async function main() {
     join(workspaceRoot, "packages/services/src/cua-permission-broker/cuaStandaloneStatusLaunch.ts"),
   ];
   for (const p of ELSEWHERE_FILES) {
-    if (!existsSync(p)) continue;
+    if (!existsSync(p)) { skip(`缺少用于存在性核对的源码：${p}`); continue; }
     for (const u of oursUnits(readFileSync(p, "utf8"), p)) ours.push({ name: u.name, kind: "r1", toks: null, file: p });
   }
   const range = cuaSliceRange(pretty);
+  if (!officialList.some((unit) => unit.pos >= range.start && unit.pos <= range.end) || !ours.some((unit) => unit.kind !== "r1")) {
+    throw new Error("R3 宿主段缺少可对照声明");
+  }
   const result = compare(officialList, ours, range);
   result.onlyOfficial = result.onlyOfficial.filter((u) => u.pos >= range.start && u.pos <= range.end);
-  const baseline = existsSync(BASELINE_FILE) ? JSON.parse(readFileSync(BASELINE_FILE, "utf8")) : { declarations: {} };
   const baselineDecls = baseline.declarations ?? {};
 
   for (const { r } of result.equal) console.log(`  EQUAL   ${r.kind.padEnd(5)} ${r.name}`);
@@ -445,12 +493,14 @@ export async function main() {
   console.log(
     `\n宿主侧声明：EQUAL ${result.equal.length}  DIFF ${result.diff.length}（已登记 ${registeredDiff}，未登记 ${unregistered}）  经 R1 锚覆盖 ${result.viaR1}  ONLY-IN-OFFICIAL ${result.onlyOfficial.length}  ONLY-IN-OURS ${result.onlyOurs.length}（已登记 ${registeredOnlyOurs}）`,
   );
-  if (unregistered || result.onlyOfficial.length || failed) {
+  const diff = unregistered + result.onlyOfficial.length + failed;
+  const exitCode = finish(diff);
+  if (diff) {
     console.log("R3 宿主侧对照未通过：存在未登记差异、单侧声明或基线指纹漂移。");
-    return 1;
+  } else if (!gaps.length) {
+    console.log(`R3 宿主侧对照通过 ✓（官方 /out/host/index.js sha256 ${sha256.slice(0, 16)}…）`);
   }
-  console.log(`R3 宿主侧对照通过 ✓（官方 /out/host/index.js sha256 ${sha256.slice(0, 16)}…）`);
-  return 0;
+  return exitCode;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -460,6 +510,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     (error) => {
       console.error(error);
+      console.log(coverageSummary({ error: 1 }).line);
       process.exitCode = 1;
     },
   );

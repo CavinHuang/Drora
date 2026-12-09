@@ -309,7 +309,7 @@ export function transcribeModule({ moduleName, text, info, moduleInfo, declaredB
 }
 
 async function main() {
-  const { extractOfficialPayload, splitModules, DEFAULT_OFFICIAL_HELPER } = await import("./parity-helper-js.mjs");
+  const { extractOfficialPayload, splitModules, pinnedOfficialHelper } = await import("./parity-helper-js.mjs");
   const args = process.argv.slice(2);
   const write = args.includes("--write");
   const requested = args.filter((a) => !a.startsWith("--"));
@@ -318,7 +318,9 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const official = splitModules(extractOfficialPayload(readFileSync(DEFAULT_OFFICIAL_HELPER)));
+  // 移植源必须是登记的官方 4.0.0 Helper：缺省路径过去写死 /Applications/ZCode.app，随官方自动升级漂移后
+  // 对着别的版本移植会把它的代码带进 4.0.0 对齐树。不在本机、放着别的版本都直接抛错。
+  const official = splitModules(extractOfficialPayload(readFileSync(pinnedOfficialHelper(false))));
   const { moduleInfo, declaredByModule } = buildSymbolTable(official);
   let failed = false;
   for (const moduleName of requested) {

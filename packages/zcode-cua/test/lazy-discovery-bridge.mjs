@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { finishCoverage } from "./coverage-summary.mjs";
 
 const assert = (await import("node:assert")).strict;
 const packageRoot = new URL("..", import.meta.url).pathname;
@@ -27,19 +28,24 @@ const stagedHelperApp = join(
 );
 const stagedAvailable = existsSync(join(stagedHelperApp, "Contents/Info.plist"));
 
-const requireFullCoverage =
-  process.argv.includes("--require-full-coverage") ||
-  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
-
+// 以前两处都以 0 退出且不计数（S1）：整件未执行现在记入覆盖汇总并落盘，严格模式非零。
 if (process.platform !== "darwin") {
   console.log("SKIPPED lazy-discovery-bridge: non-darwin platform");
-  console.log("SUMMARY lazy-discovery-bridge: skipped=1 coverageGaps=1");
-  process.exit(requireFullCoverage ? 1 : 0);
+  process.exit(
+    finishCoverage({
+      tool: "lazy-discovery-bridge",
+      platformNa: ["whole test: non-darwin platform"],
+    }),
+  );
 }
 if (!stagedAvailable) {
   console.log("SKIPPED lazy-discovery-bridge: dist-cua-helper staging absent (CI)");
-  console.log("SUMMARY lazy-discovery-bridge: skipped=1 coverageGaps=1");
-  process.exit(requireFullCoverage ? 1 : 0);
+  process.exit(
+    finishCoverage({
+      tool: "lazy-discovery-bridge",
+      skipped: ["whole test: dist-cua-helper staging absent"],
+    }),
+  );
 }
 
 // 切段 import：冻结资产只读引用。切段本体是 CJS bundle，与包 "type":"module" 冲突，
@@ -69,8 +75,10 @@ const segmentUrl = await (async () => {
 const { createComputerUseRuntime } = await import(segmentUrl.href);
 
 const results = [];
+const failureNames = [];
 const check = (name, ok, detail = "") => {
   results.push(ok);
+  if (!ok) failureNames.push(name);
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
 };
 
@@ -275,4 +283,10 @@ async function waitFor(condition, timeoutMs, label) {
 
 const failed = results.filter((ok) => !ok).length;
 console.log(failed === 0 ? "lazy-discovery-bridge: ALL PASS" : `lazy-discovery-bridge: ${failed} FAILED`);
-process.exit(failed === 0 ? 0 : 1);
+process.exit(
+  finishCoverage({
+    tool: "lazy-discovery-bridge",
+    passed: results.length - failed,
+    failures: failureNames,
+  }),
+);

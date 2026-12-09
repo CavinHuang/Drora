@@ -38,8 +38,15 @@ import {
   evaluateAlign400Checks,
   parseExportAndSectionMetrics,
   parsePeCliArgs,
-  runPeBaselineSelfTest,
 } from "./check-win-pe-align.mjs";
+import {
+  contractView,
+  defaultContractPath,
+  loadContract,
+  verifyContractAgainstBinary,
+} from "./check-win-pe-contract.mjs";
+import { runPeBaselineSelfTest } from "./check-win-pe-selftest.mjs";
+import { printSelfTest } from "./selftest-harness.mjs";
 
 const ARCH_MACHINE = {
   x64: 0x8664,
@@ -331,57 +338,82 @@ function parseArgs(argv) {
   return parsePeCliArgs(argv);
 }
 
-function readCString(buf, offset) {
-  if (offset === null || offset < 0 || offset >= buf.length) return "";
-  let end = buf.indexOf(0, offset);
-  if (end === -1) end = buf.length;
+const packageRoot = path.resolve(path.dirname(import.meta.filename), "..");
+
+// 读 NUL 结尾的 ASCII 串。偏移解析不出来、或到缓冲末尾都没有终止符时抛错，不返回空串：
+// 静默返回 "" 会让坏掉的导入名 / 导出名以空名字混进集合，比对时表现为「凭空少一项」而门禁照常通过。
+function readCString(buf, offset, what = "字符串") {
+  if (offset === null || offset === undefined || offset < 0 || offset >= buf.length) {
+    throw new Error(`${what}的文件偏移越界：${offset}`);
+  }
+  const end = buf.indexOf(0, offset);
+  if (end === -1) throw new Error(`${what}在缓冲末尾前没有终止符（@${offset}）`);
   return buf.subarray(offset, end).toString("ascii");
 }
 
+// RVA → 文件偏移。只认有原始数据的范围：落在节区「仅虚拟」尾部（virtualSize > rawSize）的 RVA 在文件里
+// 没有对应字节，必须返回 null 让调用方拒绝，不能算出一个越过原始数据末尾的偏移继续读。
 function rvaToOffset(sections, rva) {
   for (const sec of sections) {
-    if (rva >= sec.virtualAddress && rva < sec.virtualAddress + sec.span) {
+    if (rva >= sec.virtualAddress && rva < sec.virtualAddress + sec.rawSize) {
       return sec.rawPointer + (rva - sec.virtualAddress);
     }
   }
   return null;
 }
 
-function readImportThunkNames(buf, sections, thunkRva) {
+function readImportThunkNames(buf, sections, thunkRva, what) {
   const funcs = [];
   if (!thunkRva) return funcs;
   let off = rvaToOffset(sections, thunkRva);
-  if (off === null) return funcs;
-  while (off + 8 <= buf.length) {
+  if (off === null) throw new Error(`${what}的 thunk RVA 0x${thunkRva.toString(16)} 不落在任何节区的原始数据内`);
+  // 遍历上限 = 该 thunk 所在节的原始数据末尾：找不到终止项就抛错，不越界把后续字节读成函数名。
+  const sec = sections.find(
+    (s) => thunkRva >= s.virtualAddress && thunkRva < s.virtualAddress + s.rawSize,
+  );
+  const limit = Math.min(buf.length, sec.rawPointer + sec.rawSize);
+  while (off + 8 <= limit) {
     const val = buf.readBigUInt64LE(off);
-    if (val === 0n) break;
+    if (val === 0n) return funcs;
     // PE32+ IMAGE_ORDINAL_FLAG64 = 1n << 63n
     if ((val & 0x8000000000000000n) !== 0n) {
       funcs.push(`ORD#${Number(val & 0xffffn)}`);
     } else {
       const nameRva = Number(val & 0x7fffffffn);
       const nameOff = rvaToOffset(sections, nameRva);
-      if (nameOff !== null && nameOff + 2 < buf.length) {
-        funcs.push(readCString(buf, nameOff + 2));
-      }
+      if (nameOff === null) throw new Error(`${what}的函数名 RVA 0x${nameRva.toString(16)} 不落在任何节区的原始数据内`);
+      funcs.push(readCString(buf, nameOff + 2, `${what}函数名`));
     }
     off += 8;
   }
-  return funcs;
+  throw new Error(`${what}的 thunk 表在节区原始数据末尾前没有终止项`);
 }
 
-function parseImportTable(buf, sections, dirRva, isDelay) {
+function parseImportTable(buf, sections, dir, isDelay) {
   const imports = new Map();
-  if (!dirRva) return imports;
-  let off = rvaToOffset(sections, dirRva);
-  if (off === null) return imports;
+  const kind = isDelay ? "延迟导入表" : "导入表";
+  if (!dir.rva) return imports;
+  if (!dir.size) throw new Error(`${kind}目录大小为 0`);
+  const tableOff = rvaToOffset(sections, dir.rva);
+  if (tableOff === null) throw new Error(`${kind}目录 RVA 不落在任何节区的原始数据内`);
   const entrySize = isDelay ? 32 : 20;
-  while (off + entrySize <= buf.length) {
+  // 遍历上限 = 目录大小：目录内没有全零终止项就抛错，不再一路读到文件末尾。
+  const limit = Math.min(buf.length, tableOff + dir.size);
+  let off = tableOff;
+  for (;;) {
+    if (off + entrySize > limit) throw new Error(`${kind}在目录大小（${dir.size} B）内没有终止项`);
     let nameRva;
     let thunkRva;
     if (isDelay) {
       // ImgDelayDescr: grAttrs(0), rvaDLLName(4), rvaHmod(8), rvaIAT(12), rvaINT(16)
       nameRva = buf.readUInt32LE(off + 4);
+      if (nameRva === 0) break;
+      const grAttrs = buf.readUInt32LE(off);
+      // 字段是 RVA 还是旧式 VA 由 grAttrs 的 dlattrRva 位（bit 0）决定。未置位时按 RVA 读会得到一组
+      // 看似合法的错值（盘点记录的 pediff.py 延迟导入偏移 bug 即此类），所以不猜、直接拒绝。
+      if ((grAttrs & 1) === 0) {
+        throw new Error(`${kind}描述符 grAttrs=0x${grAttrs.toString(16)} 未置 dlattrRva 位（旧式 VA 形态，不支持）`);
+      }
       const rvaIat = buf.readUInt32LE(off + 12);
       const rvaInt = buf.readUInt32LE(off + 16);
       thunkRva = rvaInt || rvaIat;
@@ -389,12 +421,12 @@ function parseImportTable(buf, sections, dirRva, isDelay) {
       // IMAGE_IMPORT_DESCRIPTOR: OriginalFirstThunk(0), Name(12), FirstThunk(16)
       const origFirstThunk = buf.readUInt32LE(off);
       nameRva = buf.readUInt32LE(off + 12);
+      if (nameRva === 0) break;
       const firstThunk = buf.readUInt32LE(off + 16);
       thunkRva = origFirstThunk || firstThunk;
     }
-    if (nameRva === 0) break;
-    const dllName = readCString(buf, rvaToOffset(sections, nameRva));
-    const funcs = readImportThunkNames(buf, sections, thunkRva);
+    const dllName = readCString(buf, rvaToOffset(sections, nameRva), `${kind} DLL 名`);
+    const funcs = readImportThunkNames(buf, sections, thunkRva, `${kind} ${dllName}`);
     const key = dllName.toLowerCase();
     const existing = imports.get(key);
     if (existing) {
@@ -459,24 +491,35 @@ export function parsePe32Plus(filePathOrMem) {
     sections.push({
       virtualAddress,
       span: Math.max(virtualSize, rawSize),
+      rawSize,
       rawPointer,
     });
-    sectionList.push({ name, virtualSize, virtualAddress, rawSize, rawPointer });
+    sectionList.push({
+      name,
+      virtualSize,
+      virtualAddress,
+      rawSize,
+      rawPointer,
+      characteristics: buf.readUInt32LE(so + 36),
+    });
   }
 
-  const { exportInfo, authenticode, sectionMetrics } = parseExportAndSectionMetrics({
-    buf,
-    machine,
-    sections,
-    sectionList,
-    exportDir,
-    securityDir,
-    rvaToOffset,
-    readCString,
-  });
+  const { exportInfo, exportDirSize, authenticode, sectionMetrics, sections: sectionBaseline } =
+    parseExportAndSectionMetrics({
+      buf,
+      machine,
+      sections,
+      sectionList,
+      exportDir,
+      securityDir,
+      optOffset,
+      dataDirOffset,
+      rvaToOffset,
+      readCString,
+    });
 
-  const regularImports = parseImportTable(buf, sections, importDir.rva, false);
-  const delayImports = parseImportTable(buf, sections, delayImportDir.rva, true);
+  const regularImports = parseImportTable(buf, sections, importDir, false);
+  const delayImports = parseImportTable(buf, sections, delayImportDir, true);
 
   // 扫描所有可打印 ASCII 串中的具名 *Worker 与 expects 文案（静态符号证据）。
   const ascii = buf.toString("latin1");
@@ -540,8 +583,10 @@ export function parsePe32Plus(filePathOrMem) {
     size: buf.length,
     machine,
     exportInfo,
+    exportDirSize,
     authenticode,
     sectionMetrics,
+    sections: sectionBaseline,
     regularImports,
     delayImports,
     allRegularApis,
@@ -564,7 +609,18 @@ function collectCumulative(table, stageIndex) {
   return out;
 }
 
-export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned = false }) {
+// officialPe          ：--official 官方二进制的解析结果（最强参照）。
+// officialContract    ：官方参照契约（--official-contract，或仓内缺省的 official-4.0.0-win-<arch>.contract.json）。
+// 两者同时存在时必须互相一致（事实逐字段相等，且二进制就是契约登记的那份官方件）；
+// 只有契约时以契约为参照做同一套逐项比对；都没有时 align-4.0.0 只做结构自检（检查 id 带 -self 后缀）。
+export function evaluatePeBaseline({
+  pe,
+  arch,
+  stage,
+  officialPe,
+  officialContract = null,
+  requireSigned = false,
+}) {
   const stageIdx = STAGE_ORDER.indexOf(stage);
   if (stageIdx < 0) {
     throw new Error(`不支持的 stage: ${stage}（允许 ${STAGE_ORDER.join("|")}）`);
@@ -830,11 +886,41 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned 
     );
   }
 
-  // 12. 可选：对照 --official 官方二进制直接比对（DLL 集合与 Worker 集合）
-  if (officialPe) {
-    const offDlls = [...officialPe.regularImports.keys()].sort();
+  // 12. 官方参照一致性（二进制与契约同时存在时）：契约由官方件导出，两者对不上说明参照物被换过或契约过期。
+  let official = null;
+  if (officialPe && officialContract) {
+    const verdict = verifyContractAgainstBinary(officialContract, officialPe);
+    record(
+      "official.contract-consistent",
+      verdict.ok,
+      verdict.ok
+        ? `契约事实与官方二进制逐字段一致（${verdict.differences.length === 0 ? "0 处差异" : ""}）`
+        : `契约与官方二进制有 ${verdict.differences.length} 处事实差异：${verdict.differences.join(", ")}`,
+    );
+    record(
+      "official.source-matches-contract",
+      verdict.sourceMatches,
+      verdict.sourceMatches
+        ? `参照件即契约登记的官方件（sha256 ${officialContract.source.sha256.slice(0, 12)}…）`
+        : `参照件 sha256=${officialPe.sha256.slice(0, 12)}… / size=${officialPe.size}，与契约登记的 ${officialContract.source.sha256.slice(0, 12)}… / size=${officialContract.source.size} 不同（不是同一份官方件）`,
+    );
+  }
+  if (officialContract) {
+    official = officialPe ?? contractView(officialContract);
+    record(
+      "official.contract-arch",
+      officialContract.arch === arch,
+      `contract.arch=${officialContract.arch}, addon arch=${arch}`,
+    );
+  } else if (officialPe) {
+    official = officialPe;
+  }
+
+  // 13. 对照官方参照直接比对（DLL 集合与 Worker 集合）
+  if (official) {
+    const offDlls = [...official.regularImports.keys()].sort();
     const curDlls = [...pe.regularImports.keys()].sort();
-    const dllOnlyCur = curDlls.filter((d) => !officialPe.regularImports.has(d));
+    const dllOnlyCur = curDlls.filter((d) => !official.regularImports.has(d));
     const dllOnlyOff = offDlls.filter((d) => !pe.regularImports.has(d));
     const dllMatch =
       dllOnlyCur.length === 0 && (!requireExact12 || dllOnlyOff.length === 0);
@@ -845,7 +931,7 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned 
     );
 
     if (requireExact12) {
-      const offWorkers = [...officialPe.workers].sort();
+      const offWorkers = [...official.workers].sort();
       const missingOffWorkers = offWorkers.filter((w) => !pe.workers.has(w));
       record(
         "official.workers",
@@ -857,18 +943,23 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned 
     }
   }
 
-  // 13. align-4.0.0 终局分轨：封堵 8 类变异体（导出目录、NAPI_VERSION=7、延迟导入、节区、逐函数导入）
+  // 14. align-4.0.0 终局分轨：把「与官方 4.0.0 逐项相等」钉到导出、N-API 版本、延迟导入、节区与逐函数导入上
   if (stage === "align-4.0.0") {
-    evaluateAlign400Checks({ pe, officialPe, record });
+    evaluateAlign400Checks({ pe, officialPe: official, record });
   }
 
-  // 14. Authenticode 状态（仅 --require-signed 时阻断）
-  const auth = pe.authenticode ?? { signed: false, certSize: 0 };
+  // 15. Authenticode（仅 --require-signed 时阻断）：必须是「签名覆盖眼前这份映像字节」的完整证明——
+  //     映像摘要复算一致、声明摘要受签名保护、签名值对已认证属性验算成立，逐项全过才是 valid。
+  //     只查「证书表存在」不够：改过的已签名件照样带着证书表（盘点变异体 M7）。
+  //     不带 --require-signed 时只把状态写进报告，不伪装已签、也不拦无证构建。
+  const auth = pe.authenticode ?? { signed: false, certSize: 0, status: "absent", failedChecks: [] };
   if (requireSigned) {
     record(
       "pe.authenticode-signed",
-      auth.signed,
-      auth.signed ? `Authenticode present (${auth.certSize} B)` : "unsigned (no certificate table)",
+      auth.status === "valid",
+      auth.status === "valid"
+        ? `Authenticode valid（${auth.digestAlgorithm}，证书表 ${auth.certSize} B）`
+        : `Authenticode ${auth.status}${auth.failedChecks?.length ? `：${auth.failedChecks.join(", ")}` : ""}`,
     );
   }
 
@@ -882,6 +973,14 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned 
     stage,
     machine: `0x${pe.machine.toString(16)}`,
     authenticode: auth,
+    official: official
+      ? {
+          kind: official.kind ?? "binary",
+          sha256: official.sha256,
+          ...(officialContract ? { contract: officialContract.source.file } : {}),
+        }
+      : null,
+    sections: pe.sections ?? [],
     regularDllCount: pe.regularImports.size,
     delayDlls: [...pe.delayImports.keys()].sort(),
     workerCount: pe.workers.size,
@@ -891,26 +990,34 @@ export function evaluatePeBaseline({ pe, arch, stage, officialPe, requireSigned 
 }
 
 export function runSelfTest() {
-  return runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline });
+  return runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline, loadContract });
 }
 
 function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(String(error?.message ?? error));
+    process.exit(2);
+  }
   if (opts.selfTest) {
-    const st = runSelfTest();
-    if (opts.json) {
-      console.log(JSON.stringify(st, null, 2));
-    } else {
-      for (const r of st.results) {
-        console.log(`  ${r.caught ? "PASS" : "FAIL"} ${r.name}: caught=${r.caught} [${r.failedIds.join(", ")}]`);
-      }
-      console.log(`\nPE 门禁自检${st.pass ? "通过 ✓" : "失败 ✗"} (${st.caught}/${st.total} 变异体必红)`);
+    let st;
+    try {
+      st = runSelfTest();
+    } catch (error) {
+      console.error(`PE 门禁自检无法执行：${String(error?.message ?? error)}`);
+      process.exit(1);
     }
+    printSelfTest(st, { json: opts.json, label: "PE 门禁" });
     process.exit(st.pass ? 0 : 1);
   }
   if (!opts.addon) {
     console.error(
-      "用法: node check-win-pe-baseline.mjs --addon <path> --arch x64|arm64 [--stage w10..w17|strict|align-4.0.0] [--require-signed] [--official <path>] [--json] | --self-test",
+      "用法: node check-win-pe-baseline.mjs --addon <path> --arch x64|arm64 [--stage w10..w17|strict|align-4.0.0] " +
+        "[--require-signed] [--official <官方 .node>] [--official-contract <契约.json>] [--json] | --self-test\n" +
+        "  align-4.0.0 档位的官方参照：--official 二进制优先；未给且未显式给 --official-contract 时，" +
+        "使用仓内 native/reverse/baseline/official-4.0.0-win-<arch>.contract.json（存在才用）。",
     );
     process.exit(2);
   }
@@ -921,16 +1028,36 @@ function main() {
   }
   const arch = (opts.arch ?? process.env.WIN_ADDON_ARCH ?? "x64").trim().toLowerCase();
   const stage = (opts.stage ?? "w10").trim().toLowerCase();
+  if (!ARCH_MACHINE[arch]) {
+    console.error(`不支持的 arch: ${arch}（允许 x64|arm64）`);
+    process.exit(2);
+  }
 
-  const pe = parsePe32Plus(addonPath);
+  let pe;
   let officialPe = null;
-  if (opts.official) {
-    const officialPath = path.resolve(opts.official);
-    if (!fs.existsSync(officialPath)) {
-      console.error(`official 参照文件不存在: ${officialPath}`);
+  let officialContract = null;
+  try {
+    pe = parsePe32Plus(addonPath);
+    if (opts.official) {
+      const officialPath = path.resolve(opts.official);
+      if (!fs.existsSync(officialPath)) {
+        console.error(`official 参照文件不存在: ${officialPath}`);
+        process.exit(2);
+      }
+      officialPe = parsePe32Plus(officialPath);
+    }
+    // 契约：显式 --official-contract 优先；否则 align-4.0.0 档位用仓内缺省契约（存在才用，不存在即无契约参照）。
+    const contractPath =
+      opts.officialContract ?? (stage === "align-4.0.0" ? defaultContractPath(packageRoot, arch) : null);
+    if (opts.officialContract && !fs.existsSync(path.resolve(opts.officialContract))) {
+      console.error(`官方参照契约不存在: ${path.resolve(opts.officialContract)}`);
       process.exit(2);
     }
-    officialPe = parsePe32Plus(officialPath);
+    if (contractPath && fs.existsSync(contractPath)) officialContract = loadContract(contractPath);
+  } catch (error) {
+    // 解析被拒（畸形 PE、非法契约）同样是门禁结论：非零退出并说明原因，不输出「通过」。
+    console.error(`PE 解析被拒绝：${String(error?.message ?? error)}`);
+    process.exit(1);
   }
 
   const report = evaluatePeBaseline({
@@ -938,6 +1065,7 @@ function main() {
     arch,
     stage,
     officialPe,
+    officialContract,
     requireSigned: opts.requireSigned,
   });
   if (opts.json) {

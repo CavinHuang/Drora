@@ -4,11 +4,9 @@ import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import ts from "typescript";
+import { resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 const broker = new URL("../src/broker/", import.meta.url);
-const officialPath =
-  process.env.ZCODE_OFFICIAL_400_SERVER_JS ||
-  "/Applications/ZCode.app/Contents/Resources/glm/packages/node-repl-host/dist/mcp/server.js";
 const requireFullCoverage = process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
 
 function parse(source) {
@@ -30,18 +28,21 @@ function tokens(nodes) {
 }
 
 test("restored assembly and logger match the two official 4.0.0 slices token for token", async (t) => {
-  let official;
-  try {
-    official = await readFile(officialPath);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    const msg = `Official ZCode 4.0.0 bundle is absent at ${officialPath}`;
+  // 官方参照走登记表（packages/zcode-cua/tools/official-reference.mjs）：本机 /Applications/ZCode.app 会随官方
+  // 自动升级漂移（2026-12-07 已到 4.2.0），只有哈希等于登记值的官方 4.0.0 那一份才会被采用。
+  // 指定了却不存在、或放着别的版本 → 失败；不在本机 → 如实记缺口。
+  const reference = resolveOfficialReference("macServerJs");
+  if (reference.status === "absent") {
+    const msg = `Official ZCode 4.0.0 bundle is absent (${reference.problem})`;
     if (requireFullCoverage) {
       assert.fail(`STRICT_COVERAGE_GAP: ${msg}`);
     }
     console.log(`SKIPPED in-process-restoration: ${msg} (coverageGaps=1)`);
     return t.skip(msg);
   }
+  assert.equal(reference.status, "pinned", reference.problem);
+  const official = await readFile(reference.path);
+  // 登记值与这里的历史钉值互为印证：任何一侧被改动都会在这里暴露。
   assert.equal(
     createHash("sha256").update(official).digest("hex"),
     "d82509515dc5e616c7c9da7c3d0cb96b45b613f694bdedbf10c357addefc6b38",

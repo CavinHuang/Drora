@@ -1,72 +1,199 @@
 #!/usr/bin/env node
-// mac CUA 对齐全套验收一键 runner（spec: specs/mac-cua-helper-app-alignment.md）。
-// 用法：node tools/verify-mac-alignment.mjs [--fast]
-//   --fast：跳过 .app 重建（复用上一次产物）。
-// 串行执行各段验收，任一失败即非零退出；跳过段逐条打印原因并在末行计数，不计入通过
-// （2026-11-25：addon 溯源门基线改定版产物、embeddedBuildId 对象改我方构建产物、
-// 双 broker parity 移出阻断路径，spec §四.3-5；2026-11-30：5b 段接入 Helper JS 静态对照，台账 94）。
+// mac CUA 对齐统一验收器（spec: specs/mac-cua-helper-app-alignment.md §十.4）。
+// 用法：node tools/verify-mac-alignment.mjs [--static-only|--live] [--fast] [--require-full-coverage]
+//        [--official <官方 4.0.0 mac ax_native.node>] [--macho-self-only] [--out <目录>]
+//   模式：缺省 --static-only——零 Helper 进程、零窗口、不占键鼠，可无人值守；
+//        --live 追加构建与真机段（会拉起 Helper、占用本机，须用户在场）；
+//        --fast 仅 --live 有效：跳过 .app 重建。
+//   退出码：0 全过且（严格模式下）零跳过；1 有失败或严格模式下有跳过；2 参数/环境错误。
+//   口径（S1 返修）：子进程不各自判严格——跳过由本器汇总后统一判定，保证一次运行给出完整图景；
+//   每次运行落盘 summary.json 到独立目录，不覆盖上一次结果（首次失败与复跑并存）。
+//   已知能力缺口如实计入 skipped：「从源码重建 → 与定版比对」的溯源门在 macOS 侧尚不存在（S3a）。
+//   官方参照统一经登记表解析（packages/zcode-cua/tools/official-reference.mjs）：只有哈希等于登记值的官方 4.0.0
+//   那一份才会被采用（本机 /Applications/ZCode.app 会随官方自动升级漂移）；显式指定却不存在 → 退出码 2。
+//   Mach-O 门禁的参照：钉版的 --official 二进制优先，否则用仓内官方契约（official-4.0.0-mac.contract.json）。
+//   只要参照存在就做逐项比对——我方与官方的已知差异如实记 FAIL，不因「没给 --official」而降级成跳过；
+//   --macho-self-only 显式只做结构自检（诊断用），此时如实记 SKIP「未与官方比对」。
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { defaultContractPath } from "./check-mac-macho-contract.mjs";
+import { referenceLine, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
 const workspaceRoot = resolve(packageRoot, "../..");
 
+const KNOWN_ARGS = new Set([
+  "--static-only",
+  "--live",
+  "--fast",
+  "--require-full-coverage",
+  "--official",
+  "--official-helper",
+  "--official-windows-helper",
+  "--macho-self-only",
+  "--out",
+]);
 const cliArgs = process.argv.slice(2);
-let fast = false;
-let staticOnly = false;
-let live = false;
-let requireFullCoverage = process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
-let officialAddon = undefined;
+const opts = {
+  live: false,
+  fast: false,
+  requireFullCoverage: process.env.CUA_REQUIRE_FULL_COVERAGE === "1",
+  // 三个参照只记命令行给的值；环境键（CUA_OFFICIAL_400_*）由登记表的解析器自己读——
+  // 这样「指定了却不存在」的报错才能点名该修正的是哪个键。
+  official: undefined,
+  officialHelper: undefined,
+  officialWindowsHelper: undefined,
+  machoSelfOnly: false,
+  out: undefined,
+};
 for (let i = 0; i < cliArgs.length; i += 1) {
   const a = cliArgs[i];
-  if (a === "--fast") fast = true;
-  else if (a === "--static-only") staticOnly = true;
-  else if (a === "--live") live = true;
-  else if (a === "--require-full-coverage") requireFullCoverage = true;
-  else if (a === "--official") officialAddon = cliArgs[++i];
-  else if (a.startsWith("--official=")) officialAddon = a.slice("--official=".length);
+  const value = () => {
+    const v = cliArgs[i + 1];
+    if (v === undefined || v.startsWith("--")) {
+      console.error(`参数 ${a} 缺少取值`);
+      process.exit(2);
+    }
+    i += 1;
+    return v;
+  };
+  if (a === "--static-only") opts.live = false;
+  else if (a === "--live") opts.live = true;
+  else if (a === "--fast") opts.fast = true;
+  else if (a === "--require-full-coverage") opts.requireFullCoverage = true;
+  else if (a === "--macho-self-only") opts.machoSelfOnly = true;
+  else if (a === "--official") opts.official = value();
+  else if (a.startsWith("--official=")) opts.official = a.slice("--official=".length);
+  else if (a === "--official-helper") opts.officialHelper = value();
+  else if (a.startsWith("--official-helper=")) opts.officialHelper = a.slice("--official-helper=".length);
+  else if (a === "--official-windows-helper") opts.officialWindowsHelper = value();
+  else if (a.startsWith("--official-windows-helper=")) {
+    opts.officialWindowsHelper = a.slice("--official-windows-helper=".length);
+  }
+  else if (a === "--out") opts.out = value();
+  else if (a.startsWith("--out=")) opts.out = a.slice("--out=".length);
   else {
     console.error(`未知参数: ${a}`);
     process.exit(2);
   }
 }
-if (staticOnly && live) {
-  console.error("--static-only 与 --live 互斥");
+if (opts.fast && !opts.live) {
+  console.error("--fast 仅在 --live 下有意义");
   process.exit(2);
 }
+if (opts.machoSelfOnly && opts.official) {
+  console.error("--macho-self-only 与 --official 不能同时使用");
+  process.exit(2);
+}
+
+// 官方参照统一走登记表：子工具过去各自回落到 /Applications/ZCode.app，随官方自动升级漂移后会对着别的版本出结论。
+//   显式指定（参数或环境键）却不存在 → 参数/环境错误，退出码 2；
+//   找到的不是登记的那一份（mismatch）→ 记 FAIL 段 official-reference-pin，不拿它当参照；
+//   不在本机（absent）→ 各段按自己的语义记缺口（契约比对 / [SKIP]）。
+const officialRefs = {};
+for (const [key, explicit] of [
+  ["macAddon", opts.official],
+  ["macHelper", opts.officialHelper],
+  ["windowsHelper", opts.officialWindowsHelper],
+]) {
+  try {
+    officialRefs[key] = resolveOfficialReference(key, { explicit });
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+}
+const pinnedPath = (key) => (officialRefs[key].status === "pinned" ? officialRefs[key].path : undefined);
+const driftedRefs = Object.values(officialRefs).filter((r) => r.status === "mismatch");
+
+const startedAt = new Date();
+const stamp = startedAt.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+const runDir = resolve(
+  opts.out ??
+    join(workspaceRoot, "out/cua-native-alignment/e2e-evidence/mac/verify-mac", `${stamp}-${process.pid}`),
+);
+if (existsSync(runDir)) {
+  console.error(`运行目录已存在，拒绝覆盖上一次结果：${runDir}`);
+  process.exit(2);
+}
+mkdirSync(join(runDir, "coverage"), { recursive: true });
 
 const builtApp = resolve(packageRoot, "dist-cua-helper/Drora Computer Use.app");
 const builtExe = join(builtApp, "Contents", "MacOS", "Drora Computer Use");
 const repoMacAddon = resolve(packageRoot, "native/ax_native_mac.node");
-const stagedApp = resolve(
-  workspaceRoot,
-  "packages/desktop/resources/cua-helper/ZCode Computer Use.app",
-);
+const tool = (name) => join(packageRoot, "tools", name);
+const test = (name) => join(packageRoot, "../zcode-cua/test", name);
 
-const skipped = [];
-
-const run = (label, cmd, args, env) => {
-  const startedAt = Date.now();
-  const result = spawnSync(cmd, args, {
-    stdio: "inherit",
-    cwd: packageRoot,
-    env: { ...process.env, ...env },
-  });
-  const ok = result.status === 0;
-  console.log(
-    `\n[${ok ? "PASS" : "FAIL"}] ${label} (${((Date.now() - startedAt) / 1000).toFixed(1)}s)\n`,
-  );
-  if (!ok) process.exit(1);
+// 子进程环境：剥掉严格开关，跳过与否由本器判定。
+const childEnv = (extra = {}) => {
+  const env = { ...process.env, ...extra };
+  delete env.CUA_REQUIRE_FULL_COVERAGE;
+  return env;
 };
 
-// 第五十一轮：段间 settle。多段测试各自 spawn/kill Helper broker；3.14.3 参照
-// 的 SIGTERM 优雅退出较慢，紧邻段的实例可能读到仍存活/退场中的租约持有者
-// （实测契约段在 parity 段刚结束后 30s 内 not-ready；单独重跑即绿）。每段
-// 开始前等待本机无存活的自建/参照 Helper 进程（至多 30s），仍存活则告警放行。
-function settleBetweenSections() {
+const sections = [];
+const section = (id, status, seconds, detail = "") => {
+  sections.push({ id, status, seconds: Number(seconds), detail });
+  console.log(`\n[${status}] ${id} (${seconds}s)${detail ? ` — ${detail}` : ""}\n`);
+};
+const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
+
+// 运行一个子命令。失败不立即退出：记 FAIL 并继续，最后统一判定。
+const run = (id, cmd, args, { env = {}, capture = false } = {}) => {
+  const started = Date.now();
+  const result = spawnSync(cmd, args, {
+    stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
+    encoding: capture ? "utf8" : undefined,
+    cwd: packageRoot,
+    env: childEnv(env),
+  });
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  if (result.error) {
+    section(id, "FAIL", seconds, `无法启动：${result.error.message}`);
+    return { status: null, stdout: "", stderr: "", seconds };
+  }
+  return {
+    status: result.status,
+    signal: result.signal,
+    stdout: capture ? (result.stdout ?? "") : "",
+    stderr: capture ? (result.stderr ?? "") : "",
+    seconds,
+  };
+};
+
+// 跑一件带覆盖汇总的测试：退出码非 0 → FAIL；读它落盘的覆盖 JSON，有缺口 → SKIP（列出缺口）。
+const runWithCoverage = (id, script, extraArgs = [], env = {}) => {
+  const coverageOut = join(runDir, "coverage", `${id.replace(/[^A-Za-z0-9._-]+/g, "_")}.json`);
+  const r = run(id, process.execPath, [script, ...extraArgs, "--coverage-out", coverageOut], {
+    env,
+    capture: false,
+  });
+  if (r.status !== 0) {
+    section(id, "FAIL", r.seconds, `exit=${r.status}${r.signal ? ` signal=${r.signal}` : ""}`);
+    return;
+  }
+  let summary = null;
+  try {
+    summary = JSON.parse(readFileSync(coverageOut, "utf8"));
+  } catch {
+    // 测试没有写出覆盖汇总：按「无法确认覆盖」处理，不默认当作完整。
+  }
+  if (!summary) {
+    section(id, "SKIP", r.seconds, "未写出覆盖汇总（无法确认是否有段未执行）");
+    return;
+  }
+  const gaps = [...(summary.gaps ?? []), ...(summary.platformNa ?? [])];
+  if (gaps.length > 0) section(id, "SKIP", r.seconds, `${gaps.length} 段未执行：${gaps.join("；")}`);
+  else section(id, "PASS", r.seconds, `passed=${summary.passed ?? "n/a"}`);
+};
+
+// 段间 settle：多段各自 spawn/kill Helper broker，紧邻段的实例可能读到仍存活的租约持有者。
+// 等待本机无存活的自建/参照 Helper 进程（至多 30 s）。等不到：默认告警并记 SKIP，
+// 严格模式记 FAIL——无法证明下一段不受残留进程影响时，不得当作有效结果。
+const settleBetweenSections = (id) => {
   const deadline = Date.now() + 30000;
   for (;;) {
     const out = spawnSync("/bin/ps", ["-axo", "command="], { encoding: "utf8" }).stdout ?? "";
@@ -77,211 +204,204 @@ function settleBetweenSections() {
           /Computer Use\.app\/Contents\/MacOS\/(ZCode|Drora) Computer Use/.test(l) &&
           !l.includes("/.zcode/"),
       );
-    if (live.length === 0) return;
+    if (live.length === 0) return true;
     if (Date.now() > deadline) {
-      console.warn(
-        `[verify:mac] 段间 settle 超时，仍有 ${live.length} 个 Helper 进程存活，继续执行`,
-      );
-      return;
+      const detail = `仍有 ${live.length} 个 Helper 进程存活`;
+      section(id, opts.requireFullCoverage ? "FAIL" : "SKIP", "30.0", detail);
+      return false;
     }
     spawnSync(process.execPath, ["-e", "setTimeout(()=>0,500)"]);
   }
-}
-const runSettled = (label, cmd, args, env) => {
-  settleBetweenSections();
-  run(label, cmd, args, env);
 };
 
-if (staticOnly) {
-  const machoArgs = [
-    join(packageRoot, "tools/check-mac-macho-baseline.mjs"),
-    "--addon",
-    repoMacAddon,
-  ];
-  if (officialAddon) machoArgs.push("--official", officialAddon);
-  run("Mach-O baseline (static)", process.execPath, machoArgs);
-  run("probe ax_native (136 exports)", process.execPath, [
-    join(packageRoot, "tools/probe-ax-native.mjs"),
-    repoMacAddon,
-  ]);
-  run("check ax_native interface drift", process.execPath, [
-    join(packageRoot, "tools/check-ax-native-interface.mjs"),
-    repoMacAddon,
-  ]);
-  run("native link integrity", process.execPath, [
-    join(packageRoot, "tools/check-native-link-integrity.mjs"),
-    repoMacAddon,
-  ]);
-  run("restored-smoke (mock broker)", process.execPath, [
-    join(packageRoot, "../zcode-cua/test/restored-smoke.mjs"),
-    ...(requireFullCoverage ? ["--require-full-coverage"] : []),
-  ]);
-  console.log("mac CUA 静态对齐验收通过 ✓（--static-only，零跳过）");
-  process.exit(0);
+const addonUnderTest = opts.live
+  ? join(builtApp, "Contents", "Resources", "ax_native.node")
+  : repoMacAddon;
+
+if (opts.live) {
+  // 1. 构建 .app（--fast 跳过）。按产品分发 profile 构建：CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1——与
+  //    packages/desktop/scripts/prepare-cua-helper.mjs 的缺省一致（路线 A 恒折叠）。裸 `build:darwin-app`
+  //    产出的是不发布的严格 profile，发射契约的 E2E 段靠路线 A 的同 uid 逃生口接入，对严格产物必败。
+  if (!opts.fast) {
+    const r = run("build:darwin-app", process.execPath, [join(packageRoot, "build-cua-helper-app.mjs")], {
+      env: { CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER: "1" },
+    });
+    if (r.status !== 0) section("build:darwin-app", "FAIL", r.seconds, `exit=${r.status}`);
+    else section("build:darwin-app", "PASS", r.seconds);
+  } else if (!existsSync(builtExe)) {
+    console.error("--fast 需要既有产物；先不带 --fast 跑一次。");
+    process.exit(2);
+  }
+  const provenance = run("provenance smoke", builtExe, ["--cua-helper-provenance-smoke"]);
+  section("provenance smoke", provenance.status === 0 ? "PASS" : "FAIL", provenance.seconds);
 }
 
-// 1. 构建 .app（--fast 跳过）。按产品分发 profile 构建：CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER=1——与
-//    packages/desktop/scripts/prepare-cua-helper.mjs 的缺省一致（路线 A 恒折叠）。裸 `build:darwin-app`
-//    产出的是不发布的严格 profile，第 5 段发射契约的 E2E 靠路线 A 的同 uid 逃生口接入，对严格产物必败
-//    （2026-11-25 勘正：此前 runner 一直裸构建，E2E 表现为 exchange timeout）。
-if (!fast) {
-  run("build:darwin-app", process.execPath, [join(packageRoot, "build-cua-helper-app.mjs")], {
-    CUA_HELPER_ALLOW_UNSIGNED_LAUNCHER: "1",
-  });
-} else if (!existsSync(builtExe)) {
-  console.error("--fast 需要既有产物；先不带 --fast 跑一次。");
-  process.exit(2);
+// 参照钉版段：三个参照物逐个报结论（钉版 / 不在本机），有漂移即 FAIL——后面各段只拿钉版的。
+if (driftedRefs.length > 0) {
+  section("official-reference-pin", "FAIL", "0.0", driftedRefs.map((r) => r.problem).join("；"));
+} else {
+  section("official-reference-pin", "PASS", "0.0", Object.values(officialRefs).map(referenceLine).join("；"));
 }
 
-// 2. 溯源冒烟
-runSettled("provenance smoke", builtExe, ["--cua-helper-provenance-smoke"]);
-
-// 3. ax_native 接口（双向漂移）。导出面计数随第七十二轮自建产物换装为 136
-//（旧 117/125 为官方 3.11.2/3.14.3 对账线，已作废），清单见 ax-native-expected.txt。
-const addonPath = join(builtApp, "Contents", "Resources", "ax_native.node");
-run("probe ax_native (136 exports)", process.execPath, [
-  join(packageRoot, "tools/probe-ax-native.mjs"),
-  addonPath,
-]);
-run("interface drift check", process.execPath, [
-  join(packageRoot, "tools/check-ax-native-interface.mjs"),
-  addonPath,
-]);
-// 3b. 链接完整性：产物里不得有「运行时动态查找」的内部 C++ 符号（声明/定义不一致会被
-//     -undefined dynamic_lookup 静默放行，运行时调 NULL；2026-11-23 行为矩阵抓到两条崩溃，
-//     见 native/reverse/batches/link25-batch25.md）。官方产物同类符号数为 0。
-run("native link integrity", process.execPath, [
-  join(packageRoot, "tools/check-native-link-integrity.mjs"),
-  addonPath,
-]);
-
-// 4. addon 溯源门（2026-11-25 修订）：产物必须与定版产物 native/ax_native_mac.node 逐字节一致——
-//    校验「构建链原样打包了已验收的定版 addon」。旧口径是「与官方 staging 副本逐字节一致」，那是
-//    复用官方二进制年代的校验；第七十二轮裁定①换装自建产物后该口径在 spec 作废（§二 原生层），
-//    但本 runner 一直没改，自此恒失败。官方参照物的 SHA 只作参照行打印，不判。
+// 2. Mach-O 静态基线门禁。参照：钉版的 --official 二进制优先，否则仓内官方契约（存在才用）。
+//    参照存在就带全部红线（--strict）做逐项比对——我方与官方的已知差异如实记 FAIL；
+//    没有任何参照（或显式 --macho-self-only）时只做结构自检，如实记 SKIP：「与官方逐项比对」没做就不算做过。
 {
-  const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
-  const ours = sha(addonPath);
-  const pinned = sha(resolve(packageRoot, "native/ax_native_mac.node"));
+  const hasContract = !opts.machoSelfOnly && existsSync(defaultContractPath(packageRoot));
+  const machoOfficial = opts.machoSelfOnly ? undefined : pinnedPath("macAddon");
+  const compared = Boolean(machoOfficial) || hasContract;
+  // --macho-self-only 是诊断用的「只看结构」：不叠加红线，否则当前入库件的已知不一致会让它永远过不了。
+  const args = [tool("check-mac-macho-baseline.mjs"), "--addon", addonUnderTest];
+  if (!opts.machoSelfOnly) args.push("--strict");
+  if (machoOfficial) args.push("--official", machoOfficial);
+  if (!compared) args.push("--self-only");
+  // 指定的参照不是登记的那一份（漂移 / 放错文件）：这一段无从比对，直接判失败，不回落到契约再跑一遍。
+  const drifted = !opts.machoSelfOnly && officialRefs.macAddon.status === "mismatch";
+  const r = drifted ? { status: null, seconds: "0.0" } : run("macho-baseline", process.execPath, args);
+  if (drifted) {
+    section("macho-baseline", "FAIL", "0.0", `官方参照未钉版——${officialRefs.macAddon.problem}`);
+  } else if (r.status !== 0) {
+    section("macho-baseline", "FAIL", r.seconds, `exit=${r.status}${compared ? "" : "（结构自检未过）"}`);
+  } else if (!compared) {
+    section(
+      "macho-baseline",
+      "SKIP",
+      r.seconds,
+      opts.machoSelfOnly
+        ? "--macho-self-only：只做了结构自检，未与官方 Mach-O 逐项比对"
+        : "未提供 --official 且仓内无官方契约：只做了结构自检，未与官方 Mach-O 逐项比对",
+    );
+  } else {
+    section(
+      "macho-baseline",
+      "PASS",
+      r.seconds,
+      machoOfficial
+        ? `参照：官方二进制 ${machoOfficial}${hasContract ? "（并与仓内契约做一致性核对）" : ""}`
+        : "参照：仓内官方契约 official-4.0.0-mac.contract.json",
+    );
+  }
+}
+
+// 3. ax_native 接口（双向漂移）。导出面计数随第七十二轮自建产物换装为 136，清单见 ax-native-expected.txt。
+for (const [id, name] of [
+  ["probe ax_native (136 exports)", "probe-ax-native.mjs"],
+  ["interface drift check", "check-ax-native-interface.mjs"],
+  ["native link integrity", "check-native-link-integrity.mjs"],
+]) {
+  const r = run(id, process.execPath, [tool(name), addonUnderTest]);
+  section(id, r.status === 0 ? "PASS" : "FAIL", r.seconds, r.status === 0 ? "" : `exit=${r.status}`);
+}
+
+// 4. 打包保真（仅 --live）：产物里的 ax_native 必须与仓内定版 native/ax_native_mac.node 逐字节一致。
+//    这一条只证明「构建链原样带入了仓内定版文件」，不证明定版文件由现行源码编出——后者在 macOS 侧
+//    没有工具（盘点 §4.16），下方如实记为缺口。
+if (opts.live) {
+  const ours = sha(addonUnderTest);
+  const pinned = sha(repoMacAddon);
   if (ours !== pinned) {
-    console.error(`ax_native byte mismatch vs native/ax_native_mac.node: ${ours} vs ${pinned}`);
-    process.exit(1);
-  }
-  console.log(`[PASS] ax_native byte-identical to native/ax_native_mac.node (${ours.slice(0, 16)}…)\n`);
-  const stagedAddon = join(stagedApp, "Contents", "Resources", "ax_native.node");
-  if (existsSync(stagedAddon)) {
-    console.log(`[参考] 官方 staging 副本 ax_native sha256 ${sha(stagedAddon).slice(0, 16)}…（自建产物不与之比对）\n`);
-  }
-}
-
-// 5. zcode-cua 包测试链（restored-smoke + embedded-build-id + 发射契约 A–G）
-//    发射契约 E2E 段需要产品 launcher 祖先（ZCode 桌面进程树内）；CI 设
-//    MAC_LAUNCH_CONTRACT_E2E=0 只跑离线段。
-runSettled("restored smoke (mock broker)", process.execPath, [
-  join(packageRoot, "../zcode-cua/test/restored-smoke.mjs"),
-]);
-// embeddedBuildId 的验收对象是我方构建产物（该测试的缺省值；官方 staging 副本保留官方身份，
-// bundle id 与我方期望恒异，2026-09-28 起不再作安装对象）。本 runner 此前一直误传 staging。
-runSettled("embeddedBuildId wiring", process.execPath, [
-  join(packageRoot, "../zcode-cua/test/embedded-build-id.mjs"),
-  builtApp,
-]);
-runSettled("launch contract (R10 版)", process.execPath, [
-  join(packageRoot, "../zcode-cua/test/mac-launch-contract.mjs"),
-  builtApp,
-]);
-
-// 5b. Helper JS 静态对照（spec §四.3 静态段，台账 94）：本仓 Helper 源码按 build-cua-helper-app.mjs 同样的
-//     esbuild 选项打成非压缩 bundle，与官方 4.0.0 Helper SEA 载荷逐模块做规范化 token 对照；非 EQUAL 的自有
-//     模块必须登记在 tools/parity-helper-js-baseline.json 且指纹一致。本机没有官方发行包时工具打 [SKIP]
-//     并以 0 退出（CI 无此前提）——这里如实记跳过，不计入通过。只打印汇总行，逐模块清单直接跑工具看。
-{
-  const startedAt = Date.now();
-  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs")], {
-    cwd: packageRoot,
-    encoding: "utf8",
-    env: { ...process.env },
-  });
-  const stdout = result.stdout ?? "";
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
-  if (result.status !== 0) {
-    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
-    console.log(`\n[FAIL] helper js static parity (${seconds}s)\n`);
-    process.exit(1);
-  }
-  if (/^\[SKIP\]/m.test(stdout)) {
-    skipped.push("helper js static parity（本机无官方 Helper 发行包）");
-    console.log(`[SKIP] ${stdout.trim()}\n`);
+    section("packaging.addon-fidelity", "FAIL", "0.0", `产物 ${ours.slice(0, 16)}… ≠ 定版 ${pinned.slice(0, 16)}…`);
   } else {
-    console.log(
-      `${stdout
-        .split("\n")
-        .filter((line) => /^自有模块：|^第三方模块 |静态对照通过/.test(line))
-        .join("\n")}\n`,
-    );
-    console.log(`[PASS] helper js static parity (${seconds}s)\n`);
+    section("packaging.addon-fidelity", "PASS", "0.0", `sha256 ${ours.slice(0, 16)}…`);
   }
 }
-
-// 5c. Helper JS 静态对照——Windows 发行包入口（台账 98）：参照物换成官网 ZCode-<ver>-win-{arm64,x64}.exe 解包出的
-//     resources/tools/cua-helper/dist/windows-helper.js（明文 ESM，arm64 与 x64 逐字节相同），本仓入口换成
-//     src/windows-helper.ts（build.mjs 同选项）。Windows 专属模块（native/win.js、broker/server/windowsSystemSurface.js）
-//     只在这条入口下装配，基线独立为 tools/parity-helper-js-windows-baseline.json。本机没有解包产物时同样 [SKIP]。
-{
-  const startedAt = Date.now();
-  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-js.mjs"), "--windows"], {
-    cwd: packageRoot,
-    encoding: "utf8",
-    env: { ...process.env },
-  });
-  const stdout = result.stdout ?? "";
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
-  if (result.status !== 0) {
-    process.stdout.write(`${stdout}${result.stderr ?? ""}`);
-    console.log(`\n[FAIL] helper js static parity (windows) (${seconds}s)\n`);
-    process.exit(1);
-  }
-  if (/^\[SKIP\]/m.test(stdout)) {
-    skipped.push("helper js static parity windows 入口（本机无官网 Windows 包解包产物）");
-    console.log(`[SKIP] ${stdout.trim()}\n`);
-  } else {
-    console.log(
-      `${stdout
-        .split("\n")
-        .filter((line) => /^官方 Helper |^自有模块：|^第三方模块 |静态对照通过/.test(line))
-        .join("\n")}\n`,
-    );
-    console.log(`[PASS] helper js static parity windows 入口 (${seconds}s)\n`);
-  }
-}
-
-// 6. Helper 动态对照（spec §四.3 动态段，2026-12-01 落地：tools/parity-helper-wire.mjs）。
-//    段 A 启动门两侧对照（官方 4.0.0 Helper 与本仓产物用同一产品发射向量 --launcher-pid 1 拉起，两侧都必须
-//    fail-closed，退出码／stderr／exit-log JSONL 形态一致）；段 B wire 矩阵只跑本仓 Helper（产品分发 profile，
-//    逃生旗放行未签名测试进程），期望值从官方 SEA 载荷解析（IPC 版本、invalid_request 文案、43 方法表、
-//    version_mismatch 文案）。官方 Helper 的 wire 面本身不可质询：peer 门只放行 Team 8A5X4JJ39T 签名对端
-//    （发行形态硬边界）。本机没有官方发行包时段 A 记 SKIP、段 B 用回退期望值冒烟。
-{
-  const startedAt = Date.now();
-  const result = spawnSync(process.execPath, [join(packageRoot, "tools/parity-helper-wire.mjs")], {
-    cwd: packageRoot,
-    stdio: "inherit",
-    env: { ...process.env },
-  });
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
-  if (result.status !== 0) {
-    console.log(`\n[FAIL] helper wire parity (${seconds}s)\n`);
-    process.exit(1);
-  }
-  console.log(`\n[PASS] helper wire parity (${seconds}s)\n`);
-}
-
-if (requireFullCoverage && skipped.length > 0) {
-  console.error(
-    `FAIL verify-mac-alignment: --require-full-coverage 拒绝 ${skipped.length} 个跳过段（${skipped.join("；")}）`,
-  );
-  process.exit(1);
-}
-console.log(
-  `mac CUA 对齐验收通过 ✓（通过段之外跳过 ${skipped.length} 段${skipped.length ? "：" + skipped.join("；") : ""}）`,
+section(
+  "provenance.source-rebuild",
+  "SKIP",
+  "0.0",
+  "macOS 侧尚无「从源码重建 → 与定版逐字节比对」的溯源门（S3a 交付）",
 );
+
+// 5. zcode-cua 包验收测试（带覆盖汇总的件按落盘 JSON 判跳过）。
+settleBetweenSections("settle.before-tests");
+runWithCoverage("restored smoke (mock broker)", test("restored-smoke.mjs"));
+if (opts.live) {
+  // embeddedBuildId 的验收对象是我方构建产物；bundle id 与我方期望恒异的官方 staging 副本不再作安装对象。
+  const embedded = run(
+    "embeddedBuildId wiring",
+    process.execPath,
+    [test("embedded-build-id.mjs"), builtApp],
+  );
+  section("embeddedBuildId wiring", embedded.status === 0 ? "PASS" : "FAIL", embedded.seconds);
+  // 发射契约：E2E 段需要产品 launcher 祖先与折叠产物；没跑到会被测试自己记进覆盖汇总。
+  runWithCoverage("launch contract (R10 版)", test("mac-launch-contract.mjs"), [builtApp]);
+}
+
+// 6. Helper JS 静态对照（macOS 入口 / Windows 入口）。工具以行首 `[SKIP]` 表示参照物缺失并以 0 退出，
+//    这里读输出如实记跳过，不计入通过。参照物经登记表解析（见上）：钉版的才通过 --official 传给工具；
+//    不在本机时工具自行记 [SKIP]，找到的不是登记的那一份时工具自己判失败。
+//    两个入口的参照物是两个文件（macOS Helper 可执行文件 / Windows 包内 windows-helper.js），
+//    各用各的参数——把 macOS 参照传给 --windows 那一次会把两个不同的文件对在一起（返修时实测到的误报）。
+for (const [id, windows, keep] of [
+  ["helper js static parity", false, /^官方 Helper |^自有模块：|^第三方模块 |静态对照通过/],
+  ["helper js static parity (windows)", true, /^官方 Helper |^自有模块：|^第三方模块 |静态对照通过/],
+]) {
+  const reference = officialRefs[windows ? "windowsHelper" : "macHelper"];
+  const officialArgs = reference.status === "pinned" ? ["--official", reference.path] : [];
+  const r = run(
+    id,
+    process.execPath,
+    [tool("parity-helper-js.mjs"), ...officialArgs, ...(windows ? ["--windows"] : [])],
+    { capture: true },
+  );
+  if (r.status !== 0) {
+    process.stdout.write(`${r.stdout}${r.stderr}`);
+    section(id, "FAIL", r.seconds, `exit=${r.status}`);
+  } else if (/^\[SKIP\]/m.test(r.stdout)) {
+    section(id, "SKIP", r.seconds, r.stdout.split("\n")[0]);
+  } else {
+    console.log(`${r.stdout.split("\n").filter((line) => keep.test(line)).join("\n")}\n`);
+    section(
+      id,
+      "PASS",
+      r.seconds,
+      referenceLine(reference),
+    );
+  }
+}
+
+// 7. Helper 动态对照（仅 --live；会拉起本仓 Helper）。
+if (opts.live) {
+  settleBetweenSections("settle.before-wire");
+  const r = run("helper wire parity", process.execPath, [tool("parity-helper-wire.mjs")]);
+  section("helper wire parity", r.status === 0 ? "PASS" : "FAIL", r.seconds, r.status === 0 ? "" : `exit=${r.status}`);
+}
+
+// —— 汇总与落盘 ——
+const failed = sections.filter((s) => s.status === "FAIL");
+const skippedSections = sections.filter((s) => s.status === "SKIP");
+const pass = failed.length === 0 && !(opts.requireFullCoverage && skippedSections.length > 0);
+const summary = {
+  tool: "verify-mac-alignment",
+  mode: opts.live ? "live" : "static-only",
+  requireFullCoverage: opts.requireFullCoverage,
+  startedAt: startedAt.toISOString(),
+  finishedAt: new Date().toISOString(),
+  addonUnderTest: { path: addonUnderTest, sha256: existsSync(addonUnderTest) ? sha(addonUnderTest) : null },
+  official: officialRefs.macAddon.path ? { path: officialRefs.macAddon.path, sha256: officialRefs.macAddon.sha256 } : null,
+  officialReferences: Object.fromEntries(
+    Object.entries(officialRefs).map(([key, r]) => [key, { status: r.status, path: r.path, sha256: r.sha256, source: r.source ?? null }]),
+  ),
+  pass,
+  counts: {
+    pass: sections.filter((s) => s.status === "PASS").length,
+    fail: failed.length,
+    skip: skippedSections.length,
+  },
+  sections,
+};
+writeFileSync(join(runDir, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
+console.log("\n段\t结论\t秒\t说明");
+for (const s of sections) console.log(`${s.id}\t${s.status}\t${s.seconds}\t${s.detail}`);
+console.log(
+  `\nSUMMARY verify-mac-alignment: mode=${summary.mode} pass=${summary.counts.pass} fail=${summary.counts.fail} ` +
+    `skipped=${summary.counts.skip} coverageGaps=${skippedSections.length} strict=${opts.requireFullCoverage} out=${runDir}`,
+);
+if (!pass) {
+  console.error(
+    failed.length > 0
+      ? `FAIL verify-mac-alignment: ${failed.length} 段失败（${failed.map((s) => s.id).join("；")}）`
+      : `FAIL verify-mac-alignment: --require-full-coverage 拒绝 ${skippedSections.length} 个未完整执行的段`,
+  );
+}
+process.exit(pass ? 0 : 1);

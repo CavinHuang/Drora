@@ -32,13 +32,18 @@ const addon = createRequire(import.meta.url)(addonPath);
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const ms = (t0) => Math.round((performance.now() - t0) * 10) / 10;
 
-// 原生侧异步回调里冒出的异常/拒绝不应带走宿主：记 stderr、保活，让引擎照常观测
-process.on("unhandledRejection", (e) => {
-  process.stderr.write("[host] unhandledRejection " + String(e?.message ?? e).slice(0, 240) + "\n");
-});
-process.on("uncaughtException", (e) => {
-  process.stderr.write("[host] uncaughtException " + String(e?.stack ?? e).slice(0, 600) + "\n");
-});
+// 生产宿主会因异步未捕获错误退出；把终止证据先写给引擎，避免被误判为超时。
+function fatal(kind, error) {
+  const message = `${kind}: ${String(error?.message ?? error).slice(0, 240)}`;
+  try {
+    fs.writeSync(1, JSON.stringify({ id: 0, op: "fatal", error: message }) + "\n");
+    fs.writeSync(2, "[host] " + message + "\n");
+  } finally {
+    process.exit(1);
+  }
+}
+process.on("unhandledRejection", (error) => fatal("unhandledRejection", error));
+process.on("uncaughtException", (error) => fatal("uncaughtException", error));
 
 function doCall(method, args, asyncCapMs, reply) {
   const f = addon[method];
@@ -138,9 +143,7 @@ rl.on("line", (line) => {
     return;
   }
   if (op === "batch") {
-    doBatch(req.method, req.forms ?? [], req.asyncCapMs ?? 800, id).catch((e) => {
-      process.stderr.write("[host] batch failed " + String(e?.stack ?? e).slice(0, 400) + "\n");
-    });
+    doBatch(req.method, req.forms ?? [], req.asyncCapMs ?? 800, id).catch((error) => fatal("batch", error));
     return;
   }
   out({ id, ok: false, error: "unknown op " + op });

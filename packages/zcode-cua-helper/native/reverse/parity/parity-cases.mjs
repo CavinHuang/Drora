@@ -637,11 +637,11 @@ export function registerCases(M) {
     const r = await ev(h, "terminateApplicationVerified", [DP(), BUNDLE]);
     await sleep(900);
     return { aliveBefore, r, aliveAfter: M.targetPids().includes(DP()) };
-  }, { need: "none", observe: false, timeoutMs: 20000 });
+  }, { need: "none", observe: false, timeoutMs: 20000, restoreTargets: true });
   Bq("terminate/verified-subject-uppercaseBundle", async (h) => {
     const r = await ev(h, "terminateApplicationVerified", [P(), BUNDLE.toUpperCase()]);
     await sleep(600);
     return { r, subjectAlive: M.targetPids().includes(P()) };
-  }, { need: "none", observe: false, timeoutMs: 20000 });
+  }, { need: "none", observe: false, timeoutMs: 20000, restoreTargets: true });
   Bq("terminate/verified-deadPid", (h) => ev(h, "terminateApplicationVerified", [999999999, BUNDLE]));
 }

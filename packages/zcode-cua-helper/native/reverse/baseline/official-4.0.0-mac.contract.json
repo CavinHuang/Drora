@@ -1,0 +1,378 @@
+{
+  "schema": 1,
+  "platform": "macos",
+  "arch": "arm64",
+  "source": {
+    "file": "official-4.0.0-mac.node",
+    "sha256": "cfb4cd98194cdea65385003f21012ffd1b8ca391106bd09b3368e0d6b3734dc7",
+    "size": 1088928
+  },
+  "provenance": "ZCode 4.0.0 macOS Helper（ZCode Computer Use.app）Contents/Resources/ax_native.node（由 check-mac-macho-contract.mjs 从该二进制解析导出）",
+  "cputype": "0x0100000c",
+  "strongDylibs": [
+    "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+    "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
+    "/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+    "/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia",
+    "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices",
+    "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+    "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+    "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+    "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+    "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libc++.1.dylib",
+    "/usr/lib/libobjc.A.dylib"
+  ],
+  "weakDylibs": [
+    "/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit"
+  ],
+  "otherDylibs": [],
+  "exportedSymbols": [
+    "_OBJC_CLASS_$_ZCodeCuaPasteDataProvider",
+    "_OBJC_CLASS_$_ZCodeOneShotStreamOutput",
+    "_OBJC_CLASS_$_ZcPipCloseButtonView",
+    "_OBJC_CLASS_$_ZcPipCompletionBadgeView",
+    "_OBJC_CLASS_$_ZcPipController",
+    "_OBJC_CLASS_$_ZcPipImageView",
+    "_OBJC_METACLASS_$_ZCodeCuaPasteDataProvider",
+    "_OBJC_METACLASS_$_ZCodeOneShotStreamOutput",
+    "_OBJC_METACLASS_$_ZcPipCloseButtonView",
+    "_OBJC_METACLASS_$_ZcPipCompletionBadgeView",
+    "_OBJC_METACLASS_$_ZcPipController",
+    "_OBJC_METACLASS_$_ZcPipImageView",
+    "__Z10GhostStateRKN4Napi12CallbackInfoE",
+    "__Z10PipDismissRKN4Napi12CallbackInfoE",
+    "__Z11RegisterPipN4Napi6ObjectE",
+    "__Z12PipBeginTurnRKN4Napi12CallbackInfoE",
+    "__Z12PipIsRunningRKN4Napi12CallbackInfoE",
+    "__Z13PipSetEnabledRKN4Napi12CallbackInfoE",
+    "__Z13PipStopTargetRKN4Napi12CallbackInfoE",
+    "__Z14GhostEndActionRKN4Napi12CallbackInfoE",
+    "__Z14GhostRenderPngRKN4Napi12CallbackInfoE",
+    "__Z14PipFreezeGroupRKN4Napi12CallbackInfoE",
+    "__Z14PipIsDismissedRKN4Napi12CallbackInfoE",
+    "__Z15GhostMoveTargetRKN4Napi12CallbackInfoE",
+    "__Z15GhostSetCaptureRKN4Napi12CallbackInfoE",
+    "__Z15GhostSetEnabledRKN4Napi12CallbackInfoE",
+    "__Z16GhostBeginActionRKN4Napi12CallbackInfoE",
+    "__Z16GhostClickRippleRKN4Napi12CallbackInfoE",
+    "__Z16ParentProcessPidRKN4Napi12CallbackInfoE",
+    "__Z16PipGetLeadTargetRKN4Napi12CallbackInfoE",
+    "__Z16PipGetStackCountRKN4Napi12CallbackInfoE",
+    "__Z16PipStartVerifiedRKN4Napi12CallbackInfoE",
+    "__Z16PipTaskCompletedRKN4Napi12CallbackInfoE",
+    "__Z17PipClearDismissedRKN4Napi12CallbackInfoE",
+    "__Z17PipSetActiveGroupRKN4Napi12CallbackInfoE",
+    "__Z18GhostRemoveSessionRKN4Napi12CallbackInfoE",
+    "__Z18GhostShowFocusRectRKN4Napi12CallbackInfoE",
+    "__Z18OptionalSessionArgRKN4Napi12CallbackInfoEm",
+    "__Z18PipGetStackTargetsRKN4Napi12CallbackInfoE",
+    "__Z18PipGetWindowBoundsRKN4Napi12CallbackInfoE",
+    "__Z19GhostMotionSelftestRKN4Napi12CallbackInfoE",
+    "__Z19GhostSessionTurnEndRKN4Napi12CallbackInfoE",
+    "__Z19RegisterGhostCursorN4Napi6ObjectE",
+    "__Z20GhostPaletteSelftestRKN4Napi12CallbackInfoE",
+    "__Z21GhostGeometrySelftestRKN4Napi12CallbackInfoE",
+    "__Z21PipIsInteractionReadyRKN4Napi12CallbackInfoE",
+    "__Z21PipStartVerifiedAsyncRKN4Napi12CallbackInfoE",
+    "__Z21ResponsibleProcessPidRKN4Napi12CallbackInfoE",
+    "__Z22GhostSetRequestSessionRKN4Napi12CallbackInfoE",
+    "__Z22PeerCodeSigningSummaryRKN4Napi12CallbackInfoE",
+    "__Z23RegisterBackgroundInputN4Napi6ObjectE",
+    "__Z24GhostSetControllerStatusRKN4Napi12CallbackInfoE",
+    "__Z24SetCpsActivationDisabledRKN4Napi12CallbackInfoE",
+    "__Z25GhostBeginActionWithTitleRKN4Napi12CallbackInfoE",
+    "__Z26GhostSetMultiCursorEnabledRKN4Napi12CallbackInfoE",
+    "__Z26PipVerifyInitialHitSurfaceRKN4Napi12CallbackInfoE",
+    "__Z28PipSetLiveLegacyCaptureDelayRKN4Napi12CallbackInfoE",
+    "__Z28PipStartInteractionTestPanelRKN4Napi12CallbackInfoE",
+    "__Z30PipStartVerifiedCompositeAsyncRKN4Napi12CallbackInfoE",
+    "__Z30ZCodePostKeyboardEventToWindowP9__CGEventij",
+    "__Z31PipSimulateTimeoutDrainRecoveryRKN4Napi12CallbackInfoE",
+    "__Z32PipEvaluateDoubleClickActivationRKN4Napi12CallbackInfoE",
+    "__Z33CuaCopyWindowAcceptsLeftMouseDownjPb",
+    "__Z34PipGetLiveLegacyCaptureDiagnosticsRKN4Napi12CallbackInfoE",
+    "__Z34PipMoveInteractionTestPanelToPointRKN4Napi12CallbackInfoE",
+    "__Z36PipSampleInteractionOwnershipAtPointRKN4Napi12CallbackInfoE",
+    "__Z36PipSimulatePersistentCaptureFailuresRKN4Napi12CallbackInfoE",
+    "__Z38PipSimulateUserInputDisableReleaseRaceRKN4Napi12CallbackInfoE",
+    "__Z41PipSimulateForeignContinuationPassThroughRKN4Napi12CallbackInfoE",
+    "__Z43PipSimulateSyntheticAdmissionTimeoutFencingRKN4Napi12CallbackInfoE",
+    "__Z43PipSimulateSyntheticReservationInterleavingRKN4Napi12CallbackInfoE",
+    "__Z4InitN4Napi3EnvENS_6ObjectE",
+    "__Z7PipStopRKN4Napi12CallbackInfoE",
+    "__Z8PipStartRKN4Napi12CallbackInfoE",
+    "__Z9GhostHideRKN4Napi12CallbackInfoE",
+    "__Z9GhostInitRKN4Napi12CallbackInfoE",
+    "__Z9GhostMoveRKN4Napi12CallbackInfoE",
+    "__Z9GhostShowRKN4Napi12CallbackInfoE",
+    "__ZN12ghost_motion11CubicBezier4MakeENS_4Vec2ES1_S1_S1_",
+    "__ZN12ghost_motion12CursorMotion4TickEdRKNS_12MotionParamsE",
+    "__ZN12ghost_motion12CursorMotion6MoveToEdddRKNS_12MotionParamsE",
+    "__ZN12ghost_motion12CursorMotion6SnapToEddd",
+    "__ZN12ghost_motion13SessionFillAtEi",
+    "__ZN12ghost_motion15SpeedAtFractionEdRKNS_12MotionParamsE",
+    "__ZN12ghost_motion16SessionFillForIdEPKc",
+    "__ZN12ghost_motion17BuildMotionBezierENS_4Vec2ES0_dddd",
+    "__ZN12ghost_motion17SanitizeBadgeTextEPKc",
+    "__ZN12ghost_motion18FlattenCursorArtPtEPNSt3__16vectorINS_4Vec2ENS0_9allocatorIS2_EEEE",
+    "__ZN12ghost_motion18StableSessionIndexEPKci",
+    "__ZN12ghost_motion20GlideSecondsPerPointERKNS_12MotionParamsE",
+    "__ZN12ghost_motion20SessionStrokeForFillENS_5Rgba8E",
+    "__ZN14ghost_geometry12SeedPositionEddPKNS_12DisplayFrameEPdS3_",
+    "__ZN14ghost_geometry19ScreenIndexForPointERKNSt3__16vectorINS_12DisplayFrameENS0_9allocatorIS2_EEEEdd",
+    "__ZN4Napi11AsyncWorker18OnAsyncWorkExecuteEP10napi_env__Pv",
+    "__ZN4Napi11AsyncWorker19OnAsyncWorkCompleteEP10napi_env__11napi_statusPv",
+    "__ZN4Napi18ThreadSafeFunction6CallJSEP10napi_env__P12napi_value__PvS5_",
+    "__ZN4Napi7details12CallbackDataIPFNS_5ValueERKNS_12CallbackInfoEES2_E7WrapperEP10napi_env__P20napi_callback_info__",
+    "__ZN4Napi7details17default_finalizerINS0_12CallbackDataIPFNS_5ValueERKNS_12CallbackInfoEES3_EEEEvP10napi_env__PvSC_",
+    "__ZNK12ghost_motion11CubicBezier16SampleAtDistanceEdPNS_4Vec2EPd",
+    "__ZNK12ghost_motion11CubicBezier7PointAtEd",
+    "__ZNK12ghost_motion11CubicBezier9HeadingAtEd",
+    "__ZNK12ghost_motion11CubicBezier9TangentAtEd",
+    "__ZNSt3__119piecewise_constructE",
+    "_background_input_ms_since_focus_end_for_pid",
+    "_ghost_appkit_pump_acquire",
+    "_ghost_appkit_pump_release",
+    "_ghost_cursor_begin_action",
+    "_ghost_cursor_begin_action_session",
+    "_ghost_cursor_begin_action_session3",
+    "_ghost_cursor_begin_action_session_impl",
+    "_ghost_cursor_click_ripple",
+    "_ghost_cursor_click_ripple_target",
+    "_ghost_cursor_click_ripple_target_session",
+    "_ghost_cursor_enabled",
+    "_ghost_cursor_end_action",
+    "_ghost_cursor_end_action_session",
+    "_ghost_cursor_get_position",
+    "_ghost_cursor_hide",
+    "_ghost_cursor_is_ready",
+    "_ghost_cursor_move_to",
+    "_ghost_cursor_move_to_current_target",
+    "_ghost_cursor_move_to_target",
+    "_ghost_cursor_move_to_target_session",
+    "_ghost_cursor_multi_session_enabled",
+    "_ghost_cursor_remove_session",
+    "_ghost_cursor_request_session",
+    "_ghost_cursor_session_turn_ended",
+    "_ghost_cursor_set_capture",
+    "_ghost_cursor_set_enabled",
+    "_ghost_cursor_set_multi_session_enabled",
+    "_ghost_cursor_set_request_session",
+    "_ghost_cursor_show_focus_rect",
+    "_ghost_cursor_update_badge",
+    "_ghost_cursor_window_id",
+    "_ghost_ensure_nsapp",
+    "_napi_register_module_v1",
+    "_node_api_module_get_api_version_v1",
+    "_pip_begin_turn",
+    "_pip_clear_dismissed",
+    "_pip_freeze_group",
+    "_pip_get_lead_target",
+    "_pip_is_dismissed",
+    "_pip_is_interaction_ready",
+    "_pip_is_running",
+    "_pip_prepare_synthetic_pointer_down",
+    "_pip_set_active_group",
+    "_pip_set_enabled",
+    "_pip_stack_count",
+    "_pip_start",
+    "_pip_stop",
+    "_pip_stop_target",
+    "_pip_task_completed"
+  ],
+  "sections": [
+    {
+      "segname": "__TEXT",
+      "sectname": "__text",
+      "flags": "0x80000400"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__stubs",
+      "flags": "0x80000408"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__stub_helper",
+      "flags": "0x80000400"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__objc_stubs",
+      "flags": "0x80000400"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__objc_methlist",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__gcc_except_tab",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__const",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__objc_classname",
+      "flags": "0x00000002"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__objc_methname",
+      "flags": "0x00000002"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__objc_methtype",
+      "flags": "0x00000002"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__cstring",
+      "flags": "0x00000002"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__ustring",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__oslogstring",
+      "flags": "0x00000002"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__unwind_info",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__TEXT",
+      "sectname": "__eh_frame",
+      "flags": "0x6800000b"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__got",
+      "flags": "0x00000006"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__mod_init_func",
+      "flags": "0x00000009"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__const",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__cfstring",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_classlist",
+      "flags": "0x10000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_protolist",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_imageinfo",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_intobj",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_doubleobj",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_arraydata",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA_CONST",
+      "sectname": "__objc_arrayobj",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__la_symbol_ptr",
+      "flags": "0x00000007"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_const",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_selrefs",
+      "flags": "0x10000005"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_classrefs",
+      "flags": "0x10000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_superrefs",
+      "flags": "0x10000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_ivar",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__objc_data",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__data",
+      "flags": "0x00000000"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__thread_vars",
+      "flags": "0x00000013"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__thread_bss",
+      "flags": "0x00000012"
+    },
+    {
+      "segname": "__DATA",
+      "sectname": "__bss",
+      "flags": "0x00000001"
+    }
+  ],
+  "info": {
+    "functionStartsCount": 1146,
+    "headerFlags": "0x00818085"
+  }
+}

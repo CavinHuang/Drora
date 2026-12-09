@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // mac 发射契约验收（R10 认证模型换代版，2026-11-10）。
-// 用法：node test/mac-launch-contract.mjs [helper.app]
+// 用法：node test/mac-launch-contract.mjs [helper.app] [--require-full-coverage]
 //   缺省 helper = packages/zcode-cua-helper/dist-cua-helper 自建产物。
+// 退出码（S1，spec §十.1）：没执行的段（E2E 段 C/F/H、opt-in 的 G、services dist 缺失的 D）计入
+//   coverageGaps 并落盘；--require-full-coverage / CUA_REQUIRE_FULL_COVERAGE=1 时遇跳过非零。
 // 官方 0.6.5 契约（SEA 逐字证据）：producer 零 token（token 族 0 出现）、
 // LS 发射向量 buildHelperOpenArgs 无 token 参数、helper 无 token 门、
 // authenticate=身份声明（client_type/workspace/session），presentation 角色
@@ -31,6 +33,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { finishCoverage } from "./coverage-summary.mjs";
 import { HELPER_BUNDLE_ID, DEV_CUA_HELPER_BUNDLE_ID } from "@drora/drora-cua/broker/helperConstants";
 
 const packageRoot = new URL("..", import.meta.url).pathname;
@@ -309,6 +312,9 @@ if (runE2E) {
     process.kill(helperPid);
     setTimeout(() => { try { process.kill(helperPid, 9); } catch {} }, 2000);
     await new Promise((r) => setTimeout(r, 500));
+  } else {
+    skipped.push("G. real LaunchServices open (opt-in: MAC_LAUNCH_CONTRACT_OPEN=1)");
+    console.log("SKIPPED G. real LaunchServices open（opt-in，未设 MAC_LAUNCH_CONTRACT_OPEN=1）");
   }
 
   child.kill();
@@ -316,7 +322,13 @@ if (runE2E) {
   child.stdout.destroy();
   child.stderr.destroy();
   await new Promise((r) => setTimeout(r, 300));
-  console.log(existsSync(exitLogPath) ? "   exit-log file written" : "   exit-log not yet flushed (non-fatal)");
+  if (existsSync(exitLogPath)) {
+    console.log("   exit-log file written");
+  } else {
+    // 以前只记「non-fatal」：exit-log 是否落盘这条断言实际没有成立，现在计为未验证段。
+    skipped.push("C. exit-log flush (file not written before teardown)");
+    console.log("SKIPPED C. exit-log flush（收尾前未见 exit-log 文件，该断言未验证）");
+  }
 } else {
   const reason =
     process.env.MAC_LAUNCH_CONTRACT_E2E === "0"
@@ -351,18 +363,9 @@ if (services?.buildCuaProductHelperAgentEnv) {
 }
 
 rmSync(home, { recursive: true, force: true });
-const requireFullCoverage =
-  process.argv.includes("--require-full-coverage") ||
-  process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
 console.log(
-  `\nSUMMARY mac-launch-contract: skipped=${skipped.length} coverageGaps=${skipped.length}`,
+  skipped.length === 0
+    ? "\nmac 发射契约验收通过 ✓（R10 认证模型换代版）"
+    : `\nmac 发射契约验收 PARTIAL：${skipped.length} 段未执行（R10 认证模型换代版）`,
 );
-if (requireFullCoverage && skipped.length > 0) {
-  console.error(`FAIL mac-launch-contract: strict mode rejects ${skipped.length} skipped segment(s)`);
-  process.exit(1);
-}
-console.log(
-  skipped.length > 0
-    ? `\nmac 发射契约验收 PARTIAL（${skipped.length} skipped；R10 认证模型换代版）`
-    : "\nmac 发射契约验收通过 ✓（R10 认证模型换代版）",
-);
+process.exit(finishCoverage({ tool: "mac-launch-contract", skipped }));

@@ -72,7 +72,15 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { compareMatrixReports, readMatrixCatalog } from "../native/reverse/parity-native-matrix.mjs";
+import { classifyOfficialFile } from "../../zcode-cua/tools/official-reference.mjs";
+import { WIN97_SPECS } from "../native/reverse/probe-matrix-win97.mjs";
 import { resolveElectronHost } from "../native/reverse/parity/win-parity-engine.mjs";
+import {
+  FULL_CATALOG_SIZE,
+  READ_ONLY_CATALOG_SIZE,
+  uipiCatalogKey,
+} from "../native/reverse/parity/win-parity-isolated-results.mjs";
 
 const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(TOOLS_DIR, "..");
@@ -97,6 +105,12 @@ const DEFAULT_OUT_ROOT = path.join(REVERSE_DIR, "out", "verify-win-alignment");
 const SUMMARY_FILE = "summary.json";
 const WIN97_EXPORTS = 97;
 const BROKER_METHODS = 23;
+const STARTUP_MIN_KEYS = 30; // 交互桌面 §13.8 的 30 个键；Session 0 与 High IL 各有独立目录。
+// parity 的目录大小取自工具自身的目录常量（与目录同处维护的单一出处）；只读对照的行数随 UIPI 模式变化。
+// 证据门按行首独立重数 MATCH / DIFF / SKIP，再与目录大小对账：少了是有检查项没跑到，多了是目录没跟上。
+const parityCatalogSize = (stepId, env = process.env) =>
+  stepId === "parity-native" ? READ_ONLY_CATALOG_SIZE[uipiCatalogKey(env)] : FULL_CATALOG_SIZE;
+const PARITY_MATRIX_CELLS = 123;
 const OUTPUT_CAP_BYTES = 64 * 1024 * 1024;
 
 // 域号取自蓝图 §5.3；域 0 是真机上下文里的静态门禁复核（清单 ①），不计入 9 域。
@@ -149,7 +163,7 @@ const HELP = `用法: node verify-win-alignment.mjs [选项]
   --settle-seconds <n>         段间等待残留探针进程退出的上限（缺省 30）
   --no-desktop-reset           关闭段间夹具清理（只结束本次运行新出现的探针 / 记事本 / 设置进程与新开的资源管理器窗口）
   --no-fixtures                不为 win97 拉起夹具窗口（记事本 / 最小化窗口 / 资源管理器窗口）
-  --require-full-coverage      win97（含用例级 / 步级 SKIPPED、夹具遮挡）或 W12–W16 探针出现 SKIPPED 时判失败
+  --require-full-coverage      掩码、SKIPPED 与夹具等覆盖缺口判失败
   --only <regex>               只跑 id 命中正则的真机步骤
 `;
 
@@ -403,6 +417,8 @@ function describeInputs(inputs, archs) {
       origSha256: digest(input.orig),
       origHelper: input.origHelper ?? null,
       origHelperSha256: digest(input.origHelper),
+      origPinned: input.orig ? officialReferenceProblems(arch, { orig: input.orig }) === "" : null,
+      origHelperPinned: input.origHelper ? officialReferenceProblems(arch, { origHelper: input.origHelper }) === "" : null,
       electron: input.electron,
       electronExplicit: input.electronExplicit,
       electronMachine: fs.existsSync(input.electron) ? formatMachine(readPeMachine(input.electron)) : null,
@@ -467,6 +483,21 @@ function lastOutputLine(run) {
   return lines.length > 0 ? lines[lines.length - 1] : "";
 }
 
+// 官方参照的钉版核对：addon 与 helper 分别对登记表（packages/zcode-cua/tools/official-reference.mjs）。
+// 全部钉版返回空串，否则返回问题清单。
+export function officialReferenceProblems(arch, input) {
+  const problems = [];
+  if (input.orig) {
+    const addon = classifyOfficialFile(arch === "x64" ? "winAddonX64" : "winAddonArm64", input.orig);
+    if (addon.status !== "pinned") problems.push(addon.problem);
+  }
+  if (input.origHelper) {
+    const helper = classifyOfficialFile("windowsHelper", input.origHelper);
+    if (helper.status !== "pinned") problems.push(helper.problem);
+  }
+  return problems.join("；");
+}
+
 function peStrictCheck(arch, input) {
   const check = {
     id: `pe-strict.${arch}`,
@@ -487,6 +518,14 @@ function peStrictCheck(arch, input) {
   const machine = readPeMachine(input.rebuilt);
   if (machine !== PE_MACHINE[arch]) {
     check.detail = `PE Machine ${formatMachine(machine)} 与架构 ${arch} 不符（预期 0x${PE_MACHINE[arch].toString(16)}）`;
+    return check;
+  }
+  // 官方参照必须钉版：给了参照却不是登记的官方 4.0.0 那一份时，对它做逐项比对得出的结论不成立——
+  // 直接判失败，不拿它当基准（修复前只把官方件哈希记进报告，不核对）。
+  const unpinned = officialReferenceProblems(arch, input);
+  if (unpinned) {
+    check.detail = `官方参照未钉版：${unpinned}`;
+    check.hint = "换回官方 4.0.0 的参照件（--orig-x64 / --orig-arm64 / --orig-helper-*），或去掉参数改用仓内 baseline";
     return check;
   }
   const args = ["--addon", input.rebuilt, "--arch", arch, "--strict", "--json"];
@@ -910,7 +949,21 @@ ConvertTo-Json -Compress -InputObject @($p | ForEach-Object { @{ pid = [int64]$_
 }
 
 function querySessionId() {
-  return Number(runPowerShell("[Console]::Out.Write([string](Get-Process -Id $PID).SessionId)"));
+  return runPowerShell("[Console]::Out.Write([string](Get-Process -Id $PID).SessionId)");
+}
+
+export function checkDesktopSession(read = querySessionId) {
+  try {
+    const text = read();
+    const sessionId = Number(text);
+    if (!/^\d+$/u.test(text) || !Number.isSafeInteger(sessionId)) throw new Error("未返回有效整数");
+    const problem = sessionId === 0
+      ? "当前处于 Session 0（无交互桌面）：真机段需要交互会话；Session 0 的启动态对照由 run-win-privileged-matrix.ps1 负责"
+      : null;
+    return { sessionId, problem };
+  } catch (err) {
+    return { sessionId: null, problem: `无法确认交互桌面会话号（${err.message}）` };
+  }
 }
 
 /** 驱动进程自身及其全部祖先：它们的命令行同样含本工具路径，绝不能被 settle 结束。 */
@@ -1323,10 +1376,25 @@ export function buildLivePlan(arch, input, options) {
       fixturesUp: true,
       fixturesDown: true,
     },
-    // parity-native-matrix.mjs 会在 reverse 目录落 .matrix-a/b.json 临时文件，要求仓库树可写。
-    parity("parity-native", "只读能力对照（57 项）", "parity-native.mjs", "parity"),
+    parity(
+      "parity-native",
+      `只读能力对照（目录 ${READ_ONLY_CATALOG_SIZE.default} 项；UIPI high / medium 模式 ${READ_ONLY_CATALOG_SIZE.high} / ${READ_ONLY_CATALOG_SIZE.medium} 项）`,
+      "parity-native.mjs",
+      "parity",
+    ),
+    parity("parity-native-full", `写路径对照（目录 ${FULL_CATALOG_SIZE} 项）`, "parity-native-full.mjs", "parity"),
     parity("parity-native-full", "写路径对照", "parity-native-full.mjs", "parity"),
-    parity("parity-native-matrix", "输入×输出矩阵（123 格）", "parity-native-matrix.mjs", "parity-matrix"),
+    {
+      id: "parity-native-matrix",
+      domain: 2,
+      title: "输入×输出矩阵（123 格）",
+      kind: "parity-matrix",
+      tool: reversePath("probe-matrix.mjs"),
+      args: [input.orig, report("parity-matrix-official")],
+      rebuiltArgs: [input.rebuilt, report("parity-matrix-rebuilt")],
+      report: report("parity-matrix-official"),
+      rebuiltReport: report("parity-matrix-rebuilt"),
+    },
     probe("capture-composite-w12", 1, "截图与复合截图", "probe-win-capture-composite.mjs"),
     probe("clipboard-multiformat-w13", 6, "多格式剪贴板与 ProvidedPaste", "probe-win-clipboard-multiformat.mjs"),
     probe("surface-host-matrix-w14a", 3, "Surface 归属与 54 格宿主矩阵", "probe-win-surface-host-matrix.mjs"),
@@ -1439,6 +1507,79 @@ export function scanProbeSkippedChecks(report) {
   return { rows: rows.length, count: ids.length, ids };
 }
 
+function matrixEvidence(step, official) {
+  const rebuilt = readJsonQuiet(step.rebuiltReport ?? "");
+  if (!official || !rebuilt) return {};
+  try {
+    // 独立对拍入口会清理临时报告，统一验收器保留双侧输入并复用同一目录与逐格比较器。
+    const catalog = readMatrixCatalog(fs.readFileSync(step.tool, "utf8"));
+    const { cells, expected, diffs, exitCode } = compareMatrixReports(official, rebuilt, catalog);
+    return { cells, expectedCells: expected, diff: diffs.length, matrixComplete: exitCode === 0 };
+  } catch {
+    return {};
+  }
+}
+
+function hasWin97Observation(result, expect) {
+  switch (result?.kind) {
+    case "sync_return":
+    case "promise_resolved":
+      return Object.hasOwn(result, "value");
+    case "sync_throw":
+    case "promise_rejected":
+      return Object.hasOwn(result, "thrown");
+    case "promise_pending":
+      return expect?.kind === "promise_pending";
+    default:
+      return false;
+  }
+}
+
+function win97CoverageRows(report) {
+  if (!Array.isArray(report.functions)) return {};
+  const functions = report.functions;
+  const cases = functions.flatMap((fn) => fn?.cases ?? []);
+  const steps = cases.flatMap((tc) => tc?.steps ?? []);
+  const masked = steps.reduce((n, step) => n + (Array.isArray(step?.masks) ? step.masks.length : 0), 0);
+  const unchecked = cases.reduce((n, tc) => n + (Array.isArray(tc?.unchecked) ? tc.unchecked.length : 0), 0);
+  const byName = new Map(functions.map((fn) => [fn?.name, fn]));
+  const catalogueComplete = WIN97_SPECS.every((spec) => {
+    const rows = byName.get(spec.name)?.cases;
+    return Array.isArray(rows) && rows.length === spec.cases.length && spec.cases.every((tc, i) => {
+      const row = rows[i];
+      const expectedSteps = tc.steps ?? [tc];
+      return row?.label === tc.label && Array.isArray(row.steps) && row.steps.length === expectedSteps.length &&
+        expectedSteps.every((step, j) => {
+          const detail = row.steps[j];
+          const expect = step.expect ?? tc.singleExpect;
+          const observed = detail?.observations;
+          return detail?.method === (step.method ?? spec.name) &&
+            ["MATCH", "DIFF", "SKIPPED"].includes(detail.status) &&
+            Array.isArray(detail.masks) && detail.masks.every((mask) => typeof mask?.path === "string" &&
+              typeof mask.reason === "string" && mask.reason.length > 0 &&
+              Object.hasOwn(mask, "official") && Object.hasOwn(mask, "rebuilt")) &&
+            typeof observed?.official?.kind === "string" && typeof observed?.rebuilt?.kind === "string" &&
+            (!expect || [detail.expect?.official, detail.expect?.rebuilt].every((item) =>
+              item && (typeof item.pass === "boolean" || (item.pass === null && item.skipped === true)))) &&
+            (detail.status !== "MATCH" || (
+              hasWin97Observation(observed.official, expect) && hasWin97Observation(observed.rebuilt, expect) &&
+              (!expect || (detail.expect.official.pass === true && detail.expect.rebuilt.pass === true))
+            ));
+        });
+    });
+  });
+  const anyDiff = [...functions, ...cases, ...steps].some((row) => row?.match === false || row?.status === "DIFF");
+  return {
+    masked,
+    unchecked,
+    caseRowsSkipped: cases.filter((tc) => tc?.skipped || tc?.status === "SKIPPED").length,
+    stepRowsSkipped: steps.filter((step) => step?.skipped || step?.status === "SKIPPED").length,
+    rowsComplete: functions.length === WIN97_EXPORTS && byName.size === WIN97_EXPORTS &&
+      report.mode === "diff" && catalogueComplete && !anyDiff &&
+      cases.length === report.summary.cases && steps.length === report.summary.steps,
+  };
+}
+
 /** 从步骤输出与落盘报告里提取可读指标。各工具的退出码已表达通过与否，这里只为验收表与 summary.json 取数。 */
 export function extractMetrics(step, run) {
   const metrics = {};
@@ -1483,19 +1624,24 @@ export function extractMetrics(step, run) {
         metrics.stepsExecuted = summary.stepsExecuted;
         metrics.stepsSkipped = summary.stepsSkipped;
         metrics.skippedByReason = win97SkippedByReason(report);
+        const rows = win97CoverageRows(report);
+        metrics.caseRowsSkipped = rows.caseRowsSkipped;
+        metrics.stepRowsSkipped = rows.stepRowsSkipped;
+        metrics.masked = rows.masked;
+        metrics.unchecked = rows.unchecked;
+        metrics.rowsComplete = report.probeSchemaVersion === 3 && rows.rowsComplete === true &&
+          summary.masked === rows.masked && summary.unchecked === rows.unchecked;
       }
       break;
     }
     case "parity": {
       metrics.match = countLines(run.stdout, /^MATCH\s/gm);
       metrics.diff = countLines(run.stdout, /^DIFF\s/gm);
+      metrics.skipped = countLines(run.stdout, /^SKIP(?:PED)?\s/gm);
       break;
     }
     case "parity-matrix": {
-      const diff = text.match(/结构差异\s*(\d+)/u);
-      const cells = text.match(/\((\d+)\s*格/u);
-      if (diff) metrics.diff = Number(diff[1]);
-      if (cells) metrics.cells = Number(cells[1]);
+      Object.assign(metrics, matrixEvidence(step, report));
       break;
     }
     case "probe": {
@@ -1524,6 +1670,13 @@ export function extractMetrics(step, run) {
         metrics.keysEqual = summary.keysEqual;
         metrics.keysCompared = summary.keysCompared;
         metrics.effectiveCompared = summary.effectiveCompared;
+        const rows = Array.isArray(report.rows) ? report.rows : [];
+        metrics.bothSkipped = Math.max(summary.bothSkipped ?? 0, rows.filter((row) => row?.skipped || row?.status === "SKIPPED").length);
+        metrics.startupRowsOk = rows.length === summary.keysCompared && new Set(rows.map((row) => row?.key)).size === rows.length &&
+          rows.every((row) => typeof row?.key === "string" && (row.match === true || row.match === false || row.skipped === true)) &&
+          rows.filter((row) => row.match === true).length === summary.keysEqual &&
+          rows.filter((row) => row.match === false).length === summary.realDiffs &&
+          summary.bothSkipped === metrics.bothSkipped;
         metrics.realDiffs = summary.realDiffs;
         metrics.compareOk = summary.compareOk;
         metrics.session = summary.ours?.session ?? null;
@@ -1555,6 +1708,7 @@ export function extractMetrics(step, run) {
         const parsed = readJsonText(m[1]);
         if (parsed) {
           metrics.pass = parsed.pass === true;
+          metrics.exitCode = parsed.exitCode;
           metrics.steps = Array.isArray(parsed.steps) ? parsed.steps.length : undefined;
         }
       }
@@ -1590,10 +1744,11 @@ export function summaryText(result) {
       const skippedSteps = m.stepsSkipped > 0 ? `（步跳过 ${m.stepsSkipped}）` : "";
       // 报告没有用例级 / 步级执行汇总（旧格式）时如实写明，不能显示得像「全部执行」
       const noSummary = win97CaseSummaryMissing(m).length > 0 ? "·无执行汇总" : "";
-      return `${m.match}/${m.total} MATCH·${m.diff} DIFF·${m.skipped} SKIPPED${cases}${skippedCases}${skippedSteps}${noSummary}`;
+      const masked = Number.isInteger(m.masked) ? `·掩码 ${m.masked}` : "";
+      return `${m.match}/${m.total} MATCH·${m.diff} DIFF·${m.skipped} SKIPPED${cases}${skippedCases}${skippedSteps}${noSummary}${masked}`;
     }
     case "parity":
-      return `${m.match} MATCH·${m.diff} DIFF`;
+      return `${m.match} MATCH·${m.diff} DIFF·${m.skipped} SKIP`;
     case "parity-matrix":
       return Number.isInteger(m.diff) ? `结构差异 ${m.diff}${Number.isInteger(m.cells) ? `（${m.cells} 格）` : ""}` : null;
     case "probe":
@@ -1601,7 +1756,7 @@ export function summaryText(result) {
         ? `${m.pass}/${m.scenarios} 场景·${m.checksPass}/${m.checksTotal} checks·${m.skipped} SKIPPED${m.skippedChecks > 0 ? `·${m.skippedChecks} 项检查 SKIPPED` : ""}`
         : null;
     case "startup-compare":
-      return Number.isInteger(m.keysEqual) ? `${m.keysEqual}/${m.keysCompared} keys·REAL DIFF ${m.realDiffs}` : null;
+      return Number.isInteger(m.keysEqual) ? `${m.keysEqual}/${m.keysCompared} keys·REAL DIFF ${m.realDiffs}·${m.bothSkipped} SKIPPED` : null;
     case "startup-single":
       return null;
     case "env-cleanup":
@@ -1645,8 +1800,8 @@ export function coverageGaps(result) {
   const gaps = [];
   if (result.kind === "win97") {
     if (m.skipped > 0) gaps.push(`${m.match}/${m.total} MATCH，${m.skipped} 个导出两侧同跳过（SKIPPED）`);
-    const casesSkipped = Number.isInteger(m.casesSkipped) ? m.casesSkipped : 0;
-    const stepsSkipped = Number.isInteger(m.stepsSkipped) ? m.stepsSkipped : 0;
+    const casesSkipped = Math.max(m.casesSkipped ?? 0, m.caseRowsSkipped ?? 0);
+    const stepsSkipped = Math.max(m.stepsSkipped ?? 0, m.stepRowsSkipped ?? 0);
     const parts = [];
     if (casesSkipped > 0) {
       const by = m.skippedByReason ?? {};
@@ -1658,6 +1813,8 @@ export function coverageGaps(result) {
     }
     if (stepsSkipped > 0) parts.push(`win97 步级 SKIPPED ${stepsSkipped}/${m.stepsTotal ?? "?"}（已执行 ${m.stepsExecuted ?? "?"}）`);
     if (parts.length > 0) gaps.push(parts.join("；"));
+    if (m.masked > 0) gaps.push(`win97 有 ${m.masked} 项掩码实际生效，未逐值判定`);
+    if (m.unchecked > 0) gaps.push(`win97 有 ${m.unchecked} 侧跨步判据未执行`);
     // fail-closed：汇总字段缺失时无法证明用例全部执行，按证据缺失计缺口（带 --require-full-coverage 即判失败）
     const missing = win97CaseSummaryMissing(m);
     if (missing.length > 0) {
@@ -1690,6 +1847,10 @@ export function coverageGaps(result) {
           `依赖真实记事本元素的用例无从执行、不记 MATCH`,
       );
     }
+  }
+  if (result.kind === "parity" && m.skipped > 0) gaps.push(`parity 有 ${m.skipped} 项 SKIP`);
+  if (result.kind === "startup-compare" && m.bothSkipped > 0) {
+    gaps.push(`启动态有 ${m.bothSkipped} 键两侧同为 SKIPPED`);
   }
   if (result.kind === "probe") {
     const skippedChecks = Number.isInteger(m.skippedChecks) ? m.skippedChecks : 0;
@@ -1747,16 +1908,28 @@ export function evidenceProblem(step, run, metrics, report) {
       return need(Number.isInteger(metrics.exports) && metrics.exports === metrics.expected, "导出面统计行");
     case "win97":
       return need(
-        Number.isInteger(metrics.match) && metrics.match + metrics.diff + metrics.skipped === metrics.total,
-        "win97 报告 summary",
+        metrics.total === WIN97_EXPORTS && metrics.diff === 0 &&
+        Number.isInteger(metrics.match) && Number.isInteger(metrics.skipped) && metrics.match + metrics.skipped === WIN97_EXPORTS &&
+        metrics.casesExecuted > 0 && metrics.casesExecuted + metrics.casesSkipped === metrics.casesTotal &&
+        metrics.stepsExecuted + metrics.stepsSkipped === metrics.stepsTotal &&
+        metrics.rowsComplete === true && metrics.casesSkipped === metrics.caseRowsSkipped && metrics.stepsSkipped === metrics.stepRowsSkipped,
+        "win97 报告 summary 与完整观测和掩码明细",
       );
     case "parity":
+      // 目录大小按该步骤实际运行时的环境取（UIPI 模式来自环境变量）。
+      const catalog = parityCatalogSize(step.id, { ...process.env, ...step.env });
       return need(
-        Number.isInteger(metrics.match) && Number.isInteger(metrics.diff) && metrics.match + metrics.diff > 0,
-        "MATCH / DIFF 统计行",
+        Number.isInteger(metrics.match) && metrics.match > 0 && metrics.diff === 0 &&
+        Number.isInteger(metrics.skipped) &&
+        metrics.match + metrics.diff + metrics.skipped === catalog,
+        `MATCH / DIFF / SKIP 统计行（目录 ${catalog} 项）`,
       );
     case "parity-matrix":
-      return need(Number.isInteger(metrics.diff) && Number.isInteger(metrics.cells), "矩阵结构差异统计行");
+      return need(
+        metrics.diff === 0 && metrics.matrixComplete === true &&
+        metrics.cells === PARITY_MATRIX_CELLS && metrics.expectedCells === PARITY_MATRIX_CELLS,
+        `矩阵双侧 JSON 明细（目录 ${PARITY_MATRIX_CELLS} 格）`,
+      );
     case "probe": {
       const summaryProblem = need(
         Number.isInteger(metrics.scenarios) && metrics.fail === 0 && metrics.checksTotal > 0,
@@ -1773,7 +1946,9 @@ export function evidenceProblem(step, run, metrics, report) {
       return need(Boolean(report?.calls), "启动态单侧报告（calls）");
     case "startup-compare":
       return need(
-        Number.isInteger(metrics.keysEqual) && metrics.compareOk === true && metrics.realDiffs === 0,
+        metrics.startupRowsOk === true && metrics.compareOk === true && metrics.realDiffs === 0 &&
+        Number.isInteger(metrics.keysEqual) && metrics.keysEqual >= STARTUP_MIN_KEYS &&
+        metrics.effectiveCompared === metrics.keysEqual && metrics.keysEqual + metrics.bothSkipped === metrics.keysCompared,
         "启动态对照报告 summary",
       );
     case "env-cleanup":
@@ -1782,16 +1957,20 @@ export function evidenceProblem(step, run, metrics, report) {
         "env-cleanup 报告（ours 轮次）",
       );
     case "broker": {
-      const rowsOk = !Number.isInteger(metrics.rows) || metrics.rows === BROKER_METHODS;
+      const rows = report?.rows;
+      const rowsOk = Array.isArray(rows) && rows.length === BROKER_METHODS &&
+        new Set(rows.map((row) => row?.method)).size === BROKER_METHODS &&
+        rows.every((row) => typeof row?.method === "string" && row.method.length > 0 && typeof row.match === "boolean") &&
+        rows.filter((row) => row.match).length === metrics.match && rows.filter((row) => !row.match).length === metrics.diff;
       return need(
         Number.isInteger(metrics.match) && metrics.diff === 0 && metrics.match === BROKER_METHODS && rowsOk,
         `broker 端到端报告（应为 ${BROKER_METHODS}/${BROKER_METHODS} MATCH 且明细行数一致）`,
       );
     }
     case "e2e-fork":
-      return need(metrics.pass === true, "fork 链的 __E2E_JSON__ 通过标记");
+      return need(metrics.pass === true && metrics.exitCode === 0, "fork 链的 __E2E_JSON__ 通过标记与 exitCode=0");
     default:
-      return `未知步骤 kind=${String(kind)} 缺少证据门（fail-closed）`;
+      return `未知步骤 kind=${String(step.kind)} 缺少证据门（fail-closed）`;
   }
 }
 
@@ -1822,14 +2001,29 @@ async function executeStep(step, arch, ctx, seq) {
   }
   if (beforeActions.length > 0) log(`  段前处理：${beforeActions.join("；")}`);
   const logPath = path.join(ctx.archOutDir, `${String(seq).padStart(2, "0")}-${step.id}.log`);
-  const commandLine = [ctx.electron, step.tool, ...step.args].join(" ");
-  // 步骤脚本本身不是可执行文件：一律以该架构的 Electron 宿主拉起（ELECTRON_RUN_AS_NODE=1），
-  // 脚本作 argv[1]。parity-native* / 接口校验会在进程内直接 require 两个 addon，宿主架构必须等于产物架构。
-  const run = await runProcess(ctx.electron, [step.tool, ...step.args], {
-    cwd: step.cwd ?? PACKAGE_ROOT,
-    env: baseEnv(step.env ?? {}),
-    timeoutMs: ctx.stepTimeoutMs,
-  });
+  const cwd = step.cwd ?? PACKAGE_ROOT;
+  const notepadPid = ctx.fixtures.last?.onTop && ctx.fixtures.last.topPid;
+  const args = step.kind === "win97" && ctx.fixtures.pids.has(notepadPid)
+    ? [...step.args, "--fixture-notepad-pid", String(notepadPid)] : step.args;
+  const commands = step.rebuiltArgs ? [args, step.rebuiltArgs] : [args];
+  const commandLine = commands.map((argv) => [ctx.electron, step.tool, ...argv].join(" ")).join("\n");
+  // 两侧顺序采同一套桌面夹具；报告路径分开。任一宿主失败即停止该步骤。
+  let run;
+  for (const argv of commands) {
+    const next = await runProcess(ctx.electron, [step.tool, ...argv], {
+      cwd,
+      env: baseEnv(step.env ?? {}),
+      timeoutMs: ctx.stepTimeoutMs,
+    });
+    run = run ? {
+      ...next,
+      stdout: `${run.stdout}\n${next.stdout}`,
+      stderr: `${run.stderr}\n${next.stderr}`,
+      durationMs: run.durationMs + next.durationMs,
+      truncatedBytes: run.truncatedBytes + next.truncatedBytes,
+    } : next;
+    if (run.status !== 0 || run.timedOut || run.spawnError) break;
+  }
   const afterActions = [];
   if (step.fixturesDown) afterActions.push(...fixturesDown(ctx));
   fs.writeFileSync(
@@ -1838,7 +2032,7 @@ async function executeStep(step, arch, ctx, seq) {
       `# verify-win-alignment 真机步骤日志`,
       `arch=${arch} domain=${step.domain} id=${step.id}`,
       `command=${commandLine}`,
-      `cwd=${step.cwd ?? PACKAGE_ROOT}`,
+      `cwd=${cwd}`,
       `env=${JSON.stringify(step.env ?? {})}`,
       `exit=${run.status} timedOut=${run.timedOut} durationMs=${run.durationMs}`,
       ``,
@@ -1884,9 +2078,10 @@ async function executeStep(step, arch, ctx, seq) {
     env: step.env ?? {},
     log: logPath,
     report: step.report ?? null,
+    ...(step.rebuiltReport ? { rebuiltReport: step.rebuiltReport } : {}),
     metrics,
     // executeStep 的实际调用路径：夹具诊断（遮挡 / 记事本缺失）只对 win97 计缺口（判定集中在 stepCoverageGaps，回归测试直接覆盖）。
-    coverageGaps: ok ? stepCoverageGaps(step, metrics, fixtureDiagnostic) : [],
+    coverageGaps: stepCoverageGaps(step, metrics, fixtureDiagnostic),
     needsSamplePoint: step.kind === "win97",
     // 依赖记事本采样点的步骤在夹具就位后仍被遮挡（occluded）、或记事本窗口没出现（missing: "notepad"）时为结构化诊断
     // （否则 null）；summary.json 据此显式标出。
@@ -2076,7 +2271,10 @@ function writeJson(file, value) {
 
 function describePlan(plan, arch) {
   console.log(`\n[${arch}] 真机计划（${plan.length} 步，仅列出不执行）:`);
-  for (const step of plan) console.log(`  域 ${step.domain}  ${pad(step.id, 36)} ${step.tool} ${step.args.join(" ")}`);
+  for (const step of plan) {
+    console.log(`  域 ${step.domain}  ${pad(step.id, 36)} ${step.tool} ${step.args.join(" ")}`);
+    if (step.rebuiltArgs) console.log(`  域 ${step.domain}  ${pad(step.id, 36)} ${step.tool} ${step.rebuiltArgs.join(" ")}`);
+  }
 }
 
 /**
@@ -2133,15 +2331,9 @@ function preflightLive(inputs, archs, opts = {}) {
       );
     }
   }
-  let sessionId = null;
-  try {
-    sessionId = querySessionId();
-  } catch (err) {
-    warnings.push(`无法查询会话号（${err.message}），跳过 Session 1 判定`);
-  }
-  if (sessionId === 0) {
-    fatal.push("当前处于 Session 0（无交互桌面）：真机段需要 Session 1；Session 0 的启动态对照由 run-win-privileged-matrix.ps1 负责");
-  }
+  // 查询不到真实会话号时无法证明在交互桌面，预检必须阻断。
+  const { sessionId, problem } = checkDesktopSession();
+  if (problem) fatal.push(problem);
   for (const arch of archs) {
     const input = inputs[arch];
     if (!input.rebuiltExists) fatal.push(`[${arch}] 待测产物不存在: ${input.rebuilt}`);
@@ -2149,6 +2341,14 @@ function preflightLive(inputs, archs, opts = {}) {
       fatal.push(`[${arch}] 待测产物 PE Machine ${formatMachine(readPeMachine(input.rebuilt))} 与架构不符`);
     }
     if (!input.orig) fatal.push(`[${arch}] 缺官方参照物: 请传 --orig-${arch} <官方 ax_native.node>（声明路径 ${input.origDeclared ?? "无"}）`);
+    else if (input.rebuiltExists) {
+      const official = fs.statSync(input.orig, { bigint: true });
+      const rebuilt = fs.statSync(input.rebuilt, { bigint: true });
+      // 统一验收直接采双侧矩阵，必须和独立入口一样拒绝同一份产物自比。
+      if (official.dev === rebuilt.dev && official.ino === rebuilt.ino) {
+        fatal.push(`[${arch}] 官方参照物与待测产物指向同一份文件`);
+      }
+    }
     if (!fs.existsSync(input.electron)) {
       fatal.push(`[${arch}] 宿主可执行文件不存在: ${input.electron}`);
     } else {
@@ -2161,6 +2361,18 @@ function preflightLive(inputs, archs, opts = {}) {
     }
   }
   return { fatal, warnings, sessionId };
+}
+
+function reserveOutputDir(explicit, stamp) {
+  if (!explicit) {
+    fs.mkdirSync(DEFAULT_OUT_ROOT, { recursive: true });
+    return fs.mkdtempSync(path.join(DEFAULT_OUT_ROOT, `${stamp}-`));
+  }
+  fs.mkdirSync(explicit, { recursive: true });
+  if (fs.readdirSync(explicit).length > 0) throw new UsageError(`输出目录非空（已有结果或其他文件）：${explicit}，请指定新的 --out`);
+  // 独占标记在报告产生前占位，同一目录的并行重跑也不能覆盖首次结果。
+  fs.writeFileSync(path.join(explicit, ".verify-win-alignment"), "", { flag: "wx" });
+  return explicit;
 }
 
 async function main() {
@@ -2182,7 +2394,10 @@ async function main() {
   const inputs = resolveInputs(opts, archs);
   const liveEnabled = opts.live && !opts.dryRun;
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-  const outDir = opts.out ?? path.join(DEFAULT_OUT_ROOT, stamp);
+  const outDir = opts.dryRun
+    ? opts.out ?? path.join(DEFAULT_OUT_ROOT, stamp)
+    : reserveOutputDir(opts.out, stamp);
+  opts.out = outDir;
   const summary = {
     schemaVersion: 1,
     tool: "verify-win-alignment",

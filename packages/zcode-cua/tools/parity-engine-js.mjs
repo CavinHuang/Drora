@@ -23,6 +23,12 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { coverageSummary as summarizeCoverage, fullCoverage } from "../../zcode-cua-helper/native/reverse/parity/parity-coverage.mjs";
+
+export function coverageSummary(counts, argv, env) {
+  return summarizeCoverage("parity-engine-js", counts, fullCoverage(argv, env));
+}
+
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(packageRoot, "package.json"));
 const esbuild = require("esbuild");
@@ -67,6 +73,7 @@ function parseArgs(argv) {
   const args = { hunks: [], maxHunks: 40, hunkWidth: 1200, minBlock: 4 };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
+    if (a === "--require-full-coverage") continue;
     if (a === "--update-baseline") args.updateBaseline = true;
     else if (a === "--json") args.json = argv[++i];
     else if (a === "--max-hunks") args.maxHunks = Number(argv[++i]);
@@ -331,6 +338,12 @@ function changed(ops) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (!existsSync(ANCHOR_FILE)) {
+    console.log(`[SKIP] 官方引擎锚缺失：${ANCHOR_FILE}`);
+    const summary = coverageSummary({ skipped: 1 });
+    console.log(summary.line);
+    return summary.exitCode;
+  }
   const officialRaw = readAnchorBody(readFileSync(ANCHOR_FILE, "utf8"));
   const oursRaw = await buildOurs();
   const [po, pu] = await Promise.all([print(officialRaw), print(oursRaw)]);
@@ -341,6 +354,7 @@ async function main() {
   const R = splitUnits(pu, known, "ours");
   const regionCount = {};
   for (const t of tags) regionCount[t] = (regionCount[t] ?? 0) + 1;
+  if (!U.length || !R.length) throw new Error("官方或本仓引擎没有可比声明");
   const { equal, diff, onlyOfficial, onlyOurs } = pairUnits(U, R, known);
   for (const d of diff) [d.ca, d.cb] = changed(diffOps(d.o.toks, d.r.toks, args.minBlock));
 
@@ -377,7 +391,9 @@ async function main() {
   }
   for (const r of onlyOurs) entries.push({ name: r.name, kind: "ONLY-IN-OURS", label: r.label, officialTokens: 0, oursTokens: r.n, changed: [0, r.n], hunks: [], fingerprint: createHash("sha256").update(r.toks.join("\n")).digest("hex"), head: r.head });
 
-  const baseline = existsSync(BASELINE_PATH) ? JSON.parse(readFileSync(BASELINE_PATH, "utf8")) : { schemaVersion: 1, anchorSha256: "", declarations: {} };
+  const skipped = Number(!existsSync(BASELINE_PATH));
+  if (skipped) console.log(`[SKIP] 引擎差异基线缺失：${BASELINE_PATH}`);
+  const baseline = skipped ? { schemaVersion: 1, anchorSha256: "", declarations: {} } : JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
   const anchorSha = createHash("sha256").update(officialRaw).digest("hex");
   const failures = [];
   for (const e of entries) {
@@ -441,16 +457,18 @@ async function main() {
     });
   }
   if (args.json) {
-    writeFileSync(args.json, `${JSON.stringify({ entries: entries.map(({ hunks, ...rest }) => rest) }, null, 1)}\n`);
+    writeFileSync(args.json, `${JSON.stringify({ summary: coverageSummary({ skipped, diff: failures.length }), entries: entries.map(({ hunks: _hunks, ...rest }) => rest) }, null, 1)}\n`);
   }
+  const summary = coverageSummary({ skipped, diff: failures.length });
+  console.log(summary.line);
   if (failures.length > 0) {
     console.log(`\n引擎 JS 静态对照未通过：${failures.length} 项`);
     for (const f of failures.slice(0, 80)) console.log(`  - ${f}`);
     if (failures.length > 80) console.log(`  … 另有 ${failures.length - 80} 项`);
-    return 1;
+  } else if (!skipped) {
+    console.log("\n引擎 JS 静态对照通过 ✓（非 EQUAL 声明均已登记且指纹与基线一致）");
   }
-  console.log("\n引擎 JS 静态对照通过 ✓（非 EQUAL 声明均已登记且指纹与基线一致）");
-  return 0;
+  return summary.exitCode;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -460,6 +478,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     (error) => {
       console.error(error);
+      console.log(coverageSummary({ error: 1 }).line);
       process.exitCode = 1;
     },
   );

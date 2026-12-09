@@ -22,8 +22,13 @@ import path from "node:path";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { Side, lockState, frontPid, hidIdleSec, hidIdleSecAsync, foreignIdleReset, latestForeignTap, crossSideSwap, sideFlipExplains, attributeResetByTap, userPresent, withInputNote, sleep, norm, classifyObs, pixelDiff, sha8, pngDims } from "./parity-engine.mjs";
-import { ser, deser, brief, Typed } from "./parity-typed.mjs";
+import { fileURLToPath } from "node:url";
+import { Side, lockState, frontPid, hidIdleSec, hidIdleSecAsync, foreignIdleReset, latestForeignTap, attributeResetByTap, userPresent, withInputNote, sleep, norm, classifyObs, pixelDiff, sha8 } from "./parity-engine.mjs";
+import { blockedTier, claimReportDir, fullCoverage, hasIdleEvidence, interruptCase, matrixSummary, notExecuted, selectCases, summarizeBattery, summarizeCases } from "./parity-coverage.mjs";
+import { recordReruns } from "./parity-attempts.mjs";
+import { renderMatrixMd } from "./parity-report.mjs";
+import { OFFICIAL_400, classifyOfficialFile, resolveOfficialReference } from "../../../../zcode-cua/tools/official-reference.mjs";
+import { ser, deser, Typed } from "./parity-typed.mjs";
 import {
   GENERIC_EXPORTS, genericForms, curatedForms, runBatteryPair, isolateForm, compareForm, materializeSide, refLabelsOf, fallbackSig, EXCLUDED,
 } from "./parity-battery.mjs";
@@ -34,13 +39,20 @@ const HOST = path.join(HERE, "parity-host.mjs");
 const EXPECTED_PATH = path.join(PKG, "tools", "ax-native-expected.txt");
 const TARGET_APP_DEFAULT = "/tmp/cua-parity/CUA-Parity-Target.app";
 const SIG_DIR_DEFAULT = "/tmp/cua-parity";
-const OFFICIAL_DEFAULT = "/Applications/ZCode.app/Contents/Resources/cua-helper/ZCode Computer Use.app/Contents/Resources/ax_native.node";
+// 缺省官方件：登记表能钉版的优先（持久参照目录 → 随包位置且哈希相符），都不是就用随包位置——
+// 它随后必须过 requirePinnedOfficial，漂移即失败（过去这里写死 /Applications，随官方自动升级漂移）。
+const OFFICIAL_DEFAULT = OFFICIAL_400.macAddon.bundled;
 const OURS_DEFAULT = path.join(PKG, "native", "ax_native_mac.node");
 const BUNDLE = "com.cua.paritytarget";
 const PROC = "cua-parity-target";
 
+function defaultOfficialAddon() {
+  const reference = resolveOfficialReference("macAddon");
+  return reference.status === "pinned" ? reference.path : OFFICIAL_DEFAULT;
+}
+
 function parseArgs(argv) {
-  const o = { official: OFFICIAL_DEFAULT, ours: OURS_DEFAULT, out: `/tmp/cua-parity/runs/${ts()}`, tiers: "A,R,B", only: null, maxArity: 7, isolate: 60, stallMs: 3500, targetApp: TARGET_APP_DEFAULT, sigDir: SIG_DIR_DEFAULT, keepTargets: false, list: false, waitUnlock: false, waitMin: 240 };
+  const o = { official: defaultOfficialAddon(), ours: OURS_DEFAULT, out: undefined, tiers: "A,R,B", only: null, maxArity: 7, isolate: 60, stallMs: 3500, targetApp: TARGET_APP_DEFAULT, sigDir: SIG_DIR_DEFAULT, keepTargets: false, list: false, waitUnlock: false, waitMin: 240 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const v = () => argv[++i];
@@ -66,13 +78,17 @@ function parseArgs(argv) {
     else if (a === "--no-targets") o.noTargets = true; // 不启动受控测试靶（只跑不依赖靶的用例，如 R/peer）
     else if (a === "--allow-locked") o.allowLocked = true; // 锁屏态也跑：观测走测试靶文件面（不经 AX），不可控前台
     else if (a === "--min-idle") o.minIdle = Number(v()); // 开测试靶前等待用户输入空闲达到 N 秒（至多 --wait-min 分钟）；超时按锁屏处理
+    else if (a === "--require-full-coverage") continue;
     else if (a === "--untrusted") o.untrusted = true; // 无信任宿主模式（只跑 A 层）：两侧宿主经 lldb 启动（拿不到辅助功能信任）
     else throw new Error("unknown arg " + a);
   }
   o.tierList = o.tiers.split(",").filter(Boolean);
+  if (!o.tierList.length || o.tierList.some((tier) => !["A", "R", "B", "C"].includes(tier))) throw new Error("--tiers 须包含 A/R/B/C");
+  if (!Number.isSafeInteger(o.isolate) || o.isolate < 0) throw new Error("--isolate 须为非负整数");
+  if (o.minIdle != null && (!Number.isFinite(o.minIdle) || o.minIdle < 0)) throw new Error("--min-idle 须为非负有限值");
+  o.strict = fullCoverage(argv);
   return o;
 }
-const ts = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
 const sha256 = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 const log = (...a) => console.error(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 // [批次26 仪器勘正] 超时后一律 SIGKILL：execFileSync 默认只发 SIGTERM，子进程不理就永远不返回，矩阵主线程被同步调用
@@ -125,7 +141,8 @@ class Matrix {
     this.hostLaunchedAt = 0; // 最近一次宿主重启完成的时刻
     this.inputPendingUntil = 0; // 没落定的异步投输入的宽限截止时刻
     this.lastOwnResetAt = 0; // 最近一次「证实是本矩阵清的空闲时钟」的时刻（老判据也要认它）
-    this.report = { meta: {}, keys: null, tiers: {} };
+    this.report = { meta: { out: cfg.out }, keys: null, tiers: {}, fixtureGaps: [] };
+    this.anchorFallbacks = new Set();
     this.refCache = {};
     this.vars = { off: [], our: [] };
     this.sides = {
@@ -334,10 +351,11 @@ class Matrix {
       pt(label, fx = 0.5, fy = 0.5) {
         if (label === "content") return { x: Math.round(505 + fx * 95), y: Math.round(162 + fy * 197) };
         const a = anchors[label];
-        if (a && Array.isArray(a.bounds) && a.bounds.length === 4) {
+        if (a && Array.isArray(a.bounds) && a.bounds.length === 4 && a.bounds.every(Number.isFinite)) {
           const [x, y, w, h] = a.bounds;
           return { x: Math.round(x + w * fx), y: Math.round(y + h * fy) };
         }
+        self.anchorFallbacks.add(label);
         return { x: Math.round(bx + 12 + fx * (bw - 24)), y: Math.round(by + 40 + fy * (bh - 52)) };
       },
       // 坐标语义有歧义的函数：把点夹进窗口宽度（x≤598）与窗口高度（y≤430）内
@@ -489,15 +507,23 @@ class Matrix {
     }
   }
   // ---------- 用例执行（R/B/C 共用） ----------
-  makeHandle(tag) {
+  makeHandle(tag, issues) {
     const side = this.noteSides[tag];
     const self = this;
     // 统一经一个入口：全局注入类方法调用前即时确认测试靶仍在前台（用户中途点了别处就不发）
     const call = async (method, args, o = {}) => {
-      if (GLOBAL_METHODS.test(method) && !(await self.frontIs(self.subjectPid))) return { guard: "subject-not-front" };
+      if (GLOBAL_METHODS.test(method) && !(await self.frontIs(self.subjectPid))) {
+        issues.push(notExecuted("guard", method + " subject-not-front"));
+        return { guard: "subject-not-front" };
+      }
       // 投输入的调用会刷新系统 HIDIdleTime（全局 HID 事件与定向投递的 ToPid / ToWindow 族都是）——登记时刻由
       // withInputNote 代办（调用前、返回后各记一次；秒级 hold 的 up 事件落在末尾）。
-      return side.call(method, args, { asyncCapMs: o.asyncCapMs ?? 800, stallMs: o.stallMs ?? 6000 });
+      const r = await side.call(method, args, { asyncCapMs: o.asyncCapMs ?? 800, stallMs: o.stallMs ?? 6000 });
+      // 即使用例捕获了 js() 异常并继续，仍保留未观测到的调用。
+      if (r.crash) issues.push(notExecuted("crash", { method, ...r.crash }));
+      else if (r.hang) issues.push(notExecuted("hang", method));
+      else if (r.missing || r.settled === "pending") issues.push(notExecuted("skipped", method));
+      return r;
     };
     return {
       tag,
@@ -508,11 +534,11 @@ class Matrix {
       // 解码值；抛错/卡死/崩溃/被门拦下一律转成 JS 异常（供用例控制流）
       async js(method, args = [], o = {}) {
         const r = await call(method, args, o);
-        if (r.guard) throw new Error(method + " guard:" + r.guard);
-        if (r.hang) throw new Error(method + " hang");
+        if (r.guard) throw Object.assign(new Error(method + " guard:" + r.guard), { kind: "guard" });
+        if (r.hang) throw Object.assign(new Error(method + " hang"), { kind: "hang" });
         if (r.crash) throw new Error(method + " crash " + JSON.stringify(r.crash));
         if (r.thrown) throw deser(r.thrown);
-        if (r.settled === "pending") throw new Error(method + " pending");
+        if (r.settled === "pending" || r.missing) throw Object.assign(new Error(method + " pending/missing"), { kind: "skipped" });
         return deser(r.v);
       },
       // 证据形态（typed 对象包装，使差异路径可下钻到 .ret.value.<字段>）：
@@ -520,7 +546,7 @@ class Matrix {
       evOf(r) {
         if (r.guard) return Typed.of(["obj", "ev", [["kind", ["str", "guard"]], ["value", ["str", r.guard]]]]);
         if (r.hang) return Typed.of(["obj", "ev", [["kind", ["str", "hang"]]]]);
-        if (r.crash) return Typed.of(["obj", "ev", [["kind", ["str", "crash"]], ["value", ["str", String(r.crash.signal ?? r.crash.code ?? "?") + (r.crash.lastExit ? "←" + JSON.stringify(r.crash.lastExit) : "")]]]]);
+        if (r.crash) return Typed.of(["obj", "ev", [["kind", ["str", "crash"]], ["value", ["str", String(r.crash.signal ?? r.crash.code ?? "?") + (r.crash.lastExit ? "←" + JSON.stringify(r.crash.lastExit) : "") + (r.crash.error ? "：" + r.crash.error : "")]]]]);
         return Typed.of(["obj", "ev", [["kind", ["str", r.thrown ? "thrown" : "v"]], ["value", Typed.of(r.thrown ?? r.v)], ["settled", ["str", r.settled ?? "sync"]]]]);
       },
       // 调用并取证据形态（用例组装证据用）
@@ -538,25 +564,40 @@ class Matrix {
   async runOnce(c, order) {
     const obs = [];
     for (const tag of order) {
+      this.anchorFallbacks.clear();
+      // 终止类用例会关靶，每个侧和换序都必须从等价的活靶开始。
+      if (c.restoreTargets && !this.targetsAlive()) { await this.launchTargets(); await this.buildCtx(); }
       if (c.fresh) await this.restartAll();
+      const vars = this.vars[tag];
       let resetFallback = false;
       if (c.reset !== false) resetFallback = await this.ctxReset(c.need, tag);
       await this.ctxEnsure(c.need);
       const t0 = performance.now();
       let ret;
+      const issues = [];
       try {
-        ret = await this.withTimeout(Promise.resolve(c.run(this.makeHandle(tag), this.ctx)), c.timeoutMs ?? 12000, c.id);
+        ret = await this.withTimeout(Promise.resolve(c.run(this.makeHandle(tag, issues), this.ctx)), c.timeoutMs ?? 12000, c.id);
       } catch (e) {
-        ret = { __caseError: String(e?.message ?? e).slice(0, 300) };
+        const message = String(e?.message ?? e).slice(0, 300);
+        ret = e?.kind ? notExecuted(e.kind, message) : { __caseError: message };
       }
       const ms = Math.round(performance.now() - t0);
-      if (!this.sides[tag].alive() || !this.sides.off.alive() || !this.sides.our.alive()) await this.restartAll();
+      const dead = Object.values(this.sides).find((side) => side.fatal || !side.alive());
+      if (dead) {
+        // 卡死由调用证据判级，其他宿主终止要保留错误，不能在重启时丢失。
+        if (dead.lastExit?.reason !== "stall" || dead.fatal) {
+          ret = { observed: ret, __caseError: `${dead.tag} host: ${JSON.stringify(dead.fatal ?? dead.lastExit)}` };
+        }
+        await this.restartAll();
+      }
       if (c.quiet !== false) await this.quiet(c.quietMs ?? 500, c.quietMax ?? 2500);
       else await sleep(c.settleMs ?? 150);
       let view;
       if (c.observe === false) view = undefined;
       else view = await this.observe(c.observe ?? "subject");
-      obs.push({ tag, ms, resetFallback, ret: ser(ret), ...(view ? { view } : {}) });
+      const fatal = Object.values(this.sides).find((side) => side.fatal);
+      if (fatal) ret = { observed: ret, __caseError: `${fatal.tag} host: ${fatal.fatal.error}` };
+      obs.push({ tag, ms, resetFallback, vars, anchorFallbacks: [...this.anchorFallbacks], ret: ser(ret), issues: ser(issues), ...(view ? { view } : {}) });
     }
     return obs;
   }
@@ -578,8 +619,14 @@ class Matrix {
     const read = async (pid, wid) => {
       const v = await this.readLabels(["e2e-state", "e2e-keylog", "e2e-log", "e2e-rawlog"], pid, wid);
       let st = v["e2e-state"];
-      try { st = JSON.parse(st); } catch {}
-      return { state: st, keylog: v["e2e-keylog"], mouselog: v["e2e-log"], rawlog: v["e2e-rawlog"] };
+      if (typeof st === "string") {
+        try { st = JSON.parse(st); } catch { st = null; }
+      }
+      const observation = { state: st, keylog: v["e2e-keylog"], mouselog: v["e2e-log"], rawlog: v["e2e-rawlog"] };
+      for (const [field, value] of Object.entries(observation)) {
+        if (value == null) observation[field] = notExecuted("skipped", "缺少测试靶观测：" + field);
+      }
+      return observation;
     };
     if (which === "none") return undefined;
     const view = { front: frontPid(), subject: await read(this.subjectPid, this.subjectWid) };
@@ -620,10 +667,11 @@ class Matrix {
       const el = this.findLabel(snap, "e2e-reset");
       if (!el) return false;
       const r = await this.sides[side].call("performAction", [el.ref, "AXPress"], { stallMs: 3000 });
-      return !(r.hang || r.crash || r.thrown);
+      return !(r.hang || r.crash || r.thrown || r.missing || r.settled === "pending");
     };
     for (const [pid, wid] of [[this.subjectPid, this.subjectWid], [this.decoyPid, this.decoyWid]]) {
-      if (!(await press(tag, pid, wid))) { fallback = true; await press("off", pid, wid); }
+      // 不用官方代替被测侧补做：重置失败仍入覆盖缺口。
+      if (!(await press(tag, pid, wid))) fallback = true;
     }
     // 等 READY（最多 1.5s）；没等到也算回退
     let ready = false;
@@ -631,7 +679,7 @@ class Matrix {
       const v = await this.readLabels(["e2e-keylog", "e2e-log", "e2e-state"]);
       let st = v["e2e-state"];
       try { st = JSON.parse(st); } catch {}
-      if (v["e2e-keylog"] === "READY" && v["e2e-log"] === "READY" && (st === null || (typeof st === "object" && st.text === ""))) { ready = true; break; }
+      if (v["e2e-keylog"] === "READY" && v["e2e-log"] === "READY" && st?.text === "") { ready = true; break; }
       await sleep(100);
     }
     if (!ready) fallback = true;
@@ -701,52 +749,10 @@ class Matrix {
   // ---------- 报告 ----------
   writeReports() {
     const { out } = this.cfg;
+    if (this.snapshotTier && this.activeTier) this.report.tiers[this.activeTier] = this.snapshotTier();
+    this.report.summary = matrixSummary(this.report, this.cfg.strict);
     fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(this.report, null, 1));
-    fs.writeFileSync(path.join(out, "report.md"), this.renderMd());
-  }
-  renderMd() {
-    const R = this.report;
-    const L = [];
-    L.push("# ax_native 行为对齐矩阵报告", "");
-    L.push(`- 生成：${R.meta.ts}　会话：${R.meta.lock}`, "");
-    L.push(`- 官方：\`${R.meta.official}\`　sha256=${R.meta.officialSha}　${R.meta.officialBytes}B`);
-    L.push(`- 我方：\`${R.meta.ours}\`　sha256=${R.meta.oursSha}　${R.meta.oursBytes}B`, "");
-    L.push("## 汇总", "", "| 层 | 用例/form | 一致 | 差异 | 其中稳定差异 | 时间类 | 卡死/崩溃 | 跳过/阻塞 |", "|---|---:|---:|---:|---:|---:|---:|---:|");
-    for (const [tier, t] of Object.entries(R.tiers)) {
-      L.push(`| ${tier} | ${t.total} | ${t.same} | ${t.diff} | ${t.stable} | ${t.timing} | ${t.special} | ${t.skipped} |`);
-    }
-    L.push("");
-    if (R.keys) {
-      L.push("## 导出面", "", `- 官方 ${R.keys.off.length} 项 / 我方 ${R.keys.our.length} 项；注册序${R.keys.sameOrder ? "一致" : "**不一致**"}；集合差：官方独有 ${R.keys.onlyOff.length}，我方独有 ${R.keys.onlyOur.length}`, "");
-    }
-    for (const [tier, t] of Object.entries(R.tiers)) L.push(...this.renderTier(tier, t));
-    return L.join("\n");
-  }
-  renderTier(tier, t) {
-    const L = [];
-    L.push(`## ${tier} 层明细`, "");
-    if (tier === "A") {
-      L.push("| 导出 | 类型 | forms | 一致 | 差异 | 时间类 | 卡死/崩溃 | 缺契约 |", "|---|---|---:|---:|---:|---:|---:|---|");
-      for (const e of t.exports) {
-        if (e.status === "no-sig") L.push(`| ${e.name} | curated | - | - | - | - | - | **缺** |`);
-        else if (e.status === "excluded") L.push(`| ${e.name} | — | - | - | - | - | - | 有意排除：${e.note} |`);
-        else L.push(`| ${e.name} | ${e.kind} | ${e.forms} | ${e.same} | ${e.diff} | ${e.timing} | ${e.special} | |`);
-      }
-      L.push("");
-      L.push("### 差异清单（A 层）", "");
-      for (const e of t.exports) for (const d of e.diffs ?? []) {
-        L.push(`- **${e.name}** #${d.i} args=${d.args}　官方: ${d.off}　我方: ${d.our}${d.note ? "　" + d.note : ""}`);
-      }
-      const sp = t.exports.flatMap((e) => (e.specialList ?? []).map((s) => `- **${e.name}** #${s.i} args=${s.args}　官方: ${s.off ?? "-"}　我方: ${s.our ?? "-"}`));
-      if (sp.length) L.push("", "### 卡死/崩溃（A 层）", ...sp);
-    } else {
-      for (const e of t.cases) {
-        L.push(`- [${e.verdict}] **${e.id}**${e.note ? "　" + e.note : ""}`);
-        for (const p of e.paths?.slice(0, 6) ?? []) L.push(`    - \`${p.path}\` 官方=${p.a}　我方=${p.b}`);
-      }
-    }
-    L.push("");
-    return L;
+    fs.writeFileSync(path.join(out, "report.md"), renderMatrixMd(this.report));
   }
 }
 
@@ -786,22 +792,30 @@ const UNTRUSTED_EXCLUDED = {
 };
 
 // ---------- A 层 ----------
+const aCatalog = () => fs.readFileSync(EXPECTED_PATH, "utf8").split("\n").map((s) => s.trim()).filter(Boolean);
+function aFilter(cfg, name) {
+  if (cfg.list) return "--list";
+  if (cfg.only && !cfg.only.test("A/" + name)) return "--only";
+  const generic = GENERIC_EXPORTS.includes(name);
+  if (cfg.aKind === "curated" && generic || cfg.aKind === "generic" && !generic) return "--a-kind";
+  if (cfg.noTargets && !generic) return "--no-targets";
+}
 async function tierA(M) {
-  const exp = fs.readFileSync(EXPECTED_PATH, "utf8").split("\n").map((s) => s.trim()).filter(Boolean);
+  const exp = aCatalog();
   const exports_ = [];
   for (const name of exp) {
-    if (M.cfg.only && !M.cfg.only.test("A/" + name)) continue;
+    const filter = aFilter(M.cfg, name);
+    if (filter) { exports_.push({ name, status: "filtered", reasons: [filter] }); continue; }
+    M.anchorFallbacks.clear();
     let forms, kind, sig = null;
     if (M.cfg.untrusted && UNTRUSTED_EXCLUDED[name]) {
       exports_.push({ name, status: "excluded", note: UNTRUSTED_EXCLUDED[name] });
       continue;
     }
     if (GENERIC_EXPORTS.includes(name)) {
-      if (M.cfg.aKind === "curated") continue;
       forms = genericForms(name, M.cfg.maxArity);
       kind = "generic";
     } else {
-      if (M.cfg.aKind === "generic") continue;
       if (EXCLUDED[name]) { exports_.push({ name, status: "excluded", note: EXCLUDED[name] }); continue; }
       sig = M.sigs[name] ?? fallbackSig(name);
       if (!sig) { exports_.push({ name, status: "no-sig" }); continue; }
@@ -821,7 +835,7 @@ async function tierA(M) {
       stallMs: M.cfg.stallMs, asyncCapMs: 800,
     });
     const diffs = [], specialList = [];
-    let same = 0, timing = 0, specialSame = 0;
+    let same = 0, timing = 0;
     const msOff = [], msOur = [];
     for (let i = 0; i < forms.length; i++) {
       const c = compareForm(r.res.off[i], r.res.our[i], r.special.off[i], r.special.our[i], M.vars.off, M.vars.our);
@@ -830,16 +844,22 @@ async function tierA(M) {
       const args = briefArgs(forms[i]);
       if (c.cls === "same") same++;
       else if (c.cls === "timing") { timing++; diffs.push({ i, args, ...c, kind: "timing" }); }
-      else if (c.cls === "same-special") specialSame++;
-      else if (c.cls === "special-asym") specialList.push({ i, args, ...c });
-      else if (c.cls === "diff") diffs.push({ i, args, ...c });
-      else diffs.push({ i, args, ...c, kind: c.kind ?? "unknown" });
+      else if (c.cls === "diff" || c.cls === "special-asym") diffs.push({ i, args, ...c });
+      else specialList.push({ i, args, ...c });
+      if (r.bad.includes(i)) {
+        const off = r.streamSpecial.off[i], our = r.streamSpecial.our[i];
+        const streamed = compareForm(r.streamResults.off[i], r.streamResults.our[i], off, our);
+        specialList.push({ i, args, ...streamed, cls: "stream-" + streamed.cls, isolated: c.cls });
+        if (streamed.cls === "special-asym" && c.cls !== "diff" && c.cls !== "special-asym") {
+          diffs.push({ i, args, ...streamed, isolated: c.cls });
+        }
+      }
     }
-    // 电池执行期间测试靶可能被某形态误杀：隔离复核前确认靶仍在
-    if (!M.targetsAlive()) { await M.launchTargets(); await M.buildCtx(); }
+    // 通用电池没有测试靶前提，不在隔离复核时额外启动窗口。
+    if (kind !== "generic" && !M.targetsAlive()) { await M.launchTargets(); await M.buildCtx(); }
     // 差异隔离复核（每 form 一对全新宿主）：仍差=stable；消失=sequence
     const curated = kind !== "generic";
-    const cand = diffs.filter((d) => d.kind !== "timing");
+    const cand = diffs.filter((d) => d.kind !== "timing" && !d.isolated);
     const pickN = Math.min(M.cfg.isolate, cand.length);
     for (let k = 0; k < pickN; k++) {
       const d = cand[Math.floor((k * cand.length) / pickN)];
@@ -852,31 +872,23 @@ async function tierA(M) {
         });
         c2 = compareForm(iso.a ?? {}, iso.b ?? {}, iso.sp?.off, iso.sp?.our, M.vars.off, M.vars.our);
       } catch (e) {
-        c2 = { cls: "iso-error " + String(e?.message ?? e).slice(0, 60) };
+        c2 = { cls: "iso-error" };
+        d.isolationError = String(e?.message ?? e).slice(0, 100);
       }
       d.isolated = c2.cls === "diff" ? "stable" : c2.cls;
+      d.isolation = c2;
       if (c2.cls === "diff") { d.offIso = c2.off; d.ourIso = c2.our; }
     }
     for (const d of cand) if (!d.isolated) d.isolated = "not-checked";
     const e = {
       name, kind, params: sig ? sig.params.map((p) => p.kind).join(",") : "", forms: forms.length, same, diff: diffs.length, timing, special: specialList.length,
       msOff: med(msOff), msOur: med(msOur), passes: r.passes, bad: r.bad.length, elapsedMs: Date.now() - t0,
-      diffs, specialList,
+      diffs, specialList, anchorFallbacks: [...M.anchorFallbacks],
     };
     exports_.push(e);
     log(`A/${name} (${kind}) forms=${forms.length} same=${same} diff=${diffs.length} timing=${timing} special=${specialList.length} stable=${diffs.filter((d) => d.isolated === "stable").length} ${e.elapsedMs}ms`);
   }
-  const sum = (f) => exports_.reduce((a, e) => a + f(e), 0);
-  return {
-    exports: exports_,
-    total: sum((e) => e.forms ?? 0),
-    same: sum((e) => e.same ?? 0),
-    diff: sum((e) => e.diff ?? 0),
-    timing: sum((e) => e.timing ?? 0),
-    stable: sum((e) => (e.diffs ?? []).filter((d) => d.isolated === "stable").length),
-    special: sum((e) => e.special ?? 0),
-    skipped: exports_.filter((e) => e.status === "no-sig").length,
-  };
+  return summarizeBattery(exports_);
 }
 const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 function briefArgs(f) {
@@ -895,10 +907,19 @@ function briefArgs(f) {
 }
 
 // ---------- 入口 ----------
+// 官方 addon 必须是登记的官方 4.0.0 那一份（登记表 packages/zcode-cua/tools/official-reference.mjs）：
+// 缺省的随包位置会随官方自动升级漂移，对着别的版本出的 stable / exact 都不是对 4.0.0 的结论。
+// 修复前只把官方件哈希记进 meta、不核对。
+export function requirePinnedOfficial(file) {
+  const reference = classifyOfficialFile("macAddon", file);
+  if (reference.status !== "pinned") throw new Error(`官方参照不可用——${reference.problem}`);
+  return reference;
+}
+
 async function main() {
   const cfg = parseArgs(process.argv.slice(2));
-  fs.mkdirSync(cfg.out, { recursive: true });
-  for (const p of [cfg.official, cfg.ours]) if (!fs.existsSync(p)) throw new Error("addon 不存在：" + p);
+  cfg.out = claimReportDir({ workspaceRoot: path.resolve(PKG, "../.."), tool: "parity-matrix", out: cfg.out, now: new Date(), pid: process.pid });
+  log("报告目录:", cfg.out);
   const M = new Matrix(cfg);
   // 任何退出路径（含 FATAL）都不留宿主：包装启动时宿主挂在调试器进程组下，不收会变成孤儿
   process.on("exit", () => { for (const s of Object.values(M.sides)) { try { s.kill("exit"); } catch {} } });
@@ -907,150 +928,176 @@ async function main() {
   for (const sig of ["SIGINT", "SIGTERM"]) {
     process.on(sig, () => {
       try { M.stopIdleWatch(); } catch {}
-      try { if (!cfg.keepTargets) for (const p of M.targetPids()) process.kill(p, "SIGTERM"); } catch {}
-      process.exit(0); // 宿主与 caffeinate 由 exit 钩子收
+      try { if (targetsRequested && !cfg.keepTargets) for (const p of M.targetPids()) process.kill(p, "SIGTERM"); } catch {}
+      M.report.error = `验收中断：${sig}`;
+      try { M.writeReports(); } finally { process.exit(sig === "SIGINT" ? 130 : 143); }
     });
   }
-  if (cfg.untrusted) {
-    // 无信任宿主：lldb 启动的进程拿不到辅助功能信任。只跑 A 层（R/B/C 的观测面依赖 AX/前台）。
-    // 安全：--ours 必须给「干跑沙箱构建」（CGEventPost 被链接期拦截只记日志）——全局注入类在
-    // A 层虽只跑校验面，但未授权态行为本身是待测对象，缺门时不得真的把事件发到 loginwindow。
-    if (cfg.tierList.some((t) => t !== "A")) throw new Error("--untrusted 只支持 --tiers A");
-    for (const s of Object.values(M.sides)) s.launcher = ["xcrun", "lldb", "--batch", "-o", "run", "--"];
-    log("无信任宿主模式：两侧宿主经 lldb 启动（无辅助功能信任）；我方须为干跑沙箱构建");
-  }
-  M.report.meta = {
-    ts: new Date().toISOString(), lock: lockState(), official: cfg.official, ours: cfg.ours,
-    officialSha: sha256(cfg.official), oursSha: sha256(cfg.ours),
-    officialBytes: fs.statSync(cfg.official).size, oursBytes: fs.statSync(cfg.ours).size, tiers: cfg.tierList, argv: process.argv.slice(2),
-    untrusted: !!cfg.untrusted,
-  };
-  log("会话:", M.report.meta.lock, " 官方", M.report.meta.officialBytes, "B 我方", M.report.meta.oursBytes, "B");
-  await M.restartAll();
-  if (cfg.untrusted) {
-    // 前提自检：两侧宿主必须确实不受信，否则这一轮的标签是假的
-    const tr = await Promise.all([M.sides.off.call("probeAccessibility", []), M.sides.our.call("probeAccessibility", [])]);
-    if (deser(tr[0].v) !== false || deser(tr[1].v) !== false)
-      throw new Error("--untrusted：宿主仍是受信任态 official=" + JSON.stringify(tr[0].v) + " ours=" + JSON.stringify(tr[1].v));
-    log("无信任前提自检: probeAccessibility 官方=false 我方=false");
-  }
-  M.loadSigs();
-  log("契约表:", M.sigFiles.map((p) => path.basename(p)).join(",") || "无", "条目", Object.keys(M.sigs).length);
-  const [ko, ku] = await Promise.all([M.sides.off.keys(), M.sides.our.keys()]);
-  M.report.keys = {
-    off: ko, our: ku, sameOrder: JSON.stringify(ko) === JSON.stringify(ku),
-    onlyOff: ko.filter((k) => !ku.includes(k)), onlyOur: ku.filter((k) => !ko.includes(k)),
-  };
-  log("导出面: 官方", ko.length, "我方", ku.length, "注册序", M.report.keys.sameOrder ? "一致" : "不一致");
-  if (cfg.list) {
-    // 干跑：只登记用例并打印清单（不需要屏幕）
-    M.register = (c) => M.cases.push(c);
-    M.cases = [];
-    M.ctx = new Proxy({}, { get: () => () => ({ x: 0, y: 0 }) });
-    const { registerCases } = await import("./parity-cases.mjs");
-    const { registerDisplayCases } = await import("./parity-cases-c.mjs");
-    registerCases(M);
-    registerDisplayCases(M);
-    const byTier = {};
-    for (const c of M.cases) (byTier[c.tier] ??= []).push(c.id);
-    for (const [t, ids] of Object.entries(byTier)) {
-      console.log(`${t} 层 ${ids.length} 例`);
-      if (process.env.PARITY_LIST_IDS) for (const id of ids) console.log("  " + id);
-    }
-    M.sides.off.kill("done"); M.sides.our.kill("done");
-    return M.report;
-  }
-  // 通用电池不依赖屏幕状态；其余（保守电池取测试靶锚点、R/B/C 层）都需要解锁且在屏
-  const needTargets = !cfg.noTargets && (cfg.tierList.some((t) => "RBC".includes(t)) || (cfg.tierList.includes("A") && cfg.aKind !== "generic"));
-  if (cfg.tierList.includes("C") && !fs.existsSync("/tmp/cua-parity/winq")) throw new Error("缺 /tmp/cua-parity/winq（C 层中立观测工具）");
   let caffeinate = null;
-  let screenOk = !needTargets;
-  if (needTargets && (cfg.ignoreLock || cfg.allowLocked)) {
-    log(cfg.allowLocked ? "锁屏态模式：观测走测试靶文件面，前台不可控（定向/后台用例有效，全局/几何相关用例不可信）" : "警告：--ignore-lock 调试模式，锁屏态下启动测试靶（几何失真，结果不代表真实行为）");
-    screenOk = true;
-    caffeinate = spawn("caffeinate", ["-di"]);
-    caffeinate.on("error", () => {});
-    process.on("exit", () => { try { caffeinate.kill("SIGTERM"); } catch {} }); // 任何退出路径都不留断言进程
-    await M.launchTargets();
-    await M.buildCtx();
-  } else if (needTargets) {
-    // 锁屏门：可轮询等解锁；开跑期间持有 caffeinate -di 断言，防再次休眠转锁
-    let st = lockState();
-    for (let waited = 0; st === "locked" && cfg.waitUnlock && waited < cfg.waitMin * 60; waited += 10) {
-      if (waited % 60 === 0) log("会话锁定中，等待解锁… " + lockState.why);
-      await sleep(10000);
-      st = lockState();
+  let targetsRequested = false;
+  const { registerCases } = await import("./parity-cases.mjs");
+  const { registerDisplayCases } = await import("./parity-cases-c.mjs");
+  M.register = (c) => M.cases.push(c);
+  M.cases = [];
+  registerCases(M);
+  registerDisplayCases(M);
+  const selections = Object.fromEntries(cfg.tierList.filter((tier) => tier !== "A").map((tier) => [
+    tier, selectCases(M.cases.filter((c) => c.tier === tier), cfg),
+  ]));
+  if (cfg.list) {
+    if (cfg.tierList.includes("A")) M.report.tiers.A = summarizeBattery(aCatalog().map((name) => ({ name, status: "filtered", reasons: ["--list"] })));
+    for (const tier of ["R", "B", "C"]) {
+      if (!cfg.tierList.includes(tier)) continue;
+      const catalog = M.cases.filter((c) => c.tier === tier);
+      M.report.tiers[tier] = summarizeCases([], selections[tier].filtered);
+      console.log(`${tier} 层 ${catalog.length} 例`);
+      if (process.env.PARITY_LIST_IDS) for (const c of catalog) console.log("  " + c.id);
     }
-    if (st === "unlocked") {
-      // 刚解锁的几秒用户往往还在操作：再等 5 秒并二次确认仍是解锁态
-      await sleep(5000);
-      st = lockState();
+    M.writeReports();
+    console.log(M.report.summary.line);
+    return M.report.summary;
+  }
+  try {
+    for (const p of [cfg.official, cfg.ours]) if (!fs.existsSync(p)) throw new Error("addon 不存在：" + p);
+    if (cfg.untrusted) {
+      // 无信任宿主：lldb 启动的进程拿不到辅助功能信任。只跑 A 层（R/B/C 的观测面依赖 AX/前台）。
+      // 安全：--ours 必须给「干跑沙箱构建」（CGEventPost 被链接期拦截只记日志）——全局注入类在
+      // A 层虽只跑校验面，但未授权态行为本身是待测对象，缺门时不得真的把事件发到 loginwindow。
+      if (cfg.tierList.some((t) => t !== "A")) throw new Error("--untrusted 只支持 --tiers A");
+      for (const s of Object.values(M.sides)) s.launcher = ["xcrun", "lldb", "--batch", "-o", "run", "--"];
+      log("无信任宿主模式：两侧宿主经 lldb 启动（无辅助功能信任）；我方须为干跑沙箱构建");
     }
-    // --min-idle：有人正在用机器时不打扰（测试靶窗口会出现在屏幕上，部分用例会短暂激活目标）
-    let userBusy = false;
-    if (st === "unlocked" && cfg.minIdle > 0) {
-      let idle = hidIdleSec();
-      for (let waited = 0; !(idle >= cfg.minIdle) && waited < cfg.waitMin * 60; waited += 10) {
-        if (waited % 60 === 0) log(`机器在用（输入空闲 ${Number.isNaN(idle) ? "?" : idle.toFixed(0)}s < ${cfg.minIdle}s），等待…`);
-        await sleep(10000);
-        idle = hidIdleSec();
+    requirePinnedOfficial(cfg.official);
+    M.report.meta = {
+      ts: new Date().toISOString(), out: cfg.out, lock: lockState(), official: cfg.official, ours: cfg.ours,
+      officialPinned: true,
+      officialSha: sha256(cfg.official), oursSha: sha256(cfg.ours),
+      officialBytes: fs.statSync(cfg.official).size, oursBytes: fs.statSync(cfg.ours).size, tiers: cfg.tierList, argv: process.argv.slice(2),
+      untrusted: !!cfg.untrusted,
+    };
+    log("会话:", M.report.meta.lock, " 官方", M.report.meta.officialBytes, "B 我方", M.report.meta.oursBytes, "B");
+    await M.restartAll();
+    if (cfg.untrusted) {
+      // 前提自检：两侧宿主必须确实不受信，否则这一轮的标签是假的
+      const tr = await Promise.all([M.sides.off.call("probeAccessibility", []), M.sides.our.call("probeAccessibility", [])]);
+      if (deser(tr[0].v) !== false || deser(tr[1].v) !== false)
+        throw new Error("--untrusted：宿主仍是受信任态 official=" + JSON.stringify(tr[0].v) + " ours=" + JSON.stringify(tr[1].v));
+      log("无信任前提自检: probeAccessibility 官方=false 我方=false");
+    }
+    const curatedSelected = cfg.tierList.includes("A")
+      && aCatalog().some((name) => !GENERIC_EXPORTS.includes(name) && !aFilter(cfg, name));
+    if (curatedSelected) {
+      M.loadSigs();
+      for (const name of ["sig-core.json", "sig-input.json", "sig-cgp.json"]) {
+        const p = path.join(cfg.sigDir, name);
+        if (!M.sigFiles.includes(p)) M.report.fixtureGaps.push({ kind: "missing-signature-file", path: p });
       }
-      if (!(idle >= cfg.minIdle)) userBusy = true;
-      st = lockState();
-    }
-    if (userBusy) {
-      log("BLOCKED: 机器一直在用，依赖屏幕状态的层不跑（--min-idle " + cfg.minIdle + "s 等待超时）");
-      M.report.meta.blockedByUser = "min-idle " + cfg.minIdle + "s 等待超时";
-    } else if (st === "locked" && !cfg.allowLocked) {
-      log("BLOCKED: 会话锁定，依赖屏幕状态的层不跑（" + lockState.why + "）");
-      M.report.meta.blockedByLock = lockState.why;
-    } else {
+    } else { M.sigs = {}; M.sigFiles = []; }
+    log("契约表:", M.sigFiles.map((p) => path.basename(p)).join(",") || "无", "条目", Object.keys(M.sigs).length);
+    const [ko, ku] = await Promise.all([M.sides.off.keys(), M.sides.our.keys()]);
+    M.report.keys = {
+      off: ko, our: ku, sameOrder: JSON.stringify(ko) === JSON.stringify(ku),
+      onlyOff: ko.filter((k) => !ku.includes(k)), onlyOur: ku.filter((k) => !ko.includes(k)),
+    };
+    log("导出面: 官方", ko.length, "我方", ku.length, "注册序", M.report.keys.sameOrder ? "一致" : "不一致");
+    // 通用电池不依赖屏幕状态；其余（保守电池取测试靶锚点、R/B/C 层）都需要解锁且在屏
+    const needTargets = !cfg.noTargets && (curatedSelected || Object.values(selections).some((tier) => tier.selected.length));
+    if (selections.C?.selected.length && !fs.existsSync("/tmp/cua-parity/winq")) throw new Error("缺 /tmp/cua-parity/winq（C 层中立观测工具）");
+    let screenOk = !needTargets;
+    if (needTargets && (cfg.ignoreLock || cfg.allowLocked)) {
+      M.report.fixtureGaps.push({ kind: cfg.allowLocked ? "--allow-locked" : "--ignore-lock" });
+      log(cfg.allowLocked ? "锁屏态模式：观测走测试靶文件面，前台不可控（定向/后台用例有效，全局/几何相关用例不可信）" : "警告：--ignore-lock 调试模式，锁屏态下启动测试靶（几何失真，结果不代表真实行为）");
       screenOk = true;
-      log("会话已解锁（" + lockState.why + "），持有 caffeinate -di 防休眠");
       caffeinate = spawn("caffeinate", ["-di"]);
       caffeinate.on("error", () => {});
       process.on("exit", () => { try { caffeinate.kill("SIGTERM"); } catch {} }); // 任何退出路径都不留断言进程
-      M.startIdleWatch(); // 开测试靶之前就开始盯空闲时钟（用户此刻回来操作也要抓到）
+      targetsRequested = true;
       await M.launchTargets();
       await M.buildCtx();
-    }
-  }
-  try {
-    if (cfg.tierList.includes("A") && (screenOk || cfg.aKind === "generic")) {
-      log("=== A 层：参数电池 ===");
-      M.report.tiers.A = await tierA(M);
-      log(`A 层: forms=${M.report.tiers.A.total} same=${M.report.tiers.A.same} diff=${M.report.tiers.A.diff} stable=${M.report.tiers.A.stable} timing=${M.report.tiers.A.timing} special=${M.report.tiers.A.special} no-sig=${M.report.tiers.A.skipped}`);
-    }
-    if (cfg.tierList.some((t) => "RBC".includes(t)) && screenOk) {
-      if (cfg.tierList.includes("B")) await M.cleanupGlobal();
-      const { registerCases } = await import("./parity-cases.mjs");
-      const { registerDisplayCases } = await import("./parity-cases-c.mjs");
-      M.register = (c) => M.cases.push(c);
-      M.cases = [];
-      registerCases(M);
-      registerDisplayCases(M);
-      for (const tier of ["R", "B", "C"]) {
-        if (!cfg.tierList.includes(tier)) continue;
-        log(`=== ${tier} 层 ===`);
-        const t = await runCases(M, tier);
-        M.report.tiers[tier] = t;
-        log(`${tier} 层: cases=${t.total} same=${t.same} diff=${t.diff} stable=${t.stable} timing=${t.timing} noisy=${t.noisy} blocked=${t.blocked}`);
+    } else if (needTargets) {
+      // 锁屏门：可轮询等解锁；开跑期间持有 caffeinate -di 断言，防再次休眠转锁
+      let st = lockState();
+      for (let waited = 0; st === "locked" && cfg.waitUnlock && waited < cfg.waitMin * 60; waited += 10) {
+        if (waited % 60 === 0) log("会话锁定中，等待解锁… " + lockState.why);
+        await sleep(10000);
+        st = lockState();
+      }
+      if (st === "unlocked") {
+        // 刚解锁的几秒用户往往还在操作：再等 5 秒并二次确认仍是解锁态
+        await sleep(5000);
+        st = lockState();
+      }
+      // --min-idle：有人正在用机器时不打扰（测试靶窗口会出现在屏幕上，部分用例会短暂激活目标）
+      let userBusy = false;
+      if (st === "unlocked" && cfg.minIdle > 0) {
+        let idle = hidIdleSec();
+        for (let waited = 0; !hasIdleEvidence(idle, cfg.minIdle) && waited < cfg.waitMin * 60; waited += 10) {
+          if (waited % 60 === 0) log(`机器在用（输入空闲 ${Number.isNaN(idle) ? "?" : idle.toFixed(0)}s < ${cfg.minIdle}s），等待…`);
+          await sleep(10000);
+          idle = hidIdleSec();
+        }
+        if (!hasIdleEvidence(idle, cfg.minIdle)) userBusy = true;
+        st = lockState();
+      }
+      if (userBusy) {
+        log("BLOCKED: 机器一直在用，依赖屏幕状态的层不跑（--min-idle " + cfg.minIdle + "s 等待超时）");
+        M.report.meta.blockedByUser = "min-idle " + cfg.minIdle + "s 等待超时";
+      } else if (st === "locked" && !cfg.allowLocked) {
+        log("BLOCKED: 会话锁定，依赖屏幕状态的层不跑（" + lockState.why + "）");
+        M.report.meta.blockedByLock = lockState.why;
+      } else {
+        screenOk = true;
+        log("会话已解锁（" + lockState.why + "），持有 caffeinate -di 防休眠");
+        caffeinate = spawn("caffeinate", ["-di"]);
+        caffeinate.on("error", () => {});
+        process.on("exit", () => { try { caffeinate.kill("SIGTERM"); } catch {} }); // 任何退出路径都不留断言进程
+        M.startIdleWatch(); // 开测试靶之前就开始盯空闲时钟（用户此刻回来操作也要抓到）
+        targetsRequested = true;
+        await M.launchTargets();
+        await M.buildCtx();
       }
     }
+    const screenBlock = M.report.meta.blockedByUser ?? M.report.meta.blockedByLock;
+    if (cfg.tierList.includes("A")) {
+      log("=== A 层：参数电池 ===");
+      M.report.tiers.A = screenOk || cfg.aKind === "generic" ? await tierA(M)
+        : summarizeBattery(aCatalog().map((name) => {
+          const filter = aFilter(cfg, name);
+          return filter ? { name, status: "filtered", reasons: [filter] } : { name, status: "blocked", note: screenBlock };
+        }));
+      if (!screenOk) M.report.tiers.A.note = screenBlock;
+    }
+    for (const tier of ["R", "B", "C"]) {
+      if (!cfg.tierList.includes(tier)) continue;
+      const { selected, filtered } = selections[tier];
+      if (!selected.length) {
+        M.report.tiers[tier] = summarizeCases([], filtered);
+        continue;
+      }
+      log(`=== ${tier} 层 ===`);
+      if (screenOk && !cfg.noTargets && tier === "B") await M.cleanupGlobal();
+      M.report.tiers[tier] = screenOk ? await runCases(M, tier, selected, filtered)
+        : blockedTier(selected, filtered, screenBlock);
+    }
+  } catch (error) {
+    M.report.error = String(error?.message ?? error);
+    log("FATAL", error?.stack ?? error);
   } finally {
     M.stopIdleWatch();
-    try { if (M.targetPids().length) await M.cleanupGlobal(); } catch {}
+    try { if (targetsRequested && M.targetPids().length) await M.cleanupGlobal(); } catch {}
     if (caffeinate) { try { caffeinate.kill("SIGTERM"); } catch {} }
-    if (!cfg.keepTargets) for (const p of M.targetPids()) { try { process.kill(p, "SIGTERM"); } catch {} }
-    M.writeReports();
+    if (targetsRequested && !cfg.keepTargets) for (const p of M.targetPids()) { try { process.kill(p, "SIGTERM"); } catch {} }
     M.sides.off.kill("done"); M.sides.our.kill("done");
+    M.writeReports();
   }
   log("报告:", path.join(cfg.out, "report.md"));
+  console.log(M.report.summary.line);
+  return M.report.summary;
 }
 
-// R/B/C 层执行：首跑 官方→我方；差异用例换序复跑 + 双侧自噪音
+// R/B/C 层执行：首跑 官方→我方，再换序复核；出现差异时看双侧自噪音。
 // 观测包装成 typed 树 ["obj",null,[["ret",…],["view",…]]]，使归一化/分类比较/差异路径都可用。
-const wrapObs = (o) => ["obj", null, [["ret", o.ret], ["view", o.view ?? ["u"]]]];
+const wrapObs = (o) => ["obj", null, [["ret", o.ret], ["view", o.view ?? ["u"]], ["issues", o.issues]]];
 function pixelDiffs(a, b, p = "", out = []) {
   if (!Array.isArray(a) || !Array.isArray(b)) return out;
   if (a[0] === "buf" && b[0] === "buf") {
@@ -1065,145 +1112,69 @@ function pixelDiffs(a, b, p = "", out = []) {
   }
   return out;
 }
-async function runCases(M, tier) {
-  const cases = (M.cases ?? []).filter((c) => c.tier === tier && (!M.cfg.only || M.cfg.only.test(c.id)) && (M.cfg.attended || !c.attended))
-    .filter((c) => (M.cfg.skipGlobal ? c.need !== "front" : true) && (M.cfg.onlyGlobal ? c.need === "front" : true));
+async function runCases(M, tier, cases, filtered) {
   const out = [];
+  M.activeTier = tier;
+  let completed = false;
+  M.snapshotTier = () => summarizeCases(completed ? out : [
+    ...out, ...cases.slice(out.length).map((c) => ({ id: c.id, verdict: "skipped", note: "运行中断" })),
+  ], filtered, relaunches);
   const shotsDir = path.join(M.cfg.out, "shots");
   let blockedStreak = 0, relaunches = 0, prevId = "";
-  for (const c of cases) {
-    let first;
-    // 用户在用机器的判据（userActive）：空闲时钟监视器抓到过非本矩阵的输入，或最近 20s 内有 HID 输入且矩阵自己
-    // 没有投过合成输入（只看 HIDIdleTime 不行：经官方侧发的 moveTo / 全局注入 / ToPid 投递本身就是 HID 事件，
-    // 会把空闲计数清零）。--min-idle 模式下对 R/B/C 每一例都判。
-    const gated = M.cfg.minIdle > 0;
-    if (gated && userActive(M)) {
-      // 用户在场：先收起测试靶（两扇小窗不一直摆在用户屏幕上），再原地等——每 5s 复判，安静满门槛后重开测试靶、
-      // 从本例继续，不丢已跑的进度（2026-11-26 之前是只对会激活测试靶的用例立刻跳过并自动停整套，重排后从头再跑）。
-      // 等到 --wait-min 上限仍在用才跳过（连续跳过自动停，见下）。
-      M.closeTargetsForUser();
-      for (let waited = 0; waited < M.cfg.waitMin * 60 && userActive(M); waited += 5) {
-        if (waited % 60 === 0) log(`${c.id} 等待：用户在场（${userDiag(M)}）`);
-        await sleep(5000);
-      }
-    }
-    if (gated && userActive(M)) {
-      // 诊断信息一并落日志：输入空闲秒数、距矩阵自己上一次合成输入的秒数、距上一次非本矩阵输入的秒数
-      const diag = userDiag(M);
-      out.push({ id: c.id, verdict: "skipped", note: `USER-ACTIVE：用户在用机器，等待超时跳过（${diag}）` });
-      log(`${c.id} SKIPPED（用户在用机器：${diag}）`);
-      if (++blockedStreak >= 6) {
-        for (const rest of cases.slice(cases.indexOf(c) + 1)) out.push({ id: rest.id, verdict: "skipped", note: "USER-ACTIVE：连续跳过自动停" });
-        log(`连续 ${blockedStreak} 例因用户在用机器跳过，${tier} 层自动停`);
-        break;
-      }
-      continue;
-    }
-    try {
-      // 靶死亡（被某侧误杀/注入致崩）→ 重启一对靶并重建锚点，最多 3 次。用户在场时收起的靶不算死亡。
-      if (!M.cfg.noTargets && !M.targetsAlive()) {
-        const forUser = M.targetsClosedForUser;
-        M.targetsClosedForUser = false;
-        // 上一例是 launch/* 或 terminate/*：用例本身就会把靶关掉，靶不在是预期内的，不占「反复死亡」的次数
-        //（2026-11-26 夜 b3-tail：连续四个 launch 用例用完 3 次额度，最后两例 terminate 被误记 BLOCKED）
-        const expectedQuit = /\/(launch|terminate)\//.test(prevId);
-        if (!forUser && !expectedQuit) relaunches++;
-        if (relaunches > 3) throw new Error("BLOCKED: 测试靶反复死亡");
-        log(forUser ? `用户已离开：重开测试靶，从 ${c.id} 继续`
-          : expectedQuit ? `上一例（${prevId}）关掉了测试靶，重开后跑 ${c.id}`
-          : `测试靶已不在（用例 ${c.id} 之前），第 ${relaunches} 次重启`);
-        await M.launchTargets();
-        await M.buildCtx();
-      }
-      prevId = c.id;
-      first = await M.runOnce(c, ["off", "our"]);
-      blockedStreak = 0;
-    } catch (e) {
-      out.push({ id: c.id, verdict: "blocked", note: String(e?.message ?? e).slice(0, 200) });
-      if (!M.sides.off.alive() || !M.sides.our.alive()) await M.restartAll();
-      log(`${c.id} BLOCKED ${String(e?.message).slice(0, 80)}`);
-      // 连续阻塞 = 用户正在使用机器（抢不到前台/会话又锁了）：自动停，不再打扰
-      if (/前台|locked/.test(String(e?.message)) && ++blockedStreak >= 6) {
-        for (const rest of cases.slice(cases.indexOf(c) + 1)) out.push({ id: rest.id, verdict: "skipped", note: "USER-ACTIVE：连续阻塞自动停" });
-        log(`连续 ${blockedStreak} 例阻塞，判定用户正在使用机器，${tier} 层自动停`);
-        break;
-      }
-      continue;
-    }
-    // o = [槽0 观测, 槽1 观测]；像素差先在原始缓冲上算，再归一化落盘
-    const pack = (o, vars) => {
-      const pix = pixelDiffs(wrapObs(o[0]), wrapObs(o[1]));
-      let saved = 0;
-      for (const d of pix) {
-        if (d.pixel.decoded && (d.pixel.dimsDiff || d.pixel.ratio > 0) && saved < 8) {
-          saved++;
-          // 落盘供肉眼复核：仅差异截图
-          fs.mkdirSync(shotsDir, { recursive: true });
-          const base = path.join(shotsDir, c.id.replace(/[\/]/g, "__").slice(0, 120));
-          const pick = (t) => {
-            let x = t;
-            for (const seg of d.path.split(".").filter((k) => k)) x = seg.startsWith("[") ? x[1][Number(seg.slice(1, -1))] : new Map(x[2]).get(seg);
-            return Buffer.from(x[1], "base64");
-          };
-          try {
-            fs.writeFileSync(base + "-off.png", pick(wrapObs(o[0])));
-            fs.writeFileSync(base + "-our.png", pick(wrapObs(o[1])));
-            d.savedAs = path.basename(base);
-          } catch {}
+  try {
+    for (const c of cases) {
+      let first;
+      // 用户在用机器的判据（userActive）：空闲时钟监视器抓到过非本矩阵的输入，或最近 20s 内有 HID 输入且矩阵自己
+      // 没有投过合成输入（只看 HIDIdleTime 不行：经官方侧发的 moveTo / 全局注入 / ToPid 投递本身就是 HID 事件，
+      // 会把空闲计数清零）。--min-idle 模式下对 R/B/C 每一例都判。
+      const gated = M.cfg.minIdle > 0;
+      if (gated && userActive(M)) {
+        // 用户在场：先收起测试靶（两扇小窗不一直摆在用户屏幕上），再原地等——每 5s 复判，安静满门槛后重开测试靶、
+        // 从本例继续，不丢已跑的进度（2026-11-26 之前是只对会激活测试靶的用例立刻跳过并自动停整套，重排后从头再跑）。
+        // 等到 --wait-min 上限仍在用才跳过（连续跳过自动停，见下）。
+        M.closeTargetsForUser();
+        for (let waited = 0; waited < M.cfg.waitMin * 60 && userActive(M); waited += 5) {
+          if (waited % 60 === 0) log(`${c.id} 等待：用户在场（${userDiag(M)}）`);
+          await sleep(5000);
         }
       }
-      const a = wrapObs(o[0]), b = wrapObs(o[1]);
-      return { pix, offMs: o[0].ms, ourMs: o[1].ms, offResetFallback: !!o[0].resetFallback, ourResetFallback: !!o[1].resetFallback, off: norm(a, vars.off), our: norm(b, vars.our) };
-    };
-    const p0 = pack(first, M.vars);
-    const c1 = classifyObs(p0.off, p0.our);
-    const timingNote = Math.abs(p0.offMs - p0.ourMs) > 300 && Math.max(p0.offMs, p0.ourMs) > 3 * Math.min(p0.offMs, p0.ourMs) ? `耗时 官方 ${p0.offMs}ms / 我方 ${p0.ourMs}ms` : "";
-    let rec = { id: c.id, cls: c1.cls, paths: c1.paths, first: p0, timingNote };
-    if (c1.cls !== "exact") {
-      // 换序/自噪音复跑同样可能撞上「用户回来用机器」（抢不到前台）：不能让整轮 FATAL，
-      // 按首跑同样的方式记 blocked（下方 catch 统一处理连续阻塞）
-      let swapped, p1, c2, oo, uu, c3, c4, noisy, swap = false, flip = false;
+      if (gated && userActive(M)) {
+        // 诊断信息一并落日志：输入空闲秒数、距矩阵自己上一次合成输入的秒数、距上一次非本矩阵输入的秒数
+        const diag = userDiag(M);
+        out.push({ id: c.id, verdict: "skipped", note: `USER-ACTIVE：用户在用机器，等待超时跳过（${diag}）` });
+        log(`${c.id} SKIPPED（用户在用机器：${diag}）`);
+        if (++blockedStreak >= 6) {
+          for (const rest of cases.slice(cases.indexOf(c) + 1)) out.push({ id: rest.id, verdict: "skipped", note: "USER-ACTIVE：连续跳过自动停" });
+          log(`连续 ${blockedStreak} 例因用户在用机器跳过，${tier} 层自动停`);
+          break;
+        }
+        continue;
+      }
       try {
-        // 每一轮复跑之前都看一眼用户回来没有：每一轮都会把诱饵窗激活到前台，回来了就不再多跑，记 blocked，
-        // 下一例门口会收靶原地等（2026-11-26）。首跑最多 3 秒多，这一轮跑完就停。
-        const userBack = (done) => {
-          if (!gated || !userActive(M)) return false;
-          out.push({ id: c.id, verdict: "blocked", note: `USER-ACTIVE：${done}后检测到用户在场，未做剩余复跑轮` });
-          log(`${c.id} BLOCKED(USER-ACTIVE) ${done}用户在场，未做剩余复跑轮`);
-          return true;
-        };
-        if (userBack("首跑")) continue;
-        swapped = await M.runOnce(c, ["our", "off"]);
-        p1 = pack([swapped[1], swapped[0]], M.vars); // 统一成 [官方, 我方]
-        c2 = classifyObs(p1.off, p1.our);
-        if (userBack("换序轮")) continue;
-        oo = c.selfNoise === false ? null : pack(await M.runOnce(c, ["off", "off"]), M.vars);
-        c3 = oo ? classifyObs(oo.off, oo.our) : { cls: "exact" };
-        if (userBack("官方自噪音轮")) continue;
-        uu = c.selfNoise === false ? null : pack(await M.runOnce(c, ["our", "our"]), M.vars);
-        // [批次26 仪器勘正] 我方自噪音原来写成 classifyObs(uu.our, uu.our)——自己跟自己比，恒 exact（日志里
-        // 「自噪音 our=exact」从来没变过）。两个槽都是我方：槽 0 归一化成了 off，要比 uu.off 与 uu.our。
-        c4 = uu ? classifyObs(uu.off, uu.our) : { cls: "exact" };
-        noisy = c3.cls !== "exact" || c4.cls !== "exact";
-        // 两侧在首跑与换序轮里互换了取值（截图编码噪声的典型形态）：不归属于侧别，按噪音（见 crossSideSwap）。
-        if (!noisy && c2.cls !== "exact" && c1.cls !== "timing-only" && c2.cls !== "timing-only" && crossSideSwap(c1.paths, p0.off, p0.our, p1.off, p1.our)) {
-          noisy = true;
-          swap = true;
+        // 靶死亡（被某侧误杀/注入致崩）→ 重启一对靶并重建锚点，最多 3 次。用户在场时收起的靶不算死亡。
+        if (!M.cfg.noTargets && !M.targetsAlive()) {
+          const forUser = M.targetsClosedForUser;
+          M.targetsClosedForUser = false;
+          // 上一例是 launch/* 或 terminate/*：用例本身就会把靶关掉，靶不在是预期内的，不占「反复死亡」的次数
+          //（2026-11-26 夜 b3-tail：连续四个 launch 用例用完 3 次额度，最后两例 terminate 被误记 BLOCKED）
+          const expectedQuit = /\/(launch|terminate)\//.test(prevId);
+          if (!forUser && !expectedQuit) relaunches++;
+          if (relaunches > 3) throw new Error("BLOCKED: 测试靶反复死亡");
+          log(forUser ? `用户已离开：重开测试靶，从 ${c.id} 继续`
+            : expectedQuit ? `上一例（${prevId}）关掉了测试靶，重开后跑 ${c.id}`
+            : `测试靶已不在（用例 ${c.id} 之前），第 ${relaunches} 次重启`);
+          await M.launchTargets();
+          await M.buildCtx();
         }
-        // [批次26 仪器勘正] 同一侧首跑与换序轮自己就不一样（不止 dt），且首跑的每条差异路径都在其中 → 这一侧自己
-        // 逐轮在变，首跑的值差不算稳定差异（自噪音只比了后面两轮，撞不上首轮的异常）。见 sideFlipExplains。
-        if (!noisy && c2.cls !== "exact" && c1.cls === "value") {
-          const offFlip = classifyObs(p0.off, p1.off).paths.map((d) => d.path);
-          const ourFlip = classifyObs(p0.our, p1.our).paths.map((d) => d.path);
-          if (sideFlipExplains(c1.paths, offFlip, ourFlip)) {
-            noisy = true;
-            flip = true;
-          }
-        }
+        prevId = c.id;
+        first = await M.runOnce(c, ["off", "our"]);
+        blockedStreak = 0;
       } catch (e) {
+        const note = String(e?.message ?? e).slice(0, 200);
+        out.push({ id: c.id, verdict: note.startsWith("BLOCKED:") ? "blocked" : "error", note });
         if (!M.sides.off.alive() || !M.sides.our.alive()) await M.restartAll();
-        out.push({ id: c.id, verdict: "blocked", note: "复跑阶段：" + String(e?.message ?? e).slice(0, 180) });
-        log(`${c.id} BLOCKED(复跑) ${String(e?.message).slice(0, 80)}`);
+        log(`${c.id} ${out.at(-1).verdict.toUpperCase()} ${note}`);
+        // 连续阻塞 = 用户正在使用机器（抢不到前台/会话又锁了）：自动停，不再打扰
         if (/前台|locked/.test(String(e?.message)) && ++blockedStreak >= 6) {
           for (const rest of cases.slice(cases.indexOf(c) + 1)) out.push({ id: rest.id, verdict: "skipped", note: "USER-ACTIVE：连续阻塞自动停" });
           log(`连续 ${blockedStreak} 例阻塞，判定用户正在使用机器，${tier} 层自动停`);
@@ -1211,45 +1182,72 @@ async function runCases(M, tier) {
         }
         continue;
       }
-      rec = {
-        ...rec, swapped: p1, selfOff: oo, selfOur: uu, clsSwapped: c2.cls, selfOffCls: c3.cls, selfOurCls: c4.cls, pathsSwapped: c2.paths, swap, flip,
-        verdict: noisy ? "noisy" : c2.cls === "exact" ? "order-sensitive" : c1.cls === "timing-only" && c2.cls === "timing-only" ? "timing" : "stable",
+      // o = [槽0 观测, 槽1 观测]；像素差先在原始缓冲上算，再归一化落盘
+      const pack = (o, attempt) => {
+        const pix = pixelDiffs(wrapObs(o[0]), wrapObs(o[1]));
+        let saved = 0;
+        for (const d of pix) {
+          if (d.pixel.decoded && (d.pixel.dimsDiff || d.pixel.ratio > 0) && saved < 8) {
+            saved++;
+            // 落盘供肉眼复核：仅差异截图
+            fs.mkdirSync(shotsDir, { recursive: true });
+            const base = path.join(shotsDir, c.id.replaceAll("/", "__").slice(0, 120) + `-${attempt}-${saved}`);
+            const pick = (t) => {
+              let x = t;
+              for (const seg of d.path.split(".").filter((k) => k)) x = seg.startsWith("[") ? x[1][Number(seg.slice(1, -1))] : new Map(x[2]).get(seg);
+              return Buffer.from(x[1], "base64");
+            };
+            try {
+              fs.writeFileSync(base + "-off.png", pick(wrapObs(o[0])));
+              fs.writeFileSync(base + "-our.png", pick(wrapObs(o[1])));
+              d.savedAs = path.basename(base);
+            } catch {}
+          }
+        }
+        const a = wrapObs(o[0]), b = wrapObs(o[1]);
+        return {
+          pix, offMs: o[0].ms, ourMs: o[1].ms, offResetFallback: !!o[0].resetFallback, ourResetFallback: !!o[1].resetFallback,
+          anchorFallbacks: [...new Set(o.flatMap((slot) => slot.anchorFallbacks))],
+          off: norm(a, o[0].vars), our: norm(b, o[1].vars),
+        };
       };
-    } else rec.verdict = "same";
-    out.push(rec);
-    log(`${c.id} ${rec.verdict}${rec.verdict !== "same" ? ` (${rec.cls}/${rec.clsSwapped} 自噪音 off=${rec.selfOffCls} our=${rec.selfOurCls}${rec.swap ? "，两侧互换取值" : ""}${rec.flip ? "，单侧逐轮自变" : ""})${timingNote ? " " + timingNote : ""}` : ""}${timingNote && rec.verdict === "same" ? " " + timingNote : ""}`);
+      const p0 = pack(first, "first");
+      const c1 = classifyObs(p0.off, p0.our);
+      const timingNote = Math.abs(p0.offMs - p0.ourMs) > 300 && Math.max(p0.offMs, p0.ourMs) > 3 * Math.min(p0.offMs, p0.ourMs) ? `耗时 官方 ${p0.offMs}ms / 我方 ${p0.ourMs}ms` : "";
+      const rec = { id: c.id, cls: c1.cls, paths: c1.paths, first: p0, timingNote };
+      out.push(rec);
+      try {
+        await recordReruns(rec, {
+          userBack: () => gated && userActive(M),
+          selfNoise: c.selfNoise !== false,
+          run: async (order, attempt) => {
+            const slots = await M.runOnce(c, order);
+            return pack(attempt === "swapped" ? slots.reverse() : slots, attempt);
+          },
+        });
+      } catch (error) {
+        const note = "复跑阶段：" + String(error?.message ?? error).slice(0, 180);
+        Object.assign(rec, interruptCase(rec, note, note.startsWith("复跑阶段：BLOCKED:") ? "blocked" : "error"));
+        if (!M.sides.off.alive() || !M.sides.our.alive()) await M.restartAll();
+      }
+      log(`${c.id} ${rec.verdict} (${rec.cls}/${rec.clsSwapped ?? "未换序"}) ${rec.note ?? timingNote}`);
+    }
+    completed = true;
+    if (!M.cfg.noTargets) await M.cleanupGlobal();
+    return M.snapshotTier();
+  } finally {
+    M.report.tiers[tier] = M.snapshotTier();
+    M.snapshotTier = null;
   }
-  await M.cleanupGlobal();
-  const n = (f) => out.filter(f).length;
-  return {
-    cases: out,
-    relaunches,
-    total: out.length,
-    same: n((c) => c.verdict === "same"),
-    diff: n((c) => ["stable", "order-sensitive", "noisy", "timing"].includes(c.verdict)),
-    stable: n((c) => c.verdict === "stable"),
-    timing: n((c) => c.verdict === "timing"),
-    noisy: n((c) => c.verdict === "noisy"),
-    orderSensitive: n((c) => c.verdict === "order-sensitive"),
-    special: 0,
-    blocked: n((c) => c.verdict === "blocked"),
-    skipped: n((c) => c.verdict === "blocked" || c.verdict === "skipped"),
-  };
 }
 
-main().then(
-  (summary) => {
-    const hasFailure = Boolean(
-      summary &&
-        (summary.hasStableDiff ||
-          summary.hasBlocked ||
-          summary.hasError ||
-          summary.exitCode > 0),
-    );
-    process.exit(hasFailure ? 1 : 0);
-  },
-  (e) => {
-    console.error("FATAL", e?.stack ?? e);
-    process.exit(1);
-  },
-);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then(
+    (summary) => { process.exitCode = summary.exitCode; },
+    (error) => {
+      console.error("FATAL", error?.stack ?? error);
+      console.log(matrixSummary({ tiers: {}, error: true }).line);
+      process.exitCode = 1;
+    },
+  );
+}

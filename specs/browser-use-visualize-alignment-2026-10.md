@@ -76,6 +76,14 @@ IAB file chooser 不支持、goto 后确认 DOMContentLoaded）全部是官方 0
 系我方 vendoring 时未剥离 npm 原始注释）。移除后与官方 CRLF 归一逐字节一致。
 vendor 其余 8 文件的行尾差（官方 CRLF/我方 LF）属仓库行尾策略，不动。
 
+> **取代记录（2026-12-10，台账 112 缺陷 1）**：上面这条回退已撤销。`lucide-1.17.0.js` 回到上游开源树
+> 的原字节（保留 `//# sourceMappingURL=lucide.js.map`，601,680 B，sha256 `fde878a4…`）。依据：官方发行包
+> 与官方开源树不一致时，harness 跟开源树。上面那条对齐的是当时的官方**发行包**形态（发行包少这一行），
+> 而同目录 `manifest.json` 钉的一直是开源版原件的哈希——移除这一行后，CI 的 Gen UI 资源校验、桌面构建的
+> `gen-ui-runtime-assets` 与独立 HTML 导出（`skills/visualize/scripts/vendor.py`）都会报哈希失配。
+> 影响面：多出的是一行注释，脚本求值不变；打开 JavaScript source map 的 DevTools 会去取一个不存在的 map；
+> Gen UI 沙箱的 vendor 白名单与 CSP 规则不变。下面「验收」里的 visualize 一条是当时的实测记录，保留不改。
+
 ## 验收（2026-10-24 实测）
 
 - browser-use 回退后逐文件 diff（CRLF/BOM 归一）vs 官方 0.5.1：`docs/playwright.md`、
@@ -94,4 +102,4 @@ vendor 其余 8 文件的行尾差（官方 CRLF/我方 LF）属仓库行尾策�
   待 contracts dist 重建轮处理，不在本 spec 范围。
 - 根门禁：`pnpm typecheck` exit 0；`pnpm lint` exit 0（421 warnings 为基线，0 errors）。
 - visualize：`lucide-1.17.0.js` 移除 sourceMappingURL 尾行后（601,645 bytes）与官方
-  **CRLF 归一逐字节一致**。
+  **CRLF 归一逐字节一致**。（2026-12-10 起不再成立：文件已回到开源版原字节，见上面的取代记录。）

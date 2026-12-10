@@ -1,4 +1,4 @@
-// 官方参照物登记表与解析器——CUA 对齐工具链里「官方参照」的唯一出处。
+// 官方参照物登记表与解析器——全仓「官方参照」的唯一出处：CUA 对齐工具链与请求安全版的还原校验都从这里取。
 //
 // 为什么需要它：验收工具过去各自把缺省参照指向 /Applications/ZCode.app（随官方自动升级而漂移——
 // 2026-12-07 本机已升到 4.2.0）或 /tmp 下的解包件（宿主机重启即清空），并且多数只把官方件的哈希
@@ -8,12 +8,17 @@
 //   1. 以「官方 <OFFICIAL_BASELINE>」名义参与比对的文件，sha256 必须等于这里登记的值；对不上就不得当它用
 //      （mismatch：参照漂移，或路径上放着别的文件）。
 //   2. 查找顺序：显式指定（命令行 / 环境键）→ 持久参照目录 ~/zcode-ref/ → 随包位置（/Applications）。
-//      显式指定却不存在＝配置错误，直接报错，不回落到后面的位置；随包位置只有在哈希相符时才被采用。
+//      显式指定却不存在＝配置错误，直接报错，不回落到后面的位置（给了空串或非字符串同样报错，不当成「没指定」）；
+//      随包位置只有在哈希相符时才被采用。
 //   3. 每一项都必须登记整件哈希：拿不到整件的官方件不入表（4.0.0 的 mac 桌面包没有持久副本，当时只能按载荷钉，
 //      换基线到 4.2.0 时补了持久副本）。整件钉不替代载荷钉——parity-host-r3 另按 out/host/index.js 的 sha256 钉。
 //   4. absent 只表示本机没有这一份；调用方按自己的语义记缺口（非严格模式）或判失败（严格模式）。
 //   5. 换基线是 deliberate act：先改 OFFICIAL_BASELINE 与这里的登记值并经评审，再谈各工具的基线。
 //      标识符与环境键不带版本号——换基线不动接口，只动登记值；版本只写在标签、文案与持久路径里。
+//   6. 测试要官方件的期望值时引用这里，不另抄一份字面量。仓里唯一的字面量钉值在 test/official-reference.node-test.mjs
+//      （给没有官方件的 CI 兜底）；PE／Mach-O 契约、Helper JS 基线、R3 基线里的出处哈希都与登记值互证。
+//      整件之内的条目（app.asar 里的切片）登记在所属项的 entries 里，消费方按名字取；R3 的载荷钉仍在其基线文件里，
+//      由那份测试核对它写明了登记的 app.asar 整件哈希。
 //   meta 是版本元数据文件（Info.plist / runtime-manifest.json）的名字：只用来取版本号与构建标识，
 //   不参与钉版（它只影响构建期 define，模块指纹由各自的基线钉）。包内布局在上两级，持久目录布局与二进制并排。
 import { createHash } from "node:crypto";
@@ -68,6 +73,30 @@ export const OFFICIAL_REFERENCE = Object.freeze({
     persistent: `${MAC_DIR}/app.asar`,
     bundled: `${APP}/app.asar`,
     sha256: "0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b",
+    // app.asar 里按条目钉的切片（未压缩归档，按头部 JSON 的 offset/size 取）。整件哈希相等时条目字节就是确定的，
+    // 条目钉是第二道锁；登记在这里只为换基线时只改这一处——请求安全版的还原校验按名字取路径与哈希，不另抄。
+    entries: Object.freeze({
+      styles: {
+        path: "/out/renderer/assets/styles-Cwfo78n0.js",
+        sha256: "10dceaee94365ece5bac5a5d9b08773737a72e7c77949aa2da658688fd96ea1d",
+      },
+      intl: {
+        path: "/out/renderer/assets/IntlProvider-Dl_W2UzI.js",
+        sha256: "0059be180cf0498104598bc1e63b06a88920b97653300969ddc1efcb2aa56ebf",
+      },
+      main: {
+        path: "/out/main/index.js",
+        sha256: "7cf487f12de04a5e70bccc03e66f2015d81227fcf161ec14f52a16dc78927151",
+      },
+    }),
+  },
+  macCliBundle: {
+    // 桌面包内 glm/zcode.cjs：请求安全版（Start Plan 请求校验、客户端签名、重试）的还原校验按它切片比对。
+    label: official("桌面包 glm/zcode.cjs"),
+    env: "CUA_OFFICIAL_CLI_BUNDLE",
+    persistent: `${MAC_DIR}/zcode.cjs`,
+    bundled: `${APP}/glm/zcode.cjs`,
+    sha256: "cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b",
   },
   windowsHelper: {
     // x64 与 arm64 两个发行包里的 windows-helper.js 是同一份（两处解包件哈希一致）。
@@ -149,13 +178,17 @@ export function classifyOfficialFile(key, file, { home } = {}) {
 export function resolveOfficialReference(key, { env = process.env, home, explicit } = {}) {
   const entry = entryOf(key);
   const root = home ?? referenceHome(env);
-  const fromEnv = env[entry.env];
-  const designated =
-    explicit !== undefined && explicit !== null && explicit !== ""
-      ? { path: explicit, source: "explicit" }
-      : fromEnv
-        ? { path: fromEnv, source: "env" }
-        : null;
+  // 环境键设成空串按「没设」处理（与 shell 里 unset 的常见约定一致）；显式参数给了空串则是调用方传错了。
+  const fromEnv = env[entry.env] || undefined;
+  let designated = null;
+  if (explicit !== undefined && explicit !== null) {
+    if (typeof explicit !== "string" || explicit.trim() === "") {
+      throw new Error(`显式指定的参照必须是非空字符串路径（应为${entry.label}）：--official 要给一个路径，或去掉它改用持久参照目录／随包位置；不回落`);
+    }
+    designated = { path: explicit, source: "explicit" };
+  } else if (fromEnv) {
+    designated = { path: fromEnv, source: "env" };
+  }
   const base = { key, label: entry.label, expectedSha256: entry.sha256 };
   if (designated) {
     if (!existsSync(designated.path)) {

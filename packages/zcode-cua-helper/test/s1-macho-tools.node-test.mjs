@@ -19,7 +19,7 @@ import {
   verifyContractAgainstBinary,
 } from "../tools/check-mac-macho-contract.mjs";
 import { mutators, runMachOSelfTest } from "../tools/check-mac-macho-selftest.mjs";
-import { resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 const pkgRoot = resolve(import.meta.dirname, "..");
 const oursPath = join(pkgRoot, "native/ax_native_mac.node");
@@ -28,7 +28,8 @@ const F = "/System/Library/Frameworks";
 const SCK = `${F}/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit`;
 
 // —— 官方 4.2.0 mac addon 的地面真值（otool -L / otool -l / nm -gU）——
-const OFFICIAL_SHA = "724caf2b1b143c1c8d29210105d45a7f2eb5e5fc49acdebff284977bd60d3d9f";
+// 官方件的整件哈希取登记表；这一份的字面量钉值与契约、入库件互证，见 packages/zcode-cua/test/official-reference.node-test.mjs。
+const OFFICIAL_SHA = OFFICIAL_REFERENCE.macAddon.sha256;
 const OFFICIAL_STRONG = [
   `${F}/Cocoa.framework/Versions/A/Cocoa`,
   `${F}/ApplicationServices.framework/Versions/A/ApplicationServices`,
@@ -318,7 +319,7 @@ test("自检：变异体全部被归因拦截，对照结论符合预期", () =>
   const st = runMachOSelfTest({ parseMachO64, evaluateMachO, loadContract });
   assert.equal(st.pass, true, JSON.stringify(st.results.filter((r) => !r.pass)));
   assert.equal(st.passed, st.total);
-  assert.equal(st.mutants, 13);
+  assert.equal(st.mutants, 14);
   assert.equal(st.mutantsPassed, st.mutants);
   assert.ok(st.controls >= 3, `controls=${st.controls}`);
   assert.equal(st.controlsPassed, st.controls);
@@ -351,6 +352,9 @@ test("自检不是自证：弄坏一项检查后，依赖它的变异体必须�
   assert.deepEqual(run("macho.strict.no-leaked-objc-ivars"), ["MM3_objc_ivar_leak", "NC1_ours_strict_must_be_red"]);
   assert.deepEqual(run("official.sections"), ["MM7_section_flag", "NC2_ours_vs_contract_must_be_red"]);
   assert.deepEqual(run("official.dylibs-strong-weak"), ["MM1_dylib_renamed", "NC2_ours_vs_contract_must_be_red"]);
+  // 条数下限只由 macho.function-starts 这一项把关：把它弄成恒通过，「截成合法短表」的变异体就漏过。
+  // 独立复核查出在途稿曾把下限从 10 降到 0、没有任何依据——这一行是那次的回归。
+  assert.deepEqual(run("macho.function-starts"), ["MM9b_function_starts_decimated"]);
 });
 
 test("CLI：缺取值 / 未知参数 / 参照缺失 / 开关冲突 rc 2；畸形文件 rc 1；--self-test rc 0", () => {

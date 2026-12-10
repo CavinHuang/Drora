@@ -5,7 +5,7 @@
 // 类名与函数名取原版名注解。分歧台账 92、specs/request-security-edition.md §8。
 // 官方 4.2.0 的增量（分歧台账 110、规格 §9.3）：凭据形态不合法时把签名失败归一成本地 provider 配置错误——
 // MISSING_API_KEY_MESSAGE、toMissingApiKeyError 与 protectTransport 的收尾。证据＝官方 4.2.0 zcode.cjs
-// （sha256 cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b）字节 @4131756
+// （sha256 cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b）字节 @4131756 起 141 字节
 // `function qka(e,t){if(!(!(e instanceof XY)||e.reason!==oAn))return new G0(Zi.ProviderNotConfigured,$ka,{cause:e,context:ggo({providerId:t})})}`、
 // 字节 @4133007–4133395 的 protectTransport；被替换的 4.0.0 实现见规格 §9.3。
 //

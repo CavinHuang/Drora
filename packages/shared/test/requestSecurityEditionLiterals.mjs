@@ -1,66 +1,39 @@
-// 请求安全版还原校验的共用工具（分歧台账 88、specs/request-security-edition.md §5、§7）。
+// 请求安全版还原校验的共用工具（分歧台账 88、111，specs/request-security-edition.md §5、§7、§9）。
 // 把官方发行包切片与本仓源码都拆成字面量集合来比：字符串（含模板，${…} 折成 ${}）、数字、正则。
 // 只被同目录的两个 node:test 与 packages/ui 的一个 node:test 使用；不依赖发行包的部分是纯函数。
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+// 官方件不在这里另立登记：整件哈希、查找顺序（显式指定 → 持久参照目录 → 随包位置）与状态判定
+// 都取全仓唯一的官方参照登记表——app.asar 是登记表的 macAppAsar，zcode.cjs 是 macCliBundle。
+// 本机放着别的版本时登记表直接判为不可用（不静默换件）；不在本机时这里返回 undefined，由调用方记缺口。
+import {
+  OFFICIAL_BASELINE,
+  OFFICIAL_REFERENCE,
+  readOfficialReference,
+} from "../../zcode-cua/tools/official-reference.mjs";
 
-// 对齐基线的官方版本（2026-12-10 由 4.0.0 改为 4.2.0，台账 110）。换基线＝改这里的一个版本号与下面两个哈希。
-export const OFFICIAL_BASELINE = "4.2.0";
-export const OFFICIAL_APP = "/Applications/ZCode.app";
-// 持久参照目录里的副本（与 CUA 的官方参照登记表同一约定：~/zcode-ref/official-<版本>-mac/）。
-const PERSISTENT_DIR = join(homedir(), "zcode-ref", `official-${OFFICIAL_BASELINE}-mac`);
-export const OFFICIAL_CLI_SHA256 =
-  "cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b";
-export const OFFICIAL_ASAR_SHA256 =
-  "0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b";
+export { OFFICIAL_BASELINE };
+export const OFFICIAL_CLI_SHA256 = OFFICIAL_REFERENCE.macCliBundle.sha256;
+export const OFFICIAL_ASAR_SHA256 = OFFICIAL_REFERENCE.macAppAsar.sha256;
 
 export const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
 
-// 官方件的两个位置：随包位置（随官方自动升级漂移）与持久参照目录里的副本。依次取哈希等于登记值的第一份；
-// 都不符时返回第一个存在的（由调用方的哈希断言报出漂移，不静默换件）；都不在返回 undefined。
-// 结果按种类缓存：app.asar 有三百多兆，一次测试里会被读很多次。
-const OFFICIAL_FILES = Object.freeze({
-  cli: {
-    sha256: OFFICIAL_CLI_SHA256,
-    candidates: [
-      `${OFFICIAL_APP}/Contents/Resources/glm/zcode.cjs`,
-      join(PERSISTENT_DIR, "zcode.cjs"),
-    ],
-  },
-  asar: {
-    sha256: OFFICIAL_ASAR_SHA256,
-    candidates: [`${OFFICIAL_APP}/Contents/Resources/app.asar`, join(PERSISTENT_DIR, "app.asar")],
-  },
-});
+// 结果按种类缓存：app.asar 有三百多兆，而登记表每解析一次都整件读盘并算哈希，一次测试里会被读很多次。
 const resolved = new Map();
-export function readOfficialFile(kind) {
-  if (resolved.has(kind)) return resolved.get(kind);
-  const { sha256: expected, candidates } = OFFICIAL_FILES[kind];
-  let firstExisting;
-  for (const file of candidates) {
-    let buffer;
-    try {
-      buffer = readFileSync(file);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-      continue;
-    }
-    firstExisting ??= buffer;
-    if (sha256(buffer) === expected) {
-      resolved.set(kind, buffer);
-      return buffer;
-    }
-  }
-  resolved.set(kind, firstExisting);
-  return firstExisting;
+function readOfficial(key) {
+  if (!resolved.has(key)) resolved.set(key, readOfficialReference(key));
+  return resolved.get(key)?.buf;
 }
 
-/** 读官方 CLI 包；不在本机返回 undefined。 */
-export const readOfficialCli = () => readOfficialFile("cli");
+/** 读官方 CLI 包（桌面包内 glm/zcode.cjs）；不在本机返回 undefined。 */
+export const readOfficialCli = () => readOfficial("macCliBundle");
 /** 读官方 app.asar 整件；不在本机返回 undefined。 */
-export const readOfficialAsar = () => readOfficialFile("asar");
+export const readOfficialAsar = () => readOfficial("macAppAsar");
+/** app.asar 里一个条目的登记（`/` 开头的条目路径与条目哈希）：renderer／intl／main 三个条目，名字见登记表的 macAppAsar.entries。 */
+export const officialAsarEntry = (name) => {
+  const entry = OFFICIAL_REFERENCE.macAppAsar.entries[name];
+  if (!entry) throw new Error(`登记表的 macAppAsar.entries 里没有条目：${name}`);
+  return entry;
+};
 
 /** 读 app.asar 里的一个文件（未压缩归档，按头部 JSON 的 offset/size 切片）；不在本机返回 undefined。 */
 export function readOfficialAsarEntry(entryPath) {
@@ -274,31 +247,41 @@ export function missingBundleLiterals({ bundle, sources, skipStrings = [], skipS
  * 按首尾锚点切出闭区间切片；锚点失效说明发行包换了版本，直接失败。
  * 锚点是字符串或不带 g 的正则（产物里压掉的标识符写成 \w+，只认稳定的文本形态）。
  * 起点在整件里必须恰好命中一次——松一点的形态命中多处时切片就不唯一，宁可在这里失败；终点取起点之后第一个命中。
+ * 空串与零宽锚点一律拒绝：零宽命中会切出空串，而空切片没有字面量可比，下游算出的「缺口」是 0，看起来就像通过。
  */
 export function sliceBetween(code, from, to, label) {
-  const start = anchorHit(code, from, 0, label, "起点", true);
-  const end = anchorHit(code, to, start.index, label, "终点", false);
+  const start = anchorHit(code, from, 0, label, "起点");
+  const end = anchorHit(code, to, start.index, label, "终点");
   return code.slice(start.index, end.index + end.length);
 }
 
-function anchorHit(code, anchor, from, label, side, unique) {
+function anchorHit(code, anchor, from, label, side) {
   const fail = (detail) => {
     throw new Error(`切片${side}${detail}（${label}）：${String(anchor).slice(0, 80)}`);
   };
   if (typeof anchor === "string") {
+    if (anchor === "") fail("锚点是空串");
     const index = code.indexOf(anchor, from);
     if (index < 0) fail("锚点失效");
-    if (unique && code.indexOf(anchor, index + 1) >= 0) fail("锚点在整件里命中多处，应恰好一次");
+    if (side === "起点" && code.indexOf(anchor, index + 1) >= 0)
+      fail("锚点在整件里命中多处，应恰好一次");
     return { index, length: anchor.length };
   }
-  const scanner = new RegExp(anchor.source, anchor.flags.replaceAll("g", "") + "g");
-  if (unique) {
-    const total = [...code.matchAll(scanner)].length;
-    if (total !== 1) fail(`锚点在整件里命中 ${total} 次，应恰好一次`);
+  // 只去掉 g、y：靠它逐个数命中，其余标志（u、i 这类）原样保留。锚点按约定不带 g、y。
+  const flags = anchor.flags.replaceAll("g", "").replaceAll("y", "");
+  // 能匹配空串的正则（^、$、(?=…)、(?:)、\b 这类）在整件里处处命中，切出来的东西没有意义。
+  // 先按「对空串能否命中」判一次，再按实际命中的长度判一次：带条件的零宽（如 ^(?=x)）对空串不命中，命中时也不吃字符。
+  if (new RegExp(anchor.source, flags).test("")) fail("锚点是零宽的，能匹配空串");
+  const scanner = new RegExp(anchor.source, flags + "g");
+  // 在整件上数命中，不在 code.slice(from) 上：切片上 `^` 会改指到起点锚点所在的位置，整件语义就变了。
+  const matches = [...code.matchAll(scanner)];
+  if (matches.some((m) => m[0].length === 0)) fail("锚点是零宽的，能匹配空串");
+  if (side === "起点" && matches.length !== 1) {
+    fail(`锚点在整件里命中 ${matches.length} 次，应恰好一次`);
   }
-  const match = scanner.exec(code.slice(from));
+  const match = matches.find((m) => m.index >= from);
   if (!match) fail("锚点失效");
-  return { index: from + match.index, length: match[0].length };
+  return { index: match.index, length: match[0].length };
 }
 
 // zcode.cjs 的 __name 注解是 r(标识符,"原名")：压掉的标识符每版都变，注解里的原名不变，CLI 包的切片按注解名定位。

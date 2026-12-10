@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import ts from "typescript";
-import { resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 const broker = new URL("../src/broker/", import.meta.url);
 const requireFullCoverage = process.env.CUA_REQUIRE_FULL_COVERAGE === "1";
@@ -41,11 +41,9 @@ test("restored assembly and logger match the two official 4.2.0 slices token for
   }
   assert.equal(reference.status, "pinned", reference.problem);
   const official = await readFile(reference.path);
-  // 登记值与这里的历史钉值互为印证：任何一侧被改动都会在这里暴露。
-  assert.equal(
-    createHash("sha256").update(official).digest("hex"),
-    "014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0",
-  );
+  // 登记值是唯一的出处：读出来的整件哈希必须等于它。这一项在仓内没有第二份对照，字面量钉值在
+  // packages/zcode-cua/test/official-reference.node-test.mjs。
+  assert.equal(createHash("sha256").update(official).digest("hex"), OFFICIAL_REFERENCE.macServerJs.sha256);
   const lines = official.toString("utf8").split("\n");
   // 行号是官方 4.2.0（node-repl-host 0.7.2）里的位置。4.0.0（0.7.1）时两段各在 18 行之前，切片内容逐行相同
   //（specs/cua-engine-alignment.md §8.4）；下面的逐 token 断言就是这句话的证明。

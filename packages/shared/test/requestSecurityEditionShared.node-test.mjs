@@ -191,6 +191,92 @@ test("被拒文案判定与安全失败判定", () => {
   assert.equal(failed({ msg: "other" }, []), false);
 });
 
+// ---------- 切片工具自身的回归（不依赖发行包；三份还原校验都靠它切官方包） ----------
+// 空切片没有字面量可比，下游算出的「缺口」是 0，看起来就像通过——所以锚点失效、不唯一、零宽都必须在这里失败。
+
+test("切片工具：锚点零次、多次、零宽、空串都判失败，不会静默切出空切片", () => {
+  const code = 'var s="one";\nfunction foo(e){return e}\nfunction bar(e){return e}\nvar s="two";';
+  // 字符串锚点：起点零次、多次、空串；终点零次（终点取起点之后第一个命中，不要求唯一）。
+  assert.throws(
+    () => sliceBetween(code, "function baz", "return e", "样例"),
+    /切片起点锚点失效（样例）：function baz/u,
+  );
+  assert.throws(
+    () => sliceBetween(code, "function ", "return e", "样例"),
+    /切片起点锚点在整件里命中多处，应恰好一次（样例）/u,
+  );
+  assert.throws(() => sliceBetween(code, "", "return e", "样例"), /切片起点锚点是空串（样例）/u);
+  assert.throws(
+    () => sliceBetween(code, 'var s="one"', "nothing-here", "样例"),
+    /切片终点锚点失效（样例）/u,
+  );
+  // 正则锚点：零次、多次。
+  assert.throws(
+    () => sliceBetween(code, /function baz/u, /return e/u, "样例"),
+    /切片起点锚点在整件里命中 0 次，应恰好一次（样例）/u,
+  );
+  assert.throws(
+    () => sliceBetween(code, /function \w+?\(e\)/u, /return e/u, "样例"),
+    /切片起点锚点在整件里命中 2 次，应恰好一次（样例）/u,
+  );
+  // 零宽：能匹配空串的锚点在整件里处处命中，起点与终点都拒绝（复核意见：零宽正则能切出空串并判通过）。
+  // 前四个对空串就命中；^(?=v) 对空串不命中、命中时也不吃字符，样例以 v 开头所以它命中一次、长度 0，同样要拒。
+  for (const zeroWidth of [/^/u, /(?=$)/u, /(?:)/u, /\b/u, /^(?=v)/u]) {
+    assert.throws(
+      () => sliceBetween(code, zeroWidth, /return e/u, "样例"),
+      /切片起点锚点是零宽的，能匹配空串（样例）/u,
+    );
+    assert.throws(
+      () => sliceBetween(code, "function bar", zeroWidth, "样例"),
+      /切片终点锚点是零宽的，能匹配空串（样例）/u,
+    );
+  }
+  // 带条件的零宽在整件里一次都不命中时，按「命中次数」与「失效」拒绝，不会落到「零宽」以外的通过路径上。
+  assert.throws(
+    () => sliceBetween(code, /^(?=zzz)/u, /return e/u, "样例"),
+    /切片起点锚点在整件里命中 0 次，应恰好一次（样例）/u,
+  );
+  assert.throws(
+    () => sliceBetween(code, "function bar", /^(?=zzz)/u, "样例"),
+    /切片终点锚点失效（样例）/u,
+  );
+  // 终点带 `^` 的锚点按整件语义算：样例不以 function 开头，整件里零次命中，判失效。
+  // 若改成在切片上找（返修前的写法），`^` 会落到起点锚点上，切出 "function" 这个非空切片并判通过。
+  assert.throws(
+    () => sliceBetween(code, "function bar", /^function/u, "样例"),
+    /切片终点锚点失效（样例）/u,
+  );
+  // 正常用法：字符串与正则、带其余标志的正则都照常可用，切出来非空且首尾就是锚点。
+  assert.equal(sliceBetween(code, "function bar", "return e", "样例"), "function bar(e){return e");
+  assert.equal(
+    sliceBetween(code, "function bar", /RETURN E/iu, "样例"),
+    "function bar(e){return e",
+  );
+  // 终点取起点之后第一个命中：终点在起点处就命中时，切出来就是起点那一段（非空）。
+  assert.equal(sliceBetween(code, 'var s="one"', /var s="\w+"/u, "样例"), 'var s="one"');
+
+  // 注解切片：注解名零次、多次，或起点之后找不到终点，都判失败。
+  // 不同作用域里的两个函数可以带同一个原名（foo 出现两次）；qux 在最后，它之后没有叫 bar 的注解。
+  const bundle =
+    'function foo(e){return e}\nr(foo,"foo");\nfunction bar(e){return e}\nr(bar,"bar");\nfunction baz(e){return e}\nr(baz,"foo");\nfunction qux(e){return e}\nr(qux,"qux");';
+  assert.equal(
+    sliceByAnnotations(bundle, "bar", "bar", "样例"),
+    'function bar(e){return e}\nr(bar,"bar")',
+  );
+  assert.throws(
+    () => sliceByAnnotations(bundle, "nope", "bar", "样例"),
+    /切片起点注解 nope 在整件里命中 0 次，应恰好一次（样例）/u,
+  );
+  assert.throws(
+    () => sliceByAnnotations(bundle, "foo", "bar", "样例"),
+    /切片起点注解 foo 在整件里命中 2 次，应恰好一次（样例）/u,
+  );
+  assert.throws(
+    () => sliceByAnnotations(bundle, "qux", "bar", "样例"),
+    /切片终点注解 bar 失效（样例）/u,
+  );
+});
+
 // ---------- 2. 还原校验（依赖本机发行包；字面量比对工具在 requestSecurityEditionLiterals.mjs） ----------
 
 test(`shared 策略层与官方 ${OFFICIAL_BASELINE} 发行包逐字面量对得上`, async (t) => {

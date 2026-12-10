@@ -13,6 +13,7 @@ import {
   OFFICIAL_BASELINE,
   OFFICIAL_CLI_SHA256,
   missingBundleLiterals,
+  officialAsarEntry,
   readOfficialAsar,
   readOfficialAsarEntry,
   readOfficialCli,
@@ -147,12 +148,10 @@ test("文案对象：键集与发行版一致", async () => {
 
 // ---------- 2. 还原校验（依赖本机发行包） ----------
 
-const STYLES = "/out/renderer/assets/styles-Cwfo78n0.js";
-const INTL = "/out/renderer/assets/IntlProvider-Dl_W2UzI.js";
-const MAIN = "/out/main/index.js";
-const stylesSha256 = "10dceaee94365ece5bac5a5d9b08773737a72e7c77949aa2da658688fd96ea1d";
-const intlSha256 = "0059be180cf0498104598bc1e63b06a88920b97653300969ddc1efcb2aa56ebf";
-const mainSha256 = "7cf487f12de04a5e70bccc03e66f2015d81227fcf161ec14f52a16dc78927151";
+// renderer／intl／main 三个条目的路径与哈希取登记表（macAppAsar.entries），不在这里另抄。
+const STYLES = officialAsarEntry("styles").path;
+const INTL = officialAsarEntry("intl").path;
+const MAIN = officialAsarEntry("main").path;
 
 function readEditionSources() {
   return readdirSync(editionDir)
@@ -166,15 +165,23 @@ async function readAsarEntries(t) {
     t.skip("官方发行包不在本机（随包位置与持久参照目录都没有）");
     return undefined;
   }
+  // 整件钉与条目钉都在登记表：整件钉住之后条目字节就是确定的，条目钉是第二道锁。
   const asar = readOfficialAsar();
   assert.equal(sha256(asar), OFFICIAL_ASAR_SHA256, "app.asar");
-  const stylesCode = styles.toString("utf8");
-  const intlCode = readOfficialAsarEntry(INTL).toString("utf8");
-  const mainCode = readOfficialAsarEntry(MAIN).toString("utf8");
-  assert.equal(sha256(styles), stylesSha256, STYLES);
-  assert.equal(sha256(readOfficialAsarEntry(INTL)), intlSha256, INTL);
-  assert.equal(sha256(readOfficialAsarEntry(MAIN)), mainSha256, MAIN);
-  return { stylesCode, intlCode, mainCode };
+  const intl = readOfficialAsarEntry(INTL);
+  const main = readOfficialAsarEntry(MAIN);
+  for (const [name, bytes] of [
+    ["styles", styles],
+    ["intl", intl],
+    ["main", main],
+  ]) {
+    assert.equal(sha256(bytes), officialAsarEntry(name).sha256, officialAsarEntry(name).path);
+  }
+  return {
+    stylesCode: styles.toString("utf8"),
+    intlCode: intl.toString("utf8"),
+    mainCode: main.toString("utf8"),
+  };
 }
 
 test(`UI 安全版与官方 ${OFFICIAL_BASELINE} renderer 产物逐字面量对得上`, async (t) => {

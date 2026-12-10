@@ -8,10 +8,11 @@ import { extractOfficialPayload } from "../../zcode-cua-helper/tools/parity-help
 import * as e2e from "../tools/parity-e2e.mjs";
 import * as engine from "../tools/parity-engine-js.mjs";
 import * as host from "../tools/parity-host-r3.mjs";
-import { resolveOfficialReference } from "../tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, resolveOfficialReference } from "../tools/official-reference.mjs";
 
-// 钉住的官方 4.2.0 macOS Helper（ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use）的 sha256。
-const OFFICIAL_HELPER_SHA = "a7260eff34597e77f29dde5986a1889485f8df0a9531096e2b27408acbd3567b";
+// 官方 4.2.0 macOS Helper（ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use）的 sha256 取登记表；
+// 它与两份 Helper JS 基线互证，见 official-reference.node-test.mjs。
+const OFFICIAL_HELPER_SHA = OFFICIAL_REFERENCE.macHelper.sha256;
 
 test("C10a D4 使用协议只读表与逐方法取证的期望：无应答、成功、错误码不符均失败", () => {
   const probes = wire.d4Probes(["broker_info", "click", "type_text_to_app", "controller_takeover"]);

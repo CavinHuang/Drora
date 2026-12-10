@@ -251,8 +251,11 @@ export function evaluateMachOBaseline({ macho, officialMacho = null, strict = fa
   );
   record(
     "macho.function-starts",
-    macho.functionStartsCount > 0,
-    `LC_FUNCTION_STARTS decoded=${macho.functionStartsCount}`,
+    // 条数下限保持主线上原本的 10。S1 返修的在途稿曾把它降到 0，没有任何依据，也没有登记——
+    // 官方件与我方件都解码出一千多条，降门槛只会让「表被截成合法的短表」这种情况漏过；
+    // 自检里的 MM9b 专门盯这一段（截到只剩 3 条、能正常解析的表，必须由这一项拦下）。
+    macho.functionStartsCount > 10,
+    `LC_FUNCTION_STARTS decoded=${macho.functionStartsCount}（下限 10）`,
   );
   const hasNapiReg = macho.exportedSymbols.includes("_napi_register_module_v1");
   record(

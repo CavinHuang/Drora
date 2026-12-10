@@ -318,8 +318,9 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  // 移植源必须是登记的官方 4.0.0 Helper：缺省路径过去写死 /Applications/ZCode.app，随官方自动升级漂移后
-  // 对着别的版本移植会把它的代码带进 4.0.0 对齐树。不在本机、放着别的版本都直接抛错。
+  // 移植源必须是登记的那一版官方 Helper（版本见登记表的 OFFICIAL_BASELINE）：缺省路径过去写死
+  // /Applications/ZCode.app，随官方自动升级漂移后，对着别的版本移植会把它的代码带进当前对齐树。
+  // 不在本机、放着别的版本都直接抛错。
   const official = splitModules(extractOfficialPayload(readFileSync(pinnedOfficialHelper(false))));
   const { moduleInfo, declaredByModule } = buildSymbolTable(official);
   let failed = false;

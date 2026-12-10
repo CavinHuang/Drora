@@ -14,7 +14,7 @@ import { test } from "node:test";
 import process from "node:process";
 import { importSetDiff } from "../tools/check-win-pe-align.mjs";
 import { evaluatePeBaseline, parsePe32Plus } from "../tools/check-win-pe-baseline.mjs";
-import { resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 import {
   contractView,
   defaultContractPath,
@@ -33,8 +33,9 @@ const oursArm64Path = join(pkgRoot, "runtime/cua-helper/build/Release/win32-arm6
 const gate = join(pkgRoot, "tools/check-win-pe-baseline.mjs");
 
 // —— 固定样本 ——
-const OFFICIAL_X64_SHA = "e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c";
-const OFFICIAL_ARM64_SHA = "8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb";
+// 官方件的整件哈希取登记表（与两份契约、入库的 x64 件互证，见 packages/zcode-cua/test/official-reference.node-test.mjs）。
+const OFFICIAL_X64_SHA = OFFICIAL_REFERENCE.winAddonX64.sha256;
+const OFFICIAL_ARM64_SHA = OFFICIAL_REFERENCE.winAddonArm64.sha256;
 const OFFICIAL_X64_DECLARED_DIGEST =
   "2b95a3457793ce34f5e46e9874cab55c0d4ffd4b7b15e6a29fe3692dd90171bc";
 const SECTIONS = [

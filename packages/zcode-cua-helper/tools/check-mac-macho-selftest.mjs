@@ -186,6 +186,20 @@ export const mutators = {
     out.writeUInt32LE(cut, funcStarts.cmdOff + 12);
     return out;
   },
+  // 把函数起始表截成只剩前 keep 个增量、以 0 收尾的合法短表：解析器照常解码出 keep 条，
+  // 只能靠门禁的条数下限拦（下限被降到 keep 以下时这个变异体就会漏过）。
+  functionStartsDecimated: (keep) => (src) => {
+    const out = Buffer.from(src);
+    const { funcStarts } = machoLocations(out);
+    let pos = funcStarts.dataoff;
+    for (let i = 0; i < keep; i += 1) {
+      while ((out[pos] & 0x80) !== 0) pos += 1;
+      pos += 1;
+    }
+    out[pos] = 0;
+    out.writeUInt32LE(pos + 1 - funcStarts.dataoff, funcStarts.cmdOff + 12);
+    return out;
+  },
   symtabCountOverflow: () => (src) => {
     const out = Buffer.from(src);
     out.writeUInt32LE(0x7ffffff, machoLocations(out).symtab.cmdOff + 12);
@@ -263,6 +277,10 @@ export function runMachOSelfTest({ parseMachO64, evaluateMachO, loadContract }) 
     }),
     M("MM8_bad_magic", {}, { mutate: mutators.badMagic(), mustFail: ["parse"] }),
     M("MM9_function_starts_truncated", {}, { mutate: mutators.functionStartsTruncated(), mustFail: ["parse"] }),
+    M("MM9b_function_starts_decimated", {}, {
+      mutate: mutators.functionStartsDecimated(3),
+      mustFail: ["macho.function-starts"],
+    }),
     M("MM10_symtab_count_overflow", {}, { mutate: mutators.symtabCountOverflow(), mustFail: ["parse"] }),
     M("MM11_symbol_name_offset_overflow", {}, { mutate: mutators.symbolNameOffsetOverflow(), mustFail: ["parse"] }),
     M("MM12_load_command_count_overflow", {}, { mutate: mutators.loadCommandCountOverflow(), mustFail: ["parse"] }),

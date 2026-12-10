@@ -1,4 +1,4 @@
-// S1 回归：官方参照物登记表与解析器——CUA 对齐工具链里「官方参照」的唯一出处（对齐基线见 OFFICIAL_BASELINE）。
+// S1 回归：官方参照物登记表与解析器——全仓「官方参照」的唯一出处（对齐基线见 OFFICIAL_BASELINE）。
 // 起因：本机 /Applications/ZCode.app 随官方自动升级漂移（2026-12-07 到 4.2.0）后，多个验收工具对着别的版本
 // 照常出结论：parity-host-r3 从不核对载荷钉值，parity-matrix / parity-helper-wire / verify-win-alignment 只把
 // 官方件哈希记进报告，移植工具与 Helper JS 对照的缺省路径写死在会漂移的位置上。
@@ -55,10 +55,10 @@ const junk = (name = "junk.bin") => {
   return file;
 };
 
-test("登记表形态：七项都登记整件哈希，环境键与持久路径唯一，版本只写在标签与持久路径里", () => {
+test("登记表形态：八项都登记整件哈希，环境键与持久路径唯一，版本只写在标签与持久路径里", () => {
   assert.equal(OFFICIAL_BASELINE, "4.2.0");
   assert.ok(Object.isFrozen(OFFICIAL_REFERENCE));
-  assert.equal(Object.keys(OFFICIAL_REFERENCE).length, 7);
+  assert.equal(Object.keys(OFFICIAL_REFERENCE).length, 8);
   const envs = new Set();
   const paths = new Set();
   for (const [key, entry] of Object.entries(OFFICIAL_REFERENCE)) {
@@ -95,6 +95,23 @@ test("登记表与各处既有钉值互相印证：三个官方契约、两份 H
   assert.equal(r3Baseline.official.sha256, "c3aa100a7eb30902d5065eeaaf482a07cd7b3aadca82a1a3c143c29f874f33d0");
   assert.ok(r3Baseline.official.source.includes(OFFICIAL_REFERENCE.macAppAsar.sha256), "R3 基线的出处要写出登记的 app.asar 整件哈希");
   assert.equal(sha256(readFileSync(repoOfficialX64)), OFFICIAL_REFERENCE.winAddonX64.sha256);
+  // 这三项在仓内没有第二份对照（契约、Helper JS 基线都不含它们）：登记值抄错只能靠这里的字面量发现，
+  // CI 上没有官方件也拦得住。全仓只在这一处写这三项的字面量，别处一律引用登记表。
+  assert.equal(OFFICIAL_REFERENCE.macAppAsar.sha256, "0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b");
+  assert.equal(OFFICIAL_REFERENCE.macServerJs.sha256, "014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0");
+  assert.equal(OFFICIAL_REFERENCE.macCliBundle.sha256, "cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b");
+  // app.asar 里按条目钉的三个切片（请求安全版的还原校验用）：路径以 / 开头、指向 out/ 下的 js，哈希是 64 位十六进制。
+  // 它们在仓里同样没有第二份对照，字面量钉值写在这里；有官方件时各消费方还会拿条目的真实字节再核一次。
+  const asarEntries = OFFICIAL_REFERENCE.macAppAsar.entries;
+  assert.ok(Object.isFrozen(asarEntries));
+  assert.deepEqual(Object.keys(asarEntries), ["styles", "intl", "main"]);
+  for (const [name, entry] of Object.entries(asarEntries)) {
+    assert.match(entry.path, /^\/out\/[^\s]+\.js$/u, name);
+    assert.match(entry.sha256, HEX64, name);
+  }
+  assert.equal(asarEntries.styles.sha256, "10dceaee94365ece5bac5a5d9b08773737a72e7c77949aa2da658688fd96ea1d");
+  assert.equal(asarEntries.intl.sha256, "0059be180cf0498104598bc1e63b06a88920b97653300969ddc1efcb2aa56ebf");
+  assert.equal(asarEntries.main.sha256, "7cf487f12de04a5e70bccc03e66f2015d81227fcf161ec14f52a16dc78927151");
 });
 
 test("不在本机：absent，路径与哈希为空，问题文案点名找过哪里（不随机器上装了哪版官方而变）", () => {
@@ -153,6 +170,17 @@ test("显式指定优先于环境键；指定了却不存在是配置错误—�
   );
   delete env[OFFICIAL_REFERENCE.winAddonX64.env];
   assert.equal(resolveOfficialReference("winAddonX64", { env }).status, "pinned");
+  // 显式参数给了空串、空白或不是字符串：同样是配置错误，不能当成「没指定」而回落到持久副本。
+  for (const bad of ["", "  ", Buffer.from("x")]) {
+    assert.throws(
+      () => resolveOfficialReference("winAddonX64", { env, explicit: bad }),
+      /显式指定的参照必须是非空字符串路径[\s\S]*不回落/u,
+    );
+  }
+  // 环境键设成空串按「没设」处理（与 shell 里 unset 的常见约定一致）：照常从持久参照目录取钉版的那一份。
+  env[OFFICIAL_REFERENCE.winAddonX64.env] = "";
+  assert.equal(resolveOfficialReference("winAddonX64", { env }).source, "persistent");
+  delete env[OFFICIAL_REFERENCE.winAddonX64.env];
 });
 
 test("环境键指定：来源 env；指向不存在的路径是配置错误，文案点名该改哪个键", () => {

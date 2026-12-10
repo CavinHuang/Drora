@@ -1,7 +1,9 @@
-# 请求安全版（request-security-edition）：按官方 4.0.0 发行版还原
+# 请求安全版（request-security-edition）：按官方发行版还原（现行基线 4.2.0）
 
 > 裁定一（2026-11-30，分歧台账 88）：「startplan 完全按照 zcode 实现」。
 > 裁定二（2026-11-30，分歧台账 92）：「客户端签名这里应该跟随一下官方的实现，因为我们主要也是针对 coding 的用户」。
+> 基线（2026-12-10，分歧台账 110）：对齐基线由官方 4.0.0 改为 4.2.0。§1–§8 的还原过程与证据出自官方 4.0.0（原文保留，作为还原当时的记录）；
+> 对官方 4.2.0 的逐切片重核、4.0.0→4.2.0 的结构差分与据此补回的增量见 **§9**，现行证据表也在 §9。
 > 本规格登记官方「请求安全版」里两条链的还原边界、状态所有者、阈值与验收：**Start Plan 请求校验（阿里云验证码）**（§2–§7）与
 > **Coding Plan 客户端签名**（§8）；取代台账 85「按开源树对齐＝纯删除」的结果（`specs/start-plan-captcha-verification.md` 的自研链仍退役，不恢复）。
 
@@ -129,7 +131,7 @@ SDK 回调分支（`fail` 载荷，按 `verifyCode`）：`success && verifyResul
 | 语言映射       | locale `zh-CN`→`cn`；其它非 `system`→`en`；`system` 看 `navigator.language` 是否 `zh` 开头 | `XBt`                            |
 | main 网络诊断  | URL 模式 `https://*.alicdn.com/*`、`https://*.aliyuncs.com/*`；起始表上限 128、5 分钟过期  | main `Su`/`Cu`                   |
 
-## 5. 证据（官方 4.0.0 发行包，字符偏移按 UTF-8 解码计）
+## 5. 证据（官方 4.0.0 发行包，字符偏移按 UTF-8 解码计；还原当时的记录，现行基线 4.2.0 的证据见 §9.1）
 
 | 文件                                                     | sha256           | 锚点                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -139,7 +141,7 @@ SDK 回调分支（`fail` 载荷，按 `verifyCode`）：`success && verifyResul
 | `app.asar!/out/renderer/assets/styles-D2WmIVpU.js`       | `409394dc…df81`  | 报错归属 @1347955–1348900；采集模块 @2787035–2813245；工作区桥 @6314064–6315389；对账断言 `Llr` @7024476；Root 挂载 @7036286                                                                                                                                                                                                                                           |
 | `app.asar!/out/renderer/assets/IntlProvider-CWWc_lf7.js` | `006a92a3…8815`  | 文案 en-US @761、zh-CN @399542                                                                                                                                                                                                                                                                                                                                         |
 
-renderer 产物不保留函数名（Vite 产物无 `keepNames`），局部名不可恢复；本仓的函数名、文件划分为还原时自拟，**常量、字段集、文案、阈值、分支与日志字符串逐项对原版**，由 `packages/ui/test/requestSecurityEditionRestoration.test.ts` 在本机对原版切片做常量集核对（缺发行包即跳过）。CLI 与 host 产物带 `keepNames`，函数名取原版。
+renderer 产物不保留函数名（Vite 产物无 `keepNames`），局部名不可恢复；本仓的函数名、文件划分为还原时自拟，**常量、字段集、文案、阈值、分支与日志字符串逐项对原版**，由 node 单测保留集里的三份还原校验在本机对原版切片做常量集核对（`packages/ui/test/requestSecurityEditionRestoration.node-test.mjs`、`packages/shared/test/requestSecurityEditionShared.node-test.mjs`、`packages/shared/test/requestSecurityClientSigning.node-test.mjs`；缺发行包即跳过，计入覆盖缺口）。CLI 与 host 产物带 `keepNames`，函数名取原版。
 
 ## 6. 改名规则的适用
 
@@ -208,6 +210,9 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
     7 仍被拒                        → verify_rejected(signedAttempt 2) → 作废私钥、置 BYPASS、bypass_entered
                                      → unsigned_sent/verify_refresh_exhausted
     异常：签名错误且请求未取消      → request_failed_closed 后原样抛出
+  protectTransport 收尾（官方 4.2.0 起，§9.3）：签名 fetch 抛出的错误带 reason invalid_credential（凭据形态不合法）
+                                     → 换成本地 provider 配置错误再抛（code provider_not_configured，runtime 归因）；
+                                     其它错误原样抛出。不签名的两条分支不经过这层包装
   请求结束：runner-status take(requestId) → model_request_observation → telemetry recordRequestObservation
 
 握手（performHandshake，10 s 超时）
@@ -241,13 +246,15 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
 | 握手原因形态   | `/^HANDSHAKE_[A-Z_]+$/`                                                                                      | `dBr`                 |
 | 置入的签名头   | `X-Client-Ts`、`X-Client-Version`、`X-Client-Sig`、`X-Session-Id`、`X-Client-Nonce`、`X-App-Id`、`X-Client-Pow` | `sendSigned`          |
 | 会话头         | `X-Session-Id`，缺失属配置错误（请求失败，不放开）                                                           | `sendSigned`          |
+| 凭据不合法原因 | `invalid_credential`：挂在「凭据形态不合法」那条 `invalid-config` 签名错误的 `reason` 上（官方 4.2.0 新增，§9.3）   | `oAn` @4122523（4.2.0） |
+| 缺 API Key 文案 | `Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings.`（官方 4.2.0 新增，§9.3） | `$ka` @4132453（4.2.0） |
 | 观测上限       | 最多 64 个请求 id                                                                                            | `P_t` @3929170        |
 | 遥测属性       | `drora.model_attempt.client_signing`（signed／unsigned／failed）、`…_unsigned_reason`、`…_error_kind`        | `wmi` @14078920       |
 | 遥测事件       | `client_signing_handshake_failed`（business_code／error_kind／http_status／reason）、`client_signing_verify_rejected`（reason／signed_attempt）、`client_signing_bypass_entered` | `wmi` |
 
 遥测属性前缀随改名规则 8（原版 `zcode.model_attempt.*`，与本仓其余 `drora.model_attempt.*` 属性同一处理）；`X-App-Id` 的值、握手路径、主机名是外部契约，原样。
 
-### 8.5 证据（官方 4.0.0 发行包 `Resources/glm/zcode.cjs`，sha256 `0de95ddd…afe19`）
+### 8.5 证据（官方 4.0.0 发行包 `Resources/glm/zcode.cjs`，sha256 `0de95ddd…afe19`；还原当时的记录，现行基线见 §9.1）
 
 | 锚点                                                                                     | 偏移                                     |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------- |
@@ -269,6 +276,68 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
 11. 放开路径：握手 HTTP 500／网络错误／超时、业务 code 非 200、缺 `privateCipher`、私钥解不开 → 不签名照发并记 `handshake_failed`；源不一致、已 BYPASS、访问模式跳过同理。
 12. 重握手与 BYPASS：第 1 次 401 `VERIFY_SIGNATURE_INVALID` → 重新握手 → 第 2 次仍 401 → 置 BYPASS，之后的请求不签名也不再握手；401 的其它原因不触发。
 13. `take(requestId)` 取走观测并清空；`recordRequestObservation` 写出的属性与事件同 §8.4。
-14. 还原校验（node 单测保留集自动发现）：发行包对应切片里的每个字符串、数字、正则字面量都在本仓源码里。
+14. 还原校验（node 单测保留集自动发现）：发行包对应切片里的每个字符串、数字、正则字面量都在本仓源码里；切片里的函数名注解集合与本仓导出名集合相同。
+15. 凭据形态不合法（官方 4.2.0 起，§9.3）：既不是 `id.secret` 也不是项目访问令牌的 API Key → 签名器抛 `invalid-config` 签名错误，`reason` 为 `invalid_credential`；经 `protectTransport` 后调用方拿到的是 `AiSdkModelAdapterError`：code `provider_not_configured`、文案同 §8.4「缺 API Key 文案」、`cause` 是那条签名错误、context 为 `{ providerId, reason: provider_not_configured, retryable: false, source: "runtime" }`，`isLocalProviderConfigurationError` 为真；不发握手与业务请求，观测照常记 `request_failed_closed`。
+16. 同一层包装不改动其它失败：缺 `X-Session-Id`、非 HTTPS 的 `invalid-config` 签名错误（不带 `reason`）与 transport 自身的错误原样抛出；不签名的两条分支（第三方 baseURL、按访问模式跳过）返回的 fetch 与 4.0.0 相同。
 
 未跑（如实登记）：真实 Coding Plan 账号的端到端（握手与网关验签）——签名链的行为只在本地桩上验证；Windows／Linux。
+
+## 9. 对官方 4.2.0 的重核与增量（分歧台账 110）
+
+基线改向 4.2.0 后，三份还原校验的参照物、切片锚点与条目哈希全部换到官方 4.2.0；只换哈希不够——4.2.0 的 CLI 包里压掉的标识符全变了，锚点要重新定位，字面量要重新逐段核，还要回答「官方 4.0.0→4.2.0 这几个模块改了什么」。方法与结论如下，一次性勘察脚本与输出留档在 `out/cua-repin-420/request-security/`（`out/` 不入库）。
+
+### 9.1 参照物与切片锚点
+
+| 文件 | sha256 | 切片锚点（字符偏移按 UTF-8 解码计） |
+| ---- | ------ | ---------------------------------- |
+| `Resources/glm/zcode.cjs`（16 107 431 B） | `cef22d5b…57c9b` | 按 `__name` 注解名定位（注解名保留原函数名，压掉的标识符每版都变）：`parseClientSigningCredential` 定义头 @1144483 → `asRecord` @1147631；`createHandshakeSignature` @4119198 → `readHeader` @4134621；`recordRequestObservation` @14316450–14317627；`readRequestVerificationConfig` @825339 → `requestVerificationDiagnostics` @827430；`isRequestSecurityFailure` @1147651–1147865；原因常量 @1146901、`readClientSignatureFailureReason` @1146602 → `asRecord`；`isCaptchaRejection` @4454371 → `createZcodePlanCaptchaEmptyStreamBusinessError` @4455571 |
+| `app.asar`（387 979 866 B） | `0768f37c…6dd1b` | 整件钉值 |
+| `app.asar!/out/renderer/assets/styles-Cwfo78n0.js`（7 322 185 B） | `10dceaee…ea1d` | 稳定文本形态（压掉的标识符写成 `\w+`）：验证码采集模块 @2859159–2885368；报错归属 @1341286–1342130；工作区桥 @6411968–6413252；对账断言 @7131598–7131844 |
+| `app.asar!/out/renderer/assets/IntlProvider-Dl_W2UzI.js`（6 457 235 B） | `0059be18…6ebf` | 文案 en-US @764–1573、zh-CN @409112–409420（文本锚点，与 4.0.0 相同） |
+| `app.asar!/out/main/index.js`（1 054 345 B） | `7cf487f1…7151` | URL 模式 @134398 → `[captcha-diagnostics]` 装饰 @136518 |
+| `app.asar!/out/host/chunk-LKOZGWCO.js`（928 990 B） | `bc5d1076…ff01` | 策略层同文：`coding_plan_security_verification_required` @640378、`readRequestVerificationConfig` @640570、`isRequestVerificationMessage` @641757（只作证据，不在三份还原校验的切片里） |
+
+锚点规则（`packages/shared/test/requestSecurityEditionLiterals.mjs`）：切片起点在整件里必须恰好命中一次（命中零次或多次直接失败，不取第一个），终点取起点之后第一个命中；CLI 包的注解切片从带注解函数的定义头起、到其后的目标注解止，模块收尾的 `});` 与惰性初始化语句不带字面量、不在切片里。
+
+### 9.2 重核结果
+
+锚点机制先在 4.0.0 包上验过等价：用新锚点切 4.0.0，与旧字符串锚点的切片逐字符相同（只差上述收尾的 `});`、`;iAs=!0});var Zdn=V(()=>{cOr()});` 一类不带字面量的尾巴，以及验证码模块终点多带的 37 个不含字面量的字符）。4.0.0 的参照取自已钉版的 Windows x64 安装包（`ZCode-4.0.0-win-x64.exe` 里的 `resources/glm/zcode.cjs` 与 `resources/app.asar`）：`zcode.cjs` sha256 `0de95ddd…afe19`，与 §8.5 还原时的出处是同一份；`app.asar` 里的 renderer、intl、main 三个条目与 §5 登记 mac 4.0.0 的三个哈希逐字节相同。
+
+| 切片 | 4.2.0 字面量缺口 | 4.0.0 → 4.2.0 结构差分（标识符归一后逐 token 比） |
+| ---- | ---------------- | ------------------------------------------------ |
+| shared `client-signing.ts` 辅助函数（10 个导出名） | 0 | 相同 |
+| CLI telemetry `recordRequestObservation` | 0 | 相同 |
+| shared `verification-policy.ts`（9 个导出函数） | 0 | 相同 |
+| shared `policy.ts` ＋ 签名失败原因读取 | 0 | 相同 |
+| CLI `recovery.ts` | 0 | 相同 |
+| renderer 验证码采集模块、报错归属、工作区桥、对账断言 | 0 | 相同（只有压掉的局部名不同） |
+| 文案 en-US、zh-CN；desktop main | 0 | 相同 |
+| CLI 签名入口与签名器（`index.ts`、`client-request-signing-v4*.ts`、`request-observation-store.ts`） | **2**（还原前）：`invalid_credential`、缺 API Key 文案；注解名多 `toMissingApiKeyError` | **有变化**，全部落在 §9.3 的三处 |
+
+### 9.3 官方 4.0.0 → 4.2.0 的变化（据此补回的增量）
+
+证据＝官方 4.2.0 `Resources/glm/zcode.cjs`（sha256 `cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b`），偏移给字节偏移，括号里是按 UTF-8 解码的字符偏移。
+
+1. 签名器模块新增常量 `invalid_credential`，位置在难度常量 `8` 之后、错误类之前——字节 @4122587（字符 @4122523）：
+   `jka=8,oAn="invalid_credential",XY=class extends Error{`
+   还原到 `client-request-signing-v4.ts` 的 `INVALID_CREDENTIAL_REASON`（原版名被压掉，名字自拟）。
+2. `resolveCredential` 在凭据形态不合法时抛的签名错误多带 `reason`——字节 @4130809（字符 @4130745）：
+   `throw Lx("invalid-config","Client signing requires an API Key or Project Access Token.",{reason:oAn});`
+   同一函数里另外两条 `invalid-config`（缺 `X-Session-Id` 字节 @4126909、非 HTTPS 字节 @4122220）不带 `reason`，4.0.0 时三条都不带。
+3. 入口模块新增文案常量与一个模块内函数，`protectTransport` 改写——
+   文案，字节 @4132517（字符 @4132453）：`$ka="Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings."`
+   函数，字节 @4131756 起 150 字节（字符 @4131692–4131841）：
+   `function qka(e,t){if(!(!(e instanceof XY)||e.reason!==oAn))return new G0(Zi.ProviderNotConfigured,$ka,{cause:e,context:ggo({providerId:t})})}`
+   注解，字节 @4134617（字符 @4134553）：`r(qka,"toMissingApiKeyError")`
+   `protectTransport`，字节 @4133007–4133395（字符 @4132943–4133331）：
+   `protectTransport({providerId:t,providerConfig:n,transport:o}){if(!Wka(n))return Npt(n.baseURL)!==null?this.createAccessModeUnsignedFetch(t,o):o;if(!n.baseURL)return o;let i=this.signingManager.createFetch({apiKey:n.apiKey??"",baseURL:n.baseURL,clientVersion:Vka(n.headers,"X-ZCode-App-Version")??Ix,providerId:t},o);return async(a,c)=>{try{return await i(a,c)}catch(u){throw qka(u,t)??u}}}`
+   被替换的 4.0.0 实现（`zcode.cjs` sha256 `0de95ddd…afe19`，字节 @3930706–3931000）：
+   `protectTransport({providerId:t,providerConfig:n,transport:o}){return qpa(n)?n.baseURL?this.signingManager.createFetch({apiKey:n.apiKey??"",baseURL:n.baseURL,clientVersion:Wpa(n.headers,"X-ZCode-App-Version")??hx,providerId:t},o):o:Yut(n.baseURL)!==null?this.createAccessModeUnsignedFetch(t,o):o}`
+   判定树没变（不签名 → 是否官方根域 → 原样；签名 → 无 baseURL 原样 → 套签名 fetch），变的是签名 fetch 外面包了一层：抛出的错误若是带 `reason invalid_credential` 的签名错误，换成 `AiSdkModelAdapterError`（`ModelErrorCode.ProviderNotConfigured`、上面的文案、`cause` 为原错误、context 为 `createLocalProviderConfigurationErrorContext({ providerId })`，都在开源树 `apps/drora-cli/packages/adapters/src/model/errors.ts` 与 `@drora/contracts`），否则原样抛出。`qka` 在整件里只出现三次（定义、注解、`protectTransport` 里一次调用），与 `readHeader` 一样是模块内函数、不导出。
+
+还原落位：`client-request-signing-v4.ts` 的常量与 `resolveCredential`；`index.ts` 的 `MISSING_API_KEY_MESSAGE`、`toMissingApiKeyError` 与 `protectTransport`。开源树（上游 v4.2.0）在这条目录下仍只有 `index.ts` 与 `recovery.ts` 的端口桩，签名器三个文件在开源树里没有，所以这三处只能从发行包还原。
+
+### 9.4 验收
+
+17. 三份还原校验对官方 4.2.0 全部通过（字面量缺口 0，注解名集合与导出名集合相同）；本机没有官方包时跳过并计入覆盖缺口。
+18. §8.6 的 15、16 两条（`request-security-edition-signing.test.ts`）。

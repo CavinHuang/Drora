@@ -28,6 +28,10 @@ peer 验证原语硬门槛化）如实入档为后续还原项，方法面不受
 > 的设计以 4.0.0 为行为锚**，下文官方证据的 SEA 字节偏移均指该二进制；staging 副本
 > 保留作安装链与字节对账参照。
 
+> **基线改向（2026-12-10，分歧台账 110）**：现行对照基线是官方 **4.2.0**（mac `ax_native.node`
+> sha256 `724caf2b…d9f`、Helper sha256 `a7260eff…67b` / `pipeline-364708-f472766a`），参照物与重钉范围见 §十一。
+> 上段与 §九 里的 4.0.0 哈希和 SEA 偏移是当时实测的记录，原文保留。
+
 ## 一、能力一致的定义（分层）
 
 | 层                        | 一致口径                                                                                                                                                                                                                           | 依据                                     |
@@ -596,7 +600,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 1. **7 件测试双口径契约**（`packages/zcode-cua/test/{restored-smoke,mac-launch-contract,adhoc-distribution-profile,lazy-discovery-bridge}.mjs`、`packages/zcode-cua-helper/test/{r3-behavior-restoration.mjs,in-process-restoration.test.mjs}`、`packages/zcode-cua-helper/tools/parity-helper-js.mjs`）：
    - **默认模式**：禁止静默吞跳过；任何因平台、开关或参照物缺失而跳过的段必须显式打印 `SKIPPED` 与 `coverageGaps` 计数。`restored-smoke.mjs` 任一 `check()` 失败必须以非零退出码结束（移除无条件 `process.exit(0)`，非 darwin/win32 平台仅标注 `installer interface` 平台不适用）。
    - **严格模式**（`--require-full-coverage` 或环境变量 `CUA_REQUIRE_FULL_COVERAGE=1`）：遇任何 `SKIPPED` 直接以非零退出码结束。
-   - `in-process-restoration.test.mjs` 新增环境变量 `CUA_OFFICIAL_400_SERVER_JS`（允许显式指向官方 4.0.0 `server.js` 参照，解绑易自动升级的 `/Applications/ZCode.app`）。
+   - `in-process-restoration.test.mjs` 新增环境变量 `CUA_OFFICIAL_SERVER_JS`（原名 `CUA_OFFICIAL_400_SERVER_JS`，§十一 改成不带版本；允许显式指向登记的那一版官方 `server.js` 参照，解绑易自动升级的 `/Applications/ZCode.app`）。
 2. **macOS 工具链去假绿**：
    - `native/reverse/parity/parity-matrix.mjs` 移除恒 `exit(0)`，双挂/双超时/双错/双 pending/双 guard 判 `FAIL` 而非 `same`，修复 `userPresent(NaN)` 改为 fail-closed（返回 `true`），保留首败与复跑记录。
    - `tools/parity-helper-wire.mjs` 遇 `SKIP` 或缺 Helper 非零退出（不再打印「通过 ✓」），收紧 D4（仅探测只读方法表）与 D7 断言口径。
@@ -608,4 +612,48 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
    - 提供 `--self-test` 内存变异体负向自检（篡改魔数/导出符号/弱链改强链/节清零均必红）。
 4. **统一验收器改造（`packages/zcode-cua-helper/tools/verify-mac-alignment.mjs`）**：
    - 移除对 `native/ax_native_mac.node` 的自指 sha256 钉死，支持 `--static-only`（默认）/ `--live` / `--require-full-coverage` 并拒收未知 CLI 参数（退出码 2）。
+
+## 十.1 S1 返修：Mach-O 门禁可归因化与 macOS 工具链去假绿（2026-12-09 施工，12-10 接回）
+
+施工报告留档在 `out/cua-native-alignment/s1-rework/C-mac-tooling.md`（`out/` 不入库；报告里的行号是施工当时的位置）。可归因自检的规则（`mustFail`、`caught`／`attributed`／`baseClean`／`detailOk`／`mustPass`）只在 `tools/selftest-harness.mjs` 一份，PE 与 Mach-O 共用，说明见 `specs/win32-cua-4.0.0-native-alignment.md` §14.1。在途提交 `275e1c01c` 以 `8cfbd4d8b` 接到已合并上游 v4.2.0 的 `64c7c9f0e` 上。
+
+1. **Mach-O 门禁（`tools/check-mac-macho-baseline.mjs`）口径**：
+   - 解析不出来一律抛错：名字没有终止符、符号表／函数起始表越界、load command 畸形或遍历不完整。静默截断的符号表会让「`_OBJC_IVAR_$_` 泄漏」检查假绿。
+   - dylib 链接命令全部入账（强／弱／其它）。官方 4.2.0 只有强与弱两种，出现惰性／重导出／向上链接即判红，不再被静默丢弃。
+   - 与官方的逐项比对（dylib 强弱集合、外部定义符号、节的序列与权限位）需要参照：`--official` 二进制，或由官方二进制导出的契约（`tools/check-mac-macho-contract.mjs`、`native/reverse/baseline/official-4.2.0-mac.contract.json`；口径同 PE 契约——有官方件时每次运行做「契约 ≡ 二进制」核对，信任锚是 `source.sha256`；`info` 里的函数起始数与头标志只登记、不比对，属 S3a）。没有参照时只做结构自检，比对项不出现（`--self-only`）。
+   - `--strict` 追加三条不依赖参照的红线：不得泄漏 `_OBJC_IVAR_$_` 导出、`ScreenCaptureKit` 必须弱链接、不得有其它 dylib 链接类型。
+   - 可归因自检（`tools/check-mac-macho-selftest.mjs`）：13 个变异体与 4 个对照。干净底件是入库 mac addon 的内存副本，把两处已知与官方不一致的形态就地改成官方形态，使三条红线在底件上通过；我方件真修好后这两个补丁自动变成空操作。
+2. **覆盖口径单一出处（`native/reverse/parity/parity-coverage.mjs`、`parity-report.mjs`、`parity-attempts.mjs`）**：请求层的目录、首跑有可比证据的执行数、过滤数与逐项原因都保留，A 层目录以导出计。`coverageGaps` 统计缺口事件，一例可以同时有重置缺口与未完成复跑。
+3. **矩阵与电池（`parity-matrix.mjs`、`parity-engine.mjs`、`parity-battery.mjs`、`parity-host.mjs`、`parity-cases-c.mjs`）**：
+   - 入口按真实汇总与退出码结束，diff、error 非零；严格模式把 `blocked`、`skipped`、`noSig`、`notChecked`、`filtered` 与夹具缺口纳入退出条件，导出集合或注册序差异也计 diff。
+   - 双侧 guard 进 `blocked`，双侧挂起或 pending 进 `unexecuted`，用例异常与超时进 `error`；原生接口按合同抛出的值仍参与比较。
+   - 隔离成功清除当前 special，流式首轮失败单独保留；首跑 exact 也做换序，逐轮保存 JSON 与独立截图名；复跑中断保留首跑、已完成复跑与首跑 diff；终止测试靶的用例在下一侧前恢复靶。
+   - 锚点、重置、缺契约文件与后备契约均留痕；被测侧重置失败时登记该侧缺口，移除官方代按。屏幕门未放行即登记整层阻塞与每例缺口。
+   - `ArrayBuffer` 保留内容 SHA-256；`NaN`、±Infinity 保守处理；宿主 fatal 结算在途请求并以 1 退出，C 层门禁与缺测改成结构化证据。
+4. **报告目录**：矩阵与 wire 缺省写进 `out/cua-native-alignment/e2e-evidence/mac/parity/<工具>/<UTC 时间戳>-<pid>/`，目录原子占用，显式 `--out` 也拒绝现存目录。
+5. **Helper wire（`tools/parity-helper-wire.mjs`）**：官方表提供目录、公共 broker 导出的只读谓词提供分类——43 项里 18 项只读存在性、15 项非只读空参拒绝、10 项有副作用或尚无安全空参证据；每项保留 `ok`、`code`、`message`，空行、错 id、未登记方法、拒绝场景成功或 probed 缺数均触发 DIFF。D7 之前查独立租约是否空闲、有无其他存活的两品牌 Helper，无法确认记 SKIP，探针用独立的 `XDG_RUNTIME_DIR`。D1／D5／D6 明确标 not-implemented 并记缺口。退出码在清理结束后计算，缺产物、SKIP、0 MATCH、异常与 DIFF 均非零；两侧记录二进制路径与 SHA-256。
+6. **三件引擎对照工具（`packages/zcode-cua/tools/parity-{e2e,host-r3,engine-js}.mjs`）**：一致的 SUMMARY 与双模式退出；E2E 里预期成功的双侧相同异常是 DIFF；L2 走 MCP `type`、`key`；R3 逐项报告核对源码缺失。
+7. **统一验收器（`tools/verify-mac-alignment.mjs`）**：子进程不各自判严格，跳过由本器汇总后统一判定；每次运行落盘 `summary.json` 到独立目录，不覆盖上一次结果；官方参照统一经登记表解析，只有哈希等于登记值的那一份才被采用；Mach-O 门禁只要参照存在就做逐项比对，我方与官方的已知差异如实记 FAIL，不因「没给 `--official`」降级成跳过；「从源码重建 → 与定版比对」的溯源门在 macOS 侧尚不存在，如实计入 skipped（S3a）。
+8. **验证状态（2026-12-10，对官方 4.2.0）**：
+   - Helper JS 静态对照：mac 自有模块 EQUAL 66／REORDER 0／DIFF 3（`broker/server/helperAddonLoader.js` intentional、`helper-sea-entry.js` packaging、`lib/load-sharp.js` build-profile）／ONLY-IN 0／0，第三方 94 个全 EQUAL；Windows 基线不变（EQUAL 62／DIFF 2）。
+   - Mach-O 门禁自检 17/17（变异体 13、对照 4）；Helper 包与引擎包的 S1 回归见 win32 规格 §14.1 第 8 条。
+   - `verify-mac-alignment.mjs --static-only`：pass 7／fail 1／skipped 1，退出码 1。**失败段是 `macho-baseline`——我方 `native/ax_native_mac.node`（1,053,752 B）对官方 4.2.0（1,088,928 B）`--strict` 9/14**：泄漏 127 个 `_OBJC_IVAR_$_` 导出；`ScreenCaptureKit` 强链接；dylib 强弱集合不同（官方的强链 `Cocoa`／`Security`／`QuartzCore` 我方缺，我方多一条强链 `ScreenCaptureKit`，弱链缺 1）；外部定义符号 291 对 152（多 151、缺 12，类名 `Drora*` 对官方 `ZCode*`／`Zc*`）；节序列 6 处不同。官方 4.2.0 自参照 14/14。同样 5 项对官方 4.0.0、4.1.2 的件也红（同日实测），所以这是重钉之前就有的二进制表面差异，重钉不改变它，也不因重钉写成通过；登记在台账 110。
+   - **未执行**：真机矩阵、wire 本体、L2 E2E（会占用本机键鼠，须用户在场）。
+
+## 十一、对照基线改向官方 4.2.0（2026-12-10，分歧台账 110）
+
+规则与范围同 `specs/win32-cua-4.0.0-native-alignment.md` §15（登记表标识符与环境键不带版本、版本只在 `OFFICIAL_BASELINE` 与持久路径里、入库件与契约文件名带版本）。mac 侧的参照物与重钉点：
+
+| 件 | sha256 | 大小 | 备注 |
+| --- | --- | --- | --- |
+| 官方 4.2.0 mac `ax_native.node` | `724caf2b1b143c1c8d29210105d45a7f2eb5e5fc49acdebff284977bd60d3d9f` | 1,088,928 B | 不在仓内；契约 `native/reverse/baseline/official-4.2.0-mac.contract.json` |
+| 官方 4.2.0 Helper（SEA 可执行文件） | `a7260eff34597e77f29dde5986a1889485f8df0a9531096e2b27408acbd3567b` | 111,837,440 B | 版本 `4.2.0`，buildId `pipeline-364708-f472766a` |
+| 官方 4.2.0 `Info.plist` | `07edacceacf92975151d540d86da773a06567e5447cfc04f84e36d92c038523a` | — | — |
+| node-repl-host 0.7.2 `server.js` | `014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0` | 5,081,055 B | 0.7.1 是 `5,079,446 B` |
+| 官方 4.2.0 `app.asar` | `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b` | 387,979,866 B | 引擎 R3 与请求安全版的参照 |
+
+1. **Helper JS 基线**（`tools/parity-helper-js-baseline.json`）：`official` 换成 4.2.0 的哈希、大小、版本与 buildId；只有 `helper-sea-entry.js` 的指纹变（`2484f8dd…` → `f147ce59…`，差在模块版本字面量），其余自有模块指纹与两份登记（intentional、build-profile）不变。
+2. **`in-process-restoration.test.mjs`**：两处切片行号按 0.7.2 的 `server.js` 更新（比 0.7.1 后移 18 行）——`inProcessBroker.ts` 122035–122079、`helperRuntimeLogger.ts` 122017–122032；哈希断言钉 `014d4e66…`。
+3. **观察入档、本次未改**：`packages/zcode-cua-helper/src/helper-sea-entry.ts:28` 的版本回落字面量 `"3.11.2"` 是既有的装配差（packaging 类）。
+4. **未对齐项**：mac 原生插件的二进制表面（§十.1 第 8 条）与从源码重建的溯源门（S3a）。
 

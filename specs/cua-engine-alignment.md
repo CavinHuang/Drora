@@ -6,7 +6,8 @@
 本 spec 管引擎侧：SDK 包 `packages/zcode-cua`（Computer Use runtime、工具面、broker 客户端、Helper
 安装／拉起／校验、宿主侧 helper host），目标是与官方发行版的同部分能力对齐、实现逐声明对齐。
 2026-12-01 完成时对的是官方 4.0.0；2026-12-09 起对齐基线改为官方 4.2.0（用户裁定，台账 108），
-R1 引擎已按 4.2.0 重对齐（§八、台账 109），R2、R3 的重钉在后续战役里做。
+R1 引擎已按 4.2.0 重对齐（§八、台账 109），R3 宿主侧已于 2026-12-10 对 4.2.0 重核并重锚（§九、台账 110）；
+R2（Windows 原生插件）的重钉见 `specs/win32-cua-4.0.0-native-alignment.md` §15。
 
 ## 一、参照物
 
@@ -163,12 +164,14 @@ R1 引擎已按 4.2.0 重对齐（§八、台账 109），R2、R3 的重钉在�
 
 R3 是压缩产物，不能逐 token 对照；`tools/parity-host-r3.mjs`（`pnpm check:host-r3`）按「函数／类」粒度做结构对照：
 
-- 参照物：本机 `/Applications/ZCode.app` 4.0.0 的 `app.asar` → `out/host/index.js`（经 `@electron/asar` 读出；基线钉
-  该文件 sha256 `17862108…`）。本机没有发行包时打 `[SKIP]` 退出 0（CI 无此前提）。
-- CUA 宿主段锚点：`var SN="ZCODE_PLUGIN_ID"` … `i(Ab,"createCanonicalCuaHelperInstaller")`。同名声明（如
-  `readJsonObject` 在 R3 里另有 MCP 配置的异步版）按段内优先配对。
+- 参照物：官方 `app.asar` → `out/host/index.js`，经官方参照登记表解析（`tools/official-reference.mjs` 的 `macAppAsar`：
+  随包位置或持久参照目录里哈希等于登记值的那一份；§九）。两道钉——整件 sha256 登记在登记表，载荷 sha256 登记在
+  `tools/parity-host-r3-baseline.json` 的 `official.sha256`；`--baseline <基线.json>` 可换一份基线（测试用它验证第二道钉）。
+  参照既不是登记的那一份、也不在本机时打印 `官方参照不可用` 并退出 1，不降级成跳过；确实不在本机时打 `[SKIP]` 退出 0（CI 无此前提）。
+- CUA 宿主段：切片规则见 §九.1（4.0.0 时的锚是 `var SN="ZCODE_PLUGIN_ID"` … `i(Ab,"createCanonicalCuaHelperInstaller")`，
+  终点在 4.2.0 里已不存在）。同名声明（如 `readJsonObject` 在 R3 里另有 MCP 配置的异步版）按段内优先配对。
 - 官方侧：带 `i(fn,"Name")` 注解的顶层函数与 `static{i(this,"Name")}` 类，取注解里的官方名；本仓侧：
-  `src/broker/server/` 的 12 个宿主侧还原稿逐个顶层函数／类。
+  `src/broker/server/` 的 11 个宿主侧还原稿逐个顶层函数／类（§九.3 删掉 `canonical-installer.ts` 之后）。
 - 结构指纹＝丢弃标识符，保留关键字、运算符、属性名、数值与品牌归一后的字符串的 token 序列。压缩与 TS 形态
   归一：`!0`／`!1`→布尔；括号透明；逗号序列；`i(fn,"Name")` 包装只走被包装函数、独立注解语句与类 static 块
   跳过；类只比成员；TS 类型标注／类型实参／`as`／`!` 不记；本仓源按 TS 解析（否则 `new Promise<void>` 会被
@@ -353,11 +356,53 @@ node-repl-host 产品代码，不是 CUA 模块的变化。
   相同、只是整体后移 18 行（`helperRuntimeLogger` :122017–122032，`inProcessBroker` :122035–122079）；钉值随在途的官方参照登记表
   （`wip/cua-s1-rework-400`）重钉，本提交不动该测试，避免与停放分支冲突。
 
-### 8.5 未做
+### 8.5 未做（登记当时；2026-12-10 的处理见 §九）
 
 - R3 宿主库对 4.2.0 的逐声明重核，以及 `tools/parity-host-r3.mjs` 重锚：它的切片终点锚 `createCanonicalCuaHelperInstaller` 在
-  4.2.0 的 `app.asar` 里已不存在。
+  4.2.0 的 `app.asar` 里已不存在。——**已做**（§九.1、§九.2）。
 - 包内 `broker/server/canonical-installer.*`（4.0.0 时镜像开源包装层的还原稿）在官方 4.2.0 里没有对应物、现已无消费方，随 R3
-  重锚一并删除。
-- Helper JS 对照基线的 Helper 构建标识、`in-process-restoration` 测试钉值，随官方参照登记表重钉。
-- 引擎 L1 功能对比（`check:e2e`）对 4.2.0 锚重跑；Windows／Linux 实机。
+  重锚一并删除。——**已做**（§九.3）。
+- Helper JS 对照基线的 Helper 构建标识、`in-process-restoration` 测试钉值，随官方参照登记表重钉。——**已做**
+  （`specs/mac-cua-helper-app-alignment.md` §十一）。
+- 引擎 L1 功能对比（`check:e2e`）对 4.2.0 锚重跑。——**已跑**（§九.4）；Windows／Linux 实机未跑。
+
+## 九、R3 宿主侧对 4.2.0 的重核与重锚（2026-12-10，台账 110）
+
+### 9.1 切片规则（`tools/parity-host-r3.mjs`）
+
+- 参照：官方 4.2.0 `app.asar`（整件 sha256 `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b`）里的 `out/host/index.js`，
+  载荷 sha256 `c3aa100a7eb30902d5065eeaaf482a07cd7b3aadca82a1a3c143c29f874f33d0`（4.0.0 时是 `1786210866423edbedabd8a1961411b59dafd0a832d3cd2b7f9f934e0ea86c81`）。
+- 起点：`"ZCODE_PLUGIN_ID"`（连引号的字面量）必须在格式化后的整件里恰好出现一次，出现零次或多次直接失败。
+- 终点：起点之后第一条带注解 `createCuaPipSessionService` 的声明。
+- 切片之后的绊线（`afterSliceProblems`，问题计入 `diff`）：切片之后、与本仓宿主侧还原稿同名的官方声明只允许豁免表里的
+  三个通用名——`readString`（6 处）、`readJsonObject`（MCP 配置文件的异步读取函数；本仓同名声明是 product-helper-host 里的同步版）、
+  `formatErrorMessage`（MCP 配置模块的私有函数；本仓同名声明在 `execFileHelpers`）；且切片之后的第一条声明必须仍是
+  `projectSelectionId`。这两条防的是终点锚漂移后切片悄悄变短或变长。
+
+### 9.2 重核结果（默认与严格模式都通过）
+
+| 项 | 数 |
+| --- | --- |
+| `EQUAL` | 140 |
+| `DIFF` | 2（`resolveCuaHelperLiveCodeRequirement`、`CuaHelperHost`；路线 A 的有意分歧，hunk 构成与 4.0.0 相同，登记在基线且指纹未变） |
+| 经 R1 锚覆盖 | 88 |
+| `ONLY-IN-OFFICIAL` | 0 |
+| `ONLY-IN-OURS` | 2（`clearCuaProductHelperAgentEnvUnavailable`、`createScopedLogger`；已登记） |
+
+`verifyCuaHelperBundle`、`canonicalizeCuaHelperArch` 在本仓已是 4.2.0 形态（上游缝合提交 `6b8403cae`）。
+
+### 9.3 删除 `broker/server/canonical-installer.*`
+
+`src/broker/server/canonical-installer.ts` 及其构建产物是 4.0.0 时镜像开源包装层的还原稿；官方 4.2.0 里没有对应物，`packages/zcode-cua` 内外都已无消费方，随重锚删除（`HOST_SIDE_FILES` 由 12 个减为 11 个）。
+
+### 9.4 验证记录（2026-12-10，门禁环境剥离 `ZCODE_*` 与官方预装工具目录）
+
+- 引擎包 node 测试：`official-reference` 22、`parity-engine-js` 14、`s1-tools-parity` 13，全部通过、0 跳过。新增回归覆盖切片起点
+  不唯一、切片之后出现未豁免的同名声明、终点之后第一条声明变了、载荷与基线不是同一份（`--baseline` 指向改错载荷哈希的临时基线，
+  期望 `官方载荷与基线不是同一份`）、`--baseline` 不存在。
+- `tools/parity-host-r3.mjs` 默认与 `--require-full-coverage` 都通过。
+- 引擎 L1 功能对比（`tools/parity-e2e.mjs --layer L1`，对 `upstream/zcode-cua-0.6.6.r1-4.2.0.index.js`，同一个本仓 dev Helper）：
+  9 个场景 **8 MATCH／0 DIFF／1 SKIP**。SKIP 的是 `list_windows(不存在的 bundle)`：两侧返回同一条
+  「list_windows could not read the accessibility window list (Accessibility not granted …)」文案，被 TCC 守卫按文案判成「授权态不明」，
+  不计 MATCH——`coverageGaps=1`，严格模式下这一跑会失败。这是守卫按文案判别的保守结果，没有改工具去把它判成 MATCH。
+- **未执行**：L2 与 Windows／Linux 实机；独立复核、CI 见台账 110。

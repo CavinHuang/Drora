@@ -1,9 +1,10 @@
-# Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 4.0.0 专项规格（W10–W17）
+# Windows CUA 原生插件（`ax_native.node`）对齐官方 ZCode 专项规格（W10–W17；基线 4.0.0 → 4.2.0）
 
 > **状态**：W10 已落地（多 TU 工程底座）；W11 已落地收官（CI 双架构与真机双端全量通过，见 §7）；W12+W13 已落地收官（CI run 46995274360 5/5 CUA 全绿、真机双端验收通过，见 §8–§9）；W14 已落地收官（CI run 47038887619 5/5 CUA 全绿、真机双端 win97 95/97 MATCH，见 §10，台账 104）；W15+W16 已落地收官（提交 `6df75fb1e` / 代码 `c7ae0b1ae` / CI run `47195016840`，双架构 PE `--stage=w16 --official` 23/23 PASS、真机双端 win97 97/97 MATCH 0 DIFF、W15 141/141、W16 Ghost 126/126，见 §11–§12，台账 105）；W17（双架构资产换装、Desktop/CLI-SEA/Release 交付闭环、CI `--strict` 双轨与统一 9 域/Layer 3 验收器）实现已落地（见 §13），第 1 轮终验暴露的验收器 / 探针假 DIFF 已根因修复并复测（见 §13.7），第 2 轮真机终验回报的 4 项验收工具链缺陷（恒定跳过用例、覆盖率口径、记事本夹具遮挡、W14a 前置时序）已修复并复测（见 §13.8）；补验独立复核指出的 6 项验收工具链问题（探针 check 级 SKIPPED 静默通过、记事本窗口缺失不计缺口且回退到别的窗口、覆盖口径对缺失字段 fail-open、`{$dyn}` 伴生字段无自检、收官证据先于工具链改动、`--only` 覆盖率行易误读）已修正（见 §13.9）；W12 探针 S1 / S2 两处判据经两轮独立复核后收紧（跨侧弹窗区与贴片像素门禁、相对带、显式 SKIPPED、相邻成功路落定间隔、busy 前提与落定上下界、计时修正；真机回填校准未做，见 §13.10）  
 > **收官证据的时序（§13.9 第 5 条）**：台账 106 的收官证据（`r1fix/verify-run1`、`verify-run2`）由 §13.8 / §13.9 修复**之前**的工具链产生，只对被测产物成立；「覆盖率完整」必须用 §13.9 之后的工具链重跑完整矩阵重新取证。  
 > **适用范围**：`packages/zcode-cua-helper/native/reverse/src/win/`、`binding.gyp`（仅 `ax_native_win` target）、`runtime/cua-helper/`、Electron Desktop / CLI SEA 双架构交付链与 Windows CUA 验收门禁。  
-> **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。
+> **对照基线**：官方 ZCode 4.0.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `ad498f44…`；`win32-arm64`: 966,040 B / sha256 `2a36eb15…`）与本仓 W9b 收官产物（台账 100，x64: 478,720 B / sha256 `8732ef56…`）。  
+> **基线改向（2026-12-10，分歧台账 110）**：现行对照基线是官方 ZCode 4.2.0 Windows 原生插件（`win32-x64`: 839,576 B / sha256 `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c`；`win32-arm64`: 966,040 B / sha256 `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb`），规则与重钉范围见 §15。§1–§14 里的「官方 4.0.0」与偏移是 W10–W17 施工当时的记录，原文保留；本文件名与仓内对它的引用（含 CI／发行工作流）不随版本改。
 
 ---
 
@@ -1417,7 +1418,9 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 - **独立复审**：返修后的定向复审结论是「可以收口（离线部分）」——五处返修逐项在真实代码路径上验证，未发现新的假绿或假红；提出的 3 项次要问题（第 2 条补全前置条件、补文末归档、证据目录注明中间态）已处理。
 - **仍未执行**：Windows 真机。第 7 条的边界不变。
 
-## 14. S1：Windows 验收工具链去假绿与 PE `align-4.0.0` 分轨契约（2026-12-09）
+## 14. S1：Windows 验收工具链去假绿与 PE `align` 分轨契约（2026-12-09）
+
+> 本节是 S1 第一轮的口径；档位名随基线版本走（当时 `align-4.0.0`，现为 `align-4.2.0`，见 §15），自检已由 §14.1 的可归因自检取代（下面的 8 类变异体是当时的最小集）。
 
 1. **PE 门禁分轨（`tools/check-win-pe-baseline.mjs`）**：
    - 保留 `--strict` 承接既有 W17 21/23 项静态基线（CI `addon-parity` 既有的 `--strict` 双轨不降级、不自锁）。
@@ -1432,4 +1435,49 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
    - `native/reverse/parity-native-full.mjs` 去除静默 `SKIP` 与只调官方侧的单边兜底，清理仅限自建记事本 PID。
    - `tools/verify-win-alignment.mjs` 补齐 `evidenceProblem` 对未知 `kind` 的 fail-closed、`broker` 逐行核对与 `startup-compare` 覆盖门；`native/reverse/probe-matrix-win97.mjs` 保留 MATCH 原始值并收紧过宽掩码。
    - `.gitattributes` 增加 `packages/zcode-cua-helper/native/reverse/baseline/*.node -text -whitespace` 防止 Windows `autocrlf` 破坏官方参照二进制。
+
+## 14.1 S1 返修：PE／Mach-O 门禁可归因化，Win97 与 parity 工具链去假绿（2026-12-09 施工，12-10 接回）
+
+施工报告留档在 `out/cua-native-alignment/s1-rework/{A-win97,B-parity-native,C-mac-tooling}.md`（`out/` 不入库；报告里的行号是施工当时的位置）。在途提交 `275e1c01c`（分叉点 `d313c45bd`）以 `8cfbd4d8b` 接到已合并上游 v4.2.0 的 `64c7c9f0e` 上；台账 107 的「S1 至此收口」不成立——那是一个未经真机、CI 与独立复核的检查点，验证状态见本节末与 §15。
+
+1. **PE 门禁的可归因自检（`tools/check-win-pe-selftest.mjs`、`tools/selftest-harness.mjs`）**：每个变异体声明 `mustFail`（必须因这处变异而失败的检查 id，`parse` 表示必须被解析器拒绝）。判通过要同时成立：`caught`（变异体被拦下，对照结论符合预期）、`attributed`（`mustFail` 每一项都在失败项里）、`baseClean`（同配置下未变异的底件通过 `mustFail` 的每一项——底件本来就红的检查不能用来给变异体定罪）、`detailOk`、`mustPass`。依赖本机才有的官方二进制的用例缺席时单列未执行、不计入通过；`CUA_REQUIRE_FULL_COVERAGE=1` 下缺席即失败。归因规则只在 `selftest-harness.mjs` 一份，PE 与 Mach-O 共用。
+2. **真 Authenticode 校验（`tools/check-win-pe-authenticode.mjs`）**：只回答「证书表里的签名是否覆盖眼前这份 PE 映像的字节」——① 按标准口径复算映像摘要，与 `SpcIndirectDataContent` 里声明的摘要比对；② 已认证属性里的 `messageDigest` 必须等于 `SpcIndirectDataContent` 内容字节的摘要（这段声明不在签名覆盖范围内，少了这一步可以直接改声明去迎合被改过的映像）；③ 用 PKCS#7 内嵌的签名者证书公钥验算「签名值 对 已认证属性」。不做的事在结果里如实列为 `notChecked`：证书链到受信任根的信任、吊销、时间戳与有效期。`--require-signed` 只接受这三步齐全的结论；不带该开关只把状态写进报告。
+3. **官方参照契约（`tools/check-win-pe-contract.mjs`、`native/reverse/baseline/official-4.2.0-win-{x64,arm64}.contract.json`）**：把从官方二进制解析出的事实落成可入库的 JSON——机器类型、导出、节区名字与权限位、常规与延迟导入的逐 DLL 函数集、具名 Worker、36 条 `expects` 的在场性、证书表身份；不收节大小（体积归因是 S2a 的独立口径）。契约不是第二份真相：有官方二进制的环境每次运行都做「契约 ≡ 二进制」逐字段核对，不一致即门禁失败；信任锚是 `source.sha256` 与生成器的确定性。官方 arm64 件不在仓内，CI 的 arm64 交叉轨靠契约跑同一套比对。
+4. **解析 fail-closed（`tools/check-win-pe-baseline.mjs`）**：导入／导出／延迟导入目录以目录大小为遍历上限，没有终止项即抛错；名字或数据的 RVA 落在节外、`dlattrRva` 未置位的旧式 VA 形态延迟导入描述符、目录大小为 0，一律拒绝。阶段需求表与官方形态常量在 `tools/check-win-pe-stage-tables.mjs`（2026-12-10 从主文件原样拆出，只为守住 lint 的 `max-lines`；拆分前后门禁与自检的输出逐字节相同）。
+5. **档位与现状（`--stage=align-4.2.0`，2026-12-10 对官方 4.2.0 实测）**：
+   - 自检：PE 门禁 20/20（变异体 17 个被归因拦截：导出名、延迟导入名、尾部 64 KiB 追加、证书表后追加、`.text` 首 4 KiB 清零、`KERNEL32`／`USER32` 导入篡改、arm64 导出名、剥签名、改写摘要声明、节权限位、加节、契约篡改、三类畸形目录；对照 3 个结论符合预期）。
+   - 我方入库件（x64 `2676e95a…` 774,144 B、arm64 `f307158c…` 894,976 B）：`--strict` 两架构都是 23/23 PASS（12 DLL、22 Worker、36 条 `expects`、契约字符串 69/69 与 7/7）；`align-4.2.0` 两架构都是 33/37，恰好红 4 项——`align.export-dll-name`（导出目录内部名 `ax_native_win.node` 对官方 `ax_native.node`）、`align.napi-version`（`node_api_module_get_api_version_v1` 返回 9，官方 7）、`align.regular-import-exact`（逐函数集合总数相同——x64 245、arm64 237——但各差 7 项：仅官方有 `kernel32.dll!K32GetModuleFileNameExW`、`user32.dll!SetThreadDpiAwarenessContext` 与 `oleaut32.dll` 的序号 2／23／24／26／411，仅我方有 `kernel32.dll!FormatMessageW`／`GetModuleHandleA`／`InitOnceBeginInitialize`／`InitOnceComplete` 与 `oleaut32.dll` 的序号 4／8／25）、`align.export-dir-size`（140 对 136）。其余逐项相等：导出符号、延迟导入 54/54、7 个节的名字与权限位、22 个 Worker。
+   - 官方 4.2.0 两架构自参照 `align-4.2.0 --require-signed`：38/38，`Authenticode valid（sha256，证书表 12184 B）`。
+   - 这 4 项红是 W10–W17 既有的受控差异与未闭合项，属 S2a 范围；重钉基线不改变它们，也不因重钉而写成通过。
+6. **Win97 探针与统一验收器（A1–A8；`native/reverse/probe-matrix-win97.mjs`、`win97-observations.mjs`、`win97-w10-cases.mjs`、`parity/win-parity-engine.mjs`、`tools/verify-win-alignment.mjs`）**：
+   - A1 窗口归属判据由 27 键缩为 `producer_id`、`window_generation`；两侧共享窗口的 PID、HWND、标题、应用归属、几何、焦点、目标进程创建时间与场景输入归属改为逐值判。只归一合法 ref 的地址与代数；每步记录实际生效的掩码（路径、依据、两侧原值；Buffer 以字节数与 SHA-256 表示），验收器从明细独立计数并与汇总核对，严格模式把掩码计为覆盖缺口。
+   - A2 六个形态类导出（显示器、应用列表、抓窗等）逐值比较并做同侧不变量检查；`shapeOnlyBuffer` 比实际字节数，同长度保留两侧 SHA-256，内容未逐字节判定计缺口。
+   - A3 W10 新增 16 条用例（12 个导出各有 `W10-fixture` 用例，用记事本与资源管理器的真实 PID、HWND 与元素 ref）；前台切换、应用启动、防抢焦三类副作用用例各用新宿主，顺序固定为 `preventActivation → isFocusStealPrevented === true → reenableActivation → isFocusStealPrevented === false`。目录由 97／515／944 增至 **97／531／980**（导出／用例／调用步）。
+   - A4 用例期望对实际两侧分别执行并落盘 `expect.official/rebuilt.pass`；两侧同错也判 DIFF，未执行的一侧记 `pass: null`。新目录 958／980 步受期望覆盖。
+   - A5 MATCH、DIFF、SKIPPED 都落盘带类型标签的双侧原值；单份值或异常的 JSON 超过 4096 字节时只存完整负载的 SHA-256、字节数与前 256 字节（Base64）。
+   - A6 统一验收证据门：11 个已知 `kind` 逐一要求真实明细（启动态至少 30 个实测相等键、parity 57／39 条且保留 SKIP、矩阵从双侧 JSON 取真实格数、Broker 23 条明细逐条核对、fork 只接受 `__E2E_JSON__` 的 `pass:true` 与数值 `exitCode === 0`、会话号不可证明为交互桌面时预检失败、静态重跑拒绝覆盖首次证据），未知 `kind` 按无证据返回原因。
+   - A7 任一步跳过即该用例不记 MATCH；`--require-full-coverage`／`CUA_REQUIRE_FULL_COVERAGE=1` 下非零退出，`--no-fail` 显著打印「结果不阻断」。
+7. **parity／broker／fork（B1–B8；`native/reverse/parity-native{,-full,-matrix}.mjs`、`parity/win-parity-isolated-{results,worker,helper}.*`、`tools/win-broker-full-e2e.cjs`、`tools/e2e-fork-win.cjs`）**：
+   - B1 `parity-native.mjs` 不再在宿主进程里同时加载两份 addon：官方与我方各由独立 worker 加载一次；缺参照物、显式路径失效都不回退并以非零退出。
+   - B2 布尔值同型不同值也判错，双方同错亦失败（`isTargetElevated` 不再是同义反复）。B3 单侧取不到夹具记 SKIP 而不是静默通过，严格模式下非零退出。
+   - B4 写路径的跳过入表、去掉单侧兜底、只接受自建 PID 的窗口。B5 矩阵按探针声明解析目录，零格、漏格、双缺失均非零。
+   - B6 broker E2E：官方侧不得回退成我方件；逐侧启动独立靶窗并只清理自建进程；23 个方法按固定清单比较错误码、结果键与稳定值，同一空成功封套不能冒充认证、靶窗采集或写后回读。
+   - B7 fork 与 broker 的 shutdown 只认 IPC 控制证据并要求自然退出码 0；IPC 发包异常、早退、信号终止都不记通过。
+8. **验证状态（2026-12-10，重钉之后）**：Helper 包 `pnpm test` 232/232、0 跳过，其中 `s1-pe-tools` 13、`s1-macho-tools` 9、`s1-parity-native-tools` 17、`s1-win97-probe` 11、`s1-win97-verifier` 10、`s1-coverage-dual-mode` 14、`s1-gates-and-parity` 4；引擎包 `official-reference` 22、`parity-engine-js` 14、`s1-tools-parity` 13；`verify-win-alignment.mjs --static-only` 6/6 PASS。**未执行**：Windows 真机（A3 的 W10 新用例、强化后的掩码、B1–B7 的行为路径）与 CI runner 上的行为结果。
+
+## 15. 对齐基线改向官方 4.2.0（2026-12-10，分歧台账 110）
+
+用户裁定「直接用最新的」；规矩是先合并上游再谈对齐——上游开源 v4.2.0 已合并落地（`64c7c9f0e`），本节是把对照基线从官方 4.0.0 换到官方 4.2.0 的范围与规则。
+
+1. **参照物**（登记表 `packages/zcode-cua/tools/official-reference.mjs`，单一出处）：
+   | 件 | sha256 | 大小 | 位置 |
+   | --- | --- | --- | --- |
+   | 官方 4.2.0 `win32-x64` `ax_native.node` | `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c` | 839,576 B | 仓内 `native/reverse/baseline/official-4.2.0-win-x64.node` |
+   | 官方 4.2.0 `win32-arm64` `ax_native.node` | `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb` | 966,040 B | 不在仓内，由契约承载；本机持久副本 `official-4.2.0-win/addon-arm64/` |
+   | 官方 4.2.0 `windows-helper.js` | `4e7577a0dabd86341ffd6e0e672719c0d8cb994388bc368796252d6d2d8ceff3` | 1,353,913 B | 与 4.0.0 逐字节相同 |
+   | Authenticode 映像摘要（x64／arm64） | `2b95a3457793ce34f5e46e9874cab55c0d4ffd4b7b15e6a29fe3692dd90171bc`／`2f8e551e0237b766c82bc4de7772004db437c6996b3b6b61361482a2c3ccfc2d` | — | 契约 `authenticode` 字段 |
+2. **两版官方件之间的差**（用契约生成器分别导出 4.0.0 与 4.2.0 的件，逐字段比）：机器类型、导出、节区名字与权限位、Worker、逐 DLL 常规与延迟导入函数集完全相同，契约只差 `source`、`provenance` 与 `authenticode.declaredDigest`。这只说明门禁比对的事实面相同；两版二进制是否逐字节相同没有比对（§13.1 记录过同版的 4.0.0 两份 x64 件之间有时间戳等 1,215 字节的差），不能据此写成「二进制相同」。
+3. **重钉规则**：登记表的标识符与环境键不带版本号（`OFFICIAL_REFERENCE`、`CUA_OFFICIAL_REFERENCE_HOME`、`CUA_OFFICIAL_REFERENCE_NO_BUNDLED`、`CUA_OFFICIAL_MAC_ADDON`／`CUA_OFFICIAL_HELPER`／`CUA_OFFICIAL_SERVER_JS`／`CUA_OFFICIAL_APP_ASAR`／`CUA_OFFICIAL_WINDOWS_HELPER`／`CUA_OFFICIAL_WIN_X64_ADDON`／`CUA_OFFICIAL_WIN_ARM64_ADDON`），版本只写在 `OFFICIAL_BASELINE = "4.2.0"`、标签与持久路径里（`~/zcode-ref/official-<版本>-{mac,win}/`）；入库件与契约文件名带版本（`official-4.2.0-*`）；PE 档位名是报告里的结论，随版本改（`align-4.0.0`→`align-4.2.0`，`evaluateAlign400Checks`→`evaluateAlign420Checks`）；登记表不再有 `unverified` 中间态，七项都按整件 sha256 钉。
+4. **不改的**：本规格文件名与仓内引用；还原源文件头里「还原自官方 4.0.0 … 行号／哈希」的出处记录与 `native/reverse/batches/*`、`parity-findings.md` 的逆向笔记（它们记录的是还原当时的对照物，对照物是哪个版本就以哪个版本为准）；§14 之前正文里的 4.0.0 偏移。
+5. **头部旧哈希的来源说明**：§对照基线 一行登记的 `ad498f44…`／`2a36eb15…` 是当时 Windows 真机上安装的那一份官方 4.0.0 插件（长度与安装包内的件相同，x64 件与仓内迁入的 `07898827…` 只差时间戳等 1,215 字节，见 §13.1）；其所属的安装包版本没有再核实，不再作为任何门禁的参照。
 

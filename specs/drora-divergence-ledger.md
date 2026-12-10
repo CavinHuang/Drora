@@ -2463,14 +2463,16 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **S2–S7（含新增弹窗可见矩形与未舍入贴片硬检查）**：全部 7×2 = **14 份报告 100% PASS、0 DIFF、0 SKIPPED**。
 - **S0 收口与后续去向**：W17 补验至此收口；#41 全量复核归 S2b，#57 / #74 归 S1，#43 归 S5，后续按 `phased-plan-v2.md` 进入 S1（验收工具链去假绿）。
 
-## 台账 107：S1——双端验收工具链去假绿与严格 Mach-O / PE（`align-4.0.0` 分轨）门禁（2026-12-09 收口）
+## 台账 107：S1——双端验收工具链去假绿与严格 Mach-O / PE（`align-4.0.0` 分轨）门禁（2026-12-09 登记）
+
+> **更正（2026-12-10）**：本条末句「S1 至此收口」不成立。候选 `eb8ee14af` 的 CI 通过只说明第一轮工具链改动没有把 5 个 CUA 作业弄红；随后按复核意见做的返修（PE／Mach-O 可归因自检、官方参照契约、Win97 与 parity 工具链去假绿）落在 `275e1c01c` 上，没有经过真机、CI 与独立复核，并在合并上游 v4.2.0 时停放（台账 108「在途工作的处置」）。返修的内容与验证状态见 `specs/win32-cua-4.0.0-native-alignment.md` §14.1 与 `specs/mac-cua-helper-app-alignment.md` §十.1，接回与重钉见台账 110。下文保留第一轮的原始记录；档位名现为 `align-4.2.0`，环境键现为 `CUA_OFFICIAL_SERVER_JS`。
 
 - **承接**：`out/cua-native-alignment/phased-plan-v2.md`（v2.2）S1 阶段；对应矩阵缺口 `#22, #37, #57, #70, #71, #72, #73, #74, #75, #79, #81`（工具链侧）。不修改任何原生 C++/ObjC 源码或入库 `.node` 二进制。
 - **规格先行**：`specs/win32-cua-4.0.0-native-alignment.md` 新增 §14（PE `align-4.0.0` 分轨、`--require-signed`、8 变异体自检、IPC shutdown 与证据门 fail-closed）；`specs/mac-cua-helper-app-alignment.md` 新增 §十（7 件测试双口径契约、零依赖 Mach-O 门禁、`verify-mac-alignment.mjs` 静态模式与参数校验）。
 - **核心改动**：
   1. **Win PE 门禁分轨**（`tools/check-win-pe-baseline.mjs` + `tools/check-win-pe-align.mjs`）：保留 `--strict` 既有 21/23 项检查（CI `addon-parity` 不降级、不自锁）；新增 `--stage=align-4.0.0`（校验导出内部名 `ax_native.node`、导出符号表、`node_api_module_get_api_version_v1 === 7`、延迟导入 N-API 核心、`.text` 首 4096 B 非零、无尾部异常填充、逐函数常规导入集合）、独立开关 `--require-signed` 与 `--self-test`（8/8 变异体必红）。
   2. **零依赖 Mach-O 严格门禁**（新建 `tools/check-mac-macho-baseline.mjs`）：纯 Node.js 解析 64-bit Mach-O，区分 `LC_LOAD_DYLIB` / `LC_LOAD_WEAK_DYLIB`，正确解码 `LC_FUNCTION_STARTS` ULEB128，`--strict` 拦截 `_OBJC_IVAR_$_` 符号泄漏与 `ScreenCaptureKit` 强链；`--self-test` 4/4 变异体必红。
-  3. **7 件静默 `exit 0` 测试双口径改造**（`restored-smoke.mjs`、`mac-launch-contract.mjs`、`adhoc-distribution-profile.mjs`、`lazy-discovery-bridge.mjs`、`r3-behavior-restoration.mjs`、`in-process-restoration.test.mjs`、`parity-helper-js.mjs`）：默认显式打印 `SKIPPED` 与 `coverageGaps`，严格模式（`--require-full-coverage` / `CUA_REQUIRE_FULL_COVERAGE=1`）遇跳过非零退出；`restored-smoke.mjs` 任一 `check()` 失败必非零退出；`in-process-restoration.test.mjs` 新增 `CUA_OFFICIAL_400_SERVER_JS` 解绑 `/Applications/ZCode.app`。
+  3. **7 件静默 `exit 0` 测试双口径改造**（`restored-smoke.mjs`、`mac-launch-contract.mjs`、`adhoc-distribution-profile.mjs`、`lazy-discovery-bridge.mjs`、`r3-behavior-restoration.mjs`、`in-process-restoration.test.mjs`、`parity-helper-js.mjs`）：默认显式打印 `SKIPPED` 与 `coverageGaps`，严格模式（`--require-full-coverage` / `CUA_REQUIRE_FULL_COVERAGE=1`）遇跳过非零退出；`restored-smoke.mjs` 任一 `check()` 失败必非零退出；`in-process-restoration.test.mjs` 新增 `CUA_OFFICIAL_SERVER_JS`（当时叫 `CUA_OFFICIAL_400_SERVER_JS`，台账 110 改成不带版本）解绑 `/Applications/ZCode.app`。
   4. **macOS 与 Windows 工具链去假绿**：`parity-engine.mjs` 修复 `userPresent(NaN)` fail-closed；`parity-matrix.mjs` 移除恒 `exit(0)`；`parity-helper-wire.mjs` 缺产物/SKIP 必非零；`verify-mac-alignment.mjs` 支持 `--static-only` / `--live` / `--require-full-coverage` 并拒收未知参数（rc=2）；`e2e-fork-win.cjs` 与 `win-broker-full-e2e.cjs` 改用生产 IPC 通道发送 `shutdown` 并断言优雅退出 `code === 0`；`verify-win-alignment.mjs` 对未知 `kind` 改为 fail-closed；`.gitattributes` 补 `native/reverse/baseline/*.node -text -whitespace`；`apps/drora-cli/packages/cli/package.json` 清理 3 个已不存在的测试引用。
   5. **回归测试与清单**：新增 `packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs`（4/4 PASS）并接入 `packages/zcode-cua-helper/package.json` `test` 脚本，同步更新 `third-party/inventory.json`。
 - **本地门禁**：`node --test packages/zcode-cua-helper/test/s1-gates-and-parity.node-test.mjs` 4/4 PASS；`verify-mac-alignment.mjs --static-only` 5/5 PASS；`pnpm typecheck` 0；`pnpm lint` 0 错误（711 既有警告）；`pnpm architecture:check --changed` 0/0；`pnpm verify:pre-push` 0。
@@ -2519,6 +2521,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **终段返修的更正（2026-12-10）**：第四轮独立复核判终段返修不通过（1 条 blocking、5 条 minor，全部属实）。blocking 是返修记录里的数字错：文本日志的分类工具把 vitest 摘要里共用同一段报错的用例只归给最后一条，「54 / 22、72 条已证实同因、4 条超时」实为 45 / 31、超时 10 条。处理是重做结构化重跑并改写两份记录：已核实同因 66 条、只记同症状 10 条；失败用例的集合与「CLI 门未通过、待用户裁定」不变。minor 五条（复跑条件的措辞、Helper 归因写成确定根因、D18 的脚本引用范围与变量、第三轮复核摘要三处、留档路径前缀）都已更正。`6991e2bf7` 上的门禁全过（推送门 0、完整 typecheck 0 条、lint 0 错误、架构检查 0、架构测试 62 / 62、过期措辞 0、许可证通过）。终段返修的唯一一轮已用完，更正后没有再送独立复核，S8 与终段仍记为「返修待确认」，推送前是否再送一轮由用户定。
 
 - **用户裁定与推送（2026-12-10）**：汇报列明两项待裁定事项与各自的建议、知悉项、没有验证的部分，以及「终段返修的更正没有再送独立复核」之后，用户答复「继续」，按建议执行：CLI 测试门作为例外放行（相对合并前基线新增且持续失败的 76 条全部是上游 4.2.0 自带的）；D18 保持现状，不改 `docs/desktop-ci-cd.md`。用户没有选择推送前再送一轮独立复核。
+- **推送与 CI（2026-12-10）**：集成分支以 `origin HEAD:main` 推送，坐标 `d313c45bd..64c7c9f0e`，主检出 `--ff-only` 快进到 `64c7c9f0e`、工作区干净。CI run `48436720342`（push）：**5 个 CUA 作业全部 success**（`Win32 addon rebuild + parity (x64)`、`(arm64)`、`CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)`）；4 个非 CUA 作业 failure，失败步骤与合并前基线 run `48156216994` 相同（`Typecheck / Lint (ubuntu)` 第 13 步 `Gen UI asset checkout integrity (autocrlf)`，三个平台的 `Desktop bundles` 第 12 步 `Build desktop production bundles`）。不称「CI 全绿」。步骤日志没有读到（GitHub 的步骤日志存在 Azure Blob 上，本机直连与本地代理都连不上），只从 check-runs 注解拿到失败步骤名与 `Process completed with exit code 1.`；「仍是 lucide 哈希不符」是按失败步骤与基线相同、加上本机工程全量唯一的失败就是它推定的，不是从 CI 日志确认的。网站部署 run `48436720398` success。
 
 ## 台账 109：CUA 引擎（R1）按官方 4.2.0 重对齐——Helper 架构归一进校验器、校验失败不再被吞（2026-12-09 登记）
 
@@ -2539,4 +2542,60 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   4. 回归测试 `packages/zcode-cua/test/engine-420-delta.node-test.mjs`（11 条），接入包 `test` 脚本。
 - **性质**：还原稿按新的对齐基线（用户 2026-12-09 裁定「直接用最新的」）同步到官方 4.2.0 形态，不是 Drora 自有分歧；修改到的还原文件都附了发行包行号。Drora 有意分歧（反打包补丁表、身份串）没有动，基线里 7 条 `intentional` 的指纹 6 条不变，只有 `ZCODE_CUA_HELPER_BUILD_ID` 一条随官方字面量变化。
 - **验证**：`node tools/parity-engine-js.mjs` 通过，EQUAL 600 / DIFF 7（既有 `intentional`）/ ONLY-IN 0 / 0，官方自有声明 615 个；反打包重跑与盘上 21 / 21 逐字节一致；编译产物改动前后都可复现（js 43、d.ts 47、esbuild 4）。新测试在缝合前的引擎上加载即失败，缝合后 11 / 11；行为级前后对照——读出 `x86_64`、期望 `x64`，缝合前拒绝、缝合后通过。引擎包 `typecheck` 0 错、`pnpm test` 退出码 0；node-repl-host 构建通过、测试 11 个文件 80 条通过；根 lint 退出码 0，`test:architecture` 62 / 62，`architecture:check` 0 违规，`licenses check` 通过，node 单测相对合并前基线新增失败 0，全量 typecheck 仍是上游合并的 36 条跨段倾斜、无新增。Helper 包 `pnpm test` 的 `node --test` 部分 109 条里 108 通过、1 失败：`in-process-restoration.test.mjs` 的参照钉值是 4.0.0 的哈希，本机官方应用已是 4.2.0，属合并前既有的本机参照漂移；它比的两段切片在 0.7.2 里逐行相同、只后移 18 行，钉值随官方参照登记表重钉。
-- **未做**：R3 宿主库对 4.2.0 的逐声明重核与 `parity-host-r3` 重锚（切片终点锚 `createCanonicalCuaHelperInstaller` 已不存在）；包内 `canonical-installer.*` 现无消费方、官方 4.2.0 无对应物，随 R3 重锚删除；Helper JS 对照基线的构建标识；引擎 L1 功能对比对 4.2.0 锚重跑；Windows／Linux 实机。
+- **未做**：R3 宿主库对 4.2.0 的逐声明重核与 `parity-host-r3` 重锚（切片终点锚 `createCanonicalCuaHelperInstaller` 已不存在）；包内 `canonical-installer.*` 现无消费方、官方 4.2.0 无对应物，随 R3 重锚删除；Helper JS 对照基线的构建标识；引擎 L1 功能对比对 4.2.0 锚重跑；Windows／Linux 实机。——**2026-12-10：前四项已做，见台账 110**；Windows／Linux 实机仍未跑。
+
+## 台账 110：CUA 对齐基线重钉到官方 4.2.0——登记表、契约、门禁、R3 重锚与 Helper JS 基线（2026-12-10 登记）
+
+- **承接**：台账 108「在途工作的处置」与台账 107 的更正。上游 v4.2.0 合并落地（`64c7c9f0e`）之后，先把停放的在途提交 `275e1c01c` 以 `8cfbd4d8b` 接回（分支 `codex/cua-repin-420`；这一步只接回、钉值仍是 4.0.0：`packages/zcode-cua/package.json` 的 `test` 脚本取并集，`third-party/inventory.json` 用 `node scripts/licenses.mjs notices` 重生成），再把全部钉值换到官方 4.2.0。
+- **性质**：对照基线的更换与据此的工具重锚，不是 Drora 自有分歧。改动到的还原文件只有请求安全版的三个（台账 111），都附了发行包字节偏移与片段。规格先行：`specs/win32-cua-4.0.0-native-alignment.md` §14.1、§15，`specs/mac-cua-helper-app-alignment.md` §十.1、§十一，`specs/cua-engine-alignment.md` §4.4、§九，`specs/request-security-edition.md` §9。
+- **重钉规则**（单一出处在登记表 `packages/zcode-cua/tools/official-reference.mjs`）：
+  1. 七项参照都按整件 sha256 钉；状态只剩 `pinned`、`mismatch`、`absent`，`unverified` 中间态去掉，缺哈希的登记项在加载时抛错。
+  2. 标识符与环境键不带版本：`OFFICIAL_REFERENCE`、`CUA_OFFICIAL_REFERENCE_HOME`、`CUA_OFFICIAL_REFERENCE_NO_BUNDLED`，以及 `CUA_OFFICIAL_MAC_ADDON`、`CUA_OFFICIAL_HELPER`、`CUA_OFFICIAL_SERVER_JS`、`CUA_OFFICIAL_APP_ASAR`、`CUA_OFFICIAL_WINDOWS_HELPER`、`CUA_OFFICIAL_WIN_X64_ADDON`、`CUA_OFFICIAL_WIN_ARM64_ADDON`（原 `OFFICIAL_400`、`CUA_OFFICIAL_400_*`）。版本只写在 `OFFICIAL_BASELINE = "4.2.0"`、标签与持久路径 `~/zcode-ref/official-<版本>-{mac,win}/` 里。
+  3. 入库件与契约文件名带版本：`official-4.2.0-win-x64.node`、`official-4.2.0-{win-x64,win-arm64,mac}.contract.json`。
+  4. PE 档位名是报告里的结论，随版本改：`align-4.0.0` → `align-4.2.0`，`evaluateAlign400Checks` → `evaluateAlign420Checks`。
+  5. 不改的：规格文件名 `specs/win32-cua-4.0.0-native-alignment.md` 与仓内对它的引用（含 CI／发行工作流）；还原源文件头里「还原自官方 4.0.0 … 行号／哈希」的出处记录与 `native/reverse/batches/*`、`parity-findings.md` 的逆向笔记——它们记录的是还原当时的对照物。
+- **参照物**（官方 4.2.0，全部实测）：
+
+  | 件 | sha256 | 大小 |
+  | --- | --- | --- |
+  | mac `ax_native.node` | `724caf2b1b143c1c8d29210105d45a7f2eb5e5fc49acdebff284977bd60d3d9f` | 1,088,928 B |
+  | mac Helper（SEA） | `a7260eff34597e77f29dde5986a1889485f8df0a9531096e2b27408acbd3567b`（`4.2.0` / `pipeline-364708-f472766a`） | 111,837,440 B |
+  | node-repl-host 0.7.2 `server.js` | `014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0` | 5,081,055 B |
+  | `app.asar` | `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b`（其中 `out/host/index.js` 载荷 `c3aa100a7eb30902d5065eeaaf482a07cd7b3aadca82a1a3c143c29f874f33d0`） | 387,979,866 B |
+  | Windows `windows-helper.js` | `4e7577a0dabd86341ffd6e0e672719c0d8cb994388bc368796252d6d2d8ceff3`（与 4.0.0 相同） | 1,353,913 B |
+  | Windows x64 `ax_native.node` | `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c` | 839,576 B |
+  | Windows arm64 `ax_native.node` | `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb` | 966,040 B |
+
+- **改动面**：
+  1. 登记表重写（上述规则）；`verify-win-alignment.mjs`、`verify-mac-alignment.mjs`、`parity-helper-wire.mjs`、`parity-matrix.mjs`、`parity-host-r3.mjs` 的参照统一从登记表取。只有哈希等于登记值的那一份才被采用，随包位置（`/Applications/ZCode.app`，会随官方自动升级漂移）不再是隐式缺省。
+  2. PE 与 Mach-O 的官方参照契约用 4.2.0 的件重生成；两版官方件的契约逐字段只差 `source`、`provenance` 与 `authenticode.declaredDigest`——这只说明门禁比对的事实面相同，不等于「两版二进制相同」。入库的 x64 件换成 4.2.0 的字节。
+  3. Helper JS 基线（`tools/parity-helper-js-baseline.json`）的 `official` 换成 4.2.0；只有 `helper-sea-entry.js` 的指纹变（`2484f8dd…` → `f147ce59…`，模块版本字面量）。`in-process-restoration.test.mjs` 的两处切片行号按 0.7.2 更新（比 0.7.1 后移 18 行），哈希钉 `014d4e66…`。
+  4. R3 重锚（规格 `specs/cua-engine-alignment.md` §九）：切片起点 `"ZCODE_PLUGIN_ID"` 必须恰好出现一次，终点是 `createCuaPipSessionService` 注解；新增两道绊线（切片之后与本仓同名的官方声明只允许三个豁免的通用名；切片之后第一条声明必须是 `projectSelectionId`）；两道钉（整件在登记表、载荷在基线）并新增 `--baseline`；参照既不是登记的那一份又不在本机时退出 1，不降级成跳过。`broker/server/canonical-installer.*` 删除。
+  5. 其余是同一批工具与测试里的字面量替换（官方件路径、`official-4.0.0-` → `official-4.2.0-`、哈希、「当前参照物」的版本措辞），涉及 `packages/zcode-cua-helper/tools/` 的 15 个文件、`native/reverse/parity/` 的 2 个、`packages/zcode-cua` 的工具与测试、`.github/workflows/ci.yml` 的 `AX_NATIVE_ORIG` 路径两处、三个 ignore 文件的反向规则。
+  6. `tools/check-win-pe-baseline.mjs` 的阶段需求表与官方形态常量（16 个导出）原样拆到 `tools/check-win-pe-stage-tables.mjs`。只为守住 lint 的 `max-lines`（有效 800 行；规则注释写明禁止调高上限绕过），不改行为：拆分前后 `--self-test`、两架构 `align-4.2.0` 的 JSON 与 `--strict` 的文本输出逐字节相同。
+- **验证（2026-12-10，门禁环境剥离 `ZCODE_*` 与官方预装工具目录，本机持久参照目录里有官方 4.2.0 的件）**：
+  - 工程门禁：`pnpm typecheck`、`pnpm architecture:check --changed`（violations 0／new 0）、`node scripts/licenses.mjs check` 退出码都是 0；`pnpm lint` 退出码 0，剩下的警告都在本次没有改动的文件里（改动过的文件里原有 2 条——一个没用到的导入、一处模板串里被吃掉的 `\.` 转义——已修掉）。仓库级 `pnpm fmt:check` 本来就有大量文件不干净，本次没有对既有文件整体过格式化器；三份 shared 测试文件一度被整体重排，已按「只保留本次改动」撤回（还原稿过格式化器后与重排稿逐字节相同）。
+  - 引擎包：`official-reference` 22、`parity-engine-js` 14、`s1-tools-parity` 13，全过、0 跳过；`parity-host-r3.mjs` 默认与严格模式都通过——EQUAL 140／DIFF 2（已登记）／经 R1 锚覆盖 88／ONLY-IN-OFFICIAL 0／ONLY-IN-OURS 2（已登记）。
+  - Helper 包 `pnpm test` 232/232、0 跳过（含 `s1-pe-tools` 13、`s1-macho-tools` 9、`s1-parity-native-tools` 17、`s1-win97-probe` 11、`s1-win97-verifier` 10、`s1-coverage-dual-mode` 14、`s1-gates-and-parity` 4）；PE 门禁自检 20/20、Mach-O 门禁自检 17/17；`verify-win-alignment.mjs --static-only` 6/6 PASS。
+  - Helper JS 静态对照：mac EQUAL 66／DIFF 3（均已登记）／ONLY-IN 0／0，第三方 94 个全 EQUAL；Windows EQUAL 62／DIFF 2。
+  - 引擎 L1 功能对比（只读，对 `zcode-cua-0.6.6.r1-4.2.0.index.js`）：8 MATCH／0 DIFF／1 SKIP，`coverageGaps=1`。
+  - 模拟 CI runner（`CUA_OFFICIAL_REFERENCE_HOME` 指向空目录＋`CUA_OFFICIAL_REFERENCE_NO_BUNDLED=1`，等价于 runner 上没有官方件）：
+    - `@drora/drora-cua-helper-runtime test`：232 条里 229 过、3 条跳过并写明原因（in-process 还原校验、mac 契约回放、arm64 契约回放），包内其余脚本与 `native-link-integrity` 通过。引擎包四份 node 测试：60 条里 57 过、3 条跳过（R3 的两条、D4 期望表对真实 Helper SEA）。ubuntu 作业的 `node --test test/in-process.node-test.mjs`：5 条里 4 过、1 跳过。两个门禁自检照常 20/20、17/17。
+    - CI 原样命令（不带 `--official`）：`--strict` 对入库件两架构 23/23；运行时包 typecheck／build、`build:darwin-app`、provenance smoke（报 `version: 4.2.0`）、`probe-ax-native`、`check-ax-native-interface`、`mac-launch-contract`（`MAC_LAUNCH_CONTRACT_E2E=0`）都退出 0。
+    - 跳过的条目在 CI 上不计通过，是覆盖缺口；只在 runner 上能跑的 Windows 步骤（services 三份测试、`parity-native{,-matrix}`、`e2e-fork-win` 两条、重建件的 97 导出门）以推送后的 CI 为准。
+- **仍是红的／未对齐（如实登记，不因重钉写成通过）**：
+  1. **mac 原生插件的二进制表面**：`verify-mac-alignment.mjs --static-only` pass 7／fail 1／skipped 1，退出码 1。我方 `native/ax_native_mac.node` 对官方 4.2.0 `--strict` 9/14——泄漏 127 个 `_OBJC_IVAR_$_` 导出、`ScreenCaptureKit` 强链接、dylib 强弱集合不同、外部定义符号 291 对 152（类名 `Drora*` 对 `ZCode*`／`Zc*`）、节序列 6 处不同。同样 5 项对官方 4.0.0、4.1.2 的件也红，是重钉之前就有的差异；此前台账与规格没有登记过这一项，本次补记。
+  2. **Windows `align-4.2.0` 的 4 项**：导出目录内部名、N-API 版本（9 对 7）、逐函数常规导入集合各差 7 项、导出目录大小（140 对 136）；两架构 33/37。`--strict` 两架构 23/23。属 S2a。
+  3. macOS 没有从源码重建的溯源门（S3a），验收器如实计入 skipped。
+- **未执行**：Windows 真机行为（W10 新用例、强化后的掩码、parity／broker／fork 的行为路径）；macOS 真机矩阵、wire 本体、L2 E2E（须用户在场）；Windows VM 冒烟、独立复核、推送后的 CI 与主检出快进——落地后补记在本条。
+- **观察入档（本次未改）**：`packages/zcode-cua-helper/src/helper-sea-entry.ts:28` 的版本回落字面量 `"3.11.2"` 是既有的装配差（packaging 类）；`specs/win32-cua-4.0.0-native-alignment.md` 头部登记的 x64 哈希 `ad498f44…` 是当时 Windows 真机上安装的那一份，所属安装包版本没有再核实，不再作为任何门禁的参照。
+
+## 台账 111：请求安全版对官方 4.2.0 的重核与增量还原——凭据形态不合法归一成本地 provider 配置错误（2026-12-10 登记）
+
+- **起因**：台账 108「合并前基线的既有失败」里的 5 条「与官方 4.0.0 发行包逐字面量对得上」的 node 测试读 `/Applications/ZCode.app`，本机官方应用升到 4.2.0 后哈希与切片锚点都不符；CI 上没有官方应用，这些用例是跳过的。重钉基线时一并换到 4.2.0。规格：`specs/request-security-edition.md` §9。
+- **方法**：锚点全部重定位——CLI 包按 `__name` 注解名切片（注解名保留原函数名，压掉的标识符每版都变），renderer／main 按稳定文本形态；切片起点必须在整件里恰好命中一次，命中零次或多次直接失败。新锚点先在 4.0.0 包上验过与旧锚点逐切片等价（4.0.0 的参照取自已钉版的 Windows x64 安装包：`zcode.cjs` 与还原文件头登记的出处同一份，`app.asar` 的 renderer／intl／main 条目与规格 §5 登记 mac 4.0.0 的三个哈希逐字节相同）。再做 4.0.0 → 4.2.0 的结构差分（压掉的标识符归一后逐 token 比）。
+- **官方事实**（官方 4.2.0 `Resources/glm/zcode.cjs`，sha256 `cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b`；字节偏移与片段见规格 §9.3）：12 个切片里 11 个两版结构相同；只有 CLI 签名入口与签名器变了，变化落在三处——签名器模块新增常量 `invalid_credential`；`resolveCredential` 在凭据形态不合法时抛的签名错误多带 `reason`；入口模块新增缺 API Key 文案与模块内函数 `toMissingApiKeyError`，`protectTransport` 的签名 fetch 外面包了一层 try／catch（判定树不变）。
+- **本仓改动**：`apps/drora-cli/packages/adapters/src/model/request-security-edition/client-request-signing-v4.ts`（`INVALID_CREDENTIAL_REASON` 与 `resolveCredential`）、`index.ts`（`MISSING_API_KEY_MESSAGE`、`toMissingApiKeyError`、`protectTransport`）；三份 node 还原校验换锚点、哈希与资产名，切片工具 `packages/shared/test/requestSecurityEditionLiterals.mjs` 的 `sliceBetween` 接受正则并要求起点唯一、新增 `sliceByAnnotations`。性质：还原稿同步到官方 4.2.0 形态，不是 Drora 自有分歧。上游开源 v4.2.0 在这条目录下仍只有 `index.ts` 与 `recovery.ts` 的端口桩，签名器三个文件在开源树里没有，所以只能从发行包还原。常量名 `INVALID_CREDENTIAL_REASON`、`MISSING_API_KEY_MESSAGE` 是自拟的（原版被压掉），函数名取原版名注解。
+- **行为变化（修改前后）**：Coding Plan provider 的 API Key 既不是 `id.secret` 也不是项目访问令牌时——修改前，模型请求以 `ClientRequestSigningV4Error`（`invalid-config`）失败；修改后以 `AiSdkModelAdapterError` 失败：code `provider_not_configured`、runtime 归因、文案「Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings.」，`isLocalProviderConfigurationError` 为真，原错误留在 `cause` 上；握手与业务请求照旧都不发，观测照旧记 `request_failed_closed`。缺 `X-Session-Id`、非 HTTPS、transport 自身的错误与不签名的两条分支不变。
+- **验证**：三份 node 还原校验 22/22（含 5 条对官方 4.2.0 的切片核对，字面量缺口 0，0 跳过）；adapters `tests/request-security-edition-signing.test.ts` 26/26；变异检查——把两个源文件临时换回改动前，新增的两条行为测试失败（2 失败／24 通过），跑完原样恢复。行为断言所依据的其余模块（验证码采集、报错归属、工作区桥、文案、main、Start Plan 重试与策略层）两版结构相同，既有断言继续有效。一次性脚本与输出留档 `out/cua-repin-420/request-security/`（不入库）。
+- **未做**：真实 Coding Plan 账号的端到端；Windows／Linux；CI 上这三份校验仍因没有官方包而跳过（覆盖缺口）。

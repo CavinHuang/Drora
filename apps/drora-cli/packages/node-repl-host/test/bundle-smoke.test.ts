@@ -277,4 +277,21 @@ describe("node_repl host and browser-use runtime bundles", () => {
     },
     buildTimeoutMs,
   );
+
+  it("bundles exactly one physical copy of zod", async () => {
+    // 修复原因（2026-12-10，台账 112）：apps/drora-cli 是独立 pnpm workspace，本包自己的 zod
+    // 与别名指进来的引擎／Helper／shared 源码解析到的 zod 是同一版本的两份物理拷贝，曾一起
+    // 进 bundle——同一个进程里两个 zod 实例并存，跨实例的 instanceof 与注册表互不相认，产物
+    // 也白白多出约 75 万字节。esbuild 给每个模块留一行 `// <路径>` 注释，按它数物理拷贝。
+    const bundle = await readFile(mcpOutfile, "utf8");
+    const banners = [...bundle.matchAll(/^\/\/ (\S.*)$/gmu)].map((match) => match[1] ?? "");
+    const zodModules = banners.filter((banner) => /(?:^|\/)node_modules\/zod\//u.test(banner));
+
+    // 前提：宿主 bundle 确实打包了 zod，否则下面的断言空转。
+    expect(zodModules.length).toBeGreaterThan(50);
+    const physicalRoots = new Set(
+      zodModules.map((banner) => banner.slice(0, banner.indexOf("zod/") + "zod/".length)),
+    );
+    expect([...physicalRoots]).toHaveLength(1);
+  });
 });

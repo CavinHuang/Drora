@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { OFFICIAL_BASELINE } from "../../zcode-cua/tools/official-reference.mjs";
 
 const packageRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const parity = await import("../tools/parity-helper-js.mjs");
@@ -208,6 +209,12 @@ test("transcribeModule：跨模块引用补 import、被引用的顶层声明加
   ]);
   assert.deepEqual([...main.exported], []);
   assert.ok(main.source.startsWith("// @ts-nocheck\n"));
+  // 文件头写的官方版本必须与移植源一致：移植源取登记表的那一版（main 里经 pinnedOfficialHelper），这里另写一个
+  // 版本号就会让新生成的还原文件头写错出处（返修复核指出：模板曾写死 4.0.0，而移植源已是 4.2.0）。
+  assert.ok(
+    main.source.includes(`\n// 还原自官方 ${OFFICIAL_BASELINE} Helper SEA（packages/zcode-cua/dist/broker/main.js）：`),
+    main.source.split("\n")[1],
+  );
   assert.match(
     main.source,
     /import fs from "node:fs";\nimport \{ BROKER_SOCKET_ENV, HELPER_NAME, LIMIT, MODES, NOTE, joined, notAuthorized \} from "\.\/types\.js";\n\nfunction run\(argv\) \{\n  const \{ registry: registry2, adapter \} = argv;/,

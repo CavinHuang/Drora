@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 官方 Helper SEA 模块转写工具（spec：specs/mac-cua-helper-app-alignment.md §九「整模块转写」）。
 //
-// 官方 4.0.0 Helper 的 SEA 载荷是未压缩的 esbuild bundle：每个模块带 `// packages/zcode-cua/dist/<模块>.js`
+// 移植源是登记表（packages/zcode-cua/tools/official-reference.mjs 的 OFFICIAL_BASELINE）那一版官方 Helper；它的 SEA 载荷
+// 是未压缩的 esbuild bundle：每个模块带 `// packages/zcode-cua/dist/<模块>.js`
 // 注释，语句原样、名字未混淆，但模块头是 `var import_x = require("…")`，跨模块引用是 bundle 顶层的裸标识符。
 // 本工具把指定模块转成本仓的 ESM TypeScript 源文件：
 //   - `var import_x = require("spec")` ＋ `(0, import_x.y)(…)` / `import_x.y`（esbuild 对具名导入的输出）
@@ -19,6 +20,7 @@ import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "n
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OFFICIAL_BASELINE } from "../../zcode-cua/tools/official-reference.mjs";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(packageRoot, "package.json"));
@@ -298,7 +300,9 @@ export function transcribeModule({ moduleName, text, info, moduleInfo, declaredB
   }
   const header =
     `// @ts-nocheck\n` +
-    `// 还原自官方 4.0.0 Helper SEA（packages/zcode-cua/dist/${moduleName}）：由 tools/port-official-helper-module.mjs 整模块转写，\n` +
+    // 文件头里的官方版本取登记表：移植源就是登记的那一版（main 里经 pinnedOfficialHelper 取），两处写死会各说各话——
+    // 第一轮返修后移植源已是 4.2.0，这里仍写 4.0.0，新生成的还原文件头会写错出处（返修复核指出）。
+    `// 还原自官方 ${OFFICIAL_BASELINE} Helper SEA（packages/zcode-cua/dist/${moduleName}）：由 tools/port-official-helper-module.mjs 整模块转写，\n` +
     `// 正文逐字保留官方 bundle 原文（仅 Helper 身份串按 specs/drora-rename.md 豁免区 2 的 2026-09-28 修订换成 Drora），\n` +
     `// 逐 token 对照见 tools/parity-helper-js.mjs（specs/mac-cua-helper-app-alignment.md §九）。\n` +
     `// 正文是无类型标注的 JavaScript，与其它模块里本仓补写的类型标注只是猜出的重建稿：按那些标注检查官方调用\n` +

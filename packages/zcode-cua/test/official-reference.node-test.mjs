@@ -170,13 +170,17 @@ test("显式指定优先于环境键；指定了却不存在是配置错误—�
   );
   delete env[OFFICIAL_REFERENCE.winAddonX64.env];
   assert.equal(resolveOfficialReference("winAddonX64", { env }).status, "pinned");
-  // 显式参数给了空串、空白或不是字符串：同样是配置错误，不能当成「没指定」而回落到持久副本。
-  for (const bad of ["", "  ", Buffer.from("x")]) {
+  // 显式参数给了空串、空白、null 或别的非字符串：同样是配置错误，不能当成「没指定」而回落到持久副本。
+  // 第一轮返修只覆盖了空串、空白与 Buffer，null 仍会回落——返修复核指出后把 null、false、0 一并钉住。
+  for (const bad of ["", "  ", null, false, 0, Buffer.from("x")]) {
     assert.throws(
       () => resolveOfficialReference("winAddonX64", { env, explicit: bad }),
       /显式指定的参照必须是非空字符串路径[\s\S]*不回落/u,
+      `explicit=${String(bad)}`,
     );
   }
+  // 没传（undefined）才是「没指定」：照常按环境键 → 持久参照目录 → 随包位置的顺序找。
+  assert.equal(resolveOfficialReference("winAddonX64", { env, explicit: undefined }).source, "persistent");
   // 环境键设成空串按「没设」处理（与 shell 里 unset 的常见约定一致）：照常从持久参照目录取钉版的那一份。
   env[OFFICIAL_REFERENCE.winAddonX64.env] = "";
   assert.equal(resolveOfficialReference("winAddonX64", { env }).source, "persistent");

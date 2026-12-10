@@ -8,7 +8,7 @@
 //   1. 以「官方 <OFFICIAL_BASELINE>」名义参与比对的文件，sha256 必须等于这里登记的值；对不上就不得当它用
 //      （mismatch：参照漂移，或路径上放着别的文件）。
 //   2. 查找顺序：显式指定（命令行 / 环境键）→ 持久参照目录 ~/zcode-ref/ → 随包位置（/Applications）。
-//      显式指定却不存在＝配置错误，直接报错，不回落到后面的位置（给了空串或非字符串同样报错，不当成「没指定」）；
+//      显式指定却不存在＝配置错误，直接报错，不回落到后面的位置（给了空串、null 或非字符串同样报错，只有没传才算「没指定」）；
 //      随包位置只有在哈希相符时才被采用。
 //   3. 每一项都必须登记整件哈希：拿不到整件的官方件不入表（4.0.0 的 mac 桌面包没有持久副本，当时只能按载荷钉，
 //      换基线到 4.2.0 时补了持久副本）。整件钉不替代载荷钉——parity-host-r3 另按 out/host/index.js 的 sha256 钉。
@@ -178,10 +178,12 @@ export function classifyOfficialFile(key, file, { home } = {}) {
 export function resolveOfficialReference(key, { env = process.env, home, explicit } = {}) {
   const entry = entryOf(key);
   const root = home ?? referenceHome(env);
-  // 环境键设成空串按「没设」处理（与 shell 里 unset 的常见约定一致）；显式参数给了空串则是调用方传错了。
+  // 只有 undefined（没传）算「没指定」。显式参数给了别的任何值——空串、空白串、null、非字符串——都是调用方传错了，
+  // 一律报错，不当成「没指定」而回落（第一轮返修只拦了空串与非字符串，null 仍会回落，返修复核指出后补上）。
+  // 环境键设成空串按「没设」处理（与 shell 里 unset 的常见约定一致）。
   const fromEnv = env[entry.env] || undefined;
   let designated = null;
-  if (explicit !== undefined && explicit !== null) {
+  if (explicit !== undefined) {
     if (typeof explicit !== "string" || explicit.trim() === "") {
       throw new Error(`显式指定的参照必须是非空字符串路径（应为${entry.label}）：--official 要给一个路径，或去掉它改用持久参照目录／随包位置；不回落`);
     }

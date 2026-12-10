@@ -11,6 +11,15 @@ patchedDependencies:
   '@ai-sdk/openai-compatible@2.0.60':
     hash: 9182206529689dd9c3bece9d5ae977824bfbe9ee6db2f297f0f9f65e158d366f
     path: patches/@ai-sdk__openai-compatible@2.0.60.patch
+  '@aiden0z/pptx-renderer@1.2.4':
+    hash: e1a90a724324c45a2cc90cf84d1ae1f35755b8fc9438a208d610960bd0d5f65a
+    path: patches/@aiden0z__pptx-renderer@1.2.4.patch
+  '@extend-ai/react-xlsx@0.16.0':
+    hash: b2fc5fcfa1aab1271d20fd539d2a367f06aac08a191425885cf8f1125b7c6bc8
+    path: patches/@extend-ai__react-xlsx@0.16.0.patch
+  chokidar@4.0.3:
+    hash: f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807
+    path: patches/chokidar@4.0.3.patch
 
 importers:
 
@@ -103,7 +112,7 @@ importers:
         version: 1.2.0
       chokidar:
         specifier: 4.0.3
-        version: 4.0.3
+        version: 4.0.3(patch_hash=f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807)
       iconv-lite:
         specifier: 0.7.2
         version: 0.7.2
@@ -654,10 +663,10 @@ importers:
     devDependencies:
       '@aiden0z/pptx-renderer':
         specifier: 1.2.4
-        version: 1.2.4(pdfjs-dist@5.4.296)
+        version: 1.2.4(patch_hash=e1a90a724324c45a2cc90cf84d1ae1f35755b8fc9438a208d610960bd0d5f65a)(pdfjs-dist@5.4.296)
       '@extend-ai/react-xlsx':
         specifier: 0.16.0
-        version: 0.16.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        version: 0.16.0(patch_hash=b2fc5fcfa1aab1271d20fd539d2a367f06aac08a191425885cf8f1125b7c6bc8)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@fontsource/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -4722,7 +4731,7 @@ snapshots:
     dependencies:
       json-schema: 0.4.0
 
-  '@aiden0z/pptx-renderer@1.2.4(pdfjs-dist@5.4.296)':
+  '@aiden0z/pptx-renderer@1.2.4(patch_hash=e1a90a724324c45a2cc90cf84d1ae1f35755b8fc9438a208d610960bd0d5f65a)(pdfjs-dist@5.4.296)':
     dependencies:
       echarts: 6.1.0
       jszip: 3.10.1
@@ -5007,7 +5016,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@extend-ai/react-xlsx@0.16.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@extend-ai/react-xlsx@0.16.0(patch_hash=b2fc5fcfa1aab1271d20fd539d2a367f06aac08a191425885cf8f1125b7c6bc8)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@dukelib/sheets-wasm': 0.1.21
       '@tanstack/react-virtual': 3.14.26(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -6302,7 +6311,7 @@ snapshots:
       undici: 7.30.1
       whatwg-mimetype: 4.0.0
 
-  chokidar@4.0.3:
+  chokidar@4.0.3(patch_hash=f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807):
     dependencies:
       readdirp: 4.1.2
 

@@ -106,6 +106,11 @@ jobs:
           apps/drora-cli/packages/obsidian-plugin/test/vaultUiResources.test.ts
       - name: Gen UI asset checkout integrity (autocrlf)
         run: node --test scripts/test/gen-ui-asset-checkout.test.mjs
+      - name: CLI workspace dependency patch mirroring
+        # docs/testing/pre-push-hook.md「CLI 独立 workspace 的补丁镜像」（台账 112 缺陷 3）：
+        # apps/drora-cli 是独立 pnpm workspace，根的 patchedDependencies 对它不生效，--frozen-lockfile
+        # 也不报错；CI 产物曾因此缺上游三条补丁。node:test 面文件按既有约定在本清单显式登记。
+        run: node --test scripts/test/cli-workspace-patch-mirroring.test.mjs
       - name: Website runtime smoke tool regression
         # specs/website.md「Runtime smoke」：官网部署前运行时冒烟（check-website --out）
         # 所用模块的回归，起真实无头 Chrome（runner 预装 Google Chrome，经

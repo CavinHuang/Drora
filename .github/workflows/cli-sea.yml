@@ -48,6 +48,18 @@ jobs:
       # 根 typecheck 是 tsc -b(工程引用,带输出),即上游产出这些 dist 的链路
       - name: Emit workspace package dists (tsc -b project references)
         run: pnpm typecheck
+      # SEA 资产清单还要求 office 四件(documents/presentations/spreadsheets/pdf)有
+      # dist/server.mjs、dist/ui/assets.json、dist/ui/panel.html;它们被两个 workspace
+      # 的包清单都排除,上面的 turbo 构建不会建,缺了 build-sea.mjs 直接抛
+      # "Missing … runtime asset"(台账 112 第二次复核查出)。
+      # 与 scripts/build-desktop-agent-cli.mjs 对这四件的做法相同:按目录直构,
+      # build 脚本是 office-runtime 的构建脚本,依赖经它解析,所以排在产出 dist 之后。
+      - name: Build office plugin runtimes (excluded seed packages)
+        run: >-
+          for pkg in documents-plugin presentations-plugin spreadsheets-plugin pdf-plugin; do
+          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          done
+        shell: bash
       - name: Build single-executable (host target${{ github.event.inputs.target && format(' → {0}', github.event.inputs.target) || '' }})
         run: node scripts/build-sea.mjs ${{ github.event.inputs.target }}
         working-directory: apps/drora-cli/packages/cli

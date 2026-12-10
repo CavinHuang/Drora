@@ -39,11 +39,15 @@ test:unit:affected、test:coverage 或 lint-staged 测试入口。
   CLI 全包回归入口 pnpm test:upstream-cli。
 - 工程执行工具回归：pnpm test:engineering-tools。
 - CLI 独立 workspace 的补丁镜像：scripts/test/cli-workspace-patch-mirroring.test.mjs（node:test，随
-  pnpm test:architecture 在 pre-push 执行，并在 CI 的 verify 作业（Typecheck / Lint (ubuntu)）显式登记）。规则：根 package.json 的
-  pnpm.patchedDependencies 里，凡「包名@版本」出现在 apps/drora-cli/pnpm-lock.yaml 的已锁定版本集合中的条目，
-  apps/drora-cli/package.json 必须声明同一条，补丁文件名相同且与根 patches/ 下的同名文件逐字节相同；
-  CLI 声明的每条补丁必须登记在 CLI 锁的 patchedDependencies 段并且文件存在。apps/drora-cli 是独立 pnpm
-  workspace，根的补丁声明对它不生效，冻结锁文件也不会报错（specs/drora-divergence-ledger.md 台账 112 缺陷 3）。
+  pnpm test:architecture 在 pre-push 执行，并在 CI 的 verify 作业（Typecheck / Lint (ubuntu)）显式登记）。规则：
+  ① 根 package.json 的 pnpm.patchedDependencies 里，凡「包名@版本」出现在 apps/drora-cli/pnpm-lock.yaml 的
+  已锁定版本集合中的条目，apps/drora-cli/package.json 必须声明同一条，补丁文件名相同且与根 patches/ 下的
+  同名文件逐字节相同；② CLI 声明的每条补丁必须登记在 CLI 锁的 patchedDependencies 段、路径一致并且文件存在；
+  ③ 登记必须落到包上——CLI 锁的 snapshots 段要有带登记哈希的包键，登记段之外至少还有一处引用带着它
+  （只留登记与清单、抹掉键和引用里的 patch_hash 不算打上补丁）。锁文件只按缩进读 packages、snapshots、
+  patchedDependencies 三个段，这三个段里出现解析器不认识的写法时测试直接失败，不当通过。
+  apps/drora-cli 是独立 pnpm workspace，根的补丁声明对它不生效，冻结锁文件也不会报错
+  （specs/drora-divergence-ledger.md 台账 112 缺陷 3）。用例里带七条在真实锁文本的改写版上做的变异检查。
 - 架构及推送工具：pnpm test:architecture；schema：pnpm db:schema:check。
 - Node 工程测试：按受影响文件执行 node --test。
 - CUA：pnpm --filter @drora/drora-cua test；Agent CLI 按 apps/drora-cli/AGENTS.md 执行。

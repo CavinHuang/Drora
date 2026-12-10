@@ -622,7 +622,8 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
    - dylib 链接命令全部入账（强／弱／其它）。官方 4.2.0 只有强与弱两种，出现惰性／重导出／向上链接即判红，不再被静默丢弃。
    - 与官方的逐项比对（dylib 强弱集合、外部定义符号、节的序列与权限位）需要参照：`--official` 二进制，或由官方二进制导出的契约（`tools/check-mac-macho-contract.mjs`、`native/reverse/baseline/official-4.2.0-mac.contract.json`；口径同 PE 契约——有官方件时每次运行做「契约 ≡ 二进制」核对，信任锚是 `source.sha256`；`info` 里的函数起始数与头标志只登记、不比对，属 S3a）。没有参照时只做结构自检，比对项不出现（`--self-only`）。
    - `--strict` 追加三条不依赖参照的红线：不得泄漏 `_OBJC_IVAR_$_` 导出、`ScreenCaptureKit` 必须弱链接、不得有其它 dylib 链接类型。
-   - 可归因自检（`tools/check-mac-macho-selftest.mjs`）：13 个变异体与 4 个对照。干净底件是入库 mac addon 的内存副本，把两处已知与官方不一致的形态就地改成官方形态，使三条红线在底件上通过；我方件真修好后这两个补丁自动变成空操作。
+   - `macho.function-starts` 要求函数起始表解码出的条数大于 10（主线上原本的下限）。官方件与我方件都解码出一千多条，下限只用来拦「表被截成合法的短表」——这种表以 0 收尾、解析器照常解码不抛错，只能靠这一项拦。独立复核查出在途稿（`275e1c01c`）曾把下限降到 0，没有依据也没有登记，已恢复；自检里的 `MM9b_function_starts_decimated`（截到只剩 3 条、以 0 收尾的合法短表）专门盯这一段，下限一旦低于 3 这一条就会漏过（实测：阈值改成 `> 0` 时自检 17/18、这一条未被拦下）。
+   - 可归因自检（`tools/check-mac-macho-selftest.mjs`）：14 个变异体与 4 个对照。干净底件是入库 mac addon 的内存副本，把两处已知与官方不一致的形态就地改成官方形态，使三条红线在底件上通过；我方件真修好后这两个补丁自动变成空操作。
 2. **覆盖口径单一出处（`native/reverse/parity/parity-coverage.mjs`、`parity-report.mjs`、`parity-attempts.mjs`）**：请求层的目录、首跑有可比证据的执行数、过滤数与逐项原因都保留，A 层目录以导出计。`coverageGaps` 统计缺口事件，一例可以同时有重置缺口与未完成复跑。
 3. **矩阵与电池（`parity-matrix.mjs`、`parity-engine.mjs`、`parity-battery.mjs`、`parity-host.mjs`、`parity-cases-c.mjs`）**：
    - 入口按真实汇总与退出码结束，diff、error 非零；严格模式把 `blocked`、`skipped`、`noSig`、`notChecked`、`filtered` 与夹具缺口纳入退出条件，导出集合或注册序差异也计 diff。
@@ -636,7 +637,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 7. **统一验收器（`tools/verify-mac-alignment.mjs`）**：子进程不各自判严格，跳过由本器汇总后统一判定；每次运行落盘 `summary.json` 到独立目录，不覆盖上一次结果；官方参照统一经登记表解析，只有哈希等于登记值的那一份才被采用；Mach-O 门禁只要参照存在就做逐项比对，我方与官方的已知差异如实记 FAIL，不因「没给 `--official`」降级成跳过；「从源码重建 → 与定版比对」的溯源门在 macOS 侧尚不存在，如实计入 skipped（S3a）。
 8. **验证状态（2026-12-10，对官方 4.2.0）**：
    - Helper JS 静态对照：mac 自有模块 EQUAL 66／REORDER 0／DIFF 3（`broker/server/helperAddonLoader.js` intentional、`helper-sea-entry.js` packaging、`lib/load-sharp.js` build-profile）／ONLY-IN 0／0，第三方 94 个全 EQUAL；Windows 基线不变（EQUAL 62／DIFF 2）。
-   - Mach-O 门禁自检 17/17（变异体 13、对照 4）；Helper 包与引擎包的 S1 回归见 win32 规格 §14.1 第 8 条。
+   - Mach-O 门禁自检 18/18（变异体 14、对照 4）；Helper 包与引擎包的 S1 回归见 win32 规格 §14.1 第 8 条。
    - `verify-mac-alignment.mjs --static-only`：pass 7／fail 1／skipped 1，退出码 1。**失败段是 `macho-baseline`——我方 `native/ax_native_mac.node`（1,053,752 B）对官方 4.2.0（1,088,928 B）`--strict` 9/14**：泄漏 127 个 `_OBJC_IVAR_$_` 导出；`ScreenCaptureKit` 强链接；dylib 强弱集合不同（官方的强链 `Cocoa`／`Security`／`QuartzCore` 我方缺，我方多一条强链 `ScreenCaptureKit`，弱链缺 1）；外部定义符号 291 对 152（多 151、缺 12，类名 `Drora*` 对官方 `ZCode*`／`Zc*`）；节序列 6 处不同。官方 4.2.0 自参照 14/14。同样 5 项对官方 4.0.0、4.1.2 的件也红（同日实测），所以这是重钉之前就有的二进制表面差异，重钉不改变它，也不因重钉写成通过；登记在台账 110。
    - **未执行**：真机矩阵、wire 本体、L2 E2E（会占用本机键鼠，须用户在场）。
 
@@ -651,6 +652,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 | 官方 4.2.0 `Info.plist` | `07edacceacf92975151d540d86da773a06567e5447cfc04f84e36d92c038523a` | — | — |
 | node-repl-host 0.7.2 `server.js` | `014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0` | 5,081,055 B | 0.7.1 是 `5,079,446 B` |
 | 官方 4.2.0 `app.asar` | `0768f37ce7b01365d59f2d63e74f849611dffaa1cd050997d438d75dd56bdd1b` | 387,979,866 B | 引擎 R3 与请求安全版的参照 |
+| 官方 4.2.0 `glm/zcode.cjs` | `cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b` | 16,107,431 B | 请求安全版还原校验的参照（登记项 `macCliBundle`，2026-12-10 返修时并入登记表） |
 
 1. **Helper JS 基线**（`tools/parity-helper-js-baseline.json`）：`official` 换成 4.2.0 的哈希、大小、版本与 buildId；只有 `helper-sea-entry.js` 的指纹变（`2484f8dd…` → `f147ce59…`，差在模块版本字面量），其余自有模块指纹与两份登记（intentional、build-profile）不变。
 2. **`in-process-restoration.test.mjs`**：两处切片行号按 0.7.2 的 `server.js` 更新（比 0.7.1 后移 18 行）——`inProcessBroker.ts` 122035–122079、`helperRuntimeLogger.ts` 122017–122032；哈希断言钉 `014d4e66…`。

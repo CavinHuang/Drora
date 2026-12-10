@@ -402,7 +402,8 @@ node-repl-host 产品代码，不是 CUA 模块的变化。
   期望 `官方载荷与基线不是同一份`）、`--baseline` 不存在。
 - `tools/parity-host-r3.mjs` 默认与 `--require-full-coverage` 都通过。
 - 引擎 L1 功能对比（`tools/parity-e2e.mjs --layer L1`，对 `upstream/zcode-cua-0.6.6.r1-4.2.0.index.js`，同一个本仓 dev Helper）：
-  9 个场景 **8 MATCH／0 DIFF／1 SKIP**。SKIP 的是 `list_windows(不存在的 bundle)`：两侧返回同一条
+  10 个场景 **9 MATCH／0 DIFF／1 SKIP**（留档 `out/cua-repin-420/parity-e2e-L1.{log,json}`，不入库；上一版写成「9 个场景、8 MATCH」，
+  是没回读落盘日志的笔误，返修复核指出后更正）。SKIP 的是 `list_windows(不存在的 bundle)`：两侧返回同一条
   「list_windows could not read the accessibility window list (Accessibility not granted …)」文案，被 TCC 守卫按文案判成「授权态不明」，
   不计 MATCH——`coverageGaps=1`，严格模式下这一跑会失败。这是守卫按文案判别的保守结果，没有改工具去把它判成 MATCH。
 - **未执行**：L2 与 Windows／Linux 实机；独立复核、CI 见台账 110。

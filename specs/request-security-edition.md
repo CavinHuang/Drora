@@ -297,7 +297,7 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
 | `app.asar!/out/main/index.js`（1 054 345 B） | `7cf487f1…7151` | URL 模式 @134398 → `[captcha-diagnostics]` 装饰 @136518 |
 | `app.asar!/out/host/chunk-LKOZGWCO.js`（928 990 B） | `bc5d1076…ff01` | 策略层同文：`coding_plan_security_verification_required` @640378、`readRequestVerificationConfig` @640570、`isRequestVerificationMessage` @641757（只作证据，不在三份还原校验的切片里） |
 
-参照的唯一出处是 `packages/zcode-cua/tools/official-reference.mjs` 的登记表 `OFFICIAL_REFERENCE`：上表的整件哈希、查找顺序（显式指定 → 环境键 → 持久参照目录 `~/zcode-ref/` → 随包位置）与「指定了却对不上」「不在本机」的判定都从登记表取，请求安全版的工具与测试不另抄字面量——`zcode.cjs` 是登记项 `macCliBundle`，`app.asar` 是 `macAppAsar`，表里三个 `app.asar!/…` 条目的路径与条目哈希登记在 `macAppAsar.entries`（`styles`／`intl`／`main`；整件钉住之后条目字节就是确定的，条目钉是第二道锁）。显式指定的路径给了空串或非字符串直接报错、不回落到后面的位置；环境键设成空串按「没设」处理。本机放着别的版本时登记表判为不可用（校验失败），不静默换件。
+参照的唯一出处是 `packages/zcode-cua/tools/official-reference.mjs` 的登记表 `OFFICIAL_REFERENCE`：上表的整件哈希、查找顺序（显式指定 → 环境键 → 持久参照目录 `~/zcode-ref/` → 随包位置）与「指定了却对不上」「不在本机」的判定都从登记表取，请求安全版的工具与测试不另抄字面量——`zcode.cjs` 是登记项 `macCliBundle`，`app.asar` 是 `macAppAsar`，表里三个 `app.asar!/…` 条目的路径与条目哈希登记在 `macAppAsar.entries`（`styles`／`intl`／`main`；整件钉住之后条目字节就是确定的，条目钉是第二道锁）。显式指定的路径给了空串、`null` 或非字符串直接报错、不回落到后面的位置（只有没传才算未指定）；环境键设成空串按「没设」处理。本机放着别的版本时登记表判为不可用（校验失败），不静默换件。
 
 锚点规则（`packages/shared/test/requestSecurityEditionLiterals.mjs`）：切片起点在整件里必须恰好命中一次（命中零次或多次直接失败，不取第一个），终点取起点之后第一个命中；CLI 包的注解切片从带注解函数的定义头起、到其后的目标注解止，模块收尾的 `});` 与惰性初始化语句不带字面量、不在切片里。锚点本身不合法同样直接失败：空串锚点，以及能匹配空串的正则锚点（`^`、`$`、`(?=…)`、`(?:)`、`\b`，连同对空串不命中、命中时不吃字符的 `^(?=x)` 一类），起点与终点都拒绝——零宽命中切出来是空串，空切片没有字面量可比，下游算出的缺口是 0，看起来就像通过。
 
@@ -325,7 +325,7 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
    还原到 `client-request-signing-v4.ts` 的 `INVALID_CREDENTIAL_REASON`（原版名被压掉，名字自拟）。
 2. `resolveCredential` 在凭据形态不合法时抛的签名错误多带 `reason`——throw 起点字节 @4130782（字符 @4130718）：
    `throw Lx("invalid-config","Client signing requires an API Key or Project Access Token.",{reason:oAn});`
-   签名器模块里另外三条 `invalid-config` 都不带 `reason`（偏移同为 throw 起点：baseURL 不合法 @4122071、非 HTTPS @4122194、缺 `X-Session-Id` @4126909）；4.0.0 时这四条都不带（同一模块的对应位置 @3920069、@3920202、@3924893、@3928767）。
+   签名器模块里另外三条 `invalid-config` 都不带 `reason`（偏移同为 throw 起点：baseURL 不合法 @4122061、非 HTTPS @4122194、缺 `X-Session-Id` @4126909；`invalid-config` 字面量自身各在 throw 起点之后 10 字节）；4.0.0 时这四条都不带（同一模块的对应位置 @3920069、@3920202、@3924893、@3928767）。
 3. 入口模块新增文案常量与一个模块内函数，`protectTransport` 改写——
    文案，字节 @4132517（字符 @4132453，`$ka=` 的起点；字符串字面量自身 @4132521／字符 @4132457）：`$ka="Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings."`
    函数，字节 @4131756–4131896（141 字节；字符 @4131692–4131832）：
@@ -344,4 +344,4 @@ Start Plan 那条链还原后，CLI adapters 的 `createModelRequestSecurityStat
 17. 三份还原校验对官方 4.2.0 全部通过（字面量缺口 0，注解名集合与导出名集合相同）；本机没有官方包时跳过并计入覆盖缺口。
 18. §8.6 的 15、16 两条（`request-security-edition-signing.test.ts`）。
 19. 切片工具自身的回归（`requestSecurityEditionShared.node-test.mjs`，不依赖发行包）：锚点零次、多次、空串、零宽在起点与终点各判失败，报错信息点名是哪一侧、哪种情形；正常用法（字符串锚点、带 `i`/`u` 标志的正则锚点、终点取起点之后第一个命中）与非空的注解切片照常可用。
-20. 登记表是全仓唯一出处的回归（`packages/zcode-cua/test/official-reference.node-test.mjs`）：登记项共八项（含 `macCliBundle`），每项带 64 位十六进制的整件哈希；`macAppAsar.entries` 恰有 `styles`／`intl`／`main` 三个条目，路径指向 `out/` 下的 js；仓内没有第二份对照的 `macAppAsar`、`macServerJs`、`macCliBundle` 与这三个条目在这份测试里各有一个字面量钉值；显式指定的参照给了空串、空白串或非字符串时抛错且不回落。请求安全版与 CUA 的各份测试只引用登记值。
+20. 登记表是全仓唯一出处的回归（`packages/zcode-cua/test/official-reference.node-test.mjs`）：登记项共八项（含 `macCliBundle`），每项带 64 位十六进制的整件哈希；`macAppAsar.entries` 恰有 `styles`／`intl`／`main` 三个条目，路径指向 `out/` 下的 js；仓内没有第二份对照的 `macAppAsar`、`macServerJs`、`macCliBundle` 与这三个条目在这份测试里各有一个字面量钉值；显式指定的参照给了空串、空白串、`null` 或非字符串时抛错且不回落。请求安全版与 CUA 的各份测试只引用登记值。

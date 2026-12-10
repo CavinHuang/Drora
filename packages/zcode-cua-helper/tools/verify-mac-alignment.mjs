@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // mac CUA 对齐统一验收器（spec: specs/mac-cua-helper-app-alignment.md §十.4）。
 // 用法：node tools/verify-mac-alignment.mjs [--static-only|--live] [--fast] [--require-full-coverage]
-//        [--official <官方 4.0.0 mac ax_native.node>] [--macho-self-only] [--out <目录>]
+//        [--official <官方 4.2.0 mac ax_native.node>] [--macho-self-only] [--out <目录>]
 //   模式：缺省 --static-only——零 Helper 进程、零窗口、不占键鼠，可无人值守；
 //        --live 追加构建与真机段（会拉起 Helper、占用本机，须用户在场）；
 //        --fast 仅 --live 有效：跳过 .app 重建。
@@ -9,9 +9,9 @@
 //   口径（S1 返修）：子进程不各自判严格——跳过由本器汇总后统一判定，保证一次运行给出完整图景；
 //   每次运行落盘 summary.json 到独立目录，不覆盖上一次结果（首次失败与复跑并存）。
 //   已知能力缺口如实计入 skipped：「从源码重建 → 与定版比对」的溯源门在 macOS 侧尚不存在（S3a）。
-//   官方参照统一经登记表解析（packages/zcode-cua/tools/official-reference.mjs）：只有哈希等于登记值的官方 4.0.0
+//   官方参照统一经登记表解析（packages/zcode-cua/tools/official-reference.mjs）：只有哈希等于登记值的官方 4.2.0
 //   那一份才会被采用（本机 /Applications/ZCode.app 会随官方自动升级漂移）；显式指定却不存在 → 退出码 2。
-//   Mach-O 门禁的参照：钉版的 --official 二进制优先，否则用仓内官方契约（official-4.0.0-mac.contract.json）。
+//   Mach-O 门禁的参照：钉版的 --official 二进制优先，否则用仓内官方契约（official-4.2.0-mac.contract.json）。
 //   只要参照存在就做逐项比对——我方与官方的已知差异如实记 FAIL，不因「没给 --official」而降级成跳过；
 //   --macho-self-only 显式只做结构自检（诊断用），此时如实记 SKIP「未与官方比对」。
 import { spawnSync } from "node:child_process";
@@ -41,7 +41,7 @@ const opts = {
   live: false,
   fast: false,
   requireFullCoverage: process.env.CUA_REQUIRE_FULL_COVERAGE === "1",
-  // 三个参照只记命令行给的值；环境键（CUA_OFFICIAL_400_*）由登记表的解析器自己读——
+  // 三个参照只记命令行给的值；环境键（CUA_OFFICIAL_*）由登记表的解析器自己读——
   // 这样「指定了却不存在」的报错才能点名该修正的是哪个键。
   official: undefined,
   officialHelper: undefined,
@@ -278,7 +278,7 @@ if (driftedRefs.length > 0) {
       r.seconds,
       machoOfficial
         ? `参照：官方二进制 ${machoOfficial}${hasContract ? "（并与仓内契约做一致性核对）" : ""}`
-        : "参照：仓内官方契约 official-4.0.0-mac.contract.json",
+        : "参照：仓内官方契约 official-4.2.0-mac.contract.json",
     );
   }
 }

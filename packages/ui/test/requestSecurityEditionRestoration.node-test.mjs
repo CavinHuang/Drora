@@ -1,21 +1,24 @@
 // 请求安全版（Start Plan 请求校验）UI／main／CLI 重试三处的还原校验（分歧台账 88、specs/request-security-edition.md §7）。
-//   1. 行为：UI 报错归属按官方 4.0.0 发行包里读出的条件逐条断言。
-//   2. 还原：本机装有官方 4.0.0 发行包时，把发行包对应切片里的字符串、数字、正则字面量逐个在本仓源码里
+//   1. 行为：UI 报错归属按官方发行包里读出的条件逐条断言。
+//   2. 还原：本机有登记的那一版官方发行包（随包位置或持久参照目录）时，把发行包对应切片里的字符串、数字、正则字面量逐个在本仓源码里
 //      找得到；没装就跳过——校验依赖发行包，行为断言不依赖。renderer 产物不保留函数名，
 // 所以这一层能钉住的是常量、字段集、文案、阈值与日志字符串，钉不住控制流；控制流靠逐段对读与真机冒烟。
+// renderer／main 产物的锚点写稳定的文本形态（压掉的标识符写成 \w+），切片起点在整件里必须唯一。
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as errors from "../src/request-security-edition/errors.js";
 import {
-  OFFICIAL_APP,
   OFFICIAL_ASAR_SHA256,
+  OFFICIAL_BASELINE,
   OFFICIAL_CLI_SHA256,
   missingBundleLiterals,
+  readOfficialAsar,
   readOfficialAsarEntry,
   readOfficialCli,
   sha256,
   sliceBetween,
+  sliceByAnnotations,
 } from "../../shared/test/requestSecurityEditionLiterals.mjs";
 
 const editionDir = new URL("../src/request-security-edition/", import.meta.url);
@@ -144,12 +147,12 @@ test("文案对象：键集与发行版一致", async () => {
 
 // ---------- 2. 还原校验（依赖本机发行包） ----------
 
-const STYLES = "/out/renderer/assets/styles-D2WmIVpU.js";
-const INTL = "/out/renderer/assets/IntlProvider-CWWc_lf7.js";
+const STYLES = "/out/renderer/assets/styles-Cwfo78n0.js";
+const INTL = "/out/renderer/assets/IntlProvider-Dl_W2UzI.js";
 const MAIN = "/out/main/index.js";
-const stylesSha256 = "409394dc0d291b4a48c8db8761ed96ab744e733c17a56eb6373fa5e968cddf81";
-const intlSha256 = "006a92a3f2c526391a9489235d6e2afbeb38995620fdd800e891f9cb7d6a8815";
-const mainSha256 = "b8a0a139ad39752e8b6d23ca7a1dd7715de27532811fc78bdebcffb66d4c0d63";
+const stylesSha256 = "10dceaee94365ece5bac5a5d9b08773737a72e7c77949aa2da658688fd96ea1d";
+const intlSha256 = "0059be180cf0498104598bc1e63b06a88920b97653300969ddc1efcb2aa56ebf";
+const mainSha256 = "7cf487f12de04a5e70bccc03e66f2015d81227fcf161ec14f52a16dc78927151";
 
 function readEditionSources() {
   return readdirSync(editionDir)
@@ -160,10 +163,10 @@ function readEditionSources() {
 async function readAsarEntries(t) {
   const styles = readOfficialAsarEntry(STYLES);
   if (!styles) {
-    t.skip(`官方发行包不在本机：${OFFICIAL_APP}`);
+    t.skip("官方发行包不在本机（随包位置与持久参照目录都没有）");
     return undefined;
   }
-  const asar = readFileSync(`${OFFICIAL_APP}/Contents/Resources/app.asar`);
+  const asar = readOfficialAsar();
   assert.equal(sha256(asar), OFFICIAL_ASAR_SHA256, "app.asar");
   const stylesCode = styles.toString("utf8");
   const intlCode = readOfficialAsarEntry(INTL).toString("utf8");
@@ -174,7 +177,7 @@ async function readAsarEntries(t) {
   return { stylesCode, intlCode, mainCode };
 }
 
-test("UI 安全版与官方 4.0.0 renderer 产物逐字面量对得上", async (t) => {
+test(`UI 安全版与官方 ${OFFICIAL_BASELINE} renderer 产物逐字面量对得上`, async (t) => {
   const entries = await readAsarEntries(t);
   if (!entries) return;
   const { stylesCode, intlCode } = entries;
@@ -184,28 +187,29 @@ test("UI 安全版与官方 4.0.0 renderer 产物逐字面量对得上", async (
   // 宿主组件在产物里是编译后的 jsx("div", {…, "aria-hidden": …})：标签名与属性名成了字符串字面量，
   // 本仓源码是 JSX，不以字符串形态出现。
   const jsxArtifactStrings = ["div", "aria-hidden"];
+  // 终点取紧随采集模块的下一个函数的头（不带字面量的部分），模块边界与 4.0.0 时的切片相同。
   const captchaModule = sliceBetween(
     stylesCode,
-    "function Jzt(e){let t=e instanceof Error",
-    "function dVt(e,t,n=!1){let r=TP()",
+    /function \w+\(e\)\{let t=e instanceof Error\?e\.message:``;return t\.startsWith\(`Captcha instance timed out after `\)/u,
+    /function \w+\(e,t,n=!1\)\{let r=\w+\(\);return \w+\(t,\{\.\.\.\w+\(\w+\.state\.status===/u,
     "captcha module",
   );
   const errorSlice = sliceBetween(
     stylesCode,
-    "function ytt(e){if(!e?.trim())return!1",
-    "function Ttt(e){return!!(e&&OO(e)===`chat.configReadFailed`)}",
+    /function \w+\(e\)\{if\(!e\?\.trim\(\)\)return!1/u,
+    /function \w+\(e\)\{return!!\(e&&\w+\(e\)===`chat\.configReadFailed`\)\}/u,
     "errors",
   );
   const bridge = sliceBetween(
     stylesCode,
-    "function D6n({workspacePath:e,workspaceIdentity:t})",
-    ".map(e=>(0,$.jsx)(A6n,{tab:e},O6n(e)))})}",
+    /function \w+\(\{workspacePath:e,workspaceIdentity:t\}\)\{let\{codingPlanSubscriptionService:/u,
+    /\.map\(e=>\(0,[\w$]+\.jsx\)\([\w$]+,\{tab:e\},[\w$]+\(e\)\)\)\}\)\}/u,
     "workspace bridge",
   );
   const parity = sliceBetween(
     stylesCode,
-    "function Llr(){let e=[]",
-    "function zlr(){let e=[],t=U.zaiStartPlan",
+    /function \w+\(\)\{let e=\[\];return \w+\(\w+\(\{taskMeta:\{model:`\$\{[\w$.]+\}\/glm-5\.2`\}\}\)===[\w$.]+,`captcha:exact-provider`,e\),e\}/u,
+    /function \w+\(\)\{let e=\[\],t=[\w$]+\.zaiStartPlan/u,
     "parity",
   );
   for (const [label, bundle] of [
@@ -222,7 +226,7 @@ test("UI 安全版与官方 4.0.0 renderer 产物逐字面量对得上", async (
   }
   const messagesEn = sliceBetween(
     intlCode,
-    'var g={"chat.configReadRetryStatus":',
+    /var \w+=\{"chat\.configReadRetryStatus":/u,
     "Send again and captcha verification will run before the request.`}",
     "messages en-US",
   );
@@ -249,13 +253,13 @@ test("UI 安全版与官方 4.0.0 renderer 产物逐字面量对得上", async (
   }
 });
 
-test("desktop main 安全版与官方 4.0.0 main 产物逐字面量对得上", async (t) => {
+test(`desktop main 安全版与官方 ${OFFICIAL_BASELINE} main 产物逐字面量对得上`, async (t) => {
   const entries = await readAsarEntries(t);
   if (!entries) return;
   const mainSlice = sliceBetween(
     entries.mainCode,
-    'var Su={urls:["https://*.alicdn.com/*"',
-    'function vu(e,t){return e[0]==="[captcha-diagnostics]"?[...e,{webContentsId:t}]:e}',
+    /var \w+=\{urls:\["https:\/\/\*\.alicdn\.com\/\*"/u,
+    /function \w+\(e,t\)\{return e\[0\]==="\[captcha-diagnostics\]"\?\[\.\.\.e,\{webContentsId:t\}\]:e\}/u,
     "main edition",
   );
   assert.deepEqual(
@@ -270,15 +274,16 @@ test("desktop main 安全版与官方 4.0.0 main 产物逐字面量对得上", a
   );
 });
 
-test("CLI 重试模块与官方 4.0.0 CLI 包逐字面量对得上", async (t) => {
+test(`CLI 重试模块与官方 ${OFFICIAL_BASELINE} CLI 包逐字面量对得上`, async (t) => {
   const official = readOfficialCli();
   if (!official) return t.skip("官方发行包不在本机");
   assert.equal(sha256(official), OFFICIAL_CLI_SHA256);
   const code = official.toString("utf8");
-  const recoverySlice = sliceBetween(
+  // 切片从 isCaptchaRejection 的定义头到入口模块的末尾注解，带上夹在中间的常量与模块初始化段。
+  const recoverySlice = sliceByAnnotations(
     code,
-    "function Bwe(e){return c2(e).providerErrorCode===$ba}",
-    'r(hEn,"createZcodePlanCaptchaEmptyStreamBusinessError")});',
+    "isCaptchaRejection",
+    "createZcodePlanCaptchaEmptyStreamBusinessError",
     "recovery",
   );
   const source = readFileSync(cliRecovery, "utf8");

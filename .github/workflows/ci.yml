@@ -138,7 +138,7 @@ jobs:
           pnpm --filter @drora/drora-cua-helper-runtime build
       - name: Helper in-process engine library regression
         # specs/cua-helper-in-process-engine.md §5：库入口的装配顺序、import 无副作用、
-        # 与 SDK 公开形状的契约钉形、对官方 4.0.0 片段的还原校验。node:test 面
+        # 与 SDK 公开形状的契约钉形、对官方 4.2.0 片段的还原校验。node:test 面
         # （保留集入口 *.node-test.mjs），按既有约定在本工作流显式登记；还原校验需要
         # 官方 bundle，runner 上没有时该条 skip 并写明原因，其余用例真实执行。
         run: node --test packages/zcode-cua-helper/test/in-process.node-test.mjs
@@ -450,17 +450,17 @@ jobs:
         shell: cmd
         env:
           # W17（蓝图 §4.2）：官方 x64 参照物自 build/Release/ax_native.node 迁入非运行目录
-          # native/reverse/baseline/official-4.0.0-win-x64.node，消除被 Helper 加载器误载官方二进制的
+          # native/reverse/baseline/official-4.2.0-win-x64.node，消除被 Helper 加载器误载官方二进制的
           # 风险。parity 的两个脚本在 AX_NATIVE_ORIG 缺失时会回退到已退役的旧路径（W17a 之后不存在），
           # 故这里必须显式指到新位置，否则双端对照失去官方基准。
-          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.0.0-win-x64.node
+          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.2.0-win-x64.node
           AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
       - name: Parity — input/output matrix (123 cells)
         if: "!matrix.cross"
         run: node packages/zcode-cua-helper/native/reverse/parity-native-matrix.mjs
         shell: cmd
         env:
-          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.0.0-win-x64.node
+          AX_NATIVE_ORIG: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\baseline\official-4.2.0-win-x64.node
           AX_NATIVE_REBUILT: ${{ github.workspace }}\packages\zcode-cua-helper\native\reverse\out\${{ matrix.arch }}\Release\ax_native_win.node
       - name: Fork chain E2E (default)
         if: "!matrix.cross"

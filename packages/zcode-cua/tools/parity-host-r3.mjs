@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // 桌面宿主侧（R3）CUA 模块对照工具（spec：specs/cua-engine-alignment.md §四.4）。
 //
-// R3＝官方 4.0.0 桌面 app.asar 的 /out/host/index.js（Electron main，压缩产物，`i(fn,"原名")` 注解保留函数名）。
+// R3＝官方桌面包 app.asar 的 /out/host/index.js（Electron main，压缩产物，`i(fn,"原名")` 注解保留函数名）。
+// 对齐基线的版本以官方参照登记表为准（./official-reference.mjs 的 OFFICIAL_BASELINE）；本工具只认哈希与基线
+// 钉值相符的那一份，见下方 officialPayloadPinned。
 // 它没有未压缩锚，不能做 token 对照；本工具按「函数／类」粒度做结构对照：
 //   1. 从 R3 抽出全部带 i(fn,"Name") 注解的顶层函数与 static{i(this,"Name")} 类，建 官方名→结构指纹 表；
 //   2. 本仓 src/broker/server 的宿主侧模块（R3 还原稿）逐个顶层函数／类算同一结构指纹；
@@ -10,7 +12,7 @@
 // 缺发行包或核对文件时记录覆盖缺口，严格模式失败。非 EQUAL 项须登记在
 // tools/parity-host-r3-baseline.json 且指纹一致。
 //
-// 用法：node tools/parity-host-r3.mjs [--official <app.asar>] [--hunks <声明名>]
+// 用法：node tools/parity-host-r3.mjs [--official <app.asar>] [--baseline <基线.json>] [--hunks <声明名>]
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -19,7 +21,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { coverageSummary as summarizeCoverage, fullCoverage } from "../../zcode-cua-helper/native/reverse/parity/parity-coverage.mjs";
-import { OFFICIAL_400, resolveOfficialReference } from "./official-reference.mjs";
+import { OFFICIAL_BASELINE, OFFICIAL_REFERENCE, resolveOfficialReference } from "./official-reference.mjs";
 
 export function coverageSummary(counts, argv, env) {
   return summarizeCoverage("parity-host-r3", counts, fullCoverage(argv, env));
@@ -36,11 +38,13 @@ const opt = (name, fallback) => {
 };
 
 // 官方参照走登记表（./official-reference.mjs）：缺省位置过去写死 /Applications/ZCode.app（随官方自动升级漂移），
-// 现在只有哈希等于登记值的才会被采用；app.asar 没有整件哈希登记（4.0.0 的 mac 桌面包没有持久副本），
-// 钉的是载荷——见 officialPayloadPinned。
-export const DEFAULT_OFFICIAL = OFFICIAL_400.macAppAsar.bundled;
+// 现在只有哈希等于登记值的才会被采用。登记表钉的是 app.asar 整件，本工具另钉载荷（out/host/index.js）——
+// 见 officialPayloadPinned：整件对、载荷对，才是对登记基线的那一份的结论。
+export const DEFAULT_OFFICIAL = OFFICIAL_REFERENCE.macAppAsar.bundled;
 export const R3_HOST_ENTRY = "out/host/index.js";
-// R3 宿主侧还原稿（桌面主进程压缩 bundle 反混淆而来）
+// R3 宿主侧还原稿（桌面主进程压缩 bundle 反混淆而来）。
+// 4.2.0 起没有 canonical-installer.ts：它是 4.0.0 时镜像开源包装层（createCanonicalCuaHelperInstaller 等 4 个导出）的
+// 还原稿，官方 4.2.0 把架构归一挪进引擎后已无对应物，仓内也无消费方，随本次重锚删除。
 export const HOST_SIDE_FILES = [
   "cua-spec.ts",
   "refresh-marker.ts",
@@ -53,7 +57,6 @@ export const HOST_SIDE_FILES = [
   "product-helper-host.ts",
   "permission-broker-client.ts",
   "windows-helper-host.ts",
-  "canonical-installer.ts",
 ];
 // R1 未压缩锚里逐 token 对齐过的官方模块（台账 95）；R3 里同名声明来自同一份源码，这里只做存在性核对
 //（它们在 R3 压缩产物里与 R1 的差异只会是压缩形态，逐 token 对照由 parity-engine-js.mjs 负责）。
@@ -81,8 +84,8 @@ export const R1_OFFICIAL_MODULES = [
 ];
 export const BASELINE_FILE = join(packageRoot, "tools/parity-host-r3-baseline.json");
 
-// 官方载荷必须与基线钉的是同一份：基线 official.sha256 是从官方 4.0.0 app.asar 的 out/host/index.js 取的。
-// app.asar 没有整件哈希登记，钉的就是这份载荷——对不上就不是对 4.0.0 的结论。
+// 官方载荷必须与基线钉的是同一份：基线 official.sha256 是从登记基线那一版 app.asar 的 out/host/index.js 取的。
+// 整件哈希对得上只说明「是这一版安装包」，本工具比的是其中的载荷——两道都过才是对登记基线的结论。
 export function officialPayloadPinned(payloadSha256, baseline) {
   return typeof baseline?.official?.sha256 === "string" && baseline.official.sha256 === payloadSha256;
 }
@@ -270,12 +273,50 @@ export function oursUnits(code, fileName) {
 }
 
 // 官方 R3 全文件里存在同名函数（如 readJsonObject：MCP 配置的异步版与 CUA 的同步版），
-// 配对时优先选落在 CUA 宿主段（CUA_SLICE：var SN="ZCODE_PLUGIN_ID" … i(Ab,"createCanonicalCuaHelperInstaller")）内的那个。
+// 配对时优先选落在 CUA 宿主段内的那个。
+//
+// 宿主段的两个锚都不取压缩后的变量名（4.0.0 的 `var SN="ZCODE_PLUGIN_ID"`、`i(Ab,"…")` 到 4.2.0 变量名全变）：
+//   · 起点："ZCODE_PLUGIN_ID" 字符串字面量本身（cua-spec 的第一段），文件内必须恰好出现一次；
+//   · 终点：PiP 会话服务的注解 createCuaPipSessionService。4.2.0 的 CUA 宿主段到它为止，下一条起是无关代码。
+//     4.0.0 的终点是 createCanonicalCuaHelperInstaller（段尾的包装层），官方 4.2.0 已没有它。
+// 终点返回注解语句的起点：终点的函数声明在它之前，落在切片内。
+export const CUA_SLICE_START = '"ZCODE_PLUGIN_ID"';
+export const CUA_SLICE_END_NAME = "createCuaPipSessionService";
+const annotationOf = (name) => new RegExp(`i\\([A-Za-z_$][\\w$]*,\\s*"${name}"\\)`);
 export function cuaSliceRange(pretty) {
-  const start = pretty.indexOf('SN = "ZCODE_PLUGIN_ID"');
-  const end = pretty.indexOf('i(Ab, "createCanonicalCuaHelperInstaller")');
-  if (start < 0 || end < 0) throw new Error("R3 里找不到 CUA 宿主段锚点（官方 bundle 形态变了？）");
-  return { start, end };
+  const occurrences = pretty.split(CUA_SLICE_START).length - 1;
+  if (occurrences !== 1) {
+    throw new Error(`R3 里 CUA 宿主段起点锚 ${CUA_SLICE_START} 应恰好出现一次，实际 ${occurrences} 次（官方 bundle 形态变了？）`);
+  }
+  const start = pretty.indexOf(CUA_SLICE_START);
+  const endMatch = annotationOf(CUA_SLICE_END_NAME).exec(pretty);
+  if (!endMatch || endMatch.index <= start) {
+    throw new Error(`R3 里找不到 CUA 宿主段终点锚（注解 ${CUA_SLICE_END_NAME}；官方 bundle 形态变了？）`);
+  }
+  return { start, end: endMatch.index };
+}
+
+// onlyOfficial 只保留切片内的声明，所以终点锚一旦定早了，新落在段尾的官方模块会被悄悄排除、不报缺口。
+// 两道绊线，任一触发都判失败、逼人重新定锚：
+//   1. 切片之后不得再出现与本仓声明同名的官方声明。豁免表只收与本仓某声明同名、但确属无关代码的通用名——
+//      每一条都是对着官方 4.2.0 的 pretty 输出逐个看过上下文登记的（2026-12-10，共 8 处同名全部在表内）。
+//   2. 切片之后的第一条带注解声明必须是登记的那一条：有新的官方模块插到段尾与它之间时，这里先红。
+export const AFTER_SLICE_NAME_EXEMPT = Object.freeze({
+  readString: "通用名，6 处：机器人 / 反馈 / 配置提供方的私有读值函数（本仓同名声明在 helperVerifier）",
+  readJsonObject: "MCP 配置文件的异步读取函数（本仓同名的是 product-helper-host 里的同步版）",
+  formatErrorMessage: "MCP 配置模块的私有函数（本仓同名声明在 execFileHelpers）",
+});
+export const AFTER_SLICE_FIRST_NAME = "projectSelectionId";
+export function afterSliceProblems(officialUnits, range, ourNames) {
+  const after = officialUnits.filter((u) => u.pos > range.end);
+  const problems = [];
+  const collisions = after.filter((u) => ourNames.has(u.name) && !AFTER_SLICE_NAME_EXEMPT[u.name]);
+  for (const u of collisions) problems.push(`切片之后出现与本仓声明同名的官方声明：${u.name}（R3 pretty 行 ${u.line}）`);
+  const first = after[0];
+  if (!first || first.name !== AFTER_SLICE_FIRST_NAME) {
+    problems.push(`切片之后的第一条声明是 ${first ? `${first.name}（R3 pretty 行 ${first.line}）` : "（无）"}，不是登记的 ${AFTER_SLICE_FIRST_NAME}`);
+  }
+  return problems;
 }
 
 export function compare(official, ours, range = null) {
@@ -393,15 +434,28 @@ export async function main() {
     return 1;
   }
   if (reference.status === "absent") {
-    skip(`本机没有官方 4.0.0 桌面包（${reference.problem}），无法做 R3 宿主侧对照`);
+    skip(`本机没有官方 ${OFFICIAL_BASELINE} 桌面包（${reference.problem}），无法做 R3 宿主侧对照`);
     return finish();
+  }
+  // 找到了但不是登记的那一份（随包位置漂到了别的版本）：失败，不拿它出结论，也不落到后面用空路径去读。
+  if (reference.status !== "pinned") {
+    console.log(`  ✗ 官方参照不可用——${reference.problem}`);
+    return finish(1);
   }
   const official = reference.path;
   const { pretty, sha256 } = extractOfficialPayload(official);
-  const haveBaseline = existsSync(BASELINE_FILE);
-  if (!haveBaseline) skip(`缺少差异基线：${BASELINE_FILE}`);
-  const baseline = haveBaseline ? JSON.parse(readFileSync(BASELINE_FILE, "utf8")) : { declarations: {} };
-  // 载荷钉先于一切比对：对不上就不是对 4.0.0 的结论，后面的 EQUAL / DIFF 都不必看。
+  // 基线可用 --baseline 另指一份（缺省仓内 tools/parity-host-r3-baseline.json）：回归用它验证「整件对、载荷不对」这一道钉。
+  const baselineFile = opt("--baseline", null);
+  if (baselineFile !== null && !existsSync(baselineFile)) {
+    console.error(`--baseline 指定的基线不存在：${baselineFile}`);
+    console.log(coverageSummary({ error: 1 }).line);
+    return 1;
+  }
+  const baselinePath = baselineFile ?? BASELINE_FILE;
+  const haveBaseline = existsSync(baselinePath);
+  if (!haveBaseline) skip(`缺少差异基线：${baselinePath}`);
+  const baseline = haveBaseline ? JSON.parse(readFileSync(baselinePath, "utf8")) : { declarations: {} };
+  // 载荷钉先于一切比对：对不上就不是对登记基线的结论，后面的 EQUAL / DIFF 都不必看。
   // 修复前这里只把载荷哈希打印在「通过 ✓」那一行、从不核对——随包位置漂到 4.2.0 之后照样出结论
   // （S1 返修实测：当时只是因为 4.2.0 的 bundle 形态变了、找不到宿主段锚点才碰巧抛错）。
   if (!officialPayloadPinned(sha256, baseline)) {
@@ -441,6 +495,9 @@ export async function main() {
   if (!officialList.some((unit) => unit.pos >= range.start && unit.pos <= range.end) || !ours.some((unit) => unit.kind !== "r1")) {
     throw new Error("R3 宿主段缺少可对照声明");
   }
+  // 终点锚的两道绊线先于比对：定早了会让 ONLY-IN-OFFICIAL 少报，后面的结论都不可信。
+  const sliceProblems = afterSliceProblems(officialList, range, new Set(ours.map((unit) => unit.name)));
+  for (const problem of sliceProblems) console.log(`  ✗ ${problem}`);
   const result = compare(officialList, ours, range);
   result.onlyOfficial = result.onlyOfficial.filter((u) => u.pos >= range.start && u.pos <= range.end);
   const baselineDecls = baseline.declarations ?? {};
@@ -493,12 +550,12 @@ export async function main() {
   console.log(
     `\n宿主侧声明：EQUAL ${result.equal.length}  DIFF ${result.diff.length}（已登记 ${registeredDiff}，未登记 ${unregistered}）  经 R1 锚覆盖 ${result.viaR1}  ONLY-IN-OFFICIAL ${result.onlyOfficial.length}  ONLY-IN-OURS ${result.onlyOurs.length}（已登记 ${registeredOnlyOurs}）`,
   );
-  const diff = unregistered + result.onlyOfficial.length + failed;
+  const diff = unregistered + result.onlyOfficial.length + failed + sliceProblems.length;
   const exitCode = finish(diff);
   if (diff) {
-    console.log("R3 宿主侧对照未通过：存在未登记差异、单侧声明或基线指纹漂移。");
+    console.log("R3 宿主侧对照未通过：存在未登记差异、单侧声明、基线指纹漂移或宿主段锚点问题。");
   } else if (!gaps.length) {
-    console.log(`R3 宿主侧对照通过 ✓（官方 /out/host/index.js sha256 ${sha256.slice(0, 16)}…）`);
+    console.log(`R3 宿主侧对照通过 ✓（官方 ${OFFICIAL_BASELINE} /out/host/index.js sha256 ${sha256.slice(0, 16)}…）`);
   }
   return exitCode;
 }

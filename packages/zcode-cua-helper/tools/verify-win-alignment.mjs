@@ -38,7 +38,7 @@
  * 口径：
  *   - 缺省待测产物 = 仓库已换装的 runtime/cua-helper/build/Release/ax_native.node（x64）与
  *     runtime/cua-helper/build/Release/win32-arm64/ax_native.node（arm64）；--rebuilt-* 可指向待验的 CI 产物。
- *   - 缺省官方参照物：x64 取仓内 native/reverse/baseline/official-4.0.0-win-x64.node；arm64 仓内无参照，
+ *   - 缺省官方参照物：x64 取仓内 native/reverse/baseline/official-4.2.0-win-x64.node；arm64 仓内无参照，
  *     --live 时必须显式传 --orig-arm64。
  *   - 真机段的每个步骤都在与产物同架构的 Electron 宿主（ELECTRON_RUN_AS_NODE=1）下运行；宿主 PE 架构
  *     与目标架构不符时预检即失败，不会带着错配的宿主跑出一份「两侧同样 bootError」的假绿报告。
@@ -100,7 +100,7 @@ export const RUNTIME_CONTRACT = Object.freeze({
   }),
 });
 // W17a 起仓内的官方 x64 参照物（CI AX_NATIVE_ORIG 同源）；arm64 官方参照物不入库。
-const REPO_OFFICIAL_X64 = path.join(REVERSE_DIR, "baseline", "official-4.0.0-win-x64.node");
+const REPO_OFFICIAL_X64 = path.join(REVERSE_DIR, "baseline", "official-4.2.0-win-x64.node");
 const DEFAULT_OUT_ROOT = path.join(REVERSE_DIR, "out", "verify-win-alignment");
 const SUMMARY_FILE = "summary.json";
 const WIN97_EXPORTS = 97;
@@ -520,12 +520,12 @@ function peStrictCheck(arch, input) {
     check.detail = `PE Machine ${formatMachine(machine)} 与架构 ${arch} 不符（预期 0x${PE_MACHINE[arch].toString(16)}）`;
     return check;
   }
-  // 官方参照必须钉版：给了参照却不是登记的官方 4.0.0 那一份时，对它做逐项比对得出的结论不成立——
+  // 官方参照必须钉版：给了参照却不是登记的官方 4.2.0 那一份时，对它做逐项比对得出的结论不成立——
   // 直接判失败，不拿它当基准（修复前只把官方件哈希记进报告，不核对）。
   const unpinned = officialReferenceProblems(arch, input);
   if (unpinned) {
     check.detail = `官方参照未钉版：${unpinned}`;
-    check.hint = "换回官方 4.0.0 的参照件（--orig-x64 / --orig-arm64 / --orig-helper-*），或去掉参数改用仓内 baseline";
+    check.hint = "换回官方 4.2.0 的参照件（--orig-x64 / --orig-arm64 / --orig-helper-*），或去掉参数改用仓内 baseline";
     return check;
   }
   const args = ["--addon", input.rebuilt, "--arch", arch, "--strict", "--json"];

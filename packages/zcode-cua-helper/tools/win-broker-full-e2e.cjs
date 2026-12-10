@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Windows CUA Helper 23 项完整命名管道端到端双端对照（官方 4.0.0 vs 我方自建）。
+ * Windows CUA Helper 23 项完整命名管道端到端双端对照（官方 4.2.0 vs 我方自建）。
  *
  * 迁自真机验收脚本，已清除全部私有机器硬编码路径，统一通过 CLI 参数或环境变量指定：
- *   --orig-addon <path>      官方 ax_native.node（回退 AX_NATIVE_ORIG → 仓内 native/reverse/baseline/official-4.0.0-win-x64.node）
+ *   --orig-addon <path>      官方 ax_native.node（回退 AX_NATIVE_ORIG → 仓内 native/reverse/baseline/official-4.2.0-win-x64.node）
  *   --rebuilt-addon <path>   我方定版产物（回退 AX_NATIVE_REBUILT → 位置参数 argv[2] → runtime/cua-helper/build/Release/
  *                            {win32-arm64/,}ax_native.node（按 process.arch）→ native/reverse/out/<arch>/Release →
  *                            native/reverse/build/Release 的 ax_native_win.node）
@@ -48,7 +48,7 @@ const DEFAULT_ORIG_ADDON = path.join(
   "native",
   "reverse",
   "baseline",
-  "official-4.0.0-win-x64.node",
+  "official-4.2.0-win-x64.node",
 );
 // W17：我方定版产物的仓内唯一落位是 runtime/cua-helper（x64=build/Release/ax_native.node，
 // arm64=build/Release/win32-arm64/ax_native.node），路径口径与 tools/e2e-fork-win.cjs 同源：

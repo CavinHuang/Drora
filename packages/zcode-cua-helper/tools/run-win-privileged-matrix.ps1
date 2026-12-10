@@ -32,7 +32,7 @@
 .PARAMETER ElectronX64 / ElectronArm64
   与目标产物同架构的 Electron 宿主可执行文件（ELECTRON_RUN_AS_NODE=1 运行）。必填。
 .PARAMETER OrigAddonX64 / OrigAddonArm64
-  官方 4.0.0 ax_native.node。x64 缺省取仓内 native/reverse/baseline/official-4.0.0-win-x64.node；
+  官方 4.2.0 ax_native.node。x64 缺省取仓内 native/reverse/baseline/official-4.2.0-win-x64.node；
   arm64 仓内无参照，必填。
 .PARAMETER RebuiltAddonX64 / RebuiltAddonArm64
   我方产物。缺省取 runtime/cua-helper/build/Release/{,win32-arm64/}ax_native.node（入库定版）。
@@ -188,7 +188,7 @@ function Stage-PackageClosure([string]$Source, [string]$Destination) {
   }
   foreach ($relative in @(
       'native\reverse\src\win\ghost_palette_generated.h',
-      'native\reverse\baseline\official-4.0.0-win-x64.node',
+      'native\reverse\baseline\official-4.2.0-win-x64.node',
       'runtime\cua-helper\package.json',
       'runtime\cua-helper\runtime-manifest.json',
       'runtime\cua-helper\dist\windows-helper.js',
@@ -330,7 +330,7 @@ if ($StageOnly) {
   Write-Output '后续（在交互桌面 Session 1 的普通 shell 中，先 set ELECTRON_RUN_AS_NODE=1）：'
   Write-Output ('  "<arm64 宿主 ZCode.exe>" "' + $verifier + '" --live --arch=arm64 --electron-arm64 "<arm64 宿主>" --orig-arm64 "<官方 arm64 ax_native.node>" --out "' + (Join-Path $OutDir 'verify-arm64') + '"')
   Write-Output ('  "<x64 宿主 ZCode.exe>" "' + $verifier + '" --live --arch=x64 --electron-x64 "<x64 宿主>" --orig-x64 "<官方 x64 ax_native.node>" --out "' + (Join-Path $OutDir 'verify-x64') + '"')
-  Write-Output '  （--static-only 可在任意会话执行；x64 官方参照物缺省取暂存副本的 native/reverse/baseline/official-4.0.0-win-x64.node）'
+  Write-Output '  （--static-only 可在任意会话执行；x64 官方参照物缺省取暂存副本的 native/reverse/baseline/official-4.2.0-win-x64.node）'
   exit 0
 }
 
@@ -340,7 +340,7 @@ $script:Config = @{
   x64 = @{
     Electron = $ElectronX64; Orig = $OrigAddonX64; Rebuilt = $RebuiltAddonX64
     RuntimeAddon = 'build\Release\ax_native.node'
-    RepoOfficial = (Join-Path $PackageRoot 'native\reverse\baseline\official-4.0.0-win-x64.node')
+    RepoOfficial = (Join-Path $PackageRoot 'native\reverse\baseline\official-4.2.0-win-x64.node')
   }
   arm64 = @{
     Electron = $ElectronArm64; Orig = $OrigAddonArm64; Rebuilt = $RebuiltAddonArm64

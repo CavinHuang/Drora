@@ -27,7 +27,7 @@ import { Side, lockState, frontPid, hidIdleSec, hidIdleSecAsync, foreignIdleRese
 import { blockedTier, claimReportDir, fullCoverage, hasIdleEvidence, interruptCase, matrixSummary, notExecuted, selectCases, summarizeBattery, summarizeCases } from "./parity-coverage.mjs";
 import { recordReruns } from "./parity-attempts.mjs";
 import { renderMatrixMd } from "./parity-report.mjs";
-import { OFFICIAL_400, classifyOfficialFile, resolveOfficialReference } from "../../../../zcode-cua/tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, classifyOfficialFile, resolveOfficialReference } from "../../../../zcode-cua/tools/official-reference.mjs";
 import { ser, deser, Typed } from "./parity-typed.mjs";
 import {
   GENERIC_EXPORTS, genericForms, curatedForms, runBatteryPair, isolateForm, compareForm, materializeSide, refLabelsOf, fallbackSig, EXCLUDED,
@@ -41,7 +41,7 @@ const TARGET_APP_DEFAULT = "/tmp/cua-parity/CUA-Parity-Target.app";
 const SIG_DIR_DEFAULT = "/tmp/cua-parity";
 // 缺省官方件：登记表能钉版的优先（持久参照目录 → 随包位置且哈希相符），都不是就用随包位置——
 // 它随后必须过 requirePinnedOfficial，漂移即失败（过去这里写死 /Applications，随官方自动升级漂移）。
-const OFFICIAL_DEFAULT = OFFICIAL_400.macAddon.bundled;
+const OFFICIAL_DEFAULT = OFFICIAL_REFERENCE.macAddon.bundled;
 const OURS_DEFAULT = path.join(PKG, "native", "ax_native_mac.node");
 const BUNDLE = "com.cua.paritytarget";
 const PROC = "cua-parity-target";
@@ -907,8 +907,8 @@ function briefArgs(f) {
 }
 
 // ---------- 入口 ----------
-// 官方 addon 必须是登记的官方 4.0.0 那一份（登记表 packages/zcode-cua/tools/official-reference.mjs）：
-// 缺省的随包位置会随官方自动升级漂移，对着别的版本出的 stable / exact 都不是对 4.0.0 的结论。
+// 官方 addon 必须是登记的官方 4.2.0 那一份（登记表 packages/zcode-cua/tools/official-reference.mjs）：
+// 缺省的随包位置会随官方自动升级漂移，对着别的版本出的 stable / exact 都不是对 4.2.0 的结论。
 // 修复前只把官方件哈希记进 meta、不核对。
 export function requirePinnedOfficial(file) {
   const reference = classifyOfficialFile("macAddon", file);

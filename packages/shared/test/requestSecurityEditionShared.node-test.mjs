@@ -1,20 +1,23 @@
 // 请求安全版（Start Plan 请求校验）shared 策略层的还原校验（分歧台账 88、specs/request-security-edition.md §7）。
 // 两部分：
-//   1. 行为：按官方 4.0.0 发行包里读出的条件逐条断言（truth table、文案、头集合）。
-//   2. 还原：本机装有官方 4.0.0 发行包时，把发行包对应切片里的字符串、数字、正则字面量逐个在本仓源码里
-//      找得到（函数名注解里的导出名另按名核对）；没装就跳过——校验依赖发行包，行为断言不依赖。
+//   1. 行为：按发行版里读出的条件逐条断言（truth table、文案、头集合）。
+//   2. 还原：本机装有登记的那一版官方发行包（OFFICIAL_BASELINE，随包位置或持久参照目录）时，把发行包对应切片里的字符串、数字、
+//      正则字面量逐个在本仓源码里找得到（函数名注解里的导出名另按名核对）；没装就跳过——校验依赖发行包，行为断言不依赖。
+//      压掉的标识符每版都变、__name 注解里的原名不变，切片按注解名定位（sliceByAnnotations）。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as policy from "../src/request-security-edition/policy.js";
 import * as verification from "../src/request-security-edition/verification-policy.js";
 import {
+  OFFICIAL_BASELINE,
   OFFICIAL_CLI_SHA256,
   missingBundleLiterals,
   nameAnnotations,
   readOfficialCli,
   sha256,
   sliceBetween,
+  sliceByAnnotations,
 } from "./requestSecurityEditionLiterals.mjs";
 
 const editionDir = new URL("../src/request-security-edition/", import.meta.url);
@@ -190,30 +193,26 @@ test("被拒文案判定与安全失败判定", () => {
 
 // ---------- 2. 还原校验（依赖本机发行包；字面量比对工具在 requestSecurityEditionLiterals.mjs） ----------
 
-test("shared 策略层与官方 4.0.0 发行包逐字面量对得上", async (t) => {
+test(`shared 策略层与官方 ${OFFICIAL_BASELINE} 发行包逐字面量对得上`, async (t) => {
   const official = readOfficialCli();
   if (!official) return t.skip("官方发行包不在本机");
   assert.equal(sha256(official), OFFICIAL_CLI_SHA256);
   const code = official.toString("utf8");
-  const verificationSlice = sliceBetween(
+  const verificationSlice = sliceByAnnotations(
     code,
-    "function sOr(e){let t=e?.captcha",
-    "var Zdn=V(()=>{cOr()});",
+    "readRequestVerificationConfig",
+    "requestVerificationDiagnostics",
     "verification-policy",
   );
-  const policySlice = sliceBetween(
+  const policySlice = sliceByAnnotations(
     code,
-    "function hdt(e,t){return!!pdt(e)",
-    'r(hdt,"isRequestSecurityFailure")});',
+    "isRequestSecurityFailure",
+    "isRequestSecurityFailure",
     "policy",
   );
-  // 签名失败原因读取在 client-signing.ts（台账 92 还原签名半边时落位），policy.ts 经导入使用；切片只取它。
-  const signatureReasonSlice = `${'v4s="VERIFY_SIGNATURE_INVALID",b4s="VERIFY_APIKEY_EXPIRED"'}\n${sliceBetween(
-    code,
-    "function pdt(e){let t=Mgn(e)",
-    'function Mgn(e){return e&&typeof e=="object"&&!Array.isArray(e)?e:void 0}',
-    "signature reason",
-  )}`;
+  // 签名失败原因读取在 client-signing.ts（台账 92 还原签名半边时落位），policy.ts 经导入使用；切片只取它，连同模块开头的两个原因常量。
+  const reasonConstants = /\w+="VERIFY_SIGNATURE_INVALID",\w+="VERIFY_APIKEY_EXPIRED"/u;
+  const signatureReasonSlice = `${sliceBetween(code, reasonConstants, reasonConstants, "signature reason 常量")}\n${sliceByAnnotations(code, "readClientSignatureFailureReason", "asRecord", "signature reason")}`;
 
   // 函数名注解里的导出名：本仓 shared 的导出函数名集合必须与之相同。
   const exportedFunctions = new Set(

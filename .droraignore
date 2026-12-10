@@ -82,7 +82,7 @@ packages/desktop/resources/glm-natives-3.14.3/
 # CI parity 官方参照物(仅作 AX_NATIVE_ORIG 对照,非运行时资产;W17 迁自
 # packages/zcode-cua-helper/build/Release/ax_native.node——该旧位置会被 helperAddonLoader
 # 的 in-tree 上溯误载,迁出运行时相邻目录消除风险)。
-!packages/zcode-cua-helper/native/reverse/baseline/official-4.0.0-win-x64.node
+!packages/zcode-cua-helper/native/reverse/baseline/official-4.2.0-win-x64.node
 # reverse 构建中间产物(node-gyp vcxproj 等)与端到端验收的运行时输出不入库
 packages/zcode-cua-helper/native/reverse/build/
 packages/zcode-cua-helper/native/reverse/.matrix-*.json

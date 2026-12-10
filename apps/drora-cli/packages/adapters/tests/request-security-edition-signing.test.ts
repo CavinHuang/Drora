@@ -12,9 +12,10 @@ import {
   ClientRequestSigningV4Signer,
 } from "../src/model/request-security-edition/client-request-signing-v4.js";
 import { RequestObservationStore } from "../src/model/request-security-edition/request-observation-store.js";
+import { AiSdkModelAdapterError, isLocalProviderConfigurationError } from "../src/model/errors.js";
 import type { Logger } from "@drora/contracts";
 
-// 客户端签名（Coding Plan）的行为（specs/request-security-edition.md §8.6、分歧台账 92）。
+// 客户端签名（Coding Plan）的行为（specs/request-security-edition.md §8.6、分歧台账 92；凭据不合法的归一化见 §9，分歧台账 110）。
 // 握手用本地桩 transport：桩按服务端的方式封装一把 Ed25519 私钥；测试侧用独立的 WebCrypto 调用核对
 // 握手签名、请求签名与工作量证明，不经由被测的加密原语。
 const BASE_URL = "https://open.bigmodel.cn/api/paas/v4";
@@ -288,30 +289,15 @@ describe("客户端签名：可放开的握手失败不签名照发", () => {
 });
 
 describe("客户端签名：配置错误让请求失败", () => {
-  it("API Key 形态不对、缺 X-Session-Id、非 HTTPS 都抛签名错误，且不发业务请求", async () => {
+  it("缺 X-Session-Id、非 HTTPS 都抛签名错误本身，且不发业务请求", async () => {
     const fixture = await createPrivateKeyFixture(API_KEY_ID, API_KEY_SECRET);
     const handshake = okHandshakeFor(fixture.privateCipher);
-
-    const badKey = createTransport({ handshake });
-    const badKeyExecution = createModelRequestSecurityState().createExecution({});
-    const badKeyFetch = badKeyExecution.protectTransport({
-      providerId: "account:zai-coding-plan",
-      providerConfig: { access: CODING_PLAN, baseURL: BASE_URL, apiKey: "no-separator" },
-      transport: badKey.transport,
-    });
-    await expect(badKeyFetch(`${BASE_URL}/chat`, businessInit())).rejects.toMatchObject({
-      name: "ClientRequestSigningV4Error",
-      kind: "invalid-config",
-      failOpenEligible: false,
-    });
-    expect(badKey.business).toHaveLength(0);
-    expect(badKey.handshakes).toHaveLength(0);
-    expect(badKeyExecution.take("req-1")).toEqual([{ errorKind: "invalid-config", kind: "request_failed_closed" }]);
 
     const noSession = createTransport({ handshake });
     const noSessionFetch = createSigningPort(noSession.transport).fetch;
     const blankSession = businessInit({ "X-Session-Id": " " });
     await expect(noSessionFetch(`${BASE_URL}/chat`, blankSession)).rejects.toMatchObject({
+      name: "ClientRequestSigningV4Error",
       kind: "invalid-config",
       message: "Client request signing requires X-Session-Id.",
     });
@@ -327,9 +313,85 @@ describe("客户端签名：配置错误让请求失败", () => {
       transport: insecure.transport,
     });
     await expect(insecureFetch("http://open.bigmodel.cn/api/paas/v4/chat", businessInit())).rejects.toMatchObject({
+      name: "ClientRequestSigningV4Error",
       kind: "invalid-config",
       message: "Client signing handshake requires HTTPS.",
     });
+  });
+
+  it("API Key 形态不对：签名错误带 reason invalid_credential，经 protectTransport 换成本地 provider 配置错误", async () => {
+    const fixture = await createPrivateKeyFixture(API_KEY_ID, API_KEY_SECRET);
+    const badKey = createTransport({ handshake: okHandshakeFor(fixture.privateCipher) });
+    const execution = createModelRequestSecurityState().createExecution({});
+    const fetch = execution.protectTransport({
+      providerId: "account:zai-coding-plan",
+      providerConfig: { access: CODING_PLAN, baseURL: BASE_URL, apiKey: "no-separator" },
+      transport: badKey.transport,
+    });
+    let thrown: unknown;
+    try {
+      await fetch(`${BASE_URL}/chat`, businessInit());
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AiSdkModelAdapterError);
+    expect(thrown).toMatchObject({
+      name: "AiSdkModelAdapterError",
+      code: "provider_not_configured",
+      message: "Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings.",
+    });
+    expect((thrown as AiSdkModelAdapterError).context).toEqual({
+      providerId: "account:zai-coding-plan",
+      reason: "provider_not_configured",
+      retryable: false,
+      source: "runtime",
+    });
+    expect(isLocalProviderConfigurationError(thrown)).toBe(true);
+    // 原来的签名错误留在 cause 上；这条配置错误不可放开，所以握手与业务请求都没发。
+    expect((thrown as AiSdkModelAdapterError).cause).toMatchObject({
+      name: "ClientRequestSigningV4Error",
+      kind: "invalid-config",
+      reason: "invalid_credential",
+      failOpenEligible: false,
+    });
+    expect(badKey.business).toHaveLength(0);
+    expect(badKey.handshakes).toHaveLength(0);
+    expect(execution.take("req-1")).toEqual([{ errorKind: "invalid-config", kind: "request_failed_closed" }]);
+  });
+
+  it("签名器自己抛出的凭据错误带 reason invalid_credential", async () => {
+    const { transport } = createTransport({ handshake: () => envelope(500, {}) });
+    const signer = new ClientRequestSigningV4Signer(
+      { apiKey: "no-separator", baseURL: BASE_URL, providerId: "p" },
+      transport,
+      {},
+    );
+    await expect(signer.request(`${BASE_URL}/chat`, businessInit())).rejects.toMatchObject({
+      name: "ClientRequestSigningV4Error",
+      kind: "invalid-config",
+      reason: "invalid_credential",
+    });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("签名 fetch 的其它失败原样抛出，不被换成配置错误", async () => {
+    const fixture = await createPrivateKeyFixture(API_KEY_ID, API_KEY_SECRET);
+    const failure = new TypeError("fetch failed");
+    // 握手照常成功，业务请求由 transport 抛错。
+    const transport = vi.fn(async (input: Parameters<Transport>[0], init?: TransportInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === HANDSHAKE_URL) return okHandshakeFor(fixture.privateCipher)(init);
+      throw failure;
+    }) as unknown as Transport;
+    const { fetch } = createSigningPort(transport);
+    let thrown: unknown;
+    try {
+      await fetch(`${BASE_URL}/chat`, businessInit());
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBe(failure);
+    expect(isLocalProviderConfigurationError(thrown)).toBe(false);
   });
 });
 

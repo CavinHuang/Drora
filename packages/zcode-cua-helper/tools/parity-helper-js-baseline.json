@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "official": {
-    "sha256": "df1923cb7d58af6e220df99ce84c7520f9969e0faceb515891b631c13d492b97",
+    "sha256": "a7260eff34597e77f29dde5986a1889485f8df0a9531096e2b27408acbd3567b",
     "size": 111837440,
-    "version": "4.0.0",
-    "buildId": "pipeline-347905-3bc8a247"
+    "version": "4.2.0",
+    "buildId": "pipeline-364708-f472766a"
   },
   "modules": {
     "broker/server/helperAddonLoader.js": {
@@ -17,7 +17,7 @@
       "verdict": "DIFF",
       "category": "packaging",
       "reason": "SEA 入口装配差：本仓入口多 createRequire／path／url／process 四个 require 头，构建期常量用 typeof < \"u\" 守卫（tsc 直出的 ESM dist 与测试不经 esbuild define 也要能跑），版本回落字面量 3.11.2；spec §五「打包」",
-      "fingerprint": "2484f8dd6a6ed9ceb2261b76508d85200072c76a3aafa3d3693aac432b2dd4b4"
+      "fingerprint": "f147ce59a0a3363726773685b1d4d84c88e5def4631c0a07ba455f095177b6bd"
     },
     "lib/load-sharp.js": {
       "verdict": "DIFF",

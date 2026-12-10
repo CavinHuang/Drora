@@ -27,8 +27,8 @@ const gate = join(pkgRoot, "tools/check-mac-macho-baseline.mjs");
 const F = "/System/Library/Frameworks";
 const SCK = `${F}/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit`;
 
-// —— 官方 4.0.0 mac addon 的地面真值（otool -L / otool -l / nm -gU）——
-const OFFICIAL_SHA = "cfb4cd98194cdea65385003f21012ffd1b8ca391106bd09b3368e0d6b3734dc7";
+// —— 官方 4.2.0 mac addon 的地面真值（otool -L / otool -l / nm -gU）——
+const OFFICIAL_SHA = "724caf2b1b143c1c8d29210105d45a7f2eb5e5fc49acdebff284977bd60d3d9f";
 const OFFICIAL_STRONG = [
   `${F}/Cocoa.framework/Versions/A/Cocoa`,
   `${F}/ApplicationServices.framework/Versions/A/ApplicationServices`,
@@ -178,18 +178,18 @@ test("官方 mac 契约回放：有官方 addon 时契约 ≡ 二进制且全过
   const reference = resolveOfficialReference("macAddon");
   if (reference.status === "absent") {
     console.log(
-      "SKIPPED official-mac-contract-roundtrip: 官方 4.0.0 mac addon 不在本机，契约未经二进制回放（coverageGaps=1）",
+      "SKIPPED official-mac-contract-roundtrip: 官方 4.2.0 mac addon 不在本机，契约未经二进制回放（coverageGaps=1）",
     );
     if (process.env.CUA_REQUIRE_FULL_COVERAGE === "1") {
       assert.fail("STRICT_COVERAGE_GAP: 官方 mac 契约未经二进制回放");
     }
-    t.skip("官方 4.0.0 mac addon 不在本机：契约回放未执行");
+    t.skip("官方 4.2.0 mac addon 不在本机：契约回放未执行");
     return;
   }
   assert.equal(reference.status, "pinned", reference.problem);
   const buf = readFileSync(reference.path);
   // 登记值与本测试自带的钉值互为印证：任何一侧被改动都会在这里暴露。
-  assert.equal(sha256(buf), OFFICIAL_SHA, `参照件 ${reference.path} 不是登记的官方 4.0.0 mac addon`);
+  assert.equal(sha256(buf), OFFICIAL_SHA, `参照件 ${reference.path} 不是登记的官方 4.2.0 mac addon`);
   const official = load(reference.path, buf);
   assert.deepEqual(verifyContractAgainstBinary(contract, official), {
     ok: true,
@@ -326,7 +326,7 @@ test("自检：变异体全部被归因拦截，对照结论符合预期", () =>
   if (st.skipped.length > 0) {
     assert.deepEqual(
       st.skipped.map((s) => s.name),
-      ["PC2_official_4_0_0_strict_all_pass"],
+      ["PC2_official_strict_all_pass"],
     );
     console.log(
       `SKIPPED macho-selftest:${st.skipped.map((s) => s.name).join(",")}: ${st.skipped[0].reason}（coverageGaps=1）`,
@@ -356,7 +356,7 @@ test("自检不是自证：弄坏一项检查后，依赖它的变异体必须�
 test("CLI：缺取值 / 未知参数 / 参照缺失 / 开关冲突 rc 2；畸形文件 rc 1；--self-test rc 0", () => {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  delete env.CUA_OFFICIAL_400_MAC_ADDON;
+  delete env.CUA_OFFICIAL_MAC_ADDON;
   const cli = (args) => spawnSync(process.execPath, [gate, ...args], { cwd: pkgRoot, encoding: "utf8", env });
   assert.equal(cli(["--official", "--json"]).status, 2);
   assert.equal(cli(["--bogus"]).status, 2);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 import process from "node:process";
 import * as wire from "../../zcode-cua-helper/tools/parity-helper-wire.mjs";
@@ -11,8 +10,8 @@ import * as engine from "../tools/parity-engine-js.mjs";
 import * as host from "../tools/parity-host-r3.mjs";
 import { resolveOfficialReference } from "../tools/official-reference.mjs";
 
-// 钉住的官方 4.0.0 macOS Helper（ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use）的 sha256。
-const OFFICIAL_HELPER_SHA = "df1923cb7d58af6e220df99ce84c7520f9969e0faceb515891b631c13d492b97";
+// 钉住的官方 4.2.0 macOS Helper（ZCode Computer Use.app/Contents/MacOS/ZCode Computer Use）的 sha256。
+const OFFICIAL_HELPER_SHA = "a7260eff34597e77f29dde5986a1889485f8df0a9531096e2b27408acbd3567b";
 
 test("C10a D4 使用协议只读表与逐方法取证的期望：无应答、成功、错误码不符均失败", () => {
   const probes = wire.d4Probes(["broker_info", "click", "type_text_to_app", "controller_takeover"]);
@@ -48,7 +47,7 @@ test("C10a D4 使用协议只读表与逐方法取证的期望：无应答、成
 });
 
 test("C10a D4 期望表的前提核对：合成夹具逐条成立才通过，任一前提被改即拒绝", () => {
-  // 片段形态取自官方 4.0.0 Helper SEA 原文（真实 SEA 上的验证见下一条）。
+  // 片段形态取自官方 4.2.0 Helper SEA 原文（真实 SEA 上的验证见下一条）。
   const elementRef = (m) => `methods.${m} = async (params) => {\n  const ref = await refForAction(source, registry2, params, "${m}");`;
   const premise = [
     'macBackgroundInputRequired: platform2 === "darwin",',
@@ -82,21 +81,21 @@ test("C10a D4 期望表的前提核对：合成夹具逐条成立才通过，任
   );
 });
 
-test("C10a D4 期望表在真实的官方 4.0.0 Helper SEA 上全部成立（本机有钉住的官方 Helper 才执行）", (t) => {
+test("C10a D4 期望表在真实的官方 4.2.0 Helper SEA 上全部成立（本机有钉住的官方 Helper 才执行）", (t) => {
   // 参照走登记表（official-reference.mjs）：显式指定却不存在 = 配置错误（解析器直接抛错）；
   // 不在本机 = 如实记缺口；路径上放着别的版本 = 判失败。
   const reference = resolveOfficialReference("macHelper");
   if (reference.status === "absent") {
-    console.log("SKIPPED d4-official-sea-evidence: 官方 4.0.0 Helper 不在本机，D4 期望表未经真实 SEA 验证（coverageGaps=1）");
+    console.log("SKIPPED d4-official-sea-evidence: 官方 4.2.0 Helper 不在本机，D4 期望表未经真实 SEA 验证（coverageGaps=1）");
     if (process.env.CUA_REQUIRE_FULL_COVERAGE === "1") {
       assert.fail("STRICT_COVERAGE_GAP: D4 期望表未经真实官方 SEA 验证");
     }
-    t.skip("官方 4.0.0 Helper 不在本机：D4 期望表未经真实 SEA 验证");
+    t.skip("官方 4.2.0 Helper 不在本机：D4 期望表未经真实 SEA 验证");
     return;
   }
   assert.equal(reference.status, "pinned", reference.problem);
-  // 登记值与本测试自带的钉值互为印证：路径上放着别的版本时判失败，不拿它当 4.0.0 官方件用。
-  assert.equal(createHash("sha256").update(readFileSync(reference.path)).digest("hex"), OFFICIAL_HELPER_SHA, `参照件 ${reference.path} 不是登记的官方 4.0.0 Helper`);
+  // 登记值与本测试自带的钉值互为印证：路径上放着别的版本时判失败，不拿它当 4.2.0 官方件用。
+  assert.equal(createHash("sha256").update(readFileSync(reference.path)).digest("hex"), OFFICIAL_HELPER_SHA, `参照件 ${reference.path} 不是登记的官方 4.2.0 Helper`);
   const payload = extractOfficialPayload(readFileSync(reference.path));
   const contract = wire.officialContract(payload);
   const expect = wire.verifyEmptyParamEvidence(payload);

@@ -3,6 +3,10 @@
 // ClientRequestSigningV4Signer @3922223；createClientRequestSigningV4KeyState / resolveHandshakeUrl / signingError /
 // isFailOpenEligible（名注解块 @3928821）；常量 @3920497（get_sign_key、握手路径、应用标识、超时、随机数长度、难度）。
 // 开源树（a4b444514）没有这些类。类名与函数名取原版名注解，文件划分为还原时自拟。分歧台账 92、specs/request-security-edition.md §8。
+// 官方 4.2.0 的增量（分歧台账 110、规格 §9.3）：常量 INVALID_CREDENTIAL_REASON 与 resolveCredential 抛错时带的 reason。
+// 证据＝官方 4.2.0 zcode.cjs（sha256 cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b）字节 @4122587
+// `jka=8,oAn="invalid_credential",XY=class extends Error{`、字节 @4130809
+// `throw Lx("invalid-config","Client signing requires an API Key or Project Access Token.",{reason:oAn});`。
 //
 // Coding Plan 模型请求的客户端签名器：握手向服务端换一把 Ed25519 私钥并缓存，每个请求签名并附工作量证明；
 // 网关判签名无效时重握手重签一次，再被拒就进入 BYPASS（本签名器内后续请求不再签名）。握手阶段的失败都可放开
@@ -38,6 +42,8 @@ const SIGNING_APP_ID = "zcode";
 const HANDSHAKE_TIMEOUT_MS = 1e4;
 const NONCE_BYTES = 16;
 const PROOF_OF_WORK_BITS = 8;
+/** 凭据形态不合法（既不是 API Key 也不是项目访问令牌）时挂在 invalid-config 签名错误上的原因；入口层据此归一成「provider 未配置」。原版常量名被压掉，名字自拟。 */
+export const INVALID_CREDENTIAL_REASON = "invalid_credential";
 
 export class ClientRequestSigningV4Error extends Error {
   readonly kind: string;
@@ -571,7 +577,10 @@ ${nonce}`,
     if (this.credential) return this.credential;
     const credential = parseClientSigningCredential(this.apiKey);
     if (!credential) {
-      throw signingError("invalid-config", "Client signing requires an API Key or Project Access Token.");
+      // 只有这一条配置错误带 reason：缺 X-Session-Id 与非 HTTPS 的两条不带（官方 4.2.0 同函数内对照，规格 §9.3）。
+      throw signingError("invalid-config", "Client signing requires an API Key or Project Access Token.", {
+        reason: INVALID_CREDENTIAL_REASON,
+      });
     }
     this.credential = credential;
     return credential;

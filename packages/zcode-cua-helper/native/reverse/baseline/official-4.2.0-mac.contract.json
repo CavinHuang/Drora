@@ -3,11 +3,11 @@
   "platform": "macos",
   "arch": "arm64",
   "source": {
-    "file": "official-4.0.0-mac.node",
-    "sha256": "cfb4cd98194cdea65385003f21012ffd1b8ca391106bd09b3368e0d6b3734dc7",
+    "file": "official-4.2.0-mac.node",
+    "sha256": "724caf2b1b143c1c8d29210105d45a7f2eb5e5fc49acdebff284977bd60d3d9f",
     "size": 1088928
   },
-  "provenance": "ZCode 4.0.0 macOS Helper（ZCode Computer Use.app）Contents/Resources/ax_native.node（由 check-mac-macho-contract.mjs 从该二进制解析导出）",
+  "provenance": "ZCode 4.2.0 macOS Helper（ZCode Computer Use.app）Contents/Resources/ax_native.node（由 check-mac-macho-contract.mjs 从该二进制解析导出）",
   "cputype": "0x0100000c",
   "strongDylibs": [
     "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",

@@ -1,4 +1,4 @@
-// PE 门禁自检：对官方 / 我方件的副本做变异，逐个证明 align-4.0.0（必要时加 --require-signed）会拦下它。
+// PE 门禁自检：对官方 / 我方件的副本做变异，逐个证明 align-4.2.0（必要时加 --require-signed）会拦下它。
 // 「可归因」是硬要求（S1 返修）：每个变异体声明 mustFail——必须因这处变异而失败的检查 id；自检同时验证
 // 「同配置下未变异的底件通过 mustFail 里的每一项」。底件本来就红的检查不能用来给变异体定罪，
 // 所以需要参照的变异体都以「同架构未变异的那份」为参照，保证唯一的差别就是变异本身。
@@ -150,7 +150,7 @@ export const mutators = {
 export function runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline, loadContract }) {
   const pkgRoot = path.resolve(path.dirname(import.meta.filename), "..");
   const files = {
-    officialX64: path.join(pkgRoot, "native/reverse/baseline/official-4.0.0-win-x64.node"),
+    officialX64: path.join(pkgRoot, "native/reverse/baseline/official-4.2.0-win-x64.node"),
     oursX64: path.join(pkgRoot, "runtime/cua-helper/build/Release/ax_native.node"),
     oursArm64: path.join(pkgRoot, "runtime/cua-helper/build/Release/win32-arm64/ax_native.node"),
   };
@@ -158,8 +158,8 @@ export function runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline, loadC
   const parse = (name, buf) => parsePe32Plus({ filePath: `<self-test:${name}>`, buf });
   const baseline = Object.fromEntries(Object.entries(bufs).map(([k, b]) => [k, parse(k, b)]));
   const contracts = {
-    x64: loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.0.0-win-x64.contract.json")),
-    arm64: loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.0.0-win-arm64.contract.json")),
+    x64: loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.2.0-win-x64.contract.json")),
+    arm64: loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.2.0-win-arm64.contract.json")),
   };
   const R = mutators.rename;
   const options = (o) => ({
@@ -287,7 +287,7 @@ export function runPeBaselineSelfTest({ parsePe32Plus, evaluatePeBaseline, loadC
     }
   }
   const evaluate = (buf, opts) =>
-    evaluatePeBaseline({ pe: parse("candidate", buf), stage: "align-4.0.0", ...opts });
+    evaluatePeBaseline({ pe: parse("candidate", buf), stage: "align-4.2.0", ...opts });
   return summarizeResults(
     runAttributedCases({ cases, parse: (buf) => parse("candidate", buf), evaluate }),
     { requireFullCoverage: process.env.CUA_REQUIRE_FULL_COVERAGE === "1" },

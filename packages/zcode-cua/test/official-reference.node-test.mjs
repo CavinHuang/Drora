@@ -1,9 +1,9 @@
-// S1 回归：官方 4.0.0 参照物登记表与解析器——CUA 对齐工具链里「官方参照」的唯一出处。
+// S1 回归：官方参照物登记表与解析器——CUA 对齐工具链里「官方参照」的唯一出处（对齐基线见 OFFICIAL_BASELINE）。
 // 起因：本机 /Applications/ZCode.app 随官方自动升级漂移（2026-12-07 到 4.2.0）后，多个验收工具对着别的版本
 // 照常出结论：parity-host-r3 从不核对载荷钉值，parity-matrix / parity-helper-wire / verify-win-alignment 只把
 // 官方件哈希记进报告，移植工具与 Helper JS 对照的缺省路径写死在会漂移的位置上。
 // 这里钉住：登记表与各处既有钉值互相印证；解析器的查找顺序与四种结论；漂移、放错文件、指定却不存在都不得
-// 被当成 4.0.0；各消费方在拿参照之前先过钉版核对。
+// 被当成登记的那一版；各消费方在拿参照之前先过钉版核对。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -18,7 +18,8 @@ import * as verifyWin from "../../zcode-cua-helper/tools/verify-win-alignment.mj
 import * as wire from "../../zcode-cua-helper/tools/parity-helper-wire.mjs";
 import * as host from "../tools/parity-host-r3.mjs";
 import {
-  OFFICIAL_400,
+  OFFICIAL_BASELINE,
+  OFFICIAL_REFERENCE,
   REFERENCE_HOME_ENV,
   REFERENCE_NO_BUNDLED_ENV,
   classifyOfficialFile,
@@ -33,7 +34,7 @@ const pkgRoot = resolve(import.meta.dirname, "..");
 const helperRoot = resolve(pkgRoot, "../zcode-cua-helper");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 const HEX64 = /^[0-9a-f]{64}$/u;
-const repoOfficialX64 = join(helperRoot, "native/reverse/baseline/official-4.0.0-win-x64.node");
+const repoOfficialX64 = join(helperRoot, "native/reverse/baseline/official-4.2.0-win-x64.node");
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 // 确定性环境：持久参照目录指向空目录、不去随包位置找 → 每个参照物都是「不在本机」，
@@ -43,7 +44,7 @@ const noRef = (home = emptyHome()) => ({ home, env: { [REFERENCE_HOME_ENV]: home
 // 把仓内入库的官方 x64 件放进临时持久参照目录，得到一个「哈希相符」的持久副本。
 const homeWithX64 = () => {
   const home = emptyHome();
-  const target = join(home, OFFICIAL_400.winAddonX64.persistent);
+  const target = join(home, OFFICIAL_REFERENCE.winAddonX64.persistent);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(repoOfficialX64, target);
   return home;
@@ -54,49 +55,57 @@ const junk = (name = "junk.bin") => {
   return file;
 };
 
-test("登记表形态：环境键与持久路径唯一、哈希是 64 位小写十六进制或显式 null", () => {
+test("登记表形态：七项都登记整件哈希，环境键与持久路径唯一，版本只写在标签与持久路径里", () => {
+  assert.equal(OFFICIAL_BASELINE, "4.2.0");
+  assert.ok(Object.isFrozen(OFFICIAL_REFERENCE));
+  assert.equal(Object.keys(OFFICIAL_REFERENCE).length, 7);
   const envs = new Set();
   const paths = new Set();
-  for (const [key, entry] of Object.entries(OFFICIAL_400)) {
-    assert.match(entry.label, /官方 4\.0\.0/u, key);
-    assert.match(entry.env, /^CUA_OFFICIAL_400_[A-Z0-9_]+$/u, key);
+  for (const [key, entry] of Object.entries(OFFICIAL_REFERENCE)) {
+    assert.ok(entry.label.startsWith(`官方 ${OFFICIAL_BASELINE} `), `${key}: ${entry.label}`);
+    // 环境键不带版本号：换基线不动接口，只动登记值。
+    assert.match(entry.env, /^CUA_OFFICIAL_[A-Z0-9_]+$/u, key);
+    assert.doesNotMatch(entry.env, /4[._]?[02][._]?0/u, `${key}: 环境键带了版本号`);
     assert.ok(!envs.has(entry.env), `环境键重复：${entry.env}`);
     envs.add(entry.env);
     assert.ok(!paths.has(entry.persistent), `持久路径重复：${entry.persistent}`);
     paths.add(entry.persistent);
-    assert.ok(entry.sha256 === null || HEX64.test(entry.sha256), `${key} 的 sha256 非法`);
-    // 没有整件哈希的登记项必须写明由谁按载荷钉；其余都要么有随包位置、要么只有持久副本（不得再写死会漂移的位置当唯一来源）。
-    if (entry.sha256 === null) assert.equal(key, "macAppAsar");
+    // 持久路径落在带版本号的目录里：旧版本的副本不会被新基线误用。
+    assert.ok(entry.persistent.startsWith(`official-${OFFICIAL_BASELINE}-`), `${key}: ${entry.persistent}`);
+    // 规则 3：每一项都必须登记整件哈希——拿不到整件的官方件不入表。
+    assert.match(entry.sha256, HEX64, `${key} 没有登记整件哈希`);
+    // 有随包位置的才可能随官方自动升级漂移；没有的只剩持久副本一个来源。
+    if (!entry.bundled) assert.ok(entry.persistent, `${key} 既没有随包位置也没有持久路径`);
   }
-  // 唯一没有整件哈希的是 mac 桌面包：4.0.0 的那份没有持久副本，按 R3 基线的载荷哈希钉。
-  assert.equal(OFFICIAL_400.macAppAsar.sha256, null);
-  assert.equal(OFFICIAL_400.macAppAsar.bundled, host.DEFAULT_OFFICIAL);
+  assert.equal(OFFICIAL_REFERENCE.macAppAsar.bundled, host.DEFAULT_OFFICIAL);
 });
 
 test("登记表与各处既有钉值互相印证：三个官方契约、两份 Helper JS 基线、仓内入库的官方 x64 件", () => {
   const contract = (name) => json(join(helperRoot, "native/reverse/baseline", name)).source.sha256;
-  assert.equal(OFFICIAL_400.macAddon.sha256, contract("official-4.0.0-mac.contract.json"));
-  assert.equal(OFFICIAL_400.winAddonX64.sha256, contract("official-4.0.0-win-x64.contract.json"));
-  assert.equal(OFFICIAL_400.winAddonArm64.sha256, contract("official-4.0.0-win-arm64.contract.json"));
-  assert.equal(OFFICIAL_400.macHelper.sha256, json(join(helperRoot, "tools/parity-helper-js-baseline.json")).official.sha256);
+  assert.equal(OFFICIAL_REFERENCE.macAddon.sha256, contract("official-4.2.0-mac.contract.json"));
+  assert.equal(OFFICIAL_REFERENCE.winAddonX64.sha256, contract("official-4.2.0-win-x64.contract.json"));
+  assert.equal(OFFICIAL_REFERENCE.winAddonArm64.sha256, contract("official-4.2.0-win-arm64.contract.json"));
+  assert.equal(OFFICIAL_REFERENCE.macHelper.sha256, json(join(helperRoot, "tools/parity-helper-js-baseline.json")).official.sha256);
   assert.equal(
-    OFFICIAL_400.windowsHelper.sha256,
+    OFFICIAL_REFERENCE.windowsHelper.sha256,
     json(join(helperRoot, "tools/parity-helper-js-windows-baseline.json")).official.sha256,
   );
-  // R3 基线钉的是 app.asar 的载荷；登记表没有整件哈希，载荷钉由 parity-host-r3 的 officialPayloadPinned 负责。
-  assert.equal(json(join(pkgRoot, "tools/parity-host-r3-baseline.json")).official.sha256, "1786210866423edbedabd8a1961411b59dafd0a832d3cd2b7f9f934e0ea86c81");
-  assert.equal(sha256(readFileSync(repoOfficialX64)), OFFICIAL_400.winAddonX64.sha256);
+  // 整件与载荷两道钉：登记表钉 app.asar 整件，R3 基线钉其中的 out/host/index.js（parity-host-r3 的 officialPayloadPinned）。
+  const r3Baseline = json(join(pkgRoot, "tools/parity-host-r3-baseline.json"));
+  assert.equal(r3Baseline.official.sha256, "c3aa100a7eb30902d5065eeaaf482a07cd7b3aadca82a1a3c143c29f874f33d0");
+  assert.ok(r3Baseline.official.source.includes(OFFICIAL_REFERENCE.macAppAsar.sha256), "R3 基线的出处要写出登记的 app.asar 整件哈希");
+  assert.equal(sha256(readFileSync(repoOfficialX64)), OFFICIAL_REFERENCE.winAddonX64.sha256);
 });
 
 test("不在本机：absent，路径与哈希为空，问题文案点名找过哪里（不随机器上装了哪版官方而变）", () => {
   const { home, env } = noRef();
-  for (const key of Object.keys(OFFICIAL_400)) {
+  for (const key of Object.keys(OFFICIAL_REFERENCE)) {
     const r = resolveOfficialReference(key, { env });
     assert.equal(r.status, "absent", key);
     assert.equal(r.path, null);
     assert.equal(r.sha256, null);
-    assert.equal(r.expectedSha256, OFFICIAL_400[key].sha256);
-    if (OFFICIAL_400[key].persistent) assert.ok(r.problem.includes(join(home, OFFICIAL_400[key].persistent)), key);
+    assert.equal(r.expectedSha256, OFFICIAL_REFERENCE[key].sha256);
+    if (OFFICIAL_REFERENCE[key].persistent) assert.ok(r.problem.includes(join(home, OFFICIAL_REFERENCE[key].persistent)), key);
   }
 });
 
@@ -105,14 +114,14 @@ test("持久参照目录里有哈希相符的那一份：pinned，来源 persist
   const r = resolveOfficialReference("winAddonX64", { home });
   assert.equal(r.status, "pinned");
   assert.equal(r.source, "persistent");
-  assert.equal(r.path, join(home, OFFICIAL_400.winAddonX64.persistent));
-  assert.equal(r.sha256, OFFICIAL_400.winAddonX64.sha256);
+  assert.equal(r.path, join(home, OFFICIAL_REFERENCE.winAddonX64.persistent));
+  assert.equal(r.sha256, OFFICIAL_REFERENCE.winAddonX64.sha256);
   assert.equal(r.problem, null);
 });
 
-test("持久副本内容不对：mismatch，列出找到的文件与实际哈希，绝不拿来当 4.0.0 用", () => {
+test("持久副本内容不对：mismatch，列出找到的文件与实际哈希，绝不拿来当登记的那一版用", () => {
   const home = emptyHome();
-  const target = join(home, OFFICIAL_400.winAddonX64.persistent);
+  const target = join(home, OFFICIAL_REFERENCE.winAddonX64.persistent);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, "tampered");
   const r = resolveOfficialReference("winAddonX64", { home });
@@ -121,9 +130,9 @@ test("持久副本内容不对：mismatch，列出找到的文件与实际哈希
   assert.equal(r.candidates.length, 1);
   assert.equal(r.candidates[0].path, target);
   assert.equal(r.candidates[0].sha256, sha256("tampered"));
-  assert.match(r.problem, /登记 sha256 0789882762a7…/u);
+  assert.match(r.problem, /登记 sha256 e29b9901f2a3…/u);
   assert.match(r.problem, /随包位置会随官方自动升级而漂移/u);
-  assert.throws(() => officialReferenceOrThrow("winAddonX64", { home }), /官方参照不可用——[\s\S]*0789882762a7/u);
+  assert.throws(() => officialReferenceOrThrow("winAddonX64", { home }), /官方参照不可用——[\s\S]*e29b9901f2a3/u);
 });
 
 test("显式指定优先于环境键；指定了却不存在是配置错误——直接抛错，不回落到已经钉版的持久副本", () => {
@@ -134,7 +143,7 @@ test("显式指定优先于环境键；指定了却不存在是配置错误—�
   assert.equal(viaExplicit.source, "explicit");
   assert.equal(viaExplicit.status, "mismatch");
   // 显式路径盖过环境键：环境键指向钉版件也不行。
-  env[OFFICIAL_400.winAddonX64.env] = join(home, OFFICIAL_400.winAddonX64.persistent);
+  env[OFFICIAL_REFERENCE.winAddonX64.env] = join(home, OFFICIAL_REFERENCE.winAddonX64.persistent);
   const stillExplicit = resolveOfficialReference("winAddonX64", { env, explicit });
   assert.equal(stillExplicit.path, explicit);
   assert.equal(stillExplicit.status, "mismatch");
@@ -142,36 +151,37 @@ test("显式指定优先于环境键；指定了却不存在是配置错误—�
     () => resolveOfficialReference("winAddonX64", { env, explicit: "/nonexistent/official.node" }),
     /显式指定的参照不存在：\/nonexistent\/official\.node[\s\S]*不回落/u,
   );
-  delete env[OFFICIAL_400.winAddonX64.env];
+  delete env[OFFICIAL_REFERENCE.winAddonX64.env];
   assert.equal(resolveOfficialReference("winAddonX64", { env }).status, "pinned");
 });
 
 test("环境键指定：来源 env；指向不存在的路径是配置错误，文案点名该改哪个键", () => {
   const home = homeWithX64();
-  const env = { [REFERENCE_HOME_ENV]: home, [REFERENCE_NO_BUNDLED_ENV]: "1", CUA_OFFICIAL_400_WIN_X64_ADDON: join(home, OFFICIAL_400.winAddonX64.persistent) };
+  const env = { [REFERENCE_HOME_ENV]: home, [REFERENCE_NO_BUNDLED_ENV]: "1", CUA_OFFICIAL_WIN_X64_ADDON: join(home, OFFICIAL_REFERENCE.winAddonX64.persistent) };
   assert.equal(resolveOfficialReference("winAddonX64", { env }).source, "env");
-  env.CUA_OFFICIAL_400_WIN_X64_ADDON = "/nonexistent/arm64.node";
+  env.CUA_OFFICIAL_WIN_X64_ADDON = "/nonexistent/arm64.node";
   assert.throws(
     () => resolveOfficialReference("winAddonX64", { env }),
-    /修正 CUA_OFFICIAL_400_WIN_X64_ADDON/u,
+    /修正 CUA_OFFICIAL_WIN_X64_ADDON/u,
   );
-  env.CUA_OFFICIAL_400_WIN_ARM64_ADDON = "/nonexistent/arm64.node";
+  env.CUA_OFFICIAL_WIN_ARM64_ADDON = "/nonexistent/arm64.node";
   assert.throws(
     () => resolveOfficialReference("winAddonArm64", { env }),
-    /修正 CUA_OFFICIAL_400_WIN_ARM64_ADDON/u,
+    /修正 CUA_OFFICIAL_WIN_ARM64_ADDON/u,
   );
 });
 
-test("没有整件哈希的登记项：文件在就是 unverified（不读内容、不下结论），不在就是 absent", () => {
+test("桌面包也按整件钉：路径上放着别的 asar 就是 mismatch，不存在「文件在就用」的中间态", () => {
   const home = emptyHome();
-  assert.equal(resolveOfficialReference("macAppAsar", { env: { [REFERENCE_HOME_ENV]: home, [REFERENCE_NO_BUNDLED_ENV]: "1" } }).status, "absent");
+  const env = { [REFERENCE_HOME_ENV]: home, [REFERENCE_NO_BUNDLED_ENV]: "1" };
+  assert.equal(resolveOfficialReference("macAppAsar", { env }).status, "absent");
   const file = junk("app.asar");
   const r = classifyOfficialFile("macAppAsar", file);
-  assert.equal(r.status, "unverified");
-  assert.equal(r.sha256, null);
-  assert.match(r.problem, /必须按载荷钉/u);
+  assert.equal(r.status, "mismatch");
+  assert.equal(r.sha256, sha256("not an official artifact\n"));
+  assert.match(r.problem, /官方 4\.2\.0 桌面包 app\.asar[\s\S]*不是登记的官方 4\.2\.0 那一份/u);
   // 使用方不得拿它当钉版件。
-  assert.throws(() => officialReferenceOrThrow("macAppAsar", { explicit: file }), /必须按载荷钉/u);
+  assert.throws(() => officialReferenceOrThrow("macAppAsar", { explicit: file }), /不是登记的官方 4\.2\.0 那一份/u);
 });
 
 test("classifyOfficialFile：给定路径上的文件是不是登记的那一份；路径不存在直接抛错", () => {
@@ -197,12 +207,12 @@ test("referenceHome：缺省 ~/zcode-ref，可用环境键覆盖，相对路径�
 test("readOfficialReference / referenceLine：钉版件连内容一起读，absent 给 null，其余抛错", () => {
   const home = homeWithX64();
   const loaded = readOfficialReference("winAddonX64", { home });
-  assert.equal(loaded.path, join(home, OFFICIAL_400.winAddonX64.persistent));
-  assert.equal(sha256(loaded.buf), OFFICIAL_400.winAddonX64.sha256);
+  assert.equal(loaded.path, join(home, OFFICIAL_REFERENCE.winAddonX64.persistent));
+  assert.equal(sha256(loaded.buf), OFFICIAL_REFERENCE.winAddonX64.sha256);
   assert.equal(readOfficialReference("winAddonArm64", { home }), null);
-  assert.match(referenceLine(loaded), /^官方 4\.0\.0 Windows x64 ax_native\.node：钉版 ✓，持久参照目录，sha256 0789882762a7…$/u);
+  assert.match(referenceLine(loaded), /^官方 4\.2\.0 Windows x64 ax_native\.node：钉版 ✓，持久参照目录，sha256 e29b9901f2a3…$/u);
   assert.match(referenceLine(resolveOfficialReference("winAddonArm64", { home })), /不在本机，sha256 —$/u);
-  assert.match(referenceLine(classifyOfficialFile("macAppAsar", junk())), /未核对/u);
+  assert.match(referenceLine(classifyOfficialFile("macAppAsar", junk())), /^官方 4\.2\.0 桌面包 app\.asar：未钉版：不是登记的官方 4\.2\.0 那一份，显式指定，sha256 [0-9a-f]{12}…$/u);
 });
 
 test("不去随包位置找的开关：即使机器上装了官方应用，也只认持久参照目录", () => {
@@ -213,13 +223,13 @@ test("不去随包位置找的开关：即使机器上装了官方应用，也�
 });
 
 test("真实漂移探测（本机装了官方应用才执行）：随包位置必须是钉版件或被判 mismatch，绝不 absent 也绝不放行", (t) => {
-  // 2026-12-07 本机 /Applications/ZCode.app 自动升级到 4.2.0：随包的 mac addon / Helper / server.js 哈希都变了。
-  // 这条用例只在没有持久副本时去看随包位置（持久副本优先），所以用空持久目录。
+  // 随包位置随官方自动升级而漂移（2026-12-07 那一次从 4.0.0 到 4.2.0，随包的 mac addon / Helper / server.js 哈希全变）：
+  // 装的是登记的那一版就 pinned，装的是别的版本就 mismatch。这条用例只在没有持久副本时去看随包位置（持久副本优先），所以用空持久目录。
   const env = { [REFERENCE_HOME_ENV]: emptyHome() };
-  const bundledKeys = Object.keys(OFFICIAL_400).filter((key) => OFFICIAL_400[key].bundled);
+  const bundledKeys = Object.keys(OFFICIAL_REFERENCE).filter((key) => OFFICIAL_REFERENCE[key].bundled);
   const present = bundledKeys.filter((key) => {
     try {
-      classifyOfficialFile(key, OFFICIAL_400[key].bundled);
+      classifyOfficialFile(key, OFFICIAL_REFERENCE[key].bundled);
       return true;
     } catch {
       return false;
@@ -233,7 +243,7 @@ test("真实漂移探测（本机装了官方应用才执行）：随包位置�
   for (const key of present) {
     const r = resolveOfficialReference(key, { env });
     assert.notEqual(r.status, "absent", key);
-    assert.ok(["pinned", "mismatch", "unverified"].includes(r.status), `${key}: ${r.status}`);
+    assert.ok(["pinned", "mismatch"].includes(r.status), `${key}: ${r.status}`);
     if (r.status === "mismatch") {
       assert.equal(r.candidates.at(-1).source, "bundled", key);
       assert.match(r.problem, /随包位置会随官方自动升级而漂移/u);
@@ -250,11 +260,11 @@ test("parity-host-r3：官方载荷必须与基线钉的是同一份（修复前
   assert.equal(host.officialPayloadPinned(baseline.official.sha256, { declarations: {} }), false);
   assert.equal(host.officialPayloadPinned(baseline.official.sha256, null), false);
   assert.equal(host.officialPayloadPinned(undefined, baseline), false);
-  // 基线登记的来源必须写明是 4.0.0：它是载荷钉值的出处说明。
-  assert.match(baseline.official.source, /4\.0\.0/u);
+  // 基线登记的来源必须写明版本：它是载荷钉值的出处说明。
+  assert.match(baseline.official.source, /官方 4\.2\.0 app\.asar/u);
 });
 
-test("verify-win-alignment：官方 addon / helper 不是登记的 4.0.0 件时给出问题清单，钉版或缺席给空串", () => {
+test("verify-win-alignment：官方 addon / helper 不是登记的那一版时给出问题清单，钉版或缺席给空串", () => {
   assert.equal(verifyWin.officialReferenceProblems("x64", { orig: repoOfficialX64 }), "");
   assert.equal(verifyWin.officialReferenceProblems("x64", {}), "");
   assert.equal(verifyWin.officialReferenceProblems("arm64", {}), "");
@@ -266,19 +276,19 @@ test("verify-win-alignment：官方 addon / helper 不是登记的 4.0.0 件时�
   tampered[tampered.length - 1] ^= 0xff;
   writeFileSync(copy, tampered);
   const problem = verifyWin.officialReferenceProblems("x64", { orig: copy });
-  assert.match(problem, /官方 4\.0\.0 Windows x64 ax_native\.node[\s\S]*不是登记的官方 4\.0\.0 那一份/u);
+  assert.match(problem, /官方 4\.2\.0 Windows x64 ax_native\.node[\s\S]*不是登记的官方 4\.2\.0 那一份/u);
   assert.ok(problem.includes(copy));
   // x64 件冒充 arm64 参照：架构对不上。
   assert.match(verifyWin.officialReferenceProblems("arm64", { orig: repoOfficialX64 }), /Windows arm64 ax_native\.node/u);
   const helper = junk("windows-helper.js");
-  assert.match(verifyWin.officialReferenceProblems("x64", { orig: repoOfficialX64, origHelper: helper }), /windows-helper\.js[\s\S]*不是登记的官方 4\.0\.0 那一份/u);
+  assert.match(verifyWin.officialReferenceProblems("x64", { orig: repoOfficialX64, origHelper: helper }), /Windows 包内 dist\/windows-helper\.js[\s\S]*不是登记的官方 4\.2\.0 那一份/u);
   assert.equal(verifyWin.officialReferenceProblems("x64", { orig: repoOfficialX64, origHelper: null }), "");
 });
 
-test("parity-helper-wire / parity-matrix：官方件不是登记的 4.0.0 那一份时直接抛错", () => {
-  assert.throws(() => wire.assertPinnedOfficial(junk("ZCode Computer Use")), /官方参照不可用——官方 4\.0\.0 macOS Helper[\s\S]*不是登记的官方 4\.0\.0 那一份/u);
+test("parity-helper-wire / parity-matrix：官方件不是登记的那一版时直接抛错", () => {
+  assert.throws(() => wire.assertPinnedOfficial(junk("ZCode Computer Use")), /官方参照不可用——官方 4\.2\.0 macOS Helper[\s\S]*不是登记的官方 4\.2\.0 那一份/u);
   assert.throws(() => wire.assertPinnedOfficial("/nonexistent/helper"), /参照文件不存在/u);
-  assert.throws(() => matrix.requirePinnedOfficial(junk("ax_native.node")), /官方参照不可用——官方 4\.0\.0 macOS ax_native\.node[\s\S]*不是登记的官方 4\.0\.0 那一份/u);
+  assert.throws(() => matrix.requirePinnedOfficial(junk("ax_native.node")), /官方参照不可用——官方 4\.2\.0 macOS ax_native\.node[\s\S]*不是登记的官方 4\.2\.0 那一份/u);
   // 本机有钉版的官方件时，同一函数必须放行（只读哈希，不启动任何 Helper）。
   for (const [fn, key] of [[wire.assertPinnedOfficial, "macHelper"], [matrix.requirePinnedOfficial, "macAddon"]]) {
     const r = resolveOfficialReference(key);
@@ -322,21 +332,22 @@ test("移植工具与两个验收器都从登记表取参照（源码面：不�
 test("parity-helper-js：版本元数据按布局取（包内在上两级 / 持久目录并排），文件名由登记表给", () => {
   // 持久目录里是裸二进制（没有 .app 外壳）：过去固定到上两级找 Info.plist，取不到就把版本号折叠成 0.0.0，
   // 入口模块的指纹随之变化——钉住了正确的官方件却出假红（S1 返修实测）。
-  assert.equal(OFFICIAL_400.macHelper.meta, "Info.plist");
-  assert.equal(OFFICIAL_400.windowsHelper.meta, "runtime-manifest.json");
+  assert.equal(OFFICIAL_REFERENCE.macHelper.meta, "Info.plist");
+  assert.equal(OFFICIAL_REFERENCE.windowsHelper.meta, "runtime-manifest.json");
   const root = mkdtempSync(join(tmpdir(), "s1-ref-layout-"));
   const bundleExe = join(root, "App.app/Contents/MacOS/ZCode Computer Use");
   mkdirSync(dirname(bundleExe), { recursive: true });
   writeFileSync(join(root, "App.app/Contents/Info.plist"), "bundle-plist");
   assert.equal(helperJs.officialMetaFile(bundleExe, "Info.plist"), join(root, "App.app/Contents/Info.plist"));
-  const bare = join(root, "official-4.0.0-mac/helper");
+  const bare = join(root, "official-4.2.0-mac/helper");
   mkdirSync(dirname(bare), { recursive: true });
-  writeFileSync(join(root, "official-4.0.0-mac/Info.plist"), "bare-plist");
-  assert.equal(helperJs.officialMetaFile(bare, "Info.plist"), join(root, "official-4.0.0-mac/Info.plist"));
+  writeFileSync(join(root, "official-4.2.0-mac/Info.plist"), "bare-plist");
+  assert.equal(helperJs.officialMetaFile(bare, "Info.plist"), join(root, "official-4.2.0-mac/Info.plist"));
 });
 
-test("parity-host-r3 CLI：官方载荷与基线不是同一份时，先于一切比对判失败并写明原因", async (t) => {
-  // 造一个格式合法、但 out/host/index.js 不是官方 4.0.0 那一份的 app.asar。
+test("parity-host-r3 CLI：显式给的 asar 不是登记的那一份时，先于一切比对判失败并写明原因", async (t) => {
+  // 造一个格式合法、但整件不是登记的官方 4.2.0 app.asar 的文件。4.2.0 起桌面包按整件钉（登记表 macAppAsar 有
+  // 整件哈希），所以它在第一道钉就被拦下，不会走到载荷比对。「整件对、载荷不对」那一道见下一条用例。
   const req = createRequire(join(pkgRoot, "../desktop/package.json"));
   let asar;
   try {
@@ -361,7 +372,8 @@ test("parity-host-r3 CLI：官方载荷与基线不是同一份时，先于一�
     timeout: 60_000,
   });
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /官方载荷与基线不是同一份（基线 178621086642… ≠ 现载荷 [0-9a-f]{12}…）[\s\S]*本次 R3 结论不成立/u);
+  assert.match(r.stdout, /官方参照不可用——官方 4\.2\.0 桌面包 app\.asar：找到的文件都不是登记的官方 4\.2\.0 那一份/u);
+  assert.doesNotMatch(r.stdout, /官方载荷与基线/u);
   // 没有做任何比对：不得出现 EQUAL / DIFF 行，也不得出现「通过」。
   assert.doesNotMatch(r.stdout, /^\s+(EQUAL|DIFF)\s/mu);
   assert.doesNotMatch(r.stdout, /通过 ✓/u);
@@ -386,7 +398,7 @@ test("Helper JS 静态对照 CLI：不在本机记 [SKIP]（严格模式非零�
   }
   // 漂移：持久目录里放一份内容不对的 Helper。必须判失败、输出里不得出现 [SKIP]。
   const driftedHome = emptyHome();
-  for (const entry of [OFFICIAL_400.macHelper, OFFICIAL_400.windowsHelper]) {
+  for (const entry of [OFFICIAL_REFERENCE.macHelper, OFFICIAL_REFERENCE.windowsHelper]) {
     const target = join(driftedHome, entry.persistent);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, "drifted official artifact");
@@ -404,4 +416,73 @@ test("Helper JS 静态对照 CLI：不在本机记 [SKIP]（严格模式非零�
   const missing = run(["--official", "/nonexistent/official-helper"], absentEnv);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /显式指定的参照不存在：\/nonexistent\/official-helper/u);
+});
+
+test("parity-host-r3 CLI：整件对、载荷不对时，先于一切比对判失败并写明原因", async (t) => {
+  // 第二道钉只能用真的官方 asar 验证（整件哈希要过登记表那一关），所以本机没有钉住的桌面包时记缺口。
+  const reference = resolveOfficialReference("macAppAsar");
+  if (reference.status !== "pinned") {
+    const msg = `Official ZCode ${OFFICIAL_BASELINE} app.asar is not pinned on this machine (${reference.problem})`;
+    if (process.env.CUA_REQUIRE_FULL_COVERAGE === "1") assert.fail(`STRICT_COVERAGE_GAP: ${msg}`);
+    console.log(`SKIPPED r3-host-payload-pin: ${msg} (coverageGaps=1)`);
+    return t.skip(msg);
+  }
+  // 一份只把载荷哈希改错的基线：模拟「官方换版了、整件哈希已重钉，但 R3 基线的载荷钉值没跟着改」。
+  const stale = json(join(pkgRoot, "tools/parity-host-r3-baseline.json"));
+  stale.official.sha256 = "0".repeat(64);
+  const staleFile = join(mkdtempSync(join(tmpdir(), "s1-r3-stale-")), "baseline.json");
+  writeFileSync(staleFile, `${JSON.stringify(stale, null, 2)}\n`);
+  const childEnv = { ...process.env, CUA_REQUIRE_FULL_COVERAGE: "1" };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const run = (args) =>
+    spawnSync(process.execPath, [join(pkgRoot, "tools/parity-host-r3.mjs"), ...args], {
+      cwd: pkgRoot,
+      encoding: "utf8",
+      env: childEnv,
+      timeout: 180_000,
+    });
+  const staleRun = run(["--baseline", staleFile]);
+  assert.equal(staleRun.status, 1, staleRun.stdout + staleRun.stderr);
+  assert.match(
+    staleRun.stdout,
+    /官方载荷与基线不是同一份（基线 000000000000… ≠ 现载荷 c3aa100a7eb3…）：参照漂移或放错文件，本次 R3 结论不成立/u,
+  );
+  // 没有做任何比对：不得出现 EQUAL / DIFF 行，也不得出现「通过」。
+  assert.doesNotMatch(staleRun.stdout, /^\s+(EQUAL|DIFF)\s/mu);
+  assert.doesNotMatch(staleRun.stdout, /通过 ✓/u);
+  // 显式给了不存在的基线文件：配置错误，不回落到仓内基线。
+  const missing = run(["--baseline", "/nonexistent/baseline.json"]);
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stderr, /--baseline 指定的基线不存在：\/nonexistent\/baseline\.json/u);
+});
+
+test("R3 宿主侧对登记基线的重核结果（本机有钉住的官方桌面包才执行）：EQUAL 140 / DIFF 2 已登记 / 仅官方 0 / 仅本仓 2 已登记", (t) => {
+  // 2026-12-10 对官方 4.2.0 重核得到的数字钉在这里：本仓宿主侧还原稿或官方参照任何一侧变了，都会在这里红。
+  // 严格模式跑（缺口即失败），所以切片绊线、载荷钉与全部比对都真正执行过才算数。
+  const reference = resolveOfficialReference("macAppAsar");
+  if (reference.status !== "pinned") {
+    const msg = `Official ZCode ${OFFICIAL_BASELINE} app.asar is not pinned on this machine (${reference.problem})`;
+    if (process.env.CUA_REQUIRE_FULL_COVERAGE === "1") assert.fail(`STRICT_COVERAGE_GAP: ${msg}`);
+    console.log(`SKIPPED r3-host-baseline-recheck: ${msg} (coverageGaps=1)`);
+    return t.skip(msg);
+  }
+  const childEnv = { ...process.env, CUA_REQUIRE_FULL_COVERAGE: "1" };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [join(pkgRoot, "tools/parity-host-r3.mjs")], {
+    cwd: pkgRoot,
+    encoding: "utf8",
+    env: childEnv,
+    timeout: 180_000,
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /\[SKIP\]/u);
+  assert.match(
+    r.stdout,
+    /宿主侧声明：EQUAL 140  DIFF 2（已登记 2，未登记 0）  经 R1 锚覆盖 88  ONLY-IN-OFFICIAL 0  ONLY-IN-OURS 2（已登记 2）/u,
+  );
+  // 模板串里的 `\.` 会被当成无意义的转义吃掉反斜杠，正则里要写 `\\.` 才是真的「一个点」。
+  assert.match(r.stdout, new RegExp(`R3 宿主侧对照通过 ✓（官方 ${OFFICIAL_BASELINE} /out/host/index\\.js sha256 `));
+  // 两处 DIFF 都是登记过的有意分歧（路线 A：adhoc 分发）。
+  assert.match(r.stdout, /DIFF    fn    resolveCuaHelperLiveCodeRequirement\s+\[R3 L\d+\] \[intentional\]/u);
+  assert.match(r.stdout, /DIFF    class CuaHelperHost\s+\[R3 L\d+\] \[intentional\]/u);
 });

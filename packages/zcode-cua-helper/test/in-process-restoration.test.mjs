@@ -27,13 +27,12 @@ function tokens(nodes) {
   });
 }
 
-test("restored assembly and logger match the two official 4.0.0 slices token for token", async (t) => {
+test("restored assembly and logger match the two official 4.2.0 slices token for token", async (t) => {
   // 官方参照走登记表（packages/zcode-cua/tools/official-reference.mjs）：本机 /Applications/ZCode.app 会随官方
-  // 自动升级漂移（2026-12-07 已到 4.2.0），只有哈希等于登记值的官方 4.0.0 那一份才会被采用。
-  // 指定了却不存在、或放着别的版本 → 失败；不在本机 → 如实记缺口。
+  // 自动升级漂移，只有哈希等于登记值的那一份才会被采用。指定了却不存在、或放着别的版本 → 失败；不在本机 → 如实记缺口。
   const reference = resolveOfficialReference("macServerJs");
   if (reference.status === "absent") {
-    const msg = `Official ZCode 4.0.0 bundle is absent (${reference.problem})`;
+    const msg = `Official ZCode 4.2.0 bundle is absent (${reference.problem})`;
     if (requireFullCoverage) {
       assert.fail(`STRICT_COVERAGE_GAP: ${msg}`);
     }
@@ -45,12 +44,14 @@ test("restored assembly and logger match the two official 4.0.0 slices token for
   // 登记值与这里的历史钉值互为印证：任何一侧被改动都会在这里暴露。
   assert.equal(
     createHash("sha256").update(official).digest("hex"),
-    "d82509515dc5e616c7c9da7c3d0cb96b45b613f694bdedbf10c357addefc6b38",
+    "014d4e66b23230ebcaafbfc5ec4f25d1d0488b55a4e2a43997b7cb114ef078a0",
   );
   const lines = official.toString("utf8").split("\n");
+  // 行号是官方 4.2.0（node-repl-host 0.7.2）里的位置。4.0.0（0.7.1）时两段各在 18 行之前，切片内容逐行相同
+  //（specs/cua-engine-alignment.md §8.4）；下面的逐 token 断言就是这句话的证明。
   for (const [file, first, last] of [
-    ["inProcessBroker.ts", 122017, 122061],
-    ["helperRuntimeLogger.ts", 121999, 122014],
+    ["inProcessBroker.ts", 122035, 122079],
+    ["helperRuntimeLogger.ts", 122017, 122032],
   ]) {
     const local = await readFile(new URL(`in-process/${file}`, broker), "utf8");
     const runtime = parse(stripTypeScriptTypes(local)).statements.filter(

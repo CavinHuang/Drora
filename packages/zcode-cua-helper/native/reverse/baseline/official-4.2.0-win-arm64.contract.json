@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "arch": "x64",
+  "arch": "arm64",
   "source": {
-    "file": "official-4.0.0-win-x64.node",
-    "sha256": "0789882762a77467b3294182ccab032cf87007b7e4a4ab1c0e103c6f88258d08",
-    "size": 839576
+    "file": "official-4.2.0-win-arm64.node",
+    "sha256": "8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb",
+    "size": 966040
   },
-  "provenance": "ZCode 4.0.0 Windows 安装包 resources/tools/cua-helper/build/Release/ax_native.node（由 check-win-pe-contract.mjs 从该二进制解析导出）",
-  "machine": "0x8664",
+  "provenance": "ZCode 4.2.0 Windows 安装包 resources/tools/cua-helper/build/Release/ax_native.node（由 check-win-pe-contract.mjs 从该二进制解析导出）",
+  "machine": "0xaa64",
   "exportDirSize": 136,
   "exportInfo": {
     "dllName": "ax_native.node",
@@ -153,6 +153,7 @@
         "GetStringTypeW",
         "GetSystemInfo",
         "GetSystemTimeAsFileTime",
+        "GetSystemTimePreciseAsFileTime",
         "GetTickCount64",
         "GlobalAlloc",
         "GlobalFree",
@@ -163,13 +164,10 @@
         "HeapFree",
         "HeapReAlloc",
         "HeapSize",
-        "InitializeCriticalSectionAndSpinCount",
         "InitializeCriticalSectionEx",
         "InitializeSListHead",
         "InterlockedFlushSList",
         "InterlockedPushEntrySList",
-        "IsDebuggerPresent",
-        "IsProcessorFeaturePresent",
         "IsValidCodePage",
         "K32GetModuleFileNameExW",
         "LCMapStringW",
@@ -185,26 +183,20 @@
         "QueryPerformanceFrequency",
         "RaiseException",
         "ReleaseSRWLockExclusive",
-        "RtlCaptureContext",
         "RtlLookupFunctionEntry",
         "RtlPcToFileHeader",
         "RtlUnwindEx",
-        "RtlVirtualUnwind",
         "SetEnvironmentVariableW",
         "SetEvent",
         "SetFilePointerEx",
         "SetLastError",
         "SetStdHandle",
-        "SetUnhandledExceptionFilter",
         "Sleep",
         "SleepConditionVariableSRW",
         "TerminateProcess",
-        "TlsAlloc",
-        "TlsFree",
-        "TlsGetValue",
-        "TlsSetValue",
         "TryAcquireSRWLockExclusive",
-        "UnhandledExceptionFilter",
+        "VerSetConditionMask",
+        "VerifyVersionInfoW",
         "VirtualProtect",
         "VirtualQuery",
         "WaitForSingleObject",
@@ -480,6 +472,6 @@
   "authenticode": {
     "status": "valid",
     "digestAlgorithm": "sha256",
-    "declaredDigest": "6301df6e7d2cf4c6e3dc76d7506a6c7fa2c25d43544952123e4e1920b249d760"
+    "declaredDigest": "2f8e551e0237b766c82bc4de7772004db437c6996b3b6b61361482a2c3ccfc2d"
   }
 }

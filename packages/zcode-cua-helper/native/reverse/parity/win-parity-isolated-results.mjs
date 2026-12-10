@@ -8,7 +8,7 @@ export async function resolveAddonPaths(
 ) {
   if (platform !== "win32") throw new Error(`平台不支持：需要 Windows（当前 ${platform}）`);
   const official =
-    env.AX_NATIVE_ORIG ?? (arch === "x64" && resolve(root, "baseline/official-4.0.0-win-x64.node"));
+    env.AX_NATIVE_ORIG ?? (arch === "x64" && resolve(root, "baseline/official-4.2.0-win-x64.node"));
   const entries = [
     ["官方参照物", official ?? ""],
     [

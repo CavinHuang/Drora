@@ -8,13 +8,13 @@
  * 口径（S1 返修）：
  *   · 解析不出来一律抛错：名字没有终止符、符号表 / 函数起始表越界、load command 畸形或遍历不完整，
  *     都不再静默收尾——静默截断的符号表会让「_OBJC_IVAR_$_ 泄漏」检查假绿；
- *   · dylib 链接命令全部入账（强 / 弱 / 其它）：官方 4.0.0 只有强与弱两种，出现惰性 / 重导出 /
+ *   · dylib 链接命令全部入账（强 / 弱 / 其它）：官方 4.2.0 只有强与弱两种，出现惰性 / 重导出 /
  *     向上链接即判红，不再被静默丢弃；
  *   · 与官方的逐项比对（dylib 强弱集合、外部定义符号、节的序列与权限位）需要参照：--official 二进制，
- *     或由官方二进制导出的契约（--official-contract / 仓内缺省 official-4.0.0-mac.contract.json）。
+ *     或由官方二进制导出的契约（--official-contract / 仓内缺省 official-4.2.0-mac.contract.json）。
  *     没有参照时只做结构自检，比对项不出现；
  *   · --strict 追加三条不依赖参照的红线：不得泄漏 _OBJC_IVAR_$_ 导出、ScreenCaptureKit 必须弱链接、
- *     不得有其它 dylib 链接类型（官方 4.0.0 的实测形态）。
+ *     不得有其它 dylib 链接类型（官方 4.2.0 的实测形态）。
  *
  * 用法：
  *   node tools/check-mac-macho-baseline.mjs --addon <path> [--official <path>] [--official-contract <path>]
@@ -459,7 +459,7 @@ function main() {
   if (!opts.addon) {
     console.error(
       "用法: node check-mac-macho-baseline.mjs --addon <path> [--official <官方 .node>] [--official-contract <契约.json>] [--strict] [--json] | --self-test\n" +
-        "  未给参照时使用仓内 native/reverse/baseline/official-4.0.0-mac.contract.json（存在才用）。",
+        "  未给参照时使用仓内 native/reverse/baseline/official-4.2.0-mac.contract.json（存在才用）。",
     );
     process.exit(2);
   }

@@ -3,10 +3,15 @@
 // 额外签名主机 @3930215、OfficialRequestSecurity @3930311；bootstrap 的进程级单例（createModelAdapter）@14594795。
 // 开源树（a4b444514）同路径文件是「传输保护恒等、观测恒空」的端口桩，导出名沿用开源树（createModelRequestSecurityState）。
 // 类名与函数名取原版名注解。分歧台账 92、specs/request-security-edition.md §8。
+// 官方 4.2.0 的增量（分歧台账 110、规格 §9.3）：凭据形态不合法时把签名失败归一成本地 provider 配置错误——
+// MISSING_API_KEY_MESSAGE、toMissingApiKeyError 与 protectTransport 的收尾。证据＝官方 4.2.0 zcode.cjs
+// （sha256 cef22d5b7c8fd5dcc068a6638fe1c588b07c65a1e84b75565d5b221569357c9b）字节 @4131756
+// `function qka(e,t){if(!(!(e instanceof XY)||e.reason!==oAn))return new G0(Zi.ProviderNotConfigured,$ka,{cause:e,context:ggo({providerId:t})})}`、
+// 字节 @4133007–4133395 的 protectTransport；被替换的 4.0.0 实现见规格 §9.3。
 //
 // Coding Plan 的模型请求带客户端签名；Start Plan／闲时／高速模式与第三方 baseURL 不签。签名观测按请求 id 暂存，
 // runner 在请求结束时取走投递 telemetry。
-import type { Logger, ModelRequestObservation } from "@drora/contracts";
+import { ModelErrorCode, type Logger, type ModelRequestObservation } from "@drora/contracts";
 import { resolveModelProviderFamilyIdByBaseURL, ZCODE_VERSION } from "@drora/shared";
 import type { RegistryProviderConfig } from "@drora/provider";
 import type {
@@ -14,20 +19,36 @@ import type {
   ModelRequestSecurityPort,
   ModelRequestSecurityState,
 } from "../request-security.js";
+import { AiSdkModelAdapterError, createLocalProviderConfigurationErrorContext } from "../errors.js";
 import {
+  ClientRequestSigningV4Error,
   ClientRequestSigningV4KeyCache,
   ClientRequestSigningV4Manager,
+  INVALID_CREDENTIAL_REASON,
   type ClientSigningObserverEvent,
 } from "./client-request-signing-v4.js";
 import { readRequestObservationId, RequestObservationStore } from "./request-observation-store.js";
 
 const ADDITIONAL_SIGNING_HOSTS = new Set(["api.chatglm.site", "zcode.chatglm.site"]);
+const MISSING_API_KEY_MESSAGE =
+  "Model provider is missing an API key, or the API key format is invalid. Check the API key in provider settings.";
 
 export function createModelRequestSecurityState(): ModelRequestSecurityState {
   const keyCache = new ClientRequestSigningV4KeyCache();
   return {
     createExecution: ({ logger }: { logger?: Logger }) => new OfficialRequestSecurity(keyCache, logger),
   };
+}
+
+/** 签名器因凭据形态不合法而失败时，换成本地 provider 配置错误（runtime 归因，调用方按「provider 没配好」处理）；其它错误返回 undefined，由调用方原样抛出。 */
+function toMissingApiKeyError(error: unknown, providerId: string): AiSdkModelAdapterError | undefined {
+  if (!(error instanceof ClientRequestSigningV4Error && error.reason === INVALID_CREDENTIAL_REASON)) {
+    return undefined;
+  }
+  return new AiSdkModelAdapterError(ModelErrorCode.ProviderNotConfigured, MISSING_API_KEY_MESSAGE, {
+    cause: error,
+    context: createLocalProviderConfigurationErrorContext({ providerId }),
+  });
 }
 
 /** 哪些 provider 的模型请求要带客户端签名：Coding Plan 的两种凭据、官方根域与两个历史主机名；Start Plan／闲时／高速模式不签。 */
@@ -89,21 +110,29 @@ export class OfficialRequestSecurity implements ModelRequestObservationSource, M
     providerConfig,
     transport,
   }: Parameters<ModelRequestSecurityPort["protectTransport"]>[0]): typeof globalThis.fetch {
-    return requiresClientRequestSigning(providerConfig)
-      ? providerConfig.baseURL
-        ? this.signingManager.createFetch(
-            {
-              apiKey: providerConfig.apiKey ?? "",
-              baseURL: providerConfig.baseURL,
-              clientVersion: readHeader(providerConfig.headers, "X-ZCode-App-Version") ?? ZCODE_VERSION,
-              providerId,
-            },
-            transport,
-          )
-        : transport
-      : resolveModelProviderFamilyIdByBaseURL(providerConfig.baseURL) !== null
+    if (!requiresClientRequestSigning(providerConfig)) {
+      return resolveModelProviderFamilyIdByBaseURL(providerConfig.baseURL) !== null
         ? this.createAccessModeUnsignedFetch(providerId, transport)
         : transport;
+    }
+    if (!providerConfig.baseURL) return transport;
+    const signedFetch = this.signingManager.createFetch(
+      {
+        apiKey: providerConfig.apiKey ?? "",
+        baseURL: providerConfig.baseURL,
+        clientVersion: readHeader(providerConfig.headers, "X-ZCode-App-Version") ?? ZCODE_VERSION,
+        providerId,
+      },
+      transport,
+    );
+    return async (input, init) => {
+      try {
+        return await signedFetch(input, init);
+      } catch (error) {
+        // API Key 形态不对时签名器抛的是 invalid-config 签名错误；换成「provider 未配置」，让调用方提示去设置里检查 Key，而不是报成签名失败。
+        throw toMissingApiKeyError(error, providerId) ?? error;
+      }
+    };
   }
 
   private observeClientSigning(event: ClientSigningObserverEvent): void {

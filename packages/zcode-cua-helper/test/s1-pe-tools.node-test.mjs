@@ -2,7 +2,7 @@
 // 固定样本的数值由独立于本工具的解析器交叉核对过（S1 返修）：
 //   · 节表 / 数据目录 / 延迟导入描述符：独立的结构体读取脚本（只读诊断，不复用本工具代码）；
 //   · 常规导入「仅官方 7 / 仅我方 7」与盘点 win-surface 报告 §4.1 逐项一致；
-//   · Authenticode 映像摘要在官方 4.0.0 x64/arm64 上与签名内声明一致，篡改后不一致。
+//   · Authenticode 映像摘要在官方 4.2.0 x64/arm64 上与签名内声明一致，篡改后不一致。
 // 我方件不钉哈希（换装会变）：只钉「当前对齐状态」这一条结论，S2a 修复后须同步更新——
 // 它是换装时必须显式确认的绊线，不是可以悄悄跟着变的数。
 import assert from "node:assert/strict";
@@ -27,16 +27,16 @@ import { mutators, runPeBaselineSelfTest } from "../tools/check-win-pe-selftest.
 
 const pkgRoot = resolve(import.meta.dirname, "..");
 const baselineDir = join(pkgRoot, "native/reverse/baseline");
-const officialX64Path = join(baselineDir, "official-4.0.0-win-x64.node");
+const officialX64Path = join(baselineDir, "official-4.2.0-win-x64.node");
 const oursX64Path = join(pkgRoot, "runtime/cua-helper/build/Release/ax_native.node");
 const oursArm64Path = join(pkgRoot, "runtime/cua-helper/build/Release/win32-arm64/ax_native.node");
 const gate = join(pkgRoot, "tools/check-win-pe-baseline.mjs");
 
 // —— 固定样本 ——
-const OFFICIAL_X64_SHA = "0789882762a77467b3294182ccab032cf87007b7e4a4ab1c0e103c6f88258d08";
-const OFFICIAL_ARM64_SHA = "2a36eb15d29db0777efe58a6aa929f5364ccd1df95f0175f9867dd369f70a708";
+const OFFICIAL_X64_SHA = "e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c";
+const OFFICIAL_ARM64_SHA = "8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb";
 const OFFICIAL_X64_DECLARED_DIGEST =
-  "6301df6e7d2cf4c6e3dc76d7506a6c7fa2c25d43544952123e4e1920b249d760";
+  "2b95a3457793ce34f5e46e9874cab55c0d4ffd4b7b15e6a29fe3692dd90171bc";
 const SECTIONS = [
   [".text", 0x60000020],
   [".rdata", 0x40000040],
@@ -47,7 +47,7 @@ const SECTIONS = [
   [".reloc", 0x42000040],
 ];
 const EXPECTED_EXPORTS = ["napi_register_module_v1", "node_api_module_get_api_version_v1"];
-// 官方 4.0.0 两架构的常规导入差（两架构完全相同；盘点 win-surface §4.1）。
+// 官方 4.2.0 两架构的常规导入差（两架构完全相同；盘点 win-surface §4.1）。
 const ONLY_OFFICIAL = [
   "kernel32.dll!K32GetModuleFileNameExW",
   "oleaut32.dll!ORD#2",
@@ -66,7 +66,7 @@ const ONLY_OURS = [
   "oleaut32.dll!ORD#4",
   "oleaut32.dll!ORD#8",
 ];
-// 我方在 align-4.0.0 下的现行结论：恰好这 4 项红（S2a 修复后须更新为全过）。
+// 我方在 align-4.2.0 下的现行结论：恰好这 4 项红（S2a 修复后须更新为全过）。
 const OURS_ALIGN_FAILURES = [
   "align.export-dll-name",
   "align.napi-version",
@@ -203,7 +203,7 @@ test("官方 arm64 契约回放：有官方 arm64 二进制时契约 ≡ 二进�
   assert.equal(reference.status, "pinned", reference.problem);
   const buf = readFileSync(reference.path);
   // 登记值与本测试自带的钉值互为印证：路径上放着别的东西时判失败，不拿来当官方件用。
-  assert.equal(sha256(buf), OFFICIAL_ARM64_SHA, `参照件 ${reference.path} 不是登记的官方 4.0.0 arm64 件`);
+  assert.equal(sha256(buf), OFFICIAL_ARM64_SHA, `参照件 ${reference.path} 不是登记的官方 4.2.0 arm64 件`);
   const pe = parsePe32Plus({ filePath: reference.path, buf });
   assert.deepEqual(verifyContractAgainstBinary(contractArm64, pe), {
     ok: true,
@@ -213,18 +213,18 @@ test("官方 arm64 契约回放：有官方 arm64 二进制时契约 ≡ 二进�
   const report = evaluatePeBaseline({
     pe,
     arch: "arm64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
     officialContract: contractArm64,
     requireSigned: true,
   });
   assert.equal(report.pass, true, JSON.stringify(report.checks.filter((c) => !c.pass)));
 });
 
-test("align-4.0.0 真实文件结论：官方全过；我方两架构恰好红 4 项", () => {
+test("align-4.2.0 真实文件结论：官方全过；我方两架构恰好红 4 项", () => {
   const official = evaluatePeBaseline({
     pe: officialX64Pe,
     arch: "x64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
     officialPe: officialX64Pe,
     officialContract: contractX64,
     requireSigned: true,
@@ -238,7 +238,7 @@ test("align-4.0.0 真实文件结论：官方全过；我方两架构恰好红 4
     ["arm64", oursArm64Path, "arm64", contractArm64, 237],
   ]) {
     const pe = parsePe32Plus(file);
-    const report = evaluatePeBaseline({ pe, arch, stage: "align-4.0.0", officialContract: contract });
+    const report = evaluatePeBaseline({ pe, arch, stage: "align-4.2.0", officialContract: contract });
     assert.deepEqual(failedIds(report), OURS_ALIGN_FAILURES, label);
     assert.equal(report.pass, false);
     assert.equal(report.official.kind, "contract");
@@ -259,7 +259,7 @@ test("align-4.0.0 真实文件结论：官方全过；我方两架构恰好红 4
     assert.equal(strict.checks.length, 21);
     assert.equal(strict.pass, true, JSON.stringify(strict.checks.filter((c) => !c.pass)));
     // --require-signed 对未签名件必红，且明细点名 absent。
-    const signed = evaluatePeBaseline({ pe, arch, stage: "align-4.0.0", requireSigned: true });
+    const signed = evaluatePeBaseline({ pe, arch, stage: "align-4.2.0", requireSigned: true });
     const entry = signed.checks.find((c) => c.id === "pe.authenticode-signed");
     assert.equal(entry.pass, false);
     assert.match(entry.detail, /absent/u);
@@ -270,7 +270,7 @@ test("无参照时只做结构自检：检查 id 带 -self 后缀，不出现任
   const report = evaluatePeBaseline({
     pe: parsePe32Plus(oursX64Path),
     arch: "x64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
   });
   const ids = report.checks.map((c) => c.id);
   assert.equal(report.official, null);
@@ -288,7 +288,7 @@ test("契约与架构不符、契约被改、参照件不是登记的那份：�
   const wrongArch = evaluatePeBaseline({
     pe: parsePe32Plus(oursArm64Path),
     arch: "arm64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
     officialContract: contractX64,
   });
   assert.ok(failedIds(wrongArch).includes("official.contract-arch"));
@@ -297,7 +297,7 @@ test("契约与架构不符、契约被改、参照件不是登记的那份：�
   const verdict = evaluatePeBaseline({
     pe: officialX64Pe,
     arch: "x64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
     officialPe: officialX64Pe,
     officialContract: tampered,
   });
@@ -309,7 +309,7 @@ test("契约与架构不符、契约被改、参照件不是登记的那份：�
   const swapped = evaluatePeBaseline({
     pe: officialX64Pe,
     arch: "x64",
-    stage: "align-4.0.0",
+    stage: "align-4.2.0",
     officialPe: parsePe32Plus(oursX64Path),
     officialContract: contractX64,
   });
@@ -439,7 +439,7 @@ test("CLI：缺取值 / 未知参数 / 契约缺失 / 架构非法 rc 2；畸形
   const selfTest = cli(["--self-test"]);
   assert.equal(selfTest.status, 0, selfTest.stdout + selfTest.stderr);
   assert.match(selfTest.stdout, /PE 门禁自检通过/u);
-  const json = cli(["--addon", oursX64Path, "--stage=align-4.0.0", "--json"]);
+  const json = cli(["--addon", oursX64Path, "--stage=align-4.2.0", "--json"]);
   const report = JSON.parse(json.stdout);
   assert.equal(json.status, 1);
   assert.equal(report.authenticode.status, "absent");

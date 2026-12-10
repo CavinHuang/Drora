@@ -1,7 +1,7 @@
 import { verifyAuthenticode } from "./check-win-pe-authenticode.mjs";
 
 // 官方 ZCode 4.0.0 的 36 条参数校验 TypeError expects 文案（从官方二进制实证提取），
-// check-win-pe-baseline.mjs 的 strict / align-4.0.0 档位共用这一份清单。
+// check-win-pe-baseline.mjs 的 strict / align-4.2.0 档位共用这一份清单。
 export const OFFICIAL_36_EXPECTS = [
   "applicationInfo(pid) expects a number",
   "applicationInfoByAumid(aumid) expects a string",
@@ -209,10 +209,10 @@ const SECTION_WRITE = 0x80000000;
 const count = (imports) => [...imports.values()].reduce((n, e) => n + e.funcs.size, 0);
 const brief = (list) => `${list.length} [${list.slice(0, 6).join(", ")}${list.length > 6 ? ", …" : ""}]`;
 
-// align-4.0.0 终局档位：把「与官方 4.0.0 逐项相等」钉到具体字段上。
+// align-4.2.0 终局档位：把「与官方 4.2.0 逐项相等」钉到具体字段上。
 // 有参照（--official 二进制，或由官方二进制导出的契约）时做逐项比对；没有参照时只做结构自检，
 // 自检项的 id 带 -self 后缀、明细写明「未与官方比对」——没比过就不算对齐。
-export function evaluateAlign400Checks({ pe, officialPe, record }) {
+export function evaluateAlign420Checks({ pe, officialPe, record }) {
   const exp = pe.exportInfo ?? { dllName: "", exports: [], napiVersion: null };
   record(
     "align.export-dll-name",

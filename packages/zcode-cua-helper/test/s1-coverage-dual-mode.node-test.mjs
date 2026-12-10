@@ -134,10 +134,10 @@ test("in-process-restoration（跳过样本）：参照物缺失时默认记 ski
   assert.equal(strict.status, 1);
   assert.match(strict.stdout, /STRICT_COVERAGE_GAP/u);
   // 环境键指定了却不存在：配置错误——用例失败，不得记成跳过。
-  const missing = node(["--test", file], { ...NO_REF(), CUA_OFFICIAL_400_SERVER_JS: "/nonexistent/server.js" });
+  const missing = node(["--test", file], { ...NO_REF(), CUA_OFFICIAL_SERVER_JS: "/nonexistent/server.js" });
   assert.equal(missing.status, 1, missing.stdout + missing.stderr);
   assert.doesNotMatch(missing.stdout, /SKIPPED in-process-restoration/u);
-  assert.match(missing.stdout + missing.stderr, /显式指定的参照不存在：\/nonexistent\/server\.js[\s\S]*修正 CUA_OFFICIAL_400_SERVER_JS/u);
+  assert.match(missing.stdout + missing.stderr, /显式指定的参照不存在：\/nonexistent\/server\.js[\s\S]*修正 CUA_OFFICIAL_SERVER_JS/u);
 });
 
 test("mac-launch-contract / adhoc-distribution-profile（跳过样本）：开关关闭时显式计数，严格模式非零", async (t) => {
@@ -180,7 +180,7 @@ test("verify-mac-alignment（静态）：Mach-O 段在没给 --official 时用�
     t.skip(darwinOnly);
     return;
   }
-  // 仓内有 official-4.0.0-mac.contract.json：比对不依赖本机有没有官方二进制。
+  // 仓内有 official-4.2.0-mac.contract.json：比对不依赖本机有没有官方二进制。
   // 当前入库 mac addon 与官方的表面差异（泄漏 ivar、ScreenCaptureKit 强链、dylib / 导出符号 / 节区）是已知项，
   // 统一验收器不得把它们记成通过，也不得因为「没给 --official」降级成跳过。
   const runDir = join(mkdtempSync(join(tmpdir(), "s1-vm-")), "contract");
@@ -250,7 +250,7 @@ test("verify-mac-alignment（静态）：某一段失败时继续跑完其余段
   const summary = JSON.parse(readFileSync(join(runDir, "summary.json"), "utf8"));
   assert.equal(summary.pass, false);
   const macho = summary.sections.find((s) => s.id === "macho-baseline");
-  // 这个文件不是登记的官方 4.0.0 件：Mach-O 段无从比对，如实判失败并写明原因（不回落到契约再跑一遍）。
+  // 这个文件不是登记的官方 4.2.0 件：Mach-O 段无从比对，如实判失败并写明原因（不回落到契约再跑一遍）。
   assert.equal(macho.status, "FAIL");
   assert.match(macho.detail, /官方参照未钉版/u);
   // 参照钉版段先于 Mach-O 段报出同一处问题。
@@ -265,15 +265,15 @@ test("verify-mac-alignment（静态）：显式指定的参照不存在 → rc 2
   }
   const script = tool("verify-mac-alignment.mjs");
   const runDir = join(mkdtempSync(join(tmpdir(), "s1-vm-")), "missing");
-  const byArg = node([script, "--static-only", "--official-helper", "/nonexistent/official-4.0.0-helper", "--out", runDir], NO_REF());
+  const byArg = node([script, "--static-only", "--official-helper", "/nonexistent/official-4.2.0-helper", "--out", runDir], NO_REF());
   assert.equal(byArg.status, 2, byArg.stdout + byArg.stderr);
-  assert.match(byArg.stderr, /显式指定的参照不存在：\/nonexistent\/official-4\.0\.0-helper/u);
+  assert.match(byArg.stderr, /显式指定的参照不存在：\/nonexistent\/official-4\.2\.0-helper/u);
   // 参数/环境错误：没有跑任何一段，也不落盘结论。
   assert.equal(existsSync(join(runDir, "summary.json")), false);
   const byEnv = node([script, "--static-only", "--out", join(runDir, "env")], {
     ...NO_REF(),
-    CUA_OFFICIAL_400_HELPER: "/nonexistent/official-4.0.0-helper",
+    CUA_OFFICIAL_HELPER: "/nonexistent/official-4.2.0-helper",
   });
   assert.equal(byEnv.status, 2, byEnv.stdout + byEnv.stderr);
-  assert.match(byEnv.stderr, /修正 CUA_OFFICIAL_400_HELPER/u);
+  assert.match(byEnv.stderr, /修正 CUA_OFFICIAL_HELPER/u);
 });

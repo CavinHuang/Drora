@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// macOS 官方参照契约：与 check-win-pe-contract.mjs 同一口径——把「从官方 4.0.0 mac addon 解析出的事实」
+// macOS 官方参照契约：与 check-win-pe-contract.mjs 同一口径——把「从官方 4.2.0 mac addon 解析出的事实」
 // 落成可入库的 JSON。官方 mac addon 不在仓内（计划只要求登记其哈希），没有它的环境（CI 的 macOS 作业、
 // 任何一台开发机）要与官方逐项比对，只能用从该哈希钉死的官方件导出的事实。
 //   · 契约不是第二份真相：有官方二进制时每次运行都做「契约 ≡ 二进制」核对；
@@ -43,7 +43,7 @@ const parseHex = (value) => Number.parseInt(value, 16);
 const sorted = (list) => [...list].sort();
 
 export function defaultContractPath(packageRoot) {
-  return path.join(packageRoot, "native/reverse/baseline", "official-4.0.0-mac.contract.json");
+  return path.join(packageRoot, "native/reverse/baseline", "official-4.2.0-mac.contract.json");
 }
 
 export function buildContract(macho, { arch, sourceFile, provenance }) {
@@ -229,9 +229,9 @@ async function main() {
   }
   const contract = buildContract(macho, {
     arch: opts.arch,
-    sourceFile: "official-4.0.0-mac.node",
+    sourceFile: "official-4.2.0-mac.node",
     provenance:
-      "ZCode 4.0.0 macOS Helper（ZCode Computer Use.app）Contents/Resources/ax_native.node（由 check-mac-macho-contract.mjs 从该二进制解析导出）",
+      "ZCode 4.2.0 macOS Helper（ZCode Computer Use.app）Contents/Resources/ax_native.node（由 check-mac-macho-contract.mjs 从该二进制解析导出）",
   });
   validateContract(contract);
   const out = path.resolve(opts.out);

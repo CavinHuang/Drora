@@ -1,20 +1,22 @@
 // 客户端签名（Coding Plan）shared 辅助层的还原校验（分歧台账 92、specs/request-security-edition.md §8.6）。
 // 两部分：
 //   1. 行为：凭证解析、请求重放化与签名头清理、握手响应与网关拒绝原因读取、可取消等待，按发行版读出的条件逐条断言。
-//   2. 还原：本机装有官方 4.0.0 发行包时，把发行包对应切片里的字符串、数字、正则字面量逐个在本仓源码里找得到
-//      （shared 辅助函数、CLI adapters 签名器、CLI telemetry 观测写入三段切片；函数名注解里的导出名另按名核对）；
-//      没装就跳过——校验依赖发行包，行为断言不依赖。
+//   2. 还原：本机装有登记的那一版官方发行包（OFFICIAL_BASELINE，随包位置或持久参照目录）时，把发行包对应切片里的字符串、数字、
+//      正则字面量逐个在本仓源码里找得到（shared 辅助函数、CLI adapters 签名器、CLI telemetry 观测写入三段切片；函数名注解里的
+//      导出名另按名核对）；没装就跳过——校验依赖发行包，行为断言不依赖。
+//      压掉的标识符每版都变、__name 注解里的原名不变，切片按注解名定位（sliceByAnnotations）。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as clientSigning from "../src/request-security-edition/client-signing.js";
 import {
+  OFFICIAL_BASELINE,
   OFFICIAL_CLI_SHA256,
   missingBundleLiterals,
   nameAnnotations,
   readOfficialCli,
   sha256,
-  sliceBetween,
+  sliceByAnnotations,
 } from "./requestSecurityEditionLiterals.mjs";
 
 const editionDir = new URL("../src/request-security-edition/", import.meta.url);
@@ -189,7 +191,7 @@ test("waitForSigningPromiseOrAbort：正常完成照常返回，请求先取消�
 
 // ---------- 2. 还原校验（依赖本机发行包；字面量比对工具在 requestSecurityEditionLiterals.mjs） ----------
 
-test("客户端签名三段切片与官方 4.0.0 发行包逐字面量对得上", async (t) => {
+test(`客户端签名三段切片与官方 ${OFFICIAL_BASELINE} 发行包逐字面量对得上`, async (t) => {
   const official = readOfficialCli();
   if (!official) return t.skip("官方发行包不在本机");
   assert.equal(sha256(official), OFFICIAL_CLI_SHA256);
@@ -203,8 +205,8 @@ test("客户端签名三段切片与官方 4.0.0 发行包逐字面量对得上"
   // 箭头函数的 __name 注解（首参不是标识符，去注解的正则不吃）会留下名字字面量，属产物形态差异。
   const arrowAnnotations = ["decode", "onAbort", "cleanup", "observer", "clearHandshake", "createExecution"];
 
-  // shared：凭证与请求侧辅助函数。
-  const helperSlice = sliceBetween(code, "function cBr(e){", 'r(Mgn,"asRecord")});', "client-signing helpers");
+  // shared：凭证与请求侧辅助函数。切片从第一个函数的定义头起到模块末尾的注解块，带上夹在中间的模块常量。
+  const helperSlice = sliceByAnnotations(code, "parseClientSigningCredential", "asRecord", "client-signing helpers");
   const helperSource = read(editionDir, "client-signing.ts");
   const helperNames = new Set(nameAnnotations(helperSlice).filter((name) => !arrowAnnotations.includes(name)));
   assert.deepEqual(helperNames, exportedNames([helperSource]));
@@ -214,12 +216,12 @@ test("客户端签名三段切片与官方 4.0.0 发行包逐字面量对得上"
   );
 
   // CLI adapters：加密原语、签名器、观测存储与入口。
-  const cliSlice = sliceBetween(code, "async function s0o(e,t){", 'r(Wpa,"readHeader")});', "cli signing");
+  const cliSlice = sliceByAnnotations(code, "createHandshakeSignature", "readHeader", "cli signing");
   const cliSources = ["client-request-signing-v4-crypto.ts", "client-request-signing-v4.ts", "request-observation-store.ts", "index.ts"].map(
     (file) => read(new URL("adapters/src/model/request-security-edition/", cliEditionDir), file),
   );
-  // readHeader 是入口模块的模块内函数（有原版名注解，不导出）。
-  assert.deepEqual(new Set(namesOf(cliSlice)), new Set([...exportedNames(cliSources), "readHeader"]));
+  // readHeader 与 toMissingApiKeyError 是入口模块的模块内函数（有原版名注解，不导出）。
+  assert.deepEqual(new Set(namesOf(cliSlice)), new Set([...exportedNames(cliSources), "readHeader", "toMissingApiKeyError"]));
   assert.deepEqual(
     missingBundleLiterals({
       bundle: cliSlice,
@@ -229,8 +231,8 @@ test("客户端签名三段切片与官方 4.0.0 发行包逐字面量对得上"
     { strings: [], numbers: [], regexes: [] },
   );
 
-  // CLI telemetry：观测写入。
-  const telemetrySlice = sliceBetween(code, "function wmi(e,t){", 'r(wmi,"recordRequestObservation")', "telemetry");
+  // CLI telemetry：观测写入（单个函数：从它的定义头到它的注解）。
+  const telemetrySlice = sliceByAnnotations(code, "recordRequestObservation", "recordRequestObservation", "telemetry");
   const telemetrySource = read(new URL("telemetry/src/request-security-edition/", cliEditionDir), "index.ts");
   assert.deepEqual(new Set(nameAnnotations(telemetrySlice)), new Set(["recordRequestObservation"]));
   assert.deepEqual(

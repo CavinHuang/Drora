@@ -35,7 +35,7 @@ test("B1 官方参照物缺失时必须非零，显式路径失效不回退", as
   assert.deepEqual(await resolveAddonPaths(dir, options), { orig, rebuilt });
 
   const defaults = {
-    orig: join(dir, "baseline", "official-4.0.0-win-x64.node"),
+    orig: join(dir, "baseline", "official-4.2.0-win-x64.node"),
     rebuilt: join(dir, "out", "x64", "Release", "ax_native_win.node"),
   };
   for (const file of Object.values(defaults)) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // macOS Helper 动态对照（wire 层，spec：specs/mac-cua-helper-app-alignment.md §四.3 动态段）。
 //
-// 官方 4.0.0 Helper SEA 的 peer 门只放行 Team 8A5X4JJ39T 签名、且责任进程同样签名的对端——未签名的测试
+// 官方 4.2.0 Helper SEA 的 peer 门只放行 Team 8A5X4JJ39T 签名、且责任进程同样签名的对端——未签名的测试
 // 进程无法质询它（发行形态硬边界，不是本仓能对齐的）。所以动态段分两段：
 //   A. 启动门对照（两侧都跑）：官方 Helper 与本仓 Helper 用同一条产品发射向量拉起（--launcher-pid 1），
 //      比对退出码、stderr 文案与 --exit-log JSONL 管道形态（品牌词归一）。
@@ -19,7 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { extractOfficialPayload, splitModules } from "./parity-helper-js.mjs";
-import { OFFICIAL_400, classifyOfficialFile, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
+import { OFFICIAL_REFERENCE, classifyOfficialFile, resolveOfficialReference } from "../../zcode-cua/tools/official-reference.mjs";
 
 import { isReadOnlyBrokerMethod } from "../../zcode-cua/broker.js";
 import { claimReportDir, coverageSummary, fullCoverage } from "../native/reverse/parity/parity-coverage.mjs";
@@ -38,7 +38,7 @@ const MAC_HELPER_EXE = /\/Contents\/MacOS\/[^/]+$/u;
 function defaultOfficialApp() {
   const reference = resolveOfficialReference("macHelper");
   if (reference.status === "pinned" && MAC_HELPER_EXE.test(reference.path)) return reference.path.replace(MAC_HELPER_EXE, "");
-  return OFFICIAL_400.macHelper.bundled.replace(MAC_HELPER_EXE, "");
+  return OFFICIAL_REFERENCE.macHelper.bundled.replace(MAC_HELPER_EXE, "");
 }
 const OFFICIAL_APP = opt("--official", defaultOfficialApp());
 const OURS_APP = opt("--ours", join(packageRoot, "dist-cua-helper/Drora Computer Use.app"));
@@ -192,7 +192,7 @@ export const parseReply = (s) => {
   }
 };
 
-// D4 期望表：官方 4.0.0 Helper SEA 对空参 {} 的处理（macOS Helper）。只发送这些空参请求——它们在官方实现里
+// D4 期望表：官方 4.2.0 Helper SEA 对空参 {} 的处理（macOS Helper）。只发送这些空参请求——它们在官方实现里
 // 都在任何输入派发之前结束。表是逐方法取证后写下的显式期望；每条的前提片段由 verifyEmptyParamEvidence 在运行时
 // 到官方 SEA 里核对，任何一条对不上即判「证据失效」并中止——不拿过期的期望去测我方。
 // 取证要点（官方 SEA 原文）：
@@ -345,9 +345,9 @@ export function binaryIdentity(file) {
   return { path, sha256: createHash("sha256").update(readFileSync(path)).digest("hex") };
 }
 
-// 官方 Helper 必须是登记的官方 4.0.0 那一份（登记表 packages/zcode-cua/tools/official-reference.mjs）：
+// 官方 Helper 必须是登记的官方 4.2.0 那一份（登记表 packages/zcode-cua/tools/official-reference.mjs）：
 // 缺省的随包位置会随官方自动升级漂移（2026-12-07 本机已到 4.2.0），对着别的版本出的 MATCH / DIFF
-// 都不是对 4.0.0 的结论。修复前只把官方件哈希记进报告、不核对。
+// 都不是对 4.2.0 的结论。修复前只把官方件哈希记进报告、不核对。
 export function assertPinnedOfficial(exe) {
   const reference = classifyOfficialFile("macHelper", exe);
   if (reference.status !== "pinned") throw new Error(`官方参照不可用——${reference.problem}`);
@@ -440,7 +440,7 @@ async function runProbes(report, workDir) {
     }
   }
   if (!report.binaries.official.sha256 || !report.binaries.ours.sha256) return;
-  // 不是登记的官方 4.0.0 那一份 → 抛错（报告记 error、退出码非零），不拿它出结论。
+  // 不是登记的官方 4.2.0 那一份 → 抛错（报告记 error、退出码非零），不拿它出结论。
   assertPinnedOfficial(report.binaries.official.path);
   report.binaries.official.pinned = true;
   const officialExe = report.binaries.official.path;

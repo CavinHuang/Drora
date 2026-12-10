@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 官方参照契约：把「从官方 4.0.0 二进制解析出的事实」落成可入库的 JSON，供 align-4.0.0 逐项比对。
-// 背景：官方 x64 参照件在仓内（native/reverse/baseline/official-4.0.0-win-x64.node），官方 arm64 件不在
+// 官方参照契约：把「从官方 4.2.0 二进制解析出的事实」落成可入库的 JSON，供 align-4.2.0 逐项比对。
+// 背景：官方 x64 参照件在仓内（native/reverse/baseline/official-4.2.0-win-x64.node），官方 arm64 件不在
 //（计划 v2.2 只要求登记其哈希）。没有二进制的环境（CI 的 arm64 交叉轨）要跑同一套比对，只能用从
 // 该哈希钉死的官方件导出的事实——即本契约。
 // 口径：
@@ -57,7 +57,7 @@ const sortedImports = (imports) =>
   );
 
 export function defaultContractPath(packageRoot, arch) {
-  return path.join(packageRoot, "native/reverse/baseline", `official-4.0.0-win-${arch}.contract.json`);
+  return path.join(packageRoot, "native/reverse/baseline", `official-4.2.0-win-${arch}.contract.json`);
 }
 
 // 从官方二进制的解析结果生成契约。sourceFile / provenance 用逻辑名，不写本机绝对路径。
@@ -181,7 +181,7 @@ export function loadContract(file) {
 
 // 「契约 ≡ 二进制」：用同一解析器从二进制重新生成一份契约，逐字段比对事实。
 // sourceMatches 单独给出：二进制是否就是契约登记的那份官方件（sha256 与大小都相同）。
-// 事实相同而哈希不同，说明参照件换成了另一版官方件——对 align-4.0.0 而言同样不可接受，由调用方分别判定。
+// 事实相同而哈希不同，说明参照件换成了另一版官方件——对 align-4.2.0 而言同样不可接受，由调用方分别判定。
 export function verifyContractAgainstBinary(contract, pe) {
   const regenerated = buildContract(pe, {
     arch: contract.arch,
@@ -196,7 +196,7 @@ export function verifyContractAgainstBinary(contract, pe) {
   return { ok: differences.length === 0, differences, sourceMatches };
 }
 
-// 把契约转成与 parsePe32Plus 结果同形的视图，使 evaluatePeBaseline / evaluateAlign400Checks
+// 把契约转成与 parsePe32Plus 结果同形的视图，使 evaluatePeBaseline / evaluateAlign420Checks
 // 不必区分「参照是二进制还是契约」。
 export function contractView(contract) {
   const toMap = (table) =>
@@ -292,9 +292,9 @@ async function main() {
   }
   const contract = buildContract(pe, {
     arch: opts.arch,
-    sourceFile: `official-4.0.0-win-${opts.arch}.node`,
+    sourceFile: `official-4.2.0-win-${opts.arch}.node`,
     provenance:
-      "ZCode 4.0.0 Windows 安装包 resources/tools/cua-helper/build/Release/ax_native.node（由 check-win-pe-contract.mjs 从该二进制解析导出）",
+      "ZCode 4.2.0 Windows 安装包 resources/tools/cua-helper/build/Release/ax_native.node（由 check-win-pe-contract.mjs 从该二进制解析导出）",
   });
   validateContract(contract);
   const out = path.resolve(opts.out);

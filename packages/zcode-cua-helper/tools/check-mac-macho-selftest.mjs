@@ -5,7 +5,7 @@
 // 这样 strict 红线在底件上通过，随后每个变异体各改回一处，必须恰好由针对它的检查拦下。
 // 我方件真修好之后这两个补丁自动变成空操作，自检不需要跟着改。
 // 对照：PC = 阳性（必须全过），NC = 阴性（必须在指定项上红，即当前已知的与官方不一致项）。
-// 依赖本机官方 4.0.0 mac addon 的对照是可选的：没有时单列为未执行，严格模式下判失败。
+// 依赖本机官方 4.2.0 mac addon 的对照是可选的：没有时单列为未执行，严格模式下判失败。
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -211,8 +211,8 @@ export const mutators = {
   },
 };
 
-// 官方 4.0.0 mac addon：本机有才跑的对照。查找与钉版核对都走登记表（../../zcode-cua/tools/official-reference.mjs）：
-//   显式指定（CUA_OFFICIAL_400_MAC_ADDON）却不存在 → 配置错误，解析器直接抛错，不回落、不跳过；
+// 官方 4.2.0 mac addon：本机有才跑的对照。查找与钉版核对都走登记表（../../zcode-cua/tools/official-reference.mjs）：
+//   显式指定（CUA_OFFICIAL_MAC_ADDON）却不存在 → 配置错误，解析器直接抛错，不回落、不跳过；
 //   未指定时先看持久参照目录、再看随包位置，两处都没有 → 记为未执行；
 //   路径上放着别的文件（哈希不是登记的那一个）→ 判失败，不拿来当官方件用。
 function findOfficialBinary() {
@@ -225,7 +225,7 @@ function findOfficialBinary() {
 export function runMachOSelfTest({ parseMachO64, evaluateMachO, loadContract }) {
   const pkgRoot = path.resolve(path.dirname(import.meta.filename), "..");
   const ours = fs.readFileSync(path.join(pkgRoot, "native/ax_native_mac.node"));
-  const contract = loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.0.0-mac.contract.json"));
+  const contract = loadContract(path.join(pkgRoot, "native/reverse/baseline/official-4.2.0-mac.contract.json"));
   const clean = makeCleanBase(ours);
   const strict = (o = {}) => ({ strict: true, ...o });
   const selfRef = (buf) => ({ officialMacho: parseMachO64({ filePath: "<self-test:base>", buf }) });
@@ -289,7 +289,7 @@ export function runMachOSelfTest({ parseMachO64, evaluateMachO, loadContract }) 
     },
     {
       // 官方件以自身为二进制参照：契约一致性、来源同一与全部比对项都必须成立。
-      name: "PC2_official_4_0_0_strict_all_pass",
+      name: "PC2_official_strict_all_pass",
       kind: "positive-control",
       skipReason: official.skipReason,
       base: official.buf,

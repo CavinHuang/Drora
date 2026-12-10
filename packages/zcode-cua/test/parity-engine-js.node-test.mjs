@@ -160,9 +160,50 @@ test("compare：同名声明按 CUA 段优先配对；R1 来源的声明只记�
   assert.deepEqual(onlyOurs.map((u) => u.name), ["onlyOurs"]);
 });
 
-test("cuaSliceRange：以 ZCODE_PLUGIN_ID 常量与 createCanonicalCuaHelperInstaller 注解为 CUA 宿主段锚点", () => {
-  const pretty = 'var a=1;\nvar SN = "ZCODE_PLUGIN_ID";\nfunction x(){}\ni(Ab, "createCanonicalCuaHelperInstaller");\nvar z=2;';
+test("cuaSliceRange：锚点取 ZCODE_PLUGIN_ID 字面量与 createCuaPipSessionService 注解，不取压缩后的变量名", () => {
+  // 官方 4.2.0 的真实形态：变量名是压缩产物（l0 / a7），锚点只认字面量与注解名。
+  const pretty = [
+    "var a=1;",
+    'var l0 = "ZCODE_PLUGIN_ID", yw = "computer-use@zcode-plugins-official";',
+    "function a7() {}",
+    'i(a7, "createCuaPipSessionService");',
+    "var z=2;",
+  ].join("\n");
   const r = cuaSliceRange(pretty);
   assert.ok(r.start > 0 && r.end > r.start);
-  assert.throws(() => cuaSliceRange("var nothing=1;"), /锚点/);
+  assert.equal(pretty.slice(r.start, r.start + r3.CUA_SLICE_START.length), r3.CUA_SLICE_START);
+  // 终点是注解语句的起点：终点的函数声明在它之前，落在切片内。
+  assert.equal(pretty.slice(r.end), 'i(a7, "createCuaPipSessionService");\nvar z=2;');
+  // 起点必须恰好一次；终点缺失或落在起点之前都直接抛错。
+  assert.throws(() => cuaSliceRange("var nothing=1;"), /起点锚[\s\S]*应恰好出现一次，实际 0 次/u);
+  assert.throws(() => cuaSliceRange(`${pretty}\nvar again = "ZCODE_PLUGIN_ID";`), /应恰好出现一次，实际 2 次/u);
+  assert.throws(() => cuaSliceRange('var l0 = "ZCODE_PLUGIN_ID";'), /找不到 CUA 宿主段终点锚/u);
+  assert.throws(
+    () => cuaSliceRange('i(a7, "createCuaPipSessionService");\nvar l0 = "ZCODE_PLUGIN_ID";'),
+    /找不到 CUA 宿主段终点锚/u,
+  );
+});
+
+test("afterSliceProblems：终点之后不得再出现与本仓同名的声明（豁免的通用名除外），且第一条必须是登记的那一条", () => {
+  const unit = (name, pos) => ({ name, pos, line: pos });
+  const range = { start: 0, end: 100 };
+  const ourNames = new Set(["verifyCuaHelperBundle", "readString", "readJsonObject", "formatErrorMessage"]);
+  const clean = [unit("projectSelectionId", 200), unit("readString", 300), unit("readJsonObject", 400), unit("formatErrorMessage", 500)];
+  assert.deepEqual(r3.afterSliceProblems(clean, range, ourNames), []);
+  // 段外出现了未豁免的同名声明：有官方模块落到了终点锚之外，ONLY-IN-OFFICIAL 会少报。
+  assert.deepEqual(
+    r3.afterSliceProblems([unit("projectSelectionId", 200), unit("verifyCuaHelperBundle", 300)], range, ourNames),
+    ["切片之后出现与本仓声明同名的官方声明：verifyCuaHelperBundle（R3 pretty 行 300）"],
+  );
+  // 第一条不是登记的那一条：有东西插到了段尾与它之间。
+  assert.deepEqual(r3.afterSliceProblems([unit("someNewCuaModule", 200), ...clean], range, ourNames), [
+    "切片之后的第一条声明是 someNewCuaModule（R3 pretty 行 200），不是登记的 projectSelectionId",
+  ]);
+  assert.deepEqual(r3.afterSliceProblems([], range, ourNames), [
+    "切片之后的第一条声明是 （无），不是登记的 projectSelectionId",
+  ]);
+  // 切片内的同名声明不归这道绊线管（由 compare 按段内优先配对）。
+  assert.deepEqual(r3.afterSliceProblems([unit("verifyCuaHelperBundle", 50), ...clean], range, ourNames), []);
+  // 豁免表只收通用名：表里每一条都必须真是本仓的声明名，否则等于给未来的同名留后门。
+  for (const name of Object.keys(r3.AFTER_SLICE_NAME_EXEMPT)) assert.ok(ourNames.has(name), name);
 });

@@ -640,6 +640,7 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
    - Mach-O 门禁自检 18/18（变异体 14、对照 4）；Helper 包与引擎包的 S1 回归见 win32 规格 §14.1 第 8 条。
    - `verify-mac-alignment.mjs --static-only`：pass 7／fail 1／skipped 1，退出码 1。**失败段是 `macho-baseline`——我方 `native/ax_native_mac.node`（1,053,752 B）对官方 4.2.0（1,088,928 B）`--strict` 9/14**：泄漏 127 个 `_OBJC_IVAR_$_` 导出；`ScreenCaptureKit` 强链接；dylib 强弱集合不同（官方的强链 `Cocoa`／`Security`／`QuartzCore` 我方缺，我方多一条强链 `ScreenCaptureKit`，弱链缺 1）；外部定义符号 291 对 152（多 151、缺 12，类名 `Drora*` 对官方 `ZCode*`／`Zc*`）；节序列 6 处不同。官方 4.2.0 自参照 14/14。同样 5 项对官方 4.0.0、4.1.2 的件也红（同日实测），所以这是重钉之前就有的二进制表面差异，重钉不改变它，也不因重钉写成通过；登记在台账 110。
    - **未执行**：真机矩阵、wire 本体、L2 E2E（会占用本机键鼠，须用户在场）。
+9. **`hidIdleSecAsync` 的用例（`parity-idle-watch.test.mjs`，2026-12-12，台账 114 返修）**：这个文件在 Helper 包的 `test` 脚本里，而那个脚本在 CI 的 Windows x64 作业里也执行。读操作可注入（`hidIdleSecAsync(run)`），「读进行期间事件循环不被堵」由一条注入可控挂起异步读的用例验证，两个平台都执行、不靠真实耗时；真读 `ioreg` 的时序用例只在 macOS 跑，其它平台用 `t.skip` 显式跳过，macOS 上 ioreg 不足 6 ms 时也显式跳过。读真实 `ioreg` 的用例在 macOS 要求读数有限且非负，没有 `ioreg` 的平台要求返回 NaN（`userPresent` 对 NaN 按用户在场处理）。
 
 ## 十一、对照基线改向官方 4.2.0（2026-12-10，分歧台账 110）
 

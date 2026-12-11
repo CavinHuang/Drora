@@ -183,16 +183,46 @@ test("parseHidIdleSec：ioreg 输出里取 HIDIdleTime 纳秒转秒；取不到�
 test("hidIdleSecAsync：与同步读解析同一条路径（macOS 读真实 ioreg 得到非负秒数；没有 ioreg 的平台返回 NaN，即 fail-closed 的输入；只读不投事件）", async () => {
   // 修复原因（2026-12-11，台账 114）：这条用例原先无条件断言读数有限，而读数来自 macOS 的 ioreg。它是台账 107（S1）
   // 加进 Helper 包 test 脚本的，而该脚本在 CI 的「Win32 addon rebuild + parity (x64)」作业里也执行——没有 ioreg 的
-  // 平台上读数按实现就是 NaN（parity-engine.mjs 的 hidIdleSecAsync 捕获异常后返回 NaN，userPresent 对 NaN 按
-  // 「用户在场」处理）。改成按平台断言两边的契约、不跳过：macOS 仍要求真实读数，其它平台要求如实返回 NaN。
+  // 平台上 ioreg 启动失败、被 hidIdleSecAsync 捕获后返回 NaN（实现里没有按平台的分支，NaN 就是从这条失败路径来的；
+  // userPresent 对 NaN 按「用户在场」处理）。改成按平台断言两边的契约、不跳过：macOS 仍要求真实读数，其它平台要求
+  // 如实返回 NaN。
   const a = await hidIdleSecAsync();
   if (process.platform === "darwin") assert.ok(Number.isFinite(a) && a >= 0);
   else assert.ok(Number.isNaN(a), `没有 ioreg 的平台上 hidIdleSecAsync 应当返回 NaN，实际是 ${a}`);
 });
-test("hidIdleSecAsync：读进行期间事件循环不被堵（5ms 定时器先于读返回；机器上 ioreg 不足 6ms 时没有分辨力，跳过）", async () => {
+test("hidIdleSecAsync：读进行期间事件循环不被堵（注入一个挂起的异步读：读没返回之前定时器照常触发；两个平台都成立，不靠真实耗时）", async () => {
+  // 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：这条性质原先只用真实 ioreg 验——第一次读不到 6ms 就
+  // 直接 return，Node 计为通过而时序断言根本没执行；失败那次的 Windows 日志里它 5.17ms 就「通过」了，离 6ms 的门槛
+  // 不到 1ms。一旦超过 6ms，在没有 ioreg 的平台上读约 5ms 就失败返回，又会被时序误判。改成注入可控的读：结论只取决于
+  // 事件循环的语义，与机器快慢、有没有 ioreg 无关。
+  let release;
+  let markStarted;
+  let settled = false;
+  const readStarted = new Promise((r) => { markStarted = r; });
+  const pending = hidIdleSecAsync(() => {
+    markStarted();
+    return new Promise((r) => { release = r; });
+  }).finally(() => { settled = true; });
+  await readStarted;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(settled, false, "读还挂着：读进行期间事件循环必须照常运转（定时器到期时读仍未返回）");
+  release({ stdout: '"HIDIdleTime" = 1500000000, "IOClass" = "IOHIDSystem"' });
+  assert.equal(await pending, 1.5);
+  // 读失败（没有 ioreg 的平台上 execFile 启动失败走的就是这条路径）→ NaN，即 fail-closed 的输入
+  assert.ok(Number.isNaN(await hidIdleSecAsync(() => Promise.reject(new Error("spawn ioreg ENOENT")))));
+});
+test("hidIdleSecAsync：真实 ioreg 读进行期间 5ms 定时器先于读返回（只在 macOS 跑真读；其它平台、ioreg 不足 6ms 的机器显式跳过）", async (ctx) => {
+  if (process.platform !== "darwin") {
+    ctx.skip(`没有 ioreg 的平台（当前 ${process.platform}）不跑真读时序断言；事件循环不被堵的性质由上一条注入用例覆盖`);
+    return;
+  }
   const t0 = Date.now();
   await hidIdleSecAsync();
-  if (Date.now() - t0 < 6) return;
+  if (Date.now() - t0 < 6) {
+    // 修复原因（2026-12-12，台账 114 返修）：原先这里直接 return，Node 计为通过而下面的断言没执行。显式跳过，计入覆盖缺口。
+    ctx.skip("本机 ioreg 读耗不足 6ms，5ms 定时器没有分辨力");
+    return;
+  }
   const order = [];
   const read = hidIdleSecAsync().then(() => order.push("read"));
   const timer = new Promise((r) => setTimeout(() => { order.push("timer"); r(); }, 5));

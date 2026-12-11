@@ -8,6 +8,7 @@ import {
   CUA_HELPER_RUNTIME_PACKAGE_NAME,
   CUA_PACKAGED_MANIFEST_PACKAGE_NAME,
 } from "@drora/shared/cua-runtime-artifact-identity";
+import { isSymlinkHostLimit } from "./helpers/symlinkHostLimit.mjs";
 import {
   finalizePackagedWindowsCuaHelper,
   prepareWindowsCuaHelperAssets,
@@ -512,9 +513,12 @@ test("an addon reached through an intermediate directory symlink outside the sou
       join(outsideRoot, "ax_native.node"),
       createPeAddonFixture(PE_MACHINE_BY_ARCH.arm64, "arm64-outside"),
     );
+    // 修复原因（2026-12-12，台账 114 返修）：原先任何创建错误都跳过，夹具自身坏了也会跳过；现在只有宿主限制
+    // （权限、文件系统不支持）才跳过，其余错误原样抛出。
     try {
       await symlink(outsideRoot, join(runtimeRoot, "build/Release/win32-arm64"), "dir");
-    } catch {
+    } catch (error) {
+      if (!isSymlinkHostLimit(error)) throw error;
       t.skip("host cannot create directory symlinks");
       return;
     }

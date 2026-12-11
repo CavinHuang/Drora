@@ -45,12 +45,25 @@ export function expectedBoolean(orig, rebuilt, expected) {
   return typeof expected === "boolean" && orig === expected && rebuilt === expected;
 }
 
+// CI runner 自身的辅助进程会在两次枚举之间进出（W6 2026-11-15，CI run 43685502935：orig 与 rest 两次枚举之间，
+// hosted-compute-agent 恰好在一侧消失），不是 addon 的能力差。能力套件与输入×输出矩阵共用这一条模式：命中的条目
+// 从两侧集合里都摘掉再比，其余差维持恒等要求。按应用条目的可执行路径匹配。
+export const CI_RUNNER_NOISE_PATTERN =
+  /github[\\/]hostedcomputeagent|github-actions|[\\/]runneradmin[\\/]|[\\/]actions-runner[\\/]|runner\.(worker|service|listener)\.exe/i;
+
+// 夹具检查的三种结局：两侧都有夹具就比较；两侧都没有记 SKIP（覆盖缺口，严格模式下非零退出）；只有一侧没有判 DIFF。
+// 只缺一侧不是「夹具不可得」而是两侧行为不一致——桌面是两侧共用的，同一时刻同一坐标一侧取到元素、另一侧取不到，
+// 或者一侧枚举得到窗口而另一侧枚举不到。
+// 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：此前任一侧缺夹具都记 SKIP，而 CI 的能力套件按默认模式
+// 运行、SKIP 不计退出码——官方在同一坐标取到元素、我方返回 null 或 axError 时，4 条元素对齐检查全部记 SKIP，作业照样
+// 退出 0。改写成显式 SKIP 之前的旧入口（if (ea && eb) 之外的键集合比较）对这种情形是判红的。
 export function fixtureChecks(orig, rebuilt, checks) {
+  const missing = [orig == null && "官方", rebuilt == null && "我方"].filter(Boolean);
   return Object.entries(checks).map(([name, compare]) => {
-    if (orig != null && rebuilt != null)
-      return { name, status: compare(orig, rebuilt) ? "MATCH" : "DIFF" };
-    const missing = [orig == null && "官方", rebuilt == null && "我方"].filter(Boolean).join(" / ");
-    return { name, status: "SKIP", detail: `${missing} 夹具不可得` };
+    if (!missing.length) return { name, status: compare(orig, rebuilt) ? "MATCH" : "DIFF" };
+    return missing.length === 2
+      ? { name, status: "SKIP", detail: "官方 / 我方 夹具不可得" }
+      : { name, status: "DIFF", detail: `只有${missing[0]}一侧夹具不可得（两侧行为不一致）` };
   });
 }
 
@@ -71,11 +84,13 @@ export function summarizeChecks(rows, strict) {
 // 目录大小——与目录同处维护，工具自检与统一验收器的证据门共用这一个出处。
 //（S1 返修：验收器此前把 57 / 39 写死在另一个文件里，目录一变就对不上。）
 // 口径（逐行清点 parity-native.mjs 的 compare）：
-//   30 个单次检查 + 18 个非法调用校验 + UIPI 模式行 + 2 个 readElement 回环行 + 6 个夹具行；
+//   31 个单次检查 + 18 个非法调用校验 + UIPI 模式行 + 2 个 readElement 回环行 + 6 个夹具行；
 //   UIPI 模式行：默认 self / bogus 共 2 行，high 另加 explorer / pid 4，medium 另加 High IL target。
+//   31 里有 1 行是 elementAtPoint(10,10) 的「结果种类」（元素／带错误码的 axError／null），
+//   2026-12-12 加（台账 114 返修）：两侧都带 axError 而错误码不同，原先会落进夹具行的 SKIP。
 // 写路径全量：完整路径 42 行；夹具缺失的分支以 SKIP 行占位、行数不变，
 // 只有「记事本靶窗始终未出现」会提前返回 1 行。
-export const READ_ONLY_CATALOG_SIZE = Object.freeze({ default: 58, high: 60, medium: 59 });
+export const READ_ONLY_CATALOG_SIZE = Object.freeze({ default: 59, high: 61, medium: 60 });
 export const FULL_CATALOG_SIZE = 42;
 
 export function uipiCatalogKey(env = process.env) {

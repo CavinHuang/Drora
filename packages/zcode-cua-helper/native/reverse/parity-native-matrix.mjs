@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { isDeepStrictEqual, promisify } from "node:util";
-import { resolveAddonPaths, workerLaunch } from "./parity/win-parity-isolated-results.mjs";
+import {
+  CI_RUNNER_NOISE_PATTERN,
+  resolveAddonPaths,
+  workerLaunch,
+} from "./parity/win-parity-isolated-results.mjs";
 
 const runFile = promisify(execFile);
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -87,12 +91,21 @@ function compareWindowLists(a, b) {
   });
 }
 
+// 应用列表的投影：[pid, bundle_id, aumid, 键集合]，排序后比较。
+// 修复原因（2026-12-12，台账 114 返修）：两个探针是串行跑的两个进程，CI runner 自身的辅助进程会在两次枚举之间
+// 进出（能力套件的源码里记着这类事故，run 43685502935），原先这里要求投影完全相等，会把 runner 进程的进出判成
+// DIFF。runner 噪声条目（CI_RUNNER_NOISE_PATTERN，按可执行路径匹配，与能力套件同一条常量）先从两侧摘掉再比；
+// 其余条目维持恒等要求，信号不放松。
+const appProjection = (rows) =>
+  rows
+    .filter((v) => !CI_RUNNER_NOISE_PATTERN.test(String(v.bundle_id ?? "")))
+    .map((v) => JSON.stringify([v.pid, v.bundle_id, v.aumid, keys(v)]))
+    .sort();
+
 function compareAppLists(a, b) {
   if (a === null || b === null) return a === b; // 非交互会话启动态门禁。
   if (![a, b].every((rows) => Array.isArray(rows) && rows.every(app))) return false;
-  const project = (rows) =>
-    rows.map((v) => JSON.stringify([v.pid, v.bundle_id, v.aumid, keys(v)])).sort();
-  return isDeepStrictEqual(project(a), project(b));
+  return isDeepStrictEqual(appProjection(a), appProjection(b));
 }
 
 function compareElement(a, b) {
@@ -162,6 +175,48 @@ export function compareMatrixCell(fn, orig, rebuilt) {
   }
 }
 
+// DIFF 行的明细，只为归因服务，不参与判定：应用列表给出两侧各自多出的条目，其它格给出两侧原值。
+// 修复原因（2026-12-12，台账 114 返修）：原先只打印「DIFF <导出><实参>」，会话没有可用桌面时两侧 cursorPoint
+// 都是 null 这类环境问题，看上去和 addon 不一致是同一种红。
+function cellDiffDetail(fn, orig, rebuilt) {
+  if (![orig, rebuilt].every((cell) => object(cell) && typeof cell.value === "string")) return "";
+  let a;
+  let b;
+  try {
+    a = JSON.parse(orig.value);
+    b = JSON.parse(rebuilt.value);
+  } catch {
+    return "原值不是合法 JSON";
+  }
+  // 明细里的列表直接拼成「[a, b, …共 N 项]」，不走 JSON（路径里的反斜杠会被翻倍，不好读）。
+  const clip = (list) =>
+    `[${(list.length > 5 ? [...list.slice(0, 5), `…共 ${list.length} 项`] : list).join(", ")}]`;
+  if (fn === "listApplications" && Array.isArray(a) && Array.isArray(b)) {
+    const pa = appProjection(a);
+    const pb = appProjection(b);
+    const inB = new Set(pb);
+    const inA = new Set(pa);
+    // 投影是排序比较用的 JSON 串，明细里还原成「pid:可执行路径」。同一个进程两侧行字段不同时，它会同时出现在
+    // 两侧的「多出」里，单独点明。
+    const readable = (projection) =>
+      projection.map((x) => {
+        const [pid, bundleId] = JSON.parse(x);
+        return `${pid}:${bundleId}`;
+      });
+    const onlyOrig = readable(pa.filter((x) => !inB.has(x)));
+    const onlyRebuilt = readable(pb.filter((x) => !inA.has(x)));
+    const inOrig = new Set(onlyOrig);
+    const fieldDiff = [...new Set(onlyRebuilt.filter((key) => inOrig.has(key)))];
+    return (
+      `仅官方=${clip(onlyOrig)} 仅我方=${clip(onlyRebuilt)}` +
+      (fieldDiff.length ? `；同一进程两侧行字段不同=${clip(fieldDiff)}` : "") +
+      "（已去掉 runner 噪声）"
+    );
+  }
+  const brief = (value) => (value.length > 160 ? `${value.slice(0, 160)}…` : value);
+  return `orig=${brief(orig.value)} rest=${brief(rebuilt.value)}`;
+}
+
 export function compareMatrixReports(orig, rebuilt, catalog) {
   if (![orig, rebuilt].every(object)) throw new Error("矩阵报告格式错误");
   let cells = 0;
@@ -186,7 +241,11 @@ export function compareMatrixReports(orig, rebuilt, catalog) {
         !b.includes(args) ||
         !compareMatrixCell(fn, orig[fn]?.[args], rebuilt[fn]?.[args])
       )
-        diffs.push({ fn, args });
+        diffs.push({
+          fn,
+          args,
+          detail: cellDiffDetail(fn, orig[fn]?.[args], rebuilt[fn]?.[args]),
+        });
     }
     if (!declared.size && !observed.size) diffs.push({ fn, args: "<未声明的导出>" });
     if (
@@ -229,7 +288,8 @@ async function main() {
     const orig = await run("orig");
     const rebuilt = await run("rebuilt");
     const { cells, expected, diffs, exitCode } = compareMatrixReports(orig, rebuilt, catalog);
-    for (const { fn, args } of diffs) console.log(`DIFF ${fn}${args}`);
+    for (const { fn, args, detail } of diffs)
+      console.log(`DIFF ${fn}${args}${detail ? `  → ${detail}` : ""}`);
     console.log(
       `\n输入×输出矩阵（${exitCode ? "失败" : "通过"}） (${cells} 格, 目录 ${expected} 格, 结构差异 ${diffs.length})`,
     );

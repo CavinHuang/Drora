@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { CUA_HELPER_RUNTIME_PACKAGE_NAME } from "@drora/shared/cua-runtime-artifact-identity";
+import { isSymlinkHostLimit } from "./helpers/symlinkHostLimit.mjs";
 
 import {
   resolveWindowsCuaRuntime,
@@ -94,14 +95,25 @@ function writeDevRuntimeFixture(root, windows, addons = [X64_ADDON]) {
 
 // 祖先符号链接回归夹具：Windows 无开发者模式/管理员权限时创建符号链接会失败，
 // 此时显式 skip（不静默弱化断言）；macOS/Linux 及具备权限的 Windows 均执行。
+// 修复原因（2026-12-12，台账 114 返修）：原先任何创建错误都返回 false、被当成「宿主建不了」而跳过；
+// 现在只有宿主限制才算（isSymlinkHostLimit），其余错误原样抛出，让用例失败。
 function trySymlinkSync(target, path) {
   try {
     symlinkSync(target, path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isSymlinkHostLimit(error)) return false;
+    throw error;
   }
 }
+
+test("符号链接夹具：只有宿主限制才算「建不了」，夹具自身的错误必须抛出", () => {
+  const withCode = (code) => Object.assign(new Error("symlink failed"), { code });
+  for (const code of ["EPERM", "EACCES", "ENOTSUP", "UNKNOWN"])
+    assert.equal(isSymlinkHostLimit(withCode(code)), true, code);
+  for (const error of [withCode("ENOENT"), withCode("EEXIST"), new Error("symlink failed"), undefined, null])
+    assert.equal(isSymlinkHostLimit(error), false, String(error));
+});
 
 // manifest 里的相对路径是正斜杠；Windows join 出的是反斜杠路径，endsWith 逐字比较
 // 会恒假（分叉原版断言只在 POSIX 成立，Windows 本地跑必挂）。按段比较与分隔符无关。

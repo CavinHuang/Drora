@@ -52,9 +52,12 @@ const execFileAsync = promisify(execFile);
 // 事件循环堵住 ~30ms，恰好落在这段窗口里的宿主回包要晚 ≤30ms 才被看到——用例里以回包为起点的采样点整体后移，
 // move-glide-sequence 的 40/120/300ms 采样因此被判成差两拍（官方十次观测都没撞上、我方四次里撞了三次，
 // 纯属 setInterval 相位）。用例门口的同步读保留（两例之间，不影响计时）。
-export async function hidIdleSecAsync() {
+// run 是执行命令的异步函数，默认 execFile；空闲时钟监视器不传。留出注入口是为了用例：要验证的是「读进行期间事件
+// 循环不被堵」，靠真实 ioreg 的耗时来验只在读足够慢时才有分辨力（2026-12-12，台账 114 返修，用例见
+// parity-idle-watch.test.mjs）。
+export async function hidIdleSecAsync(run = execFileAsync) {
   try {
-    const { stdout } = await execFileAsync("ioreg", ["-c", "IOHIDSystem"], { timeout: 3000, encoding: "utf8", killSignal: "SIGKILL" });
+    const { stdout } = await run("ioreg", ["-c", "IOHIDSystem"], { timeout: 3000, encoding: "utf8", killSignal: "SIGKILL" });
     return parseHidIdleSec(stdout);
   } catch {
     return NaN;

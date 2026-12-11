@@ -8,6 +8,7 @@
 // 用法:node parity-native.mjs
 import process from "node:process";
 import {
+  CI_RUNNER_NOISE_PATTERN,
   READ_ONLY_CATALOG_SIZE,
   expectedBoolean,
   fixtureChecks,
@@ -203,6 +204,15 @@ async function compare(origSide, restSide) {
   // listApplications:pid 集合与键形状
   {
     const [a, b] = await Promise.all([orig.listApplications(), rest.listApplications()]);
+    // 修复原因（2026-12-12，台账 114 返修）：ListApplications 在 UIA 未就绪时按官方口径返回 null（非交互会话的
+    // 启动态门禁，见 src/win/ax_win_module.cc）。原先下面直接对返回值 flatMap，null 会让整个套件以工具自己的
+    // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。这里明确报出来；null 不记成通过，也不记成跳过。
+    if (!Array.isArray(a) || !Array.isArray(b)) {
+      throw new Error(
+        `listApplications 未返回数组（orig=${JSON.stringify(a)} rest=${JSON.stringify(b)}）：` +
+          "UIA 未就绪或会话没有可用桌面，能力套件无法执行",
+      );
+    }
     const ka = new Set(a.flatMap((x) => Object.keys(x)));
     const kb = new Set(b.flatMap((x) => Object.keys(x)));
     check(
@@ -219,13 +229,11 @@ async function compare(origSide, restSide) {
     // HostedComputeAgent\hosted-compute-agent），属 runner 环境噪声而非 addon 能力差。
     // 该检查本意是 API 形态（pid→exe 枚举能力）对齐而非进程清单恒等；对称差集中
     // exe 路径命中 CI runner 噪声模式的条目予以豁免（豁免项仍打进 detail 日志），
-    // 其余差维持恒等要求，信号不放松。
-    const ciRunnerNoisePattern =
-      /github[\\/]hostedcomputeagent|github-actions|[\\/]runneradmin[\\/]|[\\/]actions-runner[\\/]|runner\.(worker|service|listener)\.exe/i;
-    const exemptOrig = onlyOrig.filter((x) => ciRunnerNoisePattern.test(x));
-    const exemptRest = onlyRest.filter((x) => ciRunnerNoisePattern.test(x));
-    const signalOrig = onlyOrig.filter((x) => !ciRunnerNoisePattern.test(x));
-    const signalRest = onlyRest.filter((x) => !ciRunnerNoisePattern.test(x));
+    // 其余差维持恒等要求，信号不放松。模式常量与输入×输出矩阵共用（win-parity-isolated-results.mjs）。
+    const exemptOrig = onlyOrig.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
+    const exemptRest = onlyRest.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
+    const signalOrig = onlyOrig.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
+    const signalRest = onlyRest.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
     check(
       "listApplications pid:exe set",
       signalOrig.length === 0 && signalRest.length === 0,
@@ -320,8 +328,17 @@ async function compare(origSide, restSide) {
       `orig=${JSON.stringify(ra)} rest=${JSON.stringify(rb)}`,
     );
 
-    // elementAtPoint(10,10):键集合 + role/bounds(桌面左上角元素)
+    // elementAtPoint(10,10)：先比「取到的是什么」，再在两侧都取到元素时比键集合、role、bounds、ref 形态（桌面左上角元素）。
+    // 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：「结果种类」单独成行——两侧都带 axError 而错误码
+    // 不同，原先会落进下面夹具行的 SKIP；而夹具行原先任一侧为空也记 SKIP，CI 按默认模式运行、SKIP 不计退出码，
+    // 官方取到元素、我方返回空就能过门。现在只有一侧取不到判 DIFF（见 fixtureChecks）。
     const [ea, eb] = await Promise.all([orig.elementAtPoint(10, 10), rest.elementAtPoint(10, 10)]);
+    const outcome = (v) => (v == null ? "null" : v.axError ? `axError:${v.axError}` : "element");
+    check(
+      "elementAtPoint(10,10) outcome",
+      outcome(ea) === outcome(eb),
+      `orig=${outcome(ea)} rest=${outcome(eb)}`,
+    );
     fixtureChecks(ea?.axError ? null : ea, eb?.axError ? null : eb, {
       "elementAtPoint keys": (a, b) =>
         JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()),

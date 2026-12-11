@@ -74,20 +74,31 @@ test("B2 两个布尔值类型相同也必须判错值，双方同错亦失败",
   assert.equal(expectedBoolean(true, true, true), true);
 });
 
-test("B3 单侧取不到夹具必须记 SKIP 而不是静默通过", async () => {
+test("B3 缺夹具显式入表：双侧都缺记 SKIP，只有一侧缺判 DIFF（默认模式也非零）", async () => {
   const script = await source(reverse + "parity-native.mjs");
   assert.doesNotMatch(script, /if \(a\.length && b\.length\)|if \(ea && eb\)/);
+  // 结果种类（元素／带错误码的 axError／null）单独成行，先于夹具行比较。
+  assert.match(script, /check\(\s*"elementAtPoint\(10,10\) outcome"/);
   const { fixtureChecks, summarizeChecks } = await parity();
   const checks = { role: (a, b) => a.role === b.role, bounds: () => true, ref: () => true };
-  const incomplete = fixtureChecks({ role: "Edit" }, null, checks);
+  const bothMissing = fixtureChecks(null, null, checks);
   assert.deepEqual(
-    incomplete.map(({ status }) => status),
+    bothMissing.map(({ status }) => status),
     ["SKIP", "SKIP", "SKIP"],
   );
-  const rows = fixtureChecks({ role: "Edit" }, { role: "Edit" }, checks).concat(incomplete);
+  // 官方取到元素、我方返回 null 或 axError（或反过来）：两侧共用同一个桌面，只缺一侧是行为不一致，不是夹具不可得。
+  // 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：此前记 SKIP，CI 默认模式下 SKIP 不计退出码，单侧
+  // 功能回归能过门；这条用例当时还把「默认模式退出 0」钉成了预期。
+  const oneSided = [
+    ...fixtureChecks({ role: "Edit" }, null, checks),
+    ...fixtureChecks(null, { role: "Edit" }, checks),
+  ];
+  assert.ok(oneSided.every(({ status }) => status === "DIFF"), JSON.stringify(oneSided));
+  assert.equal(summarizeChecks(oneSided, false).exitCode, 1);
+  assert.equal(summarizeChecks(oneSided, true).exitCode, 1);
+  const rows = fixtureChecks({ role: "Edit" }, { role: "Edit" }, checks).concat(bothMissing);
   assert.deepEqual(summarizeChecks(rows, true), { match: 3, diff: 0, skipped: 3, exitCode: 1 });
   assert.equal(summarizeChecks(rows, false).exitCode, 0);
-  assert.equal(summarizeChecks(incomplete, false).exitCode, 1);
   const mismatch = fixtureChecks({ role: "Edit" }, { role: "Window" }, checks);
   assert.equal(mismatch[0].status, "DIFF");
   assert.equal(summarizeChecks(mismatch, false).exitCode, 1);
@@ -161,6 +172,75 @@ test("B5 动态格验证数值域、字段和稳定值而非容器类型", async
     ),
     false,
   );
+});
+
+test("B5 应用列表不计 CI runner 自身的进程，其余进出仍判错；DIFF 带两侧明细", async () => {
+  const { CI_RUNNER_NOISE_PATTERN } = await parity();
+  const { compareMatrixCell, compareMatrixReports, readMatrixCatalog } = await matrix();
+  const eq = (name, a, b) => compareMatrixCell(name, ret(a), ret(b));
+  const app = (pid, bundle_id) => ({
+    pid,
+    bundle_id,
+    name: null,
+    aumid: null,
+    window_id: pid + 1000,
+    active: false,
+  });
+  const explorer = app(101, "C:\\Windows\\explorer.exe");
+  const hostedAgent = app(202, "D:\\a\\GitHub\\HostedComputeAgent\\hosted-compute-agent");
+  const runnerListener = app(303, "C:\\actions-runner\\bin\\Runner.Listener.exe");
+  const notepad = app(404, "C:\\Windows\\notepad.exe");
+  assert.ok(CI_RUNNER_NOISE_PATTERN.test(hostedAgent.bundle_id));
+  assert.ok(CI_RUNNER_NOISE_PATTERN.test(runnerListener.bundle_id));
+  assert.ok(!CI_RUNNER_NOISE_PATTERN.test(explorer.bundle_id));
+  // 修复原因（2026-12-12，台账 114 返修）：两个探针串行运行，runner 自己的辅助进程在两次枚举之间进出；
+  // 原先要求投影完全相等，会把这类进出判成 DIFF（能力套件早有豁免，矩阵没有）。
+  assert.equal(eq("listApplications", [explorer, hostedAgent], [explorer, runnerListener]), true);
+  // 不是 runner 噪声的进程照旧：多出、缺少、字段不同都是差。
+  assert.equal(eq("listApplications", [explorer, hostedAgent], [explorer, notepad]), false);
+  assert.equal(eq("listApplications", [explorer, hostedAgent], [runnerListener]), false);
+  assert.equal(
+    eq("listApplications", [explorer, hostedAgent], [{ ...explorer, aumid: "x" }, runnerListener]),
+    false,
+  );
+  // 一侧是 null（非交互会话的启动态门禁）而另一侧不是 → 差；两侧都是 null → 相等。
+  assert.equal(eq("listApplications", null, [explorer]), false);
+  assert.equal(eq("listApplications", [explorer], null), false);
+  assert.equal(eq("listApplications", null, null), true);
+  // DIFF 明细只为归因：应用列表给出两侧各自多出的条目（去掉 runner 噪声），其它格给出两侧原值。
+  const catalog = readMatrixCatalog('const matrix = {\n  listApplications: [["x"]],\n  cursorPoint: [["x"]],\n};');
+  const report = (list, cursor) => ({
+    listApplications: { '["x"]': ret(list) },
+    cursorPoint: { '["x"]': ret(cursor) },
+  });
+  const { diffs, exitCode } = compareMatrixReports(
+    report([explorer, hostedAgent], null),
+    report([explorer, runnerListener, notepad], null),
+    catalog,
+  );
+  assert.equal(exitCode, 1);
+  assert.deepEqual(
+    diffs.map(({ fn }) => fn).sort(),
+    ["cursorPoint", "listApplications"],
+  );
+  assert.equal(diffs.find(({ fn }) => fn === "listApplications").detail, "仅官方=[] 仅我方=[404:C:\\Windows\\notepad.exe]（已去掉 runner 噪声）");
+  // 会话没有可用桌面时两侧 cursorPoint 都是 null：仍然判 DIFF（没有可观测对象，不记成通过或跳过），明细让原因一眼可见。
+  assert.equal(diffs.find(({ fn }) => fn === "cursorPoint").detail, "orig=null rest=null");
+  // 同一个进程在两侧行字段不同：它同时出现在两侧的「多出」里，明细点明是字段差而不是进程进出。
+  const fieldDiff = compareMatrixReports(
+    report([explorer, hostedAgent], { x: 1, y: 2 }),
+    report([{ ...explorer, aumid: "Microsoft.Windows.Explorer" }, runnerListener], { x: 1, y: 2 }),
+    catalog,
+  );
+  assert.equal(fieldDiff.diffs.length, 1);
+  assert.equal(
+    fieldDiff.diffs[0].detail,
+    "仅官方=[101:C:\\Windows\\explorer.exe] 仅我方=[101:C:\\Windows\\explorer.exe]；同一进程两侧行字段不同=[101:C:\\Windows\\explorer.exe]（已去掉 runner 噪声）",
+  );
+  // 缺格的一侧没有明细，判定不受影响。
+  const missing = compareMatrixReports(report([explorer], null), { cursorPoint: { '["x"]': ret(null) } }, catalog);
+  assert.equal(missing.exitCode, 1);
+  assert.equal(missing.diffs.find(({ fn }) => fn === "listApplications").detail, "");
 });
 
 test("B6 官方侧不得回退成我方件", async () => {

@@ -2841,3 +2841,25 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
     4. minor「SEA 历史说明应区分首次加入、重新引入和最后一次运行」——成立。首次加入是 `67bef6ebf`（2026-09-22），`5c22300ad`（2026-10-08）重新引入；Actions 上列得出的运行记录共 6 次，最后一次是 2026-09-24（UTC）——只能说到「列得出的记录」为止（见「重放新查出的缺口」的时间线）。
     5. minor「旧插件缓存复用还要求 marker 存在且缓存可用」——成立。已写成「已有可用缓存，且版本与构建身份相同」（见待裁定 ③）。
     这一段新增的留档工具与证据：`lock-snapshots-walk.mjs`（带回归自检）、`lock-chain-to.mjs`、`read-lock-walk-nums.py`（`unify/lock-snapshots-walk.txt`、`unify/lock-snapshots-walk-nums.txt`）、`launch-clisea-old-steps-cold.sh`（`unify/job-replay/runs/20261211-222016-sea-old-steps-cold-cache/`）、`codex-smoke.sh`。只改台账，代码提交仍是 `fdae5c56e`。
+
+## 台账 114：台账 113 推送后的 CI——5 个 CUA 作业里「Win32 addon rebuild + parity (x64)」由绿变红；原因是 S1 加进 Helper 包 `test` 脚本的用例没在 Windows 上跑过（2026-12-12 登记）
+
+- **推送与 CI 结果**：台账 113 的提交（到 `580f234ea`，含 12-11 的更正 `12eeea944` 与补记 `580f234ea`）于 2026-12-11 22:56 推送到 `origin/main`，主检出快进到 `580f234ea`。CI run `48807909491`（9 个作业）8 个成功——`CLI bundle (ubuntu)`、`CUA smoke + helper bundle (ubuntu)`、`Desktop bundles`（macos-latest、ubuntu-latest、windows-2022）、`macOS helper .app build chain (macos-latest)`、`Typecheck / Lint (ubuntu)`、`Win32 addon rebuild + parity (arm64)`；**1 个失败——`Win32 addon rebuild + parity (x64)`**。5 个 CUA 作业 4 绿 1 红，不算全绿。上一次推送（`64c7c9f0e`，run `48436720342`）这 5 个作业都是绿的，所以这是这条分支引入的回归。
+- **失败点**：该作业第 15 步「Helper runtime unit + W3 delivery machinery regressions」（`pnpm --filter @drora/drora-cua-helper-runtime test`，`shell: cmd`）退出码 1。前 14 步都成功（从源码重建 x64 件、两道 PE 静态门禁、PE 与 Mach-O 门禁自检、97 导出接口门禁）；第 16–21 步被跳过、**这次没有跑**：Windows CUA 打包／运行时／懒启动回归、parity 只读 57 项、parity 矩阵 123 格、fork 链 E2E 两遍、产物上传。`node --test` 报 `fail 4`：
+  1. `native/reverse/parity/parity-idle-watch.test.mjs:182`（`hidIdleSecAsync` 读真实 `ioreg` 的用例）——Windows 没有 `ioreg`，读数按实现是 NaN，用例却断言它有限且非负。
+  2. `test/s1-coverage-dual-mode.node-test.mjs:101`（失败样本）——子进程里 `import()` 的模块说明符是绝对路径，Windows 上报 `ERR_UNSUPPORTED_ESM_URL_SCHEME`（把盘符当成协议 `d:`），在打印 FAIL 行之前就崩了。
+  3. `test/s1-coverage-dual-mode.node-test.mjs:117`（parity-helper-js 跳过样本）与 4. `test/in-process-restoration.test.mjs:30`——都报 `CUA_OFFICIAL_REFERENCE_HOME 必须是绝对路径：C:\Users\RUNNER~1\AppData\Local\Temp\s1-ref-home-…`。
+- **根因（已确认）**：
+  - 第 3、4 条是功能缺陷，不只是测试问题：`packages/zcode-cua/tools/official-reference.mjs` 的 `referenceHome()` 用「以 `/` 开头」判绝对路径，只对 POSIX 形态成立——Windows 上只要显式设了参照目录（回归用例把它指到临时目录），登记表一律拒绝。
+  - 第 1、2 条是用例自身只按 macOS 写。
+  - 这几个用例文件是 `8cfbd4d8b`（2026-12-09，S1 返修接回，台账 107）加进 Helper 包 `test` 脚本的；`64c7c9f0e` 的脚本里没有 `parity-idle-watch.test.mjs` 与 `s1-coverage-dual-mode` 等 6 个 `s1-*.node-test.mjs`。这个脚本在三个工作流里只出现一处（`ci.yml` 的 `addon-parity` 作业），又因 `if: "!matrix.cross"` 只在 x64 轨执行；本仓的本地验证与按作业重放都只在 macOS 宿主上跑过。台账 113 的「未验证①」写过 `addon-parity` 两条轨没有在对应平台上跑——回归就落在这个缺口里。
+- **修法（只动三处，都是本仓 S1 的自有代码）**：
+  - `official-reference.mjs`：`referenceHome()` 改用 `path.isAbsolute`（按当前平台的规则判断）。`path.win32.isAbsolute` 对 `C:\Users\RUNNER~1\…`、`C:/Users/x`、UNC 路径都为真，对相对路径与空串仍为假（本机核对）。
+  - `s1-coverage-dual-mode.node-test.mjs`：`import()` 的说明符改用 `pathToFileURL(...).href`。
+  - `parity-idle-watch.test.mjs`：那条用例改成按平台断言两边的契约、不跳过——macOS 仍要求真实 `ioreg` 读数有限且非负，其它平台要求如实返回 NaN（`userPresent` 对 NaN 按「用户在场」处理，是 fail-closed 的输入）。
+  - 没有放宽任何断言，也没有删或跳过会失败的用例。win 规格 §15 第 3 条同步补了一句。
+- **验证**：
+  - macOS 宿主（修后，提交之前的工作区）：Helper 包 `test` 脚本（与 CI 第 15 步同一条命令）退出码 0——`node --test` 232 条 232 通过、0 跳过，`native-link-integrity: OK`；登记表测试 `packages/zcode-cua/test/official-reference.node-test.mjs` 22/22（含「`referenceHome`：…相对路径拒绝」）；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误）。留档 `out/cua-repin-420/plugins-420/unify/ci-fix/`。
+  - **Windows 上的验证只有 CI**：修后推送的 CI 结果在补记里。修前读过那两条跳过样本用例在第一条断言之后的部分（`--official /nonexistent/…` 的报错文案带原样路径；`NO_REF` 下持久目录不存在即 absent），没有发现别的平台相关断言。但第 16–21 步在 S1 返修之后的工具版本上从没在 CI 的 x64 runner 上跑过（只在 Windows 11 ARM64 虚拟机的交互会话里跑过，win 规格 §14.1 第 9 条），仍可能出别的问题。
+- **同一次推送的其它运行**：「Deploy website to GitHub Pages」（run `48807909449`）失败，重跑两次的失败点各不相同——第 1 次 `actions/deploy-pages` 取不到刚上传的产物（`Found 0 artifact(s)`，动作自己提示是 GitHub 侧问题）；第 2 次 `pnpm install --frozen-lockfile` 报 `ERR_PNPM_ENOENT`（`node_modules/bundle-require/node_modules/esbuild` 的重命名竞争；`ci.yml` 的安装步骤对它有重试，`deploy-website.yml` 没有）。第 1 次里构建、探针与产物上传都是成功的，现有证据不指向这次代码改动；第 3 次重跑的结果在补记里。
+- **顺带查到、本条不处理**：Windows 上 `hidIdleSecAsync` 恒为 NaN，`userPresent` 因 fail-closed 恒为 true——Windows 的空闲时钟读数没有实现，它对 parity 矩阵用例门的影响没有查。

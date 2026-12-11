@@ -28,7 +28,7 @@ App 业务单测已退役，不新增或恢复 App 业务单测 test/spec 或 `c
 
 测试入口以目标包当前的 `package.json` 和实际测试文件为准，不假定存在统一的单测或 E2E 命令。
 
-CLI 的包与根侧包同属一个 pnpm workspace（与官方一致），`apps/drora-cli/` 下保留官方的嵌套 `pnpm-workspace.yaml`。`turbo`、`vitest`、`tsx` 等命令入口只装在仓库根的 `node_modules/.bin`：涉及 CLI 的命令从仓库根经 `pnpm run`、`pnpm exec` 或 `pnpm --filter` 发起（如 `pnpm --filter drora-cli... build`、`pnpm --filter @drora/core exec vitest run <文件>`、`pnpm exec pnpm --dir apps/drora-cli typecheck`）；在普通 shell 里直接 `pnpm --dir apps/drora-cli …` 会找不到命令。安装只在仓库根执行，不在 `apps/drora-cli` 目录内执行 `pnpm install`（那份嵌套锁是官方的遗留物，见 `specs/drora-divergence-ledger.md` 台账 113）。
+CLI 的包与根侧包同属一个 pnpm workspace（与官方一致），`apps/drora-cli/` 下保留官方的嵌套 `pnpm-workspace.yaml`。`turbo`、`vitest`、`tsx` 这类只在仓库根 `node_modules/.bin` 有入口的命令，从仓库根经 `pnpm run`、`pnpm exec` 或 `pnpm --filter` 发起（如 `pnpm --filter drora-cli... build`、`pnpm --filter @drora/core exec vitest run <文件>`、`pnpm exec pnpm --dir apps/drora-cli typecheck`）：pnpm 从 `apps/drora-cli` 目录内发起命令时把它当 workspace 根，PATH 里没有仓库根的 `.bin`，直接 `pnpm --dir apps/drora-cli …` 调用这类命令会找不到（如 `pnpm --dir apps/drora-cli exec turbo --version`）；`tsc`、`oxlint`、`oxfmt` 在它自己的 `.bin` 里，不受影响。安装只在仓库根执行，不在 `apps/drora-cli` 目录内执行 `pnpm install`（那份嵌套锁是官方的遗留物，见 `specs/drora-divergence-ledger.md` 台账 113）。
 
 - `packages/desktop`：Electron main、host、renderer。
 - `packages/web`、`packages/server`：Web 客户端与服务端。

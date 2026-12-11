@@ -97,7 +97,7 @@
     "lint:fix": "oxlint --write src"
   },
   "dependencies": {
-    "@drora/shared": "link:../../../../packages/shared",
+    "@drora/shared": "workspace:*",
     "zod": "4.6.5"
   },
   "devDependencies": {

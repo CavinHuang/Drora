@@ -151,16 +151,10 @@ jobs:
         run: Set-MpPreference -DisableRealtimeMonitoring $true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # 同 ci.yml 修复：3f8f2e63b 拆分后 apps/drora-cli 是独立 pnpm workspace，
-      # 根 install 不装其依赖，下方 turbo 闭包与 CLI 构建链在全新环境不可达
-      # （turbo not found / @fontsource 解析失败，CI run 43682178889 实证）——
-      # 先独立安装 CLI workspace（frozen 同 CLI 锁）。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       # 同 ci.yml:本分支 typecheck 尾段的 bootstrap tsc 需要依赖闭包 dist 先在,
       # 全新环境无 @drora/contracts 等 dist 会全量 TS2307(v0.0.10 首跑实证)。
       - name: Build bootstrap dependency closure
-        run: pnpm --dir apps/drora-cli exec turbo run build --filter=@drora/bootstrap^...
+        run: pnpm --filter @drora/bootstrap^... run build
       # SEA 资产解析与 node-repl-host 构建需要 workspace dist / 插件 runtime;
       # node-repl-host 还依赖 @drora/core、@drora/contracts 的 dist(在 cli 依赖
       # 闭包内),先构建闭包
@@ -172,11 +166,12 @@ jobs:
       - name: Build CLI dependency closure (core/contracts dists)
         run: node scripts/build-desktop-agent-cli.mjs
       - name: Build plugin MCP runtimes
-        # android/ios 插件被主 workspace 排除(seed 资产包),--filter 匹配不到,
-        # 必须按包目录直入构建;node-repl-host/browser-use 同法保持一致
+        # 这几件不在 cli 的依赖闭包内,按包名逐个构建。命令从仓库根经 pnpm --filter 发起:
+        # apps/drora-cli 保留官方的嵌套 pnpm-workspace.yaml,直接 pnpm --dir apps/drora-cli …
+        # 时 pnpm 把它当 workspace 根,PATH 里没有仓库根 node_modules/.bin,找不到 turbo/esbuild(台账 113)
         run: >-
           for pkg in node-repl-host browser-use-plugin android-emulator-plugin ios-simulator-plugin obsidian-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
       # 桌面全链构建(含 agent bundle / native search / mac window bounds)
@@ -355,16 +350,10 @@ jobs:
         run: Set-MpPreference -DisableRealtimeMonitoring $true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # 同 ci.yml 修复：3f8f2e63b 拆分后 apps/drora-cli 是独立 pnpm workspace，
-      # 根 install 不装其依赖，下方 turbo 闭包与 CLI 构建链在全新环境不可达
-      # （turbo not found / @fontsource 解析失败，CI run 43682178889 实证）——
-      # 先独立安装 CLI workspace（frozen 同 CLI 锁）。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       # 同 ci.yml:本分支 typecheck 尾段的 bootstrap tsc 需要依赖闭包 dist 先在,
       # 全新环境无 @drora/contracts 等 dist 会全量 TS2307(v0.0.10 首跑实证)。
       - name: Build bootstrap dependency closure
-        run: pnpm --dir apps/drora-cli exec turbo run build --filter=@drora/bootstrap^...
+        run: pnpm --filter @drora/bootstrap^... run build
       - name: Emit workspace dists
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -378,11 +367,12 @@ jobs:
           pnpm --filter @drora/model-option-map build
           pnpm --filter @drora/tui build
       - name: Build plugin MCP runtimes
-        # android/ios 插件被主 workspace 排除(seed 资产包),--filter 匹配不到,
-        # 必须按包目录直入构建;node-repl-host/browser-use 同法保持一致
+        # 这几件不在 cli 的依赖闭包内,按包名逐个构建。命令从仓库根经 pnpm --filter 发起:
+        # apps/drora-cli 保留官方的嵌套 pnpm-workspace.yaml,直接 pnpm --dir apps/drora-cli …
+        # 时 pnpm 把它当 workspace 根,PATH 里没有仓库根 node_modules/.bin,找不到 turbo/esbuild(台账 113)
         run: >-
           for pkg in node-repl-host browser-use-plugin android-emulator-plugin ios-simulator-plugin obsidian-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
       - name: Build single-executable

@@ -47,10 +47,10 @@
   "dependencies": {
     "@drora/contracts": "workspace:*",
     "@drora/dynamic-workflow": "workspace:*",
-    "@drora/session-control": "link:../../../../packages/session-control",
-    "@drora/shared": "link:../../../../packages/shared",
+    "@drora/session-control": "workspace:*",
+    "@drora/shared": "workspace:*",
     "@drora/shared-types": "workspace:*",
-    "@drora/drora-cua": "link:../../../../packages/zcode-cua",
+    "@drora/drora-cua": "workspace:*",
     "cheerio": "^1.0.0",
     "diff": "^9.0.0",
     "ipaddr.js": "1.9.1",

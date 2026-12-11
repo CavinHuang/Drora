@@ -1,7 +1,13 @@
 packages:
   - apps/dev-docs
   - packages/*
+  - apps/drora-cli
+  - apps/drora-cli/packages/*
+  - apps/drora-cli/tools/*
   - apps/website
+  # 冻结的 CUA 插件包不参与安装：它的包名与依赖名仍是官方的 @zcode/zcode-cua-plugin、@zcode/zcode-cua，
+  # 而本仓引擎包名是 @drora/drora-cua，workspace 里没有它声明的同名包；它按 seed 分发（台账 113）。
+  - "!apps/drora-cli/packages/zcode-cua-plugin"
 supportedArchitectures:
   os:
     - current

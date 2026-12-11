@@ -83,38 +83,13 @@ const droraCuaUpstreamAliasPlugin = {
   },
 };
 
-// zod 单实例（台账 112）。
-// 修复原因：apps/drora-cli 是独立 pnpm workspace，本包自己的 zod 解析到 CLI workspace 的
-// node_modules/.pnpm/zod@<版本>/；而上面的别名指进来的引擎（仓库根 packages/zcode-cua）、
-// Helper 源码（packages/zcode-cua-helper）与 @drora/shared 的源码在仓库根，解析到根
-// node_modules/zod。esbuild 按物理路径区分模块，同一版本的两份物理拷贝会一起进 bundle
-// （实测 4.6.5 两份，各约 85 万字节输入；官方单 workspace 只有一份），同一个进程里也就有了
-// 两个 zod 模块实例。这里让所有 zod 导入都按本包目录解析（本包声明的依赖），整份 bundle
-// 只留一份。用 build.resolve 而不是把路径直接指到 zod 的目录：目录解析在 node 平台下会按
-// main 字段选中 CommonJS 的 index.cjs，build.resolve 走 exports 的 import 条件，仍是 index.js。
-const zodSingleInstancePlugin = {
-  name: "zod-single-instance",
-  setup(build) {
-    build.onResolve({ filter: /^zod(\/.*)?$/ }, (args) => {
-      // 修复依据：build.resolve 会把 onResolve 再走一遍（包括本插件），不做标记就是无限递归，
-      // 构建进程堆耗尽退出（实测 rc=134）。标记之后再次进来就放行，交给默认解析器按 resolveDir 解析。
-      if (args.pluginData?.zodRedirected) return undefined;
-      return build.resolve(args.path, {
-        resolveDir: packageRoot,
-        kind: args.kind,
-        pluginData: { zodRedirected: true },
-      });
-    });
-  },
-};
-
 export const buildNodeReplHostBundle = async ({
   outfile = resolve(packageRoot, "dist", "mcp", "server.js"),
   cuaHelperBuildId = resolveCuaHelperBuildId(),
 } = {}) => {
   await mkdir(dirname(outfile), { recursive: true });
   await build({
-    plugins: [droraCuaUpstreamAliasPlugin, zodSingleInstancePlugin],
+    plugins: [droraCuaUpstreamAliasPlugin],
     banner: { js: nodeRequireBanner },
     bundle: true,
     define: {

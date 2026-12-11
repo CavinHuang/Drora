@@ -145,7 +145,7 @@ async function buildOutputs(skipBuild) {
     return;
   }
 
-  run("pnpm", ["--dir", "apps/drora-cli", "run", "build"]);
+  run("pnpm", ["--filter", "@drora/cli...", "build"]);
   await rm(resolve(root, "packages", "server", "dist"), {
     force: true,
     recursive: true,

@@ -23,15 +23,6 @@ jobs:
       - run: corepack enable
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
-      # 3f8f2e63b 将 apps/drora-cli 拆为独立 pnpm workspace（独立 pnpm-lock.yaml，
-      # 不在根 workspace 包清单内），根 pnpm install 从此不再安装其依赖。拆分后
-      # CI 全新环境缺 CLI node_modules：turbo 不可达（exit 254）、office-runtime
-      # 依赖（@fontsource/noto-sans-sc 等）无法解析（run 43682178889 实证）；
-      # 本地因 apps/drora-cli/node_modules 已存在而未暴露。触及 CLI workspace
-      # 构建链/测试面的 job 必须先独立安装（frozen 同 CLI 锁，双 workspace 均
-      # packageManager=pnpm@10.33.2）。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       - name: Freshness baseline
         run: node scripts/check-workspace-freshness.mjs
         continue-on-error: true
@@ -40,7 +31,7 @@ jobs:
       # @drora/contracts|adapters|i18n|core 类型，全新 CI 环境无这些 dist 会全量
       # TS2307（2026-10-28 实证）。typecheck 前先构建 bootstrap 的 workspace 依赖闭包。
       - name: Build bootstrap dependency closure
-        run: pnpm --dir apps/drora-cli exec turbo run build --filter=@drora/bootstrap^...
+        run: pnpm --filter @drora/bootstrap^... run build
       - name: Typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -106,11 +97,6 @@ jobs:
           apps/drora-cli/packages/obsidian-plugin/test/vaultUiResources.test.ts
       - name: Gen UI asset checkout integrity (autocrlf)
         run: node --test scripts/test/gen-ui-asset-checkout.test.mjs
-      - name: CLI workspace dependency patch mirroring
-        # docs/testing/pre-push-hook.md「CLI 独立 workspace 的补丁镜像」（台账 112 缺陷 3）：
-        # apps/drora-cli 是独立 pnpm workspace，根的 patchedDependencies 对它不生效，--frozen-lockfile
-        # 也不报错；CI 产物曾因此缺上游三条补丁。node:test 面文件按既有约定在本清单显式登记。
-        run: node --test scripts/test/cli-workspace-patch-mirroring.test.mjs
       - name: Website runtime smoke tool regression
         # specs/website.md「Runtime smoke」：官网部署前运行时冒烟（check-website --out）
         # 所用模块的回归，起真实无头 Chrome（runner 预装 Google Chrome，经
@@ -165,23 +151,16 @@ jobs:
       - run: corepack enable
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
-      # 同 verify job：CLI 独立 workspace（3f8f2e63b）需单独安装——本 job 的
-      # build-desktop-agent-cli.mjs（documents-plugin 经 office-runtime 解析
-      # @fontsource/noto-sans-sc）、core vitest 与 obsidian-plugin 测试都落在
-      # CLI workspace 的依赖解析链上（run 43682178889 实证缺失即红）。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       - name: Build plugin MCP runtimes
-        # node-repl-host 依赖 @drora/core、@drora/contracts 的 dist,
-        # 必须先走依赖闭包。turbo 2.9 在「子目录 turbo.json + 仓库根 workspace」
-        # 布局下找不到根配置（分叉原命令从未真正执行过，filter 匹配不到包被
-        # 静默跳过），改走仓库正统的有序闭包构建脚本（dev 同款）。
+        # node-repl-host 依赖 @drora/core、@drora/contracts 的 dist，必须先走依赖闭包。
+        # 走仓库的有序闭包构建脚本（dev 同款）：它同时校验各 MCP runtime 的入口产物确实产出。
+        # 整条 CLI 也可以用 pnpm --filter drora-cli... build 一次建完（见 cli-sea.yml）。
         run: node scripts/build-desktop-agent-cli.mjs
         shell: bash
-      - name: Build plugin MCP runtimes (excluded seed packages)
+      - name: Build plugin MCP runtimes (outside the agent bundle closure)
         run: >-
           for pkg in browser-use-plugin android-emulator-plugin ios-simulator-plugin obsidian-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
       # EC-2（e2e-a-2 / 阻塞项①，2026-10-18 终审）修复：core/tests vitest 目录此前
@@ -191,9 +170,9 @@ jobs:
       # mcp-tool-bridge 锁定第三方 MCP readOnlyHint 不降 low 展示（cli-core-a-2）。
       # 依赖上方 build-desktop-agent-cli.mjs 已产出 core/contracts dist 闭包。
       - name: CLI core vitest regressions (ToolCallStarted capability + MCP tool bridge)
-        run: pnpm --dir apps/drora-cli/packages/core exec vitest run tests/tool-call-started-capability.test.ts tests/mcp-tool-bridge.test.ts
+        run: pnpm --filter @drora/core exec vitest run tests/tool-call-started-capability.test.ts tests/mcp-tool-bridge.test.ts
       - name: Obsidian plugin behavior tests (hook authorization semantics + stdin/stdout E2E)
-        run: pnpm --dir apps/drora-cli/packages/obsidian-plugin run test
+        run: pnpm --filter @drora/obsidian-plugin run test
       - name: CLI deep smoke (app-server handshake / subcommands / agent tools)
         run: node scripts/ci/cli-app-server-smoke.mjs apps/drora-cli/packages/cli/dist/drora.cjs
       - name: Upload CLI bundle
@@ -248,26 +227,21 @@ jobs:
           Write-Host "D: FileSystem=$fs pnpm package-import-method=$env:npm_config_package_import_method"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile && node -e "require('node:fs').accessSync('node_modules/bundle-require/node_modules/esbuild/lib/main.js')" || pnpm install --frozen-lockfile --force
-      # 同 verify job：CLI 独立 workspace（3f8f2e63b）需单独安装，否则下方
-      # turbo 闭包与 build-desktop-agent-cli.mjs 在全新环境不可达（turbo not
-      # found / @fontsource 解析失败，run 43682178889 三平台实证）。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       # 同 Typecheck job：本分支 typecheck 尾段的 bootstrap tsc 需要依赖闭包 dist 先在。
       - name: Build bootstrap dependency closure
-        run: pnpm --dir apps/drora-cli exec turbo run build --filter=@drora/bootstrap^...
+        run: pnpm --filter @drora/bootstrap^... run build
       - name: Emit workspace dists (tsc -b project references)
         # 明确各 runner 的编译堆资源；macOS 首次运行曾中止（exit 134），检查范围保持一致。
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm typecheck
       - name: Build CLI dependency closure (core/contracts dists)
-        # 同上：turbo 布局问题，走有序闭包脚本（见 CLI bundle job 注释）。
+        # 同上：走有序闭包脚本（见 CLI bundle job 注释）。
         run: node scripts/build-desktop-agent-cli.mjs
-      - name: Build plugin MCP runtimes (excluded seed packages)
+      - name: Build plugin MCP runtimes (outside the agent bundle closure)
         run: >-
           for pkg in browser-use-plugin android-emulator-plugin ios-simulator-plugin obsidian-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
       - name: Build desktop production bundles

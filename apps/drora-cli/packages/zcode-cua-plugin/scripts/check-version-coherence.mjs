@@ -168,11 +168,10 @@ const servicesPackageJson = await readJson(servicesPackageJsonPath);
 //   - :105-118 逐包断言 dependencies["@zcode/zcode-cua"] === "workspace:*"，漂移即打印
 //     "[cua-version] 消费方必须引用 workspace 内的 producer：" 并 exit 1，
 //     行格式 `${relative(repoRoot, path)} @zcode/zcode-cua: ${spec ?? "<未声明>"} (expected ${workspaceProtocol})`。
-// 官方期望字面 `@zcode/zcode-cua: workspace:*` 在本仓不可直套（改名 + CLI 拆分 workspace 拓扑）：
-//   - desktop/services 走 pnpm workspace 协议：@drora/drora-cua: workspace:*；
-//   - node-repl-host/core/adapters 位于 apps/drora-cli 子 workspace，等价形态为
-//     link:../../../../packages/zcode-cua（相对路径均解析到仓库根 packages/zcode-cua）；
-//   - wrapper（zcode-cua-plugin）被 pnpm-workspace.yaml 排除安装（`!apps/drora-cli/packages/zcode-cua-plugin`），
+// 官方期望字面 `@zcode/zcode-cua: workspace:*` 在本仓不可直套（改名）：
+//   - desktop/services 与 node-repl-host/core/adapters 同在根 pnpm workspace（台账 113：CLI 已并回根
+//     workspace，不再拆独立 workspace），一律 @drora/drora-cua: workspace:*；
+//   - wrapper（zcode-cua-plugin）被根 pnpm-workspace.yaml 排除安装（`!apps/drora-cli/packages/zcode-cua-plugin`），
 //     保留休眠声明 @zcode/zcode-cua: catalog:。
 // 消费方路径按官方 :28-35 换名 apps/zcode-cli→apps/drora-cli；拒绝文案保留官方 :115 句式
 // 与 :110 行格式，仅替换包名与期望形态。置于 readInstalledRuntimePackage 之前：
@@ -180,21 +179,9 @@ const servicesPackageJson = await readJson(servicesPackageJsonPath);
 const consumerProducerExpectations = [
   ["packages/desktop/package.json", "@drora/drora-cua", "workspace:*"],
   ["packages/services/package.json", "@drora/drora-cua", "workspace:*"],
-  [
-    "apps/drora-cli/packages/node-repl-host/package.json",
-    "@drora/drora-cua",
-    "link:../../../../packages/zcode-cua",
-  ],
-  [
-    "apps/drora-cli/packages/core/package.json",
-    "@drora/drora-cua",
-    "link:../../../../packages/zcode-cua",
-  ],
-  [
-    "apps/drora-cli/packages/adapters/package.json",
-    "@drora/drora-cua",
-    "link:../../../../packages/zcode-cua",
-  ],
+  ["apps/drora-cli/packages/node-repl-host/package.json", "@drora/drora-cua", "workspace:*"],
+  ["apps/drora-cli/packages/core/package.json", "@drora/drora-cua", "workspace:*"],
+  ["apps/drora-cli/packages/adapters/package.json", "@drora/drora-cua", "workspace:*"],
   ["apps/drora-cli/packages/zcode-cua-plugin/package.json", "@zcode/zcode-cua", "catalog:"],
 ];
 const nonWorkspaceConsumers = [];

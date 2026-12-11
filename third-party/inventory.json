@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "inputHashEncoding": "UTF-8 with CRLF normalized to LF; notice and source snapshot hashes remain byte-exact",
   "scope": "Production dependency union across current workspace projects, copied source/assets and native tools; not a per-installer SBOM or a certification of all licensing obligations.",
-  "noticesSha256": "105eff8955c51ca45b9b419910f310a888f0dc3185f310d67e8c28187b2f9b07",
+  "noticesSha256": "a9420b11a9d5bdd2180092270f70a468847aab2d25743cedfa0cda6ca7b23545",
   "inputs": {
     ".agents/skills/agent-browser/references/authentication.md": "90508a47e92250ef28086740061c849d31e908a753f4ee4bc3fac5d73434aba9",
     ".agents/skills/agent-browser/references/commands.md": "f659f6fb905f6c1da7235d02aa7731748487707622ab5f775cbfeb9d16425a63",
@@ -224,6 +224,11 @@
     ".agents/skills/react-best-practices/rules/server-serialization.md": "f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
     ".agents/skills/react-best-practices/SKILL.md": "80eb59c441ea102045a484bf18f05ce3225158ad226e9b1cbb4a09dddcb049cc",
     "apps/dev-docs/package.json": "b5bbab6a22d6ceb7b02e427595847cb7ca64e5788b2269e876754621dcc7c4c0",
+    "apps/drora-cli/package.json": "3554c4481ad7334dfdb27a80024ed1821675d781ba6adba6966a3bd48cbe8a3b",
+    "apps/drora-cli/packages/adapters/package.json": "8e5075cac776a551998ed7f5a071ea03e947153d8345f73cad71d91c68d46b74",
+    "apps/drora-cli/packages/android-emulator-plugin/package.json": "cfade2e78d951973d4b4a3349d6a4c5f6740927313941920b84ab220818b04e9",
+    "apps/drora-cli/packages/bootstrap/package.json": "1ed2a811498c334329481000d937da5ef1738d2bd80593ce26aeccf49c35f7b1",
+    "apps/drora-cli/packages/browser-use-plugin/package.json": "7224ea726d61017283154aa316d9e11bf10d7f3206bb708f7c4c6d3841667e91",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/LICENSE.txt": "4dd13869245e356246a5b770723247bbb80a8f07a181d1d3d873a1734297cdb9",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/provenance.json": "948fda75b4b8973cf0fd4d7b4ce3964208c58fe35d6c986ccbd505fe1a4ae85a",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/references/animation-rows.md": "d27b08d599e73cf6a65a03d2b8ad49e9ad408e18292636164e7b2d2f1815615f",
@@ -253,7 +258,12 @@
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/tests/test_chroma_matte_decontamination.py": "ead05666ff6e0ca09963147eea881d03fcb566ddc2cc2ccda93363fc53dcd653",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/tests/test_direction_blind_consensus.py": "8c58e1142342e58fd667f34f1f0231a0a218bbc3fd8c5e62be7411d68cc78630",
     "apps/drora-cli/packages/bundled-skills/skills/create-pet/tests/test_publish_pet.py": "43c270c64557e6f7f95801fca4b0a9e4073304d2a405ae29f32d6593d9bde7df",
+    "apps/drora-cli/packages/cli/package.json": "9e6eb984089ef875f157ad5abec915df3aec1a87cfa8460ce4c389ae46cfdc92",
+    "apps/drora-cli/packages/contracts/package.json": "9780e11537a2713e0f3aecd583dded251f57c1698003a80c89aa5eee9be3d674",
+    "apps/drora-cli/packages/core/package.json": "241cd48b152ec55bf5df654012cf3ba046852a17180a8cfee0bf03ac0ea21128",
     "apps/drora-cli/packages/core/src/tool/handlers/generated/bash-command-registry.ts": "60fa5acd9f5c357f4e51b1d1e944ee39da92680e4bc5e98dd708f1457fcf612b",
+    "apps/drora-cli/packages/debug/package.json": "b102c9e25f996704d5f919ccd5038ac6e319df411bf4e5fbe0216104ee47a3b5",
+    "apps/drora-cli/packages/design-plugin/package.json": "877a5ddffc7a7bfd2aa08c56f81532027e4f6cd953c341e616b120bf305c3754",
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/craft/accessibility-baseline.md": "ef6c5f670d114ceb4c347681bcf3be8637e5d1186165a9c79ca265f316c72d11",
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/craft/animation-discipline.md": "075273e8404f7931adfe196d508461efdd303b54e0d9a9ef3f642a682c12a760",
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/craft/anti-ai-slop.md": "8175966bfcbc96d4b0e74365daf263242336ea468e369f456421dbdc8e1a8ec4",
@@ -615,7 +625,33 @@
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/skills/plan-design-review/SKILL.md": "02ed6ee9824f17da6a3e259d1a05bc87274ae0bf5bb710afc70cacae8db7b186",
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/skills/taste-skill/LICENSE": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df",
     "apps/drora-cli/packages/design-plugin/skills/design/design-resources/skills/taste-skill/SKILL.md": "26528cb6a75b2d3e485897e65f07d49a646687720f64bf88901c66b1afebc99a",
+    "apps/drora-cli/packages/documents-plugin/package.json": "0b73094cc195f3b852147b32494badd3cff1631c4341bd40627474d9e9647afb",
+    "apps/drora-cli/packages/drora-guide-plugin/package.json": "65bf1a1b220572873ab18292b455f32719d57798747148f999e4585079bccbe8",
+    "apps/drora-cli/packages/drora-site-plugin/package.json": "58253dec92c132c8b170a42dee0822542dca3e17cfbfcea8eb8c27f7f562d4c5",
+    "apps/drora-cli/packages/dynamic-workflow-runtime/package.json": "9a6193e3630d4e5eb383898a5095bb656632316a8f38c5e8b1cda2bf431161dd",
+    "apps/drora-cli/packages/dynamic-workflow/package.json": "ff228d51a934a48a73324b2045115294fb8e653c8594c79ad8d699c119a518cf",
+    "apps/drora-cli/packages/i18n/package.json": "dff97c2f3ad30d903c1b87e0a50b0d56b0d5a64a0335768f4402bad071bdf0e9",
+    "apps/drora-cli/packages/image-search-plugin/package.json": "c00995a25bfff6c2f3fd5be36c3e8d74ba880e56be922d9513c73e4275b6cbbb",
+    "apps/drora-cli/packages/ios-simulator-plugin/package.json": "5e31e0cc9f574b216f0d232457eff62390d96d80c33a7bb656b7003941c510c2",
+    "apps/drora-cli/packages/node-repl-host/package.json": "b1b7b12ee5b79206162cb7582f3bbf02a41b3c1c73b78da7be0345fbcb87a66d",
+    "apps/drora-cli/packages/obsidian-plugin/package.json": "20e0c1a502f90959df1e301d10dac6ba6460ed894088553d937c62c8fa63216c",
+    "apps/drora-cli/packages/office-runtime/package.json": "2d14bcb2c6f99687cd45701a84d515b80cb177915491de3bfd13334724f016f1",
+    "apps/drora-cli/packages/pdf-plugin/package.json": "d7011caead7d9e9a70501eb75c72760c6817b561c21e1e3b2ad0740f530d7ccf",
+    "apps/drora-cli/packages/plugin-creator-plugin/package.json": "fa135cf770b68fa72020263a3f30244b46809e278d3ede56de8e258224ce21cf",
+    "apps/drora-cli/packages/presentations-plugin/package.json": "f324adddbda666e75ce057ecda81930cea9d0e73f243a5751347bac2aab0ff8b",
+    "apps/drora-cli/packages/restore-legacy-sessions-plugin/package.json": "a90205d22ee0f219d71b5088e3415432e87865e5fb20c97ee70f2ce9daec3023",
+    "apps/drora-cli/packages/shared-types/package.json": "57a4bb6250e4c0b9fd86f1fa5d86153b1abe86ae4706788c36ad4c867d59a61e",
+    "apps/drora-cli/packages/skill-creator-plugin/package.json": "03bf354dcc4c2413b89baacc115ce72bbaf22c5ea3ae2584acbf02fa7c93fecd",
+    "apps/drora-cli/packages/spreadsheets-plugin/package.json": "c6cd7392fd7630c39028d1ec1f3b2362ad75ce406ceecf3442184751c2facfcc",
     "apps/drora-cli/packages/superpowers-plugin/LICENSE": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+    "apps/drora-cli/packages/superpowers-plugin/package.json": "393cb5d5a4eb833c6a8acffa098494325af0441fa22111569109b05dd31fc536",
+    "apps/drora-cli/packages/swift-bridge/package.json": "e87e0437155fc4d4196a33fa6cdf87981aafe39768642e9c765ea311c811ad0e",
+    "apps/drora-cli/packages/telemetry/package.json": "61f5799217943c611b6c86065470eb0f648145b6b3c234f6674a4a3e43aca2ee",
+    "apps/drora-cli/packages/tui/package.json": "785ee677b412d106087843cdee964de5b37ba5ea4de676a4d4b6640097215a1a",
+    "apps/drora-cli/packages/visualize-plugin/package.json": "f7dd521071f200a417ef0593f861f243c380f285085d2a27b92def09473a0e38",
+    "apps/drora-cli/tools/prompt-trajectory/package.json": "e85bde2696db358e46852cbae42f012bd371f7dbfcba1ce24955632a83ba8c33",
+    "apps/drora-cli/tools/provider-regression/package.json": "b4bb7eead48fd94b84371db3faba4178612b00d92c078349f16b1b32f71d2d41",
+    "apps/drora-cli/tools/typescript/package.json": "4d54739b6d077d8ca5e2bae11b9e56d91d4c42bddd538016aa105a66815eec27",
     "apps/website/package.json": "26142802b36e6d96dda7bf12009be39e8073e65245c27362d1cd20fc0e1426d1",
     "docs/knip/docs/.gitignore": "ceb40af0a4929eda8eb4d8e9562783000df06dd09ef7a4de9f170b7c1b79aaac",
     "docs/knip/docs/astro.config.ts": "e28f72a471b759d9caa185f9b0e0f65ed50bf2314a4513a8513ce6fa0bfb42fb",
@@ -790,7 +826,7 @@
     "docs/knip/docs/src/styles/theme-light.css": "e2e85900fd43b5b563f56b9ce7e2a09f07d7420a78e80f0133efffeb8fce2aa0",
     "docs/knip/docs/src/util/post.ts": "6d7c45bd29035a73f1b67d24524760c7e317f367d32216de2c9a240dda7a40d1",
     "docs/knip/docs/tsconfig.json": "662b1f10a5e572b49a45669e4be9ee46c22f987dcf277c204948777b367df1cd",
-    "package.json": "1bba9c983eb31f28deaf126351f22a9af2d2f43f47adbcb317f14848f36f98bb",
+    "package.json": "fd6d1e180467d72c4862c7d82966052362855bde156b66331a1807b4d67f78c0",
     "packages/client/package.json": "719744c73b0db7db07883176391bd4c2c975c98db37b2c955d0bf0c86dd01815",
     "packages/design-runtime/package.json": "9827283c63b829422c1c65fa3f39066aa79abf089d8646ffcfa15f47ab51aa76",
     "packages/desktop/package.json": "c7fbdebe04af799890cd8ce531a60ec51ccbc7f6b359455c4a87e77ad688c65b",
@@ -3252,13 +3288,13 @@
     "patches/chokidar@4.0.3.patch": "f3c42aafb24ac5ab412c2aae5ddba7db2048877ebcb859e37708ec6d728e0807",
     "patches/vitest@4.1.7.patch": "11fdb66aa985e1d77e68752deeb7c1130ae33c9a4e2968f23aae8adaf8bc9ba0",
     "patches/wdio-electron-service@9.2.1.patch": "52481dae5e76772fcb8c2a9ff42feb3d0e1478e28815a4b975c81b9287e3385f",
-    "pnpm-lock.yaml": "e5a1c19dfaf5a6b69c629debeef18da45250f63d5e6fe249e949da74f45814b6",
-    "pnpm-workspace.yaml": "8bfb73cdcbc2eb794c621e0dbb69a7716fe9022322195480989ed72671b5d733",
+    "pnpm-lock.yaml": "61e74d61b7119a6dcd19ceb7fae2730225e40391ec5b59988e35c04f3f9bdea3",
+    "pnpm-workspace.yaml": "ffd7c8b608b4d1ec9368b776eeafbb485fa39f48cd1a7eeb5348ba685061b817",
     "scripts/license-texts/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "scripts/native-search-tools-config.mjs": "f0a9b98cf7cc00b099b52204d65134c599f0f44224b2958b9294acc616c72a16",
     "scripts/remote-native-search-tools-config.mjs": "2ddb7054e219ea487596cbdcb83d5c7eac9f239cfe169cfac22e3759d95d7c35",
     "third-party/copied-components.json": "ee4af133c35409749fb77b6a3a4f7c66c8a856fb74dac40ca08f01869d909071",
-    "third-party/embedded-components.json": "4760a02610c4403c1789366f2fe9b8ed3c788e3b00ddff66a75fdbd950c963c9",
+    "third-party/embedded-components.json": "9586ccca15897f56d4ca1d703dffe9e02880fedd766c1dff93f7ac1f52ea891a",
     "third-party/native-search/licenses/00373c9bf56a894b2ed67586596bc1e8b0630cabbaf1ab46c75fc754b6bcd1ce.txt": "00373c9bf56a894b2ed67586596bc1e8b0630cabbaf1ab46c75fc754b6bcd1ce",
     "third-party/native-search/licenses/01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f.txt": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
     "third-party/native-search/licenses/029d615cc92cc216eeefa50fea59bb9838e8e8f22a9f19ec5ee224a31ec9f383.txt": "029d615cc92cc216eeefa50fea59bb9838e8e8f22a9f19ec5ee224a31ec9f383",
@@ -3374,38 +3410,56 @@
     "third-party/native-search/licenses/f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af.txt": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
     "third-party/native-search/licenses/f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505.txt": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
     "third-party/native-search/sources.json": "c7d7ac753e0f8772b26dd771917780df7bb9cf8e5acbfae86b29545c940c5f95",
-    "third-party/npm-overrides.json": "f30c0ff235bd2cce997d54a413cb0a4e1bb7ba840783ecae8b5e59b2d67e5ee9",
+    "third-party/npm-overrides.json": "659e28486f87524086187c2d3d106506ad744e989521bc3e6aed8cf2a6eced8a",
     "third-party/runtime/node-22.16.0-LICENSE.txt": "1ae62e2015784ba438db7b04ebd33f3c4ff3efdb824c111c4ececd99945fd52d",
     "third-party/runtime/node-24.14.0-LICENSE.txt": "4573185d56580da2b890ba34a85a409257640f1c5632eade4300137266194d18",
     "third-party/runtime/sources.json": "b27bc8d81aeb71108e523602364ffbb6a1b19c2d5d47733fd43094b769006741",
     "third-party/upstream/000ffa2d773c511f4459fb31d89f841806f93bf5caf2050468ab2097c081b443.txt": "000ffa2d773c511f4459fb31d89f841806f93bf5caf2050468ab2097c081b443",
     "third-party/upstream/014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff.txt": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
     "third-party/upstream/0a7cda7d15aca7baaa3035e1f90466dde9ecc980c103cd230382d6675714bf2a.txt": "0a7cda7d15aca7baaa3035e1f90466dde9ecc980c103cd230382d6675714bf2a",
+    "third-party/upstream/0ab717053f3e24736cd404a0801407fb305db75d1b58f7e6487d14feee30d28a.txt": "0ab717053f3e24736cd404a0801407fb305db75d1b58f7e6487d14feee30d28a",
+    "third-party/upstream/0c74e86d37d6fc7e8f22b4b8e3b801f6737c263c27a71d81c86cd8de0b6a84e5.txt": "0c74e86d37d6fc7e8f22b4b8e3b801f6737c263c27a71d81c86cd8de0b6a84e5",
     "third-party/upstream/0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
     "third-party/upstream/0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138.txt": "0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138",
     "third-party/upstream/1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f.txt": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
     "third-party/upstream/17510cf7a58b4879b887ec05a45d72cf1b73544dd9ec7e72f20110ed104229ee.txt": "17510cf7a58b4879b887ec05a45d72cf1b73544dd9ec7e72f20110ed104229ee",
+    "third-party/upstream/1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d.txt": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
     "third-party/upstream/1b701db78d8ab1a636b1017fc8065fcd006a8eb16ad8b99dbc1ab79ce72365aa.txt": "596596fa49679cf4966744b88282379c4a3a801a9f95cfdb201c8547e73a9ce4",
+    "third-party/upstream/1b8910ad1a22011c632f7ff544708be6cf08818ef80e8d4b45b6808ee8b05c17.txt": "1b8910ad1a22011c632f7ff544708be6cf08818ef80e8d4b45b6808ee8b05c17",
     "third-party/upstream/21faa5af8bb05f59cf2e2a2f384e78132b5feba3920cc224ed24e584fc605fd7.txt": "2c3ded3495aef602d7ee055155334bd98191b238325e2c3b7fa4aa2937b8ad04",
+    "third-party/upstream/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "third-party/upstream/268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5.txt": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "third-party/upstream/2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a.txt": "2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a",
     "third-party/upstream/2c88816684a40c718113a10062a8335b665cec00d3c7b32e2b3fe9c620a3e03e.txt": "2c88816684a40c718113a10062a8335b665cec00d3c7b32e2b3fe9c620a3e03e",
     "third-party/upstream/2c976d327b293bd74c257cd53e9b4ecef97a06b1651baa3b24327c97192cb3de.txt": "2c976d327b293bd74c257cd53e9b4ecef97a06b1651baa3b24327c97192cb3de",
+    "third-party/upstream/2d2349188616c4b64ceeae33e1386bb546b0658864b4f7f8c9785757cb065b5d.txt": "2d2349188616c4b64ceeae33e1386bb546b0658864b4f7f8c9785757cb065b5d",
+    "third-party/upstream/2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "third-party/upstream/3007cd45c9afdf93812c0c8a7643ea32a7db0b24e495dc0f2312c8a43990b0dd.txt": "3007cd45c9afdf93812c0c8a7643ea32a7db0b24e495dc0f2312c8a43990b0dd",
     "third-party/upstream/31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87.txt": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
     "third-party/upstream/328eb7864c20ab77607b26ee1913b65a9b880f6300eea9e667b890da896a2f40.txt": "328eb7864c20ab77607b26ee1913b65a9b880f6300eea9e667b890da896a2f40",
     "third-party/upstream/34dee5fd5e5cc756efb5ad4d64652bce719bdf5e900ca5d7538253e737930bc4.txt": "34dee5fd5e5cc756efb5ad4d64652bce719bdf5e900ca5d7538253e737930bc4",
     "third-party/upstream/37398454f23ddeb02f0b81113fef9ebdc4571b7297cb6e18376c1ccb9bb1453e.txt": "37398454f23ddeb02f0b81113fef9ebdc4571b7297cb6e18376c1ccb9bb1453e",
     "third-party/upstream/38b6f63a0aa422b5c329e75f1aeecd2b02e83caab1747644c00810870d77bacb.txt": "38b6f63a0aa422b5c329e75f1aeecd2b02e83caab1747644c00810870d77bacb",
     "third-party/upstream/3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94.txt": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+    "third-party/upstream/417fa227d75b1e22a15d8389ca8b5e8b7b86241c3b1b17288d20523016ef6fa6.txt": "417fa227d75b1e22a15d8389ca8b5e8b7b86241c3b1b17288d20523016ef6fa6",
     "third-party/upstream/43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1.txt": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
     "third-party/upstream/4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df.txt": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df",
     "third-party/upstream/4a1d35b6325ede5ff9fc338fe7e6fdcaa9fe770767a0114242b817dcba28253f.txt": "4a1d35b6325ede5ff9fc338fe7e6fdcaa9fe770767a0114242b817dcba28253f",
+    "third-party/upstream/508d4676d4083e874df706f302d9d42e5e7f9aed3f5a7ea614dc6d2b2252a22f.txt": "508d4676d4083e874df706f302d9d42e5e7f9aed3f5a7ea614dc6d2b2252a22f",
     "third-party/upstream/5129f8779dca579cfcb235570688a2f15822b270575e04f27ef906aabbcc0355.txt": "5129f8779dca579cfcb235570688a2f15822b270575e04f27ef906aabbcc0355",
+    "third-party/upstream/52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85.txt": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85",
+    "third-party/upstream/52c49219748499a9a56e0d8d10a73a2d7741f5ecf5c88bdff30593599d6dfbb6.txt": "52c49219748499a9a56e0d8d10a73a2d7741f5ecf5c88bdff30593599d6dfbb6",
+    "third-party/upstream/539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b.txt": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
     "third-party/upstream/58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+    "third-party/upstream/59c38e93a395817bc9d674d868af7c062fcea8b37468af8b3f6f075133eb1756.txt": "59c38e93a395817bc9d674d868af7c062fcea8b37468af8b3f6f075133eb1756",
     "third-party/upstream/5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f.txt": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
     "third-party/upstream/5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf.txt": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
     "third-party/upstream/5cb991655cc9419718f530d027a270265506495e37f8afdb2fdf61480f805d57.txt": "b44f698d2c5f716df466e82203d41d6d538fd8ca0c2051e25d78ee4382b2b112",
+    "third-party/upstream/5f745b8244890bde0a2258fe32342d60c577fad043e8601d923690a5bfe1b54f.txt": "5f745b8244890bde0a2258fe32342d60c577fad043e8601d923690a5bfe1b54f",
     "third-party/upstream/5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd.txt": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
     "third-party/upstream/62928eb197fe4662d1efc3af0735b3ba5df3c0308badd9a2baf2b619009f5366.txt": "62928eb197fe4662d1efc3af0735b3ba5df3c0308badd9a2baf2b619009f5366",
     "third-party/upstream/66aa9feab8bb39aceebd69f2a357015d57ceab486d3c7a19ff8d3d4110a6d101.txt": "66aa9feab8bb39aceebd69f2a357015d57ceab486d3c7a19ff8d3d4110a6d101",
+    "third-party/upstream/6ae13df543a24b3fb18c25182cf4f084132f799ea9225410f7037888401b7469.txt": "6ae13df543a24b3fb18c25182cf4f084132f799ea9225410f7037888401b7469",
     "third-party/upstream/6d3011c008b1b4290f4f5713d86550bcc4b57ab477d9ed5eb893c6a7042add57.txt": "6d3011c008b1b4290f4f5713d86550bcc4b57ab477d9ed5eb893c6a7042add57",
     "third-party/upstream/6f5a1785be6a36340809aeebaf723786177529ff9a5bc479ea7a8e9f25d71127.txt": "93b3adcf422ca48ed4ccef25906dd122c8b0e5eff874ebef0fca223979296641",
     "third-party/upstream/75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6.txt": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6",
@@ -3418,31 +3472,43 @@
     "third-party/upstream/93f24a47f95aea2be1b0dad78de98dc6d3de01ce22c0b72dc73e453c7917b955.txt": "93f24a47f95aea2be1b0dad78de98dc6d3de01ce22c0b72dc73e453c7917b955",
     "third-party/upstream/9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9.txt": "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9",
     "third-party/upstream/96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430.txt": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430",
+    "third-party/upstream/96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171.txt": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171",
     "third-party/upstream/992490064b90ec94c302fe5f29dcc14cb44145857064e46f9ffe6c8f511c1093.txt": "992490064b90ec94c302fe5f29dcc14cb44145857064e46f9ffe6c8f511c1093",
+    "third-party/upstream/9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b.txt": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b",
     "third-party/upstream/9b7a157a0079ef346f3215b964071fa460d0dd251ca93cbf581bcc91595066ca.txt": "9b7a157a0079ef346f3215b964071fa460d0dd251ca93cbf581bcc91595066ca",
     "third-party/upstream/9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da.txt": "9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
     "third-party/upstream/a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400.txt": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
     "third-party/upstream/a5ed4059e25a3ec35e439abd2623753d1f42d4aa4989ffb5c6b7a97b61f6a949.txt": "a5ed4059e25a3ec35e439abd2623753d1f42d4aa4989ffb5c6b7a97b61f6a949",
+    "third-party/upstream/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "third-party/upstream/af0d7d2cef91fc243cf4ad98570b03d1f26f5e0227cad0f5f4a7376e2feb3160.txt": "af0d7d2cef91fc243cf4ad98570b03d1f26f5e0227cad0f5f4a7376e2feb3160",
     "third-party/upstream/b1688598c3e32605b3973902a546225e0159349c05a0f74db67f76e08e116e65.txt": "b1688598c3e32605b3973902a546225e0159349c05a0f74db67f76e08e116e65",
     "third-party/upstream/b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529.txt": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529",
     "third-party/upstream/ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64.txt": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
     "third-party/upstream/bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362.txt": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
     "third-party/upstream/bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526.txt": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+    "third-party/upstream/c5adaf9051f20a1bbeecfb39de415cac1fef591d4fcda2b55d66b31354fdba1e.txt": "c5adaf9051f20a1bbeecfb39de415cac1fef591d4fcda2b55d66b31354fdba1e",
     "third-party/upstream/c681d64256e752c1435814cf045f4467720a8473e425ea54103a0f5128bfc817.txt": "c681d64256e752c1435814cf045f4467720a8473e425ea54103a0f5128bfc817",
+    "third-party/upstream/c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0.txt": "c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0",
     "third-party/upstream/cb992262f361a5359e6771c28740d33c7041e15332ae8537fae40538992591a9.txt": "cb992262f361a5359e6771c28740d33c7041e15332ae8537fae40538992591a9",
     "third-party/upstream/cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c.txt": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
     "third-party/upstream/cdab3014d4f69b49dde2b85e81792208c72de613aa6aed7f7a9b5c6609b89670.txt": "cdab3014d4f69b49dde2b85e81792208c72de613aa6aed7f7a9b5c6609b89670",
     "third-party/upstream/cf81859d85e99ff2fad83d51d9dfd85ca5189b23c4442aacf1890c54665d92f4.txt": "cf81859d85e99ff2fad83d51d9dfd85ca5189b23c4442aacf1890c54665d92f4",
     "third-party/upstream/cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "third-party/upstream/d65ff929f8a373ea16b21d45d5489557d51389ba6583a5c9959d5487c02ce965.txt": "d65ff929f8a373ea16b21d45d5489557d51389ba6583a5c9959d5487c02ce965",
+    "third-party/upstream/da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
     "third-party/upstream/e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c.txt": "e1cfcc55c325b3f78cf55df9664abaa066e2271dffe8213347d9fccdfbac8f2c",
+    "third-party/upstream/e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c.txt": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+    "third-party/upstream/e2eaa4603c14cb26f301e88648c12a853fa3f0f5da6d4b0972958c666e7f2ab8.txt": "e2eaa4603c14cb26f301e88648c12a853fa3f0f5da6d4b0972958c666e7f2ab8",
     "third-party/upstream/e49e62397b603438476e0d6b5ca3b6e6d4f23a80594e596aff29ac04fa3e1b1c.txt": "e49e62397b603438476e0d6b5ca3b6e6d4f23a80594e596aff29ac04fa3e1b1c",
     "third-party/upstream/e56fbb5b3d95756f3fa1cfefa24732ec79f18ece1ad08a4e79e00df57e8b198c.txt": "e56fbb5b3d95756f3fa1cfefa24732ec79f18ece1ad08a4e79e00df57e8b198c",
     "third-party/upstream/ebb2e920800c6353474e3e23d84f714ee8aaecd8f5a71851aa03594a4129d855.txt": "ebb2e920800c6353474e3e23d84f714ee8aaecd8f5a71851aa03594a4129d855",
     "third-party/upstream/ec6d801eec2581f8ddad3353640dead6525684ef474c42e0f6957368573e9681.txt": "4d274775e5d55db607311a57447e7ed9d48c6074c30e86ad589670c227027f0d",
     "third-party/upstream/ee765244e2d59f5234d474f62e0766fa0c8b99af967fdd4c0cb8dcb0c76ea224.txt": "ee765244e2d59f5234d474f62e0766fa0c8b99af967fdd4c0cb8dcb0c76ea224",
     "third-party/upstream/f158b3bd10b867740fdbf81447216f1f8685473acf61e6a105ef91ba9fe8ebc3.txt": "f158b3bd10b867740fdbf81447216f1f8685473acf61e6a105ef91ba9fe8ebc3",
-    "third-party/upstream/f18c12b8e7daf98d572518b7db133b2dc66a713921dac4825410dd656e0c1a1a.txt": "f18c12b8e7daf98d572518b7db133b2dc66a713921dac4825410dd656e0c1a1a"
+    "third-party/upstream/f18c12b8e7daf98d572518b7db133b2dc66a713921dac4825410dd656e0c1a1a.txt": "f18c12b8e7daf98d572518b7db133b2dc66a713921dac4825410dd656e0c1a1a",
+    "third-party/upstream/f29b60ea39a2132e3baa98927c2d473b349a54143da44a0c6762b243e6459452.txt": "f29b60ea39a2132e3baa98927c2d473b349a54143da44a0c6762b243e6459452",
+    "third-party/upstream/f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af.txt": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af",
+    "third-party/upstream/fc7d762e0ebf8720d0a03cf00058aaa3a198347e9651be2f50a25e3b3ec13985.txt": "fc7d762e0ebf8720d0a03cf00058aaa3a198347e9651be2f50a25e3b3ec13985"
   },
   "packages": [
     {
@@ -3462,8 +3528,56 @@
       ]
     },
     {
+      "name": "@ai-sdk/anthropic",
+      "version": "3.0.81",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
       "name": "@ai-sdk/gateway",
       "version": "3.0.121",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/google",
+      "version": "3.0.152",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/openai-compatible",
+      "version": "2.0.60",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/openai",
+      "version": "3.0.65",
       "license": "Apache-2.0",
       "repository": "https://github.com/vercel/ai",
       "notices": [
@@ -3490,8 +3604,60 @@
       ]
     },
     {
+      "name": "@ai-sdk/provider-utils",
+      "version": "4.0.39",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "src/to-json-schema/zod3-to-json-schema/LICENSE",
+          "sha256": "6dd0d97acd4d13f4608a0f530f0487e0ff20812888bd1803aecfaaa17ff0f849"
+        },
+        {
+          "member": "https://raw.githubusercontent.com/vercel/ai/@ai-sdk/provider-utils@4.0.39/LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/provider-utils",
+      "version": "4.0.69",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "src/to-json-schema/zod3-to-json-schema/LICENSE",
+          "sha256": "6dd0d97acd4d13f4608a0f530f0487e0ff20812888bd1803aecfaaa17ff0f849"
+        }
+      ]
+    },
+    {
       "name": "@ai-sdk/provider",
       "version": "3.0.10",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/provider",
+      "version": "3.0.14",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/vercel/ai",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529"
+        }
+      ]
+    },
+    {
+      "name": "@ai-sdk/provider",
+      "version": "3.0.19",
       "license": "Apache-2.0",
       "repository": "https://github.com/vercel/ai",
       "notices": [
@@ -3911,6 +4077,18 @@
         {
           "member": "LICENSE",
           "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76"
+        }
+      ]
+    },
+    {
+      "name": "@borewit/text-codec",
+      "version": "0.2.2",
+      "license": "MIT",
+      "repository": "git+https://github.com/Borewit/text-codec.git",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "5b3af80f317313a8b8c227b0c8bffae67728cfec1786137b0553e625f2affec9"
         }
       ]
     },
@@ -4543,6 +4721,22 @@
       ]
     },
     {
+      "name": "@egjs/hammerjs",
+      "version": "2.0.17",
+      "license": "MIT",
+      "repository": "git://github.com/naver/hammer.js.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "68e3fbc87924b2ca7f6a10d52be2ee83e86f7d2f28e74f343795e8f9e58f3ec1"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "24601581852c22ee64603c980589723298f3a10fe52e1279bec400f7fd9a4d22"
+        }
+      ]
+    },
+    {
       "name": "@electron-internal/extract-zip",
       "version": "1.0.8",
       "license": "MIT",
@@ -4765,7 +4959,7 @@
       "repository": "git+https://github.com/lovell/colour.git",
       "notices": [
         {
-          "member": "LICENSE.md",
+          "member": "node_modules/@img/colour/LICENSE.md",
           "sha256": "e2eaa4603c14cb26f301e88648c12a853fa3f0f5da6d4b0972958c666e7f2ab8"
         }
       ]
@@ -4934,7 +5128,7 @@
       "notices": [
         {
           "member": "LICENSE",
-          "sha256": "dc1f5d2d43c5531dfe0acaf4e950ea5dbe3e61e1850cf0e983bda7efc10d6693"
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
         }
       ]
     },
@@ -5019,6 +5213,342 @@
         {
           "member": "LICENSE",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/core",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/diff",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/file-ops",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/js-bmp",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/js-gif",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/js-jpeg",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/js-png",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/js-tiff",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-blit",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-blur",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-circle",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-color",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-contain",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-cover",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-crop",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-displace",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-dither",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-fisheye",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-flip",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-hash",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-mask",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-print",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-quantize",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-resize",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-rotate",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/plugin-threshold",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/types",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
+      "name": "@jimp/utils",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
         }
       ]
     },
@@ -5661,6 +6191,102 @@
       ]
     },
     {
+      "name": "@mbears/opentui-core-darwin-arm64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core-darwin-x64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core-linux-arm64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core-linux-x64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core-win32-arm64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core-win32-x64",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-core",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
+      "name": "@mbears/opentui-react",
+      "version": "0.2.15",
+      "license": "MIT",
+      "repository": "https://github.com/anomalyco/opentui",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9c397a5dc5ac77a2a08fc967ea06a65317a4b5b8de48f6f732ffcb21737e3d2"
+        }
+      ]
+    },
+    {
       "name": "@mermaid-js/parser",
       "version": "1.1.0",
       "license": "MIT",
@@ -6233,6 +6859,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "9cfa86899ccd67b76331431bbff57cbe15ceabb2e393aeb5a56c7a958dabd595"
+        }
+      ]
+    },
+    {
+      "name": "@opentelemetry/context-async-hooks",
+      "version": "2.6.1",
+      "license": "Apache-2.0",
+      "repository": "open-telemetry/opentelemetry-js",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "fc58ccbf60cdd4a212be673e7f1278dd1a3e49f1b1ddc21a7d70724bc8b3044a"
         }
       ]
     },
@@ -7784,6 +8426,38 @@
       ]
     },
     {
+      "name": "@tokenizer/inflate",
+      "version": "0.4.1",
+      "license": "MIT",
+      "repository": "https://github.com/Borewit/tokenizer-inflate.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "5bb0e8b566dee0e946cafd9bbed359eb0494580df86457876b4f41bba5c77b25"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "4ebd81eccd9aa1342f76e5fb60c2b36e3d442f8258cd6ed70a2999cee5332b05"
+        }
+      ]
+    },
+    {
+      "name": "@tokenizer/token",
+      "version": "0.3.0",
+      "license": "MIT",
+      "repository": "https://github.com/Borewit/tokenizer-token.git",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "73af3f57f2b7aa24fa9523eebe12bd4bb8d3627a2a2d15ec4f5bff5f6f028ef6"
+        },
+        {
+          "member": "node_modules/@tokenizer/token/README.md",
+          "sha256": "c5adaf9051f20a1bbeecfb39de415cac1fef591d4fcda2b55d66b31354fdba1e"
+        }
+      ]
+    },
+    {
       "name": "@tokenlens/core",
       "version": "1.3.0",
       "license": "MIT",
@@ -8276,6 +8950,18 @@
       ]
     },
     {
+      "name": "@types/hammerjs",
+      "version": "2.0.46",
+      "license": "MIT",
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
       "name": "@types/hast",
       "version": "3.0.4",
       "license": "MIT",
@@ -8314,6 +9000,18 @@
     {
       "name": "@types/ms",
       "version": "2.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "@types/node",
+      "version": "16.9.1",
       "license": "MIT",
       "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
       "notices": [
@@ -8644,8 +9342,32 @@
       ]
     },
     {
+      "name": "adm-zip",
+      "version": "0.6.1",
+      "license": "MIT",
+      "repository": "https://github.com/cthackers/adm-zip.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "6bb5b2d4c07d793ca928daa63a8899c6914fafb5ac3aa04ec10cae07f3d57dca"
+        }
+      ]
+    },
+    {
       "name": "agent-base",
       "version": "7.1.4",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ]
+    },
+    {
+      "name": "agent-base",
+      "version": "9.0.0",
       "license": "MIT",
       "repository": "https://github.com/TooTallNate/proxy-agents.git",
       "notices": [
@@ -8764,6 +9486,18 @@
       ]
     },
     {
+      "name": "any-base",
+      "version": "1.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/HarasimowiczKamil/any-base.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "aedafeae58d48d949d59d808112126c97ff0ce47f92dbe80336898d22dbecf23"
+        }
+      ]
+    },
+    {
       "name": "argparse",
       "version": "2.0.1",
       "license": "Python-2.0",
@@ -8825,6 +9559,18 @@
     },
     {
       "name": "ast-types",
+      "version": "0.13.4",
+      "license": "MIT",
+      "repository": "git://github.com/benjamn/ast-types.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "a374b737c41b30b1ec04c5fcc17d1b853f008f217cc43a9dbea441abd9afde70"
+        }
+      ]
+    },
+    {
+      "name": "ast-types",
       "version": "0.16.1",
       "license": "MIT",
       "repository": "git://github.com/benjamn/ast-types.git",
@@ -8832,6 +9578,18 @@
         {
           "member": "LICENSE",
           "sha256": "a374b737c41b30b1ec04c5fcc17d1b853f008f217cc43a9dbea441abd9afde70"
+        }
+      ]
+    },
+    {
+      "name": "async",
+      "version": "3.2.6",
+      "license": "MIT",
+      "repository": "https://github.com/caolan/async.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "d9fed24f132985934fca621c4dc1dfb53e03377a24d0568d424383d7eaa9c0ac"
         }
       ]
     },
@@ -8848,6 +9606,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "e133e504ede8af9b1ae168c212c792f38e03fbaa339510f346e21e45d0b301de"
+        }
+      ]
+    },
+    {
+      "name": "await-to-js",
+      "version": "3.0.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/scopsy/await-to-js.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "e5909d19273f75386213370789163e2cc09089883e3f9d780cb3b2bcbe8023d2"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "fd9a050fb486b88c9944eed4e7e91b9e7ad27de1e0be767309e962107969003c"
         }
       ]
     },
@@ -8924,6 +9698,18 @@
       ]
     },
     {
+      "name": "basic-ftp",
+      "version": "5.2.2",
+      "license": "MIT",
+      "repository": "https://github.com/patrickjuchli/basic-ftp.git",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "5b417c1f5ee996875e86b4959851c94e102edbbb3c68199bd3336c7351c924f9"
+        }
+      ]
+    },
+    {
       "name": "bcrypt-pbkdf",
       "version": "1.0.2",
       "license": "BSD-3-Clause",
@@ -8940,6 +9726,18 @@
       ]
     },
     {
+      "name": "bmp-ts",
+      "version": "1.0.9",
+      "license": "MIT",
+      "repository": "https://github.com/hipstersmoothie/bmp-ts",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8bfcf12013c5d0707794813d1f2787917eada9b8643bf47bfe0306fe018624c8"
+        }
+      ]
+    },
+    {
       "name": "body-parser",
       "version": "2.2.2",
       "license": "MIT",
@@ -8952,6 +9750,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "fd46a30345253b7418c9ae232e63cf9d9d4e773aa99ef1f03e84407662791803"
+        }
+      ]
+    },
+    {
+      "name": "boolbase",
+      "version": "1.0.0",
+      "license": "ISC",
+      "repository": "https://github.com/fb55/boolbase",
+      "notices": [
+        {
+          "member": "https://registry.npmjs.org/boolbase/1.0.0",
+          "sha256": "2d2349188616c4b64ceeae33e1386bb546b0658864b4f7f8c9785757cb065b5d"
         }
       ]
     },
@@ -9064,6 +9874,18 @@
         {
           "member": "LICENSE",
           "sha256": "bed8d0ab3e6031817f775a641ff37313b0f5591bc8ba0ed79b978dafbd4231ce"
+        }
+      ]
+    },
+    {
+      "name": "bun-ffi-structs",
+      "version": "0.2.2",
+      "license": "MIT",
+      "repository": "https://github.com/sst/bun-ffi-structs.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "f2046b2f212d286d06a53214867136c8152a481737e62fcda49c1412488c3a74"
         }
       ]
     },
@@ -9296,6 +10118,34 @@
         {
           "member": "README.md (license section)",
           "sha256": "c8849bac944d8177fa253a79fe27c849f99b176196c60e158004e2f71ed48da9"
+        }
+      ]
+    },
+    {
+      "name": "cheerio-select",
+      "version": "2.1.0",
+      "license": "BSD-2-Clause",
+      "repository": "git://github.com/cheeriojs/cheerio-select.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
+      "name": "cheerio",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git://github.com/cheeriojs/cheerio.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "61c1e21d3a8ff20f9b69abe15104a75584688080febc22f60a4cbf3854becf4e"
+        },
+        {
+          "member": "Readme.md (license section)",
+          "sha256": "daf005969aac8cb4283b3777361f0244f4cce898b9a983a60b7f0d9e96f559bf"
         }
       ]
     },
@@ -9615,6 +10465,22 @@
       ]
     },
     {
+      "name": "component-emitter",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "https://github.com/sindresorhus/component-emitter.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "0f0b408b8b871d983e767528c6dc51e0ad7efaa022890c449fe2b2e1ee24dbb7"
+        },
+        {
+          "member": "Readme.md (license section)",
+          "sha256": "daf005969aac8cb4283b3777361f0244f4cce898b9a983a60b7f0d9e96f559bf"
+        }
+      ]
+    },
+    {
       "name": "confbox",
       "version": "0.1.8",
       "license": "MIT",
@@ -9867,6 +10733,30 @@
       ]
     },
     {
+      "name": "css-select",
+      "version": "5.2.2",
+      "license": "BSD-2-Clause",
+      "repository": "git://github.com/fb55/css-select.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
+      "name": "css-what",
+      "version": "6.2.2",
+      "license": "BSD-2-Clause",
+      "repository": "https://github.com/fb55/css-what",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
       "name": "cssesc",
       "version": "3.0.0",
       "license": "MIT",
@@ -9879,6 +10769,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "a20aed7ab3446ca948bbf8400896b758c119736b94b2229c09389399c26e2e7a"
+        }
+      ]
+    },
+    {
+      "name": "cssfilter",
+      "version": "0.0.10",
+      "license": "MIT",
+      "repository": "https://github.com/leizongmin/js-css-filter.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "6b16a2f12f0ebe66e6940b7cc7fc0100bde0e5738b1f2007d6147950019dbe56"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "bd1e69233912e0a8706fd2ecfb9670c6bb74d7833da3bbbcff9f0feac4fd53dd"
         }
       ]
     },
@@ -10383,6 +11289,18 @@
       ]
     },
     {
+      "name": "data-uri-to-buffer",
+      "version": "8.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "29308c08926e2139ce2c6dc389fc7d6ac801927df4941c19fa92de4a8b18da12"
+        }
+      ]
+    },
+    {
       "name": "dayjs",
       "version": "1.11.20",
       "license": "MIT",
@@ -10395,22 +11313,6 @@
         {
           "member": "README.md (license section)",
           "sha256": "dafa243c2b1674d24bfad40e0930a446f711cca096339ff9f4c910c3ab161f27"
-        }
-      ]
-    },
-    {
-      "name": "debug",
-      "version": "4.4.3",
-      "license": "MIT",
-      "repository": "git://github.com/debug-js/debug.git",
-      "notices": [
-        {
-          "member": "LICENSE",
-          "sha256": "3a61c6c96caf5c1d9b623fb9b04c822b783dfcb78aa7e49c76a3f643e6ed7f95"
-        },
-        {
-          "member": "README.md (license section)",
-          "sha256": "d6f83842cafbe3a73d4f9db8731524aa09ea74d0709ee3287f3ab7c01e749835"
         }
       ]
     },
@@ -10515,6 +11417,18 @@
       ]
     },
     {
+      "name": "define-data-property",
+      "version": "1.1.4",
+      "license": "MIT",
+      "repository": "git+https://github.com/ljharb/define-data-property.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
+        }
+      ]
+    },
+    {
       "name": "define-lazy-prop",
       "version": "3.0.0",
       "license": "MIT",
@@ -10523,6 +11437,30 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "define-properties",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git://github.com/ljharb/define-properties.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "00d402c2bbe7c67369bd01ce2c16b8ed46ccc949a1ee2d6bb8f9606afa8c7434"
+        }
+      ]
+    },
+    {
+      "name": "degenerator",
+      "version": "7.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
         }
       ]
     },
@@ -10659,6 +11597,22 @@
       ]
     },
     {
+      "name": "diff",
+      "version": "9.0.0",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/kpdecker/jsdiff.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "eda81a415869e67809f6a9f3fd6056062cb83a462118e07eec5e92b2e0c40ce9"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "6889a34703a55996819d0a563f1bdf84397198b0d0b176d7456fe53a0bfcaba0"
+        }
+      ]
+    },
+    {
       "name": "dijkstrajs",
       "version": "1.0.3",
       "license": "MIT",
@@ -10683,6 +11637,42 @@
       ]
     },
     {
+      "name": "dom-serializer",
+      "version": "2.0.0",
+      "license": "MIT",
+      "repository": "git://github.com/cheeriojs/dom-serializer.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "94cfe87de9b178e8fee313a19178e625129e2ce559db32e772e7bd95114ee6ff"
+        }
+      ]
+    },
+    {
+      "name": "domelementtype",
+      "version": "2.3.0",
+      "license": "BSD-2-Clause",
+      "repository": "git://github.com/fb55/domelementtype.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
+      "name": "domhandler",
+      "version": "5.0.3",
+      "license": "BSD-2-Clause",
+      "repository": "git://github.com/fb55/domhandler.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
       "name": "dompurify",
       "version": "3.4.5",
       "license": "(MPL-2.0 OR Apache-2.0)",
@@ -10695,6 +11685,18 @@
         {
           "member": "src/license_header",
           "sha256": "5803fa925ae1703b9c752921c95a321570e6cabf06fcf2de895ddaf1687cebef"
+        }
+      ]
+    },
+    {
+      "name": "domutils",
+      "version": "3.2.2",
+      "license": "BSD-2-Clause",
+      "repository": "git://github.com/fb55/domutils.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
         }
       ]
     },
@@ -10915,6 +11917,22 @@
       ]
     },
     {
+      "name": "encoding-sniffer",
+      "version": "0.2.1",
+      "license": "MIT",
+      "repository": "git://github.com/fb55/encoding-sniffer.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "14ea882b80407e75e92b36d6f3b5e70d38427502747717ac1842f9b3e8d7302e"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "7c59ffc1bdc8ebb3145afe526c0afb0d63e2b1a3233ce239eb3f62a6a79b0e2e"
+        }
+      ]
+    },
+    {
       "name": "entities",
       "version": "4.5.0",
       "license": "BSD-2-Clause",
@@ -10931,6 +11949,18 @@
       "version": "6.0.1",
       "license": "BSD-2-Clause",
       "repository": "git://github.com/fb55/entities.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
+      "name": "entities",
+      "version": "7.0.1",
+      "license": "BSD-2-Clause",
+      "repository": "https://github.com/fb55/entities.git",
       "notices": [
         {
           "member": "LICENSE",
@@ -11088,6 +12118,18 @@
     },
     {
       "name": "escape-string-regexp",
+      "version": "4.0.0",
+      "license": "MIT",
+      "repository": "sindresorhus/escape-string-regexp",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "escape-string-regexp",
       "version": "5.0.0",
       "license": "MIT",
       "repository": "sindresorhus/escape-string-regexp",
@@ -11095,6 +12137,22 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "escodegen",
+      "version": "2.1.0",
+      "license": "BSD-2-Clause",
+      "repository": "http://github.com/estools/escodegen.git",
+      "notices": [
+        {
+          "member": "LICENSE.BSD",
+          "sha256": "d5d62471a28a9920416c7d37d387a3bf55f32cb768590f605f84990b76aee5de"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "dfa7ef94613d565e710c978df225de3122191a8c1ffd595d4534b416779379f2"
         }
       ]
     },
@@ -11111,6 +12169,22 @@
       ]
     },
     {
+      "name": "estraverse",
+      "version": "5.3.0",
+      "license": "BSD-2-Clause",
+      "repository": "http://github.com/estools/estraverse.git",
+      "notices": [
+        {
+          "member": "LICENSE.BSD",
+          "sha256": "0e74697a68cebdcd61502c30fe80ab7f9e341d995dcd452023654d57133534b1"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "fb9ec038b2e8c2fb89b42c7ac4782997520e63a7f1fe08a44d9fa87b16a3ebdc"
+        }
+      ]
+    },
+    {
       "name": "estree-util-is-identifier-name",
       "version": "3.0.0",
       "license": "MIT",
@@ -11123,6 +12197,22 @@
         {
           "member": "readme.md (license section)",
           "sha256": "6a85148dbf4b8b44facf692f364d04eb550f2777a3fdf9d0bc1de9c96da2d9f3"
+        }
+      ]
+    },
+    {
+      "name": "esutils",
+      "version": "2.0.3",
+      "license": "BSD-2-Clause",
+      "repository": "http://github.com/estools/esutils.git",
+      "notices": [
+        {
+          "member": "LICENSE.BSD",
+          "sha256": "0e74697a68cebdcd61502c30fe80ab7f9e341d995dcd452023654d57133534b1"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "7a4b3bbfc3a432eb250c5db71d170b1d5b190928e413cb9c0d69f1fc988253c3"
         }
       ]
     },
@@ -11175,6 +12265,22 @@
       ]
     },
     {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "license": "MIT",
+      "repository": "git+ssh://git@github.com/rexxars/eventsource-parser.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "835eb611a23301b27115ca1be9f754c876e643ceb7fe63049c6b50609a1cafeb"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "f9393fc579597ec74f5bf505cb3b15a6ce8df99d879fe7429dbad0f988e36182"
+        }
+      ]
+    },
+    {
       "name": "eventsource",
       "version": "3.0.7",
       "license": "MIT",
@@ -11211,6 +12317,18 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "exif-parser",
+      "version": "0.1.12",
+      "license": "MIT",
+      "repository": "http://github.com/bwindels/exif-parser.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "3c58bdcad5b1313456b7cf639574708a84a80ee6bddf1a26f0c5fc4d7ab1830b"
         }
       ]
     },
@@ -11387,6 +12505,18 @@
       "version": "6.1.0",
       "license": "MIT",
       "repository": "sindresorhus/figures",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "file-type",
+      "version": "21.3.4",
+      "license": "MIT",
+      "repository": "sindresorhus/file-type",
       "notices": [
         {
           "member": "license",
@@ -11695,6 +12825,38 @@
       ]
     },
     {
+      "name": "get-uri",
+      "version": "8.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "29308c08926e2139ce2c6dc389fc7d6ac801927df4941c19fa92de4a8b18da12"
+        }
+      ]
+    },
+    {
+      "name": "gifwrap",
+      "version": "0.10.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/jtlapp/gifwrap.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c28a483580454d61210a1c7cc0899d75b68fa875cc7940ebafde3c49ca762439"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "8d56843c9f050e653dd59f8879210e02dc3d5c9e0faffd149634431e3516a2c8"
+        },
+        {
+          "member": "templates/README.hbs (license section)",
+          "sha256": "8d56843c9f050e653dd59f8879210e02dc3d5c9e0faffd149634431e3516a2c8"
+        }
+      ]
+    },
+    {
       "name": "glob-parent",
       "version": "5.1.2",
       "license": "ISC",
@@ -11707,6 +12869,30 @@
         {
           "member": "README.md (license section)",
           "sha256": "eca3afeabf486743034ff5ed6c5950b742c0f818c56528829285e20a381b812a"
+        }
+      ]
+    },
+    {
+      "name": "global-agent",
+      "version": "4.1.7",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/gajus/global-agent",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "2aabdab5d0ce03a7314def8222988c2da4ba593ae82ae312439e5e306001dbae"
+        }
+      ]
+    },
+    {
+      "name": "globalthis",
+      "version": "1.0.4",
+      "license": "MIT",
+      "repository": "git://github.com/ljharb/System.global.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "acfaf437865d82f0fa9b9cdcae8b550bed8d011adaa5b42d973191caf99f62a8"
         }
       ]
     },
@@ -11775,6 +12961,18 @@
         {
           "member": "readme.md (license section)",
           "sha256": "0b8c7c0c5579b689ab841976b473ebe9269aa46347fc1295431e0fc3f2452d36"
+        }
+      ]
+    },
+    {
+      "name": "has-property-descriptors",
+      "version": "1.0.2",
+      "license": "MIT",
+      "repository": "git+https://github.com/inspect-js/has-property-descriptors.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "0f0ca96f50793990031ebc488a38f7292ff70bce8ab6a8e5eeda674abc32ccdf"
         }
       ]
     },
@@ -12115,6 +13313,18 @@
       ]
     },
     {
+      "name": "htmlparser2",
+      "version": "10.1.0",
+      "license": "MIT",
+      "repository": "git://github.com/fb55/htmlparser2.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "204cfa747341660e4da64cd23e8c876c6b20279d247f48564993d3fc4a2eab47"
+        }
+      ]
+    },
+    {
       "name": "http-errors",
       "version": "2.0.1",
       "license": "MIT",
@@ -12131,8 +13341,48 @@
       ]
     },
     {
+      "name": "http-mitm-proxy",
+      "version": "1.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/joeferner/node-http-mitm-proxy",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "6ae13df543a24b3fb18c25182cf4f084132f799ea9225410f7037888401b7469"
+        },
+        {
+          "member": "node_modules/http-mitm-proxy/README.md",
+          "sha256": "6ae13df543a24b3fb18c25182cf4f084132f799ea9225410f7037888401b7469"
+        }
+      ]
+    },
+    {
+      "name": "http-proxy-agent",
+      "version": "9.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "71368fd0f5b4129191e9afcd1e1ef2dc89a9090d3e4d80bbab92dafd032b3bef"
+        }
+      ]
+    },
+    {
       "name": "https-proxy-agent",
       "version": "7.0.6",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ]
+    },
+    {
+      "name": "https-proxy-agent",
+      "version": "9.0.0",
       "license": "MIT",
       "repository": "https://github.com/TooTallNate/proxy-agents.git",
       "notices": [
@@ -12191,6 +13441,22 @@
       ]
     },
     {
+      "name": "ieee754",
+      "version": "1.2.1",
+      "license": "BSD-3-Clause",
+      "repository": "git://github.com/feross/ieee754.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "18d45466ba3253deae04667e267a91ea8de8548f18c1125264d1c9db28194cc1"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "38ef4fd41ee0e40636499f7cb81312677c5cfa3170eb0408fb771fa815031705"
+        }
+      ]
+    },
+    {
       "name": "ignore",
       "version": "5.3.2",
       "license": "MIT",
@@ -12199,6 +13465,22 @@
         {
           "member": "LICENSE-MIT",
           "sha256": "9c94db23dc4b1e9aaee5d195668b916afc71efed54af226b66cf0ccc4389c1c0"
+        }
+      ]
+    },
+    {
+      "name": "image-q",
+      "version": "4.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/ibezkrovnyi/image-quantization",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "74773cfa34cf18a6652f84f4f1912ceb88f35e90f15d27a2f8d0cde278c46ce9"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "1ddc4317948d8df218fe59f4068571e36f53facb3f9fa59e1a22f398e6cdb389"
         }
       ]
     },
@@ -12723,6 +14005,18 @@
       ]
     },
     {
+      "name": "jimp",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "jimp-dev/jimp",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "942eab097945c835cf41abcbf1b9a6659c5d0c3493e60c56796d2e045c219278"
+        }
+      ]
+    },
+    {
       "name": "jose",
       "version": "6.2.2",
       "license": "MIT",
@@ -12731,6 +14025,22 @@
         {
           "member": "LICENSE.md",
           "sha256": "8078b0829d6c3e9ecde2f003e1966e4cad3efc6e7a640efbab0313cc166b1af1"
+        }
+      ]
+    },
+    {
+      "name": "jpeg-js",
+      "version": "0.4.4",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/eugeneware/jpeg-js",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c0a8512eabe960492fefd4f287523eb3b5ca1518ca37ef0ec83344cd7f089cb8"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "ae070da695f33eee9ad9a6f12cb2c2c5d8074103c8df5ce396ff5a65ede8ce37"
         }
       ]
     },
@@ -12919,6 +14229,26 @@
       ]
     },
     {
+      "name": "keycharm",
+      "version": "0.4.0",
+      "license": "(Apache-2.0 OR MIT)",
+      "repository": "https://github.com/AlexDM0/keycharm",
+      "notices": [
+        {
+          "member": "LICENSE-APACHE-2.0",
+          "sha256": "7a1da246f5e03ea6f987021848a3ff9d9e9a86a54adf96a216f2ee57a9a762d6"
+        },
+        {
+          "member": "LICENSE-MIT",
+          "sha256": "7909cb1efaa8bd800a6d33d73cb9538bfe56a7da61c1fd8b4afb9ddd557ec044"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "1a7471ca96e17d08d390ff3b0c23ccbbff29390483add7577ae75c799d494b59"
+        }
+      ]
+    },
+    {
       "name": "khroma",
       "version": "2.1.0",
       "license": "MIT",
@@ -12963,6 +14293,42 @@
         {
           "member": "readme.md (license section)",
           "sha256": "64bfb35736af66c969cdc077ecf8f949e9532c584225f0d906c4847ce0cfe8c1"
+        }
+      ]
+    },
+    {
+      "name": "koffi",
+      "version": "2.15.6",
+      "license": "MIT",
+      "repository": "https://github.com/Koromix/koffi",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "48bfd53f76185bd32bb91393a7e27ab553b77b4b965245ba73f4714c11030a4a"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "f2ab762f285386aefd2bbb9c3e6befa2ca28a5be7e364151e1c074b56174b657"
+        },
+        {
+          "member": "src/cnoke/LICENSE.txt",
+          "sha256": "48bfd53f76185bd32bb91393a7e27ab553b77b4b965245ba73f4714c11030a4a"
+        },
+        {
+          "member": "vendor/node-addon-api/LICENSE.md",
+          "sha256": "89024017b88a9f2b763f79b941a4f2db3b4428edfcacdc0b23866b2da633ad0c"
+        },
+        {
+          "member": "vendor/node-addon-api/README.md (license section)",
+          "sha256": "23bb020e852abb6189c65da294665dba27321b8de5032d61b917f0b09095d6fb"
+        },
+        {
+          "member": "vendor/node-api-headers/LICENSE",
+          "sha256": "a553508f516031c91f3af1148d44970cb81bbae6c4f091be6835d39cc252238c"
+        },
+        {
+          "member": "vendor/node-api-headers/README.md (license section)",
+          "sha256": "dcc0c7f42f2693b8dcc0bcbdb054c890333c87ce91994e72513de0c34306d330"
         }
       ]
     },
@@ -13279,6 +14645,18 @@
       ]
     },
     {
+      "name": "lru-cache",
+      "version": "7.18.3",
+      "license": "ISC",
+      "repository": "git://github.com/isaacs/node-lru-cache.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "451ec07eeb9c4e1b86de9abdaa426462a8be48f887ec7421cf0bbb9c769555ab"
+        }
+      ]
+    },
+    {
       "name": "lucide-react",
       "version": "1.17.0",
       "license": "ISC",
@@ -13380,6 +14758,22 @@
     },
     {
       "name": "marked",
+      "version": "17.0.1",
+      "license": "MIT",
+      "repository": "git://github.com/markedjs/marked.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "9432aa108cccae3962e4d284c49478ba528fb74e0fb68c4af719e8a338bb15da"
+        }
+      ]
+    },
+    {
+      "name": "marked",
       "version": "17.0.6",
       "license": "MIT",
       "repository": "git://github.com/markedjs/marked.git",
@@ -13391,6 +14785,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "9432aa108cccae3962e4d284c49478ba528fb74e0fb68c4af719e8a338bb15da"
+        }
+      ]
+    },
+    {
+      "name": "matcher",
+      "version": "4.0.0",
+      "license": "MIT",
+      "repository": "sindresorhus/matcher",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
         }
       ]
     },
@@ -13763,6 +15169,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "e231a1bc79e33dd75753c3a1e2d907bb04e968a6f19d75b5c573b25992cdccc7"
+        }
+      ]
+    },
+    {
+      "name": "meriyah",
+      "version": "7.1.2",
+      "license": "ISC",
+      "repository": "git+https://github.com/meriyah/meriyah.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "e9a5df5a6ae5cd51ca430715f4c62fb5424946e8da07b7caa058a1ba0582a848"
         }
       ]
     },
@@ -14351,6 +15769,18 @@
       ]
     },
     {
+      "name": "mime",
+      "version": "3.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/broofa/mime",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8f2658c03422c408b2b2ce4d151decc3b1a6fd3d86e5ca9433777bccdcdf75a2"
+        }
+      ]
+    },
+    {
       "name": "mimic-fn",
       "version": "2.1.0",
       "license": "MIT",
@@ -14447,6 +15877,22 @@
       ]
     },
     {
+      "name": "mkdirp",
+      "version": "1.0.4",
+      "license": "MIT",
+      "repository": "https://github.com/isaacs/node-mkdirp.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "144c935613e823350f7798d19da78b5e8315a79af5c2a3744fd85cd61baf07ee"
+        },
+        {
+          "member": "readme.markdown (license section)",
+          "sha256": "4d8a73c1024e09c8b323a225d3a7880156ba5a4b9a8d56c9f4fd4202384b110f"
+        }
+      ]
+    },
+    {
       "name": "mlly",
       "version": "1.8.2",
       "license": "MIT",
@@ -14475,6 +15921,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "daf005969aac8cb4283b3777361f0244f4cce898b9a983a60b7f0d9e96f559bf"
+        }
+      ]
+    },
+    {
+      "name": "moment",
+      "version": "2.30.1",
+      "license": "MIT",
+      "repository": "https://github.com/moment/moment.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8f38f320bbf5eb84c08e08676f7ee1d2204ebe5797f6a090d077329cf212fca3"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "99a0638a7421918cd7265336281089bca327701b2911140879b199f4349c0435"
         }
       ]
     },
@@ -14603,6 +16065,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "ebda07b8dbb32a559887a3ee241c9b68a6a951559770b8d9aeea7040f68ac662"
+        }
+      ]
+    },
+    {
+      "name": "netmask",
+      "version": "2.1.1",
+      "license": "MIT",
+      "repository": "git://github.com/rs/node-netmask.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "c47e09b7a38f5f4ceec262e87037ce38911a9fb3f70af1a8199aa6d6bd3be8d0"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "32296159ac5e1cedf2084832b2a808e6e2f6e3cee905904a012bf579f3aec78e"
         }
       ]
     },
@@ -15123,6 +16601,22 @@
       ]
     },
     {
+      "name": "node-gyp-build",
+      "version": "4.8.4",
+      "license": "MIT",
+      "repository": "https://github.com/prebuild/node-gyp-build.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "7b3638496004b2daed183a91c4ba45d3ef6331db6c9d0eb1dd882a505630c172"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "19a2bbc1fb89abc59f36e8f2426d065bb9795d344e3165f2e83b110474115a9d"
+        }
+      ]
+    },
+    {
       "name": "node-pty",
       "version": "1.1.0",
       "license": "MIT",
@@ -15179,6 +16673,18 @@
       ]
     },
     {
+      "name": "nth-check",
+      "version": "2.1.1",
+      "license": "BSD-2-Clause",
+      "repository": "https://github.com/fb55/nth-check",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+        }
+      ]
+    },
+    {
       "name": "object-assign",
       "version": "4.1.1",
       "license": "MIT",
@@ -15211,6 +16717,18 @@
       ]
     },
     {
+      "name": "object-keys",
+      "version": "1.1.1",
+      "license": "MIT",
+      "repository": "git://github.com/ljharb/object-keys.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "5640e5cbe2e9f57f6ccfdd8dbfbeadb875495bdbcb69d2666ce3177ccd0942e4"
+        }
+      ]
+    },
+    {
       "name": "object-treeify",
       "version": "1.1.33",
       "license": "MIT",
@@ -15219,6 +16737,18 @@
         {
           "member": "LICENSE",
           "sha256": "825311b35022a789d246bad9c8f7579344784ca99503ebda403b08765e6e65f3"
+        }
+      ]
+    },
+    {
+      "name": "omggif",
+      "version": "1.0.10",
+      "license": "MIT",
+      "repository": "https://github.com/deanm/omggif",
+      "notices": [
+        {
+          "member": "node_modules/omggif/README",
+          "sha256": "fc7d762e0ebf8720d0a03cf00058aaa3a198347e9651be2f50a25e3b3ec13985"
         }
       ]
     },
@@ -15295,6 +16825,38 @@
         {
           "member": "LICENSE",
           "sha256": "c1a5a1ebc88f3e0f3caa04c0af52bf8f3a5405a467337a09594ae1ad149cec83"
+        }
+      ]
+    },
+    {
+      "name": "onnxruntime-common",
+      "version": "1.30.0",
+      "license": "MIT",
+      "repository": "https://github.com/Microsoft/onnxruntime.git",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "1e996af784ea43e34214a129a41c393771829c6d18ec6157a4d608b1aec2ea48"
+        },
+        {
+          "member": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.30.0/LICENSE",
+          "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+        }
+      ]
+    },
+    {
+      "name": "onnxruntime-node",
+      "version": "1.30.0",
+      "license": "MIT",
+      "repository": "https://github.com/Microsoft/onnxruntime.git",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "1e996af784ea43e34214a129a41c393771829c6d18ec6157a4d608b1aec2ea48"
+        },
+        {
+          "member": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.30.0/LICENSE",
+          "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
         }
       ]
     },
@@ -15379,6 +16941,30 @@
       ]
     },
     {
+      "name": "pac-proxy-agent",
+      "version": "9.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "819021ebdb731965692b2f38206ed1c96a956469827173dc668a1c6ba3e97097"
+        }
+      ]
+    },
+    {
+      "name": "pac-resolver",
+      "version": "9.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ]
+    },
+    {
       "name": "package-manager-detector",
       "version": "1.6.0",
       "license": "MIT",
@@ -15427,6 +17013,54 @@
       ]
     },
     {
+      "name": "parse-bmfont-ascii",
+      "version": "1.0.6",
+      "license": "MIT",
+      "repository": "git://github.com/mattdesl/parse-bmfont-ascii.git",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "c656075390251ac17be4bc48143bd75e5822c9dbc255fe1ea0560a554a65e1ee"
+        },
+        {
+          "member": "https://raw.githubusercontent.com/mattdesl/parse-bmfont-ascii/5f22b037ae7460f629dd681db23cd9b543a76b06/LICENSE.md",
+          "sha256": "59c38e93a395817bc9d674d868af7c062fcea8b37468af8b3f6f075133eb1756"
+        }
+      ]
+    },
+    {
+      "name": "parse-bmfont-binary",
+      "version": "1.0.6",
+      "license": "MIT",
+      "repository": "git://github.com/Jam3/parse-bmfont-binary.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "fb153e8eaf70c10aa169bc3d7401946a9d51163cafaca23458cea8e67de972f4"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "79025a6dd85cda7486e9330a86d698d37a135ac8be4711d689d1914c8e273ae1"
+        }
+      ]
+    },
+    {
+      "name": "parse-bmfont-xml",
+      "version": "1.1.6",
+      "license": "MIT",
+      "repository": "git://github.com/mattdesl/parse-bmfont-xml.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "59c38e93a395817bc9d674d868af7c062fcea8b37468af8b3f6f075133eb1756"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "e896a716f451ac04adbf13104e366e4e2f9129a4dc2e962c1f1b0b813bcc307d"
+        }
+      ]
+    },
+    {
       "name": "parse-entities",
       "version": "4.0.2",
       "license": "MIT",
@@ -15463,6 +17097,30 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "parse5-htmlparser2-tree-adapter",
+      "version": "7.1.0",
+      "license": "MIT",
+      "repository": "git://github.com/inikulin/parse5.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+        }
+      ]
+    },
+    {
+      "name": "parse5-parser-stream",
+      "version": "7.1.2",
+      "license": "MIT",
+      "repository": "git://github.com/inikulin/parse5.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
         }
       ]
     },
@@ -15727,6 +17385,18 @@
       ]
     },
     {
+      "name": "pixelmatch",
+      "version": "5.3.0",
+      "license": "ISC",
+      "repository": "git+https://github.com/mapbox/pixelmatch.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c6a01684eb9061a00589d483e9cf9ea5a82b3e8270f9992501ceb79f32753fb5"
+        }
+      ]
+    },
+    {
       "name": "pkce-challenge",
       "version": "5.0.1",
       "license": "MIT",
@@ -15811,6 +17481,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "1ae36f168a61fd7d96c27418d27f1431943f47ceed4d2d019869639205c84039"
+        }
+      ]
+    },
+    {
+      "name": "pngjs",
+      "version": "7.0.0",
+      "license": "MIT",
+      "repository": "git://github.com/pngjs/pngjs.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "be75ef59c5cf59715588a17a82dff7dd3e83c4dba3c458676bb9311e05fbedc5"
         }
       ]
     },
@@ -15967,6 +17649,22 @@
       ]
     },
     {
+      "name": "propagating-hammerjs",
+      "version": "3.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/josdejong/propagating-hammerjs.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "ac9579e0acfe1f27d342adb5c61fe3dafe7bff388e0200d6d3f951a3e37f42dd"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "daf005969aac8cb4283b3777361f0244f4cce898b9a983a60b7f0d9e96f559bf"
+        }
+      ]
+    },
+    {
       "name": "property-information",
       "version": "7.1.0",
       "license": "MIT",
@@ -16015,10 +17713,34 @@
       ]
     },
     {
+      "name": "proxy-agent",
+      "version": "8.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ]
+    },
+    {
       "name": "proxy-from-env",
       "version": "1.1.0",
       "license": "MIT",
       "repository": "https://github.com/Rob--W/proxy-from-env.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "f55828df4b8752c48e765a806465b76a103e3cb363379c569b15a1df2ba2d79e"
+        }
+      ]
+    },
+    {
+      "name": "proxy-from-env",
+      "version": "2.1.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/Rob--W/proxy-from-env.git",
       "notices": [
         {
           "member": "LICENSE",
@@ -16111,6 +17833,18 @@
       ]
     },
     {
+      "name": "quickjs-wasi",
+      "version": "2.2.0",
+      "license": "MIT",
+      "repository": "git://github.com/vercel-labs/quickjs-wasi.git",
+      "notices": [
+        {
+          "member": "https://registry.npmjs.org/quickjs-wasi/2.2.0",
+          "sha256": "f29b60ea39a2132e3baa98927c2d473b349a54143da44a0c6762b243e6459452"
+        }
+      ]
+    },
+    {
       "name": "radix-ui",
       "version": "1.4.3",
       "license": "MIT",
@@ -16175,6 +17909,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "c89a3a19dc62f06a08c0125c3960394bf00b1583ffc0654d82f3907afa7e1418"
+        }
+      ]
+    },
+    {
+      "name": "react-devtools-core",
+      "version": "7.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/facebook/react.git",
+      "notices": [
+        {
+          "member": "https://raw.githubusercontent.com/facebook/react/3cde211b0cb1c707114c27d7fd23683d02086e31/LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
         }
       ]
     },
@@ -16251,6 +17997,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "27490088c473281a75d95935a8d5d0791ed9e3ac0b6eb38e5f0852ee4b6d9aa3"
+        }
+      ]
+    },
+    {
+      "name": "react-reconciler",
+      "version": "0.33.0",
+      "license": "MIT",
+      "repository": "https://github.com/facebook/react.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
         }
       ]
     },
@@ -16783,6 +18541,22 @@
       ]
     },
     {
+      "name": "ripgrep",
+      "version": "0.3.1",
+      "license": "MIT",
+      "repository": "pithings/ripgrep-node",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "98c5d072cf97c4bdd0e215246ff1414e5f1908c721ced8e754c32e476f4c00dd"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "64c4e000fb5924d18ea114fdbf7c32d1eb3db896cd25c15973f1ad1efbbfeb0d"
+        }
+      ]
+    },
+    {
       "name": "robust-predicates",
       "version": "3.0.3",
       "license": "Unlicense",
@@ -16959,6 +18733,22 @@
       ]
     },
     {
+      "name": "semaphore",
+      "version": "1.1.0",
+      "license": "MIT",
+      "repository": "git@github.com:abrkn/semaphore.js.git",
+      "notices": [
+        {
+          "member": "README.md (license section)",
+          "sha256": "660db1542fe470a1dc4d87af8a02275c42be452f75930a4dc8d76edfea01e117"
+        },
+        {
+          "member": "https://registry.npmjs.org/semaphore/1.1.0",
+          "sha256": "1b8910ad1a22011c632f7ff544708be6cf08818ef80e8d4b45b6808ee8b05c17"
+        }
+      ]
+    },
+    {
       "name": "semver",
       "version": "6.3.1",
       "license": "ISC",
@@ -16983,6 +18773,18 @@
       ]
     },
     {
+      "name": "semver",
+      "version": "7.8.6",
+      "license": "ISC",
+      "repository": "git+https://github.com/npm/node-semver.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+        }
+      ]
+    },
+    {
       "name": "send",
       "version": "1.2.1",
       "license": "MIT",
@@ -16995,6 +18797,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "6acb5236fdb284e239fdd9aa3e939067b28373d09c241ce7aab38d2d01f0e495"
+        }
+      ]
+    },
+    {
+      "name": "serialize-error",
+      "version": "8.1.0",
+      "license": "MIT",
+      "repository": "sindresorhus/serialize-error",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
         }
       ]
     },
@@ -17143,6 +18957,22 @@
       ]
     },
     {
+      "name": "shell-quote",
+      "version": "1.8.3",
+      "license": "MIT",
+      "repository": "http://github.com/ljharb/shell-quote.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8bb16db1b047019e4395965f2cf3611b06c34bf86dc2d0210b3c3f91b53c21fe"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "04014660b7a26fb2d0ea658f99485c05085e0afd0cd629317b0fd7d940a4b4be"
+        }
+      ]
+    },
+    {
       "name": "shiki",
       "version": "3.23.0",
       "license": "MIT",
@@ -17247,6 +19077,18 @@
       ]
     },
     {
+      "name": "simple-xml-to-json",
+      "version": "1.2.7",
+      "license": "MIT",
+      "repository": "git+https://github.com/nirgit/simple-xml-to-json.git",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "2a26ecc6ad02d385a1233195b397847f50106cf275cd72592e801cda0733f8e2"
+        }
+      ]
+    },
+    {
       "name": "sisteransi",
       "version": "1.0.5",
       "license": "MIT",
@@ -17263,6 +19105,22 @@
       ]
     },
     {
+      "name": "smart-buffer",
+      "version": "4.2.0",
+      "license": "MIT",
+      "repository": "https://github.com/JoshGlazebrook/smart-buffer.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c46e2c333e1c9e6fcfd130cf91b8e54bf67b60fabbc04996f7e199b990353ff3"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "ba1fe8640bf121f1bef3f7ecdd1d39942910450c074fa9403b708c0b9320e5db"
+        }
+      ]
+    },
+    {
       "name": "smol-toml",
       "version": "1.6.1",
       "license": "BSD-3-Clause",
@@ -17271,6 +19129,34 @@
         {
           "member": "LICENSE",
           "sha256": "fa5659948374d4f555594f47f6da073b40dc503e921aeeece30df4362b3051a5"
+        }
+      ]
+    },
+    {
+      "name": "socks-proxy-agent",
+      "version": "10.0.0",
+      "license": "MIT",
+      "repository": "https://github.com/TooTallNate/proxy-agents.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ]
+    },
+    {
+      "name": "socks",
+      "version": "2.8.7",
+      "license": "MIT",
+      "repository": "https://github.com/JoshGlazebrook/socks.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "4f4f28866154c8d758241a64296e8790d45d7d912ff7b029930778c06d8f2a72"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "20adad4ceafc2eb897bafb61eb9ba5a16fb6c0106bf4dc1056a302cda221e107"
         }
       ]
     },
@@ -17472,6 +19358,18 @@
     },
     {
       "name": "strip-ansi",
+      "version": "7.1.2",
+      "license": "MIT",
+      "repository": "chalk/strip-ansi",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "strip-ansi",
       "version": "7.2.0",
       "license": "MIT",
       "repository": "chalk/strip-ansi",
@@ -17523,6 +19421,22 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "strtok3",
+      "version": "10.3.5",
+      "license": "MIT",
+      "repository": "git+https://github.com/Borewit/strtok3.git",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "c77d564d48f13e7ece47d5dcc57102810744828d5f5af5826808a0320de3bb76"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "eaa051098571692fe59a53a77983c58a4ccc3bfb61aece6ad415b31ca4b25b4b"
         }
       ]
     },
@@ -17739,6 +19653,18 @@
       ]
     },
     {
+      "name": "tinycolor2",
+      "version": "1.6.0",
+      "license": "MIT",
+      "repository": "https://github.com/bgrins/TinyColor.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c6cb470a9ba0a50d57611aeec1f31da609c5aefdbee8eac7f289bcb0e30625fa"
+        }
+      ]
+    },
+    {
       "name": "tinyexec",
       "version": "1.2.4",
       "license": "MIT",
@@ -17807,6 +19733,22 @@
         {
           "member": "README.md (license section)",
           "sha256": "14773cc91fe9d8d58ce73d70d666a10ea66ae6643fa01ffbb0656c0556e40b93"
+        }
+      ]
+    },
+    {
+      "name": "token-types",
+      "version": "6.1.2",
+      "license": "MIT",
+      "repository": "git+https://github.com/Borewit/token-types.git",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "eb0bff8faaba4581e0f09c962e0f795f1f8810191c9d616f3f66f36be4b3a5dc"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "eaa051098571692fe59a53a77983c58a4ccc3bfb61aece6ad415b31ca4b25b4b"
         }
       ]
     },
@@ -17968,6 +19910,22 @@
     },
     {
       "name": "type-fest",
+      "version": "0.20.2",
+      "license": "(MIT OR CC0-1.0)",
+      "repository": "sindresorhus/type-fest",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "64a93ffc0a06a2266dbb57ed7ebe3b56ba66ab337b6347fabdbf86c76819fbae"
+        },
+        {
+          "member": "readme.md (license section)",
+          "sha256": "ee8ce2b628da002780228222081dd7353fb050ca452de937983a369a1d80c418"
+        }
+      ]
+    },
+    {
+      "name": "type-fest",
       "version": "5.5.0",
       "license": "(MIT OR CC0-1.0)",
       "repository": "sindresorhus/type-fest",
@@ -17999,6 +19957,18 @@
         {
           "member": "README.md (license section)",
           "sha256": "c70c6de97aba1fcb301343a4afdbde5ddb84f32c9aa56f1f59d63a2bc2ae2c74"
+        }
+      ]
+    },
+    {
+      "name": "typescript",
+      "version": "5.9.3",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/microsoft/TypeScript.git",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
         }
       ]
     },
@@ -18055,6 +20025,34 @@
       ]
     },
     {
+      "name": "uint8array-extras",
+      "version": "1.5.0",
+      "license": "MIT",
+      "repository": "sindresorhus/uint8array-extras",
+      "notices": [
+        {
+          "member": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "unbash",
+      "version": "4.0.1",
+      "license": "ISC",
+      "repository": "git+https://github.com/webpro-nl/unbash.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "a8715bd6ba5604134c8bfea951ebc2379ae9e71e78262275f7f87a50c845ae96"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "d274cc11a7f8b98caff978f6b5acdfd72de3ba6a2c3c20ea3bd984fcde194201"
+        }
+      ]
+    },
+    {
       "name": "undici-types",
       "version": "7.16.0",
       "license": "MIT",
@@ -18075,6 +20073,26 @@
         {
           "member": "LICENSE",
           "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+        }
+      ]
+    },
+    {
+      "name": "undici",
+      "version": "6.28.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/nodejs/undici.git",
+      "notices": [
+        {
+          "member": "lib/web/fetch/LICENSE",
+          "sha256": "a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88"
+        },
+        {
+          "member": "LICENSE",
+          "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "daf005969aac8cb4283b3777361f0244f4cce898b9a983a60b7f0d9e96f559bf"
         }
       ]
     },
@@ -18291,6 +20309,18 @@
       ]
     },
     {
+      "name": "unsafe-pointer",
+      "version": "0.2.0",
+      "license": "MIT",
+      "repository": "https://github.com/justjake/node-unsafe-pointer",
+      "notices": [
+        {
+          "member": "https://registry.npmjs.org/unsafe-pointer/0.2.0",
+          "sha256": "0ab717053f3e24736cd404a0801407fb305db75d1b58f7e6487d14feee30d28a"
+        }
+      ]
+    },
+    {
       "name": "until-async",
       "version": "3.0.2",
       "license": "MIT",
@@ -18395,6 +20425,18 @@
       ]
     },
     {
+      "name": "utif2",
+      "version": "4.1.0",
+      "license": "MIT",
+      "repository": "github:photopea/UTIF.js",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c1fb8861eca211bf5aea574358aba7039396c0c1824c2a1477cc126d398efd89"
+        }
+      ]
+    },
+    {
       "name": "util-deprecate",
       "version": "1.0.2",
       "license": "MIT",
@@ -18413,6 +20455,18 @@
     {
       "name": "uuid",
       "version": "11.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/uuidjs/uuid.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "beaa6b04fb82e41dd2ad679e19e27953afb5999b1abbb455b6564e78ebfeb332"
+        }
+      ]
+    },
+    {
+      "name": "uuid",
+      "version": "9.0.1",
       "license": "MIT",
       "repository": "https://github.com/uuidjs/uuid.git",
       "notices": [
@@ -18571,6 +20625,66 @@
       ]
     },
     {
+      "name": "vis-data",
+      "version": "8.0.4",
+      "license": "(Apache-2.0 OR MIT)",
+      "repository": "git+https://github.com/visjs/vis-data.git",
+      "notices": [
+        {
+          "member": "LICENSE-APACHE-2.0",
+          "sha256": "1509904280a272780fd69c04b858f512cf216f8e3464a0dd98d8f34416feced9"
+        },
+        {
+          "member": "LICENSE-MIT",
+          "sha256": "1f65085e54c036645082257618db2c7b787e68c3b02485e214ecd09e0834ee8f"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "b65d7e3f0eeeb733aa844271af3c9383f55e78979bbbcb5a3df13fbd34868b8c"
+        }
+      ]
+    },
+    {
+      "name": "vis-timeline",
+      "version": "8.5.1",
+      "license": "(Apache-2.0 OR MIT)",
+      "repository": "git+https://github.com/visjs/vis-timeline.git",
+      "notices": [
+        {
+          "member": "LICENSE.Apache-2.0.txt",
+          "sha256": "1509904280a272780fd69c04b858f512cf216f8e3464a0dd98d8f34416feced9"
+        },
+        {
+          "member": "LICENSE.md",
+          "sha256": "535036cac87eaf62b4460a592c2d12e349d6b1135f0203e77eab1b23ad08bc55"
+        },
+        {
+          "member": "LICENSE.MIT.txt",
+          "sha256": "507e7e91e0a385c9de0464889068fada0620e327d23f1d64605a7d046490ec97"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "322be9edf6bc7e286f5e8a3e9cc166cf36d1d1e3a76da2e88aae624bc715bd82"
+        }
+      ]
+    },
+    {
+      "name": "vis-util",
+      "version": "6.0.0",
+      "license": "(Apache-2.0 OR MIT)",
+      "repository": "https://github.com/visjs/vis-util.git",
+      "notices": [
+        {
+          "member": "LICENSE-APACHE-2.0",
+          "sha256": "1509904280a272780fd69c04b858f512cf216f8e3464a0dd98d8f34416feced9"
+        },
+        {
+          "member": "LICENSE-MIT",
+          "sha256": "b88d2c1898485a909bfd92d1a2a676c266db5384d7153f3bdb80caebb7038351"
+        }
+      ]
+    },
+    {
       "name": "vscode-jsonrpc",
       "version": "8.2.0",
       "license": "MIT",
@@ -18715,6 +20829,18 @@
       ]
     },
     {
+      "name": "web-tree-sitter",
+      "version": "0.25.10",
+      "license": "MIT",
+      "repository": "git+https://github.com/tree-sitter/tree-sitter.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "5f9cf9fb6acb1972b35ae29119ce563bb60ec097656bc4b69b9bac2d04c7a147"
+        }
+      ]
+    },
+    {
       "name": "web-vitals",
       "version": "3.5.2",
       "license": "Apache-2.0",
@@ -18727,6 +20853,30 @@
         {
           "member": "README.md (license section)",
           "sha256": "43aaa4efe24cac3b61a9626d2ec1316b634457f90919fff757c299c090d6595f"
+        }
+      ]
+    },
+    {
+      "name": "whatwg-encoding",
+      "version": "3.1.1",
+      "license": "MIT",
+      "repository": "jsdom/whatwg-encoding",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa"
+        }
+      ]
+    },
+    {
+      "name": "whatwg-mimetype",
+      "version": "4.0.0",
+      "license": "MIT",
+      "repository": "jsdom/whatwg-mimetype",
+      "notices": [
+        {
+          "member": "LICENSE.txt",
+          "sha256": "528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa"
         }
       ]
     },
@@ -18820,6 +20970,38 @@
     },
     {
       "name": "ws",
+      "version": "7.5.11",
+      "license": "MIT",
+      "repository": "websockets/ws",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "3de284c8e6fa7e8437eff6f53695471e0332129a5b42a79361e17b7637de94b3"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "316046a02abc690ab53714a66fd3481033f37ee23e54a293b5093342e59d43d8"
+        }
+      ]
+    },
+    {
+      "name": "ws",
+      "version": "8.18.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/websockets/ws.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "c63ef91c14f147f837c11850187ac35794e22e192ee846ad0daffb55e13a86cd"
+        }
+      ]
+    },
+    {
+      "name": "ws",
       "version": "8.20.0",
       "license": "MIT",
       "repository": "git+https://github.com/websockets/ws.git",
@@ -18843,6 +21025,62 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "xml-parse-from-string",
+      "version": "1.0.1",
+      "license": "MIT",
+      "repository": "git://github.com/Jam3/xml-parse-from-string.git",
+      "notices": [
+        {
+          "member": "LICENSE.md",
+          "sha256": "fb153e8eaf70c10aa169bc3d7401946a9d51163cafaca23458cea8e67de972f4"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "b62b0f91d50a1729c834f1c0ced03edef1426592dcc90aa5fe88fc2850b353c3"
+        }
+      ]
+    },
+    {
+      "name": "xml2js",
+      "version": "0.5.0",
+      "license": "MIT",
+      "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "c51452ef1dfd5606c9fe266930fa6bf7e8a534d52973b6475df5bf212cad5b0a"
+        }
+      ]
+    },
+    {
+      "name": "xmlbuilder",
+      "version": "11.0.1",
+      "license": "MIT",
+      "repository": "git://github.com/oozcitak/xmlbuilder-js.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "e368bc4263b466cf98c225af15e300549e00da8859416a4536109e9654d434a8"
+        }
+      ]
+    },
+    {
+      "name": "xss",
+      "version": "1.0.15",
+      "license": "MIT",
+      "repository": "git://github.com/leizongmin/js-xss.git",
+      "notices": [
+        {
+          "member": "LICENSE",
+          "sha256": "93dbf94b858812876168fbd4de2da2251ad21d9856a09347ecdbb0aaa56a6e89"
+        },
+        {
+          "member": "README.md (license section)",
+          "sha256": "1cf3dcaa49fda51f1faba28900a4bfc53df411226e87c84c4a099620ed4b9ff5"
         }
       ]
     },
@@ -19043,6 +21281,18 @@
         {
           "member": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ]
+    },
+    {
+      "name": "yoga-layout",
+      "version": "3.2.1",
+      "license": "MIT",
+      "repository": "git@github.com:facebook/yoga.git",
+      "notices": [
+        {
+          "member": "https://raw.githubusercontent.com/facebook/yoga/v3.2.1/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
         }
       ]
     },
@@ -33278,6 +35528,28 @@
   ],
   "exceptions": [
     {
+      "package": "unsafe-pointer@0.2.0",
+      "repo": "justjake/node-unsafe-pointer",
+      "refs": [
+        "v0.2.0",
+        "unsafe-pointer@0.2.0",
+        "0.2.0"
+      ],
+      "file": "third-party/upstream/0ab717053f3e24736cd404a0801407fb305db75d1b58f7e6487d14feee30d28a.txt",
+      "sha256": "0ab717053f3e24736cd404a0801407fb305db75d1b58f7e6487d14feee30d28a",
+      "source": "https://registry.npmjs.org/unsafe-pointer/0.2.0",
+      "evidenceKind": "publisher-license-identifier-and-standard-terms",
+      "license": "MIT",
+      "reviewEvidence": {
+        "checkedOn": "2026-09-21",
+        "result": "The versioned npm archive contains no standalone complete LICENSE; existing publisher declaration and original README license sections remain preserved. Upstream authorization/copyright material is still required to close this review.",
+        "npmArchiveSha256": "9c9795688a9e224759468aeee2ff88d917fadc65f7b3480e62571f0853eaa446",
+        "sourceRevision": "f9771c0c21e863e4938a7aed0af89575f9673152",
+        "sourceTreeUrl": "https://api.github.com/repos/justjake/node-unsafe-pointer/git/trees/f9771c0c21e863e4938a7aed0af89575f9673152?recursive=1",
+        "upstreamLicenseFiles": []
+      }
+    },
+    {
       "package": "react-remove-scroll-bar@2.3.8",
       "repo": "theKashey/react-remove-scroll-bar",
       "refs": [
@@ -33292,6 +35564,25 @@
         "checkedOn": "2026-09-21",
         "result": "The versioned npm archive contains no standalone complete LICENSE; existing publisher declaration and original README license sections remain preserved. Upstream authorization/copyright material is still required to close this review.",
         "npmArchiveSha256": "ccc872d7a2dc007cbf9d755f30d56b8d80eabdbe22c44c95a709129bfdc46f01"
+      }
+    },
+    {
+      "package": "quickjs-wasi@2.2.0",
+      "repo": "vercel-labs/quickjs-wasi",
+      "refs": [
+        "v2.2.0",
+        "quickjs-wasi@2.2.0",
+        "2.2.0"
+      ],
+      "file": "third-party/upstream/f29b60ea39a2132e3baa98927c2d473b349a54143da44a0c6762b243e6459452.txt",
+      "sha256": "f29b60ea39a2132e3baa98927c2d473b349a54143da44a0c6762b243e6459452",
+      "source": "https://registry.npmjs.org/quickjs-wasi/2.2.0",
+      "evidenceKind": "publisher-license-identifier-and-standard-terms",
+      "license": "MIT",
+      "reviewEvidence": {
+        "checkedOn": "2026-09-21",
+        "result": "The versioned npm archive contains no standalone complete LICENSE; existing publisher declaration and original README license sections remain preserved. Upstream authorization/copyright material is still required to close this review.",
+        "npmArchiveSha256": "f4dd386c2e705ffb8692a8afdc1e3b8ff09c6b8ef3aee48d0537ff71d8839cd1"
       }
     },
     {
@@ -33354,6 +35645,45 @@
         "sourceRevision": "b69ad4119f1b19bdab13c61ee2fcc88d46b89071",
         "sourceTreeUrl": "https://api.github.com/repos/develar/lazy-val/git/trees/b69ad4119f1b19bdab13c61ee2fcc88d46b89071?recursive=1",
         "upstreamLicenseFiles": []
+      }
+    },
+    {
+      "package": "semaphore@1.1.0",
+      "repo": "abrkn/semaphore.js",
+      "refs": [
+        "88a33875b168cc7b5943d7fe987c36d08321d252"
+      ],
+      "file": "third-party/upstream/1b8910ad1a22011c632f7ff544708be6cf08818ef80e8d4b45b6808ee8b05c17.txt",
+      "sha256": "1b8910ad1a22011c632f7ff544708be6cf08818ef80e8d4b45b6808ee8b05c17",
+      "source": "https://registry.npmjs.org/semaphore/1.1.0",
+      "evidenceKind": "publisher-license-identifier-and-standard-terms",
+      "license": "MIT",
+      "reviewEvidence": {
+        "checkedOn": "2026-09-21",
+        "result": "The versioned npm archive contains no standalone complete LICENSE; existing publisher declaration and original README license sections remain preserved. Upstream authorization/copyright material is still required to close this review.",
+        "npmArchiveSha256": "72002cc502d607af8e2dbcbdafa3495bf4efe34394e1a037b92038d157f077a2",
+        "sourceRevision": "88a33875b168cc7b5943d7fe987c36d08321d252",
+        "sourceTreeUrl": "https://api.github.com/repos/abrkn/semaphore.js/git/trees/88a33875b168cc7b5943d7fe987c36d08321d252?recursive=1",
+        "upstreamLicenseFiles": []
+      }
+    },
+    {
+      "package": "boolbase@1.0.0",
+      "repo": "fb55/boolbase",
+      "refs": [
+        "v1.0.0",
+        "boolbase@1.0.0",
+        "1.0.0"
+      ],
+      "file": "third-party/upstream/2d2349188616c4b64ceeae33e1386bb546b0658864b4f7f8c9785757cb065b5d.txt",
+      "sha256": "2d2349188616c4b64ceeae33e1386bb546b0658864b4f7f8c9785757cb065b5d",
+      "source": "https://registry.npmjs.org/boolbase/1.0.0",
+      "evidenceKind": "publisher-license-identifier-and-standard-terms",
+      "license": "ISC",
+      "reviewEvidence": {
+        "checkedOn": "2026-09-21",
+        "result": "The versioned npm archive contains no standalone complete LICENSE; existing publisher declaration and original README license sections remain preserved. Upstream authorization/copyright material is still required to close this review.",
+        "npmArchiveSha256": "69628ff8092c5ff940ea4a0f29da98d520615bae138755c9e059033606c6caa8"
       }
     },
     {
@@ -33655,6 +35985,125 @@
           "sha256": "d65ff929f8a373ea16b21d45d5489557d51389ba6583a5c9959d5487c02ce965"
         }
       ]
+    },
+    {
+      "id": "QuickJS-NG",
+      "parentPackage": "quickjs-wasi@2.2.0",
+      "revision": "dec012362bd93876449f3ecff4f835b2eba89bab",
+      "source": "https://github.com/vercel-labs/quickjs-wasi/tree/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/quickjs-ng",
+      "reviewRequired": "Engine notice retained. WASI libc and extension link provenance is not fully established by the npm package.",
+      "notices": [
+        {
+          "source": "https://raw.githubusercontent.com/quickjs-ng/quickjs/dec012362bd93876449f3ecff4f835b2eba89bab/LICENSE",
+          "file": "third-party/upstream/96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171.txt",
+          "sha256": "96f73f9d2a16c21a36b418f06073be26e7d6d5e7c1bc99756b21a4f2c74ef171"
+        },
+        {
+          "component": "Mbed TLS",
+          "source": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/extensions/crypto/mbedtls/LICENSE",
+          "file": "third-party/upstream/9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b.txt",
+          "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/LICENSE",
+          "file": "third-party/upstream/2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a.txt",
+          "sha256": "2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/LICENSE-APACHE",
+          "file": "third-party/upstream/a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/LICENSE-APACHE-LLVM",
+          "file": "third-party/upstream/268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5.txt",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/LICENSE-MIT",
+          "file": "third-party/upstream/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/libc-bottom-half/cloudlibc/LICENSE",
+          "file": "third-party/upstream/c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0.txt",
+          "sha256": "c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0"
+        },
+        {
+          "component": "WASI libc",
+          "source": "https://raw.githubusercontent.com/WebAssembly/wasi-libc/2fc32bc81b9f07f8d9525edea59bfbaf760c06d6/libc-top-half/musl/COPYRIGHT",
+          "file": "third-party/upstream/f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af.txt",
+          "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+        },
+        {
+          "component": "WASI LLVM runtime",
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/4434dabb69916856b824f68a64b029c67175e532/libcxx/LICENSE.TXT",
+          "file": "third-party/upstream/539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b.txt",
+          "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+        },
+        {
+          "component": "WASI LLVM runtime",
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/4434dabb69916856b824f68a64b029c67175e532/libcxxabi/LICENSE.TXT",
+          "file": "third-party/upstream/e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c.txt",
+          "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c"
+        },
+        {
+          "component": "WASI LLVM runtime",
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/4434dabb69916856b824f68a64b029c67175e532/compiler-rt/LICENSE.TXT",
+          "file": "third-party/upstream/1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d.txt",
+          "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+        },
+        {
+          "component": "Ada URL parser",
+          "source": "https://raw.githubusercontent.com/ada-url/ada/v3.4.3/LICENSE-MIT",
+          "file": "third-party/upstream/af0d7d2cef91fc243cf4ad98570b03d1f26f5e0227cad0f5f4a7376e2feb3160.txt",
+          "sha256": "af0d7d2cef91fc243cf4ad98570b03d1f26f5e0227cad0f5f4a7376e2feb3160"
+        },
+        {
+          "component": "Ada URL parser",
+          "source": "https://raw.githubusercontent.com/ada-url/ada/v3.4.3/LICENSE-APACHE",
+          "file": "third-party/upstream/508d4676d4083e874df706f302d9d42e5e7f9aed3f5a7ea614dc6d2b2252a22f.txt",
+          "sha256": "508d4676d4083e874df706f302d9d42e5e7f9aed3f5a7ea614dc6d2b2252a22f"
+        },
+        {
+          "component": "Project Everest",
+          "source": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/extensions/crypto/mbedtls/tf-psa-crypto/drivers/everest/library/Hacl_Curve25519_joined.c",
+          "extraction": "Original leading copyright/license comment, verbatim.",
+          "file": "third-party/upstream/52c49219748499a9a56e0d8d10a73a2d7741f5ecf5c88bdff30593599d6dfbb6.txt",
+          "sha256": "52c49219748499a9a56e0d8d10a73a2d7741f5ecf5c88bdff30593599d6dfbb6"
+        },
+        {
+          "component": "Project Everest",
+          "source": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/extensions/crypto/mbedtls/tf-psa-crypto/drivers/everest/library/everest.c",
+          "extraction": "Original leading copyright/license comment, verbatim.",
+          "file": "third-party/upstream/0c74e86d37d6fc7e8f22b4b8e3b801f6737c263c27a71d81c86cd8de0b6a84e5.txt",
+          "sha256": "0c74e86d37d6fc7e8f22b4b8e3b801f6737c263c27a71d81c86cd8de0b6a84e5"
+        },
+        {
+          "component": "Project Everest",
+          "source": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/extensions/crypto/mbedtls/tf-psa-crypto/drivers/everest/library/x25519.c",
+          "extraction": "Original leading copyright/license comment, verbatim.",
+          "file": "third-party/upstream/3007cd45c9afdf93812c0c8a7643ea32a7db0b24e495dc0f2312c8a43990b0dd.txt",
+          "sha256": "3007cd45c9afdf93812c0c8a7643ea32a7db0b24e495dc0f2312c8a43990b0dd"
+        }
+      ],
+      "buildEvidence": [
+        {
+          "source": "https://raw.githubusercontent.com/vercel-labs/quickjs-wasi/cc1fea4a6a4ac1d960e0db68d35e1459064a1a23/Makefile",
+          "file": "third-party/upstream/417fa227d75b1e22a15d8389ca8b5e8b7b86241c3b1b17288d20523016ef6fa6.txt",
+          "sha256": "417fa227d75b1e22a15d8389ca8b5e8b7b86241c3b1b17288d20523016ef6fa6"
+        },
+        {
+          "source": "https://api.github.com/repos/WebAssembly/wasi-sdk/git/trees/wasi-sdk-32?recursive=1",
+          "file": "third-party/upstream/5f745b8244890bde0a2258fe32342d60c577fad043e8601d923690a5bfe1b54f.txt",
+          "sha256": "5f745b8244890bde0a2258fe32342d60c577fad043e8601d923690a5bfe1b54f"
+        }
+      ]
     }
   ],
   "runtimes": {
@@ -33679,7 +36128,15 @@
       "reason": "Pinned upstream README and skill declare MIT, but a complete original copyright/license notice has not been obtained."
     },
     {
+      "id": "unsafe-pointer@0.2.0",
+      "reason": "Original version-specific publisher copyright/license material remains incomplete."
+    },
+    {
       "id": "react-remove-scroll-bar@2.3.8",
+      "reason": "Original version-specific publisher copyright/license material remains incomplete."
+    },
+    {
+      "id": "quickjs-wasi@2.2.0",
       "reason": "Original version-specific publisher copyright/license material remains incomplete."
     },
     {
@@ -33692,6 +36149,14 @@
     },
     {
       "id": "lazy-val@1.0.5",
+      "reason": "Original version-specific publisher copyright/license material remains incomplete."
+    },
+    {
+      "id": "semaphore@1.1.0",
+      "reason": "Original version-specific publisher copyright/license material remains incomplete."
+    },
+    {
+      "id": "boolbase@1.0.0",
       "reason": "Original version-specific publisher copyright/license material remains incomplete."
     },
     {
@@ -33749,6 +36214,10 @@
     {
       "id": "Skia",
       "reason": "Skia core notice retained. Per-platform linked third-party libraries and their exact build provenance still require a complete audit."
+    },
+    {
+      "id": "QuickJS-NG",
+      "reason": "Engine notice retained. WASI libc and extension link provenance is not fully established by the npm package."
     },
     {
       "id": "rust-standard-library@6a6eaca656978778f7c1c750ee0c3db87f8bffb2",

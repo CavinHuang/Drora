@@ -28,20 +28,17 @@ jobs:
       - run: corepack enable
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # 同 ci.yml 修复：3f8f2e63b 拆分后 apps/drora-cli 是独立 pnpm workspace，
-      # 根 install 不装其依赖，下方 CLI 构建（turbo）在全新环境不可达——先独立安装。
-      - name: Install CLI workspace dependencies
-        run: pnpm --dir apps/drora-cli install --frozen-lockfile
       - name: Build CLI bundle with dependency closure
-        run: pnpm --dir apps/drora-cli run build
+        run: pnpm --filter drora-cli... build
       # SEA 还内嵌插件 MCP runtime(node_repl 宿主与工具插件),它们不在 cli 的
       # 依赖闭包内,按 SEA 资产清单单独构建
       - name: Build plugin MCP runtimes
-        # android/ios 插件被主 workspace 排除(seed 资产包),--filter 匹配不到,
-        # 必须按包目录直入构建;node-repl-host/browser-use 同法保持一致
+        # 这几件不在 cli 的依赖闭包内,按包名逐个构建。命令从仓库根经 pnpm --filter 发起:
+        # apps/drora-cli 保留官方的嵌套 pnpm-workspace.yaml,直接 pnpm --dir apps/drora-cli …
+        # 时 pnpm 把它当 workspace 根,PATH 里没有仓库根 node_modules/.bin,找不到 turbo/esbuild(台账 113)
         run: >-
           for pkg in node-repl-host browser-use-plugin android-emulator-plugin ios-simulator-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
       # SEA 资产解析要求 workspace 包(如 @drora/shared)有 dist/index.js;
@@ -49,17 +46,20 @@ jobs:
       - name: Emit workspace package dists (tsc -b project references)
         run: pnpm typecheck
       # SEA 资产清单还要求 office 四件(documents/presentations/spreadsheets/pdf)有
-      # dist/server.mjs、dist/ui/assets.json、dist/ui/panel.html;它们被两个 workspace
-      # 的包清单都排除,上面的 turbo 构建不会建,缺了 build-sea.mjs 直接抛
-      # "Missing … runtime asset"(台账 112 第二次复核查出)。
-      # 与 scripts/build-desktop-agent-cli.mjs 对这四件的做法相同:按目录直构,
-      # build 脚本是 office-runtime 的构建脚本,依赖经它解析,所以排在产出 dist 之后。
-      - name: Build office plugin runtimes (excluded seed packages)
+      # dist/server.mjs、dist/ui/assets.json、dist/ui/panel.html;缺了 build-sea.mjs 直接抛
+      # "Missing … runtime asset"(台账 112 第二次复核查出)。上面的 turbo 构建已建过这四件,
+      # 这里按包名再建一次作为显式保证;build 脚本是 office-runtime 的构建脚本,排在产出 dist 之后。
+      - name: Build office plugin runtimes
         run: >-
           for pkg in documents-plugin presentations-plugin spreadsheets-plugin pdf-plugin; do
-          pnpm --dir "apps/drora-cli/packages/$pkg" run build || exit 1;
+          pnpm --filter "@drora/$pkg" run build || exit 1;
           done
         shell: bash
+      # SEA 资产解析要求 TUI 运行时闭包里的 workspace 包都已构建。@drora/model-option-map 不在根 typecheck 的
+      # 工程列表里、也没有工程引用它,上面的步骤都不会产出它的 dist;全新 runner 上 SEA 步骤会报
+      # "Missing @drora/model-option-map dist files"(2026-12-11 实测,台账 113)。同 release.yml,显式构建。
+      - name: Build @drora/model-option-map (SEA runtime dependency closure)
+        run: pnpm --filter @drora/model-option-map build
       - name: Build single-executable (host target${{ github.event.inputs.target && format(' → {0}', github.event.inputs.target) || '' }})
         run: node scripts/build-sea.mjs ${{ github.event.inputs.target }}
         working-directory: apps/drora-cli/packages/cli

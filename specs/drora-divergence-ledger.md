@@ -2753,22 +2753,22 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   7. 第三方声明：台账 30、42③ 因 CLI 依赖不在根图，清掉了只对 CLI 依赖有效的许可证据覆盖（`third-party/npm-overrides.json` 的 19 条）与 QuickJS-NG 的内嵌组件登记，声明的扫描面只剩根图。
 - **方案（目标形态＝官方 4.2.0；本仓自有项照旧保留）**：
   - 根 `pnpm-workspace.yaml`：加回三条 CLI glob，顺序照官方；本仓自有的 `apps/website` 保留；保留一条排除 `!apps/drora-cli/packages/zcode-cua-plugin`——这个包在冻结区，包名与依赖名仍是官方的 `@zcode/zcode-cua-plugin` 与 `@zcode/zcode-cua`，而本仓的引擎包名是 `@drora/drora-cua`（包名统一见 `specs/upstream-v3.17.2-migration.md` §9，冻结面见台账 37），它的 `workspace:*` 在本仓 workspace 里找不到同名包。其余九条排除（documents、image-search、pdf、plugin-creator、presentations、restore-legacy-sessions、skill-creator、spreadsheets、drora-guide）撤掉：它们要么没有依赖，要么只有 `@drora/office-runtime: workspace:*`，官方根锁里都是 importer。
-  - 根锁由 `pnpm install` 重新生成，CLI 的包成为根锁的 importer。CLI 的包此前在自己的锁里解析，并回来以后个别依赖的版本会随根锁变（例如 vitest 由 4.1.12 变成根上打了补丁的 4.1.7）——单 workspace 的必然结果，也是官方的现状；逐项差异在验证段列表。
+  - 根锁重新生成，CLI 的包成为根锁的 importer。**更正（施工中实测）**：不能让 `pnpm install` 从头解析——会把第三方依赖解析到当天的最新版，并报 `ERR_PNPM_UNUSED_PATCH`；改用种子法，做法见「施工与验证」。CLI 的包此前在自己的锁里解析，并回来以后个别依赖的版本会随根锁变（例如 vitest 由 4.1.12 变成根上打了补丁的 4.1.7）——单 workspace 的必然结果，也是官方的现状；逐项差异在验证段列表。
   - `apps/drora-cli/package.json` 删 `pnpm` 段，删 `apps/drora-cli/patches/`；根 `package.json` 删 `allowUnusedPatches`，`build:sea:prepare` 与 `provider:regression` 回官方原文。
   - `apps/drora-cli/pnpm-workspace.yaml` 与 `pnpm-lock.yaml` 取官方原字节（上游对象 `upstream/main:apps/zcode-cli/…`；变换脚本对锁文件不改名，两件的 `git hash-object` 与变换树一致）。**那份嵌套锁是遗留物，任何流程都不得在 `apps/drora-cli` 目录内执行 `pnpm install`**，安装只在仓库根执行。
   - 二十六条 `link:` 回 `workspace:*`，键的位置回官方的顺序。`zcode-cua-plugin` 里 `check-version-coherence.mjs` 的期望表对三个 CLI 消费方同步改成 `workspace:*`（官方期望就是 `workspace:*`）。该脚本不接 CI、不进任何测试清单，且有一处既有不一致——它期望 wrapper 自己写 `catalog:`，而文件里是 `workspace:*`——不在本条范围，不动。
   - 脚本：`scripts/build-drora.mjs` 与 `scripts/build-desktop-agent-cli.mjs` 的拆分改写撤回（非 turbo 分支回官方的逐包 `pnpm --filter`，office 四件不再需要目录直构；本仓自有的 obsidian-plugin 登记保留）；`scripts/test-upstream-cli.mjs` 回拆分前的形态（从根 workspace 发现 CLI 包）。
-  - 工作流：删六处单独安装与补丁镜像门禁步骤及其注释。`pnpm --dir apps/drora-cli exec turbo …`、`pnpm --dir apps/drora-cli run build` 这类从 CLI 目录发起的命令在官方形态下同样成立，不动。
+  - 工作流：删六处单独安装与补丁镜像门禁步骤及其注释。`pnpm --dir apps/drora-cli exec turbo …`、`pnpm --dir apps/drora-cli run build` 这类从 CLI 目录发起的命令在官方形态下同样成立，不动。**更正（施工中实测，2026-12-11）**：后半句不成立——普通 shell 里这样调用找不到命令，工作流里的十处已改成仓库根上下文的写法，原因与规律见下面的「施工与验证」。
   - 撤掉派生的自研件：删门禁测试文件及其三处登记；宿主 `scripts/build.mjs` 删 `zodSingleInstancePlugin`，删回归用例文件——单 workspace 只有一个安装根，zod 不可能再解析出两份物理拷贝，官方也没有这个插件与用例。撤之前先在并回后的安装上重建宿主 bundle，确认 zod 的模块头只有一个物理根。
   - 第三方声明：根 `package.json` 与根锁都是声明生成器的输入，并回后 CLI 的依赖重新进入根扫描面；上游有、此前因「不在根图」而没跟的许可证据覆盖与内嵌组件登记，凡是现在落在根生产图里的，对回上游，再重跑 `licenses.mjs notices` 与 `check`。
 - **被本条取代的既有登记**：台账 21 的「session-control 跨工作区依赖形态」；台账 30 的「pnpm-workspace 拓扑仲裁＝保 ours 拆分」与 `provider:regression` 形态；台账 34 的 `allowUnusedPatches` 与 CLI 侧随迁补丁；台账 36 的 `build:sea:prepare` 改写；台账 40 汇总表第 1、4 项；台账 42③ 里 `npm-overrides.json` 与 `embedded-components.json` 保 ours 的前提；台账 112 缺陷 2、缺陷 3 的修法（缺陷本身的记录如实保留）。各条原文不删，各加一行指针。
 - **不随本条变的**：`canon-js2` 对账工具不再作等价证据（口径限定见台账 112），工具本身不修、不删，留在档里；旧插件缓存的迁移方式与 CLI lint 入口的归属仍待用户裁定；台账 112 的源码层、产物层读数在并回后重跑一次，数字更新到验证段。
 - **验收（缺证据的项照实记为未验证）**：
   1. 形态：上面「本仓与官方的差」逐项对官方核——`apps/drora-cli/pnpm-workspace.yaml`、`pnpm-lock.yaml` 与上游对象逐字节相同；根 `pnpm-workspace.yaml`、根与 CLI 的 `package.json`、十二个 CLI 包的 `package.json`、两个构建脚本对官方变换树的 diff 里不再有拆分相关的内容；黄金对照的数字与分类变化清单。
-  2. 安装：仓库根 `pnpm install --frozen-lockfile` 在重生成后退出码 0（CI 用的是同一条命令）。
+  2. 安装：仓库根 `pnpm install --frozen-lockfile` 在重生成后退出码 0（CI 用的是同一条命令）。**补充（施工中实测）**：另逐条校验锁里每个 importer 的 `link:` 依赖——目标目录存在、包名与依赖名一致；冻结安装不拦错的 link 路径。
   3. CLI 包的依赖解析变化清单（并回前后的锁逐个 importer、逐条依赖比）。
   4. 门禁：`pnpm typecheck`、`pnpm lint`、`pnpm architecture:check`（完整）、`pnpm test:architecture`、`pnpm docs:stale-phrases:check`、`node scripts/licenses.mjs check`。
-  5. CLI 自身：`pnpm --dir apps/drora-cli typecheck` 与 `build`；`pnpm test:upstream-cli` 的失败集对照台账 108 记录的基线；`build-sea.test.mjs`（根脚本的 workspace 图用例）。
+  5. CLI 自身：typecheck 与 build，从仓库根发起（`pnpm exec pnpm --dir apps/drora-cli typecheck`、`pnpm --filter drora-cli... build`；直接 `pnpm --dir apps/drora-cli …` 在普通 shell 里找不到命令）；`pnpm test:upstream-cli` 的失败集对照台账 108 记录的基线；`build-sea.test.mjs`（根脚本的 workspace 图用例）。
   6. 产物：宿主 bundle 的 zod 模块头只有一个物理根、入口仍是 ESM；`node scripts/build-desktop-agent-cli.mjs` 的非 turbo 分支实跑；四个 office 插件与 node-repl-host 的产物对并回前的留档逐字节比。
   7. 推送前校验 `pnpm verify:pre-push` 与显式全量 `pnpm test:engineering`。
   8. 独立复核（codex，改用它自己的模型——用户 2026-12-11 裁定）；通过才推送，推送后核对五个 CUA 作业。

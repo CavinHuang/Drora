@@ -15,78 +15,90 @@ import { test } from "node:test";
 //      必须声明同一条，补丁文件名相同且与根 patches/ 下同名文件逐字节相同。只按「包名@版本」精确匹配：
 //      CLI 锁里是同一包的其它版本时不算，那种差异另行判断。
 //   2. CLI 声明的每条补丁必须登记在 CLI 锁的 patchedDependencies 段、路径一致、文件存在。
-//   3. 登记必须落到包上：pnpm 锁（lockfileVersion 9.0）里 packages 段的包键不带补丁哈希，打过补丁的包
-//      以 snapshots 段里「包名@版本(patch_hash=登记哈希)(peer…)」的键出现，importer 的 version 或别的包的
-//      依赖再按这个键引用它。所以 snapshots 段必须有带登记哈希的键，登记段之外至少还有一处引用带着它。
-//      只留登记与清单、把键和引用里的 patch_hash 抹掉，是「声明了但没打上」，不算通过。
-// 锁文件只按缩进读受管辖的三个段。这三个段里出现本解析器不认识的写法（键的引号形式变了、复合键等）时
-// 直接失败，不当作通过：读漏的键会让规则空转。
+//   3. 登记必须落到包上，按真实的依赖路径核对，不按哈希出现的次数计。pnpm 锁（lockfileVersion 9.0）里
+//      packages 段的包键不带补丁哈希；打过补丁的包以 snapshots 段里「包名@版本(patch_hash=登记哈希)(peer…)」
+//      的键出现；importer 的 version、snapshots 里别的包的依赖值再按这个键引用它。所以：锁里指向目标包的
+//      每一处引用（importer 的 version、snapshots 的 dependencies／optionalDependencies 里的值）都必须带着
+//      登记哈希且至少有一处；snapshots 段必须有带这个哈希的包键，且不能同时有同一版本不带哈希的包键。
+//      只留登记与清单、把引用里的 patch_hash 抹掉，或者把哈希放在注释里、放在没人引用的包键上，都是
+//      「声明了但没打上」，不算通过。
+// 锁文件只按缩进读。受管辖的三个段（packages、snapshots、patchedDependencies）里出现解析器不认识的键写法
+// （复合键、带冒号的裸键、奇数缩进、括号不配平、顶层裸内容），或登记条目里出现 hash、path 以外的字段时，
+// 直接失败，不当作通过：读漏的键或字段会让规则空转。注释行、带单双引号的段名是合法写法，照常接受。
 
 const repository = resolve(import.meta.dirname, "../..");
 const cliWorkspace = "apps/drora-cli";
 const lockRelativePath = `${cliWorkspace}/pnpm-lock.yaml`;
 const TRACKED_SECTIONS = new Set(["packages", "snapshots", "patchedDependencies"]);
-const HASH_USE = /\(patch_hash=([0-9a-f]+)\)/gu;
-
-// 两格缩进的键：引号可单可双也可以不带。目标是第一个左括号之前的部分，其余必须是首尾相接的括号组，
-// 组内可以嵌套（peer 后缀形如 (react-dom@19.2.7(react@19.2.7))）。返回目标与键上带的补丁哈希；形状不对返回 null。
-function parseEntry(line) {
-  const match = /^ {2}(?:'([^'\n]*)'|"([^"\n]*)"|([^'"\s:][^:\n]*))\s*:(?:\s.*)?$/.exec(line);
-  if (!match) return null;
-  const key = match[1] ?? match[2] ?? match[3];
-  const open = key.indexOf("(");
-  if (open < 0) return { target: key, hashes: [], malformed: key.length === 0 };
-  const rest = key.slice(open);
-  let depth = 0;
-  for (const char of rest) {
-    if (char === "(") depth += 1;
-    else if (char === ")") depth -= 1;
-    else if (depth === 0) return { target: "", hashes: [], malformed: true };
-    if (depth < 0) return { target: "", hashes: [], malformed: true };
-  }
-  if (depth !== 0) return { target: "", hashes: [], malformed: true };
-  return {
-    target: key.slice(0, open),
-    hashes: [...rest.matchAll(/\(patch_hash=([0-9a-f]+)\)/gu)].map((use) => use[1]),
-    malformed: false,
-  };
-}
+const DEPENDENCY_BLOCKS = new Set(["dependencies", "devDependencies", "optionalDependencies"]);
+// 段名与键都可能是单引号、双引号或不带引号；括号里是三个候选，按同一个顺序取。
+const QUOTED_OR_BARE = "(?:'([^'\\n]*)'|\"([^\"\\n]*)\"|([^'\"\\s:][^:\\n]*))";
+const unquote = (text) => text.replace(/^['"]|['"]$/gu, "");
 
 function unrecognized(section, line) {
   return `无法识别 ${lockRelativePath} 的 ${section} 段里的这一行：${line.trim().slice(0, 90)}。锁文件的写法变了，这个测试的解析器要跟着改，不能当作通过`;
 }
 
+// 「包名@版本(后缀)(后缀)」形式的键或值：目标是第一个左括号之前的部分，其余必须是首尾相接的括号组，
+// 组内可以嵌套（peer 后缀形如 (react-dom@19.2.7(react@19.2.7))）。返回目标与括号组里的补丁哈希；形状不对返回 null。
+function parseVersioned(text) {
+  if (text.length === 0) return null;
+  const open = text.indexOf("(");
+  if (open < 0) return { target: text, hashes: [] };
+  const target = text.slice(0, open);
+  const rest = text.slice(open);
+  let depth = 0;
+  for (const char of rest) {
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    else if (depth === 0) return null;
+    if (depth < 0) return null;
+  }
+  if (depth !== 0 || target.length === 0) return null;
+  return {
+    target,
+    hashes: [...rest.matchAll(/\(patch_hash=([0-9a-f]+)\)/gu)].map((use) => use[1]),
+  };
+}
+
 // packages、snapshots 的两格缩进键是「包名@版本」或带补丁与 peer 后缀的同一个键；patchedDependencies 段的
 // 两格缩进键是补丁目标，四格缩进的 hash、path 是补丁哈希与补丁文件相对该 workspace 根的路径。
-// 其余段落不参与，只在里面数「登记段之外带补丁哈希的非键行」。
+// importers 里 8 格缩进的 version、snapshots 里 6 格缩进的依赖值是对包的引用，逐条记下来。
 function readLockfile(text) {
   const packages = new Map(); // 包名@版本 → 键上出现的补丁哈希集合（packages 段的键不带哈希，集合为空）
   const snapshots = new Map();
   const patchedDependencies = new Map();
-  const patchHashReferences = new Map(); // 补丁哈希 → 登记段之外带 (patch_hash=哈希) 的非键行数
+  const references = []; // { name, target, hashes, via }：importer 的 version 与 snapshots 的依赖值
   let section = "";
   let target = "";
+  let block = ""; // 四格缩进的块名（dependencies、devDependencies…）
+  let dependencyName = ""; // importers 里当前 6 格缩进的依赖名
   for (const rawLine of text.split("\n")) {
     const line = rawLine.replace(/\r$/, "");
-    const heading = /^([A-Za-z][A-Za-z0-9]*):(?:\s.*)?$/.exec(line);
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const heading =
+      /^(?:'([A-Za-z][A-Za-z0-9]*)'|"([A-Za-z][A-Za-z0-9]*)"|([A-Za-z][A-Za-z0-9]*)):(?:\s.*)?$/.exec(
+        line,
+      );
     if (heading) {
-      section = heading[1];
+      section = heading[1] ?? heading[2] ?? heading[3];
       target = "";
+      block = "";
+      dependencyName = "";
       continue;
     }
     const indent = line.length - line.trimStart().length;
     const tracked = TRACKED_SECTIONS.has(section);
     if (indent === 0) {
-      if (tracked && line.trim() !== "" && !line.startsWith("#"))
-        throw new Error(unrecognized(section, line));
+      if (tracked) throw new Error(unrecognized(section, line));
       continue;
     }
-    // 缩进步长是 2：键两格、字段四格。奇数缩进不是这份锁的写法。
+    // 缩进步长是 2。受管辖的段里奇数缩进不是这份锁的写法。
     if (tracked && indent % 2 !== 0) throw new Error(unrecognized(section, line));
-    if (indent === 2) {
-      if (!tracked) continue;
-      const entry = parseEntry(line);
-      if (!entry || entry.malformed) throw new Error(unrecognized(section, line));
+    if (indent === 2 && tracked) {
+      const match = new RegExp(`^ {2}${QUOTED_OR_BARE}\\s*:(?:\\s.*)?$`).exec(line);
+      const entry = match ? parseVersioned(match[1] ?? match[2] ?? match[3]) : null;
+      if (!entry) throw new Error(unrecognized(section, line));
       target = entry.target;
       if (section === "patchedDependencies") {
         patchedDependencies.set(target, {});
@@ -97,15 +109,56 @@ function readLockfile(text) {
       for (const hash of entry.hashes) table.get(target).add(hash);
       continue;
     }
-    const field = /^ {4}(hash|path): (.+)$/.exec(line);
-    if (field && section === "patchedDependencies" && target) {
-      patchedDependencies.get(target)[field[1]] = field[2].trim().replace(/^['"]|['"]$/gu, "");
-    } else if (section !== "patchedDependencies") {
-      for (const use of line.matchAll(HASH_USE))
-        patchHashReferences.set(use[1], (patchHashReferences.get(use[1]) ?? 0) + 1);
+    if (indent === 4) {
+      if (section === "patchedDependencies") {
+        const field = /^ {4}(hash|path): (.+)$/.exec(line);
+        if (field && target) {
+          patchedDependencies.get(target)[field[1]] = unquote(field[2].trim());
+          continue;
+        }
+        throw new Error(
+          `无法识别 ${lockRelativePath} 的 patchedDependencies 段里 ${target || "（未知目标）"} 条目的这一行：${line.trim().slice(0, 90)}。登记条目只认 hash 与 path 两个字段，多出来的字段可能改变补丁是否生效，不能当作通过`,
+        );
+      }
+      const key = new RegExp(`^ {4}${QUOTED_OR_BARE}:(?:\\s.*)?$`).exec(line);
+      block = key ? unquote(key[1] ?? key[2] ?? key[3]) : "";
+      dependencyName = "";
+      continue;
+    }
+    if (section === "importers" && indent === 6) {
+      const key = new RegExp(`^ {6}${QUOTED_OR_BARE}:(?:\\s.*)?$`).exec(line);
+      dependencyName = key ? unquote(key[1] ?? key[2] ?? key[3]) : "";
+      continue;
+    }
+    const inlineValue = (spaces) => {
+      const match = new RegExp(`^ {${spaces}}${QUOTED_OR_BARE}:\\s+(\\S.*)$`).exec(line);
+      return match ? { name: unquote(match[1] ?? match[2] ?? match[3]), value: match[4] } : null;
+    };
+    const record = (entry, via) => {
+      const parsed = parseVersioned(unquote(entry.value.trim()));
+      // 解析不了形状的值（link:… 之类以外的怪写法）不当作引用；它指向哪个包说不清，由别的规则兜。
+      if (parsed)
+        references.push({
+          name: entry.name,
+          target: `${entry.name}@${parsed.target}`,
+          hashes: parsed.hashes,
+          via,
+        });
+    };
+    if (section === "importers" && indent === 8) {
+      const version = /^ {8}version: (.+)$/.exec(line);
+      if (version && DEPENDENCY_BLOCKS.has(block) && dependencyName)
+        record({ name: dependencyName, value: version[1] }, "importer");
+      continue;
+    }
+    if (section === "snapshots" && indent === 6) {
+      const entry = inlineValue(6);
+      // 只认解析后的依赖块；peerDependencies 里是版本范围，不指向确切的包。
+      if (entry && (block === "dependencies" || block === "optionalDependencies"))
+        record(entry, "snapshot-dependency");
     }
   }
-  return { packages, snapshots, patchedDependencies, patchHashReferences };
+  return { packages, snapshots, patchedDependencies, references };
 }
 
 function lockedTargets(lock) {
@@ -175,11 +228,21 @@ function evaluate({ rootPatches, cliPatches, lock, patchSha, patchExists }) {
     if (registeredEntry.path !== patchPath)
       problems.push(`${target} 的锁内补丁路径（${registeredEntry.path}）与清单不一致`);
     const hash = registeredEntry.hash;
-    const taggedSnapshots = (lock.snapshots.get(target) ?? new Set()).has(hash);
-    const references = hash ? (lock.patchHashReferences.get(hash) ?? 0) : 0;
-    if (!taggedSnapshots || references === 0)
+    const snapshotHashes = lock.snapshots.get(target) ?? new Set();
+    const references = lock.references.filter((reference) => reference.target === target);
+    const unpatched = references.filter((reference) => !reference.hashes.includes(hash));
+    const snapshotTagged = snapshotHashes.size === 1 && snapshotHashes.has(hash);
+    if (!snapshotTagged || references.length === 0 || unpatched.length > 0)
       problems.push(
-        `${target} 登记了补丁 ${hash ? hash.slice(0, 12) : "（缺哈希）"}，但没有落到包上（snapshots 段带这个哈希的包键 ${taggedSnapshots ? "有" : "没有"}，登记段之外带它的引用 ${references} 处）；补丁声明是空挂的`,
+        `${target} 登记了补丁 ${hash ? hash.slice(0, 12) : "（缺哈希）"}，但没有落到包上：锁里指向它的引用共 ${references.length} 处、其中不带这个哈希的 ${unpatched.length} 处（${[...new Set(unpatched.map((reference) => reference.via))].join("、") || "无"}）；snapshots 段的包键${
+          snapshotHashes.size === 0
+            ? "不存在"
+            : [...snapshotHashes]
+                .map((value) =>
+                  value === hash ? "带登记哈希" : `带别的哈希 ${value.slice(0, 12)}`,
+                )
+                .join("、")
+        }；补丁声明是空挂的`,
       );
   }
   return { problems, mirrored };
@@ -191,7 +254,7 @@ const cliLockText = readFileSync(join(repository, lockRelativePath), "utf8");
 const realPatchSha = sha256;
 const realPatchExists = (relativePath) => existsSync(join(repository, relativePath));
 
-test("锁文件解析：三种引号、补丁与 peer 后缀、补丁登记、无关段落", () => {
+test("锁文件解析：三种引号、带引号的段名、段内注释、补丁与 peer 后缀、补丁登记、对包的引用", () => {
   const lock = readLockfile(
     [
       "lockfileVersion: '9.0'",
@@ -209,16 +272,18 @@ test("锁文件解析：三种引号、补丁与 peer 后缀、补丁登记、�
       "    dependencies:",
       "      '@scope/pkg':",
       "        specifier: ^1.2.3",
-      "        version: 1.2.3(patch_hash=5d0f)(peer@9.9.9)",
-      "  packages/core:",
-      "    specifiers: {}",
+      "        version: 1.2.3(patch_hash=5d0f)(peer@9.9.9(peer2@1.0.0))",
+      "      other:",
+      "        specifier: ^2.0.0",
+      "        version: 2.0.0",
       "packages:",
+      "  # 注释行是合法写法",
       "  '@scope/pkg@1.2.3':",
       "    resolution: {integrity: sha512-x}",
       '  "plain@4.0.3":',
       "    engines: {node: '>=18'}",
       "  other@2.0.0: {}",
-      "snapshots:",
+      '"snapshots":',
       "  '@scope/pkg@1.2.3(patch_hash=5d0f)(peer@9.9.9(peer2@1.0.0))':",
       "    dependencies:",
       "      peer: 9.9.9",
@@ -226,6 +291,10 @@ test("锁文件解析：三种引号、补丁与 peer 后缀、补丁登记、�
       "  other@2.0.0:",
       "    dependencies:",
       "      plain: 4.0.3(patch_hash=7ab1)",
+      "    optionalDependencies:",
+      "      '@scope/pkg': 1.2.3(patch_hash=5d0f)",
+      "    peerDependencies:",
+      "      plain: ^4.0.3",
       "",
     ].join("\r\n"),
   );
@@ -241,55 +310,106 @@ test("锁文件解析：三种引号、补丁与 peer 后缀、补丁登记、�
       ["plain@4.0.3", { hash: "7ab1", path: "patches/plain@4.0.3.patch" }],
     ]),
   );
-  // snapshots 段的键带着补丁哈希；packages 段的键不带。peer 后缀里有嵌套括号。
+  // snapshots 段的键带着补丁哈希；packages 段的键不带。
   assert.deepEqual(lock.snapshots.get("@scope/pkg@1.2.3"), new Set(["5d0f"]));
   assert.deepEqual(lock.packages.get("@scope/pkg@1.2.3"), new Set());
-  // 登记段之外带哈希的非键行：@scope/pkg 是 importer 的 version，plain 是别的包的依赖。
+  // 对包的引用：importer 的 version 与 snapshots 的依赖值各按出现顺序；peerDependencies 里是版本范围，不算引用。
+  assert.deepEqual(lock.references, [
+    { name: "@scope/pkg", target: "@scope/pkg@1.2.3", hashes: ["5d0f"], via: "importer" },
+    { name: "other", target: "other@2.0.0", hashes: [], via: "importer" },
+    { name: "peer", target: "peer@9.9.9", hashes: [], via: "snapshot-dependency" },
+    { name: "plain", target: "plain@4.0.3", hashes: ["7ab1"], via: "snapshot-dependency" },
+    {
+      name: "@scope/pkg",
+      target: "@scope/pkg@1.2.3",
+      hashes: ["5d0f"],
+      via: "snapshot-dependency",
+    },
+  ]);
+});
+
+test("锁文件解析：不认识的写法明确失败，不当通过；合法写法不误报", () => {
+  const base = ["packages:", "  'a@1.0.0':", "    resolution: {integrity: sha512-x}"];
+  const prefix = /无法识别 apps\/drora-cli\/pnpm-lock[.]yaml/u;
+  for (const [label, lines, pattern] of [
+    ["复合键", [...base, "  ? b@2.0.0", "  : {}"], prefix],
+    ["不带引号又含冒号的键", [...base, "  c@3.0.0:extra: {}"], prefix],
+    ["顶层的裸内容", [...base, "stray"], prefix],
+    ["段内三格缩进", [...base, "   d@4.0.0: {}"], prefix],
+    ["后缀的括号没有闭合", [...base, "  e@5.0.0(patch_hash=abc: {}"], prefix],
+    [
+      "登记条目里的未知字段",
+      [
+        "patchedDependencies:",
+        "  'a@1.0.0':",
+        "    hash: 5d0f",
+        "    path: patches/a.patch",
+        "    enabled: false",
+      ],
+      /只认 hash 与 path 两个字段/u,
+    ],
+  ]) {
+    assert.throws(() => readLockfile(lines.join("\n")), pattern, label);
+  }
+  // 合法写法：任意缩进的注释、带引号的段名、不受管辖的段里的缩进，都不报错。
+  assert.doesNotThrow(() =>
+    readLockfile(
+      [
+        "importers:",
+        "   odd: 1",
+        "  '.':",
+        "    dependencies:",
+        "      # 依赖块里的注释",
+        "      a:",
+        "        version: 1.0.0",
+        "'packages':",
+        "  # 段内注释",
+        ...base.slice(1),
+        "    # 键下面的注释",
+      ].join("\n"),
+    ),
+  );
   assert.deepEqual(
-    lock.patchHashReferences,
-    new Map([
-      ["5d0f", 1],
-      ["7ab1", 1],
-    ]),
+    readLockfile(
+      [
+        "patchedDependencies:",
+        "  # 注释",
+        "  'a@1.0.0':",
+        "    hash: 5d0f",
+        "    path: patches/a.patch",
+      ].join("\n"),
+    ).patchedDependencies,
+    new Map([["a@1.0.0", { hash: "5d0f", path: "patches/a.patch" }]]),
   );
 });
 
-test("锁文件解析：受管辖的段里出现不认识的写法时明确失败，不当通过", () => {
-  const base = ["packages:", "  'a@1.0.0':", "    resolution: {integrity: sha512-x}"];
-  for (const [label, lines] of [
-    ["复合键", [...base, "  ? b@2.0.0", "  : {}"]],
-    ["不带引号又含冒号的键", [...base, "  c@3.0.0:extra: {}"]],
-    ["顶层的裸内容", [...base, "stray"]],
-    ["段内三格缩进", [...base, "   d@4.0.0: {}"]],
-    ["后缀的括号没有闭合", [...base, "  e@5.0.0(patch_hash=abc: {}"]],
-  ]) {
-    assert.throws(
-      () => readLockfile(lines.join("\n")),
-      /无法识别 apps\/drora-cli\/pnpm-lock[.]yaml/u,
-      label,
-    );
-  }
-  // 不受管辖的段（如 importers）里的缩进不参与这个判断。
-  assert.doesNotThrow(() => readLockfile(["importers:", "   odd: 1", ...base].join("\n")));
-});
-
 test("真实仓库：根补丁的镜像与 CLI 补丁的登记都成立，登记都落到了包上", () => {
+  const lock = readLockfile(cliLockText);
   const { problems, mirrored } = evaluate({
     rootPatches,
     cliPatches,
-    lock: readLockfile(cliLockText),
+    lock,
     patchSha: realPatchSha,
     patchExists: realPatchExists,
   });
   assert.deepEqual(problems, []);
   assert.ok(mirrored.length > 0);
-  // 规则确实盯着本次修的三个包。
+  // 规则确实盯着本次修的三个包；它们在锁里的每一处引用都带着登记哈希。
   for (const target of [
     "@aiden0z/pptx-renderer@1.2.4",
     "@extend-ai/react-xlsx@0.16.0",
     "chokidar@4.0.3",
-  ])
+  ]) {
     assert.ok(mirrored.includes(target), `${target} 应当在镜像范围内`);
+    const references = lock.references.filter((reference) => reference.target === target);
+    assert.ok(references.length > 0, `${target} 在锁里没有引用`);
+    assert.ok(
+      references.every((reference) =>
+        reference.hashes.includes(lock.patchedDependencies.get(target).hash),
+      ),
+      `${target} 有不带登记哈希的引用`,
+    );
+  }
 });
 
 // 下面用真实锁文本的改写版做变异检查：每一条对应一种「看起来声明了补丁、其实没打上」或「读漏了」的状态。
@@ -297,7 +417,7 @@ const TARGET = "chokidar@4.0.3";
 const chokidarHash = readLockfile(cliLockText).patchedDependencies.get(TARGET)?.hash;
 const tagged = `patch_hash=${chokidarHash}`;
 
-// 逐行改写，回调拿到该行所在的段与（两格缩进键的）目标。
+// 逐行改写，回调拿到该行所在的段、（两格缩进键的）目标与缩进。
 function mapLines(text, edit) {
   let section = "";
   let target = "";
@@ -316,7 +436,7 @@ function mapLines(text, edit) {
           target = key.slice(0, key.indexOf("(") < 0 ? key.length : key.indexOf("("));
         }
       }
-      return edit(raw, { section, target });
+      return edit(raw, { section, target, indent: line.length - line.trimStart().length });
     })
     .join("\n");
 }
@@ -357,16 +477,26 @@ test("变异：清单、登记、importer 的引用都保留，只抹掉 snapsho
   );
 });
 
-test("变异：清单、登记、snapshots 包键都保留，只抹掉 importer 与别的包的依赖里的 patch_hash", () => {
-  assertChokidarDangling(
-    runMutation({
-      lockText: mapLines(cliLockText, (line, { section }) =>
-        section === "importers" || (section === "snapshots" && !/^ {2}\S/u.test(line))
-          ? stripHash(line)
-          : line,
-      ),
-    }),
+test("变异：清单、登记、带哈希的 snapshots 包键都保留，只把 importer 的引用改成不带哈希的同一版本", () => {
+  // 包键还在、却没有任何可达的引用带着它。独立复核用这种写法打通了按哈希出现次数计数的旧版规则。
+  const importerUnpatched = mapLines(cliLockText, (line, { section }) =>
+    section === "importers" ? stripHash(line) : line,
   );
+  assert.ok(importerUnpatched.includes(tagged), "带哈希的 snapshots 包键应当还在");
+  assert.ok(readLockfile(importerUnpatched).snapshots.get(TARGET)?.has(chokidarHash));
+  assertChokidarDangling(runMutation({ lockText: importerUnpatched }));
+});
+
+test("变异：别的包的依赖值里对它的引用不带哈希（真实锁里 chokidar 只被 importer 直接依赖，这里补一个依赖它的包）", () => {
+  // 在 snapshots 段开头补一个依赖 chokidar 的包：带着哈希时全过，抹掉哈希后报出。
+  const withDependent = (dependencyLine) =>
+    cliLockText.replace(
+      /^snapshots:\n/mu,
+      `snapshots:\n  'zz-dependent@1.0.0':\n    dependencies:\n      ${dependencyLine}\n`,
+    );
+  assert.notEqual(withDependent("chokidar: 4.0.3"), cliLockText);
+  assert.deepEqual(runMutation({ lockText: withDependent(`chokidar: 4.0.3(${tagged})`) }), []);
+  assertChokidarDangling(runMutation({ lockText: withDependent("chokidar: 4.0.3") }));
 });
 
 test("变异：登记段之外的全部 patch_hash 都抹掉", () => {
@@ -379,7 +509,17 @@ test("变异：登记段之外的全部 patch_hash 都抹掉", () => {
   );
 });
 
-test("变异：登记的哈希改成别的值（与包键上的不一致）", () => {
+test("变异：哈希只留在注释里（importer 的引用不带哈希，snapshots 的包键带哈希，另加一行含哈希的注释）", () => {
+  const hashInComment = mapLines(cliLockText, (line, { section }) => {
+    if (section !== "importers") return line;
+    const stripped = stripHash(line);
+    return stripped === line ? line : `${stripped}\n        # 曾是 ${tagged}`;
+  });
+  assert.ok(hashInComment.includes(`# 曾是 ${tagged}`));
+  assertChokidarDangling(runMutation({ lockText: hashInComment }));
+});
+
+test("变异：登记的哈希改成别的值（与包键和引用上的不一致）", () => {
   const rehashed = mapLines(cliLockText, (line, { section, target }) =>
     section === "patchedDependencies" && target === TARGET && /^ {4}hash: /u.test(line)
       ? line.replace(/(^ {4}hash: )[0-9a-f]/u, "$10")
@@ -415,7 +555,7 @@ test("变异：删掉 CLI 的声明与锁里的登记，未打补丁的包键改
   ]);
 });
 
-test("变异：包键换成解析器不认识的写法时明确失败", () => {
+test("变异：包键换成解析器不认识的写法、登记条目里多出一个字段时明确失败", () => {
   const complexKey = mapLines(cliLockText, (line, { section, target }) =>
     section === "snapshots" && target === TARGET && line.includes(tagged) ? `  ? ${TARGET}` : line,
   );
@@ -424,6 +564,23 @@ test("变异：包键换成解析器不认识的写法时明确失败", () => {
     () => runMutation({ lockText: complexKey }),
     /无法识别 apps\/drora-cli\/pnpm-lock[.]yaml/u,
   );
+
+  const extraField = mapLines(cliLockText, (line, { section, target }) =>
+    section === "patchedDependencies" && target === TARGET && /^ {4}path: /u.test(line)
+      ? `${line}\n    enabled: false`
+      : line,
+  );
+  assert.throws(() => runMutation({ lockText: extraField }), /只认 hash 与 path 两个字段/u);
+});
+
+test("合法写法不误报：段内注释与带引号的段名加上去以后，真实仓库的规则检查仍然全过", () => {
+  const decorated = mapLines(cliLockText, (line, { section, target, indent }) => {
+    if (/^snapshots:$/u.test(line)) return '"snapshots":';
+    if (section === "packages" && indent === 2 && target) return `  # 下面是 ${target}\n${line}`;
+    return line;
+  });
+  assert.notEqual(decorated, cliLockText);
+  assert.deepEqual(runMutation({ lockText: decorated }), []);
 });
 
 test("变异：清单里的补丁路径与锁内登记不一致、补丁内容与根不同", () => {

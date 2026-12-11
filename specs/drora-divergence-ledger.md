@@ -2878,4 +2878,24 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   2. 第 17 步：`listApplications()` 不是数组时明确报「UIA 未就绪或会话没有可用桌面」并以非零退出——仍然是红，只把归因写清楚，不把 `null` 记成通过或跳过。第 18 步：`listApplications` 的投影比较与第 17 步共用同一条 runner 噪声豁免（模式常量单一出处），其余差维持恒等；`DIFF` 行带明细（应用列表给出两侧各自多出的条目，其它动态格给出两侧原值），桌面不可用导致的 `DIFF`（如两侧 `cursorPoint` 都是 `null`）一眼能归因到环境。不动的两处及理由：第 17 步 `(1280, 700)` 固定坐标回读取不到元素、第 18 步两侧 `cursorPoint` 都为 `null`，都保持判红——会话没有可用桌面时整步没有可观测对象，不能记成通过或跳过；固定坐标在 hosted runner 上有上一次绿的实证。
   3. ioreg 用例：`hidIdleSecAsync` 的读操作可注入，新增一条用可控的挂起异步读验证「读进行期间事件循环不被堵」的用例，两个平台都执行、不靠耗时；原来那条真读时序用例只在 macOS 跑，其它平台用 `t.skip` 显式跳过（Windows 上计入覆盖缺口），macOS 上 ioreg 不足 6 ms 时也显式跳过而不是直接 `return`。
   4. 第 16 步：只有权限类错误（`EPERM`／`EACCES`）与文件系统不支持（`ENOTSUP`／`UNKNOWN`）才算「宿主建不了符号链接」并跳过；其它错误原样抛出，让用例失败。
-- **返修后的验证与第二次独立复核**：在补记里。
+- **返修的提交与验证（2026-12-12）**：
+  - 提交：返修规格 `3be7b40e6`（只改台账与两份规格）；返修代码 `d3dc5d8f4`（改 9 个文件、新增 1 个：`native/reverse/parity-native.mjs`、`parity-native-matrix.mjs`、`parity/win-parity-isolated-results.mjs`、`parity/parity-engine.mjs`、`parity/parity-idle-watch.test.mjs`、`test/s1-parity-native-tools.node-test.mjs`、`test/s1-coverage-dual-mode.node-test.mjs`、`packages/services/test/windowsCuaRuntime.node-test.mjs`、`windowsCuaPackaging.node-test.mjs`，新增 `packages/services/test/helpers/symlinkHostLimit.mjs`）。
+  - macOS：提交之前的工作区一次（留档 `out/cua-repin-420/plugins-420/unify/ci-fix-2/`），提交之后在干净的 `d3dc5d8f4` 上重跑一次（留档 `…/unify/post6-cua/`），两次结果相同——Helper 包 `test` 脚本（CI 第 15 步同一条命令）退出码 0，`node --test` 234 条 234 通过、0 跳过，`native-link-integrity: OK`（比第一稿多 2 条：注入版 ioreg 用例、矩阵新用例）；登记表测试 22／22（这次落了盘，`registry-test.log`）；CI 第 16 步同一条命令 37／37、0 跳过；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误，改动的文件上没有诊断）。
+  - 提交后检查（`…/unify/post6/`，HEAD＝`d3dc5d8f4`、工作区干净）：黄金对照 SAME 19124／DIFF 474／UPSTREAM-ONLY 6／DRORA-ONLY 7980，对上一轮（`post5`）只多 1 条 `DRORA-ONLY`，就是新增的 `symlinkHostLimit.mjs`（`golden-tsv-delta.txt`）；`verify:pre-push` 退出码 0；显式全量工程套件 180 个文件通过、3 个跳过，1182 条用例通过、25 条跳过，与上一轮相同。
+  - **Windows 11 ARM64 虚拟机**（交互会话；证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-r114/`，说明在同目录 `README.md`，数字可以用 `scripts/read-r114-logs.py` 从 `logs/` 重新解析）。暂存的是集成工作区当时的内容（`3be7b40e6` 加返修代码；工具文件的哈希与 `d3dc5d8f4` 逐位相同，逐文件对清单 1132／1132、坏 0、缺 0）。被测的是入库件，官方参照是 4.2.0。
+
+    | 项 | 真 Node 24.14.0（arm64） | 官方 x64 Electron（经 Prism） | 官方 arm64 Electron |
+    | --- | --- | --- | --- |
+    | `parity-idle-watch.test.mjs` | 27 条：26 过、0 败、1 跳过 | 同左 | 同左 |
+    | `s1-parity-native-tools.node-test.mjs` | 18／18 | 18／18 | 18／18 |
+    | `s1-coverage-dual-mode.node-test.mjs` | 14 条：8 过、1 败、5 跳过 | 同左 | 同左 |
+    | 第 17 步 `parity-native.mjs` | — | 57 MATCH／0 DIFF／2 SKIP，rc 0 | 同左 |
+    | 第 18 步 `parity-native-matrix.mjs` | — | 123 格、结构差异 0，rc 0 | 同左 |
+
+    - CI 上原先失败的三个用例（失败样本、parity-helper-js 跳过样本、in-process-restoration 跳过样本）在三种宿主下全部通过；默认 `TEMP` 与 8.3 短路径 `TEMP`（把 `TEMP`／`TMP` 指到 `R114-R~1`，逼近 hosted runner 上 `C:\Users\RUNNER~1\…` 的形态）两种都过（短路径下设置后的 `tmpdir()` 见 `logs/*-shorttmp.log`；arm64 腿的短路径只有第一轮的记录）。
+    - `parity-idle-watch` 的 1 条跳过是真读 `ioreg` 的时序用例，理由写明「没有 ioreg 的平台」；Windows 上这是 1 个覆盖缺口。注入可控异步读的那条在 Windows 上执行并通过。
+    - `s1-coverage-dual-mode` 的 1 条失败是 restored-smoke：虚拟机里只暂存了 `esbuild`、`typescript` 两个第三方包，它要加载的引擎源码还依赖 `zod` 等。这是暂存环境的限制，不是平台问题；这条在失败的那次 CI 上是通过的，也不在本次改动的范围里。5 条跳过是 macOS 专属用例。
+    - 第 17 步的 2 条 SKIP 是剪贴板里没有可备份的文本（12-10 那次是 58／0／0，当时剪贴板里有文本）；目录 59 项＝57＋2，新加的「结果种类」行是 MATCH。
+    - 符号链接探针：没有权限的宿主上目录链接与文件链接都报 `EPERM`（errno -4048），junction 可用。第 16 步收窄后的判定在这类宿主上仍是跳过。
+  - **仍然没有验证的**：hosted `windows-2022` runner（x64 腿在虚拟机里的宿主是经 Prism 的 Electron，不是 x64 的 Node；runner 的桌面状态、进程进出、剪贴板、链接创建权限都可能不同）；第 16 步的三份 services 测试与第 15 步的完整 `test` 脚本没有在 Windows 上跑（都要整个 workspace 的 `node_modules`）；第 19–21 步本次没有重跑（工具未改）。这些以推送后的 CI 为准。第一稿里「没有删或跳过会失败的用例」说的是第一稿的三处修改；返修后 Windows 上有一条显式跳过（真读 `ioreg` 的时序用例），口径见上面「返修」第 3 条。
+- **第二次独立复核**：结论与推送在补记里。

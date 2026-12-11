@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import process from "node:process";
 import {
   COVERAGE_OUT_ENV,
@@ -99,10 +100,13 @@ test("restored-smoke（正常样本）：30 条断言全过、零缺口、rc 0�
 });
 
 test("失败样本：任一 check() 失败必非零（经 finishCoverage 的 failures 分支）", () => {
+  // 修复原因（2026-12-11，台账 114）：ESM 的动态 import() 只认 URL。Windows 上把绝对路径（D:\…）直接当模块说明符，
+  // 会报 ERR_UNSUPPORTED_ESM_URL_SCHEME（把盘符当成协议 d:），子进程在打印 FAIL 行之前就崩了；
+  // 改用 pathToFileURL 生成 file:// URL，两个平台一致。
   const r = node([
     "--input-type=module",
     "-e",
-    `import { finishCoverage } from ${JSON.stringify(cuaTest("coverage-summary.mjs"))};
+    `import { finishCoverage } from ${JSON.stringify(pathToFileURL(cuaTest("coverage-summary.mjs")).href)};
      console.log("FAIL 故意失败的断言");
      process.exit(finishCoverage({ tool: "sample", passed: 2, failures: ["故意失败的断言"] }));`,
   ]);

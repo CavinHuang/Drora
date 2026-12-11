@@ -5,6 +5,7 @@
 // 投过」永远不成立，因为 ToPid 投递自己每几秒就把 HIDIdleTime 清零。
 import test from "node:test";
 import assert from "node:assert/strict";
+import process from "node:process";
 import { foreignIdleReset, attributeResetByTap, userPresent, withInputNote, parseHidIdleSec, hidIdleSec, hidIdleSecAsync, latestForeignTap } from "./parity-engine.mjs";
 
 // 采样周期 1s。idle 单位 ms；时刻单位 ms。矩阵里的时刻都是 Date.now()（恒正），0 表示「从没发生过」——
@@ -179,9 +180,14 @@ test("parseHidIdleSec：ioreg 输出里取 HIDIdleTime 纳秒转秒；取不到�
   assert.ok(Number.isNaN(parseHidIdleSec(undefined)));
   assert.ok(Number.isNaN(parseHidIdleSec("no such key")));
 });
-test("hidIdleSecAsync：与同步读解析同一条路径，读到的是非负秒数（真实 ioreg，只读不投事件）", async () => {
+test("hidIdleSecAsync：与同步读解析同一条路径（macOS 读真实 ioreg 得到非负秒数；没有 ioreg 的平台返回 NaN，即 fail-closed 的输入；只读不投事件）", async () => {
+  // 修复原因（2026-12-11，台账 114）：这条用例原先无条件断言读数有限，而读数来自 macOS 的 ioreg。它是台账 107（S1）
+  // 加进 Helper 包 test 脚本的，而该脚本在 CI 的「Win32 addon rebuild + parity (x64)」作业里也执行——没有 ioreg 的
+  // 平台上读数按实现就是 NaN（parity-engine.mjs 的 hidIdleSecAsync 捕获异常后返回 NaN，userPresent 对 NaN 按
+  // 「用户在场」处理）。改成按平台断言两边的契约、不跳过：macOS 仍要求真实读数，其它平台要求如实返回 NaN。
   const a = await hidIdleSecAsync();
-  assert.ok(Number.isFinite(a) && a >= 0);
+  if (process.platform === "darwin") assert.ok(Number.isFinite(a) && a >= 0);
+  else assert.ok(Number.isNaN(a), `没有 ioreg 的平台上 hidIdleSecAsync 应当返回 NaN，实际是 ${a}`);
 });
 test("hidIdleSecAsync：读进行期间事件循环不被堵（5ms 定时器先于读返回；机器上 ioreg 不足 6ms 时没有分辨力，跳过）", async () => {
   const t0 = Date.now();

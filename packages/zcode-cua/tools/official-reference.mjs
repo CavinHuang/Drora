@@ -24,7 +24,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import process from "node:process";
 
 // 覆盖持久参照目录的根（缺省 ~/zcode-ref）。测试与 CI 用它指向临时目录，不必伪造 HOME。
@@ -137,7 +137,10 @@ const sha256Of = (buf) => createHash("sha256").update(buf).digest("hex");
 
 export function referenceHome(env = process.env) {
   const explicit = env[REFERENCE_HOME_ENV];
-  if (explicit !== undefined && !explicit.startsWith("/")) {
+  // 修复原因（2026-12-11，台账 113 推送后的 CI，台账 114）：这里原来按「以 / 开头」判绝对路径，只对 POSIX 形态成立。
+  // Windows runner 上回归用例把参照目录指到临时目录（C:\Users\…\Temp\…）时被判成「不是绝对路径」，Helper 包
+  // 「Win32 addon rebuild + parity (x64)」作业的两条跳过样本用例因此失败。改用 path.isAbsolute，按当前平台的规则判断。
+  if (explicit !== undefined && !isAbsolute(explicit)) {
     throw new Error(`${REFERENCE_HOME_ENV} 必须是绝对路径：${explicit}`);
   }
   return explicit ?? join(homedir(), "zcode-ref");

@@ -3093,3 +3093,49 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   3. 其余：`align.export-dir-size` 的归因（随第 1 块实测）；体积差（入库件比官方小）的归因；台账 114 记下的 `readElement` 回读代次差异；对齐矩阵里其余 Windows 行的清点。
 - **流程**：每块「规格 → 回归用例 → 实现 → 虚拟机里现编两架构 → 门禁 → 独立复核 → 推送 → CI」，结果写在本条的补记里。本条登记时不预支任何一项。
 - **不在本条范围**：`D-09`（Windows 发布件签名与 CI arm64 轨跳过运行时步）仍待裁定；入库件的换装在 `S4`；macOS 侧（`S3a`）另条。
+
+### 第一块（`D-04`）的施工与验证（2026-12-13；规格 `fec4eabf4`、代码 `b8385fcee`，未推送）
+
+- **改了什么**（只动构建配置与构建脚本，不动原生源码；口径见 win 规格 §17.1）：
+  - `native/reverse/binding.gyp` 的 Windows 目标 `ax_native_win`：`NAPI_VERSION=9` 改成 `NAPI_VERSION=7`，加 `"product_name": "ax_native"`，两处都带原因注释。目标名不改——它只决定 `.vcxproj` 的文件名与中间目录，不进二进制；`product_name` 决定链接产物名、导出目录的内部名与 PDB 名。
+  - `native/reverse/build-rebuilt.mjs`：到 `build/Release/ax_native.node`（以及交叉模板的 `build/<Platform>/Release/ax_native.node`）取链接产物。兼容副本 `build/Release/ax_native_win.node` 与归档副本 `out/<arch>/Release/ax_native_win.node` 的**文件名不变**，都是链接产物的原样复制——CI 工作流、各探针，以及两处按文件名判断 Windows 接口面的工具都依赖这个名字。
+  - 新增回归用例 `test/s2a-build-config.node-test.mjs`（6 条，登记进 Helper 包的 `test` 脚本）。它只读 `binding.gyp` 与 `build-rebuilt.mjs`，能钉住配置与脚本的文字，证明不了产物。
+  - 不改的三处：`src/win/ax_win_module.cc` 的 `NODE_API_MODULE(ax_native_win, …)`（模块名不进二进制，没有原版证据支持改它）；macOS 的三个目标仍是 `NAPI_VERSION=9`（归 `S3a`）；入库件在换装之前不变，`test/s1-pe-tools.node-test.mjs` 里钉着入库件事实的三条断言（内部名、返回 9、导出目录 140）随换装一起改。
+- **macOS 上的检查**：实现之前 S2a-1、S2a-4 两条失败，实现之后 6／6。提交之前在工作区上跑过一遍（`unify/s2a-full-1`、`s2a-cua-1`，不入库）；提交之后在干净的 `b8385fcee` 上又跑了一遍，结果绑定提交号：
+  - `unify/post23`：黄金对照 SAME 19124／DIFF 474／UPSTREAM-ONLY 6／DRORA-ONLY 7994——对上一轮只新出现 1 条，就是新用例文件；`typecheck` 0；`lint` 693 条警告 0 错误；`verify:pre-push` 0；显式全量工程套件 180 个文件过、3 个跳过，1182 条过、25 条跳过。
+  - `unify/post23-cua`：Helper 包 `test` 脚本（CI 第 15 步同一条命令）**293／293、0 跳过**（台账 114 关闭时是 287，多出的 6 条就是新用例）；登记表 22／22；第 16 步 37／37；`parity-idle-watch` 29／29；`s1-parity-native-tools` 15／15；`s1-parity-native-suite` 10／10；`s1-coverage-dual-mode` 14／14；`s1-win97-verifier` 11／11。
+- **变异检查**（`unify/s2a-mutation-d04-1.log`）：把实现逐个改回旧的写法，确认对应用例会失败。7 个变异——`NAPI_VERSION` 改回 9、删掉 `product_name`、在 `msvs_settings` 里写死 `TargetName`、把构建脚本的候选落位改回 `ax_native_win.node`、把归档副本的文件名改成 `ax_native.node`、让接口面工具不再认归档名、改用例自身对 macOS 目标的期望——**全部被针对它的那条用例抓住**，未变异的对照 6／6。这 6 条用例只读文件、没有时序，只跑了一遍。
+- **虚拟机里现编两个架构**（批次 `s2a-b1`；证据 `out/cua-native-alignment/e2e-evidence/S2a/`，不入库）：
+  - 输入取自提交 `b8385fcee`，不是工作区：两个包的受跟踪文件 1146 个（`git archive`，逐文件与提交里的 blob 相同），node-gyp 12.4.0 与依赖、node-addon-api 7.1.1 按仓库已装版本原样搬（落位映射沿用 12-11 那批的 `stage-manifest.json`）。
+  - VM 里在本地盘上跑 `build-rebuilt.mjs --arch=x64|arm64`（与 CI 的现编步同一步骤；绝不在共享路径上直接跑）。两架构都是 0 Warning、0 Error，`build-rebuilt.mjs` 自己的 PE Machine 核对通过。**链接产物落在 `build\Release\ax_native.node`，PDB 是 `ax_native.pdb`**；兼容副本与归档副本都叫 `ax_native_win.node`，三者 sha256 相同（构建脚本的 `DIRLS` 行逐个列出）。产物：x64 `8a475a70…` 774,144 B，arm64 `44db281e…` 894,976 B——字节数与入库件相同。
+- **宿主机上的 PE 门禁**（`S2a/pe-s2a-b1/`，官方参照直接传官方 4.2.0 的二进制）：
+
+  | 档位 | x64 | arm64 |
+  | --- | --- | --- |
+  | `--strict`（CI 的调用形态，不带 `--official`） | 21／21 | 21／21 |
+  | `--strict --official`（多两条对官方参照自身的检查） | 23／23 | 23／23 |
+  | `--stage=align-4.2.0 --official` | **36／37**（改之前 33／37） | **36／37**（改之前 33／37） |
+
+  - `align-4.2.0` 里转绿的三项：`align.export-dll-name`（内部名 `ax_native.node`）、`align.napi-version`（`node_api_module_get_api_version_v1` 返回 7）、`align.export-dir-size`（136 对 136）。**导出目录大小的归因成立**：改之前差的 4 字节就是内部名多出的那 4 字节（§17.1 第 4 条的推断，以这次实测为准）。
+  - 仍不过的一项：`align.regular-import-exact`，官方独有 7 项、我方独有 7 项，清单与改之前**逐字相同**（`S2a/pe-s2a-b1/import-diff.txt` 对 `s2a-prep/import-diff.txt`，只有导出目录那一行变了）。这一块没有动导入，归第二块。
+  - 不经门禁的判定文字、直接从二进制里读出的事实（`S2a/pe-s2a-b1/facts.txt`）：两架构的导出目录都是 `ax_native.node`／136／两个导出／返回 7；调试目录里的 PDB 路径以 `…\build\Release\ax_native.pdb` 结尾；含 `ax_native` 的 ASCII 字串只有 PDB 路径与导出目录名两处，与官方件相同。
+- **现编件照常加载**（虚拟机批次 `r122`；证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-r122/`，带 `README.md`；脚本由 r121 的脚本目录整体改名生成，`make-r122.py` 对每处改动断言恰好命中一次）。与 r121 的不同只有两处：第 17、18 步、矩阵探针、fork E2E 取的我方件换成现编的归档件 `native\reverse\out\<arch>\Release\ax_native_win.node`（与 CI 取产物的路径相同）；用例文件多一个新用例。
+  - **第 17 步**：x64（官方 4.2.0 x64 `ZCode.exe` 当宿主，经 Prism）与 arm64 两腿都是 **52 MATCH／0 DIFF／0 SKIP**。这一步的日志只有行名与结局，「两侧返回值相同」在它上面的证据是工具的判定。
+  - **第 18 步**：两腿都是 123 格、目录 123 格、结构差异 0。两腿各单独跑了一遍矩阵探针，官方与现编件的原始报告落盘回传，每腿的两份文件逐字节相同（x64 两份都是 `9b97e3eb…`，arm64 两份都是 `f9bc14cd…`）；在宿主上用提交里的 `compareMatrixReports` 再比一遍也是结构差异 0。
+  - **fork E2E**：8 次全过——交互会话 4 次（探测为交互会话、`list_applications → 8 个应用`、自然退出 0），Session 0 的 4 次（探测为非交互、`list_applications` 按官方语义 fail-closed、自然退出 0）。8 次的 recipe 行都印出加载路径，就是现编的归档件。
+  - **接口门禁**（CI 在现编轨上跑的 `check-ax-native-interface.mjs`，97 个导出；CI 只对 x64 跑）：推送前先在 VM 里过了一遍，两个架构都是 97 项（预期 97）一致、源码 `native.*` 调用点 128 个名字全部可解析。
+  - 14 个用例文件在三种宿主（真 Node 24.14.0、x64 Electron、arm64 Electron）上：11 个与 parity 相关的文件 79 条加新用例 6 条共 85 条全过、没有跳过；`parity-idle-watch` 28 过、1 跳过（Windows 没有 `ioreg`）；`s1-coverage-dual-mode` 8 过、**1 败**、5 跳过——那 1 败是 `restored-smoke` 缺 `zod`，是 VM 暂存环境的限制，从 r114 起每批都如此，本轮没有动它，也没有在 VM 上把它修绿（这条在 macOS 上通过）。
+  - 暂存链条闭合：提交＝宿主清单（1146 条，坏 0、缺 0）＝VM 副本（`FILES=1146 BAD=0 MISSING=0`）；VM 报出的 29 个被测工具文件的哈希与提交逐个相同；过了 PE 门禁的那两份现编字节就是本批被测的字节（共享目录清单与 VM 落位逐字节核对）。
+  - 收尾：遗留进程 0、本批计划任务 0、显示 3024x1898 未变；全程没有打开、缩放、全屏 Parallels 窗口，没有提权、UAC、锁屏。
+- **结论（有证据的部分）**：`D-04` 的 Windows 一侧，构建配置与链接产物名已按官方写；`align-4.2.0` 两架构从 33／37 到 **36／37**，转绿的是导出目录内部名、N-API 版本、导出目录大小三项；`--strict` 仍全过。CI 的现编轨没有改，仍守 `--strict`——切到 `align-4.2.0` 要等第二块把导入差集补齐、37 项全过。
+- **没有证据、不预支的**：
+  - hosted runner（`windows-2022`）上的结果。VM 现编用的编译器是 19.44.35230，runner 上是 19.44.35225，两边的产物字节不同；推送后的 CI 是准绳。
+  - arm64 腿的宿主是 4.0.0 的 arm64 版 `ZCode.exe`，不是 4.2.0 的；CI 的 arm64 作业运行时步骤照旧 skipped（`D-09` 待裁定）。
+  - 13 个原有用例文件加载的是入库件，不是现编件；换装之后它们在现编件上的结果还没有证据。
+  - 第 17、18 步只有短路径 `TEMP` 一种形态；每条腿只跑一遍；CI 第 15 步的完整脚本与第 16 步的三份 services 测试没有在 Windows 上跑（暂存环境缺依赖）。
+  - **台账 114 记下的 `readElement` 回读代次差异本批照旧不体现**（被「代次不参与相等判定」的归一规则盖住）。第 17 步全绿不代表它已对齐，归第 3 块。
+- **过程中的两次失误**（都留了档，不影响上面的结论）：
+  - 暂存脚本第一次把第三方包映射里的落位（相对暂存根的 `repo/node_modules/…`）拼到了 `repo/` 下面，套成 `repo/repo/node_modules/…`，读 `node-gyp/package.json` 时报错退出。改正后重跑；半截目录改名成 `S2a/stage-b1.first-attempt-wrong-node_modules-root/`，留了说明。
+  - 补跑接口门禁的那条腿第一次在 cmd 里按仓库布局写了 `repo\packages\zcode-cua-helper\tools\…`，而 VM 的暂存树是 `repo\zcode-cua-helper`，两个架构都 `MODULE_NOT_FOUND`、rc=1——被测件没有被加载，那次运行对产物不构成任何结论。改正路径后重跑通过；作废的那次收集改名成 `win11-r122/logs-collect2.first-attempt-wrong-tool-path/`，没有删。
+- **VM 上没有清理的**：计划任务 `cua-s2a-install`、暂存目录 `C:\Users\drora\cua-r420`、现编目录 `C:\B\s2a-b0` 与 `C:\B\s2a-b1`（含中间产物）。去留待裁定。
+- **独立复核与推送**：本补记提交之后由全新的只读复核判通过才推送；结论与 CI 结果另记。

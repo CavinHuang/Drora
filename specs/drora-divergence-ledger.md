@@ -3094,7 +3094,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **流程**：每块「规格 → 回归用例 → 实现 → 虚拟机里现编两架构 → 门禁 → 独立复核 → 推送 → CI」，结果写在本条的补记里。本条登记时不预支任何一项。
 - **不在本条范围**：`D-09`（Windows 发布件签名与 CI arm64 轨跳过运行时步）仍待裁定；入库件的换装在 `S4`；macOS 侧（`S3a`）另条。
 
-### 第一块（`D-04`）的施工与验证（2026-12-13；规格 `fec4eabf4`、代码 `b8385fcee`，未推送）
+### 第一块（`D-04`）的施工与验证（2026-12-13；规格 `fec4eabf4`、代码 `b8385fcee`；已随 `e3b25f40f` 推送）
 
 - **改了什么**（只动构建配置与构建脚本，不动原生源码；口径见 win 规格 §17.1）：
   - `native/reverse/binding.gyp` 的 Windows 目标 `ax_native_win`：`NAPI_VERSION=9` 改成 `NAPI_VERSION=7`，加 `"product_name": "ax_native"`，两处都带原因注释。目标名不改——它只决定 `.vcxproj` 的文件名与中间目录，不进二进制；`product_name` 决定链接产物名、导出目录的内部名与 PDB 名。
@@ -3130,7 +3130,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 收尾：遗留进程 0、本批计划任务 0、显示 3024x1898 未变；全程没有打开、缩放、全屏 Parallels 窗口，没有提权、UAC、锁屏。
 - **结论（有证据的部分）**：`D-04` 的 Windows 一侧，构建配置与链接产物名已按官方写；`align-4.2.0` 两架构从 33／37 到 **36／37**，转绿的是导出目录内部名、N-API 版本、导出目录大小三项；`--strict` 仍全过。CI 的现编轨没有改，仍守 `--strict`——切到 `align-4.2.0` 要等第二块把导入差集补齐、37 项全过。
 - **没有证据、不预支的**：
-  - hosted runner（`windows-2022`）上的结果。VM 现编用的编译器是 19.44.35230，runner 上是 19.44.35225，两边的产物字节不同；推送后的 CI 是准绳。
+  - hosted runner（`windows-2022`）上的结果——推送之后有了证据（见下面「推送后的 CI」）：两架构现编 0 警告 0 错误、`--strict` 21／21，链接产物名与 N-API 版本在日志里可见。VM 与 runner 的 MSVC 工具集目录都是 14.44.35207；VM 上 `cl.exe` 的文件版本是 19.44.35230（有留档），runner 上 `cl.exe` 的版本号 CI 日志里没有打印——两边编译器版本是否相同、产物字节是否相同，都没有证据（CI 不回传现编件）。（这里原先写「VM 现编用的编译器是 19.44.35230，runner 上是 19.44.35225，两边的产物字节不同」：runner 那个号没有证据，「字节不同」没有比对过；2026-12-13 更正。第一次更正时留下了「两边编译器不是同一个版本」，同样没有证据，第三次复核指出后一并去掉。）
   - arm64 腿的宿主是 4.0.0 的 arm64 版 `ZCode.exe`，不是 4.2.0 的；CI 的 arm64 作业运行时步骤照旧 skipped（`D-09` 待裁定）。
   - 13 个原有用例文件加载的是入库件，不是现编件；换装之后它们在现编件上的结果还没有证据。
   - 第 17、18 步只有短路径 `TEMP` 一种形态；每条腿只跑一遍；CI 第 15 步的完整脚本与第 16 步的三份 services 测试没有在 Windows 上跑（暂存环境缺依赖）。
@@ -3144,4 +3144,11 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - minor 1：本补记原先没给「实现之前两条失败」的留档路径。属实，已在「macOS 上的检查」里补上。
   - minor 2：`native/reverse/README.md` 的产物名说明没有随本块更新。属实，已改——直接链接产物是 `build/Release/ax_native.node`（PDB、`.lib`、`.exp` 同名），兼容与归档副本仍叫 `ax_native_win.node`。
   - suggestion：两个候选变异没有实测。已补做，见「变异检查」。
-- **推送**：两条 minor 的收尾提交（本条与 README）另经一次只读复核确认之后才推送；推送与 CI 结果另记。
+- **推送**：复核意见（两条 minor 与一条 suggestion）的收尾提交 `e3b25f40f`（台账与 README）经第二次只读复核（`review/review-116-2.json`：**通过**，0 blocking／0 should-fix／0 minor／1 suggestion——「推送」一条的措辞没有写全 suggestion 的处置，本次已改）与提交后检查 `unify/post26`（HEAD＝`e3b25f40f`，工作区干净；黄金对照、typecheck、lint、verify:pre-push、工程套件的数字与 `post25` 逐项相同）之后，于 2026-12-13 01:15 推送：`origin/main`＝主检出＝集成工作区＝`e3b25f40f`（五个提交：`fec4eabf4`、`b8385fcee`、`ce9dc0190`、`85f553dab`、`e3b25f40f`）。
+- **推送后的 CI**（运行 `49002591258`，attempt 1；留档 `unify/ci-runs-e3b25f40f/`，带 `README.txt`）：整次 **failure**——9 个作业里 8 个 success、1 个 failure。**5 个 CUA 作业全部 success**；红的是 `Desktop bundles (macos-latest)`（不是 CUA 作业）。
+  - `Win32 addon rebuild + parity (x64)`：第 9 步现编 0 Warning(s)／0 Error(s)、`PE Machine verified: 0x8664`；CL 命令行是 `/D NAPI_VERSION=7`，link 的 `/OUT:` 是 `…\native\reverse\build\Release\ax_native.node`，构建脚本打印的两个副本仍是 `out\x64\Release\ax_native_win.node` 与 `build\Release\ax_native_win.node`。第 10、11 步 PE 基线门禁（`--strict`）各 21／21；第 14 步接口门禁「导出面: 97 项（预期 97） 一致」「源码 native.* 调用点: 128 个名字，全部可解析」；第 15 步 Helper 包 `test` 脚本 293 条 284 过／0 败／9 跳过（台账 114 关闭那次同一步是 287 条 278 过／0 败／9 跳过：多出的 6 条就是新用例，跳过数相同），另一组 37／37；第 17 步 52 MATCH／0 DIFF／0 SKIP；第 18 步 123 格、结构差异 0；两次 fork E2E 都探测为交互会话、自然退出 0。
+  - `(arm64)`：第 9 步现编 0 Warning(s)／0 Error(s)、`PE Machine verified: 0xaa64`、`/D NAPI_VERSION=7`、link 的 `/OUT:` 是 `ax_native.node`；第 10、11 步 `--strict` 各 21／21；第 14 步起的运行时步骤照旧 skipped（`D-09` 待裁定）。
+  - 其余三个 CUA 作业（`CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)`）success；五份 CUA 作业日志里 `##[error]` 都是 0 行。
+  - **红的那个作业**：第 6 步 Install dependencies 的命令是「`pnpm install --frozen-lockfile` && 校验 `node_modules/bundle-require/node_modules/esbuild/lib/main.js` 在不在 || `pnpm install --frozen-lockfile --force`」；第一次安装（2 分 37 秒）之后的校验就报 ENOENT，同一步里随后的 `--force` 重装 183 个包，其间与之后仍然报 `…/esbuild/bin/esbuild` chmod ENOENT；第 11 步 Build desktop production bundles 里 `tsup` 一启动就因为找不到同一个文件失败。**判定与这次提交无关**：这次推送没有改 `pnpm-lock.yaml`，也没有改 `.github/workflows/`；同一次运行里 ubuntu 与 windows 的同名作业、macOS 上的 Helper 作业都 success，五份 CUA 作业日志都没有触发 `--force` 重装。这个校验与重装是 `fefbb995a`（2026-11-01）为「悬空链接竞态」加的，这次重装没有修好。**没有重跑失败的作业，也没有加固安装步骤**——runner 侧的偶发缺件与 CI 安装步骤怎么加固，待裁定；本补记推送之后的那次运行算一次复检，结果另记。
+  - 仍然没有证据的：arm64 的运行时（CI 跳过）；hosted runner 上现编件的字节与 VM 现编件是否相同；`align-4.2.0` 在 runner 上的结果（CI 的现编轨仍守 `--strict`）。
+  - **本补记的复核**（`review/review-116-3.json`，只读；它认为「红的作业与这次提交无关」证据链充分）：判「须返修」——1 blocking／0 should-fix／2 minor／1 suggestion，已逐条处置：blocking 是上面「没有证据、不预支的」第一条里第一次更正时留下的「编译器不是同一个版本」（两边的工具集目录其实都是 14.44.35207，runner 上 `cl.exe` 的版本号日志里没有打印），已改成「都没有证据」；minor 两条是把第 15 步用例里的一行错当成第 14 步的证据（已换成第 14 步自己的两行输出），以及「第 6 步之后」的说法有歧义（校验与重装都在第 6 步之内，已改）；suggestion 是取数脚本末尾的统计只覆盖五份 CUA 日志里的三份（已改成全部五份加失败的那份，输出另存 `ci-facts.txt`，第一版的输出改名留档）。返修后的提交再经一次只读复核确认之后才推送。

@@ -3101,10 +3101,10 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - `native/reverse/build-rebuilt.mjs`：到 `build/Release/ax_native.node`（以及交叉模板的 `build/<Platform>/Release/ax_native.node`）取链接产物。兼容副本 `build/Release/ax_native_win.node` 与归档副本 `out/<arch>/Release/ax_native_win.node` 的**文件名不变**，都是链接产物的原样复制——CI 工作流、各探针，以及两处按文件名判断 Windows 接口面的工具都依赖这个名字。
   - 新增回归用例 `test/s2a-build-config.node-test.mjs`（6 条，登记进 Helper 包的 `test` 脚本）。它只读 `binding.gyp` 与 `build-rebuilt.mjs`，能钉住配置与脚本的文字，证明不了产物。
   - 不改的三处：`src/win/ax_win_module.cc` 的 `NODE_API_MODULE(ax_native_win, …)`（模块名不进二进制，没有原版证据支持改它）；macOS 的三个目标仍是 `NAPI_VERSION=9`（归 `S3a`）；入库件在换装之前不变，`test/s1-pe-tools.node-test.mjs` 里钉着入库件事实的三条断言（内部名、返回 9、导出目录 140）随换装一起改。
-- **macOS 上的检查**：实现之前 S2a-1、S2a-4 两条失败，实现之后 6／6。提交之前在工作区上跑过一遍（`unify/s2a-full-1`、`s2a-cua-1`，不入库）；提交之后在干净的 `b8385fcee` 上又跑了一遍，结果绑定提交号：
+- **macOS 上的检查**：实现之前 S2a-1、S2a-4 两条失败（留档 `unify/s2a-pre-impl-1.log`：实现文件取父提交 `fec4eabf4`、用例取 `b8385fcee`，4 过 2 败、rc=1），实现之后 6／6。提交之前在工作区上跑过一遍（`unify/s2a-full-1`、`s2a-cua-1`，不入库；这两份只能证明实现之后全过）；提交之后在干净的 `b8385fcee` 上又跑了一遍，结果绑定提交号：
   - `unify/post23`：黄金对照 SAME 19124／DIFF 474／UPSTREAM-ONLY 6／DRORA-ONLY 7994——对上一轮只新出现 1 条，就是新用例文件；`typecheck` 0；`lint` 693 条警告 0 错误；`verify:pre-push` 0；显式全量工程套件 180 个文件过、3 个跳过，1182 条过、25 条跳过。
   - `unify/post23-cua`：Helper 包 `test` 脚本（CI 第 15 步同一条命令）**293／293、0 跳过**（台账 114 关闭时是 287，多出的 6 条就是新用例）；登记表 22／22；第 16 步 37／37；`parity-idle-watch` 29／29；`s1-parity-native-tools` 15／15；`s1-parity-native-suite` 10／10；`s1-coverage-dual-mode` 14／14；`s1-win97-verifier` 11／11。
-- **变异检查**（`unify/s2a-mutation-d04-1.log`）：把实现逐个改回旧的写法，确认对应用例会失败。7 个变异——`NAPI_VERSION` 改回 9、删掉 `product_name`、在 `msvs_settings` 里写死 `TargetName`、把构建脚本的候选落位改回 `ax_native_win.node`、把归档副本的文件名改成 `ax_native.node`、让接口面工具不再认归档名、改用例自身对 macOS 目标的期望——**全部被针对它的那条用例抓住**，未变异的对照 6／6。这 6 条用例只读文件、没有时序，只跑了一遍。
+- **变异检查**（`unify/s2a-mutation-d04-1.log`）：把实现逐个改回旧的写法，确认对应用例会失败。7 个变异——`NAPI_VERSION` 改回 9、删掉 `product_name`、在 `msvs_settings` 里写死 `TargetName`、把构建脚本的候选落位改回 `ax_native_win.node`、把归档副本的文件名改成 `ax_native.node`、让接口面工具不再认归档名、改用例自身对 macOS 目标的期望——**全部被针对它的那条用例抓住**，未变异的对照 6／6。这 6 条用例只读文件、没有时序，只跑了一遍。独立复核建议补做的三个候选变异已补做（`unify/s2a-mutation-d04-2.log`）：两处候选落位各只改一处、删掉兼容副本的复制，**3 个都被 S2a-4 抓住**，对照 6／6；这一遍给每个变异加了一步「临时副本与工作区确有差异」的核对。
 - **虚拟机里现编两个架构**（批次 `s2a-b1`；证据 `out/cua-native-alignment/e2e-evidence/S2a/`，不入库）：
   - 输入取自提交 `b8385fcee`，不是工作区：两个包的受跟踪文件 1146 个（`git archive`，逐文件与提交里的 blob 相同），node-gyp 12.4.0 与依赖、node-addon-api 7.1.1 按仓库已装版本原样搬（落位映射沿用 12-11 那批的 `stage-manifest.json`）。
   - VM 里在本地盘上跑 `build-rebuilt.mjs --arch=x64|arm64`（与 CI 的现编步同一步骤；绝不在共享路径上直接跑）。两架构都是 0 Warning、0 Error，`build-rebuilt.mjs` 自己的 PE Machine 核对通过。**链接产物落在 `build\Release\ax_native.node`，PDB 是 `ax_native.pdb`**；兼容副本与归档副本都叫 `ax_native_win.node`，三者 sha256 相同（构建脚本的 `DIRLS` 行逐个列出）。产物：x64 `8a475a70…` 774,144 B，arm64 `44db281e…` 894,976 B——字节数与入库件相同。
@@ -3135,8 +3135,13 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 13 个原有用例文件加载的是入库件，不是现编件；换装之后它们在现编件上的结果还没有证据。
   - 第 17、18 步只有短路径 `TEMP` 一种形态；每条腿只跑一遍；CI 第 15 步的完整脚本与第 16 步的三份 services 测试没有在 Windows 上跑（暂存环境缺依赖）。
   - **台账 114 记下的 `readElement` 回读代次差异本批照旧不体现**（被「代次不参与相等判定」的归一规则盖住）。第 17 步全绿不代表它已对齐，归第 3 块。
-- **过程中的两次失误**（都留了档，不影响上面的结论）：
+- **过程中的三次失误**（都留了档，不影响上面的结论）：
   - 暂存脚本第一次把第三方包映射里的落位（相对暂存根的 `repo/node_modules/…`）拼到了 `repo/` 下面，套成 `repo/repo/node_modules/…`，读 `node-gyp/package.json` 时报错退出。改正后重跑；半截目录改名成 `S2a/stage-b1.first-attempt-wrong-node_modules-root/`，留了说明。
   - 补跑接口门禁的那条腿第一次在 cmd 里按仓库布局写了 `repo\packages\zcode-cua-helper\tools\…`，而 VM 的暂存树是 `repo\zcode-cua-helper`，两个架构都 `MODULE_NOT_FOUND`、rc=1——被测件没有被加载，那次运行对产物不构成任何结论。改正路径后重跑通过；作废的那次收集改名成 `win11-r122/logs-collect2.first-attempt-wrong-tool-path/`，没有删。
+  - 补做的第二遍变异检查，脚本第一次把两条 sed 的正则多写了一个反斜杠，变异没有落到临时副本上，日志里的「未抓住」是这个原因，不是用例漏抓——「变异落在：无」这一步把它查了出来。改正后重跑；作废的那份改名成 `unify/s2a-mutation-d04-2.log.first-attempt-sed-pattern-wrong`，带说明，没有删。
 - **VM 上没有清理的**：计划任务 `cua-s2a-install`、暂存目录 `C:\Users\drora\cua-r420`、现编目录 `C:\B\s2a-b0` 与 `C:\B\s2a-b1`（含中间产物）。去留待裁定。
-- **独立复核与推送**：本补记提交之后由全新的只读复核判通过才推送；结论与 CI 结果另记。
+- **独立复核**（`review/review-116-1.json`，不入库；全新的只读复核，对象是 `dd3deacd6..85f553dab` 这四个提交）：**判「通过」**——0 blocking／0 should-fix／2 minor／1 suggestion。亲自核实 24 组，包括：提交边界恰 6 个文件、入库件与 CI 工作流未动、Windows 源码没有用到 N-API 8／9 才有的接口、改名没有副作用（全仓没有工具直接消费 `build/Release` 里的链接产物名）、新用例逐条、宿主机 PE 门禁由复核者亲自重跑并与留档一致、r122 与 r121 的脚本差异、留档数字逐项对上。未核实 7 组：hosted runner 上的 CI（未推送，无证据）；Windows 侧的运行本身无法在 macOS 上复现（只核了留档的内部一致性、哈希链条与宿主上可重算的部分）；VM 内的当前状态；runner 编译器 19.44.35225 的说法；官方 arm64 参照件的溯源；r122 README 里三条腿的等待秒数只间接吻合；r121 的脚本目录没有被事后改动。
+  - minor 1：本补记原先没给「实现之前两条失败」的留档路径。属实，已在「macOS 上的检查」里补上。
+  - minor 2：`native/reverse/README.md` 的产物名说明没有随本块更新。属实，已改——直接链接产物是 `build/Release/ax_native.node`（PDB、`.lib`、`.exp` 同名），兼容与归档副本仍叫 `ax_native_win.node`。
+  - suggestion：两个候选变异没有实测。已补做，见「变异检查」。
+- **推送**：两条 minor 的收尾提交（本条与 README）另经一次只读复核确认之后才推送；推送与 CI 结果另记。

@@ -39,7 +39,8 @@ win32 侧 release 剥离了符号,但 PDB 路径字符串证实上游源文件
 win32 侧源码现已退役历史单文件补丁链，拆分为 `src/win/` 下的多 TU 原生 C++17 工程（10 `.cc` + 3 `.h`），可编译并与官方 97 导出面行为对齐：
 
 - 编译:`node build-rebuilt.mjs`(node-gyp + VS2022 + `/std:c++17 /W4`, `binding.gyp` 收敛 12 标准 DLL + 静态 `uuid.lib`，动态加载 `DwmGetWindowAttribute` 与 `Shcore.dll!GetDpiForMonitor`；`node-addon-api` 以 seed 依赖放本目录
-  node_modules)。产物 `build/Release/ax_native_win.node`（及按架构归档产物）。
+  node_modules)。直接链接产物是 `build/Release/ax_native.node`（PDB、`.lib`、`.exp` 同名；2026-12-13 回官方，台账 116／S2a），
+  `build-rebuilt.mjs` 把它原样复制成 `build/Release/ax_native_win.node`（兼容副本）与 `out/<arch>/Release/ax_native_win.node`（按架构归档）。
 - 验收:`node parity-native.mjs` —— 原版与重编译版双加载、57 项能力逐项对比,
   **57/57 MATCH**(只读套件):49 个导出面、18 项参数校验(TypeError 消息逐字)、
   displays/cursor/dpiAwarenessInfo/listApplications/listWindows/probeWindows

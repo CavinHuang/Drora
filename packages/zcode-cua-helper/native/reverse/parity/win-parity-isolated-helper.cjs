@@ -1,6 +1,8 @@
 "use strict";
 
 const { setTimeout: delay } = require("node:timers/promises");
+// 工具自己的结论性报错（suiteError）与异常种类白名单（errorKind）的单一出处，与能力套件、矩阵、fork E2E 入口同一份。
+const { suiteError, errorKind } = require("./win-parity-isolated-errors.cjs");
 
 const CONTROL_PROTOCOL = "zcode-cua-windows-dev/v1";
 
@@ -89,9 +91,15 @@ async function shutdownHelper(child, lifecycle, timeoutMs) {
 // 仍能通过；已探明非交互时，拒绝文案用 includes(前缀) 判断，夹带官方片段的其它异常也会被当成官方拒绝。
 // 现在探测失败即判失败；拒绝文案必须逐字等于「list_applications: 」加官方文案（callBrokerMethod 只把 message
 // 交给调用方，错误码在那里已被丢弃，所以能核对的只有文案）。
+
+// 修复原因（2026-12-12，台账 114 第四轮返修，第四次独立复核第 7 条）：交互分支原先原样输出
+// outcome.error?.name——白名单外的 name（子类名）可能带着模块路径或界面内容。现在种类只认白名单（errorKind，
+// 与能力套件、矩阵、fork E2E 入口同一份名单），文案只给长度。
+// 这里的报错都是工具自己的结论（只描述形状，不带应用清单与异常文案原文），一律用 suiteError 构造：fork E2E 的入口
+// 经 describeError 原样打印它们。本轮第一版仍是普通 Error，入口只能打印「种类与文案长度」，结论反而看不到。
 function assertListApplicationsSessionContract(interactive, outcome, failClosedReason) {
   if (interactive !== true && interactive !== false) {
-    throw new Error(
+    throw suiteError(
       "会话探测失败：list_applications 的会话契约无从判定（isInteractiveSession 没有返回 true 或 false）",
     );
   }
@@ -100,26 +108,26 @@ function assertListApplicationsSessionContract(interactive, outcome, failClosedR
   const messageOf = (error) => String(error?.message ?? error);
   if (interactive === false) {
     if (!outcome.error) {
-      throw new Error(
+      throw suiteError(
         `非交互会话的 list_applications 必须按官方语义 fail-closed 拒绝，实际返回了${shapeOf(outcome.apps)}`,
       );
     }
     const expected = `list_applications: ${failClosedReason}`;
     const message = messageOf(outcome.error);
     if (message !== expected) {
-      throw new Error(
+      throw suiteError(
         `非交互会话的 list_applications 拒绝了，但拒绝文案与官方 fail-closed 文案不逐字相同（官方 字符串(${expected.length})／实际 字符串(${message.length})）`,
       );
     }
     return "non-interactive";
   }
   if (outcome.error) {
-    throw new Error(
-      `交互会话的 list_applications 抛出了异常（${outcome.error?.name ?? "Error"}，文案 字符串(${messageOf(outcome.error).length})）`,
+    throw suiteError(
+      `交互会话的 list_applications 抛出了异常（${errorKind(outcome.error)}，文案 字符串(${messageOf(outcome.error).length})）`,
     );
   }
   if (!Array.isArray(outcome.apps)) {
-    throw new Error(
+    throw suiteError(
       `list_applications 未返回数组：${outcome.apps === null ? "null" : typeof outcome.apps}`,
     );
   }

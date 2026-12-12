@@ -42,33 +42,68 @@ const {
   watchHelperExit,
   assertListApplicationsSessionContract,
 } = require("../native/reverse/parity/win-parity-isolated-helper.cjs");
+// describeError／suiteError 的单一出处（win-parity-isolated-errors.cjs，CommonJS）：入口打印异常、工具自身的
+// 结论性报错、helper 的会话契约报错都走同一份登记表（2026-12-12，台账 114 第四轮返修，第四次独立复核第 7 条）。
+const {
+  describeError,
+  suiteError,
+} = require("../native/reverse/parity/win-parity-isolated-errors.cjs");
 
 // 官方 fail-closed 文案（src/broker/server/electronNativeBackendTypes.ts 的 FAIL_CLOSED_REASON）取自与被 fork 的 Helper
 // 同一份入口文件里的声明，不在工具里另抄一份。取不到就判失败。
 function readFailClosedReason(entrySource) {
   const literal = /^var FAIL_CLOSED_REASON = ("(?:[^"\\]|\\.)*");\s*$/m.exec(entrySource)?.[1];
-  if (literal === undefined) throw new Error("入口文件里找不到 FAIL_CLOSED_REASON 的声明");
+  if (literal === undefined) throw suiteError("入口文件里找不到 FAIL_CLOSED_REASON 的声明");
   return JSON.parse(literal);
+}
+
+// 探测脚本：只输出恰好一个 JSON 对象。addon 没有 isInteractiveSession 时输出 {"type":"missing"}；调用抛异常时
+// 输出 {"type":"throws"}（不带异常文案）；其余输出 {"type":typeof v,"value":v}。typeof v 不是 "boolean" 时
+// value 可能带内容（字符串里可能有路径或界面内容），解析端只认 "boolean"，其它类型一律判探测失败，原文不进日志。
+const PROBE_SCRIPT =
+  "const a=require(process.argv[1]);" +
+  "if(typeof a.isInteractiveSession!=='function'){" +
+  "process.stdout.write(JSON.stringify({type:'missing'}));}" +
+  "else{let out;try{const v=a.isInteractiveSession();" +
+  "out=JSON.stringify({type:typeof v,value:v});}catch{out=JSON.stringify({type:'throws'});}" +
+  "process.stdout.write(out);}";
+
+/**
+ * 解析探测输出（纯函数，有用例直接断言）。
+ * 修复原因（2026-12-12，台账 114 第四轮返修，第四次独立复核第 6 条）：探测脚本原先 String(v) 后只认字面
+ * "true"/"false"——addon 返回字符串 "true" 时被当成布尔 true（"false" 同理走非交互分支），返回值的类型
+ * 没有参与判定。现在脚本带类型标记输出，解析端只有「恰好一个 JSON 对象、type 是 "boolean"、value 恰为
+ * true／false」才算探测成功；宿主输出为空、不是 JSON、多份输出混进 stdout、JSON 数组、缺 value 键，
+ * 一律返回 null（探测失败）。
+ */
+function parseSessionProbe(output) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(output ?? ""));
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (parsed.type !== "boolean") return null;
+  return typeof parsed.value === "boolean" ? parsed.value : null;
 }
 
 /**
  * 经隔离的 ELECTRON_RUN_AS_NODE=1 子进程读取待测 addon 的 isInteractiveSession()。
  * 本脚本跑在普通 node（ABI 与 Electron 44 产物不同），不能直接 require addon。
  * 返回 true / false；探测失败返回 null（调用方判失败：会话契约无从判定）。
+ * 宿主的其它输出（警告、日志）混进 stdout 时 JSON.parse 失败或类型不符 → 判探测失败；
+ * 宿主退出非 0、spawn 失败或超时被杀（res.error）时输出不可信 → 直接判探测失败。
  */
 function probeInteractiveSession(electronHost, addonPath) {
-  const script =
-    "const a=require(process.argv[1]);" +
-    "process.stdout.write(typeof a.isInteractiveSession==='function'?String(a.isInteractiveSession()):'unknown');";
-  const res = spawnSync(electronHost, ["-e", script, addonPath], {
+  const res = spawnSync(electronHost, ["-e", PROBE_SCRIPT, addonPath], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     encoding: "utf8",
     timeout: 20000,
     windowsHide: true,
   });
-  const out = (res.stdout || "").trim();
-  if (res.status !== 0 || (out !== "true" && out !== "false")) return null;
-  return out === "true";
+  if (res.error || res.status !== 0) return null;
+  return parseSessionProbe(res.stdout);
 }
 
 function argOf(name) {
@@ -86,7 +121,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const command = argOf("--command") || DEFAULT_ELECTRON;
   const timeoutMs = Number(argOf("--timeout-ms") || 60000);
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("无效的 --timeout-ms");
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw suiteError("无效的 --timeout-ms");
   const addonArg = argOf("--addon");
   // --ghost-flags：argv 携官方 ghost 双旗（0.6.5 契约 5-6 args 形态）——
   // allowedFlags 过滤后 positional 恒 4，起链应与 4-arg 基线一致。
@@ -95,14 +130,20 @@ async function main() {
     : [];
   const pkg = JSON.parse(fs.readFileSync(path.join(RUNTIME_ROOT, "package.json"), "utf8"));
   const contract = pkg.droraCuaRuntime && pkg.droraCuaRuntime.windows;
-  if (!contract) throw new Error("runtime package.json 缺 droraCuaRuntime.windows 契约块");
+  if (!contract) throw suiteError("runtime package.json 缺 droraCuaRuntime.windows 契约块");
   const entryPath = path.join(RUNTIME_ROOT, contract.entry);
   const defaultRelAddon =
     (contract.nativeAddonsByArch && contract.nativeAddonsByArch[process.arch]) ||
     contract.nativeAddon;
   const addonPath = addonArg ? path.resolve(addonArg) : path.join(RUNTIME_ROOT, defaultRelAddon);
-  for (const p of [command, entryPath, addonPath]) {
-    if (!fs.existsSync(p)) throw new Error(`链路文件缺失: ${p}`);
+  // 修复原因（2026-12-12，台账 114 第四轮返修，第四次独立复核第 7 条）：缺失检查原先把具体路径插值进异常文案，
+  // 入口会原样打进日志——路径可能带用户名。现在各链路件缺什么报什么，路径不进日志。
+  for (const [label, p] of [
+    ["宿主", command],
+    ["入口", entryPath],
+    ["addon", addonPath],
+  ]) {
+    if (!fs.existsSync(p)) throw suiteError(`链路文件缺失：${label}（路径不进日志）`);
   }
   // 修复（W10，CI run 46739641966 x64 轨实证 "refusing broker pipe outside zcode-cua-helper
   // namespace"）：此前自拼 \\.\pipe\drora-cua-e2e-<8 位 UUID>，而引擎 broker 客户端在 connect 后
@@ -148,16 +189,16 @@ async function main() {
     const deadline = Date.now() + timeoutMs;
     while (!controlMessages.includes("ready")) {
       if (lifecycle.observed() || controlMessages.includes("error")) {
-        throw new Error("helper 子进程在 ready 前退出或报错");
+        throw suiteError("helper 子进程在 ready 前退出或报错");
       }
-      if (Date.now() >= deadline) throw new Error("超时未见 ready 控制消息");
+      if (Date.now() >= deadline) throw suiteError("超时未见 ready 控制消息");
       await sleep(100);
     }
     if (
       !controlMessages.includes("transport_ready") ||
       controlMessages.indexOf("transport_ready") > controlMessages.indexOf("ready")
     ) {
-      throw new Error("未见有序的 transport_ready → ready 控制消息");
+      throw suiteError("未见有序的 transport_ready → ready 控制消息");
     }
     step("socket-ready: transport_ready ✓ ready ✓");
 
@@ -216,7 +257,7 @@ async function main() {
         "__E2E_JSON__" +
           JSON.stringify({ pass: false, exitCode: exit.code, exit, steps, controlMessages }),
       );
-      throw new Error("Helper 未在 IPC shutdown 后自然退出 0");
+      throw suiteError("Helper 未在 IPC shutdown 后自然退出 0");
     }
     console.log(
       "__E2E_JSON__" +
@@ -227,12 +268,23 @@ async function main() {
   }
 }
 
-// 只为用例导出：s1-parity-native-tools 核对工具读到的官方文案与源码常量一致。
-module.exports = { readFailClosedReason };
+// 入口打印异常（2026-12-12，台账 114 第四轮返修，第四次独立复核第 7 条）：工具自己的结论性报错
+//（经 suiteError 构造、内部登记的）文案原样；其它异常（broker、IPC、意外的）文案可能带模块路径或管道名，
+// 只给种类与文案长度。原先 err && err.message 直传。拆成独立函数供用例直接断言。
+function reportFailure(error) {
+  console.error("[e2e] FAIL:", describeError(error));
+  process.exitCode = 1;
+}
+
+// 只为用例导出：s1-parity-native-tools 核对工具读到的官方文案与源码常量一致；会话探测与入口报错口径
+// 由 s1-parity-native-fork 直接驱动。
+module.exports = {
+  readFailClosedReason,
+  probeInteractiveSession,
+  parseSessionProbe,
+  reportFailure,
+};
 
 if (require.main === module) {
-  main().catch((err) => {
-    console.error("[e2e] FAIL:", err && err.message);
-    process.exitCode = 1;
-  });
+  main().catch(reportFailure);
 }

@@ -12,6 +12,12 @@ import {
   READ_ONLY_CATALOG_SIZE,
 } from "../native/reverse/parity/win-parity-isolated-results.mjs";
 import { WIN97_SPECS } from "../native/reverse/probe-matrix-win97.mjs";
+import {
+  ENCODING_KEY,
+  REPORT_ENCODING,
+  buildMatrixReport,
+  ret,
+} from "./s1-matrix-expectation-fixtures.mjs";
 
 const entry = fileURLToPath(new URL("../tools/verify-win-alignment.mjs", import.meta.url));
 const run = (stdout = "fixture") => ({ stdout, stderr: "", status: 0 });
@@ -84,26 +90,24 @@ test("A6 O-02 parity 按工具目录常量核对条数（含两种 UIPI 模式�
   }
 });
 
-test("A6 O-03 矩阵从双侧 JSON 取真实格数、相同目录与完整调用形态", (t) => {
+test("A6 O-03 矩阵从双侧 JSON 取真实格数、相同目录与完整调用形态；逐格差异的条数与明细进 metrics", async (t) => {
   const s = step("parity-matrix");
   const catalog = readMatrixCatalog(fs.readFileSync(s.tool, "utf8"));
-  const returned = { thrown: true, name: "Error", message: "synthetic" };
-  const sample = Object.fromEntries(
-    Object.entries(catalog).map(([name, variants]) => [
-      name,
-      Object.fromEntries(variants.map((args) => [args, returned])),
-    ]),
-  );
+  // 探针落盘报告的原样形态（夹具按 r118 官方侧的结果造，逐格符合第 18 步的期望表）：验收器读两份 JSON 后交给
+  // 与矩阵工具同一个比较入口。
+  const sample = await buildMatrixReport("ready");
+  assert.equal(Object.keys(catalog).length, Object.keys(sample).length - 1);
   const stdout = "输入×输出矩阵对齐验收通过 ✓ (123 格,结构差异 0)";
-  function check(a, b) {
+  const measure = (a, b) => {
     const configured = {
       ...s,
       report: a && reportFixture(t, a),
       rebuiltReport: b && reportFixture(t, b),
     };
     const { metrics, report } = verify.extractMetrics(configured, run(stdout));
-    return evidence(configured, stdout, metrics, report);
-  }
+    return { problem: evidence(configured, stdout, metrics, report), metrics };
+  };
+  const check = (a, b) => measure(a, b).problem;
   assert.equal(check(sample, sample), null);
   assert.match(check(null, null), /矩阵/);
   const { "[]": omitted, ...otherArgs } = sample.activateApplication;
@@ -113,13 +117,83 @@ test("A6 O-03 矩阵从双侧 JSON 取真实格数、相同目录与完整调用
     /矩阵/,
   );
   assert.match(check(sample, { ...sample, activateApplication: { missing: true } }), /矩阵/);
+  // 同一格里我方的返回值不同：判差异，条数与明细进 metrics（随 summary.json 落盘，步骤失败时打印）。
+  const differing = measure(sample, {
+    ...sample,
+    activateApplication: { ...otherArgs, "[]": await ret(true) },
+  });
+  assert.match(differing.problem, /^未取到矩阵双侧 JSON 明细（目录 123 格）/);
+  assert.equal(differing.metrics.cells, 123);
+  assert.equal(differing.metrics.expectedCells, 123);
+  assert.equal(differing.metrics.diff, 1);
+  assert.equal(differing.metrics.matrixComplete, false);
+  assert.equal(differing.metrics.matrixDiffs.length, 1);
   assert.match(
-    check(sample, {
-      ...sample,
-      activateApplication: { ...otherArgs, "[]": { ...omitted, message: "DIFF" } },
-    }),
-    /矩阵/,
+    differing.metrics.matrixDiffs[0],
+    /^DIFF activateApplication\[\]  → 两侧不等：差异 1 处：.*；我方期望不满足：应等于 false，实际 true$/,
   );
+  assert.equal(
+    verify.summaryText({ kind: "parity-matrix", metrics: differing.metrics }),
+    "结构差异 1（123 格）",
+  );
+});
+
+test("A6 O-03 矩阵报告不带编码标记时证据门写明是哪一侧、什么原因（不再只剩「未取到」）；逐格明细只描述形状", async (t) => {
+  const s = step("parity-matrix");
+  const sample = await buildMatrixReport("ready");
+  const measure = (a, b) => {
+    const configured = {
+      ...s,
+      report: a && reportFixture(t, a),
+      rebuiltReport: b && reportFixture(t, b),
+    };
+    const { metrics, report } = verify.extractMetrics(configured, run("fixture"));
+    return { problem: evidence(configured, "fixture", metrics, report), metrics };
+  };
+  // 验收器不经过矩阵工具的 main，读落盘 JSON 后直接调比较入口：校验必须在比较入口里才绕不过。
+  const strip = (report) =>
+    Object.fromEntries(Object.entries(report).filter(([key]) => key !== ENCODING_KEY));
+  for (const [side, a, b] of [
+    ["官方", strip(sample), sample],
+    ["我方", sample, strip(sample)],
+  ]) {
+    const { problem, metrics } = measure(a, b);
+    assert.match(
+      problem,
+      new RegExp(
+        `^未取到矩阵双侧 JSON 明细（目录 123 格）：${side}矩阵报告的编码不是 ${REPORT_ENCODING}：旧编码的报告只作存档，不能比较`,
+      ),
+      side,
+    );
+    assert.equal(metrics.diff, undefined, side);
+  }
+  // 两侧都缺标记：先报官方那一侧。
+  assert.match(measure(strip(sample), strip(sample)).problem, /官方矩阵报告的编码不是/);
+  // 旧编码的格（r118 留档的文本格）补上标记也过不了期望表：把一格里我方的值换成 JSON 文本。
+  const textCell = measure(sample, {
+    ...sample,
+    activateApplication: {
+      ...sample.activateApplication,
+      "[]": { thrown: false, value: "false" },
+    },
+  });
+  assert.equal(textCell.metrics.diff, 1);
+  assert.ok(
+    textCell.metrics.matrixDiffs[0].includes("我方期望不满足：应等于 false，实际 字符串(5)"),
+    textCell.metrics.matrixDiffs[0],
+  );
+  // 明细不带原文：两侧剪贴板文本不同，只给长度。
+  const secret = "SYNTHETIC-CLIPBOARD-CONTENT";
+  const clipboard = measure(sample, {
+    ...sample,
+    readClipboardTextAsync: { '["x"]': await ret({ ok: true, text: secret }) },
+  });
+  assert.equal(clipboard.metrics.diff, 1);
+  assert.match(
+    clipboard.metrics.matrixDiffs[0],
+    /差异 1 处：text（官方 字符串\(9\)／我方 字符串\(27\)）$/,
+  );
+  assert.equal(clipboard.metrics.matrixDiffs[0].includes(secret), false);
 });
 
 test("A6 O-38 Broker 汇总核对 23 条明细，拒绝 match:false 或缺行", (t) => {

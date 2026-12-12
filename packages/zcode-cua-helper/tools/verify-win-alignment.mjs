@@ -77,7 +77,10 @@ import { classifyOfficialFile } from "../../zcode-cua/tools/official-reference.m
 import { WIN97_SPECS } from "../native/reverse/probe-matrix-win97.mjs";
 import { resolveElectronHost } from "../native/reverse/parity/win-parity-engine.mjs";
 import {
+  describeError,
+  errorKind,
   FULL_CATALOG_SIZE,
+  isSuiteError,
   READ_ONLY_CATALOG_SIZE,
   uipiCatalogKey,
 } from "../native/reverse/parity/win-parity-isolated-results.mjs";
@@ -1512,11 +1515,26 @@ function matrixEvidence(step, official) {
   if (!official || !rebuilt) return {};
   try {
     // 独立对拍入口会清理临时报告，统一验收器保留双侧输入并复用同一目录与逐格比较器。
+    // 两份报告是探针落盘的原样对象：$encoding 编码标记由 compareMatrixReports 校验并摘掉（2026-12-12，台账 114 第四轮返修）。
     const catalog = readMatrixCatalog(fs.readFileSync(step.tool, "utf8"));
     const { cells, expected, diffs, exitCode } = compareMatrixReports(official, rebuilt, catalog);
-    return { cells, expectedCells: expected, diff: diffs.length, matrixComplete: exitCode === 0 };
-  } catch {
-    return {};
+    return {
+      cells,
+      expectedCells: expected,
+      diff: diffs.length,
+      matrixComplete: exitCode === 0,
+      // 逐格明细（比较器只描述形状，不带原值）：这条路径原先只数条数，哪几格不同、为什么不同要另跑矩阵工具才知道。
+      // 明细随 metrics 进 summary.json；步骤失败时由 executeStep 打印。
+      matrixDiffs: diffs.map(({ fn, args, detail }) => `DIFF ${fn}${args}${detail ? `  → ${detail}` : ""}`),
+    };
+  } catch (error) {
+    // 比较器抛的是结论性报错（报告不是 parity-value-v1 编码、目录声明解析不了），文案可以进验收表与日志；
+    // 其它异常只给种类。原先一律吞掉，证据门只剩「未取到矩阵双侧 JSON 明细」，报告编码不对时看不出原因。
+    return {
+      matrixProblem: isSuiteError(error)
+        ? describeError(error)
+        : `矩阵比较抛出异常（${errorKind(error)}）`,
+    };
   }
 }
 
@@ -1925,10 +1943,13 @@ export function evidenceProblem(step, run, metrics, report) {
         `MATCH / DIFF / SKIP 统计行（目录 ${catalog} 项）`,
       );
     case "parity-matrix":
+      // 比较器给出了原因（报告编码不对等）时写进证据门的文案：验收者看得出是报告的问题还是 addon 的差异。
       return need(
         metrics.diff === 0 && metrics.matrixComplete === true &&
         metrics.cells === PARITY_MATRIX_CELLS && metrics.expectedCells === PARITY_MATRIX_CELLS,
-        `矩阵双侧 JSON 明细（目录 ${PARITY_MATRIX_CELLS} 格）`,
+        metrics.matrixProblem
+          ? `矩阵双侧 JSON 明细（目录 ${PARITY_MATRIX_CELLS} 格）：${metrics.matrixProblem}`
+          : `矩阵双侧 JSON 明细（目录 ${PARITY_MATRIX_CELLS} 格）`,
       );
     case "probe": {
       const summaryProblem = need(
@@ -2059,6 +2080,8 @@ async function executeStep(step, arch, ctx, seq) {
   );
   if (!ok) {
     console.log(`  日志: ${logPath}`);
+    // 矩阵步骤先列逐格 DIFF 明细（比较器给的，只描述形状），再给探针输出的末尾。
+    for (const line of metrics.matrixDiffs ?? []) console.log(`  ${line}`);
     for (const line of tailLines(`${run.stdout}\n${run.stderr}`, 15)) console.log(`  | ${line}`);
   }
   if (afterActions.length > 0) log(`  段后处理：${afterActions.join("；")}`);

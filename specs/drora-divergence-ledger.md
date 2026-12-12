@@ -3083,3 +3083,13 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - `D-10` 第 ② 项的五条是盘点当时的描述，定级上调不等于已治理。
 - **不在本条范围**：`D-02`（修复 `IsCuaHelperGhostOverlay` 时 Helper bundle id 与证书锚怎么处理）、`D-03`（Helper JS 里 `.zcode` 数据目录的回退字面量）、`D-07`（macOS 发布签名终态与 Helper 随包的 Node 底座）、`D-08`（macOS x64 发布位）、`D-09`（Windows 发布件签名与 CI arm64 轨的准入）仍待裁定；Windows 的 `align.export-dir-size`（导出目录大小 140 对 136）没有单独的裁定项，随 `S2a` 归因。
 - **验收**：每一项以施工后的门禁结果和二进制对照为证据（macOS `--strict` 对官方 4.2.0 的 14／14、Windows `align-4.2.0` 两架构 37／37），加上各自平台的回归与真机验证；macOS 真机段须用户在场。本条不预支任何一项的结果。
+
+## 台账 116：S2a——Windows 原生源码回官方（`D-04`、`D-10` 第 ① 项；2026-12-12 登记）
+
+- **范围**：台账 115 裁定的 Windows 两项，按 win 规格 §17 施工。施工之前，入库件对官方 4.2.0 的 `--stage=align-4.2.0` 两架构都是 37 项里 33 项通过（不过的四项见 win 规格 §17）；CI 的现编轨守的是 `--strict`，没有切到 `align-4.2.0`。
+- **分块**：
+  1. `D-04`（win 规格 §17.1）：`NAPI_VERSION` 回 7；链接产物名回 `ax_native.node`（用 `product_name`，不改目标名；兼容与归档副本的文件名不变）。只动 `binding.gyp` 与 `build-rebuilt.mjs`，加一个回归用例。
+  2. `D-10` 第 ① 项（§17.2）：7 项导入差集回官方的静态导入，含 `SetThreadDpiAwarenessContext` 的 60＋1 调用面。逐项对照官方反汇编定位之后写口径。
+  3. 其余：`align.export-dir-size` 的归因（随第 1 块实测）；体积差（入库件比官方小）的归因；台账 114 记下的 `readElement` 回读代次差异；对齐矩阵里其余 Windows 行的清点。
+- **流程**：每块「规格 → 回归用例 → 实现 → 虚拟机里现编两架构 → 门禁 → 独立复核 → 推送 → CI」，结果写在本条的补记里。本条登记时不预支任何一项。
+- **不在本条范围**：`D-09`（Windows 发布件签名与 CI arm64 轨跳过运行时步）仍待裁定；入库件的换装在 `S4`；macOS 侧（`S3a`）另条。

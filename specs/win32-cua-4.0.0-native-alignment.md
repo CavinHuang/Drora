@@ -1546,3 +1546,40 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
    - 另外几项（`K32GetModuleFileNameExW`、`InitOnce*`、`FormatMessageW`／`GetModuleHandleA`、`oleaut32.dll` 序号）按同一原则回官方的导入形态。
 3. **验收**（施工后出具，本节不预支）：`check-win-pe-baseline.mjs --stage=align-4.2.0` 两架构对照官方件；CI 现编产物的同一门禁；虚拟机双架构现编与真机回归（§14.1 第 9 条的场景）在修后的件上重跑。
 4. **不在本节范围**：`D-09`（Windows 发布件 Authenticode 签名与 CI arm64 轨跳过运行时步的准入）仍待裁定；体积差（入库件比官方小 3%～8%）的归因是 `S2a` 的独立口径。
+
+## 17. S2a：Windows 原生源码回官方（2026-12-12 施工；分歧台账 116）
+
+台账 115 裁定的 Windows 两项（`D-04`、`D-10` 第 ① 项）在这里施工。施工之前，入库件对官方 4.2.0 的 `check-win-pe-baseline.mjs --stage=align-4.2.0` 在两个架构上都是 37 项里 33 项通过，不过的是 `align.export-dll-name`、`align.napi-version`、`align.regular-import-exact`、`align.export-dir-size`（§16）。本节先写口径与验收办法；结果以台账 116 的记录为准，不预支。
+
+### 17.1 `D-04`：`NAPI_VERSION` 回 7，链接产物名回 `ax_native.node`
+
+1. **依据（官方 4.2.0 两件，只读解析）**：`node_api_module_get_api_version_v1` 都返回 7；导出目录的 Name 都是 `ax_native.node`、Size 都是 136；调试目录里的 PDB 路径都以 `…\packages\zcode-cua\build\Release\ax_native.pdb` 结尾。也就是说官方的链接产物名是 `ax_native.node`／`ax_native.pdb`；`ax_native_win` 只是本仓的 gyp 目标名。官方包里这个文件也叫 `ax_native.node`（登记表 `packages/zcode-cua/tools/official-reference.mjs` 的两个 Windows 条目），本仓入库件同名。
+2. **改什么**（只动构建配置与构建脚本，不动原生源码）：
+    - `native/reverse/binding.gyp` 的 Windows 目标（`ax_native_win`）：`defines` 里的 `NAPI_VERSION=9` 改成 `NAPI_VERSION=7`；加 `"product_name": "ax_native"`。回 7 不丢功能的依据见 §16 第 1 条（Windows 源码没有用到 N-API 8／9 才声明的接口；2026-12-12 复查，仍然没有）。
+    - 用 gyp 的 `product_name`，不改目标名：目标名决定 `.vcxproj` 的文件名与中间目录，不进二进制；`product_name` 决定 MSBuild 的 `TargetName`，也就是链接产物名、导出目录的 Name 与 PDB 名（node-gyp 12.4.0 自带的 gyp 生成器在没有显式 `TargetName` 时用它）。这样 `.vcxproj` 仍是 `ax_native_win.vcxproj`。
+    - `native/reverse/build-rebuilt.mjs`：到 `build/Release/ax_native.node`（以及交叉模板的 `build/<Platform>/Release/ax_native.node`）取链接产物。**兼容副本与归档副本的文件名不变**（`build/Release/ax_native_win.node`、`out/<arch>/Release/ax_native_win.node`）：CI 工作流、各探针，以及两处按文件名判断「Windows 接口面（97 个导出）」的工具（`tools/check-ax-native-interface.mjs`、`tools/probe-ax-native.mjs`）都依赖这个名字。文件名不是 PE 的一部分，改它只会牵动二十多个文件，不带来对齐。
+3. **不改的**：`src/win/ax_win_module.cc` 的 `NODE_API_MODULE(ax_native_win, InitModule)`。模块名不进二进制——官方件里含 `ax_native` 的 ASCII 字串只有导出目录名与 PDB 路径两处，我方件同样只有这两处（没有单独的模块名，也没有模块源文件路径），没有原版证据支持改它。macOS 的三个目标仍是 `NAPI_VERSION=9`，归 `S3a`。入库件在换装之前不变；`test/s1-pe-tools.node-test.mjs` 里针对入库件的两条断言（内部名 `ax_native_win.node`、返回 9）随换装一起改，不在本条。
+4. **`align.export-dir-size`（140 对 136）的归因**：导出目录的 Size 字段把内部名字串也算进去；`ax_native_win.node` 比 `ax_native.node` 多 3 个字节，按 4 字节对齐后多 4 个字节，与差值相等。这是推断，要以现编件的实测为准：内部名改掉之后这一项变绿才算归因成立；不变绿就继续按实测归因，不写成已对齐。
+5. **验收**（施工后出具）：
+    - 回归用例 `test/s2a-build-config.node-test.mjs`：读 `binding.gyp` 与 `build-rebuilt.mjs`，钉住第 2 条的口径（Windows 目标的 `NAPI_VERSION=7` 与 `product_name`；构建脚本取 `ax_native.node` 为链接产物，兼容与归档副本仍叫 `ax_native_win.node`）。它只能钉住配置，证明不了产物——产物靠下一条。
+    - 虚拟机里用 `build-rebuilt.mjs --arch=x64|arm64` 现编两个架构，产物带回宿主机跑 `check-win-pe-baseline.mjs`：`--strict` 仍全过；`--stage=align-4.2.0` 里 `align.napi-version`、`align.export-dll-name` 通过，`align.export-dir-size` 按第 4 条的实测；`align.regular-import-exact` 这时仍不过（归 17.2）。
+    - 现编件照常加载：第 17、18 步与 fork E2E 在现编件上重跑（虚拟机批次）。
+    - CI 的现编轨：`--strict` 门禁与接口门禁照旧。把现编轨切到 `--stage=align-4.2.0` 要等 17.2 把导入差集补齐、37 项全过之后。
+
+### 17.2 `D-10` 第 ① 项：7 项导入差集回官方的静态导入
+
+施工之前的现状（2026-12-12，入库件对官方 4.2.0，用门禁工具的 `parsePe32Plus` 按 DLL 比对；留档 `out/cua-native-alignment/s2a-prep/import-diff.txt`，不入库）：
+
+| DLL | 共同 | 仅官方有 | 仅我方有 |
+| --- | --- | --- | --- |
+| `kernel32.dll` | 111（x64）／103（arm64） | `K32GetModuleFileNameExW` | `FormatMessageW`、`GetModuleHandleA`、`InitOnceBeginInitialize`、`InitOnceComplete` |
+| `oleaut32.dll` | 8 | 序号 2、23、24、26、411 | 序号 4、8、25 |
+| `user32.dll` | 84 | `SetThreadDpiAwarenessContext` | （无） |
+
+- `oleaut32.dll` 序号的名字（虚拟机里对系统自带的 `oleaut32.dll` 跑 `dumpbin /EXPORTS` 得到；留档 `out/cua-native-alignment/e2e-evidence/S2a/pe/oleaut32-ordinals.txt`）：官方独有的 5 个是 `SysAllocString`（2）、`SafeArrayAccessData`（23）、`SafeArrayUnaccessData`（24）、`SafeArrayPutElement`（26）、`SafeArrayCreateVector`（411）；我方独有的 3 个是 `SysAllocStringLen`（4）、`VariantInit`（8）、`SafeArrayGetElement`（25）。也就是说官方在「造 SAFEARRAY、往里放元素」，我方在「读 SAFEARRAY 的元素」——这是源码用法上的差，要对照官方反汇编定位调用点，不是链接选项能补的。
+- 其余 9 个 DLL 的常规导入两侧逐项相同；`node.exe` 的延迟导入两侧相同（门禁的 `align.delay-import-exact`）。
+- 口径与验收在逐项定位之后补写，施工之前不预支。
+
+### 17.3 顺带记下的一处字串差异（不在 17.1、17.2 里处理）
+
+官方件里有一处源文件路径字串（`…\packages\zcode-cua\src\native\screen_capture_win.cc`，官方构建机的绝对路径），我方件里没有任何 `.cc` 路径字串。路径前缀是构建机决定的、对不齐；但它说明官方在 `screen_capture_win.cc` 里有一处带 `__FILE__` 的代码，我方没有对应物。归到对齐矩阵的字串审计里处理，要有结论（对上，或登记为无法对齐的构建机路径）。

@@ -2880,7 +2880,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   4. 第 16 步：只有权限类错误（`EPERM`／`EACCES`）与文件系统不支持（`ENOTSUP`／`UNKNOWN`）才算「宿主建不了符号链接」并跳过；其它错误原样抛出，让用例失败。
 - **返修的提交与验证（2026-12-12）**：
   - 提交：返修规格 `3be7b40e6`（只改台账与两份规格）；返修代码 `d3dc5d8f4`（改 9 个文件、新增 1 个：`native/reverse/parity-native.mjs`、`parity-native-matrix.mjs`、`parity/win-parity-isolated-results.mjs`、`parity/parity-engine.mjs`、`parity/parity-idle-watch.test.mjs`、`test/s1-parity-native-tools.node-test.mjs`、`test/s1-coverage-dual-mode.node-test.mjs`、`packages/services/test/windowsCuaRuntime.node-test.mjs`、`windowsCuaPackaging.node-test.mjs`，新增 `packages/services/test/helpers/symlinkHostLimit.mjs`）。
-  - macOS：提交之前的工作区一次（留档 `out/cua-repin-420/plugins-420/unify/ci-fix-2/`），提交之后在干净的 `d3dc5d8f4` 上重跑一次（留档 `…/unify/post6-cua/`），两次结果相同——Helper 包 `test` 脚本（CI 第 15 步同一条命令）退出码 0，`node --test` 234 条 234 通过、0 跳过，`native-link-integrity: OK`（比第一稿多 2 条：注入版 ioreg 用例、矩阵新用例）；登记表测试 22／22（这次落了盘，`registry-test.log`）；CI 第 16 步同一条命令 37／37、0 跳过；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误，改动的文件上没有诊断）。
+  - macOS：提交之前的工作区一次（留档 `out/cua-repin-420/plugins-420/unify/ci-fix-2/`；**2026-12-12 09:03 该目录有三份原始日志被误覆盖**，见下面「第二轮返修的提交与验证」里的「留档事故」），提交之后在干净的 `d3dc5d8f4` 上重跑一次（留档 `…/unify/post6-cua/`），两次结果相同——Helper 包 `test` 脚本（CI 第 15 步同一条命令）退出码 0，`node --test` 234 条 234 通过、0 跳过，`native-link-integrity: OK`（比第一稿多 2 条：注入版 ioreg 用例、矩阵新用例）；登记表测试 22／22（这次落了盘，`registry-test.log`）；CI 第 16 步同一条命令 37／37、0 跳过；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误，改动的文件上没有诊断）。
   - 提交后检查（`…/unify/post6/`，HEAD＝`d3dc5d8f4`、工作区干净）：黄金对照 SAME 19124／DIFF 474／UPSTREAM-ONLY 6／DRORA-ONLY 7980，对上一轮（`post5`）只多 1 条 `DRORA-ONLY`，就是新增的 `symlinkHostLimit.mjs`（`golden-tsv-delta.txt`）；`verify:pre-push` 退出码 0；显式全量工程套件 180 个文件通过、3 个跳过，1182 条用例通过、25 条跳过，与上一轮相同。
   - **Windows 11 ARM64 虚拟机**（交互会话；证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-r114/`，说明在同目录 `README.md`，数字可以用 `scripts/read-r114-logs.py` 从 `logs/` 重新解析）。暂存的是集成工作区当时的内容（`3be7b40e6` 加返修代码；工具文件的哈希与 `d3dc5d8f4` 逐位相同，逐文件对清单 1132／1132、坏 0、缺 0）。被测的是入库件，官方参照是 4.2.0。
 
@@ -2927,5 +2927,30 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   9. **`isSymlinkHostLimit` 去掉 `UNKNOWN`**：只认 `EPERM`／`EACCES`／`ENOTSUP`；libuv 没有映射的错误码照常抛出，由用例失败来暴露。
   10. **ioreg 用例**：新增一条不靠耗时的用例，验证默认执行器的读不在调用内同步完成——读的落定必须晚于同一同步段里排队的微任务（异步实现 `marker → settled`，同步退化 `settled → marker`）；两个平台都执行，Windows 上走的是异步的启动失败，不再是覆盖缺口。真读时序用例改用 `setImmediate` 的次序：真实子进程在事件循环走到 check 阶段之前就结束才会反过来，阈值在亚毫秒级（实测 `/bin/true` 约 0.15 ms 会反过来，`/usr/bin/true` 约 1 ms 与 `ioreg` 不会），`ioreg` 远在其上；去掉「第一次读不足 6 ms 就跳过」和随之而来的速度误红，仍只在 macOS 跑、其它平台显式跳过。
   11. **用例不再只靠源码匹配**：`parity-native.mjs` 的检查逻辑 `compare` 导出，新增用例用桩 API 整套驱动能力套件（59 行目录、默认模式退出码、指定行的结局），覆盖本段第 2、4、5 条的每一种情形；B3 直接调用 `sameElementOutcome` 覆盖四种封套差异；B5 按严格口径重写，并断言 `DIFF` 明细里不出现原值、含 `[null]` 的报告不抛异常；W6、会话契约、`UNKNOWN` 各有对应用例。
-- **第二轮返修的提交与验证**：在补记里。
+- **第二轮返修的提交与验证（2026-12-12）**：
+  - 提交：规格 `4a2d13e3d`（只改台账与两份规格）；代码 `f51517c05`（改 11 个文件：`native/reverse/parity-native.mjs`、`parity-native-matrix.mjs`、`parity/win-parity-isolated-results.mjs`、`parity/win-parity-isolated-helper.cjs`、`parity/parity-engine.mjs`、`parity/parity-idle-watch.test.mjs`、`test/s1-parity-native-tools.node-test.mjs`、`tools/e2e-fork-win.cjs`、`packages/services/test/helpers/symlinkHostLimit.mjs`、`windowsCuaRuntime.node-test.mjs`、`windowsCuaPackaging.node-test.mjs`）。HEAD 时过格式化器的 4 个文件改完后仍然过；HEAD 时就不过的几个没有跑格式化器，不产生无关 diff。
+  - **变异检查**（仓库外的临时副本，不碰工作区；留档 `out/cua-repin-420/plugins-420/unify/ci-fix-4/mutation-check.log`、`mutation-check-idle.log`；脚本 `…/scripts/r3b/mutation-check-r2.py`、`mutation-check-r2-idle.py`）：把实现逐个改回有缺陷的写法——矩阵摘掉 runner 条目再比、结果种类只比错误码字符串、`cursorPoint` 取不到坐标时不明确报错、W6 豁免静默、`listApplications` 单侧不是数组时中止、矩阵明细复述原值、默认执行器在调用内同步读、默认执行器推到下一个 tick 再同步读——**8 个变异全部被对应用例抓住，未变异的对照全过**。对「默认执行器同步读」，上一轮的注入用例确实照样通过。
+  - **macOS**：
+    - 提交之前的工作区（留档 `…/unify/ci-fix-4/` 与 `…/unify/ci-fix-4-full/`）：Helper 包 `test` 脚本（CI 第 15 步同一条命令）退出码 0，`node --test` 240 条 240 通过、0 跳过，`native-link-integrity: OK`（比上一轮多 6 条：会话契约 1 条、桩驱动能力套件 4 条、ioreg 1 条）；登记表测试 22／22；CI 第 16 步同一条命令 37／37、0 跳过；`parity-idle-watch` 28／28、0 跳过（真读在途的用例在 macOS 上执行）；parity 工具自检 23／23；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误，改动文件上没有诊断）。
+    - 提交之后在干净的 `f51517c05` 上重跑（留档 `…/unify/post8-cua/`，各 `.rc` 都是 `head=f51517c05 dirty=0`）：结果相同——Helper 包 `test` 240／240、0 跳过；登记表 22／22；第 16 步 37／37；`parity-idle-watch` 28／28、parity 工具自检 23／23、跳过样本 14／14、验收器用例 10／10。
+  - 提交后检查（`…/unify/post8/`，HEAD＝`f51517c05`、工作区干净）：黄金对照 SAME 19124／DIFF 474／UPSTREAM-ONLY 6／DRORA-ONLY 7980，对上一轮（`post7`）逐路径差 0；`verify:pre-push` 退出码 0；显式全量工程套件 180 个文件通过、3 个跳过，1182 条用例通过、25 条跳过，与上一轮相同。
+  - **Windows 11 ARM64 虚拟机**（交互会话；批次 r116，证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-r116/`，说明在同目录 `README.md`，数字可以用 `scripts/read-r116-logs.py` 从 `logs/` 重新解析）。暂存的内容取自提交 `f51517c05`：两个包的受跟踪文件 1132 个，宿主清单对提交逐文件核对坏 0、缺 0，虚拟机对自己的副本按同一份清单核对坏 0、缺 0，虚拟机报出的 8 个被测工具文件哈希与提交逐个相同。被测的是入库件，官方参照是 4.2.0。本批的日志文件名带批次前缀，回传的只有本批文件。
+
+    | 项 | 真 Node 24.14.0（arm64） | 官方 x64 Electron（经 Prism） | 官方 arm64 Electron |
+    | --- | --- | --- | --- |
+    | `parity-idle-watch.test.mjs` | 28 条：27 过、0 败、1 跳过 | 同左 | 同左 |
+    | `s1-parity-native-tools.node-test.mjs` | 23／23 | 23／23 | 23／23 |
+    | `s1-coverage-dual-mode.node-test.mjs` | 14 条：8 过、1 败、5 跳过 | 同左 | 同左 |
+    | 第 17 步 `parity-native.mjs` | — | 57 MATCH／0 DIFF／2 SKIP，rc 0 | 同左 |
+    | 第 18 步 `parity-native-matrix.mjs` | — | 123 格、目录 123 格、结构差异 0，rc 0 | 同左 |
+    | 第 19、20 步 fork E2E | — | `pass:true`、`exitCode:0`、自然退出，rc 0 | 同左 |
+
+    - 短路径 `TEMP`（`R116-R~1`）下 `parity-idle-watch` 与 `s1-coverage-dual-mode` 在三种宿主上的结果与默认 `TEMP` 相同；三条腿设置后的 `tmpdir()` 都落在 `R116-R~1`（这次 arm64 腿也有设置后的打印）。
+    - `parity-idle-watch` 的 1 条跳过是「真实 ioreg 读在途时事件循环照常运转」（Windows 没有 `ioreg`）。新增的「默认执行器的读不在调用内同步完成」在 Windows 上执行并通过：第二次复核第 7 条指出的「注入用例不覆盖默认执行器」在 Windows 上不再是缺口，仍缺的只有「真实读在途」这一半。
+    - `s1-coverage-dual-mode` 的 1 条失败是 restored-smoke 缺 `zod`（暂存只带了三个第三方包），与上一轮相同、与改动无关；原先在 CI 上失败的三条用例继续通过。5 条跳过是 macOS 专属用例。
+    - 第 17 步的 2 条 SKIP 是剪贴板里没有可备份的文本；「结果种类」行是 MATCH（现在是整体比较）；没有出现 W6 豁免。第 18 步在严格恒等下通过。
+    - fork E2E：控制消息有序、authenticate v3、`list_applications → 8 个应用`、IPC shutdown 后自然退出。会话探测是交互，走的是「必须返回数组」那一半契约；「非交互必须拒绝」那一半在这台虚拟机上没有可观测对象，只有纯函数用例。
+    - 符号链接探针仍是目录链接与文件链接 `EPERM`、junction 可用。虚拟机收尾：暂存目录里起的进程 0、本批计划任务 0、显示 3024x1898 未变。
+  - **留档事故（2026-12-12 09:03，施工方的失误）**：第二轮返修的 macOS 验证脚本 `verify-114-r2-full.sh` 的第一版由上一轮的脚本经 `sed` 复制，输出目录那一行没有替换成功，脚本往第一轮返修提交前的留档 `…/unify/ci-fix-2/` 里写，约 15 秒后发现并停掉。被覆盖的是三份原始日志：`helper-test-macos.log`／`.rc` 与 `registry-test.log`／`.rc` 被写成了第二轮的结果（已移到 `…/unify/ci-fix-3/misdirected-0903/`），`typecheck.log` 被清空；本机没有可取回的快照。该目录里的 `full.out`（06:30 的汇总：Helper 234／234、登记表 22／22、typecheck 与 lint 退出码 0）、`typecheck.rc`、`lint.*` 与各用例的单独日志完好；第二次独立复核员在覆盖之前核对过那三份原始日志（`review-114-2.json` 的 verified 第 10 条）。上面「返修的提交与验证」一段里引用 `ci-fix-2/` 作为第一轮返修提交前证据的句子，Helper 包 `test` 与登记表两项现在只有 `full.out` 的汇总行支撑，原始日志以 `…/unify/post6-cua/`（提交后在干净的 `d3dc5d8f4` 上重跑）为准。经过记在该目录的 `OVERWRITTEN.txt`。之后给留档脚本加了闸：输出目录已有文件就拒绝运行。
+  - **仍然没有验证的**：hosted `windows-2022` runner（x64 腿在虚拟机里的宿主是经 Prism 的 Electron，不是 x64 的 Node；runner 的桌面状态、进程进出、剪贴板、链接创建权限都可能不同——第 18 步改成严格恒等之后，runner 进程在两次探测之间进出会判 `DIFF`，这是有意接受的误红面，明细会把多出的条目标成 runner 进程）；第 15 步的完整 `test` 脚本与第 16 步的三份 services 测试没有在 Windows 上跑（这一轮它们也有改动：ioreg 用例、`UNKNOWN`、两处物理路径断言）；第 9–14 步与第 21 步本轮没有重跑（工具未改）。这些以推送后的 CI 为准。
 - **第三次独立复核**：结论与推送在补记里。

@@ -662,3 +662,21 @@ Windows 专属模块本批**不动**（用户既有口径「改共享 CUA 模块
 3. **观察入档、本次未改**：`packages/zcode-cua-helper/src/helper-sea-entry.ts:28` 的版本回落字面量 `"3.11.2"` 是既有的装配差（packaging 类）。
 4. **未对齐项**：mac 原生插件的二进制表面（§十.1 第 8 条）与从源码重建的溯源门（S3a）。
 
+## 十二、原生裁定落账：macOS 侧回官方的五项（2026-12-10 用户裁定，分歧台账 115）
+
+用户对 CUA 原生插件对齐矩阵里待裁定的十项答复「全部回官方」（台账 115）。涉及 macOS 的是 `D-01`、`D-04`、`D-05`、`D-06` 与 `D-10` 第 ② 项；本节只落账，代码施工在 `S3a`。施工之前这些项在门禁上仍是红（§十.1 第 8 条：`--strict` 9／14），有了裁定不等于已对齐。
+
+1. **`D-01` ObjC 类名回官方原名，清掉多出来的外部定义符号**：
+   - 6 个类恢复官方名：`DroraPipController`→`ZcPipController`、`DroraPipImageView`→`ZcPipImageView`、`DroraPipCloseButtonView`→`ZcPipCloseButtonView`、`DroraPipCompletionBadgeView`→`ZcPipCompletionBadgeView`、`DroraOneShotStreamOutput`→`ZCodeOneShotStreamOutput`、`DroraCuaPasteDataProvider`→`ZCodeCuaPasteDataProvider`（前四个与第五个的实现在 `pip_window.mm`，第五个在 `ax_native_mac_waitstate_arc.mm` 另有一份接口声明，第六个在 `ax_macos.mm`）。改名规则见 `specs/drora-rename.md` 豁免区 2「原生内部符号不改名」。
+   - 多出来的 139 个外部定义符号（291 对 152）分两类：127 个 `_OBJC_IVAR_$_` ivar 偏移符号，12 个非 ObjC 符号（10 个跨编译单元的 C++ 助手函数、2 个外部链接的数据符号）。ivar 偏移符号的可见性由声明形态决定——`@interface` 大括号内不加限定符或显式 `@protected` 的是 external，加 `@private` 或声明在类扩展、`@implementation` 块内的是 private external；不能用 `-fvisibility=hidden`，那会把 `_OBJC_CLASS_$_` 一起藏掉，而官方的类符号是导出的。官方源码不在参照物里，用哪种声明形态没有证据，只以结果为准：外部定义符号集合与官方相同（多 0、缺 0）。
+   - 类名与官方同名之后，同一个进程里先后加载官方件与我方件时，ObjC 运行时对重名类只会用其中一份（用哪一份没有定义），对照结果不可信。`S3a` 的验收里有只读双进程探针一项，施工时逐个工具核对：凡同时用到官方件与我方件的工具，两侧必须各在一个进程里加载。
+2. **`D-04` `NAPI_VERSION` 回 7**：`binding.gyp` 三个 mac 目标（`ax_native_mac_waitstate_arc`、`ax_native_mac_weme_arc`、`ax_native_mac_rebuilt`）都把 `NAPI_VERSION` 定义成 9，官方是 7。Windows 侧回 7 有导入集与源码两重依据（`specs/win32-cua-4.0.0-native-alignment.md` §16 第 1 条）；macOS 侧盘点时没有评估连带影响（node-addon-api 的头随这个宏变化），施工时先做同样的两项核对（导入的 N-API 接口集合里有没有 8／9 才有的、源码里有没有用到）再改。
+3. **`D-05` `promptTrust()` 回官方的授权弹窗**：`ax_macos.mm` 的 `PromptTrust` 现在打开「系统设置→隐私与安全性→辅助功能」面板（`x-apple.systempreferences:…Privacy_Accessibility`），再返回当前信任态。改回官方的 `AXIsProcessTrustedWithOptions(@{kAXTrustedCheckOptionPrompt: @YES})`——只打开设置面板不会把当前 app 登记进 TCC 列表，首次授权要用户手工点「＋」。矩阵不跑这个导出（会弹系统授权框），所以证据以二进制面的对照为准（导入的选择器、不再出现设置面板的 URL 串、函数体）。
+4. **`D-06` 四处偏离回官方**：
+   - ① `captureAppAsync`：我方在 JS 线程里直接调 `CaptureAppWorker::Execute()` 与 `OnOK()`，官方是 `napi_queue_async_work` 排队。同步直驱期间事件循环停摆，`captureAppDiagnostic` 在采集期间也查不到条目。回官方的排队形态时，诊断条目的入表／出表时机与 TLS 的挂载位置要跟着对回官方。
+   - ② `SessionStrokeForFill`（`ghost_cursor.mm`）：官方返回整化后的 `Rgba8`，我方返回 3 个 double 的连续值；回官方的量化形态，调用方随之改。
+   - ③ PiP：事件 tap 回调里的 `@try`／`@catch`（官方 tap 没有 `@try`）、`PipPumpMainTick` 里的 `catch (...)`（官方全二进制唯一的异常处理站点是 `@try`／`@finally`）、零调用的带参 `showTaskCompletionBadge:`（源码里只有声明与实现，里面内联了 8 轮主线程嵌套事件泵）、失败徽章（`DroraPipCompletionBadgeView` 多出的 `_success` ivar 与 `setSuccess:`）——回官方后都不该存在。
+   - ④ 官方有、我方缺失的 9 条主线程断言（`NSAssert` 或自定义断言；我方改成了 `PipLog` 加 `return`，`native/reverse/src` 里现在一条 `NSAssert` 都没有）：逐条恢复，文案按官方二进制里的字符串。
+5. **`D-10` 第 ② 项：风险定级上调至「高」（随台账 115 生效，治理在各自的阶段）**：`D8-8`（打包后钩子的静默路径——包内 `ax_native.node` 缺失时 afterSign 不拷回也不报错，afterPack 不查 addon 是否存在）、`D11-10`（接口检查只对自维护名单，291 对 152 仍是绿）、`D11-11`（mac 专属守卫与测试不在任何工作流）、`D11-13`（CI 不调用聚合测试入口，SEA 测试不在 CI，`cli-sea.yml` 没有 macOS 轨）、`mac-tooling #23`（`MAC_LAUNCH_CONTRACT_E2E=0`／`CUA_ADHOC_PROFILE_E2E=0` 静默通过）。这五条是盘点当时的描述，其中哪些已被 §十.1 的去假绿治到、哪些还开着，到对应阶段逐条核对；定级上调不等于已治理。
+6. **验收**（施工后出具，本节不预支）：`check-mac-macho-baseline.mjs --strict` 对官方 4.2.0 的件 14／14；Helper 包与引擎包的回归在 macOS 上重跑；真机段（矩阵本体、wire 本体、L2 E2E）须用户在场。「从源码重建 → 与定版比对」的溯源门仍按 §十.1 第 7 条如实计入未执行，直到 `S3a` 建起来。
+7. **不在本节范围**：`D-02`（修复 `IsCuaHelperGhostOverlay` 时 Helper bundle id 与证书锚怎么处理）、`D-03`（Helper JS 里 `.zcode` 数据目录的回退字面量）、`D-07`（macOS 发布签名终态与 Helper 随包的 Node 底座）、`D-08`（macOS x64 发布位）仍是待裁定。

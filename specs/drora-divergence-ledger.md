@@ -2973,3 +2973,22 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 自查：两侧是不同的二进制（`logs/host-hashes.log`）；比较脚本做过变异检查（`scripts/mutation-check-r117.py`，输出 `logs/mutation-check.txt`）——对照全 0，`active` 取反（偶发）、`window_id` 改动（稳定）、`name` 换成等长的另一个字符串（稳定）、光标 `x` 加 81（偶发）、元素 `value` 改动（稳定）都按「稳定／偶发＋字段路径」报出来，`ref` 的 generation 计数改动按约定不报。
   - 能说明：在这台虚拟机的桌面静止时，现存的容忍点（W5、W6、`cursorPoint` ±80、`displays` 容差、投影比较）没有掩盖任何原生差异，改成整体比较在这里不会判 `DIFF`。不能说明：hosted runner；桌面不静止时的差异（本批没有量到「两次探测之间桌面自己变了」）；(10,10) 处元素的 `value` 在这台机器上是 `null`，有内容的路径只有合成样本；有状态与有副作用的调用、UIPI 两种模式没有量；arm64 腿的宿主仍不是 4.2.0 的 arm64 Electron。
   - 虚拟机已收尾：本批在 `tasks\` 里留下的 25 个临时文件已清，暂存目录里起的进程 0、本批计划任务 0、显示 3024x1898 未变。
+## 台账 115：CUA 原生插件对官方的五项裁定——全部回官方（2026-12-10 用户裁定，2026-12-12 落账；代码施工在 `S2a`／`S3a`）
+
+- **裁定**：2026-12-10，用户对 CUA 原生插件（macOS／Windows 的 Helper 与 `ax_native*.node`）对齐矩阵里待裁定的十项，答复是「全部回官方」——`D-01`、`D-04`、`D-05`、`D-06`、`D-10` 五项都取矩阵里的推荐方案（矩阵在 `out/cua-native-alignment/alignment-matrix.md` §6，不入库）。其余五项 `D-02`、`D-03`、`D-07`、`D-08`、`D-09` 用户没有表态，仍是待裁定，本条不动它们。台账 112 末段记下这次裁定时写的「另条登记」，就是本条。
+- **本条只落账，不改代码**。施工之前这五项在门禁上仍是红：macOS `check-mac-macho-baseline.mjs --strict` 对官方 4.2.0 是 9／14（`specs/mac-cua-helper-app-alignment.md` §十.1 第 8 条），Windows `check-win-pe-baseline.mjs --stage=align-4.2.0` 两架构都是 33／37（`specs/win32-cua-4.0.0-native-alignment.md` §14.1 第 5 条）。有了裁定不等于已对齐。
+
+| 编号 | 裁定 | 登记时的现状 | 施工阶段 | 规格 |
+| --- | --- | --- | --- | --- |
+| `D-01` | macOS 二进制里 6 个 `Drora*` ObjC 类名恢复官方原名；改名规格补「原生内部符号不改名」；清掉 127 个 ivar 偏移符号导出与 12 个非 ObjC 的多导出 | 外部定义符号 291 对 152（多 151、缺 12；按盘点结论，缺的 12 个对应 6 个类与 6 个元类的改名） | `S3a` | mac 规格十二；`specs/drora-rename.md` 豁免区 2 |
+| `D-04` | 双端 `NAPI_VERSION` 回 7；Windows PE 导出目录的内部名回 `ax_native.node` | `binding.gyp` 四个目标都是 9；内部名是 `ax_native_win.node` | `S2a`（Windows）、`S3a`（macOS） | win 规格 16；mac 规格十二 |
+| `D-05` | macOS `promptTrust()` 回 `AXIsProcessTrustedWithOptions({prompt:true})` | 打开系统设置的辅助功能隐私面板 | `S3a` | mac 规格十二 |
+| `D-06` | macOS 四处偏离回官方：`captureAppAsync` 的同步直驱、`SessionStrokeForFill` 的连续 RGB、PiP 的两处吞异常与带参 `showTaskCompletionBadge:` 及失败徽章、9 条主线程断言 | 四处都还在源码里 | `S3a` | mac 规格十二 |
+| `D-10` | ① Windows 7 项导入差集回官方静态导入，`SetThreadDpiAwarenessContext` 的调用面回 60＋1；② 五条假绿与缺口的风险定级上调至「高」 | ① `align.regular-import-exact` 红；② 定级随本条生效，治理在各自的阶段 | ① `S2a`；② 本条生效 | win 规格 16（①）；mac 规格十二（②） |
+
+- **与既有登记的关系**：
+  - 这些差异原先的登记状态并不一致。`captureAppAsync` 的同步直驱只在逆向批次笔记里被登记为等价面（`native/reverse/batches/gongren-batch14.md`），台账没有条目；`promptTrust`、`SessionStrokeForFill` 与 PiP 的吞异常在台账与规格里没有作为有意分歧登记过；Windows 的 `NAPI_VERSION=9`、`ax_native_win.node` 与 7 项导入差集是 win 规格 §14.1 第 5 条登记的 4 项红里的 3 项，其中 `SetThreadDpiAwarenessContext` 的动态解析出自台账 101 第 3 条。裁定之后它们不再是有意分歧，而是待闭合的缺口；施工关闭时一并清掉这些地方「维持」的旧说法。
+  - `D-01` 不动 2026-09-28 的「Helper 身份 Drora 化」（改名规格豁免区 2）：Helper 的 app 名、显示名、bundle id 仍是 Drora 的，只有编进二进制的内部符号按官方写。
+  - `D-10` 第 ② 项的五条是盘点当时的描述，定级上调不等于已治理。
+- **不在本条范围**：`D-02`（修复 `IsCuaHelperGhostOverlay` 时 Helper bundle id 与证书锚怎么处理）、`D-03`（Helper JS 里 `.zcode` 数据目录的回退字面量）、`D-07`（macOS 发布签名终态与 Helper 随包的 Node 底座）、`D-08`（macOS x64 发布位）、`D-09`（Windows 发布件签名与 CI arm64 轨的准入）仍待裁定；Windows 的 `align.export-dir-size`（导出目录大小 140 对 136）没有单独的裁定项，随 `S2a` 归因。
+- **验收**：每一项以施工后的门禁结果和二进制对照为证据（macOS `--strict` 对官方 4.2.0 的 14／14、Windows `align-4.2.0` 两架构 37／37），加上各自平台的回归与真机验证；macOS 真机段须用户在场。本条不预支任何一项的结果。

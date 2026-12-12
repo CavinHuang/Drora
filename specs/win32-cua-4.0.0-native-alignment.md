@@ -1497,3 +1497,17 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 4. **不改的**：本规格文件名与仓内引用；还原源文件头里「还原自官方 4.0.0 … 行号／哈希」的出处记录与 `native/reverse/batches/*`、`parity-findings.md` 的逆向笔记（它们记录的是还原当时的对照物，对照物是哪个版本就以哪个版本为准）；§14 之前正文里的 4.0.0 偏移。
 5. **头部旧哈希的来源说明**：§对照基线 一行登记的 `ad498f44…`／`2a36eb15…` 是当时 Windows 真机上安装的那一份官方 4.0.0 插件（长度与安装包内的件相同，x64 件与仓内迁入的 `07898827…` 只差时间戳等 1,215 字节，见 §13.1）；其所属的安装包版本没有再核实，不再作为任何门禁的参照。
 
+## 16. 原生裁定落账：Windows 侧回官方的三项（2026-12-10 用户裁定，分歧台账 115）
+
+用户对对齐矩阵的裁定答复「全部回官方」（台账 115）。涉及 Windows 的是 `D-04` 与 `D-10` 第 ① 项；本节只落账，代码施工在 `S2a`。施工之前这两项在 `--stage=align-4.2.0` 上仍是红（§14.1 第 5 条：33／37）。
+
+1. **`D-04` `NAPI_VERSION` 回 7，PE 导出目录内部名回 `ax_native.node`**：
+   - `binding.gyp` 的 `ax_native_win` 目标把 `NAPI_VERSION` 定义成 9，官方是 7。导出函数 `node_api_module_get_api_version_v1` 由 `NODE_API_MODULE` 宏生成，函数体就是返回这个常量，门禁的 `align.napi-version` 直接读到 9 对 7。回 7 不丢功能的依据有两重：两侧延迟导入 `node.exe` 的 54 个函数集合相同，都没有 N-API 8（`napi_add_async_cleanup_hook`／`napi_remove_async_cleanup_hook`）与 9（`node_api_get_module_file_name`）才声明的接口；Windows 源码里也没有用到这三个名字。
+   - 导出目录的内部名是 `ax_native_win.node`，官方是 `ax_native.node`（`align.export-dll-name`）。内部名来自链接时的输出文件名，落点（链接产物名与入库文件名的关系）施工时按官方 PE 导出目录的 Name 字段核对后定。
+   - `align.export-dir-size`（导出目录大小 140 对 136）没有单独的裁定项：改完前两项后重测，剩下的差随 `S2a` 归因，归因不出就不写成已对齐。
+2. **`D-10` 第 ① 项：7 项导入差集回官方静态导入**：
+   - 仅官方有：`kernel32.dll!K32GetModuleFileNameExW`、`user32.dll!SetThreadDpiAwarenessContext`、`oleaut32.dll` 序号 2／23／24／26／411；仅我方有：`kernel32.dll!FormatMessageW`／`GetModuleHandleA`／`InitOnceBeginInitialize`／`InitOnceComplete`、`oleaut32.dll` 序号 4／8／25（§14.1 第 5 条）。
+   - `SetThreadDpiAwarenessContext` 官方是静态导入，调用面 60＋1；我方是运行时动态解析的包装（台账 101 第 3 条「PE 导入面收敛」改的），调用面 18＋1——差出的 42 处是没有做 DPI 上下文切换的点，多屏异构缩放下坐标会漂。本条裁定把台账 101 第 3 条对这一个函数的改法反过来：回官方的静态导入与 60＋1 调用面，逐处对照官方反汇编定位。
+   - 另外几项（`K32GetModuleFileNameExW`、`InitOnce*`、`FormatMessageW`／`GetModuleHandleA`、`oleaut32.dll` 序号）按同一原则回官方的导入形态。
+3. **验收**（施工后出具，本节不预支）：`check-win-pe-baseline.mjs --stage=align-4.2.0` 两架构对照官方件；CI 现编产物的同一门禁；虚拟机双架构现编与真机回归（§14.1 第 9 条的场景）在修后的件上重跑。
+4. **不在本节范围**：`D-09`（Windows 发布件 Authenticode 签名与 CI arm64 轨跳过运行时步的准入）仍待裁定；体积差（入库件比官方小 3%～8%）的归因是 `S2a` 的独立口径。

@@ -83,6 +83,19 @@
      "ZCode Computer Use.app" 原名与 bundle id）；上游仓库名/目录名
      （packages/zcode-cua\* 等）；dist/windows-helper.js 原版 bundle；
      parity 工具中「官方侧」路径与断言。
+   - **原生内部符号不改名（2026-12-10 用户裁定，台账 115）**：编进原生插件
+     `ax_native*.node` 的内部符号按官方二进制的名字写，不 Drora 化——ObjC 类名与
+     元类名、ivar、选择器、C++ 符号。macOS 现状里 6 个类写成了 `Drora*`
+     （`DroraPipController`、`DroraPipImageView`、`DroraPipCloseButtonView`、
+     `DroraPipCompletionBadgeView`、`DroraOneShotStreamOutput`、`DroraCuaPasteDataProvider`），
+     官方是 `ZcPipController`、`ZcPipImageView`、`ZcPipCloseButtonView`、
+     `ZcPipCompletionBadgeView`、`ZCodeOneShotStreamOutput`、`ZCodeCuaPasteDataProvider`；
+     改回的施工见 specs/mac-cua-helper-app-alignment.md 十二。这些名字不出进程、不进
+     IPC、不上界面，改了只让二进制表面与官方平白多出差异（6 个类与 6 个元类的
+     定义符号），还得给门禁开例外。它不属于上面的「改名面」：Helper 的 app 名、
+     显示名、bundle id 仍是 Drora 的。本区本来就只做规则 1，带 `ZCode` 的两个类名
+     不受规则 4 影响，转换器不需要改。验收：Mach-O 门禁里我方的外部定义符号集合
+     与官方相同（多 0、缺 0）。
    - 验收：zcode-cua 全套测试（restored-smoke/embedded-build-id/mac-launch-contract/
      cua-tool-layer-smoke/adhoc-distribution-profile）+ parity（our 侧新名/orig 侧
      原名）+ win32 tsc/build 无损 + 签名打包真机首用链全绿。

@@ -92,6 +92,7 @@ class LaunchApplicationWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     if (!aumid_.empty()) {
       ScopedComInit com(COINIT_APARTMENTTHREADED);
       if (com.Succeeded()) {
@@ -149,6 +150,7 @@ class InstalledApplicationsWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     ScopedComInit com(COINIT_APARTMENTTHREADED);
     if (!com.Succeeded()) return;
     BuildStartMenuLnkIndex();

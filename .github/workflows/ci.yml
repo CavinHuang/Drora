@@ -314,7 +314,8 @@ jobs:
             cross: false
             # W17（蓝图 §4.2，台账 106）：仓库已入库的定版 x64 产物，落位与
             # runtime/cua-helper/package.json 的 droraCuaRuntime.windows.nativeAddonsByArch.x64
-            # 同一出处；PE 门禁对「源码编译产物」与「入库产物」双轨执行 --strict。
+            # 同一出处；PE 门禁对「源码编译产物」与「入库产物」双轨执行（源码轨 align-4.2.0，
+            # 入库轨 --strict，见下面的门禁步骤）。
             runtime_addon: packages/zcode-cua-helper/runtime/cua-helper/build/Release/ax_native.node
           - arch: arm64
             # W10 双架构前移（蓝图 §4.1）：优先走托管 windows-2022 校验/按需安装
@@ -389,14 +390,20 @@ jobs:
       - name: Rebuild addon from source (${{ matrix.arch }}, MSVC + Windows SDK autodetect)
         run: node packages/zcode-cua-helper/native/reverse/build-rebuilt.mjs --arch=${{ matrix.arch }}
         shell: cmd
-      - name: PE 12-DLL static baseline gate — source build (${{ matrix.arch }}, --strict)
+      - name: PE 12-DLL static baseline gate — source build (${{ matrix.arch }}, align-4.2.0)
         # W17（蓝图 §4.1 B 轨 / spec §13）：门禁由 --stage w16 升级为终局 --strict（12 DLL /
         # 22 具名 Worker / 36 必需 API / 36 条 expects 红线一次到位），并对两条轨分别执行：
         #   轨 1：本次 CI 源码新编译产物 out/<arch>/Release/ax_native_win.node；
         #   轨 2：仓库已入库的定版产物 runtime/cua-helper/build/Release/…（Desktop / CLI SEA 的
         #         唯一物理包含源）。源码与入库二进制脱节时（如换装遗漏），仅轨 1 会绿，故双轨缺一不可。
+        # S2a-乙（台账 116 第二块，win 规格 §17.2.7 第 5 条）：轨 1 由 --strict 升到 --stage=align-4.2.0。
+        #   strict 的 21 条原样保留（阶段类检查的 id 变成 stage.align-4.2.0.*），另加与官方 4.2.0 的逐项
+        #   相等（导出、N-API 版本、延迟导入、节区、逐函数导入等 14 条），两架构各 35 条。
+        #   CI 不带 --official：官方参照取仓内受跟踪的
+        #   native/reverse/baseline/official-4.2.0-win-<arch>.contract.json（存在才用）。
+        #   轨 2（入库件）仍是 --strict：入库件是换装前的定版，换装后再升。
         # 纯静态 PE 解析，arm64 交叉轨（x64 runner）同样可跑。
-        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --strict
+        run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --arch ${{ matrix.arch }} --stage=align-4.2.0
         shell: cmd
       - name: PE 12-DLL static baseline gate — repo-tracked runtime addon (${{ matrix.arch }}, --strict)
         run: node packages/zcode-cua-helper/tools/check-win-pe-baseline.mjs --addon ${{ matrix.runtime_addon }} --arch ${{ matrix.arch }} --strict

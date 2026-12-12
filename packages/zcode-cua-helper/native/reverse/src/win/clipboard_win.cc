@@ -261,6 +261,7 @@ class ClipboardReadWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     // 官方 0x180005524：启动态门禁先于互斥量。
     if (!g_startup_ok.load(std::memory_order_acquire)) {
       code_ = ClipCode::kUnavailable;
@@ -304,6 +305,7 @@ class ClipboardWriteWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     // 官方 0x1800059b4：启动态门禁先于一切。
     if (!g_startup_ok.load(std::memory_order_acquire)) {
       code_ = ClipCode::kUnavailable;
@@ -1005,6 +1007,7 @@ class ProvidedPasteBeginWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     // 卸载态不再接管：避免清理钩子 join 回收常驻线程之后又把它拉起来（官方常驻线程永不退出，无此问题）。
     if (g_shutting_down.load(std::memory_order_acquire)) return;
     const std::shared_ptr<PasteToken> tok = token_;
@@ -1071,6 +1074,7 @@ class ProvidedPasteReadWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     // holdMs 自本 Worker 开始执行起算（官方 0x180009bac）。
     const auto start = std::chrono::steady_clock::now();
     const std::shared_ptr<PasteToken> tok = LookupPasteToken(token_);
@@ -1203,6 +1207,7 @@ class ProvidedPasteFinishWorker : public SafeAsyncWorker {
   Napi::Promise Promise() const { return deferred_.Promise(); }
 
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     const std::shared_ptr<PasteToken> tok = LookupPasteToken(token_);
     // 官方 0x18000aadb..：未知 token 视作已完成。
     if (!tok) {

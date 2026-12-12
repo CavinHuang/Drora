@@ -33,7 +33,14 @@
         "NAPI_DISABLE_CPP_EXCEPTIONS",
         # 修复原因（2026-12-12，台账 116／S2a，win 规格 §17.1；用户裁定 D-04 回官方）：官方 4.2.0 两件的
         # node_api_module_get_api_version_v1 都返回 7；Windows 源码没有用到 N-API 8／9 才声明的接口，回 7 不丢功能。
-        "NAPI_VERSION=7"
+        "NAPI_VERSION=7",
+        # 回官方（2026-12-13，台账 116 第二块／S2a，win 规格 §17.2.5 的 D2；用户裁定 D-10 回官方）：
+        # 官方 4.2.0 的延迟加载钩子（0x180001a20）用的是 GetModuleHandleW＋L"libnode.dll"，说明官方编译
+        # 这个目标时定义了 UNICODE；我方没有定义，node-gyp 自带的 win_delay_load_hook.cc 里的
+        # GetModuleHandle(TEXT("libnode.dll")) 因此落成 GetModuleHandleA，成了官方没有的导入。
+        # 我方自己的 Windows 源码都是显式的 W／A 后缀，不受这两个宏影响（以现编件的导入表为准）。
+        "UNICODE",
+        "_UNICODE"
       ],
       "msvs_settings": {
         "VCCLCompilerTool": {

@@ -146,7 +146,6 @@ bool MenuChildInHwndSubtree(IUIAutomation* uia, IUIAutomationElement* child, HWN
   SAFEARRAY* runtime_id = nullptr;
   if (FAILED(child->GetRuntimeId(&runtime_id)) || !runtime_id) return false;
   VARIANT var{};
-  VariantInit(&var);
   var.vt = static_cast<VARTYPE>(VT_I4 | VT_ARRAY);
   var.parray = runtime_id;
   ComPtr<IUIAutomationCondition> cond;
@@ -178,7 +177,6 @@ bool UiaMenuCheck(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* elem) {
   }
 
   VARIANT v_menu{};
-  VariantInit(&v_menu);
   v_menu.vt = VT_I4;
   v_menu.lVal = UIA_MenuControlTypeId;
   ComPtr<IUIAutomationCondition> cond_menu;
@@ -188,7 +186,6 @@ bool UiaMenuCheck(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* elem) {
   }
 
   VARIANT v_menubar{};
-  VariantInit(&v_menubar);
   v_menubar.vt = VT_I4;
   v_menubar.lVal = UIA_MenuBarControlTypeId;
   ComPtr<IUIAutomationCondition> cond_menubar;
@@ -438,7 +435,7 @@ std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
       reinterpret_cast<LPARAM>(&ctx));
 
   for (auto& e : list) {
-    e.exe_path = QueryProcessImagePath(e.pid);
+    e.exe_path = ProcessImagePathK32(e.pid);
     e.aumid = QueryWindowAumid(e.hwnd);
   }
   return list;
@@ -450,7 +447,7 @@ WindowEntry MakeWindowEntry(HWND hwnd) {
   e.title = WindowTextOf(hwnd);
   GetWindowThreadProcessId(hwnd, &e.pid);
   e.rect = GetExtendedWindowRect(hwnd);
-  e.exe_path = QueryProcessImagePath(e.pid);
+  e.exe_path = ProcessImagePathK32(e.pid);
   std::wstring packaged;
   if (TryGetPackagedAumid(hwnd, &packaged)) e.aumid = std::move(packaged);
   return e;
@@ -838,7 +835,7 @@ Napi::Value FrameWindowContext(const Napi::CallbackInfo& info) {
 
   DWORD pid = 0;
   (void)GetWindowThreadProcessId(hwnd, &pid);
-  const std::wstring img = QueryProcessImagePath(pid);
+  const std::wstring img = ProcessImagePathK32(pid);
   if (pid == 0 || img.empty()) return env.Null();
 
   RECT r{};
@@ -1428,17 +1425,17 @@ Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info) {
       same_exe_paths.push_back(path);
     };
 
-    add_unique_exe(QueryProcessImagePath(root_pid));
+    add_unique_exe(ProcessImagePathK32(root_pid));
     for (const auto& surf : out_surfaces) {
       if (surf.pid != 0 && surf.pid != root_pid) {
-        add_unique_exe(QueryProcessImagePath(surf.pid));
+        add_unique_exe(ProcessImagePathK32(surf.pid));
       }
     }
 
     for (auto& rec : unattributed) {
       DWORD cur_pid = 0;
       (void)GetWindowThreadProcessId(rec.hwnd, &cur_pid);
-      const std::wstring exe = QueryProcessImagePath(cur_pid);
+      const std::wstring exe = ProcessImagePathK32(cur_pid);
       bool same_exe = false;
       if (!exe.empty()) {
         for (const auto& allowed : same_exe_paths) {

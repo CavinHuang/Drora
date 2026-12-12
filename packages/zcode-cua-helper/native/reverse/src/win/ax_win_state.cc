@@ -10,6 +10,12 @@
 #include <shellapi.h>
 #include <propkey.h>
 #include <shobjidl_core.h>
+// K32GetModuleFileNameExW 的声明在 <psapi.h>（WIN32_LEAN_AND_MEAN 下 <windows.h> 不带它）。PSAPI_VERSION=2 时它按 K32 前缀
+// 声明、从 kernel32.dll 导入，与官方的导入表一致（官方导入的是 KERNEL32.dll!K32GetModuleFileNameExW，不导入 psapi.dll）。
+#ifndef PSAPI_VERSION
+#define PSAPI_VERSION 2
+#endif
+#include <psapi.h>
 
 #include <algorithm>
 #include <cwchar>
@@ -38,8 +44,8 @@ IUIAutomation* g_uia = nullptr;
 
 std::atomic<int> g_dpi_awareness{-1};
 std::atomic<bool> g_dpi_per_monitor_v2{false};
-// 初值 "none"：官方 g_dpi_awareness_scope 初值 0，InitModule 必然覆写。
-std::atomic<const char*> g_dpi_awareness_scope{"none"};
+// 初值 0（none）：官方的模式值全局量初值 0，InitModule 必然覆写。
+std::atomic<int> g_dpi_awareness_mode{kDpiModeNone};
 
 std::atomic<int64_t> g_ref_generation{0};
 
@@ -69,15 +75,11 @@ uint64_t MarkMutation() {
 }
 
 std::string GetProducerId() {
-  static std::once_flag once;
-  static std::string producer_id;
-  std::call_once(once, []() {
-    FILETIME ft{};
-    GetSystemTimeAsFileTime(&ft);
-    ULONGLONG v = (static_cast<ULONGLONG>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
-    producer_id = std::to_string(GetCurrentProcessId()) + ":" + std::to_string(v);
-  });
-  return producer_id;
+  // 回官方（台账 116 第二块）：官方 0x18000b5b0 每次现算，没有任何静态量——GetCurrentProcessId、
+  // 进程创建 FILETIME（0x18000b510：OpenProcess＋GetProcessTimes），拼成 "<pid>:<创建 FILETIME>"。
+  // 原先用 std::call_once 只算一次、取的是首次调用时刻的 GetSystemTimeAsFileTime：写法带进了官方没有的
+  // InitOnceBeginInitialize／InitOnceComplete 导入，值也和官方不同。
+  return std::to_string(GetCurrentProcessId()) + ":" + QueryProcessStartTime(GetCurrentProcessId());
 }
 
 // ============================================================================
@@ -124,22 +126,34 @@ bool IsAppWindowExStyle(LONG_PTR ex_style) {
 }  // namespace
 
 void InitDpiAwareness() {
-  // 官方 0x180048098–0x18004817c 逐分支对照：
-  //  ① SetProcessDpiAwarenessContext(-4) 经 GetModuleHandleW(user32)+GetProcAddress 取用；
-  //  ② 返回 TRUE → 验真，真则 scope="process"(2)，否则 "none"(0)（进程级支路不再回退线程级）；
-  //  ③ 返回非 TRUE → 直接走线程级 SetThreadDpiAwarenessContext(-4) 重测，真则 "thread"(1)；
-  //  ④ 仅当 API 缺失时先调 SetProcessDPIAware() 再走 ③。
-  const int process_result =
-      DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-  const char* scope = "none";
-  if (process_result == 1) {
-    scope = CacheDpiAwarenessFromThreadContext() ? "process" : "none";
-  } else {
-    if (process_result < 0) (void)SetProcessDPIAware();
-    (void)DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    scope = CacheDpiAwarenessFromThreadContext() ? "thread" : "none";
+  // 官方 0x180048098–0x18004817c 逐分支对照（回官方，台账 116 第二块；线程级入口改为官方的静态导入）：
+  //  ① GetModuleHandleW(user32) → GetProcAddress("SetProcessDpiAwarenessContext")，取得到就调 (-4)；
+  //  ② 返回 1 → 读回线程上下文验真，真则模式 2（process），否则 0（none）——进程级支路不再回退线程级；
+  //  ③ user32 或函数取不到 → 先调 SetProcessDPIAware()（0x18004811f）；
+  //  ④ 进程级没走通 → 直接静态调用 SetThreadDpiAwarenessContext(-4)（0x18004812c）再验真，真则模式 1（thread）。
+  // 模式值只在这里写一次；读它的是 dpiAwarenessInfo 与各条线程上的 ScopedDpiAwareness（规格 §17.2.2 的时序图）。
+  using SetProcessDpiAwarenessContextFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+  int mode = kDpiModeNone;
+  bool process_ok = false;
+  bool api_missing = true;
+  HMODULE user32 = GetModuleHandleW(L"user32.dll");
+  if (user32) {
+    const auto set_process = reinterpret_cast<SetProcessDpiAwarenessContextFn>(
+        GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    if (set_process) {
+      api_missing = false;
+      if (set_process(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 1) {
+        process_ok = true;
+        mode = CacheDpiAwarenessFromThreadContext() ? kDpiModeProcess : kDpiModeNone;
+      }
+    }
   }
-  g_dpi_awareness_scope.store(scope, std::memory_order_release);
+  if (!process_ok) {
+    if (api_missing) (void)SetProcessDPIAware();
+    (void)SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    mode = CacheDpiAwarenessFromThreadContext() ? kDpiModeThread : kDpiModeNone;
+  }
+  g_dpi_awareness_mode.store(mode, std::memory_order_release);
 }
 
 bool CheckInteractiveSession(std::wstring* error) {
@@ -242,63 +256,30 @@ HRESULT DynamicDwmGetWindowAttribute(HWND hwnd, DWORD dwAttribute, PVOID pvAttri
                                      DWORD cbAttribute) {
   // 原因：官方 PE 导入表中 dwmapi.dll 严格仅导入 DwmFlush，所有 DwmGetWindowAttribute
   // 调用走运行时 LoadLibraryW + GetProcAddress，避免触发静态导入漂移。
+  // 回官方（台账 116 第二块）：官方 0x18000d491 是两个函数内静态量（LoadLibraryW 在 0x18000d4c8、
+  // GetProcAddress 在 0x18000d518），线程安全初始化由编译器负责（_Init_thread_header／_Init_thread_footer，
+  // 官方 0x180075960／0x1800758f4）。原先写成 std::call_once，带进了官方没有的 InitOnce* 导入。
   using DwmGetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, PVOID, DWORD);
-  static std::once_flag once;
-  static DwmGetWindowAttributeFn fn = nullptr;
-  std::call_once(once, []() {
-    HMODULE mod = LoadLibraryW(L"dwmapi.dll");
-    if (mod) {
-      fn = reinterpret_cast<DwmGetWindowAttributeFn>(
-          GetProcAddress(mod, "DwmGetWindowAttribute"));
-    }
-  });
+  static const HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll");
+  static const DwmGetWindowAttributeFn fn =
+      dwmapi ? reinterpret_cast<DwmGetWindowAttributeFn>(
+                   GetProcAddress(dwmapi, "DwmGetWindowAttribute"))
+             : nullptr;
   if (!fn) return E_NOTIMPL;
   return fn(hwnd, dwAttribute, pvAttribute, cbAttribute);
 }
 
 HRESULT DynamicGetDpiForMonitor(HMONITOR mon, int dpiType, UINT* dpiX, UINT* dpiY) {
-  // 原因：官方 PE 12 标准 DLL 导入面不含 Shcore.dll，严禁静态链接 shcore.lib。
+  // 原因：官方 PE 12 标准 DLL 导入面不含 Shcore.dll，不静态链接 shcore.lib。
+  // 回官方（台账 116 第二块）：官方 displays（LoadLibraryW 在 0x18001db74、GetProcAddress 在 0x18001db8c、
+  // FreeLibrary 在 0x18001dbb7）每次调用都现取、用完即放，不缓存；这里同写法。
   using GetDpiForMonitorFn = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
-  static std::once_flag once;
-  static GetDpiForMonitorFn fn = nullptr;
-  std::call_once(once, []() {
-    HMODULE mod = LoadLibraryW(L"Shcore.dll");
-    if (mod) {
-      fn = reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(mod, "GetDpiForMonitor"));
-    }
-  });
-  if (!fn) return E_NOTIMPL;
-  return fn(mon, dpiType, dpiX, dpiY);
-}
-
-DPI_AWARENESS_CONTEXT DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx) {
-  using SetThreadDpiAwarenessContextFn = DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT);
-  static std::once_flag once;
-  static SetThreadDpiAwarenessContextFn fn = nullptr;
-  std::call_once(once, []() {
-    HMODULE mod = GetModuleHandleW(L"user32.dll");
-    if (mod) {
-      fn = reinterpret_cast<SetThreadDpiAwarenessContextFn>(
-          GetProcAddress(mod, "SetThreadDpiAwarenessContext"));
-    }
-  });
-  if (!fn) return nullptr;
-  return fn(ctx);
-}
-
-int DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx) {
-  using SetProcessDpiAwarenessContextFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
-  static std::once_flag once;
-  static SetProcessDpiAwarenessContextFn fn = nullptr;
-  std::call_once(once, []() {
-    HMODULE mod = GetModuleHandleW(L"user32.dll");
-    if (mod) {
-      fn = reinterpret_cast<SetProcessDpiAwarenessContextFn>(
-          GetProcAddress(mod, "SetProcessDpiAwarenessContext"));
-    }
-  });
-  if (!fn) return -1;
-  return fn(ctx) == FALSE ? 0 : 1;
+  HMODULE mod = LoadLibraryW(L"Shcore.dll");
+  if (!mod) return E_NOTIMPL;
+  const auto fn = reinterpret_cast<GetDpiForMonitorFn>(GetProcAddress(mod, "GetDpiForMonitor"));
+  const HRESULT hr = fn ? fn(mon, dpiType, dpiX, dpiY) : E_NOTIMPL;
+  FreeLibrary(mod);
+  return hr;
 }
 
 // ============================================================================
@@ -408,9 +389,24 @@ Napi::Object BoundsObject(Napi::Env env, LONG x, LONG y, LONG w, LONG h) {
 // 进程 / 窗口 / AUMID 基础查询工具
 // ============================================================================
 
+// 回官方（台账 116 第二块）：官方 0x18000cd60——OpenProcess(0x1000, 0, pid) →
+// K32GetModuleFileNameExW(句柄, NULL, 缓冲, 0x104)（导入调用在 0x18000ce05）→ CloseHandle，缓冲是 260 个 wchar；
+// 返回值非 0 才按返回的长度取串，否则是空串。路径超过 259 个字符时会被截断（官方同样截断）。
+// 用在按「窗口或应用所属进程的映像路径」取值的地方，调用点的归位见 win 规格 §17.2.3。
+std::wstring ProcessImagePathK32(DWORD pid) {
+  if (pid == 0) return {};
+  ScopedHandle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+  if (!h) return {};
+  wchar_t buf[MAX_PATH]{};
+  const DWORD len = K32GetModuleFileNameExW(h.Get(), nullptr, buf, MAX_PATH);
+  if (len == 0) return {};
+  return std::wstring(buf, len);
+}
+
+// 官方 0x180068fa0：OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW（导入调用在 0x1800690c4），
+// 32768 wchar 动态缓冲，不受 260 字符限制。官方只在锁屏／登录进程判断与截图校验里用它（0x1800695e0、0x1800698c0、
+// 0x18006ddf0 三个调用者）；其余取映像路径的地方走上面的 ProcessImagePathK32（回官方，台账 116 第二块）。
 std::wstring QueryProcessImagePath(DWORD pid) {
-  // 统一口径（spec B1）：OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW，
-  // 32768 wchar 动态缓冲避免 >260 字符长路径截断，且不依赖 psapi 的 K32GetModuleFileNameExW。
   if (pid == 0) return {};
   ScopedHandle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
   if (!h) return {};
@@ -501,7 +497,8 @@ bool WindowMatchesTarget(HWND hwnd, DWORD pid, const std::wstring& bundle) {
   DWORD wpid = 0;
   GetWindowThreadProcessId(hwnd, &wpid);
   if (wpid != pid || bundle.empty()) return false;
-  std::wstring img = QueryProcessImagePath(wpid);
+  // 官方 activateWindow（0x180047580）取映像路径走按 pid 的 K32 版（0x18000cd60）。
+  std::wstring img = ProcessImagePathK32(wpid);
   return !img.empty() && lstrcmpiW(img.c_str(), bundle.c_str()) == 0;
 }
 

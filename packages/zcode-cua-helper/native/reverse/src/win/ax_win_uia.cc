@@ -88,11 +88,15 @@ std::string RuntimeIdKeyOrEmpty(DWORD pid, IUIAutomationElement* el) {
   LONG hi = 0;
   SafeArrayGetLBound(sa, 1, &lo);
   SafeArrayGetUBound(sa, 1, &hi);
-  for (LONG i = lo; i <= hi; i++) {
-    int v = 0;
-    SafeArrayGetElement(sa, &i, &v);
-    if (i > lo) ref += "-";
-    ref += std::to_string(v);
+  // 回官方（台账 116 第二块）：官方 0x18000e820 读运行时 ID 是 SafeArrayAccessData（导入调用在 0x18000e977）
+  // 拿到数据指针直接读、用完 SafeArrayUnaccessData（0x18000e9f7）；原先逐个 SafeArrayGetElement，是官方没有的导入。
+  int* ids = nullptr;
+  if (SUCCEEDED(SafeArrayAccessData(sa, reinterpret_cast<void**>(&ids))) && ids) {
+    for (LONG i = lo; i <= hi; i++) {
+      if (i > lo) ref += "-";
+      ref += std::to_string(ids[i - lo]);
+    }
+    SafeArrayUnaccessData(sa);
   }
   SafeArrayDestroy(sa);
   return ref;
@@ -552,9 +556,12 @@ int QueryWindowGeneration(HWND hwnd) {
     SafeArrayGetLBound(sa, 1, &lo);
     SafeArrayGetUBound(sa, 1, &hi);
     if (hi - lo + 1 >= 3) {
-      int v = 0;
-      LONG idx = lo + 2;
-      if (SUCCEEDED(SafeArrayGetElement(sa, &idx, &v))) gen = v;
+      // 同 RuntimeIdKeyOrEmpty：官方用 SafeArrayAccessData／SafeArrayUnaccessData 读（回官方，台账 116 第二块）。
+      int* ids = nullptr;
+      if (SUCCEEDED(SafeArrayAccessData(sa, reinterpret_cast<void**>(&ids))) && ids) {
+        gen = ids[2];
+        SafeArrayUnaccessData(sa);
+      }
     }
     SafeArrayDestroy(sa);
   }
@@ -798,13 +805,15 @@ bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
   }
 
   if (out_attempted) *out_attempted = true;
-  BSTR b = SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
-  if (!b && !wide.empty()) {
+  // 回官方（台账 116 第二块）：官方 0x180011200（导入调用在 0x180011353）是转成宽字符之后 SysAllocString(缓冲)；
+  // 原先的 SysAllocStringLen(指针, 长度) 是官方没有的导入。
+  BSTR b = SysAllocString(wide.c_str());
+  if (!b) {
     vp->Release();
     return false;
   }
   const HRESULT set_hr = vp->SetValue(b);
-  if (b) SysFreeString(b);
+  SysFreeString(b);
   vp->Release();
   return SUCCEEDED(set_hr);
 }
@@ -1432,8 +1441,7 @@ bool ElementBelongsToRoot(IUIAutomation* uia, IUIAutomationElement* el, HWND roo
   // 回退：通过目标根窗子树按 RuntimeId 校验归属。
   SAFEARRAY* rid = nullptr;
   if (FAILED(el->GetRuntimeId(&rid)) || !rid) return false;
-  VARIANT var;
-  VariantInit(&var);
+  VARIANT var{};
   var.vt = static_cast<VARTYPE>(VT_ARRAY | VT_I4);
   var.parray = rid;
 
@@ -1511,7 +1519,6 @@ bool MenuChildInHwndSubtree(IUIAutomation* uia, IUIAutomationElement* child, HWN
   SAFEARRAY* runtime_id = nullptr;
   if (FAILED(child->GetRuntimeId(&runtime_id)) || !runtime_id) return false;
   VARIANT var{};
-  VariantInit(&var);
   var.vt = static_cast<VARTYPE>(VT_I4 | VT_ARRAY);
   var.parray = runtime_id;
   ComPtr<IUIAutomationCondition> cond;
@@ -1540,11 +1547,9 @@ bool IsUiaMenuRoot(IUIAutomation* uia, HWND hwnd, IUIAutomationElement* root_el)
   if (ct != UIA_PaneControlTypeId && ct != UIA_GroupControlTypeId) return false;
 
   VARIANT v_menu{};
-  VariantInit(&v_menu);
   v_menu.vt = VT_I4;
   v_menu.lVal = UIA_MenuControlTypeId;
   VARIANT v_menubar{};
-  VariantInit(&v_menubar);
   v_menubar.vt = VT_I4;
   v_menubar.lVal = UIA_MenuBarControlTypeId;
 
@@ -1841,8 +1846,7 @@ std::string AccessKeyToChord(const std::string& access_key) {
 // 提取括号内和弦（如 "Save (Ctrl+S)"；AccessKey 为 30007 仅存助记符）。
 std::string ReadElementAcceleratorKey(IUIAutomationElement* el) {
   if (!el) return {};
-  VARIANT v_accel;
-  VariantInit(&v_accel);
+  VARIANT v_accel{};
   if (SUCCEEDED(el->GetCurrentPropertyValue(UIA_AcceleratorKeyPropertyId, &v_accel)) &&
       v_accel.vt == VT_BSTR && v_accel.bstrVal) {
     const std::string s = TrimAsciiSpaceTab(Narrow(v_accel.bstrVal));
@@ -1852,8 +1856,7 @@ std::string ReadElementAcceleratorKey(IUIAutomationElement* el) {
     VariantClear(&v_accel);
   }
 
-  VARIANT v_name;
-  VariantInit(&v_name);
+  VARIANT v_name{};
   if (SUCCEEDED(el->GetCurrentPropertyValue(UIA_NamePropertyId, &v_name)) &&
       v_name.vt == VT_BSTR && v_name.bstrVal) {
     const std::string s = AccessKeyToChord(Narrow(v_name.bstrVal));
@@ -1966,6 +1969,7 @@ class ElementValueReadWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     auto state = std::make_shared<ElementValueReadState>();
     state->element = std::move(element_);
 
@@ -2104,6 +2108,7 @@ class SetValueReadbackWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     auto state = std::make_shared<SetValueReadbackState>();
     state->element = std::move(element_);
     state->host_hwnd = host_hwnd_;
@@ -2239,6 +2244,7 @@ class PatternCallWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     auto state = std::make_shared<PatternCallState>();
     state->element = std::move(element_);
     state->host_hwnd = host_hwnd_;
@@ -2364,7 +2370,12 @@ struct HitTestInvokeState : WatchdogStateBase {
   void ReleaseComResources() {}
 };
 
-// 构建 9 类可点击控件类型的 OrCondition，供子树命中扫描回退使用。
+// 构建 9 类可点击控件类型的「或」条件，供子树命中扫描回退使用（每一遍扫描现建现放）。
+// 回官方（台账 116 第二块）：官方 0x18002fa12–0x18002fadf 的写法——9 个 CreatePropertyCondition 逐个建，
+// 建成功的收进数组并 SafeArrayPutElement 进 SafeArrayCreateVector(VT_UNKNOWN, 0, 个数) 造的数组，
+// 9 个全部建成功、全部放进去才 CreateOrConditionFromArray；数组随后 SafeArrayDestroy（0x18002fcb0）。
+// 原先用 std::vector 攒指针再 CreateOrConditionFromNativeArray，不经 SAFEARRAY，导入表里也就没有
+// SafeArrayCreateVector／SafeArrayPutElement。9 个类型的值与顺序同官方（前 8 个在 0x1800aff30，第 9 个是 50024）。
 bool BuildHitTestControlTypeOrCondition(IUIAutomation* uia,
                                         ComPtr<IUIAutomationCondition>* out_or) {
   static constexpr CONTROLTYPEID kTypes[] = {
@@ -2372,28 +2383,40 @@ bool BuildHitTestControlTypeOrCondition(IUIAutomation* uia,
       UIA_TabItemControlTypeId,     UIA_ListItemControlTypeId, UIA_CheckBoxControlTypeId,
       UIA_RadioButtonControlTypeId, UIA_SplitButtonControlTypeId, UIA_TreeItemControlTypeId,
   };
-  constexpr size_t kCount = std::size(kTypes);
-  std::vector<ComPtr<IUIAutomationCondition>> owned;
-  std::vector<IUIAutomationCondition*> raw_ptrs;
-  owned.reserve(kCount);
-  raw_ptrs.reserve(kCount);
+  constexpr int kCount = static_cast<int>(std::size(kTypes));
 
-  for (size_t i = 0; i < kCount; ++i) {
-    VARIANT v;
-    VariantInit(&v);
+  // 条件对象建出来就带着引用计数，出作用域由 ComPtr 逐个 Release。
+  ComPtr<IUIAutomationCondition> conditions[kCount] = {};
+  int built = 0;
+  for (int i = 0; i < kCount; ++i) {
+    VARIANT v{};
     v.vt = VT_I4;
     v.lVal = kTypes[i];
     ComPtr<IUIAutomationCondition> c;
-    if (FAILED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, v, c.Put())) || !c) {
-      return false;
-    }
-    raw_ptrs.push_back(c.Get());
-    owned.push_back(std::move(c));
+    if (FAILED(uia->CreatePropertyCondition(UIA_ControlTypePropertyId, v, c.Put())) || !c) break;
+    conditions[built++] = std::move(c);
   }
+  if (built != kCount) return false;
 
-  return SUCCEEDED(uia->CreateOrConditionFromNativeArray(
-             raw_ptrs.data(), static_cast<int>(raw_ptrs.size()), out_or->Put())) &&
+  SAFEARRAY* array = SafeArrayCreateVector(VT_UNKNOWN, 0, built);
+  if (!array) return false;
+  bool all_put = true;
+  // 第三个实参是接口指针本身、不取地址：oleaut32 文档写明 VT_DISPATCH／VT_UNKNOWN／VT_BSTR 本身就是指针、
+  // 不再多一层间接；官方 0x18002fa80 也是把槽里的指针值直接装进 r8 再调用（0x18002fa90）。
+  for (LONG i = 0; i < built; ++i) {
+    IUIAutomationCondition* raw = conditions[i].Get();
+    if (FAILED(SafeArrayPutElement(array, &i, raw))) {
+      all_put = false;
+      break;
+    }
+  }
+  bool ok = false;
+  if (all_put) {
+    ok = SUCCEEDED(uia->CreateOrConditionFromArray(array, out_or->Put())) &&
          static_cast<bool>(*out_or);
+  }
+  SafeArrayDestroy(array);
+  return ok;
 }
 
 class HitTestInvokeWorker final : public SafeAsyncWorker {
@@ -2410,6 +2433,7 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     auto state = std::make_shared<HitTestInvokeState>();
     state->target_hwnd = target_hwnd_;
     state->target_pid = target_pid_;
@@ -2463,41 +2487,41 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
               st->code = UiaInvokeCode::kUnavailable;
               return;
             }
-            ComPtr<IUIAutomationCondition> types_or;
-            if (BuildHitTestControlTypeOrCondition(uia.Get(), &types_or)) {
-              for (int pass = 0; pass < 2 && !candidate; ++pass) {
+            // 回官方（台账 116 第二块）：官方 0x18002f9a0–0x18002fd07 每一遍扫描都现建「9 类控件类型」的「或」条件、
+            // 用完即放（两遍各建一次）；原先建在循环之外两遍共用。
+            for (int pass = 0; pass < 2 && !candidate; ++pass) {
+              if (st->cancelled.load(std::memory_order_acquire)) return;
+              ComPtr<IUIAutomationCondition> types_or;
+              if (!BuildHitTestControlTypeOrCondition(uia.Get(), &types_or)) continue;
+              VARIANT v_true{};
+              v_true.vt = VT_BOOL;
+              v_true.boolVal = VARIANT_TRUE;
+              const PROPERTYID filter_prop =
+                  (pass == 0) ? UIA_IsInvokePatternAvailablePropertyId
+                              : UIA_IsExpandCollapsePatternAvailablePropertyId;
+              ComPtr<IUIAutomationCondition> filter_cond;
+              ComPtr<IUIAutomationCondition> and_cond;
+              ComPtr<IUIAutomationElementArray> arr;
+              if (FAILED(uia->CreatePropertyCondition(filter_prop, v_true, filter_cond.Put())) ||
+                  !filter_cond ||
+                  FAILED(uia->CreateAndCondition(types_or.Get(), filter_cond.Get(),
+                                                 and_cond.Put())) ||
+                  !and_cond ||
+                  FAILED(root_el->FindAll(TreeScope_Subtree, and_cond.Get(), arr.Put())) ||
+                  !arr) {
+                continue;
+              }
+              int count = 0;
+              if (FAILED(arr->get_Length(&count)) || count <= 0) continue;
+              int64_t best_area = (std::numeric_limits<int64_t>::max)();
+              for (int i = 0; i < count; ++i) {
                 if (st->cancelled.load(std::memory_order_acquire)) return;
-                VARIANT v_true;
-                VariantInit(&v_true);
-                v_true.vt = VT_BOOL;
-                v_true.boolVal = VARIANT_TRUE;
-                const PROPERTYID filter_prop =
-                    (pass == 0) ? UIA_IsInvokePatternAvailablePropertyId
-                                : UIA_IsExpandCollapsePatternAvailablePropertyId;
-                ComPtr<IUIAutomationCondition> filter_cond;
-                ComPtr<IUIAutomationCondition> and_cond;
-                ComPtr<IUIAutomationElementArray> arr;
-                if (FAILED(uia->CreatePropertyCondition(filter_prop, v_true, filter_cond.Put())) ||
-                    !filter_cond ||
-                    FAILED(uia->CreateAndCondition(types_or.Get(), filter_cond.Get(),
-                                                   and_cond.Put())) ||
-                    !and_cond ||
-                    FAILED(root_el->FindAll(TreeScope_Subtree, and_cond.Get(), arr.Put())) ||
-                    !arr) {
-                  continue;
-                }
-                int count = 0;
-                if (FAILED(arr->get_Length(&count)) || count <= 0) continue;
-                int64_t best_area = (std::numeric_limits<int64_t>::max)();
-                for (int i = 0; i < count; ++i) {
-                  if (st->cancelled.load(std::memory_order_acquire)) return;
-                  ComPtr<IUIAutomationElement> item;
-                  if (FAILED(arr->GetElement(i, item.Put())) || !item) continue;
-                  int64_t area = 0;
-                  if (HitContainsPoint(item.Get(), pt, &area) && area < best_area) {
-                    best_area = area;
-                    candidate = std::move(item);
-                  }
+                ComPtr<IUIAutomationElement> item;
+                if (FAILED(arr->GetElement(i, item.Put())) || !item) continue;
+                int64_t area = 0;
+                if (HitContainsPoint(item.Get(), pt, &area) && area < best_area) {
+                  best_area = area;
+                  candidate = std::move(item);
                 }
               }
             }
@@ -2604,6 +2628,7 @@ class AccelInvokeWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     auto state = std::make_shared<AccelInvokeState>();
     state->target_hwnd = target_hwnd_;
     state->target_pid = target_pid_;

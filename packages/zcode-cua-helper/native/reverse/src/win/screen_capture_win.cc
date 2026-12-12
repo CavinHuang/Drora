@@ -1002,6 +1002,7 @@ class ScreenCaptureWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     if (IsWgcStopped()) {
       error_ = WgcCaptureError::kUnavailable;
       return;
@@ -1207,6 +1208,7 @@ class ScreenCaptureCompositeWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     if (IsWgcStopped()) {
       error_ = WgcCaptureError::kUnavailable;
       return;
@@ -1484,6 +1486,7 @@ class ApplicationIconWorker final : public SafeAsyncWorker {
 
  protected:
   void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
     // 官方 0x180045020：仅挂线程 DPI 上下文后直接进入提取链（无并发闸门、无 g_shutting_down 判定）；
     // 0x18004465b 在链内 CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED) 并与 CoUninitialize 严格配对。
     ScopedComInit com(COINIT_APARTMENTTHREADED);
@@ -1515,7 +1518,7 @@ class ApplicationIconWorker final : public SafeAsyncWorker {
     //    官方并无此链路——官方 x64 PE 导入表无任何 DrawIcon*；全映像 GetClassLongPtrW 仅 1 处
     //    （0x1800157bb，GCL_STYLE）；SendMessageTimeoutW 的 4 处调用均为 WM_GETTEXTLENGTH；
     //    该分支还会让窗口大图标（如资源管理器窗口的文件夹图标）覆盖 exe 图标，破坏 S6 像素逐值对齐。
-    std::wstring lower_path = QueryProcessImagePath(pid_);
+    std::wstring lower_path = ProcessImagePathK32(pid_);
     for (wchar_t& ch : lower_path) {
       ch = static_cast<wchar_t>(std::towlower(static_cast<wint_t>(ch)));
     }
@@ -1759,7 +1762,7 @@ Napi::Value ScreenCaptureProbeWindows(const Napi::CallbackInfo& info) {
       continue;
     }
 
-    const std::wstring exe_path = QueryProcessImagePath(pid);
+    const std::wstring exe_path = ProcessImagePathK32(pid);
     const std::string owner_bundle = Narrow(exe_path);
     const std::wstring title_w = WindowTextOf(hwnd);
     const std::string title = Narrow(title_w);

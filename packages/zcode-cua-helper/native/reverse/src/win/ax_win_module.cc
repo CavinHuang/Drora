@@ -125,21 +125,24 @@ Napi::Value DpiAwarenessInfo(const Napi::CallbackInfo& info) {
           Napi::Number::New(env, static_cast<double>(g_dpi_awareness.load(std::memory_order_acquire))));
   obj.Set("per_monitor_v2",
           Napi::Boolean::New(env, g_dpi_per_monitor_v2.load(std::memory_order_acquire)));
-  const char* scope = g_dpi_awareness_scope.load(std::memory_order_acquire);
-  obj.Set("scope", Napi::String::New(env, scope ? scope : "none"));
+  // 回官方（台账 116 第二块）：官方 0x180004d7a 把模式值翻成字串——1 → "thread"、2 → "process"、其余 → "none"。
+  const int mode = g_dpi_awareness_mode.load(std::memory_order_acquire);
+  const char* scope = mode == kDpiModeThread ? "thread" : (mode == kDpiModeProcess ? "process" : "none");
+  obj.Set("scope", Napi::String::New(env, scope));
   return obj;
 }
 
 Napi::Value ProcessExecutablePath(const Napi::CallbackInfo& info) {
   // 官方 0x18000ce80：非 number → null；非整数（floor(x) != x）或 <= 0 → null；
-  // 路径查询失败 → null。缓冲口径见 spec B1（32768 wchar 动态缓冲）。
+  // 路径查询失败 → null。取路径走按 pid 的 K32GetModuleFileNameExW 版（官方 0x18000cd60，缓冲 260 个 wchar；
+  // 回官方，台账 116 第二块，原先用的 32768 缓冲的 QueryFullProcessImageNameW 版留给锁屏与截图校验）。
   Napi::Env env = info.Env();
   if (info.Length() < 1 || !IsNum(info[0])) return env.Null();
   const double raw = info[0].As<Napi::Number>().DoubleValue();
   if (!std::isfinite(raw) || std::floor(raw) != raw || raw <= 0.0 || raw > 4294967295.0) {
     return env.Null();
   }
-  const std::wstring path = QueryProcessImagePath(static_cast<DWORD>(raw));
+  const std::wstring path = ProcessImagePathK32(static_cast<DWORD>(raw));
   if (path.empty()) return env.Null();
   return Napi::String::New(env, Narrow(path));
 }

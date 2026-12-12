@@ -1491,7 +1491,10 @@ class WinBoolWorker final : public SafeAsyncWorker {
   void OnError(const Napi::Error&) override { deferred_.Resolve(Napi::Boolean::New(Env(), false)); }
 
  protected:
-  void ExecuteImpl() override { result_ = task_(); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    result_ = task_();
+  }
 
  private:
   std::function<bool()> task_;
@@ -1522,7 +1525,10 @@ class TypeTextOutcomeWorker final : public SafeAsyncWorker {
   void OnError(const Napi::Error&) override { deferred_.Resolve(Napi::Object::New(Env())); }
 
  protected:
-  void ExecuteImpl() override { outcome_ = TypeTextCore(text_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = TypeTextCore(text_);
+  }
 
  private:
   std::string text_;
@@ -1547,7 +1553,7 @@ Napi::Object SceneWindowEntry(Napi::Env env, HWND hwnd) {
   obj.Set("root_window_id", Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(root))));
   obj.Set("owner_window_id",
           Napi::Number::New(env, static_cast<double>(reinterpret_cast<uintptr_t>(owner))));
-  obj.Set("bundle_id", Napi::String::New(env, Narrow(QueryProcessImagePath(pid))));
+  obj.Set("bundle_id", Napi::String::New(env, Narrow(ProcessImagePathK32(pid))));
   obj.Set("window_generation",
           Napi::Number::New(env, static_cast<double>(QueryWindowIdentityGeneration(hwnd))));
   // 官方 0x18002af8a..0x18002afad：可见 = IsWindowVisible && !IsIconic && !cloaked。
@@ -2263,7 +2269,10 @@ class PostMessageClickWorker final : public PostMessageWorkerBase {
       : PostMessageWorkerBase(env, "PostMessageClickWorker"), args_(std::move(args)) {}
 
  protected:
-  void ExecuteImpl() override { outcome_ = RunPostMessageClick(args_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = RunPostMessageClick(args_);
+  }
 
  private:
   PmClickArgs args_;
@@ -2378,7 +2387,10 @@ class PostMessageKeyWorker final : public PostMessageWorkerBase {
       : PostMessageWorkerBase(env, "PostMessageKeyWorker"), args_(std::move(args)) {}
 
  protected:
-  void ExecuteImpl() override { outcome_ = RunPostMessageKey(args_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = RunPostMessageKey(args_);
+  }
 
  private:
   PmKeyArgs args_;
@@ -2476,7 +2488,10 @@ class PostMessageCharWorker final : public PostMessageWorkerBase {
       : PostMessageWorkerBase(env, "PostMessageCharWorker"), args_(std::move(args)) {}
 
  protected:
-  void ExecuteImpl() override { outcome_ = RunPostMessageChar(args_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = RunPostMessageChar(args_);
+  }
 
  private:
   PmCharArgs args_;
@@ -2543,7 +2558,10 @@ class PostMessageScrollWorker final : public PostMessageWorkerBase {
       : PostMessageWorkerBase(env, "PostMessageScrollWorker"), args_(std::move(args)) {}
 
  protected:
-  void ExecuteImpl() override { outcome_ = RunPostMessageScroll(args_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = RunPostMessageScroll(args_);
+  }
 
  private:
   PmScrollArgs args_;
@@ -2641,7 +2659,10 @@ class PostMessageDragWorker final : public PostMessageWorkerBase {
       : PostMessageWorkerBase(env, "PostMessageDragWorker"), args_(std::move(args)) {}
 
  protected:
-  void ExecuteImpl() override { outcome_ = RunPostMessageDrag(args_); }
+  void ExecuteImpl() override {
+    ScopedDpiAwareness dpi_guard;
+    outcome_ = RunPostMessageDrag(args_);
+  }
 
  private:
   PmDragArgs args_;

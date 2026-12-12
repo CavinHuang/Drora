@@ -100,18 +100,13 @@ Napi::Object BoundsObject(Napi::Env env, LONG x, LONG y, LONG w, LONG h);
 HRESULT DynamicDwmGetWindowAttribute(HWND hwnd, DWORD dwAttribute, PVOID pvAttribute,
                                      DWORD cbAttribute);
 
-// 动态加载 Shcore.dll!GetDpiForMonitor（绝不静态链接 shcore.lib）
+// 动态加载 Shcore.dll!GetDpiForMonitor（不静态链接 shcore.lib；每次现取，用完即放）
 HRESULT DynamicGetDpiForMonitor(HMONITOR mon, int dpiType, UINT* dpiX, UINT* dpiY);
 
-// 动态加载 user32.dll!SetThreadDpiAwarenessContext
-DPI_AWARENESS_CONTEXT DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx);
-
-// 动态加载 user32.dll!SetProcessDpiAwarenessContext。返回：1 = API 在场且调用返回 TRUE；
-// 0 = API 在场但调用被拒（如进程 DPI 感知已由清单/他处设定）；-1 = API 缺失（旧系统）。
-// 原因（W11）：官方 4.0.0 的 user32 静态导入只有 SetProcessDPIAware，进程级入口一律走
-// GetModuleHandleW(L"user32.dll") + GetProcAddress；静态链接会让缺少该 API 的旧系统在
-// 模块加载期直接失败，也会触发 check-win-pe-baseline --stage=w11 的 user32 DPI 口径门禁。
-int DynamicSetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT ctx);
+// DPI 的两个入口不在这里包装（回官方，台账 116 第二块）：线程级的 SetThreadDpiAwarenessContext 是官方的静态导入
+// （user32，IAT 0x18009f6b0），直接调用；进程级的 SetProcessDpiAwarenessContext 在 InitDpiAwareness 里就地
+// GetModuleHandleW(L"user32.dll") + GetProcAddress（官方 0x180048098 起；官方的 user32 静态导入同样没有它——
+// 静态链接会让缺少该 API 的旧系统在模块加载期直接失败）。
 
 // ============================================================================
 // 打标输入转发包装（W11 接入写变更序号；W15 启用 g_extra_info_tag 后自动全链打标）
@@ -264,17 +259,20 @@ class ScopedComInit {
   bool initialized_ = false;
 };
 
+// 线程 DPI 上下文守卫（回官方，台账 116 第二块）：官方 0x180004200——模式值（g_dpi_awareness_mode）等于 1
+// 才 SetThreadDpiAwarenessContext(-4) 并保存返回值，不等于 1 就把保存值留空；退出时保存值非空才还原。
+// 落点见 win 规格 §17.2.2：22 个工作类的 ExecuteImpl 第一行、UIA 线程入口（RunWithUiaWatchdog）、
+// screenCaptureProbeWindows、enumerateSurfacesForFrame。基类 SafeAsyncWorker::Execute 里不挂。
 class ScopedDpiAwareness {
  public:
   ScopedDpiAwareness() noexcept {
-    const char* scope = g_dpi_awareness_scope.load(std::memory_order_acquire);
-    if (scope && scope[0] == 't') {
-      prev_ = DynamicSetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (g_dpi_awareness_mode.load(std::memory_order_acquire) == kDpiModeThread) {
+      prev_ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
   }
   ~ScopedDpiAwareness() {
     if (prev_) {
-      (void)DynamicSetThreadDpiAwarenessContext(prev_);
+      (void)SetThreadDpiAwarenessContext(prev_);
     }
   }
 
@@ -291,8 +289,9 @@ class ScopedDpiAwareness {
 // 原因与依据：binding.gyp 同时开启 NAPI_DISABLE_CPP_EXCEPTIONS 与 MSVC
 // ExceptionHandling:1，node-addon-api 的 AsyncWorker::OnExecute() 在禁用 C++
 // 异常宏时不会包裹 try/catch，任何 WinRT/STL 异常逃逸都将触发 std::terminate()。
-// 本基类通过 void Execute() final 统一挂载 ScopedDpiAwareness 并捕获全部异常，
-// 转为 SetError() 交由子类 OnError() 按契约安全结算 Promise。
+// 本基类通过 void Execute() final 统一捕获全部异常，转为 SetError() 交由子类 OnError() 按契约安全结算 Promise。
+// 线程 DPI 上下文守卫不在这里挂（回官方，台账 116 第二块）：官方是各工作类的 Execute 自己挂，
+// 不在名单里的工作类不挂；名单与落点见 win 规格 §17.2.2（各自的 ExecuteImpl 第一行）。
 // ============================================================================
 class SafeAsyncWorker : public Napi::AsyncWorker {
  public:
@@ -300,7 +299,6 @@ class SafeAsyncWorker : public Napi::AsyncWorker {
       : Napi::AsyncWorker(env, resourceName) {}
 
   void Execute() final {
-    ScopedDpiAwareness dpiGuard;
     try {
       ExecuteImpl();
     } catch (const winrt::hresult_error& e) {
@@ -315,16 +313,13 @@ class SafeAsyncWorker : public Napi::AsyncWorker {
  protected:
   virtual void ExecuteImpl() = 0;
 
+  // 回官方（台账 116 第二块）：官方全件没有 FormatMessageW，也就是不调 e.message()；两个截图工作类的覆写、
+  // 官方截图工作类的捕获 funclet（0x18009cca8）都只按 e.code() 映射。这里同样只按错误码出文案。
   virtual void OnWinrtError(const winrt::hresult_error& e) {
-    auto msg = e.message();
-    std::string utf8 = Narrow(std::wstring(msg.c_str(), msg.size()));
-    if (utf8.empty()) {
-      char buf[64]{};
-      std::snprintf(buf, sizeof(buf), "winrt::hresult_error 0x%08lx",
-                    static_cast<unsigned long>(static_cast<HRESULT>(e.code())));
-      utf8 = buf;
-    }
-    SetError(utf8);
+    char buf[64]{};
+    std::snprintf(buf, sizeof(buf), "winrt::hresult_error 0x%08lx",
+                  static_cast<unsigned long>(static_cast<HRESULT>(e.code())));
+    SetError(buf);
   }
 };
 
@@ -333,6 +328,10 @@ class SafeAsyncWorker : public Napi::AsyncWorker {
 // ============================================================================
 
 // ax_win_state.cc
+// 官方取进程映像路径有两个函数（回官方，台账 116 第二块；调用点归位见 win 规格 §17.2.3）：
+// ProcessImagePathK32 是按 pid 的 K32GetModuleFileNameExW 版（官方 0x18000cd60，缓冲 260 个 wchar）；
+// QueryProcessImagePath 是 QueryFullProcessImageNameW 版（官方 0x180068fa0，缓冲 32768 个 wchar）。
+std::wstring ProcessImagePathK32(DWORD pid);
 std::wstring QueryProcessImagePath(DWORD pid);
 std::wstring QueryWindowAumid(HWND hwnd);
 RECT GetExtendedWindowRect(HWND hwnd);
@@ -347,7 +346,7 @@ std::string QueryProcessStartTime(DWORD pid);
 // 启动态失败登记：置 g_startup_ok=false 并以官方错误串覆写 g_startup_error（粘滞，不重试）。
 void SetStartupFailure(const wchar_t* error);
 // DPI 启动态：进程级 SetProcessDpiAwarenessContext(-4)（缺则 SetProcessDPIAware 回退）→ 验真 →
-// 线程级回退；结果写入 g_dpi_awareness / g_dpi_per_monitor_v2 / g_dpi_awareness_scope。
+// 线程级回退；结果写入 g_dpi_awareness / g_dpi_per_monitor_v2 / g_dpi_awareness_mode。
 void InitDpiAwareness();
 // 交互会话判定（官方 CheckInteractiveSession 0x180004650）：Session!=0 且线程桌面名为 "default"。
 // 失败时经 error 回传官方错误串；error 可为 nullptr。

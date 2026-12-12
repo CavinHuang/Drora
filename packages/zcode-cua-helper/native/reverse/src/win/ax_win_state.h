@@ -62,7 +62,12 @@ extern IUIAutomation* g_uia;
 // —— DPI 感知启动态缓存（dpiAwarenessInfo 直返） ——
 extern std::atomic<int> g_dpi_awareness;
 extern std::atomic<bool> g_dpi_per_monitor_v2;
-extern std::atomic<const char*> g_dpi_awareness_scope;
+// 模式值（回官方，台账 116 第二块）：对应官方的全局整数（VA 0x1800c5f80，初值 0），只有 InitDpiAwareness 写一次。
+// 0 = none；1 = thread（进程级没走通、线程级可用，ScopedDpiAwareness 要设）；2 = process。
+inline constexpr int kDpiModeNone = 0;
+inline constexpr int kDpiModeThread = 1;
+inline constexpr int kDpiModeProcess = 2;
+extern std::atomic<int> g_dpi_awareness_mode;
 
 // —— 元素引用代次（ref 的 ":generation:<n>" 段） ——
 extern std::atomic<int64_t> g_ref_generation;
@@ -89,7 +94,7 @@ extern std::atomic<uint64_t> g_input_counter_truncated_tag;
 // 原子递增写变更序号并返回新值
 uint64_t MarkMutation();
 
-// 返回模块级唯一 producer_id（"<pid>:<FILETIME>"）
+// 返回 producer_id（"<pid>:<进程创建 FILETIME>"，每次现算，没有模块级缓存）
 std::string GetProducerId();
 
 }  // namespace ax_win

@@ -336,10 +336,15 @@ test("B8 循环对象与自身比较、过深嵌套、Proxy trap、已 detach �
 
 test("B8 ref 归一只认合法格式（第四次独立复核第 1 条）：占位符字面量、缺代次、多一段都不归一，归一记号与任何原始值不等", async () => {
   const { canonical, isLegalRef, refStaticParts, sameReturn } = await parity();
-  // 合法格式：rt 与 ptr（指针带与不带 0x、大小写均可）。
+  // 合法格式：rt 与 ptr（指针带与不带 0x、大小写均可）。运行时 ID 是有符号整数，可以是负数——Windows 虚拟机批次
+  // r120 在真实桌面上取到的回环元素就是 "rt:9756:42-459552-4--1:generation:1"（第一版把它判成不合法）。
+  const negative = "rt:9756:42-459552-4--1:generation:1";
   for (const ref of [
     "rt:12:4-5:generation:1",
     "rt:12:7:generation:1",
+    negative,
+    "rt:12:-1:generation:1",
+    "rt:12:0-0:generation:1",
     "ptr:5:0xABC:generation:1",
     "ptr:5:abcdef:generation:1",
     "ptr:1234:00007FFA1B2C3D4E:generation:3",
@@ -348,9 +353,10 @@ test("B8 ref 归一只认合法格式（第四次独立复核第 1 条）：占�
     assert.ok(refStaticParts(ref), ref);
   }
   assert.deepEqual(refStaticParts("rt:12:4-5:generation:1"), { kind: "rt", pid: "12", ids: "4-5" });
+  assert.deepEqual(refStaticParts(negative), { kind: "rt", pid: "9756", ids: "42-459552-4--1" });
   assert.deepEqual(refStaticParts("ptr:5:0xABC:generation:1"), { kind: "ptr", pid: "5" });
   assert.deepEqual(refStaticParts("ptr:5:DEF:generation:2"), { kind: "ptr", pid: "5" });
-  // 不合法的 ref（含第 1 条的两个占位符字面量）。
+  // 不合法的 ref（含第 1 条的两个占位符字面量）；负号只许出现在每段运行时 ID 的开头，不许悬空、不许出现在 pid 与代次上。
   for (const ref of [
     "rt:12:4-5:generation:<n>",
     "ptr:5:<ptr>:generation:1",
@@ -364,10 +370,24 @@ test("B8 ref 归一只认合法格式（第四次独立复核第 1 条）：占�
     "",
     12,
     null,
+    "rt:12:4-5-:generation:1",
+    "rt:12:4--5-:generation:1",
+    "rt:12:-:generation:1",
+    "rt:12::generation:1",
+    "rt:-12:4:generation:1",
+    "rt:12:4-5:generation:-1",
+    "rt:12:4-5:generation:+1",
+    "rt:12:4_5:generation:1",
+    "rt:12:4--5:extra:generation:1",
+    "rt:12:4-5 :generation:1",
   ]) {
     assert.equal(isLegalRef(ref), false, String(ref));
     assert.equal(refStaticParts(ref), null, String(ref));
   }
+  // 负的运行时 ID 是静态部分：两段 ID 只差一个负号就不等；代次不同仍相等。
+  assert.equal(sameReturn({ ref: negative }, { ref: "rt:9756:42-459552-4--1:generation:9" }), true);
+  assert.equal(sameReturn({ ref: negative }, { ref: "rt:9756:42-459552-4-1:generation:1" }), false);
+  assert.equal(canonical({ ref: negative }), '{"ref":<ref:rt:9756:42-459552-4--1>}');
   // 代次与指针段不参与相等判定；静态部分（pid、ids）参与。
   assert.equal(
     sameReturn({ ref: "rt:12:4-5:generation:1" }, { ref: "rt:12:4-5:generation:9" }),

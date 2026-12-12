@@ -113,7 +113,7 @@ export function sameElementOutcome(orig, rebuilt) {
 // 所以这里不留容差。
 
 // ref 的合法格式只有两种（src/win/ax_win_uia.cc 的 ElementHostKey／ElementToJs）：
-//   "rt:<属主进程 pid>:<运行时 ID：数字，可多段 - 连接>:generation:<n>"；
+//   "rt:<属主进程 pid>:<运行时 ID：有符号整数，可多段 - 连接>:generation:<n>"；
 //   "ptr:<属主进程 pid>:<指针：十六进制（Windows 的 %p 不带 0x，这里兼容 0x 前缀与大小写）>:generation:<n>"。
 // pid 是元素属主进程的，两侧看同一个桌面时相同，不归一；归一的只有结尾的 :generation:<数字> 与 ptr 的指针段。
 // 归一直接做在序列化里：普通对象（原型是 Object.prototype 或 null）上键名为 ref 的自有数据属性、值是合法的 ref
@@ -124,10 +124,14 @@ export function sameElementOutcome(orig, rebuilt) {
 //（或 "ptr:5:<ptr>:generation:1"）时与合法的 "rt:12:4-5:generation:1" 判相等；指针规则还接受任意非冒号字符串。
 // 现在只有匹配合法格式的 ref 才归一；不合法的 ref（含字面量占位符、缺代次、多一段、空串、非字符串）原样参与比较，
 // 并由元素形态断言（SHAPE_CHECKS.element）判 DIFF。
+// 修复原因（2026-12-12，台账 114 第四轮返修，Windows 虚拟机批次 r120）：运行时 ID 是有符号的 int
+//（RuntimeIdKeyOrEmpty 把 SAFEARRAY 里的每个元素读成 int、std::to_string 拼接），可以是负数——真实桌面上回环那个元素的
+// ref 是 "rt:9756:42-459552-4--1:generation:1"。第一版把运行时 ID 写成「非负整数」，官方与我方两侧的回读都被判
+// 「ref 应是合法引用」，第 17 步在真实桌面上两腿都是 2 行 DIFF。现在每一段运行时 ID 允许带负号。
 // 不先重建出一个归一后的值再比较（施工方核查本轮第一版实现时改）：重建要按描述符逐个复制数组与普通对象，复制漏掉的
 // 结构（下标与 length 之外的属性、访问器属性、原型、循环引用的祖先）都会变成「通道送达了却没比到」的差异；
 // 并进序列化之后没有这一层，也就没有这一类漏洞。
-const REF_RT_PATTERN = /^rt:(\d+):(\d+(?:-\d+)*):generation:(\d+)$/;
+const REF_RT_PATTERN = /^rt:(\d+):(-?\d+(?:--?\d+)*):generation:(\d+)$/;
 const REF_PTR_PATTERN = /^ptr:(\d+):(?:0x)?([0-9A-Fa-f]+):generation:(\d+)$/;
 export function isLegalRef(ref) {
   return typeof ref === "string" && (REF_RT_PATTERN.test(ref) || REF_PTR_PATTERN.test(ref));

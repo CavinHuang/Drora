@@ -10,16 +10,21 @@ import process from "node:process";
 import {
   CI_RUNNER_NOISE_PATTERN,
   READ_ONLY_CATALOG_SIZE,
+  describeShape,
+  elementOutcomeKind,
   expectedBoolean,
   fixtureChecks,
   recordCheck,
   reportChecks,
   resolveAddonPaths,
+  sameElementOutcome,
   uipiCatalogKey,
 } from "./parity/win-parity-isolated-results.mjs";
 import { NativeCallError, withNativeWorkers } from "./parity/win-parity-isolated-worker.mjs";
 
-async function compare(origSide, restSide) {
+// 导出只为用例：s1-parity-native-tools 用桩 API 把整套检查逻辑驱动一遍，断言指定行的结局
+//（2026-12-12，台账 114 第二轮返修；此前对这些行只有源码匹配的断言）。
+export async function compare(origSide, restSide) {
   const { api: orig } = origSide;
   const { api: rest } = restSide;
   const results = [];
@@ -191,12 +196,20 @@ async function compare(origSide, restSide) {
   {
     const a = await orig.cursorPoint(),
       b = await rest.cursorPoint();
+    const point = (v) =>
+      v !== null && typeof v === "object" && Number.isFinite(v.x) && Number.isFinite(v.y);
+    // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：CursorPoint 在 GetCursorPos 失败时按官方口径
+    // 返回 null（src/win/ax_win_module.cc）。原先下面直接读 a.x，会话没有可用的光标位置时整个套件以工具自己的
+    // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。两侧都是 null 是环境，明确报出来；不记成通过，
+    // 也不记成跳过。只有一侧不是坐标是两侧行为不一致，由下面的检查判 DIFF。
+    if (a === null && b === null) {
+      throw new Error(
+        "cursorPoint 两侧都未返回坐标：会话没有可用的光标位置（GetCursorPos 失败），能力套件无法执行",
+      );
+    }
     check(
       "cursorPoint",
-      typeof a.x === "number" &&
-        typeof b.x === "number" &&
-        Math.abs(a.x - b.x) <= 80 &&
-        Math.abs(a.y - b.y) <= 80,
+      point(a) && point(b) && Math.abs(a.x - b.x) <= 80 && Math.abs(a.y - b.y) <= 80,
       `orig=${JSON.stringify(a)} rest=${JSON.stringify(b)}`,
     );
   }
@@ -206,42 +219,62 @@ async function compare(origSide, restSide) {
     const [a, b] = await Promise.all([orig.listApplications(), rest.listApplications()]);
     // 修复原因（2026-12-12，台账 114 返修）：ListApplications 在 UIA 未就绪时按官方口径返回 null（非交互会话的
     // 启动态门禁，见 src/win/ax_win_module.cc）。原先下面直接对返回值 flatMap，null 会让整个套件以工具自己的
-    // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。这里明确报出来；null 不记成通过，也不记成跳过。
-    if (!Array.isArray(a) || !Array.isArray(b)) {
+    // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。
+    // 第二轮返修（第二次独立复核查出）分两种情形：两侧都是 null 是环境，明确报错，不记成通过，也不记成跳过；
+    // 只有一侧不是数组是两侧行为不一致，两行都记 DIFF，不再中止。报错与明细只描述形状（describeShape），
+    // 不把应用清单（可执行路径）整个写进日志。
+    if (a === null && b === null) {
       throw new Error(
-        `listApplications 未返回数组（orig=${JSON.stringify(a)} rest=${JSON.stringify(b)}）：` +
-          "UIA 未就绪或会话没有可用桌面，能力套件无法执行",
+        "listApplications 两侧都未返回数组：UIA 未就绪或会话没有可用桌面，能力套件无法执行",
       );
     }
-    const ka = new Set(a.flatMap((x) => Object.keys(x)));
-    const kb = new Set(b.flatMap((x) => Object.keys(x)));
-    check(
-      "listApplications keys",
-      JSON.stringify([...ka].sort()) === JSON.stringify([...kb].sort()),
-      `orig=[${[...ka]}] rest=[${[...kb]}]`,
-    );
-    const pa = new Set(a.map((x) => `${x.pid}:${x.bundle_id}`));
-    const pb = new Set(b.map((x) => `${x.pid}:${x.bundle_id}`));
-    const onlyOrig = [...pa].filter((x) => !pb.has(x));
-    const onlyRest = [...pb].filter((x) => !pa.has(x));
-    // W6 2026-11-15（CI run 43685502935）：orig 与 rest 两次枚举之间，GitHub Actions
-    // 自身的 hosted-compute-agent 辅助进程恰好在其中一侧消失（orig-only=…GitHub\
-    // HostedComputeAgent\hosted-compute-agent），属 runner 环境噪声而非 addon 能力差。
-    // 该检查本意是 API 形态（pid→exe 枚举能力）对齐而非进程清单恒等；对称差集中
-    // exe 路径命中 CI runner 噪声模式的条目予以豁免（豁免项仍打进 detail 日志），
-    // 其余差维持恒等要求，信号不放松。模式常量与输入×输出矩阵共用（win-parity-isolated-results.mjs）。
-    const exemptOrig = onlyOrig.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
-    const exemptRest = onlyRest.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
-    const signalOrig = onlyOrig.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
-    const signalRest = onlyRest.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
-    check(
-      "listApplications pid:exe set",
-      signalOrig.length === 0 && signalRest.length === 0,
-      `orig-only=${signalOrig.length} rest-only=${signalRest.length}` +
-        (exemptOrig.length + exemptRest.length > 0
-          ? ` (exempt ci-runner-noise: orig=${exemptOrig.length} rest=${exemptRest.length})`
-          : ""),
-    );
+    if (!Array.isArray(a) || !Array.isArray(b)) {
+      // 应用列表只报条数，不展开每一行（行里有可执行路径）。
+      const listShape = (rows) =>
+        Array.isArray(rows) ? `数组(${rows.length} 项)` : describeShape(rows);
+      const detail = `orig=${listShape(a)} rest=${listShape(b)}`;
+      record({ name: "listApplications keys", status: "DIFF", detail });
+      record({ name: "listApplications pid:exe set", status: "DIFF", detail });
+    } else {
+      const ka = new Set(a.flatMap((x) => Object.keys(x)));
+      const kb = new Set(b.flatMap((x) => Object.keys(x)));
+      check(
+        "listApplications keys",
+        JSON.stringify([...ka].sort()) === JSON.stringify([...kb].sort()),
+        `orig=[${[...ka]}] rest=[${[...kb]}]`,
+      );
+      const pa = new Set(a.map((x) => `${x.pid}:${x.bundle_id}`));
+      const pb = new Set(b.map((x) => `${x.pid}:${x.bundle_id}`));
+      const onlyOrig = [...pa].filter((x) => !pb.has(x));
+      const onlyRest = [...pb].filter((x) => !pa.has(x));
+      // W6 2026-11-15（CI run 43685502935）：orig 与 rest 两次枚举之间，GitHub Actions
+      // 自身的 hosted-compute-agent 辅助进程恰好在其中一侧消失（orig-only=…GitHub\
+      // HostedComputeAgent\hosted-compute-agent），属 runner 环境噪声而非 addon 能力差。
+      // 该检查本意是 API 形态（pid→exe 枚举能力）对齐而非进程清单恒等；对称差集中
+      // exe 路径命中 CI runner 噪声模式的条目予以豁免（豁免项仍打进 detail 日志），
+      // 其余差维持恒等要求，信号不放松。模式常量与输入×输出矩阵共用（win-parity-isolated-results.mjs）。
+      // 同一个导出在输入×输出矩阵里是严格恒等、不豁免——稳定漏枚举由矩阵拦下（2026-12-12，台账 114 第二轮返修）。
+      const exemptOrig = onlyOrig.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
+      const exemptRest = onlyRest.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
+      const signalOrig = onlyOrig.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
+      const signalRest = onlyRest.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
+      const pids = (entries) => entries.map((entry) => Number(entry.split(":")[0]));
+      // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：这条豁免原先只在判 DIFF 时随 detail 打印，
+      // 放行时日志里看不出来。现在只要有过豁免就单独打一行（只给 PID，不给路径）；判定不变。
+      if (exemptOrig.length + exemptRest.length > 0) {
+        console.log(
+          `note: listApplications 有 runner 进程的单侧进出已豁免：orig 侧多出 pid=[${pids(exemptOrig)}] rest 侧多出 pid=[${pids(exemptRest)}]`,
+        );
+      }
+      check(
+        "listApplications pid:exe set",
+        signalOrig.length === 0 && signalRest.length === 0,
+        `orig-only=[${pids(signalOrig)}] rest-only=[${pids(signalRest)}]` +
+          (exemptOrig.length + exemptRest.length > 0
+            ? ` (exempt ci-runner-noise: orig=[${pids(exemptOrig)}] rest=[${pids(exemptRest)}])`
+            : ""),
+      );
+    }
   }
 
   // listWindows
@@ -332,22 +365,28 @@ async function compare(origSide, restSide) {
     // 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：「结果种类」单独成行——两侧都带 axError 而错误码
     // 不同，原先会落进下面夹具行的 SKIP；而夹具行原先任一侧为空也记 SKIP，CI 按默认模式运行、SKIP 不计退出码，
     // 官方取到元素、我方返回空就能过门。现在只有一侧取不到判 DIFF（见 fixtureChecks）。
+    // 第二轮返修（第二次独立复核查出）：这一行原先按真值取 axError、再把错误码转成字符串比较——缺 ok、错误码类型
+    // 不同、ok 真假不同、null 对 undefined 都会判成同一种结局，随后夹具行记 SKIP、默认门禁放行。现在整体比较
+    //（sameElementOutcome）；夹具行只在结局是元素时才有夹具。
     const [ea, eb] = await Promise.all([orig.elementAtPoint(10, 10), rest.elementAtPoint(10, 10)]);
-    const outcome = (v) => (v == null ? "null" : v.axError ? `axError:${v.axError}` : "element");
     check(
       "elementAtPoint(10,10) outcome",
-      outcome(ea) === outcome(eb),
-      `orig=${outcome(ea)} rest=${outcome(eb)}`,
+      sameElementOutcome(ea, eb),
+      `orig=${describeShape(ea)} rest=${describeShape(eb)}`,
     );
-    fixtureChecks(ea?.axError ? null : ea, eb?.axError ? null : eb, {
-      "elementAtPoint keys": (a, b) =>
-        JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()),
-      "elementAtPoint role": (a, b) => typeof a.role === "string" && a.role === b.role,
-      "elementAtPoint bounds": (a, b) =>
-        a.bounds != null && JSON.stringify(a.bounds) === JSON.stringify(b.bounds),
-      "elementAtPoint ref-format": (a, b) =>
-        [a, b].every((element) => /^rt:\d+:/.test(element.ref ?? "")),
-    }).forEach(record);
+    fixtureChecks(
+      elementOutcomeKind(ea) === "element" ? ea : null,
+      elementOutcomeKind(eb) === "element" ? eb : null,
+      {
+        "elementAtPoint keys": (a, b) =>
+          JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()),
+        "elementAtPoint role": (a, b) => typeof a.role === "string" && a.role === b.role,
+        "elementAtPoint bounds": (a, b) =>
+          a.bounds != null && JSON.stringify(a.bounds) === JSON.stringify(b.bounds),
+        "elementAtPoint ref-format": (a, b) =>
+          [a, b].every((element) => /^rt:\d+:/.test(element.ref ?? "")),
+      },
+    ).forEach(record);
   }
 
   // —— 5. 剪贴板 round-trip(备份/恢复)——

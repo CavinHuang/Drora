@@ -7,11 +7,15 @@ import process from "node:process";
 import { isDeepStrictEqual, promisify } from "node:util";
 import {
   CI_RUNNER_NOISE_PATTERN,
+  describeShape,
   resolveAddonPaths,
   workerLaunch,
 } from "./parity/win-parity-isolated-results.mjs";
 
 const runFile = promisify(execFile);
+// 明细里的列表直接拼成「[a, b, c, d, e, …共 N 项]」，不走 JSON。
+const clip = (list) =>
+  `[${(list.length > 5 ? [...list.slice(0, 5), `…共 ${list.length} 项`] : list).join(", ")}]`;
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const keys = (v) => Object.keys(v).sort();
 const id = (v) => Number.isSafeInteger(v) && v > 0;
@@ -91,16 +95,15 @@ function compareWindowLists(a, b) {
   });
 }
 
-// 应用列表的投影：[pid, bundle_id, aumid, 键集合]，排序后比较。
-// 修复原因（2026-12-12，台账 114 返修）：两个探针是串行跑的两个进程，CI runner 自身的辅助进程会在两次枚举之间
-// 进出（能力套件的源码里记着这类事故，run 43685502935），原先这里要求投影完全相等，会把 runner 进程的进出判成
-// DIFF。runner 噪声条目（CI_RUNNER_NOISE_PATTERN，按可执行路径匹配，与能力套件同一条常量）先从两侧摘掉再比；
-// 其余条目维持恒等要求，信号不放松。
+// 应用列表的投影：[pid, bundle_id, aumid, 键集合]，排序后严格比较，不设豁免。
+// 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：上一轮返修为了抗 runner 进出，把命中
+// CI_RUNNER_NOISE_PATTERN 的条目从两侧都摘掉再比——我方漏枚举某个 runner 进程、同一 runner 进程的字段被改、
+// runneradmin 目录下的普通程序被漏掉，都会判成相等（那条模式还匹配整个 runneradmin 账户目录）。
+// 可归因的偶发误红优于假绿：runner 自身的辅助进程在两次串行探测之间进出时这里判 DIFF，明细把多出的条目标成
+// runner 进程（cellDiffDetail），重跑作业即可。能力套件（parity-native.mjs）对同一个导出保留 W6 的单侧豁免，
+// 稳定漏枚举由这里的严格比较拦下——两步在同一个作业里先后执行。
 const appProjection = (rows) =>
-  rows
-    .filter((v) => !CI_RUNNER_NOISE_PATTERN.test(String(v.bundle_id ?? "")))
-    .map((v) => JSON.stringify([v.pid, v.bundle_id, v.aumid, keys(v)]))
-    .sort();
+  rows.map((v) => JSON.stringify([v.pid, v.bundle_id, v.aumid, keys(v)])).sort();
 
 function compareAppLists(a, b) {
   if (a === null || b === null) return a === b; // 非交互会话启动态门禁。
@@ -175,9 +178,12 @@ export function compareMatrixCell(fn, orig, rebuilt) {
   }
 }
 
-// DIFF 行的明细，只为归因服务，不参与判定：应用列表给出两侧各自多出的条目，其它格给出两侧原值。
+// DIFF 行的明细，只为归因服务，不参与判定：应用列表给出两侧各自多出的条目，其它格给出两侧返回值的形状。
 // 修复原因（2026-12-12，台账 114 返修）：原先只打印「DIFF <导出><实参>」，会话没有可用桌面时两侧 cursorPoint
 // 都是 null 这类环境问题，看上去和 addon 不一致是同一种红。
+// 第二轮返修（第二次独立复核查出）：明细原先复述原值的前 160 个字符，会把剪贴板文本、元素值、窗口标题、可执行路径
+// 写进 CI 日志；现在只描述形状（describeShape），应用列表只给 PID。应用列表里有不是应用条目的元素（如 [null]）时
+// 明细写明哪一侧有几项，不再抛异常遮住原差异与汇总。
 function cellDiffDetail(fn, orig, rebuilt) {
   if (![orig, rebuilt].every((cell) => object(cell) && typeof cell.value === "string")) return "";
   let a;
@@ -188,33 +194,43 @@ function cellDiffDetail(fn, orig, rebuilt) {
   } catch {
     return "原值不是合法 JSON";
   }
-  // 明细里的列表直接拼成「[a, b, …共 N 项]」，不走 JSON（路径里的反斜杠会被翻倍，不好读）。
-  const clip = (list) =>
-    `[${(list.length > 5 ? [...list.slice(0, 5), `…共 ${list.length} 项`] : list).join(", ")}]`;
-  if (fn === "listApplications" && Array.isArray(a) && Array.isArray(b)) {
+  if (fn === "listApplications") {
+    const bad = (rows) => (Array.isArray(rows) ? rows.filter((v) => !app(v)).length : -1);
+    if (bad(a) !== 0 || bad(b) !== 0) {
+      const note = (rows) => {
+        const count = bad(rows);
+        return count < 0 ? describeShape(rows) : `${rows.length} 项里有 ${count} 项不是应用条目`;
+      };
+      return `官方：${note(a)}；我方：${note(b)}`;
+    }
     const pa = appProjection(a);
     const pb = appProjection(b);
     const inB = new Set(pb);
     const inA = new Set(pa);
-    // 投影是排序比较用的 JSON 串，明细里还原成「pid:可执行路径」。同一个进程两侧行字段不同时，它会同时出现在
-    // 两侧的「多出」里，单独点明。
-    const readable = (projection) =>
-      projection.map((x) => {
-        const [pid, bundleId] = JSON.parse(x);
-        return `${pid}:${bundleId}`;
-      });
-    const onlyOrig = readable(pa.filter((x) => !inB.has(x)));
-    const onlyRebuilt = readable(pb.filter((x) => !inA.has(x)));
-    const inOrig = new Set(onlyOrig);
-    const fieldDiff = [...new Set(onlyRebuilt.filter((key) => inOrig.has(key)))];
+    // 投影是排序比较用的 JSON 串；明细里只取 PID，并标出是不是 CI runner 自身的进程。可执行路径不进日志。
+    const pidOf = (projection) => JSON.parse(projection)[0];
+    const isRunner = (projection) =>
+      CI_RUNNER_NOISE_PATTERN.test(String(JSON.parse(projection)[1] ?? ""));
+    const label = (projection) =>
+      isRunner(projection) ? `${pidOf(projection)}（runner 进程）` : String(pidOf(projection));
+    const onlyOrig = pa.filter((x) => !inB.has(x));
+    const onlyRebuilt = pb.filter((x) => !inA.has(x));
+    // 同一个 PID 同时出现在两侧的「多出」里＝这个进程两侧行字段不同，不是进程进出。
+    const inOrig = new Set(onlyOrig.map(pidOf));
+    const fieldDiff = onlyRebuilt.filter((x) => inOrig.has(pidOf(x))).map(pidOf);
+    // 多出的全是 runner 进程时，多半是两次探测之间的进出；判定不变，只是给重跑的人一个提示。
+    const runnerOnly = onlyOrig.every(isRunner) && onlyRebuilt.every(isRunner);
     return (
-      `仅官方=${clip(onlyOrig)} 仅我方=${clip(onlyRebuilt)}` +
+      `仅官方=${clip(onlyOrig.map(label))} 仅我方=${clip(onlyRebuilt.map(label))}` +
       (fieldDiff.length ? `；同一进程两侧行字段不同=${clip(fieldDiff)}` : "") +
-      "（已去掉 runner 噪声）"
+      "（严格恒等，不豁免" +
+      (runnerOnly && onlyOrig.length + onlyRebuilt.length > 0
+        ? "；多出的只有 runner 进程，可能是两次探测之间的进出，重跑确认"
+        : "") +
+      "）"
     );
   }
-  const brief = (value) => (value.length > 160 ? `${value.slice(0, 160)}…` : value);
-  return `orig=${brief(orig.value)} rest=${brief(rebuilt.value)}`;
+  return `orig=${describeShape(a)} rest=${describeShape(b)}`;
 }
 
 export function compareMatrixReports(orig, rebuilt, catalog) {

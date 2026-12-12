@@ -54,7 +54,7 @@ const execFileAsync = promisify(execFile);
 // 纯属 setInterval 相位）。用例门口的同步读保留（两例之间，不影响计时）。
 // run 是执行命令的异步函数，默认 execFile；空闲时钟监视器不传。留出注入口是为了用例：要验证的是「读进行期间事件
 // 循环不被堵」，靠真实 ioreg 的耗时来验只在读足够慢时才有分辨力（2026-12-12，台账 114 返修，用例见
-// parity-idle-watch.test.mjs）。
+// parity-idle-watch.test.mjs；注入口不覆盖默认执行器，默认执行器另有不靠耗时的用例——台账 114 第二轮返修）。
 export async function hidIdleSecAsync(run = execFileAsync) {
   try {
     const { stdout } = await run("ioreg", ["-c", "IOHIDSystem"], { timeout: 3000, encoding: "utf8", killSignal: "SIGKILL" });

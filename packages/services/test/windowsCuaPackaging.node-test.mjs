@@ -169,7 +169,10 @@ test("Windows packaging defaults to the retained Helper rather than the SDK", as
   const sourceRoot = await resolveWindowsCuaHelperSourceRoot({
     servicesPackageRoot: join(WORKSPACE, "packages/services"),
   });
-  assert.equal(sourceRoot, RUNTIME);
+  // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：解析器返回的是 realpath()（物理路径），这里原先
+  // 拿它和 join() 得到的原拼写逐字比较；checkout 经 junction、短目录名或大小写别名访问时，同一个目录会有两种拼写。
+  // 两侧都取物理路径，比的是「是不是同一个目录」。
+  assert.equal(sourceRoot, await realpath(RUNTIME));
 });
 
 test("retained Windows Helper stages into an install tree accepted by the actual Host resolver", async () => {
@@ -586,7 +589,8 @@ test("an explicit SDK without a Windows runtime contract cannot fall back to ret
     devRoot: RUNTIME,
     servicesPackageRoot: join(WORKSPACE, "packages/services"),
   });
-  assert.equal(sourceRoot, sdkRoot);
+  // 同上（台账 114 第二轮返修）：两侧都取物理路径。
+  assert.equal(sourceRoot, await realpath(sdkRoot));
   await assert.rejects(
     prepareWindowsCuaHelperAssets({
       sourceRoot,

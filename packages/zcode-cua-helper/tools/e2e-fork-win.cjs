@@ -40,6 +40,7 @@ const {
   recordHelperControl,
   shutdownHelper,
   watchHelperExit,
+  assertListApplicationsSessionContract,
 } = require("../native/reverse/parity/win-parity-isolated-helper.cjs");
 // 官方 fail-closed 文案前缀（src/broker/server/electronNativeBackendTypes.ts FAIL_CLOSED_REASON 的起首句）。
 const FAIL_CLOSED_REASON_PREFIX =
@@ -171,8 +172,12 @@ async function main() {
     // 还原自官方 0.6.5 win32 entry），此时 list_applications 必然以 FAIL_CLOSED_REASON 拒绝；hosted
     // CI runner 与 SYSTEM 服务态均属此类。工具冒烟按会话形态分流：交互桌面必须返回应用数组，
     // 非交互必须以官方 fail-closed 文案拒绝（不得伪造空树），探测失败则按交互口径从严。
+    // 2026-12-12（台账 114 第二轮返修，第二次独立复核查出）：另一半契约原先没有落地——探测明确是 non-interactive
+    // 而 list_applications 没有抛异常、返回了数组时，下面照样按「N 个应用」通过。会话契约收进
+    // assertListApplicationsSessionContract（纯函数，有用例）；调用只要没抛异常，返回值就必须过它。
     const interactive = probeInteractiveSession(command, addonPath);
     let apps;
+    let failClosed = false;
     try {
       apps = await broker.callBrokerMethod({
         socketPath: pipe,
@@ -184,15 +189,17 @@ async function main() {
       const message = String(error && error.message ? error.message : error);
       if (interactive === false && message.includes(FAIL_CLOSED_REASON_PREFIX)) {
         step("tool-smoke: list_applications → 非交互会话按官方语义 fail-closed ✓");
-        apps = undefined;
+        failClosed = true;
       } else {
         throw error;
       }
     }
-    if (apps !== undefined) {
-      if (!Array.isArray(apps))
-        throw new Error(`list_applications 未返回数组：${JSON.stringify(apps).slice(0, 120)}`);
-      step(`tool-smoke: list_applications → ${apps.length} 个应用`);
+    // 只有「非交互会话且以官方文案拒绝」这一种情形不查返回值。标记用显式的布尔量，不用 apps === undefined：
+    // 调用没抛异常却返回 undefined 时，后者会把契约整个跳过。
+    if (!failClosed) {
+      step(
+        `tool-smoke: list_applications → ${assertListApplicationsSessionContract(interactive, apps)} 个应用`,
+      );
     }
 
     // 等待发送回调和自然退出，避免把断开 IPC 或清理时 kill 记成退出成功。

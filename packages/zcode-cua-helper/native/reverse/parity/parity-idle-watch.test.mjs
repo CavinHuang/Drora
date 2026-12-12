@@ -211,23 +211,37 @@ test("hidIdleSecAsync：读进行期间事件循环不被堵（注入一个挂�
   // 读失败（没有 ioreg 的平台上 execFile 启动失败走的就是这条路径）→ NaN，即 fail-closed 的输入
   assert.ok(Number.isNaN(await hidIdleSecAsync(() => Promise.reject(new Error("spawn ioreg ENOENT")))));
 });
-test("hidIdleSecAsync：真实 ioreg 读进行期间 5ms 定时器先于读返回（只在 macOS 跑真读；其它平台、ioreg 不足 6ms 的机器显式跳过）", async (ctx) => {
+test("hidIdleSecAsync：默认执行器的读不在调用内同步完成（读的落定晚于同一同步段里排队的微任务；两个平台都执行，不靠耗时）", async () => {
+  // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：上一条注入用例只证明注入的 Promise 挂起时事件循环
+  // 能运转，不覆盖默认执行器——把实现换成同步读、同时保留注入口，它照样通过。这里不注入，让默认执行器真的去读：
+  // macOS 上读真实 ioreg，没有 ioreg 的平台上走异步的启动失败。结论只取决于事件循环的语义：
+  //   同步实现（execFileSync 包在 async 函数里）在调用返回时 Promise 已经落定，它的回调排在 marker 之前；
+  //   异步实现要等事件循环往下走才会落定，marker 先。
+  const seq = [];
+  const read = hidIdleSecAsync().then(
+    () => seq.push("settled"),
+    () => seq.push("settled"),
+  );
+  await Promise.resolve().then(() => seq.push("marker"));
+  await read;
+  assert.equal(seq[0], "marker", `读在调用内就落定了（${seq.join(" → ")}）：默认执行器是同步的，会堵住事件循环`);
+  assert.equal(seq.length, 2, `读没有落定（${seq.join(" → ")}）`);
+});
+test("hidIdleSecAsync：真实 ioreg 读在途时事件循环照常运转（setImmediate 先于读返回；只在 macOS 跑，其它平台显式跳过）", async (ctx) => {
   if (process.platform !== "darwin") {
-    ctx.skip(`没有 ioreg 的平台（当前 ${process.platform}）不跑真读时序断言；事件循环不被堵的性质由上一条注入用例覆盖`);
+    ctx.skip(`没有 ioreg 的平台（当前 ${process.platform}）不跑真读时序断言；默认执行器不堵事件循环由上一条用例覆盖`);
     return;
   }
-  const t0 = Date.now();
-  await hidIdleSecAsync();
-  if (Date.now() - t0 < 6) {
-    // 修复原因（2026-12-12，台账 114 返修）：原先这里直接 return，Node 计为通过而下面的断言没执行。显式跳过，计入覆盖缺口。
-    ctx.skip("本机 ioreg 读耗不足 6ms，5ms 定时器没有分辨力");
-    return;
-  }
-  const order = [];
-  const read = hidIdleSecAsync().then(() => order.push("read"));
-  const timer = new Promise((r) => setTimeout(() => { order.push("timer"); r(); }, 5));
-  await Promise.all([read, timer]);
-  assert.deepEqual(order, ["timer", "read"]);
+  // 修复原因（2026-12-12，台账 114 第一轮与第二轮返修）：更早的版本用 5ms 定时器，读不到 6ms 就直接 return（Node 计为
+  // 通过、断言没执行）。第一轮改成显式跳过；第二次独立复核指出仍有速度误红——以「第一次读够慢」决定要不要断言，
+  // 第一次读慢、第二次读快时照样会红。改比 setImmediate 与读返回的先后：有 immediate 在身时 Node 不会停在 poll 阶段，
+  // 真实子进程要到后面几轮才会结束；只有子进程在事件循环第一次走到 check 阶段之前就结束（亚毫秒级）次序才反过来，
+  // ioreg 远在其上。这条断言只在 macOS 有意义：命令不存在时启动失败落定得比 immediate 早。
+  const seq = [];
+  const read = hidIdleSecAsync().finally(() => seq.push("read"));
+  const immediate = new Promise((r) => setImmediate(() => { seq.push("immediate"); r(); }));
+  await Promise.all([read, immediate]);
+  assert.deepEqual(seq, ["immediate", "read"]);
 });
 
 // ---- 第三版守卫（2026-11-26 下午）：前台层己方全局投输入掩护了空闲时钟，改用 tap 直接证据 ----

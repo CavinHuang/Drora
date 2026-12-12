@@ -78,4 +78,32 @@ async function shutdownHelper(child, lifecycle, timeoutMs) {
   }
 }
 
-module.exports = { recordHelperControl, shutdownEvidence, watchHelperExit, shutdownHelper };
+// list_applications 的会话契约（官方语义：非交互会话 fail-closed 拒绝，不得伪造应用列表）。
+// 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：e2e-fork-win.cjs 原先只在 list_applications 抛异常的
+// 分支里核对「非交互必须以官方文案拒绝」；探测明确是 non-interactive、Helper 却返回了应用数组时，照样能走到 pass:true。
+// interactive：探测结果 true／false；null＝探测失败（调用方按交互口径从严）。apps：调用没有抛异常时的返回值。
+// 契约不成立时抛错；成立时返回应用条数。错误信息只描述形状，不复述应用清单。
+function assertListApplicationsSessionContract(interactive, apps) {
+  if (interactive === false) {
+    const shape = Array.isArray(apps)
+      ? `长度 ${apps.length} 的数组`
+      : apps === null
+        ? "null"
+        : typeof apps;
+    throw new Error(
+      `非交互会话的 list_applications 必须按官方语义 fail-closed 拒绝，实际返回了${shape}`,
+    );
+  }
+  if (!Array.isArray(apps)) {
+    throw new Error(`list_applications 未返回数组：${apps === null ? "null" : typeof apps}`);
+  }
+  return apps.length;
+}
+
+module.exports = {
+  recordHelperControl,
+  shutdownEvidence,
+  watchHelperExit,
+  shutdownHelper,
+  assertListApplicationsSessionContract,
+};

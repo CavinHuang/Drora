@@ -107,11 +107,19 @@ function trySymlinkSync(target, path) {
   }
 }
 
-test("符号链接夹具：只有宿主限制才算「建不了」，夹具自身的错误必须抛出", () => {
+test("符号链接夹具：只有宿主限制才算「建不了」，夹具自身的错误与归因不明的错误码必须抛出", () => {
   const withCode = (code) => Object.assign(new Error("symlink failed"), { code });
-  for (const code of ["EPERM", "EACCES", "ENOTSUP", "UNKNOWN"])
-    assert.equal(isSymlinkHostLimit(withCode(code)), true, code);
-  for (const error of [withCode("ENOENT"), withCode("EEXIST"), new Error("symlink failed"), undefined, null])
+  for (const code of ["EPERM", "EACCES", "ENOTSUP"]) assert.equal(isSymlinkHostLimit(withCode(code)), true, code);
+  // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：UNKNOWN 是 libuv 没有映射的 Windows 错误码，
+  // 上一轮把它算作宿主限制，归因过强——夹具遇到没见过的错误也会静默跳过。
+  for (const error of [
+    withCode("UNKNOWN"),
+    withCode("ENOENT"),
+    withCode("EEXIST"),
+    new Error("symlink failed"),
+    undefined,
+    null,
+  ])
     assert.equal(isSymlinkHostLimit(error), false, String(error));
 });
 

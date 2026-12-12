@@ -3155,9 +3155,41 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 
 ### 第一块的 CI 结果补记——返修后的复核、推送与它自己的 CI（2026-12-13）
 
-- **返修后的复核与推送**：上一条返修落在提交 `72aa2d071`（只改台账）。第四次只读复核（`review/review-116-4.json`）判「通过」——0 blocking／0 should-fix／1 minor／0 suggestion。minor 是「红的那个作业」一条里的「其间与之后仍然报 chmod ENOENT」：日志里 chmod 错都出现在重装 Done 之前，重装结束之后没有再报，「与之后」没有依据（上一次返修时写多了），本次去掉。复核通过后推送（03:16:04）；提交后检查 `unify/post28` 全过，各项数字与 post27、post26 逐项相同。
+- **返修后的复核与推送**：上一条返修落在提交 `72aa2d071`（只改台账）。第四次只读复核（`review/review-116-4.json`）判「通过」——0 blocking／0 should-fix／1 minor／0 suggestion。minor 是「红的那个作业」一条里的「其间与之后仍然报 chmod ENOENT」：日志里 chmod 错都出现在重装 Done 之前，重装结束之后没有再报，「与之后」没有依据（上一次返修时写多了），本次去掉。复核通过后推送（03:16:04）；提交后检查 `unify/post28` 全过，检查结果的各项数字与 post27、post26 逐项相同（耗时与时间戳除外）。
 - **推送后的 CI**（运行 `49015050027`，attempt 1；留档 `unify/ci-runs-72aa2d071/`，带 `README.txt`）：整次 **success**（运行记录的更新时间 03:32:34）——9 个作业全部 success。**5 个 CUA 作业全部 success**。
   - 上一次红的 `Desktop bundles (macos-latest)`（作业 150763063446）这次 success：第 6 步 Install dependencies 没有触发 `--force` 重装（整份日志里 `using --force` 0 次、accessSync ENOENT 0 次），整份日志 `##[error]` 0 行。上一次的缺件没有复现——按现有证据是那一次 runner 上安装结果的偶发状态，与提交无关。仍然没有重跑、没有加固。
-  - 与这一块有关的事实（`s2a-ci-facts.py` 第三版从日志里重新取数，输出 `ci-facts.txt`；与上一次运行的 `ci-facts.txt` 的差异只在于作业 id、日志行数、一个用例的耗时与 macOS 作业那一条的结论，存 `ci-facts.diff-vs-e3b25f40f.txt`）：x64 作业第 9 步 0 Warning(s)／0 Error(s)、`PE Machine verified: 0x8664`、`/D NAPI_VERSION=7`、link 的 `/OUT:` 是 `…\build\Release\ax_native.node`；第 10、11 步 `--strict` 各 21／21；第 14 步「导出面：97 项（预期 97） 一致」「源码 native.* 调用点：128 个名字，全部可解析」；第 15 步 `ℹ tests 293｜pass 284｜fail 0｜skipped 9` 与 37／37；第 17 步 52 MATCH／0 DIFF／0 SKIP；第 18 步 123 格、结构差异 0；两次 fork E2E 自然退出 0。arm64 作业 0 警告 0 错误、`0xaa64`、`NAPI_VERSION=7`、link `ax_native.node`、`--strict` 21／21×2、第 14 步起 skipped。runner 上的 MSVC 工具集目录仍是 14.44.35207、SDK 10.0.26100.0。
+  - 与这一块有关的事实（`s2a-ci-facts.py` 第三版从日志里重新取数，输出 `ci-facts.txt`；与上一次运行的 `ci-facts.txt` 的差异只在于作业 id、各日志的行数、一个用例的耗时、macOS 作业那一条的结论、提交号那一行的取法（第二版从 `jobs.txt` 找、第三版从 `run.json` 取）与末尾新增的一行「其余作业的日志」，存 `ci-facts.diff-vs-e3b25f40f.txt`）：x64 作业第 9 步 0 Warning(s)／0 Error(s)、`PE Machine verified: 0x8664`、`/D NAPI_VERSION=7`、link 的 `/OUT:` 是 `…\build\Release\ax_native.node`；第 10、11 步 `--strict` 各 21／21；第 14 步「导出面：97 项（预期 97） 一致」「源码 native.* 调用点：128 个名字，全部可解析」；第 15 步 `ℹ tests 293｜pass 284｜fail 0｜skipped 9` 与 37／37；第 17 步 52 MATCH／0 DIFF／0 SKIP；第 18 步 123 格、结构差异 0；两次 fork E2E 自然退出 0。arm64 作业 0 警告 0 错误、`0xaa64`、`NAPI_VERSION=7`、link `ax_native.node`、`--strict` 21／21×2、第 14 步起 skipped。runner 上的 MSVC 工具集目录仍是 14.44.35207、SDK 10.0.26100.0。
   - 取数脚本第二版末尾写死了上一次失败作业的日志文件名，对着新留档跑到最后一段时报文件不存在（半截输出改名留档为 `ci-facts.txt.v2-crashed-on-hardcoded-failed-job-log`）；第三版改成统计 `logs/` 下其余全部日志，重跑得到完整输出。
   - 仍然没有证据的：同上一条（arm64 的运行时；hosted runner 上现编件的字节与 VM 现编件是否相同；`align-4.2.0` 在 runner 上的结果）。
+
+- **本补记的复核与它自己的 CI**：第五次只读复核（`review/review-116-5.json`）判「通过」——0 blocking／0 should-fix／1 minor／1 suggestion，都是措辞：`ci-facts.txt` 的差异里漏说了「提交号那一行的取法」与末尾新增的一行（已在上面的句子里补上）；「各项数字逐项相同」应为「检查结果的各项数字」（已改）。复核通过后推送（03:42:09），提交后检查 `unify/post29` 全过。这个提交只改台账，它的 CI 结果记在施工记录里，不再往台账里追加（否则每补记一次就再触发一次）。
+
+### 第二块（`D-10` 第 ① 项）的登记（2026-12-13；施工之前，结果另记）
+
+- **范围**：Windows 原生源码里造成 7 项导入差集的写法，全部回官方。口径、逐项的原版证据与验收办法写在 win 规格 §17.2（`specs/win32-cua-4.0.0-native-alignment.md`）。依据是用户 2026-12-10 的裁定（台账 115：`D-10` 回官方）。入库件在换装（S4）之前不变。
+- **撤回的分歧**（都是我方复原时自己选的写法，以前没有登记过；调查记录与反汇编留档在 `out/cua-native-alignment/s2a-prep/`，不入库）：
+  1. 线程 DPI 上下文动态解析、模式值存成字串指针、守卫挂在基类上对全部工作类生效 → 官方是静态导入、整数模式值、守卫落在 22 个工作类、5 个线程体与两个同步导出上。
+  2. 进程映像路径只有 `QueryFullProcessImageNameW` 一种写法（源码注释写的是「不依赖 psapi 的 K32GetModuleFileNameExW」）→ 官方有两种，14 处调用点按所在导出归位（11 处改 K32 版）。
+  3. `SysAllocStringLen`、`SafeArrayGetElement`、`VariantInit`、`CreateOrConditionFromNativeArray` → 官方的 `SysAllocString`、`SafeArrayAccessData`＋`SafeArrayUnaccessData`、内联清零、`SafeArrayCreateVector`＋`SafeArrayPutElement`＋`CreateOrConditionFromArray`。
+  4. 5 处 `std::call_once` → 官方：DWM 用函数内静态量，`GetDpiForMonitor` 每次现取，DPI 在初始化里解析，`producer_id` 每次现算（值也从「首次调用时刻」改成「进程创建 FILETIME」）。
+  5. 基类默认的 `OnWinrtError` 调 `e.message()` → 只按错误码出文案。
+  6. Windows 目标没有定义 `UNICODE`（node-gyp 的延迟加载钩子因此用 `GetModuleHandleA`）→ 加 `UNICODE`、`_UNICODE`。
+- **原版证据**（文件 `packages/zcode-cua-helper/native/reverse/baseline/official-4.2.0-win-x64.node`；「VA → 文件字节偏移」；片段与指令级的内容见规格 §17.2 与调查记录）：
+
+  | 官方在做什么 | VA → 文件字节偏移 |
+  | --- | --- |
+  | DPI 守卫的构造函数（模式值等于 1 才设） | `0x180004200` → `0x3600` |
+  | 初始化里的 DPI 探测；线程级那次静态调用 | `0x180048098` → `0x47498`；`0x18004812c` → `0x4752c` |
+  | `dpiAwarenessInfo` 把模式值翻成字串 | `0x180004d7a` → `0x417a` |
+  | 按 pid 的映像路径（K32）与其导入调用；按句柄的（`QueryFullProcessImageNameW`）与其导入调用 | `0x18000cd60` → `0xc160`，`0x18000ce05` → `0xc205`；`0x180068fa0` → `0x683a0`，`0x1800690c4` → `0x684c4` |
+  | 写值时的 `SysAllocString` | `0x180011200` → `0x10600`，`0x180011353` → `0x10753` |
+  | 读运行时 ID 时的 `SafeArrayAccessData`／`UnaccessData` | `0x18000e977` → `0xdd77`，`0x18000e9f7` → `0xddf7` |
+  | 命中测试：`CreatePropertyCondition`、`SafeArrayCreateVector`、`SafeArrayPutElement`、`CreateOrConditionFromArray`、`SafeArrayDestroy` | `0x18002fa12` → `0x2ee12`，`0x18002fa4d` → `0x2ee4d`，`0x18002fa90` → `0x2ee90`，`0x18002fadf` → `0x2eedf`，`0x18002fcb0` → `0x2f0b0` |
+  | DWM 的函数内静态量（`LoadLibraryW`、`GetProcAddress`） | `0x18000d491` → `0xc891`，`0x18000d4c8` → `0xc8c8`，`0x18000d518` → `0xc918` |
+  | `displays` 里每次现取 `GetDpiForMonitor`（`LoadLibraryW`、`GetProcAddress`、`FreeLibrary`） | `0x18001db74` → `0x1cf74`，`0x18001db8c` → `0x1cf8c`，`0x18001dbb7` → `0x1cfb7` |
+  | 延迟加载钩子 `GetModuleHandleW(L"libnode.dll")` | `0x180001a20` → `0xe20`，`0x180001a27` → `0xe27` |
+  | `producer_id` 每次现算 | `0x18000b5b0` → `0xa9b0` |
+  | 字串：`L"libnode.dll"`、9 个控件类型的前 8 个、`L"dwmapi.dll"`、`"DwmGetWindowAttribute"`、`L"Shcore.dll"`、`"GetDpiForMonitor"`、`"process"`／`"thread"`／`"none"` | `0x1800aba38` → `0xaa038`，`0x1800aff30` → `0xae530`，`0x1800ac560` → `0xaab60`，`0x1800ac578` → `0xaab78`，`0x1800acb00` → `0xab100`，`0x1800acb18` → `0xab118`，`0x1800abf00`／`0x1800abf08`／`0x1800abf10` → `0xaa500`／`0xaa508`／`0xaa510` |
+
+- **验收**：按规格 §17.2.7 的五条（源码口径的回归用例与逐条变异检查；两架构现编件在 `align-4.2.0` 下 37／37 且导入差集为空；守卫的调用面按导出核对；现编件上的运行时批次与四个针对性探针；CI 现编轨切到 `--stage=align-4.2.0`）。结果另记，本条不预支。
+- **仍然没有证据的**：arm64 的函数级对照（`.pdata` 多段的问题没有解决）；官方截图工作类状态码 1／2／3 的文案这一遍没有重新对着二进制核。

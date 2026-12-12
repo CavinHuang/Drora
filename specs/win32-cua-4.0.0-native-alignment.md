@@ -1578,7 +1578,95 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 
 - `oleaut32.dll` 序号的名字（虚拟机里对系统自带的 `oleaut32.dll` 跑 `dumpbin /EXPORTS` 得到；留档 `out/cua-native-alignment/e2e-evidence/S2a/pe/oleaut32-ordinals.txt`）：官方独有的 5 个是 `SysAllocString`（2）、`SafeArrayAccessData`（23）、`SafeArrayUnaccessData`（24）、`SafeArrayPutElement`（26）、`SafeArrayCreateVector`（411）；我方独有的 3 个是 `SysAllocStringLen`（4）、`VariantInit`（8）、`SafeArrayGetElement`（25）。也就是说官方在「造 SAFEARRAY、往里放元素」，我方在「读 SAFEARRAY 的元素」——这是源码用法上的差，要对照官方反汇编定位调用点，不是链接选项能补的。
 - 其余 9 个 DLL 的常规导入两侧逐项相同；`node.exe` 的延迟导入两侧相同（门禁的 `align.delay-import-exact`）。
-- 口径与验收在逐项定位之后补写，施工之前不预支。
+#### 17.2.1 逐项定位（2026-12-13，只读调查）
+
+调查记录、引用点与反汇编留档在 `out/cua-native-alignment/s2a-prep/`（不入库；`findings-s2b.md` 第三版为准，`findings-s2b.v1-wrong-export-map.md` 是作废的第一版）。下文的地址都是官方 4.2.0 x64 件（`native/reverse/baseline/official-4.2.0-win-x64.node`）的 VA；对应的文件字节偏移记在台账 116 第二块里。导入差集在两个架构上逐字相同；函数级的对照只做了 x64——arm64 件的 `.pdata` 把函数切成多段，按函数归属的统计还没法做，本节对 arm64 只要求导入表对齐、现编能过门禁。
+
+#### 17.2.2 `A`：`user32!SetThreadDpiAwarenessContext`（官方独有）
+
+1. **官方怎么做**：
+    - 静态导入（IAT 槽 `0x18009f6b0`）。初始化函数里（`0x180048098`–`0x18004817c`）：`GetModuleHandleW(L"user32.dll")` → `GetProcAddress(…, "SetProcessDpiAwarenessContext")` → 取得到就调它 `(-4)`，返回 1 时读回线程上下文验真，验真为真记模式 2、否则 0；取不到函数（或取不到 user32）先调 `SetProcessDPIAware()`；进程级这一路没走通时，**静态调用** `SetThreadDpiAwarenessContext(-4)`（`0x18004812c`）再读回验真，真则模式 1、否则 0。模式值是一个全局整数（`0x1800c5f80`，初值 0），只有这一个写入点。`dpiAwarenessInfo`（`0x180004d7a`）把它翻译成字串：1 → `"thread"`、2 → `"process"`、其余 → `"none"`。
+    - 守卫（`0x180004200`）：模式值等于 1 才 `SetThreadDpiAwarenessContext(-4)` 并保存返回值，不等于 1 就把保存值置空；退出时保存值非空才还原。
+    - 守卫落点（共 31 个函数）：22 个异步工作类的 `Execute` 各一对（进入设、退出还原）；5 个把活放到另一个线程上跑的 UIA 工作类（`SetValueReadback`、`ElementValueRead`、`AccelInvoke`、`PatternCall`、`HitTestInvoke`），那个线程的入口各带一份；同步导出 `screenCaptureProbeWindows`（`0x228c0`）一对；`enumerateSurfacesForFrame`（`0x240e0`）只在参数与目标窗校验通过之后挂一份（外联构造函数 `0x4200` 在 `0x1800242af` 被调用）；初始化函数里那一次探测调用。`listWindows`（`0x22520`）没有守卫。
+    - 22 个工作类与导出：`readClipboardTextAsync`、`writeClipboardTextAsync`、`pasteboardBeginProvidedPaste`、`pasteboardAwaitProvidedRead`、`pasteboardFinishProvidedPaste`、`postMessageClickAsync`、`postMessageCharAsync`、`postMessageKeyAsync`、`postMessageScrollAsync`、`postMessageDragAsync`、`listInstalledApplicationsAsync`、`launchApplicationAsync`、`typeTextGlobalAsync`、`clickAtPointAsync` 与 `holdKeyGlobalAsync`（共用一个只返回真假的工作类）、`applicationIconPngAsync`、`setValueReadbackAsync`、`elementValueReadAsync`、`invokeAcceleratorAsync`、`elementPatternCallAsync`、`hitTestInvokeAtPointAsync`、`captureWindowPngCompositeAsync`、`captureMonitorPngAsync` 与 `captureWindowPngVerifiedAsync`（共用一个工作类）。
+2. **我方现状**：线程级的 `SetThreadDpiAwarenessContext` 是动态解析的（`DynamicSetThreadDpiAwarenessContext`，`std::call_once`）；模式值存成字串指针 `g_dpi_awareness_scope`，守卫看首字母是不是 `t`；守卫挂在基类 `SafeAsyncWorker::Execute()` 上，对**全部**工作类生效。
+3. **改什么**：
+    - 线程级改成静态调用；进程级的 `SetProcessDpiAwarenessContext` 在 `InitDpiAwareness` 里就地 `GetModuleHandleW`＋`GetProcAddress`，两个 `Dynamic*` 包装与它们的 `std::call_once` 一并删掉。
+    - 模式值改成一个整数全局量 `g_dpi_awareness_mode`（0／1／2），替代字串指针；`dpiAwarenessInfo` 的 `scope` 按官方的映射现翻。`awareness`、`per_monitor_v2` 两个键与它们的全局量不动。
+    - `ScopedDpiAwareness` 的条件改成「模式值等于 1」，调用改成静态导入。
+    - 基类 `SafeAsyncWorker::Execute()` 里的守卫去掉，挪到 17.2.2 第 1 条那 22 个工作类各自的 `ExecuteImpl` 第一行。线程入口（`RunWithUiaWatchdog` 里那个 lambda，我方 5 个类共用一个入口，正是官方 5 个线程体的对应物）、`ScreenCaptureProbeWindows`（对应 `0x228c0`）、`EnumerateSurfacesForFrame`（对应 `0x1800242af`）三处我方已经有、位置与官方一致，不动。
+4. **不改的**：幽灵光标初始化里那次 `GetProcAddress` 后当场调 `(-4)`（我方 `ghost_cursor_win.cc` 与官方 `0x5eb30` 同写法）；`listWindows` 两边都没有守卫。
+5. **状态与时序**（模式值的唯一写入点是模块初始化，读取方是各条线程上的守卫）：
+
+    ```
+    JS 线程（模块初始化 InitModule）
+      │ InitDpiAwareness()：进程级探测 →（没走通）线程级探测 → 写 g_dpi_awareness_mode（仅此一次）
+      ▼ 之后才登记导出；导出被调用时才有工作类入队
+    libuv 线程：ExecuteImpl 第一行 ScopedDpiAwareness ──读模式值──▶ 等于 1 才设 (-4)，函数退出时还原
+    watchdog 线程：线程入口第一行 ScopedDpiAwareness ──同上
+    JS 线程：ScreenCaptureProbeWindows／EnumerateSurfacesForFrame ──同上
+    ```
+
+    写入发生在任何工作类入队之前（入队经 libuv 的锁），读取方看到的一定是终值；中途没有第二次写入，也没有回环。
+6. **行为变化**：只在「进程级没走通、线程级可用」（模式 1）时可见——不在这 22 个类里、也不经线程入口的工作类，从此不再被套上线程级上下文；进程级走通（模式 2，Windows 10 1703 以上的常态）时两边都不设，行为不变。
+
+#### 17.2.3 `B`：`kernel32!K32GetModuleFileNameExW`（官方独有）
+
+1. **官方怎么做**：两个函数。按 pid 的（`0x18000cd60`）：`OpenProcess(0x1000, 0, pid)` → `K32GetModuleFileNameExW(句柄, NULL, 缓冲, 0x104)` → `CloseHandle`，缓冲是 260 个 wchar；按句柄的（`0x180068fa0`）：`QueryFullProcessImageNameW`，缓冲 32768 个 wchar。两个导入在全件各只有 1 处引用，没有内联副本。
+2. **我方现状**：只有后一种写法的一个函数 `QueryProcessImagePath(pid)`，14 处调用。
+3. **改什么**：新增按 pid 的 `ProcessImagePathK32(pid)`（写法同 `0x18000cd60`），调用点按「所在导出在官方调哪个」逐处归位——11 处改用它，3 处留在 `QueryProcessImagePath`：
+
+    | 我方调用点 | 所在函数 → 导出 | 官方对应 | 版本 |
+    | --- | --- | --- | --- |
+    | `ax_win_module.cc` `ProcessExecutablePath` | → `processExecutablePath` | `0x18000ce80` | K32 |
+    | `surface_menu_win.cc` `EnumTopWindows` | ← `activateApplication` | `0x180046800` | K32 |
+    | `surface_menu_win.cc` `MakeWindowEntry` | ← `listApplications`／`applicationInfo`／`applicationInfoByAumid`／`captureApp` | `0x18000fd30` | K32 |
+    | `surface_menu_win.cc` `FrameWindowContext` | → `frameWindowContext` | `0x1800291e0` | K32 |
+    | `surface_menu_win.cc` `EnumerateSurfacesForFrame`（3 处） | → `enumerateSurfacesForFrame` | `0x1800240e0`（3 处） | K32 |
+    | `ax_win_state.cc` `WindowMatchesTarget` | ← `activateWindow` | `0x180047580` | K32 |
+    | `input_hook_win.cc` `SceneWindowEntry` | ← `windowsOperationScene` | `0x18002a960` | K32 |
+    | `screen_capture_win.cc` `ApplicationIconWorker::ExecuteImpl` | ← `applicationIconPngAsync` | `0x180045020` → `0x180044600` → `0x18000cd60` | K32 |
+    | `screen_capture_win.cc` `ScreenCaptureProbeWindows` | → `screenCaptureProbeWindows` | `0x1800228c0` | K32 |
+    | `ax_win_state.cc` `IsLockScreenOrLogonProcess` | ← `isScreenCaptureSupported`、`screenCaptureStatus`、两个截图工作类、`ValidateRootWindow` | `0x1800695e0` | `QueryFullProcessImageNameW` |
+    | `screen_capture_win.cc` `ValidateRootWindow` | ← `captureWindowPngVerifiedAsync`、`captureWindowPngCompositeAsync` | `0x1800698c0` | `QueryFullProcessImageNameW` |
+    | `screen_capture_win.cc` `ScreenCaptureCompositeWorker::ExecuteImpl`（弹窗的 `exe_path`） | ← `captureWindowPngCompositeAsync` | `0x18006ddf0` | `QueryFullProcessImageNameW` |
+
+4. **行为变化**：改用 K32 版的 11 处，映像路径超过 259 个字符时被截断（官方同样截断）；`QueryFullProcessImageNameW` 版不受影响。
+
+#### 17.2.4 `C`：`oleaut32.dll` 的 8 个序号
+
+1. **`C1` `SysAllocString`（官方独有）对 `SysAllocStringLen`（我方独有）**：官方写值（`0x180011200`，`setValue` 与 `SetValueReadbackWorker` 共用）是 `MultiByteToWideChar(CP_UTF8, …, -1, …)` 之后 `SysAllocString(缓冲)`（`0x180011353`）。我方 `WriteElementValue`（`ax_win_uia.cc`）用 `SysAllocStringLen(宽串.data(), 长度)`，改成 `SysAllocString(宽串.c_str())`。
+2. **`C2` `SafeArrayAccessData`／`SafeArrayUnaccessData`（官方独有）对 `SafeArrayGetElement`（我方独有）**：官方读运行时 ID（`0x18000e820`，字串 `rt:`）是 `SafeArrayGetLBound`／`GetUBound` 之后 `SafeArrayAccessData`（`0x18000e977`）拿数据指针、用完 `SafeArrayUnaccessData`（`0x18000e9f7`）。我方 `RuntimeIdKeyOrEmpty`、`QueryWindowGeneration` 两处逐个 `SafeArrayGetElement`，改成同一写法。
+3. **`C3` `SafeArrayCreateVector`／`SafeArrayPutElement`（官方独有）**：命中测试回退路径里「9 类控件类型」的「或」条件，官方（`0x18002fa12`–`0x18002fadf`）是 9 个 `CreatePropertyCondition` → `SafeArrayCreateVector(VT_UNKNOWN, 0, 个数)` → 逐个 `SafeArrayPutElement` → `CreateOrConditionFromArray`，9 个全建成功才继续；每一遍扫描现建现放，用完 `SafeArrayDestroy`。我方用 `std::vector` 攒指针再 `CreateOrConditionFromNativeArray`，并且建在两遍扫描之外共用。改成官方写法。虚表下标的出处是 Windows SDK 10.0.26100.0 的 `um\UIAutomationClient.h`：`IUIAutomation` 下标 23 是 `CreatePropertyCondition`、29 是 `CreateOrConditionFromArray`、30 是 `CreateOrConditionFromNativeArray`。
+4. **`C4` `VariantInit`（我方独有）**：官方全件 0 处，VARIANT 都是内联清零。我方 11 处源码调用（`ax_win_uia.cc` 8 处、`surface_menu_win.cc` 3 处）改成值初始化（`VARIANT v{};`），其中 6 处本来就有 `VARIANT v{};` 紧跟着一句多余的 `VariantInit`，只删那一句。
+
+#### 17.2.5 `D`：我方独有的其余 4 项
+
+1. **`D1` `InitOnceBeginInitialize`／`InitOnceComplete`**：来自 `ax_win_state.cc` 的 5 处 `std::call_once`，官方一处都没有。逐处对上官方写法：
+    - `DynamicDwmGetWindowAttribute`：官方是**函数内静态量**（三个翻译单元各一份，如 `0x18000d491`：`static HMODULE m = LoadLibraryW(L"dwmapi.dll")` → `static Fn fn = m ? GetProcAddress(m, "DwmGetWindowAttribute") : nullptr`），线程安全初始化由编译器负责（MSVC 的 `_Init_thread_header`／`_Init_thread_footer`，`0x180075960`／`0x1800758f4`）。我方改成同样的两个函数内静态量。
+    - `DynamicGetDpiForMonitor`：官方 `displays`（`0x18001db74`–`0x18001dbb7`）每次调用都 `LoadLibraryW(L"Shcore.dll")` → `GetProcAddress` → 用完 `FreeLibrary`，不缓存。我方的包装函数改成每次现取；调用处（`displays` 回调）的回退逻辑不动。
+    - 两个 DPI 的 `Dynamic*`：随 17.2.2 删掉。
+    - `GetProducerId`：官方（`0x18000b5b0`）每次现算、没有任何静态量——`GetCurrentProcessId`、进程**创建** FILETIME（`OpenProcess`＋`GetProcessTimes`，`0x18000b510`），拼成 `<pid>:<创建 FILETIME>`。我方是「首次调用时刻的 FILETIME」且只算一次，改成每次现算、取创建时间（复用现成的 `QueryProcessStartTime`）。
+2. **`D2` `GetModuleHandleA`**：来自 node-gyp 自带的延迟加载钩子（`win_delay_load_hook.cc`）里的 `GetModuleHandle(TEXT("libnode.dll"))`；官方同一个钩子（`0x180001a20`）用的是 `GetModuleHandleW`＋`L"libnode.dll"`，说明官方编译这个目标时定义了 `UNICODE`。改法：`binding.gyp` 的 Windows 目标 `defines` 加 `UNICODE`、`_UNICODE`。我方自己的 Windows 源码不用 `TEXT()` 一类跟着宏走的写法（都是显式的 `W`／`A` 后缀），不受影响；这一点以现编件的导入表为准（除 `GetModuleHandleA` 消失外不应有别的变化）。
+3. **`D3` `FormatMessageW`**：只来自基类默认的 `OnWinrtError` 里的 `e.message()`（`ax_win_shared.h`）。官方全件 0 处；两个截图工作类的覆写本来只取 `e.code()`（我方源码注释记着官方截图工作类的捕获 funclet `0x18009cca8` 也只按 `e.code()` 映射）。改法：默认 `OnWinrtError` 不再调 `message()`，只按错误码出文案（沿用现有的 `winrt::hresult_error 0x%08lx`）。
+
+#### 17.2.6 顺带发现、不在本节处理的差异（归 S2a-丙）
+
+- 命中测试取到候选之后，官方用 `GetCurrentPattern`（元素虚表下标 16）后直接调返回指针的 `Expand`／`Invoke`（`0x18002fe69`、`0x18002fead`）；我方用 `GetCurrentPatternAs`（下标 14）加带类型的指针（`ax_win_uia.cc` 的 `HitTestInvokeWorker`）。写值那处同理（官方 `0x180011200` 用 `GetCurrentPattern`，我方 `WriteElementValue` 用 `GetCurrentPatternAs`）。
+- 命中测试回退路径里，我方候选的取舍多一个「矩形包含坐标」的判断（`HitContainsPoint`），且「或」条件建在两遍之外（这一条随 17.2.4 的 `C3` 一并改掉）。
+- `0x18002fd33` 的 `cmp byte ptr [rax],0`（`rax=[this]`）之后跟的是结果码 5，这句在读什么还没有弄清。
+- `listWindows`：我方经 `MakeWindowEntry` 取映像路径，官方 `listWindows`（`0x180022520`）不取路径。
+- `displays`：`GetDpiForMonitor` 不可用时我方回退到设备 DC 的 `LOGPIXELSX`，官方直接用 96。
+- `classifyPostMessageDelivery`：官方没有给它挂函数，我方登记成了函数（导出面的一处差异）。
+- 官方件里有 14 条 `…\cppwinrt\winrt\…` 的断言文件名字串，我方没有。
+
+#### 17.2.7 验收（施工后出具，不预支）
+
+1. **回归用例** `test/s2b-native-imports.node-test.mjs`（只钉源码口径，证明不了产物）：钉住 17.2.2–17.2.5 的每一条——没有 `std::call_once`／`std::once_flag`、`VariantInit(`、`SysAllocStringLen(`、`SafeArrayGetElement(`、`.message()`；DWM 的两个函数内静态量；`GetDpiForMonitor` 每次现取；守卫的条件与 25 处落点（22 个 `ExecuteImpl` 第一行、线程入口、两个同步导出）且基类 `Execute()` 里没有；两个取路径函数各自的写法与调用点集合；命中测试的 SAFEARRAY 写法且建在扫描循环之内；`producer_id` 每次现算；`binding.gyp` 的 `UNICODE`。每一条都要做变异检查：把被钉住的写法改回去，用例必须失败。
+2. **产物**：虚拟机里用 `build-rebuilt.mjs --arch=x64|arm64` 现编两个架构，带回宿主机跑 `check-win-pe-baseline.mjs`：`--strict` 仍全过；`--stage=align-4.2.0` 两架构 37／37，其中 `align.regular-import-exact` 转绿；按 DLL 比对的导入差集两架构都为空（留档 `s2a-prep/import-diff-2.txt`）。除这 7 对之外导入表不应有别的变化，有就逐项归因。
+3. **调用面**（x64）：官方带守卫的每一条路径，我方对应路径上带守卫；官方不带的，我方也不带。按导出逐个核（清单见 17.2.2），不要求函数个数与官方相等（内联方式不同）。arm64 只记录，不下函数级结论。
+4. **运行时**：现编件上重跑 Helper 运行时与 W3 投递、Windows CUA 打包与懒启动桥、只读套件（57 项）、输入×输出矩阵（123 格）、fork E2E 两遍（虚拟机批次，两架构）；另跑四个针对性探针——`dpiAwarenessInfo` 三个键、`processExecutablePath` 对本进程与一个别的进程、`displays` 的 `scale_factor`、命中测试对一条菜单项——与换装前的现编件（批次 `s2a-b1`）对照。
+5. **CI**：两架构现编轨的 PE 门禁从 `--strict` 切到 `--stage=align-4.2.0`，推送后看日志。入库件在换装（S4）之前不变。
 
 ### 17.3 顺带记下的一处字串差异（不在 17.1、17.2 里处理）
 

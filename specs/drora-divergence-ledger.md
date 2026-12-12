@@ -3108,6 +3108,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **虚拟机里现编两个架构**（批次 `s2a-b1`；证据 `out/cua-native-alignment/e2e-evidence/S2a/`，不入库）：
   - 输入取自提交 `b8385fcee`，不是工作区：两个包的受跟踪文件 1146 个（`git archive`，逐文件与提交里的 blob 相同），node-gyp 12.4.0 与依赖、node-addon-api 7.1.1 按仓库已装版本原样搬（落位映射沿用 12-11 那批的 `stage-manifest.json`）。
   - VM 里在本地盘上跑 `build-rebuilt.mjs --arch=x64|arm64`（与 CI 的现编步同一步骤；绝不在共享路径上直接跑）。两架构都是 0 Warning、0 Error，`build-rebuilt.mjs` 自己的 PE Machine 核对通过。**链接产物落在 `build\Release\ax_native.node`，PDB 是 `ax_native.pdb`**；兼容副本与归档副本都叫 `ax_native_win.node`，三者 sha256 相同（构建脚本的 `DIRLS` 行逐个列出）。产物：x64 `8a475a70…` 774,144 B，arm64 `44db281e…` 894,976 B——字节数与入库件相同。
+  - 构建日志里 `STAGED files=1992` 比 robocopy 报的 2053 少 61，**不是少了文件**：那 61 个是带 Hidden 属性的点文件和隐藏目录里的文件（如 `node_modules\node-gyp\.release-please-manifest.json`、`node_modules\node-gyp\node_modules\.bin\node-which`），构建脚本里的 `Get-ChildItem` 不带 `-Force` 数不到它们；带 `-Force` 按清单逐个找，2053 个都在（只读探针 `S2a/s2a-36-countprobe.ps1`，输出 `S2a/s2a-36-countprobe.log`：`MISSING_FORCE=0`）。12-11 那批少的 60 个按同一原因推断，没有单独探。
 - **宿主机上的 PE 门禁**（`S2a/pe-s2a-b1/`，官方参照直接传官方 4.2.0 的二进制）：
 
   | 档位 | x64 | arm64 |

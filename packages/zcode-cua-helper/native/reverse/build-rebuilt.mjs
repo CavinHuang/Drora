@@ -39,6 +39,10 @@ function parseFlagValue(flagName) {
 // 目标架构清理 build/ → configure → MSBuild 编译，完成后校验 PE Machine 头并归档复制到
 // out/<arch>/Release/ax_native_win.node，防止双架构编译互相覆写；同时保留最新
 // build/Release/ax_native_win.node 兼容本地单架构旧调用。
+// 修复原因（2026-12-12，台账 116／S2a，win 规格 §17.1；用户裁定 D-04 回官方）：binding.gyp 给了
+// product_name "ax_native"，链接产物从此是 build/Release/ax_native.node（官方的导出目录内部名与 PDB 名
+// 都是 ax_native）；这里把它原样复制成上面两个仍叫 ax_native_win.node 的副本——CI、各探针，以及按文件名
+// 判断 Windows 接口面的两处工具都认这个名字。
 const ARCH_SPECS = {
   x64: { msbuildPlatform: "x64", peMachine: 0x8664 },
   arm64: { msbuildPlatform: "ARM64", peMachine: 0xaa64 },
@@ -216,11 +220,11 @@ console.log("MSBuild:", msbuild, `(WindowsTargetPlatformVersion=${sdk.version})`
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
-// 定位 MSBuild 产物（node-gyp 标准落位为 build/Release/ax_native_win.node；
+// 定位 MSBuild 产物（node-gyp 标准落位为 build/Release/ax_native.node；
 // 兼容部分 MSBuild 交叉模板输出到 build/<Platform>/Release/ 的情况）。
 const builtCandidates = [
-  join(root, "build", "Release", "ax_native_win.node"),
-  join(root, "build", archSpec.msbuildPlatform, "Release", "ax_native_win.node"),
+  join(root, "build", "Release", "ax_native.node"),
+  join(root, "build", archSpec.msbuildPlatform, "Release", "ax_native.node"),
 ];
 const builtPath = builtCandidates.find((p) => existsSync(p));
 if (!builtPath) {
@@ -237,8 +241,8 @@ if (actualMachine !== archSpec.peMachine) {
   process.exit(1);
 }
 
-// 确保 build/Release/ax_native_win.node 保留最新一次编译产物（兼容旧单架构调用），
-// 并归档复制到 out/<arch>/Release/ax_native_win.node 防双架构编译互相覆写。
+// 把链接产物原样复制一份到 build/Release/ax_native_win.node（兼容旧单架构调用），
+// 并归档复制到 out/<arch>/Release/ax_native_win.node 防双架构编译互相覆写（文件名保持不变，见上）。
 const compatPath = join(root, "build", "Release", "ax_native_win.node");
 if (builtPath !== compatPath) {
   mkdirSync(dirname(compatPath), { recursive: true });

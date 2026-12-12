@@ -5,6 +5,11 @@
   "targets": [
     {
       "target_name": "ax_native_win",
+      # 修复原因（2026-12-12，台账 116／S2a，win 规格 §17.1；用户裁定 D-04 回官方）：官方 4.2.0 两件的导出目录
+      # 内部名都是 ax_native.node、PDB 名都是 ax_native.pdb——官方的链接产物名是 ax_native。目标名保留 ax_native_win
+      # （它只决定 .vcxproj 的文件名与中间目录，不进二进制），用 gyp 的 product_name 改 MSBuild 的 TargetName，
+      # 链接产物名、导出目录内部名与 PDB 名随它。归档与兼容副本的文件名仍是 ax_native_win.node（build-rebuilt.mjs）。
+      "product_name": "ax_native",
       "sources": [
         "src/win/ax_win_state.cc",
         "src/win/guids_win.cc",
@@ -26,7 +31,9 @@
       ],
       "defines": [
         "NAPI_DISABLE_CPP_EXCEPTIONS",
-        "NAPI_VERSION=9"
+        # 修复原因（2026-12-12，台账 116／S2a，win 规格 §17.1；用户裁定 D-04 回官方）：官方 4.2.0 两件的
+        # node_api_module_get_api_version_v1 都返回 7；Windows 源码没有用到 N-API 8／9 才声明的接口，回 7 不丢功能。
+        "NAPI_VERSION=7"
       ],
       "msvs_settings": {
         "VCCLCompilerTool": {

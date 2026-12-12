@@ -1459,19 +1459,27 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
    - A7 任一步跳过即该用例不记 MATCH；`--require-full-coverage`／`CUA_REQUIRE_FULL_COVERAGE=1` 下非零退出，`--no-fail` 显著打印「结果不阻断」。
 7. **parity／broker／fork（B1–B8；`native/reverse/parity-native{,-full,-matrix}.mjs`、`parity/win-parity-isolated-{results,worker,helper}.*`、`tools/win-broker-full-e2e.cjs`、`tools/e2e-fork-win.cjs`）**：
    - B1 `parity-native.mjs` 不再在宿主进程里同时加载两份 addon：官方与我方各由独立 worker 加载一次；缺参照物、显式路径失效都不回退并以非零退出。
-   - B2 布尔值同型不同值也判错，双方同错亦失败（`isTargetElevated` 不再是同义反复）。B3 缺夹具显式入表而不是静默通过，严格模式下非零退出（2026-12-12 更正，台账 114 返修：只有双侧都缺才是 SKIP；只有一侧缺判 DIFF——CI 的能力套件按默认模式运行、SKIP 不计退出码，单侧缺会让功能回归过门）。
-   - B4 写路径的跳过入表、去掉单侧兜底、只接受自建 PID 的窗口。B5 矩阵按探针声明解析目录，零格、漏格、双缺失均非零；应用列表的投影比较与能力套件共用同一条 CI runner 噪声豁免（两次串行探测之间 runner 自身辅助进程的进出不算差异；模式常量在 `parity/win-parity-isolated-results.mjs` 单一出处），`DIFF` 行带两侧明细（2026-12-12，台账 114 返修）。
+   - B2 布尔值同型不同值也判错，双方同错亦失败（`isTargetElevated` 不再是同义反复）。B3 缺夹具显式入表而不是静默通过，严格模式下非零退出（2026-12-12 更正，台账 114 返修：只有双侧都缺才是 SKIP；只有一侧缺判 DIFF——CI 的能力套件按默认模式运行、SKIP 不计退出码，单侧缺会让功能回归过门）。`elementAtPoint(10,10)` 的「结果种类」整体比较（2026-12-12，台账 114 第二轮返修：结局分 `null`／`undefined`／带 `axError` 键的错误封套／元素，错误封套与空值整体深比较；上一轮只比错误码字符串，缺 `ok`、错误码类型不同、`null` 对 `undefined` 都会落进 SKIP）。用例直接调用比较函数 `sameElementOutcome`。
+   - B4 写路径的跳过入表、去掉单侧兜底、只接受自建 PID 的窗口。B5 矩阵按探针声明解析目录，零格、漏格、双缺失均非零；`listApplications` 的投影严格恒等，不设豁免（2026-12-12，台账 114 第二轮返修：上一轮加的 runner 噪声豁免会把条目从两侧都摘掉再比，我方漏枚举 runner 进程或同一进程字段不同都会放行）；`DIFF` 行带明细，明细只描述形状、不输出原值，多出的 runner 进程条目标注出来便于归因。
    - B6 broker E2E：官方侧不得回退成我方件；逐侧启动独立靶窗并只清理自建进程；23 个方法按固定清单比较错误码、结果键与稳定值，同一空成功封套不能冒充认证、靶窗采集或写后回读。
    - B7 fork 与 broker 的 shutdown 只认 IPC 控制证据并要求自然退出码 0；IPC 发包异常、早退、信号终止都不记通过。
 8. **验证状态（2026-12-10，重钉之后）**：Helper 包 `pnpm test` 232/232、0 跳过，其中 `s1-pe-tools` 13、`s1-macho-tools` 9、`s1-parity-native-tools` 17、`s1-win97-probe` 11、`s1-win97-verifier` 10、`s1-coverage-dual-mode` 14、`s1-gates-and-parity` 4；引擎包 `official-reference` 22、`parity-engine-js` 14、`s1-tools-parity` 13；`verify-win-alignment.mjs --static-only` 6/6 PASS。
 9. **Windows 11 VM 冒烟（2026-12-10，Parallels「Windows 11」ARM64，交互会话，对官方 4.2.0；证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11/`，不入库）**：暂存 1132 个文件、清单哈希 0 差；验的是入库件（x64 `2676e95a…`、arm64 `f307158c…`）。x64 腿的宿主是官方 4.2.0 x64 `ZCode.exe`（sha256 `e03e6fe0…2af`），arm64 腿的宿主是 VM 里已装的官方 4.0.0.10870 arm64 `ZCode.exe`（sha256 `cbd6a0e3…a12d`；VM 里没有装 4.2.0 的 arm64 版），两者都是 Electron 44.7.0／node 24.21.0／modules 149／napi 10。两架构结果相同：`check-ax-native-interface.mjs` 导出面 97 项（预期 97）、源码 `native.*` 调用点 128 个名字全部可解析；`parity-native.mjs` 58 MATCH／0 DIFF／0 SKIP；`parity-native-matrix.mjs` 123 格、目录 123 格、结构差异 0；`e2e-fork-win.cjs` 默认与 `--ghost-flags` 都是 `pass:true`、退出码 0、自然退出；`--strict` 21/21；`align-4.2.0` 33/37，红的是第 5 条的同 4 项。跑完清理：无遗留计划任务、无暂存目录进程；清理后复查显示为 5120x2880（运行前的值没有落盘，不写「前后不变」）。
    **仍未执行**：A3 的 W10 新用例、A1 强化后的掩码、broker 与 Win97 探针的行为路径（B6 与探针本体）、services 的三份 Windows 测试、CI 现编产物的 97 导出门——以推送后的 CI 与后续真机批为准。
-10. **CI 的 `addon-parity` x64 轨第 15–18 步在 Windows 上的口径（2026-12-12，台账 114 及其返修）**：
+10. **CI 的 `addon-parity` x64 轨第 15–18 步在 Windows 上的口径（2026-12-12，台账 114 及其返修；与第 11 条冲突处以第 11 条为准）**：
    - 第 15 步（Helper 包 `test` 脚本）：Windows 上允许的显式跳过只有两类——macOS 专属用例，与缺参照的断言（macOS、arm64、官方 `server.js`）；`parity-idle-watch.test.mjs` 里真读 `ioreg` 的时序用例在非 macOS 平台用 `t.skip` 显式跳过（Windows 没有 `ioreg`），「读进行期间事件循环不被堵」另有一条注入可控异步读的用例，两个平台都执行。跳过是覆盖缺口，不是通过。
    - 第 16 步（services 的三份测试）：符号链接建不出来时只有权限类错误（`EPERM`／`EACCES`）与文件系统不支持（`ENOTSUP`／`UNKNOWN`）才跳过，其它错误让用例失败。
    - 第 17 步（`parity-native.mjs`，默认模式）：默认目录 59 项（UIPI high 61、medium 60；CI 步骤显示名里的「read-only suite (57 checks)」是旧名，套件里有剪贴板写入与恢复）。只有一侧取不到夹具判 `DIFF`；`listApplications()` 不是数组（UIA 未就绪或会话没有可用桌面）时明确报错、非零退出；`(1280, 700)` 固定坐标的回读取不到元素仍判 `DIFF`。
    - 第 18 步（`parity-native-matrix.mjs`）：两侧都取不到光标位置（`GetCursorPos` 都失败）仍判 `DIFF`——会话没有可用桌面时整步没有可观测对象，不记成通过或跳过；`DIFF` 行带明细以便归因。
    - hosted runner 上的结果以 CI 为准；Windows 11 ARM64 虚拟机（第 9 条）是另一处真实桌面的证据，被测的是入库件。
+11. **第二轮返修的口径（2026-12-12，台账 114；第二次独立复核之后；用户裁定「全部按照对齐 zcode 实现进行，保证对齐 zcode 的实现」）**：
+   - 第 17 步（`parity-native.mjs`）：`elementAtPoint(10,10)` 的「结果种类」整体比较——结局分 `null`／`undefined`／带 `axError` 键的错误封套／元素四种，错误封套与空值整体深比较。`cursorPoint()` 两侧都没返回坐标时明确报错、非零退出，只有一侧没返回判 `DIFF`；`listApplications()` 同样处理（两侧都是 `null` 是环境，明确报错；只有一侧不是数组，两行都记 `DIFF`）。既有的 W6 豁免（单侧的 runner 进程条目）判定不动，但放行时打印一行说明，不再静默。目录仍是 59 项。
+   - 第 18 步（`parity-native-matrix.mjs`）：`listApplications` 的投影严格恒等，不设任何豁免——单侧出现的条目就是差异。runner 自身的辅助进程在两次串行探测之间进出会判 `DIFF`，明细里把多出的条目标成「runner 进程」便于归因；`CI_RUNNER_NOISE_PATTERN` 在矩阵里只用于这条标注。取舍：重探放行会掩盖间歇性差异，单侧豁免会放过稳定漏枚举，都做不到保证对齐。
+   - 两步的 `DIFF` 明细与新加的异常信息只描述形状（类型、键名、错误码、条数、字符串长度、PID）；剪贴板文本、元素值、窗口标题、可执行路径不进日志。
+   - 第 16 步：`isSymlinkHostLimit` 只认 `EPERM`／`EACCES`／`ENOTSUP`，`UNKNOWN` 不再算宿主限制；`windowsCuaPackaging.node-test.mjs` 两处「解析到同一个目录」的断言两侧都取物理路径。
+   - 第 19、20 步（`e2e-fork-win.cjs`）：探测结果是「非交互」而 `list_applications` 返回了数组时判失败（官方语义是 fail-closed 拒绝）。会话契约收进纯函数 `assertListApplicationsSessionContract`，调用只要没抛异常，返回值就必须过它；「已按非交互拒绝」用显式的布尔量标记，不用 `apps === undefined`。
+   - 用例：能力套件的检查逻辑由用例用桩 API 整套驱动（`compare` 导出），不再只靠源码匹配；矩阵用例按严格口径重写，并断言明细里不出现原值。
+
 
 ## 15. 对齐基线改向官方 4.2.0（2026-12-10，分歧台账 110）
 

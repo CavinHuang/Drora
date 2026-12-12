@@ -2860,9 +2860,9 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 没有放宽任何断言，也没有删或跳过会失败的用例。win 规格 §15 第 3 条同步补了一句。
 - **验证**：
   - macOS 宿主（修后，提交之前的工作区）：Helper 包 `test` 脚本（与 CI 第 15 步同一条命令）退出码 0——`node --test` 232 条 232 通过、0 跳过，`native-link-integrity: OK`；`pnpm typecheck` 退出码 0；`pnpm lint` 退出码 0（693 条 warning、0 错误）。留档 `out/cua-repin-420/plugins-420/unify/ci-fix/`。登记表测试 `packages/zcode-cua/test/official-reference.node-test.mjs` 这一轮跑过、但没有单独落盘（第一次独立复核指出留档里只有 12-10 那轮的 22/22），返修验证时重跑并落盘。
-  - **Windows 上的验证只有 CI**：修后推送的 CI 结果在补记里。修前读过那两条跳过样本用例在第一条断言之后的部分（`--official /nonexistent/…` 的报错文案带原样路径；`NO_REF` 下持久目录不存在即 absent），没有发现别的平台相关断言。第 16–21 步在 S1 返修之后的工具版本上从没在 CI 的 x64 runner 上跑过。Windows 上跑过的只有 2026-12-10 的虚拟机冒烟（win 规格 §14.1 第 9 条），范围是：两套 parity 与两遍 fork E2E，被测的是入库件、宿主是交互会话里的官方 Electron；第 16 步的三份 services 测试与第 21 步的产物上传没有跑。hosted runner 的桌面状态另有一条实证：上一次绿的那次（`64c7c9f0e`，run `48436720342`）x64 作业的第 15–18 步都成功（`unify/review-fix/gh-run-48436720342.jobs.json`）——那是旧版工具，同样无保护地调用 `listApplications().flatMap`、同样在 `(1280, 700)` 做回读。它说明当时的 runner 桌面可用，不说明 S1 版工具能过。
+  - **Windows 上的验证只有 CI**：修后推送的 CI 结果在补记里。修前读过那两条跳过样本用例在第一条断言之后的部分（`--official /nonexistent/…` 的报错文案带原样路径；`NO_REF` 下持久目录不存在即 absent），没有发现别的平台相关断言。第 16–21 步在 S1 返修之后的工具版本上从没在 CI 的 x64 runner 上跑过。Windows 上跑过的只有 2026-12-10 的虚拟机冒烟（win 规格 §14.1 第 9 条），范围是：两套 parity 与两遍 fork E2E，被测的是入库件、宿主是交互会话里的官方 Electron；第 16 步的三份 services 测试与第 21 步的产物上传没有跑。hosted runner 的桌面状态另有一条实证：上一次绿的那次（`64c7c9f0e`，run `48436720342`；那次的步骤编号比现在早 2）x64 作业的第 13–18 步都成功——Helper 测试、services 测试、能力套件、矩阵、两遍 fork E2E（`unify/review-fix/gh-run-48436720342.jobs.json`）——那是旧版工具，同样无保护地调用 `listApplications().flatMap`、同样在 `(1280, 700)` 做回读。它说明当时的 runner 桌面可用，不说明 S1 版工具能过。
 - **同一次推送的其它运行**：「Deploy website to GitHub Pages」（run `48807909449`）失败，三次尝试的失败点：第 1 次 `actions/deploy-pages` 取不到刚上传的产物（`Found 0 artifact(s)`；动作自己提示排查 GitHub 服务，日志定不了服务端根因）；第 2、3 次 `pnpm install --frozen-lockfile` 报 `ERR_PNPM_ENOENT`，分别是把 `_tmp_…` 改名成 `node_modules/bundle-require/node_modules/esbuild` 与 `node_modules/vite/node_modules/esbuild` 时找不到源目录。三次都是 Node 24.22.3。**根因未定**：日志只能证明改名失败，证明不了是并发安装之间的竞争；台账 113 那次推送改了 `pnpm-workspace.yaml` 与锁文件，安装消费的就是改后的文件，所以「与并回改动无关」不能成立，只能说因果关系没有对照证据。同样的 `bundle-require/node_modules/esbuild` 缺失在 2026-11-01 就出现过（提交 `fefbb995a` 的说明写的是「跨平台复发的悬空链接竞态」），`ci.yml` 的安装步骤因此带了一次 `--force` 重试；`deploy-website.yml` 没有。要不要给 Pages 工作流加同样的重试，待用户裁定，本条不动它。日志留档 `out/cua-repin-420/plugins-420/unify/review-fix/ci-job-150063501419-pages-deploy.log`、`…-attempt2.log`、`…-attempt3.log`。
-- **顺带查到、本条不处理**：Windows 上 `hidIdleSecAsync` 恒为 NaN，`userPresent` 因 fail-closed 恒为 true——Windows 的空闲时钟读数没有实现，它对 parity 矩阵用例门的影响没有查。
+- **顺带查到、本条不处理**：没有 `ioreg` 的平台（Windows 是）上 `hidIdleSecAsync` 返回 NaN——启动失败或读数解析不出，实现里没有按平台的分支——`userPresent` 因 fail-closed 恒为 true——Windows 的空闲时钟读数没有实现，它对 parity 矩阵用例门的影响没有查。
 - **第一次独立复核（2026-12-12，codex 自己的模型，只读；`out/cua-repin-420/plugins-420/review/review-114.json`）**：判「须返修」，7 条——1 条 blocking、2 条 should-fix、4 条 minor。逐条对代码核实，全部属实：
   1. **（blocking，假绿）第 17 步会放过单侧取值失败**。`parity-native.mjs` 对 `elementAtPoint(10,10)` 的 4 条元素对齐检查走 `fixtureChecks`，而它只要有一侧是 `null` 或带 `axError` 就记 `SKIP`；CI 按默认模式运行，`SKIP` 不计退出码。官方在同一坐标取到元素、我方返回空时，作业照样退出 0。这是 S1 把旧的 `if (ea && eb)` 静默条件改成显式 `SKIP` 时带进来的松劲——旧入口对这种情形是判红的（键集合不同），`s1-parity-native-tools.node-test.mjs` 还把「单侧缺失、默认模式退出 0」钉成了预期。
   2. **（should-fix，可能红）第 17、18 步对「Windows 桌面不可用」处理不一致**：第 17 步对 `listApplications()` 的返回值直接 `flatMap`，UIA 未就绪时原生按官方口径返回 `null`，整个套件以工具自己的 `TypeError` 中止；第 18 步把两侧都取不到光标位置（`GetCursorPos` 都失败）判成 `DIFF`。另外第 18 步有一个独立的误报源：两个探针串行运行，`listApplications` 要求 PID 与 AUMID 的投影完全相等，而 runner 自身的辅助进程会在两次枚举之间进出——第 17 步的源码里记着同一类事故并专门豁免，第 18 步没有。
@@ -2892,10 +2892,40 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
     | 第 17 步 `parity-native.mjs` | — | 57 MATCH／0 DIFF／2 SKIP，rc 0 | 同左 |
     | 第 18 步 `parity-native-matrix.mjs` | — | 123 格、结构差异 0，rc 0 | 同左 |
 
-    - CI 上原先失败的三个用例（失败样本、parity-helper-js 跳过样本、in-process-restoration 跳过样本）在三种宿主下全部通过；默认 `TEMP` 与 8.3 短路径 `TEMP`（把 `TEMP`／`TMP` 指到 `R114-R~1`，逼近 hosted runner 上 `C:\Users\RUNNER~1\…` 的形态）两种都过（短路径下设置后的 `tmpdir()` 见 `logs/*-shorttmp.log`；arm64 腿的短路径只有第一轮的记录）。
+    - CI 上原先失败的 4 条用例：`s1-coverage-dual-mode` 里的 3 条（失败样本、parity-helper-js 跳过样本、in-process-restoration 跳过样本）在三种宿主下全部通过；第 4 条是 `parity-idle-watch` 里读真实 `ioreg` 的那条（已按平台改写），在三种宿主上通过（上表第 1 行）；默认 `TEMP` 与 8.3 短路径 `TEMP`（把 `TEMP`／`TMP` 指到 `R114-R~1`，逼近 hosted runner 上 `C:\Users\RUNNER~1\…` 的形态）两种都过（短路径下设置后的 `tmpdir()` 见 `logs/*-shorttmp.log`；arm64 腿的短路径只有第一轮的记录）。
     - `parity-idle-watch` 的 1 条跳过是真读 `ioreg` 的时序用例，理由写明「没有 ioreg 的平台」；Windows 上这是 1 个覆盖缺口。注入可控异步读的那条在 Windows 上执行并通过。
     - `s1-coverage-dual-mode` 的 1 条失败是 restored-smoke：虚拟机里只暂存了 `esbuild`、`typescript` 两个第三方包，它要加载的引擎源码还依赖 `zod` 等。这是暂存环境的限制，不是平台问题；这条在失败的那次 CI 上是通过的，也不在本次改动的范围里。5 条跳过是 macOS 专属用例。
     - 第 17 步的 2 条 SKIP 是剪贴板里没有可备份的文本（12-10 那次是 58／0／0，当时剪贴板里有文本）；目录 59 项＝57＋2，新加的「结果种类」行是 MATCH。
     - 符号链接探针：没有权限的宿主上目录链接与文件链接都报 `EPERM`（errno -4048），junction 可用。第 16 步收窄后的判定在这类宿主上仍是跳过。
   - **仍然没有验证的**：hosted `windows-2022` runner（x64 腿在虚拟机里的宿主是经 Prism 的 Electron，不是 x64 的 Node；runner 的桌面状态、进程进出、剪贴板、链接创建权限都可能不同）；第 16 步的三份 services 测试与第 15 步的完整 `test` 脚本没有在 Windows 上跑（都要整个 workspace 的 `node_modules`）；第 19–21 步本次没有重跑（工具未改）。这些以推送后的 CI 为准。第一稿里「没有删或跳过会失败的用例」说的是第一稿的三处修改；返修后 Windows 上有一条显式跳过（真读 `ioreg` 的时序用例），口径见上面「返修」第 3 条。
-- **第二次独立复核**：结论与推送在补记里。
+- **第二次独立复核（2026-12-12 06:54，codex 自己的模型，只读；`out/cua-repin-420/plugins-420/review/review-114-2.json`）**：仍判「须返修」，9 条——2 条 blocking、4 条 should-fix、3 条 minor。逐条对代码核实，并用真实的比较函数只读复现（`…/scripts/r3b/probe-review-114-2.mjs`、`check-review-114-2-facts.py`，输出在 `…/review/*.out`），全部属实：
+  1. **（blocking，假绿）第 18 步的 runner 豁免会吞掉真实的枚举差异**。上一轮返修让矩阵的 `appProjection` 在比较之前把两侧所有命中 `CI_RUNNER_NOISE_PATTERN` 的条目摘掉：我方漏掉官方侧的一条 runner 进程、同一 runner 进程的 AUMID 或键集被改、`runneradmin` 目录下的普通程序被漏掉，矩阵都退出 0（对照：非 runner 路径的进程被漏掉判 `DIFF`）。模式里的 `[\\/]runneradmin[\\/]` 匹配整个账户目录。
+  2. **（blocking，假绿）第 17 步仍会把畸形的 AX 错误当成等价缺口**。上一轮加的「结果种类」按真值判断 `axError`、再把错误码转成字符串：官方 `{ok:false, axError:'invalid_target'}` 对我方 `{axError:'invalid_target'}`（缺 `ok`）、字符串错误码对数组错误码、`ok:false` 对 `ok:true`、`null` 对 `undefined`，都是 MATCH，随后 4 条夹具行记 SKIP，默认模式退出 0。B3 用例对新行只做源码匹配，没有验证错误封套。
+  3. **（should-fix）第 18 步的差异日志会输出真实剪贴板和界面内容**。上一轮加的 `cellDiffDetail` 把原值的前 160 个字符写进日志（剪贴板文本、元素值、窗口标题），应用列表输出完整可执行路径；第 17 步新加的 `listApplications` 异常把两侧应用结果整个序列化。
+  4. **（should-fix，可能红）第 17 步在取不到光标位置时仍先抛 `TypeError`**。`cursorPoint()` 的检查排在 `listApplications` 诊断之前，任一侧返回 `null` 就以属性读取异常中止，归因不到「会话没有可用桌面」。
+  5. **（should-fix，可能红）第 16 步有两处拿物理路径与原拼写逐字比较**。`windowsCuaPackaging.node-test.mjs` 用 `assert.equal` 比较源根解析器返回的 `realpath()` 与 `join()` 得到的路径；checkout 经 junction、短目录名或大小写别名访问时会因拼写不同而失败。既有代码，上一次绿的那次 run 里通过；本轮虚拟机没有跑这两条。
+  6. **（should-fix，假绿）第 19、20 步允许非交互 Windows 会话返回应用数组**。`e2e-fork-win.cjs` 只在 `list_applications` 抛异常的分支里检查「非交互必须以官方文案拒绝」；探测明确返回 `false` 而 Helper 返回了数组时，照样可以 `pass:true`。既有分支，默认与 ghost 两遍共用。
+  7. **（minor）矩阵诊断可能中断报告，注入用例有覆盖边界**。应用列表含 `[null]` 这类非法条目时，比较器先判差，`cellDiffDetail` 随后抛 `TypeError`，遮住原差异与汇总。ioreg 注入用例只证明注入的 Promise 挂起时定时器能跑，不覆盖默认执行器；macOS 真读用例以第一次探测的耗时决定是否检查第二次探测，第二次读更快时仍可能误红。
+  8. **（minor）符号链接跳过里的 `UNKNOWN` 归因过强**。`isSymlinkHostLimit` 无条件把 `UNKNOWN` 当成宿主限制，注释只说它是 libuv 没有映射的 Windows 错误码，不能据此判定文件系统不支持；虚拟机里实测到的错误码是 `EPERM`。hosted runner 上那五条用例是执行还是跳过仍然未知。
+  9. **（minor）台账与虚拟机 README 的几处事实写错**。已更正，见下。
+
+  复核员亲自核实 11 条（第一次复核的 7 条已处置；虚拟机日志重解析与本条表格一致；四个工具文件的哈希与 `d3dc5d8f4` 逐位匹配；macOS 与提交后检查的留档数字一致），另记 4 条未核实：hosted runner；Windows 上第 15 步完整脚本、第 16 步三份 services 测试与第 19–21 步；arm64 腿的短路径只有第一轮；返修批次的原始 1132 项清单不在留档里（四个工具的逐项一致由哈希独立核对，其余文件来自虚拟机侧的汇总）。
+  **更正（第 9 条）**：
+  - 「hosted runner 的桌面状态另有一条实证」一句：那次 run 的步骤编号比现在早 2，成功的是第 13–18 步——Helper 测试、services 测试、能力套件、矩阵、两遍 fork E2E。
+  - 原先失败的用例是 4 条不是 3 条：`s1-coverage-dual-mode` 里的 3 条，加 `parity-idle-watch` 里读真实 `ioreg` 的那条。
+  - 「Windows 上 `hidIdleSecAsync` 恒为 NaN」改为「没有 `ioreg` 的平台或读数解析不出时返回 NaN，实现里没有按平台的分支」。
+  - 虚拟机留档（`…/win11-r114/README.md`）：工具哈希的原始行在 `logs-run1/host-stage.log:12–15`；最终 `logs/` 顶层混着 24 份 12-10 那批的旧文件（fork E2E、接口与 PE 检查、宿主身份，与 `logs-run1/stale-r420/` 里的同名文件逐字节相同），已挪进 `logs/stale-r420/`，挪动前后重解析数字不变。README 另加一段：上表第 17、18 步的 rc 0 是在有本段第 1、2 条两处假绿的工具版本上跑出来的，只证明工具在该环境里能跑到结束，不能单独当作对齐通过的证据。
+- **第二轮返修（2026-12-12；用户看过第二次复核后裁定「全部按照对齐 zcode 实现进行，保证对齐 zcode 的实现」。施工方的理解：返修照做；门禁不得放过任何与官方不一致的返回，宁可出可归因的误红；只动本仓的自有工具和用例，不碰还原代码；规格先行，win 规格 §14.1 第 7 条的 B3／B5 与第 11 条、mac 规格 §十.1 第 10 条同步）**：
+  1. **矩阵 `listApplications` 回到严格恒等，撤掉上一轮加的豁免**。投影 `[pid, bundle_id, aumid, 键集合]` 两侧完全相等才通过，不按路径摘除任何条目。三个方案的取舍：只在差 runner 进程时重探两侧、一致才放行——会掩盖间歇性差异；只豁免单侧条目、双侧出现的比字段（复核员的字面建议）——会放过我方稳定漏枚举某个 runner 进程。都做不到「保证对齐」，所以都不采用。runner 自身的辅助进程在两次串行探测之间进出时矩阵判 `DIFF`，明细里把多出的条目标成「runner 进程」便于归因，重跑作业即可。`CI_RUNNER_NOISE_PATTERN` 在矩阵里只用于这条标注，不参与判定。
+  2. **第 17 步 `elementAtPoint(10,10)` 的「结果种类」改成整体比较**。结局分四种——`null`、`undefined`、带 `axError` 键的错误封套、元素——先比种类；错误封套与空值整体深比较（与矩阵 `compareElement` 同口径，键序不算差）。缺 `ok`、错误码取值或类型不同、`ok` 真假不同、`null` 对 `undefined` 都是 `DIFF`。比较函数 `sameElementOutcome` 放在 `parity/win-parity-isolated-results.mjs` 并导出，用例直接调用它。
+  3. **诊断输出只描述形状**。矩阵 `DIFF` 明细与第 17 步的异常信息只给类型、键名、错误码、条数、字符串长度、PID；剪贴板文本、元素值、窗口标题、可执行路径不进日志（`describeShape` 单一出处）。
+  4. **第 17 步 `cursorPoint()` 取不到坐标时明确报错**：两侧都没返回坐标报「会话没有可用的光标位置」并非零退出——仍然是红，只把归因写清楚；只有一侧没返回判 `DIFF`。`listApplications()` 按同一条线处理：两侧都是 `null` 是环境，明确报错；只有一侧不是数组是两侧行为不一致，两行都记 `DIFF`，不再中止。目录仍是 59 项。
+  5. **第 17 步既有的 W6 豁免（2026-11-15 起）放行时不再静默**：有被豁免的单侧 runner 条目时打印一行说明（两侧各几条、PID），`DIFF` 明细也给 PID。判定不动——能力套件这一行查的是 API 形态，抗 runner 进出；同一个导出在矩阵里是严格恒等，稳定漏枚举由矩阵拦下，两步在同一个作业里先后执行。
+  6. **矩阵明细对非法条目不抛异常**：应用列表里有不是应用条目的元素时，明细写明哪一侧有几项不是应用条目，判定仍是 `DIFF`，汇总照常输出。
+  7. **第 16 步两处断言两侧都取物理路径**：源根解析器返回的是 `realpath()`，被比较的一侧也取 `realpath()`——比的是「是不是同一个目录」，不是拼写。
+  8. **第 19、20 步补上另一半会话契约**：`list_applications` 没有抛异常而探测结果是「非交互」时判失败（官方语义是 fail-closed 拒绝，不得返回数组）。判定抽成纯函数 `assertListApplicationsSessionContract`，调用只要没抛异常，返回值就必须过它；用例覆盖交互、非交互、探测失败三种情形。顺带堵上同一个洞的另一个口子：工具原先拿 `apps === undefined` 当「已按非交互拒绝」的标记，调用没抛异常却返回 `undefined` 时契约会被整个跳过——改用显式的布尔量 `failClosed`。
+  9. **`isSymlinkHostLimit` 去掉 `UNKNOWN`**：只认 `EPERM`／`EACCES`／`ENOTSUP`；libuv 没有映射的错误码照常抛出，由用例失败来暴露。
+  10. **ioreg 用例**：新增一条不靠耗时的用例，验证默认执行器的读不在调用内同步完成——读的落定必须晚于同一同步段里排队的微任务（异步实现 `marker → settled`，同步退化 `settled → marker`）；两个平台都执行，Windows 上走的是异步的启动失败，不再是覆盖缺口。真读时序用例改用 `setImmediate` 的次序：真实子进程在事件循环走到 check 阶段之前就结束才会反过来，阈值在亚毫秒级（实测 `/bin/true` 约 0.15 ms 会反过来，`/usr/bin/true` 约 1 ms 与 `ioreg` 不会），`ioreg` 远在其上；去掉「第一次读不足 6 ms 就跳过」和随之而来的速度误红，仍只在 macOS 跑、其它平台显式跳过。
+  11. **用例不再只靠源码匹配**：`parity-native.mjs` 的检查逻辑 `compare` 导出，新增用例用桩 API 整套驱动能力套件（59 行目录、默认模式退出码、指定行的结局），覆盖本段第 2、4、5 条的每一种情形；B3 直接调用 `sameElementOutcome` 覆盖四种封套差异；B5 按严格口径重写，并断言 `DIFF` 明细里不出现原值、含 `[null]` 的报告不抛异常；W6、会话契约、`UNKNOWN` 各有对应用例。
+- **第二轮返修的提交与验证**：在补记里。
+- **第三次独立复核**：结论与推送在补记里。

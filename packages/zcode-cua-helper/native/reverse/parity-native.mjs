@@ -1,15 +1,16 @@
 // 原版 vs 重编译 ax_native.node 能力对齐验收。
 // 分别加载两个 addon,逐能力调用并比对:
 //   1. 导出面(名称集合与 typeof)
-//   2. 参数校验行为(TypeError 消息逐字)
-//   3. 只读能力实测(结构全等;动态值容差)
+//   2. 参数校验行为(抛不抛、错误种类与文案;不抛时比返回值)
+//   3. 只读能力实测(返回值整体比较;只归一元素 ref 的 generation 计数与 ptr 地址)
 //   4. 剪贴板 round-trip(先备份用户剪贴板,测后恢复)
-//   5. AX 错误路径与元素形状
+//   5. AX 错误路径与元素
 // 用法:node parity-native.mjs
 import process from "node:process";
 import {
-  CI_RUNNER_NOISE_PATTERN,
   READ_ONLY_CATALOG_SIZE,
+  describeDiff,
+  describeError,
   describeShape,
   elementOutcomeKind,
   expectedBoolean,
@@ -18,11 +19,13 @@ import {
   reportChecks,
   resolveAddonPaths,
   sameElementOutcome,
+  sameReturn,
+  suiteError,
   uipiCatalogKey,
 } from "./parity/win-parity-isolated-results.mjs";
 import { NativeCallError, withNativeWorkers } from "./parity/win-parity-isolated-worker.mjs";
 
-// 导出只为用例：s1-parity-native-tools 用桩 API 把整套检查逻辑驱动一遍，断言指定行的结局
+// 导出只为用例：s1-parity-native-suite 用桩 API 把整套检查逻辑驱动一遍，断言指定行的结局
 //（2026-12-12，台账 114 第二轮返修；此前对这些行只有源码匹配的断言）。
 export async function compare(origSide, restSide) {
   const { api: orig } = origSide;
@@ -30,6 +33,19 @@ export async function compare(origSide, restSide) {
   const results = [];
   const record = (row) => recordCheck(results, row);
   const check = (name, ok, detail) => record({ name, status: ok ? "MATCH" : "DIFF", detail });
+  // 整体比较一行：两侧各调一次（并发发起，缩小两次采样之间的间隔），返回值归一后逐字相等才是 MATCH。
+  const whole = async (name, call) => {
+    const [a, b] = await Promise.all([call(orig), call(rest)]);
+    const ok = sameReturn(a, b);
+    check(name, ok, ok ? undefined : describeDiff(a, b));
+  };
+  // 列表类返回：两侧都是空数组时没有可观测对象，记 SKIP（覆盖缺口），不是通过；只有一侧是空数组判 DIFF。
+  const list = (name, a, b) => {
+    if (Array.isArray(a) && Array.isArray(b) && a.length === 0 && b.length === 0)
+      return record({ name, status: "SKIP", detail: "两侧都没有枚举到条目（没有可观测对象）" });
+    const ok = sameReturn(a, b);
+    check(name, ok, ok ? undefined : describeDiff(a, b));
+  };
 
   // —— 1. 导出面 ——
   {
@@ -73,75 +89,37 @@ export async function compare(origSide, restSide) {
     writeClipboardTextAsync: [42],
   };
   for (const [name, args] of Object.entries(badCalls)) {
+    // 两侧都不抛异常时返回值也要相等（2026-12-12，台账 114 第三轮返修：此前只比抛不抛、错误种类与文案）。
     const probe = async (m) => {
       try {
-        const r = await m[name](...args);
-        return { thrown: false, value: JSON.stringify(r)?.slice(0, 80) };
+        return { thrown: false, value: await m[name](...args) };
       } catch (e) {
         if (!(e instanceof NativeCallError)) throw e;
-        return { thrown: true, message: String(e?.message), type: e?.name };
+        return { thrown: true, name: e?.name, message: String(e?.message) };
       }
     };
     const a = await probe(orig);
     const b = await probe(rest);
-    check(
-      `validation: ${name}`,
-      a.thrown === b.thrown && a.message === b.message && a.type === b.type,
-      `orig=${JSON.stringify(a).slice(0, 120)} rest=${JSON.stringify(b).slice(0, 120)}`,
-    );
+    const ok = sameReturn(a, b);
+    check(`validation: ${name}`, ok, ok ? undefined : describeDiff(a, b));
   }
 
   // —— 3. 只读能力 ——
-  const shape = (v) =>
-    JSON.stringify(v, (k, val) =>
-      typeof val === "number" && !Number.isInteger(val) ? "<num>" : val,
-    );
-
   {
-    check("isTrusted", (await orig.isTrusted()) === (await rest.isTrusted()));
-    check(
-      "probeAccessibility",
-      (await orig.probeAccessibility()) === (await rest.probeAccessibility()),
-    );
-    check(
-      "probeAccessibilityStatus",
-      JSON.stringify(await orig.probeAccessibilityStatus()) ===
-        JSON.stringify(await rest.probeAccessibilityStatus()),
-    );
-    check(
-      "isInteractiveSession",
-      (await orig.isInteractiveSession()) === (await rest.isInteractiveSession()),
-    );
-    check(
-      "isScreenCaptureSupported",
-      (await orig.isScreenCaptureSupported()) === (await rest.isScreenCaptureSupported()),
-    );
-    check(
-      "screenCaptureStatus",
-      (await orig.screenCaptureStatus()) === (await rest.screenCaptureStatus()),
-    );
-    check(
-      "dpiAwarenessInfo",
-      JSON.stringify(await orig.dpiAwarenessInfo()) ===
-        JSON.stringify(await rest.dpiAwarenessInfo()),
-    );
-    check(
-      "startupError",
-      JSON.stringify(await orig.startupError()) === JSON.stringify(await rest.startupError()),
-    );
-    check(
-      "processExecutablePath",
-      JSON.stringify(await orig.processExecutablePath()) ===
-        JSON.stringify(await rest.processExecutablePath()),
-    );
+    await whole("isTrusted", (m) => m.isTrusted());
+    await whole("probeAccessibility", (m) => m.probeAccessibility());
+    await whole("probeAccessibilityStatus", (m) => m.probeAccessibilityStatus());
+    await whole("isInteractiveSession", (m) => m.isInteractiveSession());
+    await whole("isScreenCaptureSupported", (m) => m.isScreenCaptureSupported());
+    await whole("screenCaptureStatus", (m) => m.screenCaptureStatus());
+    await whole("dpiAwarenessInfo", (m) => m.dpiAwarenessInfo());
+    await whole("startupError", (m) => m.startupError());
+    await whole("processExecutablePath", (m) => m.processExecutablePath());
     check(
       "isFocusStealPrevented(initial)",
       (await orig.isFocusStealPrevented()) === (await rest.isFocusStealPrevented()),
     );
-    check(
-      "cancelPendingInputHolds",
-      shape(await orig.cancelPendingInputHolds()) === shape(await rest.cancelPendingInputHolds()),
-    );
+    await whole("cancelPendingInputHolds", (m) => m.cancelPendingInputHolds());
     // 台账 106 / O-42：High IL 中 self 也是 false。Medium→High 另用显式靶窗验证 true。
     const modes = [
       ["self", origSide.pid, restSide.pid, false],
@@ -151,7 +129,7 @@ export async function compare(origSide, restSide) {
     const fixturePid = (key) => {
       const pid = Number(process.env[key]);
       if (!Number.isSafeInteger(pid) || pid <= 4 || pid > 0x7fffffff)
-        throw new Error(`缺少 UIPI 靶进程：${key}`);
+        throw suiteError(`缺少 UIPI 靶进程：${key}`);
       return pid;
     };
     if (uipiMode === "high") {
@@ -161,7 +139,7 @@ export async function compare(origSide, restSide) {
       const target = fixturePid("CUA_UIPI_HIGH_TARGET_PID");
       modes.push(["High IL target", target, target, true]);
     } else if (uipiMode !== undefined) {
-      throw new Error("CUA_UIPI_MODE 只接受 high 或 medium");
+      throw suiteError("CUA_UIPI_MODE 只接受 high 或 medium");
     }
     for (const [label, origPid, restPid, expected] of modes) {
       const a = await orig.isTargetElevated(origPid);
@@ -174,146 +152,65 @@ export async function compare(origSide, restSide) {
     }
   }
 
-  // displays:结构全等 + 值容差
   {
-    const a = await orig.displays(),
-      b = await rest.displays();
-    const sameShape =
-      shape(a.map((d) => ({ id: typeof d.id, bounds: d.bounds.map(Math.round), main: d.main }))) ===
-      shape(b.map((d) => ({ id: typeof d.id, bounds: d.bounds.map(Math.round), main: d.main })));
-    const scaleOk =
-      a.length === b.length &&
-      a.every((d, i) => Math.abs(d.scale_factor - b[i].scale_factor) < 0.01);
-    check("displays (bounds/main/id-shape)", sameShape, `orig=${shape(a)} rest=${shape(b)}`);
-    check(
-      "displays scale_factor",
-      scaleOk,
-      `orig=${a.map((d) => d.scale_factor)} rest=${b.map((d) => d.scale_factor)}`,
-    );
+    const [a, b] = await Promise.all([orig.displays(), rest.displays()]);
+    list("displays", a, b);
   }
 
-  // cursorPoint:数值容差(探测间隙鼠标可能移动)
   {
-    const a = await orig.cursorPoint(),
-      b = await rest.cursorPoint();
-    const point = (v) =>
-      v !== null && typeof v === "object" && Number.isFinite(v.x) && Number.isFinite(v.y);
+    const [a, b] = await Promise.all([orig.cursorPoint(), rest.cursorPoint()]);
     // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：CursorPoint 在 GetCursorPos 失败时按官方口径
     // 返回 null（src/win/ax_win_module.cc）。原先下面直接读 a.x，会话没有可用的光标位置时整个套件以工具自己的
     // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。两侧都是 null 是环境，明确报出来；不记成通过，
     // 也不记成跳过。只有一侧不是坐标是两侧行为不一致，由下面的检查判 DIFF。
     if (a === null && b === null) {
-      throw new Error(
+      throw suiteError(
         "cursorPoint 两侧都未返回坐标：会话没有可用的光标位置（GetCursorPos 失败），能力套件无法执行",
       );
     }
-    check(
-      "cursorPoint",
-      point(a) && point(b) && Math.abs(a.x - b.x) <= 80 && Math.abs(a.y - b.y) <= 80,
-      `orig=${JSON.stringify(a)} rest=${JSON.stringify(b)}`,
-    );
+    // 返回值整体比较：原先的光标 ±80 像素容差撤掉（2026-12-12，台账 114 第三轮返修）。
+    const ok = sameReturn(a, b);
+    check("cursorPoint", ok, ok ? undefined : describeDiff(a, b));
   }
 
-  // listApplications:pid 集合与键形状
   {
     const [a, b] = await Promise.all([orig.listApplications(), rest.listApplications()]);
     // 修复原因（2026-12-12，台账 114 返修）：ListApplications 在 UIA 未就绪时按官方口径返回 null（非交互会话的
     // 启动态门禁，见 src/win/ax_win_module.cc）。原先下面直接对返回值 flatMap，null 会让整个套件以工具自己的
     // TypeError 中止——仍然是红，但归因不到「会话没有可用桌面」。
-    // 第二轮返修（第二次独立复核查出）分两种情形：两侧都是 null 是环境，明确报错，不记成通过，也不记成跳过；
-    // 只有一侧不是数组是两侧行为不一致，两行都记 DIFF，不再中止。报错与明细只描述形状（describeShape），
-    // 不把应用清单（可执行路径）整个写进日志。
+    // 两侧都是 null 是环境，明确报错，不记成通过，也不记成跳过；只有一侧不是数组是两侧行为不一致，判 DIFF。
     if (a === null && b === null) {
-      throw new Error(
+      throw suiteError(
         "listApplications 两侧都未返回数组：UIA 未就绪或会话没有可用桌面，能力套件无法执行",
       );
     }
     if (!Array.isArray(a) || !Array.isArray(b)) {
       // 应用列表只报条数，不展开每一行（行里有可执行路径）。
-      const listShape = (rows) =>
+      const shape = (rows) =>
         Array.isArray(rows) ? `数组(${rows.length} 项)` : describeShape(rows);
-      const detail = `orig=${listShape(a)} rest=${listShape(b)}`;
-      record({ name: "listApplications keys", status: "DIFF", detail });
-      record({ name: "listApplications pid:exe set", status: "DIFF", detail });
+      const detail = `orig=${shape(a)} rest=${shape(b)}`;
+      record({ name: "listApplications", status: "DIFF", detail });
     } else {
-      const ka = new Set(a.flatMap((x) => Object.keys(x)));
-      const kb = new Set(b.flatMap((x) => Object.keys(x)));
-      check(
-        "listApplications keys",
-        JSON.stringify([...ka].sort()) === JSON.stringify([...kb].sort()),
-        `orig=[${[...ka]}] rest=[${[...kb]}]`,
-      );
-      const pa = new Set(a.map((x) => `${x.pid}:${x.bundle_id}`));
-      const pb = new Set(b.map((x) => `${x.pid}:${x.bundle_id}`));
-      const onlyOrig = [...pa].filter((x) => !pb.has(x));
-      const onlyRest = [...pb].filter((x) => !pa.has(x));
-      // W6 2026-11-15（CI run 43685502935）：orig 与 rest 两次枚举之间，GitHub Actions
-      // 自身的 hosted-compute-agent 辅助进程恰好在其中一侧消失（orig-only=…GitHub\
-      // HostedComputeAgent\hosted-compute-agent），属 runner 环境噪声而非 addon 能力差。
-      // 该检查本意是 API 形态（pid→exe 枚举能力）对齐而非进程清单恒等；对称差集中
-      // exe 路径命中 CI runner 噪声模式的条目予以豁免（豁免项仍打进 detail 日志），
-      // 其余差维持恒等要求，信号不放松。模式常量与输入×输出矩阵共用（win-parity-isolated-results.mjs）。
-      // 同一个导出在输入×输出矩阵里是严格恒等、不豁免——稳定漏枚举由矩阵拦下（2026-12-12，台账 114 第二轮返修）。
-      const exemptOrig = onlyOrig.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
-      const exemptRest = onlyRest.filter((x) => CI_RUNNER_NOISE_PATTERN.test(x));
-      const signalOrig = onlyOrig.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
-      const signalRest = onlyRest.filter((x) => !CI_RUNNER_NOISE_PATTERN.test(x));
-      const pids = (entries) => entries.map((entry) => Number(entry.split(":")[0]));
-      // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：这条豁免原先只在判 DIFF 时随 detail 打印，
-      // 放行时日志里看不出来。现在只要有过豁免就单独打一行（只给 PID，不给路径）；判定不变。
-      if (exemptOrig.length + exemptRest.length > 0) {
-        console.log(
-          `note: listApplications 有 runner 进程的单侧进出已豁免：orig 侧多出 pid=[${pids(exemptOrig)}] rest 侧多出 pid=[${pids(exemptRest)}]`,
-        );
-      }
-      check(
-        "listApplications pid:exe set",
-        signalOrig.length === 0 && signalRest.length === 0,
-        `orig-only=[${pids(signalOrig)}] rest-only=[${pids(signalRest)}]` +
-          (exemptOrig.length + exemptRest.length > 0
-            ? ` (exempt ci-runner-noise: orig=[${pids(exemptOrig)}] rest=[${pids(exemptRest)}])`
-            : ""),
-      );
+      // 返回值整体比较（每一条的每一个字段、顺序）。原先只比键集合与 pid:bundle_id 集合，并对单侧的 runner 进程条目
+      // 豁免（W6，2026-11-15）——我方漏枚举 runner 进程、或同一条目的 window_id／active／name 与官方不同，都能过门。
+      // 两次枚举之间 runner 辅助进程进出会判 DIFF，明细把它标出来，重跑作业；不设豁免（2026-12-12，台账 114 第三轮返修）。
+      list("listApplications", a, b);
     }
   }
 
-  // listWindows
   {
-    const a = await orig.listWindows();
-    const b = await rest.listWindows();
-    check("listWindows", JSON.stringify(a) === JSON.stringify(b));
+    const [a, b] = await Promise.all([orig.listWindows(), rest.listWindows()]);
+    list("listWindows", a, b);
   }
 
-  // screenCaptureProbeWindows:窗口集合 + 键形状
   {
     const [a, b] = await Promise.all([
       orig.screenCaptureProbeWindows(),
       rest.screenCaptureProbeWindows(),
     ]);
-    const ka = a.length ? Object.keys(a[0]).sort() : [];
-    const kb = b.length ? Object.keys(b[0]).sort() : [];
-    fixtureChecks(a[0], b[0], {
-      "probeWindows element keys": () => JSON.stringify(ka) === JSON.stringify(kb),
-    }).forEach(record);
-    const wa = new Set(a.map((w) => `${w.windowId}:${w.ownerPid}:${w.ownerBundleId}`));
-    const wb = new Set(b.map((w) => `${w.windowId}:${w.ownerPid}:${w.ownerBundleId}`));
-    const onlyO = [...wa].filter((x) => !wb.has(x));
-    const onlyR = [...wb].filter((x) => !wa.has(x));
-    // W5 2026-11-11：两次枚举间桌面窗瞬态进出（toast/overlay 类）各 1 差且计数相等
-    // =噪声（自对照两次同 addon 运行 drift=0，orig/rest 间隔一次进程 spawn 实证）——
-    // 容忍 ≤1 对称瞬态差，恒等要求移至 probe-one-win 的独立双进程对照（无间隔）。
-    check(
-      "probeWindows window set",
-      (onlyO.length === 0 && onlyR.length === 0) ||
-        (onlyO.length <= 1 && onlyR.length <= 1 && a.length === b.length),
-      `orig-only=${onlyO.length} rest-only=${onlyR.length} (counts ${a.length}/${b.length})`,
-    );
-    fixtureChecks(a[0], b[0], {
-      "probeWindows bounds shape": (fa, fb) =>
-        [fa, fb].every((w) =>
-          ["x", "y", "width", "height"].every((key) => Number.isFinite(w.bounds?.[key])),
-        ) && shape([fa.bounds]) === shape([fb.bounds]),
-    }).forEach(record);
+    // 返回值整体比较（每个窗口的每个字段、顺序）。原先只比首个窗口的键集合、窗口身份集合与边界形状，并容忍 1 个
+    // 对称瞬态差（W5，2026-11-11）——标题、ownerActive、边界取值、onScreen 与官方不同，或两侧各差一个不同的窗口，都能过门。
+    list("screenCaptureProbeWindows", a, b);
   }
 
   // applicationInfo(node pid → null both)
@@ -323,69 +220,35 @@ export async function compare(origSide, restSide) {
       (await rest.applicationInfo(restSide.pid)) === null,
   );
 
-  // —— 4. AX 面错误路径与元素形状 ——
+  // —— 4. AX 面错误路径与元素 ——
   {
-    const a = await orig.performAction("bogus-ref", "press");
-    const b = await rest.performAction("bogus-ref", "press");
-    check(
-      "performAction(bogus)",
-      JSON.stringify(a) === JSON.stringify(b),
-      `orig=${JSON.stringify(a)} rest=${JSON.stringify(b)}`,
-    );
-    const sa = await orig.selectText("bogus-ref");
-    const sb = await rest.selectText("bogus-ref");
-    check(
-      "selectText(bogus)",
-      JSON.stringify(sa) === JSON.stringify(sb),
-      `orig=${JSON.stringify(sa)} rest=${JSON.stringify(sb)}`,
-    );
-    const va = await orig.setValue("bogus-ref", "x");
-    const vb = await rest.setValue("bogus-ref", "x");
-    check(
-      "setValue(bogus)",
-      JSON.stringify(va) === JSON.stringify(vb),
-      `orig=${JSON.stringify(va)} rest=${JSON.stringify(vb)}`,
-    );
-    const fa = await orig.setFocused("bogus-ref");
-    const fb = await rest.setFocused("bogus-ref");
-    check(
-      "setFocused(bogus)",
-      JSON.stringify(fa) === JSON.stringify(fb),
-      `orig=${JSON.stringify(fa)} rest=${JSON.stringify(fb)}`,
-    );
-    const ra = await orig.readElement("bogus-ref");
-    const rb = await rest.readElement("bogus-ref");
-    check(
-      "readElement(bogus)",
-      JSON.stringify(ra) === JSON.stringify(rb),
-      `orig=${JSON.stringify(ra)} rest=${JSON.stringify(rb)}`,
-    );
+    await whole("performAction(bogus)", (m) => m.performAction("bogus-ref", "press"));
+    await whole("selectText(bogus)", (m) => m.selectText("bogus-ref"));
+    await whole("setValue(bogus)", (m) => m.setValue("bogus-ref", "x"));
+    await whole("setFocused(bogus)", (m) => m.setFocused("bogus-ref"));
+    await whole("readElement(bogus)", (m) => m.readElement("bogus-ref"));
 
-    // elementAtPoint(10,10)：先比「取到的是什么」，再在两侧都取到元素时比键集合、role、bounds、ref 形态（桌面左上角元素）。
+    // elementAtPoint(10,10)：先比「取到的是什么」（结局种类；错误封套与空值整体比较），两侧都是元素时再整体比这个元素。
     // 修复原因（2026-12-12，台账 114 返修，第一次独立复核查出）：「结果种类」单独成行——两侧都带 axError 而错误码
     // 不同，原先会落进下面夹具行的 SKIP；而夹具行原先任一侧为空也记 SKIP，CI 按默认模式运行、SKIP 不计退出码，
     // 官方取到元素、我方返回空就能过门。现在只有一侧取不到判 DIFF（见 fixtureChecks）。
     // 第二轮返修（第二次独立复核查出）：这一行原先按真值取 axError、再把错误码转成字符串比较——缺 ok、错误码类型
     // 不同、ok 真假不同、null 对 undefined 都会判成同一种结局，随后夹具行记 SKIP、默认门禁放行。现在整体比较
-    //（sameElementOutcome）；夹具行只在结局是元素时才有夹具。
+    //（sameElementOutcome）。
+    // 第三轮返修（第三次独立复核查出）：夹具行原先只比键名、role、bounds 与 ref 形态，value、title、enabled、focused、
+    // editable、actions 改了照样 MATCH；现在整个元素逐字段比较（只归一 ref 的 generation 计数与 ptr 地址）。
     const [ea, eb] = await Promise.all([orig.elementAtPoint(10, 10), rest.elementAtPoint(10, 10)]);
+    const sameOutcome = sameElementOutcome(ea, eb);
     check(
       "elementAtPoint(10,10) outcome",
-      sameElementOutcome(ea, eb),
-      `orig=${describeShape(ea)} rest=${describeShape(eb)}`,
+      sameOutcome,
+      sameOutcome ? undefined : describeDiff(ea, eb),
     );
     fixtureChecks(
       elementOutcomeKind(ea) === "element" ? ea : null,
       elementOutcomeKind(eb) === "element" ? eb : null,
-      {
-        "elementAtPoint keys": (a, b) =>
-          JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()),
-        "elementAtPoint role": (a, b) => typeof a.role === "string" && a.role === b.role,
-        "elementAtPoint bounds": (a, b) =>
-          a.bounds != null && JSON.stringify(a.bounds) === JSON.stringify(b.bounds),
-        "elementAtPoint ref-format": (a, b) =>
-          [a, b].every((element) => /^rt:\d+:/.test(element.ref ?? "")),
-      },
+      { "elementAtPoint(10,10)": sameReturn },
+      describeDiff,
     ).forEach(record);
   }
 
@@ -400,19 +263,36 @@ export async function compare(origSide, restSide) {
       const mark = `ax-parity-${Date.now()}`;
       let restored;
       try {
-        const w1 = await rest.writeClipboardTextAsync(mark);
+        const restWrite = await rest.writeClipboardTextAsync(mark);
         const readFromOrig = await orig.readClipboardTextAsync();
-        const w2 = await orig.writeClipboardTextAsync(mark + "-2");
+        const origWrite = await orig.writeClipboardTextAsync(mark + "-2");
         const readFromRest = await rest.readClipboardTextAsync();
-        check(names[0], w1?.ok === true && readFromOrig?.ok === true && readFromOrig.text === mark);
+        // 两侧同一个调用的返回值整体比较（2026-12-12，台账 114 第三轮返修，提交前自查：这两行原先只看 ok === true，
+        // 我方多返回一个键、或带着 ok:true 的同时多出 error 都能过门）。两次读到的 text 本来就不同，读结果只比封套的其余字段。
+        const envelope = (read) =>
+          read && typeof read === "object" ? { ...read, text: "" } : read;
+        const writesMatch = sameReturn(origWrite, restWrite);
+        const readsMatch = sameReturn(envelope(readFromOrig), envelope(readFromRest));
+        check(
+          names[0],
+          restWrite?.ok === true &&
+            readFromOrig?.ok === true &&
+            readFromOrig.text === mark &&
+            writesMatch,
+          writesMatch ? undefined : describeDiff(origWrite, restWrite),
+        );
         check(
           names[1],
-          w2?.ok === true && readFromRest?.ok === true && readFromRest.text === mark + "-2",
+          origWrite?.ok === true &&
+            readFromRest?.ok === true &&
+            readFromRest.text === mark + "-2" &&
+            readsMatch,
+          readsMatch ? undefined : describeDiff(envelope(readFromOrig), envelope(readFromRest)),
         );
       } finally {
         restored = (await orig.writeClipboardTextAsync(backup.text))?.ok === true;
       }
-      if (!restored) throw new Error("剪贴板文本恢复失败");
+      if (!restored) throw suiteError("剪贴板文本恢复失败");
     }
   }
 
@@ -446,7 +326,7 @@ export async function compare(origSide, restSide) {
       check(
         `readElement round-trip (${label})`,
         Boolean(rt),
-        `role=${el?.role} → ${rt ? rt.role : "null"}`,
+        `role=${describeShape(el?.role)} → ${describeShape(rt?.role)}`,
       );
     }
   }
@@ -462,7 +342,7 @@ export async function main(options, logError = console.error) {
     const paths = await resolveAddonPaths(import.meta.dirname, options);
     return await withNativeWorkers(paths, compare);
   } catch (error) {
-    logError(`[parity-native] ${error.message}`);
+    logError(`[parity-native] ${describeError(error)}`);
     return 1;
   }
 }

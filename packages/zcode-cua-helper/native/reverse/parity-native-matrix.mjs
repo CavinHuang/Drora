@@ -1,33 +1,29 @@
-// 两侧分别运行 probe-matrix.mjs，按其调用目录逐格核对。
+// 两侧分别运行 probe-matrix.mjs，按其调用目录逐格核对：每一格比的是两侧返回值本身（归一后整体序列化、逐字相等），
+// 少数只给非法实参的导出另有期望值断言。
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { promisify } from "node:util";
 import {
-  CI_RUNNER_NOISE_PATTERN,
+  describeAppListDiff,
+  describeDiff,
+  describeError,
   describeShape,
+  isAppEntry,
   resolveAddonPaths,
+  sameReturn,
+  suiteError,
   workerLaunch,
 } from "./parity/win-parity-isolated-results.mjs";
 
 const runFile = promisify(execFile);
-// 明细里的列表直接拼成「[a, b, c, d, e, …共 N 项]」，不走 JSON。
-const clip = (list) =>
-  `[${(list.length > 5 ? [...list.slice(0, 5), `…共 ${list.length} 项`] : list).join(", ")}]`;
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const keys = (v) => Object.keys(v).sort();
-const id = (v) => Number.isSafeInteger(v) && v > 0;
 const textOrNull = (v) => v === null || typeof v === "string";
 const rect = (v) =>
   Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[2] >= 0 && v[3] >= 0;
-const app = (v) =>
-  object(v) &&
-  id(v.pid) &&
-  id(v.window_id) &&
-  typeof v.active === "boolean" &&
-  ["bundle_id", "name", "aumid"].every((k) => textOrNull(v[k]));
 const element = (v) =>
   object(v) &&
   /^(rt|ptr):\d+:.+:generation:\d+$/.test(v.ref ?? "") &&
@@ -40,10 +36,34 @@ const element = (v) =>
   v.actions.every((action) => typeof action === "string") &&
   textOrNull(v.title) &&
   textOrNull(v.value);
+
+export function readMatrixCatalog(source) {
+  // 探针目录每行一个数组声明。解析失败就停止，避免探针和验收器各维护一份格清单。
+  const declaration = source.match(/^const matrix = \{\r?\n([\s\S]*?)^\};/m)?.[1];
+  const catalog = Object.create(null);
+  for (const line of declaration?.trim().split(/\r?\n/) ?? []) {
+    const row = /^\s*(\w+):\s*(\[.*\]),\s*$/.exec(line);
+    if (!row || Object.hasOwn(catalog, row[1])) throw suiteError("矩阵目录声明无法解析");
+    const forms = JSON.parse(row[2]);
+    const args = forms.map((form) => JSON.stringify(form));
+    if (!forms.length || !forms.every(Array.isArray) || new Set(args).size !== args.length) {
+      throw suiteError(`矩阵目录存在空或重复调用形态：${row[1]}`);
+    }
+    catalog[row[1]] = args;
+  }
+  if (!Object.keys(catalog).length) throw suiteError("矩阵目录声明为空或缺失");
+  return catalog;
+}
+
+// 期望值断言：目录里这些导出只给非法、缺省或类型错误的实参，官方与我方的返回值不但要相等，还要是这里钉住的值或形态。
+// 比相等更严，2026-12-12 第三轮返修（台账 114）之后保留；其余格只要求两侧返回值逐字相等。
+const AX_ERROR_CODES = ["invalid_target", "ax_unavailable"];
 const probeWindow = (v) =>
   object(v) &&
-  id(v.windowId) &&
-  id(v.ownerPid) &&
+  Number.isSafeInteger(v.windowId) &&
+  v.windowId > 0 &&
+  Number.isSafeInteger(v.ownerPid) &&
+  v.ownerPid > 0 &&
   ["x", "y", "width", "height"].every((key) => Number.isFinite(v.bounds?.[key])) &&
   v.bounds.width > 0 &&
   v.bounds.height > 0 &&
@@ -54,112 +74,49 @@ const probeWindow = (v) =>
   textOrNull(v.ownerBundleId) &&
   textOrNull(v.title) &&
   v.ownerName === v.title;
+const expectedValues = {
+  // 会话没有可用桌面时两侧都是 null：没有可观测对象，不记成通过或跳过。
+  cursorPoint: (v) => object(v) && Number.isFinite(v.x) && Number.isFinite(v.y),
+  // 目录仅传非数字 PID。
+  listWindows: (v) => v === null || (Array.isArray(v) && v.length === 0),
+  // 非交互会话的启动态门禁：null。
+  listApplications: (v) => v === null || (Array.isArray(v) && v.every(isAppEntry)),
+  screenCaptureProbeWindows: (v) => Array.isArray(v) && v.every(probeWindow),
+  readClipboardTextAsync: (v) =>
+    object(v) &&
+    (v.ok === true
+      ? keys(v).join() === "ok,text" && typeof v.text === "string"
+      : v.ok === false &&
+        keys(v).join() === "error,ok" &&
+        typeof v.error === "string" &&
+        v.error !== ""),
+  elementAtPoint: (v) =>
+    v === null || (v?.axError ? AX_ERROR_CODES.includes(v.axError) : element(v)),
+  activateApplicationByAumid: (v) => v === null,
+  activateApplication: (v) => v === false,
+  applicationIconPngAsync: (v) => v === null,
+  captureApp: (v) => v === null,
+  isTargetElevated: (v) => v === false,
+};
 
-export function readMatrixCatalog(source) {
-  // 探针目录每行一个数组声明。解析失败就停止，避免探针和验收器各维护一份格清单。
-  const declaration = source.match(/^const matrix = \{\r?\n([\s\S]*?)^\};/m)?.[1];
-  const catalog = Object.create(null);
-  for (const line of declaration?.trim().split(/\r?\n/) ?? []) {
-    const row = /^\s*(\w+):\s*(\[.*\]),\s*$/.exec(line);
-    if (!row || Object.hasOwn(catalog, row[1])) throw new Error("矩阵目录声明无法解析");
-    const forms = JSON.parse(row[2]);
-    const args = forms.map((form) => JSON.stringify(form));
-    if (!forms.length || !forms.every(Array.isArray) || new Set(args).size !== args.length) {
-      throw new Error(`矩阵目录存在空或重复调用形态：${row[1]}`);
-    }
-    catalog[row[1]] = args;
+// 探针把返回值写成 JSON 文本；undefined 写成 "undefined"、顶层 Buffer 写成 "Buffer(n)"，这两类不是合法 JSON。
+// 修复原因（2026-12-12，台账 114 第三轮返修，提交前自查）：这两类原先都按原样比，顶层 Buffer 字节数相同就过门，
+// 内容不同判不出来。现在只有 undefined 按原样比；Buffer 只记了字节数、内容无从比较，一律判不过
+//（批次 r117 留档的 60 份原始探针报告里没有一格返回 Buffer；真出现了就把探针格式补上，不是放行）。
+const BUFFER_BYTES_ONLY = /^Buffer\(\d+\)$/;
+const parseValue = (text) => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, text };
   }
-  if (!Object.keys(catalog).length) throw new Error("矩阵目录声明为空或缺失");
-  return catalog;
-}
-
-function compareWindowLists(a, b) {
-  if (![a, b].every((rows) => Array.isArray(rows) && rows.every(probeWindow))) return false;
-  const index = (rows) => new Map(rows.map((v) => [v.windowId, v]));
-  const ai = index(a);
-  const bi = index(b);
-  if (ai.size !== a.length || bi.size !== b.length || a.length !== b.length) return false;
-  const shared = a.filter((v) => bi.has(v.windowId));
-  // 桌面枚举允许既有的一个对称瞬态差；若有窗，至少要观测到一个共享身份。
-  if (a.length - shared.length > 1 || (a.length > 0 && !shared.length)) return false;
-  return shared.every((v) => {
-    const other = bi.get(v.windowId);
-    return (
-      isDeepStrictEqual(keys(v), keys(other)) &&
-      isDeepStrictEqual(keys(v.bounds), keys(other.bounds)) &&
-      v.ownerPid === other.ownerPid &&
-      v.ownerBundleId === other.ownerBundleId &&
-      v.layer === other.layer &&
-      v.acceptsLeftMouseDown === other.acceptsLeftMouseDown
-    );
-  });
-}
-
-// 应用列表的投影：[pid, bundle_id, aumid, 键集合]，排序后严格比较，不设豁免。
-// 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：上一轮返修为了抗 runner 进出，把命中
-// CI_RUNNER_NOISE_PATTERN 的条目从两侧都摘掉再比——我方漏枚举某个 runner 进程、同一 runner 进程的字段被改、
-// runneradmin 目录下的普通程序被漏掉，都会判成相等（那条模式还匹配整个 runneradmin 账户目录）。
-// 可归因的偶发误红优于假绿：runner 自身的辅助进程在两次串行探测之间进出时这里判 DIFF，明细把多出的条目标成
-// runner 进程（cellDiffDetail），重跑作业即可。能力套件（parity-native.mjs）对同一个导出保留 W6 的单侧豁免，
-// 稳定漏枚举由这里的严格比较拦下——两步在同一个作业里先后执行。
-const appProjection = (rows) =>
-  rows.map((v) => JSON.stringify([v.pid, v.bundle_id, v.aumid, keys(v)])).sort();
-
-function compareAppLists(a, b) {
-  if (a === null || b === null) return a === b; // 非交互会话启动态门禁。
-  if (![a, b].every((rows) => Array.isArray(rows) && rows.every(app))) return false;
-  return isDeepStrictEqual(appProjection(a), appProjection(b));
-}
-
-function compareElement(a, b) {
-  if (a === null || b === null) return a === b;
-  if (a?.axError || b?.axError) {
-    return ["invalid_target", "ax_unavailable"].includes(a?.axError) && isDeepStrictEqual(a, b);
-  }
-  if (!element(a) || !element(b)) return false;
-  const stable = (v) => ({
-    ...v,
-    ref: v.ref.replace(/:generation:\d+$/, ":generation:<n>").replace(/^(ptr:\d+:).*/, "$1<ptr>"),
-  });
-  return isDeepStrictEqual(stable(a), stable(b));
-}
-
-const dynamicChecks = {
-  cursorPoint: (a, b) =>
-    [a, b].every((p) => object(p) && Number.isFinite(p.x) && Number.isFinite(p.y)) &&
-    isDeepStrictEqual(keys(a), keys(b)) &&
-    Math.abs(a.x - b.x) <= 80 &&
-    Math.abs(a.y - b.y) <= 80,
-  listApplications: compareAppLists,
-  listWindows: (a, b) =>
-    (a === null && b === null) ||
-    (Array.isArray(a) && a.length === 0 && Array.isArray(b) && b.length === 0), // 目录仅传非数字 PID。
-  screenCaptureProbeWindows: compareWindowLists,
-  readClipboardTextAsync: (a, b) =>
-    object(a) &&
-    isDeepStrictEqual(a, b) &&
-    (a.ok === true
-      ? keys(a).join() === "ok,text" && typeof a.text === "string"
-      : a.ok === false &&
-        keys(a).join() === "error,ok" &&
-        typeof a.error === "string" &&
-        a.error !== ""),
-  elementAtPoint: compareElement,
-  // 目录里的 PID/AUMID 全是缺省、类型错误或不存在的靶进程。
-  activateApplicationByAumid: (a, b) => a === null && b === null,
-  activateApplication: (a, b) => a === false && b === false,
-  applicationIconPngAsync: (a, b) => a === null && b === null,
-  captureApp: (a, b) => a === null && b === null,
-  isTargetElevated: (a, b) => a === false && b === false,
 };
 
 export function compareMatrixCell(fn, orig, rebuilt) {
   if (![orig, rebuilt].every(object) || orig.thrown !== rebuilt.thrown) return false;
   if (orig.thrown === true) {
     return (
-      typeof orig.name === "string" &&
-      typeof orig.message === "string" &&
-      isDeepStrictEqual(orig, rebuilt)
+      typeof orig.name === "string" && typeof orig.message === "string" && sameReturn(orig, rebuilt)
     );
   }
   if (
@@ -170,71 +127,45 @@ export function compareMatrixCell(fn, orig, rebuilt) {
     typeof rebuilt.value !== "string"
   )
     return false;
-  if (!Object.hasOwn(dynamicChecks, fn)) return isDeepStrictEqual(orig, rebuilt);
-  try {
-    return dynamicChecks[fn](JSON.parse(orig.value), JSON.parse(rebuilt.value));
-  } catch {
-    return false;
-  }
+  const a = parseValue(orig.value);
+  const b = parseValue(rebuilt.value);
+  if (a.ok !== b.ok) return false;
+  // 不是 JSON 的返回值：只有 undefined 按原样比；Buffer(n) 与其它写不成 JSON 的文本判不过。带期望值断言的导出两种都不接受。
+  if (!a.ok) return a.text === b.text && a.text === "undefined" && expectedValues[fn] === undefined;
+  // 返回值整体比较（2026-12-12，台账 114 第三轮返修）：此前光标有 ±80 像素容差、应用列表只比 pid／bundle_id／aumid
+  // 与键名（appProjection）、抓窗探针只比 4 个字段并容忍 1 个对称瞬态差（compareWindowLists）——window_id、active、
+  // name、标题、ownerActive、边界取值与官方不同都能过门。现在只归一元素 ref 的 generation 计数与 ptr 地址。
+  if (!sameReturn(a.value, b.value)) return false;
+  const expect = expectedValues[fn];
+  return expect === undefined || (expect(a.value) && expect(b.value));
 }
 
-// DIFF 行的明细，只为归因服务，不参与判定：应用列表给出两侧各自多出的条目，其它格给出两侧返回值的形状。
+// DIFF 行的明细，只为归因服务，不参与判定：只给字段路径与形状（应用列表按 pid 给「仅官方」「仅我方」与字段不同的条目）。
 // 修复原因（2026-12-12，台账 114 返修）：原先只打印「DIFF <导出><实参>」，会话没有可用桌面时两侧 cursorPoint
 // 都是 null 这类环境问题，看上去和 addon 不一致是同一种红。
 // 第二轮返修（第二次独立复核查出）：明细原先复述原值的前 160 个字符，会把剪贴板文本、元素值、窗口标题、可执行路径
-// 写进 CI 日志；现在只描述形状（describeShape），应用列表只给 PID。应用列表里有不是应用条目的元素（如 [null]）时
-// 明细写明哪一侧有几项，不再抛异常遮住原差异与汇总。
+// 写进 CI 日志。应用列表里有不是应用条目的元素（如 [null]）时明细写明哪一侧有几项，不抛异常遮住原差异与汇总。
 function cellDiffDetail(fn, orig, rebuilt) {
   if (![orig, rebuilt].every((cell) => object(cell) && typeof cell.value === "string")) return "";
-  let a;
-  let b;
-  try {
-    a = JSON.parse(orig.value);
-    b = JSON.parse(rebuilt.value);
-  } catch {
-    return "原值不是合法 JSON";
+  const a = parseValue(orig.value);
+  const b = parseValue(rebuilt.value);
+  if (a.ok !== b.ok) return `官方 ${a.ok ? "JSON" : a.text}／我方 ${b.ok ? "JSON" : b.text}`;
+  if (!a.ok) {
+    if (a.text !== b.text) return `官方 ${a.text}／我方 ${b.text}`;
+    return BUFFER_BYTES_ONLY.test(a.text)
+      ? "探针只记了 Buffer 的字节数，内容无从比较，判不过"
+      : "两侧返回值相同，但不满足这一格的期望值断言";
   }
-  if (fn === "listApplications") {
-    const bad = (rows) => (Array.isArray(rows) ? rows.filter((v) => !app(v)).length : -1);
-    if (bad(a) !== 0 || bad(b) !== 0) {
-      const note = (rows) => {
-        const count = bad(rows);
-        return count < 0 ? describeShape(rows) : `${rows.length} 项里有 ${count} 项不是应用条目`;
-      };
-      return `官方：${note(a)}；我方：${note(b)}`;
-    }
-    const pa = appProjection(a);
-    const pb = appProjection(b);
-    const inB = new Set(pb);
-    const inA = new Set(pa);
-    // 投影是排序比较用的 JSON 串；明细里只取 PID，并标出是不是 CI runner 自身的进程。可执行路径不进日志。
-    const pidOf = (projection) => JSON.parse(projection)[0];
-    const isRunner = (projection) =>
-      CI_RUNNER_NOISE_PATTERN.test(String(JSON.parse(projection)[1] ?? ""));
-    const label = (projection) =>
-      isRunner(projection) ? `${pidOf(projection)}（runner 进程）` : String(pidOf(projection));
-    const onlyOrig = pa.filter((x) => !inB.has(x));
-    const onlyRebuilt = pb.filter((x) => !inA.has(x));
-    // 同一个 PID 同时出现在两侧的「多出」里＝这个进程两侧行字段不同，不是进程进出。
-    const inOrig = new Set(onlyOrig.map(pidOf));
-    const fieldDiff = onlyRebuilt.filter((x) => inOrig.has(pidOf(x))).map(pidOf);
-    // 多出的全是 runner 进程时，多半是两次探测之间的进出；判定不变，只是给重跑的人一个提示。
-    const runnerOnly = onlyOrig.every(isRunner) && onlyRebuilt.every(isRunner);
-    return (
-      `仅官方=${clip(onlyOrig.map(label))} 仅我方=${clip(onlyRebuilt.map(label))}` +
-      (fieldDiff.length ? `；同一进程两侧行字段不同=${clip(fieldDiff)}` : "") +
-      "（严格恒等，不豁免" +
-      (runnerOnly && onlyOrig.length + onlyRebuilt.length > 0
-        ? "；多出的只有 runner 进程，可能是两次探测之间的进出，重跑确认"
-        : "") +
-      "）"
-    );
-  }
-  return `orig=${describeShape(a)} rest=${describeShape(b)}`;
+  if (sameReturn(a.value, b.value)) return "两侧返回值相同，但不满足这一格的期望值断言";
+  if (fn === "listApplications") return describeAppListDiff(a.value, b.value);
+  return (
+    describeDiff(a.value, b.value) ||
+    `官方 ${describeShape(a.value)}／我方 ${describeShape(b.value)}`
+  );
 }
 
 export function compareMatrixReports(orig, rebuilt, catalog) {
-  if (![orig, rebuilt].every(object)) throw new Error("矩阵报告格式错误");
+  if (![orig, rebuilt].every(object)) throw suiteError("矩阵报告格式错误");
   let cells = 0;
   let expected = 0;
   const diffs = [];
@@ -295,7 +226,7 @@ async function main() {
           timeout: 120000,
         });
       } catch (error) {
-        throw new Error(
+        throw suiteError(
           `${side} addon 不可加载或矩阵探针失败（${error.code ?? error.signal ?? error.name}）`,
         );
       }
@@ -319,7 +250,7 @@ if (import.meta.main) {
   try {
     process.exitCode = await main();
   } catch (error) {
-    console.error(`[parity-native-matrix] ${error.message}`);
+    console.error(`[parity-native-matrix] ${describeError(error)}`);
     process.exitCode = 1;
   }
 }

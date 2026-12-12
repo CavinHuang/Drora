@@ -42,14 +42,19 @@ const {
   watchHelperExit,
   assertListApplicationsSessionContract,
 } = require("../native/reverse/parity/win-parity-isolated-helper.cjs");
-// 官方 fail-closed 文案前缀（src/broker/server/electronNativeBackendTypes.ts FAIL_CLOSED_REASON 的起首句）。
-const FAIL_CLOSED_REASON_PREFIX =
-  "requires a native AX/CGEvent backend that is not implemented in the Electron backend yet";
+
+// 官方 fail-closed 文案（src/broker/server/electronNativeBackendTypes.ts 的 FAIL_CLOSED_REASON）取自与被 fork 的 Helper
+// 同一份入口文件里的声明，不在工具里另抄一份。取不到就判失败。
+function readFailClosedReason(entrySource) {
+  const literal = /^var FAIL_CLOSED_REASON = ("(?:[^"\\]|\\.)*");\s*$/m.exec(entrySource)?.[1];
+  if (literal === undefined) throw new Error("入口文件里找不到 FAIL_CLOSED_REASON 的声明");
+  return JSON.parse(literal);
+}
 
 /**
  * 经隔离的 ELECTRON_RUN_AS_NODE=1 子进程读取待测 addon 的 isInteractiveSession()。
  * 本脚本跑在普通 node（ABI 与 Electron 44 产物不同），不能直接 require addon。
- * 返回 true / false；探测失败返回 null（调用方按交互口径从严）。
+ * 返回 true / false；探测失败返回 null（调用方判失败：会话契约无从判定）。
  */
 function probeInteractiveSession(electronHost, addonPath) {
   const script =
@@ -171,36 +176,36 @@ async function main() {
     // fail-closed（native/win.ts createAxWinReadOnlySource：!native.isInteractiveSession() → null，
     // 还原自官方 0.6.5 win32 entry），此时 list_applications 必然以 FAIL_CLOSED_REASON 拒绝；hosted
     // CI runner 与 SYSTEM 服务态均属此类。工具冒烟按会话形态分流：交互桌面必须返回应用数组，
-    // 非交互必须以官方 fail-closed 文案拒绝（不得伪造空树），探测失败则按交互口径从严。
+    // 非交互必须以官方 fail-closed 文案拒绝（不得伪造空树）。
     // 2026-12-12（台账 114 第二轮返修，第二次独立复核查出）：另一半契约原先没有落地——探测明确是 non-interactive
     // 而 list_applications 没有抛异常、返回了数组时，下面照样按「N 个应用」通过。会话契约收进
-    // assertListApplicationsSessionContract（纯函数，有用例）；调用只要没抛异常，返回值就必须过它。
+    // assertListApplicationsSessionContract（纯函数，有用例）。
+    // 第三轮返修（第三次独立复核查出）：探测失败时原先按交互口径放行，非交互会话若恰好探测失败，伪造的应用数组
+    // 仍能通过；已探明非交互时原先用 includes(前缀) 判断拒绝文案，夹带官方片段的其它异常也会被当成官方拒绝。
+    // 现在探测结果先打进日志，探测失败即判失败，拒绝文案必须逐字等于官方文案。
     const interactive = probeInteractiveSession(command, addonPath);
-    let apps;
-    let failClosed = false;
+    step(`session-probe: isInteractiveSession=${interactive === null ? "探测失败" : interactive}`);
+    const outcome = {};
     try {
-      apps = await broker.callBrokerMethod({
+      outcome.apps = await broker.callBrokerMethod({
         socketPath: pipe,
         method: "list_applications",
         params: {},
         timeoutMs: 15000,
       });
     } catch (error) {
-      const message = String(error && error.message ? error.message : error);
-      if (interactive === false && message.includes(FAIL_CLOSED_REASON_PREFIX)) {
-        step("tool-smoke: list_applications → 非交互会话按官方语义 fail-closed ✓");
-        failClosed = true;
-      } else {
-        throw error;
-      }
+      outcome.error = error;
     }
-    // 只有「非交互会话且以官方文案拒绝」这一种情形不查返回值。标记用显式的布尔量，不用 apps === undefined：
-    // 调用没抛异常却返回 undefined 时，后者会把契约整个跳过。
-    if (!failClosed) {
-      step(
-        `tool-smoke: list_applications → ${assertListApplicationsSessionContract(interactive, apps)} 个应用`,
-      );
-    }
+    const branch = assertListApplicationsSessionContract(
+      interactive,
+      outcome,
+      readFailClosedReason(fs.readFileSync(entryPath, "utf8")),
+    );
+    step(
+      branch === "non-interactive"
+        ? "tool-smoke: list_applications → 非交互会话按官方语义 fail-closed ✓"
+        : `tool-smoke: list_applications → ${outcome.apps.length} 个应用`,
+    );
 
     // 等待发送回调和自然退出，避免把断开 IPC 或清理时 kill 记成退出成功。
     const exit = await shutdownHelper(child, lifecycle, 10000);
@@ -221,6 +226,9 @@ async function main() {
     if (!lifecycle.observed()) child.kill("SIGKILL");
   }
 }
+
+// 只为用例导出：s1-parity-native-tools 核对工具读到的官方文案与源码常量一致。
+module.exports = { readFailClosedReason };
 
 if (require.main === module) {
   main().catch((err) => {

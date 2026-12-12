@@ -227,6 +227,77 @@ test("hidIdleSecAsync：默认执行器的读不在调用内同步完成（读�
   assert.equal(seq[0], "marker", `读在调用内就落定了（${seq.join(" → ")}）：默认执行器是同步的，会堵住事件循环`);
   assert.equal(seq.length, 2, `读没有落定（${seq.join(" → ")}）`);
 });
+// 换掉 child_process 的 execFile 与 execFileSync，再另加载一份 parity-engine.mjs（每次用不同的查询串，模块缓存才会把它当成
+// 新实例：它的 execFileAsync 是在模块求值时由 execFile 现取的，同一个查询串第二次拿到的是上一次的实例），fn 跑完后恢复原状。
+// execFileCustom(context, file, args) 顶替 promisify(execFile) 的返回值；execFileSync 被调到时记进 context.calls。
+let engineInstances = 0;
+async function withStubbedChildProcess(execFileCustom, fn) {
+  const childProcess = (await import("node:child_process")).default;
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { promisify } = await import("node:util");
+  const context = { calls: [], pending: {} };
+  const real = { execFile: childProcess.execFile, execFileSync: childProcess.execFileSync };
+  Object.assign(childProcess, {
+    execFile: Object.assign(() => { throw new Error("回调形态不应被直接调用"); }, {
+      [promisify.custom]: (file, args) => execFileCustom(context, file, args),
+    }),
+    execFileSync: (file, args) => {
+      context.calls.push(["execFileSync", file, ...args]);
+      return '"HIDIdleTime" = 1500000000, "IOClass" = "IOHIDSystem"';
+    },
+  });
+  syncBuiltinESMExports();
+  try {
+    const engine = await import(`./parity-engine.mjs?default-executor-contrast=${++engineInstances}`);
+    return await fn(engine, context);
+  } finally {
+    Object.assign(childProcess, real);
+    syncBuiltinESMExports();
+  }
+}
+test("hidIdleSecAsync：默认执行器把读交给异步的 execFile，不碰同步接口（确定性对照：换掉 child_process 的两个接口后另加载一份引擎；两个平台都执行，不靠耗时）", async () => {
+  // 修复原因（2026-12-12，台账 114 第三轮返修，第三次独立复核第 6 条）：上一条微任务断言只比 marker 与 Promise 完成回调的先后，
+  // 「同步读再多包一层 await」的实现在它里面与异步实现分不出来（都是 marker 先）。这里不看时序，直接看默认执行器调了哪个接口。
+  // 对照：「同步读再多包一层 await」的形态（async () => await execFileSync(...)）——读在调用内同步做完、返回的 Promise
+  // 已经落定。微任务断言对它没有分辨力，同步接口被调到。
+  const syncWrapped = ({ calls }, file, args) =>
+    (async () => {
+      calls.push(["execFileSync", file, ...args]);
+      return '"HIDIdleTime" = 1500000000, "IOClass" = "IOHIDSystem"';
+    })();
+  const blind = await withStubbedChildProcess(syncWrapped, async (engine, { calls }) => {
+    const seq = [];
+    const read = engine.hidIdleSecAsync().then(
+      () => seq.push("settled"),
+      () => seq.push("settled"),
+    );
+    await Promise.resolve().then(() => seq.push("marker"));
+    await read;
+    return { seq, calls: [...calls] };
+  });
+  assert.deepEqual(blind.seq, ["marker", "settled"]);
+  assert.deepEqual(blind.calls, [["execFileSync", "ioreg", "-c", "IOHIDSystem"]]);
+  // 现在的实现：调用返回时已经把读交给异步的 execFile、结果还没有；同步接口一次也没调。
+  const asyncRead = ({ calls, pending }, file, args) =>
+    new Promise((resolve) => {
+      calls.push(["execFile", file, ...args]);
+      pending.resolve = resolve;
+    });
+  const actual = await withStubbedChildProcess(asyncRead, async (engine, { calls, pending }) => {
+    let settled = false;
+    const reading = engine.hidIdleSecAsync().finally(() => {
+      settled = true;
+    });
+    const atReturn = [...calls];
+    const settledAtReturn = settled;
+    pending.resolve({ stdout: '"HIDIdleTime" = 1500000000, "IOClass" = "IOHIDSystem"' });
+    return { atReturn, settledAtReturn, value: await reading, calls: [...calls] };
+  });
+  assert.deepEqual(actual.atReturn, [["execFile", "ioreg", "-c", "IOHIDSystem"]]);
+  assert.equal(actual.settledAtReturn, false);
+  assert.equal(actual.value, 1.5);
+  assert.deepEqual(actual.calls, [["execFile", "ioreg", "-c", "IOHIDSystem"]]);
+});
 test("hidIdleSecAsync：真实 ioreg 读在途时事件循环照常运转（setImmediate 先于读返回；只在 macOS 跑，其它平台显式跳过）", async (ctx) => {
   if (process.platform !== "darwin") {
     ctx.skip(`没有 ioreg 的平台（当前 ${process.platform}）不跑真读时序断言；默认执行器不堵事件循环由上一条用例覆盖`);
@@ -235,8 +306,10 @@ test("hidIdleSecAsync：真实 ioreg 读在途时事件循环照常运转（setI
   // 修复原因（2026-12-12，台账 114 第一轮与第二轮返修）：更早的版本用 5ms 定时器，读不到 6ms 就直接 return（Node 计为
   // 通过、断言没执行）。第一轮改成显式跳过；第二次独立复核指出仍有速度误红——以「第一次读够慢」决定要不要断言，
   // 第一次读慢、第二次读快时照样会红。改比 setImmediate 与读返回的先后：有 immediate 在身时 Node 不会停在 poll 阶段，
-  // 真实子进程要到后面几轮才会结束；只有子进程在事件循环第一次走到 check 阶段之前就结束（亚毫秒级）次序才反过来，
-  // ioreg 远在其上。这条断言只在 macOS 有意义：命令不存在时启动失败落定得比 immediate 早。
+  // 真实子进程要到后面几轮才会结束；只有子进程在事件循环第一次走到 check 阶段之前就结束，次序才反过来——这是对实测的解释，
+  // 不是实验结论（2026-12-12 文档复核更正：原写「亚毫秒级」没有依据）。正常结束的子进程要多快才会反过来没有测到；
+  // 实测（同日留档）正常结束的 /usr/bin/true（最短约 1.0 ms）与 ioreg（23–29 ms）各 80 次都没有反过来，启动失败的全部反过来。
+  // 这条断言只在 macOS 有意义：命令不存在时启动失败落定得比 immediate 早。
   const seq = [];
   const read = hidIdleSecAsync().finally(() => seq.push("read"));
   const immediate = new Promise((r) => setImmediate(() => { seq.push("immediate"); r(); }));

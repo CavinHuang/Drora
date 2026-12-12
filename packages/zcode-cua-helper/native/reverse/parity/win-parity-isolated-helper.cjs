@@ -79,25 +79,51 @@ async function shutdownHelper(child, lifecycle, timeoutMs) {
 }
 
 // list_applications 的会话契约（官方语义：非交互会话 fail-closed 拒绝，不得伪造应用列表）。
+// interactive：探测结果 true／false；null＝探测失败。outcome：{ error } 调用抛出的异常，或 { apps } 调用没有抛异常时的返回值。
+// failClosedReason：被测 Helper 的入口文件里声明的 FAIL_CLOSED_REASON 原文。
+// 契约不成立时抛错；成立时返回 "interactive" 或 "non-interactive"（走的是哪一半契约）。
+// 错误信息只描述形状，不复述应用清单与异常文案。
 // 修复原因（2026-12-12，台账 114 第二轮返修，第二次独立复核查出）：e2e-fork-win.cjs 原先只在 list_applications 抛异常的
 // 分支里核对「非交互必须以官方文案拒绝」；探测明确是 non-interactive、Helper 却返回了应用数组时，照样能走到 pass:true。
-// interactive：探测结果 true／false；null＝探测失败（调用方按交互口径从严）。apps：调用没有抛异常时的返回值。
-// 契约不成立时抛错；成立时返回应用条数。错误信息只描述形状，不复述应用清单。
-function assertListApplicationsSessionContract(interactive, apps) {
-  if (interactive === false) {
-    const shape = Array.isArray(apps)
-      ? `长度 ${apps.length} 的数组`
-      : apps === null
-        ? "null"
-        : typeof apps;
+// 第三轮返修（第三次独立复核查出）：探测失败返回 null 时这里仍接受数组——非交互会话若恰好探测失败，伪造的应用数组
+// 仍能通过；已探明非交互时，拒绝文案用 includes(前缀) 判断，夹带官方片段的其它异常也会被当成官方拒绝。
+// 现在探测失败即判失败；拒绝文案必须逐字等于「list_applications: 」加官方文案（callBrokerMethod 只把 message
+// 交给调用方，错误码在那里已被丢弃，所以能核对的只有文案）。
+function assertListApplicationsSessionContract(interactive, outcome, failClosedReason) {
+  if (interactive !== true && interactive !== false) {
     throw new Error(
-      `非交互会话的 list_applications 必须按官方语义 fail-closed 拒绝，实际返回了${shape}`,
+      "会话探测失败：list_applications 的会话契约无从判定（isInteractiveSession 没有返回 true 或 false）",
     );
   }
-  if (!Array.isArray(apps)) {
-    throw new Error(`list_applications 未返回数组：${apps === null ? "null" : typeof apps}`);
+  const shapeOf = (apps) =>
+    Array.isArray(apps) ? `长度 ${apps.length} 的数组` : apps === null ? "null" : typeof apps;
+  const messageOf = (error) => String(error?.message ?? error);
+  if (interactive === false) {
+    if (!outcome.error) {
+      throw new Error(
+        `非交互会话的 list_applications 必须按官方语义 fail-closed 拒绝，实际返回了${shapeOf(outcome.apps)}`,
+      );
+    }
+    const expected = `list_applications: ${failClosedReason}`;
+    const message = messageOf(outcome.error);
+    if (message !== expected) {
+      throw new Error(
+        `非交互会话的 list_applications 拒绝了，但拒绝文案与官方 fail-closed 文案不逐字相同（官方 字符串(${expected.length})／实际 字符串(${message.length})）`,
+      );
+    }
+    return "non-interactive";
   }
-  return apps.length;
+  if (outcome.error) {
+    throw new Error(
+      `交互会话的 list_applications 抛出了异常（${outcome.error?.name ?? "Error"}，文案 字符串(${messageOf(outcome.error).length})）`,
+    );
+  }
+  if (!Array.isArray(outcome.apps)) {
+    throw new Error(
+      `list_applications 未返回数组：${outcome.apps === null ? "null" : typeof outcome.apps}`,
+    );
+  }
+  return "interactive";
 }
 
 module.exports = {

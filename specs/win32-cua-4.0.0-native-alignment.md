@@ -24,12 +24,16 @@
    - Delay Import 仅含 `node.exe`（至 W11 起包含 `napi_add_env_cleanup_hook`）。
 3. **跨平台无损**：严禁修改 `binding.gyp` 第 57 行之后的 macOS targets，严禁破坏任何 macOS CUA 实现与 `verify:mac` 门禁。
 
-### 1.2 受控有意边界（仅此 2 项）
+### 1.2 受控有意边界（现仅 1 项；原第 2 项 `B1` 已撤销）
 
 | 编号   | 差异点                                    | 官方 4.0.0 现状                                                                                                                                           | 本仓受控实现与理由                                                                                                                                                                                                                                                               | 替换/对齐条件                                            |
 | ------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | **B1** | `processExecutablePath(pid)` 路径查询 API | WGC/锁屏路径已用 `OpenProcess(0x1000) + QueryFullProcessImageNameW(32768 wchar)`，仅 `processExecutablePath` 分支仍用 `K32GetModuleFileNameExW(MAX_PATH)` | 统一复用 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageNameW(32768 wchar)` 并补齐 `std::isfinite && std::floor(raw) == raw` 校验，避免跨架构受限进程查询失败与 >260 字符长路径截断                                                                      | 仅在发现消费方依赖 `MAX_PATH` 截断行为时复评             |
 | **B2** | `napi_add_env_cleanup_hook` 清理覆盖面    | 官方仅回收低级输入钩子线程                                                                                                                                | 在完整对齐官方回收 LL Hook 线程基础上，额外按确定顺序兜底回收活跃 HoldKey、Ghost 覆盖线程、ProvidedPaste 常驻 Owner 线程、残留 `EnableWindow(FALSE)`/`WS_EX_NOACTIVATE` 双层防抢焦护盾与 RAII 元素缓存表，根除 `worker_threads` 热卸载 `std::terminate`/UAF/目标窗口永久卡死风险 | 长期保留，属于纯防御性资源清理增强，无对外可观测行为分歧 |
+
+> **`B1` 已撤销（2026-12-13，分歧台账 116 第二块）**：`processExecutablePath(pid)` 等按 pid 取映像路径的 11 处已按 §17.2.3 回官方的 `K32GetModuleFileNameExW`（260 个 wchar）；`QueryFullProcessImageNameW`（32768 个 wchar）只留在官方也用它的 3 处（锁屏与截图校验）。映像路径超过 259 个字符时同样截断，与官方一致。
+>
+> **`B2` 的实测更正（2026-12-13，分歧台账 116 第二块）**：下表「无对外可观测行为分歧」一句不成立。调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃（入库件 x64 退出码 -36861、arm64 -1073741819），官方 4.2.0 同样步骤退出码为 0；详见 §17.2.6。`B2` 的去留随 S2a-丙 处理。
 
 ---
 
@@ -278,7 +282,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 - `applicationInfoByAumid(aumid)`（`0x18001ea80` → `0x18000cbd0` 匹配、`0x18000fd30` 输出）：只以 `TryGetPackagedAumid` 的结果做大小写不敏感匹配，命中后经入口构造器输出；Win32 应用自设的 AUMID 既不参与匹配也不会被输出（非打包 → `null`）。
 - `captureApp(pid, windowId?)`（`0x18002d826`、`0x18002d8e7`、`0x18002df70`）：int32 `pid <= 0` 直接 `null`（不得把负 pid 强转 `DWORD` 继续枚举）。第二参未传或不是 number（如 `undefined`）→ 前台优先的主窗口选择（`0x18002daa7`）；第二参是 number 时须为有限整数且 `0 < x <= 2^53-1`，并满足 `IsWindow`、属该 pid、可见、`GetAncestor(GA_ROOT)` 为自身，**任一失败直接返回 `null`，绝不回落主窗口**（`0x18002da46` / `0x18002da7b` → `napi_get_null`）。窗口对象走 `BuildWindowObject(0x1800104f0)`：若 `TryGetValidWindowRect(0x1800753d0)` 失败（宽高任一 `<= 0`，如 `explorer.exe` 的 `0×0` 壳窗 `ApplicationManager_ImmersiveShellWindow`）直接返回 `null`（与 `listWindows` 同过滤，而 `applicationInfo` 不走此过滤）。UIA 遍历走 `RawViewWalker` + **DFS 栈**（`0x18002dc50–0x18002de60`：`FirstChild` → `NextSibling` 依次压栈、`pop_back` 出栈，`visited < 1600` 且 `elements < 400`）。
 - `listWindows(pid)`（`0x18002255a`）：门禁先于参数校验；非 number 或 int32 `pid <= 0` → `[]`；枚举走 `EnumVisibleAppWindows(pid)`（`0x18000c5e0`，不再以 `GW_OWNER` 过滤），逐窗走 `BuildWindowObject(0x1800104f0)`，`skip == true`（`0×0` 宽高窗）跳过且不占用 `index`。
-- `processExecutablePath(pid)`：非整数（`floor(x) != x`）或 `<= 0` → `null`；路径查询经 `QueryProcessImagePath`（32768 wchar，spec B1）。
+- `processExecutablePath(pid)`：非整数（`floor(x) != x`）或 `<= 0` → `null`；路径查询经 `ProcessImagePathK32`（`K32GetModuleFileNameExW`，260 个 wchar；原先 spec B1 的受控差异已于 2026-12-13 按 §17.2.3 撤销）。
 - `FileDescriptionOf`：尾随空白（`iswspace`）裁剪，裁剪后为空视为无描述。
 
 ### 7.7 写路径打标与写变更序号
@@ -309,7 +313,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 4. （已由第二轮复核修复取代）COM 改为按 env、按线程配对，全局资源仅在最后一个活跃 env 退出时回收，见 §2.3。注意官方语义：`g_startup_ok` 为进程级粘滞位，同进程内任一 env 的启动失败会令其余 env 的 AX 面一并 `api_disabled`（本仓与官方一致，未做隔离）。
 5. Ghost 覆盖窗线程为 detached 消息循环，清理时经 `WM_CLOSE` 异步回收而不 `join`；W16 重构覆盖窗时改为可 join 线程。
 6. `HasActiveInputHolds` / `cancelPendingInputHolds` / `cancelInputHoldsForSession` 仍为 W10 桩返回值，按住追踪的可观测化随 W15 落地（登记表 `g_held_chords` 已就位）。
-7. `processExecutablePath` 保留 spec B1 的受控差异（`QueryFullProcessImageNameW` 32768 vs 官方 `K32GetModuleFileNameExW` 260）；对 `pid 4`（System）等受限进程两侧返回是否一致未经本机验证。
+7. （2026-12-13 起不再保留：已按 §17.2.3 回官方。）`processExecutablePath` 曾保留 spec B1 的受控差异（`QueryFullProcessImageNameW` 32768 vs 官方 `K32GetModuleFileNameExW` 260）；对 `pid 4`（System）等受限进程两侧返回是否一致未经本机验证。
 
 ### 7.10 独立复核修复记录（W11 启动态底座）
 
@@ -412,7 +416,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
   2. 解析名单路选择（`0x18004483e–0x180044c6a`）：有 AUMID → `shell:AppsFolder\<aumid>`；否则映像路径为空 → 无图标；否则映像路径（已 `towlower` 小写）以 `applicationframehost.exe` 结尾（串长 `>= 0x18` 且命中位置恰为 `size - 0x18`）→ 无图标；否则 → 小写映像路径。全程只调用一次 `SHCreateItemFromParsingName`，不存在「AUMID 失败回退 exe 路径」或「窗口图标优先」的回退链。
   3. `SHCreateItemFromParsingName(parsing, nullptr, IID_IShellItemImageFactory)` → `GetImage({32, 32}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)`（官方 `0x180044d39`，flags = `0x5`）→ `DeleteObject` 配对 → `IWICImagingFactory::CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapUseAlpha)` + `WriteSource(bitmap, nullptr)` → WIC PNG，长度取 `GlobalSize` 且须在 `[1, 0x6000]`（24 KiB）内 → Base64。
 - **非官方链路排除证据**：官方 x64 PE 导入表无任何 `DrawIcon*`；全映像 `GetClassLongPtrW` 仅 1 处（`0x1800157bb`，`GCL_STYLE`）；`SendMessageTimeoutW` 的 4 处调用均为 `WM_GETTEXTLENGTH`，无 `WM_GETICON`。故 `WM_GETICON` / `GCLP_HICON` / `DrawIconEx` 分支不属对齐实现，且会让窗口大图标（如资源管理器窗口的文件夹图标）覆盖 exe 图标，破坏 S6「解码像素 sha256 逐值相等」。
-- **受控差异**：官方映像路径取自 `K32GetModuleFileNameExW`（`0x18000cd60`，spec B1），本仓统一走 `QueryProcessImagePath`（`QueryFullProcessImageNameW` 32768）。
+- **受控差异（2026-12-13 已撤销）**：官方映像路径取自 `K32GetModuleFileNameExW`（`0x18000cd60`），本仓曾按 spec B1 统一走 `QueryProcessImagePath`（`QueryFullProcessImageNameW` 32768）；现已按 §17.2.3 回官方，`ApplicationIconWorker` 走 `ProcessImagePathK32`。
 - **PE 洁净度**：移除 `<shellapi.h>` 与全部 `SHGetFileInfoW` 调用，`SHELL32.dll` 静态导入严格收敛为 `SHCreateItemFromParsingName` 与 `SHGetPropertyStoreForWindow` 2 项。
 
 ### 8.6 W12 范围说明、本机边界与复核修复记录
@@ -1659,11 +1663,12 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 - `displays`：`GetDpiForMonitor` 不可用时我方回退到设备 DC 的 `LOGPIXELSX`，官方直接用 96。
 - `classifyPostMessageDelivery`：官方没有给它挂函数，我方登记成了函数（导出面的一处差异）。
 - 官方件里有 14 条 `…\cppwinrt\winrt\…` 的断言文件名字串，我方没有。
+- **显式退出时崩溃（2026-12-13 彩排实测；触发条件已确认，根因待验证）**：调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃——入库件 x64 的退出码是 -36861、arm64 是 -1073741819（`0xC0000005`），批次 `s2a-b1`、`s2a-b2` 的现编件（x64）同为 -36861；官方 4.2.0 走同样步骤退出码是 0。同样的调用之后让事件循环自然走完，两边都是 0；只加载、只调同步导出、只起靶窗列窗口之后的显式退出，两边也都是 0。Helper 的正常收尾正是显式退出（`helperMain.ts`：`drain complete → process.exit(0)`）。头号嫌疑是 §1.2 `B2` 里官方没有的那部分清理（清元素缓存、释放全局 UIA 对象、`CoUninitialize`），要用变体现编确认。证据与处理见分歧台账 116 第二块。
 
 #### 17.2.7 验收（施工后出具，不预支）
 
 1. **回归用例** `test/s2b-native-imports.node-test.mjs`（只钉源码口径，证明不了产物）：钉住 17.2.2–17.2.5 的每一条——没有 `std::call_once`／`std::once_flag`、`VariantInit(`、`SysAllocStringLen(`、`SafeArrayGetElement(`、`.message()`；DWM 的两个函数内静态量；`GetDpiForMonitor` 每次现取；守卫的条件与 25 处落点（22 个 `ExecuteImpl` 第一行、线程入口、两个同步导出）且基类 `Execute()` 里没有；两个取路径函数各自的写法与调用点集合；命中测试的 SAFEARRAY 写法且建在扫描循环之内；`producer_id` 每次现算；`binding.gyp` 的 `UNICODE`。每一条都要做变异检查：把被钉住的写法改回去，用例必须失败。
-2. **产物**：虚拟机里用 `build-rebuilt.mjs --arch=x64|arm64` 现编两个架构，带回宿主机跑 `check-win-pe-baseline.mjs`：`--strict` 仍全过；`--stage=align-4.2.0` 两架构 37／37，其中 `align.regular-import-exact` 转绿；按 DLL 比对的导入差集两架构都为空（留档 `s2a-prep/import-diff-2.txt`）。除这 7 对之外导入表不应有别的变化，有就逐项归因。
+2. **产物**：虚拟机里用 `build-rebuilt.mjs --arch=x64|arm64` 现编两个架构，带回宿主机跑 `check-win-pe-baseline.mjs`：`--strict` 仍全过；`--stage=align-4.2.0` 两架构 37／37，其中 `align.regular-import-exact` 转绿；按 DLL 比对的导入差集两架构都为空（留档 `out/cua-native-alignment/e2e-evidence/S2a/pe-s2a-b2/import-diff.txt`）。除这 7 对之外导入表不应有别的变化，有就逐项归因。
 3. **调用面**（x64）：官方带守卫的每一条路径，我方对应路径上带守卫；官方不带的，我方也不带。按导出逐个核（清单见 17.2.2），不要求函数个数与官方相等（内联方式不同）。arm64 只记录，不下函数级结论。
 4. **运行时**：现编件上重跑 Helper 运行时与 W3 投递、Windows CUA 打包与懒启动桥、只读套件（57 项）、输入×输出矩阵（123 格）、fork E2E 两遍（虚拟机批次，两架构）；另跑四个针对性探针——`dpiAwarenessInfo` 三个键、`processExecutablePath` 对本进程与一个别的进程、`displays` 的 `scale_factor`、命中测试对一条菜单项——与换装前的现编件（批次 `s2a-b1`）对照。
 5. **CI**：两架构现编轨的 PE 门禁从 `--strict` 切到 `--stage=align-4.2.0`，推送后看日志。入库件在换装（S4）之前不变。

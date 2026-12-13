@@ -3350,7 +3350,7 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **回归用例**（留档 `out/cua-repin-420/plugins-420/unify/`）：
   - 源码口径 10 条：对修复前的源码（`75df3a8ca`）过 2、败 8，对修复后全过（`s2c-red-before-2.log`）；变异 36／36 抓住，另 1 个对照全过（`s2c-mutation-2.log`）。
   - 探针判定逻辑 9 条：变异 48／48 抓住、对照全过（`s2c-mutation-probe-5.log`；探针第 3 版那一版是 37／37，`-4.log`；`7a6f64aed` 那一版是 30／30，`-3.log`）。
-  - Helper 包 `test` 脚本清单 35 个文件 326 条全过（`s2c-pkg-tests-4.log`）。
+  - Helper 包 `test` 脚本里 `node --test` 清单的 32 个文件，node 报 325 条，全过（`s2c-pkg-tests-5.log`）。这里原写「35 个文件 326 条」，是第一次独立复核指出的，更正见下一节。
 - **运行时（交互会话；`…/cua-repin-420/win11-s2c/`，读数 `table-final.txt`，结论 `S2C_READ_OK`）**：
   - 退出矩阵：修复前的 `s2a-b2` 对官方 4.2.0 多出两格崩（`atpoint` 显式退出 x64 `0xFFFF7003`／arm64 `0xC0000005`，`paste` 显式退出 `0xC0000409`），与开工前的调查表一致；修复后的 `s2a-d2` 两架构都是 PASS（`ok=12 crash=4 hang=0 invalid=0`），Ghost 四格与官方同码地崩 `0xC0000409`，其余 12 格都是 0；官方自己是 `ok=8 crash=8`。首稿的方案件 `s2a-d1` 是 16 格全 ok。
   - 首次机会 C++ 异常（诊断模块，与调查时同一套）：调用过 `elementAtPoint` 之后的两种退出，官方 0／0、d2 0／0、b2 2552／2552（其中重复条 2544），两架构相同。
@@ -3366,3 +3366,11 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 新写的用例当场抓到缺省宿主路径少算一层（落到 `packages\node_modules`），已更正。
   - 预检脚本用了 PowerShell 的保留变量名 `$Host`。
 - **仍然没有证据的**：与「第三块的登记」所列相同——官方 arm64 件的静态对照（只有运行时对照）；x64 腿的崩溃栈；线程崩溃在本仓件上的直接栈（`0xC0000409` 是快速失败，不经过异常处理器；本块之后只剩 Ghost 覆盖窗线程那一处，它按本块的口径保留）。CI 那一步在 hosted runner 上的结果、独立复核与推送，在本节写下时都还没有发生。
+
+### 第三块的复核与返修第一轮——第一次独立复核的结论与处置（2026-12-13；规格的更正提交见本节末；第二次复核与推送另记）
+
+- **第一次只读复核**（`review/review-116-8.json`，针对 `75df3a8ca` 之上的九个提交 `6e437b7b9`…`7b2da9889`）判**「通过」**——blocking 0、should-fix 1、minor 0、suggestion 0；清单里 36 条主张核实为真、2 项没有核实（「旧日志 189 个挪进虚拟机的 `tasks\logs-before-r124\`」在虚拟机文件系统一侧，宿主机没有直接留档；复核员自己对 32 个文件清单的补充性全量复跑在收稿前主动停了）。
+- **那一条 should-fix 及其处置**：上一节写「Helper 包 `test` 脚本清单 35 个文件 326 条全过」，文件数不实——`package.json` 的 `node --test` 清单实际是 **32 个文件**，「35」是计数脚本 `scripts/r3b/s2c-pkg-tests.py` 把清单结尾的 `&& node test/native-link-integrity.mjs`（`test` 脚本里接在 `node --test` 之后的另一条命令）的三个 token 也数了进去。施工方复核后确认，并且实际比复核意见多一层：旧脚本实际跑的是 32 个文件再加 `test/native-link-integrity.mjs`（它打印一行 OK、被当成第 33 个「文件」），所以条数也不是 326——按清单的 32 个文件原样重跑，node 报 **325 条**，全过、退出码 0（`s2c-pkg-tests-5.log`；旧脚本留作 `s2c-pkg-tests.py.v1-counted-tokens-past-and-and`）。两个新用例的条数不受影响（`s2c-exit-safety` 10 条、`s2c-exit-states-probe` 9 条）。上一节的那一句已就地更正并注明；win 规格 §17.4.6 第 1 条同步更正。
+  - 连带说明：提交 `fe23a5f6f` 的说明里也写了「35 个文件 326 条」；那是已经落在历史里的提交说明，不改动，以本节为准。之前两次留档（`s2c-pkg-tests-2.log` 的 323、`-3.log` 的 324）用的是同一个脚本，各多算同一条文件级条目。
+- **复核员核实为真的**（摘要，证据见结论文件）：代码与 §17.4.3 逐条相符（裸指针与 `static_assert`、锁内 `AddRef`、验活失败先还掉为调用方加的那一份、锁外 `ReleaseGraveyard`；Owner 线程 `CreateThread` 加 `ScopedHandle` 的几种关停情形；`ghost_cursor_win.cc` 与 `75df3a8ca` 逐字相同；`std::thread` 字面三处、`.join()` 两处、没有命名空间作用域的 `ComPtr`）；两个回归用例实跑 19 条全过，修复前的红（过 2 败 8）与抽的 3 个变异用临时副本独立重做都被抓住；四件现编件的哈希与尺寸、d2 的三种 PE 门禁（37／23／21）、d1 的 36／37、两批暂存重核 1150／0；交互会话的读数脚本复跑与 `table-final.txt` 逐字节一致，矩阵、首次机会异常、卸载清理、CI 彩排独立重读一致；探针缺省宿主与 fork E2E 工具解析到同一路径、更正之前的版本在 CI 的调用形态下会退到普通 node；台账引用的两份 CI 作业日志经 `gh api` 取到、fork E2E 确以 `command=electron.exe` 跑过；r124 的四个读数脚本复跑一致；`8a6d14031` 与 `6e437b7b9` 同父、差 9 行属实；post33、post34 的数字与台账一致；没有预写未发生的事，没有本机路径与凭据；首稿两个提交保留原标题判为可接受。
+- **本节的提交**：只改 win 规格 §17.4.6 的那一句与本台账（追加本节、更正上一节的那一句）。提交后检查与第二次复核另记。

@@ -1945,6 +1945,7 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
    - **原因是用例自己的错**：`functionDefinitions` 用 `"\n}\n"` 找函数体的结尾，GitHub 的 Windows runner 检出时行尾是 CRLF（`.gitattributes` 没有给 `native/reverse/src/**` 定 `eol`），结尾找不到（`close` 是 −1），函数体一直取到文件末尾（所以 `MarkMutation(` 数出 5 个），入口的区间判断全部不成立（所以入口清单是空的）。macOS 上与虚拟机批次里源码是 LF，所以 5 条全过。本地复现（`ci-runs-2597f6f3f/crlf-diagnosis/`）：LF 5／5；CRLF 3／5，两条失败的报错文字与 CI 日志相同。
    - 第 15 步之前的都过了：现编 0 Warning／0 Error（MSVC 14.44.35207、Windows SDK 10.0.26100.0、`NAPI_VERSION=7`）、PE 门禁（现编轨 `align-4.2.0` 35／35、入库轨 `--strict` 21／21）、两个门禁自检、接口门禁。第 16–22 步被跳过，所以**这一版源码在 CI 上的只读套件、输入×输出矩阵、fork E2E 与退出矩阵没有结果**。其余 4 个 CUA 作业与 4 个非 CUA 作业都是 success。
    - **修法**：用例读入源码时把行尾归一成 LF（`winSources()` 一处）。在仓库外的副本上验证：CRLF 源码加改后的用例 5／5，LF 不变；变异 15／15 仍抓住，修复前与对照的结论不变。修复的提交、它的验证、复核、推送与 CI 结果另记（分歧台账 116）。
+   - **修复与验证**（代码 `4aea718b6`，只动用例的 `winSources()` 一处；留档 `out/cua-repin-420/plugins-420/unify/s2e/`，不入库）：macOS 上单跑 5／5（`s2e-crlf-fix-single.log`）；同一套复现脚本对集成工作区里的用例再跑一遍，LF 5／5、**CRLF 5／5**（`s2e-crlf-repro-after-fix.out`、`s2e-crlf-fix-lf.log`、`s2e-crlf-fix-crlf.log`）；变异 15／15 仍抓住，修复前（`9f5044342` 的源码）过 2、败 3，对照全过（`s2e-mutation-crlf-fix-1.log`）；包内 `node --test` 清单 34 个文件 338 条全过（`s2e-crlf-fix-pkg-tests-1.log`）；`pnpm typecheck` rc 0、`pnpm lint` rc 0（693 条告警、0 条错误，与 post37 相同）。Windows runner 上的结果待推送后的 CI，另记。
 
 **对 17.6.4 验收计划的更正**（原文保留不动；下面是施工与验证之中定下来的实际做法）：
 

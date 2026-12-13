@@ -3558,3 +3558,13 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **范围**（win 规格 §17.7.3，分两段提交）：甲——五个入口的上限回官方、命中测试入口的先后与会话串、`WriteElementValue` 两处；乙——`ScopedBackgroundFocusShield` 带取消标志、命中测试线程体（护盾、取消检查的位置、成功后的回放、候选判定、模式调用形态）、模式调用线程体（护盾、回放）、`0x18005f640` 对应的回放入口、取会话串的函数、`OverlayEnabledFromEnv`。
 - **验收**：按 win 规格 §17.7.4——源码口径的回归用例（`test/s2f-worker-paths.node-test.mjs`，每条做变异检查并重复跑）、现编批次 `s2a-d5`、Session 0 的同步返回对照（三个件：官方、`s2a-d4` 修复前、`s2a-d5` 修复后）、交互会话的成功路径照跑、独立复核之后才推送。
 - **留给用户裁定的**：无新增。**记录下来另立一块的**：其余导出的参数校验上限；`invokeAcceleratorAsync` 工作类本身（护盾与帮助线程）；三类工作类里不可达的菜单闸门；`PerformClick` 尾部「pid 为 0」那一支的类型；`IsMenuWindow` 有无副作用。
+
+### 第六块的施工与验证（2026-12-14；代码提交 `fa6bd8548`，现编批次 `s2a-d6`；待独立复核、推送与 CI）
+
+- **代码与首次现编失败**：甲乙两段合并为一次代码提交；首次现编批次 `s2a-d5` 两架构均报 `ax_win_uia.cc(2403,17): error C2664`（`get_CurrentProcessId` 出参误写为 `DWORD*`），改为 `int element_pid = 0;` 后 amend 为 `fa6bd8548`，以 `s2a-d6` 重编通过（两架构 0 警告 0 错误）。
+- **验证摘要**（详表、五处更正与覆盖缺口见 win 规格 §17.7.6）：
+  - 源码与仓库门禁：`test/s2f-worker-paths.node-test.mjs` 14／14（修复前 0／14、CRLF 14／14、三轮变异 49／49 拦截）；`pnpm typecheck` 0、`pnpm lint` 0（693 告警 0 错误）、`pnpm verify:pre-push` 0。
+  - 产物与门禁（`s2a-d6`）：x64 `0be417c6…`（770,560 B）、arm64 `2720756d…`（901,120 B）；PE 门禁 strict 23／23、align-4.2.0 37／37、无官方 strict 21／21；对官方导入差集为空（x64 245 项、arm64 237 项）。
+  - 虚拟机对照：`win11-s2f` 交互会话（`iar2`）x64／arm64 两腿各 76／76 与官方逐例相同（修复前 `s2a-d4` 差 14 例）；`win11-s2f/success`（r126 探针原样）交互 220／220×2、Session 0 113／113×2 全过。
+  - 原生 x64 Windows（`x86-native/n2`，Session 0，作业 `20261214-031516-win-97414d93`）：两腿 `rc=0`，包内测试 352／343／0／9（较 CI 基准恰好增 `S2f-1`…`S2f-14` 14 条，跳过 9 条相同）、全套门禁与 4 路 fork E2E 通过、r126 `--gate-only` 三宿主 20／20 等于官方且与虚拟机一致。
+- **未覆盖／待办**：回放分派与请求会话串、`setValueReadbackAsync`／`elementPatternCallAsync` 的 hostWindowId 上限、模式调用成功一例、`*out_attempted` 时机仅源码口径；原生 x64 交互腿待用户给时间窗。下一步：独立复核 → 通过才推送 → CI。

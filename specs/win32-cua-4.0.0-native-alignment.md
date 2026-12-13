@@ -2067,3 +2067,34 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 - `PerformClick` 尾部（`input_hook_win.cc:1281`–`1284`）本仓把「pid 为 0」的那一支也走 `ReplayAction`（类型 3），官方最后一支是 `0x18005f640`（类型 2）；17.7.3 乙第 11 条新增入口之后可以一并回官方，本块先不动。
 - 官方 arm64 件只做运行时对照，没有静态分析（同 17.4.2）。
 - 17.5.3 已记的语言标准、导出键登记顺序、17.4.5 的各项。
+
+#### 17.7.6 验收结果、五处更正与覆盖缺口（2026-12-14，代码提交 `fa6bd8548`，现编批次 `s2a-d6`）
+
+1. **源码口径与仓库门禁**：
+   - `test/s2f-worker-paths.node-test.mjs`：修复后 14／14 通过，修复前 0／14，CRLF 副本 14／14，变异检查三轮 49／49 全部拦截（`caught=49 missed=0 broken=0`）。
+   - `pnpm typecheck` 0 错；`pnpm lint` 0 错（693 告警，新用例文件 0 告警）；`pnpm verify:pre-push` 通过（architecture OK，violations 0；`engineering:affected` 选中 0／183）。
+2. **现编（批次 `s2a-d6`）与二进制门禁**：
+   - `s2a-d6` x64（`0be417c6c51cc49b790b8d72a22d111009f08f3dbd9481a230e77e2996859b44`，770,560 字节）与 arm64（`2720756db51d2d3eff6615653ca86e2cfd1ec810f40749fbc76e7015c174b96d`，901,120 字节）均 0 警告 0 错误编过。
+   - PE 门禁（两架构）：`--strict` 23／23、`--profile align-4.2.0` 37／37、不带 `--official` 的 `--strict` 21／21；对官方 4.2.0 的导入差集为空（x64 245 项／12 DLL，arm64 237 项／12 DLL）。
+3. **同步返回对照（虚拟机 `win11-s2f`）**：
+   - 交互会话（`iar2`，探针第 2 版）：x64 与 arm64 两腿各 76 个样例全部走到参数校验（无 throw、无跳过），`s2a-d6` 与官方 4.2.0 逐例相同（76／76）；修复前 `s2a-d4` 与官方在 14 个样例上不同（命中测试假窗口 windowId 4 例、假窗口 pid 3 例、真实窗口 pid 3 例、`elementValueReadAsync` 真实元素 hostWindowId 4 例），`s2a-d6` 在这 14 例上全部与官方相同。
+   - Session 0（`s0r2`）：两腿各 51 样例，三件全部返回门禁值（`null` 或 `{ok:false, axError:"api_disabled"}`），不作为参数校验的证据。
+4. **成功路径回归（虚拟机 `win11-s2f/success`）**：
+   - 原样重跑 r126 探针（三方：官方、`s2a-d4`、`s2a-d6`）：交互会话 x64 220／220、arm64 220／220，Session 0 x64 113／113、arm64 113／113，不通过 0；命中测试三例三件均 `invoked`，变更序号三件逐例相同，剪贴板一例写入并按字节还原，退出码全 0。
+5. **原生 x64 Windows（Session 0，`x86-native/n2`，作业 `20261214-031516-win-97414d93`）**：
+   - 复用 `n1` 暂存树，覆盖 `fa6bd8548` 的 7 个提交文件并换成 `s2a-d6` x64 件；纯 Node 24.14.0 x64（12 步）与 Electron 44.7.0 x64 as Node（11 步）全部 `rc=0`。
+   - 包内测试脚本：`tests=352 pass=343 fail=0 cancelled=0 skipped=9 todo=0`（相对 CI 运行 `49132043798` 的 338／329／0／9 恰好新增 `S2f-1`…`S2f-14` 共 14 条，跳过 9 条逐条相同，tsc 0 错）。
+   - 门禁（ghost-palette、pe-source 35／35、pe-runtime 21／21、pe-selftest 20／20、macho-selftest 17／17、接口门禁 `if2-d6`／`h-if2-d6`／`h-if2-official`／`e-if2-d6`）与 4 路 fork E2E 全过；r126 `--gate-only`（20 例）三宿主下 `d6` 与 `d4` 均 20／20 等于官方，且官方宿主下与虚拟机 `win11-s2f/success` Session 0 x64 报告逐段一致。
+6. **对 17.7.1–17.7.4 的五处更正**：
+   - 17.7.1 第 4 条：会话串取值每次调用都在锁里把全局串赋给线程局部串，不是「TLS 一次性初始化」。
+   - 17.7.3：「分两段提交」实际合并为一个代码提交 `fa6bd8548`。
+   - 17.7.4 第 4 步：首次现编批次 `s2a-d5` 在两架构均报 `ax_win_uia.cc(2403,17): error C2664`（`get_CurrentProcessId` 出参误写为 `DWORD*`，应为 `int*`）；修正后 amend 为 `fa6bd8548`，成功现编的批次是 `s2a-d6`（`s2a-d5` 失败证据原样留档）。
+   - 17.7.4 第 2 步：Session 0 下启动门禁恒关，参数校验走不到；同步返回对照实际在虚拟机交互会话（只读、不发输入）里完成。
+   - 17.7.4 第 2 步：样例点 `2^64＋2^10` 在 IEEE-754 双精度里等于 `2^64`（该量级相邻可表示数相差 4096），另增 `2^64＋2^12`（最小大于 `2^64` 的双精度数）作为超界样例。
+7. **覆盖缺口（如实记录）**：
+   - 成功命中测试／模式调用之后的回放分派与带进去的请求会话串（`ghostState()` 读分组）：只有源码口径，未写运行时探针读它。
+   - `setValueReadbackAsync` 与 `elementPatternCallAsync` 的 `hostWindowId` 上限：只有源码口径（对真实元素调会写值／触发模式）。
+   - `elementPatternCallAsync` 模式调用**成功**的一例：未跑（r126 探针里只有无 Invoke 模式的失败一例）。
+   - `WriteElementValue` 中 `*out_attempted` 的置位时机：只有源码口径。
+   - `invokeAcceleratorAsync` 的上限变化：官方两条拒绝路径均返回 `unavailable` 对象，同步返回观察不到修复前后差别。
+   - 官方 arm64 件仅做运行时对照，未做静态反汇编；原生 x64 机器的交互会话腿待用户给时间窗。

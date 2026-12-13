@@ -1,11 +1,17 @@
 // probe-win-exit-states.mjs（退出状态矩阵探针，win 规格 §17.4.4 第 2 条、台账 116 第三块）的判定逻辑用例。
 // 探针本身只能在 Windows 上对着真插件跑；这里用构造的子进程报告把它「怎么判一格的结局、怎么对照参照件、怎么判整轮」
 // 的分支钉住——尤其是「状态没有真正到达的格子永远不算通过」「参照件也崩才抵得掉本仓的崩、且退出码要相同」这两条，
-// 它们松了整份矩阵就是假绿。另有一条用假插件走一遍子进程的 Ghost 记录生成，钉住「记录的写法与判定方对得上」。
+// 它们松了整份矩阵就是假绿。另有一条用假插件走一遍子进程的 Ghost 记录生成，钉住「记录的写法与判定方对得上」；
+// 两条钉住宿主的确定顺序（普通 node 启动时必须找到仓库里的 Electron）与报告里的探针文件哈希。
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   CHILD_MARK,
+  DEFAULT_ELECTRON_HOST,
   EXIT_KINDS,
   STATES,
   buildCases,
@@ -16,6 +22,8 @@ import {
   parseCliArgs,
   reachGhostState,
   relateCells,
+  resolveElectronHost,
+  sha256OfFile,
 } from "../native/reverse/probe-win-exit-states.mjs";
 
 const SHA = "a".repeat(64);
@@ -471,4 +479,72 @@ test("S2c-P7 子进程写的 Ghost 记录与判定方对得上：用假插件把
     assert.equal(judged.ok, false, `${kind} ${JSON.stringify(behavior)} 不应到达`);
     assert.match(judged.problems.join("；"), expected);
   }
+});
+
+test("S2c-P8 宿主的确定：--electron、两个环境变量、仓库里的 Electron，按顺序取第一个存在的；都没有就报错，不拿普通 node 去试", () => {
+  // 哪些路径「存在」由用例指定；本进程假扮普通 node（execPath 与 isElectron）。
+  const hostOf = ({ explicit, env, existing = [], isElectron = false }) =>
+    resolveElectronHost(explicit, {
+      env: env ?? {},
+      exists: (p) => existing.map((e) => path.resolve(e)).includes(p),
+      execPath: "/plain/node",
+      isElectron,
+    });
+  const E = "/e/electron.exe";
+
+  assert.equal(hostOf({ explicit: E, existing: [E] }), path.resolve(E));
+  // 显式指定的宿主不存在：报错，不悄悄换用别的。
+  assert.throws(
+    () => hostOf({ explicit: "/typo/electron.exe", existing: [DEFAULT_ELECTRON_HOST] }),
+    /找不到 --electron 指定的宿主/,
+  );
+  assert.equal(
+    hostOf({
+      env: { PROBE_ELECTRON: "/pe/electron.exe", ZCODE_ELECTRON_PATH: "/zp/electron.exe" },
+      existing: ["/pe/electron.exe", "/zp/electron.exe", DEFAULT_ELECTRON_HOST],
+    }),
+    path.resolve("/pe/electron.exe"),
+  );
+  assert.equal(
+    hostOf({
+      env: { PROBE_ELECTRON: "/pe/missing.exe", ZCODE_ELECTRON_PATH: "/zp/electron.exe" },
+      existing: ["/zp/electron.exe", DEFAULT_ELECTRON_HOST],
+    }),
+    path.resolve("/zp/electron.exe"),
+  );
+  // 环境变量都没设：仓库里的 Electron——CI 就是这个形态（普通 node 启动、不带 --electron）。
+  assert.equal(hostOf({ existing: [DEFAULT_ELECTRON_HOST] }), DEFAULT_ELECTRON_HOST);
+  // 一个都找不到、本探针又是普通 node 起的：报错。首提的写法在这里退到启动本探针的那个进程，
+  // 而插件按 Electron 的 ABI 编译、普通 node 加载不了，退回去只会让每一格都是 invalid。
+  assert.throws(() => hostOf({}), /找不到 Electron 宿主/);
+  // 本探针自己就是 Electron 起的：宿主就是它。
+  assert.equal(hostOf({ isElectron: true }), "/plain/node");
+
+  // 缺省路径与 fork E2E 工具的缺省 command 同源：包目录上两级（仓库根）下的 node_modules/electron/dist/electron.exe。
+  const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  assert.equal(
+    DEFAULT_ELECTRON_HOST,
+    path.resolve(pkgDir, "..", "..", "node_modules", "electron", "dist", "electron.exe"),
+  );
+  const forkTool = fs.readFileSync(path.join(pkgDir, "tools", "e2e-fork-win.cjs"), "utf8");
+  assert.match(forkTool, /const PKG_DIR = path\.resolve\(\s*TOOL_DIR,\s*"\.\.",?\s*\);/);
+  assert.match(
+    forkTool,
+    /const DEFAULT_ELECTRON = path\.resolve\(\s*PKG_DIR,\s*"\.\.",\s*"\.\.",\s*"node_modules",\s*"electron",\s*"dist",\s*"electron\.exe",?\s*\);/,
+  );
+});
+
+test("S2c-P9 JSON 报告写明是哪一份探针文件跑出来的：summary.probeSha256 是探针文件自己的 sha256", () => {
+  const self = fileURLToPath(
+    new URL("../native/reverse/probe-win-exit-states.mjs", import.meta.url),
+  );
+  // 报告是 main() 在真 Windows 上跑出来的，这里钉写法：字段在 summary 里、取的是本文件（SELF_PATH）的哈希。
+  const source = fs.readFileSync(self, "utf8");
+  assert.match(
+    source,
+    /summary: \{\s*probe: PROBE_NAME,\s*probeVersion: PROBE_VERSION,\s*probeSha256: sha256OfFile\(SELF_PATH\),/,
+  );
+  // 哈希函数算的确实是文件字节的 sha256。
+  const want = createHash("sha256").update(fs.readFileSync(self)).digest("hex");
+  assert.equal(sha256OfFile(self), want);
 });

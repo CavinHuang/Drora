@@ -16,6 +16,11 @@
  *        2＝有 invalid（矩阵没有跑全，不能判通过）或参数错。
  * --record-only 只记录不判（跑修复前的件时用）：除 invalid 外退出码为 0。
  *
+ * 宿主（以 ELECTRON_RUN_AS_NODE=1 起子进程的那个 Electron）按这个顺序取第一个存在的：--electron、环境变量
+ * PROBE_ELECTRON、环境变量 ZCODE_ELECTRON_PATH、仓库根的 node_modules/electron/dist/electron.exe
+ * （与 tools/e2e-fork-win.cjs 的缺省 command 同源）。都没有就报错退出；本探针自己就是 Electron 起的例外
+ * （宿主就是它）。JSON 报告的 summary.probeSha256 是本探针文件自己的 sha256。
+ *
  * 用法：
  *   node probe-win-exit-states.mjs --addon <ax_native.node> [--electron <exe>] [--out report.json] [--reports-dir <dir>]
  *        [--only load,windows,atpoint,ghostinit,ghost,ghosthide,paste,all] [--timeout-ms 30000] [--label <text>]
@@ -257,7 +262,8 @@ export async function reachGhostState(
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const errText = (e) =>
   String(e && typeof e === "object" && "message" in e ? e.message : e).slice(0, 300);
-const sha256OfFile = (file) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+export const sha256OfFile = (file) =>
+  createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const loadAddon = (addonPath) => createRequire(import.meta.url)(path.resolve(addonPath));
 
 // 靶窗：依次试候选程序，直到某个进程名下出现一个够大的可见窗口。都不行返回 null。
@@ -684,6 +690,7 @@ async function main() {
           summary: {
             probe: PROBE_NAME,
             probeVersion: PROBE_VERSION,
+            probeSha256: sha256OfFile(SELF_PATH),
             verdict: verdict.text,
             exitCode: verdict.exitCode,
             compared: Boolean(reference),
@@ -702,18 +709,46 @@ async function main() {
   return verdict.exitCode;
 }
 
-function resolveElectronHost(explicitPath) {
-  const candidates = [
-    explicitPath,
-    process.env.PROBE_ELECTRON,
-    process.env.ZCODE_ELECTRON_PATH,
-    process.execPath,
-  ].filter(Boolean);
-  for (const c of candidates) {
-    const resolved = path.resolve(c);
-    if (fs.existsSync(resolved)) return resolved;
+// ---------------------------------------------------------------------------
+// 宿主的确定
+// ---------------------------------------------------------------------------
+// 缺省宿主与 tools/e2e-fork-win.cjs 的缺省 command 同源：仓库根的 node_modules/electron/dist/electron.exe。CI 用普通 node
+// 启动本探针、不带 --electron；插件按 Electron 的 ABI 编译，普通 node 加载不了，所以不能退到「启动本探针的那个进程」
+// （2026-12-13 更正：首提就是这么退的，CI 上 16 格都会是 invalid）。
+// reverse → native → 包目录 → packages → 仓库根：四层。
+export const DEFAULT_ELECTRON_HOST = path.resolve(
+  path.dirname(SELF_PATH),
+  "..",
+  "..",
+  "..",
+  "..",
+  "node_modules",
+  "electron",
+  "dist",
+  "electron.exe",
+);
+
+export function resolveElectronHost(explicitPath, deps = {}) {
+  const env = deps.env ?? process.env;
+  const exists = deps.exists ?? fs.existsSync;
+  const execPath = deps.execPath ?? process.execPath;
+  const isElectron = deps.isElectron ?? Boolean(process.versions.electron);
+  if (explicitPath) {
+    const resolved = path.resolve(explicitPath);
+    // 显式指定的宿主不存在就报错：悄悄换用别的宿主，会让人以为跑的是自己指定的那一个。
+    if (!exists(resolved)) throw new Error(`找不到 --electron 指定的宿主：${resolved}`);
+    return resolved;
   }
-  return process.execPath;
+  for (const candidate of [env.PROBE_ELECTRON, env.ZCODE_ELECTRON_PATH, DEFAULT_ELECTRON_HOST]) {
+    if (!candidate) continue;
+    const resolved = path.resolve(candidate);
+    if (exists(resolved)) return resolved;
+  }
+  // 本探针自己就是 Electron 起的（ELECTRON_RUN_AS_NODE=1）时，宿主就是它；否则一个都没有，报错而不是拿普通 node 去试。
+  if (isElectron) return execPath;
+  throw new Error(
+    `找不到 Electron 宿主：仓库里没有 ${DEFAULT_ELECTRON_HOST}。请带 --electron <electron.exe>，或设置 PROBE_ELECTRON`,
+  );
 }
 
 // ---------------------------------------------------------------------------

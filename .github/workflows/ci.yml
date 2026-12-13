@@ -463,6 +463,9 @@ jobs:
         # 同一格也崩、且退出码相同才不计失败（官方自己启动过 Ghost 覆盖窗线程后退出就是 0xC0000409）。
         # 状态没有到达的格子记 invalid，同样让这一步失败。需要 runner 的交互桌面（覆盖窗、UIA）；
         # arm64 件在 x64 runner 上跑不了，所以只在 x64 跑。
+        # 这一步用普通 node 启动探针、不带 --electron：探针缺省取仓库根的 node_modules/electron/dist/electron.exe
+        # （与上一步 fork E2E 工具的缺省 command 同源）；插件按 Electron 的 ABI 编译，普通 node 加载不了，
+        # 找不到宿主时探针直接报错退出。
         if: "!matrix.cross"
         run: node packages/zcode-cua-helper/native/reverse/probe-win-exit-states.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --compare-with packages/zcode-cua-helper/native/reverse/baseline/official-4.2.0-win-x64.node --out packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/exit-states.json
         shell: cmd

@@ -142,6 +142,12 @@ node probe-win-exit-states.mjs --addon <ax_native.node> [--compare-with <官方.
      [--electron <exe>] [--out report.json] [--reports-dir <dir>]
 ```
 
+宿主(以 `ELECTRON_RUN_AS_NODE=1` 起子进程的 Electron)按顺序取第一个存在的:`--electron`、环境变量
+`PROBE_ELECTRON`、环境变量 `ZCODE_ELECTRON_PATH`、仓库根的 `node_modules/electron/dist/electron.exe`
+(与 `tools/e2e-fork-win.cjs` 的缺省 command 同源;CI 用普通 node 启动探针、不带 `--electron`,走的就是这一条)。
+都没有就报错退出——插件按 Electron 的 ABI 编译,普通 node 加载不了。报告的 `summary.probeSha256` 是探针文件
+自己的 sha256。
+
 判定逻辑(状态是否到达、单格结局、对照参照件、整轮结论)的用例在 `test/s2c-exit-states-probe.node-test.mjs`;
 源码写法的用例在 `test/s2c-exit-safety.node-test.mjs`。口径见
 `specs/win32-cua-4.0.0-native-alignment.md` §17.4。

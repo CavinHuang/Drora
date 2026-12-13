@@ -34,7 +34,7 @@
 >
 > **`B2` 的实测更正（2026-12-13，分歧台账 116 第二块）**：下表「无对外可观测行为分歧」一句不成立。调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃（入库件 x64 退出码 -36861、arm64 -1073741819），官方 4.2.0 同样步骤退出码为 0；详见 §17.2.6。
 >
-> **`B2` 的定位更正（2026-12-13，S2a-丙 第一项，§17.4）**：上面这次崩溃的根因已查清，不在 `B2` 的扩展清理里：调用过 `elementAtPoint` 之后显式退出崩溃，是因为元素缓存条目用 RAII 持有 UIA 元素引用、要到 `DLL_PROCESS_DETACH` 的静态析构才释放（官方存裸指针，退出时不释放）；另外两处全局可结合的 `std::thread`（ProvidedPaste Owner 线程、Ghost 覆盖窗线程）在显式退出时同样触发 `std::terminate`。这三处按 §17.4 修复。`B2` 的其余子项（取消 HoldKey、护盾恢复、ProvidedPaste 关停与剪贴板还原、释放 `g_uia` 与 COM 配对）本项不动，去留待用户裁定；其中 Ghost 覆盖窗的 join 回收挡住的是官方自身的退出缺陷（官方只要启动过覆盖窗线程，进程自退必 `0xC0000409`），不照官方撤掉。
+> **`B2` 的定位更正（2026-12-13，S2a-丙 第一项，§17.4）**：上面这次崩溃的根因已查清，不在 `B2` 的扩展清理里：调用过 `elementAtPoint` 之后显式退出崩溃，是因为元素缓存条目用 RAII 持有 UIA 元素引用、要到 `DLL_PROCESS_DETACH` 的静态析构才释放（官方存裸指针，退出时不释放）；另外两处全局可结合的 `std::thread`（ProvidedPaste Owner 线程、Ghost 覆盖窗线程）在显式退出时同样触发 `std::terminate`。前两处按 §17.4 回官方形态。Ghost 覆盖窗线程那一处是官方自身的退出缺陷（官方只要启动过覆盖窗线程，进程自退必 `0xC0000409`），本仓与官方逐格相同，本项不改，要不要偏离官方去修待用户裁定（§17.4.3 第 4 条）。`B2` 的其余子项（取消 HoldKey、护盾恢复、ProvidedPaste 关停与剪贴板还原、释放 `g_uia` 与 COM 配对）本项不动，去留待用户裁定。
 
 ---
 
@@ -66,7 +66,7 @@
 
 ### 2.3 环境卸载清理钩子顺序契约（W11 启用 `env.AddCleanupHook`）
 
-> 落地进度（W15）：[1]–[7] 全部由 `ax_win_module.cc` 的 `CleanupAddon` 实现——[1] [2]（键盘 HoldKey）[3]（LL Hook 线程 `WM_QUIT` → 有界等待 → 关句柄，W15 接入，见 §11.3 / §11.10）[4]（W16：向覆盖窗投递 `WM_CLOSE` 后等覆盖窗消息线程结束；2026-12-13 起以线程句柄等待代替 join，见 §17.4）[5]（`ShutdownProvidedPaste`）[6]（`RestoreAllFocusShields`，W14a 接入）[7]；[3] 插入后既有调用顺序未变。
+> 落地进度（W15）：[1]–[7] 全部由 `ax_win_module.cc` 的 `CleanupAddon` 实现——[1] [2]（键盘 HoldKey）[3]（LL Hook 线程 `WM_QUIT` → 有界等待 → 关句柄，W15 接入，见 §11.3 / §11.10）[4]（W16：向覆盖窗投递 `WM_CLOSE` 后 join 覆盖窗消息线程；线程对象保持官方的全局 `std::thread` 形态，见 §17.4）[5]（`ShutdownProvidedPaste`；2026-12-13 起以线程句柄等待代替 join，见 §17.4）[6]（`RestoreAllFocusShields`，W14a 接入）[7]；[3] 插入后既有调用顺序未变。
 >
 > 生命周期与并发契约（W11 复核后确立）：
 >
@@ -87,7 +87,7 @@
 
 清理钩子由 N-API 在**环境所属线程、VM 仍存活**时同步调用，不在 `DllMain`、不持加载器锁，因此允许 COM Release / `CoUninitialize` / 等线程结束；严禁把任何回收逻辑搬进 `DllMain`。
 
-> **适用范围（2026-12-13，§17.4）**：本钩子只在环境被 Node 正常释放时运行（自然退出、`worker_threads` 环境卸载）；`process.exit()` 这条路径不运行它，而 Helper 的正常收尾正是 `process.exit(0)`。没有机会经过本钩子的退出路径，只能靠「`DLL_PROCESS_DETACH` 与静态析构阶段不做 COM `Release`、不析构可结合线程」保证不崩（§17.4 的退出阶段约束）。元素缓存自 §17.4 起不再在第 [7] 步清理。
+> **适用范围（2026-12-13，§17.4）**：本钩子只在环境被 Node 正常释放时运行（自然退出、`worker_threads` 环境卸载）；`process.exit()` 这条路径不运行它，而 Helper 的正常收尾正是 `process.exit(0)`。没有机会经过本钩子的退出路径，只能靠「`DLL_PROCESS_DETACH` 与静态析构阶段不做 COM `Release`、不析构可结合线程」保证不崩（§17.4 的退出阶段约束）。Ghost 覆盖窗线程是已知例外：它是官方的全局 `std::thread` 形态，启动过它的进程显式退出时两边都是 `0xC0000409`（§17.4.3 第 4 条）。元素缓存自 §17.4 起不再在第 [7] 步清理。
 
 ---
 
@@ -314,7 +314,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 2. `elementValueReadAsync` / `hitTestInvokeAtPointAsync` / `invokeAcceleratorAsync` / `enumerateSurfacesForFrame` 官方同样受 `g_uia && g_startup_ok` 门禁且短路为 `null`（见 §7.3 证据列），`setValueReadbackAsync` / `elementPatternCallAsync` 受同一门禁但短路值未核实；以上本批均未接，随 W14 重写 Worker 时一并处理（属台账 101 的 W14 DIFF 组）。
 3. `activateWindow` 的完整性门禁（`0x18004792c`）未接；`activateApplication` 的选窗仍为 W10 的枚举首窗（官方为前台优先 + 主窗口选择）。
 4. （已由第二轮复核修复取代）COM 改为按 env、按线程配对，全局资源仅在最后一个活跃 env 退出时回收，见 §2.3。注意官方语义：`g_startup_ok` 为进程级粘滞位，同进程内任一 env 的启动失败会令其余 env 的 AX 面一并 `api_disabled`（本仓与官方一致，未做隔离）。
-5. Ghost 覆盖窗线程为 detached 消息循环，清理时经 `WM_CLOSE` 异步回收而不 `join`；W16 重构覆盖窗时改为可 join 线程；2026-12-13 起改为 `CreateThread` 加线程句柄等待（§17.4）。
+5. Ghost 覆盖窗线程为 detached 消息循环，清理时经 `WM_CLOSE` 异步回收而不 `join`；W16 重构覆盖窗时改为可 join 线程；线程对象始终是全局 `std::thread`，与官方同形（2026-12-13 的首稿曾改成 `CreateThread` 加句柄，同日撤回：产物导入表因此比官方少两项，见 §17.4.3 第 4 条）。
 6. `HasActiveInputHolds` / `cancelPendingInputHolds` / `cancelInputHoldsForSession` 仍为 W10 桩返回值，按住追踪的可观测化随 W15 落地（登记表 `g_held_chords` 已就位）。
 7. （2026-12-13 起不再保留：已按 §17.2.3 回官方。）`processExecutablePath` 曾保留 spec B1 的受控差异（`QueryFullProcessImageNameW` 32768 vs 官方 `K32GetModuleFileNameExW` 260）；对 `pid 4`（System）等受限进程两侧返回是否一致未经本机验证。
 
@@ -1046,8 +1046,8 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 12.10 受控回收 `ShutdownGhostOverlay()`（§2.3 第 [4] 步）
 
-- 由 `ax_win_module.cc` 的 `TeardownGlobalResources()` 在第 [3] 步 `ShutdownInputMonitorHooks()` 之后、`ShutdownProvidedPaste()` 之前调用；**幂等、未初始化安全、全 TU 不使用 `std::thread`**（2026-12-13 起，§17.4；此前口径是零 `std::thread::detach()`）。
-- **关停序列**：持 `g_threadMutex` 置 `g_overlayQuitRequested` → 窗口句柄仍在则 `PostMessageW(hwnd, WM_CLOSE)` → 等线程结束（线程句柄存在、且当前线程不是覆盖窗线程才等；`WaitForSingleObject(INFINITE)`，等价于原先的 `join`，线程对象形态见 §17.4）→ 关句柄、清已拉起标志。UI 线程侧：`WM_CLOSE → DestroyWindow → WM_DESTROY`（`KillTimer` + `ReleaseSurface` 释放 DIB / DC + 清字形缓存 + `PostQuitMessage(0)`）→ `GetMessageW` 返回 0 退出循环 → 再做一次释放与清理后线程返回。
+- 由 `ax_win_module.cc` 的 `TeardownGlobalResources()` 在第 [3] 步 `ShutdownInputMonitorHooks()` 之后、`ShutdownProvidedPaste()` 之前调用；**幂等、未初始化安全、零 `std::thread::detach()`**（线程对象保持官方的全局 `std::thread` 形态，§17.4.3 第 4 条）。
+- **关停序列**：持 `g_threadMutex` 置 `g_overlayQuitRequested` → 窗口句柄仍在则 `PostMessageW(hwnd, WM_CLOSE)` → `join`（线程可结合、且当前线程不是覆盖窗线程才 join；线程对象保持官方的全局 `std::thread` 形态，§17.4.3 第 4 条）→ 清已拉起标志。UI 线程侧：`WM_CLOSE → DestroyWindow → WM_DESTROY`（`KillTimer` + `ReleaseSurface` 释放 DIB / DC + 清字形缓存 + `PostQuitMessage(0)`）→ `GetMessageW` 返回 0 退出循环 → 再做一次释放与清理后线程返回。
 - **竞态封口**：UI 线程在发布窗口句柄之后、进入消息循环之前复查 `g_overlayQuitRequested`——命中则直接 `DestroyWindow` 后退出。因此即便 `WM_CLOSE` 早于建窗投递（或投递失败），等待也能确定返回，不存在无法收敛的线程。
 
 ### 12.11 官方二进制与蓝图措辞差异（均以官方 4.0.0 x64 反汇编为准）
@@ -1065,7 +1065,7 @@ W10（多TU拆分 + SafeAsyncWorker/guids_win + 12-DLL洁净 + x64/arm64双架�
 
 ### 12.12 受控差异、本机验证边界与未执行项
 
-- **受控差异（唯一一项）**：覆盖窗线程回收由「投递 `WM_CLOSE`、线程 `detach` 不等待」改为 §12.10 的 **`join` 受控回收**——属规格 §1.2 B2 既定的防御性资源清理增强，对外无可观测行为分歧；替换条件同 B2。2026-12-13 起（§17.4）线程由 `CreateThread` 创建、以句柄等待代替 `join`，关停序列不变：官方把覆盖窗线程放在全局 `std::thread` 里且从不 join，进程自退时其静态析构 `0x18009de40` 必调 `std::terminate`——实测官方只要启动过覆盖窗线程，显式、自然退出都是 `0xC0000409`；本仓两种退出都要求为 0（§17.4.6），这一项差异因此只增不减。
+- **受控差异（唯一一项）**：覆盖窗线程回收由「投递 `WM_CLOSE`、线程 `detach` 不等待」改为 §12.10 的 **`join` 受控回收**——属规格 §1.2 B2 既定的防御性资源清理增强，对外无可观测行为分歧；替换条件同 B2。官方把覆盖窗线程放在全局 `std::thread` 里且从不 join，进程自退时其静态析构 `0x18009de40` 必调 `std::terminate`——实测官方只要启动过覆盖窗线程，显式、自然退出都是 `0xC0000409`；本仓显式退出同为 `0xC0000409`（与官方逐格相同），自然退出因这一步 join 而是 0。线程对象保持官方形态（§17.4.3 第 4 条：2026-12-13 的首稿曾改成 `CreateThread` 加句柄，同日撤回）。
 - **提交阶段已执行（macOS，2026-12-04）**：`check-win-pe-baseline.mjs --stage=w16` 对官方 x64 / arm64 自参照均 **23/23 PASS**（exit 0）；负向校验——W14 终版 x64 产物（`5e50f10b…`）在 `--stage=w16` 下 **16 PASS / 7 FAIL**（exit 1），FAIL 恰为 `RegisterClassExW` 静态导入、旧类名宽字面量 `ZCODE_CUA_CURSOR_OVERLAY`、14/69 条契约 ASCII 串、3/7 条契约 UTF-16 串、13/36 个必需 API、2/22 个具名 Worker 与官方 Worker 差集 2 项，证明 `--stage=w16` 门禁非空转。另以 `clang++ -std=c++17 -fsyntax-only -Wall -Wextra -Wshadow`（及追加 `-Wconversion -Wsign-conversion`）在 macOS 上对 `ghost_cursor_win.cc` 复核（Win32 桩头由提交阶段另行补充）：**0 警告 0 错误**——只代表 clang 语法层面，不替代 MSVC 实编。
 - **未执行（如实记录，由 CI 与真机验收闭合）**：MSVC `/W4 /permissive-` x64 / arm64 实编、rebuilt 产物的 `--stage=w16` 双架构扫描、`probe-win-ghost-render.mjs` 与 `probe-matrix-win97.mjs` 的 Win11 双架构真机运行、原生输入回放真实链路（`input_hook_win.cc → ghost_cursor_win.cc`）与 `WM_DISPLAYCHANGE` 的真机取证，均在规格落笔时未运行；验收计划见台账 105（上述项已于提交 `6df75fb1e` / CI run `47195016840` 收官闭合）。
 
@@ -1666,7 +1666,7 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 - `displays`：`GetDpiForMonitor` 不可用时我方回退到设备 DC 的 `LOGPIXELSX`，官方直接用 96。
 - `classifyPostMessageDelivery`：官方没有给它挂函数，我方登记成了函数（导出面的一处差异）。
 - 官方件里有 14 条 `…\cppwinrt\winrt\…` 的断言文件名字串，我方没有。
-- **显式退出时崩溃（2026-12-13 彩排实测；触发条件与根因均已确认，见 §17.4）**：调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃——入库件 x64 的退出码是 -36861、arm64 是 -1073741819（`0xC0000005`），批次 `s2a-b1`、`s2a-b2` 的现编件（x64）同为 -36861；官方 4.2.0 走同样步骤退出码是 0。同样的调用之后让事件循环自然走完，两边都是 0；只加载、只调同步导出、只起靶窗列窗口之后的显式退出，两边也都是 0。Helper 的正常收尾正是显式退出（`helperMain.ts`：`drain complete → process.exit(0)`）。根因已于同日查清并在 §17.4 处理：不在 §1.2 `B2` 的扩展清理里，而是元素缓存条目的 RAII 所有权与两处全局可结合的 `std::thread`；同批还查到「ProvidedPaste 接管后显式退出」与「启动过 Ghost 覆盖窗线程后退出」两种退出崩溃，一并在 §17.4。
+- **显式退出时崩溃（2026-12-13 彩排实测；触发条件与根因均已确认，见 §17.4）**：调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃——入库件 x64 的退出码是 -36861、arm64 是 -1073741819（`0xC0000005`），批次 `s2a-b1`、`s2a-b2` 的现编件（x64）同为 -36861；官方 4.2.0 走同样步骤退出码是 0。同样的调用之后让事件循环自然走完，两边都是 0；只加载、只调同步导出、只起靶窗列窗口之后的显式退出，两边也都是 0。Helper 的正常收尾正是显式退出（`helperMain.ts`：`drain complete → process.exit(0)`）。根因已于同日查清并在 §17.4 处理：不在 §1.2 `B2` 的扩展清理里，而是元素缓存条目的 RAII 所有权与两处全局可结合的 `std::thread`；同批还查到「ProvidedPaste 接管后显式退出」与「启动过 Ghost 覆盖窗线程后退出」两种退出崩溃，一并在 §17.4（后一种是官方自身的缺陷，本项不改）。
 
 #### 17.2.7 验收（施工后出具，不预支）
 
@@ -1680,7 +1680,9 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 
 官方件里有一处源文件路径字串（`…\packages\zcode-cua\src\native\screen_capture_win.cc`，官方构建机的绝对路径），我方件里没有任何 `.cc` 路径字串。路径前缀是构建机决定的、对不齐；但它说明官方在 `screen_capture_win.cc` 里有一处带 `__FILE__` 的代码，我方没有对应物。归到对齐矩阵的字串审计里处理，要有结论（对上，或登记为无法对齐的构建机路径）。
 
-### 17.4 S2a-丙 第一项：进程退出阶段不再崩溃（2026-12-13 施工；分歧台账 116 第三块）
+### 17.4 S2a-丙 第一项：进程退出阶段的崩溃对齐官方（2026-12-13 施工；分歧台账 116 第三块）
+
+> **范围（2026-12-13 更正）**：本项只去掉本仓比官方多出来的崩溃。官方自己也崩的那一格（启动过 Ghost 覆盖窗线程之后退出）本仓不改，与官方保持逐格相同；要不要偏离官方去修，待用户裁定（17.4.3 第 4 条）。首稿的节名是「进程退出阶段不再崩溃」。
 
 #### 17.4.1 现象与根因
 
@@ -1713,6 +1715,7 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 | env 清理钩子 | `0x180012ac0`（`InitModule` 在 `0x180048046` 登记） | 只停低级输入钩子线程 |
 | ProvidedPaste Owner 线程 | `0x180007075` | `CreateThread(NULL, 0, 0x180006da0, NULL, 0, NULL)`，返回的句柄不保存 |
 | Ghost 覆盖窗线程 | 启动 `0x18005ee70`，析构 `0x18009de40` | `std::thread` 存进全局 `0x1800c6038`，从不 join／detach；退出时 `std::terminate` |
+| 两项 `kernel32` 导入的来路 | x64 `0x180078da0`–`0x180078e05`（引用点 `0x180078db9`、`0x180078dd1`）；arm64 引用点 `0x1800896f0`、`0x180089718` | `WaitForSingleObjectEx` 与 `GetExitCodeThread` 在官方件里各只有一处引用。x64 上两处同在一个独立的小函数里：`WaitForSingleObjectEx(句柄, INFINITE, FALSE)` → 结果指针非空则 `GetExitCodeThread` → `CloseHandle`，返回 0 或 4——与 C 运行库线程 join（`_Thrd_join`）的实现形态一致。arm64 只数了引用点，没有逐指令核。官方有这两项导入，只因覆盖窗线程是 `std::thread`。读数脚本 `s2c-import-sites.py`，输出留档 `win11-s2c/import-sites.txt` |
 
 官方 arm64 件只做了运行时对照（17.4.1 表里的三类结果两架构逐格一致），没有做静态反汇编。
 
@@ -1720,17 +1723,21 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 
 1. **退出阶段约束（新增，全 `src/win` 适用）**：`DLL_PROCESS_DETACH` 与静态析构阶段不得对 COM 指针调 `Release`，不得析构可结合的 `std::thread`。依据是 `process.exit()` 这条退出路径不经过清理钩子，§2.3 那套回收对它无效。
    - `ElementCacheEntry::element` 必须是裸指针 `IUIAutomationElement*`（`static_assert(std::is_same_v<decltype(ElementCacheEntry::element), IUIAutomationElement*>)`）。整条 `ElementCacheEntry` 带着 `std::string`，不可能可平凡析构，也不需要：字符串析构只释放内存，官方的静态析构做的也是这件事；要排除的是会在进程分离阶段做 COM `Release` 的成员。
-   - `src/win` 里 `std::thread` 只允许保留一处：UIA 看门狗在函数内构造后随即 `detach()` 的那个局部对象。它析构时不可结合，不会终止进程，也不在静态析构之列。除它之外线程一律用 `CreateThread` 加句柄，全 `src/win` 不得出现 `.join()`。
+   - `src/win` 里 `std::thread` 只允许两处，都是既有形态：UIA 看门狗在函数内构造后随即 `detach()` 的那个局部对象（它析构时不可结合，不会终止进程，也不在静态析构之列）；Ghost 覆盖窗线程的全局对象（官方形态，见第 4 条，它是这条约束的已知例外）。`.join()` 只出现在 `ghost_cursor_win.cc` 的两处（`EnsureGhostInit()` 重启前收上一条线程、`ShutdownGhostOverlay()` 关停时收线程）。除这两处之外，线程一律用 `CreateThread` 加句柄。
    - 不得有命名空间作用域的 `ComPtr` 对象：它的静态析构同样落在进程分离阶段。
 2. **元素缓存的所有权回官方形态**（§7.8）：条目的元素是裸指针，持有一份引用（登记时 `AddRef`）；`Release` 只在条目被显式摘除（验活失败）或 LRU 驱逐时进行，且在锁外。`ClearElementCache()` 删除，清理钩子第 [7] 步只剩「释放 `g_uia`」。缓存条目的引用随进程退出丢弃，与官方一致。
 3. **ProvidedPaste Owner 线程**（§9.8）：`CreateThread` 创建，句柄放在 `OwnerState::thread`（`ScopedHandle`，析构即 `CloseHandle`）。重启时先等旧线程结束并关句柄（等价于原先的 join）；`ShutdownProvidedPaste()` 第 5 步：先在 5000ms 内等线程置出退出标志，等到了再 `WaitForSingleObject` 等线程真正结束；超时、或者在 Owner 线程自身上被调用，则只关句柄（等价于原先的 detach：关闭句柄不影响线程继续运行）。这一项是回官方——官方就是 `CreateThread`；官方不保存句柄，本仓保存只为关停时能等。
-4. **Ghost 覆盖窗线程**（§12.10）：同样改为 `CreateThread` 加句柄，另记线程 id 供「在覆盖窗线程上被调用」的判断；`ShutdownGhostOverlay()` 的 join 改为 `WaitForSingleObject(INFINITE)`。这一项**不是**回官方：官方的线程对象形态会让进程自退必崩（17.4.2 末行），§12.12 的 join 回收挡住的正是这个缺陷，保留；变的只是线程对象的类型，关停序列与竞态封口不变。
-5. **本项不动、去留待用户裁定的部分**：§1.2 `B2` 的其余子项（第 [2] 步取消 HoldKey、第 [5] 步 ProvidedPaste 关停与剪贴板还原、第 [6] 步护盾恢复、第 [7] 步释放 `g_uia`、第 [8] 步 COM 配对）与钩子线程生命周期（§11.12 的 D2／D3）。
+4. **Ghost 覆盖窗线程（§12.10）本项不改**（2026-12-13 更正；首稿把它也改成了 `CreateThread` 加句柄）。
+   - **撤回的经过**：首稿的现编件（批次 `s2a-d1`）过 PE 门禁时 `align.regular-import-exact` 转红——`kernel32.dll!GetExitCodeThread`、`WaitForSingleObjectEx` 两项导入不见了（x64 官方 245／本仓 243，arm64 237／235，两架构「本仓有、官方没有」都是 0 项；留档 `out/cua-native-alignment/e2e-evidence/S2a/pe-s2a-d1/`）。官方件里这两项各只有一处引用，在 C 运行库的线程 join 里（17.4.2 末行）：官方有它们，只因覆盖窗线程是 `std::thread`；改成 `CreateThread` 之后运行库的线程对象不再被链接。
+   - **为什么撤回**：这一格（启动过覆盖窗线程后显式退出）两边本来就都是 `0xC0000409`，本仓不比官方差；改它是偏离官方，又没有裁定。
+   - **现在的口径**：线程对象、启动与关停保持批次 `s2a-b2` 的形态（`ghost_cursor_win.cc` 与首稿之前逐字相同），这一格的崩溃保留，与官方逐格相同。
+   - **留给用户裁定**：要不要偏离官方去修。改法与证据现成——`CreateThread` 加句柄、另记线程 id 供「在覆盖窗线程自身上被调用」的判断（批次 `s2a-d1` 的现编件即此方案）；代价是产物导入表比官方少上述两项、门禁的口径要跟着改。
+5. **本项不动、去留待用户裁定的部分**：§1.2 `B2` 的其余子项（第 [2] 步取消 HoldKey、第 [5] 步 ProvidedPaste 关停与剪贴板还原、第 [6] 步护盾恢复、第 [7] 步释放 `g_uia`、第 [8] 步 COM 配对）与钩子线程生命周期（§11.12 的 D2／D3）；Ghost 覆盖窗线程那一格的退出崩溃要不要偏离官方去修（第 4 条）。
 
 #### 17.4.4 回归用例
 
-1. **源码口径** `test/s2c-exit-safety.node-test.mjs`（钉文字，证明不了产物）：钉住 17.4.3 的每一条——`ElementCacheEntry` 的元素是裸指针、没有 `ComPtr` 成员、带钉住元素成员类型的 `static_assert`；`src/win` 里 `std::thread` 只剩 UIA 看门狗那一处且随即 `detach()`、全 `src/win` 没有 `.join()`；没有命名空间作用域的 `ComPtr` 对象；`ClearElementCache` 不复存在、清理钩子里不再清缓存；`RegisterElementRef` 登记时 `AddRef`；两处 graveyard 用完后都经 `ReleaseGraveyard`；Owner 线程与覆盖窗线程都用 `CreateThread`、都以句柄等待。每一条都要做变异检查：把被钉住的写法改回去，用例必须失败。
-2. **运行时退出矩阵** `native/reverse/probe-win-exit-states.mjs`（文件名按该目录的惯例；首提时写的是 `exit-matrix-native.mjs`）：一进程一格，先让某个状态活着（`atpoint`／`ghostinit`／`ghost`／`ghosthide`／`paste`／`all`，另加 `load`、`windows` 两种无状态的对照），再显式退出或自然退出，不做任何清理调用；状态没真的到达（比如靶窗没起来、`ghostInit` 返回 false）记 `invalid`，不算通过，整轮也不能判通过。带 `--compare-with` 时参照件只记录、不参与判定。它的判定逻辑（状态是否到达、单格结局、整轮结论）是纯函数，另有用例 `test/s2c-exit-states-probe.node-test.mjs`。
+1. **源码口径** `test/s2c-exit-safety.node-test.mjs`（钉文字，证明不了产物）：钉住 17.4.3 的每一条——`ElementCacheEntry` 的元素是裸指针、没有 `ComPtr` 成员、带钉住元素成员类型的 `static_assert`；`src/win` 里 `std::thread` 恰好两处（看门狗里随即 `detach()` 的局部对象、覆盖窗线程的全局对象）、`.join()` 只有 `ghost_cursor_win.cc` 的两处（`EnsureGhostInit()`、`ShutdownGhostOverlay()`）；没有命名空间作用域的 `ComPtr` 对象；`ClearElementCache` 不复存在、清理钩子里不再清缓存；`RegisterElementRef` 登记时 `AddRef`；两处 graveyard 用完后都经 `ReleaseGraveyard`；Owner 线程用 `CreateThread`、以句柄等待；`ghost_cursor_win.cc` 里没有 `CreateThread`、没有 `WaitForSingleObject`（防止未裁定的偏离再进来）。每一条都要做变异检查：把被钉住的写法改回去，用例必须失败。
+2. **运行时退出矩阵** `native/reverse/probe-win-exit-states.mjs`（文件名按该目录的惯例；首提时写的是 `exit-matrix-native.mjs`）：一进程一格，先让某个状态活着（`atpoint`／`ghostinit`／`ghost`／`ghosthide`／`paste`／`all`，另加 `load`、`windows` 两种无状态的对照），再显式退出或自然退出，不做任何清理调用；状态没真的到达（比如靶窗没起来、`ghostInit` 返回 false）记 `invalid`，不算通过，整轮也不能判通过。带 `--compare-with` 时参照件同样跑一遍、只记录；本仓崩的格，只有参照件同一格也崩、且退出码相同，才不计失败——官方自己也崩的格，对齐的要求是相同；参照件不崩而本仓崩、挂起、状态没到达，一律失败。它的判定逻辑（状态是否到达、单格结局、整轮结论）是纯函数，另有用例 `test/s2c-exit-states-probe.node-test.mjs`。
 
 #### 17.4.5 顺带发现、不在本节处理
 
@@ -1741,7 +1748,7 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 #### 17.4.6 验收（施工后出具，不预支）
 
 1. **回归用例**：17.4.4 第 1 条逐条通过，变异检查逐条抓住；探针判定逻辑的用例同样做变异检查。
-2. **运行时**：17.4.4 第 2 条的工具先在修复前的现编件（批次 `s2a-b2`）上跑出 17.4.1 表里的崩溃，再在修复后的两架构现编件上跑出全部 0；同一工具对官方 4.2.0 的结果如实记录作对照（官方的 Ghost 各格是 -1073740791，不要求官方为 0）。再用诊断模块数一次修复后件在退出阶段的首次机会 C++ 异常（修复前 2552，预期 0）。
-3. **产物**：PE 门禁 `--stage=align-4.2.0` 两架构仍全过；导入表相对批次 `s2a-b2` 的变化逐项归因。
+2. **运行时**：17.4.4 第 2 条的工具先在修复前的现编件（批次 `s2a-b2`）上跑出 17.4.1 表里的崩溃，再让修复后的两架构现编件对官方 4.2.0 逐格对照通过：`atpoint`、`paste`、`all` 三种状态的两种退出都是 0（修复前显式退出崩）；Ghost 三格的显式退出与官方同为 -1073740791（17.4.3 第 4 条，如实记录）；自然退出本仓全部 0。官方的结果如实记录作对照。再用诊断模块数一次修复后件在退出阶段的首次机会 C++ 异常（修复前 2552，预期 0）。
+3. **产物**：PE 门禁 `--stage=align-4.2.0` 两架构仍全过、对官方的导入差集为空——这一条对改动敏感，首稿的 `s2a-d1` 件就是在这里转红的（17.4.3 第 4 条）；修复后件的导入表相对批次 `s2a-b2` 不变。
 4. **批次**：只读套件、输入×输出矩阵、fork E2E、Helper 运行时回归照跑，结果不差于批次 r123。
-5. **CI**：x64 的 `addon-parity` 作业加一步运行时退出矩阵（arm64 件在 x64 runner 上跑不了，不加）；推送后看日志。
+5. **CI**：x64 的 `addon-parity` 作业加一步运行时退出矩阵，对照官方 x64 件判定（arm64 件在 x64 runner 上跑不了，不加）；推送后看日志。

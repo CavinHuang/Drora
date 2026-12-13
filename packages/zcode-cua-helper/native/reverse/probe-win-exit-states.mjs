@@ -36,7 +36,8 @@ import { fileURLToPath } from "node:url";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const PROBE_NAME = "probe-win-exit-states";
-const PROBE_VERSION = 2;
+// 3：修掉一处误判——ghosthide 两格「收尾时光标已收起」被当成没有到达（见 reachGhostState）。
+const PROBE_VERSION = 3;
 export const CHILD_MARK = `${PROBE_NAME}/child`;
 export const STATES = [
   "load",
@@ -205,6 +206,50 @@ export function decideVerdict(counts, { recordOnly, relations }) {
 
 const emptyCounts = () => ({ ok: 0, crash: 0, hang: 0, invalid: 0 });
 
+// 让 Ghost 覆盖窗线程到达这一格要求的状态，返回写进报告的记录；judgeReached 只看这个记录。两个函数必须对得上：
+//   ready／enabled  收尾时 ghostState() 的值；
+//   shown           「光标显示过」——ghost 看收尾时的 shown；ghosthide 收尾时光标已经收起，看收起之前那一次读到的值
+//                   （探针第 2 版在这里记了收尾时的值，ghosthide 两格被误判成没有到达，官方与被测件同样中招）；
+//   hidden          ghostHide 调用成功，且收尾时不再显示。
+// addon 是插件对象（用例里换成假的）；target／displays 用来定光标显示的位置；pause 是等待，用例里换成不等待的。
+export async function reachGhostState(
+  addon,
+  ghostKind,
+  { target, displays, attempt },
+  pause = sleep,
+) {
+  const ghost = { ok: false };
+  ghost.setEnabled = await attempt("ghostSetEnabled", () => addon.ghostSetEnabled(true));
+  ghost.init = await attempt("ghostInit", () => addon.ghostInit());
+  await pause(500);
+  // ghosthide 这一格要求「显示过再收起」，所以也要显示；ghostinit 不显示。
+  if (ghostKind !== "ghostinit") {
+    const main = Array.isArray(displays) ? displays.find((d) => d && d.main) : null;
+    const bounds = target ? target.win.bounds : main ? main.bounds : [0, 0, 1920, 1080];
+    ghost.show = await attempt("ghostShow", () =>
+      addon.ghostShow(Math.round(bounds[0] + bounds[2] / 2), Math.round(bounds[1] + bounds[3] / 2)),
+    );
+    await pause(600);
+    ghost.shownBeforeHide =
+      (await attempt("ghostState.shown", () => addon.ghostState()))?.shown === true;
+  }
+  if (ghostKind === "ghosthide") {
+    ghost.hide = await attempt("ghostHide", () => addon.ghostHide());
+    await pause(600);
+  }
+  const final = await attempt("ghostState", () => {
+    const s = addon.ghostState();
+    return s && typeof s === "object" ? { ready: s.ready, enabled: s.enabled, shown: s.shown } : s;
+  });
+  ghost.ready = final?.ready === true;
+  ghost.enabled = final?.enabled === true;
+  ghost.shown = ghostKind === "ghosthide" ? ghost.shownBeforeHide === true : final?.shown === true;
+  ghost.hidden = ghostKind === "ghosthide" && ghost.hide === true && final?.shown === false;
+  ghost.ok = ghost.setEnabled === true && ghost.init === true;
+  if (!ghost.ok) ghost.error = `ghostSetEnabled=${ghost.setEnabled}，ghostInit=${ghost.init}`;
+  return ghost;
+}
+
 // ---------------------------------------------------------------------------
 // 子进程：让状态到达、写报告、再退出
 // ---------------------------------------------------------------------------
@@ -359,43 +404,8 @@ async function childCell(addonPath, state, exitKind, reportPath) {
     }
 
     const ghostKind = states.find((s) => s === "ghostinit" || s === "ghost" || s === "ghosthide");
-    if (ghostKind) {
-      const ghost = { ok: false };
-      report.reached.ghost = ghost;
-      ghost.setEnabled = await attempt("ghostSetEnabled", () => addon.ghostSetEnabled(true));
-      ghost.init = await attempt("ghostInit", () => addon.ghostInit());
-      await sleep(500);
-      // ghosthide 这一格要求「显示过再收起」，所以也要显示；ghostinit 不显示。
-      if (ghostKind !== "ghostinit") {
-        const main = Array.isArray(displays) ? displays.find((d) => d && d.main) : null;
-        const bounds = target ? target.win.bounds : main ? main.bounds : [0, 0, 1920, 1080];
-        ghost.show = await attempt("ghostShow", () =>
-          addon.ghostShow(
-            Math.round(bounds[0] + bounds[2] / 2),
-            Math.round(bounds[1] + bounds[3] / 2),
-          ),
-        );
-        await sleep(600);
-        ghost.shownBeforeHide =
-          (await attempt("ghostState.shown", () => addon.ghostState()))?.shown === true;
-      }
-      if (ghostKind === "ghosthide") {
-        ghost.hide = await attempt("ghostHide", () => addon.ghostHide());
-        await sleep(600);
-      }
-      const final = await attempt("ghostState", () => {
-        const s = addon.ghostState();
-        return s && typeof s === "object"
-          ? { ready: s.ready, enabled: s.enabled, shown: s.shown }
-          : s;
-      });
-      ghost.ready = final?.ready === true;
-      ghost.enabled = final?.enabled === true;
-      ghost.shown = final?.shown === true;
-      ghost.hidden = ghostKind === "ghosthide" && ghost.hide === true && ghost.shown === false;
-      ghost.ok = ghost.setEnabled === true && ghost.init === true;
-      if (!ghost.ok) ghost.error = `ghostSetEnabled=${ghost.setEnabled}，ghostInit=${ghost.init}`;
-    }
+    if (ghostKind)
+      report.reached.ghost = await reachGhostState(addon, ghostKind, { target, displays, attempt });
 
     if (states.includes("paste")) {
       const paste = await attempt("paste", async () => {

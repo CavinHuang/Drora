@@ -1,7 +1,7 @@
 // probe-win-exit-states.mjs（退出状态矩阵探针，win 规格 §17.4.4 第 2 条、台账 116 第三块）的判定逻辑用例。
 // 探针本身只能在 Windows 上对着真插件跑；这里用构造的子进程报告把它「怎么判一格的结局、怎么对照参照件、怎么判整轮」
 // 的分支钉住——尤其是「状态没有真正到达的格子永远不算通过」「参照件也崩才抵得掉本仓的崩、且退出码要相同」这两条，
-// 它们松了整份矩阵就是假绿。
+// 它们松了整份矩阵就是假绿。另有一条用假插件走一遍子进程的 Ghost 记录生成，钉住「记录的写法与判定方对得上」。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -14,6 +14,7 @@ import {
   expandState,
   judgeReached,
   parseCliArgs,
+  reachGhostState,
   relateCells,
 } from "../native/reverse/probe-win-exit-states.mjs";
 
@@ -381,4 +382,93 @@ test("S2c-P6 对照参照件：本仓崩的格，只有参照件同格也崩且�
     ).exitCode,
     0,
   );
+});
+
+// 假插件：ghostShow 之后 shown 为真，ghostHide 之后为假；behavior 可以改坏每一环。
+function fakeGhostAddon(behavior = {}) {
+  const state = { ready: behavior.ready ?? true, enabled: true, shown: false };
+  const calls = [];
+  return {
+    state,
+    calls,
+    async ghostSetEnabled() {
+      calls.push("setEnabled");
+      return behavior.setEnabled ?? true;
+    },
+    async ghostInit() {
+      calls.push("init");
+      return behavior.init ?? true;
+    },
+    async ghostShow() {
+      calls.push("show");
+      if (behavior.showTakesEffect ?? true) state.shown = true;
+      return true;
+    },
+    async ghostHide() {
+      calls.push("hide");
+      if (behavior.hideTakesEffect ?? true) state.shown = false;
+      return true;
+    },
+    ghostState() {
+      return { ...state };
+    },
+  };
+}
+
+test("S2c-P7 子进程写的 Ghost 记录与判定方对得上：用假插件把三种状态各走一遍，再交给 judgeReached", async () => {
+  // 探针第 2 版的缺陷：ghosthide 收尾时光标已经收起，记录里的 shown 是 false，judgeReached 却要求它为 true，
+  // 官方与被测件的 ghosthide 两格都被判成「没有到达」。手写的报告样本抓不到这种错，所以这里用真的记录生成函数。
+  const attempt = async (name, fn) => {
+    try {
+      const v = await fn();
+      return v === undefined ? true : v;
+    } catch {
+      return undefined;
+    }
+  };
+  const noPause = async () => {};
+  const reach = (addon, kind) =>
+    reachGhostState(
+      addon,
+      kind,
+      {
+        target: null,
+        displays: [{ main: true, bounds: [0, 0, 3024, 1898] }],
+        attempt,
+      },
+      noPause,
+    );
+
+  // 三种状态都到达：记录交给 judgeReached 没有问题；调用序列也对得上。
+  for (const [kind, calls] of [
+    ["ghostinit", ["setEnabled", "init"]],
+    ["ghost", ["setEnabled", "init", "show"]],
+    ["ghosthide", ["setEnabled", "init", "show", "hide"]],
+  ]) {
+    const addon = fakeGhostAddon();
+    const record = await reach(addon, kind);
+    assert.deepEqual(judgeReached([kind], { ...reachedOf(), ghost: record }), {
+      ok: true,
+      problems: [],
+    });
+    assert.deepEqual(addon.calls, calls);
+  }
+  const hidden = await reach(fakeGhostAddon(), "ghosthide");
+  assert.equal(hidden.shownBeforeHide, true);
+  assert.equal(hidden.shown, true, "ghosthide 的 shown 记的是「显示过」，不是收尾时的值");
+  assert.equal(hidden.hidden, true);
+
+  // 每一环坏了，判定方都要报出来。
+  for (const [behavior, kind, expected] of [
+    [{ init: false }, "ghost", /Ghost 覆盖窗线程没有就绪/],
+    [{ ready: false }, "ghostinit", /ghostState\(\)\.ready 不是 true/],
+    [{ showTakesEffect: false }, "ghost", /ghostState\(\)\.shown 不是 true：光标没有显示/],
+    [{ showTakesEffect: false }, "ghosthide", /ghostState\(\)\.shown 不是 true：光标没有显示/],
+    [{ hideTakesEffect: false }, "ghosthide", /ghostHide 之后光标仍在显示/],
+  ]) {
+    const record = await reach(fakeGhostAddon(behavior), kind);
+    const judged = judgeReached([kind], { ...reachedOf(), ghost: record });
+    assert.equal(judged.ok, false, `${kind} ${JSON.stringify(behavior)} 不应到达`);
+    assert.match(judged.problems.join("；"), expected);
+  }
 });

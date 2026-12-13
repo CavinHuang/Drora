@@ -3270,5 +3270,46 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - **suggestion**：不入库留档 `out/cua-native-alignment/s2a-prep/findings-s2b.md` 里官方还原桩 13 处尾调用的地址列表只列了 12 个，漏了 `0x180097307`。台账「官方 13 处」的数字是对的（复核实测；施工方对着 `disasm/official-x64.disasm.txt` 重数也是 13 处）。处置：留档已补上并注明更正。
 - **复核没有提、施工方自查发现的一处取证脚本缺陷**（如实记）：
   - `s2a-b1-stage.py`、`s2a-b2-stage.py`（`out/cua-repin-420/plugins-420/scripts/r3b/`，不入库）里「解出来的每个文件都要与 blob 相同」的那一句检查，用 `git -C <集成工作区> hash-object --stdin-paths` 对相对路径取对象号。`git -C` 之后相对路径是相对集成工作区解析的，所以它比的是**工作区里的文件**，不是暂存目录里的副本。两批暂存时工作区内容与树（提交）相同，结论碰巧没有错；但那条检查没有证明它声称的事。第一块记录里「逐文件与 blob 相同」也是这种情形。
-  - 发现的经过：给退出崩溃做消融变体时第一次暂存，变体只改了一个文件，这一句检查却报这个文件「与树不一致」——它算出来的是工作区里的旧内容。
+  - 发现的经过：给退出崩溃做消融变体时第一次暂存，变体只改了一个文件，这一句检查却报这个文件「与树不一致」——它算出来的是工作区里的旧内容。那一次的报错现场留了档：`win11-exitcrash/logs/ec-02-stage-<变体>.first-attempt-content-check-resolved-paths-against-working-tree.log`（五个变体各一份，内容是 `REFUSE: 暂存文件内容与树不一致：['…/ax_win_module.cc']` 与 `rc=1`）。第二次复核时没找到这份留档（`review/review-116-7.json` 的「没有核实」第一条）；这里补上路径。
   - 改正后的重核（`e2e-evidence/cua-repin-420/win11-exitcrash/scripts/ec-03-stage-recheck.py`：对暂存副本取绝对路径、不加过滤；留档 `win11-exitcrash/logs/ec-03-recheck-stage-b1.log`、`-b2.log`）：`stage-b1` 对提交 `b8385fcee` 是受跟踪 1146 个、在盘 1146 个、哈希不符 0、多 0、少 0；`stage-b2` 对树 `23e29c8e1…` 是 1147／1147、不符 0、多 0、少 0。两批现编输入「逐文件与 blob 相同」的结论不变，依据换成这一次的核对。之后新写的暂存脚本（同目录的 `ec-stage.py`）已改成绝对路径。
+
+### 第二块的收尾——第二次复核、推送与它的 CI（2026-12-13）
+
+- **第二次只读复核**（`review/review-116-7.json`，针对返修后的六个提交）判**「通过」**——意见 0 条；清单里 23 条主张核实为真、3 条没有核实（上一节「发现的经过」的报错现场留档，现在已补上路径；「两批暂存时」的时点状态只能靠机制实证与现核间接印证；第一次复核已核实过的六个提交内容这次没有重做）。
+- **提交后检查**（`out/cua-repin-420/plugins-420/unify/post31/`，不入库）：六个提交之后 `HEAD=75df3a8ca`，黄金对照对 post30 新出现的非等价项 0 条、消失 0 条；`pnpm typecheck` rc=0；`pnpm lint` 693 条警告 0 错误；`verify:pre-push` rc=0；显式全量 `test:engineering` 180 个文件过／3 跳过、1182 条过／25 跳过，失败文件集合与 post30 相同。
+- **推送**：08:30:47（`origin/main` 的 reflog）推送 `HEAD:main`，六个提交 `7a2cfc9b9`、`e35f0413d`、`71c3457e4`、`705dde8eb`、`1fc3b5fb9`、`75df3a8ca`；推送后 `origin/main`＝主检出＝集成工作区＝`75df3a8ca`。
+- **它的 CI**：运行 `49046047846`＝**8／9，5 个 CUA 作业全绿**。留档在 `out/cua-repin-420/plugins-420/unify/ci-runs-75df3a8ca/`（作业清单、各作业步骤、日志），读数在同级的 `ci-facts-75df3a8ca.log`。
+  - `Win32 addon rebuild + parity (x64)` 与 `(arm64)`：现编轨的 PE 门禁 `--stage=align-4.2.0` 35／35、入库轨 `--strict` 21／21、0 Warning／0 Error；x64 上能力对齐验收 52 MATCH／0 DIFF／0 SKIP、输入×输出矩阵 123 格、fork E2E 两步 success、`node --test` 306 条里过 297、败 0、跳过 9，另 37／37／0／0。
+  - `CUA smoke + helper bundle (ubuntu)`、`CLI bundle (ubuntu)`、`macOS helper .app build chain (macos-latest)`：success，`##[error]` 0 行。
+  - 红的一个是 **`Desktop bundles (macos-latest)`**（作业 150863587652），第 11 步 `Build desktop production bundles`：`pnpm exec tsup failed with code 1`，`Cannot find module '…/node_modules/bundle-require/node_modules/esbuild/lib/main.js'`。安装那一步的日志里，冻结安装与随后的 `--force` 重装都有 `WARN Failed to create bin at …/.bin/esbuild. ENOENT: no such file or directory, chmod`（这份日志 8 条）；上一次同一个作业跑绿的那份（运行 49017734934 的作业 150771743157，留档为同目录的 `desktop-bundles-macos.previous-green-150771743157.log`）是 0 条。这六个提交对 `.github/workflows/ci.yml` 的改动全在 `addon-parity` 作业里（改动行 317、393、399–406），`Desktop bundles` 作业的定义没有变。**判断**：runner 上的依赖安装坏了，不是这六个提交引入的；根因没有查，也没有自行重跑——要不要重跑、要不要给安装步骤加固，待裁定。同一份源码在 `windows-2022` 与 `ubuntu-latest` 的 `Desktop bundles` 上都是 success。
+- **对上一节几处表述的下文**（原文是当时的记录，不改写，在这里更正）：
+  - 「显式退出时崩溃」里列的两个候选根因都不成立：元凶不是 `B2` 的扩展清理，也不是「在途的东西与清理钩子竞争」——显式退出这条路径上清理钩子根本不运行。根因见下一节。
+  - 「CI 现编轨已切到 `--stage=align-4.2.0`（推送后的结果另记）」「hosted runner 上 `--stage=align-4.2.0` 的结果（推送之后才有）」：结果就是上面的 35／35。
+- **本补记之后的提交后检查**：另记在第三块的施工记录里。只改台账的提交，它的 CI 结果按第一块的先例不再往台账里追加。
+
+### 第三块（S2a-丙 第一项：进程退出阶段不再崩溃）的登记（2026-12-13；施工之前，结果另记）
+
+- **由来**：第二块彩排时发现「调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件崩溃、官方为 0」，当时记为根因待验证、头号嫌疑是 §1.2 `B2` 的扩展清理。调查已收口，**嫌疑不成立**：元凶是元素缓存条目的 RAII 所有权，不在 `B2` 的扩展清理里；同批还查到另外两种退出崩溃。根因、官方的静态事实与规则写在 win 规格 §17.4。调查记录与原始文件在 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-exitcrash/`（不入库，索引是其中的 `README.md`）。
+- **性质**：不是台账 115 的回官方项，是 S2a 施工中发现的本仓缺陷。换装（S4）之前必须修——入库件同样崩，而 Helper 的正常收尾就是 `process.exit(0)`。
+- **撤回或更正的表述**（都是本仓自己写下的）：
+  1. win 规格 §17.2.6「头号嫌疑是 §1.2 `B2` 里官方没有的那部分清理」——不成立，已更正。
+  2. win 规格 §7.8（W11）称元素缓存改成 RAII、`ClearElementCache()` 在环境清理时统一释放之后「W10『缓存引用悬挂到进程退出』的问题随之消除」——实际是把一个不会有这一崩的形态（W10 的裸指针，在「退出阶段不释放元素引用」这一点上与官方一致；按形态判断，W10 的件没有实跑）改成了显式退出必崩。按官方形态改回：条目存裸指针、登记时 `AddRef`、只在摘除与驱逐时 `Release`；`ClearElementCache()` 删除。
+  3. win 规格 §9.8 第 5 步、§9.9 的 D6 行「5000ms 有界 `join` 后 `detach`」——Owner 线程改回官方的 `CreateThread`，等待改成句柄等待。
+- **有意与官方不同的一处，待用户裁定**：Ghost 覆盖窗线程也从全局可结合的 `std::thread` 改成 `CreateThread` 加句柄。官方的线程对象形态让它自己「只要启动过覆盖窗线程，进程退出必 `0xC0000409`」（显式、自然退出都崩）；本仓改后两种退出都要求为 0。这与 §1.2 `B2` 的 join 回收是同一件事的两面，随 `B2` 一并裁定；若裁定照官方，改动只在 `ghost_cursor_win.cc` 的线程对象与等待处。`B2` 的其余子项本项不动。
+- **原版证据**（文件同第二块；「VA → 文件字节偏移」由 `win11-exitcrash/scripts/ec-15-va-offset.py` 从 PE 节表现算，逐地址核过「反汇编给出的原始字节 = 按偏移读到的文件字节」；全表在 `win11-exitcrash/official-x64-va-offset.txt`，节选在 `official-x64-excerpts.txt`）：
+
+  | 官方在做什么 | VA → 文件字节偏移 |
+  | --- | --- |
+  | 元素缓存的静态析构（入口）、它调的释放哈希桶与逐节点销毁 | `0x18009ddc0` → `0x9d1c0`，`0x18004de70` → `0x4d270`，`0x18004e4a0` → `0x4d8a0` |
+  | 摘除陈旧条目（入口）与其中的 `Release`（`call [rax+0x10]`） | `0x18000bb10` → `0xaf10`，`0x18000bcc2` → `0xb0c2` |
+  | 登记（入口）、插入节点、新节点的 `AddRef`（`call [rax+0x8]`） | `0x18000bf60` → `0xb360`，`0x180049bb0` → `0x48fb0`，`0x18000c16b` → `0xb56b` |
+  | 同键替换：`AddRef` 新元素、`Release` 旧元素（`call [r8+0x10]`） | `0x18000c01f` → `0xb41f`，`0x18000c029` → `0xb429` |
+  | 查找、验活 | `0x18000c3a0` → `0xb7a0`，`0x18000ba70` → `0xae70` |
+  | env 清理钩子（入口）、`InitModule` 登记它的调用点 | `0x180012ac0` → `0x11ec0`，`0x180048046` → `0x47446` |
+  | ProvidedPaste Owner 线程：`CreateThread` 的导入调用、线程体 | `0x180007075` → `0x6475`，`0x180006da0` → `0x61a0` |
+  | Ghost 覆盖窗线程：启动（入口）、线程对象的静态析构（入口） | `0x18005ee70` → `0x5e270`，`0x18009de40` → `0x9d240` |
+  | 静态析构转去的调用与 `__std_terminate` | `0x180001b40` → `0xf40`，`0x18007dd50` → `0x7d150` |
+
+- **运行时证据**（两架构逐格相同）：修复前的现编件（批次 `s2a-b2`）对官方 4.2.0 的退出码矩阵在 `win11-exitcrash/run/table-exit2-b2x.txt`（读数脚本 `ec-11-read.py`），消融结果在 `run/table.txt`，崩溃栈在 `run/table-crash.v2-rtl-unwind-no-stop-reason.txt`。
+- **验收**：按规格 §17.4.6 的五条。结果另记，本条不预支。
+- **仍然没有证据的**：官方 arm64 件的静态对照（只做了运行时对照）；x64 腿的崩溃栈（经 Prism 模拟运行，系统的与 dbghelp 的两条回溯路径都只走出一两帧）；两处线程崩溃在本仓件上的直接栈（`0xC0000409` 是快速失败，不经过异常处理器）——这一条靠源码、退出码与官方同形的反汇编归因，以修复后退出码转 0 来验证。

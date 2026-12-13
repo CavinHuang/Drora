@@ -97,6 +97,28 @@ console.log(
   `导出面: ${actual.length} 项（预期 ${expected.length}）${missing.length + extra.length === 0 ? " 一致" : " 漂移"}`,
 );
 
+// 台账 116 第四块（win 规格 §17.5.2 第 4 条）：Windows 清单下逐个核导出函数的形态。官方 4.2.0 两个架构的 97 个
+// 导出在运行时都是无名函数（fn.name === ""、fn.length === 0；虚拟机里对官方件的只读探针实测）。上面的键集合
+// 比对看不出「函数值带上了名字」这类差异。macOS 清单不加：mac 侧官方件的同项事实还没有实测（S3a）。
+if (expectedName === "ax-native-expected-win.txt") {
+  const describeExport = (v) =>
+    typeof v === "function"
+      ? `function name=${JSON.stringify(v.name)} length=${v.length}`
+      : `typeof ${typeof v}`;
+  const shapeBad = actual
+    .filter((n) => {
+      const v = addon[n];
+      return typeof v !== "function" || v.name !== "" || v.length !== 0;
+    })
+    .map((n) => `${n}: ${describeExport(addon[n])}`);
+  if (shapeBad.length) {
+    console.log("FAIL 导出函数形态（应为无名函数、length 0）:", shapeBad.join(", "));
+    fail = 1;
+  } else {
+    console.log(`导出函数形态: ${actual.length} 项都是无名函数、length 0`);
+  }
+}
+
 // ---- 2) 源码调用点 ↔ 导出面/包装层 ----
 const srcDir = path.resolve(pkgRoot, "src");
 const used = new Set();

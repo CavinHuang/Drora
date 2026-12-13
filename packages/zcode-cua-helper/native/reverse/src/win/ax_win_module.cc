@@ -79,19 +79,20 @@ Napi::Value Displays(const Napi::CallbackInfo& info) {
 
   EnumDisplayMonitors(
       nullptr, nullptr,
-      [](HMONITOR mon, HDC dc, LPRECT rect, LPARAM lp) -> BOOL {
+      [](HMONITOR mon, HDC, LPRECT rect, LPARAM lp) -> BOOL {
         auto* c = reinterpret_cast<Ctx*>(lp);
         MONITORINFOEXW mi{};
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(mon, &mi);
-        // DPI：动态加载 Shcore.dll!GetDpiForMonitor（严禁静态链接 shcore.lib）；
-        // 不可用时回退回调 DC 的 LOGPIXELSX 或 96。
-        UINT dpi_x = 0;
+        // DPI：动态加载 Shcore.dll!GetDpiForMonitor（严禁静态链接 shcore.lib）。
+        // 回官方（台账 116 第四块，win 规格 §17.5.2 第 2 条）：官方 0x18001db5d／0x18001db65 把 x、y 的初值
+        // 都置 96，GetDpiForMonitor 返回负值才把 x 置回 96（0x18001dbac），全函数不调 GetDeviceCaps。
+        // 原先初值是 0、失败置 0、为 0 时取回调 DC 的 LOGPIXELSX，是官方没有的回退。
+        UINT dpi_x = 96;
         UINT dpi_y = 96;
         if (FAILED(DynamicGetDpiForMonitor(mon, 0 /* MDT_EFFECTIVE_DPI */, &dpi_x, &dpi_y))) {
-          dpi_x = 0;
+          dpi_x = 96;
         }
-        if (!dpi_x) dpi_x = dc ? static_cast<UINT>(GetDeviceCaps(dc, LOGPIXELSX)) : 96u;
         auto obj = Napi::Object::New(c->env);
         obj.Set("id", Napi::Number::New(c->env, static_cast<double>(reinterpret_cast<uintptr_t>(mon))));
         obj.Set("bounds", BoundsArray(c->env, rect->left, rect->top, rect->right - rect->left,
@@ -394,7 +395,10 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   // ⑤ 元素缓存无需启动期初始化（首次登记时建立，上限 512）。
 
   auto reg = [&exports, env](const char* name, Napi::Function::Callback cb) {
-    exports.Set(name, Napi::Function::New(env, cb, name));
+    // 回官方（台账 116 第四块，win 规格 §17.5.2 第 1 条）：官方两处造函数值都不传名字
+    // （napi_create_function 的名字实参为空），97 个导出的 JS 函数名都是空串；原先把 name 传成第三参，
+    // fn.name 就等于导出名，与官方不同（两架构运行时实测）。
+    exports.Set(name, Napi::Function::New(env, cb));
   };
 
   reg("activateApplication", ax_win::ActivateApplication);

@@ -784,7 +784,7 @@ bool IsTargetIntegrityAllowed(DWORD pid) {
 }
 
 // 官方 0x180011200：WriteElementValue（同步 setValue 与异步 SetValueReadbackWorker 共用）。
-// 检查长度上限（UTF-16 <= 65536）、ValuePattern 在场与否、IsReadOnly==FALSE 后调用 SetValue。
+// 检查长度上限（UTF-8 串 <= 65536 字节）、ValuePattern 在场与否、IsReadOnly==FALSE 后调用 SetValue。
 // out_pattern_unsupported 仅在 UIA_E_NOTSUPPORTED / E_NOINTERFACE / 返回空指针时置 true，
 // 供 SetValueReadbackWorker 决定是否走 Edit/RichEdit 的 SendMessageTimeoutW(WM_SETTEXT) 直投路径。
 bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
@@ -793,12 +793,18 @@ bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
   if (out_attempted) *out_attempted = false;
   if (!el) return false;
 
+  // 回官方（台账 116 第四块，win 规格 §17.5.2 第 3 条）：官方入口（0x180011228）量的是 UTF-8 串的字节数
+  // （cmp qword ptr [rdx+0x10], 0x10000），在转成宽字符之前；原先量的是转成 UTF-16 之后的单元数，
+  // 多字节字符的大段文本会被放行而官方拒绝。
+  if (value_utf8.size() > kMaxTextValueUnits) return false;
   const std::wstring wide = Widen(value_utf8);
-  if (wide.size() > kMaxTextValueUnits) return false;
 
-  IUIAutomationValuePattern* vp = nullptr;
-  const HRESULT pat_hr = el->GetCurrentPatternAs(
-      UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern), reinterpret_cast<void**>(&vp));
+  // 回官方（同上）：官方（0x180011301，元素虚表下标 16）用 GetCurrentPattern 拿到裸指针，直接按
+  // IUIAutomationValuePattern 的虚表调 get_CurrentIsReadOnly（下标 5）与 SetValue（下标 3）；
+  // 原先用 GetCurrentPatternAs（下标 14）多做一次接口查询，官方没有这一步。
+  IUnknown* pattern = nullptr;
+  const HRESULT pat_hr = el->GetCurrentPattern(UIA_ValuePatternId, &pattern);
+  IUIAutomationValuePattern* vp = static_cast<IUIAutomationValuePattern*>(static_cast<void*>(pattern));
   if (FAILED(pat_hr) || !vp) {
     if (out_pattern_unsupported) {
       *out_pattern_unsupported =

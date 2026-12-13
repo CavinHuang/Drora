@@ -3374,3 +3374,42 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 连带说明：提交 `fe23a5f6f` 的说明里也写了「35 个文件 326 条」；那是已经落在历史里的提交说明，不改动，以本节为准。之前两次留档（`s2c-pkg-tests-2.log` 的 323、`-3.log` 的 324）用的是同一个脚本，各多算同一条文件级条目。
 - **复核员核实为真的**（摘要，证据见结论文件）：代码与 §17.4.3 逐条相符（裸指针与 `static_assert`、锁内 `AddRef`、验活失败先还掉为调用方加的那一份、锁外 `ReleaseGraveyard`；Owner 线程 `CreateThread` 加 `ScopedHandle` 的几种关停情形；`ghost_cursor_win.cc` 与 `75df3a8ca` 逐字相同；`std::thread` 字面三处、`.join()` 两处、没有命名空间作用域的 `ComPtr`）；两个回归用例实跑 19 条全过，修复前的红（过 2 败 8）与抽的 3 个变异用临时副本独立重做都被抓住；四件现编件的哈希与尺寸、d2 的三种 PE 门禁（37／23／21）、d1 的 36／37、两批暂存重核 1150／0；交互会话的读数脚本复跑与 `table-final.txt` 逐字节一致，矩阵、首次机会异常、卸载清理、CI 彩排独立重读一致；探针缺省宿主与 fork E2E 工具解析到同一路径、更正之前的版本在 CI 的调用形态下会退到普通 node；台账引用的两份 CI 作业日志经 `gh api` 取到、fork E2E 确以 `command=electron.exe` 跑过；r124 的四个读数脚本复跑一致；`8a6d14031` 与 `6e437b7b9` 同父、差 9 行属实；post33、post34 的数字与台账一致；没有预写未发生的事，没有本机路径与凭据；首稿两个提交保留原标题判为可接受。
 - **本节的提交**：只改 win 规格 §17.4.6 的那一句与本台账（追加本节、更正上一节的那一句）。提交后检查与第二次复核另记。
+
+### 第四块（S2a-丙 第二块：导出函数名与三处小差异回官方）的登记（2026-12-13；本节是施工之后补记的，内容是开工前定下的范围与验收；结果见下一节）
+
+- **由来**：第三块对照官方导入差集时顺手记在 win 规格 §17.2.6、§17.3 里的几条「差异」，动代码之前逐条重读。三条不成立：`classifyPostMessageDelivery` 官方挂的就是函数（lambda 写法；原先只看了失败路径的清零）；命中测试候选判定里的「矩形包含坐标」官方 `0x18002f410` 里就有；`listWindows` 我方也不取映像路径。两条有了确切含义：`0x18002fd33` 读的是取消标志；官方件里 `…\cppwinrt\winrt\…` 的路径字串是 C++20 模式下 C++/WinRT 的 `slim_source_location`（`check_hresult`、`hresult_error` 构造函数的默认实参），不是断言，「14 条」是其中一条被引用的次数。重读里新确认四处真实差异：导出函数带名字、`displays` 的 DPI 回退、写值的长度上限基准、取模式的调用形态。更正表在 win 规格 §17.5.1（两处标题下各加一行指引，原文保留）。证据与地址在 `out/cua-native-alignment/s2a-prep/findings-s2d.md`（不入库）。
+- **性质**：都是本仓实现与官方的细差，不是台账 115 的回官方项；四处都回官方，没有有意分歧。导出函数名是运行时可见的（97 个导出的 `fn.name`，两架构实测）；写值上限是行为差异（UTF-8 超过 65536 字节、UTF-16 不超过 65536 的文本，官方拒绝、我方原先会写）；另两处只在 `Shcore.dll`／`GetDpiForMonitor` 取不到的系统上、与取模式的 COM 调用形态上可见。
+- **原版证据**（官方 4.2.0 x64 件，sha256 `e29b9901…c346c`；运行时事实来自虚拟机里的只读探针，两架构）：
+
+  | 官方在做什么 | 位置 |
+  | --- | --- |
+  | 造函数值：两处 `napi_create_function(env, 空, -1, …)`，名字实参为空 | 外联副本 `0x18004a3c0`；初始化函数里的内联副本（`0x180048b23` 起） |
+  | `displays`：x、y 的初值置 96，`GetDpiForMonitor` 返回负值才把 x 置回 96，全函数没有 `GetDeviceCaps` | `0x18001d520`；`0x18001db5d`–`0x18001dbb7` |
+  | 写值：入口量 UTF-8 串的字节数（`cmp qword ptr [rdx+0x10], 0x10000`）；`GetCurrentPattern` 取模式；失败的「不支持」判定 | `0x180011200`；`0x180011228`、`0x180011301`、`0x1800113a1` |
+
+- **导出面的运行时观察**（`out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-s2d/`，索引是其中的 `README.md`）：官方与修复前的现编件（批次 `s2a-d2`）都是 97 个自有键、集合相同、全是函数、`fn.length` 都是 0、描述符标志相同；`fn.name` 官方 97 个都是空串，我方 97 个都是导出名。另有键的登记顺序不同（官方按初始化顺序，我方按字母序）。
+- **验收**：按 win 规格 §17.5.4。结果另记，本条不预支。
+- **留给用户裁定的**：语言标准（官方按 C++20 编，我方 `binding.gyp` 定的是 C++17）；导出键的登记顺序。记录下来另立一块的：命中测试专项（win 规格 §17.5.3）。
+
+### 第四块的施工与验证（2026-12-13；规格 `c88a72f46`、`b2a61f837`，代码 `0a1f5f5cf`；复核、推送与 CI 另记）
+
+- **提交（按先后，规格先于代码）**：规格 `c88a72f46`（win 规格 §17.5：§17.2.6／§17.3 的更正、本块的改动、记录下来不在本块处理的、验收计划）→ 代码 `0a1f5f5cf` → 规格 `b2a61f837`（§17.5.4 换成验收结果）→ 本节所在的提交。上一节的登记没有在规格提交里同步落下，是施工之后补记的。
+- **代码（相对 `db91f403d`，都在 Helper 包里）**：
+  - `native/reverse/src/win/ax_win_module.cc`：登记 lambda 改成 `Napi::Function::New(env, cb)`（不传名字）；`displays` 回调里 x、y 初值 96，`GetDpiForMonitor` 失败才把 x 置回 96，去掉读回调 DC 的 `GetDeviceCaps(LOGPIXELSX)`。
+  - `native/reverse/src/win/ax_win_uia.cc`：`WriteElementValue` 的上限改量 `value_utf8.size()`（在转宽字符之前）；取模式改成 `GetCurrentPattern(UIA_ValuePatternId, &pattern)`、按 `IUIAutomationValuePattern*` 直接调；失败的「不支持」判定不变。
+  - `tools/check-ax-native-interface.mjs`：Windows 清单下逐个核导出是函数、`name === ""`、`length === 0`；macOS 清单不加。
+  - 回归用例 `test/s2d-exports-small-diffs.node-test.mjs`（8 条）；`package.json` 的 `test` 脚本清单加这个文件。
+- **回归用例**（留档 `out/cua-repin-420/plugins-420/unify/`）：对修复前的源码过 1、败 7，修复后 8／8（`s2d-red-before.log`、`s2d-green-after-1.log`）；变异 18／18 抓住、对照全过（`s2d-mutation-2.log`；第一次的期望写窄，见 win 规格 §17.5.4 第 1 条）；Helper 包 `test` 脚本里 `node --test` 清单的 33 个文件、333 条全过（`s2d-pkg-tests-1.log`）。
+- **现编**（批次 `s2a-d3`；留档在 `out/cua-native-alignment/e2e-evidence/S2a/`）：树是提交 `0a1f5f5cf`，两个包的 1151 个受跟踪文件逐个与 blob 相同（`stage-d3/`、`recheck-stage-d3.log`）；两架构 0 Warning／0 Error；x64 768,000 B `9b4397c1…`（与上一批大小相同），arm64 897,024 B `e88c83ea…`。PE 门禁（`pe-s2a-d3/`）：`--strict` 23／23、`--stage=align-4.2.0` 37／37、CI 形态 21／21；对官方的导入差集为空；对 `s2a-d2` 的导入表逐 DLL 没有差（`import-diff-d2-vs-d3.txt`）。
+- **运行时**：
+  - 导出面（Session 0，两架构；`…/cua-repin-420/win11-s2d/`，读数 `run/read-d3.out`，`S2D_READ_OK`）：`s2a-d3` 的 97 个自有键逐键 `name`／`length`／描述符标志与官方差异 0；键集合相同；键的登记顺序仍不同。
+  - 批次 r125（提交 `0a1f5f5cf`，被测件 `s2a-d3`；`…/cua-repin-420/win11-r125/`）：交互会话三条腿（node 20 秒、x64 271 秒、a64 221 秒）与 Session 0 的两腿、接口门禁都跑完。只读套件两架构 52 MATCH／0 DIFF／0 SKIP；输入×输出矩阵两架构 123 格、目录 123 格、结构差异 0（官方与现编件的原始报告逐字节相同）；fork E2E 8／8（交互会话的 4 次 `isInteractiveSession=true`、`list_applications → 8 个应用`；Session 0 的 4 次为非交互、按官方语义 fail-closed；都自然退出 0）；接口门禁两架构 rc 都是 0，三行是「导出面: 97 项（预期 97） 一致」「导出函数形态: 97 项都是无名函数、length 0」「源码 native.* 调用点: 128 个名字，全部可解析」。用例在三种宿主 × 两种 TEMP 上数字相同——默认 TEMP 18 个文件过 161／败 1／跳过 6，短路径 8 个文件过 93／败 1／跳过 6（比 r124 各多 1 个文件、8 条，就是新用例，六处全过；那 1 败是 `restored-smoke` 缺 `zod`，与 r123、r124 相同）；rc 文件 109 个，rc=1 的 6 个就是那 1 败 × 6 处。退出矩阵两腿 PASS（`ok=12 crash=4 hang=0 invalid=0`；Ghost 四格与官方同码 `0xC0000409`；对照 same 4／better 4／worse 0），与 r124 相同；卸载清理探针两腿 process PASS、worker ALIGNED（各 20 轮，0 崩 0 挂起 0 无结果），与第三块相同。针对性探针对 `s2a-d3` 两腿各 65／65（r124 对 `s2a-d2` 是 36 项，多出的 29 项是导出函数形态 4 项、写值上限 25 项），六个探针进程退出码都是 0，报告里的被测件 sha256 等于现编件清单；`s2a-d2` 与官方恰好只差两项——导出函数形态（97 个都带名字）、写值上限逐例。
+  - 写值上限的逐例读数（官方／`s2a-d2`／`s2a-d3`，括号里是靶窗自己报的文本长度）：3 万个 3 字节字符（90000 字节／30000 个 UTF-16 单元）拒绝（0）／写入（30000）／拒绝（0）；65536 个 ASCII 字符三方都写（65536）；65537 个 ASCII 字符三方都拒（0）；21845 个 3 字节字符（65535 字节）三方都写（21845）；再加 1 个 ASCII 字符正好 65536 字节，三方都写（21846）；再加 2 个（65537 字节／21847 单元）拒绝／写入（21847）／拒绝；16384 个 4 字节字符（65536 字节／32768 单元）三方都写（32768）；16385 个（65540 字节／32770 单元）拒绝／写入（32770）／拒绝。两腿相同。官方的分界线正好在 65536 字节，`s2a-d3` 与官方逐例相同，`s2a-d2` 的分界线在 65536 个 UTF-16 单元。
+- **提交后检查 post36**（`out/cua-repin-420/plugins-420/unify/post36/`，对 post35；HEAD `b2a61f837`，工作区干净）：黄金对照 rc 0——SAME 19124、DIFF 474、UPSTREAM-ONLY 6、DRORA-ONLY 7999，对上一轮新出现的非等价项 1 条，就是新加的回归用例 `packages/zcode-cua-helper/test/s2d-exports-small-diffs.node-test.mjs`（DRORA-ONLY），消失的 0 条、类别变化的 0 条；`pnpm typecheck` rc 0；`pnpm lint` rc 0（693 条告警、0 条错误，与上一轮相同）；`verify:pre-push` rc 0；`pnpm test:engineering`（显式全量）rc 0——180 个文件通过、3 个跳过（共 183），1182 条通过、25 条跳过（共 1207），失败文件集合与上一轮相同。
+- **验证之中纠正的几处（都留了档，不影响结论）**：
+  - 写值靶窗脚本的预检连出三处毛病：用 `SetWindowTextW` 跨进程改控件文本（这个 API 不发 `WM_SETTEXT`，只动标题存储）；在 Session 0 里用 `IsWindowVisible` 读可见性（服务窗口站上对任何窗口都是 False）；`ShowWindow` 的首次调用规则。定稿的做法与三版稿子在 `win11-r125/superseded-v1／v2／v3/` 与 `win11-r125/README.md`。
+  - Session 0 的探针彩排对窗口相关的段没有意义（插件的 `listWindows` 在那里什么都列不出来），改到交互会话里彩排（`win11-r125/limit-rehearsal/`，两腿各 65／65）。
+  - 对照脚本第一版把靶窗自报的字段数写成 7（实际 6），「编辑框矩形在靶窗矩形之内」误红一次；改正后重跑。
+  - 批次的暂存脚本只把上一批的散文件归档，上一批留下的两个报告子目录被这一次的收集带回宿主机；核对与 r124 自己的留档逐字节相同后挪到 `win11-r125/leftover-r124-reports-came-back-with-collect/`（带说明），不算本批的证据。
+  - 规格 §17.5.4 的第一次填充（占位加取值的模板）把加粗与引号写错了位，读回时发现，提交之前撤回重写（`scripts/r3b/spec-175b.py`；第一版的两份脚本留作 `*.superseded-first-fill-bold-and-quote-defects`）。
+- **仍然没有证据的**：官方 arm64 件的静态对照（只有运行时对照）；`displays` 的 DPI 回退在 Windows 10／11 上不可达，只有源码口径与产物，没有运行时读数。CI、独立复核与推送在本节写下时都还没有发生。

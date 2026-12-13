@@ -518,7 +518,8 @@ bool IsChromiumTopWindow(HWND hwnd) {
 }
 
 ScopedBackgroundFocusShield::ScopedBackgroundFocusShield(HWND root_hwnd, bool force_disable_enable,
-                                                         bool allow_disable_enable) {
+                                                         bool allow_disable_enable,
+                                                         const std::atomic<bool>* cancelled) {
   if (!root_hwnd) return;
   HWND resolved = GetAncestor(root_hwnd, GA_ROOT);
   if (!resolved) resolved = root_hwnd;
@@ -528,29 +529,38 @@ ScopedBackgroundFocusShield::ScopedBackgroundFocusShield(HWND root_hwnd, bool fo
   if (GetWindowThreadProcessId(resolved, &pid) == 0 || pid == 0) return;
   root_hwnd_ = resolved;
 
+  // 取消标志已置位就不装（回官方：台账 116 第六块，win 规格 §17.7.1 第 7 条）。官方两个守卫的构造函数各在自己
+  // 的锁里读一次——守卫 A 在 0x180073e7b、守卫 B 在 0x180074338——所以下面两层各自在持锁之后判，不在锁外判。
+  // cancelled 为空指针的调用点（其余全部）与原先完全一样。
+  const auto cancel_set = [cancelled]() {
+    return cancelled != nullptr && cancelled->load(std::memory_order_acquire);
+  };
+
   // Layer 1：WS_EX_NOACTIVATE（官方 0x180073db0），支持并发引用计数与 removing 等待。
   {
     std::unique_lock<std::mutex> lock(g_noactivate_shield_mutex);
-    g_noactivate_shield_cv.wait(lock, [resolved]() {
-      const auto it = g_noactivate_shields.find(resolved);
-      return it == g_noactivate_shields.end() || !it->second.removing;
-    });
-    auto& entry = g_noactivate_shields[resolved];
-    if (entry.count == 0 || entry.pid != pid) {
-      entry.pid = pid;
-      entry.count = 0;
-      entry.token = ++g_noactivate_token_seq;
-      entry.removing = false;
-      const LONG_PTR ex = GetWindowLongPtrW(resolved, GWL_EXSTYLE);
-      const bool had_noactivate = (ex & static_cast<LONG_PTR>(WS_EX_NOACTIVATE)) != 0;
-      entry.restore_clear_flag = !had_noactivate;
-      if (!had_noactivate) {
-        SetWindowLongPtrW(resolved, GWL_EXSTYLE, ex | static_cast<LONG_PTR>(WS_EX_NOACTIVATE));
+    if (!cancel_set()) {
+      g_noactivate_shield_cv.wait(lock, [resolved]() {
+        const auto it = g_noactivate_shields.find(resolved);
+        return it == g_noactivate_shields.end() || !it->second.removing;
+      });
+      auto& entry = g_noactivate_shields[resolved];
+      if (entry.count == 0 || entry.pid != pid) {
+        entry.pid = pid;
+        entry.count = 0;
+        entry.token = ++g_noactivate_token_seq;
+        entry.removing = false;
+        const LONG_PTR ex = GetWindowLongPtrW(resolved, GWL_EXSTYLE);
+        const bool had_noactivate = (ex & static_cast<LONG_PTR>(WS_EX_NOACTIVATE)) != 0;
+        entry.restore_clear_flag = !had_noactivate;
+        if (!had_noactivate) {
+          SetWindowLongPtrW(resolved, GWL_EXSTYLE, ex | static_cast<LONG_PTR>(WS_EX_NOACTIVATE));
+        }
       }
+      ++entry.count;
+      noactivate_token_ = entry.token;
+      applied_noactivate_ = true;
     }
-    ++entry.count;
-    noactivate_token_ = entry.token;
-    applied_noactivate_ = true;
   }
 
   // Layer 2：EnableWindow(FALSE)（官方 0x180074240），仅在允许禁用且（强制模式或 UWP/WinUI3/Chromium
@@ -558,22 +568,24 @@ ScopedBackgroundFocusShield::ScopedBackgroundFocusShield(HWND root_hwnd, bool fo
   if (allow_disable_enable &&
       (force_disable_enable || IsUwpOrWinUi3Window(resolved) || IsChromiumTopWindow(resolved))) {
     std::unique_lock<std::mutex> lock(g_disable_shield_mutex);
-    g_disable_shield_cv.wait(lock, [resolved]() {
-      const auto it = g_disable_shields.find(resolved);
-      return it == g_disable_shields.end() || !it->second.removing;
-    });
-    auto& entry = g_disable_shields[resolved];
-    if (entry.count == 0 || entry.pid != pid) {
-      entry.pid = pid;
-      entry.count = 0;
-      entry.token = ++g_disable_token_seq;
-      entry.removing = false;
-      entry.was_enabled = (IsWindowEnabled(resolved) != FALSE);
-      EnableWindow(resolved, FALSE);
+    if (!cancel_set()) {
+      g_disable_shield_cv.wait(lock, [resolved]() {
+        const auto it = g_disable_shields.find(resolved);
+        return it == g_disable_shields.end() || !it->second.removing;
+      });
+      auto& entry = g_disable_shields[resolved];
+      if (entry.count == 0 || entry.pid != pid) {
+        entry.pid = pid;
+        entry.count = 0;
+        entry.token = ++g_disable_token_seq;
+        entry.removing = false;
+        entry.was_enabled = (IsWindowEnabled(resolved) != FALSE);
+        EnableWindow(resolved, FALSE);
+      }
+      ++entry.count;
+      disable_token_ = entry.token;
+      applied_disable_ = true;
     }
-    ++entry.count;
-    disable_token_ = entry.token;
-    applied_disable_ = true;
   }
 }
 

@@ -725,8 +725,12 @@ namespace {
 // W14c 公共常量与辅助（与官方 4.0.0 x64 反汇编逐分支对齐）
 // ============================================================================
 
-constexpr double kMaxSafeInt = 9007199254740992.0;  // 2^53（官方 0x1800afe18）
-constexpr double kMaxPidDouble = 4294967295.0;      // UINT32_MAX
+// 回官方（台账 116 第六块，win 规格 §17.7.1 第 1 条）：windowId／hostWindowId 一类句柄参数在官方的上限是 2^64
+// （.rdata 0x1800afe18＝0x43f0000000000000）。原先这里的 kMaxSafeInt 把这个地址的常量读成了 2^53。
+constexpr double kMaxHandle64 = 18446744073709551616.0;  // 2^64（官方 0x1800afe18）
+// invokeAcceleratorAsync 的 pid 上限（官方 0x180039efb 读 0x1800afe00＝0x41efffffffe00000）。
+constexpr double kMaxPosPidInt32 = 2147483647.0;  // INT32_MAX（官方 0x1800afe00）
+constexpr double kTwoPow63 = 9223372036854775808.0;
 constexpr size_t kMaxTextValueUnits = 0x10000;      // WriteValue / WM_GETTEXT 上限 65536
 constexpr auto kUiaWatchdogTimeout = std::chrono::milliseconds(4000);
 constexpr HRESULT kUiaENotSupported = static_cast<HRESULT>(0x80040204);
@@ -734,16 +738,49 @@ constexpr double kScrollNoScrollPercent = -1.0;
 constexpr long kSelFlagTakeFocus = 1;               // SELFLAG_TAKEFOCUS（免引 <oleacc.h>）
 constexpr LONG kEditReadOnlyStyle = 0x0800L;        // ES_READONLY
 
-bool IsValidNonNegWindowId(double v) {
-  return std::isfinite(v) && std::floor(v) == v && v >= 0.0 && v <= kMaxSafeInt;
+// 有限、整数、> 0、<= 2^64：hitTestInvokeAtPointAsync 的 windowId（官方 0x18003033e–0x180030386）与
+// invokeAcceleratorAsync 的 windowId（0x180039e6b–0x180039eb4）。
+bool IsValidPosHandle64(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxHandle64;
 }
 
-bool IsValidPosWindowId(double v) {
-  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxSafeInt;
+// 有限、整数、>= 0、<= 2^64：elementPatternCallAsync 的 hostWindowId（官方 0x180036242–0x18003628a），
+// elementValueReadAsync（0x18003a988）与 setValueReadbackAsync（0x18003b6e1）同形。
+bool IsValidNonNegHandle64(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v >= 0.0 && v <= kMaxHandle64;
 }
 
-bool IsValidPosPid(double v) {
-  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxPidDouble;
+// 有限、整数、> 0、<= INT32_MAX：invokeAcceleratorAsync 的 pid（官方 0x180039eba–0x180039f03）。
+bool IsValidPosInt32(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxPosPidInt32;
+}
+
+// 有限、整数、> 0，没有上界：hitTestInvokeAtPointAsync 的 pid（官方 0x18003038c–0x1800303c9；下一条指令
+// 0x1800303cf 就是 operator new，没有任何上界比较）。
+bool IsValidPosInteger(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0;
+}
+
+// cvttsd2si 的语义：向零截断，超出 int64 范围时得 0x8000000000000000。官方对命中测试的 pid 没有上界，
+// 大值会走到溢出这一步（0x18003046f）。
+int64_t DoubleToInt64Trunc(double v) {
+  if (!(v > -kTwoPow63 && v < kTwoPow63)) {
+    return static_cast<int64_t>(0x8000000000000000ULL);
+  }
+  return static_cast<int64_t>(v);
+}
+
+// 官方把校验通过的句柄参数从 double 转成 64 位整数的办法（命中测试入口 0x18003043d–0x18003046a，其余入口
+// 同形）：v >= 2^63 时先减 2^63，差值仍小于 2^63 就把 0x8000000000000000 加回去（按 2^64 回绕成有符号 64 位），
+// 再 cvttsd2si；差值不小于 2^63（只有 v 恰为 2^64 这一种）时溢出，得 0x8000000000000000。调用方已保证
+// 0 < v <= 2^64 或 0 <= v <= 2^64。
+int64_t CheckedDoubleToHandle(double v) {
+  int64_t adjust = 0;
+  if (v >= kTwoPow63) {
+    v -= kTwoPow63;
+    if (v < kTwoPow63) adjust = static_cast<int64_t>(0x8000000000000000ULL);
+  }
+  return DoubleToInt64Trunc(v) + adjust;
 }
 
 bool IsValidNonNegInt32(double v, int* out) {
@@ -813,14 +850,20 @@ bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
     return false;
   }
 
-  BOOL read_only = TRUE;
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 10 条）：官方调完 get_CurrentIsReadOnly（0x180011332）之后
+  // test eax, eax; js 0x180011350（0x180011335–0x180011337）——返回码为负照样往下走去写；返回码非负时
+  // cmp [rsp+0x88], 0; je 0x180011350（0x180011339–0x180011341）——标志为 0 才写，非 0 才 Release 并返回假。
+  // 原先的 FAILED(ro_hr) || read_only != FALSE 把「返回负码」也放掉了。标志槽的初值官方是 0（0x18001131f
+  // mov dword ptr [rsp + 0x88], r14d），原先写成 TRUE；返回码非负时提供程序已写过标志，初值不参与结局。
+  BOOL read_only = FALSE;
   const HRESULT ro_hr = vp->get_CurrentIsReadOnly(&read_only);
-  if (FAILED(ro_hr) || read_only != FALSE) {
+  if (ro_hr >= 0 && read_only != FALSE) {
     vp->Release();
     return false;
   }
 
-  if (out_attempted) *out_attempted = true;
+  // 回官方（同上）：*out_attempted 官方是在 SysAllocString 成功之后才置位（0x180011361–0x180011366）；
+  // 分配失败走 0x180011389（记 E_OUTOFMEMORY、Release、返回假），不置位。原先在分配之前就置位。
   // 回官方（台账 116 第二块）：官方 0x180011200（导入调用在 0x180011353）是转成宽字符之后 SysAllocString(缓冲)；
   // 原先的 SysAllocStringLen(指针, 长度) 是官方没有的导入。
   BSTR b = SysAllocString(wide.c_str());
@@ -828,6 +871,7 @@ bool WriteElementValue(IUIAutomationElement* el, const std::string& value_utf8,
     vp->Release();
     return false;
   }
+  if (out_attempted) *out_attempted = true;
   const HRESULT set_hr = vp->SetValue(b);
   SysFreeString(b);
   vp->Release();
@@ -1492,19 +1536,18 @@ bool IsHitTestableControlType(CONTROLTYPEID ct) {
 
 bool ElementSupportsExpandOrInvoke(IUIAutomationElement* el) {
   if (!el) return false;
-  IUIAutomationExpandCollapsePattern* ep = nullptr;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_ExpandCollapsePatternId,
-                                        __uuidof(IUIAutomationExpandCollapsePattern),
-                                        reinterpret_cast<void**>(&ep))) &&
-      ep) {
-    ep->Release();
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 8 条）：官方对 0x2710（Invoke）与 0x2715（ExpandCollapse）各调一次
+  // GetCurrentPattern（元素虚表下标 16，0x18002f4f4、0x18002f52a），先 Invoke 后 ExpandCollapse；返回码非负且指针
+  // 非空才算支持，探测到的指针随即 Release（0x18002f50b、0x18002f541）。原先是 GetCurrentPatternAs（下标 14，
+  // 多查一次接口），顺序也相反。
+  IUnknown* pattern = nullptr;
+  if (SUCCEEDED(el->GetCurrentPattern(UIA_InvokePatternId, &pattern)) && pattern) {
+    pattern->Release();
     return true;
   }
-  IUIAutomationInvokePattern* ip = nullptr;
-  if (SUCCEEDED(el->GetCurrentPatternAs(UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern),
-                                        reinterpret_cast<void**>(&ip))) &&
-      ip) {
-    ip->Release();
+  pattern = nullptr;
+  if (SUCCEEDED(el->GetCurrentPattern(UIA_ExpandCollapsePatternId, &pattern)) && pattern) {
+    pattern->Release();
     return true;
   }
   return false;
@@ -1517,13 +1560,16 @@ bool HitContainsPoint(IUIAutomationElement* el, POINT pt, int64_t* out_area) {
 
   RECT rect{};
   if (FAILED(el->get_CurrentBoundingRectangle(&rect))) return false;
-  const int64_t w = static_cast<int64_t>(rect.right) - rect.left;
-  const int64_t h = static_cast<int64_t>(rect.bottom) - rect.top;
-  if (w <= 0 || h <= 0) return false;
-  if (pt.x < rect.left || pt.x >= rect.right || pt.y < rect.top || pt.y >= rect.bottom) {
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 8 条）：官方是闭区间——x < left、x > right、y < top、y > bottom
+  // 才否（0x18002f4a6–0x18002f4cc），也没有「宽或高 <= 0 就否」这一步。原先是半开区间（x >= right、y >= bottom
+  // 也否），并且先按宽高判否。面积由回退循环按 (right - left) * (bottom - top) 算（0x18002fc35–0x18002fc4a），
+  // 宽或高为 0 时面积就是 0，照样参与「取最小」。
+  if (pt.x < rect.left || pt.x > rect.right || pt.y < rect.top || pt.y > rect.bottom) {
     return false;
   }
   if (!ElementSupportsExpandOrInvoke(el)) return false;
+  const int64_t w = static_cast<int64_t>(rect.right) - rect.left;
+  const int64_t h = static_cast<int64_t>(rect.bottom) - rect.top;
   if (out_area) *out_area = w * h;
   return true;
 }
@@ -2225,6 +2271,24 @@ class SetValueReadbackWorker final : public SafeAsyncWorker {
   std::string after_;
 };
 
+// 两个 UIA 工作类成功之后的回放分派（回官方：台账 116 第六块，win 规格 §17.7.1 第 5 条）。
+// 命中测试线程体 0x18002ff11–0x18002ff75：会话串非空 → 0x18005fd70(x, y, pid, hwnd, 串)；否则 hwnd 非零 →
+// 0x18005f8e0(x, y, pid, hwnd, 1)；否则 pid 非零 → 0x18005f8e0(x, y, pid, 0, 0)；否则 0x18005f640(x, y)。
+// elementPatternCall 线程体 0x1800316cd–0x180031719 没有「hwnd 非零」那一支（has_window 传 false）。
+// 类型 3 命令里的 hwnd 与两个布尔位在叠加层线程里没有读者（官方 0x18005e13c–0x18005e18c 只取 pid），所以前三支
+// 都经 ReplayWorkerAction，靠会话串是否为空区分 0x18005fd70 与 0x18005f8e0；门控（官方 0x18002feff、
+// 0x1800316bb）在实现方里。返回值官方不检测，这里也没有返回值。
+void ReplayAfterWorkerSuccess(double x, double y, int32_t pid, bool has_window,
+                              const char* session_utf8) {
+  if (session_utf8 && session_utf8[0] != '\0') {
+    ReplayWorkerAction(x, y, pid, session_utf8);
+  } else if (has_window || pid != 0) {
+    ReplayWorkerAction(x, y, pid, nullptr);
+  } else {
+    ReplayWorkerTrackedMoveRipple(x, y);
+  }
+}
+
 // ============================================================================
 // 3. PatternCallWorker（官方 0x1800ad3f0）
 // ============================================================================
@@ -2233,6 +2297,7 @@ struct PatternCallState : WatchdogStateBase {
   std::shared_ptr<IUIAutomationElement> element;
   HWND host_hwnd = nullptr;
   std::string pattern;
+  std::string session;  // 入口取的请求会话串（官方 0x180036582，拷进状态；空串表示没有）
   UiaInvokeCode code = UiaInvokeCode::kUnavailable;
   bool pattern_absent = false;
 
@@ -2243,12 +2308,13 @@ class PatternCallWorker final : public SafeAsyncWorker {
  public:
   PatternCallWorker(Napi::Env env, Napi::Promise::Deferred deferred,
                     std::shared_ptr<IUIAutomationElement> element, HWND host_hwnd,
-                    std::string pattern)
+                    std::string pattern, std::string session)
       : SafeAsyncWorker(env, "PatternCallWorker"),
         deferred_(deferred),
         element_(std::move(element)),
         host_hwnd_(host_hwnd),
-        pattern_(std::move(pattern)) {}
+        pattern_(std::move(pattern)),
+        session_(std::move(session)) {}
 
  protected:
   void ExecuteImpl() override {
@@ -2257,6 +2323,7 @@ class PatternCallWorker final : public SafeAsyncWorker {
     state->element = std::move(element_);
     state->host_hwnd = host_hwnd_;
     state->pattern = std::move(pattern_);
+    state->session = std::move(session_);
 
     const WatchdogWaitStatus ws = RunWithUiaWatchdog(
         state,
@@ -2304,7 +2371,8 @@ class PatternCallWorker final : public SafeAsyncWorker {
             return;
           }
 
-          ScopedBackgroundFocusShield shield(root);
+          // 回官方（台账 116 第六块）：护盾把取消标志带进去（官方 0x180031493、0x1800314a7 两个守卫的构造都接收它）。
+          ScopedBackgroundFocusShield shield(root, false, true, &st->cancelled);
           const int iterations = is_double ? 2 : 1;
           for (int i = 0; i < iterations; ++i) {
             if (i > 0) {
@@ -2324,6 +2392,21 @@ class PatternCallWorker final : public SafeAsyncWorker {
             }
           }
           st->code = UiaInvokeCode::kInvoked;
+          // 回官方（台账 116 第六块，win 规格 §17.7.1 第 5 条）：官方在全部调用成功、守卫还在的时候取元素的包围
+          // 矩形（0x18003163e；返回码为负、右不大于左、下不大于上都跳过回放），取 pid（0x180031670；返回码为负
+          // 按 0），算中心点（32 位相加之后转 double、乘 0.5，0x180031692–0x1800316b3），回放时没有 hwnd 那一支。
+          // 原先这条路径不回放。
+          RECT rect{};
+          // get_CurrentProcessId 的出参是 int*（与本文件其余调用点相同）；第一版写成 DWORD，虚拟机现编报 C2664。
+          int element_pid = 0;
+          if (SUCCEEDED(st->element->get_CurrentBoundingRectangle(&rect)) && rect.right > rect.left &&
+              rect.bottom > rect.top) {
+            if (FAILED(st->element->get_CurrentProcessId(&element_pid))) element_pid = 0;
+            const double cx = static_cast<double>(rect.left + rect.right) * 0.5;
+            const double cy = static_cast<double>(rect.top + rect.bottom) * 0.5;
+            ReplayAfterWorkerSuccess(cx, cy, static_cast<int32_t>(element_pid), false,
+                                     st->session.c_str());
+          }
         },
         false);
 
@@ -2357,6 +2440,7 @@ class PatternCallWorker final : public SafeAsyncWorker {
   std::shared_ptr<IUIAutomationElement> element_;
   HWND host_hwnd_ = nullptr;
   std::string pattern_;
+  std::string session_;
   UiaInvokeCode code_ = UiaInvokeCode::kUnavailable;
   bool pattern_absent_ = false;
 };
@@ -2371,6 +2455,7 @@ struct HitTestInvokeState : WatchdogStateBase {
   double x = 0.0;
   double y = 0.0;
   bool is_menu = false;
+  std::string session;  // 入口取的请求会话串（官方拷进状态 +0x48；空串表示没有）
   UiaInvokeCode code = UiaInvokeCode::kUnavailable;
 
   void ReleaseComResources() {}
@@ -2428,14 +2513,15 @@ bool BuildHitTestControlTypeOrCondition(IUIAutomation* uia,
 class HitTestInvokeWorker final : public SafeAsyncWorker {
  public:
   HitTestInvokeWorker(Napi::Env env, Napi::Promise::Deferred deferred, HWND target_hwnd,
-                      DWORD target_pid, double x, double y, bool is_menu)
+                      DWORD target_pid, double x, double y, bool is_menu, std::string session)
       : SafeAsyncWorker(env, "HitTestInvokeWorker"),
         deferred_(deferred),
         target_hwnd_(target_hwnd),
         target_pid_(target_pid),
         x_(x),
         y_(y),
-        is_menu_(is_menu) {}
+        is_menu_(is_menu),
+        session_(std::move(session)) {}
 
  protected:
   void ExecuteImpl() override {
@@ -2446,6 +2532,7 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
     state->x = x_;
     state->y = y_;
     state->is_menu = is_menu_;
+    state->session = session_;
 
     const WatchdogWaitStatus ws = RunWithUiaWatchdog(
         state,
@@ -2495,8 +2582,9 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
             }
             // 回官方（台账 116 第二块）：官方 0x18002f9a0–0x18002fd07 每一遍扫描都现建「9 类控件类型」的「或」条件、
             // 用完即放（两遍各建一次）；原先建在循环之外两遍共用。
+            // 回官方（台账 116 第六块，win 规格 §17.7.1 第 7 条）：官方的线程体对取消标志只读一次——候选确定之后、
+            // 复核之前（0x18002fd33）；两遍回退扫描的循环里不读。原先每遍扫描开头与每个候选元素处各多读一次。
             for (int pass = 0; pass < 2 && !candidate; ++pass) {
-              if (st->cancelled.load(std::memory_order_acquire)) return;
               ComPtr<IUIAutomationCondition> types_or;
               if (!BuildHitTestControlTypeOrCondition(uia.Get(), &types_or)) continue;
               VARIANT v_true{};
@@ -2521,7 +2609,6 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
               if (FAILED(arr->get_Length(&count)) || count <= 0) continue;
               int64_t best_area = (std::numeric_limits<int64_t>::max)();
               for (int i = 0; i < count; ++i) {
-                if (st->cancelled.load(std::memory_order_acquire)) return;
                 ComPtr<IUIAutomationElement> item;
                 if (FAILED(arr->GetElement(i, item.Put())) || !item) continue;
                 int64_t area = 0;
@@ -2547,28 +2634,37 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
             return;
           }
 
-          ScopedBackgroundFocusShield shield(st->is_menu ? nullptr : st->target_hwnd);
+          // 回官方（台账 116 第六块）：护盾把取消标志带进去（官方 0x18002fe2f、0x18002fe4e 两个守卫的构造都接收
+          // 它）；两层都挂（官方守卫 B 的第 3 参是 0，只在 UWP／WinUI3／Chromium 顶层窗上生效，与本类的缺省一致）。
+          ScopedBackgroundFocusShield shield(st->is_menu ? nullptr : st->target_hwnd, false, true,
+                                             &st->cancelled);
 
           // 官方 0x18002fe54–0x18002fed2：优先 ExpandCollapsePattern::Expand，缺失再退 InvokePattern::Invoke。
+          // 回官方（台账 116 第六块，win 规格 §17.7.1 第 9 条）：两次取模式都用 GetCurrentPattern（元素虚表下标 16，
+          // 0x18002fe69、0x18002fead），拿到裸指针后直接按模式自己的虚表第 3 项调用（Expand 与 Invoke 都是下标 3，
+          // 0x18002fe80），调完 Release。原先用 GetCurrentPatternAs（下标 14）多做一次接口查询。
           bool invoked_ok = false;
-          IUIAutomationExpandCollapsePattern* ep = nullptr;
-          if (SUCCEEDED(candidate->GetCurrentPatternAs(
-                  UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern),
-                  reinterpret_cast<void**>(&ep))) &&
-              ep) {
+          IUnknown* pattern = nullptr;
+          if (SUCCEEDED(candidate->GetCurrentPattern(UIA_ExpandCollapsePatternId, &pattern)) && pattern) {
+            auto* ep = static_cast<IUIAutomationExpandCollapsePattern*>(static_cast<void*>(pattern));
             invoked_ok = SUCCEEDED(ep->Expand());
-            ep->Release();
+            pattern->Release();
           } else {
-            IUIAutomationInvokePattern* ip = nullptr;
-            if (SUCCEEDED(candidate->GetCurrentPatternAs(UIA_InvokePatternId,
-                                                         __uuidof(IUIAutomationInvokePattern),
-                                                         reinterpret_cast<void**>(&ip))) &&
-                ip) {
+            pattern = nullptr;
+            if (SUCCEEDED(candidate->GetCurrentPattern(UIA_InvokePatternId, &pattern)) && pattern) {
+              auto* ip = static_cast<IUIAutomationInvokePattern*>(static_cast<void*>(pattern));
               invoked_ok = SUCCEEDED(ip->Invoke());
-              ip->Release();
+              pattern->Release();
             }
           }
+          candidate.Reset();  // 官方 0x18002fec9：先放掉元素，再记结果码、回放
           st->code = invoked_ok ? UiaInvokeCode::kInvoked : UiaInvokeCode::kPossiblySent;
+          // 回官方（台账 116 第六块，win 规格 §17.7.1 第 5 条）：官方在模式调用成功、两个守卫还在的时候回放落点
+          // （0x18002feff–0x18002ff75），返回值不检测；原先这条路径不回放。
+          if (invoked_ok) {
+            ReplayAfterWorkerSuccess(st->x, st->y, static_cast<int32_t>(st->target_pid),
+                                     st->target_hwnd != nullptr, st->session.c_str());
+          }
         },
         true);
 
@@ -2603,6 +2699,7 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
   double x_ = 0.0;
   double y_ = 0.0;
   bool is_menu_ = false;
+  std::string session_;
   UiaInvokeCode code_ = UiaInvokeCode::kUnavailable;
 };
 
@@ -2759,7 +2856,7 @@ Napi::Value ElementValueReadAsync(const Napi::CallbackInfo& info) {
   bool lossless = false;
   const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
   const double host = info[1].As<Napi::Number>().DoubleValue();
-  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host)) {
+  if (!lossless || raw == 0 || !IsValidNonNegHandle64(host)) {
     return MakeValueReadFailObject(env);
   }
   auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
@@ -2785,13 +2882,13 @@ Napi::Value SetValueReadbackAsync(const Napi::CallbackInfo& info) {
   bool lossless = false;
   const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
   const double host = info[1].As<Napi::Number>().DoubleValue();
-  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host)) {
+  if (!lossless || raw == 0 || !IsValidNonNegHandle64(host)) {
     return MakeSetValueFailObject(env);
   }
   auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
-  HWND host_hwnd =
-      (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(host)))
-                   : nullptr;
+  HWND host_hwnd = (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(
+                                      static_cast<uint64_t>(CheckedDoubleToHandle(host))))
+                               : nullptr;
   std::string value_utf8 = info[2].As<Napi::String>().Utf8Value();
   auto deferred = Napi::Promise::Deferred::New(env);
   auto* worker =
@@ -2817,23 +2914,26 @@ Napi::Value ElementPatternCallAsync(const Napi::CallbackInfo& info) {
   const uint64_t raw = info[0].As<Napi::BigInt>().Uint64Value(&lossless);
   const double host = info[1].As<Napi::Number>().DoubleValue();
   std::string pattern = info[2].As<Napi::String>().Utf8Value();
-  if (!lossless || raw == 0 || !IsValidNonNegWindowId(host) || !IsSupportedAsyncPattern(pattern)) {
+  if (!lossless || raw == 0 || !IsValidNonNegHandle64(host) || !IsSupportedAsyncPattern(pattern)) {
     return Napi::Boolean::New(env, false);
   }
   auto* el = reinterpret_cast<IUIAutomationElement*>(static_cast<uintptr_t>(raw));
-  HWND host_hwnd =
-      (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(host)))
-                   : nullptr;
+  HWND host_hwnd = (host > 0.0) ? reinterpret_cast<HWND>(static_cast<uintptr_t>(
+                                      static_cast<uint64_t>(CheckedDoubleToHandle(host))))
+                               : nullptr;
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 4 条）：官方在这个入口里、造工作对象之前取一次请求会话串
+  // （0x180036582 call 0x18005f010，非空才拷进状态），原先不取。
+  const std::string session = GhostGetRequestSession();
   auto deferred = Napi::Promise::Deferred::New(env);
   auto* worker = new PatternCallWorker(env, deferred, AddRefSharedElement(el), host_hwnd,
-                                       std::move(pattern));
+                                       std::move(pattern), session);
   worker->Queue();
   return deferred.Promise();
 }
 
 Napi::Value HitTestInvokeAtPointAsync(const Napi::CallbackInfo& info) {
   // 官方 0x180030160：门禁未就绪 → null；类型错 → TypeError；
-  // 非法 windowId/pid（非正有限整数或超 2^53）→ 同步返回布尔 false；
+  // 非法 windowId（非正、非有限、非整数、超 2^64）或 pid（非正、非有限、非整数；没有上限）→ 同步返回布尔 false；
   // 假 HWND 或 PID 失配（!IsWindow || pid!=actual_pid）→ 同步返回 {ok:false, result:"unavailable"}
   // （根治此前对假句柄直接 ElementFromPoint(10,10)+Invoke 导致双击桌面回收站的 bug）；
   // 通过目标校验后才入队 HitTestInvokeWorker（受全局并发闸门与 4000ms 看门狗保护）。
@@ -2848,18 +2948,24 @@ Napi::Value HitTestInvokeAtPointAsync(const Napi::CallbackInfo& info) {
   const double pid_d = info[1].As<Napi::Number>().DoubleValue();
   const double x_d = info[2].As<Napi::Number>().DoubleValue();
   const double y_d = info[3].As<Napi::Number>().DoubleValue();
-  if (!IsValidPosWindowId(wid_d) || !IsValidPosWindowId(pid_d)) {
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 1、2 条）：windowId 的上限是 2^64（0x18003037e），pid 只要
+  // 是正整数、没有上限（检查止于 0x1800303c9）；原先两个都按 2^53 判。句柄按官方的 2^63 调整法转换。
+  if (!IsValidPosHandle64(wid_d) || !IsValidPosInteger(pid_d)) {
     return Napi::Boolean::New(env, false);
   }
-  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(wid_d)));
-  const DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_d));
+  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(
+      static_cast<uint64_t>(CheckedDoubleToHandle(wid_d))));
+  const DWORD pid = static_cast<DWORD>(static_cast<uint32_t>(DoubleToInt64Trunc(pid_d)));
+  // 回官方（同上，第 3 条）：官方在 IsWindow 之前先算 is_menu（0x180030477）、取 x、y，再取请求会话串
+  // （0x180030564，非空才带进工作类），之后才 IsWindow（0x180030596）；原先先 IsWindow 后 is_menu，也不取会话串。
+  const bool is_menu = IsMenuWindow(hwnd);
+  const std::string session = GhostGetRequestSession();
   DWORD actual_pid = 0;
   if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, &actual_pid) == 0 || actual_pid != pid) {
     return MakeUnavailableObject(env);
   }
-  const bool is_menu = IsMenuWindow(hwnd);
   auto deferred = Napi::Promise::Deferred::New(env);
-  auto* worker = new HitTestInvokeWorker(env, deferred, hwnd, pid, x_d, y_d, is_menu);
+  auto* worker = new HitTestInvokeWorker(env, deferred, hwnd, pid, x_d, y_d, is_menu, session);
   worker->Queue();
   return deferred.Promise();
 }
@@ -2879,10 +2985,13 @@ Napi::Value InvokeAcceleratorAsync(const Napi::CallbackInfo& info) {
   const double wid_d = info[0].As<Napi::Number>().DoubleValue();
   const double pid_d = info[1].As<Napi::Number>().DoubleValue();
   std::string chord = info[2].As<Napi::String>().Utf8Value();
-  if (!IsValidPosWindowId(wid_d) || !IsValidPosPid(pid_d)) {
+  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 1 条）：windowId 的上限是 2^64（0x180039eac），pid 的上限是
+  // INT32_MAX（0x180039efb）；原先是 2^53 与 UINT32_MAX。句柄按官方的 2^63 调整法转换（0x180039f7b）。
+  if (!IsValidPosHandle64(wid_d) || !IsValidPosInt32(pid_d)) {
     return MakeUnavailableObject(env);
   }
-  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(wid_d)));
+  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(
+      static_cast<uint64_t>(CheckedDoubleToHandle(wid_d))));
   const DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_d));
   DWORD actual_pid = 0;
   if (!IsWindow(hwnd) || GetWindowThreadProcessId(hwnd, &actual_pid) == 0 || actual_pid != pid) {

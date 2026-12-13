@@ -38,6 +38,7 @@
 
 #include <winrt/base.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -406,8 +407,12 @@ class ScopedBackgroundFocusShield {
   // 供 PostMessage Key/Char/Scroll/Drag 等在 UWP/Chromium 上也不叠加 EnableWindow(FALSE) 的场景使用）；
   // allow_disable_enable=true（默认，保持与 W14c 既有调用点兼容）在满足 force_disable_enable 或
   // UWP/WinUI3/Chromium 顶层窗时叠加 Layer 2 EnableWindow(FALSE)（0x180074240）。
+  // cancelled（回官方：台账 116 第六块，win 规格 §17.7.1 第 7 条）：取消标志。官方两个守卫的构造函数都接收
+  // 它，并各自在自己的锁里读一次（Layer 1 在 0x180073e7b、Layer 2 在 0x180074338），已置位就不装那一层。
+  // 缺省空指针＝不看标志，其余调用点行为不变。
   explicit ScopedBackgroundFocusShield(HWND root_hwnd, bool force_disable_enable = false,
-                                       bool allow_disable_enable = true);
+                                       bool allow_disable_enable = true,
+                                       const std::atomic<bool>* cancelled = nullptr);
   ~ScopedBackgroundFocusShield();
   ScopedBackgroundFocusShield(const ScopedBackgroundFocusShield&) = delete;
   ScopedBackgroundFocusShield& operator=(const ScopedBackgroundFocusShield&) = delete;
@@ -501,10 +506,24 @@ struct NativeInputReplay {
   // 否则 pid 非零 → 0x18005f390(x, y, pid, 0)；否则 0x18005f0f0(x, y)」选择入口，该选择由实现方在回调内完成。
   // 本仓 PostMessage 导出不解析会话实参，session_utf8 恒为 nullptr（官方该路径的任务结构体带有会话串）。
   void (*post_message)(double x, double y, int32_t pid, int64_t window, const char* session_utf8);
+  // 0x18005f640：命令类型 2（无 pid／hwnd／标志，带涟漪）。官方的调用点是命中测试工作类与 elementPatternCall
+  // 工作类成功之后「会话、hwnd、pid 都没有」的那一支（0x18002ff75、0x180031719）、PerformClick 尾部的最后一支
+  // （0x18001c38f）与导出 ghostShow（0x18006113c）。回官方：台账 116 第六块。本仓只被下面的
+  // ReplayWorkerTrackedMoveRipple 读到，调用前判空。
+  void (*tracked_move_ripple)(double x, double y);
 };
 // 注册回调表（传 nullptr 或重复调用即替换）。replay 须指向静态存储期对象、运行期不注销——读侧为无锁原子
 // 指针，读到替换前后的任一值都必须有效。须在 Ghost 初始化路径调用一次；未调用即视为无回放。
 void SetNativeInputReplay(const NativeInputReplay* replay) noexcept;
+// 两个 UIA 工作类成功之后的回放（官方命中测试线程体 0x18002ff11–0x18002ff75、elementPatternCall 工作类
+// 0x1800316bb–0x180031719；win 规格 §17.7.1 第 5 条）。分派在调用方（ax_win_uia.cc）：
+//   会话串非空 → ReplayWorkerAction(x, y, pid, 串)         即 0x18005fd70；
+//   否则 pid 非零 → ReplayWorkerAction(x, y, pid, nullptr)  即 0x18005f8e0(x, y, pid, 0, 0)；
+//   否则         → ReplayWorkerTrackedMoveRipple(x, y)       即 0x18005f640。
+// （命中测试在会话串为空而 hwnd 非零时也走第二行——类型 3 命令的 hwnd 与两个布尔位没有读者，见规格。）
+// 门控（flagA || ZCODE_CUA_CURSOR_OVERLAY）在实现方；未注册时为空操作。
+void ReplayWorkerAction(double x, double y, int32_t pid, const char* session_utf8);
+void ReplayWorkerTrackedMoveRipple(double x, double y);
 
 // screen_capture_win.cc
 // W12 截图错误码（与官方 0x18006c430 跳转表及 windowsScreenCapture.ts 10 枚举逐项对齐）
@@ -639,6 +658,9 @@ Napi::Value GhostSetEnabled(const Napi::CallbackInfo& info);
 Napi::Value GhostSetMultiCursorEnabled(const Napi::CallbackInfo& info);
 Napi::Value GhostSetCapture(const Napi::CallbackInfo& info);
 Napi::Value GhostSetRequestSession(const Napi::CallbackInfo& info);
+// 官方 0x18005f010：当前的请求会话串（ghostSetRequestSession 写的那一个），在 Ghost 的状态锁里拷出来。
+// hitTestInvokeAtPointAsync 与 elementPatternCallAsync 的入口在入队之前各取一次（win 规格 §17.7.1 第 4 条）。
+std::string GhostGetRequestSession();
 Napi::Value GhostRemoveSession(const Napi::CallbackInfo& info);
 Napi::Value GhostSessionTurnEnd(const Napi::CallbackInfo& info);
 Napi::Value GhostState(const Napi::CallbackInfo& info);

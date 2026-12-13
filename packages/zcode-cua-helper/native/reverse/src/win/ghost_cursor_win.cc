@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -258,7 +259,10 @@ int32_t TruncToInt32(double v) noexcept {
   return static_cast<int32_t>(v);
 }
 
-// 官方 0x180059a10：检查环境变量 ZCODE_CUA_CURSOR_OVERLAY（精确大小写匹配）
+// 官方 0x180059a10：读环境变量 ZCODE_CUA_CURSOR_OVERLAY。官方把它拷成 std::string 后逐字节 tolower
+// （0x180059ab5–0x180059ac6），再比长度与内容：1、true、no、auto、always 之一才开（0x180059aea–0x180059b6c）。
+// 回官方（台账 116 第六块，win 规格 §17.7.1 第 11 条）：原先注释写「精确大小写匹配」，实现是大小写敏感的
+// 精确比较，而且比的是 on 而不是 no——TRUE／True／NO 原先关、官方开，on 原先开、官方关。
 bool OverlayEnabledFromEnv() {
   char* raw = nullptr;
   size_t len = 0;
@@ -267,7 +271,10 @@ bool OverlayEnabledFromEnv() {
   }
   std::string val(raw);
   std::free(raw);
-  return val == "1" || val == "true" || val == "on" || val == "auto" || val == "always";
+  for (char& ch : val) {
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  }
+  return val == "1" || val == "true" || val == "no" || val == "auto" || val == "always";
 }
 
 bool IsOverlayEnabled() {
@@ -1861,6 +1868,25 @@ void ReplayTrackedMoveImpl(double x, double y) {
   EnqueueCommand(std::move(cmd));
 }
 
+// 官方 0x18005f640：命中测试与 elementPatternCall 两个工作类成功之后「会话、hwnd、pid 都没有」的那一支
+// （0x18002ff75、0x180031719）→ kMoveTracked2（无目标、带涟漪）。与 0x18005f0f0 只差命令类型
+// （0x18005f788 mov dword ptr [rbp - 0x30], 0x2）。回官方：台账 116 第六块。
+void ReplayTrackedMoveRippleImpl(double x, double y) {
+  if (!IsOverlayEnabled()) return;
+  EnsureGhostInit();
+  std::string session;
+  {
+    std::lock_guard<std::mutex> lock(g_stateMutex);
+    session = ResolveSessionLocked(nullptr);
+  }
+  GhostCommand cmd{};
+  cmd.type = CommandType::kMoveTracked2;
+  cmd.session = std::move(session);
+  cmd.x = x;
+  cmd.y = y;
+  EnqueueCommand(std::move(cmd));
+}
+
 // 官方 0x18005f8e0 / 0x18005fd70：PerformClick 尾部回放 → kMoveTracked3（带 pid 与涟漪）
 void ReplayActionImpl(double x, double y, int32_t pid, uint32_t modifier_vk,
                       const char* session_utf8) {
@@ -1910,6 +1936,7 @@ const NativeInputReplay kNativeInputReplayTable{
     &ReplayTrackedMoveImpl,
     &ReplayActionImpl,
     &ReplayPostMessageImpl,
+    &ReplayTrackedMoveRippleImpl,  // 0x18005f640（类型 2），回官方：台账 116 第六块
 };
 
 void RegisterNativeInputReplayOnce() noexcept {
@@ -2144,6 +2171,15 @@ Napi::Value GhostSetRequestSession(const Napi::CallbackInfo& info) {
     g_requestSession = info[0].As<Napi::String>().Utf8Value();
   }
   return Napi::Boolean::New(env, true);
+}
+
+// 官方 0x18005f010：取当前的请求会话串。官方每次调用先上锁（0x1800c3e10，与 ghostSetRequestSession 同一把），
+// 保证线程局部的串存在，再把全局串（0x1800c3eb8）赋给它（0x18005f09c）并返回它的 c_str()。这里在 Ghost 的
+// 状态锁里拷一份返回。调用方是 hitTestInvokeAtPointAsync 与 elementPatternCallAsync 的入口，各在入队之前取
+// 一次（回官方：台账 116 第六块，win 规格 §17.7.1 第 4 条）。
+std::string GhostGetRequestSession() {
+  std::lock_guard<std::mutex> lock(g_stateMutex);
+  return g_requestSession;
 }
 
 // 13. ghostSessionTurnEnd(string) -> boolean (官方 0x180062ce0)

@@ -1720,6 +1720,18 @@ void SetNativeInputReplay(const NativeInputReplay* replay) noexcept {
   g_native_input_replay.store(replay, std::memory_order_release);
 }
 
+// 两个 UIA 工作类成功之后的回放（回官方：台账 116 第六块，win 规格 §17.7.1 第 5 条；分派在 ax_win_uia.cc）。
+// 走上面同一张端口表：类型 3 的两个入口（0x18005f8e0／0x18005fd70）本仓合在 action 一个成员里，靠会话串
+// 是否为空区分；类型 2（0x18005f640）是端口表新加的成员，未注册时为空操作。
+void ReplayWorkerAction(double x, double y, int32_t pid, const char* session_utf8) {
+  ReplayAction(x, y, pid, 0u, session_utf8);
+}
+
+void ReplayWorkerTrackedMoveRipple(double x, double y) {
+  const NativeInputReplay* replay = g_native_input_replay.load(std::memory_order_acquire);
+  if (replay && replay->tracked_move_ripple) replay->tracked_move_ripple(x, y);
+}
+
 // setFocused 尾部回退点击（官方 0x18003ca20）：PerformClick(x, y, "left", 1, 空修饰, pid 0, window 0,
 // menu_flag 0, host 0, 空 proof, session null)——第 6 参窗口为空，走 ForegroundGateNoWindow(0)。
 bool PerformForegroundClick(double x, double y) {

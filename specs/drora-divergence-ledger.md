@@ -3089,8 +3089,8 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **范围**：台账 115 裁定的 Windows 两项，按 win 规格 §17 施工。施工之前，入库件对官方 4.2.0 的 `--stage=align-4.2.0` 两架构都是 37 项里 33 项通过（不过的四项见 win 规格 §17）；CI 的现编轨守的是 `--strict`，没有切到 `align-4.2.0`。
 - **分块**：
   1. `D-04`（win 规格 §17.1）：`NAPI_VERSION` 回 7；链接产物名回 `ax_native.node`（用 `product_name`，不改目标名；兼容与归档副本的文件名不变）。只动 `binding.gyp` 与 `build-rebuilt.mjs`，加一个回归用例。
-  2. `D-10` 第 ① 项（§17.2）：7 项导入差集回官方的静态导入，含 `SetThreadDpiAwarenessContext` 的 60＋1 调用面。逐项对照官方反汇编定位之后写口径。
-  3. 其余：`align.export-dir-size` 的归因（随第 1 块实测）；体积差（入库件比官方小）的归因；台账 114 记下的 `readElement` 回读代次差异；对齐矩阵里其余 Windows 行的清点。
+  2. `D-10` 第 ① 项（§17.2）：7 项导入差集回官方的静态导入，含 `SetThreadDpiAwarenessContext` 的 60＋1 调用面。逐项对照官方反汇编定位之后写口径。（2026-12-13 已施工，见下面「第二块的施工与验证」。）
+  3. 其余：`align.export-dir-size` 的归因（随第 1 块实测）；体积差（入库件比官方小）的归因；台账 114 记下的 `readElement` 回读代次差异；对齐矩阵里其余 Windows 行的清点；第 2 块彩排发现的「显式退出时崩溃」（调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃，官方不崩；见下面第二块的施工记录）。
 - **流程**：每块「规格 → 回归用例 → 实现 → 虚拟机里现编两架构 → 门禁 → 独立复核 → 推送 → CI」，结果写在本条的补记里。本条登记时不预支任何一项。
 - **不在本条范围**：`D-09`（Windows 发布件签名与 CI arm64 轨跳过运行时步）仍待裁定；入库件的换装在 `S4`；macOS 侧（`S3a`）另条。
 
@@ -3193,3 +3193,71 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 
 - **验收**：按规格 §17.2.7 的五条（源码口径的回归用例与逐条变异检查；两架构现编件在 `align-4.2.0` 下 37／37 且导入差集为空；守卫的调用面按导出核对；现编件上的运行时批次与四个针对性探针；CI 现编轨切到 `--stage=align-4.2.0`）。结果另记，本条不预支。
 - **仍然没有证据的**：arm64 的函数级对照（`.pdata` 多段的问题没有解决）；官方截图工作类状态码 1／2／3 的文案这一遍没有重新对着二进制核。
+
+### 第二块（`D-10` 第 ① 项）的施工与验证（2026-12-13；规格 `7a2cfc9b9`、`71c3457e4`，代码 `e35f0413d`；推送与 CI 另记）
+
+- **改了什么**（口径与原版证据见 win 规格 §17.2；只动 Windows 目标、`src/win/`、一个新用例与 CI 工作流，不动 macOS 目标与入库件）：
+  - `A` 线程 DPI 上下文：`SetThreadDpiAwarenessContext` 改成静态导入，模式值是整数（等于 1 才设）；守卫从基类 `SafeAsyncWorker::Execute()` 挪到 25 处——22 个工作类的 `ExecuteImpl` 第一行、线程入口、两个同步导出（`screenCaptureProbeWindows`、`enumerateSurfacesForFrame`）；基类里不再设。`dpiAwarenessInfo` 的 `scope` 仍是字串（`"thread"`／`"process"`／`"none"`）。
+  - `B` 进程映像路径：新增 `ProcessImagePathK32(pid)`（`OpenProcess(0x1000)` → `K32GetModuleFileNameExW`，缓冲 260 个 wchar），14 处调用点按所在导出归位——11 处改用它，3 处留在 `QueryFullProcessImageNameW` 版（锁屏与登录进程判断、两处截图校验与弹窗路径）。规格 §1.2 的有意边界 `B1` 随之撤销；`71c3457e4` 把 §1.2 与另外三处仍写成「保留」的表述同步。
+  - `C` oleaut32：写值用 `SysAllocString`；读运行时 ID 用 `SafeArrayAccessData`／`SafeArrayUnaccessData`；命中测试回退路径的「9 类控件类型的或条件」改成 `SafeArrayCreateVector(VT_UNKNOWN)`＋`SafeArrayPutElement`＋`CreateOrConditionFromArray`，每一遍扫描现建现放；`VariantInit` 全部去掉。
+  - `D` 其余 4 项：5 处 `std::call_once` 按官方写法分别改（DWM 包装用函数内静态量、`GetDpiForMonitor` 每次现取、两个 DPI 包装随 `A` 删除、`producer_id` 每次现算并改取进程创建 FILETIME）；基类默认的 `OnWinrtError` 只按错误码出文案；`binding.gyp` 的 Windows 目标加 `UNICODE`、`_UNICODE`。
+  - 回归用例 `test/s2b-native-imports.node-test.mjs`（13 条，登记进 Helper 包的 `test` 脚本）。它只读源码、钉的是写法，证明不了产物。
+  - CI（`.github/workflows/ci.yml`）：两架构「Win32 addon rebuild + parity」的源码现编轨 PE 门禁由 `--strict` 切到 `--stage=align-4.2.0`；入库轨仍是 `--strict`，等换装（S4）。
+- **macOS 上的检查**（提交之前在工作区上跑的，留档 `unify/s2b-cua-pre-1/`：HEAD 是 `7a2cfc9b9`、工作区 13 个改动文件，只能证明实现之后全过；提交之后的检查见下一轮补记）：Helper 包 `test` 脚本 **306／306、0 跳过**（第一块是 293，多出的 13 条就是新用例）；登记表 22／22；第 16 步 37／37；`parity-idle-watch` 29／29；`s1-parity-native-tools` 15／15；`s1-parity-native-suite` 10／10；`s1-coverage-dual-mode` 14／14；`s1-win97-verifier` 11／11，全部 rc=0。`pnpm typecheck` rc=0；`pnpm lint` 693 条警告、0 错误（`unify/s2b-pre-commit-1/`）。改 React 组件或 hooks 的地方没有。
+- **变异检查**（`unify/s2b-mutation-d10-3.log`；脚本 `s2b-mut.py` 把被钉住的写法逐个改回去）：**21 个变异全部被针对它的那条用例抓住**，未变异的对照 13／13。此前两遍（`s2b-mutation-d10-1.log`、`-2-after-fmt.log`）是 20 个变异、结论相同；第 21 个是补的——把 `SafeArrayPutElement` 的第三个实参改成取地址。
+- **一处核实之后没有改的**：逐行复查时认为 `SafeArrayPutElement(array, &i, raw)` 应写成 `&raw`。对照官方反汇编（`0x18002fa80` 是 `mov r8, qword ptr [rbp + 8*r8 + 0x40]`，`0x18002fa90` 调用）与 oleaut32 文档（`VT_DISPATCH`、`VT_UNKNOWN`、`VT_BSTR` 本身就是指针，不再多一层间接）之后确认原写法正确，不改；补了注释、用例里一条更具体的断言与上面那个变异。
+- **虚拟机里现编两个架构**（批次 `s2a-b2`；证据 `out/cua-native-alignment/e2e-evidence/S2a/`，不入库）：
+  - 输入是树 `23e29c8e1…`（两个包的受跟踪文件 1147 个，Helper 956、cua 191；`git archive`，逐文件与 blob 相同；比 `s2a-b1` 多 1 个文件、变化 13 个——12 个实现文件与 `native/reverse/README.md`，后者是第一块复核时 `e3b25f40f` 改的）。
+  - 两架构都是 0 Warning、0 Error。CL 的定义里有 `NAPI_VERSION=7 UNICODE _UNICODE`，`win_delay_load_hook.cc` 在同一个目标里编。产物：x64 `f503a17f…` 770,048 B；arm64 `236e125d…` 899,584 B。
+- **宿主机上的 PE 门禁**（`S2a/pe-s2a-b2/`）：
+
+  | 档位 | x64 | arm64 |
+  | --- | --- | --- |
+  | `--strict`（CI 原先的调用形态，不带 `--official`） | 21／21 | 21／21 |
+  | `--strict --official` | 23／23 | 23／23 |
+  | `--stage=align-4.2.0 --official` | **37／37**（第一块是 36／37） | **37／37**（第一块是 36／37） |
+  | `--stage=align-4.2.0`（CI 现在的调用形态：不带 `--official`，参照取仓内受跟踪的 `official-4.2.0-win-<arch>.contract.json`） | 35／35 | 35／35 |
+
+  - 转绿的一项：`align.regular-import-exact`——官方 245／我方 245（x64），237／237（arm64），双方独有都是 0。按 DLL 比对的导入差集两架构都为空（`pe-s2a-b2/import-diff.txt`）。除这 7 对之外导入表没有别的变化。
+  - 不经门禁的判定文字、直接从二进制里读出的事实（`pe-s2a-b2/facts.txt`）：每个 DLL 的导入数与官方相同（x64 `kernel32` 112、`oleaut32` 13；arm64 104、13）；`.text` 的虚拟大小 x64 584,776（`s2a-b1` 588,840，官方 643,423）、arm64 673,660（`s2a-b1` 670,388，官方 729,720）——与官方的差没有归因。
+- **守卫的调用面（x64）**（`out/cua-native-alignment/s2a-prep/guards/ours-b2-x64.guards.txt`，脚本 `s2b-guards-check3.py`；arm64 只记录，不下函数级结论）：
+  - 对 `user32!SetThreadDpiAwarenessContext` 导入槽的引用 **60 处＝59 处 `call`＋1 处 `jmp`**，与官方同数同构。
+  - 28 个函数各「设＋还原」：22 个工作类的 `ExecuteImpl`、5 个线程体、`screenCaptureProbeWindows` 本体。另有外联的守卫构造（只被 `enumerateSurfacesForFrame` 调用）与它内联的 1 处还原，初始化里的 1 处，共享的还原桩 1 个（与官方的 `0x180004240` 对应）。
+  - 工作类虚表 23 张，形状全部相同；**22 张带守卫、与规格 §17.2.2 的清单一一对应**；1 张不带——`PostMessageWorkerBase` 的纯虚基类表（下标 8 是纯虚函数桩，由 5 个 PostMessage 导出在构造期间引用，不执行）。
+  - **没有逐处归属的**：清理路径上经还原桩的尾调用，我方 21 处、官方 13 处——它们在没有 `.pdata` 条目的 funclet 里，件的异常表是 FH4 压缩格式，按 FH3 的布局解析对不上。语义上只能是守卫对象的析构，但没有逐处对上，如实记成未归属。
+- **运行时批次 `r123`**（证据 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-r123/`，带 `README.md`；脚本由 r122 的脚本目录整体改名生成，`make-r123.py` 对每处改动断言恰好命中一次）。被测件是 `s2a-b2` 的两件，输入是树 `23e29c8e1…`。
+  - 暂存链条：树＝宿主清单（1147 条）＝VM 副本（`FILES=1147 BAD=0 MISSING=0`）；VM 报出的 30 个被测工具文件的哈希与树逐个相同；过了 PE 门禁的那两份现编字节就是本批被测的字节。提交之后核对过：代码提交里两个包的子树与这棵树的子树相同（`git diff` 0 行）。
+  - 第 17 步：x64（官方 4.2.0 x64 `ZCode.exe` 当宿主，经 Prism）与 arm64 两腿都是 **52 MATCH／0 DIFF／0 SKIP**。第 18 步：两腿都是 **123 格、结构差异 0**；每腿单独跑的矩阵探针，官方与现编件的原始报告逐字节相同（x64 两份都是 `d5469749…`，arm64 两份都是 `3bc458a8…`），宿主机上用提交里的比较工具再比一遍也是 0。
+  - fork E2E：8 次全过（交互会话 4 次探测为交互、`list_applications → 8 个应用`、自然退出 0；Session 0 的 4 次 fail-closed、自然退出 0）。接口门禁（CI 在现编轨上跑的那一条）：两个架构都是 97 项（预期 97）一致、128 个名字全部可解析。
+  - 用例（三种宿主上数字相同）：默认 TEMP 下 15 个文件过 134／败 1／跳过 6——与 parity 相关的 12 个文件 87 条全过、没有跳过（含新用例 13／13、第一块的用例 6／6）；短路径 TEMP 下 5 个文件过 66／败 1／跳过 6。那 1 败是 `restored-smoke` 缺 `zod`，六处的失败条目与原因串相同，是 VM 暂存环境的限制（从 r114 起每批如此），本批没有动它。
+  - 收尾：遗留进程 0、本批计划任务 0、`charmap` 0、显示 `3024x1898` 未变；全程没有打开、缩放、全屏 Parallels 窗口，没有提权、UAC、锁屏。
+- **四个针对性探针**（`r123-probe.mjs`；每腿对官方 4.2.0、`s2a-b1`、`s2a-b2` 各起一个进程，`compare-r123-probes.py` 逐条判；x64、a64 两腿结果相同）：
+  - `dpiAwarenessInfo` 三键、`displays`（`3024×1898`、`scale_factor` 2）、`processExecutablePath`（本进程、父进程、靶窗进程、7 种越界实参）、`frameWindowContext.bundle_id`：三个件逐值相同。
+  - `producer_id`：官方与 `s2a-b2` 都等于「本进程 pid:创建 FILETIME」（创建时间由 PowerShell 独立读出）；`s2a-b1` 不等于（它取的是首次调用时刻）——这是本块 `D1` 带来的可见变化。
+  - 命中测试（靶窗是「字符映射表」）：直连命中「Select」按钮、覆盖窗盖住后的按钮（回退 pass 0）与菜单项（回退 pass 1，Expand），三个件 18 次都是 `{ok:true, result:"invoked", pattern_absent:false}`；两次回退的前提对三个件都成立（覆盖后该坐标上的元素属于覆盖窗进程）。
+  - `s2a-b2` 在两条腿上都是 **35／36**，不通过的一项是「探针进程退出码是 0」——见下一条。
+- **新发现：显式退出时崩溃（归 S2a-丙；触发条件已确认，根因待验证）**：调用过 `elementAtPoint` 之后以 `process.exit` 结束进程，本仓件在退出阶段崩溃。开跑前在交互会话里做过彩排与逐项二分（33 个进程；`win11-r123/dryrun-interactive/`）：
+
+  | 用例 | 官方 4.2.0 | `s2a-b1` | `s2a-b2` | 入库件（生产在用） |
+  | --- | --- | --- | --- | --- |
+  | 只加载，或再调同步导出、起靶窗列窗口 → 显式退出 | 0 | 0 | 0 | 0（两架构） |
+  | 再做 `elementAtPoint` 网格扫描 → 显式退出 | 0 | -36861 | -36861 | x64 -36861、arm64 -1073741819（`0xC0000005`） |
+  | 再做命中测试、覆盖窗与两次回退命中 → 显式退出 | 0 | -36861 | -36861 | 未测 |
+  | 同样步骤 → 让事件循环自然走完 | 0 | 0 | 0 | 0（两架构，做到命中测试为止） |
+
+  - Helper 的正常收尾正是显式退出（`helperMain.ts`：`drain complete → process.exit(0)`）。所以这不只是测试脚本的写法问题。
+  - 不是本块引入的：`s2a-b1`（第一块）与入库件都有。本块照实记录，没有扩大范围去修。
+  - 根因的两个候选，都还没有验证：（一）规格 §1.2 `B2` 里官方没有的那部分清理（env 清理钩子里的清元素缓存、释放全局 UIA 对象、`CoUninitialize`；官方只回收低级输入钩子线程）；（二）显式退出时还有在途的东西与清理钩子竞争。`B2` 行「无对外可观测行为分歧」一句据此不成立（规格 §1.2 已加实测更正）。要用变体现编确认，之后按官方的清理覆盖面改；**换装（S4）之前必须先修**。
+- **结论（有证据的部分）**：`D-10` 第 ① 项的 7 项导入差集已按官方写法改完——两架构现编件 `align-4.2.0` 由 36／37 到 **37／37**，`align.regular-import-exact` 转绿，导入差集为空，`--strict` 仍全过；回归用例 13 条、变异 21／21；现编件上第 17 步 52／0／0、第 18 步 123 格、fork E2E 8／8；四个探针与官方逐值相同；CI 的源码现编轨已切到 `--stage=align-4.2.0`（推送后的结果另记）。
+- **没有证据、不预支的**：
+  - hosted runner 上 `--stage=align-4.2.0` 的结果（推送之后才有）。
+  - arm64 的守卫调用面（只记录了反汇编，没有逐函数归属）；arm64 腿的宿主是 4.0.0 的 arm64 版 `ZCode.exe`，不是 4.2.0 的。
+  - 13 个原有用例文件加载的是入库件，不是现编件；换装之后它们在现编件上的结果还没有证据。
+  - 每条腿只跑一遍；CI 第 15 步的完整脚本与第 16 步的三份 services 测试没有在 Windows 上跑（暂存环境缺依赖）。
+  - `.text` 体积与官方的差、清理路径上 21 处还原的逐处归属、`readElement` 回读代次差异（仍被归一规则盖住）、官方截图工作类状态码的文案——都没有做。
+  - 显式退出时崩溃的根因（见上）。
+- **过程中的失误**（都留了档，不影响上面的结论）：
+  - 守卫清点脚本改到第三版才定稿：第一版假定件里有 RTTI（实际没有），作废；第二版把查表范围首尾的 `lea` 当成构造、漏掉没有 `.pdata` 条目的叶子函数、只找了 `call` 没找尾调用的 `jmp`。第一遍反汇编是 AT&T 语法，引用数出 0。半截输出都改名留在 `s2a-prep/guards/`。
+  - 探针与对照脚本的几处错误（对照脚本把「两边都没有值」判成相同、把直连那一步的前提套反、到错误的层级取靶窗进程路径；探针第一版拿靶窗进程的创建时间去比 `producer_id`）都在彩排数据上查了出来并改正，详见 `win11-r123/README.md`。Session 0 的彩排里靶窗列不出来，那不是探针的错，是环境限制。
+  - 预检脚本与彩排的启动脚本共三次「多一个右括号」的语法错（宿主机上查不出来）；之后加了进虚拟机做的解析检查。
+- **VM 上没有清理的**：计划任务 `cua-s2a-install`、暂存目录 `C:\Users\drora\cua-r420`、现编目录 `C:\B\s2a-b0`、`s2a-b1`、`s2a-b2`（含中间产物）。去留待裁定。彩排自己建的三个临时路径已删。

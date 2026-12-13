@@ -1659,7 +1659,7 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 
 #### 17.2.6 顺带发现、不在本节处理的差异（归 S2a-丙）
 
-> **更正（2026-12-13，动代码之前逐条重读）**：本小节的记法是对照导入差集时顺手记下的，每一条当时只读了几条指令。重读之后有三条不成立（`classifyPostMessageDelivery`、命中测试的「包含坐标」、`listWindows`），两条有了确切含义（`0x18002fd33`、cppwinrt 字串），详见 §17.5.1。**本小节的原文保留不动，与 §17.5.1 冲突的以 §17.5.1 为准。**
+> **更正（2026-12-13，动代码之前逐条重读）**：本小节的记法是对照导入差集时顺手记下的，每一条当时只读了几条指令。重读之后有三条不成立（`classifyPostMessageDelivery`、命中测试的「包含坐标」、`listWindows`），两条有了确切含义（`0x18002fd33`、cppwinrt 字串），详见 §17.5.1。**本小节的原文保留不动，与 §17.5.1 冲突的以 §17.5.1 为准。** 另外，下面第一条里「写值那处同理」与 `displays` 那一条，当时记的是准确的，现在已经在 §17.5.2 回官方（台账 116 第四块）。
 
 - 命中测试取到候选之后，官方用 `GetCurrentPattern`（元素虚表下标 16）后直接调返回指针的 `Expand`／`Invoke`（`0x18002fe69`、`0x18002fead`）；我方用 `GetCurrentPatternAs`（下标 14）加带类型的指针（`ax_win_uia.cc` 的 `HitTestInvokeWorker`）。写值那处同理（官方 `0x180011200` 用 `GetCurrentPattern`，我方 `WriteElementValue` 用 `GetCurrentPatternAs`）。
 - 命中测试回退路径里，我方候选的取舍多一个「矩形包含坐标」的判断（`HitContainsPoint`），且「或」条件建在两遍之外（这一条随 17.2.4 的 `C3` 一并改掉）。
@@ -1796,6 +1796,12 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 #### 17.5.3 记录下来、不在本块处理的
 
 - **命中测试专项（单独一块）**：命中成功后的叠加层点击回放（官方 `0x18002ff11`–`0x18002ff75`：按「会话串非空 → `0x18005fd70(x, y, pid, hwnd, 串)`；否则 hwnd 非空 → `0x18005f8e0(x, y, pid, hwnd, 1)`；否则 pid 非空 → `0x18005f8e0(x, y, pid, 0, 0)`；否则 `0x18005f640(x, y)`」，受叠加层总开关门控），我方这条路径只调了 `MarkMutation()`；取消标志对象与两个带它的守卫（我方只有一个 `ScopedBackgroundFocusShield`）；回退循环里我方多出的取消检查；候选判定的三条细差；模式调用形态 4 处；完整性级别检查的逐条核对；导出的参数（会话串的来源）。
+- **`WriteElementValue` 的另外两处（第四块的独立复核指出；施工方重读官方 `0x180011200` 确认；下一个代码块里修）**：官方调完 `get_CurrentIsReadOnly`（`0x180011332`）之后，返回码为负**照样往下走**去写（`0x180011337` 的 `js` 直接跳到 `0x180011350`），只有返回码非负且只读标志非 0 才放掉（`0x180011339`–`0x18001134b`）；我方是返回失败码或只读都放掉（`ax_win_uia.cc` 的 `FAILED(ro_hr) || read_only != FALSE`）。`*out_attempted` 官方是在 `SysAllocString` 成功之后才置位（`0x180011361`–`0x180011366`；分配失败走 `0x180011389`、记 `E_OUTOFMEMORY`、不置位），我方在分配之前就置位。两处都不是第四块引入的（对 `db91f403d` 的版本同样成立）；取证笔记 `findings-s2d.md` 第 4 节「之后……本仓相同」那一句已据此更正。
+- **第五块开工前取证新发现的（2026-12-13；证据在 `out/cua-native-alignment/s2a-prep/findings-s2e.md`，不入库；各自另立一块，口径与验收写到那一步时再定）**：
+  - **变更序号的计入时机。** 官方有 28 个导出经「变更型蹦床」（登记辅助函数 `0x180049080` → `0x180050b70`）登记，每次调用在入口无条件 +1（含门禁未就绪、参数非法的调用）。本仓 `input_hook_win.cc` 的 19 个相同；`ax_win_uia.cc` 的 9 个（`performAction`、`setValue`、`setFocused`、`selectText`、`scrollElement`、`elementPatternCallAsync`、`setValueReadbackAsync`、`hitTestInvokeAtPointAsync`、`invokeAcceleratorAsync`）入口不计、改成事后按成败计；写剪贴板成功之后还多计一次（官方的 28 个里没有剪贴板导出）。`windowsOperationScene` 会把这个序号当数字返回，`clickAtPoint` 的关联门控也读它。
+  - **`hitTestInvokeAtPointAsync` 与 `invokeAcceleratorAsync` 两条工作类路径**：入口参数校验的上限（`hitTestInvokeAtPointAsync`：官方 windowId ≤ 2^64（`0x18003037e`）、pid 只要是正整数、没有上限；`invokeAcceleratorAsync`：官方 windowId ≤ 2^64（`0x180039eac`）、pid ≤ INT32_MAX（`0x180039efb`）；本仓两个入口都按 `IsValidPosWindowId`（2^53）与 `IsValidPosPid`（UINT32_MAX）判，`kMaxSafeInt` 的注释把官方 `0x1800afe18` 的 2^64 读成了 2^53）、入口取会话串（官方 `0x18005f010`，两个入口都有，本仓没有）、回退循环里本仓多出的取消检查、候选判定的三条细差、调用成功后的叠加层回放（官方按「会话串 → hwnd → pid → 都没有」分派，两个工作类都有，本仓没有）、两个护盾（官方同时挂两层并把取消标志交给护盾，本仓只挂第一层）。
+  - 官方 4.0.0 与 4.2.0 的 x64 件 `.text`、`.data`、`.pdata`、`.reloc`、`.rsrc` 逐字节相同，`.rdata` 只差调试目录里的 32 个字节（PDB 的 GUID 与 age）。按 4.0.0 的件读到的代码行为对 4.2.0 继续有效；上面这些差异都不是版本差异。
+  - 其余导出各自的参数校验上限（官方的 2^64、2^63、2^53−1、INT32_MAX 四个常量共 50 处引用）还没有逐个对。
 - **语言标准（待用户裁定）**：官方按 C++20 编（`slim_source_location` 的字串在，且 node-gyp 工具链缺省给 `-std:c++20`）；我方 `binding.gyp` 显式 `/std:c++17` 并摘掉工具链的 `-std:c++20`（§2 定的 C++17）。两者目前已知的外部可见差别只有：二进制里多出调用点文件路径与行号（路径前缀由构建机决定，对不齐）、`hresult_error::message()` 的文案带位置信息。改不改是 §2 既定口径的变更，本块不动。
 - **导出键的登记顺序（待用户裁定）**：只影响 `Object.keys` 的枚举顺序，没有代码依赖。
 - 17.4.5 已记的元素缓存语义、UIA 看门狗线程形态，以及官方工作线程的 COM 配对形态、钩子线程生命周期、`.text` 体积归因、清理路径 21 处的归属、`readElement` 回读代次、`native/reverse/README.md` 的过期表述。

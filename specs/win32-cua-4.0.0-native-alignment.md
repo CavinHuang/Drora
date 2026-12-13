@@ -1913,7 +1913,7 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 - `SendTaggedInput` 与 `SetTaggedCursorPos` 的死代码（删不删）。
 - 17.5.3 已记的命中测试与 `elementPatternCallAsync` 两条工作类路径的其余差异（含成功后的回放）、Ghost 模块里 `0x180060ed0` 那一处回放，归第六块。
 
-#### 17.6.6 验收结果（2026-12-13；推送与 CI 的结果另记）
+#### 17.6.6 验收结果（2026-12-13；六个提交的推送与 CI 见第 5 条，用例修复的复核、推送与 CI 见第 6 条）
 
 1. **回归用例**（`test/s2e-mutation-sequence.node-test.mjs`，5 条；留档 `out/cua-repin-420/plugins-420/unify/s2e/`，不入库）：
    - 五条对应 17.6.4 第 1 条的四项：名单取自登记表（S2e-1）；28 个导出都在入口、门禁之前计入，函数体里只计一次（S2e-2）；`src/win` 里 `MarkMutation(` 的调用点只有这 28 个入口（S2e-3）；`SendTaggedInput` 与 `SetTaggedCursorPos` 除声明与定义外没有引用、写剪贴板不计（S2e-4、S2e-5）。
@@ -1946,6 +1946,18 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
    - 第 15 步之前的都过了：现编 0 Warning／0 Error（MSVC 14.44.35207、Windows SDK 10.0.26100.0、`NAPI_VERSION=7`）、PE 门禁（现编轨 `align-4.2.0` 35／35、入库轨 `--strict` 21／21）、两个门禁自检、接口门禁。第 16–22 步被跳过，所以**这一版源码在 CI 上的只读套件、输入×输出矩阵、fork E2E 与退出矩阵没有结果**。其余 4 个 CUA 作业与 4 个非 CUA 作业都是 success。
    - **修法**：用例读入源码时把行尾归一成 LF（`winSources()` 一处）。在仓库外的副本上验证：CRLF 源码加改后的用例 5／5，LF 不变；变异 15／15 仍抓住，修复前与对照的结论不变。修复的提交、它的验证、复核、推送与 CI 结果另记（分歧台账 116）。
    - **修复与验证**（代码 `4aea718b6`，只动用例的 `winSources()` 一处；留档 `out/cua-repin-420/plugins-420/unify/s2e/`，不入库）：macOS 上单跑 5／5（`s2e-crlf-fix-single.log`）；同一套复现脚本对集成工作区里的用例再跑一遍，LF 5／5、**CRLF 5／5**（`s2e-crlf-repro-after-fix.out`、`s2e-crlf-fix-lf.log`、`s2e-crlf-fix-crlf.log`）；变异 15／15 仍抓住，修复前（`9f5044342` 的源码）过 2、败 3，对照全过（`s2e-mutation-crlf-fix-1.log`）；包内 `node --test` 清单 34 个文件 338 条全过（`s2e-crlf-fix-pkg-tests-1.log`）；`pnpm typecheck` rc 0、`pnpm lint` rc 0（693 条告警、0 条错误，与 post37 相同）。Windows runner 上的结果待推送后的 CI，另记。
+6. **用例修复的复核、推送与 CI**（2026-12-14 补记；CI 留档 `out/cua-repin-420/plugins-420/unify/ci-runs-1fb2e994d/`，不入库）：
+   - **独立复核**（`review/review-116-12.json`，不入库；只读复核员，没有参与施工）：判**通过**——阻断 0、应修 0、小问题 3、建议 2；核实 28 条、未核实 4 条（4 条里的第 3 条——Windows runner 上第 15 步转绿、第 16–22 步的结果、修复的推送与它的 CI，复核时都还没有发生——由下面的「推送」与「CI」两行补上）。复核员自己复现了 LF／CRLF × 修复前／修复后四种组合，重做了变异并重做 M2、M5 的归因，数字都是自取的，与第 5 条相同。小问题与建议的处置记在分歧台账 116。
+   - **推送**：2026-12-14 00:07:46，`origin/main` 由 `2597f6f3f` 到 `1fb2e994d`，五个提交（规格 `0b23d5420`、台账 `b525f6215`、代码 `4aea718b6`、规格 `8a7313e50`、台账 `1fb2e994d`）；推送前钩子全过（架构检查 0 违规；受影响的工程用例选中 0／183，因为改动的只有 CUA 包的用例与两份文档；钩子与推送的输出留档在 `…/unify/push-116-crlf-fix.log`）；主检出已快进到 `1fb2e994d`。
+   - **CI**（运行 `49132043798`）：**9／9 全绿，5 个 CUA 作业都是 success**。x64 作业 25 步，24 步 success、第 7 步（arm64 专用的交叉工具链）skipped。上一条里「Windows runner 上的结果」如下：
+     - 第 15 步：`node --test` **338 条，过 329、败 0、跳过 9**——第 5 条里红的两条转绿。跳过的 9 条与修复前那一次相同，都是只在 macOS 可执行的条目（`hidIdleSecAsync` 的 ioreg 时序、`verify-mac-alignment` 的 4 条、mac 启动契约的离线段）或要有本机官方参照件才跑的条目（4.2.0 的 node-repl-host 产物、官方 mac 与官方 arm64 二进制的契约回放）。
+     - 第 16 步（Windows 打包、运行时与懒启动桥回归）：37 条全过、跳过 0。
+     - 第 17 步：只读套件 **52 MATCH／0 DIFF／0 SKIP（覆盖缺口 0）**。
+     - 第 18 步：输入×输出矩阵 **通过**（123 格，目录 123 格，结构差异 0）。
+     - 第 19、20 步：fork E2E（默认、`--ghost-flags`）都通过——`isInteractiveSession=true`，`list_applications → 6 个应用`，退出码 0、自然退出。
+     - 第 21 步：退出矩阵 **PASS**——16 格，本仓 `ok=12 crash=4 hang=0 invalid=0`，官方 `ok=8 crash=8`；对照 same 4（Ghost 四格本仓与官方同格、同退出码 `0xC0000409`）、better 4、worse 0。
+     - 这五步的读数与第 3 条里虚拟机批次 r126 的相同（`list_applications` 的个数随机器而异，不比）。被测件是 CI 这次现编的 x64 件，第 21 步报告里的 sha256 是 `ebc615ff…`；它与第 2 条里虚拟机批次的 `e098d28c…` 是同一份源码的两次构建。
+     - arm64 作业 25 步：17 步 success、第 14–21 步 8 步 skipped（这些步本来就不在 arm64 上跑）、失败 0。
 
 **对 17.6.4 验收计划的更正**（原文保留不动；下面是施工与验证之中定下来的实际做法）：
 

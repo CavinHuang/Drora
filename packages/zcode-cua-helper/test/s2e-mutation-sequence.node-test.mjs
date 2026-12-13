@@ -87,7 +87,10 @@ function winSources() {
     .readdirSync(WIN_SRC_DIR)
     .filter((name) => name.endsWith(".cc") || name.endsWith(".h"))
     .map((name) => {
-      const text = fs.readFileSync(path.join(WIN_SRC_DIR, name), "utf8");
+      // 读入时把行尾归一成 LF：GitHub 的 Windows runner 检出时 autocrlf 会把行尾变成 CRLF（.gitattributes 没给这个目录
+      // 定 eol），而下面找函数体结尾用的「\n}\n」是按 LF 写的，不归一的话函数体找不到结尾、入口一条也对不上
+      // （CI 运行 49113989287 的 x64 作业第 15 步）。
+      const text = fs.readFileSync(path.join(WIN_SRC_DIR, name), "utf8").replace(/\r\n/g, "\n");
       return { name, text, code: stripComments(text) };
     });
 }

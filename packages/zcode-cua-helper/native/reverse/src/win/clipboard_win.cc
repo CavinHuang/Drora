@@ -360,8 +360,6 @@ class ClipboardWriteWorker : public SafeAsyncWorker {
       return;
     }
     code_ = ClipCode::kOk;
-    // 本仓写变更序号（官方二进制此路径不递增任何序号；该序号仅供后续写变更检测使用，无对外可观测差异）。
-    MarkMutation();
   }
 
   void OnOK() override { deferred_.Resolve(BuildWriteResult(Env(), code_)); }

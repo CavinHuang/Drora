@@ -881,6 +881,7 @@ bool ClickPointLeftPhysical(int x, int y) {
 
 Napi::Value PerformAction(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   // 官方 0x18003c560：门禁在参数校验之前，启动失败态统一返回 api_disabled。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 2 || !IsStr(info[0]) || !IsStr(info[1])) {
@@ -899,7 +900,7 @@ Napi::Value PerformAction(const Napi::CallbackInfo& info) {
 
   // 官方 0x18003c6c8–0x18003c7d7：识别到 6 组已知动作后执行对应 Pattern；
   // 仅 kPress 缺失 InvokePattern 时回退 LegacyIAccessible::DoDefaultAction；
-  // Pattern 缺失或调用失败一律返回 action_failed，成功时登记 MarkMutation。
+  // Pattern 缺失或调用失败一律返回 action_failed（变更序号在函数开头的入口计）。
   bool ok = false;
   switch (kind) {
     case PerformActionKind::kPress: {
@@ -983,7 +984,6 @@ Napi::Value PerformAction(const Napi::CallbackInfo& info) {
 
   el->Release();
   if (ok) {
-    MarkMutation();
     return OkResult(env);
   }
   return AxErrorResult(env, "action_failed");
@@ -991,6 +991,7 @@ Napi::Value PerformAction(const Napi::CallbackInfo& info) {
 
 Napi::Value SetValue(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   // 官方 0x18003c850：门禁 → 参数校验 → 缓存解析 → WriteElementValue（含 IsReadOnly / 长度检查）。
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 2 || !IsStr(info[0]) || !IsStr(info[1])) {
@@ -1004,7 +1005,6 @@ Napi::Value SetValue(const Napi::CallbackInfo& info) {
   const bool ok = WriteElementValue(el, valStr, nullptr, nullptr);
   el->Release();
   if (ok) {
-    MarkMutation();
     return OkResult(env);
   }
   return AxErrorResult(env, "action_unsupported");
@@ -1012,6 +1012,7 @@ Napi::Value SetValue(const Napi::CallbackInfo& info) {
 
 Napi::Value SelectText(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   // 官方 0x18003cfd0：门禁 → 参数类型与非负有限整数范围校验（在查 ref 缓存之前！）→
   // 直接经 ResolveElementByRefString 查缓存（不做 ParseRef/IsPtrRefText 文本形态预拒，
   // 此前多出的预拒把 selectText("bogus-ref-97", 0, 1) 误判成 illegal_argument，官方实为 invalid_element）。
@@ -1058,7 +1059,6 @@ Napi::Value SelectText(const Napi::CallbackInfo& info) {
   tp->Release();
   el->Release();
   if (ok) {
-    MarkMutation();
     return OkResult(env);
   }
   return AxErrorResult(env, "failure");
@@ -1066,6 +1066,7 @@ Napi::Value SelectText(const Napi::CallbackInfo& info) {
 
 Napi::Value SetFocused(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   // 官方 0x18003ca20：SetFocus 后验真 HasKeyboardFocus；未落焦则试 LegacyIAccessible::Select(TAKEFOCUS)
   // 并再次验真；仍未落焦时，仅对 Edit/Document 且属主进程与当前前台窗口 PID 一致且包围盒有效者
   // 走物理左键单击中心回退，其余一律返回 cannot_complete。
@@ -1081,7 +1082,6 @@ Napi::Value SetFocused(const Napi::CallbackInfo& info) {
   if (SUCCEEDED(el->SetFocus()) && SUCCEEDED(el->get_CurrentHasKeyboardFocus(&focused)) &&
       focused != FALSE) {
     el->Release();
-    MarkMutation();
     return OkResult(env);
   }
 
@@ -1096,7 +1096,6 @@ Napi::Value SetFocused(const Napi::CallbackInfo& info) {
     if (SUCCEEDED(sel_hr) && SUCCEEDED(el->get_CurrentHasKeyboardFocus(&focused)) &&
         focused != FALSE) {
       el->Release();
-      MarkMutation();
       return OkResult(env);
     }
   }
@@ -1127,6 +1126,7 @@ Napi::Value SetFocused(const Napi::CallbackInfo& info) {
 
 Napi::Value ScrollElement(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   // 官方 0x18003d3c0：方向 ∈ {up,down,left,right}、amount 须为 [1,100] 有限整数（0 须返 illegal_argument）；
   // 沿 ControlViewWalker 最多上溯 32 层寻找支持 ScrollPattern 的容器，校验对应轴可滚动后按
   // clamp(cur ± amount*10, 0..100) 调用 SetScrollPercent（不做 ScrollItem 回退）。
@@ -1210,7 +1210,6 @@ Napi::Value ScrollElement(const Napi::CallbackInfo& info) {
   const HRESULT set_hr = scrollPat->SetScrollPercent(h_pct, v_pct);
   scrollPat->Release();
   if (SUCCEEDED(set_hr)) {
-    MarkMutation();
     return OkResult(env);
   }
   return AxErrorResult(env, "failure");
@@ -2089,9 +2088,6 @@ void TryPostMessageEditWrite(IUIAutomationElement* el, SetValueReadbackState* st
       SendMessageTimeoutW(edit_hwnd, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(wide.c_str()),
                           SMTO_BLOCK | SMTO_ABORTIFHUNG, 500, &sm_res);
   st->write_ok = (sent != FALSE && sm_res != 0);
-  if (st->write_ok) {
-    MarkMutation();
-  }
 
   if (ValidateEditTarget(edit_hwnd, expected_pid)) {
     std::string after_pm;
@@ -2159,9 +2155,6 @@ class SetValueReadbackWorker final : public SafeAsyncWorker {
               WriteElementValue(st->element.get(), st->input_value, &pattern_unsupported, &attempted);
           st->write_ok = ok;
           st->attempted = attempted;
-          if (ok) {
-            MarkMutation();
-          }
 
           if (pattern_unsupported) {
             TryPostMessageEditWrite(st->element.get(), st.get());
@@ -2185,7 +2178,6 @@ class SetValueReadbackWorker final : public SafeAsyncWorker {
       completed_ = false;
       write_ok_ = false;
       focus_unchanged_ = false;
-      MarkMutation();
     }
   }
 
@@ -2323,11 +2315,10 @@ class PatternCallWorker final : public SafeAsyncWorker {
               }
             }
             if (st->cancelled.load(std::memory_order_acquire)) return;
-            // 官方 0x18003154f..0x180031625：实际派发 Pattern 调用前先置 possibly_sent 并登记
-            // MarkMutation（调用失败或双次调用中途取消均保留 possibly_sent，保护防重放语义）；
-            // 仅全部迭代成功完成后置 invoked。
+            // 官方 0x18003154f..0x180031625：实际派发 Pattern 调用前先置 possibly_sent（调用失败或双次
+            // 调用中途取消均保留 possibly_sent，保护防重放语义）；仅全部迭代成功完成后置 invoked。
+            // 变更序号官方只由入口蹦床计（见本文件各导出入口），线程体里不记。
             st->code = UiaInvokeCode::kPossiblySent;
-            MarkMutation();
             if (!DoSinglePatternCall(st->element.get(), effective)) {
               return;
             }
@@ -2342,7 +2333,6 @@ class PatternCallWorker final : public SafeAsyncWorker {
     } else if (ws == WatchdogWaitStatus::kTimeout) {
       code_ = UiaInvokeCode::kTimeout;
       pattern_absent_ = false;
-      MarkMutation();
     } else {
       code_ = UiaInvokeCode::kUnavailable;
       pattern_absent_ = false;
@@ -2578,7 +2568,6 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
               ip->Release();
             }
           }
-          MarkMutation();
           st->code = invoked_ok ? UiaInvokeCode::kInvoked : UiaInvokeCode::kPossiblySent;
         },
         true);
@@ -2589,7 +2578,6 @@ class HitTestInvokeWorker final : public SafeAsyncWorker {
       code_ = UiaInvokeCode::kBusy;
     } else if (ws == WatchdogWaitStatus::kTimeout) {
       code_ = UiaInvokeCode::kTimeout;
-      MarkMutation();
     } else {
       code_ = UiaInvokeCode::kUnavailable;
     }
@@ -2714,7 +2702,6 @@ class AccelInvokeWorker final : public SafeAsyncWorker {
                 tp->Release();
               }
             }
-            MarkMutation();
             st->code = invoked_ok ? UiaInvokeCode::kInvoked : UiaInvokeCode::kPossiblySent;
             return;
           }
@@ -2729,7 +2716,6 @@ class AccelInvokeWorker final : public SafeAsyncWorker {
     } else if (ws == WatchdogWaitStatus::kTimeout) {
       code_ = UiaInvokeCode::kTimeout;
       pattern_absent_ = false;
-      MarkMutation();
     } else {
       code_ = UiaInvokeCode::kUnavailable;
       pattern_absent_ = false;
@@ -2789,6 +2775,7 @@ Napi::Value SetValueReadbackAsync(const Napi::CallbackInfo& info) {
   // {ok:false, writeOk:false, before:null, after:null}（非 Promise）；
   // 合法入参 → AddRef 元素后入队 SetValueReadbackWorker。
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !info[0].IsBigInt() || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
@@ -2819,6 +2806,7 @@ Napi::Value ElementPatternCallAsync(const Napi::CallbackInfo& info) {
   // 零句柄/lossy BigInt/非法 hostWindowId 或未知 pattern → 同步返回布尔 false；
   // 合法入参 → AddRef 元素后入队 PatternCallWorker。
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   if (!IsUiaReady()) return AxErrorResult(env, "api_disabled");
   if (info.Length() < 3 || !info[0].IsBigInt() || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,
@@ -2850,6 +2838,7 @@ Napi::Value HitTestInvokeAtPointAsync(const Napi::CallbackInfo& info) {
   // （根治此前对假句柄直接 ElementFromPoint(10,10)+Invoke 导致双击桌面回收站的 bug）；
   // 通过目标校验后才入队 HitTestInvokeWorker（受全局并发闸门与 4000ms 看门狗保护）。
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   if (!IsUiaReady()) return env.Null();
   if (info.Length() < 4 || !IsNum(info[0]) || !IsNum(info[1]) || !IsNum(info[2]) ||
       !IsNum(info[3])) {
@@ -2881,6 +2870,7 @@ Napi::Value InvokeAcceleratorAsync(const Napi::CallbackInfo& info) {
   // 合法存活窗口 → 入队 AccelInvokeWorker（遍历子树匹配 UIA_AcceleratorKeyPropertyId(30006)
   // 及 UIA_NamePropertyId(30005) 括号和弦）。
   Napi::Env env = info.Env();
+  MarkMutation();  // 变更型导出：官方蹦床 0x180050b70 每次调用 +1（含被门禁返回的调用）
   if (!IsUiaReady()) return env.Null();
   if (info.Length() < 3 || !IsNum(info[0]) || !IsNum(info[1]) || !IsStr(info[2])) {
     return TypeErrorThrow(env,

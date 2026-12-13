@@ -3526,3 +3526,35 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 同一作业在第 15 步之后的几步，这是它们在这一版源码上的第一次结果：第 16 步 37 条全过、跳过 0；第 17 步只读套件 **52 MATCH／0 DIFF／0 SKIP（覆盖缺口 0）**；第 18 步输入×输出矩阵 **通过**（123 格，目录 123 格，结构差异 0）；第 19、20 步 fork E2E（默认、`--ghost-flags`）都通过（`isInteractiveSession=true`，`list_applications → 6 个应用`，退出码 0、自然退出）；第 21 步退出矩阵 **PASS**（16 格：本仓 `ok=12 crash=4 hang=0 invalid=0`，官方 `ok=8 crash=8`；对照 same 4、better 4、worse 0）。读数与虚拟机批次 r126 相同。被测件是 CI 这次现编的 x64 件（第 21 步报告里的 sha256 是 `ebc615ff…`），与 r126 的 `e098d28c…` 是同一份源码的两次构建。
   - `Win32 addon rebuild + parity (arm64)`：25 步，17 步 success、第 14–21 步 8 步 skipped、失败 0。其余 3 个 CUA 作业与 4 个非 CUA 作业都是 success。
 - **结论**：第五块闭环。上一节「没有证据的」一条里的两样都有了证据；修复没有动产品代码，§17.6 的验收结论不变。
+
+### 第六块（S2a-丙 第四块：命中测试与 `elementPatternCallAsync` 两条工作类路径的其余差异回官方，顺带 `WriteElementValue` 另外两处）的登记（2026-12-14；本节与规格提交同批落下，内容是开工前定下的范围与验收；结果另记，本条不预支）
+
+- **由来**：第四块收尾时记下、第五块顺延下来的 `WriteElementValue` 两处（win 规格 §17.5.3 第二条），以及第五块开工前取证记下的两条工作类路径的其余差异（§17.5.3 第三条、§17.6.5 第一条）。开工前先做了只读取证（`out/cua-native-alignment/s2a-prep/findings-s2f.md` 与 `disasm-s2f/`，不入库）；施工方没有直接采信笔记，而是把官方 4.2.0 x64 件（sha256 `e29b9901…c346c`）整件重新反汇编，对笔记引用的 28 份片段共 4261 行指令逐行核对（4254 行逐字相同，7 行是片段边界上的解码错位）。官方 4.0.0 与 4.2.0 的 x64 件代码相同（§17.5.3），所以这些都不是版本差异，是本仓还原时就没有对上。
+- **对既有记录的更正**（逐条的证据在 win 规格 §17.7.1）：
+  1. 入口取会话串的成员：UIA 侧是 `hitTestInvokeAtPointAsync` 与 `elementPatternCallAsync` 两个，`invokeAcceleratorAsync` 没有（§17.5.3 记成「两个入口都有」）；另有 `clickAtPointAsync`、`postMessageClickAsync`、`postMessageDragAsync` 三个输入路径入口经辅助函数 `0x180004270` 取。
+  2. 四个上限常量在全件有 51 处引用（§17.5.3 记 50；2^63 是 21 处）。
+  3. 取消标志会置位：五个 UIA 工作类的 `Execute` 在看门狗 4 秒超时的分支各有一次 `xchg`（`findings-s2e.md` 第 6 节「没找到写入」不成立）。
+  4. Ghost 模块里对回放函数 `0x18005f640` 的那一处调用（`0x18006113c`）在导出 `ghostShow` 自己体内，不是工作类的回放（§17.6.5 的悬念了结）。
+  5. 取证笔记自身的两处：`WriteElementValue` 只读标志槽的初值是 0（笔记说「来自 esi」，是把 `0x18001131f` 的指令从中间切开读了）；命中测试路径的两层护盾都在（笔记说「只挂一层」，实际是类的缺省参数就让 Layer 2 生效）。
+  6. 新发现：叠加层门控函数 `0x180059a10` 把 `ZCODE_CUA_CURSOR_OVERLAY` 的值逐字节转小写后与 `1`、`true`、`no`、`auto`、`always` 比；本仓是大小写敏感的精确匹配，接受的还有 `on` 而没有 `no`。
+- **性质**：本仓实现与官方的细差，不是台账 115 的回官方项；回官方，没有有意分歧。JS 可见的变化：`hitTestInvokeAtPointAsync` 的 windowId 在 (2^53, 2^64]、pid 在 (2^53, 2^64) 时从同步返回 `false` 变成走到 `IsWindow`；三个带 hostWindowId 的异步导出在 (2^53, 2^64] 时从同步拒绝变成入队；`setValue`／`setValueReadbackAsync` 对「`get_CurrentIsReadOnly` 返回负码」的元素从放弃变成照写；`ZCODE_CUA_CURSOR_OVERLAY` 为 `TRUE`、`NO` 时叠加层从关变成开、为 `on` 时从开变成关；命中测试与模式调用成功之后叠加层会回放落位。
+- **原版证据**（官方 4.2.0 x64 件；地址、文件偏移与指令片段见 win 规格 §17.7.1）：
+
+  | 官方在做什么 | 位置 |
+  | --- | --- |
+  | `hitTestInvokeAtPointAsync` 入口：windowId ≤ 2^64、pid 正整数无上界；不满足同步返回 `false` | 上限指令 `0x18003037e`；pid 校验止于 `0x1800303c9`，下一条就是 `operator new`（`0x1800303cf`） |
+  | `invokeAcceleratorAsync` 入口：windowId ≤ 2^64、pid ≤ INT32_MAX | `0x180039eac`、`0x180039efb` |
+  | `elementPatternCallAsync` 入口：hostWindowId 在 [0, 2^64] | `0x180036278`、`0x180036282` |
+  | 入口取会话串；命中测试入口里 `is_menu`、x、y、会话串都在 `IsWindow` 之前 | `0x18005f010`；调用点 `0x180030564`、`0x180036582`；`0x180030477`–`0x180030596` |
+  | 命中测试成功后的回放：门控与四路分派，返回值不检测 | `0x18002feff`–`0x18002ff75` |
+  | 模式调用工作类尾部的回放（中心点，没有 hwnd 那一支） | `0x1800316bb`–`0x180031719` |
+  | 取消标志只读一次；两个守卫各带标志构造、各在锁内读 | `0x18002fd33`；`0x18002fe2f`、`0x18002fe4e`；`0x180073e7b`、`0x180074338` |
+  | 候选判定：闭区间、无宽高判断、`GetCurrentPattern` 先探 Invoke 后探 ExpandCollapse | `0x18002f4a6`–`0x18002f52a` |
+  | 最终的模式调用用 `GetCurrentPattern` | `0x18002fe69`、`0x18002fead` |
+  | `WriteElementValue`：只读查询返回负码照样写；`*out_attempted` 在分配成功之后才置位 | `0x180011337`、`0x180011361`–`0x180011366`、`0x180011389` |
+  | 叠加层门控函数转小写后比五个值 | `0x180059ab5`–`0x180059b6c` |
+  | 叠加层线程对类型 2、3 命令只读 pid、hwnd 置 0、带涟漪 | `0x18005e13c`–`0x18005e18c` |
+
+- **范围**（win 规格 §17.7.3，分两段提交）：甲——五个入口的上限回官方、命中测试入口的先后与会话串、`WriteElementValue` 两处；乙——`ScopedBackgroundFocusShield` 带取消标志、命中测试线程体（护盾、取消检查的位置、成功后的回放、候选判定、模式调用形态）、模式调用线程体（护盾、回放）、`0x18005f640` 对应的回放入口、取会话串的函数、`OverlayEnabledFromEnv`。
+- **验收**：按 win 规格 §17.7.4——源码口径的回归用例（`test/s2f-worker-paths.node-test.mjs`，每条做变异检查并重复跑）、现编批次 `s2a-d5`、Session 0 的同步返回对照（三个件：官方、`s2a-d4` 修复前、`s2a-d5` 修复后）、交互会话的成功路径照跑、独立复核之后才推送。
+- **留给用户裁定的**：无新增。**记录下来另立一块的**：其余导出的参数校验上限；`invokeAcceleratorAsync` 工作类本身（护盾与帮助线程）；三类工作类里不可达的菜单闸门；`PerformClick` 尾部「pid 为 0」那一支的类型；`IsMenuWindow` 有无副作用。

@@ -1970,3 +1970,100 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 | 第 2 条：`writeClipboardText` 与 `writeClipboardTextAsync` 各一次。写之前读剪贴板现有的格式，只有空或纯文本才跑，跑完还原；否则这一例记跳过并计进覆盖缺口 | 官方 4.2.0 没有同步的 `writeClipboardText` 导出，只有异步那个，所以只有一例。虚拟机的剪贴板里是富文本，按原规矩这一例每次都会跳过、这一组没有覆盖；改成写之前对每个原生格式做字节快照、写完按字节放回、再读一遍比对，比对相同才算过，不同就保留快照并判不通过。比对允许系统合成的 `CF_TEXT`，`DataObject` 只要求还在与长度不变（它是系统每次清空剪贴板都重写的值）。位图、图元文件这类放不回去的格式遇到时仍然跳过并计进覆盖缺口。 |
 | 第 2 条判定：状态没到达（靶窗没起来、场景读不出来）记 `invalid`，不算通过 | 状态没到达记进报告的 `mut.error`、整腿判不通过（没有单独的 `invalid` 档）。另加一条：靶窗在这一段里退出即判不通过（退出只允许发生在收尾）。 |
 | 第 2 条：腿是交互会话的 x64 与 arm64、Session 0 的 x64 与 arm64 | 腿不变。Session 0 两腿按探针的 gate-only 模式只跑「门禁未就绪」「非法实参」两组（20 例），其余四组记在报告的 `notInMode`；交互会话两腿 30 例。 |
+
+### 17.7 S2a-丙 第四块：命中测试与 `elementPatternCallAsync` 两条工作类路径的其余差异回官方，顺带 `WriteElementValue` 另外两处（2026-12-14 施工；分歧台账 116 第六块）
+
+范围取自 17.5.3 第一、二条与 17.6.5 第一条。开工前先做了只读取证（`out/cua-native-alignment/s2a-prep/findings-s2f.md` 与 `disasm-s2f/`，不入库）；施工方没有直接采信取证笔记，而是用宿主机的 `objdump -d -M intel --no-show-raw-insn` 把官方 4.2.0 x64 件（sha256 `e29b9901f2a3…c346c`）整件重新反汇编，对笔记引用的 28 份片段共 4261 行指令逐行核对：4254 行逐字相同，其余 7 行是片段边界上的解码错位（函数起点前的数据字节、跳转表），不是证据差异；下文引用的地址都经这次核对。文件偏移按 PE 节表换算（`.text`：文件 `0x400` 起、VA `0x180001000` 起；`.rdata`：文件 `0x9d600` 起、VA `0x18009f000` 起）。
+
+#### 17.7.1 官方 4.2.0 x64 的事实，以及对 17.5.3 的更正
+
+1. **入口校验的上限（逐条指令）**
+   - `hitTestInvokeAtPointAsync`（`0x180030160`）：windowId＝指数位 ≠ 0x7ff（`0x18003033e`–`0x180030356`）∧ `floor(v) == v`（`0x18003035c`–`0x18003036e`）∧ `v > 0`（`0x180030374` `comisd xmm7, xmm6`、`jae 0x180030ab0`，xmm7＝0）∧ `v <= [0x1800afe18]`＝2^64（`0x18003037e`、`0x180030386`，文件偏移 `0x2f77e`）；pid＝有限 ∧ 整数 ∧ `> 0`（`0x18003038c`–`0x1800303c9`），**之后直接是 `mov ecx, 0x18; call 0x1800759dc`（`operator new`，`0x1800303cf`），没有任何上界比较**。不满足时同步返回布尔 `false`（`0x180030ab0`）。
+   - `invokeAcceleratorAsync`（`0x180039c50`）：windowId 同上（`0x180039e6b`–`0x180039eb4`，上限指令 `0x180039eac`，文件偏移 `0x392ac`）；pid＝有限 ∧ 整数 ∧ `> 0` ∧ `<= [0x1800afe00]`＝INT32_MAX（`0x180039efb`，文件偏移 `0x392fb`）。不满足时同步返回 `unavailable` 对象（`0x18003a29c`）。
+   - `elementPatternCallAsync`（`0x180036020`）：arg1 hostWindowId＝有限 ∧ 整数 ∧ `v >= 0`（`0x180036278` `comisd xmm7, xmm6`、`ja 0x180036821`）∧ `v <= 2^64`（`0x180036282`，文件偏移 `0x35682`）。不满足时同步返回 `false`（`0x180036821`）。`elementValueReadAsync`（上限指令 `0x18003a988`）与 `setValueReadbackAsync`（`0x18003b6e1`）的 hostWindowId 是同一形状。
+   - 四个常量在 `.rdata` 里的字节（`0x1800afe00` 起，文件偏移 `0xae400`）：`41efffffffe00000`＝2147483647.0、`433fffffffffffff`＝2^53−1、`43e0000000000000`＝2^63、`43f0000000000000`＝2^64。全件对四个常量的引用是 **51 处**（INT32_MAX 12、2^53−1 5、2^64 13、2^63 21），不是 17.5.3 写的 50 处（`findings-s2e.md` 第 1 节少计了 `0x180009519`）。其余导出的上限不在本块（见 17.7.5）。
+2. **句柄的转换**（校验通过之后，`0x18003043d`–`0x18003046a`）：`v >= 2^63` 时先减 2^63，差值仍小于 2^63 时把结果加上 `0x8000000000000000`（即按 2^64 回绕成有符号 64 位），再 `cvttsd2si`。pid 是 `cvttsd2si` 之后取低 32 位（`0x18003046f`–`0x180030474`）。
+3. **入口里各步的先后**（`0x180030477`–`0x1800305cb`，文件偏移 `0x2f877`–`0x2f9cb`）：`is_menu = 0x180014d50(hwnd)`（`0x180030477`）→ 取 x（`0x18003047f`–`0x1800304ee`）→ 取 y（`0x1800304f3`–`0x18003055f`）→ 取会话串（`0x180030564` `call 0x18005f010`，返回的指针非空且首字节非 0 才拷进状态串，`0x180030569`–`0x180030591`）→ `IsWindow(hwnd)`（`0x180030596`）→ `GetWindowThreadProcessId(hwnd) == pid`（`0x1800305a9`–`0x1800305c5`）→ 造工作对象（`0x1800305cb`）。也就是说 **`is_menu` 在 `IsWindow` 之前算**，会话串在 `IsWindow` 之前取。x、y 不做入口校验。
+4. **取会话串的入口（更正 17.5.3「两个入口都有」）**：`0x18005f010`（文件偏移 `0x5e410`）＝锁（互斥量 `0x1800c3e10`）→ TLS 一次性初始化 → 返回线程局部 `std::string` 的 `c_str()`，初值取全局串 `0x1800c3eb8`（当前为空串）。全件调用它的只有辅助函数 `0x180004270`（`0x18000429e`）、`hitTestInvokeAtPointAsync`（`0x180030564`）与 `elementPatternCallAsync`（`0x180036582`）三处；`0x180004270` 的调用者是 `clickAtPointAsync`（`0x180045747`）、`postMessageClickAsync`（`0x18003e09d`）、`postMessageDragAsync`（`0x1800395b8`）。**`invokeAcceleratorAsync` 的入口 `0x180039c50`–`0x18003a4a1` 里没有对 `0x18005f010` 的调用。**全局串的写者是导出 `ghostSetRequestSession`（`0x180062a60`：string → 锁内赋值；null → 赋空串；其它类型 → 返回 `false`）。
+5. **成功后的叠加层回放（命中测试线程体，`0x18002fec1`–`0x18002ff97`）**：模式调用的成败写进结果码（`0x18002fed2`：成功 0、否则 1）→ 成功才回放：取状态里的会话串（`0x18002fede`）、hwnd（`+0x28`）、pid（`+0x30`）、y（`+0x40`）、x（`+0x38`）→ 门控 `byte[0x1800c6074] != 0 || 0x180059a10()`（`0x18002feff`–`0x18002ff0f`，文件偏移 `0x2f2ff`–`0x2f30f`）→ 会话串非空走 `0x18005fd70(x, y, pid, hwnd, 串)`（`0x18002ff3c`）；否则 hwnd ≠ 0 走 `0x18005f8e0(x, y, pid, hwnd, 1)`（`0x18002ff59`）；否则 pid ≠ 0 走 `0x18005f8e0(x, y, pid, 0, 0)`（`0x18002ff6e`，第 5 参是 `esi`＝0）；否则 `0x18005f640(x, y)`（`0x18002ff75`）。三个回放的返回值都不检测。回放发生在两个守卫都还在的时候，之后先析构守卫 B（`0x18002ff88`）再析构守卫 A（`0x18002ff92`）。`0x180059a10` 读环境变量 `ZCODE_CUA_CURSOR_OVERLAY`，小写化后等于 `1`、`true`、`no`、`auto`、`always` 之一为真。
+   - `elementPatternCallAsync` 的工作类（`0x180031240`–`0x1800317a6`）尾部同形：全部调用成功后取包围矩形（`0x18003163e`，要求右大于左、下大于上）、取 pid（`0x180031670`）、算中心点，过同一道门控（`0x1800316bb`–`0x1800316cb`）后：会话串非空走 `0x18005fd70(x, y, pid, 0, 串)`（`0x1800316f7`）；否则 pid ≠ 0 走 `0x18005f8e0(x, y, pid, 0, 0)`（`0x180031712`）；否则 `0x18005f640(x, y)`（`0x180031719`）。**没有「hwnd 非空」那一支。**
+   - `invokeAcceleratorAsync` 的工作类线程体（`0x18004b4a0`–`0x18004b7f5`）里没有任何对三个回放函数的调用，也没有对两个守卫构造函数的调用（17.6.1 的更正成立）。
+   - Ghost 模块里对 `0x18005f640` 的那一处调用（`0x18006113c`）在导出 `ghostShow`（`0x180060ed0`）体内，是它自己的落位命令入队，不是工作类的回放。
+6. **取消标志会置位（更正 `findings-s2e.md` 第 6 节「没找到写入」）**：五个 UIA 工作类的 `Execute` 在看门狗超时分支各有一次 `xchg byte ptr [rax], r14b`（r14b＝1），例如命中测试的 `0x18004cb6a`（文件偏移 `0x4bf6a`，之前 `0x18004cb5e` 读完成字节 `[rsi+0x108]` 仍为 0），置位后结果码记 4。
+7. **两个守卫**（命中测试线程体里的挂载点）：候选确定之后、复核之前只读一次取消标志（`0x18002fd33`–`0x18002fd3c`，非 0 → 放掉候选、结果码 5）；两遍回退扫描的循环里没有读取。复核 `IsWindow`（`0x18002fd56`）、pid（`0x18002fd70`）、`OpenProcess(0x1000)`（`0x18002fdb1`）与目标、自身的完整性级别（`0x180073a00`）之后：守卫 A（`0x180073db0`，文件偏移 `0x731b0`）在 `0x18002fe2f` 构造，实参＝（`is_menu ? 0 : hwnd`，取消标志指针）；守卫 B（`0x180074240`，文件偏移 `0x73640`）在 `0x18002fe4e` 构造，实参＝（`is_menu ? 0 : hwnd`，`r8d = 0`，取消标志指针）。两个构造函数都在各自的锁里读取消标志（A：`0x180073e7b`；B：`0x180074338`），非 0 就不装；B 在第 3 参为 0 时还要窗口类是 UWP／WinUI3（`0x180073470`）或 Chromium 系前缀（`0x180072e10`）才生效。
+8. **候选判定**（`0x18002f410`，392 字节）：`get_CurrentControlType`（元素虚表下标 21，`0x18002f448`）失败 → 否 → 32 桶跳转表（控件类型减 50000 后 ≤ 31，`0x18002f45a`–`0x18002f483`）→ `get_CurrentBoundingRectangle`（下标 43，`0x18002f498`）失败 → 否 → **闭区间**包含：`x < left`、`x > right`、`y < top`、`y > bottom` 才否（`0x18002f4a6`–`0x18002f4cc`），**没有宽或高 ≤ 0 的判断**→ 矩形写回出参（`0x18002f4ed`）→ `GetCurrentPattern(0x2710)`（下标 16，`0x18002f4f4`，文件偏移 `0x2e8f4`）成功且指针非空 → `Release` 探测指针（`0x18002f50b`）、置「支持 Invoke」→ `GetCurrentPattern(0x2715)`（`0x18002f52a`，文件偏移 `0x2e92a`）同理置「支持 ExpandCollapse」→ 返回两者之或。回退循环里面积＝`(int64)(right - left) * (int64)(bottom - top)`（`0x18002fc35`–`0x18002fc4a`），只有 `面积 < 当前最小`才替换（`0x18002fc53` `cmp rdi, r13`、`jge` 不换）。
+9. **最终的模式调用**：`GetCurrentPattern`（下标 16）取 ExpandCollapse（`0x18002fe69`）、再取 Invoke（`0x18002fead`），都是裸指针按虚表直调。
+10. **`WriteElementValue`（`0x180011200`）**：只读标志槽先清 0（`0x18001131f` `mov dword ptr [rsp + 0x88], r14d`，r14d＝0，文件偏移 `0x1071f`）→ `get_CurrentIsReadOnly`（`0x180011332`，文件偏移 `0x10732`）→ `test eax, eax; js 0x180011350`（`0x180011335`、`0x180011337`，文件偏移 `0x10737`）：**返回码为负照样往下走去写** → 返回码非负时 `cmp [rsp + 0x88], 0; je 0x180011350`：标志为 0（可写）去写，非 0 才 `Release` 并返回假（`0x180011339`–`0x18001134b`）→ `SysAllocString`（`0x180011353`）→ 为空走 `0x180011389`（文件偏移 `0x10789`）：记 `E_OUTOFMEMORY`、`Release`、返回假，**不置 `*out_attempted`** → 非空才 `*out_attempted = 1`（`0x180011361`–`0x180011366`，文件偏移 `0x10766`）→ `SetValue`（`0x18001136a`）→ `SysFreeString`、`Release`，返回 `SUCCEEDED(SetValue)`。
+11. **叠加层门控函数 `0x180059a10`（文件偏移 `0x58e10` 起）**：`getenv("ZCODE_CUA_CURSOR_OVERLAY")`（字串 `0x1800aefc8`）为空 → 假；否则拷成 `std::string`，**逐字节 `tolower`**（`0x180059ab5`–`0x180059ac6`，调 `0x180084e68`），再比长度与内容：长度 1 且为 `"1"`（`0x180059aea` `cmp byte ptr [rax], 0x31`）、长度 4 且为 `"true"`（`0x180059b06` `cmp dword ptr [rax], 0x65757274`）、长度 2 且为 `"no"`（`0x180059b21` `cmp word ptr [rax], 0x6e6f`）、长度 4 且为 `"auto"`（`0x180059b3b` `cmp dword ptr [rax], 0x6f747561`）、长度 6 且为 `"always"`（`0x180059b56`–`0x180059b6c`）之一才真。所以它**不分大小写**，`no` 也算开，**`on` 不算开**。
+12. **对取证笔记自身的两处更正**（施工方重读时发现）：`findings-s2f.md` 第 2 节说只读标志槽的初值「来自 esi」——片段是从 `0x180011320` 起反汇编的，把 `0x18001131f` 的 `mov dword ptr [rsp + 0x88], r14d`（4 字节）从中间切开读成了 `mov …, esi`；初值是 0。第 1.4 节说命中测试路径「只挂一层、默认参使 Layer 2 关闭」——不对，`ScopedBackgroundFocusShield` 的 `allow_disable_enable` 缺省是 `true`（`ax_win_shared.h:410`），Layer 2 在 UWP／WinUI3／Chromium 顶层窗上是叠着的；差别只在没有把取消标志交给护盾。
+
+#### 17.7.2 本仓现状与差别
+
+| 项 | 本仓（提交 `95039db46`） | 差 |
+| --- | --- | --- |
+| `hitTestInvokeAtPointAsync` 的 windowId、pid 上限 | `IsValidPosWindowId`：≤ 2^53（`ax_win_uia.cc:2851`、`:741`） | 官方 windowId ≤ 2^64、pid 无上界 |
+| `invokeAcceleratorAsync` 的 windowId、pid 上限 | `IsValidPosWindowId`（2^53）、`IsValidPosPid`（UINT32_MAX）（`:2882`） | 官方 2^64、INT32_MAX |
+| `elementPatternCallAsync`、`elementValueReadAsync`、`setValueReadbackAsync` 的 hostWindowId 上限 | `IsValidNonNegWindowId`：≤ 2^53（`:2820`、`:2762`、`:2788`） | 官方 ≤ 2^64 |
+| `kMaxSafeInt` 的注释 | 「2^53（官方 0x1800afe18）」（`:728`） | `0x1800afe18` 是 2^64 |
+| 命中测试入口的先后 | 先 `IsWindow`、后 `is_menu`（`:2857`、`:2860`） | 官方先 `is_menu` |
+| 入口取会话串 | 两个 UIA 入口都不取；工作类状态里没有会话串 | 官方取 |
+| 命中测试成功后的回放 | 没有（第五块之后线程体不再计入变更序号，也没有回放） | 官方有 |
+| 护盾与取消标志 | `ScopedBackgroundFocusShield shield(st->is_menu ? nullptr : st->target_hwnd)`（`:2550`）：两层都在，但类没有取消标志参数 | 官方把标志交给两个守卫、各在锁内读 |
+| 回退循环里的取消检查 | `:2499`、`:2524`、`:2542` 三处 | 官方只有一处（候选确定之后） |
+| 候选判定 | 半开区间（`:1523` `pt.x >= rect.right`）、先按 `w <= 0 || h <= 0` 判否（`:1520`–`:1522`）、`GetCurrentPatternAs`（下标 14）且先探 ExpandCollapse 后探 Invoke（`:1496`、`:1504`） | 官方闭区间、无宽高判断、`GetCurrentPattern`（下标 16）先探 Invoke 后探 ExpandCollapse |
+| 最终的模式调用 | `GetCurrentPatternAs`（`:2555`、`:2563`） | 官方 `GetCurrentPattern` |
+| `elementPatternCallAsync` 工作类 | 护盾不带标志（`:2307`）；成功后没有回放 | 官方有（中心点、pid、会话串） |
+| 叠加层门控 `OverlayEnabledFromEnv`（`ghost_cursor_win.cc:262`–`271`） | 大小写敏感的精确匹配，接受 `1`、`true`、`on`、`auto`、`always`；注释写「精确大小写匹配」 | 官方转小写后比，接受 `1`、`true`、`no`、`auto`、`always`：`TRUE`／`True` 官方开、本仓关；`on` 本仓开、官方关；`no` 官方开、本仓关 |
+| `WriteElementValue` | `FAILED(ro_hr) || read_only != FALSE` 都放掉（`:818`）；`*out_attempted` 在分配之前置位（`:823`）；标志槽初值 `TRUE`（`:816`） | 见 17.7.1 第 10 条 |
+
+#### 17.7.3 本块的改动
+
+分两段提交，每段自己带回归用例：甲是入口与同步返回（外加 `WriteElementValue`），乙是两个工作类的线程体。
+
+**甲：入口校验、同步返回与 `WriteElementValue`**
+
+1. `ax_win_uia.cc` 的公共常量区：`kMaxSafeInt` 的注释改正；新增 `kMaxHandle64`（2^64，官方 `0x1800afe18`）与 `kMaxPosPidInt32`（INT32_MAX，官方 `0x1800afe00`）；新增判定 `IsValidPosHandle64`（有限 ∧ 整数 ∧ `> 0` ∧ ≤ 2^64）、`IsValidNonNegHandle64`（≥ 0 ∧ ≤ 2^64）、`IsValidPosInt32`（`> 0` ∧ ≤ INT32_MAX）、`IsValidPosInteger`（有限 ∧ 整数 ∧ `> 0`，无上界）。原 `IsValidPosWindowId`、`IsValidNonNegWindowId`、`IsValidPosPid` 三个判定只被这几个入口用到，随调用点一并替换后删除。
+2. 新增把校验通过的 double 按 17.7.1 第 2 条转成 64 位句柄的辅助函数，`hitTestInvokeAtPointAsync` 用它。
+3. `hitTestInvokeAtPointAsync`：windowId 用 `IsValidPosHandle64`，pid 用 `IsValidPosInteger`；`is_menu` 挪到 `IsWindow` 之前；在 `IsWindow` 之前取会话串（经 17.7.3 乙第 6 条新增的取值函数），非空才带进工作类。
+4. `invokeAcceleratorAsync`：windowId 用 `IsValidPosHandle64`，pid 用 `IsValidPosInt32`。
+5. `elementPatternCallAsync`、`elementValueReadAsync`、`setValueReadbackAsync`：hostWindowId 用 `IsValidNonNegHandle64`；`elementPatternCallAsync` 取会话串带进工作类。
+6. `WriteElementValue`：只读判断改成「返回码非负且只读标志非 0 才放掉」，返回码为负照样往下走；`*out_attempted` 挪到 `SysAllocString` 成功之后；标志槽初值改 `FALSE`。
+
+行为变化（JS 可见）：`hitTestInvokeAtPointAsync` 的 windowId 在 (2^53, 2^64] 或 pid 在 (2^53, 2^64) 且整数时，从同步返回 `false` 变成走到 `IsWindow`——不是真窗口就同步返回 `{ok:false, result:"unavailable"}`（与官方相同）；`invokeAcceleratorAsync` 的 pid 在 (INT32_MAX, UINT32_MAX] 时从走到 `IsWindow` 变成同步返回 `unavailable`（两边结局相同，只是判定路径不同）；三个带 hostWindowId 的异步导出在 hostWindowId ∈ (2^53, 2^64] 时从同步拒绝变成入队。`setValue`／`setValueReadbackAsync` 对「`get_CurrentIsReadOnly` 返回负码」的元素从放弃变成照写；分配失败时 `*out_attempted` 不再是 true。
+
+**乙：两个工作类的线程体**
+
+7. `surface_menu_win.cc`／`ax_win_shared.h` 的 `ScopedBackgroundFocusShield`：构造函数加第 4 个参数（取消标志的指针，缺省空）；两层各自在自己的锁里读它，已置位就不装那一层（官方 `0x180073e7b`、`0x180074338`）。其余调用点不传，行为不变。
+8. 命中测试线程体：护盾构造时传入取消标志；删掉回退循环里的两处取消检查（每遍扫描开头、每个候选元素处），只留候选确定之后、复核之前的那一处；成功之后按 17.7.1 第 5 条回放（门控与分派照官方）。
+9. 候选判定：改闭区间、删宽高判断、探测改 `GetCurrentPattern` 并先探 Invoke 后探 ExpandCollapse；最终调用改 `GetCurrentPattern`。
+10. `elementPatternCallAsync` 的线程体：护盾带取消标志；全部成功后在包围矩形的中心点回放（会话串 → pid → 都没有，没有 hwnd 那一支）。
+11. `ghost_cursor_win.cc` 的回放端口新增一个对应 `0x18005f640` 的入口（命令类型 2、无 pid／hwnd／标志，会话按缺省解析），`NativeInputReplay` 多一个成员；命中测试与模式调用里「会话、hwnd、pid 都没有」的那一支走它。`0x18005f8e0` 与 `0x18005fd70` 继续走已有的 `action` 入口（类型 3）。命令里的 hwnd 与两个布尔位对类型 2、3 没有读者：叠加层线程 `0x18005e13c`–`0x18005e18c` 对类型 3 只取命令里的 pid（`[r14+0x58]`）定遮挡目标（pid 为 0 → kind 1，否则 kind 2）、hwnd 置 0、带涟漪，类型 2 是 kind 0、pid 0、带涟漪——本块施工时重读确认，与本仓 `ghost_cursor_win.cc:1366`–`1381` 相同。
+12. 新增取会话串的函数（等价 `0x18005f010`：在 Ghost 的状态锁里把请求会话串拷出来），放在 `ghost_cursor_win.cc`，经 `ax_win_shared.h` 声明给两个入口用。
+13. `OverlayEnabledFromEnv`（`ghost_cursor_win.cc`）：改成官方的形状——取到环境变量后逐字节转小写，再与 `1`、`true`、`no`、`auto`、`always` 比；`on` 不再算开。注释改正。这一处影响所有走 `IsOverlayEnabled()` 的路径（回放与 Ghost 的几个导出），不只是本块新加的回放。
+
+行为变化（JS 可见，乙）：设置 `ZCODE_CUA_CURSOR_OVERLAY` 为 `TRUE`、`True`、`NO`、`no` 时叠加层从关变成开，为 `on` 时从开变成关；命中测试与模式调用成功之后叠加层会回放落位（原先不会）。
+
+#### 17.7.4 回归用例与验收计划
+
+1. **源码口径** `test/s2f-worker-paths.node-test.mjs`（钉文字，证明不了产物），加进 Helper 包 `test` 脚本的 `node --test` 清单；读入源码时把行尾归一成 LF（见 `reference`：GitHub 的 Windows runner 是 CRLF 检出）：
+   - 甲：五个入口各自用的判定名；`IsValidPosWindowId`、`IsValidNonNegWindowId`、`IsValidPosPid` 在 `src/win` 里没有引用；`kMaxSafeInt` 的注释不再提 `0x1800afe18`；命中测试入口里 `IsMenuWindow` 在 `IsWindow` 之前、取会话串在 `IsWindow` 之前；`WriteElementValue` 的只读判断文字、`*out_attempted` 的位置在 `SysAllocString` 的判空之后。
+   - 乙：`ScopedBackgroundFocusShield` 的构造函数有取消标志参数，两层各在锁内读一次；命中测试线程体里护盾带标志、回退循环里没有取消检查、候选确定之后有一处；成功之后有回放的四路分派与门控；候选判定是闭区间、没有宽高判断、两处探测与两处最终调用都是 `GetCurrentPattern`，探测先 Invoke 后 ExpandCollapse；模式调用线程体带标志并回放；`NativeInputReplay` 有第四个成员且 `0x18005f640` 的入口入队类型 2；`OverlayEnabledFromEnv` 逐字节转小写、比的五个值是 `1`、`true`、`no`、`auto`、`always`。
+   - 每一条都做变异检查（把判定换回去、把先后换回去、把 `GetCurrentPattern` 换成 `GetCurrentPatternAs`、把回放删掉、把标志参数去掉等），用例都必须失败；变异重复跑。
+2. **运行时（Session 0，不占桌面）**：对着官方 4.2.0、上一批现编件 `s2a-d4`（修复前）与本批现编件（修复后）各调一次并比同步返回值：
+   - `hitTestInvokeAtPointAsync`：windowId 取 2^53、2^53＋2、2^60、2^64、2^64＋2^10、2^65，pid 取 2^53、2^53＋2、10^15、2^32、非整数与小值各一，坐标取 (1, 1)；每例同时给「pid 配一个真实进程」的版本，看走没走到 `IsWindow`。
+   - `invokeAcceleratorAsync`：windowId 同上一组；pid 取 INT32_MAX、INT32_MAX＋1、UINT32_MAX、2^32＋1。
+   - 三个带 hostWindowId 的异步导出：元素句柄给 0（同步拒绝的那一支），hostWindowId 取 2^53、2^53＋2、2^64、2^64＋2^10。
+   - 判定：修复后的件与官方逐例的返回值与类型（`false`／`unavailable` 对象／失败对象／Promise／`null`）相同才算过；修复前必须至少有一例与官方不同（否则这一段没有显示出修复前后的差别，判失败）。
+3. **运行时（交互会话，虚拟机的临时计划任务）**：命中测试三例（直接命中、两个回退）与模式调用一例对靶窗照跑，确认返回值不变；`ghostSetRequestSession("s2f")` 之后命中一次，用叠加层的诊断导出读最近一条命令的会话字段（没有这样的导出就记「只有源码口径」，计进覆盖缺口）；`setValue` 对靶窗编辑框一例（`out_attempted` 的时机没有外部可见读数，只有源码口径）。
+4. **产物**：现编批次 `s2a-d5`，PE 门禁三轨与对官方的导入差集照前几块的做法；提交后检查（黄金对照、typecheck、lint、`verify:pre-push`、`test:engineering`）。
+5. **独立复核**之后才推送；CI 另记。
+
+#### 17.7.5 记录下来、不在本块处理的
+
+- 其余导出的参数校验上限（`findings-s2f.md` 第 3 节的本仓对照表）：`postMessageChar`／`Key`／`Scroll`／`Drag`／`Click` 五个导出的 pid 上限（本仓 UINT32_MAX、官方 INT32_MAX；windowId 已同）、`processExecutablePath`（UINT32_MAX → INT32_MAX）、`applicationIconPngAsync` 的首选句柄（2^32 → 2^64）、`captureApp`／`activateApplication`／`activateWindow` 的校验集合（本仓 `Int32Value` 截断，官方「有限 ∧ 整数 ∧ > 0 ∧ 上界」）、`captureWindowPngVerifiedAsync` 的 arg1（UINT32_MAX → INT32_MAX）、`captureWindowPngCompositeAsync` 的 pid（官方 `0x18007072b` 的 INT32_MAX 绑在哪个属性上未定）。另立一块。
+- `invokeAcceleratorAsync` 工作类本身：官方的线程体不挂护盾（本仓 `:2685` 挂了），实际工作在帮助线程 `0x1800566c0`（359 字节）里，本仓在线程体里做（`:2689`、`:2697` 有两处模式调用）；线程形态的差别（`_beginthreadex` 起帮助线程与本仓的局部 `std::thread`）没有展开。
+- 三类工作类的 `Execute` 与帮助线程适配器里各有一次菜单闸门（`cmpxchg 0x1800c6078`），本仓没有；除命中测试外官方入口把 `is_menu` 恒置 0，不可达。
+- `IsMenuWindow`（官方 `0x180014d50`）有没有副作用没有读；`0x1800025f0`、`0x18006c460` 两个拒绝值的形态没有展开；`elementValueRead`／`setValueReadback` 拒绝对象的键序没有逐字核。
+- `PerformClick` 尾部（`input_hook_win.cc:1281`–`1284`）本仓把「pid 为 0」的那一支也走 `ReplayAction`（类型 3），官方最后一支是 `0x18005f640`（类型 2）；17.7.3 乙第 11 条新增入口之后可以一并回官方，本块先不动。
+- 官方 arm64 件只做运行时对照，没有静态分析（同 17.4.2）。
+- 17.5.3 已记的语言标准、导出键登记顺序、17.4.5 的各项。

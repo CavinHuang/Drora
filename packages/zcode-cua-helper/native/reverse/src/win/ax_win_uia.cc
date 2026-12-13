@@ -1,4 +1,4 @@
-// ax_win_uia.cc —— UIAutomation COM 桥、RAII 元素缓存、Pattern 读写与 UIA 导出实现
+// ax_win_uia.cc —— UIAutomation COM 桥、元素缓存、Pattern 读写与 UIA 导出实现
 
 #include "ax_win_shared.h"
 
@@ -428,7 +428,7 @@ std::string ElementHostKey(DWORD pid, IUIAutomationElement* el) {
 namespace {
 
 // 摘除指定条目（调用方持有 g_element_map_mutex）：摘掉索引后把节点**剪接**进 graveyard，
-// 条目的析构（ComPtr → COM Release）由调用方在解锁之后完成——跨进程 UIA 代理的 Release 可能
+// 条目持有的元素引用由调用方在解锁之后经 ReleaseGraveyard 释放——跨进程 UIA 代理的 Release 可能
 // 触发 RPC，绝不能在持锁期间进行，否则存在锁内重入死锁风险。
 // 迭代器必须按值传递：陈旧摘除路径传入的是 g_element_by_ref 节点内的迭代器对象，而本函数第一句
 // 就会 erase 该节点——若按 const 引用接收，node 随即悬空，后续 splice 即 use-after-free。
@@ -441,10 +441,21 @@ void EraseElementLocked(std::list<ElementCacheEntry>& graveyard,
 
 }  // namespace
 
+void ReleaseGraveyard(std::list<ElementCacheEntry>& graveyard) {
+  // 调用方保证此时不持 g_element_map_mutex。逐条 Release 后把指针置空：之后节点的销毁只做字符串析构，
+  // 不再碰任何 COM 对象。
+  for (auto& entry : graveyard) {
+    if (entry.element) {
+      entry.element->Release();
+      entry.element = nullptr;
+    }
+  }
+  graveyard.clear();
+}
+
 void RegisterElementRef(const std::string& ref, IUIAutomationElement* el) {
   if (ref.empty() || !el) return;
-  // 被驱逐条目先剪接到 graveyard；lock_guard 声明在内层块，保证 return 与正常路径都在
-  // 解锁之后才析构 graveyard（COM Release 不在锁内）。
+  // 被驱逐条目先剪接到 graveyard，解锁后经 ReleaseGraveyard 释放（COM Release 不在锁内）。
   std::list<ElementCacheEntry> graveyard;
   {
     std::lock_guard<std::mutex> lock(g_element_map_mutex);
@@ -455,38 +466,47 @@ void RegisterElementRef(const std::string& ref, IUIAutomationElement* el) {
     }
     ElementCacheEntry entry;
     entry.full_ref = ref;
-    entry.element = ComPtr<IUIAutomationElement>::AddRefed(el);
     g_element_lru.push_back(std::move(entry));
     const auto inserted = std::prev(g_element_lru.end());
     g_element_by_ref[ref] = inserted;
+    // 条目持有一份引用（官方登记时对新节点 AddRef，0x18000c16b）；调用方传入的引用仍归调用方。
+    // 放在两步都可能抛出的容器操作之后，不留无人持有的引用。
+    inserted->element = el;
+    el->AddRef();
   }
+  ReleaseGraveyard(graveyard);
 }
 
 IUIAutomationElement* LookupElementRef(const std::string& ref) {
   // 官方 0x18000c3a0 逐分支对照：严格按完整 ref 字符串精确查哈希表，锁外以
-  // get_CurrentProcessId(&pid) > 0 验活；陈旧条目摘除（锁内剪接、锁外析构）并返回 nullptr。
+  // get_CurrentProcessId(&pid) > 0 验活；陈旧条目摘除（锁内剪接、锁外释放）并返回 nullptr。
   // 绝不剥离 ":generation:<n>"、绝不按宿主键回落、绝不做裸指针全表扫描——否则无代次 ref
   // （W11 验收回归项 readElement/ref-no-generation、winAxElementFromToken/real-rt-ref-no-generation）
   // 或合成 ptr: token 会被错误解析。
   if (ref.empty()) return nullptr;
-  ComPtr<IUIAutomationElement> candidate;
+  IUIAutomationElement* candidate = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_element_map_mutex);
     const auto it = g_element_by_ref.find(ref);
     if (it == g_element_by_ref.end()) return nullptr;
-    candidate = ComPtr<IUIAutomationElement>::AddRefed(it->second->element.Get());
+    // 返回给调用方的是一份独立引用（W11 起的约定，不变）。AddRef 必须在锁内：解锁之后别的线程可能
+    // 摘除并释放这一条，出了锁再 AddRef 就是对已释放的代理调用。
+    it->second->element->AddRef();
+    candidate = it->second->element;
   }
   int pid = 0;
   if (SUCCEEDED(candidate->get_CurrentProcessId(&pid)) && pid > 0) {
-    return candidate.Detach();
+    return candidate;
   }
-  // 验活失败（元素已销毁）：自缓存摘除，COM Release 在解锁后随 graveyard 析构。
+  // 验活失败（元素已销毁）：先还掉为调用方加的那一份，再自缓存摘除；两者都不在锁内。
+  candidate->Release();
   std::list<ElementCacheEntry> graveyard;
   {
     std::lock_guard<std::mutex> lock(g_element_map_mutex);
     const auto it = g_element_by_ref.find(ref);
     if (it != g_element_by_ref.end()) EraseElementLocked(graveyard, it->second);
   }
+  ReleaseGraveyard(graveyard);
   return nullptr;
 }
 
@@ -497,16 +517,6 @@ IUIAutomationElement* ResolveElementByRefString(const std::string& ref) {
   // UIA 树遍历回退导致去掉 :generation:<n> 的 ref 仍被 readElement / winAxElementFromToken 命中，
   // 而官方二进制对无代次 ref 一律返回 null / {ok:false, reason:"token_unknown"}。
   return LookupElementRef(ref);
-}
-
-void ClearElementCache() {
-  // 锁内只做摘链（清索引 + 整表 swap 到局部），全部 ComPtr 的 COM Release 在解锁后随析构进行。
-  std::list<ElementCacheEntry> graveyard;
-  {
-    std::lock_guard<std::mutex> lock(g_element_map_mutex);
-    g_element_by_ref.clear();
-    graveyard.swap(g_element_lru);
-  }
 }
 
 std::optional<RefData> ParseRef(const std::string& refIn) {

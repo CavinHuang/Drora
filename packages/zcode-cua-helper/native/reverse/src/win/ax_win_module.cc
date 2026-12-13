@@ -1,7 +1,7 @@
 // ax_win_module.cc —— 模块初始化状态机、env 清理钩子、97 个 N-API 导出注册表与基础系统探针
 //
 // W11：InitModule 严格按蓝图顺序 ①DPI → ②COM(MTA)/Session 0/线程桌面名/CUIAutomation →
-// ③Integrity → ④RAII 元素缓存（结构见 ax_win_shared.h）→ ⑤env.AddCleanupHook。
+// ③Integrity → ④元素缓存（结构见 ax_win_shared.h）→ ⑤env.AddCleanupHook。
 // 启动结论写入 ax_win_state 的常驻缓存，5 个健康导出与 AX 导出一律只读直返。
 
 #include "ax_win_shared.h"
@@ -257,7 +257,9 @@ Napi::Value ApplicationInfoByAumid(const Napi::CallbackInfo& info) {
 // env 清理钩子（官方仅回收 LL 钩子线程；本仓按 spec B2 做纯防御性扩展，无对外可观测分歧）
 //
 // N-API 在环境所属线程、VM 仍存活时同步调用本钩子——绝非 DllMain，也不在加载器锁内，
-// 因此此处允许 COM Release / CoUninitialize / 线程 join。严禁把这些回收搬进 DllMain。
+// 因此此处允许 COM Release / CoUninitialize / 等线程结束。严禁把这些回收搬进 DllMain。
+// 适用范围（2026-12-13，win 规格 §17.4）：process.exit() 这条路径不运行本钩子，而 Helper 的正常收尾
+// 正是 process.exit(0)；不经本钩子的退出只能靠「进程分离阶段不做 COM Release、不析构可结合线程」保证不崩。
 // ============================================================================
 namespace {
 
@@ -272,14 +274,15 @@ void TeardownGlobalResources() {
   //     必须晚于 [1]（线程以 g_shutting_down 收敛）与 [2]（在途 hold 先行抬键，此时不再有自身注入需要被
   //     钩子识别），且早于任何 COM Release。
   ax_win::ShutdownInputMonitorHooks();
-  // [4][5][6] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
+  // [4][5] 回收线程：Ghost 覆盖窗消息线程 → ProvidedPaste Owner 线程（Owner 匹配时恢复剪贴板）
   ax_win::ShutdownGhostOverlay();
   ax_win::ShutdownProvidedPaste();
-  // [7] 恢复全部在途防抢焦护盾（先 EnableWindow 再 WS_EX_NOACTIVATE，避免残留禁交互/无激活样式）
+  // [6] 恢复全部在途防抢焦护盾（先 EnableWindow 再 WS_EX_NOACTIVATE，避免残留禁交互/无激活样式）
   ax_win::RestoreAllFocusShields();
-  // [8] 清空 RAII 元素缓存（其内部锁内只做摘链，ComPtr 的 Release 在解锁后随析构进行）
-  ax_win::ClearElementCache();
-  // 释放 g_uia：锁内只摘指针，Release 在锁外——跨进程 UIA 代理的 Release 可能触发 RPC，
+  // 这里不清元素缓存（2026-12-13，win 规格 §17.4）：process.exit() 这条路径根本不运行本钩子，指靠在这里
+  // 释放元素引用，等于让显式退出带着满缓存走到 DLL_PROCESS_DETACH、在静态析构里崩溃；官方在退出阶段
+  // 也不释放元素引用（静态析构 0x18009ddc0 不碰元素指针）。缓存里的引用随进程退出丢弃。
+  // [7] 释放 g_uia：锁内只摘指针，Release 在锁外——跨进程 UIA 代理的 Release 可能触发 RPC，
   // 持 g_uia_mutex 期间调用存在锁内重入死锁风险。
   IUIAutomation* uia = nullptr;
   {
@@ -388,7 +391,7 @@ static Napi::Object InitModule(Napi::Env env, Napi::Object exports) {
   //    dwExtraInfo tag 在此一并初始化，晚于 ② 的全部输入面、早于任何导出调用。
   ax_win::InitInputMonitorHooks();
 
-  // ⑤ RAII 元素缓存无需启动期初始化（首次登记时建立，上限 512）。
+  // ⑤ 元素缓存无需启动期初始化（首次登记时建立，上限 512）。
 
   auto reg = [&exports, env](const char* name, Napi::Function::Callback cb) {
     exports.Set(name, Napi::Function::New(env, cb, name));

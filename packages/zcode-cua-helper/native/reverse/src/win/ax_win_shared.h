@@ -44,6 +44,7 @@
 #include <list>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -221,18 +222,28 @@ class ComPtr {
 };
 
 // ============================================================================
-// RAII 元素引用缓存（W11）——状态唯一定义在 ax_win_state.cc，此处仅 extern 声明
+// 元素引用缓存（W11；2026-12-13 所有权回官方，win 规格 §17.4）——状态唯一定义在 ax_win_state.cc，
+// 此处仅声明
 //
-// 原因与依据：W10 的 g_element_map 存裸 IUIAutomationElement*，驱逐时手工 Release、
-// 环境卸载时从不清理（缓存内引用悬挂到进程退出）。官方 4.0.0（0x18000c3a0）以完整 ref 字符串
-// 为唯一查找键做精确哈希查表（无剥离 ":generation:" 回落、无 UIA 树遍历回退、无裸指针扫描），
-// 命中后验活（get_CurrentProcessId > 0），陈旧即摘除；环境卸载经 ClearElementCache 统一回收。
-// 上限 512 与 W10 一致。
+// 查找口径：官方（0x18000c3a0）以完整 ref 字符串为唯一查找键做精确哈希查表（无剥离 ":generation:" 回落、
+// 无 UIA 树遍历回退、无裸指针扫描），命中后验活（get_CurrentProcessId > 0），陈旧即摘除。上限 512 与 W10 一致。
+//
+// 所有权（修复依据，台账 116 第三块）：Helper 的正常收尾是 process.exit(0)，这条路径不运行 env 清理钩子。
+// W11 把条目改成 ComPtr、指靠钩子里的 ClearElementCache() 释放，于是显式退出时缓存原封不动走到
+// DLL_PROCESS_DETACH，g_element_lru 的静态析构在那里逐条对跨进程 UIA 代理调 Release，读空指针崩溃
+// （x64 退出码 0xFFFF7003，arm64 0xC0000005）。官方的节点存裸指针（节点 +0x30），静态析构
+// （0x18009ddc0 → 0x18004e4a0）只销毁字符串、释放节点，不碰元素指针；引用只在摘除（0x18000bcc2）与
+// 同键替换（0x18000c029）两处 Release。所以回官方形态：裸指针加手工 AddRef／Release，只在条目被摘除或
+// 驱逐时、经 ReleaseGraveyard 在锁外释放；缓存里的引用随进程退出丢弃。
 // ============================================================================
 struct ElementCacheEntry {
   std::string full_ref;  // 例：rt:1234:42-7:generation:9（GetRuntimeId 失败时为 ptr:<pid>:<HEX>:generation:<n>）
-  ComPtr<IUIAutomationElement> element;
+  // 裸指针，条目持有一份引用（登记时 AddRef）。整条 Entry 带着 std::string，不可能可平凡析构；
+  // 退出阶段约束（win 规格 §17.4.3）要求的是没有会在进程分离阶段做 COM Release 的成员。
+  IUIAutomationElement* element = nullptr;
 };
+static_assert(std::is_same_v<decltype(ElementCacheEntry::element), IUIAutomationElement*>,
+              "ElementCacheEntry::element 必须是裸指针：进程退出阶段的静态析构不得 Release UIA 代理（win 规格 §17.4）");
 
 extern std::mutex g_element_map_mutex;
 extern std::list<ElementCacheEntry> g_element_lru;
@@ -435,6 +446,7 @@ bool IsUiaReady();
 // 仅是字符串键）。
 std::string ElementHostKey(DWORD pid, IUIAutomationElement* el);
 // 登记完整 ref（含 ":generation:"）；同一 full_ref 重复登记保留首条（与 W10 一致）。
+// 条目持有一份引用（登记时 AddRef）；调用方传入的引用仍归调用方。
 void RegisterElementRef(const std::string& ref, IUIAutomationElement* el);
 // 完整 ref 精确命中并在锁外以 get_CurrentProcessId > 0 验活（陈旧则摘除返回 nullptr），
 // 命中返回已 AddRef 的元素（调用方负责 Release）。
@@ -442,8 +454,9 @@ IUIAutomationElement* LookupElementRef(const std::string& ref);
 // 统一的 ref 解析入口（全工程唯一，对齐官方 0x18000c3a0）：严格按完整 ref 精确查表 + 验活，
 // 不剥离 ":generation:<n>"、不回落宿主键、不做 UIA 树遍历回退，亦绝不做裸指针扫描。
 IUIAutomationElement* ResolveElementByRefString(const std::string& ref);
-// 清空元素缓存（env 清理钩子第 [7] 步；ComPtr 析构释放全部引用）。
-void ClearElementCache();
+// 释放 graveyard 里各条目持有的元素引用并清表。必须在 g_element_map_mutex 之外调用：
+// 跨进程 UIA 代理的 Release 可能触发 RPC，持锁调用存在锁内重入死锁风险。
+void ReleaseGraveyard(std::list<ElementCacheEntry>& graveyard);
 // 仅解析 rt: 形态（保留纯文本校验辅助，供 SelectText 参数形态判定）。
 std::optional<RefData> ParseRef(const std::string& refIn);
 int QueryWindowGeneration(HWND hwnd);

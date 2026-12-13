@@ -34,7 +34,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -211,14 +210,20 @@ std::mutex g_stateMutex;
 std::mutex g_queueMutex;
 std::mutex g_threadMutex;
 
-std::thread g_overlayThread;
+// 覆盖窗线程用 Win32 线程句柄，不用 std::thread（2026-12-13，win 规格 §17.4）。官方把这个线程放在全局
+// std::thread 里（0x1800c6038）且从不 join／detach，所以官方只要启动过覆盖窗线程，进程自退必崩
+// （0xC0000409，静态析构 0x18009de40 调 std::terminate）；process.exit() 不运行 env 清理钩子，
+// 而 Helper 的正常收尾正是 process.exit(0)。本仓的关停等待保留（规格 §12.12），这里只换线程对象的形态。
+HANDLE g_overlayThread = nullptr;
+// 覆盖窗线程 id：关停时判断「是不是在覆盖窗线程自身上被调用」（那时不能等自己）。
+std::atomic<DWORD> g_overlayThreadId{0};
 std::atomic<bool> g_threadLaunched{false};
 std::atomic<bool> g_forceEnabled{false};
 std::atomic<bool> g_multiCursorEnabled{true};
 std::atomic<int64_t> g_displayGeneration{1};
 std::atomic<HWND> g_overlayHwnd{nullptr};
 // 受控回收请求：ShutdownGhostOverlay 置位；UI 线程建窗后与消息循环前检查，保证即使 WM_CLOSE 投递早于
-// 窗口创建（或投递失败）join() 也能确定返回（零 detach 口径下不得存在无法收敛的线程）。
+// 窗口创建（或投递失败）关停时的等待也能确定返回（不得存在无法收敛的线程）。
 std::atomic<bool> g_overlayQuitRequested{false};
 
 std::string g_requestSession;
@@ -1798,25 +1803,38 @@ void OverlayThreadProc() {
 
 void RegisterNativeInputReplayOnce() noexcept;
 
-// 官方 0x18005ee70：有界 100×10ms 启动等待（std::thread 构造异常隔离）
+// CreateThread 的入口：OverlayThreadProc 自己兜住全部异常，这里恒返回 0。
+DWORD WINAPI OverlayThreadTrampoline(LPVOID) {
+  OverlayThreadProc();
+  return 0;
+}
+
+// 官方 0x18005ee70：有界 100×10ms 启动等待（线程创建失败按「未拉起」收尾）
 void EnsureGhostInit() {
   RegisterNativeInputReplayOnce();
   std::lock_guard<std::mutex> lock(g_threadMutex);
   if (g_threadLaunched.load(std::memory_order_acquire)) {
     return;
   }
-  if (g_overlayThread.joinable()) {
-    g_overlayThread.join();
+  if (g_overlayThread != nullptr) {
+    // 上一条线程的句柄还在（它已把 g_threadLaunched 清掉，正在收尾）：等它结束并关句柄，等价于原先的 join。
+    WaitForSingleObject(g_overlayThread, INFINITE);
+    CloseHandle(g_overlayThread);
+    g_overlayThread = nullptr;
   }
   g_overlayQuitRequested.store(false, std::memory_order_release);
   g_overlayHwnd.store(nullptr, std::memory_order_release);
   g_threadLaunched.store(true, std::memory_order_release);
-  try {
-    g_overlayThread = std::thread(OverlayThreadProc);
-  } catch (...) {
+  // 线程 id 由 CreateThread 顺手写出，不另调 GetThreadId：PE 门禁要求常规导入与官方逐函数相等，
+  // 不为一个线程 id 多冒一个导入的险。
+  DWORD threadId = 0;
+  HANDLE thread = CreateThread(nullptr, 0, OverlayThreadTrampoline, nullptr, 0, &threadId);
+  if (thread == nullptr) {
     g_threadLaunched.store(false, std::memory_order_release);
     return;
   }
+  g_overlayThreadId.store(threadId, std::memory_order_release);
+  g_overlayThread = thread;
 
   for (int i = 0; i < 100; ++i) {
     if (g_overlayHwnd.load(std::memory_order_acquire) != nullptr ||
@@ -1943,7 +1961,7 @@ std::string FormatFillHex(DWORD colorRef) {
 
 }  // namespace
 
-// 受控回收（由 ax_win_module.cc TeardownGlobalResources 调用；幂等、未初始化安全、严禁 detach）
+// 受控回收（由 ax_win_module.cc TeardownGlobalResources 调用；幂等、未初始化安全、必须等线程结束）
 // 依据：UI 线程仅运行 GetMessageW/DispatchMessageW，不调用 SendMessage 或 COM，WM_CLOSE -> DestroyWindow -> PostQuitMessage(0) 可确定退出。
 void ShutdownGhostOverlay() {
   std::lock_guard<std::mutex> lock(g_threadMutex);
@@ -1951,8 +1969,14 @@ void ShutdownGhostOverlay() {
   if (HWND hwnd = g_overlayHwnd.load(std::memory_order_acquire)) {
     PostMessageW(hwnd, WM_CLOSE, 0, 0);
   }
-  if (g_overlayThread.joinable() && std::this_thread::get_id() != g_overlayThread.get_id()) {
-    g_overlayThread.join();
+  // 只在「有线程、且不是在覆盖窗线程自身上被调用」时等：不能等自己。那时句柄留着，由下一次
+  // EnsureGhostInit 等它结束并关闭（原先留给 join 的也是这条路）。等待等价于原先的 join。
+  if (g_overlayThread != nullptr &&
+      GetCurrentThreadId() != g_overlayThreadId.load(std::memory_order_acquire)) {
+    WaitForSingleObject(g_overlayThread, INFINITE);
+    CloseHandle(g_overlayThread);
+    g_overlayThread = nullptr;
+    g_overlayThreadId.store(0, std::memory_order_release);
   }
   g_overlayHwnd.store(nullptr, std::memory_order_release);
   g_threadLaunched.store(false, std::memory_order_release);

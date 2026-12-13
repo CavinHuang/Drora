@@ -23,7 +23,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -580,12 +579,17 @@ bool RestoreEntries(const std::vector<PasteEntry>& entries) {
 
 LRESULT CALLBACK ProvidedPasteWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 void ProvidedPasteOwnerThreadEntry(uint64_t generation);
+DWORD WINAPI ProvidedPasteOwnerThreadTrampoline(LPVOID param);
 
 struct OwnerState {
   std::mutex mtx;
   std::condition_variable cv;
   HWND hwnd = nullptr;      // 常驻 Owner 消息窗；线程退出时置空
-  std::thread thread;       // 常驻线程（ShutdownProvidedPaste 回收）
+  // Owner 线程用 CreateThread 创建（官方 0x180007075 同此）；句柄放在这里只为关停时能等它结束（官方不存句柄）。
+  // 不用 std::thread（2026-12-13，win 规格 §17.4）：全局可结合的 std::thread 会在进程退出的静态析构里调
+  // std::terminate，而 process.exit() 不运行 env 清理钩子——Helper 的正常收尾正是 process.exit(0)，
+  // 显式退出因此 0xC0000409。
+  ScopedHandle thread;
   uint64_t generation = 0;  // 每次拉起 +1；线程例程只在本代仍是当前代时回写状态
   bool exited = false;      // 当前代线程已结束（或拉起失败）
 };
@@ -624,14 +628,24 @@ HWND OwnerWindowHandle() {
 bool EnsureOwnerThread(std::chrono::steady_clock::time_point deadline) {
   std::unique_lock<std::mutex> lock(g_owner.mtx);
   if (g_owner.exited) {
-    // 上一实例已结束（或拉起失败）：回收后允许重新拉起。
-    if (g_owner.thread.joinable()) g_owner.thread.join();
+    // 上一实例已结束（或拉起失败）：等它真正结束、关掉句柄后允许重新拉起（等价于原先的 join）。
+    if (g_owner.thread) {
+      WaitForSingleObject(g_owner.thread.Get(), INFINITE);
+      g_owner.thread.Reset();
+    }
     g_owner.exited = false;
     g_owner.hwnd = nullptr;
   }
-  if (!g_owner.thread.joinable()) {
+  if (!g_owner.thread) {
     g_owner.generation++;
-    g_owner.thread = std::thread(ProvidedPasteOwnerThreadEntry, g_owner.generation);
+    g_owner.thread.Reset(CreateThread(
+        nullptr, 0, ProvidedPasteOwnerThreadTrampoline,
+        reinterpret_cast<LPVOID>(static_cast<uintptr_t>(g_owner.generation)), 0, nullptr));
+    if (!g_owner.thread) {
+      // 拉起失败：原先 std::thread 的构造在这里抛 system_error；现在不抛，按「线程已结束」收尾，
+      // 下面的就绪等待立即返回（官方在 CreateThread 失败时同样是等不到就绪事件）。
+      g_owner.exited = true;
+    }
   }
   if (g_owner.hwnd != nullptr) return true;
   // 官方 0x1800070e6：等待窗口就绪（WaitForSingleObject(hReady, 5000)），受调用方的整体预算约束。
@@ -737,6 +751,13 @@ void ProvidedPasteOwnerThreadMain(uint64_t generation) {
     }
   }
   g_owner.cv.notify_all();
+}
+
+// CreateThread 的入口：代次经参数的指针宽度传入。线程体自己兜住全部异常，这里恒返回 0。
+DWORD WINAPI ProvidedPasteOwnerThreadTrampoline(LPVOID param) {
+  ProvidedPasteOwnerThreadEntry(
+      static_cast<uint64_t>(reinterpret_cast<uintptr_t>(param)));
+  return 0;
 }
 
 void ProvidedPasteOwnerThreadEntry(uint64_t generation) {
@@ -1298,7 +1319,7 @@ void ShutdownProvidedPaste() {
   // 2) 回收常驻线程：WM_CLOSE → DefWindowProc 销毁窗口 → WM_DESTROY → PostQuitMessage → 消息循环退出。
   //    窗口归属 Owner 线程，必须经消息投递销毁，禁止跨线程 DestroyWindow。
   HWND closeTarget = nullptr;
-  std::thread ownerThread;
+  ScopedHandle ownerThread;
   uint64_t generation = 0;
   {
     std::lock_guard<std::mutex> lock(g_owner.mtx);
@@ -1307,10 +1328,11 @@ void ShutdownProvidedPaste() {
     generation = g_owner.generation;
   }
   if (closeTarget != nullptr) PostMessageW(closeTarget, WM_CLOSE, 0, 0);
-  if (ownerThread.joinable()) {
+  if (ownerThread) {
     if (t_isPasteOwnerThread) {
-      // 清理钩子运行在 JS 线程，正常不会走到；若确在 Owner 线程上被调用则只能 detach（不能 join 自身）。
-      ownerThread.detach();
+      // 清理钩子运行在 JS 线程，正常不会走到；若确在 Owner 线程上被调用则不能等自己：只关句柄
+      // （等价于原先的 detach；关闭句柄不影响线程继续运行）。
+      ownerThread.Reset();
     } else {
       bool exited = false;
       {
@@ -1319,11 +1341,12 @@ void ShutdownProvidedPaste() {
                                      []() { return g_owner.exited; });
       }
       if (exited) {
-        ownerThread.join();
+        // 它已置出退出标志，等它真正结束随即返回（等价于原先的 join）。
+        WaitForSingleObject(ownerThread.Get(), INFINITE);
       } else {
-        // Owner 线程被外部进程的剪贴板调用长期阻塞（极端情形）：detach 以免销毁可结合线程触发
-        // std::terminate；线程随后自行退出，且因代次不匹配不会回写全局状态。
-        ownerThread.detach();
+        // Owner 线程被外部进程的剪贴板调用长期阻塞（极端情形）：只关句柄、不等待；线程随后自行退出，
+        // 且因代次不匹配不会回写全局状态。
+        ownerThread.Reset();
         std::lock_guard<std::mutex> lock(g_owner.mtx);
         if (g_owner.generation == generation) g_owner.hwnd = nullptr;
       }

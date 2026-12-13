@@ -1,6 +1,6 @@
 // ax_win_state.cc —— 全局唯一状态定义、动态 DLL 加载封装与公共基础工具
 //
-// W11 起本 TU 同时承载启动态基础纯函数（会话/桌面/完整性/锁屏/DPI）与 RAII 元素缓存的状态定义；
+// W11 起本 TU 同时承载启动态基础纯函数（会话/桌面/完整性/锁屏/DPI）与元素缓存的状态定义；
 // 启动态写入方只有 InitModule（ax_win_module.cc）与 env 清理钩子，导出一律只读直返。
 
 #include "ax_win_shared.h"
@@ -65,7 +65,7 @@ std::atomic<uint64_t> g_input_counter_other_injected{0};
 std::atomic<uint64_t> g_input_counter_unmarked{0};
 std::atomic<uint64_t> g_input_counter_truncated_tag{0};
 
-// —— RAII 元素缓存（定义见 ax_win_shared.h 的 ElementCacheEntry 说明） ——
+// —— 元素缓存（定义见 ax_win_shared.h 的 ElementCacheEntry 说明） ——
 std::mutex g_element_map_mutex;
 std::list<ElementCacheEntry> g_element_lru;
 std::unordered_map<std::string, std::list<ElementCacheEntry>::iterator> g_element_by_ref;

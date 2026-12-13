@@ -125,6 +125,26 @@ win32 侧源码现已退役历史单文件补丁链，拆分为 `src/win/` 下�
 - **挂死根因修复**:ShellExecuteExW 对无效 AUMID 同步弹 shell UI 阻塞(改
   ApplicationActivationManager);Sleep((uint32)-1) 长眠(负 duration 先判 false)。
 
+## 退出状态矩阵(2026-12-13,台账 116 第三块)
+
+`probe-win-exit-states.mjs`:Helper 的正常收尾是 `process.exit(0)`,这条路径不运行
+env 清理钩子。探针让插件的某个状态留在进程里(元素缓存非空 / ProvidedPaste 接管未收尾 /
+Ghost 覆盖窗线程在跑),再显式退出或让事件循环自然走完,一进程一格,共 16 格
+(8 种状态 × 2 种退出方式),**要求退出码全部为 0**。状态没有真正到达的格子记
+`invalid`(不算通过,整轮退出码 2),超时记 `hang`,状态到达而退出码非 0 记 `crash`。
+带 `--compare-with <官方.node>` 时先以只记录的方式跑参照件:官方自己「启动过 Ghost
+覆盖窗线程后进程退出必 `0xC0000409`」,不要求参照件为 0。
+
+```
+node probe-win-exit-states.mjs --addon <ax_native.node> [--compare-with <官方.node>] \
+     [--only load,windows,atpoint,ghostinit,ghost,ghosthide,paste,all] [--record-only] \
+     [--electron <exe>] [--out report.json] [--reports-dir <dir>]
+```
+
+判定逻辑(状态是否到达、单格结局、整轮结论)的用例在 `test/s2c-exit-states-probe.node-test.mjs`;
+源码写法的用例在 `test/s2c-exit-safety.node-test.mjs`。口径见
+`specs/win32-cua-4.0.0-native-alignment.md` §17.4。
+
 ## 还原边界(如实声明)
 
 - `src/win/` 多 TU 工程（W10 起取代历史单文件实现并退役旧单文件生成器）是**语义对齐实现**:结构、97 导出面、参数契约、系统调用路径

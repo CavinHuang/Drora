@@ -456,6 +456,14 @@ jobs:
         if: "!matrix.cross"
         run: node packages/zcode-cua-helper/tools/e2e-fork-win.cjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --ghost-flags
         shell: cmd
+      - name: Exit-state matrix (8 states x explicit/natural exit)
+        # S2a-丙 第一项（台账 116 第三块，win 规格 §17.4.6 第 5 条）：Helper 的正常收尾是 process.exit(0)，
+        # 这条路径不运行 env 清理钩子。让「元素缓存非空／ProvidedPaste 接管未收尾／Ghost 覆盖窗线程在跑」
+        # 留在进程里再退出，16 格的退出码必须全部为 0；状态没有到达的格子记 invalid，同样让这一步失败。
+        # 需要 runner 的交互桌面（覆盖窗、UIA）；arm64 件在 x64 runner 上跑不了，所以只在 x64 跑。
+        if: "!matrix.cross"
+        run: node packages/zcode-cua-helper/native/reverse/probe-win-exit-states.mjs --addon packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/ax_native_win.node --out packages/zcode-cua-helper/native/reverse/out/${{ matrix.arch }}/Release/exit-states.json
+        shell: cmd
       - name: Rebuilt addon artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:

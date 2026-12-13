@@ -1763,7 +1763,7 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
    - **验证之中修掉的两处探针缺陷**（都是探针的错，不是件的）：第 2 版把 `ghosthide` 两格「收尾时光标已收起」当成没有到达（官方与被测件同样中招），修成第 3 版（提交 `fe6863e10`）后整套重跑。首提在没有给宿主时退到启动探针的那个进程，而 CI 那一步用普通 node 启动——插件按 Electron 的 ABI 编译、普通 node 加载不了，照首提的写法 16 格都会是 invalid；更正为 17.4.4 第 2 条的顺序（提交 `fe23a5f6f`），并按 CI 的原始命令形态（普通 node 驱动、相对路径、不带 `--electron`，布局与 runner 相同）在同一个交互会话里彩排：探针退出码 0、PASS、逐格读数与 x64 腿相同，宿主解析到仓库根的 `node_modules\electron\dist\electron.exe`。
 3. **产物**：更正后的现编件两架构 0 Warning／0 Error；PE 门禁 `--strict` 23／23、`--stage=align-4.2.0` **37／37**、CI 入库轨的形态 21／21，对官方的导入差集为空（留档 `out/cua-native-alignment/e2e-evidence/S2a/pe-s2a-d2/`）。首稿的 `s2a-d1` 件就是在这里转红的（36／37，17.4.3 第 4 条）。修复后件的导入表相对批次 `s2a-b2` 逐 DLL 没有差；`GetExitCodeThread`、`WaitForSingleObjectEx` 各 1 处引用，与官方、b2 相同。
 4. **批次**（r124，提交 `fe23a5f6f`，被测件 `s2a-d2`；原始文件与读数在 `…/cua-repin-420/win11-r124/`，索引是其中的 `README.md`）：只读套件两架构 **52 MATCH／0 DIFF／0 SKIP**；输入×输出矩阵两架构 **123 格、结构差异 0**（官方与现编件的原始报告逐字节相同）；fork E2E **8／8**；接口门禁两架构「导出面 97 项（预期 97）一致」；用例在三种宿主 × 两种 TEMP 上数字相同——默认 TEMP 17 个文件 153 过／1 败／6 跳过、短路径 7 个文件 85／1／6（比 r123 各多 2 个文件、19 条，多的正是两个新用例，全过；那 1 败是 `restored-smoke` 缺 `zod`，从 r123 起每批相同的暂存环境限制，没有修绿）；针对性探针对本批现编件两腿 **36／36**（r123 对 `s2a-b2` 是 35／36，转绿的正是「探针进程退出码是 0」）；两腿的退出矩阵都是 PASS，报告里的探针文件哈希等于提交里那一份。
-5. **CI**：x64 的 `addon-parity` 作业加一步运行时退出矩阵，对照官方 x64 件判定（arm64 件在 x64 runner 上跑不了，不加）；命令形态已在第 2 条彩排。推送后的结果另记。
+5. **CI**：x64 的 `addon-parity` 作业加一步运行时退出矩阵，对照官方 x64 件判定（arm64 件在 x64 runner 上跑不了，不加）；命令形态已在第 2 条彩排。结果（2026-12-13 补记）：推送的 `db91f403d` 的运行 `49068419871` 是 8／9——`CUA smoke + helper bundle (ubuntu)` 死在 `Install dependencies` 一步，pnpm 报 `ERR_PNPM_ENOENT`（把 `node_modules/tsup/node_modules/` 下的临时目录改名成 `esbuild` 时找不到文件），发生在任何构建之前；x64 作业（含 `Exit-state matrix (8 states x explicit/natural exit, vs official)` 一步）与其余 7 个作业通过。没有自行重跑，也没有进一步归因；之后提交 `02ee817b2` 的运行 `49079190760`（含本块的代码）9／9 全绿，同一作业通过。
 
 ### 17.5 S2a-丙 第二块：导出函数名与三处小差异回官方（2026-12-13 施工；分歧台账 116 第四块）
 
@@ -1822,4 +1822,91 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
      - 卸载清理探针：两腿的 process 口径都是 **PASS**（官方、本方各 20 轮，0 崩 0 挂起），worker 口径都是 **ALIGNED**（各 20 轮，0 崩 0 挂起 0 无结果）——与第三块的结果相同。
      - 针对性探针（`r125-probe.mjs`，在 r124 的四项之外多出导出函数形态、写值上限两段；三个件各一个进程）：对本批现编件两腿都是 **65／65**（r124 对 `s2a-d2` 是 36 项；多出的 29 项是导出函数形态 4 项、写值上限 25 项），六个探针进程的退出码都是 0，报告里的被测件 sha256 等于现编件清单。上一批的现编件 `s2a-d2` 与官方恰好只差两项——导出函数形态（97 个函数都带名字）、写值上限逐例。
      - 写值上限的逐例读数（官方／`s2a-d2`／`s2a-d3`；括号里是靶窗进程自己报的文本长度，两腿相同）：3 万个 3 字节字符（90000 字节／30000 个 UTF-16 单元）拒绝（0）／写入（30000）／拒绝（0）；65536 个 ASCII 字符三方都写（65536）；65537 个 ASCII 字符三方都拒（0）；21845 个 3 字节字符（65535 字节）三方都写（21845）；再加 1 个 ASCII 字符正好 65536 字节，三方都写（21846）；再加 2 个（65537 字节／21847 单元）拒绝／写入（21847）／拒绝；16384 个 4 字节字符（65536 字节／32768 单元）三方都写（32768）；16385 个（65540 字节／32770 单元）拒绝／写入（32770）／拒绝。官方的分界线正好在 65536 字节，`s2a-d3` 与官方逐例相同；`s2a-d2` 的分界线在 65536 个 UTF-16 单元。
-4. **CI**：推送后看 x64 作业的接口门禁与退出矩阵两步。结果另记。
+4. **CI**（2026-12-13 补记）：提交 `02ee817b2` 的运行 `49079190760` 9／9 全绿；x64 的 `Win32 addon rebuild + parity` 作业里接口门禁（`Native addon interface gate (97 exports)`）与退出矩阵（`Exit-state matrix (8 states x explicit/natural exit, vs official)`）两步都通过。
+
+### 17.6 S2a-丙 第三块：变更序号的计入时机回官方（2026-12-13 施工；分歧台账 116 第五块）
+
+#### 17.6.1 官方 4.2.0 x64 的事实，以及对 17.5.3 的更正
+
+对象与 17.5.1 是同一份官方 4.2.0 x64 件（与 4.0.0 的件代码相同，17.5.3）。地址与反汇编片段见 `out/cua-native-alignment/s2a-prep/findings-s2e.md` 第 4、9、11 节（不入库）；函数范围按异常目录的函数表查（工具 `s2a-prep/tools-s2e/pe-pdata.py`）。
+
+| 主题 | 地址 | 事实 |
+| --- | --- | --- |
+| 计数器 | `0x1800c6138` | `.data` 里按零填充加载的 64 位全局量（在节的原始数据之外），没有构造代码，初值 0。全件对它的代码引用只有四处：`__security_init_cookie` 把它的地址混进安全 cookie（`0x18000162c`，不是初始化）；读 `0x18001c714`（点击关联门控，拿证明里的序号加 1 与它比）；读 `0x18002c32e`（转成 double，放进 `windowsOperationScene` 的返回对象）；写 `0x180050b9d`。除此之外没有任何指令写它，工作线程里也没有；按 8 字节地址与 4 字节 RVA 在全件里搜，也没有存着它的地址的数据。 |
+| 变更型蹦床 | `0x180050b70`–`0x180050bd3` | `0x180050b82` 造出 `CallbackInfo`；`0x180050b9c`–`0x180050b9d` 是 `lock inc qword ptr [0x1800c6138]`；`0x180050bb1` 才 `call rax` 去调真正的回调。加 1 发生在 JS 线程上，先于回调里的一切（门禁、参数校验）。 |
+| 登记 | 辅助函数 `0x180049080`，`0x1800490dc` | 初始化函数经它登记 28 个导出（全件调用 28 处，名单留档 `s2a-prep/xrefs/s2e-reg-28.txt`）；它造函数值时写的蹦床就是 `0x180050b70`。 |
+
+28 个导出：postMessageClickAsync、postMessageCharAsync、postMessageKeyAsync、postMessageScrollAsync、postMessageDragAsync、invokeAcceleratorAsync、setValueReadbackAsync、hitTestInvokeAtPointAsync、elementPatternCallAsync、performAction、setValue、setFocused、selectText、scrollElement、clickAtPointAsync、clickAtPoint、moveTo、scrollAt、drag、mouseDown、mouseUp、typeTextGlobal、typeTextGlobalAsync、pressKeyGlobal、keyDownGlobal、keyUpGlobal、holdKeyGlobal、holdKeyGlobalAsync。
+
+**口径**：这 28 个导出每次调用加 1，不看结果——门禁未就绪、参数非法、动作失败、异步任务还没开始跑，都照计，一次调用只计一次；其余 69 个导出与所有工作线程都不碰计数器。
+
+读它的两处决定了这个序号对外可见。`windowsOperationScene` 把它当数字返回；Helper 的 `associateWindowsMenu` 与 `advanceWindowsMenuAssociation` 要求「后一次取的场景正好比前一次多 1」、`revalidateWindowsMenuFacts` 要求「当前值等于证明里的值」（`packages/zcode-cua-helper/src/lib/windows-operation-association.ts`，还原自官方）。`clickAtPoint` 的关联门控要求它等于「证明里的序号加 1」（§11）。
+
+**对 17.5.3 的更正**（原文保留不动）：
+
+| 17.5.3 的原记法 | 重读结论 |
+| --- | --- |
+| 成功后的叠加层回放「官方按『会话串 → hwnd → pid → 都没有』分派，两个工作类都有，本仓没有」——写在「`hitTestInvokeAtPointAsync` 与 `invokeAcceleratorAsync` 两条工作类路径」那一条里 | **成员记错了。** 官方有回放的工作类是命中测试与 `elementPatternCallAsync` 两个，快捷键那个没有。把全件对三个回放函数（`0x18005fd70`、`0x18005f8e0`、`0x18005f640`）的调用点逐个按函数表归并，只有四处：`PerformClick` 尾部（`0x18001c34f`–`0x18001c38f`，本仓已对）；命中测试工作类（`0x18002ff3c`–`0x18002ff75`）；`elementPatternCallAsync` 的工作类（函数 `0x180031240`–`0x1800317a6`，回放在 `0x1800316f7`、`0x180031712`、`0x180031719`，另有 funclet `0x180031193` 里的 `0x180031210`、`0x180031217`）；Ghost 模块里的函数 `0x180060ed0`–`0x180061247`（`0x18006113c`），是哪个导出还没有读。认 `0x180031240` 那个函数是 `elementPatternCallAsync` 的依据：同一函数里有 `invoke_double` 的串比较（`0x18003142f`）、双次调用之间 40ms 的等待（`0x1800314f0`–`0x18003153d`）、带取消标志的两个护卫构造（`0x180031493`、`0x1800314a7`）。`invokeAcceleratorAsync` 的工作类（线程体 `0x18004b4a0`–`0x18004b7f5`）里没有回放。`elementPatternCallAsync` 那一条路没有「hwnd 非空」的一支（传给回放函数的 hwnd 恒为 0）。 |
+
+#### 17.6.2 本仓现状与差别
+
+`MarkMutation()`（`ax_win_state.cc`）就是那个加 1。本仓 28 个导出里（读数留档 `s2a-prep/xrefs/s2e-ours-mark-28.txt`）：
+
+- `input_hook_win.cc` 的 19 个与官方相同：入口第一句（门禁之前）`MarkMutation();`，函数里没有第二处。
+- `ax_win_uia.cc` 的 9 个不同：入口不计，改成事后、按成败计。
+
+| 导出 | 现在在哪计（`ax_win_uia.cc`） | 与官方的差别 |
+| --- | --- | --- |
+| `performAction` | 动作成功之后（`:986`） | 失败、参数非法、元素无效、门禁未就绪的调用都不计 |
+| `setValue` | 写成功之后（`:1007`） | 同上 |
+| `setFocused` | 落焦成功之后（`:1084`、`:1099`）；物理点击回退的那一支成功时也不计 | 同上 |
+| `selectText` | 选中成功之后（`:1061`） | 同上 |
+| `scrollElement` | 滚动成功之后（`:1213`） | 同上 |
+| `elementPatternCallAsync` | 工作线程里、每次模式调用之前（`:2330`，双次调用就是两次）；看门狗超时另计一次（`:2345`） | 入口不计；计在工作线程上，晚于调用返回；一次调用可以计两次 |
+| `setValueReadbackAsync` | 工作线程里写成功之后（`:2163`）、`WM_SETTEXT` 回退写成功之后（`:2093`）；看门狗超时另计一次（`:2188`） | 同上 |
+| `hitTestInvokeAtPointAsync` | 工作线程里取到模式并调用之后（`:2581`，不论调用成败）；看门狗超时另计一次（`:2592`） | 同上 |
+| `invokeAcceleratorAsync` | 工作线程里调用之后（`:2717`）；看门狗超时另计一次（`:2732`） | 同上 |
+
+第 10 处：`clipboard_win.cc:364`，写剪贴板的工作类在写入成功之后 `MarkMutation()`，注释说「官方二进制此路径不递增任何序号；该序号仅供后续写变更检测使用，无对外可观测差异」。前半句对（官方的 28 个里没有剪贴板导出），后半句不对——17.6.1 的两个读处都读它。
+
+另有三处注释与官方不符，随本块改正：`ax_win_uia.cc:902`「Pattern 缺失或调用失败一律返回 action_failed，成功时登记 MarkMutation」；`ax_win_uia.cc:2326`–`2328`「官方 0x18003154f..0x180031625：实际派发 Pattern 调用前先置 possibly_sent 并登记 MarkMutation」（前半句对：`0x18003154f` 把结果码置 1；后半句不对：官方全件只有蹦床那一处写入）；`clipboard_win.cc:363`。
+
+#### 17.6.3 本块的改动
+
+1. **9 个导出的入口加 1。** `ax_win_uia.cc` 的 `performAction`、`setValue`、`setFocused`、`selectText`、`scrollElement`、`elementPatternCallAsync`、`setValueReadbackAsync`、`hitTestInvokeAtPointAsync`、`invokeAcceleratorAsync` 都在 `Napi::Env env = info.Env();` 之后、门禁之前加一句 `MarkMutation();`，与 `input_hook_win.cc` 的 19 个同一写法。
+2. **删去 15 处事后计入**：17.6.2 表里的 `:986`、`:1007`、`:1084`、`:1099`、`:1061`、`:1213`、`:2093`、`:2163`、`:2188`、`:2330`、`:2345`、`:2581`、`:2592`、`:2717`、`:2732`。
+3. **写剪贴板不再计入**：删 `clipboard_win.cc:364`。
+4. **三处注释改正**（17.6.2 末段）。
+5. **不动的**：`MarkMutation()` 的定义与返回值；`input_hook_win.cc` 的 19 处；`ax_win_state.cc` 的 `SendTaggedInput`（`:303`）与 `SetTaggedCursorPos`（`:309`）里各一处——这两个函数除声明与定义外没有引用（死代码），官方全件没有第二处写入，它们不是官方形态；本块不删，用例钉住「没有调用方」。
+
+行为变化（JS 可见）：
+
+- 这 9 个导出在门禁未就绪、参数非法、动作失败时，变更序号也加 1；`setFocused` 的物理点击回退那一支成功时也加 1。
+- 4 个异步导出在调用返回的那一刻序号已经加 1（原先要等工作线程跑到那一步）；看门狗超时不再多加一次。
+- 写剪贴板不再动这个序号。
+- 按两边的代码推得（本块不做端到端验证）：菜单操作关联在前一次取场景与投递之间夹了一次失败的调用时，现在与官方一样判 `competing_input`；`clickAtPoint` 的关联门控同理。
+
+#### 17.6.4 回归用例与验收计划
+
+1. **源码口径** `test/s2e-mutation-sequence.node-test.mjs`（钉文字，证明不了产物），加进 Helper 包 `test` 脚本的 `node --test` 清单：
+   - 名单取自登记表：从 `ax_win_module.cc` 解析 `reg("名字", ax_win::函数)`，17.6.1 的 28 个导出名都在表里。
+   - 这 28 个函数都以 `Napi::Env env = info.Env();` 加 `MarkMutation();` 开头（在第一条 `if` 之前），函数体里 `MarkMutation(` 恰好出现一次。
+   - `src/win` 里 `MarkMutation(` 的出现位置只有三类：28 个入口、`ax_win_state.cc` 里的定义、`SendTaggedInput` 与 `SetTaggedCursorPos` 里各一处；且这两个函数除声明与定义外没有引用。
+   - `clipboard_win.cc` 里没有 `MarkMutation`。
+   - 每一条都做变异检查：去掉一个入口的计入、把它挪到门禁之后、在工作类或剪贴板里加回一处、给不在名单里的导出加一处、从登记表里拿掉一个名字、入口计两次、把入口那句改成注释、在别处引用这两个函数之一——用例都必须失败。
+2. **运行时**（虚拟机；批次 r126 的针对性探针 `r126-probe.mjs`，在 r125-probe 上多一段 `mutationSequence`）：腿是交互会话的 x64 与 arm64、Session 0 的 x64 与 arm64；三个件各一个进程——官方 4.2.0、上一批现编件 `s2a-d3`（修复前）、本批现编件 `s2a-d4`（修复后）。读数用 `windowsOperationScene(靶窗, 靶窗).mutation_sequence`，靶窗是 r125 的写值靶窗（`r125-editbox.ps1`）与 charmap。每一例记调用前、调用刚返回时、异步的等它结算之后三个读数与返回值。
+   - 门禁未就绪（Session 0）：9 个导出各调一次，期望返回门禁结果。
+   - 参数非法、同步返回：类型错（`illegal_argument` 或 TypeError）、`elementPatternCallAsync(0n, 0, …)`、`setValueReadbackAsync(0n, 0, …)`、`hitTestInvokeAtPointAsync(0, 0, …)`、`invokeAcceleratorAsync(0, 0, …)`。
+   - 元素无效或动作失败（交互会话）：五个同步导出传无效 ref；`performAction` 对编辑框（没有 Invoke）与静态文本；`setValue`、`selectText` 对静态文本；两个按窗口的异步导出传 pid 不符的窗口、传靶窗里没有的和弦。
+   - 成功（对照）：`setValue`、`selectText`、`setFocused`、`scrollElement` 对编辑框；`elementPatternCallAsync`、`setValueReadbackAsync`（元素指针经 `winAxElementFromToken` 取，用完 `winAxElementRelease`）；命中测试三例（r125-probe 已有的直接命中与两个回退）；`clickAtPoint` 一例（`input_hook_win.cc` 那 19 个的对照）。
+   - 写剪贴板：`writeClipboardText` 与 `writeClipboardTextAsync` 各一次。写之前读剪贴板现有的格式，只有空或纯文本才跑，跑完还原；否则这一例记跳过并计进覆盖缺口。
+   - 判定：修复后的件与官方逐例的三个读数、返回值都相同才算过；「门禁未就绪」「参数非法」「元素无效或动作失败」「写剪贴板」四组里修复前必须至少各有一例与官方不同（否则这一段没有显示出修复前后的差别，判失败）；「成功」一组三个件必须全同。状态没到达（靶窗没起来、场景读不出来）记 `invalid`，不算通过。
+3. **产物**：现编批次 `s2a-d4`，PE 门禁三轨与对官方的导入差集照前几块的做法；提交后检查（黄金对照、typecheck、lint、`verify:pre-push`、`test:engineering`）对 post36。
+4. **独立复核**之后才推送；CI 另记。
+
+#### 17.6.5 记录下来、不在本块处理的
+
+- 官方 arm64 件只做运行时对照，没有静态分析（同 17.4.2）。
+- 看门狗超时那一次计入的差异触发不了（要让模式调用卡住 4 秒），只有源码口径。
+- `SendTaggedInput` 与 `SetTaggedCursorPos` 的死代码（删不删）。
+- 17.5.3 已记的命中测试与 `elementPatternCallAsync` 两条工作类路径的其余差异（含成功后的回放）、Ghost 模块里 `0x180060ed0` 那一处回放，归第六块。

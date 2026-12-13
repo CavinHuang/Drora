@@ -1941,6 +1941,11 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
      读法是「调用返回时加了几／结算后加了几」，同一种会话的两腿读数相同。修复后与官方逐例相同，就是 17.6.1 的口径；修复前与官方不同的用例，交互会话两腿各 28 例、Session 0 两腿各 20 例，17.6.4 点名的四组（门禁未就绪、非法实参、失败、写剪贴板）都各有与官方不同的用例，对照两例三方相同。十二个进程都是：这一段没有 error、没有跳过的用例，两次空读相等，靶窗只在收尾时被探针结束，收尾残留 0。写剪贴板一例的六个交互会话进程都是写之前读到 6 个原生格式、写进去了、按字节放回、回读比对通过（做法与比对的判据见下面更正表的倒数第三行；实测的依据在批次 r126 的 README）。
 4. **提交后检查 post37**（`out/cua-repin-420/plugins-420/unify/post37/`，对 post36；HEAD `39f1ffb27`，工作区干净）：黄金对照 rc 0——SAME 19124、DIFF 474、UPSTREAM-ONLY 6、DRORA-ONLY 8000，对上一轮新出现的非等价项 1 条，就是新加的回归用例 `packages/zcode-cua-helper/test/s2e-mutation-sequence.node-test.mjs`（DRORA-ONLY），消失的 0 条、类别变化的 0 条；`pnpm typecheck` rc 0；`pnpm lint` rc 0（693 条告警、0 条错误，与上一轮相同）；`verify:pre-push` rc 0；`pnpm test:engineering`（显式全量）rc 0——180 个文件通过、3 个跳过（共 183），1182 条通过、25 条跳过（共 1207），失败文件集合与上一轮相同。
 
+5. **推送后的 CI**（2026-12-13 补记；留档 `out/cua-repin-420/plugins-420/unify/ci-runs-2597f6f3f/`，不入库）：六个提交 21:13:41 推送，提交 `2597f6f3f` 的运行 `49113989287` 是 **8／9，没有全绿**。红的是 `Win32 addon rebuild + parity (x64)` 的第 15 步（`Helper runtime unit + W3 delivery machinery regressions`）：`node --test` 338 条里过 327、败 2、跳过 9，败的两条是本块新加的 `test/s2e-mutation-sequence.node-test.mjs` 的 `S2e-2`（`5 !== 1`）与 `S2e-3`（入口清单为空）。
+   - **原因是用例自己的错**：`functionDefinitions` 用 `"\n}\n"` 找函数体的结尾，GitHub 的 Windows runner 检出时行尾是 CRLF（`.gitattributes` 没有给 `native/reverse/src/**` 定 `eol`），结尾找不到（`close` 是 −1），函数体一直取到文件末尾（所以 `MarkMutation(` 数出 5 个），入口的区间判断全部不成立（所以入口清单是空的）。macOS 上与虚拟机批次里源码是 LF，所以 5 条全过。本地复现（`ci-runs-2597f6f3f/crlf-diagnosis/`）：LF 5／5；CRLF 3／5，两条失败的报错文字与 CI 日志相同。
+   - 第 15 步之前的都过了：现编 0 Warning／0 Error（MSVC 14.44.35207、Windows SDK 10.0.26100.0、`NAPI_VERSION=7`）、PE 门禁（现编轨 `align-4.2.0` 35／35、入库轨 `--strict` 21／21）、两个门禁自检、接口门禁。第 16–22 步被跳过，所以**这一版源码在 CI 上的只读套件、输入×输出矩阵、fork E2E 与退出矩阵没有结果**。其余 4 个 CUA 作业与 4 个非 CUA 作业都是 success。
+   - **修法**：用例读入源码时把行尾归一成 LF（`winSources()` 一处）。在仓库外的副本上验证：CRLF 源码加改后的用例 5／5，LF 不变；变异 15／15 仍抓住，修复前与对照的结论不变。修复的提交、它的验证、复核、推送与 CI 结果另记（分歧台账 116）。
+
 **对 17.6.4 验收计划的更正**（原文保留不动；下面是施工与验证之中定下来的实际做法）：
 
 | 17.6.4 的原计划 | 实际做法与原因 |

@@ -1,6 +1,7 @@
 // probe-win-exit-states.mjs（退出状态矩阵探针，win 规格 §17.4.4 第 2 条、台账 116 第三块）的判定逻辑用例。
-// 探针本身只能在 Windows 上对着真插件跑；这里用构造的子进程报告把它「怎么判一格的结局、怎么判整轮」
-// 的分支钉住——尤其是「状态没有真正到达的格子永远不算通过」这一条，它松了整份矩阵就是假绿。
+// 探针本身只能在 Windows 上对着真插件跑；这里用构造的子进程报告把它「怎么判一格的结局、怎么对照参照件、怎么判整轮」
+// 的分支钉住——尤其是「状态没有真正到达的格子永远不算通过」「参照件也崩才抵得掉本仓的崩、且退出码要相同」这两条，
+// 它们松了整份矩阵就是假绿。
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -13,6 +14,7 @@ import {
   expandState,
   judgeReached,
   parseCliArgs,
+  relateCells,
 } from "../native/reverse/probe-win-exit-states.mjs";
 
 const SHA = "a".repeat(64);
@@ -238,8 +240,145 @@ test("S2c-P5 整轮的判定：全 ok 才 PASS；有 crash／hang 是 FAIL；有
     decideVerdict({ ok: 0, crash: 0, hang: 0, invalid: 0 }, { recordOnly: false }).exitCode,
     2,
   );
-  // record-only（跑修复前的件、官方参照）：崩溃只记录；invalid 仍然退出码 2。
+  // record-only（跑修复前的件）：崩溃只记录；invalid 仍然退出码 2。
   assert.equal(decideVerdict(oneCrash, { recordOnly: true }).exitCode, 0);
   assert.match(decideVerdict(oneCrash, { recordOnly: true }).text, /^RECORD-ONLY/);
   assert.equal(decideVerdict(oneInvalid, { recordOnly: true }).exitCode, 2);
+});
+
+test("S2c-P6 对照参照件：本仓崩的格，只有参照件同格也崩且退出码相同才不计失败", () => {
+  const ok = (name) => ({ name, status: "ok", exitCode: 0, signal: null });
+  const crash = (name, exitCode) => ({ name, status: "crash", exitCode, signal: null });
+  const sig = (name, signal) => ({ name, status: "crash", exitCode: null, signal });
+  const G = -1073740791; // 0xC0000409
+
+  // 同一格、同一退出码：same。
+  assert.deepEqual(
+    relateCells(
+      [ok("atpoint-exit"), crash("ghost-exit", G)],
+      [ok("atpoint-exit"), crash("ghost-exit", G)],
+    ),
+    [null, "same"],
+  );
+  // 参照件这一格不崩：worse。
+  assert.deepEqual(relateCells([crash("atpoint-exit", -36861)], [ok("atpoint-exit")]), ["worse"]);
+  // 参照件也崩、但退出码不同：worse——对齐的要求是相同，不是「都崩就行」。
+  assert.deepEqual(
+    relateCells([crash("atpoint-exit", -36861)], [crash("atpoint-exit", -1073741819)]),
+    ["worse"],
+  );
+  // 参照件这一格是 invalid、hang、根本没有这一格、或者没有参照件：都不能拿来抵——退出码（信号）相同也不能。
+  assert.deepEqual(
+    relateCells(
+      [crash("ghost-exit", G)],
+      [{ name: "ghost-exit", status: "invalid", exitCode: G, signal: null }],
+    ),
+    ["worse"],
+  );
+  assert.deepEqual(
+    relateCells(
+      [sig("ghost-exit", "SIGTERM")],
+      [{ name: "ghost-exit", status: "hang", exitCode: null, signal: "SIGTERM" }],
+    ),
+    ["worse"],
+  );
+  assert.deepEqual(relateCells([crash("ghost-exit", G)], []), ["worse"]);
+  assert.deepEqual(relateCells([crash("ghost-exit", G)], null), ["worse"]);
+  // 被信号终止的格：信号相同才算 same。
+  assert.deepEqual(relateCells([sig("load-exit", "SIGSEGV")], [sig("load-exit", "SIGSEGV")]), [
+    "same",
+  ]);
+  assert.deepEqual(relateCells([sig("load-exit", "SIGSEGV")], [sig("load-exit", "SIGABRT")]), [
+    "worse",
+  ]);
+  // 参照件崩而本仓 ok：better。本仓的 hang／invalid 不参与对照。
+  assert.deepEqual(relateCells([ok("ghost-exit")], [crash("ghost-exit", G)]), ["better"]);
+  assert.deepEqual(
+    relateCells(
+      [
+        { name: "a", status: "hang", exitCode: null, signal: "SIGTERM" },
+        { name: "b", status: "invalid", exitCode: 0, signal: null },
+      ],
+      [crash("a", G), crash("b", G)],
+    ),
+    [null, null],
+  );
+
+  // 整轮：3 格与参照件相同地崩 → PASS，文字里写明对照的读数。
+  const threeSame = { ok: 13, crash: 3, hang: 0, invalid: 0 };
+  const pass = decideVerdict(threeSame, {
+    recordOnly: false,
+    relations: [...Array(13).fill(null), "same", "same", "same"],
+  });
+  assert.equal(pass.exitCode, 0);
+  assert.equal(
+    pass.text,
+    "PASS（16 格：ok=13 crash=3 hang=0 invalid=0；对照参照件：本仓崩而参照件同格同退出码 3 格，参照件崩而本仓不崩 0 格，本仓多出来的 0 格）",
+  );
+  // better 的格数要如实写出来。
+  assert.match(
+    decideVerdict(
+      { ok: 15, crash: 1, hang: 0, invalid: 0 },
+      {
+        recordOnly: false,
+        relations: [...Array(15).fill("better"), "same"],
+      },
+    ).text,
+    /参照件崩而本仓不崩 15 格，本仓多出来的 0 格）$/,
+  );
+  // 一格 same、一格 worse：FAIL——same 的格数不得把 worse 的盖住。
+  const oneWorse = decideVerdict(
+    { ok: 2, crash: 2, hang: 0, invalid: 0 },
+    {
+      recordOnly: false,
+      relations: [null, null, "same", "worse"],
+    },
+  );
+  assert.equal(oneWorse.exitCode, 1);
+  assert.match(oneWorse.text, /本仓多出来的 1 格/);
+  // better 的格再多，也抵不掉一格 worse。
+  assert.equal(
+    decideVerdict(
+      { ok: 14, crash: 1, hang: 0, invalid: 0 },
+      {
+        recordOnly: false,
+        relations: [...Array(14).fill("better"), "worse"],
+      },
+    ).exitCode,
+    1,
+  );
+  // 挂起：即使参照件的同一格也挂起也不行（hang 不参与对照）。
+  assert.equal(
+    decideVerdict(
+      { ok: 14, crash: 1, hang: 1, invalid: 0 },
+      {
+        recordOnly: false,
+        relations: [...Array(14).fill(null), "same", null],
+      },
+    ).exitCode,
+    1,
+  );
+  // invalid：照样不能判通过。
+  assert.equal(
+    decideVerdict(
+      { ok: 14, crash: 1, hang: 0, invalid: 1 },
+      {
+        recordOnly: false,
+        relations: [...Array(14).fill(null), "same", null],
+      },
+    ).exitCode,
+    2,
+  );
+  // 不带参照件（relations 不传）：同样的读数判 FAIL，文字里没有对照那一段。
+  const noRef = decideVerdict(threeSame, { recordOnly: false });
+  assert.equal(noRef.exitCode, 1);
+  assert.doesNotMatch(noRef.text, /对照参照件/);
+  // record-only：带不带对照都只记录。
+  assert.equal(
+    decideVerdict(
+      { ok: 0, crash: 1, hang: 0, invalid: 0 },
+      { recordOnly: true, relations: ["worse"] },
+    ).exitCode,
+    0,
+  );
 });

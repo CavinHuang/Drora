@@ -1,10 +1,11 @@
-// S2a-丙 第一项（台账 116 第三块、win 规格 §17.4）：钉住 Windows 原生源码里「进程退出阶段不再崩溃」的写法。
+// S2a-丙 第一项（台账 116 第三块、win 规格 §17.4）：钉住 Windows 原生源码里「进程退出阶段不比官方多崩」的写法。
 // 这里只能钉住源码的文字，证明不了产物：产物以现编之后在 Windows 上跑的退出状态矩阵为准
-// （native/reverse/probe-win-exit-states.mjs，一进程一格）。
+// （native/reverse/probe-win-exit-states.mjs，一进程一格，对照官方件逐格判）。
 //
 // 背景：Helper 的正常收尾是 process.exit(0)，这条路径不运行 env 清理钩子。修复前有两类东西会在
 // DLL_PROCESS_DETACH 与静态析构阶段出事——用 ComPtr 持有 UIA 元素引用的缓存条目（在那里逐条 Release，
-// 读空指针），以及全局可结合的 std::thread（在那里调 std::terminate）。
+// 读空指针），以及全局可结合的 std::thread（在那里调 std::terminate）。前者与 ProvidedPaste 的 Owner 线程
+// 按官方形态改掉；Ghost 覆盖窗线程官方自己也是全局 std::thread、退出同样崩，本项不改（S2c-10 钉住它不被改）。
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -140,20 +141,21 @@ test("S2c-2 命名空间作用域没有 ComPtr 对象（它的静态析构落在
   );
 });
 
-test("S2c-3 std::thread 只剩 UIA 看门狗构造后随即 detach 的那一处；全 src/win 没有 .join()", () => {
+test("S2c-3 std::thread 只属于两个线程对象（看门狗里随即 detach 的局部对象、覆盖窗线程的全局对象）；.join() 全 src/win 只有 ghost_cursor_win.cc 的两处", () => {
   const uses = [];
+  const joins = [];
   eachSource((name, text) => {
     const clean = blankComments(text);
-    assert.doesNotMatch(clean, /\.join\s*\(/, `${name} 不得出现 .join()`);
+    for (const m of clean.matchAll(/\.join\s*\(/g)) joins.push({ name, index: m.index, clean });
     for (const m of clean.matchAll(/\bstd::thread\b/g)) uses.push({ name, index: m.index, clean });
   });
-  assert.equal(
-    uses.length,
-    1,
-    `src/win 里 std::thread 应只出现 1 次，实际 ${uses.length} 次：${uses.map((u) => u.name).join(", ")}`,
+  // 字面上三处：看门狗的构造一处；覆盖窗线程的全局对象两处（声明、启动时的构造表达式）。SOURCE_NAMES 是排过序的。
+  assert.deepEqual(
+    uses.map((u) => u.name),
+    ["ax_win_uia.cc", "ghost_cursor_win.cc", "ghost_cursor_win.cc"],
+    "src/win 里的 std::thread 应只有看门狗一处、覆盖窗线程对象两处",
   );
-  const [use] = uses;
-  assert.equal(use.name, "ax_win_uia.cc", "唯一的一处应在 ax_win_uia.cc（UIA 看门狗）");
+  const [use, overlayDecl, overlayLaunch] = uses;
   const line = /^\s*std::thread\s+([A-Za-z_]\w*)\s*\(/.exec(use.clean.slice(use.index));
   assert.ok(line, "看门狗的 std::thread 应是带构造实参的局部对象");
   const head = use.clean.slice(0, use.index);
@@ -167,6 +169,37 @@ test("S2c-3 std::thread 只剩 UIA 看门狗构造后随即 detach 的那一处�
   const detachAt = tail.indexOf(`${line[1]}.detach(`);
   assert.ok(lambdaEnd > 0 && detachAt > lambdaEnd, `看门狗线程 ${line[1]} 应随即 detach()`);
   assert.equal(tail.slice(lambdaEnd + 3, detachAt).trim(), "", "detach() 应紧跟在线程构造之后");
+  // 另一个线程对象是 Ghost 覆盖窗线程的全局对象：官方形态，本项不改（win 规格 §17.4.3 第 4 条）。
+  assert.match(
+    overlayDecl.clean.slice(overlayDecl.index),
+    /^std::thread g_overlayThread;/,
+    "覆盖窗线程对象应是命名空间作用域的全局 std::thread g_overlayThread",
+  );
+  assert.ok(overlayDecl.clean.slice(0, overlayDecl.index).endsWith("\n"), "它应独占一行、顶格");
+  assert.match(
+    overlayLaunch.clean.slice(overlayLaunch.index),
+    /^std::thread\(OverlayThreadProc\);/,
+    "覆盖窗线程应以 std::thread(OverlayThreadProc) 启动",
+  );
+  // .join() 全 src/win 只有两处，都在 ghost_cursor_win.cc：重启前收上一条线程、关停时收线程。
+  assert.deepEqual(
+    joins.map((j) => j.name),
+    ["ghost_cursor_win.cc", "ghost_cursor_win.cc"],
+    "src/win 里的 .join() 应只出现在 ghost_cursor_win.cc 的两处",
+  );
+  const inside = (at, fn) => {
+    const head = at.clean.slice(0, at.index);
+    const start = head.lastIndexOf(fn);
+    return start >= 0 && !head.slice(start).includes("\n}");
+  };
+  assert.ok(
+    inside(joins[0], "void EnsureGhostInit()"),
+    "第一处 .join() 应位于 EnsureGhostInit 的函数体里",
+  );
+  assert.ok(
+    inside(joins[1], "void ShutdownGhostOverlay()"),
+    "第二处 .join() 应位于 ShutdownGhostOverlay 的函数体里",
+  );
 });
 
 test("S2c-4 ClearElementCache 不复存在；清理钩子里不再清元素缓存，关停序列的其余步骤不变", () => {
@@ -294,39 +327,31 @@ test("S2c-9 Owner 线程由 CreateThread 创建；重启与关停都以句柄等
   );
 });
 
-test("S2c-10 Ghost 覆盖窗线程由 CreateThread 创建、句柄加线程 id；重启与关停都以句柄等待", () => {
+test("S2c-10 Ghost 覆盖窗线程保持官方形态：全局 std::thread，由 ShutdownGhostOverlay join；这个文件里没有 CreateThread、句柄等待、detach", () => {
+  // 这一线程本项不改（win 规格 §17.4.3 第 4 条）：官方把它放在全局 std::thread 里，启动过之后显式退出两边都是
+  // 0xC0000409。改成 CreateThread 加句柄能让这一格不崩，但产物导入表会比官方少两项——那是没有裁定的偏离，不得进来。
   const clean = blankComments(source("ghost_cursor_win.cc"));
-  assert.match(clean, /^HANDLE g_overlayThread = nullptr;/m, "线程对象应是 Win32 句柄");
-  assert.match(clean, /^std::atomic<DWORD> g_overlayThreadId\{0\};/m, "应另记线程 id");
   assert.match(
     clean,
-    /DWORD WINAPI OverlayThreadTrampoline\(LPVOID\)\s*\{/,
-    "应有 CreateThread 的入口蹦床",
+    /^std::thread g_overlayThread;$/m,
+    "线程对象应是全局 std::thread g_overlayThread",
   );
   assert.doesNotMatch(
     clean,
-    /\.detach\s*\(|\.join\s*\(/,
-    "ghost_cursor_win.cc 不得有 detach／join",
+    /\bCreateThread\s*\(|\bWaitForSingleObject(?:Ex)?\s*\(|g_overlayThreadId|\.detach\s*\(/,
+    "ghost_cursor_win.cc 不得有 CreateThread、句柄等待、另记的线程 id 或 detach",
   );
   const ensure = blockAfter("ghost_cursor_win.cc", /\nvoid EnsureGhostInit\(\)/);
+  assert.match(ensure.body, /g_overlayThread\.join\(\);/, "重启前应先 join 上一条覆盖窗线程");
   assert.match(
     ensure.body,
-    /CreateThread\(nullptr, 0, OverlayThreadTrampoline, nullptr, 0, &threadId\)/,
-  );
-  assert.match(
-    ensure.body,
-    /WaitForSingleObject\(g_overlayThread, INFINITE\);\s*CloseHandle\(g_overlayThread\);/,
-    "重启前应等旧线程结束并关句柄",
-  );
-  assert.match(
-    ensure.body,
-    /g_overlayThreadId\.store\(threadId,/,
-    "线程 id 应取自 CreateThread 的出参",
+    /g_overlayThread = std::thread\(OverlayThreadProc\);/,
+    "应以 std::thread 启动覆盖窗线程",
   );
   const shutdown = blockAfter("ghost_cursor_win.cc", /\nvoid ShutdownGhostOverlay\(\)/);
   assert.match(
     shutdown.body,
-    /g_overlayThread != nullptr &&\s*GetCurrentThreadId\(\) != g_overlayThreadId\.load\([^)]*\)\)\s*\{\s*WaitForSingleObject\(g_overlayThread, INFINITE\);/,
-    "有线程、且不是在覆盖窗线程自身上被调用时才等；在它自身上不得等自己",
+    /if \(g_overlayThread\.joinable\(\) && std::this_thread::get_id\(\) != g_overlayThread\.get_id\(\)\) \{\s*g_overlayThread\.join\(\);/,
+    "有线程、且不是在覆盖窗线程自身上被调用时才 join；在它自身上不得 join 自己",
   );
 });

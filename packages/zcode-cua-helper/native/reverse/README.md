@@ -130,10 +130,11 @@ win32 侧源码现已退役历史单文件补丁链，拆分为 `src/win/` 下�
 `probe-win-exit-states.mjs`:Helper 的正常收尾是 `process.exit(0)`,这条路径不运行
 env 清理钩子。探针让插件的某个状态留在进程里(元素缓存非空 / ProvidedPaste 接管未收尾 /
 Ghost 覆盖窗线程在跑),再显式退出或让事件循环自然走完,一进程一格,共 16 格
-(8 种状态 × 2 种退出方式),**要求退出码全部为 0**。状态没有真正到达的格子记
-`invalid`(不算通过,整轮退出码 2),超时记 `hang`,状态到达而退出码非 0 记 `crash`。
-带 `--compare-with <官方.node>` 时先以只记录的方式跑参照件:官方自己「启动过 Ghost
-覆盖窗线程后进程退出必 `0xC0000409`」,不要求参照件为 0。
+(8 种状态 × 2 种退出方式)。状态没有真正到达的格子记 `invalid`(不算通过,整轮退出码 2),
+超时记 `hang`,状态到达而退出码非 0 记 `crash`。带 `--compare-with <官方.node>` 时先跑参照件,
+再把本方的格逐格对照参照件的同一格:官方不崩的格我方不得崩;我方崩的格,只有官方同一格也崩、
+且退出码相同才不计失败(官方自己「启动过 Ghost 覆盖窗线程后进程退出必 `0xC0000409`」,这一格
+两边相同)。不带参照件时要求退出码全部为 0。
 
 ```
 node probe-win-exit-states.mjs --addon <ax_native.node> [--compare-with <官方.node>] \
@@ -141,7 +142,7 @@ node probe-win-exit-states.mjs --addon <ax_native.node> [--compare-with <官方.
      [--electron <exe>] [--out report.json] [--reports-dir <dir>]
 ```
 
-判定逻辑(状态是否到达、单格结局、整轮结论)的用例在 `test/s2c-exit-states-probe.node-test.mjs`;
+判定逻辑(状态是否到达、单格结局、对照参照件、整轮结论)的用例在 `test/s2c-exit-states-probe.node-test.mjs`;
 源码写法的用例在 `test/s2c-exit-safety.node-test.mjs`。口径见
 `specs/win32-cua-4.0.0-native-alignment.md` §17.4。
 

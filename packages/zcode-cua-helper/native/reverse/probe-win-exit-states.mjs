@@ -12,15 +12,17 @@
  *   hang    超过 --timeout-ms 没有退出
  *   invalid 状态没有到达（靶窗没起来、ghostInit 返回 false、接管失败…）、没有报告、或子进程加载的不是指定文件
  *
- * 退出码：0＝本方的每一格都是 ok；1＝有 crash 或 hang；2＝有 invalid（矩阵没有跑全，不能判通过）或参数错。
- * --record-only 只记录不判（跑修复前的件、或官方参照时用）：除 invalid 外退出码为 0。
+ * 退出码：0＝本方没有「多出来的」崩溃（不带参照件时＝每一格都是 ok）；1＝有本仓多出来的 crash 或 hang；
+ *        2＝有 invalid（矩阵没有跑全，不能判通过）或参数错。
+ * --record-only 只记录不判（跑修复前的件时用）：除 invalid 外退出码为 0。
  *
  * 用法：
  *   node probe-win-exit-states.mjs --addon <ax_native.node> [--electron <exe>] [--out report.json] [--reports-dir <dir>]
  *        [--only load,windows,atpoint,ghostinit,ghost,ghosthide,paste,all] [--timeout-ms 30000] [--label <text>]
  *        [--record-only] [--compare-with <official.node>]
- * --compare-with 先以 record-only 跑参照件、再跑本方；参照件的结果如实记录，不参与判定
- * （官方自己「启动过 Ghost 覆盖窗线程后进程退出必 0xC0000409」，不要求参照件为 0）。
+ * --compare-with 先跑参照件、再跑本方，本方的格逐格对照参照件的同一格（win 规格 §17.4.4 第 2 条）：
+ * 本方崩的格，只有参照件同一格也崩、且退出码相同，才不计失败——官方自己也崩的格（启动过 Ghost 覆盖窗线程后
+ * 显式退出是 0xC0000409），对齐的要求是相同；参照件不崩而本方崩、崩的退出码不同、挂起、状态没到达，一律失败。
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -34,7 +36,7 @@ import { fileURLToPath } from "node:url";
 
 const SELF_PATH = fileURLToPath(import.meta.url);
 const PROBE_NAME = "probe-win-exit-states";
-const PROBE_VERSION = 1;
+const PROBE_VERSION = 2;
 export const CHILD_MARK = `${PROBE_NAME}/child`;
 export const STATES = [
   "load",
@@ -161,9 +163,35 @@ export function classifyCell({ exitCode, signal, timedOut, report, expectedSha, 
   return { status: "crash", why: `退出码 ${exitCode}${hex ? `（${hex}）` : ""}` };
 }
 
-export function decideVerdict(counts, { recordOnly }) {
+// 本仓的每一格对照参照件的同一格定性（返回与 oursCells 等长、同序的数组）：
+//   same   本仓崩，参照件同一格也崩、且退出码（或终止信号）相同——参照件自己也崩的格，对齐的要求是相同
+//   better 参照件崩，本仓是 ok
+//   worse  本仓崩，而参照件这一格不崩、崩的退出码不同，或者没有对照
+// 挂起与状态没到达的格不参与对照：那永远是本仓自己的问题。referenceCells 为 null 表示没有参照件。
+export function relateCells(oursCells, referenceCells) {
+  const reference = new Map((referenceCells ?? []).map((c) => [c.name, c]));
+  const exitKey = (c) => (c.signal ? `signal:${c.signal}` : `code:${c.exitCode}`);
+  return oursCells.map((cell) => {
+    const ref = reference.get(cell.name);
+    if (cell.status === "crash")
+      return ref?.status === "crash" && exitKey(ref) === exitKey(cell) ? "same" : "worse";
+    if (cell.status === "ok" && ref?.status === "crash") return "better";
+    return null;
+  });
+}
+
+// relations 是 relateCells 的结果；不带参照件跑时不传（undefined），那时崩的格全都算本仓多出来的。
+export function decideVerdict(counts, { recordOnly, relations }) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  const detail = `${total} 格：ok=${counts.ok} crash=${counts.crash} hang=${counts.hang} invalid=${counts.invalid}`;
+  const compared = relations !== undefined;
+  const same = compared ? relations.filter((r) => r === "same").length : 0;
+  const better = compared ? relations.filter((r) => r === "better").length : 0;
+  // same 只会出现在本仓崩的格上，所以不会多过 counts.crash。
+  const worse = counts.crash - same;
+  const extra = compared
+    ? `；对照参照件：本仓崩而参照件同格同退出码 ${same} 格，参照件崩而本仓不崩 ${better} 格，本仓多出来的 ${worse} 格`
+    : "";
+  const detail = `${total} 格：ok=${counts.ok} crash=${counts.crash} hang=${counts.hang} invalid=${counts.invalid}${extra}`;
   if (recordOnly) return { exitCode: counts.invalid > 0 ? 2 : 0, text: `RECORD-ONLY（${detail}）` };
   if (counts.invalid > 0)
     return {
@@ -171,7 +199,7 @@ export function decideVerdict(counts, { recordOnly }) {
       text: `INVALID（${detail}；有格子状态没有到达，矩阵没有跑全，不能判通过）`,
     };
   if (total === 0) return { exitCode: 2, text: "INVALID（一格都没有跑）" };
-  if (counts.crash > 0 || counts.hang > 0) return { exitCode: 1, text: `FAIL（${detail}）` };
+  if (worse > 0 || counts.hang > 0) return { exitCode: 1, text: `FAIL（${detail}）` };
   return { exitCode: 0, text: `PASS（${detail}）` };
 }
 
@@ -615,9 +643,26 @@ async function main() {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
   const ours = sides[sides.length - 1];
+  const reference = sides.length > 1 ? sides[0] : null;
   console.log(`\n=== exit-state matrix（${cases.length} 格，超时 ${opts.timeoutMs}ms）===`);
   for (const side of sides) printSide(side);
-  const verdict = decideVerdict(ours.counts, { recordOnly: opts.recordOnly });
+  const relations = reference ? relateCells(ours.cells, reference.cells) : undefined;
+  const summary = { same: 0, better: 0, worse: 0 };
+  if (relations) {
+    // 逐格对照只列两边不一样的、或者本仓不是 ok 的格；逐格的 relation 也写进本仓的格与 JSON 报告。
+    const refByName = new Map(reference.cells.map((c) => [c.name, c]));
+    console.log(`--- 对照（本仓=${ours.label}，参照件=${reference.label}）`);
+    for (const [i, cell] of ours.cells.entries()) {
+      cell.relation = relations[i];
+      if (relations[i]) summary[relations[i]] += 1;
+      const ref = refByName.get(cell.name);
+      if (relations[i] === "same" || relations[i] === "better" || cell.status !== "ok")
+        console.log(
+          `    ${cell.name.padEnd(14)}  本仓 ${cell.status.padEnd(7)} 参照件 ${(ref?.status ?? "没有这一格").padEnd(7)} ${relations[i] ?? ""}`,
+        );
+    }
+  }
+  const verdict = decideVerdict(ours.counts, { recordOnly: opts.recordOnly, relations });
   console.log(`VERDICT: ${verdict.text}`);
   if (opts.out) {
     const outPath = path.resolve(opts.out);
@@ -631,9 +676,11 @@ async function main() {
             probeVersion: PROBE_VERSION,
             verdict: verdict.text,
             exitCode: verdict.exitCode,
+            compared: Boolean(reference),
+            relations: relations ? { ...summary } : null,
           },
           cases,
-          reference: sides.length > 1 ? sides[0] : null,
+          reference,
           ours,
         },
         null,

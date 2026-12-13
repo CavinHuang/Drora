@@ -3327,3 +3327,42 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **处置**：撤回首稿对 Ghost 覆盖窗线程的改动，线程对象、启动与关停回到批次 `s2a-b2` 的形态（与官方同为全局 `std::thread`）。本项只剩两处回官方：元素缓存的元素指针（§17.4.3 第 2 条）、ProvidedPaste Owner 线程（第 3 条）。Ghost 那一格的崩溃保留，与官方逐格相同。win 规格 §17.4（节名改为「进程退出阶段的崩溃对齐官方」、规则第 1／4／5 条、回归用例与验收的口径）与 §1.2、§2.3、§7.9、§12.10、§12.12、§17.2.6 的相关表述随本条更正；代码更正提交与批次 `s2a-d2` 的产物、运行时验证另记。`s2a-d1` 的件留作方案的证据，不作推送候选。
 - **留给用户裁定的**：Ghost 覆盖窗线程启动过之后，进程退出必 `0xC0000409`（官方同样如此；自然退出本仓因清理钩子里的 join 而是 0）。要不要偏离官方去修——改法与证据现成：`CreateThread` 加句柄、另记线程 id 供自身判断（`s2a-d1` 的现编件即此方案）；代价是产物导入表比官方少上述两项、`align.regular-import-exact` 的口径要跟着改。它与 §1.2 `B2` 的 join 回收是同一件事的两面。
 - **更正的表述**：上一节「有意与官方不同的一处，待用户裁定」里的「本仓改后两种退出都要求为 0」与「若裁定照官方，改动只在 `ghost_cursor_win.cc` 的线程对象与等待处」不再成立——默认口径改回官方形态，偏离才是要裁定的那一面。原文保留不改写。
+
+### 第三块的施工与验证（2026-12-13；规格 `6e437b7b9`、`87cb0b081`、`3b21a5562`、`59bcba65d`，代码 `e4f7e8d90`、`7a6f64aed`、`fe6863e10`、`fe23a5f6f`；复核、推送与 CI 另记）
+
+- **提交（按先后，规格先于对应的代码）**：规格首提 `6e437b7b9`（win 规格 §17.4 与十处相关表述；本台账登记第三块并补记第二块的收尾）→ 代码首稿 `e4f7e8d90` → 规格更正 `87cb0b081` → 代码更正 `7a6f64aed` → 探针第 3 版 `fe6863e10` → 规格同步 `3b21a5562`、探针宿主缺省值 `fe23a5f6f` → 规格同步 `59bcba65d`（§17.4.6 填验收结果）→ 本节所在的提交。
+- **代码（相对 `75df3a8ca`，两个包里共 10 个文件）**：
+  - 元素缓存的所有权回官方（`ax_win_shared.h`、`ax_win_state.cc`、`ax_win_uia.cc`、`ax_win_module.cc`，规格 §17.4.3 第 2 条）：条目的元素是裸指针（`static_assert` 钉住成员类型），登记时 `AddRef`；`Release` 只在摘除与 LRU 驱逐处、经 `ReleaseGraveyard` 在锁外做；`ClearElementCache()` 删除，清理钩子第 [7] 步只剩释放 `g_uia`，步骤编号顺移。
+  - ProvidedPaste Owner 线程（`clipboard_win.cc`，§17.4.3 第 3 条）：`CreateThread` 加 `ScopedHandle`；重启时先等旧线程结束、关句柄；关停时等到退出标志再 `WaitForSingleObject`，超时或在 Owner 线程自身上被调用则只关句柄。
+  - `ghost_cursor_win.cc` 与 `75df3a8ca` 逐字相同（首稿改过，已撤回）。
+  - 回归用例 `test/s2c-exit-safety.node-test.mjs`（10 条）、`test/s2c-exit-states-probe.node-test.mjs`（9 条）；运行时探针 `native/reverse/probe-win-exit-states.mjs`（第 3 版）；`package.json` 的 `test` 脚本清单加这两个用例文件；CI 的 `addon-parity` 作业加一步（只在 x64）；`native/reverse/README.md` 加「退出状态矩阵」一节。
+- **补丁怎么落的**：`scripts/r3b/s2c-apply.py`（每处替换断言原文恰好出现一次，任何一处对不上就一个文件都不写）施加时工作区的 HEAD 是 `8a6d14031`——规格首提当时的提交号。那个提交在代码提交之前修订过（同一个父提交 `75df3a8ca`，现为 `6e437b7b9`；差 9 行：`ElementCacheEntry` 的约束由「可平凡析构」改为「元素成员是裸指针」、探针文件名、三处「join」的措辞）。补丁脚本只读写原生源码、不依赖规格文本，修订不影响它施加的内容。
+- **两批现编**（虚拟机本地盘，输入是 `git archive` 取的树；留档在 `out/cua-native-alignment/e2e-evidence/S2a/`）：
+
+  | 批次 | 树 | 受跟踪文件逐个与 blob 相同 | 构建 | x64 | arm64 | PE 门禁 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `s2a-d1`（首稿） | `e4f7e8d90` | 1150／1150，不符 0（`recheck-stage-d1.log`） | 0 Warning／0 Error | 766,976 B `91ca737a…` | 896,512 B `fe4b12a2…` | `--strict` 23／23；`--stage=align-4.2.0` **36／37**（上一节） |
+  | `s2a-d2`（更正后） | `7a6f64aed` | 1150／1150，不符 0（`recheck-stage-d2.log`） | 0 Warning／0 Error | 768,000 B `4836f2f4…` | 897,536 B `5a61a8bd…` | 见下 |
+
+  - `s2a-d2` 的产物门禁（`pe-s2a-d2/`）：两架构 `--strict` 23／23、`--stage=align-4.2.0` **37／37**、CI 入库轨的形态 21／21；对官方的导入差集为空；对修复前件（`s2a-b2`）的导入表逐 DLL 没有差；`GetExitCodeThread`、`WaitForSingleObjectEx` 在 d2 里各 1 处引用，与官方、b2 相同（`cua-repin-420/win11-s2c/import-sites-d2.txt`）。
+  - `7a6f64aed..fe23a5f6f` 只改了探针、用例、`native/reverse/README.md`、CI 与规格（5 个文件），原生源码与构建脚本逐字相同——d2 的件对 `fe23a5f6f` 的树有效。
+  - 暂存脚本：`s2a-d1-stage.py` 由第二块的 `s2a-b2-stage.py` 生成，生成时把「逐文件与 blob 相同」那句检查改成对暂存副本取绝对路径（第二块返修时自查出的那处缺陷）；独立的复核仍是 `ec-03-stage-recheck.py`。
+- **回归用例**（留档 `out/cua-repin-420/plugins-420/unify/`）：
+  - 源码口径 10 条：对修复前的源码（`75df3a8ca`）过 2、败 8，对修复后全过（`s2c-red-before-2.log`）；变异 36／36 抓住，另 1 个对照全过（`s2c-mutation-2.log`）。
+  - 探针判定逻辑 9 条：变异 48／48 抓住、对照全过（`s2c-mutation-probe-5.log`；探针第 3 版那一版是 37／37，`-4.log`；`7a6f64aed` 那一版是 30／30，`-3.log`）。
+  - Helper 包 `test` 脚本清单 35 个文件 326 条全过（`s2c-pkg-tests-4.log`）。
+- **运行时（交互会话；`…/cua-repin-420/win11-s2c/`，读数 `table-final.txt`，结论 `S2C_READ_OK`）**：
+  - 退出矩阵：修复前的 `s2a-b2` 对官方 4.2.0 多出两格崩（`atpoint` 显式退出 x64 `0xFFFF7003`／arm64 `0xC0000005`，`paste` 显式退出 `0xC0000409`），与开工前的调查表一致；修复后的 `s2a-d2` 两架构都是 PASS（`ok=12 crash=4 hang=0 invalid=0`），Ghost 四格与官方同码地崩 `0xC0000409`，其余 12 格都是 0；官方自己是 `ok=8 crash=8`。首稿的方案件 `s2a-d1` 是 16 格全 ok。
+  - 首次机会 C++ 异常（诊断模块，与调查时同一套）：调用过 `elementAtPoint` 之后的两种退出，官方 0／0、d2 0／0、b2 2552／2552（其中重复条 2544），两架构相同。
+  - 卸载清理探针（各 20 轮）：process 口径本方 0 崩 0 挂起，判 PASS；worker 口径 0 崩 0 挂起 0 无结果，判 ALIGNED；两架构相同。
+- **批次 r124**（提交 `fe23a5f6f`，被测件 `s2a-d2`；`…/cua-repin-420/win11-r124/`）：第 17 步两架构 52 MATCH／0 DIFF／0 SKIP；第 18 步两架构 123 格、结构差异 0，官方与现编件的原始报告逐字节相同；fork E2E 8／8；接口门禁两架构 97 项一致；用例三种宿主 × 两种 TEMP 数字相同（默认 TEMP 17 个文件 153 过／1 败／6 跳过，短路径 7 个文件 85／1／6，比 r123 多的 19 条正是两个新用例；那 1 败仍是 `restored-smoke` 缺 `zod` 的暂存环境限制，没有修绿）；针对性探针对 d2 两腿 **36／36**（r123 对 b2 是 35／36，转绿的是「探针进程退出码是 0」：d2 两架构都是 0，b2 是 -36861／-1073741819）；两腿的退出矩阵都是 PASS，报告里的探针文件哈希等于提交里那一份。暂存对账：`verify-stage-vs-commit.py` 1150 条、坏 0、缺 0；`check-r124-hashes.py` 33 个工具文件、坏 0。
+- **提交后检查 post33**（`unify/post33/`，`HEAD=fe23a5f6f`，工作区干净）：黄金对照对 post31 新出现的非等价项 3 条，正是本块新增的 3 个文件（探针与两个用例，`DRORA-ONLY`），消失 0 条、换类 0 条；`pnpm typecheck` rc=0；`pnpm lint` 693 条警告 0 错误；`verify:pre-push` rc=0；显式全量 `test:engineering` 180 个文件过／3 跳过、1182 条过／25 跳过，失败文件集合与 post31 相同。post33 之后只有两个提交：`59bcba65d` 与本节所在的提交，都只改 `specs/` 下的 Markdown。
+- **验证之中更正的两处（都是探针的错，不是件的）**：
+  1. 探针第 2 版把 `ghosthide` 两格「收尾时光标已收起」当成没有到达——官方与被测件同样中招，x64 首跑整轮返回 2（留档 `win11-s2c/run.first-attempt-probe-v2-ghosthide-misjudged/`）。修成第 3 版（`fe6863e10`）：记录生成抽成 `reachGhostState()`，ghosthide 的 `shown` 记收起之前那一次；补一条用假插件走真的记录生成函数的用例。整套重跑。
+  2. 探针首提在没有给宿主时退到启动探针的那个进程。CI 新加的一步用普通 node 启动探针、不带 `--electron`，而插件按 Electron 的 ABI 编译、普通 node 加载不了——照首提的写法那一步会让 16 格全是 invalid。推送之前复查 CI 改动时发现（还没有推过）。更正（`3b21a5562`、`fe23a5f6f`）：缺省宿主按「`--electron`、`PROBE_ELECTRON`、`ZCODE_ELECTRON_PATH`、仓库根的 `node_modules/electron/dist/electron.exe`」取第一个存在的，与 `tools/e2e-fork-win.cjs` 的缺省 command 同源；都没有就报错；报告的 `summary.probeSha256` 写探针文件自己的哈希。最近两次 CI（`49046047846` 的 x64 作业 `150863587603`、`48992197944` 的 `150689096898`）的日志里，fork E2E 两步都是以这个缺省路径（`command=electron.exe`）跑过的。按 CI 的原始命令形态在交互会话里彩排（普通 node 驱动、相对路径、不带 `--electron`，布局与 runner 相同）：探针退出码 0、PASS、逐格读数与 x64 腿相同，宿主解析到仓库根的 `node_modules\electron\dist\electron.exe`。彩排的第一遍把 Electron 放在了 `packages\node_modules` 下（留档 `win11-s2c/run/logs-3.first-attempt-electron-under-packages/`），探针按设计报「找不到宿主」退出——同时验证了「找不到就报错」。
+- **这一段里其余的失误（都留了档，不影响结论）**：
+  - 卸载清理两条腿首跑没有跑起来：cmd 生成器把 d2 的路径少写了一层 `native\reverse`，探针一启动就报「addon 不存在」退出（留档 `win11-s2c/run/collect-1-matrix-crash-env-wrong-addon-path/`）。改正后重跑。
+  - 读数脚本 `s2c-read.py` 有过三处缺陷（哈希日志行尾的空格、对照循环里取了上一轮的参照格、退出码的符号），都会报成 BAD 而不是放过；改正后重新读数。
+  - 新写的用例当场抓到缺省宿主路径少算一层（落到 `packages\node_modules`），已更正。
+  - 预检脚本用了 PowerShell 的保留变量名 `$Host`。
+- **仍然没有证据的**：与「第三块的登记」所列相同——官方 arm64 件的静态对照（只有运行时对照）；x64 腿的崩溃栈；线程崩溃在本仓件上的直接栈（`0xC0000409` 是快速失败，不经过异常处理器；本块之后只剩 Ghost 覆盖窗线程那一处，它按本块的口径保留）。CI 那一步在 hosted runner 上的结果、独立复核与推送，在本节写下时都还没有发生。

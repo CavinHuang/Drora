@@ -1659,6 +1659,8 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 
 #### 17.2.6 顺带发现、不在本节处理的差异（归 S2a-丙）
 
+> **更正（2026-12-13，动代码之前逐条重读）**：本小节的记法是对照导入差集时顺手记下的，每一条当时只读了几条指令。重读之后有三条不成立（`classifyPostMessageDelivery`、命中测试的「包含坐标」、`listWindows`），两条有了确切含义（`0x18002fd33`、cppwinrt 字串），详见 §17.5.1。**本小节的原文保留不动，与 §17.5.1 冲突的以 §17.5.1 为准。**
+
 - 命中测试取到候选之后，官方用 `GetCurrentPattern`（元素虚表下标 16）后直接调返回指针的 `Expand`／`Invoke`（`0x18002fe69`、`0x18002fead`）；我方用 `GetCurrentPatternAs`（下标 14）加带类型的指针（`ax_win_uia.cc` 的 `HitTestInvokeWorker`）。写值那处同理（官方 `0x180011200` 用 `GetCurrentPattern`，我方 `WriteElementValue` 用 `GetCurrentPatternAs`）。
 - 命中测试回退路径里，我方候选的取舍多一个「矩形包含坐标」的判断（`HitContainsPoint`），且「或」条件建在两遍之外（这一条随 17.2.4 的 `C3` 一并改掉）。
 - `0x18002fd33` 的 `cmp byte ptr [rax],0`（`rax=[this]`）之后跟的是结果码 5，这句在读什么还没有弄清。
@@ -1677,6 +1679,8 @@ W17 补验的独立复核对 §13.8 的修复提出 6 项问题（2 项 major、
 5. **CI**：两架构现编轨的 PE 门禁从 `--strict` 切到 `--stage=align-4.2.0`，推送后看日志。入库件在换装（S4）之前不变。
 
 ### 17.3 顺带记下的一处字串差异（不在 17.1、17.2 里处理）
+
+> **更正（2026-12-13）**：这不是一处带 `__FILE__` 的断言代码，而是 C++/WinRT 在 C++20 模式下记录调用点的默认实参（项目自己源文件里的调用点），与 §17.2.6 所说的 cppwinrt 头文件路径字串是同一个机制。见 §17.5.1。
 
 官方件里有一处源文件路径字串（`…\packages\zcode-cua\src\native\screen_capture_win.cc`，官方构建机的绝对路径），我方件里没有任何 `.cc` 路径字串。路径前缀是构建机决定的、对不齐；但它说明官方在 `screen_capture_win.cc` 里有一处带 `__FILE__` 的代码，我方没有对应物。归到对齐矩阵的字串审计里处理，要有结论（对上，或登记为无法对齐的构建机路径）。
 
@@ -1760,3 +1764,51 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 3. **产物**：更正后的现编件两架构 0 Warning／0 Error；PE 门禁 `--strict` 23／23、`--stage=align-4.2.0` **37／37**、CI 入库轨的形态 21／21，对官方的导入差集为空（留档 `out/cua-native-alignment/e2e-evidence/S2a/pe-s2a-d2/`）。首稿的 `s2a-d1` 件就是在这里转红的（36／37，17.4.3 第 4 条）。修复后件的导入表相对批次 `s2a-b2` 逐 DLL 没有差；`GetExitCodeThread`、`WaitForSingleObjectEx` 各 1 处引用，与官方、b2 相同。
 4. **批次**（r124，提交 `fe23a5f6f`，被测件 `s2a-d2`；原始文件与读数在 `…/cua-repin-420/win11-r124/`，索引是其中的 `README.md`）：只读套件两架构 **52 MATCH／0 DIFF／0 SKIP**；输入×输出矩阵两架构 **123 格、结构差异 0**（官方与现编件的原始报告逐字节相同）；fork E2E **8／8**；接口门禁两架构「导出面 97 项（预期 97）一致」；用例在三种宿主 × 两种 TEMP 上数字相同——默认 TEMP 17 个文件 153 过／1 败／6 跳过、短路径 7 个文件 85／1／6（比 r123 各多 2 个文件、19 条，多的正是两个新用例，全过；那 1 败是 `restored-smoke` 缺 `zod`，从 r123 起每批相同的暂存环境限制，没有修绿）；针对性探针对本批现编件两腿 **36／36**（r123 对 `s2a-b2` 是 35／36，转绿的正是「探针进程退出码是 0」）；两腿的退出矩阵都是 PASS，报告里的探针文件哈希等于提交里那一份。
 5. **CI**：x64 的 `addon-parity` 作业加一步运行时退出矩阵，对照官方 x64 件判定（arm64 件在 x64 runner 上跑不了，不加）；命令形态已在第 2 条彩排。推送后的结果另记。
+
+### 17.5 S2a-丙 第二块：导出函数名与三处小差异回官方（2026-12-13 施工；分歧台账 116 第四块）
+
+#### 17.5.1 对 17.2.6、17.3 的更正（逐条重读；证据与地址见 `out/cua-native-alignment/s2a-prep/findings-s2d.md`，不入库）
+
+重读的对象是官方 4.2.0 x64 件（sha256 `e29b9901…c346c`）；运行时事实来自虚拟机 Session 0 里加载官方与现编件的只读探针（两架构）。
+
+| 17.2.6／17.3 的原记法 | 重读结论 |
+| --- | --- |
+| `classifyPostMessageDelivery`：官方没有给它挂函数，我方登记成了函数 | **不成立。** 官方挂的就是函数。初始化函数 `0x180048afc`–`0x180048b75` 是正常路径（`napi_create_function`、名字传空 → `napi_add_finalizer` → `jmp 0x180048bc5`，跳过两条清零指令），那两条清零只在失败路径上顺序落到；`0x180048bc5` 处 `Set(exports, "classifyPostMessageDelivery", 函数值)`，运行时键序里它是第 63 个键、紧挨 `elementAtPoint`。官方用的是 lambda 写法（专用 thunk `0x180050ab0` 不读回调指针，直接调 lambda 体 `0x1800491c0`），我方是具名函数。原记法只看了 `Set` 之前的十几条指令。 |
+| 命中测试回退路径里，我方候选的取舍多一个「矩形包含坐标」的判断 | **不成立。** 官方的候选判定 `0x18002f410(el, x, y, out)` 第 3 步就是它（`x < left`、`x > right`、`y < top`、`y > bottom` 任一成立即否）。完整的判定是：控件类型属于 9 类（Button、CheckBox、Hyperlink、ListItem、MenuItem、RadioButton、TabItem、TreeItem、SplitButton；跳转表 `0x2f578`／`0x2f570`，其余 23 类都落到否）→ 取矩形 → 闭区间包含坐标 → Invoke 或 ExpandCollapse 模式取得到。我方 `HitContainsPoint` 与它的细差只有三条：半开区间、多了「宽或高 ≤ 0 即否」、模式探测用 `GetCurrentPatternAs`。 |
+| `0x18002fd33` 的 `cmp byte ptr [rax],0` 在读什么还没有弄清 | 读的是**取消标志**。命中测试线程体 `0x18002f730` 的 `this` 是状态对象；`+0` 是指向取消标志对象的指针，其首字节非 0 就放掉候选、结果码 5（`0x18002ff99`）。同一个指针还作为实参传给两个守卫的构造函数 `0x180073db0`、`0x180074240`。 |
+| `listWindows`：我方经 `MakeWindowEntry` 取映像路径，官方不取路径 | **不成立。** 我方 `listWindows` 走 `EnumVisibleAppWindows` → `BuildWindowObject`，不经过 `MakeWindowEntry`；取路径的入口构造器只被 `listApplications`、`applicationInfo`、`applicationInfoByAumid`、`captureApp` 调用，与官方 `0xfd30` 的四个调用者相同。 |
+| 官方件里有 14 条 `…\cppwinrt\winrt\…` 的断言文件名字串，我方没有 | 不是断言。「14」是其中一条字串被引用的次数。去重后一共 4 条源文件路径：`winrt\base.h`（引用 6 次）、`Windows.Foundation.h`（3 次）、`Windows.Graphics.Capture.h`（14 次）与 17.3 的那条项目路径（2 次）。它们来自 C++/WinRT 的 `slim_source_location`——`check_hresult` 与 `hresult_error` 构造函数的默认实参，用 `__builtin_FILE()`／`__builtin_LINE()` 记调用点，只在 `__cpp_lib_source_location` 有定义（C++20 模式）且没有定义 `WINRT_NO_SOURCE_LOCATION` 时启用（Windows SDK 10.0.26100.0 的 `winrt\base.h` 第 200–217 行）。官方版本横幅是 `C++/WinRT version:2.0.250303.1`，本仓（虚拟机现编）是 `…303.5`。 |
+| 17.3：官方在 `screen_capture_win.cc` 里有一处带 `__FILE__` 的代码，我方没有对应物 | 同一个机制：项目自己源文件里的调用点。 |
+| （本次新增）导出面 | 两边都是 97 个自有键、集合相同、全是函数、`fn.length` 都是 0、描述符标志相同；**`fn.name` 不同——官方 97 个都是 `''`，我方是导出名**。另有键的登记顺序不同（官方按初始化顺序，我方按字母序），只影响 `Object.keys` 的枚举顺序。 |
+
+#### 17.5.2 本块的改动
+
+1. **导出函数不带名字。** 官方两处造函数值都不传名字（外联副本 `0x18004a3c0` 与初始化函数里的内联副本，都是 `napi_create_function(env, 空, -1, …)`）。我方 `ax_win_module.cc` 的登记 lambda 写的是 `Napi::Function::New(env, cb, name)`，第三参就是 `utf8name`，改成 `Napi::Function::New(env, cb)`。
+   - 行为变化：97 个导出的 `fn.name` 从导出名变成 `''`。本仓 Helper 的 TypeScript 源没有读原生函数 `.name` 的地方，也没有遍历原生键的代码；异常栈里原生帧的名字随之与官方相同。
+2. **`displays` 的 DPI 回退。** 官方（`0x18001db5d`–`0x18001dbb7`）把 x、y 的初值都置 96，`GetDpiForMonitor` 返回负值才把 x 置回 96，全程不调 `GetDeviceCaps`。我方初值是 0、失败置 0、为 0 时取回调 DC 的 `LOGPIXELSX`，改成官方写法。
+   - 行为变化：只在 `Shcore.dll` 或 `GetDpiForMonitor` 取不到的系统上可达（那时一律 96）；Windows 10／11 上不可达。
+3. **写值的三处。** 官方 `0x180011200`；我方 `WriteElementValue`。
+   - 长度上限量的是 UTF-8 串的字节数（入口 `cmp qword ptr [rdx+0x10], 0x10000`），我方量的是转成 UTF-16 之后的单元数，改成量 `value_utf8.size()`。行为变化：UTF-8 长度超过 65536 字节、UTF-16 长度不超过 65536 的值（多字节字符的大段文本）官方拒绝，我方原先会尝试写，改后拒绝。
+   - 取模式用 `GetCurrentPattern(UIA_ValuePatternId, &p)`（元素虚表下标 16），拿裸的 `IUIAutomationValuePattern*` 调 `get_CurrentIsReadOnly`、`SetValue`；我方用的是 `GetCurrentPatternAs`（下标 14）。失败时「不支持」的判定（`0x80040204`、非负、`0x80004002` 三者之一）不变。
+   - 宽字符转换保持 `Widen()`（按显式长度）。官方用 `c_str()` 加 `-1`，差别只在值里带 NUL 字节时中间宽串的内容；两边最后都在第一个 NUL 处截止，送进 `SetValue` 的 BSTR 相同。
+4. **接口门禁加一项（产物级回归）。** `tools/check-ax-native-interface.mjs` 用 Windows 清单时，在键集合比对之后检查每个导出都是函数、`name === ""`、`length === 0`，不满足就列出键与实际值并以非零退出。依据是上表最后一行的官方实测。macOS 清单不加（mac 侧官方件的同项事实还没有实测，归 S3a）。
+
+#### 17.5.3 记录下来、不在本块处理的
+
+- **命中测试专项（单独一块）**：命中成功后的叠加层点击回放（官方 `0x18002ff11`–`0x18002ff75`：按「会话串非空 → `0x18005fd70(x, y, pid, hwnd, 串)`；否则 hwnd 非空 → `0x18005f8e0(x, y, pid, hwnd, 1)`；否则 pid 非空 → `0x18005f8e0(x, y, pid, 0, 0)`；否则 `0x18005f640(x, y)`」，受叠加层总开关门控），我方这条路径只调了 `MarkMutation()`；取消标志对象与两个带它的守卫（我方只有一个 `ScopedBackgroundFocusShield`）；回退循环里我方多出的取消检查；候选判定的三条细差；模式调用形态 4 处；完整性级别检查的逐条核对；导出的参数（会话串的来源）。
+- **语言标准（待用户裁定）**：官方按 C++20 编（`slim_source_location` 的字串在，且 node-gyp 工具链缺省给 `-std:c++20`）；我方 `binding.gyp` 显式 `/std:c++17` 并摘掉工具链的 `-std:c++20`（§2 定的 C++17）。两者目前已知的外部可见差别只有：二进制里多出调用点文件路径与行号（路径前缀由构建机决定，对不齐）、`hresult_error::message()` 的文案带位置信息。改不改是 §2 既定口径的变更，本块不动。
+- **导出键的登记顺序（待用户裁定）**：只影响 `Object.keys` 的枚举顺序，没有代码依赖。
+- 17.4.5 已记的元素缓存语义、UIA 看门狗线程形态，以及官方工作线程的 COM 配对形态、钩子线程生命周期、`.text` 体积归因、清理路径 21 处的归属、`readElement` 回读代次、`native/reverse/README.md` 的过期表述。
+
+#### 17.5.4 验收（施工后出具，不预支）
+
+1. **回归用例**（Helper 包 `node --test` 清单里的新文件）：
+   - 源码口径：登记 lambda 不给函数值传名字；`displays` 的回退（初值 96、只有调用失败才置 96、没有 `GetDeviceCaps`）；`WriteElementValue` 的三处（上限量 UTF-8 字节数、`GetCurrentPattern(`、失败判定不变）。每一条都要做变异检查。
+   - 门禁的行为：用假插件（普通模块）走真的门禁脚本——导出全为无名函数时通过，有一个带名字的函数、一个非函数、或 `length` 不是 0 时失败并报出那个键。
+2. **产物**：虚拟机里现编两个架构，带回宿主机过 PE 门禁——`--strict` 全过、`--stage=align-4.2.0`（带官方参照件）全过、对官方的导入差集为空；导入表相对批次 `s2a-d2` 逐 DLL 没有差。
+3. **运行时**（虚拟机）：
+   - 导出面探针（17.5.1 所用的那一个，第 2 版）对现编件在两个架构上重跑：与官方逐键比 `typeof`、`name`、`length`、描述符标志，差异 0；键集合相同。
+   - 退出矩阵与卸载清理探针对现编件重跑，不差于第三块的结果（登记方式变了，要确认退出路径没有退化）。
+   - 写值上限的针对性探针：对一个可写的编辑框写「UTF-8 超过 65536 字节、UTF-16 不超过 65536」的值，官方与现编件都拒绝、批次 `s2a-d2` 的件会尝试；写不超过上限的值两边都成功。
+   - 批次（两架构）：只读套件、输入×输出矩阵、fork E2E、接口门禁（含新加的一项）不差于批次 r124。
+4. **CI**：推送后看 x64 作业的接口门禁与退出矩阵两步。结果另记。

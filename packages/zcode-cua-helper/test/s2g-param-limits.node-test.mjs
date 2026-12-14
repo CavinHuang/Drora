@@ -44,14 +44,15 @@ test("S2g-2 screen_capture_win.cc: applicationIconPngAsync 首选句柄上界为
   assert.match(entry, /std::isfinite\(hwnd_raw\) && hwnd_raw > 0\.0 && hwnd_raw <= kTwoPow64/u);
 });
 
-test("S2g-3 app_launch_win.cc: activateApplication 校验 pid (<=UINT32_MAX) 与 arg1 string", () => {
+test("S2g-3 app_launch_win.cc: activateApplication 校验 pid (<=UINT32_MAX) 与可选 arg1 expectedBundleId", () => {
   const code = readWin("app_launch_win.cc");
   assert.match(code, /constexpr double kLaunchMaxPidUint32 = 4294967295\.0;/u);
   const pidFn = topFunction(code, "bool IsValidLaunchPid(double v) {");
   assert.match(pidFn, /std::isfinite\(v\) && std::floor\(v\) == v && v > 0\.0 && v <= kLaunchMaxPidUint32/u);
   const entry = topFunction(code, "Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {");
-  assert.match(entry, /info\.Length\(\) < 2 \|\| !IsNum\(info\[0\]\) \|\| !IsStr\(info\[1\]\)/u);
+  assert.match(entry, /info\.Length\(\) < 1 \|\| !IsNum\(info\[0\]\)/u);
   assert.match(entry, /if \(!IsValidLaunchPid\(pid_raw\)\) return Napi::Boolean::New\(env, false\);/u);
+  assert.match(entry, /if \(info\.Length\(\) >= 2 && IsStr\(info\[1\]\)\)/u);
   assert.equal(entry.includes("Int32Value()"), false, "ActivateApplication 不应再直接 Int32Value() 截断");
 });
 

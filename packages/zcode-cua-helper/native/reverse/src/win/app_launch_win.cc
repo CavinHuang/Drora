@@ -413,14 +413,24 @@ uint64_t CheckedLaunchDoubleToHandle(double v) {
 }
 
 Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {
-  // 官方 0x180046800：启动失败态 → false；arg0 pid 有限∧整数∧>0∧<=UINT32_MAX（0x180046918）且 argc>=2、arg1 为
-  // string（0x180046929／0x18004694f）；自身完整性高于目标时 UIPI 拒 → false。
+  // 官方 0x180046800：启动失败态 → false；arg0 pid 有限∧整数∧>0∧<=UINT32_MAX（0x180046918）；
+  // arg1 expectedBundleId 为可选 string（0x180046929–0x180046a00）：提供非空串时核对目标进程映像路径
+  // （lstrcmpiW），不匹配 → false；自身完整性高于目标时 UIPI 拒 → false。
   Napi::Env env = info.Env();
   if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
-  if (info.Length() < 2 || !IsNum(info[0]) || !IsStr(info[1])) return Napi::Boolean::New(env, false);
+  if (info.Length() < 1 || !IsNum(info[0])) return Napi::Boolean::New(env, false);
   const double pid_raw = info[0].As<Napi::Number>().DoubleValue();
   if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);
   DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_raw));
+  if (info.Length() >= 2 && IsStr(info[1])) {
+    std::wstring expected = Widen(info[1].As<Napi::String>().Utf8Value());
+    if (!expected.empty()) {
+      std::wstring img = ProcessImagePathK32(pid);
+      if (img.empty() || lstrcmpiW(img.c_str(), expected.c_str()) != 0) {
+        return Napi::Boolean::New(env, false);
+      }
+    }
+  }
   if (g_self_integrity_queried.load(std::memory_order_acquire) && TargetExceedsSelfIntegrity(pid)) {
     return Napi::Boolean::New(env, false);
   }

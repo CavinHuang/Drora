@@ -2134,3 +2134,8 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
    - x64 `b0914283f8c636f7ca15a52e5915a9554aaf4515070b9d31e5235bd8b9556772`、arm64 `e95ad8ba745a8435a43c2aeb8d66a27c6194bad948fce4fc4e7ba4128a945752`，双架构编译通过。
    - PE 门禁（两架构）：`--strict` 23／23、`--profile align-4.2.0` 37／37、无官方 `--strict` 21／21；对官方 4.2.0 的导入差集为空（x64 245 项／12 DLL，arm64 237 项／12 DLL）。
 3. **覆盖缺口**：本块三处参数上限改动（`invokeAcceleratorAsync` pid `UINT32_MAX`、`applicationIconPngAsync` 首选句柄 `2^64`、`activateApplication`／`activateWindow` 校验）目前为源码口径＋双架构现编与 PE 门禁验证，未另写虚拟机交互会话同步返回探针（CI 运行后会覆盖全部回归与只读／矩阵套件）。
+
+#### 17.8.5 补修：`activateApplication` 第 2 参 `expectedBundleId` 为可选（2026-12-14）
+
+- 复查官方 `activateApplication`（`0x180046800`）反汇编确认：`0x18004684a` 仅要求 `argc >= 1 && IsNum(arg0)`；`0x180046929`–`0x180046952` 判断 `argc >= 2 && IsStr(arg1)`，不满足时跳到 `0x180046a5a` 继续激活，仅在提供非空 string 时校验目标进程映像路径（`lstrcmpiW`，不匹配返回 `false`）。
+- 第七块 `f468a4ab7` 误将 `argc < 2 || !IsStr(info[1])` 写成直接返回 `false`，会拒绝合法的单参调用 `activateApplication(pid)`。本补修更正 `app_launch_win.cc` 与 `test/s2g-param-limits.node-test.mjs`（`S2g-3`）。

@@ -728,8 +728,9 @@ namespace {
 // 回官方（台账 116 第六块，win 规格 §17.7.1 第 1 条）：windowId／hostWindowId 一类句柄参数在官方的上限是 2^64
 // （.rdata 0x1800afe18＝0x43f0000000000000）。原先这里的 kMaxSafeInt 把这个地址的常量读成了 2^53。
 constexpr double kMaxHandle64 = 18446744073709551616.0;  // 2^64（官方 0x1800afe18）
-// invokeAcceleratorAsync 的 pid 上限（官方 0x180039efb 读 0x1800afe00＝0x41efffffffe00000）。
-constexpr double kMaxPosPidInt32 = 2147483647.0;  // INT32_MAX（官方 0x1800afe00）
+// invokeAcceleratorAsync 的 pid 上限（官方 0x180039efb 读 0x1800afe00＝0x41efffffffe00000＝4294967295.0；
+// 第七块 win 规格 §17.8.1 更正：第六块误把 0x41efffffffe00000 读成了 INT32_MAX）。
+constexpr double kMaxPosPidUint32 = 4294967295.0;  // UINT32_MAX（官方 0x1800afe00）
 constexpr double kTwoPow63 = 9223372036854775808.0;
 constexpr size_t kMaxTextValueUnits = 0x10000;      // WriteValue / WM_GETTEXT 上限 65536
 constexpr auto kUiaWatchdogTimeout = std::chrono::milliseconds(4000);
@@ -750,9 +751,9 @@ bool IsValidNonNegHandle64(double v) {
   return std::isfinite(v) && std::floor(v) == v && v >= 0.0 && v <= kMaxHandle64;
 }
 
-// 有限、整数、> 0、<= INT32_MAX：invokeAcceleratorAsync 的 pid（官方 0x180039eba–0x180039f03）。
-bool IsValidPosInt32(double v) {
-  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxPosPidInt32;
+// 有限、整数、> 0、<= UINT32_MAX：invokeAcceleratorAsync 的 pid（官方 0x180039eba–0x180039f03，0x1800afe00）。
+bool IsValidPosUint32(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kMaxPosPidUint32;
 }
 
 // 有限、整数、> 0，没有上界：hitTestInvokeAtPointAsync 的 pid（官方 0x18003038c–0x1800303c9；下一条指令
@@ -2985,9 +2986,9 @@ Napi::Value InvokeAcceleratorAsync(const Napi::CallbackInfo& info) {
   const double wid_d = info[0].As<Napi::Number>().DoubleValue();
   const double pid_d = info[1].As<Napi::Number>().DoubleValue();
   std::string chord = info[2].As<Napi::String>().Utf8Value();
-  // 回官方（台账 116 第六块，win 规格 §17.7.1 第 1 条）：windowId 的上限是 2^64（0x180039eac），pid 的上限是
-  // INT32_MAX（0x180039efb）；原先是 2^53 与 UINT32_MAX。句柄按官方的 2^63 调整法转换（0x180039f7b）。
-  if (!IsValidPosHandle64(wid_d) || !IsValidPosInt32(pid_d)) {
+  // 回官方（台账 116 第六、七块，win 规格 §17.7.1／§17.8.1）：windowId 的上限是 2^64（0x180039eac），pid 的上限是
+  // UINT32_MAX（0x180039efb 读 0x1800afe00＝4294967295.0）。句柄按官方的 2^63 调整法转换（0x180039f7b）。
+  if (!IsValidPosHandle64(wid_d) || !IsValidPosUint32(pid_d)) {
     return MakeUnavailableObject(env);
   }
   HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(

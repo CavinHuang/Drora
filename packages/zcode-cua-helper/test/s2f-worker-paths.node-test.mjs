@@ -120,7 +120,7 @@ test("S2f-1 五个入口用的是官方的上限判定", () => {
   const hit = topFunction(code, "Napi::Value HitTestInvokeAtPointAsync(const Napi::CallbackInfo& info) {");
   order(hit, "!IsValidPosHandle64(wid_d) || !IsValidPosInteger(pid_d)", "CheckedDoubleToHandle(wid_d)", "DoubleToInt64Trunc(pid_d)");
   const accel = topFunction(code, "Napi::Value InvokeAcceleratorAsync(const Napi::CallbackInfo& info) {");
-  assert.match(accel, /!IsValidPosHandle64\(wid_d\) \|\| !IsValidPosInt32\(pid_d\)/u);
+  assert.match(accel, /!IsValidPosHandle64\(wid_d\) \|\| !IsValidPosUint32\(pid_d\)/u);
   for (const name of ["ElementValueReadAsync", "SetValueReadbackAsync", "ElementPatternCallAsync"]) {
     const body = topFunction(code, `Napi::Value ${name}(const Napi::CallbackInfo& info) {`);
     assert.equal(count(body, "!IsValidNonNegHandle64(host)"), 1, `${name} 应当用 IsValidNonNegHandle64(host)`);
@@ -141,13 +141,13 @@ test("S2f-2 旧的三个判定与读错地址的常量已经不在", () => {
 test("S2f-3 四个判定与两个常量的定义", () => {
   const code = uia(winSources());
   assert.match(code, /constexpr double kMaxHandle64 = 18446744073709551616\.0;/u);
-  assert.match(code, /constexpr double kMaxPosPidInt32 = 2147483647\.0;/u);
+  assert.match(code, /constexpr double kMaxPosPidUint32 = 4294967295\.0;/u);
   const pos = topFunction(code, "bool IsValidPosHandle64(double v) {");
   assert.match(pos, /std::isfinite\(v\) && std::floor\(v\) == v && v > 0\.0 && v <= kMaxHandle64/u);
   const nonNeg = topFunction(code, "bool IsValidNonNegHandle64(double v) {");
   assert.match(nonNeg, /std::isfinite\(v\) && std::floor\(v\) == v && v >= 0\.0 && v <= kMaxHandle64/u);
-  const int32 = topFunction(code, "bool IsValidPosInt32(double v) {");
-  assert.match(int32, /std::isfinite\(v\) && std::floor\(v\) == v && v > 0\.0 && v <= kMaxPosPidInt32/u);
+  const uint32 = topFunction(code, "bool IsValidPosUint32(double v) {");
+  assert.match(uint32, /std::isfinite\(v\) && std::floor\(v\) == v && v > 0\.0 && v <= kMaxPosPidUint32/u);
   // 命中测试的 pid：有限、整数、正，没有任何上界比较。
   const integer = topFunction(code, "bool IsValidPosInteger(double v) {");
   assert.match(integer, /std::isfinite\(v\) && std::floor\(v\) == v && v > 0\.0;/u);

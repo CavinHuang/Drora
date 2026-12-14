@@ -194,7 +194,7 @@ constexpr uint32_t kMaxCompositePopups = 64;             // 官方 0x1800703d0 �
 constexpr SIZE_T kMaxIconPngBytes = 0x6000;              // 官方 0x180044300 图标 PNG 上限 24 KiB
 constexpr double kMaxSafeInt = 9007199254740991.0;       // 2^53 - 1
 constexpr double kMaxUint32 = 4294967295.0;              // 2^32 - 1
-constexpr double kMaxUint32PlusOne = 4294967296.0;          // 2^32（applicationIconPngAsync 首选窗口句柄上界，官方 0x1800afe18）
+constexpr double kTwoPow64 = 18446744073709551616.0;       // 2^64（applicationIconPngAsync 首选窗口句柄上界，官方 0x1800afe18，win 规格 §17.8.2）
 constexpr double kMinInt32 = -2147483648.0;
 constexpr double kMaxInt32 = 2147483647.0;
 
@@ -1813,7 +1813,7 @@ Napi::Value ApplicationIconPngAsync(const Napi::CallbackInfo& info) {
   HWND preferred_hwnd = nullptr;
   if (info.Length() >= 2 && info[1].IsNumber()) {
     const double hwnd_raw = info[1].As<Napi::Number>().DoubleValue();
-    if (std::isfinite(hwnd_raw) && hwnd_raw > 0.0 && hwnd_raw <= kMaxUint32PlusOne) {
+    if (std::isfinite(hwnd_raw) && hwnd_raw > 0.0 && hwnd_raw <= kTwoPow64) {
       preferred_hwnd = reinterpret_cast<HWND>(
           static_cast<uintptr_t>(static_cast<uint64_t>(hwnd_raw)));
     }

@@ -7,6 +7,7 @@
 #include <shobjidl_core.h>
 #include <winver.h>
 
+#include <cmath>
 #include <cwchar>
 #include <cwctype>
 #include <map>
@@ -385,13 +386,41 @@ class InstalledApplicationsWorker : public SafeAsyncWorker {
 // 5 个应用激活与启动 N-API 导出实现
 // ============================================================================
 
+// 回官方（台账 116 第七块，win 规格 §17.8.2）：activateApplication／activateWindow 的 pid 上界是 UINT32_MAX
+// （官方 0x1800afe00＝4294967295.0），windowId 上界是 2^64（官方 0x1800afe18），均为有限∧整数∧>0。
+constexpr double kLaunchMaxPidUint32 = 4294967295.0;
+constexpr double kLaunchMaxHandle64 = 18446744073709551616.0;
+constexpr double kLaunchTwoPow63 = 9223372036854775808.0;
+
+bool IsValidLaunchPid(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kLaunchMaxPidUint32;
+}
+
+bool IsValidLaunchHandle64(double v) {
+  return std::isfinite(v) && std::floor(v) == v && v > 0.0 && v <= kLaunchMaxHandle64;
+}
+
+uint64_t CheckedLaunchDoubleToHandle(double v) {
+  int64_t adjust = 0;
+  if (v >= kLaunchTwoPow63) {
+    v -= kLaunchTwoPow63;
+    if (v < kLaunchTwoPow63) adjust = static_cast<int64_t>(0x8000000000000000ULL);
+  }
+  const int64_t base = (v >= -kLaunchTwoPow63 && v < kLaunchTwoPow63)
+                           ? static_cast<int64_t>(v)
+                           : static_cast<int64_t>(0x8000000000000000ULL);
+  return static_cast<uint64_t>(base + adjust);
+}
+
 Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {
-  // 官方 0x180046800：启动失败态 → false；自身完整性在 InitModule 已成功读取时，目标 RID
-  // 严格高于自身（UIPI 之下 SetForegroundWindow 必被拒）→ false，与 captureApp 同一相对门禁。
+  // 官方 0x180046800：启动失败态 → false；arg0 pid 有限∧整数∧>0∧<=UINT32_MAX（0x180046918）且 argc>=2、arg1 为
+  // string（0x180046929／0x18004694f）；自身完整性高于目标时 UIPI 拒 → false。
   Napi::Env env = info.Env();
   if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
-  if (info.Length() < 1 || !IsNum(info[0])) return Napi::Boolean::New(env, false);
-  DWORD pid = static_cast<DWORD>(info[0].As<Napi::Number>().Int32Value());
+  if (info.Length() < 2 || !IsNum(info[0]) || !IsStr(info[1])) return Napi::Boolean::New(env, false);
+  const double pid_raw = info[0].As<Napi::Number>().DoubleValue();
+  if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);
+  DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_raw));
   if (g_self_integrity_queried.load(std::memory_order_acquire) && TargetExceedsSelfIntegrity(pid)) {
     return Napi::Boolean::New(env, false);
   }
@@ -447,10 +476,13 @@ Napi::Value ActivateWindow(const Napi::CallbackInfo& info) {
   if (info.Length() < 3 || !IsNum(info[0]) || !IsStr(info[1]) || !IsNum(info[2])) {
     return Napi::Boolean::New(env, false);
   }
-  DWORD pid = static_cast<DWORD>(info[0].As<Napi::Number>().Int32Value());
+  const double pid_raw = info[0].As<Napi::Number>().DoubleValue();
+  if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);
+  const double wid_raw = info[2].As<Napi::Number>().DoubleValue();
+  if (!IsValidLaunchHandle64(wid_raw)) return Napi::Boolean::New(env, false);
+  DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_raw));
   std::wstring bundle = Widen(info[1].As<Napi::String>().Utf8Value());
-  HWND hwnd = reinterpret_cast<HWND>(
-      static_cast<uintptr_t>(info[2].As<Napi::Number>().Int64Value()));
+  HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(CheckedLaunchDoubleToHandle(wid_raw)));
   if (!WindowMatchesTarget(hwnd, pid, bundle)) return Napi::Boolean::New(env, false);
   if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
   DWORD fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);

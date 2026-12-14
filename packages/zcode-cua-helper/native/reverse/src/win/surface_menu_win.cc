@@ -433,11 +433,9 @@ std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
         return TRUE;
       },
       reinterpret_cast<LPARAM>(&ctx));
-
-  for (auto& e : list) {
-    e.exe_path = ProcessImagePathK32(e.pid);
-    e.aumid = QueryWindowAumid(e.hwnd);
-  }
+  // 回官方（台账 116 第七块返修，win 规格 §17.8.6）：官方的顶层窗口枚举（0x1800c5e0）只产出窗口句柄，不取映像路径、
+  // 不查 AUMID——全件对 0x18000cd60（按 pid 取映像路径）的 11 处直接调用里没有它。原先这里对每个窗口各取一次，唯一的
+  // 调用方（ActivateApplication）只用 pid 与 hwnd；官方 activateApplication 里那一处（0x1800469b7）是它自己核对第 2 参用的。
   return list;
 }
 

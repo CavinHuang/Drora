@@ -195,6 +195,7 @@ constexpr SIZE_T kMaxIconPngBytes = 0x6000;              // 官方 0x180044300 �
 constexpr double kMaxSafeInt = 9007199254740991.0;       // 2^53 - 1
 constexpr double kMaxUint32 = 4294967295.0;              // 2^32 - 1
 constexpr double kTwoPow64 = 18446744073709551616.0;       // 2^64（applicationIconPngAsync 首选窗口句柄上界，官方 0x1800afe18，win 规格 §17.8.2）
+constexpr double kTwoPow63 = 9223372036854775808.0;         // 2^63（applicationIconPngAsync 首选窗口句柄的调整基准，官方 0x1800afe10）
 constexpr double kMinInt32 = -2147483648.0;
 constexpr double kMaxInt32 = 2147483647.0;
 
@@ -1814,8 +1815,18 @@ Napi::Value ApplicationIconPngAsync(const Napi::CallbackInfo& info) {
   if (info.Length() >= 2 && info[1].IsNumber()) {
     const double hwnd_raw = info[1].As<Napi::Number>().DoubleValue();
     if (std::isfinite(hwnd_raw) && hwnd_raw > 0.0 && hwnd_raw <= kTwoPow64) {
-      preferred_hwnd = reinterpret_cast<HWND>(
-          static_cast<uintptr_t>(static_cast<uint64_t>(hwnd_raw)));
+      // 官方 0x18004539b–0x1800453c7：cvttsd2si 之前先按 2^63 调整（与 ax_win_uia.cc 的 CheckedDoubleToHandle 同形；
+      // 2^64 这一点官方得 0x8000000000000000，直接转 uint64_t 得不到同一个位模式）。
+      int64_t adjust = 0;
+      double v = hwnd_raw;
+      if (v >= kTwoPow63) {
+        v -= kTwoPow63;
+        if (v < kTwoPow63) adjust = static_cast<int64_t>(0x8000000000000000ULL);
+      }
+      const int64_t base = (v >= -kTwoPow63 && v < kTwoPow63)
+                               ? static_cast<int64_t>(v)
+                               : static_cast<int64_t>(0x8000000000000000ULL);
+      preferred_hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(base + adjust)));
     }
   }
 

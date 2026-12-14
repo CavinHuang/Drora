@@ -455,13 +455,18 @@ test("S2b-7 B1：取进程映像路径有两个函数——K32 版缓冲 MAX_PAT
 });
 
 test("S2b-8 B2：14 处调用点按所在导出归位——11 处 K32 版、3 处 QueryFullProcessImageNameW 版", () => {
+  // 官方对 0x18000cd60 的 11 处直接调用（2026-12-14 用 call-census.py 重数，win 规格 §17.8.6）：
+  // processExecutablePath 0x18000cf96、MakeWindowEntry 0x18000fe03、screenCaptureProbeWindows 0x180022b30、
+  // enumerateSurfacesForFrame ×3、frameWindowContext 0x180029380、windowsOperationScene 0x18002ae11、
+  // 图标工作类的帮助函数 0x180044814、activateApplication 0x1800469b7（核对第 2 参）、activateWindow 0x1800478d8。
+  // 官方的顶层窗口枚举（0x1800c5e0）不取映像路径，所以这里不再有 EnumTopWindows。
   const expectedK32 = [
+    "app_launch_win.cc:ActivateApplication",
     "ax_win_module.cc:ProcessExecutablePath",
     "ax_win_state.cc:WindowMatchesTarget",
     "input_hook_win.cc:SceneWindowEntry",
     "screen_capture_win.cc:ApplicationIconWorker::ExecuteImpl",
     "screen_capture_win.cc:ScreenCaptureProbeWindows",
-    "surface_menu_win.cc:EnumTopWindows",
     "surface_menu_win.cc:EnumerateSurfacesForFrame",
     "surface_menu_win.cc:EnumerateSurfacesForFrame",
     "surface_menu_win.cc:EnumerateSurfacesForFrame",

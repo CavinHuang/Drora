@@ -3568,3 +3568,12 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   - 虚拟机对照：`win11-s2f` 交互会话（`iar2`）x64／arm64 两腿各 76／76 与官方逐例相同（修复前 `s2a-d4` 差 14 例）；`win11-s2f/success`（r126 探针原样）交互 220／220×2、Session 0 113／113×2 全过。
   - 原生 x64 Windows（`x86-native/n2`，Session 0，作业 `20261214-031516-win-97414d93`）：两腿 `rc=0`，包内测试 352／343／0／9（较 CI 基准恰好增 `S2f-1`…`S2f-14` 14 条，跳过 9 条相同）、全套门禁与 4 路 fork E2E 通过、r126 `--gate-only` 三宿主 20／20 等于官方且与虚拟机一致。
 - **未覆盖／待办**：回放分派与请求会话串、`setValueReadbackAsync`／`elementPatternCallAsync` 的 hostWindowId 上限、模式调用成功一例、`*out_attempted` 时机仅源码口径；原生 x64 交互腿待用户给时间窗。下一步：独立复核 → 通过才推送 → CI。
+
+### 第七块（其余导出的参数校验上限专项＋更正 `0x1800afe00` 常量读数）的登记（2026-12-14）
+
+- **取证更正**（留档 `out/cua-native-alignment/s2a-prep/findings-s2g.md`）：实测 `official-4.2.0-win-x64.node` 中 `0x1800afe00`（文件偏移 `0xae400`）的 8 字节双精度为 `0x41efffffffe00000`＝`4294967295.0`（`UINT32_MAX`），不是第六块笔记误读的 `2147483647.0`（`INT32_MAX`）。因此 `postMessage*`、`processExecutablePath`、`captureWindowPngVerifiedAsync`、`captureWindowPngCompositeAsync`（`0x18007069a` 绑 `"windowId"`、`0x18007072b` 绑 `"pid"`）与 `captureApp`（arg1）本仓原本即与官方一致；`PerformClick` 尾部 `0x18005f640` 分支因无修饰键时 `mod_vk` 恒为 `10u` 而不可达，保持不动。
+- **本块范围**（win 规格 §17.8）：
+  1. `ax_win_uia.cc`：`invokeAcceleratorAsync` 的 pid 上限由第六块误改的 `2147483647.0` 改回 `4294967295.0`（`kMaxPosPidUint32`／`IsValidPosUint32`）；
+  2. `screen_capture_win.cc`：`applicationIconPngAsync` 的 arg1 首选句柄上界由 `2^32` 改为 `2^64`（`kTwoPow64`，官方 `0x1800afe18`）；
+  3. `app_launch_win.cc`：`activateApplication` 补齐 pid 有限∧整数∧>0∧≤`UINT32_MAX` 与 `argc>=2 && IsStr(info[1])`；`activateWindow` 补齐 pid（≤`UINT32_MAX`）与 windowId（≤`2^64`）校验，不满足返回 `false`。
+- **验收**：更新 `test/s2f-worker-paths.node-test.mjs`、新增 `test/s2g-param-limits.node-test.mjs`、变异检查、`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`、虚拟机现编 `s2a-d7` 与 PE 门禁、独立复核 → 推送 → CI。

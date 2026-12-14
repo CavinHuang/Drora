@@ -2098,3 +2098,31 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
    - `WriteElementValue` 中 `*out_attempted` 的置位时机：只有源码口径。
    - `invokeAcceleratorAsync` 的上限变化：官方两条拒绝路径均返回 `unavailable` 对象，同步返回观察不到修复前后差别。
    - 官方 arm64 件仅做运行时对照，未做静态反汇编；原生 x64 机器的交互会话腿待用户给时间窗。
+
+### 17.8 第七块（其余导出的参数校验上限专项＋更正 `0x1800afe00` 常量读数，2026-12-14）
+
+#### 17.8.1 对 §17.7 的关键更正（原版二进制实测）
+
+1. **`.rdata` `0x1800afe00`（文件偏移 `0xae400`）实测为 `UINT32_MAX`（`4294967295.0`），不是 `INT32_MAX`（`2147483647.0`）**：
+   - `official-4.2.0-win-x64.node` 逐字节读取：`0x1800afe00`＝`0x41efffffffe00000`＝`4294967295.0`（`UINT32_MAX`）；`0x1800afe08`＝`0x433fffffffffffff`＝`9007199254740991.0`（`2^53-1`）；`0x1800afe10`＝`0x43e0000000000000`＝`9223372036854775808.0`（`2^63`）；`0x1800afe18`＝`0x43f0000000000000`＝`18446744073709551616.0`（`2^64`）。
+   - `findings-s2f.md` 第 3 节误将 `0x41efffffffe00000` 读成了 `2147483647.0`。因此：
+     - `postMessageClick/Char/Key/Scroll/Drag`（`input_hook_win.cc:645`）、`processExecutablePath`（`ax_win_module.cc:144`）、`captureWindowPngVerifiedAsync`（`screen_capture_win.cc:1611`）、`captureWindowPngCompositeAsync`（`screen_capture_win.cc:1658,1685`，官方 `0x18007069a` 绑 `"windowId"` 用 `2^53-1`，`0x18007072b` 绑 `"pid"` 用 `0x1800afe00`＝`UINT32_MAX`）**本仓原本即与官方一致，无需改动**。
+     - 第六块中 `ax_win_uia.cc` 将 `invokeAcceleratorAsync` 的 pid 上限由 `UINT32_MAX` 改成了 `kMaxPosPidInt32 = 2147483647.0`（因官方两条拒绝路径均返回 `unavailable` 对象，同步返回对照未暴露该误改）；**本块改回 `UINT32_MAX`（`4294967295.0`）**。
+2. **`PerformClick` 尾部回放分派（`0x18001c320`–`0x18001c38f`）**：官方仅在「无 session ∧ `mod_vk == 0` ∧ `pid == 0`」时走 `0x18005f640`（类型 2）；但无修饰键时 `mod_vk` 恒为 `10u`，该分支在 `PerformClick` 路径不可达。本块保持 `input_hook_win.cc:1281–1284` 不动。
+3. **`captureApp`（`ax_win_uia.cc:607–610`）**：arg1 已为 `<= 9007199254740991.0`（`2^53-1`），拒绝返回 `null`，已与官方一致。
+
+#### 17.8.2 本块改动清单
+
+1. `packages/zcode-cua-helper/native/reverse/src/win/ax_win_uia.cc`：
+   - 将 `kMaxPosPidInt32 = 2147483647.0`／`IsValidPosInt32` 改回 `kMaxPosPidUint32 = 4294967295.0`（`UINT32_MAX`，官方 `0x1800afe00`）／`IsValidPosUint32`，同步更新 `invokeAcceleratorAsync` 调用点与注释。
+2. `packages/zcode-cua-helper/native/reverse/src/win/screen_capture_win.cc`：
+   - 将 `kMaxUint32PlusOne = 4294967296.0`（`2^32`）改为 `kTwoPow64 = 18446744073709551616.0`（`2^64`，官方 `0x1800afe18`），`applicationIconPngAsync` 的 arg1 首选窗口句柄上界改为 `hwnd_raw <= kTwoPow64`（无整数性校验，越界则 `preferred_hwnd = nullptr` 继续）。
+3. `packages/zcode-cua-helper/native/reverse/src/win/app_launch_win.cc`：
+   - `activateApplication`：补齐 arg0 `pid` 校验（`std::isfinite(raw) && std::floor(raw) == raw && raw > 0.0 && raw <= 4294967295.0`，官方 `0x180046918`）以及 `info.Length() >= 2 && IsStr(info[1])`（官方 `0x180046929`／`0x18004694f`），不满足返回 `false`。
+   - `activateWindow`：补齐 arg0 `pid` 校验（有限 ∧ 整数 ∧ > 0 ∧ ≤ `4294967295.0`，官方 `0x180047793`）与 arg2 `windowId` 校验（有限 ∧ 整数 ∧ > 0 ∧ ≤ `18446744073709551616.0`，官方 `0x1800477e0`），pid 先校验，不满足返回 `false`；句柄转换按官方 2^63 调整。
+
+#### 17.8.3 回归用例与验收计划
+
+1. 更新 `test/s2f-worker-paths.node-test.mjs` 中因 `0x1800afe00` 误读而写的 `kMaxPosPidInt32`／`IsValidPosInt32` 断言为 `kMaxPosPidUint32`／`IsValidPosUint32`（`4294967295.0`）。
+2. 新增 `test/s2g-param-limits.node-test.mjs`（读入源码归一行尾，登记进 `package.json` `test` 脚本），验证上述 3 处改动及 `kMaxUint32PlusOne` 已移除；在仓库外临时副本跑变异检查。
+3. 跑 `pnpm typecheck`、`pnpm lint`、`pnpm verify:pre-push`；Windows 11 虚拟机现编批次 `s2a-d7`（双架构），跑 PE 门禁与导入差集；独立复核通过后推送并核对 CI 5 个 CUA 作业全绿。

@@ -3577,3 +3577,4 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   2. `screen_capture_win.cc`：`applicationIconPngAsync` 的 arg1 首选句柄上界由 `2^32` 改为 `2^64`（`kTwoPow64`，官方 `0x1800afe18`）；
   3. `app_launch_win.cc`：`activateApplication` 补齐 pid 有限∧整数∧>0∧≤`UINT32_MAX` 与 `argc>=2 && IsStr(info[1])`；`activateWindow` 补齐 pid（≤`UINT32_MAX`）与 windowId（≤`2^64`）校验，不满足返回 `false`。
 - **验收**：更新 `test/s2f-worker-paths.node-test.mjs`、新增 `test/s2g-param-limits.node-test.mjs`、变异检查、`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`、虚拟机现编 `s2a-d7` 与 PE 门禁、独立复核 → 推送 → CI。
+- **施工与验证（代码提交 `f468a4ab7`，现编批次 `s2a-d7`，详表见 win 规格 §17.8.4）**：`s2f`＋`s2g` 18／18 通过，`pnpm typecheck` 0、`pnpm lint` 0、`pnpm verify:pre-push` 0；`s2a-d7` 双架构现编通过（x64 `b0914283…`、arm64 `e95ad8ba…`），PE 门禁 23／37／21 全过，对官方导入差集为空（x64 245 项、arm64 237 项）。待独立复核、推送与 CI。

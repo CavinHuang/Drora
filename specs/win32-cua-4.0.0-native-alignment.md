@@ -2126,3 +2126,11 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 1. 更新 `test/s2f-worker-paths.node-test.mjs` 中因 `0x1800afe00` 误读而写的 `kMaxPosPidInt32`／`IsValidPosInt32` 断言为 `kMaxPosPidUint32`／`IsValidPosUint32`（`4294967295.0`）。
 2. 新增 `test/s2g-param-limits.node-test.mjs`（读入源码归一行尾，登记进 `package.json` `test` 脚本），验证上述 3 处改动及 `kMaxUint32PlusOne` 已移除；在仓库外临时副本跑变异检查。
 3. 跑 `pnpm typecheck`、`pnpm lint`、`pnpm verify:pre-push`；Windows 11 虚拟机现编批次 `s2a-d7`（双架构），跑 PE 门禁与导入差集；独立复核通过后推送并核对 CI 5 个 CUA 作业全绿。
+
+#### 17.8.4 验收结果（2026-12-14，代码提交 `f468a4ab7`，现编批次 `s2a-d7`）
+
+1. **源码口径与仓库门禁**：`test/s2f-worker-paths.node-test.mjs`＋`test/s2g-param-limits.node-test.mjs` 18／18 通过；`pnpm typecheck` 0 错、`pnpm lint` 0 错（改动文件 0 告警）、`pnpm verify:pre-push` 通过。
+2. **现编（批次 `s2a-d7`）与二进制门禁**：
+   - x64 `b0914283f8c636f7ca15a52e5915a9554aaf4515070b9d31e5235bd8b9556772`、arm64 `e95ad8ba745a8435a43c2aeb8d66a27c6194bad948fce4fc4e7ba4128a945752`，双架构编译通过。
+   - PE 门禁（两架构）：`--strict` 23／23、`--profile align-4.2.0` 37／37、无官方 `--strict` 21／21；对官方 4.2.0 的导入差集为空（x64 245 项／12 DLL，arm64 237 项／12 DLL）。
+3. **覆盖缺口**：本块三处参数上限改动（`invokeAcceleratorAsync` pid `UINT32_MAX`、`applicationIconPngAsync` 首选句柄 `2^64`、`activateApplication`／`activateWindow` 校验）目前为源码口径＋双架构现编与 PE 门禁验证，未另写虚拟机交互会话同步返回探针（CI 运行后会覆盖全部回归与只读／矩阵套件）。

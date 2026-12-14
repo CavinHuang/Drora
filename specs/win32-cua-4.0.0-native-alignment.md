@@ -2139,3 +2139,78 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 
 - 复查官方 `activateApplication`（`0x180046800`）反汇编确认：`0x18004684a` 仅要求 `argc >= 1 && IsNum(arg0)`；`0x180046929`–`0x180046952` 判断 `argc >= 2 && IsStr(arg1)`，不满足时跳到 `0x180046a5a` 继续激活，仅在提供非空 string 时校验目标进程映像路径（`lstrcmpiW`，不匹配返回 `false`）。
 - 第七块 `f468a4ab7` 误将 `argc < 2 || !IsStr(info[1])` 写成直接返回 `false`，会拒绝合法的单参调用 `activateApplication(pid)`。本补修更正 `app_launch_win.cc` 与 `test/s2g-param-limits.node-test.mjs`（`S2g-3`）。
+
+#### 17.8.6 第七块返修：错在哪、重读官方、改了什么、怎么验的（2026-12-14）
+
+> 本节是追加的更正记录。§17.8.1–§17.8.5 的原文保留不动，与本节冲突的以本节为准。§17.8.5 写于发现问题的当时，只记了结论，没有记它是怎么来的、还欠着什么；那些在这里补齐。
+
+**一、错在哪（如实）**
+
+1. **`f468a4ab7` 把 `activateApplication` 的第 2 参写成了必填**。单参调用 `activateApplication(pid)` 从此恒返回 `false`，而本仓的 JS 就有单参调用点（`src/broker/server/nativeAxSource.ts` 的 `source.activateApplication = (pid) => activateApplication(pid)`）。这个状态在 `main` 上从 `f468a4ab7` 到 `9eef3e9ff` 存在了约两个半小时。随包分发的三件 `.node` 没有换装，所以它没有进过任何分发产物，只在源码与 CI 的现编件里。
+   - 错的来源：结论转抄自取证笔记（`findings-s2f.md` 第 3 节写的是「其后还要求 argc≥2 且 arg1 为 string」），落规格之前没有自己读官方的反汇编。笔记把两条「跳过核对、继续激活」的转移读成了拒绝。
+   - 为什么没有东西拦下：独立复核核的是「代码与规格一致」，规格本身错它就跟着过；CI 的只读套件不激活应用，输入×输出矩阵对参数校验行不比返回值。
+   - 本来能拦下的两道门当时都没有跑：§17.8.3 计划里的变异检查与「修复前必须红」。事后补跑，这两道门都判红（变异 `G07` 被 `S2g-3` 拦下；修复前对照表里 `5f23e6e55` 一行 `S2g-3` 是红的）。§17.8.4 的验收结果里也没有写「这两项没有跑」。
+2. **`9eef3e9ff` 没有在 Windows 上编译过就推送了**，推送前只跑了 `s2f`＋`s2g` 两个用例文件。CI 运行 `49223554347` 的 `Win32 addon rebuild + parity (x64)` 第 15 步红：`tests=356 pass=346 fail=1 skipped=9`，红的是 `S2b-8`——新加的 `ProcessImagePathK32` 调用让按 pid 取映像路径的调用点从 11 处变成 12 处。现编与 PE 门禁那一步是通过的。
+3. **§17.8 里有两句是转抄的**：`captureApp`「arg1 已一致」（结论对，但当时没有自己核）与 `PerformClick` 尾部「不可达」（见下面第七行）。本次都重读了。
+
+**二、重读官方（本次逐条自己读）**
+
+工具：`out/cua-native-alignment/s2a-prep/s2g/const-refs.py`（读 `.rdata` 常量、按 `.pdata` 对齐反汇编、解析 IAT 槽）、`call-census.py`（全件直接调用点普查）；留档在同目录的 `const-refs-2.txt`、`const-refs-3.txt`、`call-census-1.txt`、`disasm-*.txt`。被测件是 `native/reverse/baseline/official-4.2.0-win-x64.node`（sha256 `e29b9901…c346c`），只读。
+
+| 导出 | 官方在做什么（地址） | 本仓 | 结论 |
+| --- | --- | --- | --- |
+| `invokeAcceleratorAsync` 的 pid | `0x180039efb` `comisd xmm7, [0x1800afe00]`，`0x1800afe00`＝`0x41efffffffe00000`＝4294967295.0 | `f468a4ab7` 改回 `UINT32_MAX` | 一致 |
+| `postMessageChar`／`Key`／`Scroll`／`Drag`／`Click` 的 pid | `0x180036e76`、`0x180037f1a`、`0x18003890f`、`0x1800394cc`、`0x18003df3d`，五处都读 `0x1800afe00` | `UINT32_MAX` | 一致（原本就一致） |
+| `processExecutablePath` | `0x18000ce80`：`argc < 1` 或第 1 参不是 number → `null`（`0x18000ceba` → `0x18000d07b`）；有限（`0x18000cf4f`）、整数（`0x18000cf65`）、`> 0`（`0x18000cf75` `jae`）、`<= 4294967295.0`（`0x18000cf7f`），否则 `null`（`0x18000d052`）；路径为空 → `null`（`0x18000cf9c`） | 同 | 一致 |
+| `captureApp` | 第 1 参走 `napi_get_value_int32`（`0x18002d7e2`，IAT 槽 `0x1800c4a98`），`<= 0` → `null`；第 2 参：`argc < 2` → `0x18002daa7`（前台优先选主窗口），给了数就要求有限、整数、`> 0`（`0x18002d984`–`0x18002d9b1`）且 `<= 2^53-1`（`0x18002d9b7` 读 `0x1800afe08`），否则 `null`（`0x18002da7b`） | 同 | 一致。`findings-s2f.md` 把第 2 参的上限写到了第 1 参上，§17.8.1 第 3 条只说了第 2 参 |
+| `applicationIconPngAsync` | `argc < 1` 或第 1 参不是 number → `null`（`0x1800454f9`）；pid 有限、`> 0`（`0x1800452b7`）、整数（`0x1800452ca`），没有上界，否则 `null`（`0x1800454d0`）；第 2 参见下面一段 | 上界 `f468a4ab7` 改成 2^64；本次把转换改成官方的 2^63 调整 | 一致 |
+| `activateApplication` | `0x180046800`：见下 | `9eef3e9ff` 已改 | 参数部分一致 |
+| `activateWindow` | `0x180047580`：见下 | `f468a4ab7` 已补 | 参数部分一致 |
+| `PerformClick` 尾部 | `0x18001c320`–`0x18001c394`：会话串非空 → `0x18005fd70(x, y, pid, 修饰键, 会话)`；否则修饰键非 0 → `0x18005f8e0(x, y, pid, 修饰键, 1)`；否则 pid 非 0 → `0x18005f8e0(x, y, pid, 0, 0)`；否则 `0x18005f640(x, y)`。修饰键初值 `0xa`（`0x18001c0fa`），循环里逐个 `movzx edi, word ptr [rbx]`（`0x18001c110`） | 不动 | 后两支要某个修饰键的 VK 为 0 才到得了。§17.8.1 第 2 条写的「不可达」以此为条件；和弦解析会不会产出 VK 0 没有逐字核，**未核实** |
+
+`applicationIconPngAsync` 的第 2 参（`0x1800452df`–`0x1800453c7`）：`argc < 2`（`jb 0x1800453ca`）或不是 number（`jne`）→ 句柄留 0；非有限（`0x180045384` `jg`）、`<= 0`（`0x180045386` `comisd xmm6, xmm8`／`0x18004538b` `jbe`）、`> 2^64`（`0x18004538d` `comisd xmm0, [0x1800afe18]`／`0x180045399` `jb`）都只是跳到 `0x1800453ca`，不是拒绝；中间没有 floor 比较。满足时 `0x18004539b`–`0x1800453c7` 先按 2^63（`0x1800afe10`）调整再 `cvttsd2si`，2^64 这一点得 `0x8000000000000000`。pid 在 `0x180045410` `cvttsd2si` 后取低 32 位。
+
+`activateApplication`（`0x180046800`）的参数部分：
+
+| 官方 | 地址 |
+| --- | --- |
+| 启动失败态 → `false` | `0x18004683d`／`0x180046844` → `0x180046edf` |
+| `argc < 1` 或第 1 参不是 number → `false` | `0x18004684a` `cmp qword ptr [rdx + 0x20], 1`／`0x18004684f` `jb 0x180046edf`；`0x18004686d`／`0x180046870` |
+| pid 有限（`0x1800468e8`／`0x1800468f0`）、整数（`0x1800468f9`／`0x180046902`、`0x180046908`）、`> 0`（`0x18004690e`／`0x180046912`）、`<= 4294967295.0`（`0x180046918`／`0x180046920`），否则 `false` | → `0x180046eb2` |
+| `argc < 2` → 跳过对第 2 参的处理 | `0x180046929` `cmp qword ptr [rsi + 0x20], 2`／`0x18004692e` `jb 0x180046a5a` |
+| 第 2 参不是 string → 跳过 | `0x18004694f` `cmp eax, 4`／`0x180046952` `jne 0x180046a5a` |
+| 第 2 参是空串 → 跳过 | `0x18004698b` `cmp qword ptr [rbp - 0x10], r14`／`0x18004698f` `je 0x180046a51` |
+| UTF-8 转宽串失败 → `false` | `0x1800469c5` `call 0x180005050`／`0x1800469cc` `je 0x180046b29` |
+| 该 pid 的映像路径（`0x18000cd60`）为空 → `false` | `0x1800469d2`／`0x1800469d6` → `0x180046b29` |
+| `lstrcmpiW(映像路径, 第 2 参)` 不为 0 → `false` | `0x1800469f8`（IAT 槽 `0x18009f0e0`＝`KERNEL32.dll!lstrcmpiW`）／`0x180046a00` → `0x180046b29` |
+| `0x180046b29`：`call [0x1800c4990]`，`edx = 0` → 布尔 `false` | `0x180046b29`–`0x180046b33` |
+
+`activateWindow`（`0x180047580`）的参数部分：`argc < 3` 或三个实参的类型不是 number、string、number → `false`（`0x1800475cf`–`0x18004763d` → `0x180047d42`）；pid 的四项检查在 `0x18004775f`–`0x18004779b`，不过 → `false`（`0x180047d12`）；bundle 为空 → `false`（`0x1800477a1` → `0x180047ce5`）；windowId 的四项检查在 `0x1800477ac`–`0x1800477e8`，上限读 `0x1800afe18`，不过 → `false`（`0x180047ce5`）；句柄 `0x1800477ee`–`0x18004781a` 按 2^63 调整。四个出口都是布尔 `false`。
+
+**按 pid 取映像路径（`0x18000cd60`）的调用点普查**（`call-census.py`，全件的直接 `call`）：官方 **11 处**——`processExecutablePath` `0x18000cf96`、`MakeWindowEntry`（`0x1800fd30`）`0x18000fe03`、`screenCaptureProbeWindows` `0x180022b30`、`enumerateSurfacesForFrame` `0x18002576e`／`0x1800257b2`／`0x180025873`、`frameWindowContext` `0x180029380`、`windowsOperationScene` `0x18002ae11`、图标工作类的帮助函数（`0x180044600`）`0x180044814`、`activateApplication` `0x1800469b7`、`activateWindow` `0x1800478d8`；按句柄取的那个函数（`0x180068fa0`）3 处，与 §17.2.3 相同。官方的顶层窗口枚举（`0x1800c5e0`）不在其中。本仓在 `9eef3e9ff` 时是 12 处：多出来的是 `EnumTopWindows`，它对每个窗口取一次映像路径。§17.2.3 归位表里「`EnumTopWindows` ← `activateApplication`，官方 `0x180046800`」那一行对得不准：官方 `0x180046800` 里的那一处是 `activateApplication` 自己核对第 2 参用的，不在枚举里。
+
+**三、本次改了什么**
+
+1. `surface_menu_win.cc` `EnumTopWindows`：删掉枚举之后对每个窗口取映像路径、查 AUMID 的循环。它唯一的调用方 `ActivateApplication` 只用 pid 与 hwnd；官方的枚举不做这两件事。归位之后本仓也是 11 处，与官方逐处对应。
+2. `screen_capture_win.cc` `applicationIconPngAsync`：首选句柄的转换改成官方的写法（按 2^63 调整再 `cvttsd2si`）。
+3. `test/s2b-native-imports.node-test.mjs` `S2b-8`：期望表里 `surface_menu_win.cc:EnumTopWindows` 换成 `app_launch_win.cc:ActivateApplication`，注释里写明官方 11 处的地址。
+4. `test/s2g-param-limits.node-test.mjs`：`S2g-2` 加严（越界不是拒绝、不查整数、2^63 调整的先后、pid 的三项检查）；`S2g-3` 加严（第 2 参不是必填、可选分支里「非空 → 取映像路径 → `lstrcmpiW` → `false`」的先后）；新增 `S2g-5`（`EnumTopWindows` 不取映像路径、不查 AUMID）。
+5. **仍然不对齐、照旧记着的**：`activateApplication` 的选窗与激活算法（本仓取枚举到的第一个窗口、找到就返回 `true`；官方先看前台窗口是不是目标的可见窗口，再对每个可见的目标窗口 `SetForegroundWindow`，返回值看最后那个窗口的进程是不是前台——`0x180046a5a`–`0x180046e1b`），以及 `activateWindow` 的完整性门禁。这两条 §17 已有记录，另立一块做。
+
+**四、怎么验的（实际做过的）**
+
+- 三个源码口径的用例文件 32／32（`s2f` 14、`s2g` 5、`s2b` 13）。
+- **修复前对照**（`out/cua-native-alignment/s2a-prep/s2g/s2g-red.py`，结果 `s2g-red-2.txt`）：拿现在的三个用例文件去读各个提交上的源码（`git archive`，不检出）——
+
+  | 源码来自 | S2g-1 | S2g-2 | S2g-3 | S2g-4 | S2g-5 | S2b-8 | 合计 |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `5d487a93a`（第七块之前） | 红 | 红 | 红 | 红 | 红 | 红 | 32 条里 8 红 |
+  | `5f23e6e55`（第七块推送时） | 绿 | 红 | **红** | 绿 | 红 | 红 | 4 红 |
+  | `9eef3e9ff`（CI 运行 `49223554347` 红的那一版） | 绿 | 红 | 绿 | 绿 | 红 | **红** | 3 红 |
+  | 工作区 | 绿 | 绿 | 绿 | 绿 | 绿 | 绿 | 32 绿 |
+  | 工作区的 CRLF 副本 | 绿 | 绿 | 绿 | 绿 | 绿 | 绿 | 32 绿 |
+
+- **变异检查**（`out/cua-repin-420/plugins-420/scripts/r3b/s2g-make-mut.py`，由 `out/cua-native-alignment/s2a-prep/s2g/gen-mutation-script.py` 从第六块的 `s2f-make-mut.py` 生成，不是手写的）：第六块的 49 个变异里 `M02`、`M07`、`M08` 改成新名字后原样保留，加第七块的 `G01`–`G18`，每个变异跑三个用例文件。**三轮都是 67／67 被拦、`missed=0`、`broken=0`**，未变异的对照通过。其中 `G07`「第 2 参写成必填（第七块代码提交的错）」由 `S2g-3` 拦下。
+- Helper 包完整的 `test` 脚本（macOS，`out/cua-native-alignment/s2a-prep/s2g/pkg-test-1.log`）：`tests=357 pass=357 fail=0 skipped=0`，`native-link-integrity: OK`。
+- 自己的错，照记：变异脚本的第一次生成没把 `binding.gyp` 带进暂存副本，未变异的对照里 `S2b` 有一条读不到文件（`s2g-control-1.log`），改了生成器重来；新用例第一版有两处写错（期望表没有按排序写、把函数开头的一行放进了块内断言），是用例自己当场报出来的。
+- **还没有做的**（以之后的补记为准）：`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`；现编批次 `s2a-d8` 与 PE 门禁；虚拟机交互会话里对官方、`s2a-d6`（第七块之前）、`s2a-d7`（第七块推送时）、`s2a-d8`（返修后）四件比 `activateApplication` 的单参、双参匹配、双参不匹配与非整数 pid；独立复核；推送与 CI。

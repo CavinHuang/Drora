@@ -3578,3 +3578,14 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
   3. `app_launch_win.cc`：`activateApplication` 补齐 pid 有限∧整数∧>0∧≤`UINT32_MAX` 与 `argc>=2 && IsStr(info[1])`；`activateWindow` 补齐 pid（≤`UINT32_MAX`）与 windowId（≤`2^64`）校验，不满足返回 `false`。
 - **验收**：更新 `test/s2f-worker-paths.node-test.mjs`、新增 `test/s2g-param-limits.node-test.mjs`、变异检查、`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`、虚拟机现编 `s2a-d7` 与 PE 门禁、独立复核 → 推送 → CI。
 - **施工与验证（代码提交 `f468a4ab7`，现编批次 `s2a-d7`，详表见 win 规格 §17.8.4）**：`s2f`＋`s2g` 18／18 通过，`pnpm typecheck` 0、`pnpm lint` 0、`pnpm verify:pre-push` 0；`s2a-d7` 双架构现编通过（x64 `b0914283…`、arm64 `e95ad8ba…`），PE 门禁 23／37／21 全过，对官方导入差集为空（x64 245 项、arm64 237 项）。待独立复核、推送与 CI。
+
+### 第七块返修（2026-12-14；`f468a4ab7` 与 `9eef3e9ff` 的更正，详见 win 规格 §17.8.6）
+
+- **更正 §17.8 与「第七块的施工与验证」两节的记账**：
+  1. `f468a4ab7` 把 `activateApplication` 的第 2 参写成必填是错的，单参调用恒返回 `false`，在 `main` 上存在了约两个半小时（到 `9eef3e9ff`）；分发产物没有受影响（三件 `.node` 没有换装）。官方 `0x180046929`–`0x180046952` 的两条转移是「跳过核对、继续激活」，不是拒绝；第 2 参给的是非空字符串时，官方把它与该 pid 的映像路径做 `lstrcmpiW`，不等返回 `false`，本仓原先没有这一段。
+  2. §17.8.3 计划的变异检查与「修复前必须红」在推送前**没有跑**，§17.8.4 没有照实写。补跑的结果：67 个变异三轮全被拦（`G07` 就是这个错）；修复前对照里 `5f23e6e55` 一行 `S2g-3` 是红的。
+  3. `9eef3e9ff` 没有在 Windows 上编译过就推送，CI 运行 `49223554347` 的 `win32-x64` 第 15 步 `S2b-8` 红（按 pid 取映像路径的调用点 11 → 12）。
+  4. §17.2.3 归位表里「`EnumTopWindows` ← `activateApplication`」那一行对得不准：官方那一处在 `activateApplication` 自己体内（`0x1800469b7`，核对第 2 参用），官方的枚举 `0x1800c5e0` 不取映像路径。
+- **本次改动**：`EnumTopWindows` 不再对每个窗口取映像路径、查 AUMID（归位后本仓也是 11 处）；`applicationIconPngAsync` 首选句柄的转换改成官方的 2^63 调整；`S2b-8` 的期望表更正；`S2g-2`、`S2g-3` 加严，新增 `S2g-5`。
+- **验证**：三个用例文件 32／32；修复前对照与变异检查见 win 规格 §17.8.6 第四部分；Helper 包完整 `test` 脚本在 macOS 上 357／357。待：仓库门禁、现编 `s2a-d8`、虚拟机交互会话对照、独立复核、推送与 CI。
+- **留给用户裁定的**：无新增。**照旧记着的**：`activateApplication` 的选窗与激活算法、`activateWindow` 的完整性门禁；`PerformClick` 尾部后两支「不可达」以和弦解析不产出 VK 0 为条件，这一条没有逐字核。

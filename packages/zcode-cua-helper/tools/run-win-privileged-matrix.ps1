@@ -54,7 +54,9 @@
   域 9 的 fork 链（tools/e2e-fork-win.cjs 运行时 import @drora/drora-cua/broker）另需同仓 packages/zcode-cua：
   其 broker 入口的相对导入闭包（顶层 / broker/ / mcp/ / frame-contract/ 的 .js 与 package.json）复制到
   <OutDir>\stage\zcode-cua\，并建立目录联接 <OutDir>\stage\zcode-cua-helper\node_modules\@drora\drora-cua
-  指向它（无需管理员）。
+  指向它（无需管理员）。另带 zcode-cua\tools 顶层的 .mjs 与 .json：官方参照登记表 official-reference.mjs 被
+  tools/verify-win-alignment.mjs 与 native/reverse/parity/parity-matrix.mjs 直接 import，缺了它暂存副本的验收器
+  一加载就 Cannot find module（回归用例 test/s2b1-stage-closure.node-test.mjs）。
 .PARAMETER StageOnly
   只暂存并打印后续命令，不登记计划任务（无需管理员）。配合 -StageFrom 使用。
 .PARAMETER InteractiveUser
@@ -238,6 +240,16 @@ function Stage-PackageClosure([string]$Source, [string]$Destination) {
         if ($file.Extension -eq '.js') {
           & $cuaCopy ($tree + '\' + $file.FullName.Substring($treeDir.Length).TrimStart('\'))
         }
+      }
+    }
+    # zcode-cua/tools 顶层的 .mjs 与 .json：官方参照登记表 official-reference.mjs 被 tools/verify-win-alignment.mjs 与
+    # native/reverse/parity/parity-matrix.mjs 直接 import（引入提交 8cfbd4d8b）。此前的闭包规则没有它，暂存副本的验收器
+    # 一加载就 Cannot find module——这条官方暂存路径因此从 8cfbd4d8b 起不可用，直到 S2b 第一批开跑前才被静态闭包
+    # 检查发现（台账 117、win 规格 §18.2.1）。回归用例：test/s2b1-stage-closure.node-test.mjs。
+    $cuaTools = Join-Path $cuaSource 'tools'
+    if (Test-Path -LiteralPath $cuaTools -PathType Container) {
+      foreach ($file in @(Get-ChildItem -LiteralPath $cuaTools -File)) {
+        if ($file.Extension -eq '.mjs' -or $file.Extension -eq '.json') { & $cuaCopy ('tools\' + $file.Name) }
       }
     }
     $junction = Join-Path $Destination 'node_modules\@drora\drora-cua'

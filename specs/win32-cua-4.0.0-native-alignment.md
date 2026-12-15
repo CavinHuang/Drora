@@ -2214,3 +2214,92 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 - Helper 包完整的 `test` 脚本（macOS，`out/cua-native-alignment/s2a-prep/s2g/pkg-test-1.log`）：`tests=357 pass=357 fail=0 skipped=0`，`native-link-integrity: OK`。
 - 自己的错，照记：变异脚本的第一次生成没把 `binding.gyp` 带进暂存副本，未变异的对照里 `S2b` 有一条读不到文件（`s2g-control-1.log`），改了生成器重来；新用例第一版有两处写错（期望表没有按排序写、把函数开头的一行放进了块内断言），是用例自己当场报出来的。
 - **还没有做的**（以之后的补记为准）：`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`；现编批次 `s2a-d8` 与 PE 门禁；虚拟机交互会话里对官方、`s2a-d6`（第七块之前）、`s2a-d7`（第七块推送时）、`s2a-d8`（返修后）四件比 `activateApplication` 的单参、双参匹配、双参不匹配与非整数 pid；独立复核；推送与 CI。
+
+#### 17.8.7 第七块返修的验收结果（2026-12-15；代码提交 `dbc392602`，现编批次 `s2a-d8`）
+
+> 本节是 §17.8.6 第四部分末尾「还没有做的」各项的实况补记，原文保留不动。证据目录 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-s2h/`（说明见其中 `README.md`），不入库。
+
+**一、仓库门禁（`dbc392602` 的树）**
+
+`pnpm typecheck` 0 错、`pnpm lint` 0 错（693 告警 0 错误，改动文件 0 诊断）、`pnpm verify:pre-push` 0（`architecture: OK`，violations 0，affected 0／183）。留档 `out/cua-native-alignment/s2a-prep/s2g/typecheck-3.log`、`lint-3.log`、`verify-pre-push-4.log`（都在提交 `dbc392602` 之后跑的）。
+
+**二、现编批次 `s2a-d8`（`dbc392602`）与二进制门禁**
+
+- x64 `0d991814c20dcf699f41b880c884942fc3630de9a426d305e9190613dc560eb2`（771,072 B）、arm64 `3f8b485baed551117ffea4454d1527f95f33ab9066333b42d59d6cb657696c1a`（902,144 B），两架构 0 Warning(s) 0 Error(s)。
+- PE 门禁（两架构）：`--strict` 23／23、`--profile align-4.2.0` 37／37、无官方 `--strict` 21／21；对官方 4.2.0 的导入逐项相同（x64 245 项／12 DLL，arm64 237 项／12 DLL，`onlyOfficial` 与 `onlyCurrent` 都是空），导出目录一致（2 个导出、N-API 7、136 B）。
+- 虚拟机里的 `C:\B\s2a-d8\…\out\<arch>\Release\ax_native_win.node` 在两处读到的 sha256（状态脚本的 `Get-FileHash`、cmd 里的 `certutil -hashfile`）都与现编件落盘时记录的相同。
+
+**三、虚拟机交互会话对照（`win11-s2h`，探针 v2，运行 `ia3`，读数 `S2H_READ_OK`）**
+
+做法：Parallels「Windows 11」的交互会话（drora、Interactive、Limited）里，cmd 起一个 `charmap.exe` 当靶窗；同一个 Electron-as-node 宿主（node 24.21.0／electron 44.7.0；x64 腿是 Prism 下的 x64 宿主，arm64 腿是原生宿主）依次加载官方 4.2.0、`s2a-d6`（`fa6bd8548`，第七块之前）、`s2a-d7`（`f468a4ab7`，第七块推送时）、`s2a-d8`（返修后），逐个调用 `activateApplication` 23 例、`activateWindow` 16 例。每个 addon 开跑前把靶窗置前（四次的 `ACTIVATE=` 都是 `n/a`，即本来就在前台），每个点名靶窗的样例前后各读一次前台窗口的 pid 与靶窗状态。
+
+被测件哈希三方一致（三批现编的落盘记录、虚拟机里 `certutil -hashfile`、探针行里的 `addonSha256`）：
+
+| 件 | x64 sha256 | arm64 sha256 |
+| --- | --- | --- |
+| 官方 4.2.0 | `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c` | `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb` |
+| `s2a-d6` | `0be417c6c51cc49b790b8d72a22d111009f08f3dbd9481a230e77e2996859b44` | `2720756db51d2d3eff6615653ca86e2cfd1ec810f40749fbc76e7015c174b96d` |
+| `s2a-d7` | `b0914283f8c636f7ca15a52e5915a9554aaf4515070b9d31e5235bd8b9556772` | `e95ad8ba745a8435a43c2aeb8d66a27c6194bad948fce4fc4e7ba4128a945752` |
+| `s2a-d8` | `0d991814c20dcf699f41b880c884942fc3630de9a426d305e9190613dc560eb2` | `3f8b485baed551117ffea4454d1527f95f33ab9066333b42d59d6cb657696c1a` |
+
+两腿的 39 例逐例相同（x64 与 arm64 的表一样）：
+
+| 导出与样例 | 官方 | `s2a-d6` | `s2a-d7` | `s2a-d8` |
+| --- | --- | --- | --- | --- |
+| `activateApplication`：无参、`0`、`-1`、`4.5`、`Infinity`、`NaN`、`2^31`、`2^32`、`2^53`、字符串、`null`、`undefined`、pid 4（13 例） | false | false | false | false |
+| `activateApplication(pid + 0.5)` | false | **true** | false | false |
+| `activateApplication(pid)`、`(pid, undefined)`、`(pid, 123)`、`(pid, null)`（4 例） | true | true | **false** | true |
+| `activateApplication(pid, "")` | true | true | true | true |
+| `activateApplication(pid, 不存在的路径)` | false | **true** | **true** | false |
+| `activateApplication(pid, 映像路径)`、`(pid, 映像路径全大写)`（2 例） | true | true | true | true |
+| `activateApplication(pid, 映像路径 + "\x")` | false | **true** | **true** | false |
+| `activateWindow()`、`(pid, 映像路径)`（2 例） | false | false | false | false |
+| `activateWindow(pid + 0.5, 映像路径, hwnd)` | false | **true** | false | false |
+| `activateWindow(字符串 pid, …)`、`(pid, "", hwnd)`、`(pid, 不存在的路径, hwnd)`、`(pid, 映像路径, 0)`、`(…, -1)`、`(…, NaN)`、`(…, 2^63)`、`(…, 2^64)`、`(…, 2^64 + 4096)`、`(pid, 映像路径, 字符串 hwnd)`（10 例） | false | false | false | false |
+| `activateWindow(pid, 映像路径, hwnd + 0.5)` | false | **true** | false | false |
+| `activateWindow(pid, 映像路径, hwnd)`、`(pid, 映像路径全大写, hwnd)`（2 例） | true | true | true | true |
+
+- **`s2a-d8` 与官方 39／39 相同**，两腿都是。
+- **回归显示出来了**：`s2a-d7` 在 `(pid)`、`(pid, undefined)`、`(pid, 123)`、`(pid, null)` 四例返回 `false`，官方与 `s2a-d8` 返回 `true`。`s2a-d7` 在 `(pid, "")`、两条不匹配路径上是 `true`，因为它不核对映像路径。
+- **第七块改掉的东西显示出来了**：`s2a-d6` 在 `pid + 0.5`（两处）与两条不匹配路径上是 `true`；`activateWindow` 的 16 例里 `s2a-d7` 与官方逐例相同（第七块给这个导出写的校验第一次就是对的），`s2a-d6` 只在 `pid + 0.5`、`hwnd + 0.5` 两例不同（`Int32Value`／`Int64Value` 截断）。
+- **官方的值与预期表 39／39 相同**。预期表的官方列是我自己读官方 x64 反汇编定的（`activateApplication` 的地址见 §17.8.6 第二部分；`activateWindow` 的校验部分见 §17.8.6 第二部分末段，校验之后的部分见下面第五部分）。**arm64 官方件没有读反汇编**，arm64 这一列只有运行时证据。
+- 顺带的一处运行时证据：探针传给第 2 参的映像路径是 .NET 报的 `C:\WINDOWS\System32\charmap.exe`，`QueryFullProcessImageNameW` 答的是 `C:\Windows\System32\charmap.exe`（只差大小写），官方与 `s2a-d8` 的「映像路径」「全大写」两例都是 `true`——官方与 `s2a-d8` 的比较都不区分大小写。
+- 每个 addon 的 `isTrusted` 为 `true`、`isInteractiveSession` 为 `true`、无启动错误、导出 97 项；cmd 跑在会话 1；每腿四次探针的退出码都是 0；靶窗只停了自己这一个 pid；私有 TEMP 无残留。跑前跑后的状态检查都是 `S2H_STATE_OK`（八件二进制与两个宿主哈希不变、无残留进程、无 charmap、本块的临时计划任务已注销）。
+- 运行 `ia2`（探针 v1，只含 `activateApplication` 23 例）另有两腿的独立读数 `S2H_READ_OK`，23 例与 `ia3` 逐例相同。运行 `ia1`（探针第一版，x64 一腿）那 23 例的值也与上表相同，但探针自己有三处错（事实被包了两层、靶窗状态读成空、`QueryFullProcessImageNameW` 读回一个 `C`），读数 `BAD`，不作证据。
+
+**四、读数脚本与自检**
+
+`s2h-read.py` 从落盘的宿主日志重新解析并判定，任何一项不过就 `S2H_READ_BAD`：包装器标记、文件段齐全有序、`LEG=`／`LABEL=`、宿主架构、会话 1、五件哈希、四个退出码、靶窗（pid 与句柄非零、进程名、未退出、没有预先存在的 charmap、两个 API 报的路径是同一个文件）、每个 addon 前后的 cmd 级前台状态、`CLOSED … LEFT=0 CHARMAP_LEFT=0`、探针行里的版本／架构／`isTrusted`／`isInteractiveSession`／启动错误／导出数／靶窗、样例齐全有序且点名了正确的导出、每例都调用成功且是布尔、每个点名靶窗的样例前后与开头结尾前台状态都保持、每个 addon 的值与它的预期表、`s2a-d8` 等于官方、`s2a-d7` 与 `s2a-d6` 在指定的样例上不等于官方（否则算「没有显示」）。自检 62 例全过（58 例应 BAD 的都 BAD、4 例应 OK 的都 OK），其中包括 `ia1` 出现过的三种形态与 `ia2` 出现过的形态。
+
+**看过数据之后改过的一条判据（照记）**：读数脚本第一版要求 `QueryFullProcessImageNameW` 与 .NET 报的映像路径逐字节相等，`ia2` 因此读成 `BAD`（`run/read-ia2.log` 留着）。实测两者只差大小写，这是我自己的假设不对，改成了「不区分大小写相等」。除此之外没有改过任何判据。
+
+**五、重读官方 `activateWindow`（`0x180047580`）校验之后的部分时记下的（留给下一块用）**
+
+留档 `out/cua-native-alignment/s2a-prep/s2g/disasm-activate-window-2.txt`（第 166 行起）与 `iat-slots-activate-window.txt`（IAT 槽对应的 API 名）。
+
+1. `0x180047822`–`0x18004784e`：先 `IsWindow`（槽 `0x18009f650`），再 `GetWindowThreadProcessId(hwnd, &pid)`（`0x18009f558`），pid 不等就跳 `0x180047c68`；`0x180047854` 句柄为 0 也跳 `0x180047c68`。
+2. `0x180047860`–`0x180047893`：`IsWindowVisible`（`0x18009f5b8`）为假时要求 `IsIconic`（`0x18009f4d0`）为真；然后 `GetWindowLongW(hwnd, -20)`（`0x18009f550`）取 `& 0x40080`，等于 `0x80` 就跳 `0x180047c68`。
+3. `0x180047899`–`0x18004790d`：第 2 参转宽串失败、长度为 0、该 pid 的映像路径（`0x18000cd60`）为空、`lstrcmpiW`（`0x18009f0e0`）不为 0，各跳到失败出口。
+4. **完整性门禁**（`0x180047913`–`0x180047943`）：`cmp byte ptr [0x1800c6073], al`，标志位没置就跳 `0x180047b49`；否则 `call 0x1800049b0(pid, &级别)`，没读到也跳 `0x180047b49`；读到了就拿它与 `[0x1800c3ba0]`（自身）比，`ja 0x180047b49`。本仓的 `ActivateWindow` 没有这一段（已记的已知差异）。
+5. **激活**（`0x180047949`–`0x1800479e1`）：最小化则 `ShowWindow(9)`；`GetForegroundWindow` 已是它就跳过；否则 `SetForegroundWindow`，再看一次，还不行就 `AttachThreadInput` 到前台线程后 `BringWindowToTop`＋`SetForegroundWindow` 再解挂。
+6. **返回值是轮询出来的**（`0x180047a00`–`0x180047a42`）：最多 0x32（50）轮，每轮 `IsWindow`、pid 相等、`GetForegroundWindow() == hwnd` 成立就走 `0x180047a9a`（`mov dl, 1`），否则 `Sleep(0xa)`（`0x18009f2e0`＝`KERNEL32.dll!Sleep`）进下一轮；轮询耗尽走 `0x180047a44`（`xor edx, edx`，布尔 `false`）。本仓只看一次 `GetForegroundWindow() == hwnd`。
+
+`0x180047b49`、`0x180047bb1`、`0x180047b7d`、`0x180047c68` 这几个出口我**没有往下读**它们各自落到哪个返回值，只从上面的路径推断是 `false`；运行时上表里官方对那 16 例的回答与这个推断一致。这两段（完整性门禁、轮询）连同 `activateApplication` 的选窗与激活算法（`0x180046a5a`–`0x180046e1b`，本节的地址表不覆盖那一段，动手前须重新逐条读）另立一块。
+
+**六、仍然没有运行时证据的（照实记）**
+
+- `applicationIconPngAsync` 首选句柄的 2^63 调整：只有一个窗口的靶进程看不出用没用首选句柄，只有源码口径（`S2g-2`）与静态读数。
+- `invokeAcceleratorAsync` 的 pid 上限（第七块从 `INT32_MAX` 改回 `UINT32_MAX`）：第六块 `win11-s2f` 的 `iar2` 里有 pid 边界样例，但官方的拒绝路径与「不可用」都同步返回 `{ok:false, result:"unavailable"}`，观察不到上限（§17.7.6 第 7 条已记）；本块没有另写探针，只有源码口径与静态读数。
+- `activateWindow` 句柄的 2^63 调整写法：真窗口句柄没有高位，`2^63`／`2^64` 两例官方与我方都是 `false`，分不出写法，只有源码口径（`S2g-4`）与静态读数。
+- arm64 官方件：只有运行时对照，没有静态反汇编。
+- 原生 x64 Windows（远程机器）上没有跑过这个探针；交互会话腿要等用户给时间窗。
+
+**七、CI 记录（只改台账的全绿运行不单独推送，折记在这里）**
+
+| 提交 | CI 运行 | 结果 | x64 作业第 15 步 |
+| --- | --- | --- | --- |
+| `5d487a93a`（第六块验收记录） | `49154853518` | 9／9 全绿 | `tests=352 pass=343 fail=0 skipped=9` |
+| `5f23e6e55`（第七块验收记录） | `49186067167` | 9／9 全绿 | `tests=356 pass=347 fail=0 skipped=9` |
+| `9eef3e9ff`（第 2 参补修） | `49223554347` | `Win32 addon rebuild + parity (x64)` 失败，其余 8 个成功 | `tests=356 pass=346 fail=1 skipped=9`，红的是 `S2b-8` |
+
+`5f23e6e55` 那一次全绿时回归已经在里面了（§17.8.6 第一部分），CI 的套件没有碰到它。返修自身的推送与 CI 结果另记。

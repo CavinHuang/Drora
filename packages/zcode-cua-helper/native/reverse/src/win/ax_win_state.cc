@@ -228,6 +228,17 @@ bool TargetExceedsSelfIntegrity(DWORD pid) {
          rid > g_self_integrity_rid.load(std::memory_order_acquire);
 }
 
+bool PassesIntegrityGate(DWORD pid) {
+  // 官方完整性门禁（activateApplication 0x180046a5a–0x180046a90、activateWindow 0x180047913–0x180047943），
+  // 三条都是拒绝：① 自身级别在 InitModule 没读到（官方 [0x1800c6073] 为 0）→ false；② 目标进程的级别读不到
+  // （官方 0x1800049b0 返回假）→ false；③ 目标级别高于自身（官方无符号比较 ja）→ false。
+  // 此前 activateApplication 写成「已读到自身级别且目标更高才拒绝」，前两条都是放行；activateWindow 没有门禁。
+  if (!g_self_integrity_queried.load(std::memory_order_acquire)) return false;
+  DWORD rid = 0;
+  if (!QueryPidIntegrityRid(pid, &rid)) return false;
+  return rid <= g_self_integrity_rid.load(std::memory_order_acquire);
+}
+
 bool IsLockScreenOrLogonProcess(DWORD pid) {
   // 官方 0x1800695e0：进程映像路径 → 基名 → 小写 → 精确比对三个映像名。
   const std::wstring base = LowerCopy(BaseNameOf(QueryProcessImagePath(pid)));
@@ -492,16 +503,6 @@ std::string ExeShortName(const std::wstring& exe_path) {
   return Narrow(name);
 }
 
-bool WindowMatchesTarget(HWND hwnd, DWORD pid, const std::wstring& bundle) {
-  if (!hwnd || !IsWindow(hwnd)) return false;
-  DWORD wpid = 0;
-  GetWindowThreadProcessId(hwnd, &wpid);
-  if (wpid != pid || bundle.empty()) return false;
-  // 官方 activateWindow（0x180047580）取映像路径走按 pid 的 K32 版（0x18000cd60）。
-  std::wstring img = ProcessImagePathK32(wpid);
-  return !img.empty() && lstrcmpiW(img.c_str(), bundle.c_str()) == 0;
-}
-
 std::string QueryProcessStartTime(DWORD pid) {
   ScopedHandle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
   if (!h) return "0";
@@ -550,6 +551,12 @@ std::vector<HWND> EnumVisibleAppWindows(DWORD pid_filter) {
       },
       reinterpret_cast<LPARAM>(&ctx));
   return out;
+}
+
+bool HasAppWindowExStyle(HWND hwnd) {
+  // 官方 activateApplication 的前台快路径（0x180046adf）、第一个窗口的复核（0x180046cea）、activateWindow 的
+  // 窗口检查（0x180047883）与枚举 0x18000c6f5 内联的是同一个判据；掩码只在 IsAppWindowExStyle 定义一次。
+  return IsAppWindowExStyle(GetWindowLongW(hwnd, GWL_EXSTYLE));
 }
 
 HWND FindMainWindowOfPid(DWORD pid) {

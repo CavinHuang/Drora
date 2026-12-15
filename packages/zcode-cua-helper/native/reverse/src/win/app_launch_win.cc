@@ -431,29 +431,59 @@ Napi::Value ActivateApplication(const Napi::CallbackInfo& info) {
       }
     }
   }
-  if (g_self_integrity_queried.load(std::memory_order_acquire) && TargetExceedsSelfIntegrity(pid)) {
-    return Napi::Boolean::New(env, false);
+  // 完整性门禁（0x180046a5a–0x180046a90）：三条都是拒绝，见 PassesIntegrityGate。
+  if (!PassesIntegrityGate(pid)) return Napi::Boolean::New(env, false);
+  // 前台快路径（0x180046a96–0x180046b07）：前台窗口已属于目标 pid、可见且不是纯工具窗 → 直接 true，
+  // 不枚举、不激活。prev_fg 就是官方的 r12（调用前的前台窗口），后面挂线程用的也是它。
+  HWND prev_fg = GetForegroundWindow();
+  DWORD fg_pid = 0;
+  if (prev_fg) GetWindowThreadProcessId(prev_fg, &fg_pid);
+  if (fg_pid == pid && IsWindowVisible(prev_fg) && HasAppWindowExStyle(prev_fg)) {
+    return Napi::Boolean::New(env, true);
   }
-  auto windows = EnumTopWindows(false);
-  HWND target = nullptr;
-  for (auto& w : windows) {
-    if (w.pid == pid) {
-      target = w.hwnd;
-      break;
-    }
+  // 选窗（0x180046c00–0x180046cfa）：枚举该 pid 的可见非纯工具窗（Z 序，官方 0x18000c5e0），只取第一个；
+  // 复核不过即 false，不试下一个。
+  std::vector<HWND> windows = EnumVisibleAppWindows(pid);
+  if (windows.empty()) return Napi::Boolean::New(env, false);
+  HWND hwnd = windows.front();
+  DWORD owner = 0;
+  if (!IsWindow(hwnd)) return Napi::Boolean::New(env, false);
+  GetWindowThreadProcessId(hwnd, &owner);
+  if (owner != pid) return Napi::Boolean::New(env, false);
+  if (!hwnd) return Napi::Boolean::New(env, false);
+  if (!IsWindowVisible(hwnd)) return Napi::Boolean::New(env, false);
+  if (!HasAppWindowExStyle(hwnd)) return Napi::Boolean::New(env, false);
+  // 激活（0x180046d00–0x180046dc6）。
+  if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+  SetForegroundWindow(hwnd);
+  HWND fg = GetForegroundWindow();
+  DWORD fg_pid_after = 0;
+  if (fg) GetWindowThreadProcessId(fg, &fg_pid_after);
+  if (fg_pid_after != pid) {
+    // 官方挂的是调用前那个前台窗口（prev_fg）的线程：线程为 0、是自己、挂不上，三者任一都只
+    // BringWindowToTop＋SetForegroundWindow；挂上了才在两者之后解挂。不挂目标窗口的线程。
+    DWORD prev_thread = prev_fg ? GetWindowThreadProcessId(prev_fg, nullptr) : 0;
+    const DWORD this_thread = GetCurrentThreadId();
+    const bool attached =
+        prev_thread != 0 && prev_thread != this_thread && AttachThreadInput(this_thread, prev_thread, TRUE);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    if (attached) AttachThreadInput(this_thread, prev_thread, FALSE);
   }
-  if (!target) return Napi::Boolean::New(env, false);
-  DWORD fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
-  DWORD this_thread = GetCurrentThreadId();
-  DWORD target_thread = GetWindowThreadProcessId(target, nullptr);
-  if (IsIconic(target)) ShowWindow(target, SW_RESTORE);
-  AttachThreadInput(this_thread, fg_thread, TRUE);
-  AttachThreadInput(this_thread, target_thread, TRUE);
-  BringWindowToTop(target);
-  SetForegroundWindow(target);
-  AttachThreadInput(this_thread, target_thread, FALSE);
-  AttachThreadInput(this_thread, fg_thread, FALSE);
-  return Napi::Boolean::New(env, true);
+  // 返回值是复核结果（0x180046dc6–0x180046e17）：窗口还在、属主仍是目标、前台窗口的 pid 是目标。
+  owner = 0;
+  bool ok = IsWindow(hwnd);
+  if (ok) {
+    GetWindowThreadProcessId(hwnd, &owner);
+    ok = owner == pid;
+  }
+  if (ok) {
+    HWND fg_last = GetForegroundWindow();
+    DWORD fg_pid_last = 0;
+    if (fg_last) GetWindowThreadProcessId(fg_last, &fg_pid_last);
+    ok = fg_pid_last == pid;
+  }
+  return Napi::Boolean::New(env, ok);
 }
 
 Napi::Value ActivateApplicationByAumid(const Napi::CallbackInfo& info) {
@@ -480,7 +510,9 @@ Napi::Value ActivateApplicationByAumid(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value ActivateWindow(const Napi::CallbackInfo& info) {
-  // 官方 0x180047580：启动失败态直接返回 false（与参数非法同形）。
+  // 官方 0x180047580：启动失败态直接返回 false（与参数非法同形）；pid 的四项检查（0x18004775f–0x18004779b）；
+  // bundle 为空 → false（0x1800477a1，在 pid 检查之后、windowId 之前）；windowId 的四项检查（0x1800477ac–
+  // 0x1800477e8）；句柄按 2^63 调整（0x1800477ee–0x18004781f）。
   Napi::Env env = info.Env();
   if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
   if (info.Length() < 3 || !IsNum(info[0]) || !IsStr(info[1]) || !IsNum(info[2])) {
@@ -488,23 +520,57 @@ Napi::Value ActivateWindow(const Napi::CallbackInfo& info) {
   }
   const double pid_raw = info[0].As<Napi::Number>().DoubleValue();
   if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);
+  std::wstring bundle = Widen(info[1].As<Napi::String>().Utf8Value());
+  if (bundle.empty()) return Napi::Boolean::New(env, false);
   const double wid_raw = info[2].As<Napi::Number>().DoubleValue();
   if (!IsValidLaunchHandle64(wid_raw)) return Napi::Boolean::New(env, false);
   DWORD pid = static_cast<DWORD>(static_cast<uint64_t>(pid_raw));
-  std::wstring bundle = Widen(info[1].As<Napi::String>().Utf8Value());
   HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(CheckedLaunchDoubleToHandle(wid_raw)));
-  if (!WindowMatchesTarget(hwnd, pid, bundle)) return Napi::Boolean::New(env, false);
+  // 窗口检查（0x180047822–0x18004790d），顺序照官方：IsWindow → 属主 pid → 句柄非 0 → 可见或最小化 → 不是纯工具窗 →
+  // 该 pid 的映像路径非空且与 bundle 不分大小写相等（官方取映像路径走按 pid 的 K32 版 0x18000cd60）。
+  if (!IsWindow(hwnd)) return Napi::Boolean::New(env, false);
+  DWORD owner = 0;
+  GetWindowThreadProcessId(hwnd, &owner);
+  if (owner != pid) return Napi::Boolean::New(env, false);
+  if (!hwnd) return Napi::Boolean::New(env, false);
+  if (!IsWindowVisible(hwnd) && !IsIconic(hwnd)) return Napi::Boolean::New(env, false);
+  if (!HasAppWindowExStyle(hwnd)) return Napi::Boolean::New(env, false);
+  std::wstring img = ProcessImagePathK32(pid);
+  if (img.empty() || lstrcmpiW(img.c_str(), bundle.c_str()) != 0) {
+    return Napi::Boolean::New(env, false);
+  }
+  // 完整性门禁（0x180047913–0x180047943）：三条都是拒绝，见 PassesIntegrityGate。
+  if (!PassesIntegrityGate(pid)) return Napi::Boolean::New(env, false);
+  // 激活（0x180047949–0x1800479e9）：最小化则还原；已在前台则不动；否则先 SetForegroundWindow，再看一次，
+  // 还不是才挂激活前那个前台窗口（prev_fg）的线程 BringWindowToTop＋SetForegroundWindow 后解挂。
   if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
-  DWORD fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
-  DWORD this_thread = GetCurrentThreadId();
-  DWORD target_thread = GetWindowThreadProcessId(hwnd, nullptr);
-  AttachThreadInput(this_thread, fg_thread, TRUE);
-  AttachThreadInput(this_thread, target_thread, TRUE);
-  BringWindowToTop(hwnd);
-  SetForegroundWindow(hwnd);
-  AttachThreadInput(this_thread, target_thread, FALSE);
-  AttachThreadInput(this_thread, fg_thread, FALSE);
-  return Napi::Boolean::New(env, GetForegroundWindow() == hwnd);
+  HWND prev_fg = GetForegroundWindow();
+  if (prev_fg != hwnd) {
+    SetForegroundWindow(hwnd);
+    if (GetForegroundWindow() != hwnd) {
+      // 与 activateApplication 同：线程为 0、是自己、挂不上，三者任一都只 BringWindowToTop＋SetForegroundWindow。
+      DWORD prev_thread = prev_fg ? GetWindowThreadProcessId(prev_fg, nullptr) : 0;
+      const DWORD this_thread = GetCurrentThreadId();
+      const bool attached =
+          prev_thread != 0 && prev_thread != this_thread && AttachThreadInput(this_thread, prev_thread, TRUE);
+      BringWindowToTop(hwnd);
+      SetForegroundWindow(hwnd);
+      if (attached) AttachThreadInput(this_thread, prev_thread, FALSE);
+    }
+  }
+  // 返回值是轮询出来的（0x1800479fb–0x180047a42）：最多 50 轮，每轮 IsWindow、属主 pid 相等、
+  // GetForegroundWindow() == hwnd 都成立 → true；否则 Sleep(10) 进下一轮，耗尽 → false。
+  for (int round = 0; round < 50; ++round) {
+    owner = 0;
+    bool held = IsWindow(hwnd);
+    if (held) {
+      GetWindowThreadProcessId(hwnd, &owner);
+      held = owner == pid;
+    }
+    if (held && GetForegroundWindow() == hwnd) return Napi::Boolean::New(env, true);
+    Sleep(10);
+  }
+  return Napi::Boolean::New(env, false);
 }
 
 Napi::Value LaunchApplicationAsync(const Napi::CallbackInfo& info) {

@@ -351,7 +351,6 @@ RECT GetExtendedWindowRect(HWND hwnd);
 // 任一维度 <= 0（如 explorer 0x0 壳窗 ApplicationManager_ImmersiveShellWindow）返回 false。
 bool TryGetValidWindowRect(HWND hwnd, RECT* out_rect);
 std::string ExeShortName(const std::wstring& exe_path);
-bool WindowMatchesTarget(HWND hwnd, DWORD pid, const std::wstring& bundle);
 std::string QueryProcessStartTime(DWORD pid);
 
 // —— W11 启动态 / 会话 / 完整性（官方 4.0.0 反汇编锚点见 spec §7） ——
@@ -366,8 +365,11 @@ bool CheckInteractiveSession(std::wstring* error);
 // 令牌完整性级别（TokenIntegrityLevel → SID 末子权限 RID）：Low 0x1000 / Medium 0x2000 / High 0x3000 / System 0x4000。
 bool QueryProcessIntegrityRid(HANDLE process, DWORD* out_rid);
 bool QueryPidIntegrityRid(DWORD pid, DWORD* out_rid);
-// 相对门禁：目标 RID 严格大于自身 RID（官方 isTargetElevated / captureApp / activateApplication 共用口径）。
+// 相对门禁：目标 RID 严格大于自身 RID（官方 isTargetElevated / captureApp 的口径）。
 bool TargetExceedsSelfIntegrity(DWORD pid);
+// 激活导出的完整性门禁（官方 activateApplication 0x180046a5a–0x180046a90、activateWindow 0x180047913–0x180047943）：
+// 自身级别没读到、目标进程级别读不到、目标级别高于自身，三条都是不放行。
+bool PassesIntegrityGate(DWORD pid);
 // 锁屏/登录进程纯函数（官方 IsLockScreenOrLogonProcess 0x1800695e0）：映像基名小写后
 // 精确命中 lockapp.exe / logonui.exe / winlogon.exe。W12 的 IsWgcCaptureRuntimeReady 复用。
 bool IsLockScreenOrLogonProcess(DWORD pid);
@@ -379,6 +381,9 @@ bool IsInputDesktopDefault();
 std::wstring WindowTextOf(HWND hwnd);
 // 官方顶层窗口过滤：可见且 (ex & (WS_EX_APPWINDOW|WS_EX_TOOLWINDOW)) != WS_EX_TOOLWINDOW；pid_filter 为 0 表示全部。
 std::vector<HWND> EnumVisibleAppWindows(DWORD pid_filter);
+// 官方在 activateApplication（0x180046adf、0x180046cea）与 activateWindow（0x180047883）内联的同一个样式判据：
+// GetWindowLongW(hwnd, GWL_EXSTYLE) 不是纯工具窗（掩码与 EnumVisibleAppWindows 同一处定义）。
+bool HasAppWindowExStyle(HWND hwnd);
 // 应用主窗口：前台窗口属该 pid 则优先；否则取该 pid 非最小化、非 cloaked、面积最大的可见窗口
 // （首个候选不限尺寸，后续候选须 ≥50×50 且面积更大）；无候选时回退枚举首窗，无窗返回 nullptr。
 HWND FindMainWindowOfPid(DWORD pid);
@@ -387,7 +392,6 @@ HWND FindMainWindowOfPid(DWORD pid);
 bool TryGetPackagedAumid(HWND hwnd, std::wstring* out);
 
 // surface_menu_win.cc
-std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked);
 WindowEntry MakeWindowEntry(HWND hwnd);
 Napi::Object AppEntryToJs(Napi::Env env, const WindowEntry& e, bool active);
 // 官方 0x1800104f0（listWindows / captureApp 共用窗口构造器）：TryGetValidWindowRect 失败时

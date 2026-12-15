@@ -6,7 +6,8 @@
 // 3. app_launch_win.cc：activateApplication 只要求第 1 参是数、pid 有限∧整数∧>0∧<=UINT32_MAX（官方 0x18004684a–
 //    0x180046920），第 2 参可选，是非空字符串时与该 pid 的映像路径不分大小写比较、不等返回 false（官方 0x180046929–
 //    0x180046b29）；activateWindow 的 pid 与 windowId 校验（官方 0x18004775f–0x1800477e8）；
-// 4. surface_menu_win.cc：EnumTopWindows 不取映像路径、不查 AUMID（官方 0x1800c5e0 只产出窗口句柄）。
+// 4. activateApplication 用的枚举是 EnumVisibleAppWindows（官方 0x18000c5e0 只产出窗口句柄），不取映像路径、不查 AUMID；
+//    台账 116 第八块删掉了它专用的 EnumTopWindows，选窗与激活算法的断言在 s2i-activate-algorithm.node-test.mjs。
 // 这些断言钉的是源码文字，证明不了产物；运行时的对照另见 win 规格 §17.8.6。
 
 import assert from "node:assert/strict";
@@ -100,7 +101,7 @@ test("S2g-3 app_launch_win.cc: activateApplication——只要求第 1 参、pid
     entry,
     "if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);",
     "if (info.Length() >= 2 && IsStr(info[1])) {",
-    "auto windows = EnumTopWindows(false);",
+    "EnumVisibleAppWindows(pid)",
   );
   const check = block(entry, "if (info.Length() >= 2 && IsStr(info[1])) {");
   order(
@@ -127,18 +128,19 @@ test("S2g-4 app_launch_win.cc: activateWindow 先校验 pid (<=UINT32_MAX) 再�
   order(
     entry,
     "if (!IsValidLaunchPid(pid_raw)) return Napi::Boolean::New(env, false);",
+    "if (bundle.empty()) return Napi::Boolean::New(env, false);",
     "if (!IsValidLaunchHandle64(wid_raw)) return Napi::Boolean::New(env, false);",
     "static_cast<uintptr_t>(CheckedLaunchDoubleToHandle(wid_raw))",
-    "WindowMatchesTarget(hwnd, pid, bundle)",
+    "if (!IsWindow(hwnd)) return Napi::Boolean::New(env, false);",
   );
   assert.equal(entry.includes("Int32Value()"), false, "ActivateWindow 不应再直接 Int32Value() 截断");
   assert.equal(entry.includes("Int64Value()"), false, "ActivateWindow 不应再直接 Int64Value() 截断");
 });
 
-test("S2g-5 surface_menu_win.cc: EnumTopWindows 不取映像路径、不查 AUMID（官方 0x1800c5e0 只产出窗口句柄）", () => {
-  const code = readWin("surface_menu_win.cc");
-  const fn = topFunction(code, "std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {");
-  assert.equal(fn.includes("ProcessImagePathK32"), false, "EnumTopWindows 不应取映像路径");
-  assert.equal(fn.includes("QueryProcessImagePath"), false, "EnumTopWindows 不应取映像路径");
-  assert.equal(fn.includes("QueryWindowAumid"), false, "EnumTopWindows 不应查 AUMID");
+test("S2g-5 ax_win_state.cc: EnumVisibleAppWindows 不取映像路径、不查 AUMID（官方 0x18000c5e0 只产出窗口句柄）", () => {
+  const code = readWin("ax_win_state.cc");
+  const fn = topFunction(code, "std::vector<HWND> EnumVisibleAppWindows(DWORD pid_filter) {");
+  assert.equal(fn.includes("ProcessImagePathK32"), false, "EnumVisibleAppWindows 不应取映像路径");
+  assert.equal(fn.includes("QueryProcessImagePath"), false, "EnumVisibleAppWindows 不应取映像路径");
+  assert.equal(fn.includes("QueryWindowAumid"), false, "EnumVisibleAppWindows 不应查 AUMID");
 });

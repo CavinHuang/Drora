@@ -389,55 +389,8 @@ HWND PositiveDoubleToHwnd(double value) {
 }  // namespace
 
 // ============================================================================
-// 跨 TU 顶层窗口枚举与 AppEntry 序列化（保持 W11 已验收行为）
+// 跨 TU 窗口条目与 AppEntry 序列化（保持 W11 已验收行为）
 // ============================================================================
-
-std::vector<WindowEntry> EnumTopWindows(bool filter_cloaked) {
-  std::vector<WindowEntry> list;
-  struct Ctx {
-    std::vector<WindowEntry>* list;
-    bool filter_cloaked;
-  } ctx{&list, filter_cloaked};
-
-  EnumWindows(
-      [](HWND hwnd, LPARAM lp) -> BOOL {
-        auto* c = reinterpret_cast<Ctx*>(lp);
-        if (!IsWindowVisible(hwnd)) return TRUE;
-        if (!c->filter_cloaked) {
-          LONG_PTR exL = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-          if ((exL & WS_EX_TOOLWINDOW) || ((exL & WS_EX_LAYERED) && !(exL & WS_EX_APPWINDOW))) {
-            return TRUE;
-          }
-        }
-        if (c->filter_cloaked) {
-          int cloaked = 0;
-          if (SUCCEEDED(DynamicDwmGetWindowAttribute(hwnd, kDwmwaCloaked, &cloaked,
-                                                     sizeof(cloaked))) &&
-              cloaked != 0) {
-            return TRUE;
-          }
-          if (IsIconic(hwnd)) return TRUE;
-          RECT r{};
-          if (GetWindowRect(hwnd, &r) && (r.right - r.left <= 0 || r.bottom - r.top <= 0)) {
-            return TRUE;
-          }
-        }
-        WindowEntry e;
-        e.hwnd = hwnd;
-        e.title = WindowTextOf(hwnd);
-        DWORD pid = 0;
-        GetWindowThreadProcessId(hwnd, &pid);
-        e.pid = pid;
-        e.rect = GetExtendedWindowRect(hwnd);
-        c->list->push_back(std::move(e));
-        return TRUE;
-      },
-      reinterpret_cast<LPARAM>(&ctx));
-  // 回官方（台账 116 第七块返修，win 规格 §17.8.6）：官方的顶层窗口枚举（0x1800c5e0）只产出窗口句柄，不取映像路径、
-  // 不查 AUMID——全件对 0x18000cd60（按 pid 取映像路径）的 11 处直接调用里没有它。原先这里对每个窗口各取一次，唯一的
-  // 调用方（ActivateApplication）只用 pid 与 hwnd；官方 activateApplication 里那一处（0x1800469b7）是它自己核对第 2 参用的。
-  return list;
-}
 
 WindowEntry MakeWindowEntry(HWND hwnd) {
   WindowEntry e;

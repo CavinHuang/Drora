@@ -459,11 +459,13 @@ test("S2b-8 B2：14 处调用点按所在导出归位——11 处 K32 版、3 �
   // processExecutablePath 0x18000cf96、MakeWindowEntry 0x18000fe03、screenCaptureProbeWindows 0x180022b30、
   // enumerateSurfacesForFrame ×3、frameWindowContext 0x180029380、windowsOperationScene 0x18002ae11、
   // 图标工作类的帮助函数 0x180044814、activateApplication 0x1800469b7（核对第 2 参）、activateWindow 0x1800478d8。
-  // 官方的顶层窗口枚举（0x1800c5e0）不取映像路径，所以这里不再有 EnumTopWindows。
+  // 官方的顶层窗口枚举（0x18000c5e0）不取映像路径，所以这里没有枚举函数（第八块删掉了专用的 EnumTopWindows，
+  // activateApplication 改用 EnumVisibleAppWindows）；activateWindow 那一处自第八块起内联在
+  // app_launch_win.cc:ActivateWindow 里（官方就是内联的）。
   const expectedK32 = [
     "app_launch_win.cc:ActivateApplication",
+    "app_launch_win.cc:ActivateWindow",
     "ax_win_module.cc:ProcessExecutablePath",
-    "ax_win_state.cc:WindowMatchesTarget",
     "input_hook_win.cc:SceneWindowEntry",
     "screen_capture_win.cc:ApplicationIconWorker::ExecuteImpl",
     "screen_capture_win.cc:ScreenCaptureProbeWindows",

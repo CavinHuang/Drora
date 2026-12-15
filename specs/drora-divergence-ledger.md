@@ -3685,3 +3685,9 @@ S2a（台账 116）之后，Windows 原生源码已逐块回官方。本台账�
 - 第一批唯一的非截屏真值差：x64 腿 `restoreForegroundWindow(资源管理器窗, 记事本窗)` 官方 `false`（30.9 毫秒）、我方 `true`（0.2 毫秒），彩排与正式轮两次读数相同。对着官方二进制逐行读（x64 `0x180047120`、arm64 `0x180054b60`，登记代码与名字串都对上）：参数是 (prev, target)，把前台还原成 **prev**，前提是当前前台正是 target（不是就直接 `false`，不尝试）；两轮，第二轮之前先等最多 12 毫秒；返回「前台确实是 prev」。
 - 我方（`surface_menu_win.cc` 的 `RestoreForegroundWindow`，主体来自 2026-11-11 的 `fb4110003`）设的是第二个参数——当时的前台窗——并返回「前台是 target」，等于没有还原却返回 `true`；也没有那条前置。Helper JS 的调用点（官方与我们相同）是 `adapter.restoreForegroundWindow(previousRoot, targetRoot)`，所以产品里「用完 targetRoot 之后把前台还给 previousRoot」这一步在我方件上一直没有生效。
 - 处置：按官方指令清单重写函数体；`g_input_cancel_all` 加只读访问函数 `InputCancelAllLatched()`。先补源码口径回归用例 `test/s2b1-t7-restore-foreground.node-test.mjs`。验证（typecheck／lint、虚拟机里现编两个架构、交互会话里 win97 `--filter` 对照官方）另记。细则见 win 规格 §18.4。
+
+### 第一批推送之后的更正（三）：回归用例在 hosted runner 上假红（2026-12-15；台账 114 同类；登记在改用例之前）
+
+- `a60b965a0` 推送后 CI 运行 `49567672969` 的 `Win32 addon rebuild + parity (x64)` 在第 15 步失败：`test/s2b1-stage-closure.node-test.mjs` 第 313 行「域 9 的 broker 入口经联接解析到」不成立，其后 7 步没有跑；其余 8 个作业成功。按约定没有重跑。
+- 根因（虚拟机里已复现，同一行同一断言）：用例按「相对暂存根的写法」比。hosted runner 的 `TEMP` 是 8.3 短路径（台账 114 的 CI 日志里有原样路径），Node 侧的暂存根是短写法；暂存工具 `New-Item -ItemType Junction` 写进联接的目标是长写法，经联接解析到的 `broker.js` 因此与暂存根写法不同，`path.relative` 得到一串 `..`，不等于 `zcode-cua/broker.js`。两侧按原生 realpath 与 inode 是同一个文件——暂存闭包本身是对的，不是产品行为差。
+- 处置：只改用例——两条「走到了」的断言改成两侧取原生 realpath 后比文件，另加「联接改指工作区的 `packages/zcode-cua` 时断言必须不成立」的反向对照。验证（短路径与常规 `TEMP` 下各跑一遍、typecheck／lint）另记；推送后的 CI 才是 hosted runner 上的实证。细则见 win 规格 §18.5。

@@ -2541,7 +2541,7 @@ S2a（§17，台账 116 的八块）把 Windows 原生源码逐块回官方，�
 
 | 批 | 内容 | 状态 |
 | --- | --- | --- |
-| 第一批 | 9 域验收器全量（静态段＋真机段全部步骤）对官方 4.2.0，x64 与 arm64 两腿，`--require-full-coverage`；落盘报告由独立读数脚本重解析 | 本节 18.2 登记，结果另记（§18.3） |
+| 第一批 | 9 域验收器全量（静态段＋真机段全部步骤）对官方 4.2.0，x64 与 arm64 两腿，`--require-full-coverage`；落盘报告由独立读数脚本重解析 | §18.2 登记；**已跑，两腿都不通过（域 2、域 9），逐项分诊后另立块修**（§18.3） |
 | 第二批 | 第一批没有覆盖的 D5 深层效果：逐项按第一批的落盘报告定哪些真的被探针执行到了，没执行到的另写探针（计划点名的七项：真实滚动、非零拖拽、ProvidedPaste `Ctrl+V`、`refusedReads` 精确相等、多 DPI、跨完整性级别、W12 弹窗复验）；跨完整性级别用 `tools/run-win-privileged-matrix.ps1 -Arch both` 的 Layer 3 矩阵 | 第一批出结果后另写登记 |
 | 第三批 | 100 轮加载／卸载压测（句柄泄漏 ≤5、在途 worker 与分离线程的卸载安全）与 16 路并发的主线程心跳（保存原始延迟序列，重算 p95 < 50 ms、max < 150 ms） | 同上 |
 
@@ -2603,3 +2603,136 @@ S2a（§17，台账 116 的八块）把 Windows 原生源码逐块回官方，�
 - **修法**（只动验收器的入参解析，不动判据与计划）：把捕获组的连字符形式换成选项表的驼峰键再赋值。
 - **回归用例**（先于修复提交）：`test/s2b1-verifier-args.node-test.mjs`，加进包内 `test` 脚本的 `node --test` 清单——`parseArgs` 对四族按架构取值的参数都落到各自的键上、取值解析成绝对路径；`resolveInputs` 把显式传入的官方 Helper JS 带进 `origHelper`；`buildLivePlan` 的 `broker-e2e` 步骤随之带 `--orig-helper`；命令行入口带 `--orig-helper-x64 … --orig-helper-arm64 …` 的 `--static-only --arch=x64` 不再以退出码 2 崩溃；传入的是临时目录里的占位文件时，钉版检查必须拒绝它（退出码 1，文案点名传入的文件）——写用例时发现显式传入的非登记文件本来就会被拒，原想写的「退出码 0」要有一份登记过的官方 Helper JS 才成立，仓内没有，所以改成这个更强的判据（证明参数被解析并真的用上了）。
 - 与 §18.2 的衔接：显式传四个路径的做法不变（显式优于推导）；修复之后重新暂存、重新彩排。
+
+### 18.3 第一批的结果（2026-12-15；台账 117；证据在 `out/cua-native-alignment/e2e-evidence/S2b/win11-b1/`，不入库）
+
+**一、结论：两腿都不通过，不通过的是域 2 与域 9；判据三不成立，判据一、二、四、五、六成立。**
+
+§18.2 第三部分的六条判据逐条对照（读数脚本 `scripts/s2b1-read.py` 对两腿各做 303 项检查，输出 `run/read-r1-x64.txt`、`run/read-r1-arm64.txt`）：
+
+| 判据 | x64 腿 | arm64 腿 | 说明 |
+| --- | --- | --- | --- |
+| 一 哈希一致 | 成立 | 成立 | 待测两件、官方四件、两个宿主、验收器、win97 探针：cmd 里的 `certutil`、只读状态检查的 `Get-FileHash`、宿主侧真值三方相同；暂存闭包 237 个文件逐个等于集成工作区的受跟踪文件；17 个入口脚本（16 个暂存脚本＋`broker.js`）的相对导入闭包共 43 个文件，全部在暂存集里 |
+| 二 身份与环境 | 成立 | 成立 | 会话 1、`drora`、Medium；5120×2880@60 跑前跑后相同；跑前跑后都没有 `notepad.exe`／`ZCode.exe`／`node.exe`／批根下的进程；任务运行器报告 `BATCH_TASKS_LEFT=0`；两腿跑完后的只读清理报告 `CLEAN_*` 全为 0 |
+| 三 验收器结论 | **不成立** | **不成立** | `LIVE_EXIT=1`；域 2、域 9 是 `fail`，其余 7 个域 `pass`；`coverage.complete` 为假 |
+| 四 独立重解析 | 成立 | 成立 | 每一步的落盘 JSON 重数后与 `summary.json` 逐项相同；23 份步骤日志头的 id、命令、环境、退出码与 `summary.json` 逐条对上；`report.txt` 按验收器的渲染格式重排后逐行相同 |
+| 五 收尾 | 成立 | 成立 | 收尾清单无失败项；临时任务已注销 |
+| 六 读数脚本自检 | 成立 | 成立 | 以两腿各自的收集结果为底合成「干净世界」都读成 `PASS_COVERED`；两腿各 122 条逐条反向变异全部被拦下；每条变异之后世界按哈希恢复（`run/selftest-r1-x64.txt`、`run/selftest-r1-arm64.txt`） |
+
+**二、运行事实**
+
+| 项 | x64 腿 | arm64 腿 |
+| --- | --- | --- |
+| 轮次 | `s2b1-r1-x64` | `s2b1-r1-arm64` |
+| 宿主 | `C:\Users\drora\cua-r420\host\x64\ZCode.exe`（经 Prism，Machine 0x8664） | `C:\Users\drora\AppData\Local\Programs\ZCode\ZCode.exe`（原生 arm64） |
+| 位置 | 会话 1、`drora`、Interactive 登录、Limited、`conhost.exe --headless`；临时任务 `DroraCuaS2B1-s2b1-r1-<腿>` | 同左 |
+| 待测 | `s2a-d9` x64 `fe34ae04…ee64`（771,072 字节） | `s2a-d9` arm64 `4d2fd2dd…a5004`（903,168 字节） |
+| 参照 | 官方 x64 `e29b9901…c346c`、Helper JS `4e7577a0…ceff3`（钉版） | 官方 arm64 `8c082a5b…9b02eb`、同一份 Helper JS（钉版） |
+| 工具 | 暂存 4：237 个文件，暂存工具 `8e4c37de…`、验收器 `057dc7ab…`、win97 探针 `8d2c11ca…` | 同一份暂存（两次运行之间没有重新暂存） |
+| 时间 | 2026-12-15 21:07:56–21:21:57，任务 837 秒（验收器自报 828 秒） | 2026-12-15 21:24:39–21:36:14，任务 692 秒（验收器自报 684 秒） |
+| 结果 | `LIVE_EXIT=1`；收集 57 个文件（另加验收器留的隐藏占位 `verify/.verify-win-alignment`，磁盘 58 个），清单逐个核对 | `LIVE_EXIT=1`；收集 57 个文件，同上 |
+
+**三、各域读数（两腿）**
+
+| 域 | 步骤 | x64 腿 | arm64 腿 |
+| --- | --- | --- | --- |
+| 静态段 | `pe-strict.<arch>`、`runtime-contract`、`runtime-manifest-hashes`、`ghost-palette-header`、`win97-catalog` | 5／5 通过；PE `--strict` 对照官方 23／23 | 5／5 通过；23／23 |
+| 0 | `pe-strict-official`、`ax-native-interface` | 通过；23／23、97 个导出 | 通过；23／23、97 |
+| 1 | `capture-composite-w12` | 11／11 场景、280／280 checks、0 SKIPPED | 同左 |
+| 2 | `win97-diff` | **不通过**：导出 80／97 MATCH、17 DIFF；用例 528／531 已执行、18 DIFF、3 SKIPPED；步 977／980 已执行、21 DIFF、3 SKIPPED；掩码生效 367 项 | **不通过**：75／97 MATCH、22 DIFF；用例 528／531、23 DIFF、3 SKIPPED；步 977／980、33 DIFF、3 SKIPPED；掩码生效 348 项 |
+| 2 | `parity-native` | 52 MATCH／0 DIFF／0 SKIP | 同左 |
+| 2 | `parity-native-full`（两次） | 39／0／**3 SKIP**（两次相同） | 39／0／**3 SKIP** |
+| 2 | `parity-native-matrix` | 123 格、结构差异 0（工作区的比较器重算相同） | 同左 |
+| 3 | `surface-host-matrix-w14a` | 4／4、207／207、0 SKIPPED | 同左 |
+| 4 | `async-uia-postmessage-w14bc` | 5／5、143／143、0 SKIPPED | 同左 |
+| 5 | `input-hook-association-w15` | 6／6、141／141、0 SKIPPED | 同左 |
+| 6 | `clipboard-multiformat-w13` | 5／5、102／102、0 SKIPPED | 同左 |
+| 7 | `ghost-render-w16` | 5／5、126／126、0 SKIPPED | 同左 |
+| 8 | `startup-state-<arch>-s1-*` | 比对 30／30、REAL DIFF 0 | 同左 |
+| 8 | `env-cleanup` 四份 | 各 20／20 轮 ok、crash 0、hang 0。耗时（不计入判据）：进程隔离官方均 171／最大 206 毫秒、我方 169／199；worker 官方 105／125、我方 101／119 | 各 20／20、crash 0、hang 0。进程隔离官方 92／100、我方 85／89；worker 官方 40／67、我方 38／55 |
+| 9 | `broker-e2e` | **不通过**：20／23 MATCH、3 DIFF | **不通过**：20／23、3 DIFF（同三个方法） |
+| 9 | `e2e-fork-default`、`e2e-fork-ghost-flags` | 通过（10 步） | 通过（10 步） |
+
+win97 按里程碑（MATCH／总数）：x64 W10 11／16、W11 14／15、W12 8／8、W13 6／6、W14 14／18、W15 13／18、W16 14／16；arm64 W10 9／16、W11 13／15、W12 7／8、W13 6／6、W14 14／18、W15 14／18、W16 12／16。
+
+**四、不通过的项与分诊（按落盘数据分类，`run/classify-win97.txt` 由脚本从 `win97-diff.json` 数出；归因是初判，逐项另立块核实）**
+
+win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官方侧不成立 8（9 个步）＋截屏字节长度 4（6 个步）＋W14 共享记事本状态 5（5 个步）＋真值差 1（1 个步）；arm64 23 条＝11（16）＋6（11）＋5（5）＋1（1）。
+
+| 类 | 用例 | 数据里看到什么 | 初判 | 去向 |
+| --- | --- | --- | --- | --- |
+| 期望在官方侧不成立（两腿相同） | `preventActivation`／`reenableActivation`／`isFocusStealPrevented` 的 `prevent-query-reenable-query`；`winAxElementFromToken` 的 `null-arg`；`cancelPendingInputHolds`／`cancelInputHoldsForSession`／`holdKeyGlobalAsync` 的 `cancels-active-hold*`／`cancel-by-session`；`getDispatchWindowId` 的 `explorerCenter-element` | 前三组：失败的那一步两侧返回值相同，但官方侧自己不满足目录的期望（`preventActivation` 两侧都是 `false`、其后的 `isFocusStealPrevented` 两侧都是 `false`；`null-arg` 两侧都是 `sync_throw`，目录写的是 `sync_return`；`holdKeyGlobalAsync` 两侧在 250 毫秒时都还是 `pending`）。最后一组：各步两侧相同，是目录的用例级不变量在官方侧不成立——「资源管理器中心点」落在了记事本夹具窗上 | 目录（S1 的 A3 写的期望）对官方二进制不成立，或依赖环境；不是被测件与官方的差 | T4：对着官方二进制逐条核这三个导出的返回条件，改目录并附证据；`explorerCenter-element` 归 T6（夹具几何） |
+| 仅 arm64：期望在官方侧不成立 | `activateApplication`／`activateWindow`／`restoreForegroundWindow` 的三条夹具用例 | `#0:activateWindow(资源管理器)`、`#1:activateWindow(记事本)`、`#4:activateWindow(记事本)` 两侧都是 `false`，耗时两侧都在 0.80–0.88 秒；`#2:restoreForegroundWindow` 两侧都是 `false`。x64 腿同一批步骤两侧都是 `true` | 这台虚拟机在 arm64 腿的那次运行里激活不成功（官方件同样不成功），两侧一致；「激活成功」的路径在 arm64 腿没有被采样到，照实计为覆盖缺口 | T6：查清 arm64 腿激活失败的环境原因（同一台虚拟机 x64 腿同一批步骤两侧都是 `true`），登记后重跑 |
+| 截屏字节长度 | `settle-wait(captureMonitorPngAsync)` 的 `$.data`：x64 `holdKeyGlobal`、`keyUpGlobal`、`ghostSetMultiCursorEnabled`、`ghostClickRipple`；arm64 `clickAtPoint`、`ghostSetMultiCursorEnabled`、`ghostClickRipple`、`ghostBeginActionWithTitle`、`ghostSetRequestSession`；arm64 另有 `captureMonitorPngAsync` 的 `primary-full` | 两次实时截屏的 PNG 字节数不同（相差几百到几千字节）。三次运行（reh2、r1 两腿）落在这个类里的导出每次不一样：reh2 是 `holdKeyGlobal`、`holdKeyGlobalAsync`、`clickAtPointAsync`、`ghostClickRipple` | 探针把动态截屏的长度当成值来比；同长度时掩码只留散列（S1 的 A2），长度一变就是 DIFF。不是被测件的差 | T3：与 T5 一并定口径 |
+| W14 共享记事本状态 | `elementValueReadAsync`／`setValueReadbackAsync`／`setValue`（两条）／`selectText` 的 `notepad-edit-*` | 失败步都是 `elementAtPoint(notepad-edit)` 的 `$.value`（arm64 一条另有 `$.focused`）：官方趟读到的是前面用例留下的 `w14-probe-中文…`，我方趟读到的是官方趟留下的 `W14-read-seed`。同一个记事本编辑框被两趟先后改写 | 探针的夹具在两趟之间共享；三次运行这 5 条全部相同 | T2：用例改成自带前置（先写种子再读）或每趟各起一个夹具 |
+| 真值差 | x64：`restoreForegroundWindow` 的 `restore-explorer-from-notepad`；arm64：`captureApp` 的 `foreground-pid` | x64：`#0`、`#1` 两次 `activateWindow` 两侧都是 `true` 之后，`#2:restoreForegroundWindow(资源管理器窗, 记事本窗)` **官方 `false`（30.9 毫秒）、我方 `true`（0.2 毫秒）**；随后的 `getForegroundRootWindowId` 两侧都是记事本窗（都没有真的还原前台）。reh2 同一条读数相同。arm64：`elements[*].ownerPid` 官方趟 7440、我方趟 324（`app.pid` 两侧都是 324），x64 腿同一用例两侧一致 | x64 那一条是目前唯一两侧返回值不同的非截屏读数，**是被测件行为差的候选**；arm64 那一条是两次采集之间前台窗属主变了，归每侧身份／时序，但没有做到逐值证实 | T7（优先）：对着官方二进制读 `restoreForegroundWindow` 的返回路径；arm64 那条归 T6 复核 |
+
+附带观察（不计入判据，不归因）：x64 腿 `activateWindow` 成功路径的耗时我方比官方长（`6.1 对 81.8`、`17.9 对 400.0`、`77.5 对 103.7`、`179.3 对 360.1` 毫秒），arm64 腿失败轮询两侧都是 0.80–0.88 秒；留给 T7 一并核。
+
+其余不通过的项：
+
+| 项 | 数据里看到什么 | 初判 | 去向 |
+| --- | --- | --- | --- |
+| win97 3 条 SKIPPED：`launchApplicationAsync::launch-packaged-notepad`、`activateApplicationByAumid::activate-packaged-notepad`、`applicationInfoByAumid::packaged-notepad-aumid` | 原因都是 `live_fact_unavailable:packagedNotepad`；这台虚拟机的记事本是 `C:\Windows\System32\notepad.exe`（经典版），没有商店版的 AUMID | 环境给不出 | T6：装商店版记事本之后重跑（需要交互会话与商店，不是无人值守脚本能做的） |
+| `parity-native-full` 3 SKIP（两次相同）：`captureApp(ZCode)` 两项「未找到兼容靶窗」、`applicationInfoByAumid(notepad)`「双侧未取得记事本 AUMID」 | 虚拟机里没有开着的 ZCode 窗口；记事本同上 | 环境给不出。开一个 ZCode 窗口当夹具与判据二「跑前没有 `ZCode.exe`」相抵，要先改登记 | T6 |
+| `broker-e2e` 3 DIFF：`capture_app_no_shot`、`capture_app_with_shot`、`element_scroll` | 原始结果不同的叶子只有每侧靶窗的身份值：`window.actual_owner_pid`、`frame_surfaces[0].layer`（30 对 31）、`surfaces[0].owner_tid`／`process_start_time`／`producer_id`、由窗口 id 组成的 `before_fingerprint`／`after_fingerprint`；`element_scroll` 的 `result` 两侧完全相同（`sameResponse` 为真），原始响应只差 `error.details.dispatch_surface` 的每侧窗口 id 与属主 pid | e2e 工具已经把 pid、窗口 id、token 归一成占位符，这几种每侧各自的值没有归一；两腿三跑都是同三个方法 | T1：工具补归一（每侧自己的 pid／tid／启动时间／producer、Z 序层号、指纹） |
+| win97 掩码生效 367（x64）／348（arm64）项，分布在 246 步、42 个导出 | 按掩码理由（脚本按理由文案分四类）：各隔离宿主自己的标识值 268 项（arm64 249；`$.ref` 165、`window_generation` 一族 32、`$.element` 13、`$.producer_id` 12、`displayGeneration` 14、各类 sequence／counter 15、`$.token` 3 等）；动态截屏字节 38 项；Ghost 动画随采样时刻变化的进度量 58 项（`idleAlpha`／`occlusionAlpha`／`feedbackAlpha`／`animating`／`x`／`y`）；只比类型的旧用例 3 项。带自洽比较断言（`comparison`）的 22 项。两腿按导出的分布只在 `captureApp` 上不同（28 对 9）。**这 367／348 是「规则上带了掩码」的项数，不是两侧值确实不同的项数**：两侧值确实不同的是 x64 228 项（标识值 220、截屏长度 8）、arm64 213 项（201、12）；其余 139／135 项两侧的值相同（标识值 48、截屏同长度 30／26、Ghost 动画 58、只比类型 3） | S1 把「掩码实际生效」计为覆盖缺口（A1）。这些掩码在，`coverage.complete` 就不可能为真 | T5：**口径须用户裁定**（见第五部分） |
+
+**五、掩码口径：需要用户裁定**
+
+按 S1 的设计，「掩码实际生效」就是覆盖缺口，所以只要目录里有掩码（x64 腿 367 项、arm64 腿 348 项带了掩码），判据三的「覆盖完整」在两腿上都不可能达到——这与被测件是否对齐无关。带掩码的项按两侧的值分三种情况：
+
+1. **两侧的值相同**（x64 139 项、arm64 135 项）：归一化没有派上用场，掩码只是按规则贴上去的。把它们计成缺口是多算的，改法明确（只计两侧值确实不同的掩码）。
+2. **标识值两侧确实不同**（x64 220 项、arm64 201 项；如 `$.ref` 的 `generation:1` 对 `generation:3`，我方趟在后、代数已推进）：要么维持「计缺口」，要么改成「受检归一」——两侧归一化后的值相等、且掩码自带的比较断言成立时算作已检查的归一化，不计缺口。
+3. **本来就不是可逐值比较的量**：动态截屏的字节（38 项，其中长度不同的 8／12 项）与 Ghost 动画的进度量（58 项）。改成只比形状并单列项数，不计缺口但写明。
+
+走法：
+
+- **甲 维持现状**：带掩码一律计缺口。9 域验收器在真机上的结论永远是「不通过」，只能靠逐类的人工分诊来读；S2b 第一批的判据三等于不可达。
+- **乙 改口径（我的建议）**：第 1 种情况不计缺口；第 2 种情况改成「受检归一」；第 3 种情况按设计不比较、单列。只比类型的旧用例 3 项不属于以上三种，仍按缺口计。这是改 S1 的覆盖率口径（验收器与探针），要先补规格与回归用例，不能在第一批里顺手改。
+- 如果只想先去掉多算的部分：可以只做第 1 种情况（不改任何比较，只改计数），第 2、3 种情况维持计缺口。
+
+乙会降低「覆盖完整」的门槛，所以不由我自己定。在裁定之前，两腿的结论按甲如实记为不通过。
+
+**六、读数脚本的判据在看过数据之后改过的地方（照记；最终读数 `run/read-r1-*.txt` 都是改完之后的新跑）**
+
+- 静态段的项数：登记写的是 6 项（含双架构 PE `--strict`）。单腿运行（`--arch=x64` 或 `arm64`）的 `summary.json` 里静态检查是 5 项（`pe-strict.<arch>` 只核本架构）。读数按落盘的 5 项判；两个架构的 PE `--strict` 对照官方由两腿各自的 `pe-strict-official` 覆盖。
+- 判据二「跑前没有 `DroraCua*` 任务」：只读状态检查是在本轮任务里面跑的，那一刻唯一存在的 `DroraCua*` 任务就是本轮自己。读数判的是「跑前、跑后都恰好 1 个批任务，且是本轮的任务」，加上任务运行器结束时的 `BATCH_TASKS_LEFT=0`。
+- 解析细节是对着彩排 `reh2` 的真实输出调的（步骤日志头一行多个键值、`command=` 可含换行、`pe-strict` 日志是 JSON、探针 `checksTotal` 不含 INFO 行、`report.txt` 以空行开头、收集清单路径是反斜杠、`COLLECT_DONE` 的 `files=` 只数 `COLLECT` 行）；验收器留的隐藏占位 `verify/.verify-win-alignment` 不在收集清单里，读数只放行这一个例外。
+- 彩排之后新加的三条检查（都是加严）：23 份步骤日志头的 id／命令／环境／退出码与 `summary.json` 逐条对上；17 个入口脚本的相对导入闭包全部已暂存（更正（一）那一类缺口的独立复查）；`report.txt` 按验收器 `renderReport` 的格式重排后逐行相等。
+- 自检暴露后改的两处（也都是加严）：域的点名与判据用的是两个谓词（`perArch` 不是 `pass` 时检查会失败但点名列表是空的），改成同一个；`report.txt` 的表头原先用子串匹配，「输出目录后面多一截」能骗过去，改成整行相等。
+- 读数脚本在 `hashes.txt` 缺标签时会直接崩溃（`KeyError`）而不是判失败，已改成读成空值。
+- 批次脚本：在虚拟机里执行的脚本（暂存、状态、哈希、任务运行器、cmd 生成、收集）最后一次修改都在 20:20 之前，早于彩排 `reh2`（20:47 起）与正式轮两腿，之后没有改过；其中状态脚本与哈希脚本的哈希在每次运行的 `hashes.txt` 里，读数核过等于现在的文件。正式轮之后只改了宿主侧：`s2b1-run.sh` 的 `read`／`selftest` 两个子命令对齐到读数脚本与自检脚本的最终入参（正式轮的读数与自检都是直接调用脚本，不经这两个子命令），以及分诊用的只读脚本。
+- 暂存树里步骤加载不到的文件有 5 条未暂存的相对导入（`zcode-cua/broker/server/helper-installer.js`、`helperInstaller.js` → `vendor-shared/*.js`）：§18.2.1 已记为不构成缺口；读数把它们记成 NOTE 并单列项数，不判失败。
+
+**七、彩排（不作证据）**
+
+| 轮 | 腿 | 结果 | 暴露的问题 |
+| --- | --- | --- | --- |
+| `reh1` | x64 | 5 秒，`LIVE_EXIT=2` | 更正（二）：`--orig-helper-*` 一传就崩 |
+| `reh2` | x64 | 847 秒，`LIVE_EXIT=1` | 第一次完整跑通；读数 13 条不通过，与正式轮同一组（win97 81／97 MATCH、16 DIFF、3 SKIPPED、367 项掩码；parity-full 3 SKIP；broker 20／23）；读数脚本的解析细节照它调通 |
+
+**八、两处更正的验证结果**
+
+- 更正（一）（`0d2d1edfb`）：修复后的暂存工具在虚拟机里重新暂存（暂存 2／3／4 都是 237 个文件）；回归用例 `s2b1-stage-closure.node-test.mjs` 在虚拟机上的红绿（`host-wintest-1.log`、`host-wintest-2.log`）：对修复前的工具（`9801cbd3…`）4 条里 1 条红（「真实暂存闭包」那一条），对修复后的工具（`f179ab28…`）4 条全绿；提交后的用例文件（`87a3d349…`）配提交后的工具（`8e4c37de…`）4 条全绿（`host-wintest-3.log`；这一轮的「红」段用的已经是含修复的工具，所以不红，不作红绿证据）。正式轮两腿的读数里，17 个入口的导入闭包 43 个文件全部已暂存。包内 `test` 在 CI 两个 Windows 作业上的结果取自推送之后。
+- 更正（二）（`93a025e27`）：彩排 `reh2` 与正式轮两腿的 `--dry-run`、`--live` 都正常解析了 `--orig-helper-x64`／`--orig-helper-arm64`：`summary.json` 的 `inputs.<arch>.origHelper` 是显式传入的路径，`origHelperPinned` 为真，哈希等于登记值。
+- 提交 `0d2d1edfb` 与 `93a025e27` 的 `pnpm typecheck` 退出码 0、`pnpm lint` 退出码 0（693 个告警、0 个错误；`run/gates-1/`、`run/gates-2/`）。
+
+**九、后续（都不在第一批里做；按台账 116 的块流程：规格 → 回归用例 → 代码 → Windows 验证 → 独立复核）**
+
+| 块 | 内容 | 前置 |
+| --- | --- | --- |
+| T7 | `restoreForegroundWindow` 的返回值：对着官方二进制读返回路径，写回归用例，修我方；顺带核 `activateWindow` 成功路径的耗时 | 无（优先） |
+| T4 | 目录期望对官方二进制的核实：`preventActivation`／`isFocusStealPrevented`／`reenableActivation`、`winAxElementFromToken(null)`、按住键的 promise | 无 |
+| T1 | `win-broker-full-e2e.cjs` 补每侧靶窗身份值的归一 | 无 |
+| T2 | win97 目录 W14 `notepad-edit-*` 的夹具前置 | 无 |
+| T3＋T5 | 截屏字节与掩码的覆盖率口径 | **等用户裁定** |
+| T6 | 环境：商店版记事本、ZCode 靶窗夹具（要先改判据二的登记）、arm64 腿激活失败的原因、`explorerCenter-element` 的夹具几何、`captureApp [foreground-pid]` 的复核 | 商店版记事本需要交互会话 |
+| — | 以上修完之后，用新件与新目录把两腿整条重跑，首轮结果保留 | T1–T7 |
+
+**十、本批没有做的**
+
+- 第二、三批的各项（§18.1）。
+- 虚拟机里没有装商店版记事本，没有为 `captureApp(ZCode)` 起过 ZCode 窗口；arm64 腿「激活成功」的路径没有采样到。
+- 远程原生 x64 机器上的交互腿、§18.2 第五部分列的 S2a 余项，都没有动。
+- `broker-e2e` 三行的差异叶子清单在 `run/broker-diffs-r1-x64.txt`、`run/broker-diffs-r1-arm64.txt`（`result` 一侧；`element_scroll` 的原始响应差异是另外单独核的三处）。

@@ -2303,3 +2303,94 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 | `9eef3e9ff`（第 2 参补修） | `49223554347` | `Win32 addon rebuild + parity (x64)` 失败，其余 8 个成功 | `tests=356 pass=346 fail=1 skipped=9`，红的是 `S2b-8` |
 
 `5f23e6e55` 那一次全绿时回归已经在里面了（§17.8.6 第一部分），CI 的套件没有碰到它。返修自身的推送与 CI 结果另记。
+
+### 17.9 第八块：`activateApplication` 的选窗与激活算法、`activateWindow` 的完整性门禁与返回值轮询（2026-12-15）
+
+#### 17.9.1 范围、官方读数、本仓差异与施工计划（2026-12-15，开工前定的；结果另记，本节不预支）
+
+**一、范围与读数留档**
+
+第七块留下的两条已知差异（§17.8.6 第三部分第 5 条、§17.8.7 第五部分）：`activateApplication` 校验之后的部分与 `activateWindow` 校验之后的部分。本块把这两段连同它们调用的三个函数（顶层窗口枚举、按 pid 取完整性级别、模块初始化里写两个全局的那一段）逐条读过，对齐本仓的 `ActivateApplication`／`ActivateWindow`，去掉 `ActivateApplication` 专用的那个枚举 `EnumTopWindows`，补上本仓没有的完整性门禁。
+
+官方 4.2.0 x64 件（sha256 `e29b9901…c346c`）的函数边界（`.pdata`）：`activateApplication` `0x180046800`–`0x180046f95`，`activateWindow` `0x180047580`–`0x180047dff`，模块初始化 `0x180047f80`–`0x180049072`，`0x18000c500`–`0x18000c5ca`，`0x18000c5e0`–`0x18000c77d`，`0x1800049b0`–`0x180004a50`（之后的冷块是它的续段）。读数留档 `out/cua-native-alignment/s2a-prep/s2i/`（不入库）：`official-activate-application.txt`、`official-activate-application-tail.txt`、`official-activate-window.txt`、`official-enum-raw.txt`（`0x18000c4a0`–`0x18000c5e0`）、`official-enum-top-windows.txt`、`official-integrity-level.txt`、`official-init-ready.txt`（`0x180048100`–`0x180048420`）、`ripref-gate-globals.txt`、`pdata-bounds.txt`、`call-census-enum.txt`。工具：`s2i-dis.py`（带 IAT 槽名与 rip 相对目标读数的反汇编）、`s2i-pdata.py`、`s2i-ripref.py`（逐指令确认的穷举引用扫描）、第七块起的 `s2g/call-census.py`。下面第二部分的每一条都是我自己读的，没有转抄取证笔记或复核员的结论。
+
+**读数工具与初稿上的三处错，照记**：(1) `s2i-dis.py` 的名字表里把枚举函数写成了 `0x1800c5e0`（少一个 0，落在 `.data` 的 BSS 里），第一次导出是 0 条指令，改成 `0x18000c5e0` 才导出来。§17.8.6 第二部分末段「官方的顶层窗口枚举（`0x1800c5e0`）」写的也是少一个 0 的形式，指的就是 `0x18000c5e0`（原文不动，以本条为准）。(2) 先写的 `s2i-xref.py` 是整段 `.text` 线性反汇编后逐条算 rip 相对目标，在跳转表之后会失步——它漏掉了 `0x1800483fa` 这个唯一的写者；第一版 `s2i-ripref.py` 又因为没有算位移后面的立即数漏掉了 `0x180046a5f`。现在的 `s2i-ripref.py` 把 `.text` 里每个 4 字节窗口都当成位移（后跟 0／1／2／4 字节立即数各算一次），再对每个候选从它之前 11 个字节内的每个起点各解码一次，只认「一条指令正好跨过位移、且 objdump 的注释指向目标地址」的解码。引用普查以它为准；`s2i-xref.py` 与它的输出 `xref-runtime-region.txt` 不作证据。(3) 本节第一稿把 `0x40080` 拆成了带 `WS_EX_TOPMOST` 的三个标志，错了：`0x8` 不在里面，`0x40080` 只是 `WS_EX_APPWINDOW`｜`WS_EX_TOOLWINDOW`（动手前对着常量重算过，提交前改掉）；连带作废了「带 `TOPMOST` 的工具窗」这个对照样例。
+
+**二、官方行为（逐条，地址都是官方 x64 件）**
+
+1. **顶层窗口枚举分两层**。
+   - `0x18000c500`（原始收集，`rcx`＝出参 `vector<HWND>*`）：局部 `vector<HWND>` 清零（`0x18000c514`–`0x18000c51d`）；`EnumWindows(0x18000c4e0, &局部)`（IAT 槽 `0x18009f6d8`＝`USER32.dll!EnumWindows`，`0x18000c52e`）；回调 `0x18000c4e0`–`0x18000c4ff` 只做 `push_back(hwnd)` 并返回 1，**没有任何过滤**；枚举完把局部整体拷进出参（`0x18000c534`–`0x18000c5a3`），再析构局部。所以列表就是 `EnumWindows` 的顺序（Z 序，从上到下）。
+   - `0x18000c5e0`（过滤，`rcx`＝出参、`edx`＝pid）：`*out = {}`（`0x18000c60b`–`0x18000c612`），按候选数 `reserve`（`0x18000c61e`–`0x18000c6bb`），再逐个判断（`0x18000c6d0`–`0x18000c744`）：句柄为 0 跳过（`0x18000c6db`）；`IsWindowVisible`（IAT 槽 `0x18009f5b8`）为假跳过（`0x18000c6e3`–`0x18000c6eb`）；`GetWindowLongW(hwnd, -20)`（`0x18009f550`）`& 0x40080` 等于 `0x80` 跳过（`0x18000c6f5`–`0x18000c705`）；`pid != 0` 时出参先清 0、`GetWindowThreadProcessId`（`0x18009f558`）、与 pid 不等跳过（`0x18000c707`–`0x18000c72b`），`pid == 0` 不按 pid 过滤；其余 `push_back`（`0x18000c738`）。
+   - `0x40080`＝`WS_EX_APPWINDOW`（`0x40000`）｜`WS_EX_TOOLWINDOW`（`0x80`），不含 `WS_EX_TOPMOST`（`0x8`）。「等于 `0x80`」＝带 `TOOLWINDOW` 且没有 `APPWINDOW`，与是否 `TOPMOST` 无关。下文把这种窗口叫**纯工具窗**。
+2. **按 pid 取完整性级别** `0x1800049b0(pid, DWORD* out)`：`pid == 0` 或 `out` 为空 → 假（`0x1800049bb`–`0x1800049c6`）；`OpenProcess(0x1000, 0, pid)`（`0x18009f300`）失败 → 假（`0x1800049d8`–`0x1800049de`）；`OpenProcessToken(h, 0x8, &token)`（`0x18009f010`）失败 → 只关进程句柄、假（`0x1800049fc`–`0x1800049fe` → `0x180004a3d`–`0x180004a46`）；第一次 `GetTokenInformation(token, 0x19, 0, 0, &needed)`（`0x18009f018`）**的返回值不看**（`0x180004a22`–`0x180004a2d`），`needed == 0` → 关令牌与进程两个句柄、假（`0x180004a30`–`0x180004a46`）；按 `needed` 分配并清零再取一次，两次调用后都关句柄，失败 → 释放、假（`0x180004a50`–`0x180004ac1`）；`sid = *(PSID*)buf`，空或 `IsValidSid`（`0x18009f008`）为假 → 假（`0x180004ac3`–`0x180004ad3`）；`*GetSidSubAuthorityCount(sid)`（`0x18009f020`）为 0 → 假（`0x180004ad8`–`0x180004ae3`）；`*out = *GetSidSubAuthority(sid, 数-1)`（`0x18009f000`；**整个 DWORD，没有 `& 0xFFF`**）→ 真（`0x180004aea`–`0x180004af7`）。本仓 `QueryPidIntegrityRid`（`ax_win_state.cc`）与之逐步对应。
+3. **两个全局的初始化与引用**。模块初始化里（`0x18004829e`–`0x1800483fa`）：`[rsp+0x58] = 0`，`OpenProcessToken(GetCurrentProcess(), 0x8, &token)` 失败 → 直接去 `0x1800483fa`，此时 `al` 就是它的返回值 0（`0x1800482b6`–`0x1800482be`）；`GetTokenInformation(TokenIntegrityLevel)` 取长度（`0x1800482e3`），`needed == 0` → 关句柄、`al = 0`（`0x1800482ee`–`0x180048300`）；分配并清零、再取一次（`0x18004834b`）、关句柄，失败 → 关令牌句柄、释放、`al = 0`（`0x180048356`–`0x18004839a`）；`count = *GetSidSubAuthorityCount`（直接取 `buf` 的第一个指针当 sid，不像 `0x1800049b0` 那样查空与 `IsValidSid`），`count == 0` → 释放、`al = 0`（`0x1800483ae`–`0x1800483b3`）；成功则 `[0x1800c3ba0] = *GetSidSubAuthority(sid, count-1)`（`0x1800483ba`–`0x1800483c2`）、释放、`al = 1`（`0x1800483f8`）；`0x1800483fa`：`[0x1800c6073] = al`。文件里两个全局的初值：`[0x1800c3ba0]`＝`0x00002000`，`[0x1800c6073]`＝0。引用普查（`s2i-ripref.py`：2 个目标、33 个候选、确认 8 处）：`0x1800c6073` 恰好 3 处——读 `0x180046a5f`（`activateApplication`）、读 `0x180047918`（`activateWindow`）、写 `0x1800483fa`（初始化）；`0x1800c3ba0` 恰好 5 处——读 `0x18002d8a3`、`0x18003c4ba`、`0x180046a86`、`0x180047939`，写 `0x1800483c2`。即 `[0x1800c6073]` 是「初始化时自身级别读到了」的一次性标志，之后不变。
+4. **`activateApplication` 校验之后**（`0x180046a5a`–`0x180046e17`）：
+   - **完整性门禁，三条都是拒绝**（`0x180046a5a`–`0x180046a90`）：`[rsp+0x30] = 0`；`cmp byte ptr [0x1800c6073], 0`、`je 0x180046e81`；`cvttsd2si r15, xmm6`（pid）、`call 0x1800049b0(pid, &[rsp+0x30])`、`test al, al`、`je 0x180046e81`；`mov eax, [0x1800c3ba0]`、`cmp [rsp+0x30], eax`、`ja 0x180046e81`（无符号比较）。`0x180046e81`：`xor edx, edx` → `call [0x1800c4990]`（`napi_create_boolean`，`.data` 里的 napi 函数指针槽，不是导入表）→ `0x180046f34` 把布尔写进返回槽，即 `false`。
+   - **前台快路径**（`0x180046a96`–`0x180046b24`）：`r12 = GetForegroundWindow()`；`r12` 为 0 → `0x180046c00`（枚举）；`[rsp+0x30] = 0`、`GetWindowThreadProcessId(r12, &[rsp+0x30])`、与 pid 不等 → 枚举；`IsWindowVisible(r12)` 为假 → 枚举；`GetWindowLongW(r12, -20) & 0x40080 == 0x80` → 枚举；都过 → `mov dl, 1` → `call [0x1800c4990]` → `0x180046f34`，即 `true`。**不枚举、不激活。**
+   - **选窗**（`0x180046c00`–`0x180046cfa`）：`call 0x18000c5e0(&[rsp+0x50], pid)`；`begin == end` → `0x180046c1a`（`xor edx, edx`，即 `false`）。否则 `rsi = *begin`（`0x180046c96`）——**只取第一个**。此后到返回没有任何转移回到 `0x180046c96`；这一段里唯一的向后转移是 `0x180046e2b` 与 `0x180046e5f` 的 `je 0x180046c6f`，那是 `napi_create_boolean` 失败时的返回路径。对这第一个窗口复核：`IsWindow` 假、属主 pid 不等、句柄为 0、`IsWindowVisible` 假、`& 0x40080 == 0x80`，都跳 `0x180046e4d`（`xor edx, edx` → `call [0x1800c4990]` → `0x180046c6f` 写返回槽，即 `false`）。**复核不过不试下一个窗口。**
+   - **激活**（`0x180046d00`–`0x180046dc6`）：`IsIconic(hwnd)` 真 → `ShowWindow(hwnd, 9)`；`SetForegroundWindow(hwnd)`；`fg = GetForegroundWindow()`，为 0 时前台 pid 记 0，否则 `GetWindowThreadProcessId(fg, &pid)`；前台 pid 等于目标 pid → `0x180046dc6`（复核）。不等时：`r12`（**调用前的那个前台窗口**，`0x180046a9c` 取的）为 0 → `0x180046dae`（调一次 `GetCurrentThreadId()`，结果不用）→ `0x180046db4`；否则 `fgT = GetWindowThreadProcessId(r12, 0)`、`cur = GetCurrentThreadId()`，`fgT == 0`、`fgT == cur`、`AttachThreadInput(cur, fgT, TRUE)` 失败，三者任一 → `0x180046db4`；挂上了则 `BringWindowToTop(hwnd)`、`SetForegroundWindow(hwnd)`、`AttachThreadInput(cur, fgT, FALSE)` → 复核。`0x180046db4`：`BringWindowToTop(hwnd)`、`SetForegroundWindow(hwnd)`。**不挂目标窗口的线程。**
+   - **返回值是复核结果**（`0x180046dc6`–`0x180046e17`）：`IsWindow(hwnd)` 假 → `dl = 0`；属主 pid 不等 → `dl = 0`；`fg2 = GetForegroundWindow()`，为 0 时前台 pid 记 0（`r14d`，自 `0x180046926` 起恒为 0），否则取它的 pid；等于目标 pid → `dl = 1`，否则 `dl = 0`。`0x180046e1b`：`napi_create_boolean(env, dl, &值)` → `0x180046f34` 写返回槽。收尾 `0x180046f4c`–`0x180046f7f` 是栈 cookie 检查与寄存器恢复。
+5. **`activateWindow` 校验之后**（§17.8.7 第五部分的 6 条，这次逐条重读并补上每条转移的落点）：`0x180047822` `IsWindow` 假 → `0x180047c68`；`0x18004783b` 属主 pid 不等 → `0x180047c68`；`0x180047854` 句柄为 0 → `0x180047c68`；`0x180047860` `IsWindowVisible` 为假时要求 `IsIconic` 为真，否则 → `0x180047c68`；`0x180047883`–`0x180047893` `& 0x40080 == 0x80` → `0x180047c68`；`0x1800478b9` 第 2 参转宽串失败或长度 0 → `0x180047bb1`；`0x1800478d8` 该 pid 的映像路径（`0x18000cd60`）为空 → `0x180047b7d`；`0x180047905` `lstrcmpiW` 不为 0 → `0x180047b7d`。四个出口（`0x180047b49`、`0x180047bb1`、`0x180047b7d`、`0x180047c68`）都是 `xor edx, edx` → `call [0x1800c4990]`，即 `false`。**完整性门禁**（`0x180047913`–`0x180047943`）与 `activateApplication` 的三条逐条同形（`cmp byte ptr [0x1800c6073], al` → `je 0x180047b49`；`call 0x1800049b0` → `je 0x180047b49`；`cmp [rsp+0x30], eax` → `ja 0x180047b49`）。**激活**（`0x180047949`–`0x1800479e1`）：最小化则 `ShowWindow(hwnd, 9)`；`rsi = GetForegroundWindow()`，已是 `hwnd` → `0x1800479fb`；否则 `SetForegroundWindow(hwnd)`，再看一次 `GetForegroundWindow() == hwnd`，是 → `0x1800479fb`；否则 `rsi` 为 0 → `0x1800479e3`（调一次 `GetCurrentThreadId()`，结果不用）→ `0x1800479e9`；`fgT = GetWindowThreadProcessId(rsi, 0)`、`cur = GetCurrentThreadId()`，`fgT == 0`、`fgT == cur`、`AttachThreadInput(cur, fgT, TRUE)` 失败，三者任一 → `0x1800479e9`；挂上了则 `BringWindowToTop(hwnd)`、`SetForegroundWindow(hwnd)`、`AttachThreadInput(cur, fgT, FALSE)` → `0x1800479fb`。`0x1800479e9`：`BringWindowToTop(hwnd)`、`SetForegroundWindow(hwnd)`。**返回值是轮询出来的**（`0x1800479fb`–`0x180047a42`）：`esi = 0`；每轮 `IsWindow(hwnd)`、属主 pid 相等、`GetForegroundWindow() == hwnd` 都成立 → `0x180047a9a`（`mov dl, 1`，即 `true`）；否则 `Sleep(10)`（IAT 槽 `0x18009f2e0`＝`KERNEL32.dll!Sleep`）、`inc esi`、`cmp esi, 0x32`、`jl 0x180047a00`；50 轮都不过 → `0x180047a44`（`xor edx, edx`，即 `false`）。即最多 50 次检查，每次不过睡 10 ms（最长 500 ms）。
+
+**更正 §17.8.6 第三部分第 5 条**：那里写官方「对每个可见的目标窗口 `SetForegroundWindow`，返回值看最后那个窗口的进程是不是前台」，不对。官方只取枚举结果的第一个窗口，复核不过直接返回 `false`，不试下一个；返回值看的是这同一个窗口（上面第 4 条）。原文不动，以本条为准。
+
+**三、本仓现状（`f07991b2d`）与差异**
+
+| 项 | 官方 | 本仓 |
+| --- | --- | --- |
+| 完整性门禁（`activateApplication`） | 自身级别没读到、目标级别读不到、目标级别高于自身，三条都拒绝 | `g_self_integrity_queried && TargetExceedsSelfIntegrity(pid)`：自身级别没读到时放行；目标级别读不到时 `TargetExceedsSelfIntegrity` 返回假，也放行。方向相反 |
+| 完整性门禁（`activateWindow`） | 有 | 没有 |
+| 前台快路径 | 前台窗口属于目标 pid、可见、不是纯工具窗 → 直接 `true` | 没有，总是枚举并激活 |
+| 枚举的过滤 | 句柄非 0、可见、不是纯工具窗、属主 pid 相等（`pid != 0` 时） | `ActivateApplication` 用的是 `EnumTopWindows(false)`（`surface_menu_win.cc`）：可见；排除**所有**带 `WS_EX_TOOLWINDOW` 的窗口（不看 `APPWINDOW`）；另外排除 `WS_EX_LAYERED && !WS_EX_APPWINDOW`（官方没有）；不按 pid 过滤，对每个窗口取标题与矩形；调用方再取第一个 pid 相等的。W11 已对齐官方 `0x18000c5e0` 的 `EnumVisibleAppWindows(DWORD)`（`ax_win_state.cc`，判据与顺序相同）另有 5 处调用方，`ActivateApplication` 没有用它 |
+| 第一个窗口的复核 | 复核不过 → `false` | 没有 |
+| 激活 | 最小化则还原 → `SetForegroundWindow` → 前台 pid 已是目标则不再动 → 否则挂**调用前前台窗口的线程**（非 0、非自己、挂上才）`BringWindowToTop`＋`SetForegroundWindow` 后解挂；挂不上或没有前台窗口就只 `BringWindowToTop`＋`SetForegroundWindow` | 最小化则还原 → 无条件挂**当前前台窗口的线程**与**目标窗口的线程** → `BringWindowToTop`＋`SetForegroundWindow` → 解挂 |
+| 返回值（`activateApplication`） | 复核：窗口还在、属主是目标、前台窗口的 pid 是目标 | 恒 `true` |
+| `activateWindow` 的窗口检查 | `IsWindow` → 属主 pid → 句柄非 0 → 可见或最小化 → 不是纯工具窗 → 第 2 参非空 → 映像路径非空 → `lstrcmpiW` | `WindowMatchesTarget`（`ax_win_state.cc`）：`IsWindow` → 属主 pid → 第 2 参非空 → 映像路径。没有「可见或最小化」「不是纯工具窗」两条；「第 2 参为空」的检查在 windowId 校验之后（官方在 pid 校验之后、windowId 之前，`0x1800477a1`；谓词等价） |
+| `activateWindow` 的激活与返回值 | 已在前台则不动；否则 `SetForegroundWindow` → 再看 → 挂调用前前台窗口的线程 → 轮询 50 次、每次不过 `Sleep(10)` | 无条件挂两个线程、`BringWindowToTop`＋`SetForegroundWindow`；只看一次 `GetForegroundWindow() == hwnd` |
+
+`TargetExceedsSelfIntegrity` 另有 4 处调用方（`ax_win_module.cc`、`ax_win_uia.cc` 两处、`screen_capture_win.cc`），各有自己的官方读数，不在本块里动。
+
+**四、改什么**
+
+1. `surface_menu_win.cc` `EnumTopWindows`：删掉（唯一调用方是 `ActivateApplication`，全包 grep），`ax_win_shared.h` 的声明一并删。`ActivateApplication` 改用 W11 已有的 `EnumVisibleAppWindows(pid)`——它就是官方 `0x18000c5e0` 的对应物，判据与顺序相同（官方是「原始收集＋循环过滤」两层，本仓在 `EnumWindows` 回调里一次过滤；结构不同、行为相同，本块不动它）。
+2. `ax_win_state.cc`／`ax_win_shared.h`：新增 `HasAppWindowExStyle(HWND)`（`GetWindowLongW(hwnd, GWL_EXSTYLE)` 套上已有的 `IsAppWindowExStyle`——官方在三处内联的同一个样式判据，掩码只在一处定义）与 `PassesIntegrityGate(DWORD pid)`（官方的三条拒绝）；删掉 `WindowMatchesTarget`（唯一调用方 `ActivateWindow` 改成内联，官方就是内联的）。
+3. `app_launch_win.cc` `ActivateApplication`：参数校验不变；之后 门禁 → 前台快路径 → `EnumTopWindows(pid)` → 第一个窗口复核 → 官方顺序的激活 → 复核结果作返回值。
+4. `app_launch_win.cc` `ActivateWindow`：参数校验里把「第 2 参为空 → `false`」挪到 pid 校验之后、windowId 校验之前（官方 `0x1800477a1`）；窗口检查照官方顺序内联；加完整性门禁；激活与轮询照官方。
+5. 用例：新增 `test/s2i-activate-algorithm.node-test.mjs`；改 `s2g-param-limits.node-test.mjs` 的 `S2g-3`、`S2g-4`、`S2g-5`；改 `s2b-native-imports.node-test.mjs` 的 `S2b-8` 期望表（`ax_win_state.cc:WindowMatchesTarget` 换成 `app_launch_win.cc:ActivateWindow`，仍是 11 处）。
+6. 不改 JS：Helper 里 5 处调用点（`windowsInputDispatch.ts`、`nativeAxSource.ts`、`electronInputHandlers.ts` 两处、`native/win.ts`）都按布尔返回值使用，语义不变。
+
+**五、怎么验（计划；结果另记，没跑的照实写没跑）**
+
+- 源码口径用例读入时归一行尾。新用例与改过的用例都要「修复前红」：拿 `f07991b2d` 的源码跑应当红，工作区与工作区的 CRLF 副本应当绿。
+- 变异检查：对第四部分的每一条都做变异（门禁方向与三条各自、快路径的有无与三个条件、只取第一个、复核项、挂谁、返回值、`activateWindow` 的两条新检查与空串位置、轮询次数与睡眠），每个变异至少被一条用例拦下，未变异的对照通过。
+- `.cc` 改动推送前在 Windows 虚拟机里现编两架构（批次 `s2a-d9`），0 警告 0 错误，PE 门禁三轨全过，对官方的导入差集为空。
+- 虚拟机交互会话对照（探针 v3）：官方、`s2a-d8`（本块之前）、`s2a-d9`（本块之后），x64 与 arm64 两腿。靶窗除 cmd 起的 `charmap.exe` 外，另起几个各自独立进程的 WinForms 窗口当靶（纯工具窗、带 `TOOLWINDOW` 与 `APPWINDOW` 的窗、半透明窗、`WS_EX_NOACTIVATE` 窗、同一进程的两个普通窗、可隐藏的普通窗），每个样例先用这些窗口摆好前置状态、读一次前台与各靶窗状态，再调用，再读一次。预期：
+  1. 靶窗在前台：三件都 `true`（官方走快路径）。
+  2. 靶窗可见但不在前台：官方与 `d9` `true` 且靶窗被置前；`d8` `true`。
+  3. 靶窗最小化：三件都 `true`，靶窗被还原并置前。
+  4. 只有纯工具窗的进程：官方 `false`、前台不变；`d8` 也 `false`（它的枚举排除所有带 `TOOLWINDOW` 的窗口——**`d8` 的值是推断，跑了照记**）。
+  5. 只有「`TOOLWINDOW`｜`APPWINDOW`」窗口的进程、只有半透明普通窗（`WS_EX_LAYERED`、无 `APPWINDOW`）的进程：官方 `true` 且窗口被置前；`d8` `false`（被它的枚举排除）。
+  6. 同一进程两个普通窗、另一个进程在前台：激活后前台应是 Z 序靠上的那个；用 `SetWindowPos(HWND_TOP, SWP_NOACTIVATE)` 把 Z 序倒过来再测一次，前台应跟着换。
+  7. 只有 `WS_EX_NOACTIVATE` 窗口的进程：官方的返回值取决于 Windows 是否允许这种窗口成为前台（不是读反汇编能定的）；读数只要求 `d9` 与官方逐例相同，并记下耗时。`d8` 恒 `true`。
+  8. `activateWindow` 对可见的纯工具窗：官方 `false`、前台不变；`d8` 会去激活，预期 `true` 且该窗被置前（**`d8` 的值是推断**）。
+  9. `activateWindow` 对不可见也不最小化的窗口：官方 `false`、前台不变；`d8` 试激活后读一次。
+  10. `activateWindow` 的门禁需要更高完整性级别的靶窗：交互腿按 Limited 起，提权靶窗要么不做（照实写没跑），要么只在虚拟机里用最高权限的临时任务起靶窗（不弹 UAC）；远程机器上不做。
+  - 读数脚本：`d9` 与官方逐例相同（返回值与样例后的前台状态）；`d8` 在指定的样例上不等于官方；样例的前置状态成立；哈希三方一致；私有 TEMP 残留与 cmd 级 `ACTIVATE=` 收进 BAD 判定（第七块复核的第 2 条 minor）；自检覆盖每条判据的反向变异。
+- Helper 包完整的 `test` 脚本（日志头写 TREEISH）、`pnpm typecheck`、`pnpm lint`、`pnpm verify:pre-push`。
+- 独立复核要求对着二进制核第二部分的每一条地址；通过才推送；CI 的 5 个 CUA 作业全绿。
+
+**六、折记**
+
+- **第七块返修的推送与 CI**：`4f177638c`→`dbc392602`→`f07991b2d` 于 2026-12-15 09:15 推送，`origin/main`＝主检出＝集成工作区＝`f07991b2d`。CI 运行 `49436624912`（01:15:39Z–01:29:24Z）**9／9 全绿，5 个 CUA 作业都 success**：x64 现编 0 警告 0 错误（MSVC 14.44.35207、SDK 10.0.26100.0、`NAPI_VERSION=7`），PE 门禁 35／35 与 21／21，门禁自检 20／20 与 17／17，接口门禁 97 项，`node --test` **357／348／0／9**（比上一版恰好多 `S2g-5` 一条）＋37／37，能力对齐 52 MATCH／0 DIFF／0 SKIP，矩阵 123 格，fork E2E 双过，退出矩阵通过；arm64 0 警告 0 错误、PE 门禁 35／35 与 21／21。留档 `out/cua-repin-420/plugins-420/unify/ci-runs-f07991b2d/`（读数 `ci-facts.txt`）。
+- **独立复核（第七块返修，`out/cua-native-alignment/s2a-prep/s2g/review-3.json`，0 blocking／5 minor）的 5 条 minor 的处置**：
+  1. §17.8.7 第三部分写「预期表的官方列是我自己读官方 x64 反汇编定的」：其中 `int32max1`、`sys4`、`pid_wrong` 三行过了参数校验，结果取决于当时没读的 `0x180046a5a`–`0x180046e1b`，当时的预期是推断加运行时佐证。现在第二部分第 4 条已逐条读过：`int32max1` 是不存在的 pid，在门禁第二条（`OpenProcess` 失败）就返回 `false`，走不到枚举；`sys4` 是 System 进程（pid 4），要么令牌读不到走第二条、要么读到的级别高于自身走第三条，两条路都是 `false`（pid 4 的令牌能不能读，我没有运行时证据）；`pid_wrong` 在参数阶段就返回 `false`（§17.8.6 第二部分），与选窗无关。原文不动。
+  2. 读数脚本 `s2h-read.py` 对私有 TEMP 残留与 cmd 级 `ACTIVATE=` 只记录不判：本块的读数脚本收进 BAD 判定（第五部分）。
+  3. §17.8.6 第二部分表格把 `0x1800c4a98` 叫「IAT 槽」不对：它不在导入地址表里，是 `.data` 里的 napi 函数指针槽。原文不动，以本条为准。
+  4. 门禁与测试日志头要写 treeish：本块起照做。
+  5. 官方 `activateWindow` 的空 bundle 检查在 pid 检查之后、windowId 之前（`0x1800477a1`），本仓在 `WindowMatchesTarget` 里：本块把参数阶段的检查挪到官方位置（第四部分第 4 条）。
+
+**七、不在本块里的**
+
+- 官方 `0x18000c5e0` 另有 5 个调用点（`0x18000cc28`、`0x18000d384`、`0x18001df4b`、`0x18002267d`、`0x1800446e1`），`0x18000c500` 另有 2 个（`0x180022a17`、`0x1800242e0`）；本仓 `EnumVisibleAppWindows` 的 5 处调用方是 W11 对过去的，本块没有重读。
+- `TargetExceedsSelfIntegrity` 的另外 4 处调用方；它们各自的「读不到时放行还是拒绝」没有在本块里重读。
+- arm64 官方件没有静态反汇编（照旧），arm64 这一列只有运行时证据。

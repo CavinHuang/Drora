@@ -3605,3 +3605,17 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **另立一块的（本次新记下地址）**：官方 `activateWindow` 的完整性门禁 `0x180047913`–`0x180047943`（本仓没有这一段）与返回值的 50×10 ms 轮询 `0x180047a00`–`0x180047a42`（本仓只看一次）；连同 `activateApplication` 的选窗与激活算法 `0x180046a5a`–`0x180046e1b`（动手前须重新逐条读）。
 - **这次的错落成的工作规矩（记下备查）**：进规格的每条「官方行为」必须自己逐行读反汇编，不转抄取证笔记或子代理的结论；`.cc` 改动推送前必须先在 Windows 上现编；推送前跑 Helper 包完整的 `test` 脚本，不只跑新加的用例文件；规格里计划的验收项没跑就照实写没跑；独立复核要明确要求对着二进制核，不只核「代码与规格一致」。
 - **留给用户裁定的**：无新增。**照旧记着的**：`activateApplication` 的选窗与激活算法、`activateWindow` 的完整性门禁与轮询；`PerformClick` 尾部后两支「不可达」以和弦解析不产出 VK 0 为条件，这一条没有逐字核。下一步：独立复核 → 通过才推送 → CI。
+
+### 第八块（`activateApplication` 的选窗与激活算法、`activateWindow` 的完整性门禁与返回值轮询）的登记（2026-12-15；本节与规格提交同批落下，内容是开工前定下的范围与验收；结果另记，本条不预支）
+
+- **折记第七块返修的闭环**：`4f177638c`→`dbc392602`→`f07991b2d` 已于 2026-12-15 09:15 推送，`origin/main`＝主检出＝集成工作区＝`f07991b2d`；独立复核 `out/cua-native-alignment/s2a-prep/s2g/review-3.json` 通过（0 blocking／5 minor／20 verified／3 unverified，不入库）；CI 运行 `49436624912` 9／9 全绿，5 个 CUA 作业都 success（x64 第 15 步 `tests=357 pass=348 fail=0 skipped=9`）。5 条 minor 的处置见 win 规格 §17.9.1 第六部分。
+- **官方读数**（win 规格 §17.9.1 第二部分，都是对着官方 4.2.0 x64 件逐条读的）：
+  1. 顶层窗口枚举 `0x18000c500`（`EnumWindows` 原始收集，回调不过滤）＋`0x18000c5e0`（按「句柄非 0、可见、`(GWL_EXSTYLE & 0x40080) != 0x80`、`pid != 0` 时属主 pid 相等」过滤，保 Z 序）。
+  2. 完整性门禁（`activateApplication` `0x180046a5a`–`0x180046a90`、`activateWindow` `0x180047913`–`0x180047943`）：自身级别没读到（`[0x1800c6073]`，全件只有初始化的 `0x1800483fa` 写它）、目标级别读不到（`0x1800049b0` 返回假）、目标级别高于自身，三条都是返回 `false`。
+  3. `activateApplication`：前台窗口已属于目标 pid、可见、不是纯工具窗 → 直接 `true`；否则枚举，**只取第一个**窗口，复核不过即 `false`（不试下一个）；激活是「最小化则还原 → `SetForegroundWindow` → 前台 pid 不是目标则挂调用前前台窗口的线程，`BringWindowToTop`＋`SetForegroundWindow` 后解挂」；返回值是复核（窗口还在、属主是目标、前台窗口的 pid 是目标）。
+  4. `activateWindow`：窗口检查比本仓多两条（可见或最小化、不是纯工具窗）；激活前已在前台则不动；返回值最多轮询 50 次、每次不过 `Sleep(10)`。
+- **本仓差异**（`f07991b2d`）：`activateApplication` 的门禁方向相反（读不到时放行）、没有前台快路径、枚举的过滤条件不同且不按 pid、没有第一个窗口的复核、挂的是当前前台线程与目标线程、返回值恒 `true`；`activateWindow` 没有门禁、缺两条窗口检查、无条件挂两个线程、只看一次前台。
+- **本块范围**（win 规格 §17.9.1 第四部分）：删掉 `ActivateApplication` 专用的 `EnumTopWindows`，改用 W11 已对齐官方 `0x18000c5e0` 的 `EnumVisibleAppWindows(pid)`；新增 `HasAppWindowExStyle` 与 `PassesIntegrityGate`，删 `WindowMatchesTarget`；`ActivateApplication`／`ActivateWindow` 按官方顺序重写校验之后的部分；新增 `test/s2i-activate-algorithm.node-test.mjs`，改 `S2g-3`／`S2g-4`／`S2g-5`／`S2b-8`。不改 JS。
+- **验收**（win 规格 §17.9.1 第五部分）：修复前红（`f07991b2d` 上红、工作区与 CRLF 副本绿）、变异检查、Windows 现编 `s2a-d9` 与 PE 门禁、虚拟机交互会话探针 v3（官方／`d8`／`d9`，x64 与 arm64）、Helper 包完整 `test`（日志头带 TREEISH）、`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`、独立复核（对着二进制核）→ 通过才推送 → CI。
+- **更正**：win 规格 §17.8.6 第三部分第 5 条写官方「对每个可见的目标窗口 `SetForegroundWindow`」不对，官方只取第一个窗口；§17.8.6 第二部分末段的枚举函数地址少一个 0（应为 `0x18000c5e0`），同一部分的 `0x1800c4a98` 不是「IAT 槽」。两份文件原文都不动，以 win 规格 §17.9.1 为准。
+- **留给用户裁定的**：无新增。

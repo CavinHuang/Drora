@@ -3679,3 +3679,9 @@ S2a（台账 116）之后，Windows 原生源码已逐块回官方。本台账�
 - **读数脚本的判据在看过数据之后改过的地方照记**：静态段按落盘的 5 项判（登记写 6 项）；判据二的「跑前没有 `DroraCua*` 任务」读成「跑前跑后唯一存在的批任务就是本轮自己」；彩排之后加了三条检查、自检之后改严两处，都是加严；最终读数是改完之后的新跑。
 - 详表、每条用例的读数、分诊表与掩码口径的三个选项见 win 规格 §18.3；证据在 `e2e-evidence/S2b/win11-b1/`（不入库）。
 - **独立复核**（2026-12-15；全新上下文的只读子代理）：对着证据重算了规格里的数字，重跑读数（逐字相同）与自检（122 条变异全拦下），用修复前的验收器实跑新用例确认会红，并试了 6 种不重签收集清单而改结果文件的改法（整份 JSON 改绿、跨腿换文件等）都没有把不通过读成通过。结论：通过，无阻断项。三条 minor（`displayGeneration` 的分桶、台账里跳过数的级别、脚本修改时间的枚举）已逐条自己核过并在订正提交里改掉；掩码分桶的留档脚本是 `s2b1-mask-breakdown.py`（`run/mask-breakdown.txt`）。
+
+### 第一批的分诊块 T7：`restoreForegroundWindow` 还原的是哪一个窗口（2026-12-15；登记在改代码之前，验证另记）
+
+- 第一批唯一的非截屏真值差：x64 腿 `restoreForegroundWindow(资源管理器窗, 记事本窗)` 官方 `false`（30.9 毫秒）、我方 `true`（0.2 毫秒），彩排与正式轮两次读数相同。对着官方二进制逐行读（x64 `0x180047120`、arm64 `0x180054b60`，登记代码与名字串都对上）：参数是 (prev, target)，把前台还原成 **prev**，前提是当前前台正是 target（不是就直接 `false`，不尝试）；两轮，第二轮之前先等最多 12 毫秒；返回「前台确实是 prev」。
+- 我方（`surface_menu_win.cc` 的 `RestoreForegroundWindow`，主体来自 2026-11-11 的 `fb4110003`）设的是第二个参数——当时的前台窗——并返回「前台是 target」，等于没有还原却返回 `true`；也没有那条前置。Helper JS 的调用点（官方与我们相同）是 `adapter.restoreForegroundWindow(previousRoot, targetRoot)`，所以产品里「用完 targetRoot 之后把前台还给 previousRoot」这一步在我方件上一直没有生效。
+- 处置：按官方指令清单重写函数体；`g_input_cancel_all` 加只读访问函数 `InputCancelAllLatched()`。先补源码口径回归用例 `test/s2b1-t7-restore-foreground.node-test.mjs`。验证（typecheck／lint、虚拟机里现编两个架构、交互会话里 win97 `--filter` 对照官方）另记。细则见 win 规格 §18.4。

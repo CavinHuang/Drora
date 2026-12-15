@@ -2737,3 +2737,29 @@ win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官�
 - 虚拟机里没有装商店版记事本，没有为 `captureApp(ZCode)` 起过 ZCode 窗口；arm64 腿「激活成功」的路径没有采样到。
 - 远程原生 x64 机器上的交互腿、§18.2 第五部分列的 S2a 余项，都没有动。
 - `broker-e2e` 三行的差异叶子清单在 `run/broker-diffs-r1-x64.txt`、`run/broker-diffs-r1-arm64.txt`（`result` 一侧；`element_scroll` 的原始响应差异是另外单独核的三处）。
+
+### 18.4 分诊块 T7：`restoreForegroundWindow` 还原的是哪一个窗口（2026-12-15；登记在改代码之前，验证另记）
+
+- **现象**（§18.3 真值差一行）：x64 腿 `restoreForegroundWindow` 的 `restore-explorer-from-notepad`——两次 `activateWindow` 两侧都是 `true` 之后，`restoreForegroundWindow(资源管理器窗 2098008, 记事本窗 1049554)` **官方 `false`（30.9 毫秒）、我方 `true`（0.2 毫秒）**；随后的 `getForegroundRootWindowId` 两侧都是记事本窗。彩排 `reh2` 同一条读数相同。arm64 腿同一用例因为前置的 `activateWindow` 两侧都失败，这一步两侧都是 `false`，看不出差。
+- **Helper JS 的调用点**（官方与我们的 `windows-helper.js` 相同）：`adapter.restoreForegroundWindow(previousRoot, targetRoot)`——第 1 参是操作之前的前台根窗口，第 2 参是被切到前台的根窗口。语义是「用完 targetRoot 之后把前台还给 previousRoot」。
+- **官方读数**（逐行读反汇编；x64 的登记代码在 `0x180048f17`–`0x180048f3b`：`lea r8, [0x180047120]` 配名字串 `0x1800ae540`；arm64 的在 `0x1800586e0`–`0x180058708`：回调 `0x180054b60` 配名字串 `0x1800c0c80`）：
+
+| 步骤 | x64（`0x180047120`） | arm64（`0x180054b60`） |
+| --- | --- | --- |
+| 启动失败态 → `false` | `0x180047162`（`cmp byte ptr [0x1800c3ba4], 0`，`je 0x1800474dd`） | `0x180054b9c`–`0x180054bac`（`ldrb w8, [0x1800e1af4]`，`cbz → 0x180055244`） |
+| 实参少于 2 个 → `false` | `0x18004716f`–`0x180047174` | `0x180054bb0`–`0x180054bb8` |
+| 两个实参各查一次 `typeof`，不是 number（返回 3）→ `false` | `0x18004717a`–`0x1800471b7` | `0x180054bd4`–`0x180054c9c` |
+| 取双精度：第 1 参 prev、第 2 参 target | `0x1800471bd`–`0x180047298`（经 `0x1800c4ad0` 的函数指针） | `0x180054d40`–`0x180054ef8`（`0x1800e2a60`） |
+| 两个数各查三条，任一不过 → `false`：`_dclass(x) > 0`（NaN 返回 2、±Inf 返回 1；x64 `0x180089a40`，调用点 `0x180094060` 是一条 `jmp` 到它的跳板）；`trunc(x) != x`（向零取整：x64 `0x180084150` 在有 SSE4.1 时转 `0x180089ad0` 的 `roundsd …, 0xb`、没有时走软件模拟 `0x1800899a0`；arm64 `0x180001700` 是 `frintz`。判的是「是不是整数」，取整方向不改变结果）；`0 >= x` | `0x180047298`–`0x1800472fa` | `0x180054efc`–`0x180054f50`（`0x1800a5148`、`0x180001700`、`fcmpe`／`b.ls`） |
+| 转成 64 位窗口句柄：prev ＝ 第 1 参、target ＝ 第 2 参 | `0x180047300`–`0x180047361`（`cvttsd2si` 加 2^63 回绕，常量 `0x1800afe10`） | `0x180054f54`、`0x180054f60`（`fcvtzu`） |
+| `IsWindow(prev)` 不过 → `false`；`prev == target` → `false` | `0x180047336`–`0x180047367` | `0x180054f58`–`0x180054f74` |
+| **`GetForegroundWindow() != target` → `false`**（不尝试） | `0x18004736d`–`0x180047376` | `0x180054f7c`–`0x180054f88` |
+| 两轮；第二轮之前先等：截止期＝`GetTickCount64() + 12`，单次 `Sleep` 不超过 10 毫秒，`g_input_cancel_all`（x64 `0x1800c6070`、arm64 `0x1800e3e90`，`ldarb`）置位就不再等 | `0x18004737c`–`0x1800473cb` | `0x180054f8c`–`0x180054ffc` |
+| 每轮 `SetForegroundWindow(prev)`：前台窗口为空时先调一次 `GetCurrentThreadId`（结果没有用到）再设；前台线程为 0、等于自己、或 `AttachThreadInput(自己, 前台线程, TRUE)` 失败时直接设；挂上时设完成再解挂 | `0x1800473cd`–`0x180047437` | `0x180055000`–`0x1800550a8` |
+| 返回 `GetForegroundWindow() == prev` | `0x18004743d`–`0x180047450` | `0x1800550ac`–`0x1800550d8` |
+
+- 官方里没有的：`IsWindow(target)`、`IsIconic`、`ShowWindow`、`BringWindowToTop`、对 target 的线程挂接。
+- **我方现状**（`native/reverse/src/win/surface_menu_win.cc` 的 `RestoreForegroundWindow`）：启动门禁与参数类型检查之后，`IsIconic(target)` 就 `ShowWindow(target, SW_RESTORE)`，挂接前台线程与 target 的线程，`BringWindowToTop(target)`、`SetForegroundWindow(target)`，返回 `GetForegroundWindow() == target`。**设的是第二个参数**（当时的前台窗），等于没有还原却返回 `true`；也没有「当前前台必须是 target」这条前置。主体来自提交 `fb4110003`（2026-11-11，0.6.5 战役 W1–W5；`git log -S` 查得），`078015bc1`（2026-12-02）拆文件时原样搬过来，`4c8959a42`（2026-12-02）加了启动门禁；函数体此前没有对着官方指令清单核过。
+- **修法**：按上表重写函数体。`g_input_cancel_all` 在 `input_hook_win.cc` 的匿名命名空间里，加一个只读访问函数 `InputCancelAllLatched()`（`ax_win_shared.h` 声明）。不小于 2^64 的数 x64 落 `0x8000000000000000`、arm64 落 `0xFFFFFFFFFFFFFFFF`，两架构都必然 `IsWindow` 不过，我方走同一条 `false` 路径（取 0）。
+- **回归用例**（先于修复提交）：`packages/zcode-cua-helper/test/s2b1-t7-restore-foreground.node-test.mjs`（源码口径，所有平台；CRLF 归一后按文字断言）——参数检查的顺序、三处 `SetForegroundWindow` 都是 `prev`、函数里没有 `IsIconic`／`ShowWindow`／`BringWindowToTop`／`IsWindow(target)`、前置的前台检查、两轮与 12／10 两个常量、等待遇到 cancel_all 即停、返回值比的是 `prev`；`InputCancelAllLatched` 读的是 `g_input_cancel_all`。
+- **验证**（不预支）：`pnpm typecheck`、`pnpm lint`；在虚拟机里现编两个架构（新件另起编号），PE 门禁 23／23 对照官方；交互会话里用 win97 探针 `--filter` 只跑 `restoreForegroundWindow`、`getForegroundRootWindowId`、`activateWindow` 三个导出对官方双端对照，两腿各一次；修复前的那一份读数就是 §18.3 的 x64 真值差。

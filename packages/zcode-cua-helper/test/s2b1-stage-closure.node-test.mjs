@@ -9,6 +9,9 @@
 //   2. 真实暂存（只在 Windows 上跑，其余平台记 skip）：对仓库里的真实包跑暂存工具，断言验收器拉起的每个入口
 //      的静态相对导入闭包都在暂存集里，并把暂存副本里删掉 zcode-cua/tools/official-reference.mjs 的一份当反向对照。
 //   3. 入口与数据文件清单自检（所有平台）：清单里的每个文件都在仓库里（清单不会因为改名而悄悄变空）。
+// 更正（三）（win 规格 §18.5）：「走到了哪一份文件」两侧取原生 realpath 之后再比——hosted runner 的 TEMP 是 8.3 短路径，
+// 联接目标是长写法，按「相对暂存根的写法」比不相等（CI 运行 49567672969 的 x64 作业因此假红）；另加「联接改指
+// 工作区的 packages/zcode-cua 时断言必须不成立」的反向对照。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -107,6 +110,20 @@ const SPECIFIER =
 const isFile = (file) => fs.existsSync(file) && fs.statSync(file).isFile();
 const toPosix = (value) => value.split(path.sep).join("/");
 const show = (stageRoot, file) => toPosix(path.relative(stageRoot, file));
+
+// 「走到了哪一份文件」两侧都取原生 realpath（展开 8.3 短名、解析联接）之后再比，不按「相对暂存根的写法」比：
+// hosted runner 的 TEMP 是 8.3 短路径（C:\Users\RUNNER~1\AppData\Local\Temp，台账 114），Node 侧拼出的暂存根是短写法，
+// 而暂存工具用 New-Item -ItemType Junction 建的联接，目标存的是长写法——同一个文件两种写法，按写法比不相等
+// （CI 运行 49567672969 的 x64 作业因此假红；win 规格 §18.5）。
+const canonical = (file) => fs.realpathSync.native(file);
+const canonicalSet = (seen) => new Set([...seen].map(canonical));
+const canonicalRelative = (stageRoot, file) => toPosix(path.relative(canonical(stageRoot), file));
+// 失败信息里用的清单：规范路径相对暂存根，最多列 60 条。
+function describeSeen(seen, stageRoot) {
+  const list = [...seen].map((file) => canonicalRelative(stageRoot, file)).sort();
+  const shown = list.length > 60 ? [...list.slice(0, 60), `…（共 ${list.length} 条）`] : list;
+  return `[${shown.join(", ")}]`;
+}
 
 function resolveRelative(stageRoot, fromFile, spec) {
   const base = path.resolve(stageRoot, path.dirname(fromFile), spec);
@@ -219,9 +236,15 @@ test("闭包检查器自测：合成的暂存树走通，经联接的同仓包�
     makeSyntheticStage(root);
     const result = missingImports(root, [`${HELPER}/tools/a.mjs`]);
     assert.deepEqual(result.problems, []);
-    const visited = [...result.seen].map((file) => show(fs.realpathSync(root), file)).sort();
-    assert.ok(visited.includes("zcode-cua/broker/x.js"), "broker 入口的相对导入要走到");
-    assert.ok(visited.includes("zcode-cua/tools/official-reference.mjs"), "登记表要走到");
+    const seen = canonicalSet(result.seen);
+    assert.ok(
+      seen.has(canonical(path.join(root, "zcode-cua", "broker", "x.js"))),
+      `broker 入口的相对导入要走到；实际走到：${describeSeen(seen, root)}`,
+    );
+    assert.ok(
+      seen.has(canonical(path.join(root, "zcode-cua", "tools", "official-reference.mjs"))),
+      `登记表要走到；实际走到：${describeSeen(seen, root)}`,
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -305,12 +328,43 @@ test(
 
       const clean = missingImports(stage, ENTRIES);
       assert.deepEqual(clean.problems, [], "入口的导入闭包有目标不在暂存集里");
-      const visited = [...clean.seen].map((file) => show(fs.realpathSync(stage), file));
+      const seen = canonicalSet(clean.seen);
+      const junction = path.join(stage, HELPER, "node_modules", "@drora", "drora-cua");
+      const facts = `os.tmpdir()=${os.tmpdir()}；联接目标=${fs.readlinkSync(junction)}；实际走到：${describeSeen(seen, stage)}`;
+      const staged = (relative) => canonical(path.join(stage, relative));
       assert.ok(
-        visited.includes("zcode-cua/tools/official-reference.mjs"),
-        "官方参照登记表在验收器的导入闭包里",
+        seen.has(staged("zcode-cua/tools/official-reference.mjs")),
+        `官方参照登记表在验收器的导入闭包里；${facts}`,
       );
-      assert.ok(visited.includes("zcode-cua/broker.js"), "域 9 的 broker 入口经联接解析到");
+      assert.ok(
+        seen.has(staged("zcode-cua/broker.js")),
+        `域 9 的 broker 入口经联接解析到暂存副本；${facts}`,
+      );
+
+      // 反向对照（broker）：把联接改指工作区里的 packages/zcode-cua——闭包走到的 broker 就不再是暂存副本，
+      // 上面那条断言必须不成立（它分辨得出「暂存副本」与「随便哪一份 broker」）。
+      const workspaceCua = path.resolve(PKG_DIR, "..", "zcode-cua");
+      assert.ok(
+        isFile(path.join(workspaceCua, "broker.js")),
+        "工作区里找不到 packages/zcode-cua/broker.js，反向对照做不了",
+      );
+      fs.rmdirSync(junction); // 只解除联接本身，不动目标
+      fs.symlinkSync(workspaceCua, junction, "junction");
+      try {
+        const elsewhere = canonicalSet(missingImports(stage, ENTRIES).seen);
+        assert.equal(
+          elsewhere.has(staged("zcode-cua/broker.js")),
+          false,
+          `联接指到工作区之后「走到了暂存副本」必须不成立；实际走到：${describeSeen(elsewhere, stage)}`,
+        );
+        assert.ok(
+          elsewhere.has(canonical(path.join(workspaceCua, "broker.js"))),
+          "联接指到工作区之后，闭包走到的是工作区那一份 broker.js",
+        );
+      } finally {
+        // 断言成败都先解除这条指向工作区的联接：末尾的递归清理想删的只是临时目录。
+        fs.rmdirSync(junction);
+      }
 
       // 反向对照：把登记表从暂存副本里拿掉，检查器必须报缺（就是台账 110 之后真实存在过的那种闭包）。
       fs.rmSync(path.join(stage, "zcode-cua", "tools", "official-reference.mjs"));

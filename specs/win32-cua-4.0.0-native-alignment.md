@@ -2595,3 +2595,11 @@ S2a（§17，台账 116 的八块）把 Windows 原生源码逐块回官方，�
   1. 闭包检查器自测（所有平台）：合成的小暂存树里缺一个目标时，检查器必须报出它；经 `node_modules/@drora/drora-cua` 联接解析的裸包名要能落到同仓的包上。
   2. 真实暂存（只在 Windows 上跑；其余平台记 skip，照实计入）：对仓库里的真实包跑 `run-win-privileged-matrix.ps1 -StageFrom … -OutDir <临时目录> -StageOnly`，断言验收器会拉起的每个入口——验收器、两个门禁工具、两个域 9 工具、win97 探针、三个 parity 工具与 `parity-matrix.mjs`、六个探针、启动态与卸载清理探针、调色板头生成器，以及经联接解析的 `@drora/drora-cua/broker` 入口——的静态相对导入闭包全部在暂存集里；并把暂存副本里删掉 `zcode-cua/tools/official-reference.mjs` 的一份当反向对照，检查器必须报缺。
 - **验证**（不预支）：本批在虚拟机里用修复后的工具重新暂存，静态闭包检查 0 处缺失；回归用例在 Windows 上的结果取自推送后的 CI（两个 Windows CUA 作业都跑包内 `test`）。
+
+#### 18.2.2 彩排暴露的第二个工具缺陷：验收器的 `--orig-helper-x64`／`--orig-helper-arm64` 一传就崩（2026-12-15；登记在改工具之前）
+
+- **现象**：第一次彩排（`reh1`，x64 腿；不作证据）按 §18.2 的调用方式显式传了 `--orig-helper-x64` 与 `--orig-helper-arm64`，验收器的 `--dry-run` 与 `--live` 两次调用都在解析入参时以退出码 2 结束：`FATAL: TypeError: Cannot set properties of undefined (setting 'x64')`，位置 `setValue`（`tools/verify-win-alignment.mjs`）。5 秒结束，没有执行任何检查（`run/results/s2b1-reh1-x64/logs/verify-dryrun.log`、`verify-live.log`，不入库）。
+- **根因**：`parseArgs` 的 `setValue` 用正则 `^(orig|rebuilt|electron|orig-helper)-(x64|arm64)$` 拆按架构取值的参数，随后直接拿第一个捕获组当选项表的键（`opts[archFlag[1]]`）。选项表的键是驼峰的 `origHelper`；`orig`、`rebuilt`、`electron` 三个恰好与捕获组同名所以没有事，`orig-helper` 对应的键不存在。这两个参数自提交 `98210a426`（2026-12-04，W17；`git log -S` 查得）起就写在 HELP 里，但从没有能用过；以前的运行都靠「由官方 addon 路径推导」拿到官方 Helper JS。宿主机上复现：`parseArgs(["--orig-x64", "o.node"])` 正常，`parseArgs(["--orig-helper-x64", "o.js"])` 抛 `TypeError`。
+- **修法**（只动验收器的入参解析，不动判据与计划）：把捕获组的连字符形式换成选项表的驼峰键再赋值。
+- **回归用例**（先于修复提交）：`test/s2b1-verifier-args.node-test.mjs`，加进包内 `test` 脚本的 `node --test` 清单——`parseArgs` 对四族按架构取值的参数都落到各自的键上、取值解析成绝对路径；`resolveInputs` 把显式传入的官方 Helper JS 带进 `origHelper`；`buildLivePlan` 的 `broker-e2e` 步骤随之带 `--orig-helper`；命令行入口带 `--orig-helper-x64 … --orig-helper-arm64 …` 的 `--static-only --arch=x64` 不再以退出码 2 崩溃；传入的是临时目录里的占位文件时，钉版检查必须拒绝它（退出码 1，文案点名传入的文件）——写用例时发现显式传入的非登记文件本来就会被拒，原想写的「退出码 0」要有一份登记过的官方 Helper JS 才成立，仓内没有，所以改成这个更强的判据（证明参数被解析并真的用上了）。
+- 与 §18.2 的衔接：显式传四个路径的做法不变（显式优于推导）；修复之后重新暂存、重新彩排。

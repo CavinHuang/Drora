@@ -3660,3 +3660,8 @@ S2a（台账 116）之后，Windows 原生源码已逐块回官方。本台账�
 
 - 第一批按 `tools/run-win-privileged-matrix.ps1 -StageOnly` 暂存验收器闭包之后，宿主机上的静态闭包检查发现 `tools/verify-win-alignment.mjs` 与 `native/reverse/parity/parity-matrix.mjs` 直接 import 的 `packages/zcode-cua/tools/official-reference.mjs`（import 自 `8cfbd4d8b` 起）不在暂存集里：闭包规则对 `zcode-cua` 没有带 `tools/`。暂存副本的验收器一加载就会 `Cannot find module`，这条官方暂存路径从 `8cfbd4d8b` 起就是坏的，此后没有运行经过它。
 - 处置：`Stage-PackageClosure` 增带 `zcode-cua\tools` 顶层的 `.mjs` 与 `.json`；先补回归用例 `test/s2b1-stage-closure.node-test.mjs`（检查器自测在所有平台上跑；对真实包的暂存只在 Windows 上跑，其余平台记 skip）。验收器与探针不改。细则见 win 规格 §18.2.1。
+
+### 第一批开跑前的更正（二）：验收器的 `--orig-helper-x64`／`--orig-helper-arm64` 一传就崩（2026-12-15；登记在改工具之前）
+
+- 第一次彩排按登记的做法显式传 `--orig-helper-x64` 与 `--orig-helper-arm64`，验收器在解析入参时以退出码 2 结束（`TypeError: Cannot set properties of undefined (setting 'x64')`），没有执行任何检查。根因：`parseArgs` 的 `setValue` 直接拿正则捕获组 `orig-helper` 当选项表的键，而键是驼峰的 `origHelper`。这两个参数自提交 `98210a426`（2026-12-04）起写在 HELP 里，但从没有能用过。
+- 处置：捕获组换成驼峰键再赋值；先补回归用例 `test/s2b1-verifier-args.node-test.mjs`（`parseArgs`、`resolveInputs`、`buildLivePlan` 与命令行入口四层；命令行那一层在写用例时把「退出码 0」改成了「不再以退出码 2 崩溃、非登记的占位文件被钉版检查拒绝」，缘由见 win 规格 §18.2.2）。判据与计划不改。细则见 win 规格 §18.2.2。

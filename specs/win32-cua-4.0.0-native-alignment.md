@@ -2676,7 +2676,7 @@ win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官�
 | win97 3 条 SKIPPED：`launchApplicationAsync::launch-packaged-notepad`、`activateApplicationByAumid::activate-packaged-notepad`、`applicationInfoByAumid::packaged-notepad-aumid` | 原因都是 `live_fact_unavailable:packagedNotepad`；这台虚拟机的记事本是 `C:\Windows\System32\notepad.exe`（经典版），没有商店版的 AUMID | 环境给不出 | T6：装商店版记事本之后重跑（需要交互会话与商店，不是无人值守脚本能做的） |
 | `parity-native-full` 3 SKIP（两次相同）：`captureApp(ZCode)` 两项「未找到兼容靶窗」、`applicationInfoByAumid(notepad)`「双侧未取得记事本 AUMID」 | 虚拟机里没有开着的 ZCode 窗口；记事本同上 | 环境给不出。开一个 ZCode 窗口当夹具与判据二「跑前没有 `ZCode.exe`」相抵，要先改登记 | T6 |
 | `broker-e2e` 3 DIFF：`capture_app_no_shot`、`capture_app_with_shot`、`element_scroll` | 原始结果不同的叶子只有每侧靶窗的身份值：`window.actual_owner_pid`、`frame_surfaces[0].layer`（30 对 31）、`surfaces[0].owner_tid`／`process_start_time`／`producer_id`、由窗口 id 组成的 `before_fingerprint`／`after_fingerprint`；`element_scroll` 的 `result` 两侧完全相同（`sameResponse` 为真），原始响应只差 `error.details.dispatch_surface` 的每侧窗口 id 与属主 pid | e2e 工具已经把 pid、窗口 id、token 归一成占位符，这几种每侧各自的值没有归一；两腿三跑都是同三个方法 | T1：工具补归一（每侧自己的 pid／tid／启动时间／producer、Z 序层号、指纹） |
-| win97 掩码生效 367（x64）／348（arm64）项，分布在 246 步、42 个导出 | 按掩码理由（脚本按理由文案分四类）：各隔离宿主自己的标识值 268 项（arm64 249；`$.ref` 165、`window_generation` 一族 32、`$.element` 13、`$.producer_id` 12、`displayGeneration` 14、各类 sequence／counter 15、`$.token` 3 等）；动态截屏字节 38 项；Ghost 动画随采样时刻变化的进度量 58 项（`idleAlpha`／`occlusionAlpha`／`feedbackAlpha`／`animating`／`x`／`y`）；只比类型的旧用例 3 项。带自洽比较断言（`comparison`）的 22 项。两腿按导出的分布只在 `captureApp` 上不同（28 对 9）。**这 367／348 是「规则上带了掩码」的项数，不是两侧值确实不同的项数**：两侧值确实不同的是 x64 228 项（标识值 220、截屏长度 8）、arm64 213 项（201、12）；其余 139／135 项两侧的值相同（标识值 48、截屏同长度 30／26、Ghost 动画 58、只比类型 3） | S1 把「掩码实际生效」计为覆盖缺口（A1）。这些掩码在，`coverage.complete` 就不可能为真 | T5：**口径须用户裁定**（见第五部分） |
+| win97 掩码生效 367（x64）／348（arm64）项，分布在 246 步、42 个导出 | 按掩码理由分四类（`run/mask-breakdown.txt`，脚本 `s2b1-mask-breakdown.py`）：各隔离宿主自己的标识值 282 项（arm64 263；`$.ref` 一族 193、`window_generation` 一族 32、`displayGeneration` 14、`$.element` 13、`$.producer_id` 12、各类 sequence／counter 15、`$.token` 3）；动态截屏字节 38 项；Ghost 动画随采样时刻变化的进度量 44 项（`idleAlpha`／`occlusionAlpha`／`feedbackAlpha`／`animating`／`x`／`y`，`default` 组各 6、`w97` 组各 2）；只比类型的旧用例 3 项。带自洽比较断言（`comparison`）的 22 项。两腿按导出的分布只在 `captureApp` 上不同（28 对 9）。**这 367／348 是「规则上带了掩码」的项数，不是两侧值确实不同的项数**：两侧值确实不同的是 x64 228 项（标识值 220、截屏长度 8）、arm64 213 项（201、12）；其余 139／135 项两侧的值相同（标识值 62、截屏同长度 30／26、Ghost 动画 44、只比类型 3） | S1 把「掩码实际生效」计为覆盖缺口（A1）。这些掩码在，`coverage.complete` 就不可能为真 | T5：**口径须用户裁定**（见第五部分） |
 
 **五、掩码口径：需要用户裁定**
 
@@ -2684,7 +2684,7 @@ win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官�
 
 1. **两侧的值相同**（x64 139 项、arm64 135 项）：归一化没有派上用场，掩码只是按规则贴上去的。把它们计成缺口是多算的，改法明确（只计两侧值确实不同的掩码）。
 2. **标识值两侧确实不同**（x64 220 项、arm64 201 项；如 `$.ref` 的 `generation:1` 对 `generation:3`，我方趟在后、代数已推进）：要么维持「计缺口」，要么改成「受检归一」——两侧归一化后的值相等、且掩码自带的比较断言成立时算作已检查的归一化，不计缺口。
-3. **本来就不是可逐值比较的量**：动态截屏的字节（38 项，其中长度不同的 8／12 项）与 Ghost 动画的进度量（58 项）。改成只比形状并单列项数，不计缺口但写明。
+3. **本来就不是可逐值比较的量**：动态截屏的字节（38 项，其中长度不同的 8／12 项）与 Ghost 动画的进度量（44 项）。改成只比形状并单列项数，不计缺口但写明。
 
 走法：
 
@@ -2702,7 +2702,8 @@ win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官�
 - 彩排之后新加的三条检查（都是加严）：23 份步骤日志头的 id／命令／环境／退出码与 `summary.json` 逐条对上；17 个入口脚本的相对导入闭包全部已暂存（更正（一）那一类缺口的独立复查）；`report.txt` 按验收器 `renderReport` 的格式重排后逐行相等。
 - 自检暴露后改的两处（也都是加严）：域的点名与判据用的是两个谓词（`perArch` 不是 `pass` 时检查会失败但点名列表是空的），改成同一个；`report.txt` 的表头原先用子串匹配，「输出目录后面多一截」能骗过去，改成整行相等。
 - 读数脚本在 `hashes.txt` 缺标签时会直接崩溃（`KeyError`）而不是判失败，已改成读成空值。
-- 批次脚本：在虚拟机里执行的脚本（暂存、状态、哈希、任务运行器、cmd 生成、收集）最后一次修改都在 20:20 之前，早于彩排 `reh2`（20:47 起）与正式轮两腿，之后没有改过；其中状态脚本与哈希脚本的哈希在每次运行的 `hashes.txt` 里，读数核过等于现在的文件。正式轮之后只改了宿主侧：`s2b1-run.sh` 的 `read`／`selftest` 两个子命令对齐到读数脚本与自检脚本的最终入参（正式轮的读数与自检都是直接调用脚本，不经这两个子命令），以及分诊用的只读脚本。
+- 批次脚本：在虚拟机里执行的全部脚本（暂存、撤除、状态、哈希、任务运行器、cmd 生成、收集、回归用例红绿）最后一次修改都在 20:35 之前（最晚的是 20:34 的撤除脚本与 20:32 的红绿脚本），早于彩排 `reh2`（20:47 起）与正式轮两腿，之后没有改过；其中状态脚本与哈希脚本的哈希在每次运行的 `hashes.txt` 里，读数核过等于现在的文件。正式轮之后只改了宿主侧：`s2b1-run.sh` 的 `read`／`selftest` 两个子命令对齐到读数脚本与自检脚本的最终入参（正式轮的读数与自检都是直接调用脚本，不经这两个子命令），以及分诊用的只读脚本。
+- 独立复核（全新上下文的只读子代理：对着证据重算规格里的数字、重跑读数与自检、试了 6 种不重签收集清单而改结果文件的改法）判通过，无阻断项；三条 minor 已在这个订正提交里逐条改掉：`displayGeneration` 是各宿主自己推进的代数，归标识值那一类（原先的子清单把它列在标识值里、分桶却落在 Ghost 动画里）；台账里 3 条 SKIPPED 注明是用例级；脚本修改时间的枚举补全到撤除与红绿两个脚本。
 - 暂存树里步骤加载不到的文件有 5 条未暂存的相对导入（`zcode-cua/broker/server/helper-installer.js`、`helperInstaller.js` → `vendor-shared/*.js`）：§18.2.1 已记为不构成缺口；读数把它们记成 NOTE 并单列项数，不判失败。
 
 **七、彩排（不作证据）**

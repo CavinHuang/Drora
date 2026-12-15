@@ -2521,3 +2521,67 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 1. 第五部分里官方 x64 件的 sha256 抄错了一个字节（写成 `…f64eee3108878d82…`）：已就地改成文件实算的值 `…f64eee3100878d82…`。全仓只有这一处写错；旧章节与台账里的同一串都是对的（复核员说旧章节也写错，我 grep 核过，不是）。
 2. **更正 §17.9.1 第二部分第 4 条「选窗」段的一句**。原文「这一段里唯一的向后转移是 `0x180046e2b` 与 `0x180046e5f` 的 `je 0x180046c6f`，那是 `napi_create_boolean` 失败时的返回路径」不对。重读 `0x180046c00`–`0x180046e90`：跳到 `0x180046c96` 的只有 `0x180046c18` 的 `jne`，这一条不变。`je 0x180046c6f`（`0x180046c2c`、`0x180046e2b`、`0x180046e5f`）是 `napi_create_boolean` **成功**（`test eax, eax` 为 0）后的写回：`0x180046c6f`–`0x180046c84` 把 `[rsp+0x30]` 里的布尔与 `rbx` 两个四字写进返回槽 `[rdi]`。失败是顺落：`0x180046e31`–`0x180046e48`、`0x180046e65`–`0x180046e7c`（另有一处 `0x180046c2e`–`0x180046c44`）先做两次清理调用（`0x180002eb0`、`0x1800034e0`），再 `jmp 0x180046c45`——这就是原文漏掉的两条向后转移（`0x180046e48`、`0x180046e7c`；第三处失败路径顺落进 `0x180046c45`）。`0x180046c45`–`0x180046c6a` 是收尾（一次调用 `0x1800513b0`、一次条件调用 `[0x1800c49c0]`），`0x180046c6a` `xorps xmm0, xmm0` 后把两个零字写进返回槽，再析构枚举结果（`0x180046c87` → `0x18004d660`）去 `0x180046f4c`。这些向后转移都不回到 `0x180046c96`，「只取第一个、复核不过不试下一个」的结论不变。原文不动，以本条为准。这句当时是我凭记忆写的，没有照着指令清单写——照记。
 3. 第二部分与台账里「8 例红」的列举只列了 7 条，漏了 `S2i-5`：已就地补上（两处都在未推送的提交里）。`s2i-red.py` 的期望清单本来就钉了 8 条（含 `S2i-5`；`s2i-red-clean-1.txt` 里有「before block 8 (f07991b2d): S2i-5 is red」），复核员说脚本没钉，与文件不符。
+
+### 17.9.3 第八块的推送、CI 与原生 x64 机器上的现编（2026-12-15；折记 n3、n4）
+
+- **推送**：验收记录由 `554bffcf4` 按独立复核的三条 minor amend 成 `8a870c06b`，同一复核员确认了增量并把结论文件更新到新提交号（`out/cua-native-alignment/s2a-prep/s2i/review-1.json`，不入库）之后才推送。现在 `origin/main`＝主检出＝`8a870c06b`（规格 `bab5bdead` → 代码 `a5776035a` → 验收记录 `8a870c06b`）。
+- **CI（运行 `49494955066`，08:11:40Z–08:30:46Z）**：9 个作业都是 success，5 个 CUA 作业都是 success。留档 `out/cua-repin-420/plugins-420/unify/ci-runs-8a870c06b/`（作业清单、5 个 CUA 作业的完整日志、`s2a-ci-facts.py` 的读数 `ci-facts.txt`）。x64 现编：MSVC 14.44.35207、Windows SDK 10.0.26100.0、`NAPI_VERSION=7`，`0 Warning(s)`／`0 Error(s)`；PE 门禁现编轨 35／35、入库轨 21／21；PE 门禁自检 20／20、Mach-O 门禁自检 17／17；接口门禁 97 项、源码 `native.*` 调用点 128 个名字全部可解析；真实目录 97 个导出、531 条用例自检通过；能力对齐 52 MATCH／0 DIFF／0 SKIP；输入×输出矩阵 123 格、结构差异 0；包内 `node --test` 362 条（353 过、0 败、9 跳）另加 37 条全过。arm64 作业：`0 Warning(s)`／`0 Error(s)`、35／35、21／21、两项门禁自检 20／20 与 17／17（接口门禁、目录自检、能力对齐、矩阵与包内测试只在 x64 作业里跑，arm64 日志里没有这些行）。
+- **n3（远程原生 x64 机器，第七块的已推送提交 `f07991b2d`；`e2e-evidence/x86-native/n3/`，不入库）**：源码升级后两个包 1154 个受跟踪文件逐 sha256 等于本机从 git 对象生成的清单；第一次原生现编 **`s2a-n3` x64：771,072 字节，sha256 `ad358c47…`**，MSVC 14.44.35207、Windows SDK 10.0.26100.0（与 CI 相同），`0 个警告`／`0 个错误`；不占桌面的一腿（CI 第 8、10–15、19、20 步的等价物）与 CI 运行 `49436624912` 的 x64 作业日志逐项相同（包内 `test` 357／348／0／9，通过的 348 条与跳过的 9 条标题逐条相同）；件带回后本机 PE 门禁 `--stage=align-4.2.0 --official` 37／37、`--strict --official` 23／23，对官方的导入差集为空。交互会话的三步只读对照（CI 第 17、18、21 步的等价物）全部与 CI 逐字一致。**没得出结论的**：`win11-s2h` 探针 v2 的 39 例——机制走通，但用户正在用那台机器的桌面、探针抢不到前台，读数不成立；r126 针对性探针的交互腿 220 例没有跑。两者都要用户不在交互的时间窗。
+- **n4（同一台机器，第八块的代码 `a5776035a`；`e2e-evidence/x86-native/n4/`，不入库）**：`a5776035a` 当时未推送，用 `git archive` 导出 8 个覆盖文件，机器自己解到暂存树；两个包 1155 个受跟踪文件逐 sha256 等于本机从 `git ls-tree -r a5776035a` 生成的清单。原生现编 **`s2a-n4` x64：771,072 字节，sha256 `a2c550e5…`**，工具集与 SDK 同 n3，`0 个警告`／`0 个错误`；不占桌面的一腿包内 `test` 362／353／0／9（跳过的 9 条是只在 macOS 上跑的用例，与 n3 同机逐条相同），门禁行与 n3 同机逐字相同，fork E2E 4 次全过；件带回后本机 PE 门禁 37／37、23／23，导入差集为空。交互会话里的只读三步（会话 1 在运行；这三步不注入输入）：第 17 步 `parity-native` **首跑 51 MATCH／1 DIFF**——唯一一格是 `elementAtPoint(10,10)` 返回的 `ref`（运行时 ID，带进程号）长度 38 对 41；**重跑 52／0／0**。那一格 DIFF 的原因没有证实（当时按环境瞬态解释，没有复核），照记；第 18 步两跑都是 123 格；第 21 步两跑通过。B2 的 39 例与 B3 的 220 例没有跑。
+- 这两批与「虚拟机里 `s2a-d9` 现编件是第八块的证据」的关系：n3／n4 证明同一源码在真实 x64 机器上现编得到同样的门禁读数；交互会话里抢前台、注入输入的腿仍然欠着。
+
+## 18. S2b：Windows 真机双端全量行为对拍（2026-12-15；分歧台账 117）
+
+S2a（§17，台账 116 的八块）把 Windows 原生源码逐块回官方，每一块的运行时证据只覆盖那一块自己的导出与样例。计划里 S2b 阶段要的是「Win11 真机双端全量 E2E 闭环」。到今天为止的事实：
+
+- 仓内 9 域验收器 `packages/zcode-cua-helper/tools/verify-win-alignment.mjs` 最近一次 9 域全量真机运行是台账 106 的收官证据与 §13.9 的补验（2026-12-04／05；入库定版镜像对官方 4.0.0，旧目录 515 条用例）。S1 改造后的新目录（97 个导出、531 条用例）**没有在真机上跑过**；对官方 4.2.0 的全量运行**一次都没有**。
+- Windows 侧剩余缺口的清点（`out/cua-native-alignment/s2a-prep/inventory-windows-remaining-2026-12-15.md`，不入库）：D5 的真实滚动、非零拖拽、ProvidedPaste 的 `Ctrl+V`、`refusedReads` 精确相等，以及卸载清理探针，在最终代码（`a5776035a`）上都是零读数。
+
+### 18.1 批次划分
+
+| 批 | 内容 | 状态 |
+| --- | --- | --- |
+| 第一批 | 9 域验收器全量（静态段＋真机段全部步骤）对官方 4.2.0，x64 与 arm64 两腿，`--require-full-coverage`；落盘报告由独立读数脚本重解析 | 本节 18.2 登记，结果另记（§18.3） |
+| 第二批 | 第一批没有覆盖的 D5 深层效果：逐项按第一批的落盘报告定哪些真的被探针执行到了，没执行到的另写探针（计划点名的七项：真实滚动、非零拖拽、ProvidedPaste `Ctrl+V`、`refusedReads` 精确相等、多 DPI、跨完整性级别、W12 弹窗复验）；跨完整性级别用 `tools/run-win-privileged-matrix.ps1 -Arch both` 的 Layer 3 矩阵 | 第一批出结果后另写登记 |
+| 第三批 | 100 轮加载／卸载压测（句柄泄漏 ≤5、在途 worker 与分离线程的卸载安全）与 16 路并发的主线程心跳（保存原始延迟序列，重算 p95 < 50 ms、max < 150 ms） | 同上 |
+
+第一批暴露的行为差不在这三个批里修：按台账 116 的块流程另立块（规格 → 代码 → 独立复核 → 推送），修完用新件把受影响的两腿重跑。
+
+### 18.2 第一批的登记：范围、判据与口径（2026-12-15；开工前定的，结果另记，本节不预支）
+
+**一、被测件、参照物与工具**
+
+- 待测：`s2a-d9`（代码 `a5776035a`；`8a870c06b` 的两个包与之相同）。x64 `fe34ae04…ee64`（771,072 字节）、arm64 `4d2fd2dd…a5004`（903,168 字节），取虚拟机本地盘 `C:\B\s2a-d9\repo\packages\zcode-cua-helper\native\reverse\out\<arch>\Release\ax_native_win.node`。
+- 官方 4.2.0：x64 `e29b9901…c346c`（839,576 字节）、arm64 `8c082a5b…9b02eb`（966,040 字节）、`dist/windows-helper.js` `4e7577a0…ceff3`（1,353,913 字节），与 `packages/zcode-cua/tools/official-reference.mjs` 的登记表相同。在批次根下另摆一份 `official\<arch>\cua-helper\{build\Release\ax_native.node, dist\windows-helper.js}`，从虚拟机本地盘上已有的钉版文件复制，逐个核 sha256，四个路径都显式传给验收器（`--orig-x64`、`--orig-arm64`、`--orig-helper-x64`、`--orig-helper-arm64`）。
+- 工具：`8a870c06b` 的 `packages/zcode-cua-helper` 闭包，用 `tools/run-win-privileged-matrix.ps1 -StageFrom \\Mac\drora\packages\zcode-cua-helper -OutDir C:\B\s2b-1 -StageOnly` 暂存到虚拟机本地盘（`tools/`、`native/reverse` 顶层脚本、`parity/`、`data/`、`src/`、入库定版的两件 `.node` 与 `dist/windows-helper.js`，以及域 9 的 fork 链要的 `packages/zcode-cua` 与 `node_modules\@drora\drora-cua` 目录联接）。验收器与全部下层脚本都从本地盘副本运行（§13.7：Electron 宿主对 UNC 主脚本静默空跑）。
+- 宿主：x64 腿 `C:\Users\drora\cua-r420\host\x64\ZCode.exe`（经 Prism），arm64 腿 `C:\Users\drora\AppData\Local\Programs\ZCode\ZCode.exe`（原生）。**验收器自己的进程也用同架构的宿主起**：域 2 的 `parity-native`／`parity-native-full`／`parity-native-matrix` 不带 `--electron`，下层按 `process.execPath` 取宿主（验收器派生子进程前剥离 `PROBE_ELECTRON`、`ZCODE_ELECTRON_PATH`）。
+
+**二、运行方式**
+
+- 两条腿各调用一次：`<同架构宿主> <暂存>\zcode-cua-helper\tools\verify-win-alignment.mjs --live --arch=<x64|arm64> --require-full-coverage … --rebuilt-helper <暂存>\zcode-cua-helper\runtime\cua-helper\dist\windows-helper.js --out C:\B\s2b-1\verify\<轮次>-<腿>`。不带 `--only`；`--rounds`（20）、`--step-timeout-minutes`（30）、`--settle-seconds`（30）都用缺省值。`--out` 每次是新目录。
+- 位置：Parallels「Windows 11」的交互会话（会话 1、`drora`、Interactive 登录、Limited），临时计划任务（前缀 `DroraCuaS2B1-`）里跑 cmd；cmd 先从共享拷到虚拟机本地盘。开跑前先做一次 `--dry-run` 并留日志。
+- 显示几何用虚拟机当前的 5120×2880@60：只记录、不修改；跑前、跑后各读一次，必须相同。不锁屏、不弹 UAC、不打开／缩放 Parallels 窗口。
+- 计划（每个架构）：静态段 6 项（双架构 PE `--strict` 对照官方、`runtime-contract`、`runtime-manifest-hashes`、`ghost-palette-header`、`win97-catalog`）；真机段 23 步——域 0 `pe-strict-official`、`ax-native-interface`；域 2 `win97-diff`、`parity-native`、`parity-native-full`（计划里出现两次，同 id、同命令）、`parity-native-matrix`（一步跑官方、我方两侧，出两份报告）；域 1／6／3／4／5／7 是 W12／W13／W14a／W14bc／W15／W16 六个探针；域 8 `startup-state` 三步与 `env-cleanup` 四步（process／worker × 官方／我方，各 20 轮）；域 9 `broker-e2e`、`e2e-fork-default`、`e2e-fork-ghost-flags`。
+- 静态段里 `runtime-contract` 与 `runtime-manifest-hashes` 核的是暂存闭包里的入库定版件（S4 换装前的旧件）与它自己的清单；`pe-strict` 两项核的是 `s2a-d9`。读数时分开写。
+
+**三、判据（读数脚本只看落盘文件；任何一条不成立即不通过）**
+
+1. **哈希一致**：cmd 里对待测两件、官方两件、官方 Helper JS、两个宿主、验收器、win97 探针取的 sha256＝只读状态检查取的＝宿主侧的值（官方三件对 `official-reference.mjs` 的登记值；`s2a-d9` 两件对 `e2e-evidence/S2a/build-s2a-d9.log` 的 `OUTPUT` 行）；暂存闭包逐文件等于集成工作区同路径的文件，并含验收器、六个探针、parity 引擎、`official-reference` 与域 9 要的 `broker.js`。
+2. **身份与环境**：会话 1、`drora`、Medium 完整性；跑前没有 `notepad.exe`／`ZCode.exe`／`node.exe`、没有 `DroraCua*` 任务；跑前跑后的显示模式相同。
+3. **验收器结论**：`LIVE_EXIT=0`；静态 6／6 通过；真机段每一步 `ok`、9 个域两腿都是 `pass`；`coverage.complete` 为真——win97 用例 531／531 已执行、步级全部已执行、0 SKIPPED、0 DIFF、97／97 MATCH、掩码生效 0 项、跨步判据未执行 0 项；六个探针的场景级与 check 级 SKIPPED 都是 0；没有 `fixture_missing`／`fixture_occluded`。
+4. **独立重解析**：读数脚本不采信 `report.txt` 的结论行与 `summary.json` 的 `ok`，从每一步的落盘 JSON 自己取数（`win97-diff.json` 的 `summary` 与逐导出结果、`parity-matrix-official.json`／`parity-matrix-rebuilt.json` 的 123 格、六个探针各自的汇总与 `aligned`、`startup-state-<arch>-s1-compare.json` 的逐键比对、四份 `env-cleanup-*.json` 的轮数与结果、`broker-e2e.json` 的 23 项），再要求与 `summary.json` 的取数逐项相同。
+5. **收尾**：cmd 结束时没有命令行含暂存闭包路径的进程、没有相对跑前新出现的 `notepad.exe`／`SystemSettings.exe`，临时任务已注销；验收器的收尾清单里没有失败项。
+6. **读数脚本自检**：合成的「干净世界」必须读成通过；逐条反向变异（哈希错位、SKIPPED 或 DIFF 变成非 0、某一步不 ok、覆盖缺口、残留进程、会话 0、显示模式变了、暂存文件对不上……）都必须被拦下。
+
+**四、口径**
+
+- 任何一步失败、任何 SKIPPED、任何 DIFF 原样进结果节；**不重跑到绿为止**。环境原因（夹具遮挡、记事本没起来、批次脚本自己的错）与被测行为差分开写：前者修批次脚本之后整条腿重跑并保留首轮；后者另立块修。
+- 彩排只用来量时长、暴露批次脚本与读数脚本的问题，不作证据；正式轮与彩排用同一套脚本，脚本在彩排之后改过就照记。
+- 判据看过数据之后改过，照记，并且改完新跑一轮再当证据。
+- 验收器与探针本批不改。运行中暴露的工具缺陷只记录；要改工具另立登记并先补回归用例。
+
+**五、本批不覆盖的**
+
+- 第二、三批的各项（§18.1）。
+- 清点里记下的三条与官方反汇编复核有关的疑点（`ProvidedPasteFinish` 的 2 秒预算、PostMessage 点击的 80 毫秒等待、`IsWgcStopped` 仍读 `g_shutting_down`）、`IsTargetIntegrityAllowed` 其余调用方的门禁方向、`InitModule` 钩子顺序等「没动」项：属于 S2a 的余项，不在本批。
+- 远程原生 x64 机器上的交互腿（n3 的 B2／B3）：等时间窗。

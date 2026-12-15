@@ -2066,6 +2066,12 @@ Napi::Value HoldKeyGlobalAsync(const Napi::CallbackInfo& info) {
   return promise;
 }
 
+bool InputCancelAllLatched() {
+  // cancel_all 粘滞标志（官方 x64 0x1800c6070、arm64 0x1800e3e90）的只读访问：RestoreForegroundWindow 第二轮之前的等待
+  // 遇到它置位就不再等（官方 0x1800473a0）。只读、不改。
+  return g_input_cancel_all.load(std::memory_order_acquire);
+}
+
 Napi::Value PreventActivation(const Napi::CallbackInfo& info) {
   std::lock_guard<std::mutex> lock(g_focus_mutex);
   g_prevent_activation = true;

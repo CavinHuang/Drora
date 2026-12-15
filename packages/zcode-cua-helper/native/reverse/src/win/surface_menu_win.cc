@@ -14,6 +14,7 @@
 #include <oleauto.h>
 
 #include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <cwchar>
 #include <mutex>
@@ -895,28 +896,62 @@ Napi::Value GetForegroundRootWindowId(const Napi::CallbackInfo& info) {
 }
 
 Napi::Value RestoreForegroundWindow(const Napi::CallbackInfo& info) {
-  // 官方 0x180047120：启动失败态直接返回 false（与参数非法同形）。
+  // 官方 x64 0x180047120、arm64 0x180054b60（win 规格 §18.4）。两个参数是 (prev, target)——Helper JS 的调用点是
+  // adapter.restoreForegroundWindow(previousRoot, targetRoot)：把前台还原成 prev，前提是当前前台正是 target；返回值是
+  // 「还原之后前台确实是 prev」。修复前这里设的是第二个参数（当时的前台窗），等于没有还原却返回 true；真机对拍里
+  // 官方 false（30.9 毫秒）、我方 true（0.2 毫秒）就是这一处（台账 117 第一批）。
   Napi::Env env = info.Env();
-  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);
-  if (info.Length() < 2 || !IsNum(info[0]) || !IsNum(info[1])) {
-    return Napi::Boolean::New(env, false);
+  if (!g_startup_ok.load(std::memory_order_acquire)) return Napi::Boolean::New(env, false);  // 0x180047162
+  if (info.Length() < 2 || !IsNum(info[0]) || !IsNum(info[1])) return Napi::Boolean::New(env, false);
+  const double raw_prev = info[0].As<Napi::Number>().DoubleValue();
+  const double raw_target = info[1].As<Napi::Number>().DoubleValue();
+  const double raws[2] = {raw_prev, raw_target};
+  for (const double raw : raws) {
+    // 两个数各查三条（0x180047298–0x1800472fa）：有限（_dclass > 0 即 NaN／±Inf）、整数（trunc(x) == x，向零取整：
+    // x64 是 roundsd 0xb、arm64 是 frintz）、正数。
+    if (!std::isfinite(raw) || std::trunc(raw) != raw || !(raw > 0.0)) return Napi::Boolean::New(env, false);
   }
-  HWND prev = reinterpret_cast<HWND>(
-      static_cast<uintptr_t>(static_cast<int64_t>(info[0].As<Napi::Number>().DoubleValue())));
-  HWND target = reinterpret_cast<HWND>(
-      static_cast<uintptr_t>(static_cast<int64_t>(info[1].As<Napi::Number>().DoubleValue())));
-  if (!IsWindow(prev) || !IsWindow(target)) return Napi::Boolean::New(env, false);
-  if (IsIconic(target)) ShowWindow(target, SW_RESTORE);
-  DWORD fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
-  DWORD this_thread = GetCurrentThreadId();
-  DWORD target_thread = GetWindowThreadProcessId(target, nullptr);
-  AttachThreadInput(this_thread, fg_thread, TRUE);
-  AttachThreadInput(this_thread, target_thread, TRUE);
-  BringWindowToTop(target);
-  SetForegroundWindow(target);
-  AttachThreadInput(this_thread, target_thread, FALSE);
-  AttachThreadInput(this_thread, fg_thread, FALSE);
-  return Napi::Boolean::New(env, GetForegroundWindow() == target);
+  constexpr double kTwoPow64 = 18446744073709551616.0;
+  const auto to_hwnd = [](double raw) -> HWND {
+    // 转成 64 位句柄（x64 0x180047300–0x180047361、arm64 fcvtzu）。不小于 2^64 的数官方两架构各落一个必然不是窗口的
+    // 值（x64 0x8000000000000000、arm64 0xFFFFFFFFFFFFFFFF），结果都是 false；这里取 0 走同一条 false 路径。
+    if (raw >= kTwoPow64) return nullptr;
+    return reinterpret_cast<HWND>(static_cast<uintptr_t>(static_cast<uint64_t>(raw)));
+  };
+  const HWND prev = to_hwnd(raw_prev);
+  if (!IsWindow(prev)) return Napi::Boolean::New(env, false);  // 0x180047336
+  const HWND target = to_hwnd(raw_target);
+  if (prev == target) return Napi::Boolean::New(env, false);  // 0x180047364
+  if (GetForegroundWindow() != target) return Napi::Boolean::New(env, false);  // 0x18004736d：不尝试
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    if (attempt > 0) {
+      // 第二轮之前先等（0x180047388–0x1800473cb）：截止期是 GetTickCount64() + 12，单次 Sleep 不超过 10 毫秒，
+      // cancel_all 粘滞标志（0x1800c6070）置位就不再等。
+      const ULONGLONG deadline = GetTickCount64() + 12;
+      for (ULONGLONG now = GetTickCount64(); now < deadline; now = GetTickCount64()) {
+        if (InputCancelAllLatched()) break;
+        const ULONGLONG remaining = deadline - now;
+        Sleep(static_cast<DWORD>(remaining > 10 ? 10 : remaining));
+      }
+    }
+    HWND fg = GetForegroundWindow();  // 0x1800473cd
+    if (!fg) {
+      // 0x180047423：官方先取一次本线程 id，结果没有用到。
+      (void)GetCurrentThreadId();
+      SetForegroundWindow(prev);
+      continue;
+    }
+    const DWORD fg_thread = GetWindowThreadProcessId(fg, nullptr);
+    const DWORD this_thread = GetCurrentThreadId();
+    // 0x1800473f2–0x180047429：前台线程为 0、是自己、或挂不上输入队列时直接设。
+    if (!fg_thread || fg_thread == this_thread || !AttachThreadInput(this_thread, fg_thread, TRUE)) {
+      SetForegroundWindow(prev);
+      continue;
+    }
+    SetForegroundWindow(prev);  // 0x18004740d
+    AttachThreadInput(this_thread, fg_thread, FALSE);  // 0x18004741b
+  }
+  return Napi::Boolean::New(env, GetForegroundWindow() == prev);  // 0x18004743d
 }
 
 Napi::Value ClassifyPostMessageDelivery(const Napi::CallbackInfo& info) {

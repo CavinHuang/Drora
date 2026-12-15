@@ -610,6 +610,8 @@ Napi::Value ApplicationIconPngAsync(const Napi::CallbackInfo& info);
 Napi::Value FrameWindowContext(const Napi::CallbackInfo& info);
 Napi::Value GetForegroundRootWindowId(const Napi::CallbackInfo& info);
 Napi::Value RestoreForegroundWindow(const Napi::CallbackInfo& info);
+// cancel_all 粘滞标志（input_hook_win.cc）的只读访问，RestoreForegroundWindow 的等待用（win 规格 §18.4）。
+bool InputCancelAllLatched();
 Napi::Value ClassifyPostMessageDelivery(const Napi::CallbackInfo& info);
 Napi::Value EnumerateSurfacesForFrame(const Napi::CallbackInfo& info);
 

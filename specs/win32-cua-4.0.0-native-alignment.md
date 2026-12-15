@@ -2585,3 +2585,13 @@ S2a（§17，台账 116 的八块）把 Windows 原生源码逐块回官方，�
 - 第二、三批的各项（§18.1）。
 - 清点里记下的三条与官方反汇编复核有关的疑点（`ProvidedPasteFinish` 的 2 秒预算、PostMessage 点击的 80 毫秒等待、`IsWgcStopped` 仍读 `g_shutting_down`）、`IsTargetIntegrityAllowed` 其余调用方的门禁方向、`InitModule` 钩子顺序等「没动」项：属于 S2a 的余项，不在本批。
 - 远程原生 x64 机器上的交互腿（n3 的 B2／B3）：等时间窗。
+
+#### 18.2.1 开跑前发现的验收器闭包缺口与修法（2026-12-15；登记在改工具之前，修复与验证另记）
+
+- **现象**：按 §18.2 第一部分暂存之后（`host-stage-1.log`：闭包 230 个文件，逐文件等于集成工作区的受跟踪文件；官方四件的哈希与登记值相同），在宿主机上对暂存清单做了一次静态闭包检查（`e2e-evidence/S2b/win11-b1/scripts/s2b1-closure-imports.py`：暂存的每个 JS 文件的相对 `import`／`require` 目标是否也在暂存集里）。12 处目标不在暂存集里，其中 **7 处是同一个文件 `packages/zcode-cua/tools/official-reference.mjs`**：`tools/verify-win-alignment.mjs`、`native/reverse/parity/parity-matrix.mjs` 与 `tools/` 下另外 5 个工具直接 import 它（引入提交 `8cfbd4d8b`，2026-12-09 的 S1 返修检查点（`git log -S` 查得））。`tools/run-win-privileged-matrix.ps1` 的 `Stage-PackageClosure` 对 `zcode-cua` 只带「顶层、`broker/`、`mcp/`、`frame-contract/` 的 `.js` 与 `package.json`」，没有 `tools/`。暂存副本的验收器因此一加载就会 `Cannot find module`——9 域验收器的官方暂存路径从 `8cfbd4d8b` 起就是坏的（暂存工具最近一次改动是 2026-12-10 的 `856ae2123`，没有带上它），此后没有任何一次运行经过这条路径（与「S1 改造后没有在真机上跑过」一致）。
+- 另 5 处是 `zcode-cua/broker/server/helper-installer.js`、`helperInstaller.js` 对 `vendor-shared/*.js` 的 import。这两个文件不在 `@drora/drora-cua/broker` 入口（`broker.js`）的静态导入闭包里——闭包是顶层 2 个、`broker/` 7 个、`broker/server/` 1 个、`mcp/` 1 个文件，没有第三方裸包；它们是按目录整批带进来的，验收器不会加载，不构成缺口，照记。
+- **修法**（只动暂存工具，不动验收器与探针）：`Stage-PackageClosure` 增带 `zcode-cua\tools` 顶层的 `.mjs` 与 `.json`，说明文字同步。
+- **回归用例**（先于修复提交）：`packages/zcode-cua-helper/test/s2b1-stage-closure.node-test.mjs`，加进包内 `test` 脚本的 `node --test` 清单。
+  1. 闭包检查器自测（所有平台）：合成的小暂存树里缺一个目标时，检查器必须报出它；经 `node_modules/@drora/drora-cua` 联接解析的裸包名要能落到同仓的包上。
+  2. 真实暂存（只在 Windows 上跑；其余平台记 skip，照实计入）：对仓库里的真实包跑 `run-win-privileged-matrix.ps1 -StageFrom … -OutDir <临时目录> -StageOnly`，断言验收器会拉起的每个入口——验收器、两个门禁工具、两个域 9 工具、win97 探针、三个 parity 工具与 `parity-matrix.mjs`、六个探针、启动态与卸载清理探针、调色板头生成器，以及经联接解析的 `@drora/drora-cua/broker` 入口——的静态相对导入闭包全部在暂存集里；并把暂存副本里删掉 `zcode-cua/tools/official-reference.mjs` 的一份当反向对照，检查器必须报缺。
+- **验证**（不预支）：本批在虚拟机里用修复后的工具重新暂存，静态闭包检查 0 处缺失；回归用例在 Windows 上的结果取自推送后的 CI（两个 Windows CUA 作业都跑包内 `test`）。

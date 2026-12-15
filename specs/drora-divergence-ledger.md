@@ -3655,3 +3655,8 @@ S2a（台账 116）之后，Windows 原生源码已逐块回官方。本台账�
 - **判据**（读数脚本只看落盘文件）：哈希三方一致（cmd、只读状态检查、宿主侧）；会话与完整性、显示模式跑前跑后相同；`LIVE_EXIT=0`、静态 6／6、每一步 `ok`、9 个域两腿 `pass`、覆盖完整（用例 531／531、0 SKIPPED、0 DIFF、97／97 MATCH，六个探针的场景级与 check 级 SKIPPED 为 0）；每一步的落盘 JSON 由读数脚本独立重解析并与 `summary.json` 逐项相同；收尾无残留进程与临时任务；读数脚本过自检（干净世界通过、逐条反向变异被拦下）。细则见 win 规格 §18.2。
 - **口径**：失败、SKIPPED、DIFF 原样记，不重跑到绿为止；环境原因与被测行为差分开写，前者修批次脚本后整条腿重跑并保留首轮，后者按台账 116 的块流程另立块修；彩排不作证据；验收器与探针本批不改。
 - **分批**：第一批是验收器全量；第二批是它没覆盖的 D5 深层效果（含 Layer 3 跨完整性级别矩阵）；第三批是 100 轮压测与 16 路并发心跳。后两批在第一批出结果后另行登记。
+
+### 第一批开跑前的更正（一）：验收器暂存闭包缺 `official-reference.mjs`（2026-12-15；登记在改工具之前）
+
+- 第一批按 `tools/run-win-privileged-matrix.ps1 -StageOnly` 暂存验收器闭包之后，宿主机上的静态闭包检查发现 `tools/verify-win-alignment.mjs` 与 `native/reverse/parity/parity-matrix.mjs` 直接 import 的 `packages/zcode-cua/tools/official-reference.mjs`（import 自 `8cfbd4d8b` 起）不在暂存集里：闭包规则对 `zcode-cua` 没有带 `tools/`。暂存副本的验收器一加载就会 `Cannot find module`，这条官方暂存路径从 `8cfbd4d8b` 起就是坏的，此后没有运行经过它。
+- 处置：`Stage-PackageClosure` 增带 `zcode-cua\tools` 顶层的 `.mjs` 与 `.json`；先补回归用例 `test/s2b1-stage-closure.node-test.mjs`（检查器自测在所有平台上跑；对真实包的暂存只在 Windows 上跑，其余平台记 skip）。验收器与探针不改。细则见 win 规格 §18.2.1。

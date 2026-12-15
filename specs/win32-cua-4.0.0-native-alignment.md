@@ -2394,3 +2394,130 @@ Helper 的正常收尾是 `process.exit(0)`（`helperMain.ts`：`drain complete 
 - 官方 `0x18000c5e0` 另有 5 个调用点（`0x18000cc28`、`0x18000d384`、`0x18001df4b`、`0x18002267d`、`0x1800446e1`），`0x18000c500` 另有 2 个（`0x180022a17`、`0x1800242e0`）；本仓 `EnumVisibleAppWindows` 的 5 处调用方是 W11 对过去的，本块没有重读。
 - `TargetExceedsSelfIntegrity` 的另外 4 处调用方；它们各自的「读不到时放行还是拒绝」没有在本块里重读。
 - arm64 官方件没有静态反汇编（照旧），arm64 这一列只有运行时证据。
+
+#### 17.9.2 第八块的验收结果（2026-12-15；代码提交 `a5776035a`，现编批次 `s2a-d9`）
+
+> 本节是 §17.9.1 第五部分（计划）的实况记录，原文保留不动。证据目录 `out/cua-native-alignment/e2e-evidence/cua-repin-420/win11-s2i/`（说明见其中 `README.md`，不入库），门禁日志在 `out/cua-native-alignment/s2a-prep/s2i/`，现编在 `out/cua-native-alignment/e2e-evidence/S2a/`。
+
+**一、提交**
+
+- `bab5bdead` 规格提交（§17.9／§17.9.1 与台账登记，10:30）；`a5776035a` 代码提交（11:19）。`git diff --stat f07991b2d a5776035a`：10 个文件、503 插入／107 删除——`app_launch_win.cc`（改动 134 行）、`ax_win_shared.h`（10）、`ax_win_state.cc`（27）、`surface_menu_win.cc`（49）、`package.json`（2）、`test/s2b-native-imports.node-test.mjs`（6）、`test/s2g-param-limits.node-test.mjs`（20）、新增 `test/s2i-activate-algorithm.node-test.mjs`（257）、台账（14）、本规格（91）。没有改 JS。
+
+**二、源码口径用例（干净树，`TREEISH=a5776035a1e27d75d995c25ca12a6da5934f8082`，`DIRTY=0`）**
+
+- 新增 `S2i-1`…`S2i-5`，改 `S2g-3`／`S2g-4`／`S2g-5`、`S2b-8`。四个用例文件 `node --test`：**37／37，0 失败 0 跳过**（`four-files-clean-1.log`）。
+- 修复前对照（`s2i-red-clean-1.txt`，末行 `S2I_RED failures=0`）：拿 `f07991b2d` 的 57 个源文件（git 对象）配当前用例，**37 例里 8 例红**（`S2g-3`、`S2g-4`、`S2b-8`、`S2i-1`…`S2i-5`）；`S2g-5` 照旧是绿的（枚举从来不去取映像路径，这一条锁的是「改完也不多取一次」）。工作区 37／37；把工作区的 13 个源文件与全部用例转成 CRLF 的副本 37／37。
+- 变异检查（`s2i-mutation-run-clean-1.log`）：对第四部分每一条做的 **124 个变异全部被拦下（`S2I_MUTATION caught=124 missed=0 broken=0`）**；未变异的对照 0 失败（`s2i-mutation-control-clean-1.console.log`）。
+
+**三、仓库门禁（同一棵干净树；日志头都带 `TREEISH`／`DIRTY`／`DATE`／`NODE=v24.14.0`，时间在代码提交之后）**
+
+`pnpm typecheck` 0；`pnpm lint` 0 错（**693 警告 0 错误**，与第七块的读数相同；三个改动的用例文件在 lint 日志里 0 条诊断）；`pnpm verify:pre-push` 0（`[engineering:affected] 选中 0/183：无选中测试`）。Helper 包完整的 `test` 脚本：**362／362，0 失败 0 跳过，`native-link-integrity: OK`**（比第七块的 357 恰好多 `S2i-1`…`S2i-5` 五条）。日志 `helper-test-clean-1.log`、`typecheck-clean-1.log`、`lint-clean-1.log`、`verify-clean-1.log`，一条链的汇总 `block8-gates-clean-1.console.log`（各步 `RC=0`，`FINAL_DIRTY=0`）。
+
+**四、现编批次 `s2a-d9`（`a5776035a`）与二进制门禁**
+
+- 暂存自 `a5776035a`（`stage-d9.log`：`TREEISH=a5776035a`，`packages/zcode-cua-helper` 964 个＋`packages/zcode-cua` 191 个＝1155 个受跟踪文件对树逐字节相同，`bad=0`；对 `stage-d8` 是 added=1 changed=7）。
+- x64 `fe34ae04d6f99f3e28e6a0a42c8c5c9db6c18c94747dcd41b74155095d54ee64`（771,072 B）、arm64 `4d2fd2dd586a34e3b837f211fbda6d3baea1f03bcfed7cb78a919963c64a5004`（903,168 B），两架构 0 Warning(s) 0 Error(s)。
+- PE 门禁（两架构）：`--strict` 23／23、`--stage=align-4.2.0` 37／37、不带官方的 `--strict` 21／21；对官方的导入差集两架构有差的 DLL 都是 0（x64 245 项／12 DLL、arm64 237 项／12 DLL），导出目录一致（2 个导出、N-API 7、136 B）。
+- 虚拟机里的现编件（状态脚本的 `Get-FileHash`）、驱动取的哈希、cmd 里的 `certutil -hashfile`、探针行里的 `addonSha256`、宿主侧落盘文件：五处读数相同（读数脚本逐腿核对后四处；状态日志的 `FILE d9-*` 行与现编记录相同）。
+
+**五、虚拟机交互会话对照（`win11-s2i`，探针 v3）**
+
+做法：Parallels「Windows 11」的交互会话（drora、Interactive、Limited，Medium 完整性）里，七个各自独立进程的 WinForms 靶窗（`anchor`、`norm`：普通窗；`tool`：纯工具窗；`to`：带 `TOOLWINDOW` 与 `APPWINDOW` 的窗；`lay`：`WS_EX_LAYERED`、无 `APPWINDOW` 的半透明窗；`noact`：`WS_EX_NOACTIVATE` 窗；`two`：同一进程的两个普通窗），各自在自己的 UI 线程上服务一个文件邮箱（显示、隐藏、最小化、置顶、置前、退出，应答里带自己的窗口状态）。驱动 `s2i-drive.ps1` 对每个样例×每件：复位 → 按样例摆前置状态 → 把指定的窗强制到前台（挂到前台线程的输入上再置前，读回核对）→ 读一次状态 → 起一个**新的** Electron-as-node 进程加载一件、调一个导出一次（`s2i-activate.mjs`）→ 读状态 → 400 ms 后再读前台。每格是一个新的进程，三件（官方 4.2.0、`s2a-d8`＝`f07991b2d`、`s2a-d9`＝`a5776035a`）互不相干。x64 腿是 Prism 下的 x64 宿主（node 24.21.0／electron 44.7.0），arm64 腿是原生宿主。读数 `s2i-read.py` 只看落盘的宿主日志。
+
+**运行 r2（不带提权靶窗；18 样例 × 3 件 × 2 腿＝108 格）：`PASS_COVERED`，108／108 格前置状态成立并调用成功，0 条 BAD。**
+
+被测件哈希：官方 4.2.0 x64 `e29b9901f2a3e7b6de6a793b45dc9614f64eee3100878d82aff8fc1ae90c346c`、arm64 `8c082a5b531cb49613fbcdf47892d06e8f2bf2e7edaaa7346140723c8a9b02eb`；`s2a-d8` x64 `0d991814c20dcf699f41b880c884942fc3630de9a426d305e9190613dc560eb2`、arm64 `3f8b485baed551117ffea4454d1527f95f33ab9066333b42d59d6cb657696c1a`；`s2a-d9` 见第四部分。
+
+两腿逐格相同（下面是合并两腿的表；耗时写 x64／arm64）：
+
+| 样例 | 调用前 | 官方：值，调用后的前台与靶窗状态（耗时 ms） | `s2a-d9` | `s2a-d8` |
+| --- | --- | --- | --- | --- |
+| `fg_norm_app` | `norm.w0` 在前台 | true，不变（0.3／0.1）——快路径，不枚举不激活 | 相同（0.8／0.2） | true |
+| `fg_norm_win` | `norm.w0` 在前台 | true，不变（2.3／0.2） | 相同 | true |
+| `bg_norm_app` | `anchor.w0` 在前台 | true，`norm.w0` 到前台（7.2／6.7） | 相同（6.5／5.5） | true，同 |
+| `min_norm_app` | `norm.w0` 最小化 | true，还原并到前台（13.4／8.8） | 相同（11／9.4） | true，同 |
+| `hidden_norm_app` | `norm.w0` 隐藏 | **false**，前台不变、窗仍隐藏（0.6／0.4） | 相同 | false，同 |
+| `only_tool_app` | 目标进程只有纯工具窗 | **false**，不变（0.6／0.3） | 相同 | false，同 |
+| `fg_tool_app` | 纯工具窗在前台 | **false**，不变（0.7／0.4）——快路径的第三条不成立，枚举为空 | 相同 | false，同 |
+| `to_app` | `anchor.w0` 在前台 | true，`to.w0` 到前台（12.2／8.1） | 相同（9.2／8.2） | **false**，不变 |
+| `lay_app` | `anchor.w0` 在前台 | true，`lay.w0` 到前台（9.1／14.6） | 相同（6.2／7.7） | **false**，不变 |
+| `two_b_app` | `two.w1` 在 Z 序上面 | true，`two.w1` 到前台（4.4／9.1） | 相同 | true，同 |
+| `two_a_app` | `two.w0` 在 Z 序上面 | true，`two.w0` 到前台（9.5／9.8） | 相同 | true，同 |
+| `noact_app` | `anchor.w0` 在前台 | true，`noact.w0` 到前台（23.1／15.1）——观察项 | 相同（10.9／9.4） | true，同 |
+| `aw_tool` | 可见的纯工具窗 | **false**，不变（0.3／0.1） | 相同（0.3／0.1） | **true，`tool.w0` 被置前** |
+| `aw_hidden` | 隐藏且未最小化的窗 | **false**，不变（0.3／0.1） | 相同（0.4／0.1） | **true**，前台变成这个仍不可见的窗（5／6.3）——观察项 |
+| `aw_min` | `norm.w0` 最小化 | true，还原并到前台（11.9／13.2） | 相同（10／11.8） | true，同 |
+| `aw_to` | `anchor.w0` 在前台 | true，`to.w0` 到前台（3.3／3.1） | 相同（10.4／7.2） | true，同 |
+| `aw_lay` | `anchor.w0` 在前台 | true，`lay.w0` 到前台（7.7／8） | 相同（5.3／6.7） | true，同 |
+| `aw_noact` | `anchor.w0` 在前台 | true，`noact.w0` 到前台（4.1／8.9）——观察项 | 相同（10／9.4） | true，同 |
+
+- **官方的值与第二部分的读数 16／16 相同**（两腿都是）；两个 `NOACTIVATE` 样例是观察项（返回值取决于 Windows，读反汇编定不了），实测是 true 且该窗被置前。
+- **`s2a-d9` 与官方 108／108 格逐格相同**（返回值、调用后的前台窗口、靶窗状态）。
+- **`s2a-d8` 与官方不同、这次改动要显示的**：`to_app`、`lay_app`（`d8` 的枚举把「带 `TOOLWINDOW` 又带 `APPWINDOW`」的窗与半透明普通窗都排除了，返回 false）、`aw_tool`（`d8` 的 `activateWindow` 没有「不是纯工具窗」这一条，把纯工具窗置前并返回 true）。`aw_hidden` 上 `d8` 是 true（观察项）。其余 14 例 `d8` 与官方相同。
+- 每个 addon 的 `isTrusted` 为 `true`、`isInteractiveSession` 为 `true`、无启动错误、导出 97 项；cmd 跑在会话 1、Medium；探针的退出码都是 0；每次强制前台都是第一次就成；靶窗全部自己退出、邮箱空、私有 TEMP 空、清理兜底 `found=0`。每腿约 80 秒。
+- 跑前跑后的状态检查都是 `S2I_STATE OK`（八件二进制与两个宿主哈希不变、无残留进程、本块的临时计划任务已注销）；r7 的前后（状态 10、11）也是。
+
+**完整性门禁的样例（提权靶窗；规格第五部分第 10 条）**
+
+做法：drora 在本机 Administrators 组（拆分令牌）。Session 0 的 SYSTEM 用 `prlctl exec` 注册 Interactive 登录、RunLevel Highest 的临时任务（不弹 UAC）起两个 High 完整性令牌（`il=12288`）的靶窗进程：`high`（普通窗）与 `highmin`（一出现就最小化的普通窗）。任务动作是 `conhost.exe --headless cmd.exe /c …`，没有控制台窗。两个进程在普通 18 组之前就启动，等驱动写 `go` 文件（放在 18 组之后）才显示窗口；显示出来也不会得到前台（进程已不是新进程），所以每格之前把 `anchor.w0` 强制到前台并读回核对，提权窗留在后面（`highmin` 的每格之前再发一次「最小化」并等应答）。收尾：驱动经邮箱发带序号的 `quit`，两个进程都自己退出，任务注销（两腿都是 `found=0 stopped=0 left=0 task_left=0`）。
+
+**运行 r7（18＋4 样例 × 3 件 × 2 腿＝132 格）：`PASS_COVERED`，132／132 格前置状态成立并调用成功，0 条 BAD；普通 18 组的读数与 r2 相同。**
+
+| 样例 | 调用前 | 官方：值，调用后（x64／arm64，耗时 ms） | `s2a-d9` | `s2a-d8` |
+| --- | --- | --- | --- | --- |
+| `high_app` | `high.w0` 可见、不在前台；`anchor.w0` 在前台 | false，前台不变、靶窗不动（0.3／0.1） | 相同（0.5／0.2） | false（0.3／0.1） |
+| `high_win` | 同上 | false，不变（0.7／0.2） | 相同（0.5／0.2） | false（1.9／1）——观察项 |
+| `highmin_app` | `highmin.w0` 最小化；`anchor.w0` 在前台 | false，前台不变、**没有还原**（0.4／0.1） | 相同（0.5／0.1） | false（0.3／0.1） |
+| `highmin_win` | 同上 | false，不变、没有还原（0.5／0.3）——门禁在「最小化则还原」之前 | 相同（0.5／0.3） | false（4.3／1），也没有还原——观察项 |
+
+- 官方的值与第二部分的读数 4／4 相同（两腿）；**`s2a-d9` 与官方 24／24 格逐格相同**。
+- **这组样例在运行时分不出「有没有门禁」**：`d8` 的 `activateWindow` 没有门禁、会先试还原再激活，但 Medium 进程还原不了也激活不了更高级别的窗口（UIPI），所以也是 false、靶窗没动（`highmin_win` 上多花的那 1–4 ms 就是它试过的痕迹）。`d8` 在两个 `win` 样例上是观察项。结论只有一条：官方与 `s2a-d9` 对更高级别的靶窗都返回 false 且不动它，与读数一致。
+- r6（判据改之前的那一轮）在同样四个样例上读到的值与此相同（当时前台是上一个样例留下的 `noact.w0`）：按原判据 `PASS_WITH_GAPS`、按现在的判据 FAIL（没有强制前台），不作证据。
+
+**六、读数脚本与自检**
+
+`s2i-read.py` 从落盘的宿主日志重新解析并判定，任何一项不过就是 `FAIL`：哈希（探针在虚拟机里取的、驱动取的、`certutil` 取的、宿主侧文件）、暂存配置与四个脚本的哈希、会话与完整性、每个 addon 的事实（`isTrusted`／`isInteractiveSession`／启动错误／导出 97）、每格的前置状态（前台窗口、八个窗的状态与扩展样式、目标 pid 可见的非纯工具顶层窗口恰是预期的那几个且 Z 序预期）、调用参数、退出码、布尔值、400 ms 内前台没再变；没摆成前置状态的格子算 NOT COVERED，绝不算通过；官方的值等于读数、`d9` 等于官方、`d8` 等于源码推断并在指定样例上不等于官方；靶窗自己退出、邮箱空、私有 TEMP 空、清理 `found=0 stopped=0 left=0`。结论三种：`PASS_COVERED`／`PASS_WITH_GAPS`／`FAIL`。自检 `s2i-selftest.py` 合成两腿的日志建「干净世界」，对每条判据做反向变异：**119／119**（`run/selftest-17`）——干净世界（普通模式与提权模式）与三条「必须接受」的观察项读成 `PASS_COVERED`，其余 111 条都读成预期的结论并印出预期的文字。
+
+**看过数据之后改过的判据（照记，共四次）**
+
+1. r2 之后：读数脚本里对 `d8` 在两个 `NOACTIVATE` 样例上的推断错了（我原以为 `WS_EX_NOACTIVATE` 的窗不能被 `SetForegroundWindow` 置前，`d8` 会返回 true 而不置前）。实测这种窗能被置前，官方与 `d8` 都是 true 且置前，按实测改了 `d8` 的推断表（`run/selftest-7.ok-before-noact-correction` 是改之前的自检）。官方那两行是观察项，没有改过。
+2. r4 之后：`d8` 的 `activateWindow` 对提权窗的推断错了（我原以为它会返回 true）。实测 false，改成观察项。
+3. r6 之后：提权样例的前置状态改了（下面第七部分第 5 条）。r6 按原判据的读数留着（`run/read-r6-high-criterion-1.txt`，`PASS_WITH_GAPS`，24 格 NOT COVERED）。
+4. r5 之后：读数脚本新增「暂存配置里的路径必须是绝对路径、不许带未展开的 cmd 变量、提权靶窗恰是两个」的判定（起因见第七部分第 4 条）。这条只加严。
+
+**七、探针自己出过的问题与弯路（照实记）**
+
+1. r1（x64 首跑）中断在第二个样例读应答文件时的共享冲突上。暴露并修掉四处：`ShowInTaskbar=false` 不加 `WS_EX_TOOLWINDOW`（实测 `0x00010100`，官方判据不算纯工具窗）→ 在 `CreateParams` 里显式置位；应答文件要共享读加重试；清理脚本没被 cmd 拷进本地任务目录；`.ready` 留在邮箱里。状态脚本还把常驻任务 `cua-s2a-install` 数进了本批任务。
+2. r3（提权样例第一版）：宿主侧并发的第二个 `prlctl exec` 被堵约 100 秒，最高权限任务启动时驱动已经等满退出。改成先起最高权限任务再起 Limited 任务。
+3. r4：提权靶窗在进程启动后 2 秒内显示，一出现就占了前台，Medium 的驱动抢不回来，18 组普通样例全部 PREFAILED（读数 FAIL）。两个提权样例（`high_app`、`high_win`）两腿都有读数：官方／`d8`／`d9` 都是 false、前台不变。
+4. r5：我把提权靶窗邮箱写成了 cmd 变量的形式（`%L%\run-r5-x64\highmb`）留在 JSON 配置里，驱动建不了邮箱，普通 18 组跑完后在提权段抛错退出（两条腿的驱动退出码都是 1，读数 FAIL）。提权进程一直在等 `go` 文件，由收尾步骤停掉（`stopped=1 left=0 task_left=0`）。之后生成器拒绝带 `%` 的配置，读数脚本加了同一条判定（自检里有反向变异）；普通 18 组的 108 格在这一轮里都是成立的。
+5. r6：提权样例的前置状态是我按 r4 的现象设计的——「提权窗出现后占着前台」。实测不是：进程早就启动（不是新进程）时，`go` 之后显示的窗**不会**得到前台，前台仍是上一个样例留下的 `noact.w0`（Medium）。这个前置状态本来也不是这组样例需要的（需要的是：靶窗属于更高级别的进程、处于指定状态、调用方是 Medium、调用前的前台是确定的）。按原判据 r6 是 `PASS_WITH_GAPS`（24 格 NOT_COVERED）。改成与普通样例同样的做法——每格之前把 `anchor.w0` 强制到前台并读回核对——之后用 r7 重跑，不拿 r6 的数据充数。
+6. 设计 B 头两处漏洞是在动真格之前查出来的：(a) 最高权限任务的 cmd 与 PowerShell 带一个 High 完整性的控制台窗，等 `go` 期间就 visible 且会占前台——改成任务动作用 `conhost.exe --headless`，先在交互会话里用同样的动作起了一个 Limited 任务实测（20 秒内没有新的可见窗口、前台没动、里面的 cmd 确实执行了；`run/host-conhost-test-1.log`）；(b) 高权限 cmd 原先等「脚本出现在本地目录」，而上一轮的旧脚本还在那里——改成等本轮标签的配置文件（Limited 的 cmd 最后才拷它）。
+7. 收尾脚本 `s2i-run-high.ps1` 在「恰找到一个残留进程」时把 `found=` 打成空（函数返回的单元素数组被展开，PS 5.1 下 CIM 对象没有 `.Count`），r5 里暴露，已改成强制数组。
+8. C# 的编译彩排（Session 0，只编译）抓到过四处编译错：缺 `using`、`S2I.Native` 跨程序集不可见（PS 5.1 带 `-ReferencedAssemblies` 的 `Add-Type` 看不到前一次编译出的程序集）→ 合并成一次编译；两段拼接时 `using` 落在 `namespace` 之后；重复的 `using`。`conhost` 实测脚本里的类型名笔误是进虚拟机前的语法检查抓到的。
+9. 读数脚本与自检自己的错：`label` 被包成 `Path`、`activateWindow` 样例误用了枚举顺序前置条件、前台没变时没记下是哪个窗、非布尔返回值让读数崩溃、缺腿时没打印原因、门禁记录打印错位；自检的 `mkdir` 两次、`.upper()` 用在 dict 上、变异没进日志、一条无效变异（x64 腿上设 x64）、`TABLE_HIGH` 定义在 `TOP_B` 之前、`find` 找到的是第一个 READY；本段又改出两处——提权样例的备注让「已覆盖格数」数错（自检的干净世界没读成 `PASS_COVERED` 才发现），合成世界里暂存配置没带提权靶窗。作废的自检目录都带说明留在 `run/` 下。
+
+**八、与计划的差异、没跑的和覆盖缺口（照实记）**
+
+- 计划里写「靶窗除 cmd 起的 `charmap.exe` 外」：实际没有用 `charmap.exe`，全是 WinForms 窗。
+- 「同一进程两个普通窗」的样例不是 `d8` 的区分样例（读 `f07991b2d` 的源码：`d8` 也只取第一个）。
+- **完整性门禁在运行时分不出有无**：`d8` 的 `activateWindow` 没有门禁，但 Medium 进程本来就激活不了更高级别的窗口、也还原不了它（r4 的两个、r6 与 r7 的四个提权样例上 `d8` 也是 false、靶窗没动）。这组样例证明的是「官方与 `d9` 都返回 false、靶窗与前台都不动」，门禁本身只有源码口径（`S2i-*`）与静态读数。门禁的另外两条（自身级别没读到、目标级别读不到）在运行时触发不了。
+- `activateWindow` 轮询等满 50 次（约 500 ms 后返回 false）的路径运行时触发不了：没有一个「调完之后 500 ms 内始终不是前台、且窗口检查与门禁都通过」的靶窗状态。运行时里官方走不到轮询（每次都是第一轮就成立或在检查处就返回）。
+- 「挂调用前前台窗口的线程」与 `d8`「挂两个线程」的差别、第一个窗口复核不过即 false、前台快路径不枚举，这三条在返回值上与 `d8` 分不出来（只有源码口径与耗时：`fg_norm_app` 官方 0.3／0.1 ms，`d8` 2.3／1.0 ms）。
+- arm64 官方件：只有运行时对照，没有静态反汇编。
+- 远程原生 x64 机器上没有跑过第八块的原生现编与交互对照（第七块 `f07991b2d` 的那一批见第九部分；第八块的同批已派子代理在跑，结果另记）。
+- 虚拟机里留着 High 完整性进程写的文件，Medium 删不掉：`C:\Users\drora\cua-r420\tasks\s2i\run-r5-*`、`run-r6-*`、`run-r7-*` 下的 `high-*.{start.log,stdout.log,stderr.log,rc}`、`highmb\`、`highminmb\`（加上之前 `tasks\s2h` 121 项、`tasks\n3reh` 7 项）。要不要清，待用户裁定。
+
+**九、折记：第七块 `f07991b2d` 在远程原生 x64 机器上的那一批（`x86-native/n3`，2026-12-15；不入库）**
+
+机器是用户正在用的真实桌面（Ryzen 5 7600X、Windows 11 26300）。子代理按 n1／n2 的做法把暂存树升到 `f07991b2d`（两个包 1154 个受跟踪文件逐 sha256 对上本机清单），在这台机器上第一次原生现编 x64 件 **`s2a-n3`**（771,072 B，sha256 `ad358c47e9d10760828a363db691f1c5e5ff7d6e8d6dead79d27d86636b74f04`；MSVC 14.44.35207、SDK 10.0.26100.0，与 CI 同版本；`0 个警告`／`0 个错误`），带回本机做静态门禁：PE `--stage=align-4.2.0 --official` 37／37、`--strict --official` 23／23，导入差集对官方 IDENTICAL（`a4/gate-*.txt`、`a4/import-diff.txt`）。Session 0 的不占桌面腿（`a3/read-3.txt`＝`N3_READ failures=0`）：门禁结果行与 CI 运行 `49436624912` 的 x64 作业日志逐字相同，包内 `test` 脚本 357／348／0／9＝CI，fork 链 E2E 四次全过。交互会话腿（会话 1）：CI 第 17、18、21 步的等价物与 CI 逐字一致（`b1/read-b1.txt`、`b1b/read-b1b.txt` 都是 `failures=0`；第 17、18 步要在会话是活动的 console 会话时才成立，断开的 RDP 会话上读不到光标，`b1` 里那一次按环境受阻记录）。**没有得出结论的**：探针 v2 的 39 例（`b2/attempt-2/read-b2.txt` 是 BAD，而且应当 BAD——用户当时在用桌面，靶窗抢不到前台）与 r126 的 220 例（没跑；它要注入鼠标键盘并改剪贴板）。这两项要等「会话 1 登录、用户几分钟不碰鼠标键盘」的时间窗（各约 4 分钟与 8–12 分钟）。子代理自己的错与作业表见该目录的 `README.md`。以上数字是我从它的落盘文件重新读的，机器上的事我没有亲眼看。
+
+**十、留给用户裁定的**
+
+- 无新增。上一批留着的照旧：`tasks\s2h`、`tasks\n3reh` 与本块 High 完整性进程写的残留文件要不要清。
+
+**十一、独立复核（`out/cua-native-alignment/s2a-prep/s2i/review-1.json`，对 `f07991b2d..554bffcf4`：通过，0 blocking／3 minor／23 verified／0 unverified）三条 minor 的处置**
+
+1. 第五部分里官方 x64 件的 sha256 抄错了一个字节（写成 `…f64eee3108878d82…`）：已就地改成文件实算的值 `…f64eee3100878d82…`。全仓只有这一处写错；旧章节与台账里的同一串都是对的（复核员说旧章节也写错，我 grep 核过，不是）。
+2. **更正 §17.9.1 第二部分第 4 条「选窗」段的一句**。原文「这一段里唯一的向后转移是 `0x180046e2b` 与 `0x180046e5f` 的 `je 0x180046c6f`，那是 `napi_create_boolean` 失败时的返回路径」不对。重读 `0x180046c00`–`0x180046e90`：跳到 `0x180046c96` 的只有 `0x180046c18` 的 `jne`，这一条不变。`je 0x180046c6f`（`0x180046c2c`、`0x180046e2b`、`0x180046e5f`）是 `napi_create_boolean` **成功**（`test eax, eax` 为 0）后的写回：`0x180046c6f`–`0x180046c84` 把 `[rsp+0x30]` 里的布尔与 `rbx` 两个四字写进返回槽 `[rdi]`。失败是顺落：`0x180046e31`–`0x180046e48`、`0x180046e65`–`0x180046e7c`（另有一处 `0x180046c2e`–`0x180046c44`）先做两次清理调用（`0x180002eb0`、`0x1800034e0`），再 `jmp 0x180046c45`——这就是原文漏掉的两条向后转移（`0x180046e48`、`0x180046e7c`；第三处失败路径顺落进 `0x180046c45`）。`0x180046c45`–`0x180046c6a` 是收尾（一次调用 `0x1800513b0`、一次条件调用 `[0x1800c49c0]`），`0x180046c6a` `xorps xmm0, xmm0` 后把两个零字写进返回槽，再析构枚举结果（`0x180046c87` → `0x18004d660`）去 `0x180046f4c`。这些向后转移都不回到 `0x180046c96`，「只取第一个、复核不过不试下一个」的结论不变。原文不动，以本条为准。这句当时是我凭记忆写的，没有照着指令清单写——照记。
+3. 第二部分与台账里「8 例红」的列举只列了 7 条，漏了 `S2i-5`：已就地补上（两处都在未推送的提交里）。`s2i-red.py` 的期望清单本来就钉了 8 条（含 `S2i-5`；`s2i-red-clean-1.txt` 里有「before block 8 (f07991b2d): S2i-5 is red」），复核员说脚本没钉，与文件不符。

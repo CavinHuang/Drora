@@ -3619,3 +3619,22 @@ packages/zcode-cua-helper/native/reverse/parity/parity-findings.md（G11-G38；�
 - **验收**（win 规格 §17.9.1 第五部分）：修复前红（`f07991b2d` 上红、工作区与 CRLF 副本绿）、变异检查、Windows 现编 `s2a-d9` 与 PE 门禁、虚拟机交互会话探针 v3（官方／`d8`／`d9`，x64 与 arm64）、Helper 包完整 `test`（日志头带 TREEISH）、`pnpm typecheck`／`pnpm lint`／`pnpm verify:pre-push`、独立复核（对着二进制核）→ 通过才推送 → CI。
 - **更正**：win 规格 §17.8.6 第三部分第 5 条写官方「对每个可见的目标窗口 `SetForegroundWindow`」不对，官方只取第一个窗口；§17.8.6 第二部分末段的枚举函数地址少一个 0（应为 `0x18000c5e0`），同一部分的 `0x1800c4a98` 不是「IAT 槽」。两份文件原文都不动，以 win 规格 §17.9.1 为准。
 - **留给用户裁定的**：无新增。
+
+### 第八块的施工与验证（2026-12-15；规格 `bab5bdead`、代码 `a5776035a`，现编批次 `s2a-d9`；待独立复核、推送与 CI；详表见 win 规格 §17.9.2）
+
+- **代码**（`a5776035a`，10 个文件、503 插入／107 删除）：`surface_menu_win.cc` 删掉 `EnumTopWindows`；`ax_win_state.cc`／`ax_win_shared.h` 新增 `HasAppWindowExStyle`、`PassesIntegrityGate`，删 `WindowMatchesTarget`；`app_launch_win.cc` 的 `ActivateApplication`／`ActivateWindow` 按官方顺序重写校验之后的部分；新增 `test/s2i-activate-algorithm.node-test.mjs`，改 `S2g-3`／`S2g-4`／`S2g-5`／`S2b-8`。不改 JS。
+- **源码口径用例（干净树 `a5776035a`）**：四个用例文件 37／37；修复前对照——`f07991b2d` 的源文件配当前用例 8 例红（`S2g-3`、`S2g-4`、`S2b-8`、`S2i-1`…`S2i-5`），工作区与 CRLF 副本全绿；变异检查 124 个变异全部被拦下、对照 0 失败。
+- **仓库门禁**：Helper 包完整 `test` 362／362（`native-link-integrity: OK`）、`pnpm typecheck` 0、`pnpm lint` 0 错（693 告警，与第七块相同）、`pnpm verify:pre-push` 0；日志头都带 TREEISH。
+- **现编 `s2a-d9`**：x64 `fe34ae04d6f99f3e28e6a0a42c8c5c9db6c18c94747dcd41b74155095d54ee64`（771,072 B）、arm64 `4d2fd2dd586a34e3b837f211fbda6d3baea1f03bcfed7cb78a919963c64a5004`（903,168 B），两架构 0 警告 0 错误；PE 门禁 strict 23／23、align-4.2.0 37／37、无官方 strict 21／21；对官方导入逐项相同（x64 245 项、arm64 237 项），导出目录一致。
+- **虚拟机交互会话对照**（`win11-s2i`，探针 v3）：七个各自独立进程的 WinForms 靶窗，每格起一个新进程加载一件、调一个导出；官方／`s2a-d8`／`s2a-d9`，x64 与 arm64 两腿——
+  - r2（18 样例）：`PASS_COVERED`，108／108 格；官方的值与读数 16／16 相同（两个 `NOACTIVATE` 样例是观察项，实测 true 且被置前）；`s2a-d9` 与官方 108／108 相同；`s2a-d8` 在 `to_app`、`lay_app`、`aw_tool` 上不同于官方（`aw_hidden` 上也不同，观察项）。
+  - r7（18＋4 样例，提权靶窗）：`PASS_COVERED`，132／132 格，普通 18 组的值与 r2 逐格相同。两个 High 完整性令牌的靶窗（普通窗、一开始就最小化的窗）由 RunLevel Highest 的临时任务起（任务动作 `conhost.exe --headless`，没有控制台窗；等驱动写 `go` 文件才显示窗口）；每格之前把 Medium 的 `anchor` 窗强制到前台并读回。四个样例上官方与 `s2a-d9` 都是 false、靶窗与前台都不动（最小化的提权窗没有被还原）。**运行时分不出有没有门禁**：`s2a-d8` 也是 false——Medium 进程本来就还原不了、激活不了更高级别的窗口；门禁只有源码口径与静态读数。
+  - 跑前跑后虚拟机状态干净（r2 前后是状态 3→4，r7 是 10→11，都 `S2I_STATE OK`）。r3、r4、r5、r6 四轮失败或前置状态不成立的原因与修法见 win 规格 §17.9.2 第七部分（并发 `prlctl exec`、提权窗一出现就占前台、配置里留了 cmd 变量、提权窗其实不占前台）；**看过数据之后改过的判据四次**，都照记。
+- **读数脚本与自检**：`s2i-read.py` 核哈希（探针、驱动、`certutil`、宿主侧文件）与暂存配置、会话与完整性、每格前置状态、调用参数、官方＝读数、`d9`＝官方、`d8` 的推断与指定样例上的不同、收尾干净，任何一项不过即 FAIL，没摆成前置状态的格子算 NOT COVERED；自检 119 例全过。
+- **仍然没有运行时证据的**：完整性门禁的有无与另外两条（自身级别没读到、目标级别读不到）；`activateWindow` 轮询等满 50 次的路径；「挂调用前前台窗口的线程」「只取第一个并复核」「前台快路径不枚举」在返回值上与 `s2a-d8` 分不出来；arm64 官方件的静态反汇编；远程原生 x64 上第八块的原生现编与交互对照（第七块 `f07991b2d` 在那台机器上的不占桌面的那一批已跑完，见 win 规格 §17.9.2 第九部分）。
+- **留给用户裁定的**：无新增；虚拟机里 High 完整性进程写的残留文件（`tasks\s2i\run-r5-*`、`run-r6-*`、`run-r7-*` 下的 `high-*` 日志与两个邮箱目录）Medium 删不掉，连同 `tasks\s2h`、`tasks\n3reh` 要不要清，照旧待裁定。下一步：独立复核 → 通过才推送 → CI。
+
+### 第八块的独立复核结论与处置（2026-12-15；`out/cua-native-alignment/s2a-prep/s2i/review-1.json`，不入库）
+
+- **结论：通过**（范围 `f07991b2d..554bffcf4`，0 blocking／3 minor／23 verified／0 unverified）。复核员自己对着官方二进制逐条看了 win 规格 §17.9.1 第二部分 1–5 条的每一条地址与各出口的落点；重跑了四个用例文件（37／37）、修复前对照（8 例红）、变异检查两轮（都是 124／124）与对照、r2 与 r7 的读数（`PASS_COVERED`）、自检（119／119）、`pnpm typecheck` 与 `pnpm lint`，并从不经读数脚本的宿主日志里抽核了值、前台、完整性与哈希。
+- 三条 minor 的处置见 win 规格 §17.9.2 第十一部分：官方 x64 件哈希的一处笔误与「8 例红」的列举已就地改正（都在未推送的提交里）；§17.9.1 选窗段一句不准的描述（`je` 的方向说反、漏了两条向后转移，结论不受影响）以追加的更正为准。复核员另有两处说法与文件不符（旧章节的哈希是对的；`s2i-red.py` 钉了 8 条），已核并记下。

@@ -3691,3 +3691,14 @@ S2a（台账 116）之后，Windows 原生源码已逐块回官方。本台账�
 - `a60b965a0` 推送后 CI 运行 `49567672969` 的 `Win32 addon rebuild + parity (x64)` 在第 15 步失败：`test/s2b1-stage-closure.node-test.mjs` 第 313 行「域 9 的 broker 入口经联接解析到」不成立，其后 7 步没有跑；其余 8 个作业成功。按约定没有重跑。
 - 根因（虚拟机里已复现，同一行同一断言）：用例按「相对暂存根的写法」比。hosted runner 的 `TEMP` 是 8.3 短路径（台账 114 的 CI 日志里有原样路径），Node 侧的暂存根是短写法；暂存工具 `New-Item -ItemType Junction` 写进联接的目标是长写法，经联接解析到的 `broker.js` 因此与暂存根写法不同，`path.relative` 得到一串 `..`，不等于 `zcode-cua/broker.js`。两侧按原生 realpath 与 inode 是同一个文件——暂存闭包本身是对的，不是产品行为差。
 - 处置：只改用例——两条「走到了」的断言改成两侧取原生 realpath 后比文件，另加「联接改指工作区的 `packages/zcode-cua` 时断言必须不成立」的反向对照。验证（短路径与常规 `TEMP` 下各跑一遍、typecheck／lint）另记；推送后的 CI 才是 hosted runner 上的实证。细则见 win 规格 §18.5。
+
+### 分诊块 T7 的验证结果与一条待裁定（2026-12-16；登记在改目录之前）
+
+- 修复（`8d06900be`）：`restoreForegroundWindow` 按官方还原第 1 参 prev——当前前台必须是第 2 参 target、两轮、第二轮先等 12 毫秒、每轮挂前台线程的输入队列来设；去掉了旧实现多出的 `IsIconic`／`ShowWindow`／`BringWindowToTop`／对 target 的线程挂接。官方读数（x64 `0x180047120`、arm64 `0x180054b60`）见 win 规格 §18.4。
+- 静态证据：源码级回归 3 条（修复前全红、修复后全绿），变异 20 条全部被拦下（独立复核后给第 2 条补了断言并加 2 条变异，补之前那 2 条拦不住）；`pnpm typecheck`、`pnpm lint` RC=0；Windows 现编两架构 0 警告 0 错误，PE 门禁三种形态全过，导入差集与官方相同（§18.6）。
+- 活体对照（标签 `t7`，验收器 `--only win97-diff`，两腿）：`getForegroundRootWindowId`、`activateWindow` 两腿 MATCH；`restoreForegroundWindow` 两腿都仍是 DIFF——x64 是两侧都 false、目录期望 true（期望在官方侧不成立）；arm64 是官方 true、我方 false。第二次对照（标签 `t7r`）里 arm64 官方自己那一步也返回 false（我方两次都是 false）；x64 的 4 条点击用例（`clickAtPoint`、`clickAtPointAsync` 各自的 `pid-hwnd-gated`、`association-non-object-ignored`）官方与我方同步翻转——第一次都 false、第二次都 true。
+- arm64 那一对的诊断（都不入库）：多步用例是官方跑完整条、我方再从头跑，可见起点相同；但这台虚拟机的前台锁超时读数是 2147483647，后台进程直接设前台基本都被拒，restore 的结果由系统的前台权限状态决定——原生探针（不经任何 addon）里进程内逐项相同的调用序列一次 false 一次 true；两腿的诊断里官方 true 的比例是 arm64 10／30、x64 9／18，结果跟「谁先跑」的关系大于跟「哪一侧」的关系。验收器那一对与诊断里先后位置不同造成的同类配对同形，归因于起点状态不同，不能归因于实现。
+- 状态（如实）：实现与官方是同一套调用序列；活体对照既不能证明也不能否定两侧行为相等；这条活体用例**没有关闭**，T7 不写成「已对齐」。修复提交保留。
+- 比基线多出的 9 条 DIFF 逐条看过，都不经过本块的代码路径：5 条是截屏稳定判据的时序问题（两侧不同时刻截的 PNG 压缩长度不同），归 T3／T5；4 条是两侧都 false 而目录期望 true，归 T4。
+- 待裁定：依赖系统前台权限状态的活体用例怎么判——甲 判据确定性门（官方一侧连跑 K 次，不一致记 SKIPPED 并计入覆盖缺口；建议）；乙 Win32 调用记录垫片（逐调用比对，证据最强、工作量大）；丙 固定起点配方（稳定 true／true，但探针证明它对挂接逻辑不敏感）。细则见 win 规格 §18.6。本块没有改目录。
+- 更正（三）的验证：虚拟机短路径 `TEMP` 下复现（未改的用例败在第 313 行第 14 列，与 CI 同一行同一断言）；修复后短路径与常规 `TEMP` 下各 4 条全过；macOS 3 过 1 条按设计跳过；typecheck／lint RC=0。hosted runner 上的实证要等推送后的 CI（CI 运行 `49567672969` 的 x64 作业目前是红的，按约定没有重跑）。

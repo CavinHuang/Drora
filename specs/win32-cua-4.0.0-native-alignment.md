@@ -2772,3 +2772,52 @@ win97 的 DIFF 用例按「差在哪里」分四类。x64 18 条＝期望在官�
 - **不是产品行为差**：暂存闭包本身是对的——联接指向暂存目录内的 `zcode-cua`，broker 入口就是暂存副本；验收器预检用的 `resolveBrokerEntry`（从包目录逐级向上找 `node_modules/@drora/drora-cua`、读 `exports["./broker"]`）与用例里的比法无关。教训与台账 114 相同：加进 Helper 包 `test` 脚本的用例，在 Windows 上还要按 hosted runner 的形态（短路径 `TEMP`）再跑一遍——这次只在常规 `TEMP` 下跑过。
 - **改法**（只改用例；暂存工具与验收器不动）：两条「走到了」的断言改成两侧都取原生 realpath（`fs.realpathSync.native`）之后比文件——「暂存副本 `stage\<相对路径>` 的规范路径在闭包走到的那一组规范路径里」，失败信息带上 `os.tmpdir()`、联接目标与实际走到的清单。另加一条反向对照：把联接改指工作区里的 `packages/zcode-cua`，同一条断言必须不成立、走到的那一份必须是工作区的 `broker.js`（证明它分辨得出「暂存副本」与「随便哪一份 broker」）。合成自测那一条也改用同一个比法，让这段比较在所有平台上都跑到。
 - **验证**（不预支）：虚拟机里短路径 `TEMP` 下新用例全绿、常规 `TEMP` 下全绿；反向对照在两种条件下都成立；macOS 上 Windows 专属那条记跳过，其余三条照跑；`pnpm typecheck`、`pnpm lint`。推送后的 CI 才是 hosted runner 上的实证。
+
+### 18.6 分诊块 T7 与更正（三）的验证结果（2026-12-15 夜—12-16 上午；台账 117；证据在 `out/cua-native-alignment/e2e-evidence/S2b/win11-b1/` 与 `…/S2a/`，不入库）
+
+- **T7 的回归用例（源码口径，macOS）**：对修复前的源码（`44350aee4`）3 条全红（`run/t7-test-red.log`，`TEST_RC=1`，三条各因预期的原因失败）；修复后（`8d06900be`）3 条全绿（`run/t7-test-green.log`）。变异检查（`scripts/t7-mutation.py` → `run/t7-mutation.txt`）：18 条逐条改坏源码——返回值改比 target、挂上输入队列之后设 target、去掉「当前前台必须是 target」、12 改 20、两轮改三轮、等待不看 cancel_all、多出 `BringWindowToTop`／`IsIconic`／`IsWindow(target)`、三条数值判据各去一条、直接设与前台为空两处改设 target、访问函数改成写、删头文件声明、`Sleep` 上限改 20、prev／target 对调——18 条全部被拦下，每条之后三个源文件按 sha256 恢复。包内 `test` 脚本：`node --test` 372 条，371 过、0 败、1 条既有跳过（`r3-behavior-restoration` 的 spawn 断言，需要构建好的 .app，与本块无关）。独立复核之后（minor 5：「对 target 的线程挂接」只靠 `GetWindowThreadProcessId(target` 这一个写法拦，`AllowSetForegroundWindow` 没有断言）给第 2 条补了断言——取线程号的调用只有一次且实参是当前前台窗口、挂接与解挂各一处且挂的都是它、`AllowSetForegroundWindow(` 进缺失清单——并加两条变异（M19 经别名多挂一次 target 的线程、M20 多一次 `AllowSetForegroundWindow`）：补之前这两条都拦不住（`run/t7-mutation-2-before.txt`，两条 MISSED、用例全绿），补之后 20 条全部被拦下（`run/t7-mutation-2.txt`），用例仍是 3 条全过（`run/t7-test-green-2.log`）。Windows 侧也跑了一遍（虚拟机，Node 24.14.0，`scripts/s2b1-53-win-test-t7.ps1`，把用例读的三个源文件按指定行尾拷贝后跑）：LF 副本与 CRLF 副本（模拟 CI 的检出）各 3 条全过（`run/host-t7test-win-{LF,CRLF}-none-1.log`）；在 CRLF 副本上做两条变异对照——去掉「当前前台必须是 target」那一行，第 1 条变红；经别名多挂一次 target 的线程，第 2 条变红（`run/host-t7test-win-CRLF-M3-1.log`、`run/host-t7test-win-CRLF-M19-2.log`；`-M19-1` 那一次是脚本的锚点写错，没有跑用例）。
+- **`pnpm typecheck`、`pnpm lint`**：`8d06900be`（T7 修复）与 `88b010282`（更正（三））两次都在工作区干净的提交上跑，四项都是 RC=0（`run/gates-3/`、`run/gates-4/`）；lint 是 693 条既有告警、0 错误，没有一条落在两次改动的文件上。
+- **T7 的 Windows 现编（批次 s2a-d10；暂存自 `8d06900be`）**：
+  - 暂存（`S2a/stage-d10.log`）：两个包 967＋191＝1158 个受跟踪文件对树逐字节相同（`bad=0`）；对 `stage-d9` 恰好是 added=3、changed=6——T7 改到的三个源文件与 `package.json`，S2b 第一批两处工具更正改到的两个工具，三个回归用例文件；`UNEXPECTED_CHANGES=[]`、`EXPECTED_BUT_UNCHANGED=[]`、`NEW_FILE_NOT_ADDED=[]`。`88b010282` 只再改了一个用例文件，原生源码与 `8d06900be` 相同。
+  - 现编（`S2a/build-s2a-d10.log`；虚拟机 Session 0，23:50:07–23:52:05）：x64、arm64 各一次编译链接，两架构都是 `0 Warning(s)`、`0 Error(s)`；x64 `771,584` 字节、sha256 `b60929d2142b20ab529a81e12266b18465cbc8a08089b76b6099a67fb95cf76d`（d9 是 771,072）；arm64 `904,192` 字节、sha256 `2ef7226baf989a136f24b81c1bb333575a02dcab681eae0ef184f5dcdc9b5400`（d9 是 903,168）。
+  - PE 门禁（`S2a/pe-s2a-d10/`）：带官方参照的 `--strict` 两架构 23／23、`--stage=align-4.2.0` 两架构 37／37；按 CI 的调用形态（不带 `--official` 的 `--strict`）两架构 21／21；常规导入逐项差集（`import-diff.txt`）：x64 官方 245 项／12 个 DLL 对我方 245／12、arm64 官方 237／12 对我方 237／12，有差的 DLL 0 个。
+- **T7 的交互会话对照（标签 `t7`；验收器 `--only win97-diff`，夹具同第一批，官方 4.2.0 对 d10，两腿各一次）**。读数脚本是 `scripts/s2b1-t7-read.py`，输出 `run/read-t7-{arm64,x64}-v2.txt`。首版输出（`run/read-t7-*.txt`）作废：脚本有两处读法错——Windows 路径在 macOS 宿主上被 `os.path.join` 用 `/` 拼（造成 4 条「路径不对」的假 BAD），`planScope.planned` 当成 1（实际是整份真机计划的 23，`--only` 只把 `executed` 收到 1）；改后重读。重读后 80 项检查里 BAD 6 条，全部落在下面两点上，其余都过：
+  - 核过的事实：跑的是生成的 cmd；哈希三方一致（Get-FileHash、certutil、宿主真值——d10 与官方的四个 sha256 同上两批）；会话 1、Medium、显示模式跑前跑后不变、没有残留进程与靶窗；dry-run 退出 0；`LIVE_EXIT=1`（目录既有 DIFF 与 3 条 packagedNotepad 跳过，两侧一样）；`summary.json` 只计划并执行 win97-diff 一步、静态 5／5；win97 报告 97 对 97 导出。
+  - 三个目标导出：`getForegroundRootWindowId`、`activateWindow` 两腿 MATCH（`activateWindow` 在 arm64 腿的 r1 是 DIFF——r1 时激活两侧都失败；x64 腿的 r1 本来就是 MATCH）；`restoreForegroundWindow` 两腿都仍是 DIFF，原因不同：
+    - x64：`restore-explorer-from-notepad` 第 #2 步官方与我方都是 false（值相同），记 DIFF 只因目录期望写死「官方返回 true」——期望在官方侧不成立（r1 同一步官方也是 false）。
+    - arm64：第 #2 步官方 true（20.5 ms）、我方 false（21.6 ms），第 #3 步读到的前台窗随之不同（官方是资源管理器窗、我方是记事本窗），其余三步两侧相同。
+  - 全矩阵：x64 match 78／diff 19（r1 80／17）、用例 DIFF 23（r1 18）；arm64 match 79／diff 18（r1 75／22）、用例 DIFF 20（r1 23）。比 r1 少的 DIFF：arm64 是 `activateApplication`、`activateWindow`、`captureApp`、`ghostBeginActionWithTitle`、`ghostSetRequestSession`（r1 时激活两侧都失败），x64 是 `holdKeyGlobal`、`keyUpGlobal`。比 r1 多出的 DIFF 逐条看过（9 条），都不经过 `restoreForegroundWindow` 的代码路径：
+    - 5 条是 `settle-wait(captureMonitorPngAsync)` 步——arm64 的 `clickAtPointAsync`、`holdKeyGlobalAsync` 的 `rejected-during-active-hold`，x64 的 `clickAtPoint`、`keyDownGlobal` 的 `rejected-during-active-hold` 与 `ghostSetRequestSession` 的 `ready-request-and-clear`：两侧在不同时刻截的全屏 PNG 压缩长度相差 476 到 2388 字节（同一用例里另外的 settle 步两侧逐字节相同；`ghostSetRequestSession` 那条只有一个 settle 步），用例自己的断言步全部 MATCH。属截屏稳定判据的时序问题，归 T3／T5。
+    - 4 条是 x64 的 `clickAtPoint`、`clickAtPointAsync` 各自的 `pid-hwnd-gated`、`association-non-object-ignored`：两侧都返回 false，目录期望 true——期望在官方侧不成立，归 T4（第二次对照里它们两侧都变成了 true，见下一条）。
+- **第二次对照（标签 `t7r`；同一验收器、同一对二进制，两腿各再跑一次）**。读数 `run/read-t7r-{arm64,x64}.txt`：除同样的 6 条 BAD 外都过（哈希、会话、无残留都与 `t7` 相同）。把两次运行里**官方自己**的每一步结果逐项对比（每腿 531 条用例）：
+  - arm64：官方的布尔值只有一处变了——`restore-explorer-from-notepad` 第 #2 步，第一次 true、第二次 false；我方两次都是 false。这条用例两次都是 DIFF：第一次是「我方不满足期望」，第二次是「官方自己不满足期望」。全矩阵 match 79／diff 18、用例 DIFF 19（`t7` 是 20）。
+  - x64：官方的布尔值变了 4 处——`clickAtPoint`、`clickAtPointAsync` 各自的 `pid-hwnd-gated`、`association-non-object-ignored`，第一次 false、第二次 true；**我方在同样这 4 处同步变化**（第一次都 false、第二次都 true）。`restore-explorer-from-notepad` 两次都是两侧 false。全矩阵 match 78／diff 19、用例 DIFF 20（`t7` 是 23）。
+  - 两次运行之间用例状态的其它变化（arm64 3 条、x64 5 条）全部只差在 `settle-wait(captureMonitorPngAsync)` 步的截屏长度上，同上一条。
+  - 也就是说，「目录期望在官方侧成立与否」在这台机器上本身随运行变化；x64 那 4 条里我方与官方同起同落。
+- **arm64 那一对为什么不一致——诊断（脚本在 `scripts/`，结果在 `run/results/`，都不入库）**：
+  - 过程照记：`s2b1-t7-restore-diag.mjs`（标签 `t7d`）首跑等资源管理器窗 20 秒没有等到（开始后 24 秒的状态里那扇窗已在；原因没有查，推测是机器休眠约 7 小时后首次拉起慢），出错路径没有关窗，桌面上留了一扇资源管理器窗；`s2b1-49-cabinet.ps1`（标签 `t7c`）只关显示批处理目录的那一扇（数量 1→0）。第二版（`t7d2`）启动即退（`Get-Process` 在没有记事本时退出码 1），没有开任何东西。第三版起可用。
+  - 引擎事实：多步用例是官方把整条序列跑完、我方再从头跑整条（`win-parity-engine.mjs` 的 `sequence()`），不是逐步交错。所以验收器那一对里两侧的可见起点相同：各自先 `activateWindow(A)`、`activateWindow(B)`，再 restore。
+  - `s2b1-t7-restore-diag3.mjs`（标签 `t7d3`，arm64；两侧各自完整走序列，own／direct／cross 三种，先后逐轮交替，A 为资源管理器窗与 A、B 都是记事本窗两个变体，4 轮；每个计划前后从外部桌面工具和两个 worker 的 `getForegroundRootWindowId` 三处读前台，三处始终一致）：A 是资源管理器窗时，两侧各 12 次 restore 全部 false；A、B 都是记事本窗时两侧都出现 true（官方 5／12、我方 6／12）。
+  - `s2b1-t7-restore-diag4.mjs`（标签 `t7d4`，两腿；按验收器的单条 sequence 消息、带与不带矩阵里此前的调用、对照的分步调用三种，6 轮，第 4 轮起加一个最小化的控制台窗）：结果随「谁先跑」和轮次变，不随侧变——arm64 官方 true 5／18、我方 6／18，先跑的一侧 8／18、后跑的 3／18；x64 官方 9／18、我方 5／18，先跑 9／18、后跑 5／18（计数由脚本从 `diag.jsonl` 重算，手算错过两次，不复用）。按轮次和走法把两侧严格配对：可见起点（前台是 A 还是 B）相同的 23 对里 16 对一致、7 对不一致——官方 true、我方 false 4 条，我方 true、官方 false 3 条。可见起点相同不等于状态相同——先跑的一侧改变了后跑一侧的状态。其中 `seq@3`（先跑的官方 true、后跑的我方 false）与 `seq@6`（反过来）和验收器那一对同形。
+  - 原生探针（`s2b1-51-t7-probe.ps1`、`s2b1-52-t7-probe.ps1`，标签 `t7p2`、`t7p3`、`t7p4`；不经任何被测 addon，在全新的 Windows PowerShell 进程里直接调 Win32，逐个调用记返回值、错误码和前台窗口；起点由另一个进程摆好）：
+    - 这台虚拟机 `SPI_GETFOREGROUNDLOCKTIMEOUT` 读数是 2147483647（`t7p3`、`t7p4` 的 38 次探针运行里读数相同；仓库里没有脚本或规格设置过这个值，它由谁设的没有查）。后台进程直接调 `SetForegroundWindow` 基本都被拒（返回 FALSE），激活靠挂接前台线程那条路才成立。
+    - 进程内逐项相同的调用序列，结果随桌面此前的前台历史不同：`probe-B-full-1` false，紧接着的 `probe-B-full-2` true（两次的进程内日志逐项相同，都包含开头直接调 `SetForegroundWindow(A)` 被拒）。想单独验证「被拒的那次调用」是不是原因的那一组（`after-denied`，及其对照 `after-direct`，各 3 次）没有验证成——那 6 次里 A 当时已经在前台，对 A 的直接调用返回的是 true。具体是哪一项系统状态，没有查明。
+    - 起点是「A（资源管理器）在前台」时，官方写法的 restore 18／18 true；「B（记事本）在前台」时 10 次里 9 次 false。false 的状态下 restore 的三种写法（官方写法／完全不挂接／延后解挂）都是 false。
+    - 每次开跑前由另一个进程把 A 放到前台（`t7p4`）：三种写法各 8／8 true——**完全不挂接的写法也是 8／8 true**。这个状态下任何 `SetForegroundWindow` 都成功，拿它当判据分不出实现里有没有挂接逻辑。
+    - 过程照记：首轮 `t7p`（`s2b1-50-t7-probe.ps1`）在 setup 阶段失败（`[uint[]]` 不是 PowerShell 类型名），收尾关了资源管理器窗、漏了一个记事本进程，由批处理清理脚本结束（清理报告 4；跑前状态里记事本为空）。
+- **结论（如实）**：
+  - 实现层面：我方 `RestoreForegroundWindow` 与官方是同一套 Win32 调用序列（§18.4 逐行对照；源码级回归 3 条、变异 20／20；d10 两架构现编与 PE 门禁全过）。
+  - 活体层面：这台机器上返回值由系统的前台权限状态决定，官方自己在这些状态里 true 的比例是 arm64 10／30、x64 9／18，验收器两次运行里 arm64 那一步一次 true 一次 false。活体对照**既不能证明也不能否定**两侧行为相等；验收器那一对 arm64 的「官方 true、我方 false」归因于起点状态不同，不能归因于实现。
+  - `restoreForegroundWindow` 的这条活体用例**没有关闭**：win97 里仍是 DIFF，目录判据「官方返回 true」在这台机器上不稳定。T7 不写成「已对齐」；修复提交保留（它与官方同序列，且去掉了旧实现多出的调用）。
+- **待裁定（T4 之前要先定）：依赖系统前台权限状态的活体用例怎么判**。同类的不止这一条（x64 的 4 条点击用例也是「两侧相等但官方不满足目录期望」）。
+  - 甲（建议）：判据确定性门。同一条用例先在官方一侧连跑 K 次（K=3）；官方结果不一致就记 SKIPPED（原因写「判据在官方侧不确定」）并计入覆盖缺口，一致时才拿它判我方。通用、便宜、如实；代价是这类用例在这台机器上多数会变成覆盖缺口而不是 MATCH。
+  - 乙：做一个 Win32 调用记录垫片——在 worker 进程里挂 IAT，把 `SetForegroundWindow`／`AttachThreadInput`／`GetForegroundWindow`／`GetTickCount64`／`Sleep` 等换成可脚本化的假桌面，对两个 addon 回放同一份脚本、逐调用比对。证据最强；要新编一个注入件，工作量大。
+  - 丙：固定起点配方——每侧开跑前由验收器把 A 放到前台。能稳定得到 true／true，但探针证明它对挂接逻辑不敏感（不挂接也过），只能当弱判据。
+  - 本块没有改目录：改判据是改验收口径，等裁定。
+- **更正（三）的验证**：
+  - 复现（虚拟机，Node 24.14.0，`run/host-shorttemp-3.log`）：`TEMP` 指到长名目录的 8.3 短名之后，未改的用例文件（sha256 `87a3d349…`，即第一批提交的那一份）4 条里 3 过 1 败，败在第 313 行第 14 列「域 9 的 broker 入口经联接解析到」，与 CI 同一行同一断言；同一次运行里 `os.tmpdir()` 是短写法、`readlinkSync(联接)` 是长写法。
+  - 修复后：短路径 `TEMP` 下 4 条全过（`run/host-shorttemp-4.log`）；常规 `TEMP` 下 4 条全过（`run/host-shorttemp-5.log`）；两份日志里的用例文件 sha256 都是 `e64fd1d0…`（即 `88b010282` 提交的那一份）。
+  - macOS（`run/fix3-test-macos.log`）：4 条，3 过、0 败、1 条按设计跳过（真实暂存闭包那条只在 Windows 上跑）。
+  - `pnpm typecheck`、`pnpm lint`：见上（`run/gates-4/`，RC=0）。
+  - CI 现状：运行 `49567672969`（`a60b965a0`）的 `Win32 addon rebuild + parity (x64)`（作业 `152624283040`）失败，其余 8 个作业成功（`run/ci-a60b965a0-1/`）。按约定没有重跑；更正（三）推送后的 CI 才是 hosted runner 上的实证。
+- **没有做的**：远程原生 x64 机器上没有另编（CI 的 x64 作业会从源码现编并过同一套 PE 门禁）；系统前台权限状态具体由哪几项决定没有查明（探针只给出了上面的经验规律）；验收器目录没有改。

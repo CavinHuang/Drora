@@ -229,7 +229,10 @@ export function parseArgs(argv) {
   const setValue = (flag, value) => {
     const archFlag = /^(orig|rebuilt|electron|orig-helper)-(x64|arm64)$/.exec(flag);
     if (archFlag) {
-      opts[archFlag[1]][archFlag[2]] = path.resolve(value);
+      // 选项表的键是驼峰（origHelper）：此前直接拿连字符形式的捕获组当键，--orig-helper-x64／--orig-helper-arm64
+      // 一传就 TypeError、退出码 2，什么检查都不执行（台账 117 更正二，win 规格 §18.2.2）。
+      const key = archFlag[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      opts[key][archFlag[2]] = path.resolve(value);
       return;
     }
     switch (flag) {

@@ -8,7 +8,7 @@
 //    当前前台必须是 target 这三条前置都在尝试之前；两轮，第二轮之前截止期 +12、单次 Sleep 不超过 10、cancel_all 置位即停；
 //    三处 SetForegroundWindow 都是 prev；返回值比的是 prev。
 // 2. surface_menu_win.cc：函数里没有官方没有的东西——IsIconic、ShowWindow、BringWindowToTop、IsWindow(target)、对 target
-//    的线程挂接。
+//    的线程挂接（取线程号的调用只有一次且实参是当前前台窗口、挂接与解挂各一处且挂的都是它）、AllowSetForegroundWindow。
 // 3. input_hook_win.cc／ax_win_shared.h：InputCancelAllLatched 只读 g_input_cancel_all。
 // 这些断言钉的是源码文字，证明不了产物；运行时的对照另见 win 规格 §18.4。
 
@@ -98,9 +98,29 @@ test("S2b1-T7-2 restoreForegroundWindow：没有官方没有的调用", () => {
     "BringWindowToTop(",
     "IsWindow(target)",
     "GetWindowThreadProcessId(target",
+    "AllowSetForegroundWindow(",
   ]) {
     assert.equal(fn.includes(absent), false, `官方 0x180047120 里没有 ${absent}`);
   }
+  // 对 target 的线程挂接不能只靠 GetWindowThreadProcessId(target 这一个写法来拦（经别名就绕过去了）：官方只取
+  // 「当前前台窗口」的线程号来挂，所以取线程号的调用只能有一次、实参只能是 fg；挂接与解挂各一处，挂的只能是 fg_thread。
+  assert.equal(count(fn, "GetWindowThreadProcessId("), 1, "只取一次线程号");
+  assert.equal(
+    fn.includes("const DWORD fg_thread = GetWindowThreadProcessId(fg, nullptr);"),
+    true,
+    "取的是当前前台窗口 fg 的线程号",
+  );
+  assert.equal(count(fn, "AttachThreadInput("), 2, "只有挂上与解挂两处");
+  assert.equal(
+    fn.includes("!AttachThreadInput(this_thread, fg_thread, TRUE)"),
+    true,
+    "挂的是前台线程",
+  );
+  assert.equal(
+    fn.includes("AttachThreadInput(this_thread, fg_thread, FALSE);"),
+    true,
+    "解的是同一个前台线程",
+  );
 });
 
 test("S2b1-T7-3 InputCancelAllLatched：只读 cancel_all 粘滞标志，在头文件里声明", () => {
